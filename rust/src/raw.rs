@@ -1851,6 +1851,7 @@ pub struct Raw {
     pub urnet_vless_networks: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_vless_securities: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_vless_settings_link: unsafe extern "C" fn(*const c_char) -> *mut c_char,
+    pub urnet_widget_unpaid_data_provided_for_provider_status: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_write_heap_profile: unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> bool,
     pub urnet_write_heap_profile_for_diag: unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> *mut c_char,
     #[cfg(not(windows))]
@@ -3457,6 +3458,7 @@ impl Raw {
             urnet_vless_networks: unsafe { *library.get(b"urnet_vless_networks\0")? },
             urnet_vless_securities: unsafe { *library.get(b"urnet_vless_securities\0")? },
             urnet_vless_settings_link: unsafe { *library.get(b"urnet_vless_settings_link\0")? },
+            urnet_widget_unpaid_data_provided_for_provider_status: unsafe { *library.get(b"urnet_widget_unpaid_data_provided_for_provider_status\0")? },
             urnet_write_heap_profile: unsafe { *library.get(b"urnet_write_heap_profile\0")? },
             urnet_write_heap_profile_for_diag: unsafe { *library.get(b"urnet_write_heap_profile_for_diag\0")? },
             #[cfg(not(windows))]

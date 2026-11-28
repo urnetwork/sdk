@@ -1850,6 +1850,7 @@ module URnetwork
       attach_function :urnet_vless_networks, [], :pointer, blocking: true
       attach_function :urnet_vless_securities, [], :pointer, blocking: true
       attach_function :urnet_vless_settings_link, [:string], :pointer, blocking: true
+      attach_function :urnet_widget_unpaid_data_provided_for_provider_status, [:string], :pointer, blocking: true
       attach_function :urnet_write_heap_profile, [:string, :pointer], :bool, blocking: true
       attach_function :urnet_write_heap_profile_for_diag, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_io_loop_close, [:uint64], :void, blocking: true unless FFI::Platform.windows?

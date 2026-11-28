@@ -3445,6 +3445,8 @@ def bind(lib):
     lib.urnet_vless_securities.restype = c_void_p
     lib.urnet_vless_settings_link.argtypes = [c_char_p]
     lib.urnet_vless_settings_link.restype = c_void_p
+    lib.urnet_widget_unpaid_data_provided_for_provider_status.argtypes = [c_char_p]
+    lib.urnet_widget_unpaid_data_provided_for_provider_status.restype = c_void_p
     lib.urnet_write_heap_profile.argtypes = [c_char_p, POINTER(c_void_p)]
     lib.urnet_write_heap_profile.restype = c_bool
     lib.urnet_write_heap_profile_for_diag.argtypes = [c_char_p, POINTER(c_void_p)]

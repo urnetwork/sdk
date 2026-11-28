@@ -3167,6 +3167,7 @@ char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
 char* urnet_vless_securities(void);
 char* urnet_vless_settings_link(const char* settings_json);
+char* urnet_widget_unpaid_data_provided_for_provider_status(const char* result_json);
 bool urnet_write_heap_profile(const char* path, char** out_error);
 char* urnet_write_heap_profile_for_diag(const char* path, char** out_error);
 
@@ -7385,6 +7386,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   proxy_public_key: string
  *   client_ipv4: string
  *   config: string
+ */
+
+/* WidgetUnpaidDataProvided (json):
+ *   Epoch: number
+ *   UnpaidByteCount: number
  */
 
 /* WinbackOffer (json):
