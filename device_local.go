@@ -879,6 +879,10 @@ type DeviceLocalSettings struct {
 	// carrier ports and point the activation at an in-process operator through
 	// it; production takes the fixed carrier ports and the space's own urls.
 	providerExtenderSettings func(settings *deviceLocalExtenderSettings)
+	// blockerUpdateSettings, when set, replaces the blocker's network update
+	// settings (connect DefaultBlockerUpdateSettings). Tests trust a test key
+	// through it; production trusts only the key compiled into connect.
+	blockerUpdateSettings *connect.BlockerUpdateSettings
 	// providerPingReporterSettings, when set, adjusts the settings of the
 	// reporter the provider's attested probes go to before it is built
 	// (GEOMAP §2.5). Tests read the url, credential and strategy it posts with
@@ -1462,6 +1466,11 @@ type DeviceLocal struct {
 	// destination change, and the blocker (with its enabled state) survives
 	// the rebuilds and is re-wired into the fresh instances.
 	blocker connect.Blocker
+	// keeps the blocker's data set current from the network while the
+	// blocker is enabled (device_local_blocker_update.go). nil on a hosted
+	// device, on a space without local state, and while connect has no
+	// production signing key
+	blockerUpdater *connect.BlockerUpdater
 
 	routeLocal           bool
 	canShowRatingDialog  bool
@@ -2343,6 +2352,9 @@ func newDeviceLocalWithOverridesForPlatform(
 			deviceLocal.windowIdentityStore = newLocalStateWindowIdentityStore(localState, clientId)
 		}
 	}
+	// the blocker's network updates, on an app device with local state; the
+	// device's close ends them and joins them
+	deviceLocal.startBlockerUpdater(ctx, settings, localState, log)
 
 	// publish the initial send-route snapshot so `sendPacket` always has a
 	// non-nil snapshot to read
