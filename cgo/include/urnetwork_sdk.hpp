@@ -146,6 +146,18 @@ protected:
 /* what a function whose result is an error id answers when the call could not run */
 inline constexpr const char* ErrorIdInternal = URNET_ERROR_ID_INTERNAL;
 
+inline constexpr const char* AppProviderStatusOff = "off";
+inline constexpr const char* AppProviderStatusRunning = "running";
+inline constexpr const char* AppProviderStatusStarting = "starting";
+inline constexpr const char* AppProviderStatusStopping = "stopping";
+inline constexpr const char* AppProviderStatusWaiting = "waiting";
+inline constexpr const char* AppProviderTunnelStatusConnected = "connected";
+inline constexpr const char* AppProviderTunnelStatusConnecting = "connecting";
+inline constexpr const char* AppProviderTunnelStatusDisconnected = "disconnected";
+inline constexpr const char* AppProviderTunnelStatusDisconnecting = "disconnecting";
+inline constexpr const char* AppProviderTunnelStatusInvalid = "invalid";
+inline constexpr const char* AppProviderTunnelStatusReasserting = "reasserting";
+inline constexpr const char* AppProviderTunnelStatusUnknown = "unknown";
 inline constexpr int64_t AsyncQueueSize = 32;
 inline constexpr const char* AuthLogoutCauseSessionRevoked = "session_revoked";
 inline constexpr const char* AuthVerifySendErrorCodeRateLimited = "verify_rate_limited";
@@ -301,6 +313,8 @@ inline constexpr const char* ClientDistributionWeb = "web";
 inline constexpr const char* ClientDistributionWindows = "windows";
 inline constexpr int64_t ClientEventFlushIntervalMillis = 30000;
 inline constexpr int64_t ClientEventMaxAttempts = 3;
+inline constexpr const char* ClientLeaseRoleApp = "app";
+inline constexpr const char* ClientLeaseRoleTunnel = "tunnel";
 inline constexpr const char* ClientLimitNoticeNone = "";
 inline constexpr const char* ClientLimitNoticePost = "post";
 inline constexpr const char* ClientLimitNoticeRemove = "remove";

@@ -95,6 +95,18 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 
 /* ----- constants ----- */
 
+#define URNET_APP_PROVIDER_STATUS_OFF "off"
+#define URNET_APP_PROVIDER_STATUS_RUNNING "running"
+#define URNET_APP_PROVIDER_STATUS_STARTING "starting"
+#define URNET_APP_PROVIDER_STATUS_STOPPING "stopping"
+#define URNET_APP_PROVIDER_STATUS_WAITING "waiting"
+#define URNET_APP_PROVIDER_TUNNEL_STATUS_CONNECTED "connected"
+#define URNET_APP_PROVIDER_TUNNEL_STATUS_CONNECTING "connecting"
+#define URNET_APP_PROVIDER_TUNNEL_STATUS_DISCONNECTED "disconnected"
+#define URNET_APP_PROVIDER_TUNNEL_STATUS_DISCONNECTING "disconnecting"
+#define URNET_APP_PROVIDER_TUNNEL_STATUS_INVALID "invalid"
+#define URNET_APP_PROVIDER_TUNNEL_STATUS_REASSERTING "reasserting"
+#define URNET_APP_PROVIDER_TUNNEL_STATUS_UNKNOWN "unknown"
 #define URNET_ASYNC_QUEUE_SIZE 32
 #define URNET_AUTH_LOGOUT_CAUSE_SESSION_REVOKED "session_revoked"
 #define URNET_AUTH_VERIFY_SEND_ERROR_CODE_RATE_LIMITED "verify_rate_limited"
@@ -250,6 +262,8 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_CLIENT_DISTRIBUTION_WINDOWS "windows"
 #define URNET_CLIENT_EVENT_FLUSH_INTERVAL_MILLIS 30000
 #define URNET_CLIENT_EVENT_MAX_ATTEMPTS 3
+#define URNET_CLIENT_LEASE_ROLE_APP "app"
+#define URNET_CLIENT_LEASE_ROLE_TUNNEL "tunnel"
 #define URNET_CLIENT_LIMIT_NOTICE_NONE ""
 #define URNET_CLIENT_LIMIT_NOTICE_POST "post"
 #define URNET_CLIENT_LIMIT_NOTICE_REMOVE "remove"

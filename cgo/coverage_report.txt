@@ -1519,7 +1519,7 @@ urnet_websocket_device_rpc_listener_close <- WebsocketDeviceRpcListener.Close
 urnet_write_heap_profile <- WriteHeapProfile
 urnet_write_heap_profile_for_diag <- WriteHeapProfileForDiag
 
-== skipped (1399) ==
+== skipped (1410) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountEpoch: data: crosses as json
@@ -1576,6 +1576,10 @@ Api.VerifyKeysSyncWithContext: unmappable: param ctx: external type context.Cont
 Api.VerifyPlayPurchaseSyncWithContext: unmappable: param ctx: external type context.Context
 Api.VerifyStripeCheckoutSyncWithContext: unmappable: param ctx: external type context.Context
 ApiError: data: crosses as json
+AppProvider: skipped: macOS app provider handoff (gomobile only)
+AppProviderClientIdentityChangeListener: skipped: macOS app provider handoff (gomobile only)
+AppProviderShouldRegisterLoginItem: skipped: macOS app provider handoff (gomobile only)
+AppProviderStatusChangeListener: skipped: macOS app provider handoff (gomobile only)
 AsyncLocalState.CloseAndWait: unmappable: param ctx: external type context.Context
 AuthCodeCreateArgs: data: crosses as json
 AuthCodeCreateCallback: callback interface: crosses as c function pointer
@@ -1682,6 +1686,9 @@ ClientEventsSendArgs: data: crosses as json
 ClientEventsSendCallback: callback interface: crosses as c function pointer
 ClientEventsSendResult: data: crosses as json
 ClientInfo: data: crosses as json
+ClientLease: skipped: macOS app provider handoff (gomobile only)
+ClientLeaseHold: skipped: macOS app provider handoff (gomobile only)
+ClientLeaseReleaseRequestListener: skipped: macOS app provider handoff (gomobile only)
 ClientLimitStatus: data: crosses as json
 ClientLimitStatusChangeListener: callback interface: crosses as c function pointer
 ClientRefreshIntegrityListener: callback interface: crosses as c function pointer
@@ -2202,6 +2209,7 @@ ExitList: data: crosses as json
 ExitRpc: skipped: rpc gob internal (macOS parity: ignored)
 ExperimentAssignment: data: crosses as json
 ExperimentAssignmentList: data: crosses as json
+ExportClientIdentityJson: skipped: macOS app provider handoff (gomobile only)
 ExportNetworkSpace: data: crosses as json
 ExportOptions: data: crosses as json
 ExportResult: data: crosses as json
@@ -2292,6 +2300,7 @@ GridListener: callback interface: crosses as c function pointer
 HostedDeviceRpcListener: data: crosses as json
 Id: crosses as uuid string
 IdList: data: crosses as json
+ImportClientIdentityJson: skipped: macOS app provider handoff (gomobile only)
 Int64List: data: crosses as json
 IntList: data: crosses as json
 IoLoopDiagnosticSession: skipped: private acceptance diagnostic (native mobile only)
@@ -2400,11 +2409,13 @@ NewAccountPaymentsList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewAccountPreferencesViewControllerWithApi: unmappable: param ctx: external type context.Context
 NewAccountWalletsList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewApi: unmappable: param ctx: external type context.Context
+NewAppProvider: skipped: macOS app provider handoff (gomobile only)
 NewBlockActionList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewBlockActionOverrideList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewBlockedLocationsList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewClientEventList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewClientEventRejectionList: skipped: pattern ^New[A-Za-z0-9]*List$
+NewClientLease: skipped: macOS app provider handoff (gomobile only)
 NewClientSessionActionList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewClientSessionGroupList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewClientSessionViewControllerWithApi: unmappable: param ctx: external type context.Context
