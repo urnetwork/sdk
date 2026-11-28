@@ -27,7 +27,7 @@ import (
 
 // The ECH config lists built into the app, by the space host the platform's
 // edge serves: the edge's current ECHConfigList in standard base64, as the
-// server's `ech bundle` prints it (connect/ECH.md "Distribution"). A list
+// server's `echctl bundle` prints it (connect/ECH.md "Distribution"). A list
 // here only starts a space that has stored none; the edge's own list and its
 // word that it has none outrank it. Empty while the edge holds no keys.
 var bundledEchConfigLists = map[string]string{}
