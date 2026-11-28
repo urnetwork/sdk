@@ -782,6 +782,18 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 		)
 	}
 
+	// the space's ECH state, which the strategy's dials to the edge's names
+	// read and the edge's responses update (ech.go)
+	clientStrategySettings.EchConfigStore = newSpaceEchConfigStore(
+		cancelCtx,
+		&key,
+		&values,
+		apiUrl,
+		platformUrl,
+		asyncLocalState,
+		clientStrategySettings.Log,
+	)
+
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 
 	if values.NetExtender != nil {
