@@ -27,8 +27,8 @@ The code: `client_lease.go`, `client_identity.go`, `app_provider.go` and
 
 The app's device is a separate client host, like the extension. It imports the
 app's network space into a directory of its own, so it never takes the API or
-local state of the app's `DeviceRemote`. Both have a single `deviceAuthOwner`.
-It serves the device rpc on the extension's loopback address with the
+local state of the app's `DeviceRemote`: each of those has a single
+`deviceAuthOwner`, so two devices cannot share them. It serves the device rpc on the extension's loopback address with the
 extension's certificates, so the app's `DeviceRemote` reaches whichever device
 runs the client. When the device behind it changes, the remote resyncs
 (`DeviceConfigurationChanged`) and the screens do not change.
@@ -197,6 +197,11 @@ barriers rather than timing.
   under its own lease; a refreshed credential; restart; a build failure; a second
   app; adoption before the next start; a stale request; close keeping the lease
   under a closing device.
+- `app_provider_host_test.go`, on a real `DeviceLocal`: a provider-only device
+  (no tunnel, no destination); a saved destination dropped at the next start;
+  the identity kept across starts; a handed over identity presented; a
+  sign-out wiping the identity; the tunnel's reset rule for another instance
+  or network.
 
 ## Open
 
