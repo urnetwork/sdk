@@ -154,8 +154,9 @@ func TestDeviceLocalBlockerUpdatesInertWithoutProductionKey(t *testing.T) {
 // swaps it into the blocker the mux and multi client share.
 func TestDeviceLocalBlockerUpdateWiring(t *testing.T) {
 	privateKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))
-	// newer than any embedded data set, within the clock skew limit
-	version := time.Now().Unix()
+	// newer than any embedded data set, which was generated in the past, and
+	// within the clock skew limit
+	version := time.Now().Add(time.Hour).Unix()
 	file := blockerUpdateTestFile(t, privateKey, version, []string{"network-only.example"})
 
 	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
