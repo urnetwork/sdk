@@ -151,6 +151,15 @@ var skipTypes = map[string]string{
 	"RemoteSubprotocol":         "Go/JS RPC session; native bindings use DeviceLocal subprotocol methods",
 	"DeviceLocalRpc":            "rpc gob internal (macOS parity: ignored)",
 	"DeviceRemoteRpc":           "rpc gob internal (macOS parity: ignored)",
+	// the macOS app's provider and its handoff with the packet tunnel
+	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
+	// process, their service, so there is nothing to hand off
+	"AppProvider":                             "macOS app provider handoff (gomobile only)",
+	"AppProviderStatusChangeListener":         "macOS app provider handoff (gomobile only)",
+	"AppProviderClientIdentityChangeListener": "macOS app provider handoff (gomobile only)",
+	"ClientLease":                             "macOS app provider handoff (gomobile only)",
+	"ClientLeaseHold":                         "macOS app provider handoff (gomobile only)",
+	"ClientLeaseReleaseRequestListener":       "macOS app provider handoff (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -186,6 +195,12 @@ var skipFuncs = map[string]string{
 	// the apple apps' MetricKit payloads (exit_diagnostics_metrickit.go)
 	"LogMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
 	"LogMetricKitMetricPayload":     "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
+	// the macOS app provider handoff, see skipTypes
+	"NewAppProvider":                     "macOS app provider handoff (gomobile only)",
+	"NewClientLease":                     "macOS app provider handoff (gomobile only)",
+	"AppProviderShouldRegisterLoginItem": "macOS app provider handoff (gomobile only)",
+	"ImportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
+	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{
