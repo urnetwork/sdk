@@ -189,7 +189,12 @@ func TestClientLeaseAppHolderReleasesToTheTunnel(t *testing.T) {
 	connect.AssertEqual(t, app.GetHeld(), true)
 
 	appHold.End()
-	result := <-tunnelAcquired
+	var result acquired
+	select {
+	case result = <-tunnelAcquired:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the tunnel did not take the client")
+	}
 	connect.AssertEqual(t, result.err, nil)
 	connect.AssertEqual(t, result.hold != nil, true)
 	connect.AssertEqual(t, tunnel.GetHeld(), true)

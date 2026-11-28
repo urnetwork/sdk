@@ -546,6 +546,29 @@ func (self *testingAppProviderFixture) waitAction(action appProviderAction) {
 	}
 }
 
+// Waits for `ready` to close. The bound only fails a broken test, so a
+// guarantee that breaks fails here rather than hanging; it orders nothing.
+func testingAwait(t *testing.T, ready <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ready:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s did not happen", what)
+	}
+}
+
+// Waits for an asynchronous Acquire to answer, bounded as testingAwait.
+func testingAwaitHold(t *testing.T, acquired chan *ClientLeaseHold) *ClientLeaseHold {
+	t.Helper()
+	select {
+	case hold := <-acquired:
+		return hold
+	case <-time.After(10 * time.Second):
+		t.Fatal("the tunnel did not take the client")
+		return nil
+	}
+}
+
 func testingAcquireAsync(lease *ClientLease, timeout time.Duration) chan *ClientLeaseHold {
 	acquired := make(chan *ClientLeaseHold, 1)
 	go func() {
@@ -593,7 +616,7 @@ func TestAppProviderHandsTheClientToTheTunnelAfterItsDeviceCloses(t *testing.T) 
 
 	tunnel := fixture.tunnelLease(fixture.instanceId)
 	tunnelAcquired := testingAcquireAsync(tunnel, 10*time.Second)
-	<-device.closeRequest
+	testingAwait(t, device.closeRequest, "the device's close")
 	fixture.waitStatus(AppProviderStatusStopping)
 	// the app's client is still closing: the tunnel's must not start
 	connect.AssertEqual(t, tunnel.GetHeld(), false)
@@ -604,7 +627,7 @@ func TestAppProviderHandsTheClientToTheTunnelAfterItsDeviceCloses(t *testing.T) 
 	}
 
 	close(closeGate)
-	hold := <-tunnelAcquired
+	hold := testingAwaitHold(t, tunnelAcquired)
 	connect.AssertEqual(t, hold != nil, true)
 	connect.AssertEqual(t, tunnel.GetHeld(), true)
 	// the status the app had before the request does not bring it back
@@ -709,8 +732,8 @@ func TestAppProviderReleaseRequestDuringStartStopsAfterTheStart(t *testing.T) {
 
 	close(startGate)
 	device := host.waitStarted(t)
-	<-device.closeRequest
-	hold := <-tunnelAcquired
+	testingAwait(t, device.closeRequest, "the device's close")
+	hold := testingAwaitHold(t, tunnelAcquired)
 	connect.AssertEqual(t, hold != nil, true)
 	fixture.waitStatus(AppProviderStatusWaiting)
 }
@@ -726,7 +749,7 @@ func TestAppProviderTunnelWantedGivesTheClientUp(t *testing.T) {
 	fixture.waitStatus(AppProviderStatusRunning)
 
 	fixture.provider.SetTunnelWanted(true)
-	<-device.closeRequest
+	testingAwait(t, device.closeRequest, "the device's close")
 	fixture.waitStatus(AppProviderStatusOff)
 	tunnel := fixture.tunnelLease(fixture.instanceId)
 	testingWaitHeldFree(t, tunnel)
@@ -758,7 +781,7 @@ func TestAppProviderNeverStopsTheClient(t *testing.T) {
 	fixture.waitStatus(AppProviderStatusRunning)
 
 	fixture.provider.SetProvideControlMode(ProvideControlModeNever)
-	<-device.closeRequest
+	testingAwait(t, device.closeRequest, "the device's close")
 	fixture.waitStatus(AppProviderStatusOff)
 	connect.AssertEqual(t, fixture.provider.GetProvidesWhileVpnOff(), false)
 	testingWaitHeldFree(t, fixture.tunnelLease(fixture.instanceId))
@@ -776,7 +799,7 @@ func TestAppProviderSignOutClosesThenWipes(t *testing.T) {
 
 	fixture.provider.SignOut()
 	fixture.waitAction(appProviderActionSignOut)
-	<-device.closeRequest
+	testingAwait(t, device.closeRequest, "the device's close")
 	events := host.eventList()
 	connect.AssertEqual(t, events[len(events)-1], "sign out "+fixture.clientId.String())
 	connect.AssertEqual(t, fixture.provider.GetClientIdentityJson(), "")
@@ -795,9 +818,9 @@ func TestAppProviderAnotherClientRestartsUnderItsOwnLease(t *testing.T) {
 	nextInstanceId := NewId()
 	nextClientId := connect.NewId()
 	fixture.provider.SetIdentity(`{"key":{"host_name":"test","env_name":"test"}}`, testingByJwt(nextClientId), nextInstanceId)
-	<-first.closeRequest
+	testingAwait(t, first.closeRequest, "the device's close")
 	second := host.waitStarted(t)
-	<-first.done()
+	testingAwait(t, first.done(), "the device's close completing")
 	connect.AssertEqual(t, second.identity.clientId, nextClientId.String())
 	// the test leases share one port, so the leases are read from the app's
 	// side: the old instance's is let go, the new one's is held
@@ -987,7 +1010,7 @@ func TestAppProviderCloseKeepsTheLeaseUntilTheDeviceCloses(t *testing.T) {
 	fixture.waitStatus(AppProviderStatusRunning)
 
 	fixture.provider.Close()
-	<-device.closeRequest
+	testingAwait(t, device.closeRequest, "the device's close")
 	tunnel := fixture.tunnelLease(fixture.instanceId)
 	connect.AssertEqual(t, tunnel.TryAcquire() == nil, true)
 
