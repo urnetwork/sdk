@@ -22,9 +22,9 @@ import (
 // fetches through the device's api transport with no credential when the user
 // turns the blocker on. Keys come from fixed test seeds, never production.
 
-// A signed update file blocking names, packed as the
-// generator packs (connect blocker/main.go): the leading six bytes of
-// SHA256(pepper || name), bucketed by the first byte.
+// A signed update file blocking names, packed as the generator packs (connect
+// blocker/main.go): the leading six bytes of SHA256(pepper || name), bucketed
+// by the first byte.
 func blockerUpdateTestFile(t *testing.T, privateKey ed25519.PrivateKey, version int64, names []string) []byte {
 	t.Helper()
 	pepper := strings.Repeat("q", 32)

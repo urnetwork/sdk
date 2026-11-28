@@ -20,9 +20,9 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// Builds the updater for an app device with local state.
-// It runs until ctx, the device's own, ends; the device's lifecycle join waits
-// for it, so nothing writes the storage directory after the device closes.
+// Builds the updater for an app device with local state. It runs until ctx,
+// the device's own, ends; the device's lifecycle join waits for it, so nothing
+// writes the storage directory after the device closes.
 func (self *DeviceLocal) startBlockerUpdater(
 	ctx context.Context,
 	settings *DeviceLocalSettings,
@@ -58,10 +58,10 @@ func (self *DeviceLocal) startBlockerUpdater(
 	}()
 }
 
-// Gets the published signed list through the transport
-// every api call of this device uses, with no credential: the file is public
-// and the same for every device, so the request names no account and no host.
-// currentVersion lets the api answer 304 when it has nothing newer.
+// Gets the published signed list through the transport every api call of this
+// device uses, with no credential: the file is public and the same for every
+// device, so the request names no account and no host. currentVersion lets the
+// api answer 304 when it has nothing newer.
 func (self *DeviceLocal) fetchBlockerUpdate(ctx context.Context, currentVersion int64) ([]byte, error) {
 	api := self.api
 	ctx = api.clientInfoContext(ctx)
