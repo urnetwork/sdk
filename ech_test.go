@@ -38,7 +38,7 @@ func testWaitAsyncLocalState(t *testing.T, asyncLocalState *AsyncLocalState) {
 }
 
 // A space's list is for its api and platform names, their family names and
-// its gossip name: the names the edge serves for it.
+// its gossip name: the names the edge serves for it, under the space host.
 func TestSpaceEchEdgeHostsAreTheEdgeNames(t *testing.T) {
 	key := NewNetworkSpaceKey("space.example", "main")
 	values := &NetworkSpaceValues{}
@@ -55,6 +55,15 @@ func TestSpaceEchEdgeHostsAreTheEdgeNames(t *testing.T) {
 	}
 	if !slices.Equal(edgeHosts, want) {
 		t.Fatalf("edge hosts %q, want %q", edgeHosts, want)
+	}
+
+	// a url overridden to another domain is not the edge's
+	overridden := &NetworkSpaceValues{GossipUrl: "wss://gossip.elsewhere.example"}
+	edgeHosts = spaceEchEdgeHosts(key, overridden, "https://api.other.example", ServiceUrl(key, overridden, "wss", "connect"))
+	slices.Sort(edgeHosts)
+	want = []string{"connect-v4.space.example", "connect-v6.space.example", "connect.space.example"}
+	if !slices.Equal(edgeHosts, want) {
+		t.Fatalf("edge hosts with overrides %q, want %q", edgeHosts, want)
 	}
 }
 

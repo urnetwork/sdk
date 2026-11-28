@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/urnetwork/connect"
 )
@@ -38,16 +39,24 @@ const echConfigStateFileName = ".ech_config"
 
 // The names a space's ECH config list is for: the hosts of its api and
 // platform urls, their family names (familyServiceUrl), and its gossip host,
-// the names the edge serves for the space. A url that names no host adds
-// nothing.
+// the names the edge serves for the space. Only names under the space host
+// count: an api, platform or gossip url a space overrides to another domain
+// may be served by something other than the edge, and an ECH dial there
+// would fail, which counts against ECH on the network for every edge name. A
+// url that names no host adds nothing.
 func spaceEchEdgeHosts(key *NetworkSpaceKey, values *NetworkSpaceValues, apiUrl string, platformUrl string) []string {
+	spaceHost := connect.NormalizeExtenderNetworkHost(spaceHostName(key, values))
 	edgeHosts := []string{}
 	add := func(serviceUrl string) {
 		parsedUrl, err := url.Parse(serviceUrl)
 		if err != nil {
 			return
 		}
-		if hostName := connect.NormalizeExtenderNetworkHost(parsedUrl.Hostname()); hostName != "" && !slices.Contains(edgeHosts, hostName) {
+		hostName := connect.NormalizeExtenderNetworkHost(parsedUrl.Hostname())
+		if spaceHost == "" || !strings.HasSuffix(hostName, "."+spaceHost) {
+			return
+		}
+		if !slices.Contains(edgeHosts, hostName) {
 			edgeHosts = append(edgeHosts, hostName)
 		}
 	}
