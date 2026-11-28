@@ -24890,6 +24890,23 @@ func urnet_websocket_device_rpc_listener_close(self C.uint64_t, outError **C.cha
 	return C.bool(true)
 }
 
+//export urnet_widget_unpaid_data_provided_for_provider_status
+func urnet_widget_unpaid_data_provided_for_provider_status(result *C.char) *C.char {
+	defer cgoGuard("urnet_widget_unpaid_data_provided_for_provider_status")
+	var result_ *sdk.GetProviderStatusResult
+	if result != nil {
+		result_ = &sdk.GetProviderStatusResult{}
+		if !goJson(result, result_, "urnet_widget_unpaid_data_provided_for_provider_status") {
+			return nil
+		}
+	}
+	r0 := sdk.WidgetUnpaidDataProvidedForProviderStatus(result_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_widget_unpaid_data_provided_for_provider_status")
+}
+
 //export urnet_write_heap_profile
 func urnet_write_heap_profile(path *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_write_heap_profile")

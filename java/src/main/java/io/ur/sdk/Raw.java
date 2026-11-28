@@ -1851,6 +1851,7 @@ public interface Raw extends Library {
   Pointer urnet_vless_networks();
   Pointer urnet_vless_securities();
   Pointer urnet_vless_settings_link(String a0);
+  Pointer urnet_widget_unpaid_data_provided_for_provider_status(String a0);
   byte urnet_write_heap_profile(String a0, PointerByReference a1);
   Pointer urnet_write_heap_profile_for_diag(String a0, PointerByReference a1);
   void urnet_io_loop_close(long a0);

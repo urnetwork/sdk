@@ -1474,6 +1474,7 @@ struct WalletCircleTransferOutResult;
 struct WalletKeyPair;
 struct WalletValidateAddressArgs;
 struct WalletValidateAddressResult;
+struct WidgetUnpaidDataProvided;
 struct WindowStatus;
 
 using AccountEpochList = std::vector<AccountEpoch>;
@@ -5447,6 +5448,11 @@ struct WalletValidateAddressResult {
 	std::optional<bool> valid;
 };
 
+struct WidgetUnpaidDataProvided {
+	int64_t Epoch{};
+	int64_t UnpaidByteCount{};
+};
+
 struct WindowStatus {
 	int64_t ConnectionGeneration{};
 	int64_t TargetSize{};
@@ -6378,6 +6384,8 @@ inline void to_json(nlohmann::json& j, const WalletValidateAddressArgs& v);
 inline void from_json(const nlohmann::json& j, WalletValidateAddressArgs& v);
 inline void to_json(nlohmann::json& j, const WalletValidateAddressResult& v);
 inline void from_json(const nlohmann::json& j, WalletValidateAddressResult& v);
+inline void to_json(nlohmann::json& j, const WidgetUnpaidDataProvided& v);
+inline void from_json(const nlohmann::json& j, WidgetUnpaidDataProvided& v);
 inline void to_json(nlohmann::json& j, const WindowStatus& v);
 inline void from_json(const nlohmann::json& j, WindowStatus& v);
 
@@ -24314,6 +24322,23 @@ inline void from_json(const nlohmann::json& j, WalletValidateAddressResult& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.valid = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const WidgetUnpaidDataProvided& v) {
+	j = nlohmann::json::object();
+	j["Epoch"] = v.Epoch;
+	j["UnpaidByteCount"] = v.UnpaidByteCount;
+}
+inline void from_json(const nlohmann::json& j, WidgetUnpaidDataProvided& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Epoch"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Epoch);
+	}
+	if (auto it = j.find("UnpaidByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UnpaidByteCount);
 	}
 }
 
@@ -43791,6 +43816,20 @@ inline std::string vlessSettingsLink(const std::optional<VlessSettings>& setting
 	}
 	char* r_c = urnet_vless_settings_link(settings_c);
 	return detail::takeString(r_c);
+}
+inline std::optional<WidgetUnpaidDataProvided> widgetUnpaidDataProvidedForProviderStatus(const std::optional<GetProviderStatusResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_widget_unpaid_data_provided_for_provider_status(result_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<WidgetUnpaidDataProvided>(r_s->c_str());
 }
 inline void writeHeapProfile(const std::string& path) {
 	char* err_c = nullptr;
