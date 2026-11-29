@@ -337,10 +337,14 @@ func TestDeviceLocalProxiedExitLeavesThroughTheSpaceProxy(t *testing.T) {
 	})
 	defer unsub()
 
-	source := connect.SourceId(connect.NewId())
+	// The loopback canary exercises trusted network egress. Public egress
+	// rejects loopback before either the proxy or native dial can run.
+	sourceId := connect.NewId()
+	device.provider.client.ContractManager().AddNoContractPeer(sourceId)
+	source := connect.SourceId(sourceId)
 	udpPort := udpDestination.LocalAddr().(*net.UDPAddr).Port
 	datagram := craftIpv4Packet(connect.IpProtocolUdp, net.ParseIP("10.0.0.1"), 40000, net.ParseIP("127.0.0.1"), udpPort, false, []byte("exit"))
-	if !localUserNat.SendPacket(source, protocol.ProvideMode_Public, datagram, -1) {
+	if !localUserNat.SendPacket(source, protocol.ProvideMode_Network, datagram, -1) {
 		t.Fatal("the datagram was not queued")
 	}
 	select {
@@ -358,7 +362,7 @@ func TestDeviceLocalProxiedExitLeavesThroughTheSpaceProxy(t *testing.T) {
 
 	tcpPort := tcpDestination.listener.Addr().(*net.TCPAddr).Port
 	syn := craftIpv4Packet(connect.IpProtocolTcp, net.ParseIP("10.0.0.1"), 40001, net.ParseIP("127.0.0.1"), tcpPort, true, nil)
-	if !localUserNat.SendPacket(source, protocol.ProvideMode_Public, syn, -1) {
+	if !localUserNat.SendPacket(source, protocol.ProvideMode_Network, syn, -1) {
 		t.Fatal("the syn was not queued")
 	}
 	socks.waitTarget(t, ctx, tcpDestination, tcpDestination.listener.Addr().String())
@@ -380,7 +384,9 @@ func TestDeviceLocalUnproxiedExitLeavesFromThisHost(t *testing.T) {
 
 	tcpPort := tcpDestination.listener.Addr().(*net.TCPAddr).Port
 	syn := craftIpv4Packet(connect.IpProtocolTcp, net.ParseIP("10.0.0.1"), 40001, net.ParseIP("127.0.0.1"), tcpPort, true, nil)
-	if !localUserNat.SendPacket(connect.SourceId(connect.NewId()), protocol.ProvideMode_Public, syn, -1) {
+	sourceId := connect.NewId()
+	device.provider.client.ContractManager().AddNoContractPeer(sourceId)
+	if !localUserNat.SendPacket(connect.SourceId(sourceId), protocol.ProvideMode_Network, syn, -1) {
 		t.Fatal("the syn was not queued")
 	}
 	select {
