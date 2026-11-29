@@ -134,9 +134,9 @@ func (self *IoLoop) run() {
 	// reusable buffer, then copy the exact packet into the matching message-pool
 	// class. This adds one bounded memory copy, but lets the common 40--100 byte
 	// TCP ACK retain 256 bytes instead of 2 KiB and avoids a Get/Return pair for
-	// every nonblocking EAGAIN probe. The staging buffer escapes at most once for
-	// the lifetime of the loop.
-	var readBuffer [2048]byte
+	// every nonblocking EAGAIN probe. The staging buffer holds one packet of the
+	// tunnel interface mtu and is allocated once for the lifetime of the loop.
+	readBuffer := make([]byte, max(2048, connect.DefaultTunnelMtu))
 	for {
 		select {
 		case <-self.ctx.Done():
