@@ -9996,6 +9996,13 @@ func urnet_crypto_asset_ticker(asset *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_crypto_checkout_url
+func urnet_crypto_checkout_url(linkHostName *C.char, authCode *C.char, language *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_checkout_url")
+	r0 := sdk.CryptoCheckoutUrl(goString(linkHostName), goString(authCode), goString(language))
+	return cString(string(r0))
+}
+
 //export urnet_crypto_invoice_view_controller_add_crypto_invoice_listener
 func urnet_crypto_invoice_view_controller_add_crypto_invoice_listener(self C.uint64_t, listener_crypto_invoice_changed C.urnet_crypto_invoice_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_crypto_invoice_view_controller_add_crypto_invoice_listener")
@@ -23928,6 +23935,13 @@ func urnet_solana_wallet_failure_for(source *C.char, code *C.char, walletName *C
 		return nil
 	}
 	return cJson(r0, "urnet_solana_wallet_failure_for")
+}
+
+//export urnet_store_paywall_for
+func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.bool, billingCountry *C.char) *C.char {
+	defer cgoGuard("urnet_store_paywall_for")
+	r0 := sdk.StorePaywallFor(bool(billingUnavailable), bool(productUnavailable), goString(billingCountry))
+	return cString(string(r0))
 }
 
 //export urnet_sub_close

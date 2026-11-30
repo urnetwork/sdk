@@ -1612,6 +1612,7 @@ module URnetwork
       attach_function :urnet_crypto_asset_quote_decimals, [:string], :int64, blocking: true
       attach_function :urnet_crypto_asset_sells, [:string, :string, :string], :bool, blocking: true
       attach_function :urnet_crypto_asset_ticker, [:string], :pointer, blocking: true
+      attach_function :urnet_crypto_checkout_url, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_crypto_paid_asset, [:string, :string], :pointer, blocking: true
       attach_function :urnet_crypto_payment_event_product, [:string], :pointer, blocking: true
       attach_function :urnet_crypto_payment_qr_text, [:string, :string, :string], :pointer, blocking: true
@@ -1831,6 +1832,7 @@ module URnetwork
       attach_function :urnet_sn_wallet_disconnectable, [:string], :bool, blocking: true
       attach_function :urnet_sn_wallet_has_wallet, [:string], :bool, blocking: true
       attach_function :urnet_solana_wallet_failure_for, [:string, :string, :string], :pointer, blocking: true
+      attach_function :urnet_store_paywall_for, [:bool, :bool, :string], :pointer, blocking: true
       attach_function :urnet_suggest_emoji_tag, [:int64], :pointer, blocking: true
       attach_function :urnet_transport_settings_auto_modes, [:string], :pointer, blocking: true
       attach_function :urnet_transport_settings_enabled_transport_types, [:string], :pointer, blocking: true

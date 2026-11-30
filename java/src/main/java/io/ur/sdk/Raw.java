@@ -1613,6 +1613,7 @@ public interface Raw extends Library {
   long urnet_crypto_asset_quote_decimals(String a0);
   byte urnet_crypto_asset_sells(String a0, String a1, String a2);
   Pointer urnet_crypto_asset_ticker(String a0);
+  Pointer urnet_crypto_checkout_url(String a0, String a1, String a2);
   Pointer urnet_crypto_paid_asset(String a0, String a1);
   Pointer urnet_crypto_payment_event_product(String a0);
   Pointer urnet_crypto_payment_qr_text(String a0, String a1, String a2);
@@ -1832,6 +1833,7 @@ public interface Raw extends Library {
   byte urnet_sn_wallet_disconnectable(String a0);
   byte urnet_sn_wallet_has_wallet(String a0);
   Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2);
+  Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
   Pointer urnet_suggest_emoji_tag(long a0);
   Pointer urnet_transport_settings_auto_modes(String a0);
   Pointer urnet_transport_settings_enabled_transport_types(String a0);
