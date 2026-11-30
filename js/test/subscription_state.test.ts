@@ -15,7 +15,7 @@ const vectors = JSON.parse(readFileSync(new URL("./subscription_state_vectors.js
 
 // The vector's want, in the twin's camelCase.
 function camel(want: any): any {
-  const out: any = { paymentFailed: null, trial: null };
+  const out: any = { paymentFailed: null, trial: null, trialKnown: want.trial_known };
   if (want.payment_failed) {
     const p = want.payment_failed;
     out.paymentFailed = {

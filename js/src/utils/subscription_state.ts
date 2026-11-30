@@ -63,6 +63,8 @@ export interface TrialStatus {
 export interface SubscriptionState {
   paymentFailed: PaymentFailedNotice | null;
   trial: TrialStatus | null;
+  /** the trial is known: the balance is read, and it shows no plan or the details are read too */
+  trialKnown: boolean;
 }
 
 type Loose = Record<string, any> | null | undefined;
@@ -100,7 +102,7 @@ export function subscriptionStateFor(
   cryptoPaySupported: boolean,
   nowMillis: number,
 ): SubscriptionState {
-  const state: SubscriptionState = { paymentFailed: null, trial: null };
+  const state: SubscriptionState = { paymentFailed: null, trial: null, trialKnown: false };
   if (!balance) return state;
 
   const pastDue = field(balance, "payment_past_due");
@@ -119,6 +121,7 @@ export function subscriptionStateFor(
   }
 
   const subscriptions = field(details, "subscriptions");
+  state.trialKnown = !field(balance, "current_subscription") || details != null;
   if (!field(balance, "current_subscription") || !Array.isArray(subscriptions)) return state;
   for (const detail of subscriptions) {
     const trialObject = field(detail, "trial");

@@ -126,10 +126,14 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_BALANCE_CODE_KIND_DATA "data"
 #define URNET_BALANCE_CODE_KIND_PRO_GIFT "pro_gift"
 #define URNET_BALANCE_CODE_LENGTH 26
+#define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_OWN_GIFT "gift_own_gift"
+#define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_WELCOME_OFFER "gift_welcome_offer"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_ALREADY_REDEEMED "already_redeemed"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_INVALID "invalid"
+#define URNET_BALANCE_CODE_REDEEM_OUTCOME_OWN_GIFT "own_gift"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_REDEEMED "redeemed"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_UNKNOWN "unknown"
+#define URNET_BALANCE_CODE_REDEEM_OUTCOME_WELCOME_OFFER "welcome_offer"
 #define URNET_BITTENSOR_CHAIN_ERROR_WRONG_CHAIN "bittensor_wrong_chain"
 #define URNET_BITTENSOR_CONVERT_ERROR_AMOUNT_TOO_HIGH "convert_amount_too_high"
 #define URNET_BITTENSOR_CONVERT_ERROR_AMOUNT_TOO_LOW "convert_amount_too_low"
@@ -648,6 +652,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_PURCHASE_CONFIRMATION_STATE_IDLE "idle"
 #define URNET_PURCHASE_CONFIRMATION_STATE_WAITING_FOR_CONFIRMATION "waiting_for_confirmation"
 #define URNET_PURCHASE_ERROR_CODE_ASSET_UNAVAILABLE "asset_unavailable"
+#define URNET_PURCHASE_ERROR_CODE_CARD_DECLINED "card_declined"
 #define URNET_PURCHASE_ERROR_CODE_GUEST_SIGN_IN_REQUIRED "guest_sign_in_required"
 #define URNET_PURCHASE_ERROR_CODE_INCORRECT_CVC "incorrect_cvc"
 #define URNET_PURCHASE_ERROR_CODE_QUOTE_EXPIRED "quote_expired"
@@ -5961,6 +5966,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* RedeemBalanceCodeError (json):
  *   message: string
+ *   code?: string
  */
 
 /* RedeemBalanceCodePro (json):
@@ -7143,6 +7149,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SubscriptionState (json):
  *   PaymentFailed: PaymentFailedNotice | null
  *   Trial: TrialStatus | null
+ *   TrialKnown: boolean
  */
 
 /* SubscriptionTrial (json):

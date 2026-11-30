@@ -177,10 +177,14 @@ inline constexpr const char* AuthVerifySendErrorCodeSendFailed = "verify_send_fa
 inline constexpr const char* BalanceCodeKindData = "data";
 inline constexpr const char* BalanceCodeKindProGift = "pro_gift";
 inline constexpr int64_t BalanceCodeLength = 26;
+inline constexpr const char* BalanceCodeRedeemErrorCodeOwnGift = "gift_own_gift";
+inline constexpr const char* BalanceCodeRedeemErrorCodeWelcomeOffer = "gift_welcome_offer";
 inline constexpr const char* BalanceCodeRedeemOutcomeAlreadyRedeemed = "already_redeemed";
 inline constexpr const char* BalanceCodeRedeemOutcomeInvalid = "invalid";
+inline constexpr const char* BalanceCodeRedeemOutcomeOwnGift = "own_gift";
 inline constexpr const char* BalanceCodeRedeemOutcomeRedeemed = "redeemed";
 inline constexpr const char* BalanceCodeRedeemOutcomeUnknown = "unknown";
+inline constexpr const char* BalanceCodeRedeemOutcomeWelcomeOffer = "welcome_offer";
 inline constexpr const char* BittensorChainErrorWrongChain = "bittensor_wrong_chain";
 inline constexpr const char* BittensorConvertErrorAmountTooHigh = "convert_amount_too_high";
 inline constexpr const char* BittensorConvertErrorAmountTooLow = "convert_amount_too_low";
@@ -699,6 +703,7 @@ inline constexpr const char* PurchaseConfirmationStateConfirmed = "confirmed";
 inline constexpr const char* PurchaseConfirmationStateIdle = "idle";
 inline constexpr const char* PurchaseConfirmationStateWaitingForConfirmation = "waiting_for_confirmation";
 inline constexpr const char* PurchaseErrorCodeAssetUnavailable = "asset_unavailable";
+inline constexpr const char* PurchaseErrorCodeCardDeclined = "card_declined";
 inline constexpr const char* PurchaseErrorCodeGuestSignInRequired = "guest_sign_in_required";
 inline constexpr const char* PurchaseErrorCodeIncorrectCvc = "incorrect_cvc";
 inline constexpr const char* PurchaseErrorCodeQuoteExpired = "quote_expired";
@@ -4194,6 +4199,7 @@ struct RedeemBalanceCodeArgs {
 
 struct RedeemBalanceCodeError {
 	std::string message{};
+	std::optional<std::string> code;
 };
 
 struct RedeemBalanceCodePro {
@@ -5273,6 +5279,7 @@ struct TrialStatus {
 struct SubscriptionState {
 	std::optional<PaymentFailedNotice> PaymentFailed;
 	std::optional<TrialStatus> Trial;
+	bool TrialKnown{};
 };
 
 struct ThroughputSample {
@@ -18632,6 +18639,9 @@ inline void from_json(const nlohmann::json& j, RedeemBalanceCodeArgs& v) {
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeError& v) {
 	j = nlohmann::json::object();
 	j["message"] = v.message;
+	if (v.code) {
+		j["code"] = *v.code;
+	}
 }
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v) {
 	if (!j.is_object()) {
@@ -18639,6 +18649,11 @@ inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v) {
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
 	}
 }
 
@@ -23542,6 +23557,7 @@ inline void to_json(nlohmann::json& j, const SubscriptionState& v) {
 	if (v.Trial) {
 		j["Trial"] = *v.Trial;
 	}
+	j["TrialKnown"] = v.TrialKnown;
 }
 inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 	if (!j.is_object()) {
@@ -23556,6 +23572,9 @@ inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 		TrialStatus tmp{};
 		it->get_to(tmp);
 		v.Trial = std::move(tmp);
+	}
+	if (auto it = j.find("TrialKnown"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TrialKnown);
 	}
 }
 

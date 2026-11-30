@@ -121,6 +121,12 @@ type TrialStatus struct {
 type SubscriptionState struct {
 	PaymentFailed *PaymentFailedNotice
 	Trial         *TrialStatus
+	// whether Trial is known: the balance is read, and it shows no plan or
+	// the details are read too. While it is not, Trial is nil for want of the
+	// details, not because there is no trial, so the reminder is left as it is
+	// (TrialReminderPlanFor): canceled and scheduled again it would show
+	// twice.
+	TrialKnown bool
 }
 
 // Whether a url is one an app may open: https only.
@@ -177,6 +183,7 @@ func SubscriptionStateFor(
 		}
 		state.PaymentFailed = notice
 	}
+	state.TrialKnown = balance.CurrentSubscription == nil || details != nil
 	if balance.CurrentSubscription == nil || details == nil || details.Subscriptions == nil {
 		return state
 	}
@@ -334,8 +341,16 @@ func trialReminderPlanFor(
 		}
 		return &TrialReminderPlan{Action: TrialReminderActionCancel, CancelId: scheduledReminderId}
 	}
-	if !enabled || state == nil || state.Trial == nil || !state.Trial.Renews {
-		// switched off, or no charge is coming: converted, cancelled, refunded
+	if !enabled {
+		return cancel()
+	}
+	if state == nil || !state.TrialKnown {
+		// not known yet (the details are not read): leave the reminder as it
+		// is, or one that showed would be canceled and shown again
+		return &TrialReminderPlan{Action: TrialReminderActionNone}
+	}
+	if state.Trial == nil || !state.Trial.Renews {
+		// no charge is coming: converted, cancelled, refunded
 		return cancel()
 	}
 	if trialReminderId(state.Trial) == scheduledReminderId {
@@ -357,7 +372,9 @@ func trialReminderPlanFor(
 // default). scheduledReminderId is the id of the reminder the app scheduled
 // last ("" for none), which the app keeps across launches and replaces with
 // the plan's Reminder.Id after it schedules, or "" after it cancels. A
-// reminder that already showed keeps its id, so it never shows twice.
+// reminder that already showed keeps its id, so it never shows twice, and
+// while the trial is not known (TrialKnown: the details are not read yet) the
+// plan leaves the reminder as it is.
 func TrialReminderPlanFor(state *SubscriptionState, enabled bool, scheduledReminderId string, nowMillis int64) *TrialReminderPlan {
 	return trialReminderPlanFor(state, enabled, scheduledReminderId, time.UnixMilli(nowMillis), defaultTrialReminderSettings())
 }

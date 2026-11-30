@@ -37,6 +37,7 @@ type subscriptionStateVector struct {
 			PriceCurrency     string `json:"price_currency"`
 			MessageKey        string `json:"message_key"`
 		} `json:"trial"`
+		TrialKnown bool `json:"trial_known"`
 	} `json:"want"`
 }
 
@@ -80,6 +81,9 @@ func TestSubscriptionStateVectors(t *testing.T) {
 		state := SubscriptionStateFor(balance, details, vector.CryptoPaySupported, now.UnixMilli())
 
 		want := vector.Want
+		if state.TrialKnown != want.TrialKnown {
+			t.Errorf("%s: trial known %t, want %t", vector.Name, state.TrialKnown, want.TrialKnown)
+		}
 		switch {
 		case want.PaymentFailed == nil && state.PaymentFailed != nil:
 			t.Errorf("%s: payment failed %+v, want none", vector.Name, state.PaymentFailed)
@@ -154,7 +158,7 @@ func subscriptionStateTestTrial(end time.Time, renews bool, cadence string, amou
 		trial.PriceAmountMicros = amountMicros
 		trial.PriceCurrency = "USD"
 	}
-	return &SubscriptionState{Trial: trial}
+	return &SubscriptionState{Trial: trial, TrialKnown: true}
 }
 
 // When the reminder shows, with which words, and that it is scheduled once,
@@ -196,10 +200,9 @@ func TestTrialReminderPlan(t *testing.T) {
 
 	// converted, cancelled or refunded: no trial that renews, so it is canceled
 	for name, ended := range map[string]*SubscriptionState{
-		"no trial":       {},
+		"no trial":       {TrialKnown: true},
 		"won't renew":    subscriptionStateTestTrial(end, false, "yearly", 39_990_000),
-		"no state":       nil,
-		"payment failed": {PaymentFailed: &PaymentFailedNotice{Store: "stripe"}},
+		"payment failed": {PaymentFailed: &PaymentFailedNotice{Store: "stripe"}, TrialKnown: true},
 	} {
 		plan := trialReminderPlanFor(ended, true, reminder.Id, now, settings)
 		if plan.Action != TrialReminderActionCancel || plan.CancelId != reminder.Id || plan.Reminder != nil {
@@ -210,7 +213,28 @@ func TestTrialReminderPlan(t *testing.T) {
 		}
 	}
 
-	// the switch off cancels; back on schedules again
+	// the root cause of a reminder shown twice: at launch the balance shows
+	// the plan before the details are read, so no trial is known yet. That is
+	// no reason to cancel: a reminder that showed, canceled and scheduled
+	// again within the trial's last two days, would show again. Not known
+	// leaves it as it is.
+	for name, unknown := range map[string]*SubscriptionState{
+		"details not read": {TrialKnown: false},
+		"no state":         nil,
+	} {
+		if plan := trialReminderPlanFor(unknown, true, reminder.Id, end.Add(-24*time.Hour), settings); plan.Action != TrialReminderActionNone {
+			t.Errorf("%s: %+v, want the reminder left as it is", name, plan)
+		}
+	}
+	// read since: the same trial, the same id, nothing more
+	if plan := trialReminderPlanFor(state, true, reminder.Id, end.Add(-24*time.Hour), settings); plan.Action != TrialReminderActionNone {
+		t.Fatalf("after the read: %+v", plan)
+	}
+
+	// the switch off cancels, known or not; back on schedules again
+	if plan := trialReminderPlanFor(&SubscriptionState{}, false, reminder.Id, now, settings); plan.Action != TrialReminderActionCancel {
+		t.Fatalf("switch off, not known: %+v", plan)
+	}
 	if plan := trialReminderPlanFor(state, false, reminder.Id, now, settings); plan.Action != TrialReminderActionCancel {
 		t.Fatalf("switch off: %+v", plan)
 	}

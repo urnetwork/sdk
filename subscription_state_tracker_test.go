@@ -96,30 +96,38 @@ func TestSubscriptionStateTrackerReadsTheDetailsWhenDue(t *testing.T) {
 	tracker.AddSubscriptionStateListener(listener)
 	end := now.Add(14 * 24 * time.Hour)
 
-	// a free plan reads nothing
+	// a free plan reads nothing; the trial is known: there is none
 	tracker.UpdateBalance(subscriptionStateTestBalance("", false))
-	if fake.reads() != 0 || tracker.GetTrialStatus() != nil || listener.get() != 0 {
-		t.Fatalf("free: reads %d, trial %+v, notified %d", fake.reads(), tracker.GetTrialStatus(), listener.get())
+	if fake.reads() != 0 || tracker.GetTrialStatus() != nil || !tracker.GetState().TrialKnown || listener.get() != 1 {
+		t.Fatalf("free: reads %d, trial %+v, state %+v, notified %d", fake.reads(), tracker.GetTrialStatus(), tracker.GetState(), listener.get())
 	}
 
-	// a plan: one read, and its trial shows
+	// a plan: one read, and until it answers the trial is not known, so the
+	// reminder is left as it is
 	tracker.UpdateBalance(subscriptionStateTestBalance("stripe", false))
 	tracker.UpdateBalance(subscriptionStateTestBalance("stripe", false))
 	if fake.reads() != 1 {
 		t.Fatalf("reads %d, want one in flight", fake.reads())
 	}
+	if tracker.GetState().TrialKnown || listener.get() != 2 {
+		t.Fatalf("before the read: state %+v, notified %d", tracker.GetState(), listener.get())
+	}
+	if plan := tracker.TrialReminderPlan(true, "trial-scheduled"); plan.Action != TrialReminderActionNone {
+		t.Fatalf("the reminder before the read: %+v", plan)
+	}
+	// then its trial shows
 	fake.answer(0, subscriptionStateTestDetails("stripe", end, true), nil)
 	trial := tracker.GetTrialStatus()
 	if trial == nil || trial.EndTimeMillis != end.UnixMilli() || !trial.Renews || trial.MessageKey != TrialStatusMessageThenYearly {
 		t.Fatalf("trial %+v", trial)
 	}
-	if listener.get() != 1 {
-		t.Fatalf("notified %d, want once", listener.get())
+	if listener.get() != 3 {
+		t.Fatalf("notified %d, want once more", listener.get())
 	}
 
 	// the same balance reads nothing more, until the refresh interval
 	tracker.UpdateBalance(subscriptionStateTestBalance("stripe", false))
-	if fake.reads() != 1 || listener.get() != 1 {
+	if fake.reads() != 1 || listener.get() != 3 {
 		t.Fatalf("an unchanged balance read again: %d, notified %d", fake.reads(), listener.get())
 	}
 	now = now.Add(6 * time.Hour)
