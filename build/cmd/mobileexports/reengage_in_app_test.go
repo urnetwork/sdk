@@ -6,9 +6,11 @@ import (
 )
 
 // Keeps the in-app re-engagement rules (reengage_in_app.go) on the android and
-// ios views: the apps open a ReengageInApp on their network space and event
-// queue, schedule its LocalNotificationPlan, and show ReengageWelcomeBack, so
-// every method and every field they read must be one gobind binds.
+// ios views, the apple packet tunnel's ios_extension slice included: the apps
+// open a ReengageInApp on their network space (or, on apple, a dir the app and
+// the tunnel share) and event queue, schedule its LocalNotificationPlan, and
+// show ReengageWelcomeBack, so every method and every field they read must be
+// one gobind binds.
 func TestMobileReengageInAppIsBound(t *testing.T) {
 	for _, view := range []struct {
 		goos string
@@ -16,6 +18,9 @@ func TestMobileReengageInAppIsBound(t *testing.T) {
 	}{
 		{goos: "android", tags: "sdk_mobile_bind"},
 		{goos: "ios", tags: "sdk_mobile_bind"},
+		// the apple packet tunnel records connections into the shared dir
+		// (NewReengageInAppInDir) and schedules the plan itself
+		{goos: "ios", tags: "sdk_mobile_bind,ios_extension"},
 	} {
 		loaded := testingLoadMobileView(t, view.goos, view.tags)
 		scope := loaded.Types.Scope()
