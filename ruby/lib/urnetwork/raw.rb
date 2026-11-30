@@ -1457,6 +1457,25 @@ module URnetwork
       attach_function :urnet_proxy_device_get_device, [:uint64], :uint64, blocking: true
       attach_function :urnet_proxy_device_get_done, [:uint64], :bool, blocking: true
       attach_function :urnet_proxy_device_get_proxy_config_result, [:uint64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_auto_connect_offer_accepted, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_auto_connect_offer_dismissed, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_auto_connect_offer_shown, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_get_quiet_days, [:uint64], :int64, blocking: true
+      attach_function :urnet_reengage_in_app_get_reminder_plan, [:uint64, :bool, :int64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_get_reminders_enabled, [:uint64], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_get_welcome_back, [:uint64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_record_connected, [:uint64, :bool, :int64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_record_reminder_opened, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_reset, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_set_device_region, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_set_plan, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_set_reminders_enabled, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_reengage_in_app_should_offer_auto_connect, [:uint64, :bool, :bool], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_submit_stop_reason, [:uint64, :string], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_take_due_reminder, [:uint64, :int64, :bool], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_welcome_back_connect, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_welcome_back_dismissed, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_welcome_back_shown, [:uint64], :void, blocking: true
       attach_function :urnet_referral_code_view_controller_add_referral_code_fetch_error_listener, [:uint64, :urnet_referral_code_fetch_error_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_referral_code_view_controller_add_referral_code_listener, [:uint64, :urnet_referral_code_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_referral_code_view_controller_close, [:uint64], :void, blocking: true
@@ -1756,6 +1775,8 @@ module URnetwork
       attach_function :urnet_new_purchase_completed_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
       attach_function :urnet_new_purchase_failed_event, [:string, :string, :string, :bool, :double, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_purchase_started_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
+      attach_function :urnet_new_reengage_in_app, [:uint64, :string, :uint64], :uint64, blocking: true
+      attach_function :urnet_new_reengage_in_app_in_dir, [:string, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_sign_in_manage_devices_view_controller, [:uint64, :string, :urnet_manage_devices_sign_in_retry_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_signup_optout_changed_event, [:bool], :pointer, blocking: true
       attach_function :urnet_new_sn_chain_settings, [], :pointer, blocking: true
@@ -1795,6 +1816,8 @@ module URnetwork
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
+      attach_function :urnet_reengage_reasons, [], :pointer, blocking: true
+      attach_function :urnet_reengage_reminder_keys, [], :pointer, blocking: true
       attach_function :urnet_regional_control_doh_urls, [:string], :pointer, blocking: true
       attach_function :urnet_report_memory_trim_level, [:int64], :void, blocking: true
       attach_function :urnet_saving_percent, [:double, :double, :int64], :int64, blocking: true

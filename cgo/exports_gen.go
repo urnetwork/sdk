@@ -21323,6 +21323,50 @@ func urnet_new_purchase_started_event(store *C.char, product *C.char, plan *C.ch
 	return cJson(r0, "urnet_new_purchase_started_event")
 }
 
+//export urnet_new_reengage_in_app
+func urnet_new_reengage_in_app(networkSpace C.uint64_t, platform *C.char, eventQueue C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_reengage_in_app")
+	var networkSpace_ *sdk.NetworkSpace
+	if networkSpace != 0 {
+		var ok bool
+		networkSpace_, ok = resolveHandle[*sdk.NetworkSpace](uint64(networkSpace), "urnet_new_reengage_in_app")
+		if !ok {
+			return 0
+		}
+	}
+	var eventQueue_ *sdk.ClientEventQueue
+	if eventQueue != 0 {
+		var ok bool
+		eventQueue_, ok = resolveHandle[*sdk.ClientEventQueue](uint64(eventQueue), "urnet_new_reengage_in_app")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewReengageInApp(networkSpace_, goString(platform), eventQueue_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_reengage_in_app_in_dir
+func urnet_new_reengage_in_app_in_dir(stateDir *C.char, platform *C.char, eventQueue C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_reengage_in_app_in_dir")
+	var eventQueue_ *sdk.ClientEventQueue
+	if eventQueue != 0 {
+		var ok bool
+		eventQueue_, ok = resolveHandle[*sdk.ClientEventQueue](uint64(eventQueue), "urnet_new_reengage_in_app_in_dir")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewReengageInAppInDir(goString(stateDir), goString(platform), eventQueue_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_sign_in_manage_devices_view_controller
 func urnet_new_sign_in_manage_devices_view_controller(api C.uint64_t, networkByJwt *C.char, retry_retry_sign_in C.urnet_manage_devices_sign_in_retry_cb, retry_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_new_sign_in_manage_devices_view_controller")
@@ -22901,6 +22945,243 @@ func urnet_record_tunnel_recovery_stage(stage *C.char, result *C.char, intended 
 	defer cgoGuard("urnet_record_tunnel_recovery_stage")
 	r0 := sdk.RecordTunnelRecoveryStage(goString(stage), goString(result), bool(intended), bool(consumerPresent), bool(hasLocation), int64(providerCount), int64(generation))
 	return cString(string(r0))
+}
+
+//export urnet_reengage_in_app_auto_connect_offer_accepted
+func urnet_reengage_in_app_auto_connect_offer_accepted(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_auto_connect_offer_accepted")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_auto_connect_offer_accepted")
+	if !ok {
+		return
+	}
+	self_.AutoConnectOfferAccepted(goString(kind))
+}
+
+//export urnet_reengage_in_app_auto_connect_offer_dismissed
+func urnet_reengage_in_app_auto_connect_offer_dismissed(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_auto_connect_offer_dismissed")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_auto_connect_offer_dismissed")
+	if !ok {
+		return
+	}
+	self_.AutoConnectOfferDismissed(goString(kind))
+}
+
+//export urnet_reengage_in_app_auto_connect_offer_shown
+func urnet_reengage_in_app_auto_connect_offer_shown(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_auto_connect_offer_shown")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_auto_connect_offer_shown")
+	if !ok {
+		return
+	}
+	self_.AutoConnectOfferShown(goString(kind))
+}
+
+//export urnet_reengage_in_app_get_quiet_days
+func urnet_reengage_in_app_get_quiet_days(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_reengage_in_app_get_quiet_days")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_quiet_days")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetQuietDays()
+	return C.int64_t(r0)
+}
+
+//export urnet_reengage_in_app_get_reminder_plan
+func urnet_reengage_in_app_get_reminder_plan(self C.uint64_t, notificationsPermitted C.bool, utcOffsetSeconds C.int64_t) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_get_reminder_plan")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_reminder_plan")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetReminderPlan(bool(notificationsPermitted), int(int64(utcOffsetSeconds)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_get_reminder_plan")
+}
+
+//export urnet_reengage_in_app_get_reminders_enabled
+func urnet_reengage_in_app_get_reminders_enabled(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_get_reminders_enabled")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_reminders_enabled")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetRemindersEnabled()
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_get_welcome_back
+func urnet_reengage_in_app_get_welcome_back(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_get_welcome_back")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_welcome_back")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetWelcomeBack()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_get_welcome_back")
+}
+
+//export urnet_reengage_in_app_record_connected
+func urnet_reengage_in_app_record_connected(self C.uint64_t, notificationsPermitted C.bool, utcOffsetSeconds C.int64_t) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_record_connected")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_record_connected")
+	if !ok {
+		return nil
+	}
+	r0 := self_.RecordConnected(bool(notificationsPermitted), int(int64(utcOffsetSeconds)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_record_connected")
+}
+
+//export urnet_reengage_in_app_record_reminder_opened
+func urnet_reengage_in_app_record_reminder_opened(self C.uint64_t, day C.int64_t, highlight *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_record_reminder_opened")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_record_reminder_opened")
+	if !ok {
+		return
+	}
+	self_.RecordReminderOpened(int(int64(day)), goString(highlight))
+}
+
+//export urnet_reengage_in_app_reset
+func urnet_reengage_in_app_reset(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_reset")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_reset")
+	if !ok {
+		return
+	}
+	self_.Reset()
+}
+
+//export urnet_reengage_in_app_set_device_region
+func urnet_reengage_in_app_set_device_region(self C.uint64_t, region *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_set_device_region")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_set_device_region")
+	if !ok {
+		return
+	}
+	self_.SetDeviceRegion(goString(region))
+}
+
+//export urnet_reengage_in_app_set_plan
+func urnet_reengage_in_app_set_plan(self C.uint64_t, result *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_set_plan")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_set_plan")
+	if !ok {
+		return
+	}
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_reengage_in_app_set_plan") {
+			return
+		}
+	}
+	self_.SetPlan(result_)
+}
+
+//export urnet_reengage_in_app_set_reminders_enabled
+func urnet_reengage_in_app_set_reminders_enabled(self C.uint64_t, enabled C.bool) {
+	defer cgoGuard("urnet_reengage_in_app_set_reminders_enabled")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_set_reminders_enabled")
+	if !ok {
+		return
+	}
+	self_.SetRemindersEnabled(bool(enabled))
+}
+
+//export urnet_reengage_in_app_should_offer_auto_connect
+func urnet_reengage_in_app_should_offer_auto_connect(self C.uint64_t, available C.bool, alreadyOn C.bool) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_should_offer_auto_connect")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_should_offer_auto_connect")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.ShouldOfferAutoConnect(bool(available), bool(alreadyOn))
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_submit_stop_reason
+func urnet_reengage_in_app_submit_stop_reason(self C.uint64_t, reason *C.char) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_submit_stop_reason")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_submit_stop_reason")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SubmitStopReason(goString(reason))
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_take_due_reminder
+func urnet_reengage_in_app_take_due_reminder(self C.uint64_t, day C.int64_t, notificationsPermitted C.bool) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_take_due_reminder")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_take_due_reminder")
+	if !ok {
+		return nil
+	}
+	r0 := self_.TakeDueReminder(int(int64(day)), bool(notificationsPermitted))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_take_due_reminder")
+}
+
+//export urnet_reengage_in_app_welcome_back_connect
+func urnet_reengage_in_app_welcome_back_connect(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_welcome_back_connect")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_welcome_back_connect")
+	if !ok {
+		return
+	}
+	self_.WelcomeBackConnect()
+}
+
+//export urnet_reengage_in_app_welcome_back_dismissed
+func urnet_reengage_in_app_welcome_back_dismissed(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_welcome_back_dismissed")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_welcome_back_dismissed")
+	if !ok {
+		return
+	}
+	self_.WelcomeBackDismissed()
+}
+
+//export urnet_reengage_in_app_welcome_back_shown
+func urnet_reengage_in_app_welcome_back_shown(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_welcome_back_shown")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_welcome_back_shown")
+	if !ok {
+		return
+	}
+	self_.WelcomeBackShown()
+}
+
+//export urnet_reengage_reasons
+func urnet_reengage_reasons() *C.char {
+	defer cgoGuard("urnet_reengage_reasons")
+	r0 := sdk.ReengageReasons()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_reasons")
+}
+
+//export urnet_reengage_reminder_keys
+func urnet_reengage_reminder_keys() *C.char {
+	defer cgoGuard("urnet_reengage_reminder_keys")
+	r0 := sdk.ReengageReminderKeys()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_reminder_keys")
 }
 
 //export urnet_referral_code_view_controller_add_referral_code_fetch_error_listener

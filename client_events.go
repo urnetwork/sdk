@@ -53,6 +53,24 @@ const (
 	EventSignupOptoutChanged     = "signup.optout_changed"
 )
 
+// The in-app re-engagement events (reengage_in_app.go). ReengageInApp sends
+// them; an app never builds one itself.
+const (
+	EventReengageReminderScheduled      = "reengage.reminder.scheduled"
+	EventReengageReminderOpened         = "reengage.reminder.opened"
+	EventReengageReminderSettingChanged = "reengage.reminder.setting_changed"
+	EventReengageWelcomeBackShown       = "reengage.welcome_back.shown"
+	EventReengageWelcomeBackConnect     = "reengage.welcome_back.connect"
+	EventReengageWelcomeBackDismissed   = "reengage.welcome_back.dismissed"
+	EventReengageReasonSubmitted        = "reengage.reason.submitted"
+	EventReengageAutoConnectShown       = "reengage.auto_connect.shown"
+	EventReengageAutoConnectAccepted    = "reengage.auto_connect.accepted"
+	EventReengageAutoConnectDismissed   = "reengage.auto_connect.dismissed"
+)
+
+// Where a "why did you stop" answer was given (reengage.reason.submitted surface).
+const reengageReasonSurfaceWelcomeBack = "welcome_back"
+
 // Platforms (ClientEventQueue platform).
 const (
 	EventPlatformIos     = "ios"
@@ -105,6 +123,17 @@ var clientEventPropKeys = map[string][]string{
 	EventWidgetAdded:             {"kind"},
 	EventFeedbackSubmitted:       {"rating", "reason", "has_text", "text"},
 	EventSignupOptoutChanged:     {"product_updates"},
+
+	EventReengageReminderScheduled:      {"experiment", "variant", "day", "fire_in_s", "permission", "enabled", "highlight"},
+	EventReengageReminderOpened:         {"day", "highlight"},
+	EventReengageReminderSettingChanged: {"enabled"},
+	EventReengageWelcomeBackShown:       {"quiet_days", "highlights"},
+	EventReengageWelcomeBackConnect:     {"quiet_days"},
+	EventReengageWelcomeBackDismissed:   {"quiet_days"},
+	EventReengageReasonSubmitted:        {"reason", "surface"},
+	EventReengageAutoConnectShown:       {"kind"},
+	EventReengageAutoConnectAccepted:    {"kind"},
+	EventReengageAutoConnectDismissed:   {"kind"},
 }
 
 // ClientEventNames lists the event names a client may send, sorted.
@@ -341,6 +370,60 @@ func NewFeedbackSubmittedEvent(rating int, reason string, text string) *ClientEv
 // NewSignupOptoutChangedEvent: the sign-up form's product-updates line changed.
 func NewSignupOptoutChangedEvent(productUpdates bool) *ClientEvent {
 	return newClientEvent(EventSignupOptoutChanged).setBool("product_updates", productUpdates)
+}
+
+// newReengageReminderScheduledEvent: a connection (re)scheduled the reminders,
+// in either arm. variant is the arm the device applied ("" before any plan
+// response); day and fireInS name the first reminder still ahead; permission
+// and enabled are the platform's notification permission and the Settings
+// switch; highlight is the change it would name ("" for the neutral line).
+func newReengageReminderScheduledEvent(experiment string, variant string, day int, fireInS int64, permission bool, enabled bool, highlight string) *ClientEvent {
+	return newClientEvent(EventReengageReminderScheduled).
+		setString("experiment", experiment).
+		setString("variant", variant).
+		setInt("day", int64(day)).
+		setInt("fire_in_s", fireInS).
+		setBool("permission", permission).
+		setBool("enabled", enabled).
+		setString("highlight", highlight)
+}
+
+// newReengageReminderOpenedEvent: the app opened from a reminder.
+func newReengageReminderOpenedEvent(day int, highlight string) *ClientEvent {
+	return newClientEvent(EventReengageReminderOpened).
+		setInt("day", int64(day)).
+		setString("highlight", highlight)
+}
+
+// newReengageReminderSettingChangedEvent: the Settings switch changed.
+func newReengageReminderSettingChangedEvent(enabled bool) *ClientEvent {
+	return newClientEvent(EventReengageReminderSettingChanged).setBool("enabled", enabled)
+}
+
+// newReengageWelcomeBackShownEvent: the welcome-back sheet showed, after
+// quietDays without a connection, with highlightCount "what changed" items.
+func newReengageWelcomeBackShownEvent(quietDays int, highlightCount int) *ClientEvent {
+	return newClientEvent(EventReengageWelcomeBackShown).
+		setInt("quiet_days", int64(quietDays)).
+		setInt("highlights", int64(highlightCount))
+}
+
+// newReengageWelcomeBackEvent: the sheet's Connect tap or its dismissal.
+func newReengageWelcomeBackEvent(name string, quietDays int) *ClientEvent {
+	return newClientEvent(name).setInt("quiet_days", int64(quietDays))
+}
+
+// newReengageReasonSubmittedEvent: a "why did you stop" answer.
+func newReengageReasonSubmittedEvent(reason string, surface string) *ClientEvent {
+	return newClientEvent(EventReengageReasonSubmitted).
+		setString("reason", reason).
+		setString("surface", surface)
+}
+
+// newReengageAutoConnectEvent: the auto-connect offer of kind showed, was
+// accepted or was dismissed.
+func newReengageAutoConnectEvent(name string, kind string) *ClientEvent {
+	return newClientEvent(name).setString("kind", kind)
 }
 
 // ClientEventList is a gomobile-safe list of events.

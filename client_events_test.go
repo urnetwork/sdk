@@ -75,7 +75,7 @@ func TestClientEventConstructors(t *testing.T) {
 	}
 
 	names := ClientEventNames()
-	connect.AssertEqual(t, 15, names.Len())
+	connect.AssertEqual(t, 25, names.Len())
 	sorted := names.getAll()
 	connect.AssertEqual(t, true, sort.StringsAreSorted(sorted))
 }
