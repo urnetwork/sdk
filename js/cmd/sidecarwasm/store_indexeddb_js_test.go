@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The page Worker's IndexedDB backend and host, in Node under test/sidecarwasm_harness.mjs, which installs the fake
 // IndexedDB (test/fake_indexeddb.mjs) these tests arm faults on, and each network's database being its own instance

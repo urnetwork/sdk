@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 // The quick burner (§18.8's Quick burner, Q-SDK-4, R-SDK-8, D-SDK-6, D-SDK-17, I-15; SDK-M8-14): an ephemeral sidecar
 // in a ur.io page, labeled ephemeral to it, that reads its member's mailbox and nothing else.

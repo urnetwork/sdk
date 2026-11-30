@@ -1,0 +1,59 @@
+//go:build js && wasm && sidecar_page
+
+// The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decision 794): the apps' leg
+// of the root, its compute families and the full connect client among it, with the server engines' hosts left out
+// (host_*.go carries !sidecar_page). The Sidecar is the apps' NewSidecar, its compute components constructed as it
+// starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go).
+//
+// URnetwork's own hosts it reaches over HTTPS as the sidecar_http leg does (DESIGN-COMPUTE §7.5): api through the
+// browser's fetch, net/http's js transport, since connect's client strategy dials sockets a page cannot open. Until the
+// page Worker's connect client over C4 configures a platform of its own from its file (HARN-M13-03), the leg's platform
+// opens no client generation, so the network makes no connection to the platform and nothing falls back to a socket.
+
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The leg this main was built for, as the boot test reads it.
+const pageLegName = "sidecar_page"
+
+// What a client generation answers on this leg until the page Worker's carrier lands (HARN-M13-02, HARN-M13-03).
+var errPageNoCarrier = errors.New("the page Worker has no carrier for a client generation yet")
+
+// The network's Sidecar on host, the apps' NewSidecar with no host component, on the platform a part configured or
+// else this leg's own.
+func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, error) {
+	if settings.Connect.Platform == nil {
+		settings.Connect.Platform = pageFetchPlatform{}
+	}
+	return sidecar.NewSidecar(ctx, host, nil, settings)
+}
+
+// The page leg's platform until HARN-M13-03's: api over the browser's fetch, and no client generation.
+type pageFetchPlatform struct{}
+
+var _ sidecar.SidecarApiPlatform = pageFetchPlatform{}
+
+// The browser's fetch, read at each request, as the sidecar_http leg's SidecarApi reaches api.
+func (self pageFetchPlatform) ApiTransport() http.RoundTripper {
+	return pageFetchTransport{}
+}
+
+// Refuses: a page has no carrier for a generation's client until C4's (HARN-M13-02).
+func (self pageFetchPlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
+	return nil, errPageNoCarrier
+}
+
+// net/http's default transport, which on js carries no custom dialer and so goes out as one fetch.
+type pageFetchTransport struct{}
+
+// One request, through the default transport as it stands now.
+func (self pageFetchTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return http.DefaultTransport.RoundTrip(request)
+}

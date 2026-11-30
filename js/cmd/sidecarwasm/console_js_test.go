@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The team console's operations on the page Worker's own leg (SDK-M6-02, SDK-M10-05), in Node under
 // test/sidecarwasm_harness.mjs with the fake IndexedDB: before open and on an unenrolled network directory_view,

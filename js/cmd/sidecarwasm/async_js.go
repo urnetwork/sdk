@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // How Go waits on the browser in the page Worker. js/wasm runs one thread: a goroutine blocked on a channel hands the
 // thread back to the event loop, so a promise or an IndexedDB request resolves while Go waits, but a js.FuncOf

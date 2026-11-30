@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The page Worker's host (§18.10): its SidecarHost, whose Store is the core's sealed store over IndexedDB, whose
 // KeyStore is the non-extractable WebCrypto root key (keystore_webcrypto.go), and whose TokenSource is nil, so §5.6's

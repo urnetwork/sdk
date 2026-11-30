@@ -98,6 +98,29 @@ build_sidecar_wasm:
 	fi
 	$(MAKE) check_wasm
 
+# Build ur.io's page Worker's sidecar.wasm on the sidecar_page leg (sidecar §18.10, owner decision 794): the apps'
+# leg of the sidecar root with its compute families and the full connect client, the server engines' hosts left out,
+# stripped, as sidecar's make size measures it against the size spike's gate (sidecar check/size_page_test.go). It
+# writes wasm/sidecar_page.wasm beside the sidecar_http leg's, so build_sidecar_wasm's binary, which the extension's
+# Worker keeps and ur.io's loader serves until a release names this one (M13a), is left as it was. Like
+# build_sidecar_wasm, it takes wasm_exec.js from the building toolchain, removes the previous binary before compiling,
+# and stops at the first failed step.
+build_sidecar_page_wasm:
+	set -e; \
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	mkdir -p wasm; \
+	rm -f wasm/sidecar_page.wasm wasm/wasm_exec.js; \
+	CGO_ENABLED=0 GOOS=js GOARCH=wasm go build -tags sidecar_page -trimpath \
+		-ldflags "-s -w -X github.com/urnetwork/sidecar.Version=$${WARP_VERSION}" \
+		-o wasm/sidecar_page.wasm ./cmd/sidecarwasm; \
+	GOROOT="$$(go env GOROOT)"; \
+	if [ -f "$$GOROOT/lib/wasm/wasm_exec.js" ]; then \
+		cp "$$GOROOT/lib/wasm/wasm_exec.js" wasm/; \
+	else \
+		cp "$$GOROOT/misc/wasm/wasm_exec.js" wasm/; \
+	fi
+	$(MAKE) check_wasm
+
 # Verify the packaged wasm_exec.js is byte-identical to the building toolchain's
 # copy, so a committed or published glue can never skew from the wasm it loads.
 # The wasm binary itself is paired by construction (built and copied in the same
@@ -137,7 +160,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag check_generated build_checked build_sidecar_wasm
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:

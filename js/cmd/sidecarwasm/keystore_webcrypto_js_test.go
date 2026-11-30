@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The WebCrypto key store, row by row through §5.9's status table by D-SDK-15, the instance's answers to it, and each
 // network's database keeping its own root key, in Node under test/sidecarwasm_harness.mjs.
