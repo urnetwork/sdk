@@ -2821,6 +2821,32 @@ func (self *DeviceLocal) GetTunnelDnsInterceptorActive() bool {
 		settings.Dns != nil && settings.Dns.Resolver != nil
 }
 
+// Whether the platform's packet tunnel takes the device's own traffic: its
+// default routes, and its dns once the interceptor is active. connectIntended
+// is a connect the platform intends that this device may not hold yet, such as
+// a saved connect a restarted tunnel has still to restore.
+//
+// A tunnel that is up only to provide (no connect intended, no destination,
+// route local on, so the kill switch off) takes nothing. The device's traffic
+// keeps its native network path, and the provider keeps running in the
+// tunnel's process. Taking that traffic into a tunnel with no exit left the
+// ios device with no working traffic while it provided with connect off.
+// Android stopped taking it on 2026-08-18 (escape mode, android
+// VpnPacketFlowConfiguration.kt), and every platform decides it here.
+//
+// A connect intended or a destination takes the traffic, so it waits in the
+// tunnel for the exit rather than leaving in the clear while the exit comes
+// up. Route local off (the kill switch) takes it with no exit at all, which is
+// that setting's purpose.
+func (self *DeviceLocal) TunnelCapturesTraffic(connectIntended bool) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return connectIntended ||
+		self.connectLocation != nil ||
+		self.remoteUserNatClient != nil ||
+		!self.routeLocal
+}
+
 // DeviceLocalMemoryUsage is a point-in-time sample of the device's tracked
 // memory accounting versus its target (see
 // `DeviceLocalSettings.MemoryTargetByteCount`). Tracked usage covers the

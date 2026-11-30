@@ -1685,6 +1685,8 @@ def bind(lib):
     lib.urnet_device_local_transfer_diag_lane_rule.restype = c_bool
     lib.urnet_device_local_transfer_diagnostic_snapshot_json.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_device_local_transfer_diagnostic_snapshot_json.restype = c_void_p
+    lib.urnet_device_local_tunnel_captures_traffic.argtypes = [c_uint64, c_bool]
+    lib.urnet_device_local_tunnel_captures_traffic.restype = c_bool
     lib.urnet_device_local_tunnel_dns_addresses_ipv4.argtypes = [c_uint64]
     lib.urnet_device_local_tunnel_dns_addresses_ipv4.restype = c_void_p
     lib.urnet_device_local_tunnel_dns_addresses_ipv6.argtypes = [c_uint64]
