@@ -28,6 +28,12 @@
 //	groups     sidecar_mail_groups.go: the address, group and people calls the book makes
 //	book       sidecar_mail_book.go: Book(), Burner's view controller over all of these, its state as JSON, a listener
 //	           and the screens' actions (UI-HANDOFF.md section 5.4)
+//	read       sidecar_mail_read.go: the backends' mail reads, the core's MailClient inbox calls or ur daemon's mail.list,
+//	           mail.read, mail.unread, mail.flags and mail.status; and MarkSeen, the seen flag a person sets, as the
+//	           summary card's "Mark these read" does (MAILCAL-M13-10)
+//	inbox      sidecar_mail_inbox.go: Inbox(), Burner's view controller for the mail itself: the unread counts, the
+//	           lists of All inboxes, one inbox, a category and spam, a message, the flags, Not spam among them, and
+//	           mail's status
 //
 // The member scope (reading): §15.6 files the designation "in a personal network or a member scope". A member
 // scope covers this member's mail in a Team, and in a personal network, whose one member is the owner, it covers
@@ -73,14 +79,20 @@ type sidecarMailSettings struct {
 	// (sidecar_mail_book.go): 30 s, a Burner screen's patience for another device's edit, each read a mailcfg sync
 	// and a vault list. Non-positive tells only the changes the book's own actions make.
 	BookRefreshInterval time.Duration
+	// How often the inbox, while a listener is held, reads its unread counts to tell a change it heard no hint of
+	// (sidecar_mail_inbox.go): another device's flags or ingest, or on the remote backend, which hears none, the
+	// daemon's new mail. 30 s, the book's patience, each read a scan of the core's bounded count. Non-positive tells
+	// only the inbox's own actions and the local core's hints.
+	InboxRefreshInterval time.Duration
 }
 
 // The defaults, a fresh value each call.
 func defaultSidecarMailSettings() *sidecarMailSettings {
 	return &sidecarMailSettings{
-		CallTimeout:         30 * time.Second,
-		ReadTimeout:         10 * time.Second,
-		BookRefreshInterval: 30 * time.Second,
+		CallTimeout:          30 * time.Second,
+		ReadTimeout:          10 * time.Second,
+		BookRefreshInterval:  30 * time.Second,
+		InboxRefreshInterval: 30 * time.Second,
 	}
 }
 
@@ -91,7 +103,8 @@ const (
 	sidecarMailCodeUnavailable = "MAIL_UNAVAILABLE"
 	// The core or the daemon refused the call, or the local backend's SetReceiverEnabled (owner decision 197).
 	sidecarMailCodeRefused = "MAIL_REFUSED"
-	// The call names nothing it can act on: no draft, site, address or entry.
+	// The call names nothing it can act on: no draft, site, address, entry or message, a message id, folder or cursor
+	// out of shape, or a message this device's view does not hold.
 	sidecarMailCodeInvalid = "MAIL_INVALID"
 	// This device is not a consented device of the mailbox's owner, who alone reads vault entries (§8.5, §15.8).
 	sidecarMailCodeNotConsented = "MAIL_NOT_CONSENTED"
@@ -250,6 +263,8 @@ type SidecarMail struct {
 	stateLock sync.Mutex
 	// Burner's view controller, made at Book()'s first call (sidecar_mail_book.go)
 	book *SidecarMailBook
+	// Burner's inbox, made at Inbox()'s first call (sidecar_mail_inbox.go)
+	inbox *SidecarMailInbox
 }
 
 // A SidecarMail on backend until ctx ends or close.
@@ -343,7 +358,7 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
 		errors.Is(err, sidecar.ErrMailUnbound), errors.Is(err, sidecar.ErrMailSendUnavailable),
-		errors.Is(err, sidecar.ErrApprovalNoLookup), errors.As(err, &notLanded):
+		errors.Is(err, sidecar.ErrApprovalNoLookup), errors.As(err, &notLanded), errors.Is(err, errSidecarMailReadEmpty):
 		return sidecarMailCodeUnavailable
 	case errors.Is(err, errSidecarMailReceiverLocal):
 		return sidecarMailCodeRefused
@@ -359,7 +374,8 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailBurnerInvalid), errors.Is(err, sidecar.ErrMailConfigInvalid),
 		errors.Is(err, sidecar.ErrMailConfigAddressAbsent), errors.Is(err, sidecar.ErrMailLocalPartInvalid),
 		errors.Is(err, sidecar.ErrMailLocalPartReserved), errors.Is(err, sidecar.ErrMailReposInvalid),
-		errors.Is(err, sidecar.ErrMailReposAbsent):
+		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
+		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailConfigNotSynced), errors.Is(err, sidecar.ErrMailConfigUnseated),
 		errors.Is(err, sidecar.ErrMailConfigNoZone), errors.Is(err, sidecar.ErrMailConfigNoGate),
@@ -410,6 +426,9 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailLocalPartReserved, sidecarMailCodeInvalid},
 		{sidecar.ErrMailReposInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailReposAbsent, sidecarMailCodeInvalid},
+		{sidecar.ErrMailViewEntryAbsent, sidecarMailCodeInvalid},
+		{sidecar.ErrMailViewArgsInvalid, sidecarMailCodeInvalid},
+		{sidecar.ErrMailFlagChangeInvalid, sidecarMailCodeInvalid},
 	} {
 		if strings.Contains(refusal.Message, named.err.Error()) {
 			return named.code

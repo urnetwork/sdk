@@ -1,0 +1,357 @@
+//go:build !ios_extension && !js
+
+// Reading mail on SidecarMail's backends (DESIGN.md §15.7, §15.9, §18.5; DESIGN-UI.md's B1, B3, B4, B12, B14 and B20;
+// UI-HANDOFF.md section 5.4's sdk-mail-read): what the Burner inbox (sidecar_mail_inbox.go) and MarkSeen ask, each the
+// core's MailClient inbox call of the same name on the local backend (sidecar/mail_inbox.go), or on the remote one ur
+// daemon's method that calls it, so both answer the core's types and a desktop app shows what its daemon holds.
+//
+//	list      ListSelected; the daemon's mail.list, a plain read sent unconfirmed: the daemon taints the runs a
+//	          harness process above the caller binds before outside mail goes out, which an app's process has none of
+//	read      ReadMessage; mail.read, alike
+//	unread    Unread; mail.unread, a plain read of counts
+//	flags     SetMessageFlags; mail.flags, a Confirm method the backend sends confirmed, the bound call being the
+//	          person's act in the app's UI (D-CORE-13), so no agent flags mail through it (Q-MAILCAL-4)
+//	status    Status, mail's own and this device's receiver's; mail.status, as ur mail status reads it
+//	hints     the local core's new-mail hint (MailClient.ImapHints), which rises at each message its ingest writes and
+//	          each flag write; the remote backend has none, so the inbox's refresh tells another device's change
+//
+// MarkSeen is the seen flag alone, for a person's "Mark these read" (DESIGN-COMPUTE.md's §7.6 summary card,
+// MAILCAL-M13-10), which builds its card on it. Nothing here logs a message id, an address or a subject (I-13).
+
+package sdk
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The control methods the remote backend's reads call, as cli's daemon_mail.go and cmd_mail.go name them.
+const (
+	sidecarControlMethodMailList   = "mail.list"
+	sidecarControlMethodMailRead   = "mail.read"
+	sidecarControlMethodMailUnread = "mail.unread"
+	sidecarControlMethodMailFlags  = "mail.flags"
+	sidecarControlMethodMailStatus = "mail.status"
+)
+
+// A list a backend reads: the folder by its word, a selection, and the page's place and size. Its words parse
+// before any backend reads it (sidecarMailListRequest.parse).
+type sidecarMailListRequest struct {
+	// inbox (the default), sent, spam, trash, all or label (sidecar.ParseMailFolder).
+	Folder string `json:"folder,omitempty"`
+	Label  string `json:"label,omitempty"`
+	// Messages to these addresses, to any name of these burners, or every inbox and group but the categories.
+	Addresses    []string `json:"addresses,omitempty"`
+	BurnerLabels []string `json:"burner_labels,omitempty"`
+	Inboxes      bool     `json:"inboxes,omitempty"`
+	// A next_cursor an earlier page answered; "" for the newest.
+	Cursor string `json:"cursor,omitempty"`
+	// The most messages; 0 for the core's page size.
+	Limit int `json:"limit,omitempty"`
+}
+
+// The core's list of the request, or its refusal: a folder or cursor out of shape, a negative limit, or a selection
+// the core would refuse.
+func (self *sidecarMailListRequest) parse() (*sidecar.MailInboxSelect, *sidecar.MailListArgs, error) {
+	folder, err := sidecar.ParseMailFolder(self.Folder, self.Label)
+	if err != nil {
+		return nil, nil, err
+	}
+	if self.Limit < 0 {
+		return nil, nil, fmt.Errorf("%w: a page's limit is not negative", sidecar.ErrMailClientInvalid)
+	}
+	args := &sidecar.MailListArgs{Folder: folder, Label: self.Label, Limit: self.Limit}
+	if self.Cursor != "" {
+		if args.After, err = sidecar.ParseMailListCursor(self.Cursor); err != nil {
+			return nil, nil, err
+		}
+	}
+	if self.Inboxes && (0 < len(self.Addresses) || 0 < len(self.BurnerLabels)) {
+		return nil, nil, fmt.Errorf("%w: All inboxes names no address or burner", sidecar.ErrMailClientInvalid)
+	}
+	selection := &sidecar.MailInboxSelect{
+		Addresses: append([]string{}, self.Addresses...), BurnerLabels: append([]string{}, self.BurnerLabels...), Inboxes: self.Inboxes,
+	}
+	return selection, args, nil
+}
+
+// Mail's status as the inbox shows it: mail's own, this device's receiver's and whether a mail indexer stands, with
+// §15.6's prompt while none does (MailClient.Status). Names no host or key.
+type sidecarMailStatus struct {
+	// Mail is on for the network.
+	Enabled bool `json:"enabled"`
+	// The network is at or past its storage limit, so its receivers defer mail (§20.7); false where it was not read.
+	StorageFull bool `json:"storage_full,omitempty"`
+	// This device runs a receiver, which on an app host listens only while the app is open; it holds a registration;
+	// and it serves.
+	Receiving bool `json:"receiving"`
+	Listening bool `json:"listening"`
+	Serving   bool `json:"serving"`
+	// Why the receiver does not run or serve, "" when it does.
+	ReceiverProblem string `json:"receiver_problem,omitempty"`
+	// Whether a mail indexer stands for the network, and whether that could be told.
+	MailIndexer      bool `json:"mail_indexer"`
+	MailIndexerKnown bool `json:"mail_indexer_known"`
+	// §15.6's prompt while mail is on and no mail indexer stands.
+	Prompt string `json:"prompt,omitempty"`
+}
+
+// What the inbox and MarkSeen ask of SidecarMail's backend: the core's MailClient (sidecarMailCoreBackend) or ur
+// daemon's methods (sidecarMailRemoteBackend), which answer the same types.
+type sidecarMailReadBackend interface {
+	listMessages(ctx context.Context, request *sidecarMailListRequest) (*sidecar.MailInboxPage, error)
+	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
+	unread(ctx context.Context) (*sidecar.MailInboxUnread, error)
+	setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error)
+	status(ctx context.Context) (*sidecarMailStatus, error)
+	// A revision that rises at each new message this host's core writes, and a channel that closes at the next; a nil
+	// channel where the backend hears of none.
+	hints() (uint64, <-chan struct{})
+}
+
+// This mail's read backend, or the error every read answers where it has none.
+func (self *SidecarMail) readBackend() (sidecarMailReadBackend, error) {
+	backend, ok := self.backend.(sidecarMailReadBackend)
+	if !ok {
+		return nil, errSidecarMailNotLanded("read mail")
+	}
+	return backend, nil
+}
+
+// The messages ids name, each <yyyymm>/<message id> as a list names it, or the refusal of the first out of shape.
+func sidecarMailRefsOf(messageIds []string) ([]sidecar.MailMessageRef, error) {
+	refs := make([]sidecar.MailMessageRef, 0, len(messageIds))
+	for _, messageId := range messageIds {
+		ref, err := sidecar.ParseMailMessageRef(messageId)
+		if err != nil {
+			return nil, err
+		}
+		refs = append(refs, ref)
+	}
+	return refs, nil
+}
+
+// Marks the messages messageIds names read, each <yyyymm>/<message id> as the inbox's lists and the daemon name it: a
+// person's act in the app's UI, such as the summary card's "Mark these read" (MAILCAL-M13-10), never an agent's
+// (Q-MAILCAL-3). The seen flag goes to the member's own mailbox, a group message's included (§15.7). Answers once,
+// on a Go thread: Ok once every message is marked, else a refusal with nothing marked, MAIL_INVALID for an id out of
+// shape or a message this device's view does not hold.
+func (self *SidecarMail) MarkSeen(messageIds *StringList, callback SidecarResultCallback) {
+	trace(func() {
+		ids := []string{}
+		if messageIds != nil {
+			ids = messageIds.getAll()
+		}
+		sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {
+			if err := self.callErr(); err != nil {
+				return sidecarMailResultOf("", err)
+			}
+			refs, err := sidecarMailRefsOf(ids)
+			if err != nil || len(refs) == 0 {
+				return sidecarMailInvalid("name each message by its id, as a list names it")
+			}
+			backend, err := self.readBackend()
+			if err != nil {
+				return sidecarMailResultOf("", err)
+			}
+			seen := true
+			if _, err := backend.setFlags(ctx, refs, &sidecar.MailInboxFlags{Seen: &seen}); err != nil {
+				return sidecarMailResultOf("", err)
+			}
+			// the inbox's listeners hear of it as of any of its own actions
+			if inbox := self.existingInbox(); inbox != nil {
+				inbox.change()
+			}
+			return &SidecarResult{Ok: true}
+		}, connect.ApiCallback[*SidecarResult](callback))
+	})
+}
+
+// See sidecarMailReadBackend: MailClient.ListSelected over the request's parsed words.
+func (self *sidecarMailCoreBackend) listMessages(ctx context.Context, request *sidecarMailListRequest) (*sidecar.MailInboxPage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	selection, args, err := request.parse()
+	if err != nil {
+		return nil, err
+	}
+	return self.client.ListSelected(ctx, selection, args)
+}
+
+// See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.ReadMessage(ctx, ref)
+}
+
+// See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) unread(ctx context.Context) (*sidecar.MailInboxUnread, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.Unread(ctx)
+}
+
+// See sidecarMailReadBackend: the person's act in the app's UI, which reaches the core's flag writer directly.
+func (self *sidecarMailCoreBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.SetMessageFlags(ctx, refs, flags)
+}
+
+// See sidecarMailReadBackend: MailClient.Status, a part it could not read left unknown.
+func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailStatus, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	status, err := self.client.Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bound := &sidecarMailStatus{
+		Enabled: status.Enabled, Receiving: status.Receiver.Running, Listening: status.Receiver.Listening, Serving: status.Receiver.Serving,
+		ReceiverProblem: status.Receiver.Problem, MailIndexer: status.MailIndexer, MailIndexerKnown: status.MailIndexerKnown, Prompt: status.Prompt,
+	}
+	if status.Network != nil {
+		bound.StorageFull = status.Network.StorageFull
+	}
+	return bound, nil
+}
+
+// See sidecarMailReadBackend: IMAP's IDLE hint, which the core raises at each message its ingest writes, each group
+// reference and each flag write.
+func (self *sidecarMailCoreBackend) hints() (uint64, <-chan struct{}) {
+	if self.client == nil {
+		return 0, nil
+	}
+	revision, changed := self.client.ImapHints()
+	return revision, changed
+}
+
+// mail.list's params: the request's words with the pairing's network.
+type sidecarControlMailListParams struct {
+	Network string `json:"network,omitempty"`
+	sidecarMailListRequest
+}
+
+// mail.read's params and reply.
+type sidecarControlMailReadParams struct {
+	Network string `json:"network,omitempty"`
+	Id      string `json:"id"`
+}
+
+type sidecarControlMailReadReply struct {
+	Message *sidecar.MailInboxRead `json:"message"`
+}
+
+// mail.flags' params.
+type sidecarControlMailFlagsParams struct {
+	Network string   `json:"network,omitempty"`
+	Ids     []string `json:"ids"`
+	sidecar.MailInboxFlags
+}
+
+// mail.status's reply, the fields the inbox shows of ur mail status's.
+type sidecarControlMailStatusReply struct {
+	Enabled          bool   `json:"enabled"`
+	StorageFull      bool   `json:"storage_full,omitempty"`
+	Receiving        bool   `json:"receiving"`
+	Listening        bool   `json:"listening"`
+	Serving          bool   `json:"serving"`
+	Problem          string `json:"problem,omitempty"`
+	MailIndexer      bool   `json:"mail_indexer"`
+	MailIndexerKnown bool   `json:"mail_indexer_known"`
+	Prompt           string `json:"prompt,omitempty"`
+}
+
+// A null reply of a read: none.
+var errSidecarMailReadEmpty = errors.New("mail: the daemon answered nothing")
+
+// See sidecarMailReadBackend: the daemon's mail.list, a plain read sent unconfirmed (the file's comment).
+func (self *sidecarMailRemoteBackend) listMessages(ctx context.Context, request *sidecarMailListRequest) (*sidecar.MailInboxPage, error) {
+	if _, _, err := request.parse(); err != nil {
+		return nil, err
+	}
+	var reply *sidecar.MailInboxPage
+	params := &sidecarControlMailListParams{Network: self.network(), sidecarMailListRequest: *request}
+	if err := self.remote.call(ctx, sidecarControlMethodMailList, params, false, &reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "list mail through its daemon")
+	}
+	if reply == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	if reply.Messages == nil {
+		reply.Messages = []*sidecar.MailInboxMessage{}
+	}
+	return reply, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.read, a plain read sent unconfirmed.
+func (self *sidecarMailRemoteBackend) readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error) {
+	reply := &sidecarControlMailReadReply{}
+	params := &sidecarControlMailReadParams{Network: self.network(), Id: ref.String()}
+	if err := self.remote.call(ctx, sidecarControlMethodMailRead, params, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "read mail through its daemon")
+	}
+	if reply.Message == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return reply.Message, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.unread, a plain read sent unconfirmed.
+func (self *sidecarMailRemoteBackend) unread(ctx context.Context) (*sidecar.MailInboxUnread, error) {
+	var reply *sidecar.MailInboxUnread
+	if err := self.remote.call(ctx, sidecarControlMethodMailUnread, &sidecarControlMailParams{Network: self.network()}, false, &reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "count unread mail through its daemon")
+	}
+	if reply == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return reply, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.flags, a Confirm method sent confirmed, the bound call being the
+// person's act in the app's UI.
+func (self *sidecarMailRemoteBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
+	params := &sidecarControlMailFlagsParams{Network: self.network(), Ids: []string{}, MailInboxFlags: *flags}
+	for _, ref := range refs {
+		params.Ids = append(params.Ids, ref.String())
+	}
+	reply := &sidecar.MailInboxFlagsResult{}
+	if err := self.remote.call(ctx, sidecarControlMethodMailFlags, params, true, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "flag mail through its daemon")
+	}
+	return reply, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.status, a plain read sent unconfirmed.
+func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailStatus, error) {
+	reply := &sidecarControlMailStatusReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodMailStatus, &sidecarControlMailParams{Network: self.network()}, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "read mail's status through its daemon")
+	}
+	return &sidecarMailStatus{
+		Enabled: reply.Enabled, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
+		ReceiverProblem: reply.Problem, MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt,
+	}, nil
+}
+
+// See sidecarMailReadBackend: none, so the inbox's refresh tells what the daemon's mail took.
+func (self *sidecarMailRemoteBackend) hints() (uint64, <-chan struct{}) {
+	return 0, nil
+}
+
+var (
+	_ sidecarMailReadBackend = (*sidecarMailCoreBackend)(nil)
+	_ sidecarMailReadBackend = (*sidecarMailRemoteBackend)(nil)
+)

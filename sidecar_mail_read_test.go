@@ -1,0 +1,210 @@
+//go:build !ios_extension && !js && !ios && !android
+
+package sdk
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// MarkSeen sets the seen flag alone on every message named, and tells the inbox's listeners; an id out of shape, or
+// none, answers MAIL_INVALID and reaches nothing; a message the core does not hold is its refusal.
+func TestMailMarkSeenSetsTheSeenFlagAlone(t *testing.T) {
+	backend := newTestMailReadBackend()
+	mail := newTestSidecarMail(t, backend)
+	mail.settings.InboxRefreshInterval = 0
+	listener := newTestMailInboxListener()
+	sub := mail.Inbox().AddListener(listener)
+	defer sub.Close()
+	ids := NewStringList()
+	ids.Add(testMailInboxMessage(1).Id)
+	ids.Add(testMailInboxMessage(2).Id)
+	callback := newTestEvsCallback[*SidecarResult]()
+	mail.MarkSeen(ids, callback)
+	if result, err := callback.await(t); err != nil || !result.Ok {
+		t.Fatalf("MarkSeen %+v, %v", result, err)
+	}
+	listener.await(t)
+	flags, refs := backend.flagged[0], backend.flagRefs[0]
+	if flags.Seen == nil || !*flags.Seen || flags.Flagged != nil || flags.Trash != nil || flags.Verdict != "" ||
+		len(refs) != 2 || refs[0].String() != testMailInboxMessage(1).Id || refs[1].String() != testMailInboxMessage(2).Id {
+		t.Errorf("MarkSeen set %+v on %v", flags, refs)
+	}
+	bad := NewStringList()
+	bad.Add("not an id")
+	for _, list := range []*StringList{bad, NewStringList(), nil} {
+		refused := newTestEvsCallback[*SidecarResult]()
+		mail.MarkSeen(list, refused)
+		if result, err := refused.await(t); err != nil || result.Ok || result.Code != sidecarMailCodeInvalid {
+			t.Errorf("MarkSeen of %v answered %+v, %v", list, result, err)
+		}
+	}
+	backend.setRead(func() { backend.flagErr = sidecar.ErrMailViewEntryAbsent })
+	absent := newTestEvsCallback[*SidecarResult]()
+	mail.MarkSeen(ids, absent)
+	if result, err := absent.await(t); err != nil || result.Ok || result.Code != sidecarMailCodeInvalid {
+		t.Errorf("MarkSeen of a message the core does not hold %+v, %v", result, err)
+	}
+	if len(backend.flagged) != 1 {
+		t.Errorf("a refused MarkSeen reached the backend: %d", len(backend.flagged))
+	}
+}
+
+// The local backend calls the core's MailClient itself: one bound to nothing answers every read and the flags
+// MAIL_UNAVAILABLE, never a guess, and its hint is the core's.
+func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
+	client, err := sidecar.NewMailClient(&sidecar.MailClientArgs{NetworkId: sidecar.NewId(), SidecarId: sidecar.NewId(), Store: testEmptySidecarStore{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	backend := &sidecarMailCoreBackend{client: client}
+	mail := newTestSidecarMail(t, backend)
+	inbox := mail.Inbox()
+	for name, answer := range map[string]func() (string, error){
+		"list": func() (string, error) { return inbox.List(`{"inboxes":true}`) },
+		"read": func() (string, error) { return inbox.Read(testMailInboxMessage(1).Id) },
+		"flag": func() (string, error) {
+			return inbox.Flag(`{"ids":["` + testMailInboxMessage(1).Id + `"],"seen":true}`)
+		},
+	} {
+		if refused := testMailInboxAnswerer(t)(answer()); refused.Ok || refused.Code != sidecarMailCodeUnavailable ||
+			!strings.Contains(refused.Message, sidecar.ErrMailUnbound.Error()) {
+			t.Errorf("%s on an unbound core %+v", name, refused)
+		}
+	}
+	stateJson, err := inbox.State()
+	if err != nil || !strings.Contains(stateJson, sidecarMailCodeUnavailable) {
+		t.Errorf("the state on an unbound core %s, %v", stateJson, err)
+	}
+	// a core status reads what it can: mail off, and no indexer known
+	status := testMailInboxAnswerer(t)(inbox.Status())
+	if !status.Ok || status.Status == nil || status.Status.Enabled || status.Status.MailIndexerKnown {
+		t.Errorf("an unbound core's status %+v", status)
+	}
+	if revision, changed := backend.hints(); revision != 0 || changed == nil {
+		t.Errorf("the core's hint %d, %v", revision, changed)
+	}
+	if _, changed := (&sidecarMailCoreBackend{}).hints(); changed != nil {
+		t.Error("no core answered a hint")
+	}
+}
+
+// On the remote backend the reads go to the daemon's mail.list, mail.read, mail.unread and mail.status unconfirmed and
+// the flags to mail.flags confirmed, the person's act in the app's UI; the params are the daemon's, read strictly
+// there, and the replies, the core's types, map back; a daemon that refuses a message by the core's error answers
+// MAIL_INVALID.
+func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	message := testMailInboxMessage(1)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodMailList:
+			return &sidecar.MailInboxPage{Messages: []*sidecar.MailInboxMessage{message}, NextCursor: "1794312000010." + sidecar.Id{0x4d, 1}.String()}, nil, true
+		case sidecarControlMethodMailRead:
+			params := map[string]any{}
+			json.Unmarshal(request.Params, &params)
+			if params["id"] != message.Id {
+				return nil, &sidecar.DaemonRpcError{Code: -32000, Message: sidecar.ErrMailViewEntryAbsent.Error()}, true
+			}
+			return map[string]any{"message": &sidecar.MailInboxRead{MailInboxMessage: *message, Text: "a synthetic text", ReplyFrom: "sam@net.example"}}, nil, true
+		case sidecarControlMethodMailUnread:
+			return &sidecar.MailInboxUnread{Inboxes: 3, Complete: true, Addresses: []*sidecar.MailInboxUnreadAddress{{Address: "sam@net.example", Unread: 3}}}, nil, true
+		case sidecarControlMethodMailFlags:
+			return &sidecar.MailInboxFlagsResult{Taught: 1}, nil, true
+		case sidecarControlMethodMailStatus:
+			return map[string]any{"enabled": true, "receiving": true, "mail_indexer": true, "mail_indexer_known": true, "network_known": true}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	inbox := remote.GetMail().Inbox()
+
+	page := testMailInboxAnswerer(t)(inbox.List(`{"inboxes":true,"folder":"inbox","limit":20}`))
+	if !page.Ok || len(page.Messages) != 1 || page.Messages[0].Id != message.Id || page.Messages[0].Code != "482913" || page.NextCursor == "" {
+		t.Fatalf("the remote page %+v", page)
+	}
+	read := testMailInboxAnswerer(t)(inbox.Read(message.Id))
+	if !read.Ok || read.Read == nil || read.Read.Text != "a synthetic text" || read.Read.ReplyFrom != "sam@net.example" {
+		t.Fatalf("the remote read %+v", read)
+	}
+	if absent := testMailInboxAnswerer(t)(inbox.Read(testMailInboxMessage(2).Id)); absent.Ok || absent.Code != sidecarMailCodeInvalid {
+		t.Errorf("a message the daemon's core does not hold %+v", absent)
+	}
+	stateJson, err := inbox.State()
+	if err != nil || !strings.Contains(stateJson, `"inboxes":3`) || strings.Contains(stateJson, "unavailable") {
+		t.Errorf("the remote state %s, %v", stateJson, err)
+	}
+	flag := testMailInboxAnswerer(t)(inbox.Flag(`{"ids":["` + message.Id + `"],"verdict":"spam"}`))
+	if !flag.Ok || flag.Taught != 1 {
+		t.Errorf("the remote flag %+v", flag)
+	}
+	status := testMailInboxAnswerer(t)(inbox.Status())
+	if !status.Ok || status.Status == nil || !status.Status.Enabled || !status.Status.MailIndexer || status.Status.Prompt != "" {
+		t.Errorf("the remote status %+v", status)
+	}
+	marked := newTestEvsCallback[*SidecarResult]()
+	ids := NewStringList()
+	ids.Add(message.Id)
+	remote.GetMail().MarkSeen(ids, marked)
+	if result, err := marked.await(t); err != nil || !result.Ok {
+		t.Errorf("a remote MarkSeen %+v, %v", result, err)
+	}
+
+	seen := map[string]int{}
+	for _, request := range daemon.seen() {
+		switch request.Method {
+		case sidecarControlMethodMailList, sidecarControlMethodMailRead, sidecarControlMethodMailUnread, sidecarControlMethodMailStatus:
+			if request.UrConfirmed {
+				t.Errorf("%s, a read, went confirmed", request.Method)
+			}
+		case sidecarControlMethodMailFlags:
+			if !request.UrConfirmed {
+				t.Errorf("%s went unconfirmed", request.Method)
+			}
+		default:
+			continue
+		}
+		seen[request.Method] += 1
+		params := map[string]any{}
+		if err := json.Unmarshal(request.Params, &params); err != nil {
+			t.Fatal(err)
+		}
+		delete(params, "network")
+		switch request.Method {
+		case sidecarControlMethodMailList:
+			if len(params) != 3 || params["inboxes"] != true || params["folder"] != "inbox" || params["limit"] != float64(20) {
+				t.Errorf("the list's params %s", request.Params)
+			}
+		case sidecarControlMethodMailFlags:
+			ids, _ := params["ids"].([]any)
+			if len(ids) != 1 || ids[0] != message.Id || (params["verdict"] != "spam" && params["seen"] != true) {
+				t.Errorf("the flags' params %s", request.Params)
+			}
+		}
+	}
+	if seen[sidecarControlMethodMailList] != 1 || seen[sidecarControlMethodMailRead] != 2 || seen[sidecarControlMethodMailFlags] != 2 ||
+		seen[sidecarControlMethodMailUnread] != 1 || seen[sidecarControlMethodMailStatus] != 1 {
+		t.Errorf("the daemon saw %v", seen)
+	}
+}
+
+// The core's view and flag errors read MAIL_INVALID on both backends, a null daemon answer MAIL_UNAVAILABLE.
+func TestMailInboxCodesOfTheCoreErrors(t *testing.T) {
+	for _, err := range []error{sidecar.ErrMailViewEntryAbsent, sidecar.ErrMailViewArgsInvalid, sidecar.ErrMailFlagChangeInvalid, sidecar.ErrMailClientInvalid} {
+		if code := sidecarMailCodeOf(err); code != sidecarMailCodeInvalid {
+			t.Errorf("%v reads %s", err, code)
+		}
+		if code := sidecarMailRemoteCodeOf(&sidecarControlError{Code: -32000, Message: "mail: " + err.Error()}); code != sidecarMailCodeInvalid {
+			t.Errorf("the daemon's %v reads %s", err, code)
+		}
+	}
+	if code := sidecarMailCodeOf(errSidecarMailReadEmpty); code != sidecarMailCodeUnavailable {
+		t.Errorf("a null answer reads %s", code)
+	}
+}
