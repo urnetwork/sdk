@@ -159,6 +159,8 @@ type Sidecar struct {
 	autoApprovals *SidecarAutoApprovals
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
+	// the Account and Team screens' view controller (sidecar_team.go), made at the first Team and closed with the Sidecar
+	team *SidecarTeam
 	// the app process's support log ring on the local backend (sidecar_support.go), nil on the remote one or where
 	// none opens
 	supportLog *sidecarSupportLog
@@ -511,6 +513,7 @@ func (self *Sidecar) Close() {
 		var mail *SidecarMail
 		var approvals *SidecarApprovals
 		var search *SidecarSearch
+		var team *SidecarTeam
 		var computeWrappers []any
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
@@ -525,6 +528,7 @@ func (self *Sidecar) Close() {
 			mail = self.mail
 			approvals = self.approvals
 			search = self.search
+			team = self.team
 			computeWrappers = self.computeWrappersWithLock()
 			return false
 		}()
@@ -554,6 +558,10 @@ func (self *Sidecar) Close() {
 		// and every open search ends, its pages with it
 		if search != nil {
 			search.close()
+		}
+		// and the team's reader stops, no listener hearing it after, and the Api it held is dropped
+		if team != nil {
+			team.close()
 		}
 		// and each compute wrapper its area gives a close ends what it holds (§15.3)
 		for _, wrapper := range computeWrappers {

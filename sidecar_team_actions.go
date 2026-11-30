@@ -1,0 +1,1268 @@
+//go:build !ios_extension && !js
+
+// The team view controller's actions (sidecar_team.go's comment for the answers' shape), each the person's act in the
+// app's UI, one route each with the network credential, a removal the route and then the MemberRevoke:
+//
+//	CreateTeam(json)          {"network_name"}: POST /network/team-create, a new team network named so, the person its
+//	                          first Owner (A4). The person's own network stays as it is; SwitchNetwork enters the team,
+//	                          and Checkout buys its tier. The App Store and Google Play Team product is the apps'
+//	Checkout(json)            {"ui_mode", "redirect_on_completion"}, both optional: POST /network/team-checkout, the
+//	                          Stripe Checkout that buys the team tier for this team network, hosted (checkout_url) or
+//	                          embedded (client_secret, publishable_key, session_id); the Owner's or a Billing admin's
+//	SwitchNetwork(json)       {"network_id"}: POST /auth/network-switch, the person's sign-in token for another network
+//	                          it signs in to (A3's switcher), answered once as by_jwt, which the app keeps as a sign-in's
+//	                          token and starts that network's device and Sidecar with; an SSO-required team refuses
+//	Members(json)             {"after"}: a page of the team's people after that member_id, the first for none (TM1)
+//	Invite(json)              {"email", "role", "expire_days"}: POST /network/member-invite (TM2, B17), role one of the
+//	                          seven and member for none, expire_days InviteDefaultExpireDays for none. The answer's invite
+//	                          is the bearer alone, for the invitee; fragment says whether it carries the link's
+//	                          client-only fragment, never yet, since the join secret it holds is the inviting device's to
+//	                          keep until the admission and the core keeps none: the invitee's first device waits for an
+//	                          admin's approval (TM3) rather than being admitted from the invite
+//	AcceptInvite(json)        {"invite"}: the invitee's side, POST /network/member-invite-accept with the bearer alone,
+//	                          the client-only fragment split off and erased before anything is sent (§7.5); the answer
+//	                          names the team and the role the invite names, which an admitting device signs
+//	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
+//	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
+//	                          the repos that rotate
+//	RemoveMember(json)        {"member_id"}, the person having confirmed the plan: POST /network/member-remove, the
+//	                          server's denial at once, with what it ended; then the MemberRevoke, which is the removal,
+//	                          signed by this device or proposed for the other admins' cosigns. A member the server denied
+//	                          already goes straight to the signature; a signature that fails answers signature_owed,
+//	                          since members still encrypt to the member's devices until one lands
+//	CreateAuthKey(json)       {"duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
+//	                          /network/auth-keys (TM2, TM4); the answer's auth_key is shown once, and is what a QR code
+//	                          or an MDM profile carries. pre_approved answers not_built: its bundle carries a
+//	                          Delegation's seeds this device must sign, which this sdk does not yet, and a key marked
+//	                          pre-approved without one would only wait as any other
+//	RevokeAuthKey(json)       {"auth_key_id"}: POST /network/auth-key-revoke, with whether a copy of a pre-approved key's
+//	                          bundle still admits until its Delegation ends
+//	CreateOauthClient(json)   {"scopes"}: POST /network/oauth-clients (TM2), its client_secret shown once
+//	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
+//	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
+//	                          Owner's; the state names the IdP from here on in this session, never its secret
+//	SetScimToken(json)        {"remove"}: POST /network/scim-token (TM8), a new SCIM bearer shown once with the URL the
+//	                          IdP calls, or SCIM turned off; the Owner's
+//	ScimChanges(json)         {"after"}: a page of the team's queued SCIM changes after that change_id
+//	AddDomain(json)           {"domain"}: POST /network/domain-add (TM9), with the TXT record to publish
+//	VerifyDomain(json)        {"domain"}: POST /network/domain-verify, which looks the TXT record up
+//	RemoveDomain(json)        {"domain"}: POST /network/domain-remove
+//	AdminEvents(json)         {"after", "limit"}: a page of the team's admin events after that seq, oldest first (TM1's
+//	                          audit log), each with its chain values as the server answers them
+//	AuditWebhooks()           the team's SIEM webhooks (POST /network/audit-webhook {}); the Owner's
+//	AddAuditWebhook(json)     {"url"}: a webhook, its signing_key shown once
+//	RemoveAuditWebhook(json)  {"webhook_id"}
+//
+// An action that changed something reads the state again, and the listeners hear it.
+
+package sdk
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The server's refusal of a member-remove for a member it does not hold, as server's model.ErrNetworkMemberNotFound
+// and ur admin members remove name it: denied already, by an earlier removal or SCIM, so the signature is what is owed.
+const sidecarTeamNoSuchMemberMessage = "No such member of the team."
+
+// What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
+const sidecarTeamCodeSignatureOwed = "signature_owed"
+
+// The error object a route's answer may carry: a code where the route names one, and its message.
+type sidecarTeamRouteError struct {
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message"`
+}
+
+// What every answer gives the action runner.
+type sidecarTeamAnswer interface {
+	result() *sidecarTeamRefusal
+}
+
+func (self *sidecarTeamRefusal) result() *sidecarTeamRefusal {
+	return self
+}
+
+// The refusal of a request missing what it needs.
+func sidecarTeamRequestRefusal(message string) *sidecarTeamRefusal {
+	return &sidecarTeamRefusal{Code: sidecarTeamCodeRequest, Message: message}
+}
+
+// The refusal a route's error object is, its code where it names one, else refused.
+func (self *SidecarTeam) routeRefusal(routeError *sidecarTeamRouteError) *sidecarTeamRefusal {
+	code := routeError.Code
+	if code == "" {
+		code = sidecarTeamCodeRefused
+	}
+	return &sidecarTeamRefusal{Code: code, Message: self.boundedMessage(routeError.Message)}
+}
+
+// A context within CallTimeout of the team's.
+func (self *SidecarTeam) callCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(self.ctx, self.settings.CallTimeout)
+}
+
+// One route call with the Api the app set, its answer decoded into result: the refusal, nil once the route answered.
+func (self *SidecarTeam) call(ctx context.Context, send func(ctx context.Context, api *Api) ([]byte, error), result any) *sidecarTeamRefusal {
+	api := self.currentApi()
+	if _, refusal := self.credentialOf(api); refusal != nil {
+		return refusal
+	}
+	body, err := send(ctx, api)
+	if err != nil {
+		return self.refusalOf(err)
+	}
+	if err := json.Unmarshal(body, result); err != nil {
+		return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer did not parse"}
+	}
+	return nil
+}
+
+// A request's JSON body.
+func sidecarTeamBody(request any) ([]byte, error) {
+	return json.Marshal(request)
+}
+
+// Answers answer as JSON once refusal or the action filled it, reading the state again when it is ok.
+func (self *SidecarTeam) answer(answer sidecarTeamAnswer, refusal *sidecarTeamRefusal) (string, error) {
+	if refusal != nil {
+		*answer.result() = *refusal
+		answer.result().Ok = false
+	} else {
+		answer.result().Ok = true
+		self.Refresh()
+	}
+	return sidecarTeamJson(answer)
+}
+
+// A route's time as unix milliseconds, 0 for none.
+func sidecarTeamMillis(value *time.Time) int64 {
+	if value == nil || value.IsZero() {
+		return 0
+	}
+	return value.UnixMilli()
+}
+
+// Whether role is one of §7.5's seven, as GET /network/members and an invite name them.
+func sidecarTeamRoleValid(role string) bool {
+	switch role {
+	case "owner", "admin", "network_admin", "it_admin", "billing_admin", "auditor", "member":
+		return true
+	}
+	return false
+}
+
+// CreateTeam's answer.
+type sidecarTeamCreateAnswer struct {
+	sidecarTeamRefusal
+	NetworkId   *Id    `json:"network_id,omitempty"`
+	NetworkName string `json:"network_name,omitempty"`
+	MemberId    *Id    `json:"member_id,omitempty"`
+	Role        string `json:"role,omitempty"`
+}
+
+// A new team network, the person its first Owner (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) CreateTeam(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			NetworkName string `json:"network_name"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamCreateAnswer{}
+		if strings.TrimSpace(request.NetworkName) == "" {
+			return self.answer(answer, sidecarTeamRequestRefusal("a team needs its network_name"))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			NetworkId   *Id                    `json:"network_id,omitempty"`
+			NetworkName string                 `json:"network_name,omitempty"`
+			MemberId    *Id                    `json:"member_id,omitempty"`
+			Role        string                 `json:"role,omitempty"`
+			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamCreate(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.NetworkId, answer.NetworkName, answer.MemberId, answer.Role = result.NetworkId, result.NetworkName, result.MemberId, result.Role
+		return self.answer(answer, nil)
+	})
+}
+
+// Checkout's answer: Stripe's hosted url, or what Stripe.js mounts embedded checkout with.
+type sidecarTeamCheckoutAnswer struct {
+	sidecarTeamRefusal
+	UiMode         string `json:"ui_mode,omitempty"`
+	CheckoutUrl    string `json:"checkout_url,omitempty"`
+	ClientSecret   string `json:"client_secret,omitempty"`
+	PublishableKey string `json:"publishable_key,omitempty"`
+	SessionId      string `json:"session_id,omitempty"`
+}
+
+// The Stripe Checkout that buys this team network its tier (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) Checkout(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			UiMode               string `json:"ui_mode,omitempty"`
+			RedirectOnCompletion string `json:"redirect_on_completion,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			UiMode         string                 `json:"ui_mode,omitempty"`
+			CheckoutUrl    string                 `json:"checkout_url,omitempty"`
+			ClientSecret   string                 `json:"client_secret,omitempty"`
+			PublishableKey string                 `json:"publishable_key,omitempty"`
+			SessionId      string                 `json:"session_id,omitempty"`
+			Error          *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		answer := &sidecarTeamCheckoutAnswer{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamCheckout(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
+		answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
+		return self.answer(answer, nil)
+	})
+}
+
+// SwitchNetwork's answer: the sign-in token for the network switched to, once.
+type sidecarTeamSwitchAnswer struct {
+	sidecarTeamRefusal
+	ByJwt       string `json:"by_jwt,omitempty"`
+	NetworkId   *Id    `json:"network_id,omitempty"`
+	NetworkName string `json:"network_name,omitempty"`
+	MemberId    *Id    `json:"member_id,omitempty"`
+	Role        string `json:"role,omitempty"`
+}
+
+// The person's sign-in token for another network (sidecar_team_actions.go's comment). A token the server answers that
+// is no network's sign-in, or names another network than the one asked for, is refused rather than handed on.
+func (self *SidecarTeam) SwitchNetwork(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			NetworkId *Id `json:"network_id"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamSwitchAnswer{}
+		if request.NetworkId == nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("a switch names its network_id"))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			ByJwt       string                 `json:"by_jwt,omitempty"`
+			NetworkId   *Id                    `json:"network_id,omitempty"`
+			NetworkName string                 `json:"network_name,omitempty"`
+			MemberId    *Id                    `json:"member_id,omitempty"`
+			Role        string                 `json:"role,omitempty"`
+			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamNetworkSwitch(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		if !isNetworkCredential(result.ByJwt) {
+			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server answered no sign-in token"})
+		}
+		if networkId, ok := credentialNetworkId(result.ByJwt); ok && networkId != connect.Id(request.NetworkId.id) {
+			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server answered a sign-in token of another network"})
+		}
+		answer.ByJwt, answer.NetworkId, answer.NetworkName = result.ByJwt, result.NetworkId, result.NetworkName
+		answer.MemberId, answer.Role = result.MemberId, result.Role
+		return self.answer(answer, nil)
+	})
+}
+
+// Members' answer.
+type sidecarTeamMembersAnswer struct {
+	sidecarTeamRefusal
+	Members []*sidecarTeamMember `json:"members,omitempty"`
+	More    bool                 `json:"more,omitempty"`
+}
+
+// A page of the team's people (sidecar_team_actions.go's comment), each with the role the verified config signs where
+// this device reads one.
+func (self *SidecarTeam) Members(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			After *Id `json:"after,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		after := ""
+		if request.After != nil {
+			after = request.After.String()
+		}
+		answer := &sidecarTeamMembersAnswer{}
+		page := &sidecarTeamMembersPage{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamMembers(ctx, after)
+		}, page); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		state := self.emptyState()
+		credential := sidecarTeamCredentialOf(self.currentApiNetworkCredential())
+		state.Team = true
+		self.readRoles(state, page, credential)
+		answer.Members, answer.More = state.Members, page.More
+		// a read changes nothing, so it tells no listener
+		answer.Ok = true
+		return sidecarTeamJson(answer)
+	})
+}
+
+// The network credential of the Api set, "" for none.
+func (self *SidecarTeam) currentApiNetworkCredential() string {
+	api := self.currentApi()
+	if api == nil {
+		return ""
+	}
+	return api.networkCredential()
+}
+
+// Invite's answer.
+type sidecarTeamInviteAnswer struct {
+	sidecarTeamRefusal
+	InviteId *Id `json:"invite_id,omitempty"`
+	// ur-invite-<invite_id>-<secret>, for the invitee alone, shown once.
+	Invite       string `json:"invite,omitempty"`
+	ExpireMillis int64  `json:"expire_millis,omitempty"`
+	// The invite carries the link's client-only fragment; never yet (sidecar_team_actions.go's comment).
+	Fragment bool `json:"fragment"`
+}
+
+// An invitation to the team (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) Invite(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Email      string `json:"email"`
+			Role       string `json:"role,omitempty"`
+			ExpireDays int    `json:"expire_days,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamInviteAnswer{}
+		if !strings.Contains(request.Email, "@") {
+			return self.answer(answer, sidecarTeamRequestRefusal("an invite names the invitee's email"))
+		}
+		if request.Role == "" {
+			request.Role = "member"
+		}
+		if !sidecarTeamRoleValid(request.Role) {
+			return self.answer(answer, sidecarTeamRequestRefusal("an invite's role is one of owner, admin, network_admin, it_admin, billing_admin, auditor and member"))
+		}
+		if request.ExpireDays == 0 {
+			request.ExpireDays = self.settings.InviteDefaultExpireDays
+		}
+		body, err := sidecarTeamBody(&struct {
+			Email      string `json:"email"`
+			Role       string `json:"role"`
+			ExpireDays int    `json:"expire_days"`
+		}{Email: request.Email, Role: request.Role, ExpireDays: request.ExpireDays})
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			InviteId     *Id                    `json:"invite_id,omitempty"`
+			InviteBearer string                 `json:"invite_bearer,omitempty"`
+			ExpireTime   *time.Time             `json:"expire_time,omitempty"`
+			Error        *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamInvite(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		if result.InviteBearer == "" {
+			// the server keeps no bearer to answer again with: this invite expires unspent
+			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer carried no invite: invite the person again"})
+		}
+		answer.InviteId, answer.Invite, answer.ExpireMillis = result.InviteId, result.InviteBearer, sidecarTeamMillis(result.ExpireTime)
+		return self.answer(answer, nil)
+	})
+}
+
+// AcceptInvite's answer.
+type sidecarTeamAcceptAnswer struct {
+	sidecarTeamRefusal
+	NetworkId *Id `json:"network_id,omitempty"`
+	MemberId  *Id `json:"member_id,omitempty"`
+	// The role the invite names, which the device that admits the person's first device signs; the membership holds
+	// member until the config gives it.
+	InvitedRole string `json:"invited_role,omitempty"`
+}
+
+// Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
+// client-only fragment never leaves this call.
+func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Invite string `json:"invite"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamAcceptAnswer{}
+		invite, err := sidecar.ParseMemberInvite(strings.TrimSpace(request.Invite), nil)
+		request.Invite = ""
+		if err != nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
+		}
+		defer invite.Erase()
+		body, err := sidecarTeamBody(&struct {
+			InviteBearer string `json:"invite_bearer"`
+		}{InviteBearer: invite.Bearer()})
+		if err != nil {
+			return "", err
+		}
+		// the fragment's prefix never rides in a request (§7.5)
+		if err := sidecar.CheckMemberInviteBody(body); err != nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
+		}
+		result := &struct {
+			NetworkId   *Id                    `json:"network_id,omitempty"`
+			MemberId    *Id                    `json:"member_id,omitempty"`
+			InvitedRole string                 `json:"invited_role,omitempty"`
+			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamInviteAccept(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.NetworkId, answer.MemberId, answer.InvitedRole = result.NetworkId, result.MemberId, result.InvitedRole
+		return self.answer(answer, nil)
+	})
+}
+
+// PlanRemoveMember's answer.
+type sidecarTeamPlanAnswer struct {
+	sidecarTeamRefusal
+	Plan *sidecarTeamRevokePlan `json:"plan,omitempty"`
+}
+
+// The member id a removal names, or the refusal of a request naming none.
+func sidecarTeamMemberIdOf(requestJson string) (*Id, *sidecarTeamRefusal, error) {
+	request := &struct {
+		MemberId *Id `json:"member_id"`
+	}{}
+	if err := sidecarTeamDecode(requestJson, request); err != nil {
+		return nil, nil, err
+	}
+	if request.MemberId == nil {
+		return nil, sidecarTeamRequestRefusal("a removal names its member_id"), nil
+	}
+	return request.MemberId, nil, nil
+}
+
+// The refusal of a member-device call that failed.
+func (self *SidecarTeam) coreRefusal(err error) *sidecarTeamRefusal {
+	if self.ctx.Err() != nil || errors.Is(err, errSidecarTeamNoCore) {
+		return &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: self.boundedMessage(err.Error())}
+	}
+	return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: self.boundedMessage(err.Error())}
+}
+
+// The MemberRevoke's plan (sidecar_team_actions.go's comment). Reads only the verified log: nothing is sent.
+func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		memberId, refusal, err := sidecarTeamMemberIdOf(requestJson)
+		if err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamPlanAnswer{}
+		if refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		plan, err := self.core.planMemberRevoke(ctx, sidecar.Id(memberId.id))
+		if err != nil {
+			return self.answer(answer, self.coreRefusal(err))
+		}
+		answer.Plan = plan
+		// a plan changes nothing, so it tells no listener
+		answer.Ok = true
+		return sidecarTeamJson(answer)
+	})
+}
+
+// RemoveMember's answer: the server's denial, then the MemberRevoke.
+type sidecarTeamRemoveAnswer struct {
+	sidecarTeamRefusal
+	MemberId *Id `json:"member_id,omitempty"`
+	// The server denied the member now, or had already.
+	Denied        bool `json:"denied,omitempty"`
+	DeniedAlready bool `json:"denied_already,omitempty"`
+	// The member was in the AdminSet: its MemberRevoke is an authority statement, k of n.
+	AdminSet               bool  `json:"admin_set,omitempty"`
+	DeactivatedClientCount int64 `json:"deactivated_client_count,omitempty"`
+	RevokedAuthKeyCount    int64 `json:"revoked_auth_key_count,omitempty"`
+	DeletedApiKeyCount     int64 `json:"deleted_api_key_count,omitempty"`
+	// A revoked key was pre-approved: a copy of its bundle admits devices until its Delegation ends.
+	BundleStillAdmits bool   `json:"bundle_still_admits,omitempty"`
+	Note              string `json:"note,omitempty"`
+	// What signing the MemberRevoke did; nil while it is owed.
+	Revocation *sidecarTeamRevocation `json:"revocation,omitempty"`
+}
+
+// The member's removal, the person having confirmed its plan (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		memberId, refusal, err := sidecarTeamMemberIdOf(requestJson)
+		if err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamRemoveAnswer{}
+		if refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		body, err := sidecarTeamBody(&struct {
+			MemberId *Id `json:"member_id"`
+		}{MemberId: memberId})
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			MemberId               *Id                    `json:"member_id,omitempty"`
+			AdminSet               bool                   `json:"admin_set,omitempty"`
+			DeactivatedClientCount int64                  `json:"deactivated_client_count,omitempty"`
+			RevokedAuthKeyCount    int64                  `json:"revoked_auth_key_count,omitempty"`
+			DeletedApiKeyCount     int64                  `json:"deleted_api_key_count,omitempty"`
+			BundleStillAdmits      bool                   `json:"bundle_still_admits,omitempty"`
+			Note                   string                 `json:"note,omitempty"`
+			Error                  *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamMemberRemove(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		answer.MemberId = memberId
+		switch {
+		case result.Error != nil && strings.TrimSpace(result.Error.Message) == sidecarTeamNoSuchMemberMessage:
+			answer.DeniedAlready = true
+		case result.Error != nil:
+			return self.answer(answer, self.routeRefusal(result.Error))
+		default:
+			answer.Denied = true
+			answer.AdminSet = result.AdminSet
+			answer.DeactivatedClientCount, answer.RevokedAuthKeyCount = result.DeactivatedClientCount, result.RevokedAuthKeyCount
+			answer.DeletedApiKeyCount = result.DeletedApiKeyCount
+			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		}
+		revocation, err := self.core.signMemberRevoke(ctx, sidecar.Id(memberId.id))
+		if err != nil {
+			// the denial stands; the removal is owed until a MemberRevoke lands
+			refusal := self.coreRefusal(err)
+			if refusal.Code != sidecarTeamCodeClosed {
+				refusal.Code = sidecarTeamCodeSignatureOwed
+			}
+			self.Refresh()
+			answer.sidecarTeamRefusal = *refusal
+			return sidecarTeamJson(answer)
+		}
+		answer.Revocation = revocation
+		return self.answer(answer, nil)
+	})
+}
+
+// Whether tag is an opaque tag id: 32 lowercase hex characters, as POST /network/auth-keys takes them.
+func sidecarTeamTagIdValid(tag string) bool {
+	decoded, err := hex.DecodeString(tag)
+	return err == nil && len(decoded) == len(sidecar.Id{}) && tag == strings.ToLower(tag)
+}
+
+// CreateAuthKey's answer.
+type sidecarTeamAuthKeyAnswer struct {
+	sidecarTeamRefusal
+	AuthKeyId *Id `json:"auth_key_id,omitempty"`
+	// ur-authkey-<id>-<secret>, shown once.
+	AuthKey      string `json:"auth_key,omitempty"`
+	ExpireMillis int64  `json:"expire_millis,omitempty"`
+}
+
+// A new auth key (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			DurationSeconds int64    `json:"duration_seconds"`
+			MaxUses         int      `json:"max_uses"`
+			Tags            []string `json:"tags,omitempty"`
+			Ephemeral       bool     `json:"ephemeral,omitempty"`
+			PreApproved     bool     `json:"pre_approved,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamAuthKeyAnswer{}
+		if request.PreApproved {
+			return self.answer(answer, &sidecarTeamRefusal{
+				Code:    sidecarTeamCodeNotBuilt,
+				Message: "a pre-approved key's bundle carries a Delegation this device signs, which this sdk does not yet: nothing was made",
+			})
+		}
+		for _, tag := range request.Tags {
+			if !sidecarTeamTagIdValid(tag) {
+				return self.answer(answer, sidecarTeamRequestRefusal("a key's tags are tag ids, 32 lowercase hex characters each"))
+			}
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			AuthKeyId  *Id                    `json:"auth_key_id,omitempty"`
+			AuthKey    string                 `json:"auth_key,omitempty"`
+			ExpireTime *time.Time             `json:"expire_time,omitempty"`
+			Error      *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamAuthKeyCreate(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.AuthKeyId, answer.AuthKey, answer.ExpireMillis = result.AuthKeyId, result.AuthKey, sidecarTeamMillis(result.ExpireTime)
+		return self.answer(answer, nil)
+	})
+}
+
+// RevokeAuthKey's answer.
+type sidecarTeamAuthKeyRevokeAnswer struct {
+	sidecarTeamRefusal
+	BundleStillAdmits bool   `json:"bundle_still_admits,omitempty"`
+	Note              string `json:"note,omitempty"`
+}
+
+// Revokes an auth key's bearer (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			AuthKeyId *Id `json:"auth_key_id"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamAuthKeyRevokeAnswer{}
+		if request.AuthKeyId == nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("a revoke names its auth_key_id"))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			BundleStillAdmits bool                   `json:"bundle_still_admits"`
+			Note              string                 `json:"note,omitempty"`
+			Error             *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamAuthKeyRevoke(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		return self.answer(answer, nil)
+	})
+}
+
+// The OAuth client actions' answer.
+type sidecarTeamOauthClientAnswer struct {
+	sidecarTeamRefusal
+	OauthClientId *Id    `json:"oauth_client_id,omitempty"`
+	ClientId      string `json:"client_id,omitempty"`
+	// ur_sk_<secret>, shown once.
+	ClientSecret string   `json:"client_secret,omitempty"`
+	Scopes       []string `json:"scopes,omitempty"`
+}
+
+// A new OAuth client for CI (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) CreateOauthClient(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Scopes []string `json:"scopes"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamOauthClientAnswer{}
+		if len(request.Scopes) == 0 {
+			return self.answer(answer, sidecarTeamRequestRefusal("an OAuth client names its scopes"))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			OauthClientId *Id                    `json:"oauth_client_id,omitempty"`
+			ClientId      string                 `json:"client_id,omitempty"`
+			ClientSecret  string                 `json:"client_secret,omitempty"`
+			Scopes        []string               `json:"scopes,omitempty"`
+			Error         *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamOauthClientCreate(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.OauthClientId, answer.ClientId, answer.ClientSecret = result.OauthClientId, result.ClientId, result.ClientSecret
+		answer.Scopes = result.Scopes
+		return self.answer(answer, nil)
+	})
+}
+
+// Ends an OAuth client (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) RevokeOauthClient(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			OauthClientId *Id `json:"oauth_client_id"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamOauthClientAnswer{}
+		if request.OauthClientId == nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("a revoke names its oauth_client_id"))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			OauthClientId *Id                    `json:"oauth_client_id,omitempty"`
+			Error         *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamOauthClientRevoke(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.OauthClientId = result.OauthClientId
+		return self.answer(answer, nil)
+	})
+}
+
+// AddIdp's answer.
+type sidecarTeamIdpAnswer struct {
+	sidecarTeamRefusal
+	IdpId *Id `json:"idp_id,omitempty"`
+}
+
+// The team's OIDC IdP (sidecar_team_actions.go's comment). The secret goes to the server in the body alone and is never
+// kept here.
+func (self *SidecarTeam) AddIdp(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Issuer       string `json:"issuer"`
+			ClientId     string `json:"client_id"`
+			ClientAuth   string `json:"client_auth"`
+			ClientSecret string `json:"client_secret,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamIdpAnswer{}
+		if request.Issuer == "" || request.ClientId == "" || request.ClientAuth == "" {
+			return self.answer(answer, sidecarTeamRequestRefusal("an IdP names its issuer, client_id and client_auth"))
+		}
+		body, err := sidecarTeamBody(request)
+		request.ClientSecret = ""
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			IdpId *Id                    `json:"idp_id,omitempty"`
+			Error *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamIdpCreate(ctx, body)
+		}, result)
+		clear(body)
+		if refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.IdpId = result.IdpId
+		self.learn(func(session *sidecarTeamSession) {
+			session.idp = &sidecarTeamIdp{IdpId: result.IdpId, Issuer: request.Issuer, ClientId: request.ClientId, ClientAuth: request.ClientAuth}
+		})
+		return self.answer(answer, nil)
+	})
+}
+
+// SetScimToken's answer.
+type sidecarTeamScimAnswer struct {
+	sidecarTeamRefusal
+	// ur-scim-<secret>, the team's new SCIM bearer, shown once.
+	ScimBearer string `json:"scim_bearer,omitempty"`
+	ScimUrl    string `json:"scim_url,omitempty"`
+	ScimOn     bool   `json:"scim_on"`
+	Removed    bool   `json:"removed,omitempty"`
+}
+
+// The team's SCIM bearer, or SCIM off (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) SetScimToken(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Remove bool `json:"remove,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			ScimBearer string                 `json:"scim_bearer,omitempty"`
+			ScimUrl    string                 `json:"scim_url,omitempty"`
+			ScimOn     bool                   `json:"scim_on"`
+			Removed    bool                   `json:"removed,omitempty"`
+			Error      *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		answer := &sidecarTeamScimAnswer{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamScimToken(ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.ScimBearer, answer.ScimUrl, answer.ScimOn, answer.Removed = result.ScimBearer, result.ScimUrl, result.ScimOn, result.Removed
+		self.learn(func(session *sidecarTeamSession) {
+			session.scim = &sidecarTeamScim{On: result.ScimOn, Url: result.ScimUrl}
+		})
+		return self.answer(answer, nil)
+	})
+}
+
+// One queued SCIM change.
+type sidecarTeamScimChange struct {
+	ChangeId *Id    `json:"change_id"`
+	MemberId *Id    `json:"member_id,omitempty"`
+	Kind     string `json:"kind"`
+	// The change's detail as the server answers it, by kind.
+	Detail       json.RawMessage `json:"detail,omitempty"`
+	CreateMillis int64           `json:"create_millis,omitempty"`
+}
+
+// ScimChanges' answer.
+type sidecarTeamScimChangesAnswer struct {
+	sidecarTeamRefusal
+	Changes []*sidecarTeamScimChange `json:"changes,omitempty"`
+	More    bool                     `json:"more,omitempty"`
+}
+
+// A page of the team's queued SCIM changes (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) ScimChanges(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			After *Id `json:"after,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		after := ""
+		if request.After != nil {
+			after = request.After.String()
+		}
+		result := &struct {
+			Changes []*struct {
+				ChangeId   *Id             `json:"change_id"`
+				MemberId   *Id             `json:"member_id,omitempty"`
+				Kind       string          `json:"kind"`
+				Detail     json.RawMessage `json:"detail,omitempty"`
+				CreateTime *time.Time      `json:"create_time"`
+			} `json:"changes"`
+			More bool `json:"more,omitempty"`
+		}{}
+		answer := &sidecarTeamScimChangesAnswer{Changes: []*sidecarTeamScimChange{}}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamScimChanges(ctx, after)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		for _, change := range result.Changes {
+			if change == nil || change.ChangeId == nil {
+				continue
+			}
+			answer.Changes = append(answer.Changes, &sidecarTeamScimChange{
+				ChangeId: change.ChangeId, MemberId: change.MemberId, Kind: change.Kind, Detail: change.Detail,
+				CreateMillis: sidecarTeamMillis(change.CreateTime),
+			})
+		}
+		answer.More = result.More
+		answer.Ok = true
+		return sidecarTeamJson(answer)
+	})
+}
+
+// The domain actions' answer.
+type sidecarTeamDomainAnswer struct {
+	sidecarTeamRefusal
+	Domain  *sidecarTeamDomain `json:"domain,omitempty"`
+	Removed bool               `json:"removed,omitempty"`
+}
+
+// One domain action: route with {domain}, its answer kept as what this session learned of the domain, or a removal
+// taking it out.
+func (self *SidecarTeam) domainAct(requestJson string, remove bool, route func(api *Api) func(ctx context.Context, body []byte) ([]byte, error)) (string, error) {
+	request := &struct {
+		Domain string `json:"domain"`
+	}{}
+	if err := sidecarTeamDecode(requestJson, request); err != nil {
+		return "", err
+	}
+	answer := &sidecarTeamDomainAnswer{}
+	name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(request.Domain)), ".")
+	if name == "" {
+		return self.answer(answer, sidecarTeamRequestRefusal("a domain action names its domain"))
+	}
+	body, err := sidecarTeamBody(&struct {
+		Domain string `json:"domain"`
+	}{Domain: name})
+	if err != nil {
+		return "", err
+	}
+	result := &struct {
+		Domain *struct {
+			Domain     string     `json:"domain"`
+			TxtName    string     `json:"txt_name"`
+			TxtValue   string     `json:"txt_value"`
+			Verified   bool       `json:"verified"`
+			VerifyTime *time.Time `json:"verify_time,omitempty"`
+			CheckTime  *time.Time `json:"check_time,omitempty"`
+			FailTime   *time.Time `json:"fail_time,omitempty"`
+		} `json:"domain,omitempty"`
+		Removed bool                   `json:"removed,omitempty"`
+		Error   *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+		return route(api)(ctx, body)
+	}, result); refusal != nil {
+		return self.answer(answer, refusal)
+	}
+	if result.Error != nil {
+		return self.answer(answer, self.routeRefusal(result.Error))
+	}
+	answer.Removed = result.Removed
+	if result.Domain != nil {
+		answer.Domain = &sidecarTeamDomain{
+			Domain: result.Domain.Domain, Verified: result.Domain.Verified, TxtName: result.Domain.TxtName,
+			TxtValue: result.Domain.TxtValue, VerifyMillis: sidecarTeamMillis(result.Domain.VerifyTime),
+			CheckMillis: sidecarTeamMillis(result.Domain.CheckTime), FailMillis: sidecarTeamMillis(result.Domain.FailTime),
+		}
+	}
+	self.learn(func(session *sidecarTeamSession) {
+		switch {
+		case remove:
+			delete(session.domains, name)
+		case answer.Domain != nil && answer.Domain.Domain != "":
+			learned := *answer.Domain
+			session.domains[answer.Domain.Domain] = &learned
+		}
+	})
+	return self.answer(answer, nil)
+}
+
+// A domain to verify (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) AddDomain(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		return self.domainAct(requestJson, false, func(api *Api) func(ctx context.Context, body []byte) ([]byte, error) {
+			return api.teamDomainAdd
+		})
+	})
+}
+
+// A domain's TXT record looked up (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) VerifyDomain(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		return self.domainAct(requestJson, false, func(api *Api) func(ctx context.Context, body []byte) ([]byte, error) {
+			return api.teamDomainVerify
+		})
+	})
+}
+
+// A domain removed (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) RemoveDomain(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		return self.domainAct(requestJson, true, func(api *Api) func(ctx context.Context, body []byte) ([]byte, error) {
+			return api.teamDomainRemove
+		})
+	})
+}
+
+// One admin event as the log's readers see it.
+type sidecarTeamAdminEvent struct {
+	Seq         int64  `json:"seq"`
+	EventMillis int64  `json:"event_millis"`
+	ActorKind   string `json:"actor_kind"`
+	ActorId     *Id    `json:"actor_id,omitempty"`
+	Action      string `json:"action"`
+	TargetKind  string `json:"target_kind"`
+	TargetId    *Id    `json:"target_id,omitempty"`
+	Result      string `json:"result"`
+	RequestId   *Id    `json:"request_id,omitempty"`
+	// The chain values as the server answers them, lowercase hex.
+	PrevSha256  string `json:"prev_sha256"`
+	ChainSha256 string `json:"chain_sha256"`
+}
+
+// AdminEvents' answer.
+type sidecarTeamAdminEventsAnswer struct {
+	sidecarTeamRefusal
+	Events []*sidecarTeamAdminEvent `json:"events,omitempty"`
+	More   bool                     `json:"more,omitempty"`
+}
+
+// A page of the team's admin events (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) AdminEvents(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			After int64 `json:"after,omitempty"`
+			Limit int   `json:"limit,omitempty"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		limit := request.Limit
+		if limit <= 0 {
+			limit = self.settings.AdminEventPageCount
+		}
+		result := &struct {
+			Events []*struct {
+				Seq         int64      `json:"seq"`
+				EventTime   *time.Time `json:"event_time"`
+				ActorKind   string     `json:"actor_kind"`
+				ActorId     *Id        `json:"actor_id,omitempty"`
+				Action      string     `json:"action"`
+				TargetKind  string     `json:"target_kind"`
+				TargetId    *Id        `json:"target_id,omitempty"`
+				Result      string     `json:"result"`
+				RequestId   *Id        `json:"request_id,omitempty"`
+				PrevSha256  string     `json:"prev_sha256"`
+				ChainSha256 string     `json:"chain_sha256"`
+			} `json:"events"`
+			More bool `json:"more"`
+		}{}
+		answer := &sidecarTeamAdminEventsAnswer{Events: []*sidecarTeamAdminEvent{}}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamAdminEvents(ctx, max(request.After, 0), limit)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		for _, event := range result.Events {
+			if event == nil {
+				continue
+			}
+			answer.Events = append(answer.Events, &sidecarTeamAdminEvent{
+				Seq: event.Seq, EventMillis: sidecarTeamMillis(event.EventTime), ActorKind: event.ActorKind,
+				ActorId: event.ActorId, Action: event.Action, TargetKind: event.TargetKind, TargetId: event.TargetId,
+				Result: event.Result, RequestId: event.RequestId, PrevSha256: event.PrevSha256, ChainSha256: event.ChainSha256,
+			})
+		}
+		answer.More = result.More
+		answer.Ok = true
+		return sidecarTeamJson(answer)
+	})
+}
+
+// One SIEM webhook.
+type sidecarTeamWebhook struct {
+	WebhookId *Id    `json:"webhook_id"`
+	Url       string `json:"url"`
+	// The newest admin event's seq it has received.
+	DeliveredSeq int64 `json:"delivered_seq"`
+	FailMillis   int64 `json:"fail_millis,omitempty"`
+	NextMillis   int64 `json:"next_millis,omitempty"`
+}
+
+// The webhook actions' answer.
+type sidecarTeamWebhookAnswer struct {
+	sidecarTeamRefusal
+	WebhookId *Id `json:"webhook_id,omitempty"`
+	// The added webhook's HMAC-SHA256 key, shown once.
+	SigningKey string                `json:"signing_key,omitempty"`
+	Removed    bool                  `json:"removed,omitempty"`
+	Webhooks   []*sidecarTeamWebhook `json:"webhooks,omitempty"`
+}
+
+// One POST /network/audit-webhook with request, answered with the team's webhooks after it.
+func (self *SidecarTeam) webhookAct(request any, changes bool) (string, error) {
+	body, err := sidecarTeamBody(request)
+	if err != nil {
+		return "", err
+	}
+	result := &struct {
+		WebhookId  *Id    `json:"webhook_id,omitempty"`
+		SigningKey string `json:"signing_key,omitempty"`
+		Removed    bool   `json:"removed,omitempty"`
+		Webhooks   []*struct {
+			WebhookId    *Id        `json:"webhook_id"`
+			Url          string     `json:"url"`
+			DeliveredSeq int64      `json:"delivered_seq"`
+			FailTime     *time.Time `json:"fail_time,omitempty"`
+			NextTime     *time.Time `json:"next_time,omitempty"`
+		} `json:"webhooks"`
+		Error *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	answer := &sidecarTeamWebhookAnswer{Webhooks: []*sidecarTeamWebhook{}}
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+		return api.teamAuditWebhook(ctx, body)
+	}, result); refusal != nil {
+		return self.answer(answer, refusal)
+	}
+	if result.Error != nil {
+		return self.answer(answer, self.routeRefusal(result.Error))
+	}
+	answer.WebhookId, answer.SigningKey, answer.Removed = result.WebhookId, result.SigningKey, result.Removed
+	for _, webhook := range result.Webhooks {
+		if webhook == nil || webhook.WebhookId == nil {
+			continue
+		}
+		answer.Webhooks = append(answer.Webhooks, &sidecarTeamWebhook{
+			WebhookId: webhook.WebhookId, Url: webhook.Url, DeliveredSeq: webhook.DeliveredSeq,
+			FailMillis: sidecarTeamMillis(webhook.FailTime), NextMillis: sidecarTeamMillis(webhook.NextTime),
+		})
+	}
+	if !changes {
+		answer.Ok = true
+		return sidecarTeamJson(answer)
+	}
+	return self.answer(answer, nil)
+}
+
+// The team's SIEM webhooks (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) AuditWebhooks() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		return self.webhookAct(&struct{}{}, false)
+	})
+}
+
+// A SIEM webhook added (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) AddAuditWebhook(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			Url string `json:"url"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(request.Url) == "" {
+			return self.answer(&sidecarTeamWebhookAnswer{}, sidecarTeamRequestRefusal("a webhook names its url"))
+		}
+		return self.webhookAct(request, true)
+	})
+}
+
+// A SIEM webhook removed (sidecar_team_actions.go's comment).
+func (self *SidecarTeam) RemoveAuditWebhook(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			WebhookId *Id `json:"webhook_id"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		if request.WebhookId == nil {
+			return self.answer(&sidecarTeamWebhookAnswer{}, sidecarTeamRequestRefusal("a removal names its webhook_id"))
+		}
+		return self.webhookAct(&struct {
+			RemoveWebhookId *Id `json:"remove_webhook_id"`
+		}{RemoveWebhookId: request.WebhookId}, true)
+	})
+}

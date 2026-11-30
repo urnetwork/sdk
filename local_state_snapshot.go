@@ -160,12 +160,23 @@ func parseLocalByJwt(byJwtString string) (*ByJwt, error) {
 		}
 		byJwt.NetworkName = name
 	}
+	// a team member's credential (§7.5): absent or null in a personal network's
+	if value, present := claims["member_id"]; present && value != nil {
+		text, ok := value.(string)
+		if !ok {
+			return nil, errors.New("admin JWT has invalid member_id type")
+		}
+		if id, err := ParseId(text); err == nil {
+			byJwt.MemberId = id
+		}
+	}
 	for _, claim := range []struct {
 		name string
 		flag *bool
 	}{
 		{name: "guest_mode", flag: &byJwt.GuestMode},
 		{name: "pro", flag: &byJwt.Pro},
+		{name: "team_sso", flag: &byJwt.TeamSso},
 	} {
 		if value, present := claims[claim.name]; present {
 			flag, ok := value.(bool)
