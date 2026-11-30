@@ -124,6 +124,9 @@ var clientEventPropKeys = map[string][]string{
 	EventFeedbackSubmitted:       {"rating", "reason", "has_text", "text"},
 	EventSignupOptoutChanged:     {"product_updates"},
 
+	// the welcome offer decision (client_events_exposure.go)
+	EventOfferScreenEligible: {"surface", "shows", "experiment", "variant"},
+
 	EventReengageReminderScheduled:      {"experiment", "variant", "day", "fire_in_s", "permission", "enabled", "highlight"},
 	EventReengageReminderOpened:         {"day", "highlight"},
 	EventReengageReminderSettingChanged: {"enabled"},
