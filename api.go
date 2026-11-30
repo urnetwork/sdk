@@ -2499,9 +2499,44 @@ func (self *Api) SendFeedback(
 
 type AccountPreferencesSetArgs struct {
 	ProductUpdates bool `json:"product_updates"`
+	// the address product updates go to, for a network with no email login
+	// (ProductUpdatesView.ShowsEmail): it goes with the tick turned on and its
+	// consent, and is mailed only once the address confirms it. "" leaves the
+	// address on file alone. Make the args with NewProductUpdatesSetArgs.
+	ProductUpdatesEmail string `json:"product_updates_email,omitempty"`
+	// what the person agreed to, recorded with the address
+	Consent *ProductUpdatesConsent `json:"consent,omitempty"`
 }
 
-type AccountPreferencesSetResult struct{}
+// ProductUpdatesConsent is the consent the tick records with an address: the
+// consent text the app showed and where. The server adds the time and the
+// country of the request's address.
+type ProductUpdatesConsent struct {
+	// ProductUpdatesConsentTextVersion: the exact words shown
+	TextVersion string `json:"text_version"`
+	// an EventPlatform* value
+	Platform   string `json:"platform"`
+	AppVersion string `json:"app_version"`
+	// the app's language, a BCP 47 tag
+	Locale string `json:"locale"`
+	// where the tick was turned on (ProductUpdatesSurface*)
+	Surface string `json:"surface"`
+}
+
+type AccountPreferencesSetResult struct {
+	// the preferences after the change; nil from a server that predates the
+	// email opt-in
+	Preferences *AccountPreferencesGetResult `json:"preferences,omitempty"`
+	// a refused address (ProductUpdatesEmailError*), with the preferences as
+	// they were
+	Error *AccountPreferencesSetError `json:"error,omitempty"`
+}
+
+type AccountPreferencesSetError struct {
+	// ProductUpdatesEmailError*
+	Code    string `json:"code"`
+	Message string `json:"message,omitempty"`
+}
 
 type AccountPreferencesSetCallback connect.ApiCallback[*AccountPreferencesSetResult]
 
@@ -2528,6 +2563,24 @@ func (self *Api) AccountPreferencesUpdate(
 
 type AccountPreferencesGetResult struct {
 	ProductUpdates bool `json:"product_updates,omitempty"`
+	// where product updates go; nil from a server that predates the email
+	// opt-in, which leaves the plain tick
+	ProductUpdatesEmail *ProductUpdatesEmailState `json:"product_updates_email,omitempty"`
+}
+
+// ProductUpdatesEmailState is where a network's product updates go: its email
+// login, or else the address on file for them, mailed once confirmed.
+type ProductUpdatesEmailState struct {
+	// the network signs in with an email address, and product updates go
+	// there: no address is asked for
+	EmailLogin bool `json:"email_login,omitempty"`
+	// the address on file, "" for none
+	Email string `json:"email,omitempty"`
+	// the address confirmed it from the confirmation email
+	Confirmed bool `json:"confirmed,omitempty"`
+	// RFC 3339; when the last confirmation email went out, "" before the
+	// first
+	ConfirmSentAt string `json:"confirm_sent_at,omitempty"`
 }
 
 type AccountPreferencesGetCallback connect.ApiCallback[*AccountPreferencesGetResult]

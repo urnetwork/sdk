@@ -144,6 +144,7 @@ module URnetwork
       callback :urnet_post_quantum_unavailable_change_cb, [:pointer, :string], :void
       callback :urnet_post_quantum_unavailable_cb, [:pointer], :void
       callback :urnet_pro_features_cb, [:pointer, :string], :void
+      callback :urnet_product_updates_view_cb, [:pointer, :string, :string], :void
       callback :urnet_provide_change_cb, [:pointer, :bool], :void
       callback :urnet_provide_control_mode_change_cb, [:pointer, :string], :void
       callback :urnet_provide_mode_change_cb, [:pointer, :int64], :void
@@ -290,11 +291,17 @@ module URnetwork
       attach_function :urnet_device_get_public_identity_key, [:uint64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_packet_batch_get, [:uint64, :int64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_account_preferences_view_controller_add_allow_product_updates_listener, [:uint64, :urnet_allow_product_updates_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_account_preferences_view_controller_add_product_updates_view_listener, [:uint64, :urnet_product_updates_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_preferences_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_get_allow_product_updates, [:uint64], :bool, blocking: true
+      attach_function :urnet_account_preferences_view_controller_get_product_updates_error, [:uint64], :pointer, blocking: true
+      attach_function :urnet_account_preferences_view_controller_get_product_updates_view, [:uint64], :pointer, blocking: true
+      attach_function :urnet_account_preferences_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_account_preferences_view_controller_set_consent_context, [:uint64, :string, :string, :string], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_update_allow_product_updates, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_account_preferences_view_controller_update_product_updates, [:uint64, :bool, :string, :string], :void, blocking: true
       attach_function :urnet_account_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_account_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_account_view_controller_stop, [:uint64], :void, blocking: true
@@ -1464,6 +1471,10 @@ module URnetwork
       attach_function :urnet_reengage_in_app_get_reminder_plan, [:uint64, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_reengage_in_app_get_reminders_enabled, [:uint64], :bool, blocking: true
       attach_function :urnet_reengage_in_app_get_welcome_back, [:uint64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_product_updates_prompt_dismissed, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_product_updates_prompt_due, [:uint64], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_product_updates_prompt_opened, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_product_updates_prompt_shown, [:uint64], :void, blocking: true
       attach_function :urnet_reengage_in_app_record_connected, [:uint64, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_reengage_in_app_record_reminder_opened, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_reengage_in_app_reset, [:uint64], :void, blocking: true
@@ -1471,6 +1482,7 @@ module URnetwork
       attach_function :urnet_reengage_in_app_set_plan, [:uint64, :string], :void, blocking: true
       attach_function :urnet_reengage_in_app_set_reminders_enabled, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_reengage_in_app_should_offer_auto_connect, [:uint64, :bool, :bool], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_should_show_product_updates_prompt, [:uint64, :bool], :bool, blocking: true
       attach_function :urnet_reengage_in_app_submit_stop_reason, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_reengage_in_app_take_due_reminder, [:uint64, :int64, :bool], :pointer, blocking: true
       attach_function :urnet_reengage_in_app_welcome_back_connect, [:uint64], :void, blocking: true
@@ -1769,6 +1781,8 @@ module URnetwork
       attach_function :urnet_new_onboarding_step_skipped_event, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_platform_device_remote, [:uint64, :string, :string, :string, :string, :pointer], :uint64, blocking: true
       attach_function :urnet_new_pro_features_notice_tracker, [], :uint64, blocking: true
+      attach_function :urnet_new_product_updates_set_args, [:bool, :string, :string, :string, :string, :string], :pointer, blocking: true
+      attach_function :urnet_new_product_updates_view, [:string], :pointer, blocking: true
       attach_function :urnet_new_provide_share_limits, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_proxy_device_with_defaults, [:string, :urnet_setup_new_device_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_purchase_cancelled_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
@@ -1797,6 +1811,7 @@ module URnetwork
       attach_function :urnet_normalize_bittensor_signature, [:string], :pointer, blocking: true
       attach_function :urnet_normalize_dns_preset_personal_id, [:string, :string], :pointer, blocking: true
       attach_function :urnet_normalize_email_change_code, [:string], :pointer, blocking: true
+      attach_function :urnet_normalize_product_updates_email, [:string], :pointer, blocking: true
       attach_function :urnet_order_connected_provider_locations, [:string], :pointer, blocking: true
       attach_function :urnet_parse_bittensor_challenge_message, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_parse_bittensor_wallet_return, [:string, :string, :pointer], :pointer, blocking: true
@@ -1812,6 +1827,8 @@ module URnetwork
       attach_function :urnet_points_leaderboard_scroll_label, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_points_to_nano_points, [:double], :int64, blocking: true
       attach_function :urnet_pro_features_status_for, [:string], :pointer, blocking: true
+      attach_function :urnet_product_updates_email_problem, [:string], :pointer, blocking: true
+      attach_function :urnet_product_updates_set_result_error, [:string], :pointer, blocking: true
       attach_function :urnet_public_identity_key_hash, [:pointer, :int32], :pointer, blocking: true
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true

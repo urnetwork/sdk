@@ -291,6 +291,8 @@ typedef void (*urnet_post_quantum_unavailable_cb)(void* user_data);
 void urnet_invoke_post_quantum_unavailable(urnet_post_quantum_unavailable_cb cb, void* user_data);
 typedef void (*urnet_pro_features_cb)(void* user_data, const char* snapshot_json);
 void urnet_invoke_pro_features(urnet_pro_features_cb cb, void* user_data, const char* snapshot_json);
+typedef void (*urnet_product_updates_view_cb)(void* user_data, const char* view_json, const char* error_code);
+void urnet_invoke_product_updates_view(urnet_product_updates_view_cb cb, void* user_data, const char* view_json, const char* error_code);
 typedef void (*urnet_provide_change_cb)(void* user_data, bool provide_enabled);
 void urnet_invoke_provide_change(urnet_provide_change_cb cb, void* user_data, bool provide_enabled);
 typedef void (*urnet_provide_control_mode_change_cb)(void* user_data, const char* provide_control_mode);

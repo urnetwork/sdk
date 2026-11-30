@@ -145,6 +145,7 @@ public interface Raw extends Library {
   interface urnet_post_quantum_unavailable_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_post_quantum_unavailable_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_pro_features_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_product_updates_view_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_provide_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_provide_control_mode_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_provide_mode_change_cb extends Callback { void invoke(Pointer a0, long a1); }
@@ -291,11 +292,17 @@ public interface Raw extends Library {
   byte urnet_device_get_public_identity_key(long a0, Pointer a1, IntByReference a2);
   byte urnet_packet_batch_get(long a0, long a1, Pointer a2, IntByReference a3);
   long urnet_account_preferences_view_controller_add_allow_product_updates_listener(long a0, urnet_allow_product_updates_cb a1, Pointer a2);
+  long urnet_account_preferences_view_controller_add_product_updates_view_listener(long a0, urnet_product_updates_view_cb a1, Pointer a2);
   void urnet_account_preferences_view_controller_close(long a0);
   byte urnet_account_preferences_view_controller_get_allow_product_updates(long a0);
+  Pointer urnet_account_preferences_view_controller_get_product_updates_error(long a0);
+  Pointer urnet_account_preferences_view_controller_get_product_updates_view(long a0);
+  void urnet_account_preferences_view_controller_refresh(long a0);
+  void urnet_account_preferences_view_controller_set_consent_context(long a0, String a1, String a2, String a3);
   void urnet_account_preferences_view_controller_start(long a0);
   void urnet_account_preferences_view_controller_stop(long a0);
   void urnet_account_preferences_view_controller_update_allow_product_updates(long a0, byte a1);
+  void urnet_account_preferences_view_controller_update_product_updates(long a0, byte a1, String a2, String a3);
   void urnet_account_view_controller_close(long a0);
   void urnet_account_view_controller_start(long a0);
   void urnet_account_view_controller_stop(long a0);
@@ -1465,6 +1472,10 @@ public interface Raw extends Library {
   Pointer urnet_reengage_in_app_get_reminder_plan(long a0, byte a1, long a2);
   byte urnet_reengage_in_app_get_reminders_enabled(long a0);
   Pointer urnet_reengage_in_app_get_welcome_back(long a0);
+  void urnet_reengage_in_app_product_updates_prompt_dismissed(long a0);
+  byte urnet_reengage_in_app_product_updates_prompt_due(long a0);
+  void urnet_reengage_in_app_product_updates_prompt_opened(long a0);
+  void urnet_reengage_in_app_product_updates_prompt_shown(long a0);
   Pointer urnet_reengage_in_app_record_connected(long a0, byte a1, long a2);
   void urnet_reengage_in_app_record_reminder_opened(long a0, long a1, String a2);
   void urnet_reengage_in_app_reset(long a0);
@@ -1472,6 +1483,7 @@ public interface Raw extends Library {
   void urnet_reengage_in_app_set_plan(long a0, String a1);
   void urnet_reengage_in_app_set_reminders_enabled(long a0, byte a1);
   byte urnet_reengage_in_app_should_offer_auto_connect(long a0, byte a1, byte a2);
+  byte urnet_reengage_in_app_should_show_product_updates_prompt(long a0, byte a1);
   byte urnet_reengage_in_app_submit_stop_reason(long a0, String a1);
   Pointer urnet_reengage_in_app_take_due_reminder(long a0, long a1, byte a2);
   void urnet_reengage_in_app_welcome_back_connect(long a0);
@@ -1770,6 +1782,8 @@ public interface Raw extends Library {
   Pointer urnet_new_onboarding_step_skipped_event(String a0, long a1, long a2);
   long urnet_new_platform_device_remote(long a0, String a1, String a2, String a3, String a4, PointerByReference a5);
   long urnet_new_pro_features_notice_tracker();
+  Pointer urnet_new_product_updates_set_args(byte a0, String a1, String a2, String a3, String a4, String a5);
+  Pointer urnet_new_product_updates_view(String a0);
   Pointer urnet_new_provide_share_limits(long a0, long a1);
   long urnet_new_proxy_device_with_defaults(String a0, urnet_setup_new_device_cb a1, Pointer a2);
   Pointer urnet_new_purchase_cancelled_event(String a0, String a1, String a2, byte a3, double a4, String a5);
@@ -1798,6 +1812,7 @@ public interface Raw extends Library {
   Pointer urnet_normalize_bittensor_signature(String a0);
   Pointer urnet_normalize_dns_preset_personal_id(String a0, String a1);
   Pointer urnet_normalize_email_change_code(String a0);
+  Pointer urnet_normalize_product_updates_email(String a0);
   Pointer urnet_order_connected_provider_locations(String a0);
   Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1);
   Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2);
@@ -1813,6 +1828,8 @@ public interface Raw extends Library {
   Pointer urnet_points_leaderboard_scroll_label(long a0, long a1);
   long urnet_points_to_nano_points(double a0);
   Pointer urnet_pro_features_status_for(String a0);
+  Pointer urnet_product_updates_email_problem(String a0);
+  Pointer urnet_product_updates_set_result_error(String a0);
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);

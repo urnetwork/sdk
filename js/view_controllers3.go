@@ -165,7 +165,40 @@ func jsAccountPreferencesViewController(
 		}
 		return jsSub(vc.AddAllowProductUpdatesListener(&jsBoolStateListener{cb}))
 	})
+	// the row with the email field for a network with no email login
+	// (sdk.ProductUpdatesView through its json shape), and its changes
+	m["setConsentContext"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.SetConsentContext(stringArg(args, 0), stringArg(args, 1), stringArg(args, 2))
+		return js.Null()
+	})
+	m["getProductUpdatesView"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetProductUpdatesView())
+	})
+	m["getProductUpdatesError"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return js.ValueOf(vc.GetProductUpdatesError())
+	})
+	m["updateProductUpdates"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.UpdateProductUpdates(boolArg(args, 0), stringArg(args, 1), stringArg(args, 2))
+		return js.Null()
+	})
+	m["refresh"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.Refresh()
+		return js.Null()
+	})
+	m["addProductUpdatesViewListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddProductUpdatesViewListener(&jsProductUpdatesViewListener{cb}))
+	})
 	return js.ValueOf(m)
+}
+
+type jsProductUpdatesViewListener struct{ cb js.Value }
+
+func (self *jsProductUpdatesViewListener) ProductUpdatesViewChanged(view *sdk.ProductUpdatesView, errorCode string) {
+	self.cb.Invoke(jsJson(view), errorCode)
 }
 
 // jsBoolStateListener serves every `StateChanged(bool)` listener interface.

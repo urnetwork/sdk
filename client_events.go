@@ -68,6 +68,15 @@ const (
 	EventReengageAutoConnectDismissed   = "reengage.auto_connect.dismissed"
 )
 
+// The product-updates email prompt's events (ReengageInApp's
+// ProductUpdatesPrompt*): it showed, its "Open Settings" tap, its dismissal.
+// The opt-in itself is the server's consent record.
+const (
+	EventProductUpdatesPromptShown     = "product_updates.prompt.shown"
+	EventProductUpdatesPromptOpened    = "product_updates.prompt.opened"
+	EventProductUpdatesPromptDismissed = "product_updates.prompt.dismissed"
+)
+
 // Where a "why did you stop" answer was given (reengage.reason.submitted surface).
 const reengageReasonSurfaceWelcomeBack = "welcome_back"
 
@@ -134,6 +143,10 @@ var clientEventPropKeys = map[string][]string{
 	EventReengageAutoConnectShown:       {"kind"},
 	EventReengageAutoConnectAccepted:    {"kind"},
 	EventReengageAutoConnectDismissed:   {"kind"},
+
+	EventProductUpdatesPromptShown:     {"connected_days"},
+	EventProductUpdatesPromptOpened:    {"connected_days"},
+	EventProductUpdatesPromptDismissed: {"connected_days"},
 }
 
 // ClientEventNames lists the event names a client may send, sorted.
@@ -424,6 +437,12 @@ func newReengageReasonSubmittedEvent(reason string, surface string) *ClientEvent
 // accepted or was dismissed.
 func newReengageAutoConnectEvent(name string, kind string) *ClientEvent {
 	return newClientEvent(name).setString("kind", kind)
+}
+
+// newProductUpdatesPromptEvent: the product-updates email prompt showed, was
+// opened or was dismissed, after connections on connected_days distinct days.
+func newProductUpdatesPromptEvent(name string, connectedDays int) *ClientEvent {
+	return newClientEvent(name).setInt("connected_days", int64(connectedDays))
 }
 
 // ClientEventList is a gomobile-safe list of events.
