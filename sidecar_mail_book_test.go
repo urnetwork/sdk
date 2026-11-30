@@ -436,3 +436,27 @@ func TestMailBookCodesUsedAtAndClose(t *testing.T) {
 		t.Error("a closed book answered a state")
 	}
 }
+
+// A Team scope's addresses sit a label deeper, so the zone a burner's domain is spelled under is the shortest of the
+// network's own; and where no address tells the zone, a site entry still joins the burner whose label leads its domain.
+func TestMailBookJoinsCategoriesUnderTheNetworksZone(t *testing.T) {
+	backend := newTestMailBookBackend()
+	backend.aliasesAnswer = []*SidecarAlias{
+		{Address: "bo@ops.net.example", Kind: "id", Known: true},
+		{Address: "sam@net.example", Kind: "id", Known: true},
+	}
+	state, stateJson := testMailBookState(t, newTestSidecarMail(t, backend).Book())
+	if len(state.Categories) != 2 || state.Categories[0].Domain != "otter-4821.net.example" || len(state.Categories[0].Sites) != 1 {
+		t.Fatalf("categories under a scoped address %s", stateJson)
+	}
+	checkJson, err := newTestSidecarMail(t, backend).Book().CheckAddress("receipts")
+	if err != nil || !strings.Contains(checkJson, `"address":"receipts@net.example"`) {
+		t.Fatalf("a check under a scoped address %s, %v", checkJson, err)
+	}
+
+	backend.set(func() { backend.aliasesAnswer = nil })
+	state, stateJson = testMailBookState(t, newTestSidecarMail(t, backend).Book())
+	if len(state.Categories) != 2 || state.Categories[0].Domain != "" || len(state.Categories[0].Sites) != 1 || len(state.Entries) != 1 {
+		t.Fatalf("categories with no zone %s", stateJson)
+	}
+}

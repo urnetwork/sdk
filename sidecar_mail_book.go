@@ -41,8 +41,9 @@
 //
 // An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, the code one
 // of SidecarMail's MAIL_ codes; or, for an outward action §5.4's gate holds for a person, {"ok": false,
-// "approval_id"}, which the app shows as waiting on another approval-capable device. Its error is for a request that
-// does not parse alone. The vault's calls and the codes are the owner's consented devices' alone (§15.8), and on the
+// "approval_id"}, which the app shows as waiting on another approval-capable device. An action's error is for a
+// request that does not parse alone, and State's for a mail that has closed. The vault's calls and the codes are the
+// owner's consented devices' alone (§15.8), and on the
 // remote backend Confirm methods the book sends confirmed, the bound call being the person's act in the app's UI.
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
@@ -380,11 +381,11 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 		}
 	}
 
-	zone := ""
 	aliases, err := backend.aliases(ctx)
 	if err != nil {
 		unavailable("addresses", err)
 	}
+	zone := sidecarMailBookZoneOf(aliases)
 	for _, alias := range aliases {
 		switch alias.Kind {
 		case "admin", "id", "agent":
@@ -392,9 +393,6 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 			continue
 		}
 		state.Addresses = append(state.Addresses, &sidecarMailBookAddress{Address: alias.Address, Kind: alias.Kind, Known: alias.Known, Mine: mine[alias.Address]})
-		if _, domain, ok := strings.Cut(alias.Address, "@"); ok && (zone == "" || alias.Kind == "admin") {
-			zone = domain
-		}
 	}
 
 	groups, err := backend.groups(ctx)
@@ -452,18 +450,41 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	return state
 }
 
-// The category whose burner's domain address is under, nil for none: <name>@<label>.<zone>, or where the zone is not
-// known, any domain whose first label is the burner's.
+// The network's zone, <net>.<root>, as its own addresses spell it: the shortest domain among its admin, id, agent and
+// group addresses, since a Team scope's sit a label deeper (§15.8's Scoped row) and a bounce address's under b.; ""
+// with none.
+func sidecarMailBookZoneOf(aliases []*SidecarAlias) string {
+	zone := ""
+	for _, alias := range aliases {
+		switch alias.Kind {
+		case "admin", "id", "agent", "group":
+		default:
+			continue
+		}
+		if _, domain, ok := strings.Cut(strings.ToLower(alias.Address), "@"); ok && domain != "" && (zone == "" || len(domain) < len(zone)) {
+			zone = domain
+		}
+	}
+	return zone
+}
+
+// The category whose burner's domain address is under, nil for none: <name>@<label>.<zone>, or, where the zone is
+// not known or names no burner's domain, any domain whose first label is a burner's, since a burner's label is its
+// own (§15.9: never reissued, and no DNS owner or client name takes the word-number form).
 func sidecarMailBookCategoryOf(categories []*sidecarMailBookCategory, address string, zone string) *sidecarMailBookCategory {
 	_, domain, ok := strings.Cut(strings.ToLower(address), "@")
 	if !ok {
 		return nil
 	}
-	for _, category := range categories {
-		if zone != "" && domain == category.Label+"."+zone {
-			return category
+	if zone != "" {
+		for _, category := range categories {
+			if domain == category.Label+"."+zone {
+				return category
+			}
 		}
-		if zone == "" && strings.HasPrefix(domain, category.Label+".") {
+	}
+	for _, category := range categories {
+		if strings.HasPrefix(domain, category.Label+".") {
 			return category
 		}
 	}
@@ -602,12 +623,7 @@ func (self *SidecarMailBook) CheckAddress(localPart string) (string, error) {
 		if err != nil {
 			return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
 		}
-		zone := ""
-		for _, alias := range aliases {
-			if _, domain, ok := strings.Cut(alias.Address, "@"); ok && (zone == "" || alias.Kind == "admin") {
-				zone = domain
-			}
-		}
+		zone := sidecarMailBookZoneOf(aliases)
 		answer := &sidecarMailBookAnswer{Ok: true}
 		if zone != "" {
 			answer.Address = localPart + "@" + zone
