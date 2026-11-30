@@ -2930,6 +2930,15 @@ entries:
     url: https://github.com/ebitengine/purego
     spdx: Apache-2.0
     text: a8ad31b1c3f4
+  - name: github.com/emersion/go-ical
+    version: v0.0.0-20261112170022-46c5b53a1723
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux]
+    url: https://github.com/emersion/go-ical
+    spdx: MIT
+    copyright: Copyright (c) 2020 Simon Ser
+    text: b7e9d2b3e499
   - name: github.com/emersion/go-imap/v2
     version: v2.0.0-beta.9
     kind: software
@@ -3582,6 +3591,15 @@ entries:
     spdx: BSD-3-Clause
     copyright: Copyright 2013, Sébastien Paolacci.
     text: acf8baa6169d
+  - name: github.com/teambition/rrule-go
+    version: v1.8.2
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux]
+    url: https://github.com/teambition/rrule-go
+    spdx: MIT
+    copyright: Copyright (c) 2017-2023 Teambition
+    text: 2c5aa8001e37
   - name: github.com/theodorsm/covert-dtls
     version: v1.5.1
     kind: software
@@ -5544,6 +5562,28 @@ texts:
     CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
     OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  2c5aa8001e37: |
+    MIT License
+
+    Copyright (c) 2017-2023 Teambition
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
   2ce2d18a4c90: |
     Copyright (c) 2012 Dave Grijalva
     Copyright (c) 2021 golang-jwt maintainers
@@ -10781,6 +10821,28 @@ texts:
     the Creative Commons Attribution 4.0 License (CC BY 4.0):
     https://www.geonames.org
     https://creativecommons.org/licenses/by/4.0/
+  b7e9d2b3e499: |
+    MIT License
+
+    Copyright (c) 2020 Simon Ser
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
   b85dcd3e453d: |
     MIT License
 
