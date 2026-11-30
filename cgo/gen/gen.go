@@ -111,6 +111,9 @@ var behavioralTypes = map[string]bool{
 	// the subscription notices and the trial reminder: lock-guarded private
 	// state, a details read in flight, and listeners
 	"SubscriptionStateTracker": true,
+	// the in-app re-engagement rules: lock-guarded state persisted in the
+	// space's local state dir, with methods
+	"ReengageInApp": true,
 
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,

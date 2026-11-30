@@ -393,6 +393,16 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_EVENT_PURCHASE_COMPLETED "purchase.completed"
 #define URNET_EVENT_PURCHASE_FAILED "purchase.failed"
 #define URNET_EVENT_PURCHASE_STARTED "purchase.started"
+#define URNET_EVENT_REENGAGE_AUTO_CONNECT_ACCEPTED "reengage.auto_connect.accepted"
+#define URNET_EVENT_REENGAGE_AUTO_CONNECT_DISMISSED "reengage.auto_connect.dismissed"
+#define URNET_EVENT_REENGAGE_AUTO_CONNECT_SHOWN "reengage.auto_connect.shown"
+#define URNET_EVENT_REENGAGE_REASON_SUBMITTED "reengage.reason.submitted"
+#define URNET_EVENT_REENGAGE_REMINDER_OPENED "reengage.reminder.opened"
+#define URNET_EVENT_REENGAGE_REMINDER_SCHEDULED "reengage.reminder.scheduled"
+#define URNET_EVENT_REENGAGE_REMINDER_SETTING_CHANGED "reengage.reminder.setting_changed"
+#define URNET_EVENT_REENGAGE_WELCOME_BACK_CONNECT "reengage.welcome_back.connect"
+#define URNET_EVENT_REENGAGE_WELCOME_BACK_DISMISSED "reengage.welcome_back.dismissed"
+#define URNET_EVENT_REENGAGE_WELCOME_BACK_SHOWN "reengage.welcome_back.shown"
 #define URNET_EVENT_SIGNUP_OPTOUT_CHANGED "signup.optout_changed"
 #define URNET_EVENT_STORE_APPLE "apple"
 #define URNET_EVENT_STORE_BITCOIN "bitcoin"
@@ -411,6 +421,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_EXPERIMENT_SURFACE_OFFER_FINAL_SCREEN "offer.final_screen"
 #define URNET_EXPERIMENT_SURFACE_OFFER_INTRO_STEP "offer.intro_step"
 #define URNET_EXPERIMENT_SURFACE_OFFER_IN_APP "offer.in_app"
+#define URNET_EXPERIMENT_SURFACE_REENGAGE_REMINDER "reengagement.reminder"
 #define URNET_EXPERIMENT_VARIANT_HOLDOUT "holdout"
 #define URNET_EXTENDER_GOSSIP_MODE_AUTO "auto"
 #define URNET_EXTENDER_GOSSIP_MODE_FEED "feed"
@@ -488,6 +499,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_LICENSE_KIND_DATA "data"
 #define URNET_LICENSE_KIND_FONT "font"
 #define URNET_LICENSE_KIND_SOFTWARE "software"
+#define URNET_LOCAL_NOTIFICATION_KIND_REENGAGE_REMINDER "reengage.reminder"
 #define URNET_LOCAL_STORAGE_DIRECTORY_PERMISSIONS 448
 #define URNET_LOCAL_STORAGE_FILE_PERMISSIONS 384
 #define URNET_LOCATIONS_ERROR "LOCATIONS_ERROR"
@@ -666,6 +678,17 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_PURCHASE_REPORT_STATUS_WRONG_NETWORK "wrong_network"
 #define URNET_RANK_MODE_QUALITY "quality"
 #define URNET_RANK_MODE_SPEED "speed"
+#define URNET_REENGAGE_AUTO_CONNECT_ALWAYS_ON "always_on"
+#define URNET_REENGAGE_AUTO_CONNECT_LAUNCH_AT_STARTUP "launch_at_startup"
+#define URNET_REENGAGE_AUTO_CONNECT_ON_DEMAND "on_demand"
+#define URNET_REENGAGE_HIGHLIGHT_CONNECTION_FIXES "connection_fixes"
+#define URNET_REENGAGE_HIGHLIGHT_CONNECTION_REGION "connection_region"
+#define URNET_REENGAGE_HIGHLIGHT_POST_QUANTUM "post_quantum"
+#define URNET_REENGAGE_REASON_NOT_NEEDED "not_needed"
+#define URNET_REENGAGE_REASON_OTHER "other"
+#define URNET_REENGAGE_REASON_SLOW "slow"
+#define URNET_REENGAGE_REASON_STOPPED "stopped"
+#define URNET_REENGAGE_REASON_SWITCHED "switched"
 #define URNET_ROUTING_TIER_FULL 2
 #define URNET_ROUTING_TIER_LIGHT 1
 #define URNET_ROUTING_TIER_OFF 0
@@ -2768,6 +2791,28 @@ uint64_t urnet_proxy_device_get_device(uint64_t self);
 bool urnet_proxy_device_get_done(uint64_t self);
 char* urnet_proxy_device_get_proxy_config_result(uint64_t self);
 
+/* ----- ReengageInApp ----- */
+
+void urnet_reengage_in_app_auto_connect_offer_accepted(uint64_t self, const char* kind);
+void urnet_reengage_in_app_auto_connect_offer_dismissed(uint64_t self, const char* kind);
+void urnet_reengage_in_app_auto_connect_offer_shown(uint64_t self, const char* kind);
+int64_t urnet_reengage_in_app_get_quiet_days(uint64_t self);
+char* urnet_reengage_in_app_get_reminder_plan(uint64_t self, bool notifications_permitted, int64_t utc_offset_seconds);
+bool urnet_reengage_in_app_get_reminders_enabled(uint64_t self);
+char* urnet_reengage_in_app_get_welcome_back(uint64_t self);
+char* urnet_reengage_in_app_record_connected(uint64_t self, bool notifications_permitted, int64_t utc_offset_seconds);
+void urnet_reengage_in_app_record_reminder_opened(uint64_t self, int64_t day, const char* highlight);
+void urnet_reengage_in_app_reset(uint64_t self);
+void urnet_reengage_in_app_set_device_region(uint64_t self, const char* region);
+void urnet_reengage_in_app_set_plan(uint64_t self, const char* result_json);
+void urnet_reengage_in_app_set_reminders_enabled(uint64_t self, bool enabled);
+bool urnet_reengage_in_app_should_offer_auto_connect(uint64_t self, bool available, bool already_on);
+bool urnet_reengage_in_app_submit_stop_reason(uint64_t self, const char* reason);
+char* urnet_reengage_in_app_take_due_reminder(uint64_t self, int64_t day, bool notifications_permitted);
+void urnet_reengage_in_app_welcome_back_connect(uint64_t self);
+void urnet_reengage_in_app_welcome_back_dismissed(uint64_t self);
+void urnet_reengage_in_app_welcome_back_shown(uint64_t self);
+
 /* ----- ReferralCodeViewController ----- */
 
 uint64_t urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(uint64_t self, urnet_referral_code_fetch_error_cb listener_message, void* listener_user_data);
@@ -3119,6 +3164,8 @@ char* urnet_new_purchase_cancelled_event(const char* store, const char* product,
 char* urnet_new_purchase_completed_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 char* urnet_new_purchase_failed_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency, const char* error_class);
 char* urnet_new_purchase_started_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
+uint64_t urnet_new_reengage_in_app(uint64_t network_space, const char* platform, uint64_t event_queue);
+uint64_t urnet_new_reengage_in_app_in_dir(const char* state_dir, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_sign_in_manage_devices_view_controller(uint64_t api, const char* network_by_jwt, urnet_manage_devices_sign_in_retry_cb retry_retry_sign_in, void* retry_user_data);
 char* urnet_new_signup_optout_changed_event(bool product_updates);
 char* urnet_new_sn_chain_settings(void);
@@ -3159,6 +3206,8 @@ char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_k
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
+char* urnet_reengage_reasons(void);
+char* urnet_reengage_reminder_keys(void);
 char* urnet_regional_control_doh_urls(const char* country_code);
 void urnet_report_memory_trim_level(int64_t level);
 int64_t urnet_saving_percent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
@@ -5055,6 +5104,23 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: ApiError | null
  */
 
+/* LocalNotification (json):
+ *   key: string
+ *   kind: string
+ *   fire_at_unix_millis: number
+ *   day: number
+ *   highlight: string
+ */
+
+/* LocalNotificationList (json):
+ *   = LocalNotification | null[]
+ */
+
+/* LocalNotificationPlan (json):
+ *   keys: StringList | null
+ *   notifications: LocalNotificationList | null
+ */
+
 /* LocationCoordinates (json):
  *   lat: number
  *   lon: number
@@ -6007,6 +6073,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* RedeemedBalanceCodeList (json):
  *   = RedeemedBalanceCode | null[]
+ */
+
+/* ReengageHighlight (json):
+ *   id: string
+ *   platform: string
+ *   released_at: string
+ *   countries?: StringList | null
+ *   last_connect_from?: string
+ *   last_connect_to?: string
+ */
+
+/* ReengageHighlightList (json):
+ *   = ReengageHighlight | null[]
+ */
+
+/* ReengageWelcomeBack (json):
+ *   quiet_days: number
+ *   highlights: StringList | null
  */
 
 /* ReferralNetwork (json):
@@ -7098,6 +7182,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   onboarding_offer?: OnboardingOffer | null
  *   winback_offer?: WinbackOffer | null
  *   experiments?: ExperimentAssignmentList | null
+ *   reengage_highlights?: ReengageHighlightList | null
  *   crypto_assets?: CryptoPaymentAssetList | null
  *   crypto_unavailable_assets?: CryptoPaymentAssetList | null
  *   crypto_term?: CryptoTerm | null

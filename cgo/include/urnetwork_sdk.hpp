@@ -444,6 +444,16 @@ inline constexpr const char* EventPurchaseCancelled = "purchase.cancelled";
 inline constexpr const char* EventPurchaseCompleted = "purchase.completed";
 inline constexpr const char* EventPurchaseFailed = "purchase.failed";
 inline constexpr const char* EventPurchaseStarted = "purchase.started";
+inline constexpr const char* EventReengageAutoConnectAccepted = "reengage.auto_connect.accepted";
+inline constexpr const char* EventReengageAutoConnectDismissed = "reengage.auto_connect.dismissed";
+inline constexpr const char* EventReengageAutoConnectShown = "reengage.auto_connect.shown";
+inline constexpr const char* EventReengageReasonSubmitted = "reengage.reason.submitted";
+inline constexpr const char* EventReengageReminderOpened = "reengage.reminder.opened";
+inline constexpr const char* EventReengageReminderScheduled = "reengage.reminder.scheduled";
+inline constexpr const char* EventReengageReminderSettingChanged = "reengage.reminder.setting_changed";
+inline constexpr const char* EventReengageWelcomeBackConnect = "reengage.welcome_back.connect";
+inline constexpr const char* EventReengageWelcomeBackDismissed = "reengage.welcome_back.dismissed";
+inline constexpr const char* EventReengageWelcomeBackShown = "reengage.welcome_back.shown";
 inline constexpr const char* EventSignupOptoutChanged = "signup.optout_changed";
 inline constexpr const char* EventStoreApple = "apple";
 inline constexpr const char* EventStoreBitcoin = "bitcoin";
@@ -462,6 +472,7 @@ inline constexpr const char* ExperimentSurfaceOfferEmail = "offer.email";
 inline constexpr const char* ExperimentSurfaceOfferFinalScreen = "offer.final_screen";
 inline constexpr const char* ExperimentSurfaceOfferInApp = "offer.in_app";
 inline constexpr const char* ExperimentSurfaceOfferIntroStep = "offer.intro_step";
+inline constexpr const char* ExperimentSurfaceReengageReminder = "reengagement.reminder";
 inline constexpr const char* ExperimentVariantHoldout = "holdout";
 inline constexpr const char* ExtenderGossipModeAuto = "auto";
 inline constexpr const char* ExtenderGossipModeFeed = "feed";
@@ -539,6 +550,7 @@ inline constexpr const char* LicenseAppWindows = "windows";
 inline constexpr const char* LicenseKindData = "data";
 inline constexpr const char* LicenseKindFont = "font";
 inline constexpr const char* LicenseKindSoftware = "software";
+inline constexpr const char* LocalNotificationKindReengageReminder = "reengage.reminder";
 inline constexpr int64_t LocalStorageDirectoryPermissions = 448;
 inline constexpr int64_t LocalStorageFilePermissions = 384;
 inline constexpr const char* LocationMatchCountry = "country";
@@ -717,6 +729,17 @@ inline constexpr const char* PurchaseReportStatusPending = "pending";
 inline constexpr const char* PurchaseReportStatusWrongNetwork = "wrong_network";
 inline constexpr const char* RankModeQuality = "quality";
 inline constexpr const char* RankModeSpeed = "speed";
+inline constexpr const char* ReengageAutoConnectAlwaysOn = "always_on";
+inline constexpr const char* ReengageAutoConnectLaunchAtStartup = "launch_at_startup";
+inline constexpr const char* ReengageAutoConnectOnDemand = "on_demand";
+inline constexpr const char* ReengageHighlightConnectionFixes = "connection_fixes";
+inline constexpr const char* ReengageHighlightConnectionRegion = "connection_region";
+inline constexpr const char* ReengageHighlightPostQuantum = "post_quantum";
+inline constexpr const char* ReengageReasonNotNeeded = "not_needed";
+inline constexpr const char* ReengageReasonOther = "other";
+inline constexpr const char* ReengageReasonSlow = "slow";
+inline constexpr const char* ReengageReasonStopped = "stopped";
+inline constexpr const char* ReengageReasonSwitched = "switched";
 inline constexpr int64_t RoutingTierFull = 2;
 inline constexpr int64_t RoutingTierLight = 1;
 inline constexpr int64_t RoutingTierOff = 0;
@@ -1031,6 +1054,7 @@ class ProvideViewController;
 class ProviderLocationsViewController;
 class ProviderStatusViewController;
 class ProxyDevice;
+class ReengageInApp;
 class ReferralCodeViewController;
 class SessionLastUsed;
 class SessionOperationResult;
@@ -1257,6 +1281,8 @@ struct LeaderboardError;
 struct LeaderboardResult;
 struct LicenseInfo;
 struct ListApiKeysResult;
+struct LocalNotification;
+struct LocalNotificationPlan;
 struct LocationDeviceResult;
 struct LocationGroupResult;
 struct LocationMatch;
@@ -1346,6 +1372,8 @@ struct RedeemBalanceCodePro;
 struct RedeemBalanceCodeTransferBalance;
 struct RedeemBalanceCodeResult;
 struct RedeemedBalanceCode;
+struct ReengageHighlight;
+struct ReengageWelcomeBack;
 struct RefreshJwtResultError;
 struct RefreshJwtResult;
 struct RegenerateSeedphraseArgs;
@@ -1554,6 +1582,7 @@ using Int64List = std::vector<int64_t>;
 using IntList = std::vector<int64_t>;
 using LeaderboardEarnersList = std::vector<LeaderboardEarner>;
 using LicenseInfoList = std::vector<LicenseInfo>;
+using LocalNotificationList = std::vector<LocalNotification>;
 using LocationDeviceResultList = std::vector<LocationDeviceResult>;
 using LocationGroupResultList = std::vector<LocationGroupResult>;
 using LocationResultList = std::vector<LocationResult>;
@@ -1577,6 +1606,7 @@ using ProviderStatusList = std::vector<ProviderStatus>;
 using ProviderStatusReasonLineList = std::vector<ProviderStatusReasonLine>;
 using PublicAccountApiKeyList = std::vector<PublicAccountApiKey>;
 using RedeemedBalanceCodeList = std::vector<RedeemedBalanceCode>;
+using ReengageHighlightList = std::vector<ReengageHighlight>;
 using RegionGroupList = std::vector<RegionGroup>;
 using RegionalDnsServerList = std::vector<RegionalDnsServer>;
 using SnClaimRelayAccountList = std::vector<SnClaimRelayAccount>;
@@ -3456,6 +3486,19 @@ struct ListApiKeysResult {
 	std::optional<ApiError> error;
 };
 
+struct LocalNotification {
+	std::string key{};
+	std::string kind{};
+	int64_t fire_at_unix_millis{};
+	int64_t day{};
+	std::string highlight{};
+};
+
+struct LocalNotificationPlan {
+	std::optional<StringList> keys;
+	std::optional<LocalNotificationList> notifications;
+};
+
 struct LocationDeviceResult {
 	std::optional<std::string> client_id;
 	std::string device_name{};
@@ -4233,6 +4276,20 @@ struct RedeemedBalanceCode {
 	std::string secret{};
 	std::string kind{};
 	int64_t pro_days{};
+};
+
+struct ReengageHighlight {
+	std::string id{};
+	std::string platform{};
+	std::string released_at{};
+	std::optional<StringList> countries;
+	std::optional<std::string> last_connect_from;
+	std::optional<std::string> last_connect_to;
+};
+
+struct ReengageWelcomeBack {
+	int64_t quiet_days{};
+	std::optional<StringList> highlights;
 };
 
 struct RefreshJwtResultError {
@@ -5217,6 +5274,7 @@ struct SubscriptionBalanceResult {
 	std::optional<OnboardingOffer> onboarding_offer;
 	std::optional<WinbackOffer> winback_offer;
 	std::optional<ExperimentAssignmentList> experiments;
+	std::optional<ReengageHighlightList> reengage_highlights;
 	std::optional<CryptoPaymentAssetList> crypto_assets;
 	std::optional<CryptoPaymentAssetList> crypto_unavailable_assets;
 	std::optional<CryptoTerm> crypto_term;
@@ -6013,6 +6071,10 @@ inline void to_json(nlohmann::json& j, const LicenseInfo& v);
 inline void from_json(const nlohmann::json& j, LicenseInfo& v);
 inline void to_json(nlohmann::json& j, const ListApiKeysResult& v);
 inline void from_json(const nlohmann::json& j, ListApiKeysResult& v);
+inline void to_json(nlohmann::json& j, const LocalNotification& v);
+inline void from_json(const nlohmann::json& j, LocalNotification& v);
+inline void to_json(nlohmann::json& j, const LocalNotificationPlan& v);
+inline void from_json(const nlohmann::json& j, LocalNotificationPlan& v);
 inline void to_json(nlohmann::json& j, const LocationDeviceResult& v);
 inline void from_json(const nlohmann::json& j, LocationDeviceResult& v);
 inline void to_json(nlohmann::json& j, const LocationGroupResult& v);
@@ -6191,6 +6253,10 @@ inline void to_json(nlohmann::json& j, const RedeemBalanceCodeResult& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeResult& v);
 inline void to_json(nlohmann::json& j, const RedeemedBalanceCode& v);
 inline void from_json(const nlohmann::json& j, RedeemedBalanceCode& v);
+inline void to_json(nlohmann::json& j, const ReengageHighlight& v);
+inline void from_json(const nlohmann::json& j, ReengageHighlight& v);
+inline void to_json(nlohmann::json& j, const ReengageWelcomeBack& v);
+inline void from_json(const nlohmann::json& j, ReengageWelcomeBack& v);
 inline void to_json(nlohmann::json& j, const RefreshJwtResultError& v);
 inline void from_json(const nlohmann::json& j, RefreshJwtResultError& v);
 inline void to_json(nlohmann::json& j, const RefreshJwtResult& v);
@@ -15020,6 +15086,60 @@ inline void from_json(const nlohmann::json& j, ListApiKeysResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const LocalNotification& v) {
+	j = nlohmann::json::object();
+	j["key"] = v.key;
+	j["kind"] = v.kind;
+	j["fire_at_unix_millis"] = v.fire_at_unix_millis;
+	j["day"] = v.day;
+	j["highlight"] = v.highlight;
+}
+inline void from_json(const nlohmann::json& j, LocalNotification& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key);
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("fire_at_unix_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.fire_at_unix_millis);
+	}
+	if (auto it = j.find("day"); it != j.end() && !it->is_null()) {
+		it->get_to(v.day);
+	}
+	if (auto it = j.find("highlight"); it != j.end() && !it->is_null()) {
+		it->get_to(v.highlight);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const LocalNotificationPlan& v) {
+	j = nlohmann::json::object();
+	if (v.keys) {
+		j["keys"] = *v.keys;
+	}
+	if (v.notifications) {
+		j["notifications"] = *v.notifications;
+	}
+}
+inline void from_json(const nlohmann::json& j, LocalNotificationPlan& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("keys"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.keys = std::move(tmp);
+	}
+	if (auto it = j.find("notifications"); it != j.end() && !it->is_null()) {
+		LocalNotificationList tmp{};
+		it->get_to(tmp);
+		v.notifications = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const LocationDeviceResult& v) {
 	j = nlohmann::json::object();
 	if (v.client_id) {
@@ -18806,6 +18926,72 @@ inline void from_json(const nlohmann::json& j, RedeemedBalanceCode& v) {
 	}
 	if (auto it = j.find("pro_days"); it != j.end() && !it->is_null()) {
 		it->get_to(v.pro_days);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ReengageHighlight& v) {
+	j = nlohmann::json::object();
+	j["id"] = v.id;
+	j["platform"] = v.platform;
+	j["released_at"] = v.released_at;
+	if (v.countries) {
+		j["countries"] = *v.countries;
+	}
+	if (v.last_connect_from) {
+		j["last_connect_from"] = *v.last_connect_from;
+	}
+	if (v.last_connect_to) {
+		j["last_connect_to"] = *v.last_connect_to;
+	}
+}
+inline void from_json(const nlohmann::json& j, ReengageHighlight& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.id);
+	}
+	if (auto it = j.find("platform"); it != j.end() && !it->is_null()) {
+		it->get_to(v.platform);
+	}
+	if (auto it = j.find("released_at"); it != j.end() && !it->is_null()) {
+		it->get_to(v.released_at);
+	}
+	if (auto it = j.find("countries"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.countries = std::move(tmp);
+	}
+	if (auto it = j.find("last_connect_from"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.last_connect_from = std::move(tmp);
+	}
+	if (auto it = j.find("last_connect_to"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.last_connect_to = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ReengageWelcomeBack& v) {
+	j = nlohmann::json::object();
+	j["quiet_days"] = v.quiet_days;
+	if (v.highlights) {
+		j["highlights"] = *v.highlights;
+	}
+}
+inline void from_json(const nlohmann::json& j, ReengageWelcomeBack& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("quiet_days"); it != j.end() && !it->is_null()) {
+		it->get_to(v.quiet_days);
+	}
+	if (auto it = j.find("highlights"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.highlights = std::move(tmp);
 	}
 }
 
@@ -23226,6 +23412,9 @@ inline void to_json(nlohmann::json& j, const SubscriptionBalanceResult& v) {
 	if (v.experiments) {
 		j["experiments"] = *v.experiments;
 	}
+	if (v.reengage_highlights) {
+		j["reengage_highlights"] = *v.reengage_highlights;
+	}
 	if (v.crypto_assets) {
 		j["crypto_assets"] = *v.crypto_assets;
 	}
@@ -23294,6 +23483,11 @@ inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 		ExperimentAssignmentList tmp{};
 		it->get_to(tmp);
 		v.experiments = std::move(tmp);
+	}
+	if (auto it = j.find("reengage_highlights"); it != j.end() && !it->is_null()) {
+		ReengageHighlightList tmp{};
+		it->get_to(tmp);
+		v.reengage_highlights = std::move(tmp);
 	}
 	if (auto it = j.find("crypto_assets"); it != j.end() && !it->is_null()) {
 		CryptoPaymentAssetList tmp{};
@@ -26775,6 +26969,31 @@ public:
 	Device getDevice() const;
 	bool getDone() const;
 	std::optional<ProxyConfigResult> getProxyConfigResult() const;
+};
+
+class ReengageInApp final : public detail::Handle {
+public:
+	ReengageInApp() = default;
+	explicit ReengageInApp(uint64_t h) : detail::Handle(h) {}
+	void autoConnectOfferAccepted(const std::string& kind) const;
+	void autoConnectOfferDismissed(const std::string& kind) const;
+	void autoConnectOfferShown(const std::string& kind) const;
+	int64_t getQuietDays() const;
+	std::optional<LocalNotificationPlan> getReminderPlan(bool notifications_permitted, int64_t utc_offset_seconds) const;
+	bool getRemindersEnabled() const;
+	std::optional<ReengageWelcomeBack> getWelcomeBack() const;
+	std::optional<LocalNotificationPlan> recordConnected(bool notifications_permitted, int64_t utc_offset_seconds) const;
+	void recordReminderOpened(int64_t day, const std::string& highlight) const;
+	void reset() const;
+	void setDeviceRegion(const std::string& region) const;
+	void setPlan(const std::optional<SubscriptionBalanceResult>& result) const;
+	void setRemindersEnabled(bool enabled) const;
+	bool shouldOfferAutoConnect(bool available, bool already_on) const;
+	bool submitStopReason(const std::string& reason) const;
+	std::optional<LocalNotification> takeDueReminder(int64_t day, bool notifications_permitted) const;
+	void welcomeBackConnect() const;
+	void welcomeBackDismissed() const;
+	void welcomeBackShown() const;
 };
 
 class ReferralCodeViewController final : public detail::Handle {
@@ -41611,6 +41830,93 @@ inline std::optional<ProxyConfigResult> ProxyDevice::getProxyConfigResult() cons
 	}
 	return detail::parseJson<ProxyConfigResult>(r_s->c_str());
 }
+inline void ReengageInApp::autoConnectOfferAccepted(const std::string& kind) const {
+	urnet_reengage_in_app_auto_connect_offer_accepted(handle(), kind.c_str());
+}
+inline void ReengageInApp::autoConnectOfferDismissed(const std::string& kind) const {
+	urnet_reengage_in_app_auto_connect_offer_dismissed(handle(), kind.c_str());
+}
+inline void ReengageInApp::autoConnectOfferShown(const std::string& kind) const {
+	urnet_reengage_in_app_auto_connect_offer_shown(handle(), kind.c_str());
+}
+inline int64_t ReengageInApp::getQuietDays() const {
+	int64_t r = urnet_reengage_in_app_get_quiet_days(handle());
+	return r;
+}
+inline std::optional<LocalNotificationPlan> ReengageInApp::getReminderPlan(bool notifications_permitted, int64_t utc_offset_seconds) const {
+	char* r_c = urnet_reengage_in_app_get_reminder_plan(handle(), notifications_permitted, utc_offset_seconds);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LocalNotificationPlan>(r_s->c_str());
+}
+inline bool ReengageInApp::getRemindersEnabled() const {
+	bool r = urnet_reengage_in_app_get_reminders_enabled(handle());
+	return r;
+}
+inline std::optional<ReengageWelcomeBack> ReengageInApp::getWelcomeBack() const {
+	char* r_c = urnet_reengage_in_app_get_welcome_back(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReengageWelcomeBack>(r_s->c_str());
+}
+inline std::optional<LocalNotificationPlan> ReengageInApp::recordConnected(bool notifications_permitted, int64_t utc_offset_seconds) const {
+	char* r_c = urnet_reengage_in_app_record_connected(handle(), notifications_permitted, utc_offset_seconds);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LocalNotificationPlan>(r_s->c_str());
+}
+inline void ReengageInApp::recordReminderOpened(int64_t day, const std::string& highlight) const {
+	urnet_reengage_in_app_record_reminder_opened(handle(), day, highlight.c_str());
+}
+inline void ReengageInApp::reset() const {
+	urnet_reengage_in_app_reset(handle());
+}
+inline void ReengageInApp::setDeviceRegion(const std::string& region) const {
+	urnet_reengage_in_app_set_device_region(handle(), region.c_str());
+}
+inline void ReengageInApp::setPlan(const std::optional<SubscriptionBalanceResult>& result) const {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	urnet_reengage_in_app_set_plan(handle(), result_c);
+}
+inline void ReengageInApp::setRemindersEnabled(bool enabled) const {
+	urnet_reengage_in_app_set_reminders_enabled(handle(), enabled);
+}
+inline bool ReengageInApp::shouldOfferAutoConnect(bool available, bool already_on) const {
+	bool r = urnet_reengage_in_app_should_offer_auto_connect(handle(), available, already_on);
+	return r;
+}
+inline bool ReengageInApp::submitStopReason(const std::string& reason) const {
+	bool r = urnet_reengage_in_app_submit_stop_reason(handle(), reason.c_str());
+	return r;
+}
+inline std::optional<LocalNotification> ReengageInApp::takeDueReminder(int64_t day, bool notifications_permitted) const {
+	char* r_c = urnet_reengage_in_app_take_due_reminder(handle(), day, notifications_permitted);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LocalNotification>(r_s->c_str());
+}
+inline void ReengageInApp::welcomeBackConnect() const {
+	urnet_reengage_in_app_welcome_back_connect(handle());
+}
+inline void ReengageInApp::welcomeBackDismissed() const {
+	urnet_reengage_in_app_welcome_back_dismissed(handle());
+}
+inline void ReengageInApp::welcomeBackShown() const {
+	urnet_reengage_in_app_welcome_back_shown(handle());
+}
 inline Sub ReferralCodeViewController::addReferralCodeFetchErrorListener(ReferralCodeFetchErrorListener listener) const {
 	std::shared_ptr<ReferralCodeFetchErrorListener> listener_fn;
 	if (listener) {
@@ -43676,6 +43982,14 @@ inline std::optional<ClientEvent> newPurchaseStartedEvent(const std::string& sto
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
+inline ReengageInApp newReengageInApp(const NetworkSpace& network_space, const std::string& platform, const ClientEventQueue& event_queue) {
+	ReengageInApp r(urnet_new_reengage_in_app(network_space.handle(), platform.c_str(), event_queue.handle()));
+	return r;
+}
+inline ReengageInApp newReengageInAppInDir(const std::string& state_dir, const std::string& platform, const ClientEventQueue& event_queue) {
+	ReengageInApp r(urnet_new_reengage_in_app_in_dir(state_dir.c_str(), platform.c_str(), event_queue.handle()));
+	return r;
+}
 inline ManageDevicesViewController newSignInManageDevicesViewController(const Api& api, const std::string& network_by_jwt, ManageDevicesSignInRetry retry) {
 	std::shared_ptr<ManageDevicesSignInRetry> retry_fn;
 	if (retry) {
@@ -43999,6 +44313,22 @@ inline std::string purchaseReportErrorCode(const std::optional<VerifyStorePurcha
 inline std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {
 	char* r_c = urnet_record_tunnel_recovery_stage(stage.c_str(), result.c_str(), intended, consumer_present, has_location, provider_count, generation);
 	return detail::takeString(r_c);
+}
+inline std::optional<StringList> reengageReasons() {
+	char* r_c = urnet_reengage_reasons();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<StringList> reengageReminderKeys() {
+	char* r_c = urnet_reengage_reminder_keys();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
 }
 inline std::optional<StringList> regionalControlDohUrls(const std::string& country_code) {
 	char* r_c = urnet_regional_control_doh_urls(country_code.c_str());
