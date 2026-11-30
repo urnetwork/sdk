@@ -21342,6 +21342,24 @@ func urnet_new_reengage_in_app(networkSpace C.uint64_t, platform *C.char, eventQ
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_reengage_in_app_in_dir
+func urnet_new_reengage_in_app_in_dir(stateDir *C.char, platform *C.char, eventQueue C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_reengage_in_app_in_dir")
+	var eventQueue_ *sdk.ClientEventQueue
+	if eventQueue != 0 {
+		var ok bool
+		eventQueue_, ok = resolveHandle[*sdk.ClientEventQueue](uint64(eventQueue), "urnet_new_reengage_in_app_in_dir")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewReengageInAppInDir(goString(stateDir), goString(platform), eventQueue_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_sign_in_manage_devices_view_controller
 func urnet_new_sign_in_manage_devices_view_controller(api C.uint64_t, networkByJwt *C.char, retry_retry_sign_in C.urnet_manage_devices_sign_in_retry_cb, retry_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_new_sign_in_manage_devices_view_controller")
@@ -23024,6 +23042,16 @@ func urnet_reengage_in_app_record_reminder_opened(self C.uint64_t, day C.int64_t
 		return
 	}
 	self_.RecordReminderOpened(int(int64(day)), goString(highlight))
+}
+
+//export urnet_reengage_in_app_reset
+func urnet_reengage_in_app_reset(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_reset")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_reset")
+	if !ok {
+		return
+	}
+	self_.Reset()
 }
 
 //export urnet_reengage_in_app_set_device_region

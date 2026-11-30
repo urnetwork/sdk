@@ -26509,6 +26509,7 @@ public:
 	std::optional<ReengageWelcomeBack> getWelcomeBack() const;
 	std::optional<LocalNotificationPlan> recordConnected(bool notifications_permitted, int64_t utc_offset_seconds) const;
 	void recordReminderOpened(int64_t day, const std::string& highlight) const;
+	void reset() const;
 	void setDeviceRegion(const std::string& region) const;
 	void setPlan(const std::optional<SubscriptionBalanceResult>& result) const;
 	void setRemindersEnabled(bool enabled) const;
@@ -41320,6 +41321,9 @@ inline std::optional<LocalNotificationPlan> ReengageInApp::recordConnected(bool 
 inline void ReengageInApp::recordReminderOpened(int64_t day, const std::string& highlight) const {
 	urnet_reengage_in_app_record_reminder_opened(handle(), day, highlight.c_str());
 }
+inline void ReengageInApp::reset() const {
+	urnet_reengage_in_app_reset(handle());
+}
 inline void ReengageInApp::setDeviceRegion(const std::string& region) const {
 	urnet_reengage_in_app_set_device_region(handle(), region.c_str());
 }
@@ -43365,6 +43369,10 @@ inline std::optional<ClientEvent> newPurchaseStartedEvent(const std::string& sto
 }
 inline ReengageInApp newReengageInApp(const NetworkSpace& network_space, const std::string& platform, const ClientEventQueue& event_queue) {
 	ReengageInApp r(urnet_new_reengage_in_app(network_space.handle(), platform.c_str(), event_queue.handle()));
+	return r;
+}
+inline ReengageInApp newReengageInAppInDir(const std::string& state_dir, const std::string& platform, const ClientEventQueue& event_queue) {
+	ReengageInApp r(urnet_new_reengage_in_app_in_dir(state_dir.c_str(), platform.c_str(), event_queue.handle()));
 	return r;
 }
 inline ManageDevicesViewController newSignInManageDevicesViewController(const Api& api, const std::string& network_by_jwt, ManageDevicesSignInRetry retry) {

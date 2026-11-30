@@ -1467,6 +1467,7 @@ public interface Raw extends Library {
   Pointer urnet_reengage_in_app_get_welcome_back(long a0);
   Pointer urnet_reengage_in_app_record_connected(long a0, byte a1, long a2);
   void urnet_reengage_in_app_record_reminder_opened(long a0, long a1, String a2);
+  void urnet_reengage_in_app_reset(long a0);
   void urnet_reengage_in_app_set_device_region(long a0, String a1);
   void urnet_reengage_in_app_set_plan(long a0, String a1);
   void urnet_reengage_in_app_set_reminders_enabled(long a0, byte a1);
@@ -1775,6 +1776,7 @@ public interface Raw extends Library {
   Pointer urnet_new_purchase_failed_event(String a0, String a1, String a2, byte a3, double a4, String a5, String a6);
   Pointer urnet_new_purchase_started_event(String a0, String a1, String a2, byte a3, double a4, String a5);
   long urnet_new_reengage_in_app(long a0, String a1, long a2);
+  long urnet_new_reengage_in_app_in_dir(String a0, String a1, long a2);
   long urnet_new_sign_in_manage_devices_view_controller(long a0, String a1, urnet_manage_devices_sign_in_retry_cb a2, Pointer a3);
   Pointer urnet_new_signup_optout_changed_event(byte a0);
   Pointer urnet_new_sn_chain_settings();

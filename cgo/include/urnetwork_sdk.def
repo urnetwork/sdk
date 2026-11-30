@@ -1290,6 +1290,7 @@ EXPORTS
 	urnet_new_purchase_failed_event
 	urnet_new_purchase_started_event
 	urnet_new_reengage_in_app
+	urnet_new_reengage_in_app_in_dir
 	urnet_new_sign_in_manage_devices_view_controller
 	urnet_new_signup_optout_changed_event
 	urnet_new_sn_chain_settings
@@ -1434,6 +1435,7 @@ EXPORTS
 	urnet_reengage_in_app_get_welcome_back
 	urnet_reengage_in_app_record_connected
 	urnet_reengage_in_app_record_reminder_opened
+	urnet_reengage_in_app_reset
 	urnet_reengage_in_app_set_device_region
 	urnet_reengage_in_app_set_plan
 	urnet_reengage_in_app_set_reminders_enabled

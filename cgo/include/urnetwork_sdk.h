@@ -2769,6 +2769,7 @@ bool urnet_reengage_in_app_get_reminders_enabled(uint64_t self);
 char* urnet_reengage_in_app_get_welcome_back(uint64_t self);
 char* urnet_reengage_in_app_record_connected(uint64_t self, bool notifications_permitted, int64_t utc_offset_seconds);
 void urnet_reengage_in_app_record_reminder_opened(uint64_t self, int64_t day, const char* highlight);
+void urnet_reengage_in_app_reset(uint64_t self);
 void urnet_reengage_in_app_set_device_region(uint64_t self, const char* region);
 void urnet_reengage_in_app_set_plan(uint64_t self, const char* result_json);
 void urnet_reengage_in_app_set_reminders_enabled(uint64_t self, bool enabled);
@@ -3119,6 +3120,7 @@ char* urnet_new_purchase_completed_event(const char* store, const char* product,
 char* urnet_new_purchase_failed_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency, const char* error_class);
 char* urnet_new_purchase_started_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 uint64_t urnet_new_reengage_in_app(uint64_t network_space, const char* platform, uint64_t event_queue);
+uint64_t urnet_new_reengage_in_app_in_dir(const char* state_dir, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_sign_in_manage_devices_view_controller(uint64_t api, const char* network_by_jwt, urnet_manage_devices_sign_in_retry_cb retry_retry_sign_in, void* retry_user_data);
 char* urnet_new_signup_optout_changed_event(bool product_updates);
 char* urnet_new_sn_chain_settings(void);

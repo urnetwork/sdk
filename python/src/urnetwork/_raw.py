@@ -2677,6 +2677,8 @@ def bind(lib):
     lib.urnet_reengage_in_app_record_connected.restype = c_void_p
     lib.urnet_reengage_in_app_record_reminder_opened.argtypes = [c_uint64, c_int64, c_char_p]
     lib.urnet_reengage_in_app_record_reminder_opened.restype = None
+    lib.urnet_reengage_in_app_reset.argtypes = [c_uint64]
+    lib.urnet_reengage_in_app_reset.restype = None
     lib.urnet_reengage_in_app_set_device_region.argtypes = [c_uint64, c_char_p]
     lib.urnet_reengage_in_app_set_device_region.restype = None
     lib.urnet_reengage_in_app_set_plan.argtypes = [c_uint64, c_char_p]
@@ -3293,6 +3295,8 @@ def bind(lib):
     lib.urnet_new_purchase_started_event.restype = c_void_p
     lib.urnet_new_reengage_in_app.argtypes = [c_uint64, c_char_p, c_uint64]
     lib.urnet_new_reengage_in_app.restype = c_uint64
+    lib.urnet_new_reengage_in_app_in_dir.argtypes = [c_char_p, c_char_p, c_uint64]
+    lib.urnet_new_reengage_in_app_in_dir.restype = c_uint64
     lib.urnet_new_sign_in_manage_devices_view_controller.argtypes = [c_uint64, c_char_p, urnet_manage_devices_sign_in_retry_cb, c_void_p]
     lib.urnet_new_sign_in_manage_devices_view_controller.restype = c_uint64
     lib.urnet_new_signup_optout_changed_event.argtypes = [c_bool]

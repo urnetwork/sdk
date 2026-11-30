@@ -247,6 +247,9 @@ type ReengageInApp struct {
 	platform  string
 	now       func() time.Time
 	emit      func(*ClientEvent)
+	// whether this instance reports the schedule; one without an event queue
+	// leaves the report to an instance that can send it
+	reports bool
 
 	// the state when there is no local state dir
 	memoryState *reengageState
@@ -264,11 +267,31 @@ func NewReengageInApp(networkSpace *NetworkSpace, platform string, eventQueue *C
 			}
 		}
 	}
-	emit := func(event *ClientEvent) {}
-	if eventQueue != nil {
-		emit = eventQueue.Add
+	return newReengageInAppWithQueue(statePath, platform, eventQueue)
+}
+
+// NewReengageInAppInDir opens the state in stateDir instead of the network
+// space's local state dir, for an app whose tunnel runs in a process with its
+// own space dir: the apple app and its packet tunnel both open one dir in
+// their app group, so a connection the tunnel keeps while the app is closed
+// (Connect On Demand) restarts the quiet stretch too, and no reminder fires
+// during it. A sign-out does not clear such a dir, so the app calls Reset at
+// sign-out. eventQueue may be nil (the tunnel has none): such an instance
+// never reports the schedule, and the app's reports it when it next runs.
+func NewReengageInAppInDir(stateDir string, platform string, eventQueue *ClientEventQueue) *ReengageInApp {
+	statePath := ""
+	if stateDir = strings.TrimSpace(stateDir); stateDir != "" {
+		os.MkdirAll(stateDir, LocalStorageDirectoryPermissions)
+		statePath = filepath.Join(stateDir, reengageStateFileName)
 	}
-	return newReengageInApp(defaultReengageInAppSettings(), statePath, platform, time.Now, emit)
+	return newReengageInAppWithQueue(statePath, platform, eventQueue)
+}
+
+func newReengageInAppWithQueue(statePath string, platform string, eventQueue *ClientEventQueue) *ReengageInApp {
+	if eventQueue == nil {
+		return newReengageInApp(defaultReengageInAppSettings(), statePath, platform, time.Now, func(event *ClientEvent) {}, false)
+	}
+	return newReengageInApp(defaultReengageInAppSettings(), statePath, platform, time.Now, eventQueue.Add, true)
 }
 
 func newReengageInApp(
@@ -277,6 +300,7 @@ func newReengageInApp(
 	platform string,
 	now func() time.Time,
 	emit func(*ClientEvent),
+	reports bool,
 ) *ReengageInApp {
 	return &ReengageInApp{
 		settings:    settings,
@@ -284,8 +308,21 @@ func newReengageInApp(
 		platform:    strings.ToLower(strings.TrimSpace(platform)),
 		now:         now,
 		emit:        emit,
+		reports:     reports,
 		memoryState: &reengageState{},
 	}
+}
+
+// Reset clears the state, as a sign-out clears the network space's dir: call
+// it at sign-out for an instance opened with NewReengageInAppInDir, then
+// cancel ReengageReminderKeys.
+func (self *ReengageInApp) Reset() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.statePath != "" {
+		os.Remove(self.statePath)
+	}
+	self.memoryState = &reengageState{}
 }
 
 // update applies change to the state read now and writes it back when change
@@ -553,7 +590,7 @@ func (self *ReengageInApp) GetReminderPlan(notificationsPermitted bool, utcOffse
 			// the schedule report names the first reminder still ahead
 			if !reported {
 				reported = true
-				if !sameUtcDay(state.ReportedConnectedAt, state.LastConnectedAt) {
+				if self.reports && !sameUtcDay(state.ReportedConnectedAt, state.LastConnectedAt) {
 					state.ReportedConnectedAt = state.LastConnectedAt
 					changed = true
 					events = append(events, newReengageReminderScheduledEvent(

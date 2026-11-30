@@ -52,6 +52,7 @@ func testingOpenReengage(platform string, start time.Time, statePath string) *te
 		func(event *ClientEvent) {
 			harness.events = append(harness.events, event)
 		},
+		true,
 	)
 	return harness
 }
@@ -601,4 +602,43 @@ func TestReengageWithoutStateDirKeepsStateInMemory(t *testing.T) {
 	h.clock.advance(2 * testingDay)
 	connect.AssertEqual(t, 2, h.reengage.GetQuietDays())
 	connect.AssertEqual(t, false, h.reengage.GetRemindersEnabled())
+}
+
+// The apple app and its packet tunnel open one shared dir: a connection the
+// tunnel records while the app is closed restarts the stretch for the app
+// too (no reminder fires during it, no false welcome back), the tunnel, with
+// no event queue, leaves the schedule report to the app, and Reset clears the
+// dir at sign-out.
+func TestReengageInDirSharesTheTunnelsConnections(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "group", "reengage")
+	clock := &testingReengageClock{now: testingReengageStart}
+	app := NewReengageInAppInDir(dir, EventPlatformIos, nil)
+	app.now = clock.Now
+	appEvents := []*ClientEvent{}
+	app.emit = func(event *ClientEvent) { appEvents = append(appEvents, event) }
+	app.reports = true
+	tunnel := NewReengageInAppInDir(dir, EventPlatformIos, nil)
+	tunnel.now = clock.Now
+
+	app.RecordConnected(true, 0)
+	connect.AssertEqual(t, 1, len(appEvents))
+
+	// the tunnel stays up for 20 days with the app closed, and records it
+	clock.advance(20 * testingDay)
+	plan := tunnel.RecordConnected(true, 0)
+	connect.AssertEqual(t, clock.now.Add(14*testingDay), time.UnixMilli(plan.Notifications.Get(0).FireAtUnixMillis).UTC())
+
+	// the app's next start: quiet since the tunnel's connection, no sheet,
+	// and it reports the stretch the tunnel left unreported
+	clock.advance(29 * testingDay)
+	connect.AssertEqual(t, 29, app.GetQuietDays())
+	connect.AssertEqual(t, (*ReengageWelcomeBack)(nil), app.GetWelcomeBack())
+	app.GetReminderPlan(true, 0)
+	connect.AssertEqual(t, 2, len(appEvents))
+	props := testingEventProps(t, appEvents[1])
+	connect.AssertEqual(t, 30.0, props["day"])
+
+	app.Reset()
+	connect.AssertEqual(t, -1, tunnel.GetQuietDays())
+	connect.AssertEqual(t, 0, app.GetReminderPlan(true, 0).Notifications.Len())
 }

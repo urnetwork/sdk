@@ -36,7 +36,7 @@ func TestMobileReengageInAppIsBound(t *testing.T) {
 			}
 		}
 
-		for _, name := range []string{"NewReengageInApp", "ReengageReasons", "ReengageReminderKeys"} {
+		for _, name := range []string{"NewReengageInApp", "NewReengageInAppInDir", "ReengageReasons", "ReengageReminderKeys"} {
 			function, ok := scope.Lookup(name).(*types.Func)
 			if !ok {
 				t.Fatalf("%s %s: missing %s", view.goos, view.tags, name)
@@ -54,6 +54,7 @@ func TestMobileReengageInAppIsBound(t *testing.T) {
 			"GetRemindersEnabled", "SetRemindersEnabled", "SetPlan", "SetDeviceRegion", "GetQuietDays",
 			"GetWelcomeBack", "WelcomeBackShown", "WelcomeBackConnect", "WelcomeBackDismissed", "SubmitStopReason",
 			"ShouldOfferAutoConnect", "AutoConnectOfferShown", "AutoConnectOfferAccepted", "AutoConnectOfferDismissed",
+			"Reset",
 		} {
 			selection := methodSet.Lookup(loaded.Types, name)
 			if selection == nil {

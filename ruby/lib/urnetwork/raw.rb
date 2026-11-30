@@ -1466,6 +1466,7 @@ module URnetwork
       attach_function :urnet_reengage_in_app_get_welcome_back, [:uint64], :pointer, blocking: true
       attach_function :urnet_reengage_in_app_record_connected, [:uint64, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_reengage_in_app_record_reminder_opened, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_reset, [:uint64], :void, blocking: true
       attach_function :urnet_reengage_in_app_set_device_region, [:uint64, :string], :void, blocking: true
       attach_function :urnet_reengage_in_app_set_plan, [:uint64, :string], :void, blocking: true
       attach_function :urnet_reengage_in_app_set_reminders_enabled, [:uint64, :bool], :void, blocking: true
@@ -1774,6 +1775,7 @@ module URnetwork
       attach_function :urnet_new_purchase_failed_event, [:string, :string, :string, :bool, :double, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_purchase_started_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
       attach_function :urnet_new_reengage_in_app, [:uint64, :string, :uint64], :uint64, blocking: true
+      attach_function :urnet_new_reengage_in_app_in_dir, [:string, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_sign_in_manage_devices_view_controller, [:uint64, :string, :urnet_manage_devices_sign_in_retry_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_signup_optout_changed_event, [:bool], :pointer, blocking: true
       attach_function :urnet_new_sn_chain_settings, [], :pointer, blocking: true
