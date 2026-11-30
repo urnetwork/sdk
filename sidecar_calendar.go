@@ -1,13 +1,67 @@
 //go:build !ios_extension && !js
 
 // The person's calendar links and events for the apps, never a link's secret (DESIGN-COMPUTE §15.3, §23). Created as a
-// shell by CSURF-M11-01, with its type and its constructor; MAILCAL's tasks add its methods here, Links, SetLink,
-// Connect, RemoveLink, List, Undo and Reconcile, each answering ErrSidecarComputeNotBuilt until it is built, never a
-// nil, an empty success or a default, and none of them edits sidecar.go. The remote backend reaches the daemon through
-// sidecarBackend.call, under method names that are MAILCAL's. No area's sdk family names this file; the planner gives
-// it to MAILCAL. A close method, once one is added, runs at the Sidecar's Close.
+// shell by CSURF-M11-01, with its type and its constructor; MAILCAL's tasks add its methods here. The links' part is
+// MAILCAL-M13-04's, over the local core's calendar save in process (the root's calendar_save.go), or, on the remote
+// backend, over ur daemon's calendar.link methods (calendar_daemon.go), so a desktop app shows what its daemon keeps and
+// both answer the same JSON:
+//
+//	Links()           the member's links, JSON: each one's repo id, label, form, provider host, calendar, writable,
+//	                  default, egress, zone and a private name's marks; never a secret, a user name or an ics address's
+//	                  path or query; remote: calendar.link.ls
+//	CheckLink(json)   what the calendar settings' save sheet shows before anything is written, JSON: the calendars the
+//	                  credential reaches with their summaries ("Personal (Fastmail): reads and adds events"), each host
+//	                  reached, what else the credential opens, what to ask the provider for instead, a private name's key
+//	                  to pin (needs_pin), and the words of what a link is and who holds it; remote: calendar.link.check
+//	SetLink(json)     the link saved through the same check, the person's own act in the app's UI after the sheet
+//	                  showed the check, its secret from the app's secure field (§23.6); remote: the Confirm method
+//	                  calendar.link.set, sent confirmed
+//	RemoveLink(label) the link removed, its repo deleted, the person's act; remote: calendar.link.rm, confirmed
+//	SetDefault(label) the link made the default for new events, the person's act; remote: calendar.link.default
+//	LinksToReplace(json) the links a revoked device or a leaving member leaves to replace (§23.6's A lost device),
+//	                  JSON; remote: calendar.link.replace
+//
+// The json CheckLink and SetLink take: {"label", "form" (caldav or ics), "address" (caldav: the URL or host the person
+// typed), "username", "secret" (caldav's app password, ics's address), "egress" (auto or direct), "pin" (the key the
+// person confirmed), "calendar" (the URL of the calendar the person picked), "default"}. A refusal reads, for the JSON
+// answers, as {"refusal": {"code"}, "check"?}, and for the error answers as an error naming the code alone: §23.11's
+// codes (link_rejected, address_refused, unreachable...) and the store's (unconfirmed, max_count, not_found, refused for
+// a read_only device, invalid, unbuilt for google and microsoft until MAILCAL-M13-12, incomplete while a pin or a
+// calendar waits on the person, its check beside). The screens that bind it: the calendar settings and the add sheet
+// (DESIGN-UI.md's B18, events added to the linked calendar). Links change on no event of their own yet: a screen reads
+// Links again after each action and as it opens.
+//
+// Connect, List, Undo and Reconcile are MAILCAL-M13-07's, -10's and -12's, each answering ErrSidecarComputeNotBuilt
+// until it is built. Nothing here runs in the VPN extension. Safe for concurrent use.
 
 package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The daemon's calendar link methods, as calendar_daemon.go names them.
+const (
+	sidecarControlMethodCalendarLinkLs      = sidecar.DaemonMethodCalendarLinkLs
+	sidecarControlMethodCalendarLinkCheck   = sidecar.DaemonMethodCalendarLinkCheck
+	sidecarControlMethodCalendarLinkSet     = sidecar.DaemonMethodCalendarLinkSet
+	sidecarControlMethodCalendarLinkRm      = sidecar.DaemonMethodCalendarLinkRm
+	sidecarControlMethodCalendarLinkDefault = sidecar.DaemonMethodCalendarLinkDefault
+	sidecarControlMethodCalendarLinkReplace = sidecar.DaemonMethodCalendarLinkReplace
+)
+
+var (
+	// What Calendar answers with neither a local core nor a remote backend: a closed Sidecar.
+	errSidecarCalendarNoCore = errors.New("calendar: this Sidecar has no core, local or remote")
+	// A request the method cannot take; the text names no value it held.
+	errSidecarCalendarRequest = errors.New("calendar: the request is malformed")
+)
 
 // The person's calendar links and events for the apps, never a link's secret. Made once per Sidecar, at Calendar()'s
 // first call; safe for concurrent use.
@@ -19,4 +73,294 @@ type SidecarCalendar struct {
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarCalendar(args *sidecarComputeArgs) *SidecarCalendar {
 	return &SidecarCalendar{args: args}
+}
+
+// A refusal answered with a code, for the methods that answer no JSON: its text names the code alone.
+type sidecarCalendarRefusalError struct {
+	code string
+}
+
+func (self *sidecarCalendarRefusalError) Error() string {
+	return "calendar refused: " + self.code
+}
+
+// The link json CheckLink and SetLink take (see the file header).
+type sidecarCalendarLinkRequest struct {
+	Label    string                   `json:"label"`
+	Form     sidecar.CalendarLinkForm `json:"form"`
+	Address  string                   `json:"address,omitempty"`
+	Username string                   `json:"username,omitempty"`
+	Secret   string                   `json:"secret"`
+	Egress   sidecar.AclComputeEgress `json:"egress,omitempty"`
+	Pin      string                   `json:"pin,omitempty"`
+	Calendar string                   `json:"calendar,omitempty"`
+	Default  bool                     `json:"default,omitempty"`
+}
+
+// A request's json read strictly; an error names nothing of it.
+func sidecarCalendarLinkRequestOf(requestJson string) (*sidecarCalendarLinkRequest, error) {
+	request := &sidecarCalendarLinkRequest{}
+	if err := sidecarCalendarDecodeStrict(requestJson, request); err != nil || request.Label == "" || request.Secret == "" {
+		return nil, errSidecarCalendarRequest
+	}
+	return request, nil
+}
+
+// json into v, refusing fields v does not name.
+func sidecarCalendarDecodeStrict(text string, v any) error {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(v)
+}
+
+// The local core, or the remote backend to call; one of them.
+func (self *SidecarCalendar) backend() (*sidecar.Sidecar, sidecarBackend, error) {
+	switch {
+	case self.args.local != nil:
+		return self.args.local, nil, nil
+	case self.args.remote != nil:
+		return nil, self.args.remote, nil
+	}
+	return nil, nil, errSidecarCalendarNoCore
+}
+
+// The Sidecar's context, which its Close ends; a Sidecar made with none, as a test makes one, never ends.
+func (self *SidecarCalendar) ctx() context.Context {
+	if self.args.ctx != nil {
+		return self.args.ctx
+	}
+	return context.Background()
+}
+
+// The code a local answer's error carries, the daemon's own codes for the store's errors; empty for none.
+func sidecarCalendarRefusalCode(err error) string {
+	return sidecar.CalendarLinkRefusalCode(err)
+}
+
+// A local answer as JSON: the value, a refusal reply where err carries a code, or the error.
+func sidecarCalendarJson(value any, err error) (string, error) {
+	if code := sidecarCalendarRefusalCode(err); code != "" {
+		reply := &sidecar.DaemonCalendarRefusalReply{Refusal: &sidecar.DaemonCalendarRefusal{Code: code}}
+		if saved, ok := value.(*sidecar.CalendarLinkSaveResult); ok && saved != nil {
+			reply.Check = saved.Check
+		}
+		value = reply
+	} else if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// A remote call's answer as JSON, as the daemon wrote it.
+func (self *SidecarCalendar) remoteJson(remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
+	var result json.RawMessage
+	if err := remote.call(self.ctx(), method, params, confirmed, &result); err != nil {
+		return "", err
+	}
+	return string(result), nil
+}
+
+// An answer's refusal as an error, nil where it is none.
+func sidecarCalendarAnswerError(answer string) error {
+	reply := &sidecar.DaemonCalendarRefusalReply{}
+	if json.Unmarshal([]byte(answer), reply) == nil && reply.Refusal != nil && reply.Refusal.Code != "" {
+		return &sidecarCalendarRefusalError{code: reply.Refusal.Code}
+	}
+	return nil
+}
+
+// The network the remote backend's calls name.
+func sidecarCalendarNetwork(remote sidecarBackend) string {
+	return sidecarSupportNetwork(remote)
+}
+
+// The member's links, JSON (see the file header).
+func (self *SidecarCalendar) Links() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			return self.remoteJson(remote, sidecarControlMethodCalendarLinkLs, &sidecar.DaemonCalendarParams{Network: sidecarCalendarNetwork(remote)}, false)
+		}
+		return sidecarCalendarJson(local.CalendarLinks(self.ctx()))
+	})
+}
+
+// The daemon's params for a request on remote.
+func sidecarCalendarLinkParams(remote sidecarBackend, request *sidecarCalendarLinkRequest) *sidecar.DaemonCalendarLinkParams {
+	return &sidecar.DaemonCalendarLinkParams{
+		Network:  sidecarCalendarNetwork(remote),
+		Label:    request.Label,
+		Form:     request.Form,
+		Address:  request.Address,
+		Username: request.Username,
+		Secret:   request.Secret,
+		Egress:   request.Egress,
+		Pin:      request.Pin,
+		Calendar: request.Calendar,
+		Default:  request.Default,
+	}
+}
+
+// The core's args for a request, its secret a copy the caller clears.
+func sidecarCalendarLinkArgs(request *sidecarCalendarLinkRequest) *sidecar.CalendarLinkCheckArgs {
+	return &sidecar.CalendarLinkCheckArgs{
+		Label:    request.Label,
+		Form:     request.Form,
+		Address:  request.Address,
+		Username: request.Username,
+		Secret:   []byte(request.Secret),
+		Egress:   request.Egress,
+		Pin:      request.Pin,
+		Calendar: request.Calendar,
+		Default:  request.Default,
+	}
+}
+
+// What the save sheet shows before anything is written, JSON (see the file header).
+func (self *SidecarCalendar) CheckLink(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request, err := sidecarCalendarLinkRequestOf(requestJson)
+		if err != nil {
+			return "", err
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			return self.remoteJson(remote, sidecarControlMethodCalendarLinkCheck, sidecarCalendarLinkParams(remote, request), false)
+		}
+		args := sidecarCalendarLinkArgs(request)
+		defer clear(args.Secret)
+		return sidecarCalendarJson(local.CheckCalendarLink(self.ctx(), args))
+	})
+}
+
+// Saves the link the person confirmed in the app's UI, through the same check (see the file header).
+func (self *SidecarCalendar) SetLink(requestJson string) error {
+	return traceWithError(func() error {
+		request, err := sidecarCalendarLinkRequestOf(requestJson)
+		if err != nil {
+			return err
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			// the Confirm method, sent confirmed: the person saved it in the app's UI
+			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkSet, sidecarCalendarLinkParams(remote, request), true)
+			if err != nil {
+				return err
+			}
+			return sidecarCalendarAnswerError(answer)
+		}
+		args := sidecarCalendarLinkArgs(request)
+		defer clear(args.Secret)
+		_, err = local.SaveCalendarLink(self.ctx(), args, true)
+		if code := sidecarCalendarRefusalCode(err); code != "" {
+			return &sidecarCalendarRefusalError{code: code}
+		}
+		return err
+	})
+}
+
+// Removes the link label names, the person's act in the app's UI (see the file header).
+func (self *SidecarCalendar) RemoveLink(label string) error {
+	return traceWithError(func() error {
+		if label == "" {
+			return errSidecarCalendarRequest
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkRm,
+				&sidecar.DaemonCalendarLabelParams{Network: sidecarCalendarNetwork(remote), Label: label}, true)
+			if err != nil {
+				return err
+			}
+			return sidecarCalendarAnswerError(answer)
+		}
+		_, err = local.RemoveCalendarLink(self.ctx(), label, true)
+		if code := sidecarCalendarRefusalCode(err); code != "" {
+			return &sidecarCalendarRefusalError{code: code}
+		}
+		return err
+	})
+}
+
+// Makes the link label names the default for new events, the person's act in the app's UI (see the file header).
+func (self *SidecarCalendar) SetDefault(label string) error {
+	return traceWithError(func() error {
+		if label == "" {
+			return errSidecarCalendarRequest
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkDefault,
+				&sidecar.DaemonCalendarLabelParams{Network: sidecarCalendarNetwork(remote), Label: label}, true)
+			if err != nil {
+				return err
+			}
+			return sidecarCalendarAnswerError(answer)
+		}
+		_, err = local.SetDefaultCalendarLink(self.ctx(), label, true)
+		if code := sidecarCalendarRefusalCode(err); code != "" {
+			return &sidecarCalendarRefusalError{code: code}
+		}
+		return err
+	})
+}
+
+// What LinksToReplace takes, JSON: a revoked device's id and when, an enclave incarnation's end, or a leaving member.
+type sidecarCalendarReplaceRequest struct {
+	RevokedSidecarId        string `json:"revoked_sidecar_id,omitempty"`
+	RevokedAtMs             int64  `json:"revoked_at_ms,omitempty"`
+	EnclaveIncarnationEnded bool   `json:"enclave_incarnation_ended,omitempty"`
+	LeavingMember           bool   `json:"leaving_member,omitempty"`
+}
+
+// The links a revocation or a leaving member leaves to replace, JSON (see the file header).
+func (self *SidecarCalendar) LinksToReplace(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarCalendarReplaceRequest{}
+		if err := sidecarCalendarDecodeStrict(requestJson, request); err != nil {
+			return "", errSidecarCalendarRequest
+		}
+		params := &sidecar.DaemonCalendarReplaceParams{RevokedAtMs: request.RevokedAtMs,
+			EnclaveIncarnationEnded: request.EnclaveIncarnationEnded, LeavingMember: request.LeavingMember}
+		if request.RevokedSidecarId != "" {
+			revoked, err := sidecar.ParseId(request.RevokedSidecarId)
+			if err != nil {
+				return "", errSidecarCalendarRequest
+			}
+			params.RevokedSidecarId = &revoked
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			params.Network = sidecarCalendarNetwork(remote)
+			return self.remoteJson(remote, sidecarControlMethodCalendarLinkReplace, params, false)
+		}
+		args := &sidecar.CalendarReplaceArgs{RevokedSidecarId: params.RevokedSidecarId,
+			EnclaveIncarnationEnded: params.EnclaveIncarnationEnded, LeavingMember: params.LeavingMember}
+		if 0 < params.RevokedAtMs {
+			args.RevokedAt = time.UnixMilli(params.RevokedAtMs)
+		}
+		return sidecarCalendarJson(local.CalendarLinksToReplace(self.ctx(), args))
+	})
 }

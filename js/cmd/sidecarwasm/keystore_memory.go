@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The quick burner's key store (§18.8, Q-SDK-4): memory only, so it writes nothing, to IndexedDB or anywhere, and what
 // it holds dies with the Worker; a burner takes no Web Lock and enrolls anew on each load. It is the core's own
@@ -22,7 +22,7 @@ func newMemoryKeyStore() sidecar.SidecarKeyStore {
 // A quick burner's instance: the core's memory backend and a memory key store, with this leg's settings, as the page
 // Worker's (store_indexeddb.go's newPageInstance), so it writes nothing anywhere.
 func newBurnerInstance(ctx context.Context) (*sidecar.SidecarInstance, error) {
-	settings := sidecar.DefaultSidecarSettings()
+	settings := newPageSettings()
 	return sidecar.NewSidecarInstance(ctx, &sidecar.SidecarInstanceArgs{
 		Backend:  sidecar.NewSidecarMemoryBackend(),
 		KeyStore: newMemoryKeyStore(),
@@ -37,7 +37,7 @@ func (self *pageWorker) openBurner(networkId sidecar.Id, settings *sidecar.Sidec
 	if err != nil {
 		return nil, err
 	}
-	local, err := sidecar.NewSidecar(self.ctx, &pageHost{instance: instance}, settings)
+	local, err := newPageSidecar(self.ctx, &pageHost{instance: instance}, settings)
 	if err != nil {
 		instance.Close()
 		return nil, err

@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The search cache's own IndexedDB object store and the page Worker's search on its own leg (SDK-M10-04), in Node under
 // test/sidecarwasm_harness.mjs with the fake IndexedDB: the index cache's files land in the search store and every other

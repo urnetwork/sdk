@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 // The page Worker's logic (§18.8, §18.10; D-SDK-18, D-SDK-19): one network's read_only sidecar answering the requests
 // of the ur.io pages that frame its key origin, each naming one operation with a correlation id, with plaintext views

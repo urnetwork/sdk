@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 // Search in the page Worker (§18.8's messages and storage rows, §18.4's browsers and caps rows; SDK-M10-04; R-SDK-13,
 // D-SDK-21, D-SDK-24, I-19): five operations over the Sidecar's §5.4 search calls, whose engine the core runs.

@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The page Worker's search within §18.4's working set, in wasm under Node (SDK-M10-06; §22.4's T4, §18.4's targets row,
 // D-SDK-25, FS-109's measure): the page Worker's search operations (sidecarworker), as the key-origin frame sends them,

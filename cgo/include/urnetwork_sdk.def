@@ -1365,6 +1365,12 @@ EXPORTS
 	urnet_sidecar_approvals_revoke_device
 	urnet_sidecar_auto_approvals
 	urnet_sidecar_calendar
+	urnet_sidecar_calendar_check_link
+	urnet_sidecar_calendar_links
+	urnet_sidecar_calendar_links_to_replace
+	urnet_sidecar_calendar_remove_link
+	urnet_sidecar_calendar_set_default
+	urnet_sidecar_calendar_set_link
 	urnet_sidecar_check_clock
 	urnet_sidecar_close
 	urnet_sidecar_compute

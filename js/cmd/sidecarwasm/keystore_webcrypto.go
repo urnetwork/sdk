@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The page Worker's SidecarKeyStore (§18.8, D-SDK-15): a non-extractable WebCrypto AES-GCM root key, kept by
 // structured clone in the keys object store of one network's database, which wraps each secret the core puts here, W

@@ -1,0 +1,127 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// Calendar()'s links (sidecar_calendar.go; MAILCAL-M13-04; DESIGN-COMPUTE §15.3, §23.6) on the remote backend: Links
+// answers the daemon's views, which carry no secret, user name or ics path; CheckLink sends the check unconfirmed;
+// SetLink, RemoveLink and SetDefault send their Confirm methods confirmed, the person's act in the app's UI, and answer a
+// refusal as an error naming its code; a request that does not read sends nothing. Synthetic values only.
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The canary secret the requests carry, which no answer may hold.
+const testSidecarCalendarSecret = "app-password-canary-0f0f"
+
+// The views the daemon answers: an ics link by its host alone, and a caldav link.
+func testSidecarCalendarViews() []*sidecar.CalendarLinkView {
+	return []*sidecar.CalendarLinkView{
+		{RepoId: sidecar.NewId(), Label: "holidays", Form: sidecar.CalendarLinkFormIcs, Host: "ics.calendar.example", Calendar: "Holidays",
+			Egress: sidecar.AclComputeEgressAuto},
+		{RepoId: sidecar.NewId(), Label: "personal", Form: sidecar.CalendarLinkFormCaldav, Host: "caldav.calendar.example", Calendar: "Personal",
+			Writable: true, Default: true, Egress: sidecar.AclComputeEgressAuto},
+	}
+}
+
+// Links answers the daemon's views unconfirmed, with no secret, user name or path in them.
+func TestSidecarCalendarLinksNoSecret(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarLinkLs: testSidecarCalendarViews()})
+	linksJson, err := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}).Links()
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := []*sidecar.CalendarLinkView{}
+	if err := json.Unmarshal([]byte(linksJson), &views); err != nil || len(views) != 2 || views[1].Label != "personal" || !views[1].Default {
+		t.Fatalf("the links read %s: %v", linksJson, err)
+	}
+	for _, never := range []string{"secret", "username", "private-", "/dav/"} {
+		if strings.Contains(linksJson, never) {
+			t.Errorf("the links name %q: %s", never, linksJson)
+		}
+	}
+	calls := daemon.taken()
+	if len(calls) != 1 || calls[0].method != sidecarControlMethodCalendarLinkLs || calls[0].confirmed {
+		t.Errorf("the calls: %+v", calls)
+	}
+}
+
+// CheckLink sends the check unconfirmed and answers what it found; SetLink sends the save confirmed with the secret
+// from the app's secure field; a refusal answers as an error naming its code; a request with a field the sdk does not
+// name, or no secret, sends nothing.
+func TestSidecarCalendarSetLinkConfirmed(t *testing.T) {
+	check := &sidecar.CalendarLinkCheck{Label: "personal", Form: sidecar.CalendarLinkFormCaldav, Host: "caldav.calendar.example", Ready: true,
+		Notice: "A calendar link is a read-only address or a credential that writes."}
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodCalendarLinkCheck: check,
+		sidecarControlMethodCalendarLinkSet:   &sidecar.CalendarLinkSaveResult{Check: check, Link: testSidecarCalendarViews()[1]},
+	})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	request := `{"label":"personal","form":"caldav","address":"caldav.calendar.example","username":"person","secret":"` + testSidecarCalendarSecret + `"}`
+	checkJson, err := calendar.CheckLink(request)
+	if err != nil || !strings.Contains(checkJson, "read-only address or a credential that writes") || strings.Contains(checkJson, testSidecarCalendarSecret) {
+		t.Fatalf("the check: %s, %v", checkJson, err)
+	}
+	if err := calendar.SetLink(request); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].method != sidecarControlMethodCalendarLinkCheck || calls[0].confirmed ||
+		calls[1].method != sidecarControlMethodCalendarLinkSet || !calls[1].confirmed {
+		t.Fatalf("the calls: %+v", calls)
+	}
+	params := &sidecar.DaemonCalendarLinkParams{}
+	if err := json.Unmarshal(calls[1].params, params); err != nil || params.Secret != testSidecarCalendarSecret || params.Label != "personal" {
+		t.Errorf("set's params: %s", calls[1].params)
+	}
+
+	refused := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodCalendarLinkSet: &sidecar.DaemonCalendarRefusalReply{Refusal: &sidecar.DaemonCalendarRefusal{Code: string(sidecar.CalendarCodeLinkRejected)}},
+	})
+	err = newSidecarCalendar(&sidecarComputeArgs{remote: refused}).SetLink(request)
+	var refusal *sidecarCalendarRefusalError
+	if !errors.As(err, &refusal) || refusal.code != string(sidecar.CalendarCodeLinkRejected) || strings.Contains(err.Error(), testSidecarCalendarSecret) {
+		t.Errorf("a rejected link: %v", err)
+	}
+	empty := newTestComputeDaemon(map[string]any{})
+	for _, bad := range []string{`{"label":"personal","form":"caldav"}`, `{"label":"personal","secret":"x","password":"y"}`, `not json`} {
+		if err := newSidecarCalendar(&sidecarComputeArgs{remote: empty}).SetLink(bad); !errors.Is(err, errSidecarCalendarRequest) {
+			t.Errorf("%s: %v", bad, err)
+		}
+	}
+	if calls := empty.taken(); len(calls) != 0 {
+		t.Errorf("a bad request sent %+v", calls)
+	}
+}
+
+// RemoveLink and SetDefault send their Confirm methods confirmed with the label; an empty label sends nothing.
+func TestSidecarCalendarRemoveAndDefaultConfirmed(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodCalendarLinkRm:      &sidecar.CalendarLinkRemoved{Label: "personal"},
+		sidecarControlMethodCalendarLinkDefault: testSidecarCalendarViews()[1],
+	})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	if err := calendar.RemoveLink("personal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := calendar.SetDefault("personal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := calendar.RemoveLink(""); !errors.Is(err, errSidecarCalendarRequest) {
+		t.Errorf("an empty label: %v", err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].method != sidecarControlMethodCalendarLinkRm || !calls[0].confirmed ||
+		calls[1].method != sidecarControlMethodCalendarLinkDefault || !calls[1].confirmed {
+		t.Fatalf("the calls: %+v", calls)
+	}
+	params := &sidecar.DaemonCalendarLabelParams{}
+	if err := json.Unmarshal(calls[0].params, params); err != nil || params.Label != "personal" {
+		t.Errorf("rm's params: %s", calls[0].params)
+	}
+}
