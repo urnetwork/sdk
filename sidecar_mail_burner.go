@@ -1,34 +1,32 @@
 //go:build !ios_extension && !js
 
-// SidecarMail's burner, vault and one-time-code calls (§15.9's app seams, §15.8, §18.5; SDK-M8-04): CreateBurner(site),
-// Burn(address), GetVaultEntries, GetUsedAt(entry) and GetOneTimeCodes(since), each a thin mapping onto the core's
-// MailClient, which owns every rule:
+// SidecarMail's burner and one-time-code calls (§15.9's app seams, §18.5; SDK-M8-04, wired by sdk-mail-wiring):
+// CreateBurner(site), Burn(address) and GetOneTimeCodes(since), with the pause, resume and listing the book makes
+// (sidecar_mail_book.go), each a thin mapping onto the core's MailClient, which owns every rule:
 //
 //	burner     a burner is <name>@<blabel>.<net>.<root> under the wildcard MX, created only once the core's gate passes
 //	           (an I-8 outward action, approval_pending:<id> until then), with a vault entry for its site; before the
 //	           first burner the core hands back §15.9's foreground-only copy while coverage is foreground-only or none,
 //	           which CoverageCopy carries for the app to show, and it never refuses for coverage (owner decision 12).
-//	           MailClient.CreateBurner and MailClient.Burn are MAIL-M8-01's, not on sidecar yet: both answer
-//	           MAIL_UNAVAILABLE until they land
+//	           A burner made whose vault entry was not written answers Ok with NoVaultEntry: the same site made again
+//	           finishes it, since a use draws one label (MailClient.CreateBurner)
 //	burn       local (owner decision 32): receivers answer 550 5.1.1 for the label from then on, the label is never
-//	           reissued and its vault entry reads burned. Burn takes the burner's address, which the vault entry and
-//	           CreateBurner's answer carry (a reading of §15.9's Burn(id))
-//	vault      only the owner's consented devices read entries or their Used at (§8.5, §15.8): the core refuses any
-//	           other device, which answers MAIL_NOT_CONSENTED. An entry crosses with its password, for the person's
-//	           own autofill on that device (§18.15's app work), and without its TOTP secret, whose codes the core
-//	           computes (GetOneTimeCodes); no secret is logged (I-7). MailClient.VaultEntries and MailClient.UsedAt
-//	           are MailVault's methods under those names (MAIL-M8-02), which MailClient does not carry yet: the local
-//	           backend takes them as soon as it does (sidecarMailCoreVault), and answers MAIL_UNAVAILABLE until then
-//	codes      GetOneTimeCodes(since) merges the vault's TOTP and the mailbox index's one_time_code (MAIL-M8-03's
-//	           MailClient.OneTimeCodes), newest first; MAIL_UNAVAILABLE until it lands
+//	           reissued and its vault entry reads burned. Burn takes the burner's address or its label (a reading of
+//	           §15.9's Burn(id)). Pause answers the same, reversibly
+//	codes      GetOneTimeCodes(since) merges the vault's TOTP and the mailbox index's one_time_code
+//	           (MailClient.OneTimeCodes), newest first; a device that may not read the vault gets the mail codes alone
 //
-// The remote backend's daemon has no burner, vault or code method yet (§5.8), so each answers MAIL_UNAVAILABLE there.
-// Safe for concurrent use.
+// The remote backend calls ur burner's methods (cli's cmd_burner.go): burner.create unconfirmed, since the daemon's
+// gate holds it for I-8 and no word of the app's stands in for that; burner.burn, a Confirm method, sent confirmed,
+// the bound call being the person's act in the app's UI; burner.pause and burner.ls, plain. mail.codes is a Confirm
+// method (cli's daemon_mail.go), since its TOTP codes come from vault secrets, sent confirmed as the vault's are. A
+// code is never logged (I-7). Safe for concurrent use.
 
 package sdk
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -37,22 +35,54 @@ import (
 	"github.com/urnetwork/sidecar/protocol"
 )
 
+// ur burner's methods and mail.codes, as cli's cmd_burner.go and daemon_mail.go name them.
+const (
+	sidecarControlMethodBurnerCreate = "burner.create"
+	sidecarControlMethodBurnerList   = "burner.ls"
+	sidecarControlMethodBurnerBurn   = "burner.burn"
+	sidecarControlMethodBurnerPause  = "burner.pause"
+	sidecarControlMethodMailCodes    = "mail.codes"
+)
+
+// The words a code's source takes (SidecarOneTimeCode.Source). Format values: apps read them.
+const (
+	// A TOTP the core computed from a vault entry's secret.
+	sidecarOneTimeCodeSourceVault = "vault"
+	// A code the index took from a message.
+	sidecarOneTimeCodeSourceMail = "mail"
+)
+
 // What a backend's CreateBurner made.
 type sidecarMailBurnerCreated struct {
 	address string
+	label   string
 	entryId *Id
 	// §15.9's foreground-only copy for a first burner while coverage is foreground-only or none, else empty
 	coverageCopy string
+	// the burner stands but its vault entry was not written
+	noVaultEntry bool
+}
+
+// One of this member's burners as a backend lists it.
+type sidecarMailBurnerInfo struct {
+	label string
+	// live, paused or burned
+	state         string
+	replying      bool
+	createdMillis int64
 }
 
 // One CreateBurner's terminal answer. json in the C ABI and js.
 type SidecarBurner struct {
 	// The burner was made.
 	Ok bool `json:"ok"`
-	// <name>@<blabel>.<net>.<root>.
+	// <name>@<blabel>.<net>.<root>, and its label.
 	Address string `json:"address,omitempty"`
+	Label   string `json:"label,omitempty"`
 	// The vault entry made for its site.
 	EntryId *Id `json:"entry_id,omitempty"`
+	// The burner was made but its vault entry was not written: making it again for the same site writes it.
+	NoVaultEntry bool `json:"no_vault_entry,omitempty"`
 	// §15.9's foreground-only copy, for the app to show with the first burner while coverage is foreground-only or
 	// none; empty otherwise. It never stops the burner (owner decision 12).
 	CoverageCopy string `json:"coverage_copy,omitempty"`
@@ -66,79 +96,6 @@ type SidecarBurner struct {
 // Answers a CreateBurner once.
 type SidecarBurnerCallback connect.ApiCallback[*SidecarBurner]
 
-// One vault entry (§15.8's VaultEntry) as an app reads it. json in the C ABI and js.
-type SidecarVaultEntry struct {
-	EntryId *Id `json:"entry_id"`
-	// The id, group or burner address it was made for.
-	Address  string `json:"address,omitempty"`
-	Title    string `json:"title,omitempty"`
-	Username string `json:"username,omitempty"`
-	// The person's own password, for autofill on this consented device (the file's comment). Never logged.
-	Password string      `json:"password,omitempty"`
-	Urls     *StringList `json:"urls,omitempty"`
-	Notes    string      `json:"notes,omitempty"`
-	// The entry holds a TOTP secret, whose codes GetOneTimeCodes answers; the secret stays in the core.
-	HasTotp       bool  `json:"has_totp,omitempty"`
-	CreatedMillis int64 `json:"created_millis,omitempty"`
-	UpdatedMillis int64 `json:"updated_millis,omitempty"`
-	// live or burned (§15.9).
-	State string `json:"state"`
-}
-
-// The vault's entries.
-type SidecarVaultEntryList struct {
-	exportedList[*SidecarVaultEntry]
-}
-
-// An empty list.
-func NewSidecarVaultEntryList() *SidecarVaultEntryList {
-	return &SidecarVaultEntryList{
-		exportedList: *newExportedList[*SidecarVaultEntry](),
-	}
-}
-
-// One GetVaultEntries call's terminal answer. json in the C ABI and js.
-type SidecarVaultEntries struct {
-	Ok      bool                   `json:"ok"`
-	Entries *SidecarVaultEntryList `json:"entries,omitempty"`
-	Code    string                 `json:"code,omitempty"`
-	Message string                 `json:"message,omitempty"`
-}
-
-// Answers a GetVaultEntries call once.
-type SidecarVaultEntriesCallback connect.ApiCallback[*SidecarVaultEntries]
-
-// One registrable domain an entry's address got mail from (§15.8's used_at). json in the C ABI and js.
-type SidecarUsedAt struct {
-	// The sender's eTLD+1.
-	RegistrableDomain string `json:"registrable_domain"`
-	FirstMillis       int64  `json:"first_millis"`
-	LastMillis        int64  `json:"last_millis"`
-}
-
-// An entry's Used at.
-type SidecarUsedAtList struct {
-	exportedList[*SidecarUsedAt]
-}
-
-// An empty list.
-func NewSidecarUsedAtList() *SidecarUsedAtList {
-	return &SidecarUsedAtList{
-		exportedList: *newExportedList[*SidecarUsedAt](),
-	}
-}
-
-// One GetUsedAt call's terminal answer. json in the C ABI and js.
-type SidecarUsedAtResult struct {
-	Ok      bool               `json:"ok"`
-	UsedAt  *SidecarUsedAtList `json:"used_at,omitempty"`
-	Code    string             `json:"code,omitempty"`
-	Message string             `json:"message,omitempty"`
-}
-
-// Answers a GetUsedAt call once.
-type SidecarUsedAtCallback connect.ApiCallback[*SidecarUsedAtResult]
-
 // One one-time code (§15.9's GetOneTimeCodes). json in the C ABI and js.
 type SidecarOneTimeCode struct {
 	Code string `json:"code"`
@@ -147,6 +104,9 @@ type SidecarOneTimeCode struct {
 	// The vault entry, or the message's address, it belongs to.
 	EntryId *Id    `json:"entry_id,omitempty"`
 	Address string `json:"address,omitempty"`
+	// A mail code's message, and its month as yyyymm, which a message read names (MailClient.Read).
+	MessageId *Id   `json:"message_id,omitempty"`
+	Month     int32 `json:"month,omitempty"`
 	// When it was made or received, and when it stops being good, 0 for unknown.
 	TimeMillis    int64 `json:"time_millis,omitempty"`
 	ExpiresMillis int64 `json:"expires_millis,omitempty"`
@@ -175,33 +135,45 @@ type SidecarOneTimeCodes struct {
 // Answers a GetOneTimeCodes call once.
 type SidecarOneTimeCodesCallback connect.ApiCallback[*SidecarOneTimeCodes]
 
-// Makes a burner for site, a registrable domain or a url the person signs up at (§15.9): the answer names its address
-// and vault entry, and for a first burner while coverage is foreground-only or none the copy to show. An outward
+// Makes a burner for site, a registrable domain or a url the person signs up at (§15.9): the answer names its address,
+// label and vault entry, and for a first burner while coverage is foreground-only or none the copy to show. An outward
 // action, so it comes back approval_pending:<id> in Value while the gate holds it.
 func (self *SidecarMail) CreateBurner(site string, callback SidecarBurnerCallback) {
 	trace(func() {
 		sidecarMailAnswer(self, func(ctx context.Context) *SidecarBurner {
-			refuse := func(result *SidecarResult) *SidecarBurner {
-				return &SidecarBurner{Value: result.Value, Code: result.Code, Message: result.Message}
-			}
-			if err := self.callErr(); err != nil {
-				return refuse(sidecarMailResultOf("", err))
-			}
-			if site == "" {
-				return refuse(sidecarMailInvalid("a burner is made for a site"))
-			}
-			created, err := self.backend.createBurner(ctx, site)
-			if err != nil {
-				return refuse(sidecarMailResultOf("", err))
-			}
-			return &SidecarBurner{Ok: true, Address: created.address, EntryId: created.entryId, CoverageCopy: created.coverageCopy}
+			return self.createBurner(ctx, site)
 		}, connect.ApiCallback[*SidecarBurner](callback))
 	})
 }
 
-// Burns the burner at address (§15.9): receivers answer 550 5.1.1 for its label from then on, the label is never
-// reissued, and its vault entry reads burned. Local to the network's devices: DNS and the server change only when a
-// replying burner's selector retires.
+// CreateBurner's answer, on the caller's goroutine.
+func (self *SidecarMail) createBurner(ctx context.Context, site string) *SidecarBurner {
+	refuse := func(result *SidecarResult) *SidecarBurner {
+		return &SidecarBurner{Value: result.Value, Code: result.Code, Message: result.Message}
+	}
+	if err := self.callErr(); err != nil {
+		return refuse(sidecarMailResultOf("", err))
+	}
+	if site == "" {
+		return refuse(sidecarMailInvalid("a burner is made for a site"))
+	}
+	created, err := self.backend.createBurner(ctx, site)
+	if err != nil {
+		return refuse(sidecarMailResultOf("", err))
+	}
+	burner := &SidecarBurner{
+		Ok: true, Address: created.address, Label: created.label, EntryId: created.entryId, CoverageCopy: created.coverageCopy,
+		NoVaultEntry: created.noVaultEntry,
+	}
+	if created.noVaultEntry {
+		burner.Message = "the burner was made but its vault entry was not written: make it again for the same site to write it"
+	}
+	return burner
+}
+
+// Burns the burner at address, or named by its label (§15.9): receivers answer 550 5.1.1 for its label from then on,
+// the label is never reissued, and its vault entry reads burned. Local to the network's devices: DNS and the server
+// change only when a replying burner's selector retires.
 func (self *SidecarMail) Burn(address string, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {
@@ -216,51 +188,6 @@ func (self *SidecarMail) Burn(address string, callback SidecarResultCallback) {
 	})
 }
 
-// Every vault entry that stands, by creation time (§15.8), on an owner's consented device alone.
-func (self *SidecarMail) GetVaultEntries(callback SidecarVaultEntriesCallback) {
-	trace(func() {
-		sidecarMailAnswer(self, func(ctx context.Context) *SidecarVaultEntries {
-			refuse := func(err error) *SidecarVaultEntries {
-				return &SidecarVaultEntries{Code: sidecarMailCodeOf(err), Message: err.Error()}
-			}
-			if err := self.callErr(); err != nil {
-				return refuse(err)
-			}
-			entries, err := self.backend.vaultEntries(ctx)
-			if err != nil {
-				return refuse(err)
-			}
-			list := NewSidecarVaultEntryList()
-			list.addAll(entries...)
-			return &SidecarVaultEntries{Ok: true, Entries: list}
-		}, connect.ApiCallback[*SidecarVaultEntries](callback))
-	})
-}
-
-// The registrable domains entryId's address got mail from, with first and last times (§15.8's used_at).
-func (self *SidecarMail) GetUsedAt(entryId *Id, callback SidecarUsedAtCallback) {
-	trace(func() {
-		sidecarMailAnswer(self, func(ctx context.Context) *SidecarUsedAtResult {
-			refuse := func(err error) *SidecarUsedAtResult {
-				return &SidecarUsedAtResult{Code: sidecarMailCodeOf(err), Message: err.Error()}
-			}
-			if err := self.callErr(); err != nil {
-				return refuse(err)
-			}
-			if entryId == nil {
-				return &SidecarUsedAtResult{Code: sidecarMailCodeInvalid, Message: "Used at names a vault entry"}
-			}
-			usedAt, err := self.backend.usedAt(ctx, sidecar.Id(entryId.id))
-			if err != nil {
-				return refuse(err)
-			}
-			list := NewSidecarUsedAtList()
-			list.addAll(usedAt...)
-			return &SidecarUsedAtResult{Ok: true, UsedAt: list}
-		}, connect.ApiCallback[*SidecarUsedAtResult](callback))
-	})
-}
-
 // The one-time codes made or received since sinceMillis, 0 for all the core keeps, newest first: the vault's TOTP and
 // the codes the index took from mail (§15.9).
 func (self *SidecarMail) GetOneTimeCodes(sinceMillis int64, callback SidecarOneTimeCodesCallback) {
@@ -272,11 +199,7 @@ func (self *SidecarMail) GetOneTimeCodes(sinceMillis int64, callback SidecarOneT
 			if err := self.callErr(); err != nil {
 				return refuse(err)
 			}
-			var since time.Time
-			if 0 < sinceMillis {
-				since = time.UnixMilli(sinceMillis)
-			}
-			codes, err := self.backend.oneTimeCodes(ctx, since)
+			codes, err := self.backend.oneTimeCodes(ctx, sidecarMailSinceOf(sinceMillis))
 			if err != nil {
 				return refuse(err)
 			}
@@ -287,36 +210,12 @@ func (self *SidecarMail) GetOneTimeCodes(sinceMillis int64, callback SidecarOneT
 	})
 }
 
-// The bound entry of the core's, without its TOTP secret or earlier passwords.
-func sidecarVaultEntryOf(entry *protocol.VaultEntry) *SidecarVaultEntry {
-	bound := &SidecarVaultEntry{
-		Address:       entry.GetAddress(),
-		Title:         entry.GetTitle(),
-		Username:      entry.GetUsername(),
-		Password:      entry.GetPassword(),
-		Urls:          NewStringList(),
-		Notes:         entry.GetNotes(),
-		HasTotp:       0 < len(entry.GetTotp().GetSecret()),
-		CreatedMillis: sidecarMailMillisOf(entry.GetCreated()),
-		UpdatedMillis: sidecarMailMillisOf(entry.GetUpdated()),
-		State:         sidecarVaultEntryStateOf(entry.GetState()),
+// The time since names, zero for 0 or less: every code the core keeps.
+func sidecarMailSinceOf(sinceMillis int64) time.Time {
+	if 0 < sinceMillis {
+		return time.UnixMilli(sinceMillis)
 	}
-	if entryId, err := sidecar.IdFromBytes(entry.GetEntryId()); err == nil {
-		bound.EntryId = newId([16]byte(entryId))
-	}
-	bound.Urls.addAll(entry.GetUrls()...)
-	return bound
-}
-
-// A state's word: live, burned, or unknown for one this sdk does not know.
-func sidecarVaultEntryStateOf(state protocol.VaultEntryState) string {
-	switch state {
-	case protocol.VaultEntryState_VAULT_ENTRY_LIVE:
-		return "live"
-	case protocol.VaultEntryState_VAULT_ENTRY_BURNED:
-		return "burned"
-	}
-	return "unknown"
+	return time.Time{}
 }
 
 // Milliseconds since the epoch as an int64, the largest for one past it.
@@ -324,90 +223,239 @@ func sidecarMailMillisOf(millis uint64) int64 {
 	return int64(min(millis, uint64(1<<63-1)))
 }
 
-// See sidecarMailBackend: MailClient.CreateBurner is MAIL-M8-01's.
+// A burner state's word: live, paused, burned, or unknown for one this sdk does not know.
+func sidecarMailBurnerStateOf(state protocol.MailBurnerState) string {
+	switch state {
+	case protocol.MailBurnerState_MAIL_BURNER_LIVE:
+		return "live"
+	case protocol.MailBurnerState_MAIL_BURNER_PAUSED:
+		return "paused"
+	case protocol.MailBurnerState_MAIL_BURNER_BURNED:
+		return "burned"
+	}
+	return "unknown"
+}
+
+// A code's source word for the core's or the daemon's: a TOTP's is vault.
+func sidecarOneTimeCodeSourceOf(source string) string {
+	if source == string(sidecar.MailOneTimeCodeTotp) {
+		return sidecarOneTimeCodeSourceVault
+	}
+	return source
+}
+
+// The bound code of the core's.
+func sidecarOneTimeCodeOf(code *sidecar.MailOneTimeCode) *SidecarOneTimeCode {
+	bound := &SidecarOneTimeCode{Code: code.Code, Source: sidecarOneTimeCodeSourceOf(string(code.Source)), Address: code.Address}
+	if code.EntryId != (sidecar.Id{}) {
+		bound.EntryId = newId([16]byte(code.EntryId))
+	}
+	if code.MessageId != (sidecar.Id{}) {
+		bound.MessageId = newId([16]byte(code.MessageId))
+		bound.Month = int32(code.Month)
+	}
+	if !code.Time.IsZero() {
+		bound.TimeMillis = code.Time.UnixMilli()
+	}
+	if !code.Until.IsZero() {
+		bound.ExpiresMillis = code.Until.UnixMilli()
+	}
+	return bound
+}
+
+// See sidecarMailBackend: MailClient.CreateBurner, whose ErrMailBurnerNoVaultEntry comes with the burner made.
 func (self *sidecarMailCoreBackend) createBurner(ctx context.Context, site string) (*sidecarMailBurnerCreated, error) {
-	return nil, errSidecarMailNotLanded("make burners (MailClient.CreateBurner)")
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	created, err := self.client.CreateBurner(ctx, &sidecar.MailBurnerCreateArgs{Site: site})
+	noVaultEntry := false
+	switch {
+	case errors.Is(err, sidecar.ErrMailBurnerNoVaultEntry) && created != nil:
+		noVaultEntry = true
+	case err != nil:
+		return nil, err
+	case created == nil:
+		return nil, sidecar.ErrMailUnbound
+	}
+	answer := &sidecarMailBurnerCreated{address: created.Address, label: created.Label, coverageCopy: created.CoverageCopy, noVaultEntry: noVaultEntry}
+	if created.EntryId != (sidecar.Id{}) {
+		answer.entryId = newId([16]byte(created.EntryId))
+	}
+	return answer, nil
 }
 
-// See sidecarMailBackend: MailClient.Burn is MAIL-M8-01's.
+// See sidecarMailBackend: MailClient.Burn.
 func (self *sidecarMailCoreBackend) burn(ctx context.Context, address string) error {
-	return errSidecarMailNotLanded("burn burners (MailClient.Burn)")
-}
-
-// See sidecarMailBackend: MailVault's VaultEntries, once MailClient carries it.
-func (self *sidecarMailCoreBackend) vaultEntries(ctx context.Context) ([]*SidecarVaultEntry, error) {
-	vault, ok := any(self.client).(sidecarMailCoreVault)
-	if !ok {
-		return nil, errSidecarMailNotLanded("read vault entries (MailClient.VaultEntries)")
+	if self.client == nil {
+		return sidecar.ErrMailUnbound
 	}
-	return sidecarVaultEntriesOf(ctx, vault)
+	return self.client.Burn(ctx, address)
 }
 
-// The bound entries vault reads.
-func sidecarVaultEntriesOf(ctx context.Context, vault sidecarMailCoreVault) ([]*SidecarVaultEntry, error) {
-	entries, err := vault.VaultEntries(ctx)
+// See sidecarMailBackend: MailClient.PauseBurner.
+func (self *sidecarMailCoreBackend) pauseBurner(ctx context.Context, address string, paused bool) error {
+	if self.client == nil {
+		return sidecar.ErrMailUnbound
+	}
+	return self.client.PauseBurner(ctx, address, paused)
+}
+
+// See sidecarMailBackend: MailClient.Burners.
+func (self *sidecarMailCoreBackend) burners(ctx context.Context) ([]*sidecarMailBurnerInfo, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	infos, err := self.client.Burners(ctx)
 	if err != nil {
 		return nil, err
 	}
-	bound := []*SidecarVaultEntry{}
-	for _, entry := range entries {
-		bound = append(bound, sidecarVaultEntryOf(entry))
-	}
-	return bound, nil
-}
-
-// See sidecarMailBackend: MailVault's UsedAt, once MailClient carries it.
-func (self *sidecarMailCoreBackend) usedAt(ctx context.Context, entryId sidecar.Id) ([]*SidecarUsedAt, error) {
-	vault, ok := any(self.client).(sidecarMailCoreVault)
-	if !ok {
-		return nil, errSidecarMailNotLanded("read Used at (MailClient.UsedAt)")
-	}
-	return sidecarUsedAtOf(ctx, vault, entryId)
-}
-
-// The bound Used at vault reads for entryId.
-func sidecarUsedAtOf(ctx context.Context, vault sidecarMailCoreVault, entryId sidecar.Id) ([]*SidecarUsedAt, error) {
-	usedAt, err := vault.UsedAt(ctx, entryId)
-	if err != nil {
-		return nil, err
-	}
-	bound := []*SidecarUsedAt{}
-	for _, use := range usedAt {
-		bound = append(bound, &SidecarUsedAt{
-			RegistrableDomain: use.GetRegistrableDomain(),
-			FirstMillis:       sidecarMailMillisOf(use.GetFirst()),
-			LastMillis:        sidecarMailMillisOf(use.GetLast()),
+	burners := []*sidecarMailBurnerInfo{}
+	for _, info := range infos {
+		burners = append(burners, &sidecarMailBurnerInfo{
+			label: info.Label, state: sidecarMailBurnerStateOf(info.State), replying: info.Replying, createdMillis: sidecarMailMillisOf(info.CreatedMillis),
 		})
 	}
+	return burners, nil
+}
+
+// See sidecarMailBackend: MailClient.OneTimeCodes.
+func (self *sidecarMailCoreBackend) oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	codes, err := self.client.OneTimeCodes(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	bound := []*SidecarOneTimeCode{}
+	for _, code := range codes {
+		bound = append(bound, sidecarOneTimeCodeOf(code))
+	}
 	return bound, nil
 }
 
-// See sidecarMailBackend: MailClient.OneTimeCodes is MAIL-M8-03's.
-func (self *sidecarMailCoreBackend) oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
-	return nil, errSidecarMailNotLanded("read one-time codes (MailClient.OneTimeCodes)")
+// ur burner's params and replies, as cli's cmd_burner.go names them; the daemon reads params strictly.
+type sidecarControlBurnerParams struct {
+	Network string `json:"network,omitempty"`
+	Site    string `json:"site,omitempty"`
+	Burner  string `json:"burner,omitempty"`
+	Paused  bool   `json:"paused,omitempty"`
 }
 
-// See sidecarMailBackend: no control method yet.
+type sidecarControlBurnerReply struct {
+	Address      string `json:"address,omitempty"`
+	Label        string `json:"label,omitempty"`
+	EntryId      *Id    `json:"entry_id,omitempty"`
+	CoverageCopy string `json:"coverage_copy,omitempty"`
+	ApprovalId   *Id    `json:"approval_id,omitempty"`
+	NoVaultEntry bool   `json:"no_vault_entry,omitempty"`
+}
+
+type sidecarControlBurnerItem struct {
+	Label     string `json:"label"`
+	State     string `json:"state"`
+	Replying  bool   `json:"replying,omitempty"`
+	CreatedMs int64  `json:"created_ms"`
+}
+
+type sidecarControlBurnerListReply struct {
+	Burners []*sidecarControlBurnerItem `json:"burners"`
+}
+
+// mail.codes' params and reply, as cli's daemon_mail.go names them.
+type sidecarControlMailCodesParams struct {
+	Network string `json:"network,omitempty"`
+	SinceMs int64  `json:"since_ms,omitempty"`
+}
+
+type sidecarControlMailCode struct {
+	Code      string `json:"code"`
+	Source    string `json:"source"`
+	Address   string `json:"address,omitempty"`
+	EntryId   *Id    `json:"entry_id,omitempty"`
+	MessageId *Id    `json:"message_id,omitempty"`
+	Month     uint32 `json:"month,omitempty"`
+	TimeMs    int64  `json:"time_ms,omitempty"`
+	UntilMs   int64  `json:"until_ms,omitempty"`
+}
+
+type sidecarControlMailCodesReply struct {
+	Codes []*sidecarControlMailCode `json:"codes"`
+}
+
+// See sidecarMailBackend: burner.create, unconfirmed: the daemon's gate holds it for I-8, answered with the approval it
+// waits on; a burner whose vault entry was not written comes with no_vault_entry.
 func (self *sidecarMailRemoteBackend) createBurner(ctx context.Context, site string) (*sidecarMailBurnerCreated, error) {
-	return nil, errSidecarMailNotLanded("make burners through its daemon (no control method yet)")
+	reply := &sidecarControlBurnerReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodBurnerCreate, &sidecarControlBurnerParams{Network: self.network(), Site: site}, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "make burners through its daemon")
+	}
+	if reply.ApprovalId != nil {
+		return nil, &sidecar.ApprovalPendingError{ApprovalId: sidecar.Id(reply.ApprovalId.id)}
+	}
+	if reply.Address == "" {
+		return nil, errSidecarMailNotLanded("make burners through its daemon (it answered no burner)")
+	}
+	return &sidecarMailBurnerCreated{
+		address: reply.Address, label: reply.Label, entryId: reply.EntryId, coverageCopy: reply.CoverageCopy, noVaultEntry: reply.NoVaultEntry,
+	}, nil
 }
 
-// See sidecarMailBackend: no control method yet.
+// See sidecarMailBackend: burner.burn, a Confirm method, sent confirmed: the bound call is the person's act in the
+// app's UI.
 func (self *sidecarMailRemoteBackend) burn(ctx context.Context, address string) error {
-	return errSidecarMailNotLanded("burn burners through its daemon (no control method yet)")
+	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address}
+	if err := self.remote.call(ctx, sidecarControlMethodBurnerBurn, params, true, &sidecarControlBurnerReply{}); err != nil {
+		return sidecarMailRemoteErr(err, "burn burners through its daemon")
+	}
+	return nil
 }
 
-// See sidecarMailBackend: no control method reaches a vault, and none may for an agent (§15.8).
-func (self *sidecarMailRemoteBackend) vaultEntries(ctx context.Context) ([]*SidecarVaultEntry, error) {
-	return nil, errSidecarMailNotLanded("read vault entries through its daemon (no control method yet)")
+// See sidecarMailBackend: burner.pause, local and plain.
+func (self *sidecarMailRemoteBackend) pauseBurner(ctx context.Context, address string, paused bool) error {
+	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, Paused: paused}
+	if err := self.remote.call(ctx, sidecarControlMethodBurnerPause, params, false, &sidecarControlBurnerReply{}); err != nil {
+		return sidecarMailRemoteErr(err, "pause burners through its daemon")
+	}
+	return nil
 }
 
-// See sidecarMailBackend: no control method yet.
-func (self *sidecarMailRemoteBackend) usedAt(ctx context.Context, entryId sidecar.Id) ([]*SidecarUsedAt, error) {
-	return nil, errSidecarMailNotLanded("read Used at through its daemon (no control method yet)")
+// See sidecarMailBackend: burner.ls.
+func (self *sidecarMailRemoteBackend) burners(ctx context.Context) ([]*sidecarMailBurnerInfo, error) {
+	reply := &sidecarControlBurnerListReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodBurnerList, &sidecarControlBurnerParams{Network: self.network()}, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "list burners through its daemon")
+	}
+	burners := []*sidecarMailBurnerInfo{}
+	for _, item := range reply.Burners {
+		if item == nil || item.Label == "" {
+			continue
+		}
+		burners = append(burners, &sidecarMailBurnerInfo{label: item.Label, state: item.State, replying: item.Replying, createdMillis: item.CreatedMs})
+	}
+	return burners, nil
 }
 
-// See sidecarMailBackend: no control method yet.
+// See sidecarMailBackend: mail.codes, a Confirm method, sent confirmed, as the vault's calls are.
 func (self *sidecarMailRemoteBackend) oneTimeCodes(ctx context.Context, since time.Time) ([]*SidecarOneTimeCode, error) {
-	return nil, errSidecarMailNotLanded("read one-time codes through its daemon (no control method yet)")
+	params := &sidecarControlMailCodesParams{Network: self.network()}
+	if !since.IsZero() {
+		params.SinceMs = since.UnixMilli()
+	}
+	reply := &sidecarControlMailCodesReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodMailCodes, params, true, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "read one-time codes through its daemon")
+	}
+	codes := []*SidecarOneTimeCode{}
+	for _, code := range reply.Codes {
+		if code == nil || code.Code == "" {
+			continue
+		}
+		codes = append(codes, &SidecarOneTimeCode{
+			Code: code.Code, Source: sidecarOneTimeCodeSourceOf(code.Source), Address: code.Address, EntryId: code.EntryId,
+			MessageId: code.MessageId, Month: int32(code.Month), TimeMillis: code.TimeMs, ExpiresMillis: code.UntilMs,
+		})
+	}
+	return codes, nil
 }
