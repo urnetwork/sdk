@@ -743,6 +743,104 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.NetworkRefreshSyncWithContextAndJwt(ctx, api.networkCredential())
 			return err
 		}},
+		// §7.5-§7.11's team routes, §12.8's read and §20.14's usage and checkout, which SidecarTeam sends (api_team.go)
+		{"teamCreate", "POST /network/team-create", "/network/team-create", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamCreate(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamCheckout", "POST /network/team-checkout", "/network/team-checkout", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamCheckout(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamNetworkSwitch", "POST /auth/network-switch", "/auth/network-switch", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamNetworkSwitch(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMembers", "GET /network/members", "/network/members", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMembers(ctx, credentialTestUserId)
+			return err
+		}},
+		{"teamInvite", "POST /network/member-invite", "/network/member-invite", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInvite(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamInviteAccept", "POST /network/member-invite-accept", "/network/member-invite-accept", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInviteAccept(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberRemove", "POST /network/member-remove", "/network/member-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberRemove(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamAuthKeys", "GET /network/auth-keys", "/network/auth-keys", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamAuthKeys(ctx)
+			return err
+		}},
+		{"teamAuthKeyCreate", "POST /network/auth-keys", "/network/auth-keys", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamAuthKeyCreate(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamAuthKeyRevoke", "POST /network/auth-key-revoke", "/network/auth-key-revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamAuthKeyRevoke(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamOauthClients", "GET /network/oauth-clients", "/network/oauth-clients", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamOauthClients(ctx)
+			return err
+		}},
+		{"teamOauthClientCreate", "POST /network/oauth-clients", "/network/oauth-clients", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamOauthClientCreate(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamOauthClientRevoke", "POST /network/oauth-client-revoke", "/network/oauth-client-revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamOauthClientRevoke(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamIdpCreate", "POST /network/idp", "/network/idp", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpCreate(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamScimToken", "POST /network/scim-token", "/network/scim-token", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamScimToken(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamScimChanges", "GET /network/scim-changes", "/network/scim-changes", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamScimChanges(ctx, "")
+			return err
+		}},
+		{"teamDomainAdd", "POST /network/domain-add", "/network/domain-add", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamDomainAdd(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamDomainVerify", "POST /network/domain-verify", "/network/domain-verify", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamDomainVerify(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamDomainRemove", "POST /network/domain-remove", "/network/domain-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamDomainRemove(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamDns", "GET /network/dns", "/network/dns", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamDns(ctx)
+			return err
+		}},
+		{"teamAdminEvents", "GET /network/admin-events", "/network/admin-events", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamAdminEvents(ctx, 7, 100)
+			return err
+		}},
+		{"teamAuditWebhook", "POST /network/audit-webhook", "/network/audit-webhook", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamAuditWebhook(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamUsage", "GET /network/usage", "/network/usage", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamUsage(ctx, 1)
+			return err
+		}},
+		// the network's devices for the team's state, GET /network/clients of the App admin class
+		{"teamClients", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamClients(ctx)
+			return err
+		}},
 	}
 }
 
@@ -1037,13 +1135,14 @@ func sendCredentialTestRequest(ctx context.Context, api *Api, method string, req
 	}
 }
 
-// The server's Network only routes that no sdk call sends yet: §7.17's team
-// routes, the consent page's answers to §7.8's device grant, §12.8's record
-// API, §15.15's direct MX, §14.14's and §21.16's appeals and cases, and
-// §20.14's usage and checkout. TestApiAdminRoutesMatchTheServer holds their
-// class to the server's, and this holds what the class does. While a device
-// holds its client token beside the network credential, a request to one
-// carries the network credential, a query or not; where the API holds only
+// The server's Network only routes that no sdk call sends yet: the consent
+// page's answers to §7.8's device grant, §12.8's record writes, §15.15's
+// direct MX, and §14.14's and §21.16's appeals and cases. §7.17's team routes,
+// §12.8's GET /network/dns and §20.14's usage and checkout have SidecarTeam's
+// calls in apiCredentialCases (api_team.go). TestApiAdminRoutesMatchTheServer
+// holds their class to the server's, and this holds what the class does. While
+// a device holds its client token beside the network credential, a request to
+// one carries the network credential, a query or not; where the API holds only
 // the client token it is refused before it is sent and never carried by the
 // client token. The device routes beside them, its mail, smtp and abuse
 // status, its limits and its label, keep carrying the client token.
@@ -1051,24 +1150,6 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 	networkRoutes := []string{
 		"POST /oauth/device_consent",
 		"POST /oauth/device_approve",
-		"POST /network/team-create",
-		"GET /network/members",
-		"POST /network/member-invite",
-		"POST /network/member-remove",
-		"POST /network/idp",
-		"POST /network/domain-add",
-		"POST /network/domain-verify",
-		"POST /network/domain-remove",
-		"POST /network/scim-token",
-		"GET /network/scim-changes",
-		"GET /network/oauth-clients",
-		"POST /network/oauth-clients",
-		"POST /network/oauth-client-revoke",
-		"GET /network/admin-events",
-		"POST /network/audit-webhook",
-		"POST /network/member-invite-accept",
-		"POST /auth/network-switch",
-		"GET /network/dns",
 		"POST /network/dns/records",
 		"POST /network/dns/label-reclaim",
 		"POST /network/dns/alias-claim",
@@ -1080,8 +1161,6 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /smtp/appeal",
 		"GET /abuse/cases",
 		"POST /abuse/appeal",
-		"GET /network/usage",
-		"POST /network/team-checkout",
 	}
 	deviceRoutes := []string{
 		"POST /mail/enable",

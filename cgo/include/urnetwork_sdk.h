@@ -1249,6 +1249,8 @@ typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_support_cb)(void* user_data, const char* update_json);
 /* SidecarSupportNotificationListener */
 typedef void (*urnet_sidecar_support_notification_cb)(void* user_data, const char* notification_json);
+/* SidecarTeamListener */
+typedef void (*urnet_sidecar_team_cb)(void* user_data);
 /* SidecarUsedAtCallback */
 typedef void (*urnet_sidecar_used_at_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarVaultEntriesCallback */
@@ -2725,6 +2727,7 @@ void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
 void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const char* token, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_sign_edge_login(uint64_t self, const char* origin, const char* nonce_base64, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_support(uint64_t self);
+uint64_t urnet_sidecar_team(uint64_t self);
 char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char** out_error);
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
@@ -2913,6 +2916,35 @@ bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json
 char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
 int64_t urnet_sidecar_support_unread(uint64_t self, char** out_error);
 void urnet_sidecar_support_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarTeam ----- */
+
+char* urnet_sidecar_team_accept_invite(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_add_audit_webhook(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_add_domain(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_add_idp(uint64_t self, const char* request_json, char** out_error);
+uint64_t urnet_sidecar_team_add_listener(uint64_t self, urnet_sidecar_team_cb listener_on_team_changed, void* listener_user_data);
+char* urnet_sidecar_team_admin_events(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_audit_webhooks(uint64_t self, char** out_error);
+char* urnet_sidecar_team_checkout(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_create_auth_key(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_create_oauth_client(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_create_team(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_invite(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_members(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
+void urnet_sidecar_team_refresh(uint64_t self);
+char* urnet_sidecar_team_remove_audit_webhook(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_remove_domain(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_remove_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_revoke_auth_key(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_revoke_oauth_client(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_scim_changes(uint64_t self, const char* request_json, char** out_error);
+void urnet_sidecar_team_set_api(uint64_t self, uint64_t api);
+char* urnet_sidecar_team_set_scim_token(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_state(uint64_t self, char** out_error);
+char* urnet_sidecar_team_switch_network(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_team_verify_domain(uint64_t self, const char* request_json, char** out_error);
 
 /* ----- SnFleetClaim ----- */
 
@@ -3810,6 +3842,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   NetworkId: string (uuid) | null
  *   GuestMode: boolean
  *   Pro: boolean
+ *   MemberId: string (uuid) | null
+ *   TeamSso: boolean
  */
 
 /* ChangeNetworkNameArgs (json):

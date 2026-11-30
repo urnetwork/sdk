@@ -161,6 +161,9 @@ var behavioralTypes = map[string]bool{
 	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
 	"SidecarMailBook":  true,
 	"SidecarMailInbox": true,
+	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
+	// the team's state, its listeners and its reader.
+	"SidecarTeam": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions

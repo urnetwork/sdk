@@ -1,0 +1,208 @@
+package sdk
+
+// The Api's calls of the team routes the server serves (DESIGN.md §7.5-§7.11, §7.17's Network, role-gated list;
+// §12.8's GET /network/dns; §20.14's usage and §20.5's team checkout), which the Account and Team screens reach through
+// SidecarTeam (sidecar_team.go). One unexported method a route, so the gomobile and C surfaces bind the view
+// controller alone:
+//
+//	POST /network/team-create            teamCreate
+//	POST /network/team-checkout          teamCheckout
+//	POST /auth/network-switch            teamNetworkSwitch
+//	GET  /network/members                teamMembers(after)
+//	POST /network/member-invite          teamInvite
+//	POST /network/member-invite-accept   teamInviteAccept
+//	POST /network/member-remove          teamMemberRemove
+//	GET  /network/auth-keys              teamAuthKeys
+//	POST /network/auth-keys              teamAuthKeyCreate
+//	POST /network/auth-key-revoke        teamAuthKeyRevoke
+//	GET  /network/oauth-clients          teamOauthClients
+//	POST /network/oauth-clients          teamOauthClientCreate
+//	POST /network/oauth-client-revoke    teamOauthClientRevoke
+//	POST /network/idp                    teamIdpCreate
+//	POST /network/scim-token             teamScimToken
+//	GET  /network/scim-changes           teamScimChanges(after)
+//	POST /network/domain-add             teamDomainAdd
+//	POST /network/domain-verify          teamDomainVerify
+//	POST /network/domain-remove          teamDomainRemove
+//	GET  /network/dns                    teamDns
+//	GET  /network/admin-events           teamAdminEvents(after, limit)
+//	POST /network/audit-webhook          teamAuditWebhook
+//	GET  /network/usage                  teamUsage(count)
+//	GET  /network/clients                teamClients
+//
+// Each sends its route's JSON body as the caller built it and answers the route's body as it came, so the formats stay
+// the server's own (its handlers' Args and Result types). Every one of these routes is an admin route of
+// api_network_credential.go's table, so requestByJwt sends the network credential, the person's own sign-in, never a
+// device's client token, and refuses with ErrNetworkCredentialRequired before sending where the Api holds none. A
+// refusal is connect's *HttpStatusError as it came: a 403 RolePermissionRefused leaves the person signed in, a 402
+// names the QuotaRefusal of a network outside the team tier, and a confirmed 401 rejects the network credential as any
+// admin call's does. The answers of create routes hold credentials shown once (an invite's bearer, an auth key, an
+// OAuth client's secret, a SCIM bearer, a webhook's signing key, a switched network's sign-in token): nothing here
+// logs a body.
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"strconv"
+)
+
+// One GET of a team route with the Api's current credential, which requestByJwt replaces by the network credential.
+func (self *Api) teamGet(ctx context.Context, requestUrl string) ([]byte, error) {
+	return self.getHttpGetRaw()(ctx, requestUrl, self.GetByJwt())
+}
+
+// One POST of a team route, requestBody its JSON, with the Api's current credential, which requestByJwt replaces by
+// the network credential.
+func (self *Api) teamPost(ctx context.Context, requestUrl string, requestBody []byte) ([]byte, error) {
+	return self.getHttpPostRaw()(ctx, requestUrl, requestBody, self.GetByJwt())
+}
+
+// requestUrl with query's values, when it has any.
+func teamRequestUrl(requestUrl string, query url.Values) string {
+	if len(query) == 0 {
+		return requestUrl
+	}
+	return requestUrl + "?" + query.Encode()
+}
+
+// POST /network/team-create {network_name}: a new team network, the caller its first Owner.
+func (self *Api) teamCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-create", self.apiUrl), requestBody)
+}
+
+// POST /network/team-checkout {ui_mode, redirect_on_completion}: the Stripe Checkout that buys the team tier.
+func (self *Api) teamCheckout(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-checkout", self.apiUrl), requestBody)
+}
+
+// POST /auth/network-switch {network_id}: the person's sign-in token for another network it signs in to.
+func (self *Api) teamNetworkSwitch(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
+}
+
+// GET /network/members?after=<member_id>: a page of the team's members, the first for an empty after.
+func (self *Api) teamMembers(ctx context.Context, after string) ([]byte, error) {
+	query := url.Values{}
+	if after != "" {
+		query.Set("after", after)
+	}
+	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/members", self.apiUrl), query))
+}
+
+// POST /network/member-invite {email, role, expire_days}.
+func (self *Api) teamInvite(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-invite", self.apiUrl), requestBody)
+}
+
+// POST /network/member-invite-accept {invite_bearer}: the invitee's own sign-in joins the team. The body holds the
+// bearer alone, never an invite's client-only fragment, which the caller checks before it builds the body.
+func (self *Api) teamInviteAccept(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-invite-accept", self.apiUrl), requestBody)
+}
+
+// POST /network/member-remove {member_id}: the server's denial at once, the MemberRevoke owed to an admin device.
+func (self *Api) teamMemberRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-remove", self.apiUrl), requestBody)
+}
+
+// GET /network/auth-keys: the network's unexpired auth keys the caller may list, without their secrets.
+func (self *Api) teamAuthKeys(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, fmt.Sprintf("%s/network/auth-keys", self.apiUrl))
+}
+
+// POST /network/auth-keys {duration_seconds, max_uses, tags, ephemeral, pre_approved}.
+func (self *Api) teamAuthKeyCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/auth-keys", self.apiUrl), requestBody)
+}
+
+// POST /network/auth-key-revoke {auth_key_id}.
+func (self *Api) teamAuthKeyRevoke(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/auth-key-revoke", self.apiUrl), requestBody)
+}
+
+// GET /network/oauth-clients: the team's CI credentials, without their secrets.
+func (self *Api) teamOauthClients(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, fmt.Sprintf("%s/network/oauth-clients", self.apiUrl))
+}
+
+// POST /network/oauth-clients {scopes}.
+func (self *Api) teamOauthClientCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/oauth-clients", self.apiUrl), requestBody)
+}
+
+// POST /network/oauth-client-revoke {oauth_client_id}.
+func (self *Api) teamOauthClientRevoke(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/oauth-client-revoke", self.apiUrl), requestBody)
+}
+
+// POST /network/idp {issuer, client_id, client_auth, client_secret}: the team's OIDC IdP, the Owner's.
+func (self *Api) teamIdpCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp", self.apiUrl), requestBody)
+}
+
+// POST /network/scim-token {remove}: a new SCIM bearer, or SCIM turned off; the Owner's.
+func (self *Api) teamScimToken(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/scim-token", self.apiUrl), requestBody)
+}
+
+// GET /network/scim-changes?after=<change_id>: a page of the team's queued SCIM changes.
+func (self *Api) teamScimChanges(ctx context.Context, after string) ([]byte, error) {
+	query := url.Values{}
+	if after != "" {
+		query.Set("after", after)
+	}
+	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/scim-changes", self.apiUrl), query))
+}
+
+// POST /network/domain-add {domain}.
+func (self *Api) teamDomainAdd(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/domain-add", self.apiUrl), requestBody)
+}
+
+// POST /network/domain-verify {domain}.
+func (self *Api) teamDomainVerify(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/domain-verify", self.apiUrl), requestBody)
+}
+
+// POST /network/domain-remove {domain}.
+func (self *Api) teamDomainRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/domain-remove", self.apiUrl), requestBody)
+}
+
+// GET /network/dns: the network's zone, its quota, its custom hosts and its verified domains.
+func (self *Api) teamDns(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, fmt.Sprintf("%s/network/dns", self.apiUrl))
+}
+
+// GET /network/admin-events?after=<seq>&limit=<n>: the team's admin events after seq, oldest first; a non-positive
+// limit asks for the log's own.
+func (self *Api) teamAdminEvents(ctx context.Context, after int64, limit int) ([]byte, error) {
+	query := url.Values{}
+	if 0 < after {
+		query.Set("after", strconv.FormatInt(after, 10))
+	}
+	if 0 < limit {
+		query.Set("limit", strconv.Itoa(limit))
+	}
+	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/admin-events", self.apiUrl), query))
+}
+
+// POST /network/audit-webhook {url} adds, {remove_webhook_id} removes, {} lists the team's SIEM webhooks; the Owner's.
+func (self *Api) teamAuditWebhook(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/audit-webhook", self.apiUrl), requestBody)
+}
+
+// GET /network/usage?count=<n>: the network's limits, its tier among them, and its newest count day rows.
+func (self *Api) teamUsage(ctx context.Context, count int) ([]byte, error) {
+	query := url.Values{}
+	if 0 < count {
+		query.Set("count", strconv.Itoa(count))
+	}
+	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/usage", self.apiUrl), query))
+}
+
+// GET /network/clients: the network's devices, as GetNetworkClients reads them, for the team's state.
+func (self *Api) teamClients(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, fmt.Sprintf("%s/network/clients", self.apiUrl))
+}
