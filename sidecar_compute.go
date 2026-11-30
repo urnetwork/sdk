@@ -29,7 +29,7 @@
 // A refusal api answered with a code reads, for the methods that answer JSON, as {"refusal": {"code",
 // "retry_after_ms"}}, the daemon's own shape, with no error, so an app shows the code's fix whichever backend it runs
 // on; Checkout and AutoRenew, which answer no JSON, answer it as an error that names the code alone. Terms and
-// AcceptTerms are BAL-M13-03's.
+// AcceptTerms are BAL-M13-03's, in sidecar_compute_terms.go.
 //
 // The store purchase's contract (sdk/purchase_report.go): the app persists the proof before it reports, reports it
 // again after the answer's retry_after_ms while the status is not terminal, and only then finalizes: finish() on the
