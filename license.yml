@@ -7,16 +7,16 @@ sources:
     repo: sdk
   - origin: maven
     repo: android
-    commit: 5e18e2deec8a06367650a856d11c0c32bf9ed7f6
+    commit: 427807c2e41463d8d2866e8f82da9610ebc839c0
   - origin: swiftpm
     repo: apple
-    commit: cd7ae6cce5e9429982f2e7a2ba8c9783206a4605
+    commit: d012a1f497683f11554aa95ed2d92872885b6e09
   - origin: npm-web
     repo: mmm
-    commit: 2a5c71cdd8eb848d2c708115b7c2f712ae0e96df
+    commit: 44f72cd1315e377d3cd49041619f29d0ce841d6c
   - origin: npm-extension
     repo: extension
-    commit: 9a6b76076153717a9a3b282dd2ac8b338e1cf1c8
+    commit: 16c86d6c35b0e6abba4403be48e2ab285c247ae2
 entries:
   - name: GeoLite2 by MaxMind
     kind: data
@@ -898,6 +898,24 @@ entries:
     origin: maven
     apps: [android]
     url: https://developer.android.com/jetpack/androidx/releases/core#1.0.0
+    spdx: Apache-2.0
+    copyright: Copyright (c) The Android Open Source Project
+    text: 074e6e32c86a
+  - name: androidx.credentials:credentials
+    version: 1.6.0
+    kind: software
+    origin: maven
+    apps: [android]
+    url: https://developer.android.com/jetpack/androidx/releases/credentials#1.6.0
+    spdx: Apache-2.0
+    copyright: Copyright (c) The Android Open Source Project
+    text: 074e6e32c86a
+  - name: androidx.credentials:credentials-play-services-auth
+    version: 1.6.0
+    kind: software
+    origin: maven
+    apps: [android]
+    url: https://developer.android.com/jetpack/androidx/releases/credentials#1.6.0
     spdx: Apache-2.0
     copyright: Copyright (c) The Android Open Source Project
     text: 074e6e32c86a
@@ -1860,6 +1878,15 @@ entries:
       Copyright (c) 2018 base-x contributors
       Copyright (c) 2014-2018 The Bitcoin Core developers
     text: a192bdfbed99
+  - name: Bitcoin logo
+    kind: software
+    origin: extra
+    apps: [android, apple, windows, linux, web]
+    url: https://bitcoin.org
+    spdx: MIT
+    copyright: Copyright (c) 2009-2026 Bitcoin.org
+    notice: The Bitcoin logo, made by bitboy, is in the public domain. The app draws it in one colour from bitcoin.org's img/icons/logotop.svg, which bitcoin.org publishes under the MIT License.
+    text: 25c4576db4a9
   - name: bs58
     version: 6.0.0
     kind: software
@@ -2010,6 +2037,13 @@ entries:
     apps: [android]
     spdx: LicenseRef-Android-SDK
     text: d1ccc4ca3d0d
+  - name: com.google.android.gms:play-services-auth-blockstore
+    version: 16.4.0
+    kind: software
+    origin: maven
+    apps: [android]
+    spdx: LicenseRef-Android-SDK
+    text: d1ccc4ca3d0d
   - name: com.google.android.gms:play-services-base
     version: 18.5.0
     kind: software
@@ -2033,6 +2067,13 @@ entries:
     text: d1ccc4ca3d0d
   - name: com.google.android.gms:play-services-identity
     version: 18.1.0
+    kind: software
+    origin: maven
+    apps: [android]
+    spdx: LicenseRef-Android-SDK
+    text: d1ccc4ca3d0d
+  - name: com.google.android.gms:play-services-identity-credentials
+    version: 16.0.0-alpha08
     kind: software
     origin: maven
     apps: [android]
@@ -2081,6 +2122,13 @@ entries:
     url: https://developer.android.com/topic/instant-apps/index.html
     spdx: LicenseRef-Android-SDK
     copyright: Copyright (c) Google, Inc.
+    text: d1ccc4ca3d0d
+  - name: com.google.android.libraries.identity.googleid:googleid
+    version: 1.2.1
+    kind: software
+    origin: maven
+    apps: [android]
+    spdx: LicenseRef-Android-SDK
     text: d1ccc4ca3d0d
   - name: com.google.android.material:material
     version: 1.13.0
@@ -2814,6 +2862,23 @@ entries:
     url: https://github.com/mathiasbynens/emoji-regex
     spdx: MIT
     text: 483acb265f18
+  - name: ETH diamond
+    kind: software
+    origin: extra
+    apps: [android, apple, windows, linux, web]
+    url: https://ethereum.org/en/assets/
+    spdx: CC-BY-4.0
+    notice: '"ETH diamond (gray)" by the Ethereum Foundation (ethereum.org), licensed under CC BY 4.0. Changed: its five facets are filled in one flat colour and it is fitted to a 24x24 box.'
+    text: d557539df68e
+  - name: filippo.io/edwards25519
+    version: v1.2.0
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux]
+    url: https://pkg.go.dev/filippo.io/edwards25519
+    spdx: BSD-3-Clause
+    copyright: Copyright (c) 2009 The Go Authors. All rights reserved.
+    text: 2d36597f7117
   - name: find-up
     version: 4.1.0
     kind: software
@@ -2849,7 +2914,7 @@ entries:
     copyright: Copyright 2018 Stefan Penner
     text: 902dbb415467
   - name: github.com/andybalholm/brotli
-    version: v1.2.7
+    version: v1.3.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3049,7 +3114,7 @@ entries:
       Copyright (c) 2019 Henry de Valence
     text: be6d5d5a6d9b
   - name: github.com/gtank/ristretto255
-    version: v0.1.2
+    version: v0.2.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3070,7 +3135,7 @@ entries:
     copyright: Copyright (c) 2014 HashiCorp, Inc.
     text: 6c7088eb877b
   - name: github.com/huin/goupnp
-    version: v1.3.0
+    version: v1.3.1
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3088,7 +3153,7 @@ entries:
     copyright: Copyright (c) 2016 Protocol Labs, Inc.
     text: 870903a5afd2
   - name: github.com/jackpal/go-nat-pmp
-    version: v1.0.2
+    version: v1.1.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3106,7 +3171,7 @@ entries:
     copyright: Copyright (c) 2014 Juan Batiz-Benet
     text: 2537fe852143
   - name: github.com/klauspost/compress
-    version: v1.20.2
+    version: v1.20.5
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3120,16 +3185,16 @@ entries:
       Copyright (c) 2011 The Snappy-Go Authors. All rights reserved.
     text: 0d9e582ee4bf
   - name: github.com/klauspost/cpuid/v2
-    version: v2.4.0
+    version: v2.4.2
     kind: software
     origin: go
-    apps: [android, apple, windows, linux]
+    apps: [windows, linux]
     url: https://github.com/klauspost/cpuid
     spdx: MIT
     copyright: Copyright (c) 2015 Klaus Post
     text: 52e4fc775654
   - name: github.com/koron/go-ssdp
-    version: v0.9.1
+    version: v0.9.2
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3158,7 +3223,7 @@ entries:
     copyright: Copyright (c) 2017 Protocol Labs
     text: 43e3810bf4cf
   - name: github.com/libp2p/go-libp2p
-    version: v0.49.0
+    version: v0.52.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3176,7 +3241,7 @@ entries:
     copyright: Copyright (c) Protocol Labs, Inc.
     text: bfe24471d066
   - name: github.com/libp2p/go-libp2p-pubsub
-    version: v0.17.0
+    version: v0.19.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3342,7 +3407,7 @@ entries:
     copyright: Copyright (c) 2020 The Contributors
     text: ea631b288d44
   - name: github.com/multiformats/go-multihash
-    version: v0.2.3
+    version: v0.3.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3377,6 +3442,24 @@ entries:
     spdx: BSD-3-Clause
     copyright: Copyright (c) 2011, Open Knowledge Foundation Ltd.
     text: aa1376b9bc5d
+  - name: github.com/pandatix/go-abnf
+    version: v0.5.5
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux]
+    url: https://github.com/pandatix/go-abnf
+    spdx: MIT
+    copyright: Copyright (c) 2024 Lucas TESSON - PandatiX <lucastesson@protonmail.com>
+    text: "446707246094"
+  - name: github.com/pbnjay/memory
+    version: v0.0.0-20210728143218-7b4eea64cf58
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux]
+    url: https://github.com/pbnjay/memory
+    spdx: BSD-3-Clause
+    copyright: Copyright (c) 2017, Jeremy Jay
+    text: f0e4a9d181cb
   - name: github.com/pion/datachannel
     version: v1.6.2
     kind: software
@@ -3386,7 +3469,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/dtls/v3
-    version: v3.1.5
+    version: v3.1.8
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3394,7 +3477,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/ice/v4
-    version: v4.4.1
+    version: v4.4.2
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3402,7 +3485,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/interceptor
-    version: v0.1.47
+    version: v0.1.48
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3418,7 +3501,7 @@ entries:
     spdx: MIT
     text: 87272dba8c4f
   - name: github.com/pion/mdns/v2
-    version: v2.1.0
+    version: v2.2.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3475,8 +3558,8 @@ entries:
     url: https://github.com/pion/srtp
     spdx: MIT
     text: 6483daf6c8aa
-  - name: github.com/pion/stun/v3
-    version: v3.1.6
+  - name: github.com/pion/stun/v4
+    version: v4.0.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3492,7 +3575,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/turn/v5
-    version: v5.0.12
+    version: v5.1.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3500,7 +3583,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/webrtc/v4
-    version: v4.2.18
+    version: v4.2.20
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3508,7 +3591,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/prometheus/client_golang
-    version: v1.24.1
+    version: v1.25.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3520,7 +3603,7 @@ entries:
       Copyright 2010 The Go Authors
     text: 1684095fc389
   - name: github.com/prometheus/client_model
-    version: v0.6.2
+    version: v0.6.3
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3529,7 +3612,7 @@ entries:
     copyright: Copyright 2012-2015 The Prometheus Authors
     text: 626ae7655337
   - name: github.com/prometheus/common
-    version: v0.70.1
+    version: v0.74.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3538,7 +3621,7 @@ entries:
     copyright: Copyright 2015 The Prometheus Authors
     text: 38cfc4d7f287
   - name: github.com/prometheus/procfs
-    version: v0.21.1
+    version: v0.23.0
     kind: software
     origin: go
     apps: [android, linux]
@@ -3555,15 +3638,6 @@ entries:
     spdx: MIT
     copyright: Copyright 2019 Marten Seemann
     text: 1b6a897efd39
-  - name: github.com/quic-go/quic-go
-    version: v0.61.0
-    kind: software
-    origin: go
-    apps: [android, apple, windows, linux, web, extension]
-    url: https://github.com/quic-go/quic-go
-    spdx: MIT
-    copyright: Copyright (c) 2016 the quic-go authors & Google, Inc.
-    text: 77d0b7b53e8a
   - name: github.com/refraction-networking/utls
     version: v1.8.2
     kind: software
@@ -3640,6 +3714,22 @@ entries:
     spdx: MPL-2.0
     copyright: Copyright (c) 2026 BringYour, Inc.
     text: 1f22d9b33d68
+  - name: github.com/urnetwork/proxy
+    kind: software
+    origin: go
+    apps: [android]
+    url: https://github.com/urnetwork/proxy
+    spdx: MPL-2.0
+    copyright: Copyright (c) 2023 BringYour, Inc.
+    text: f7a9b2f7dcb0
+  - name: github.com/urnetwork/quic-go
+    kind: software
+    origin: go
+    apps: [android, apple, windows, linux, web, extension]
+    url: https://github.com/urnetwork/quic-go
+    spdx: MIT
+    copyright: Copyright (c) 2016 the quic-go authors & Google, Inc.
+    text: 77d0b7b53e8a
   - name: github.com/urnetwork/sdk
     kind: software
     origin: go
@@ -3656,6 +3746,14 @@ entries:
     spdx: Apache-2.0 AND MIT AND MPL-2.0
     copyright: Copyright (c) 2026 BringYour, Inc.
     text: 7a866c1542e3
+  - name: github.com/urnetwork/userwireguard
+    kind: software
+    origin: go
+    apps: [android]
+    url: https://github.com/urnetwork/userwireguard
+    spdx: MPL-2.0
+    copyright: Copyright (c) 2023 BringYour, Inc.
+    text: f7a9b2f7dcb0
   - name: github.com/wlynxg/anet
     version: v0.0.5
     kind: software
@@ -3700,7 +3798,7 @@ entries:
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
   - name: golang.org/x/exp
-    version: v0.0.0-20260727155853-b88d891fe743
+    version: v0.0.0-20261121134650-e1094eeca1b5
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3709,7 +3807,7 @@ entries:
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
   - name: golang.org/x/image
-    version: v0.45.0
+    version: v0.48.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3727,7 +3825,7 @@ entries:
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
   - name: golang.org/x/net
-    version: v0.62.0
+    version: v0.63.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3763,7 +3861,7 @@ entries:
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
   - name: golang.org/x/time
-    version: v0.15.0
+    version: v0.16.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3771,8 +3869,17 @@ entries:
     spdx: BSD-3-Clause
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
+  - name: golang.zx2c4.com/wireguard/wgctrl
+    version: v0.0.0-20241231184526-a9ab2273dd10
+    kind: software
+    origin: go
+    apps: [android]
+    url: https://pkg.go.dev/golang.zx2c4.com/wireguard/wgctrl
+    spdx: MIT
+    copyright: Copyright (C) 2018-2022 Matt Layher
+    text: e386a66ee99a
   - name: google.golang.org/protobuf
-    version: v1.36.11
+    version: v1.36.12
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3981,7 +4088,7 @@ entries:
     copyright: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
     text: 48da2f39e100
   - name: lukechampine.com/blake3
-    version: v1.4.1
+    version: v1.5.3
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -4071,6 +4178,14 @@ entries:
     text: 074e6e32c86a
   - name: org.jetbrains.kotlin:kotlin-stdlib-jdk7
     version: 1.9.0
+    kind: software
+    origin: maven
+    apps: [android]
+    url: https://kotlinlang.org/
+    spdx: Apache-2.0
+    text: 074e6e32c86a
+  - name: org.jetbrains.kotlin:kotlin-stdlib-jdk8
+    version: 1.8.20
     kind: software
     origin: maven
     apps: [android]
@@ -4611,6 +4726,14 @@ entries:
     spdx: Apache-2.0
     copyright: Copyright (c) ZXing authors and the zxing-cpp contributors
     text: 074e6e32c86a
+  - name: Caveat
+    kind: font
+    origin: extra
+    apps: [web]
+    url: https://github.com/googlefonts/caveat
+    spdx: OFL-1.1
+    copyright: Copyright 2014 The Caveat Project Authors
+    text: 8eea8287e587
   - name: Chakra Petch
     kind: font
     origin: extra
@@ -4650,6 +4773,14 @@ entries:
     url: https://rsms.me/inter/
     spdx: OFL-1.1
     copyright: Copyright 2016 The Inter Project Authors
+    text: 8eea8287e587
+  - name: JetBrains Mono
+    kind: font
+    origin: extra
+    apps: [web]
+    url: https://github.com/JetBrains/JetBrainsMono
+    spdx: OFL-1.1
+    copyright: Copyright 2020 The JetBrains Mono Project Authors
     text: 8eea8287e587
   - name: Manrope
     kind: font
@@ -10291,6 +10422,28 @@ texts:
        CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
        ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
        POSSIBILITY OF SUCH DAMAGE.
+  "446707246094": |
+    MIT License
+
+    Copyright (c) 2024 Lucas TESSON - PandatiX <lucastesson@protonmail.com>
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
   a5ad31f419c7: |
     Copyright 2013 John Howard Palevich
 
@@ -11982,6 +12135,16 @@ texts:
     OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
     TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
+  e386a66ee99a: |
+    # MIT License
+
+    Copyright (C) 2018-2022 Matt Layher
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   e273680c43c2: |
     Copyright (c) 2014-2016, Michael Bostock
     All rights reserved.
@@ -12105,6 +12268,36 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  f0e4a9d181cb: |
+    BSD 3-Clause License
+
+    Copyright (c) 2017, Jeremy Jay
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice, this
+      list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+    * Neither the name of the copyright holder nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+    AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+    FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+    SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+    OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   f5ecc63f26b1: |
     MIT License
 

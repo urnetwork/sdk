@@ -27,6 +27,7 @@ import type {
 import { URNetworkApiClient } from "./generated/client";
 import type * as OpenAPI from "./generated/openapi";
 import { isURNetworkApiError, type URNetworkApiClientConfig } from "./api_client";
+import { isSessionLimitReachedError, SESSION_LIMIT_REACHED_CODE } from "./session_limit";
 
 export type URNetworkAPIConfig = URNetworkApiClientConfig;
 
@@ -50,12 +51,15 @@ const legacyMessage = (error: unknown, fallback: string): string =>
     ? `HTTP error! status: ${error.status}`
     : errorMessage(error, fallback);
 
-// A plan limit refusing POST /network/auth-client while x402 is on: HTTP 402
+// A plan limit refusing POST /network/auth-client with x402 terms: HTTP 402
 // whose body carries the server's message in `error` beside the payment
-// terms. It is the refusal a 200 answers with `error.upgrade_required`, so it
-// reads as that one; the legacy message ("HTTP error! status: 402") dropped
-// why the client was refused (the plan's active-proxy cap, the per-minute
-// rate, or the concurrent client limit). Anything else is not a limit.
+// terms. The server quotes only a caller that asks (`X-UR-X402: 1`, which
+// this client never sends), but servers before 2026-11-10 quoted callers that
+// named no app in their client info. It is the refusal a 200 answers with
+// `error.upgrade_required`, so it reads as that one; the legacy message
+// ("HTTP error! status: 402") dropped why the client was refused (the plan's
+// active-proxy cap, the per-minute rate, or the concurrent client limit).
+// Anything else is not a limit.
 const authNetworkClientLimitRefusal = (
   error: unknown,
 ): AuthNetworkClientError | null => {
@@ -75,6 +79,16 @@ const authNetworkClientLimitRefusal = (
   }
   return { message, client_limit_exceeded: true, upgrade_required: true };
 };
+
+// The session cap refusal (session_limit.ts) as a legacy result's error, the
+// code and words the Go sdk gives it, so a screen can word it from the code.
+const sessionLimitResultError = (error: unknown): { code: string; message: string } | null =>
+  isSessionLimitReachedError(error)
+    ? {
+        code: SESSION_LIMIT_REACHED_CODE,
+        message: "Too many active sessions. Sign out sessions you no longer use in Account > Sessions, then try again.",
+      }
+    : null;
 
 const logFailure = (label: string, error: unknown) => {
   if (isURNetworkApiError(error) && error.kind === "http") {
@@ -126,7 +140,7 @@ export class URNetworkAPI {
     } catch (error) {
       logFailure("Login", error);
       return {
-        error: { message: legacyMessage(error, "Authentication failed") },
+        error: sessionLimitResultError(error) ?? { message: legacyMessage(error, "Authentication failed") },
       };
     }
   }
@@ -146,7 +160,7 @@ export class URNetworkAPI {
     } catch (error) {
       logFailure("Password login", error);
       return {
-        error: {
+        error: sessionLimitResultError(error) ?? {
           message: legacyMessage(error, "Password authentication failed"),
         },
       };
@@ -216,7 +230,7 @@ export class URNetworkAPI {
     } catch (error) {
       logFailure("Network creation", error);
       return {
-        error: { message: legacyMessage(error, "Network creation failed") },
+        error: sessionLimitResultError(error) ?? { message: legacyMessage(error, "Network creation failed") },
       };
     }
   }
@@ -229,7 +243,7 @@ export class URNetworkAPI {
       logFailure("Auth code login", error);
       return {
         by_jwt: "",
-        error: {
+        error: sessionLimitResultError(error) ?? {
           // this endpoint has always surfaced the raw error body
           message:
             isURNetworkApiError(error) && error.kind === "http"
@@ -299,7 +313,7 @@ export class URNetworkAPI {
     } catch (error) {
       logFailure("User auth verification", error);
       return {
-        error: { message: legacyMessage(error, "Verification failed") },
+        error: sessionLimitResultError(error) ?? { message: legacyMessage(error, "Verification failed") },
       };
     }
   }
@@ -327,6 +341,10 @@ export class URNetworkAPI {
       const limitRefusal = authNetworkClientLimitRefusal(error);
       if (limitRefusal) {
         return { proxy_config_result: null, error: limitRefusal };
+      }
+      const sessionLimit = sessionLimitResultError(error);
+      if (sessionLimit) {
+        return { proxy_config_result: null, error: { ...sessionLimit, client_limit_exceeded: false } };
       }
       logFailure("Auth network client", error);
       return {

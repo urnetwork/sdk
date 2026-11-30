@@ -32,6 +32,9 @@ const (
 	sendsNone
 	// the credential the caller passed (credentialTestExplicitByJwt)
 	sendsExplicit
+	// the network credential when the API holds one, else none: never the
+	// client token (apiSessionRenewingRoutes)
+	sendsNetworkIfHeld
 )
 
 const (
@@ -107,7 +110,7 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.AuthLoginWithPasswordSyncWithContext(ctx, &AuthLoginWithPasswordArgs{})
 			return err
 		}},
-		{"AuthVerify", "POST /auth/verify", "/auth/verify", sendsCurrent, func(ctx context.Context, api *Api) error {
+		{"AuthVerify", "POST /auth/verify", "/auth/verify", sendsNetworkIfHeld, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthVerifyResult]) { api.AuthVerify(&AuthVerifyArgs{}, cb) })
 		}},
 		{"AuthPasswordReset", "POST /auth/password-reset", "/auth/password-reset", sendsCurrent, func(ctx context.Context, api *Api) error {
@@ -418,6 +421,15 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.VerifyAppleTransactionSyncWithContext(ctx, &VerifyAppleTransactionArgs{})
 			return err
 		}},
+		{"VerifyStripeCheckout", "POST /subscription/verify-stripe-checkout", "/subscription/verify-stripe-checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*VerifyStorePurchaseResult]) {
+				api.VerifyStripeCheckout(&VerifyStripeCheckoutArgs{}, cb)
+			})
+		}},
+		{"VerifyStripeCheckoutSyncWithContext", "POST /subscription/verify-stripe-checkout", "/subscription/verify-stripe-checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
+			_, err := api.VerifyStripeCheckoutSyncWithContext(ctx, &VerifyStripeCheckoutArgs{})
+			return err
+		}},
 		{"OnboardingOfferIssue", "POST /onboarding/offer/issue", "/onboarding/offer/issue", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*OnboardingOfferIssueResult]) {
 				api.OnboardingOfferIssue(&OnboardingOfferIssueArgs{}, cb)
@@ -589,6 +601,47 @@ func apiCredentialCases() []apiCredentialCase {
 		{"RemoveAuth", "POST /auth/remove-auth", "/auth/remove-auth", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*RemoveAuthResult]) { api.RemoveAuth(&RemoveAuthArgs{}, cb) })
 		}},
+		// the account email change (api_email_change.go): network credential only
+		{"AuthEmailChange", "POST /auth/email-change", "/auth/email-change", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*AuthEmailChangeResult]) {
+				api.AuthEmailChange(&AuthEmailChangeArgs{NewEmail: "new@example.com"}, cb)
+			})
+		}},
+		{"AuthEmailChangeSyncWithContext", "POST /auth/email-change", "/auth/email-change", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.AuthEmailChangeSyncWithContext(ctx, &AuthEmailChangeArgs{NewEmail: "new@example.com"})
+			return err
+		}},
+		{"AuthEmailChangeStatus", "GET /auth/email-change", "/auth/email-change", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*AuthEmailChangeStatusResult]) { api.AuthEmailChangeStatus(cb) })
+		}},
+		{"AuthEmailChangeConfirm", "POST /auth/email-change/confirm", "/auth/email-change/confirm", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*AuthEmailChangeConfirmResult]) {
+				api.AuthEmailChangeConfirm(&AuthEmailChangeConfirmArgs{CurrentCode: "123456"}, cb)
+			})
+		}},
+		{"AuthEmailChangeConfirmSyncWithContext", "POST /auth/email-change/confirm", "/auth/email-change/confirm", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.AuthEmailChangeConfirmSyncWithContext(ctx, &AuthEmailChangeConfirmArgs{NewCode: "123456"})
+			return err
+		}},
+		{"AuthEmailChangeCancel", "POST /auth/email-change/cancel", "/auth/email-change/cancel", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*AuthEmailChangeCancelResult]) { api.AuthEmailChangeCancel(cb) })
+		}},
+		// the payout wallet disconnect (api_sn_wallet_disconnect.go): network
+		// credential only
+		{"SnWalletDisconnectCode", "POST /sn/wallet/disconnect-code", "/sn/wallet/disconnect-code", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SnWalletDisconnectCodeResult]) { api.SnWalletDisconnectCode(cb) })
+		}},
+		{"SnWalletDisconnectCodeSyncWithContext", "POST /sn/wallet/disconnect-code", "/sn/wallet/disconnect-code", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.SnWalletDisconnectCodeSyncWithContext(ctx)
+			return err
+		}},
+		{"SnWalletDisconnect", "POST /sn/wallet/disconnect", "/sn/wallet/disconnect", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SnWalletDisconnectResult]) { api.SnWalletDisconnect("123456", cb) })
+		}},
+		{"SnWalletDisconnectSyncWithContext", "POST /sn/wallet/disconnect", "/sn/wallet/disconnect", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.SnWalletDisconnectSyncWithContext(ctx, "123456")
+			return err
+		}},
 		{"GenerateSeedphrase", "POST /auth/generate-seedphrase", "/auth/generate-seedphrase", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*GenerateSeedphraseResult]) {
 				api.GenerateSeedphrase(&GenerateSeedphraseArgs{}, cb)
@@ -637,12 +690,6 @@ func apiCredentialCases() []apiCredentialCase {
 			return awaitApiCall(func(cb connect.ApiCallback[*StripeCreateCustomerPortalResult]) {
 				api.StripeCreateCustomerPortal(&StripeCreateCustomerPortalArgs{}, cb)
 			})
-		}},
-		{"SetPayoutWallet", "POST /account/payout-wallet", "/account/payout-wallet", sendsNetwork, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*SetPayoutWalletResult]) { api.SetPayoutWallet(&SetPayoutWalletArgs{}, cb) })
-		}},
-		{"GetPayoutWallet", "GET /account/payout-wallet", "/account/payout-wallet", sendsNetwork, func(ctx context.Context, api *Api) error {
-			return awaitApiCall(func(cb connect.ApiCallback[*GetPayoutWalletIdResult]) { api.GetPayoutWallet(cb) })
 		}},
 		{"CreateAccountWallet", "POST /account/wallet", "/account/wallet", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*CreateAccountWalletResult]) {
@@ -930,7 +977,7 @@ func installTestDeviceByJwt(t *testing.T, api *Api, localState *LocalState, clie
 
 func (self sentCredential) byJwt(networkJwt string, currentJwt string) string {
 	switch self {
-	case sendsNetwork:
+	case sendsNetwork, sendsNetworkIfHeld:
 		return networkJwt
 	case sendsCurrent:
 		return currentJwt
@@ -976,8 +1023,11 @@ func TestEveryApiCallSendsTheCredentialItsRouteNeeds(t *testing.T) {
 			if admin && request.byJwt == clientJwt {
 				t.Fatal("an admin route carried the client token")
 			}
-			if !admin && request.byJwt == networkJwt {
+			if !admin && c.sends != sendsNetworkIfHeld && request.byJwt == networkJwt {
 				t.Fatal("a client route carried the network credential")
+			}
+			if c.sends == sendsNetworkIfHeld && request.byJwt == clientJwt {
+				t.Fatal("a session-renewing route carried the client token")
 			}
 			if extra, ok := takeRecordedRequest(t, requests); ok {
 				t.Fatalf("unexpected extra request %+v", extra)
@@ -1249,5 +1299,52 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		if request, sent := takeRecordedRequest(t, deviceRequests); sent {
 			t.Errorf("%s was sent without the network credential: %+v", route, request)
 		}
+	}
+}
+
+// An add-sign-in's verify (POST /auth/verify) renews the sign-in's session
+// when it carries the sign-in: the server reads the optional bearer
+// (2026-11-18), where one sent with the device's client token, or none, had a
+// session signed in that nothing used, counted against the account's cap. So
+// the verify carries the network credential the API holds, and otherwise
+// none: never a client token, which is not the account's sign-in. A sign-in's
+// own verify, signed out, carries nothing.
+func TestAuthVerifyCarriesTheSignInItRenewsNeverAClientToken(t *testing.T) {
+	verify := func(api *Api) error {
+		return awaitApiCall(func(cb connect.ApiCallback[*AuthVerifyResult]) {
+			api.AuthVerify(&AuthVerifyArgs{UserAuth: "person@example.com", VerifyCode: "123456"}, cb)
+		})
+	}
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+
+	for _, c := range []struct {
+		name  string
+		setup func(api *Api)
+		want  string
+	}{
+		{"a device with the account's sign-in", func(api *Api) {
+			api.SetByJwt(networkJwt)
+			installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+		}, networkJwt},
+		{"the account's sign-in alone", func(api *Api) { api.SetByJwt(networkJwt) }, networkJwt},
+		{"a device without the account's sign-in", func(api *Api) {
+			installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+		}, ""},
+		{"signed out", func(api *Api) {}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, api, requests := newCredentialRecordingApi(t)
+			c.setup(api)
+			if err := verify(api); err != nil {
+				t.Fatal(err)
+			}
+			request, ok := takeRecordedRequest(t, requests)
+			if !ok {
+				t.Fatal("no request was sent")
+			}
+			connect.AssertEqual(t, request.path, "/auth/verify")
+			connect.AssertEqual(t, request.byJwt, c.want)
+		})
 	}
 }

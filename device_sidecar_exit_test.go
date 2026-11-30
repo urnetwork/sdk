@@ -284,7 +284,7 @@ func (self *testingExitDialer) await(t *testing.T, addresses ...netip.AddrPort) 
 // function the exit NAT is built from, as newDeviceLocalProvider builds its own, whose route-local flows dial through
 // localDial, nil for the real dialer. Route local is on, as it is for a device with a provider. The device's close
 // ends both.
-func testingExitProvider(t *testing.T, device *DeviceLocal, localDial *connect.DialContextSettings) *deviceLocalProvider {
+func testingDeviceExitProvider(t *testing.T, device *DeviceLocal, localDial *connect.DialContextSettings) *deviceLocalProvider {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	clientSettings := connect.DefaultClientSettings()
@@ -467,7 +467,7 @@ func TestExitNatHookFollowsTheHeldBridge(t *testing.T) {
 		bridges.adjust(settings)
 		settings.ProviderDialContextSettings = dialer.settings()
 	})
-	provider := testingExitProvider(t, device, nil)
+	provider := testingDeviceExitProvider(t, device, nil)
 	fallback := connect.EgressFlowCloser(provider.LocalUserNat())
 
 	// legacy: the exit NAT is built with no hook, today's
@@ -563,7 +563,7 @@ func TestRestoredBridgeHooksTheFirstExitNat(t *testing.T) {
 	if device.sendRoute.Load().bridge != deviceBridge(held) || held.Status().State != sidecardevice.PostureEnforcingDocument {
 		t.Fatal("CONTROL FAILED: the device did not restore and hold an enforcing bridge")
 	}
-	provider := testingExitProvider(t, device, nil)
+	provider := testingDeviceExitProvider(t, device, nil)
 	if installs := held.hook.everBound(); len(installs) != 0 {
 		t.Fatalf("the hook was installed on %d NATs before the device provided", len(installs))
 	}
@@ -614,7 +614,7 @@ func TestRouteLocalSurvivesPending(t *testing.T) {
 		bridges.adjust(settings)
 		settings.ProviderDialContextSettings = dialer.settings()
 	})
-	provider := testingExitProvider(t, device, nil)
+	provider := testingDeviceExitProvider(t, device, nil)
 	// providing from legacy, so the Pending's hold puts the hook on a live exit NAT, beside the fallback NAT
 	testingExitProvide(device, ProvideModeNetwork)
 	if err := device.setBridgePending(role.vectors.pending); err != nil {
@@ -675,7 +675,7 @@ func TestExitNatProviderFlowsUnderTheSdkTable(t *testing.T) {
 		bridges.adjust(settings)
 		settings.ProviderDialContextSettings = dialer.settings()
 	})
-	testingExitProvider(t, device, nil)
+	testingDeviceExitProvider(t, device, nil)
 	role.enforce(t, device, testingExitRules())
 	testingExitProvide(device, ProvideModeNetwork)
 	held := bridges.last(t)

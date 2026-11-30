@@ -636,7 +636,7 @@ func TestBridgeHostingExitNatKeepsPublicFlows(t *testing.T) {
 		bridges.adjust(settings)
 		settings.ProviderDialContextSettings = dialer.settings()
 	})
-	testingExitProvider(t, device, nil)
+	testingDeviceExitProvider(t, device, nil)
 	role.enforce(t, device, testingExitRules())
 	testingExitProvide(device, ProvideModePublic)
 	held := bridges.last(t)

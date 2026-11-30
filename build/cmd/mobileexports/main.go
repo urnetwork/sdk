@@ -179,6 +179,11 @@ func allowedMobileOmission(identifier string) bool {
 		(memberName == "Dial" || memberName == "DialContext" || memberName == "DialTls" || memberName == "DialTlsContext") {
 		return true
 	}
+	// The tunnel-only dial is the Go side of the hotspot proxy (sdk/hotspot),
+	// which apps drive through its own bound api.
+	if identifier == "DeviceLocal.DialTunnelOnlyContext" {
+		return true
+	}
 
 	if typeName == "DeviceLocalRpc" || typeName == "DeviceProviderIdentities" ||
 		strings.HasPrefix(typeName, "DeviceRemote") ||
@@ -207,7 +212,9 @@ func allowedMobileOmission(identifier string) bool {
 	}
 	if strings.Contains(identifier, "SyncWithContext") || memberName == "NewApi" ||
 		memberName == "NewNetworkSpaceWithUrls" || identifier == "NewApi" ||
-		identifier == "NewNetworkSpaceWithUrls" {
+		identifier == "NewNetworkSpaceWithUrls" ||
+		memberName == "NewNetworkSpaceWithUrlsOnExtenderHost" ||
+		identifier == "NewNetworkSpaceWithUrlsOnExtenderHost" {
 		return true
 	}
 	if strings.HasPrefix(identifier, "SnPoolClaimResult") ||

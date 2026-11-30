@@ -53,6 +53,24 @@ const (
 	EventSignupOptoutChanged     = "signup.optout_changed"
 )
 
+// The in-app re-engagement events (reengage_in_app.go). ReengageInApp sends
+// them; an app never builds one itself.
+const (
+	EventReengageReminderScheduled      = "reengage.reminder.scheduled"
+	EventReengageReminderOpened         = "reengage.reminder.opened"
+	EventReengageReminderSettingChanged = "reengage.reminder.setting_changed"
+	EventReengageWelcomeBackShown       = "reengage.welcome_back.shown"
+	EventReengageWelcomeBackConnect     = "reengage.welcome_back.connect"
+	EventReengageWelcomeBackDismissed   = "reengage.welcome_back.dismissed"
+	EventReengageReasonSubmitted        = "reengage.reason.submitted"
+	EventReengageAutoConnectShown       = "reengage.auto_connect.shown"
+	EventReengageAutoConnectAccepted    = "reengage.auto_connect.accepted"
+	EventReengageAutoConnectDismissed   = "reengage.auto_connect.dismissed"
+)
+
+// Where a "why did you stop" answer was given (reengage.reason.submitted surface).
+const reengageReasonSurfaceWelcomeBack = "welcome_back"
+
 // Platforms (ClientEventQueue platform).
 const (
 	EventPlatformIos     = "ios"
@@ -64,14 +82,19 @@ const (
 )
 
 // Stores (purchase.* store, offer.cta.tapped store). A crypto purchase names
-// its coin's market: EventStoreSolana for USDC, EventStoreZcash, EventStoreMonero.
+// its coin's market (CryptoAssetMarket): EventStoreSolana for USDC and SOL,
+// EventStoreZcash, EventStoreMonero, EventStoreBittensor for TAO,
+// EventStoreBitcoin and EventStoreEthereum.
 const (
-	EventStoreApple  = "apple"
-	EventStorePlay   = "play"
-	EventStoreStripe = "stripe"
-	EventStoreSolana = "solana"
-	EventStoreZcash  = "zcash"
-	EventStoreMonero = "monero"
+	EventStoreApple     = "apple"
+	EventStorePlay      = "play"
+	EventStoreStripe    = "stripe"
+	EventStoreSolana    = "solana"
+	EventStoreZcash     = "zcash"
+	EventStoreMonero    = "monero"
+	EventStoreBittensor = "bittensor"
+	EventStoreBitcoin   = "bitcoin"
+	EventStoreEthereum  = "ethereum"
 )
 
 // Decline controls (offer.declined control).
@@ -100,6 +123,17 @@ var clientEventPropKeys = map[string][]string{
 	EventWidgetAdded:             {"kind"},
 	EventFeedbackSubmitted:       {"rating", "reason", "has_text", "text"},
 	EventSignupOptoutChanged:     {"product_updates"},
+
+	EventReengageReminderScheduled:      {"experiment", "variant", "day", "fire_in_s", "permission", "enabled", "highlight"},
+	EventReengageReminderOpened:         {"day", "highlight"},
+	EventReengageReminderSettingChanged: {"enabled"},
+	EventReengageWelcomeBackShown:       {"quiet_days", "highlights"},
+	EventReengageWelcomeBackConnect:     {"quiet_days"},
+	EventReengageWelcomeBackDismissed:   {"quiet_days"},
+	EventReengageReasonSubmitted:        {"reason", "surface"},
+	EventReengageAutoConnectShown:       {"kind"},
+	EventReengageAutoConnectAccepted:    {"kind"},
+	EventReengageAutoConnectDismissed:   {"kind"},
 }
 
 // ClientEventNames lists the event names a client may send, sorted.
@@ -338,6 +372,60 @@ func NewSignupOptoutChangedEvent(productUpdates bool) *ClientEvent {
 	return newClientEvent(EventSignupOptoutChanged).setBool("product_updates", productUpdates)
 }
 
+// newReengageReminderScheduledEvent: a connection (re)scheduled the reminders,
+// in either arm. variant is the arm the device applied ("" before any plan
+// response); day and fireInS name the first reminder still ahead; permission
+// and enabled are the platform's notification permission and the Settings
+// switch; highlight is the change it would name ("" for the neutral line).
+func newReengageReminderScheduledEvent(experiment string, variant string, day int, fireInS int64, permission bool, enabled bool, highlight string) *ClientEvent {
+	return newClientEvent(EventReengageReminderScheduled).
+		setString("experiment", experiment).
+		setString("variant", variant).
+		setInt("day", int64(day)).
+		setInt("fire_in_s", fireInS).
+		setBool("permission", permission).
+		setBool("enabled", enabled).
+		setString("highlight", highlight)
+}
+
+// newReengageReminderOpenedEvent: the app opened from a reminder.
+func newReengageReminderOpenedEvent(day int, highlight string) *ClientEvent {
+	return newClientEvent(EventReengageReminderOpened).
+		setInt("day", int64(day)).
+		setString("highlight", highlight)
+}
+
+// newReengageReminderSettingChangedEvent: the Settings switch changed.
+func newReengageReminderSettingChangedEvent(enabled bool) *ClientEvent {
+	return newClientEvent(EventReengageReminderSettingChanged).setBool("enabled", enabled)
+}
+
+// newReengageWelcomeBackShownEvent: the welcome-back sheet showed, after
+// quietDays without a connection, with highlightCount "what changed" items.
+func newReengageWelcomeBackShownEvent(quietDays int, highlightCount int) *ClientEvent {
+	return newClientEvent(EventReengageWelcomeBackShown).
+		setInt("quiet_days", int64(quietDays)).
+		setInt("highlights", int64(highlightCount))
+}
+
+// newReengageWelcomeBackEvent: the sheet's Connect tap or its dismissal.
+func newReengageWelcomeBackEvent(name string, quietDays int) *ClientEvent {
+	return newClientEvent(name).setInt("quiet_days", int64(quietDays))
+}
+
+// newReengageReasonSubmittedEvent: a "why did you stop" answer.
+func newReengageReasonSubmittedEvent(reason string, surface string) *ClientEvent {
+	return newClientEvent(EventReengageReasonSubmitted).
+		setString("reason", reason).
+		setString("surface", surface)
+}
+
+// newReengageAutoConnectEvent: the auto-connect offer of kind showed, was
+// accepted or was dismissed.
+func newReengageAutoConnectEvent(name string, kind string) *ClientEvent {
+	return newClientEvent(name).setString("kind", kind)
+}
+
 // ClientEventList is a gomobile-safe list of events.
 type ClientEventList struct {
 	exportedList[*ClientEvent]
@@ -456,6 +544,65 @@ const (
 	clientEventQueueFile     = ".client_events.json"
 )
 
+// The server's envelope bounds (server controller normalizeClientEvent, with
+// model.IsEventToken): a locale is a token of at most 32 characters and an app
+// version one of at most 64. The server refuses the whole event otherwise, and
+// a refusal is final: the queue drops the event and never resends it.
+const (
+	clientEventLocaleMaxLen     = 32
+	clientEventAppVersionMaxLen = 64
+)
+
+// isClientEventToken mirrors the server's envelope token: 1 to maxLen
+// characters of [A-Za-z0-9_.:+-].
+func isClientEventToken(value string, maxLen int) bool {
+	if value == "" || maxLen < len(value) {
+		return false
+	}
+	for _, c := range value {
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		case c == '_', c == '.', c == ':', c == '+', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// clientEventLocale is the one language a platform's locale names, as the
+// server accepts it, or "" (unknown) when it names none the server would take.
+// A platform may hand over a list, or a tag with keywords: the Windows app sent
+// MRT's Language qualifier, the user's languages separated by semicolons
+// ("en-US;zh-Hans-CN"), and every event it sent was refused for it; an
+// Accept-Language list is comma-separated; an Apple locale identifier can carry
+// ICU keywords ("en_US@calendar=japanese"). The first language, without
+// keywords, is the one meant. A locale the server refuses loses the event, not
+// just the locale.
+func clientEventLocale(locale string) string {
+	if i := strings.IndexAny(locale, ";,"); 0 <= i {
+		locale = locale[:i]
+	}
+	if i := strings.IndexByte(locale, '@'); 0 <= i {
+		locale = locale[:i]
+	}
+	locale = strings.TrimSpace(locale)
+	if !isClientEventToken(locale, clientEventLocaleMaxLen) {
+		return ""
+	}
+	return locale
+}
+
+// clientEventAppVersion is the app version as the server accepts it, or "" (not
+// given) when the server would refuse the event for it.
+func clientEventAppVersion(appVersion string) string {
+	appVersion = strings.TrimSpace(appVersion)
+	if !isClientEventToken(appVersion, clientEventAppVersionMaxLen) {
+		return ""
+	}
+	return appVersion
+}
+
 type queuedClientEvent struct {
 	Event    *ClientEvent `json:"event"`
 	Attempts int          `json:"attempts"`
@@ -544,8 +691,8 @@ func newClientEventQueue(
 		networkId:    networkId,
 		statePath:    statePath,
 		platform:     platform,
-		appVersion:   appVersion,
-		locale:       locale,
+		appVersion:   clientEventAppVersion(appVersion),
+		locale:       clientEventLocale(locale),
 		session:      newEventSessionId(),
 		flushTrigger: make(chan struct{}, 1),
 		done:         make(chan struct{}),
@@ -565,18 +712,19 @@ func newEventSessionId() string {
 	return "s_" + hex[len(hex)-16:]
 }
 
-// SetLocale updates the locale stamped on new events.
+// SetLocale updates the locale stamped on new events (its first language, as
+// clientEventLocale reads it).
 func (self *ClientEventQueue) SetLocale(locale string) {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	self.locale = locale
+	self.locale = clientEventLocale(locale)
 }
 
 // SetAppVersion updates the app version stamped on new events.
 func (self *ClientEventQueue) SetAppVersion(appVersion string) {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	self.appVersion = appVersion
+	self.appVersion = clientEventAppVersion(appVersion)
 }
 
 // NewSession starts a new app session id (call when the app returns to the
@@ -617,6 +765,9 @@ func (self *ClientEventQueue) Add(event *ClientEvent) {
 	if event.Locale == "" {
 		event.Locale = self.locale
 	}
+	// a value the caller set goes out as the server accepts it too
+	event.AppVersion = clientEventAppVersion(event.AppVersion)
+	event.Locale = clientEventLocale(event.Locale)
 	if event.Session == "" {
 		event.Session = self.session
 	}
@@ -819,6 +970,9 @@ func (self *ClientEventQueue) load() {
 	defer self.mutex.Unlock()
 	for _, q := range pending {
 		if q != nil && q.Event != nil && q.Event.Name != "" {
+			// an older sdk saved what the platform gave it (a language list)
+			q.Event.AppVersion = clientEventAppVersion(q.Event.AppVersion)
+			q.Event.Locale = clientEventLocale(q.Event.Locale)
 			self.pending = append(self.pending, q)
 		}
 	}

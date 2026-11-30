@@ -8,12 +8,13 @@ import "testing"
 // Explicit counts reproduce the old false failures and hidden packet loss.
 func TestSyntheticPacketRejectionsRequireExactAccounting(t *testing.T) {
 	for _, testCase := range []struct {
-		name       string
-		rejected   int64
-		blocked    int64
-		collapsed  int64
-		generation int64
-		wantError  bool
+		name          string
+		rejected      int64
+		blocked       int64
+		collapsed     int64
+		generation    int64
+		nativeRefused int64
+		wantError     bool
 	}{
 		{name: "no refusals"},
 		{name: "policy only", rejected: 4, blocked: 4},
@@ -25,13 +26,17 @@ func TestSyntheticPacketRejectionsRequireExactAccounting(t *testing.T) {
 		// flow's repeated ACK, which nothing counted before flow generation drops
 		{name: "the soak's refusal with no reason", rejected: 381, blocked: 380, wantError: true},
 		{name: "the same refusal named by its flow generation", rejected: 381, blocked: 380, generation: 1},
+		{name: "native admission only", rejected: 3, nativeRefused: 3},
+		{name: "policy duplicate and native admission", rejected: 23, blocked: 4, collapsed: 16, nativeRefused: 3},
+		{name: "one unexplained beside native admission", rejected: 24, blocked: 4, collapsed: 16, nativeRefused: 3, wantError: true},
+		{name: "one overcounted native refusal", rejected: 22, blocked: 4, collapsed: 16, nativeRefused: 3, wantError: true},
 		{name: "one unexplained refusal", rejected: 5, blocked: 4, wantError: true},
 		{name: "one unexplained refusal beside duplicates", rejected: 21, blocked: 4, collapsed: 16, wantError: true},
 		{name: "one unexplained refusal beside a flow generation", rejected: 22, blocked: 4, collapsed: 16, generation: 1, wantError: true},
 		{name: "one missing refusal", rejected: 19, blocked: 4, collapsed: 16, wantError: true},
 		{name: "one missing refusal beside a flow generation", rejected: 20, blocked: 4, collapsed: 16, generation: 1, wantError: true},
 	} {
-		err := syntheticPacketRejectionError(testCase.rejected, testCase.blocked, testCase.collapsed, testCase.generation)
+		err := syntheticPacketRejectionError(testCase.rejected, testCase.blocked, testCase.collapsed, testCase.generation, testCase.nativeRefused)
 		if (err != nil) != testCase.wantError {
 			t.Errorf("%s: error=%v, want error=%t", testCase.name, err, testCase.wantError)
 		}

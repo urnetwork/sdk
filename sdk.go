@@ -209,6 +209,14 @@ func setLogDirWithRoot(logDir string, root string) error {
 		currentLogDir = logDir
 		currentLogRoot = root
 		currentLogDirMu.Unlock()
+		// a Go crash of this process lands beside its logs too (crash_output.go)
+		if err := setGoCrashOutputDir(logDir, defaultGoCrashSettings()); err != nil {
+			glog.Infof("[log]the go crash output stays on stderr only: %v", err)
+		}
+		// and the app's last Java crash joins its java crash file (java_crash.go)
+		if err := takeJavaCrashPending(logDir, defaultJavaCrashSettings()); err != nil {
+			glog.Infof("[log]the pending java crash record was not taken: %v", err)
+		}
 	}
 	glog.Infof("New glog initialized")
 	clearOldLogs(logDir)
@@ -625,8 +633,16 @@ func SetNetworkCountryCode(countryCode string) {
 	connect.SetNetworkCountryCode(countryCode)
 }
 
-// FreeMemory drops recoverable memory in response to host memory pressure
+// FreeMemory drops recoverable memory in response to host memory pressure.
+// Calls closer together than freeMemorySettings.MinInterval are coalesced
+// into the release before them (memoryRelease): a host calls it from the
+// OS's memory pressure callback, which iOS sends tens of times a second while
+// the packet tunnel sits at its warning line.
 func FreeMemory() {
+	coalescedCount, admitted := processMemoryRelease.admit(time.Now())
+	if !admitted {
+		return
+	}
 	startTime := time.Now()
 	totalByteCountBefore := runtimeTotalByteCount()
 	// drop recoverable caches (resolver caches, pooled DoH connections, affinity maps)
@@ -635,11 +651,68 @@ func FreeMemory() {
 	connect.ClearMessagePools()
 	debug.FreeOSMemory()
 	glog.Infof(
-		"[mem]free memory %.1fmib -> %.1fmib (%dms)",
+		"[mem]free memory %.1fmib -> %.1fmib (%dms, %d coalesced)",
 		float64(totalByteCountBefore)/float64(1024*1024),
 		float64(runtimeTotalByteCount())/float64(1024*1024),
 		time.Since(startTime)/time.Millisecond,
+		coalescedCount,
 	)
+}
+
+// Tunes how often FreeMemory releases.
+type freeMemorySettings struct {
+	// The least time between two releases. On 2026-11-13 an iOS packet
+	// tunnel near its 40-MiB warning line got 349 releases in 19 minutes, up
+	// to 42 in one second. Each one forced a full collection (11-17ms) that
+	// freed little the one before had not, and shed the tunnel's DNS
+	// answers, its pooled DoH connections and its affinity maps, so the
+	// lookups and flows after it started cold. 30s lets the first warning of
+	// a burst release everything and a pressure that lasts release again,
+	// twice a minute instead of tens of times a second; the releases after
+	// the first freed about 0.15 MiB each. Non-positive releases on every
+	// call.
+	MinInterval time.Duration
+}
+
+func defaultFreeMemorySettings() *freeMemorySettings {
+	return &freeMemorySettings{
+		MinInterval: 30 * time.Second,
+	}
+}
+
+// Admits FreeMemory's releases. Safe for concurrent use.
+type memoryRelease struct {
+	settings *freeMemorySettings
+
+	stateLock       sync.Mutex
+	lastReleaseTime time.Time
+	// calls coalesced since the last release
+	coalescedCount int
+}
+
+func newMemoryRelease(settings *freeMemorySettings) *memoryRelease {
+	return &memoryRelease{
+		settings: settings,
+	}
+}
+
+// the process's releases: the memory and the caches FreeMemory sheds are the
+// process's
+var processMemoryRelease = newMemoryRelease(defaultFreeMemorySettings())
+
+// Returns whether a release runs now, and how many calls were coalesced
+// since the last one that did.
+func (self *memoryRelease) admit(now time.Time) (coalescedCount int, admitted bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if 0 < self.settings.MinInterval && !self.lastReleaseTime.IsZero() && now.Sub(self.lastReleaseTime) < self.settings.MinInterval {
+		self.coalescedCount += 1
+		return 0, false
+	}
+	coalescedCount = self.coalescedCount
+	self.coalescedCount = 0
+	self.lastReleaseTime = now
+	return coalescedCount, true
 }
 
 // TrimMemory rebuilds burst-sized message-pool free lists as their warm reuse
@@ -872,8 +945,23 @@ func parseUuid(src string) (dst [16]byte, err error) {
 	return dst, err
 }
 
+// The canonical text form, lowercase hex in 8-4-4-4-12 groups, as
+// fmt's %x-%x-%x-%x-%x of the five byte ranges writes it. Encoded in place,
+// it allocates only the string: the contract stats tracker encodes ids for
+// every contract on every stats epoch, where fmt allocated each boxed slice,
+// its buffer and the string.
 func encodeUuid(src [16]byte) string {
-	return fmt.Sprintf("%x-%x-%x-%x-%x", src[0:4], src[4:6], src[6:8], src[8:10], src[10:16])
+	var dst [36]byte
+	hex.Encode(dst[0:8], src[0:4])
+	dst[8] = '-'
+	hex.Encode(dst[9:13], src[4:6])
+	dst[13] = '-'
+	hex.Encode(dst[14:18], src[6:8])
+	dst[18] = '-'
+	hex.Encode(dst[19:23], src[8:10])
+	dst[23] = '-'
+	hex.Encode(dst[24:36], src[10:16])
+	return string(dst[:])
 }
 
 type TransferPath struct {
@@ -1008,6 +1096,15 @@ type ConnectLocation struct {
 	// is no pin; a location without a client id never carries one. Set it only
 	// against a device that reports GetSupportsExtenderPin.
 	ExtenderIp string `json:"extender_ip,omitempty"`
+
+	// ExcludeLocationIds are the places this connection's picks avoid: the
+	// user's excluded exit locations as they stood when the connection was
+	// made (ConnectViewController.Connect sets them, LocalState holds the
+	// list). A provider located in one of them is not used, unless the pick
+	// is that place itself or lies inside it, since an explicit pick wins
+	// (exit_location_exclusion.go). nil or empty excludes nothing; a device
+	// older than the field drops it and uses every provider.
+	ExcludeLocationIds *IdList `json:"exclude_location_ids,omitempty"`
 }
 
 func (self *ConnectLocation) IsGroup() bool {
@@ -1156,17 +1253,19 @@ type ProvideSecretKey struct {
 type WindowType = string
 
 const (
-	// no fixed window type. A nil performance profile and window type auto
-	// mean the same thing: traffic balances across the window types and the
-	// window size settings are ignored.
+	// no fixed window type: traffic balances across the window types and the
+	// window size settings are ignored. The default profile's window type
+	// (DefaultPerformanceProfile).
 	WindowTypeAuto    string = "auto"
 	WindowTypeQuality string = "quality"
 	WindowTypeSpeed   string = "speed"
 )
 
-// a nil profile, or a profile with window type auto (or unset), uses the
-// default "auto" mode. The orthogonal settings (`AllowDirect`,
-// `PostQuantumEncryption`) apply in every mode.
+// a profile with window type auto (or unset) uses the default "auto" mode.
+// The orthogonal settings (`AllowDirect`, `PostQuantumEncryption`) apply in
+// every mode. On an app device no profile means the default profile
+// (DefaultPerformanceProfile); a hosted device keeps no profile, which runs
+// auto without post-quantum encryption.
 type PerformanceProfile struct {
 	WindowType WindowType          `json:"window_type"`
 	WindowSize *WindowSizeSettings `json:"window_size"`
@@ -1174,9 +1273,29 @@ type PerformanceProfile struct {
 	AllowDirect bool `json:"allow_direct"`
 	// enable the post-quantum e2e sessions to providers. Required when set:
 	// a provider that cannot seal the session is skipped, never used in
-	// plaintext at this layer. Unset, the shipping default, no session is
-	// opened to the provider.
+	// plaintext at this layer, and discovery and the location list hold only
+	// providers that negotiate it. On by default (DefaultPerformanceProfile);
+	// unset, no session is opened to the provider. A hosted device always
+	// runs it unset (DeviceLocal.hostedSafePerformanceProfile).
 	PostQuantumEncryption bool `json:"post_quantum_encryption"`
+}
+
+// Post-quantum encryption in the default profile (DefaultPerformanceProfile):
+// on (owner, 2026-11-24). A constant, so an app's connect options can start
+// from it before the device or the saved profile answers without calling
+// into the sdk (gomobile binds it as a compile-time constant).
+const DefaultPostQuantumEncryption bool = true
+
+// The profile of a device the user has not configured: auto, with
+// post-quantum encryption on. A new install starts with it, a profile saved
+// before the default changed loads with post-quantum on, once
+// (performanceProfileRecord), and on an app device setting no profile
+// restores it. A new instance on every call.
+func DefaultPerformanceProfile() *PerformanceProfile {
+	return &PerformanceProfile{
+		WindowType:            WindowTypeAuto,
+		PostQuantumEncryption: DefaultPostQuantumEncryption,
+	}
 }
 
 type WindowSizeSettings struct {

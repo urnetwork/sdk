@@ -587,7 +587,7 @@ func (self *DeviceLocal) sendPacketsWithBridge(route *deviceLocalSendRoute, pack
 // accepted.
 func (self *DeviceLocal) sendBridgeRun(route *deviceLocalSendRoute, client connect.UserNatClient, packets [][]byte, nativeIngress bool) int {
 	if client == nil {
-		return self.sendPacketsOnRoute(route, packets, nativeIngress)
+		return self.sendPacketsOnRoute(route, packets, nativeIngress, false)
 	}
 	source := connect.SourceId(self.clientId)
 	if nativeIngress {

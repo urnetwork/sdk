@@ -197,6 +197,90 @@ func (self *cAdapterAuthCodeLoginCallback) Result(result *sdk.AuthCodeLoginResul
 	}
 }
 
+type cAdapterAuthEmailChangeCallback struct {
+	cbResult C.urnet_auth_email_change_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterAuthEmailChangeCallback) Result(result *sdk.AuthEmailChangeResult, errParam error) {
+	defer cgoGuard("urnet_auth_email_change_cb")
+	result_ := cJson(result, "urnet_auth_email_change_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_auth_email_change(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterAuthEmailChangeCancelCallback struct {
+	cbResult C.urnet_auth_email_change_cancel_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterAuthEmailChangeCancelCallback) Result(result *sdk.AuthEmailChangeCancelResult, errParam error) {
+	defer cgoGuard("urnet_auth_email_change_cancel_cb")
+	result_ := cJson(result, "urnet_auth_email_change_cancel_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_auth_email_change_cancel(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterAuthEmailChangeConfirmCallback struct {
+	cbResult C.urnet_auth_email_change_confirm_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterAuthEmailChangeConfirmCallback) Result(result *sdk.AuthEmailChangeConfirmResult, errParam error) {
+	defer cgoGuard("urnet_auth_email_change_confirm_cb")
+	result_ := cJson(result, "urnet_auth_email_change_confirm_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_auth_email_change_confirm(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterAuthEmailChangeStatusCallback struct {
+	cbResult C.urnet_auth_email_change_status_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterAuthEmailChangeStatusCallback) Result(result *sdk.AuthEmailChangeStatusResult, errParam error) {
+	defer cgoGuard("urnet_auth_email_change_status_cb")
+	result_ := cJson(result, "urnet_auth_email_change_status_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_auth_email_change_status(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterAuthLoginCallback struct {
 	cbResult C.urnet_auth_login_cb
 	userData unsafe.Pointer
@@ -1107,6 +1191,20 @@ func (self *cAdapterDnsResolverSettingsChangeListener) DnsResolverSettingsChange
 	}
 }
 
+type cAdapterDnsResolverStatusChangeListener struct {
+	cbDnsResolverStatusChanged C.urnet_dns_resolver_status_change_cb
+	userData                   unsafe.Pointer
+}
+
+func (self *cAdapterDnsResolverStatusChangeListener) DnsResolverStatusChanged(dnsResolverStatus *sdk.DnsResolverStatus) {
+	defer cgoGuard("urnet_dns_resolver_status_change_cb")
+	dnsResolverStatus_ := cJson(dnsResolverStatus, "urnet_dns_resolver_status_change_cb")
+	C.urnet_invoke_dns_resolver_status_change(self.cbDnsResolverStatusChanged, self.userData, dnsResolverStatus_)
+	if dnsResolverStatus_ != nil {
+		cStringFree(dnsResolverStatus_)
+	}
+}
+
 type cAdapterExtenderProvideStatusChangeListener struct {
 	cbExtenderProvideStatusChanged C.urnet_extender_provide_status_change_cb
 	userData                       unsafe.Pointer
@@ -1577,27 +1675,6 @@ func (self *cAdapterGetNetworkUserCallback) Result(result *sdk.GetNetworkUserRes
 	}
 }
 
-type cAdapterGetPayoutWalletCallback struct {
-	cbResult C.urnet_get_payout_wallet_cb
-	userData unsafe.Pointer
-}
-
-func (self *cAdapterGetPayoutWalletCallback) Result(result *sdk.GetPayoutWalletIdResult, errParam error) {
-	defer cgoGuard("urnet_get_payout_wallet_cb")
-	result_ := cJson(result, "urnet_get_payout_wallet_cb")
-	var errParam_ *C.char
-	if errParam != nil {
-		errParam_ = cString(errParam.Error())
-	}
-	C.urnet_invoke_get_payout_wallet(self.cbResult, self.userData, result_, errParam_)
-	if result_ != nil {
-		cStringFree(result_)
-	}
-	if errParam_ != nil {
-		cStringFree(errParam_)
-	}
-}
-
 type cAdapterGetPointsLeaderboardCallback struct {
 	cbResult C.urnet_get_points_leaderboard_cb
 	userData unsafe.Pointer
@@ -1690,16 +1767,6 @@ type cAdapterGridListener struct {
 func (self *cAdapterGridListener) GridChanged() {
 	defer cgoGuard("urnet_grid_cb")
 	C.urnet_invoke_grid(self.cbGridChanged, self.userData)
-}
-
-type cAdapterIsCreatingExternalWalletListener struct {
-	cbStateChanged C.urnet_is_creating_external_wallet_cb
-	userData       unsafe.Pointer
-}
-
-func (self *cAdapterIsCreatingExternalWalletListener) StateChanged(p0 bool) {
-	defer cgoGuard("urnet_is_creating_external_wallet_cb")
-	C.urnet_invoke_is_creating_external_wallet(self.cbStateChanged, self.userData, C.bool(bool(p0)))
 }
 
 type cAdapterIsNetworkUserLoadingListener struct {
@@ -1846,6 +1913,30 @@ type cAdapterLocationMatchListener struct {
 func (self *cAdapterLocationMatchListener) LocationMatchChanged() {
 	defer cgoGuard("urnet_location_match_cb")
 	C.urnet_invoke_location_match(self.cbLocationMatchChanged, self.userData)
+}
+
+type cAdapterManageDevicesListener struct {
+	cbManageDevicesChanged C.urnet_manage_devices_cb
+	userData               unsafe.Pointer
+}
+
+func (self *cAdapterManageDevicesListener) ManageDevicesChanged(snapshot *sdk.ManageDevicesSnapshot) {
+	defer cgoGuard("urnet_manage_devices_cb")
+	snapshot_ := cJson(snapshot, "urnet_manage_devices_cb")
+	C.urnet_invoke_manage_devices(self.cbManageDevicesChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
+type cAdapterManageDevicesSignInRetry struct {
+	cbRetrySignIn C.urnet_manage_devices_sign_in_retry_cb
+	userData      unsafe.Pointer
+}
+
+func (self *cAdapterManageDevicesSignInRetry) RetrySignIn() {
+	defer cgoGuard("urnet_manage_devices_sign_in_retry_cb")
+	C.urnet_invoke_manage_devices_sign_in_retry(self.cbRetrySignIn, self.userData)
 }
 
 type cAdapterNetworkBlockLocationCallback struct {
@@ -2180,20 +2271,6 @@ func (self *cAdapterPaymentsListener) PaymentsChanged() {
 	C.urnet_invoke_payments(self.cbPaymentsChanged, self.userData)
 }
 
-type cAdapterPayoutWalletListener struct {
-	cbPayoutWalletChanged C.urnet_payout_wallet_cb
-	userData              unsafe.Pointer
-}
-
-func (self *cAdapterPayoutWalletListener) PayoutWalletChanged(p0 *sdk.Id) {
-	defer cgoGuard("urnet_payout_wallet_cb")
-	p0_ := cId(p0)
-	C.urnet_invoke_payout_wallet(self.cbPayoutWalletChanged, self.userData, p0_)
-	if p0_ != nil {
-		cStringFree(p0_)
-	}
-}
-
 type cAdapterPeersListener struct {
 	cbPeersChanged C.urnet_peers_cb
 	userData       unsafe.Pointer
@@ -2240,6 +2317,44 @@ type cAdapterPostQuantumIdentityListener struct {
 func (self *cAdapterPostQuantumIdentityListener) ProviderIdentitiesChanged() {
 	defer cgoGuard("urnet_post_quantum_identity_cb")
 	C.urnet_invoke_post_quantum_identity(self.cbProviderIdentitiesChanged, self.userData)
+}
+
+type cAdapterPostQuantumUnavailableChangeListener struct {
+	cbPostQuantumUnavailableChanged C.urnet_post_quantum_unavailable_change_cb
+	userData                        unsafe.Pointer
+}
+
+func (self *cAdapterPostQuantumUnavailableChangeListener) PostQuantumUnavailableChanged(postQuantumUnavailable *sdk.PostQuantumUnavailable) {
+	defer cgoGuard("urnet_post_quantum_unavailable_change_cb")
+	postQuantumUnavailable_ := cJson(postQuantumUnavailable, "urnet_post_quantum_unavailable_change_cb")
+	C.urnet_invoke_post_quantum_unavailable_change(self.cbPostQuantumUnavailableChanged, self.userData, postQuantumUnavailable_)
+	if postQuantumUnavailable_ != nil {
+		cStringFree(postQuantumUnavailable_)
+	}
+}
+
+type cAdapterPostQuantumUnavailableListener struct {
+	cbPostQuantumUnavailableChanged C.urnet_post_quantum_unavailable_cb
+	userData                        unsafe.Pointer
+}
+
+func (self *cAdapterPostQuantumUnavailableListener) PostQuantumUnavailableChanged() {
+	defer cgoGuard("urnet_post_quantum_unavailable_cb")
+	C.urnet_invoke_post_quantum_unavailable(self.cbPostQuantumUnavailableChanged, self.userData)
+}
+
+type cAdapterProFeaturesListener struct {
+	cbProFeaturesChanged C.urnet_pro_features_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterProFeaturesListener) ProFeaturesChanged(snapshot *sdk.ProFeaturesSnapshot) {
+	defer cgoGuard("urnet_pro_features_cb")
+	snapshot_ := cJson(snapshot, "urnet_pro_features_cb")
+	C.urnet_invoke_pro_features(self.cbProFeaturesChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
 }
 
 type cAdapterProvideChangeListener struct {
@@ -2307,6 +2422,20 @@ func (self *cAdapterProvideSecretKeysListener) ProvideSecretKeysChanged(provideS
 	C.urnet_invoke_provide_secret_keys(self.cbProvideSecretKeysChanged, self.userData, provideSecretKeyList_)
 	if provideSecretKeyList_ != nil {
 		cStringFree(provideSecretKeyList_)
+	}
+}
+
+type cAdapterProvideShareStatusChangeListener struct {
+	cbProvideShareStatusChanged C.urnet_provide_share_status_change_cb
+	userData                    unsafe.Pointer
+}
+
+func (self *cAdapterProvideShareStatusChangeListener) ProvideShareStatusChanged(status *sdk.ProvideShareStatus) {
+	defer cgoGuard("urnet_provide_share_status_change_cb")
+	status_ := cJson(status, "urnet_provide_share_status_change_cb")
+	C.urnet_invoke_provide_share_status_change(self.cbProvideShareStatusChanged, self.userData, status_)
+	if status_ != nil {
+		cStringFree(status_)
 	}
 }
 
@@ -2736,27 +2865,6 @@ func (self *cAdapterSetNetworkReferralCallback) Result(result *sdk.SetNetworkRef
 		errParam_ = cString(errParam.Error())
 	}
 	C.urnet_invoke_set_network_referral(self.cbResult, self.userData, result_, errParam_)
-	if result_ != nil {
-		cStringFree(result_)
-	}
-	if errParam_ != nil {
-		cStringFree(errParam_)
-	}
-}
-
-type cAdapterSetPayoutWalletCallback struct {
-	cbResult C.urnet_set_payout_wallet_cb
-	userData unsafe.Pointer
-}
-
-func (self *cAdapterSetPayoutWalletCallback) Result(result *sdk.SetPayoutWalletResult, errParam error) {
-	defer cgoGuard("urnet_set_payout_wallet_cb")
-	result_ := cJson(result, "urnet_set_payout_wallet_cb")
-	var errParam_ *C.char
-	if errParam != nil {
-		errParam_ = cString(errParam.Error())
-	}
-	C.urnet_invoke_set_payout_wallet(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
 		cStringFree(result_)
 	}
@@ -3557,6 +3665,27 @@ func (self *cAdapterSnConnectWalletCallback) Result(result *sdk.SnConnectWalletR
 	}
 }
 
+type cAdapterSnCtfClientCallback struct {
+	cbResult C.urnet_sn_ctf_client_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSnCtfClientCallback) Result(result *sdk.SnCtfClientResult, errParam error) {
+	defer cgoGuard("urnet_sn_ctf_client_cb")
+	result_ := cJson(result, "urnet_sn_ctf_client_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sn_ctf_client(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSnEpochCallback struct {
 	cbResult C.urnet_sn_epoch_cb
 	userData unsafe.Pointer
@@ -3978,6 +4107,48 @@ func (self *cAdapterSnWalletChangeListener) SnWalletChanged(wallet *sdk.SnWallet
 	}
 }
 
+type cAdapterSnWalletDisconnectCallback struct {
+	cbResult C.urnet_sn_wallet_disconnect_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSnWalletDisconnectCallback) Result(result *sdk.SnWalletDisconnectResult, errParam error) {
+	defer cgoGuard("urnet_sn_wallet_disconnect_cb")
+	result_ := cJson(result, "urnet_sn_wallet_disconnect_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sn_wallet_disconnect(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterSnWalletDisconnectCodeCallback struct {
+	cbResult C.urnet_sn_wallet_disconnect_code_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSnWalletDisconnectCodeCallback) Result(result *sdk.SnWalletDisconnectCodeResult, errParam error) {
+	defer cgoGuard("urnet_sn_wallet_disconnect_code_cb")
+	result_ := cJson(result, "urnet_sn_wallet_disconnect_code_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sn_wallet_disconnect_code(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSolanaPaymentIntentCallback struct {
 	cbResult C.urnet_solana_payment_intent_cb
 	userData unsafe.Pointer
@@ -4200,6 +4371,27 @@ func (self *cAdapterSubscriptionCreatePaymentIdCallback) Result(result *sdk.Subs
 	}
 }
 
+type cAdapterSubscriptionDetailsCallback struct {
+	cbResult C.urnet_subscription_details_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSubscriptionDetailsCallback) Result(result *sdk.SubscriptionDetailsResult, errParam error) {
+	defer cgoGuard("urnet_subscription_details_cb")
+	result_ := cJson(result, "urnet_subscription_details_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_subscription_details(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSubscriptionJwtOutOfSyncListener struct {
 	cbSubscriptionJwtOutOfSync C.urnet_subscription_jwt_out_of_sync_cb
 	userData                   unsafe.Pointer
@@ -4208,6 +4400,16 @@ type cAdapterSubscriptionJwtOutOfSyncListener struct {
 func (self *cAdapterSubscriptionJwtOutOfSyncListener) SubscriptionJwtOutOfSync(serverIsPro bool) {
 	defer cgoGuard("urnet_subscription_jwt_out_of_sync_cb")
 	C.urnet_invoke_subscription_jwt_out_of_sync(self.cbSubscriptionJwtOutOfSync, self.userData, C.bool(bool(serverIsPro)))
+}
+
+type cAdapterSubscriptionStateListener struct {
+	cbSubscriptionStateChanged C.urnet_subscription_state_cb
+	userData                   unsafe.Pointer
+}
+
+func (self *cAdapterSubscriptionStateListener) SubscriptionStateChanged() {
+	defer cgoGuard("urnet_subscription_state_cb")
+	C.urnet_invoke_subscription_state(self.cbSubscriptionStateChanged, self.userData)
 }
 
 type cAdapterThroughputListener struct {
@@ -4452,6 +4654,27 @@ func (self *cAdapterVerifySeekerNftHolderCallback) Result(result *sdk.VerifySeek
 		errParam_ = cString(errParam.Error())
 	}
 	C.urnet_invoke_verify_seeker_nft_holder(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterVerifyStripeCheckoutCallback struct {
+	cbResult C.urnet_verify_stripe_checkout_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterVerifyStripeCheckoutCallback) Result(result *sdk.VerifyStorePurchaseResult, errParam error) {
+	defer cgoGuard("urnet_verify_stripe_checkout_cb")
+	result_ := cJson(result, "urnet_verify_stripe_checkout_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_verify_stripe_checkout(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
 		cStringFree(result_)
 	}
@@ -4907,6 +5130,76 @@ func urnet_api_auth_code_login(self C.uint64_t, args *C.char, callback_result C.
 		callback_ = &cAdapterAuthCodeLoginCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.AuthCodeLogin(args_, callback_)
+}
+
+//export urnet_api_auth_email_change
+func urnet_api_auth_email_change(self C.uint64_t, args *C.char, callback_result C.urnet_auth_email_change_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_auth_email_change")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_auth_email_change")
+	if !ok {
+		return
+	}
+	var args_ *sdk.AuthEmailChangeArgs
+	if args != nil {
+		args_ = &sdk.AuthEmailChangeArgs{}
+		if !goJson(args, args_, "urnet_api_auth_email_change") {
+			return
+		}
+	}
+	var callback_ sdk.AuthEmailChangeCallback
+	if callback_result != nil {
+		callback_ = &cAdapterAuthEmailChangeCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.AuthEmailChange(args_, callback_)
+}
+
+//export urnet_api_auth_email_change_cancel
+func urnet_api_auth_email_change_cancel(self C.uint64_t, callback_result C.urnet_auth_email_change_cancel_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_auth_email_change_cancel")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_auth_email_change_cancel")
+	if !ok {
+		return
+	}
+	var callback_ sdk.AuthEmailChangeCancelCallback
+	if callback_result != nil {
+		callback_ = &cAdapterAuthEmailChangeCancelCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.AuthEmailChangeCancel(callback_)
+}
+
+//export urnet_api_auth_email_change_confirm
+func urnet_api_auth_email_change_confirm(self C.uint64_t, args *C.char, callback_result C.urnet_auth_email_change_confirm_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_auth_email_change_confirm")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_auth_email_change_confirm")
+	if !ok {
+		return
+	}
+	var args_ *sdk.AuthEmailChangeConfirmArgs
+	if args != nil {
+		args_ = &sdk.AuthEmailChangeConfirmArgs{}
+		if !goJson(args, args_, "urnet_api_auth_email_change_confirm") {
+			return
+		}
+	}
+	var callback_ sdk.AuthEmailChangeConfirmCallback
+	if callback_result != nil {
+		callback_ = &cAdapterAuthEmailChangeConfirmCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.AuthEmailChangeConfirm(args_, callback_)
+}
+
+//export urnet_api_auth_email_change_status
+func urnet_api_auth_email_change_status(self C.uint64_t, callback_result C.urnet_auth_email_change_status_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_auth_email_change_status")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_auth_email_change_status")
+	if !ok {
+		return
+	}
+	var callback_ sdk.AuthEmailChangeStatusCallback
+	if callback_result != nil {
+		callback_ = &cAdapterAuthEmailChangeStatusCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.AuthEmailChangeStatus(callback_)
 }
 
 //export urnet_api_auth_login
@@ -5839,6 +6132,16 @@ func urnet_api_device_set_name(self C.uint64_t, deviceSetName *C.char, callback_
 	self_.DeviceSetName(deviceSetName_, callback_)
 }
 
+//export urnet_api_dismiss_account_sign_in_notice
+func urnet_api_dismiss_account_sign_in_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_api_dismiss_account_sign_in_notice")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_dismiss_account_sign_in_notice")
+	if !ok {
+		return
+	}
+	self_.DismissAccountSignInNotice()
+}
+
 //export urnet_api_find_locations
 func urnet_api_find_locations(self C.uint64_t, findLocations *C.char, callback_result C.urnet_find_locations_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_find_locations")
@@ -5972,6 +6275,17 @@ func urnet_api_get_account_points(self C.uint64_t, callback_result C.urnet_get_a
 	self_.GetAccountPoints(callback_)
 }
 
+//export urnet_api_get_account_sign_in_required_cause
+func urnet_api_get_account_sign_in_required_cause(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_api_get_account_sign_in_required_cause")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_account_sign_in_required_cause")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetAccountSignInRequiredCause()
+	return cString(string(r0))
+}
+
 //export urnet_api_get_account_wallets
 func urnet_api_get_account_wallets(self C.uint64_t, callback_result C.urnet_get_account_wallets_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_get_account_wallets")
@@ -6091,6 +6405,31 @@ func urnet_api_get_leaderboard(self C.uint64_t, args *C.char, callback_result C.
 		callback_ = &cAdapterGetLeaderboardCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GetLeaderboard(args_, callback_)
+}
+
+//export urnet_api_get_mail_locale_time_zone
+func urnet_api_get_mail_locale_time_zone(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_api_get_mail_locale_time_zone")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_mail_locale_time_zone")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetMailLocaleTimeZone()
+	return cString(string(r0))
+}
+
+//export urnet_api_get_mail_locales
+func urnet_api_get_mail_locales(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_api_get_mail_locales")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_mail_locales")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetMailLocales()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_get_mail_locales")
 }
 
 //export urnet_api_get_network_blocked_locations
@@ -6219,20 +6558,6 @@ func urnet_api_get_network_user(self C.uint64_t, callback_result C.urnet_get_net
 	self_.GetNetworkUser(callback_)
 }
 
-//export urnet_api_get_payout_wallet
-func urnet_api_get_payout_wallet(self C.uint64_t, callback_result C.urnet_get_payout_wallet_cb, callback_user_data unsafe.Pointer) {
-	defer cgoGuard("urnet_api_get_payout_wallet")
-	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_payout_wallet")
-	if !ok {
-		return
-	}
-	var callback_ sdk.GetPayoutWalletCallback
-	if callback_result != nil {
-		callback_ = &cAdapterGetPayoutWalletCallback{cbResult: callback_result, userData: callback_user_data}
-	}
-	self_.GetPayoutWallet(callback_)
-}
-
 //export urnet_api_get_points_leaderboard
 func urnet_api_get_points_leaderboard(self C.uint64_t, args *C.char, callback_result C.urnet_get_points_leaderboard_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_get_points_leaderboard")
@@ -6308,6 +6633,17 @@ func urnet_api_get_transfer_stats(self C.uint64_t, callback_result C.urnet_get_t
 		callback_ = &cAdapterGetTransferStatsCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GetTransferStats(callback_)
+}
+
+//export urnet_api_has_account_sign_in_notice
+func urnet_api_has_account_sign_in_notice(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_api_has_account_sign_in_notice")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_has_account_sign_in_notice")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.HasAccountSignInNotice()
+	return C.bool(r0)
 }
 
 //export urnet_api_has_network_credential
@@ -6550,6 +6886,34 @@ func urnet_api_open_client_session_view_controller(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_manage_devices_view_controller
+func urnet_api_open_manage_devices_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_manage_devices_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_manage_devices_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenManageDevicesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_pro_features_view_controller
+func urnet_api_open_pro_features_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_pro_features_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_pro_features_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenProFeaturesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_redeem_balance_code
 func urnet_api_redeem_balance_code(self C.uint64_t, args *C.char, callback_result C.urnet_redeem_balance_code_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_redeem_balance_code")
@@ -6710,6 +7074,27 @@ func urnet_api_remove_wallet(self C.uint64_t, removeWallet *C.char, callback_res
 		callback_ = &cAdapterRemoveWalletCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.RemoveWallet(removeWallet_, callback_)
+}
+
+//export urnet_api_report_stripe_purchase
+func urnet_api_report_stripe_purchase(self C.uint64_t, args *C.char, callback_result C.urnet_verify_stripe_checkout_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_report_stripe_purchase")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_report_stripe_purchase")
+	if !ok {
+		return
+	}
+	var args_ *sdk.VerifyStripeCheckoutArgs
+	if args != nil {
+		args_ = &sdk.VerifyStripeCheckoutArgs{}
+		if !goJson(args, args_, "urnet_api_report_stripe_purchase") {
+			return
+		}
+	}
+	var callback_ sdk.VerifyStripeCheckoutCallback
+	if callback_result != nil {
+		callback_ = &cAdapterVerifyStripeCheckoutCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.ReportStripePurchase(args_, callback_)
 }
 
 //export urnet_api_request_jwt_refresh
@@ -6900,6 +7285,23 @@ func urnet_api_set_emoji_tag(self C.uint64_t, args *C.char, callback_result C.ur
 	self_.SetEmojiTag(args_, callback_)
 }
 
+//export urnet_api_set_mail_locale
+func urnet_api_set_mail_locale(self C.uint64_t, timeZone *C.char, locales *C.char) {
+	defer cgoGuard("urnet_api_set_mail_locale")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_set_mail_locale")
+	if !ok {
+		return
+	}
+	var locales_ *sdk.StringList
+	if locales != nil {
+		locales_ = &sdk.StringList{}
+		if !goJson(locales, locales_, "urnet_api_set_mail_locale") {
+			return
+		}
+	}
+	self_.SetMailLocale(goString(timeZone), locales_)
+}
+
 //export urnet_api_set_network_credential_store
 func urnet_api_set_network_credential_store(self C.uint64_t, store C.uint64_t) {
 	defer cgoGuard("urnet_api_set_network_credential_store")
@@ -6958,27 +7360,6 @@ func urnet_api_set_network_referral(self C.uint64_t, args *C.char, callback_resu
 		callback_ = &cAdapterSetNetworkReferralCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SetNetworkReferral(args_, callback_)
-}
-
-//export urnet_api_set_payout_wallet
-func urnet_api_set_payout_wallet(self C.uint64_t, payoutWallet *C.char, callback_result C.urnet_set_payout_wallet_cb, callback_user_data unsafe.Pointer) {
-	defer cgoGuard("urnet_api_set_payout_wallet")
-	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_set_payout_wallet")
-	if !ok {
-		return
-	}
-	var payoutWallet_ *sdk.SetPayoutWalletArgs
-	if payoutWallet != nil {
-		payoutWallet_ = &sdk.SetPayoutWalletArgs{}
-		if !goJson(payoutWallet, payoutWallet_, "urnet_api_set_payout_wallet") {
-			return
-		}
-	}
-	var callback_ sdk.SetPayoutWalletCallback
-	if callback_result != nil {
-		callback_ = &cAdapterSetPayoutWalletCallback{cbResult: callback_result, userData: callback_user_data}
-	}
-	self_.SetPayoutWallet(payoutWallet_, callback_)
 }
 
 //export urnet_api_set_points_leaderboard_public
@@ -7352,6 +7733,34 @@ func urnet_api_sn_validate_wallet(self C.uint64_t, address *C.char, callback_res
 	self_.SnValidateWallet(goString(address), callback_)
 }
 
+//export urnet_api_sn_wallet_disconnect
+func urnet_api_sn_wallet_disconnect(self C.uint64_t, code *C.char, callback_result C.urnet_sn_wallet_disconnect_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_sn_wallet_disconnect")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_sn_wallet_disconnect")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SnWalletDisconnectCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSnWalletDisconnectCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SnWalletDisconnect(goString(code), callback_)
+}
+
+//export urnet_api_sn_wallet_disconnect_code
+func urnet_api_sn_wallet_disconnect_code(self C.uint64_t, callback_result C.urnet_sn_wallet_disconnect_code_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_sn_wallet_disconnect_code")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_sn_wallet_disconnect_code")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SnWalletDisconnectCodeCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSnWalletDisconnectCodeCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SnWalletDisconnectCode(callback_)
+}
+
 //export urnet_api_sn_wallet_mapping_challenge_sync
 func urnet_api_sn_wallet_mapping_challenge_sync(self C.uint64_t, args *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_api_sn_wallet_mapping_challenge_sync")
@@ -7490,6 +7899,20 @@ func urnet_api_subscription_create_payment_id(self C.uint64_t, createPaymentId *
 		callback_ = &cAdapterSubscriptionCreatePaymentIdCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SubscriptionCreatePaymentId(createPaymentId_, callback_)
+}
+
+//export urnet_api_subscription_details
+func urnet_api_subscription_details(self C.uint64_t, callback_result C.urnet_subscription_details_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_subscription_details")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_subscription_details")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SubscriptionDetailsCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSubscriptionDetailsCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SubscriptionDetails(callback_)
 }
 
 //export urnet_api_unlink_referral_network
@@ -7719,6 +8142,27 @@ func urnet_api_verify_seeker_holder(self C.uint64_t, verify *C.char, callback_re
 	self_.VerifySeekerHolder(verify_, callback_)
 }
 
+//export urnet_api_verify_stripe_checkout
+func urnet_api_verify_stripe_checkout(self C.uint64_t, args *C.char, callback_result C.urnet_verify_stripe_checkout_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_verify_stripe_checkout")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_verify_stripe_checkout")
+	if !ok {
+		return
+	}
+	var args_ *sdk.VerifyStripeCheckoutArgs
+	if args != nil {
+		args_ = &sdk.VerifyStripeCheckoutArgs{}
+		if !goJson(args, args_, "urnet_api_verify_stripe_checkout") {
+			return
+		}
+	}
+	var callback_ sdk.VerifyStripeCheckoutCallback
+	if callback_result != nil {
+		callback_ = &cAdapterVerifyStripeCheckoutCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.VerifyStripeCheckout(args_, callback_)
+}
+
 //export urnet_api_wallet_balance
 func urnet_api_wallet_balance(self C.uint64_t, callback_result C.urnet_wallet_balance_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_wallet_balance")
@@ -7909,6 +8353,20 @@ func urnet_async_local_state_set_by_jwt(self C.uint64_t, byJwt *C.char, callback
 		callback_ = &cAdapterCommitCallback{cbComplete: callback_complete, userData: callback_user_data}
 	}
 	self_.SetByJwt(goString(byJwt), callback_)
+}
+
+//export urnet_auth_email_change_error_ends_request
+func urnet_auth_email_change_error_ends_request(errParam *C.char) C.bool {
+	defer cgoGuard("urnet_auth_email_change_error_ends_request")
+	var errParam_ *sdk.AuthEmailChangeError
+	if errParam != nil {
+		errParam_ = &sdk.AuthEmailChangeError{}
+		if !goJson(errParam, errParam_, "urnet_auth_email_change_error_ends_request") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.AuthEmailChangeErrorEndsRequest(errParam_)
+	return C.bool(r0)
 }
 
 //export urnet_bittensor_convert_estimate
@@ -8921,6 +9379,20 @@ func urnet_build_inline_checkout_bridge_url(clientSecret *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_build_pay_sheet_url
+func urnet_build_pay_sheet_url(result *C.char, plan *C.char, language *C.char) *C.char {
+	defer cgoGuard("urnet_build_pay_sheet_url")
+	var result_ *sdk.StripePaymentSheetResult
+	if result != nil {
+		result_ = &sdk.StripePaymentSheetResult{}
+		if !goJson(result, result_, "urnet_build_pay_sheet_url") {
+			return nil
+		}
+	}
+	r0 := sdk.BuildPaySheetUrl(result_, goString(plan), goString(language))
+	return cString(string(r0))
+}
+
 //export urnet_build_solana_payment_url
 func urnet_build_solana_payment_url(args *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_build_solana_payment_url")
@@ -8937,6 +9409,41 @@ func urnet_build_solana_payment_url(args *C.char, outError **C.char) *C.char {
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_can_exclude_exit_location
+func urnet_can_exclude_exit_location(location *C.char) C.bool {
+	defer cgoGuard("urnet_can_exclude_exit_location")
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_can_exclude_exit_location") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.CanExcludeExitLocation(location_)
+	return C.bool(r0)
+}
+
+//export urnet_can_favorite_location
+func urnet_can_favorite_location(location *C.char) C.bool {
+	defer cgoGuard("urnet_can_favorite_location")
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_can_favorite_location") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.CanFavoriteLocation(location_)
+	return C.bool(r0)
+}
+
+//export urnet_cant_reach_on_stall
+func urnet_cant_reach_on_stall(previousStallReason *C.char, stallReason *C.char) C.bool {
+	defer cgoGuard("urnet_cant_reach_on_stall")
+	r0 := sdk.CantReachOnStall(goString(previousStallReason), goString(stallReason))
+	return C.bool(r0)
 }
 
 //export urnet_check_crypto_payment_uri
@@ -9098,6 +9605,35 @@ func urnet_client_event_queue_set_locale(self C.uint64_t, locale *C.char) {
 		return
 	}
 	self_.SetLocale(goString(locale))
+}
+
+//export urnet_client_limit_notice_tracker_reset
+func urnet_client_limit_notice_tracker_reset(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_client_limit_notice_tracker_reset")
+	self_, ok := resolveHandle[*sdk.ClientLimitNoticeTracker](uint64(self), "urnet_client_limit_notice_tracker_reset")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Reset()
+	return cString(string(r0))
+}
+
+//export urnet_client_limit_notice_tracker_update
+func urnet_client_limit_notice_tracker_update(self C.uint64_t, status *C.char, connectRequested C.bool) *C.char {
+	defer cgoGuard("urnet_client_limit_notice_tracker_update")
+	self_, ok := resolveHandle[*sdk.ClientLimitNoticeTracker](uint64(self), "urnet_client_limit_notice_tracker_update")
+	if !ok {
+		return nil
+	}
+	var status_ *sdk.ClientLimitStatus
+	if status != nil {
+		status_ = &sdk.ClientLimitStatus{}
+		if !goJson(status, status_, "urnet_client_limit_notice_tracker_update") {
+			return nil
+		}
+	}
+	r0 := self_.Update(status_, bool(connectRequested))
+	return cString(string(r0))
 }
 
 //export urnet_client_refresh_integrity_notice_close_api_if_current
@@ -9323,6 +9859,141 @@ func urnet_client_session_error_get_unsupported(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_client_session_group_get_count
+func urnet_client_session_group_get_count(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_client_session_group_get_count")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroup](uint64(self), "urnet_client_session_group_get_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetCount()
+	return C.int64_t(r0)
+}
+
+//export urnet_client_session_group_get_expanded
+func urnet_client_session_group_get_expanded(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_client_session_group_get_expanded")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroup](uint64(self), "urnet_client_session_group_get_expanded")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetExpanded()
+	return C.bool(r0)
+}
+
+//export urnet_client_session_group_get_has_more
+func urnet_client_session_group_get_has_more(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_client_session_group_get_has_more")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroup](uint64(self), "urnet_client_session_group_get_has_more")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetHasMore()
+	return C.bool(r0)
+}
+
+//export urnet_client_session_group_get_kind
+func urnet_client_session_group_get_kind(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_client_session_group_get_kind")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroup](uint64(self), "urnet_client_session_group_get_kind")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetKind()
+	return cString(string(r0))
+}
+
+//export urnet_client_session_group_get_sessions
+func urnet_client_session_group_get_sessions(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_client_session_group_get_sessions")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroup](uint64(self), "urnet_client_session_group_get_sessions")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetSessions()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_client_session_group_list_add
+func urnet_client_session_group_list_add(self C.uint64_t, value C.uint64_t) {
+	defer cgoGuard("urnet_client_session_group_list_add")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroupList](uint64(self), "urnet_client_session_group_list_add")
+	if !ok {
+		return
+	}
+	var value_ *sdk.ClientSessionGroup
+	if value != 0 {
+		var ok bool
+		value_, ok = resolveHandle[*sdk.ClientSessionGroup](uint64(value), "urnet_client_session_group_list_add")
+		if !ok {
+			return
+		}
+	}
+	self_.Add(value_)
+}
+
+//export urnet_client_session_group_list_contains
+func urnet_client_session_group_list_contains(self C.uint64_t, v C.uint64_t) C.bool {
+	defer cgoGuard("urnet_client_session_group_list_contains")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroupList](uint64(self), "urnet_client_session_group_list_contains")
+	if !ok {
+		return C.bool(false)
+	}
+	var v_ *sdk.ClientSessionGroup
+	if v != 0 {
+		var ok bool
+		v_, ok = resolveHandle[*sdk.ClientSessionGroup](uint64(v), "urnet_client_session_group_list_contains")
+		if !ok {
+			return C.bool(false)
+		}
+	}
+	r0 := self_.Contains(v_)
+	return C.bool(r0)
+}
+
+//export urnet_client_session_group_list_get
+func urnet_client_session_group_list_get(self C.uint64_t, i C.int64_t) C.uint64_t {
+	defer cgoGuard("urnet_client_session_group_list_get")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroupList](uint64(self), "urnet_client_session_group_list_get")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Get(int(int64(i)))
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_client_session_group_list_len
+func urnet_client_session_group_list_len(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_client_session_group_list_len")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroupList](uint64(self), "urnet_client_session_group_list_len")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Len()
+	return C.int64_t(r0)
+}
+
+//export urnet_client_session_group_list_unmarshal_json
+func urnet_client_session_group_list_unmarshal_json(self C.uint64_t, b *C.uint8_t, b_len C.int32_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_client_session_group_list_unmarshal_json")
+	self_, ok := resolveHandle[*sdk.ClientSessionGroupList](uint64(self), "urnet_client_session_group_list_unmarshal_json")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.UnmarshalJSON(goBytes(b, b_len))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_client_session_snapshot_get_actions
 func urnet_client_session_snapshot_get_actions(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_client_session_snapshot_get_actions")
@@ -9398,6 +10069,20 @@ func urnet_client_session_snapshot_get_generation(self C.uint64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_client_session_snapshot_get_groups
+func urnet_client_session_snapshot_get_groups(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_client_session_snapshot_get_groups")
+	self_, ok := resolveHandle[*sdk.ClientSessionSnapshot](uint64(self), "urnet_client_session_snapshot_get_groups")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetGroups()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_client_session_snapshot_get_legacy_coverage
 func urnet_client_session_snapshot_get_legacy_coverage(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_client_session_snapshot_get_legacy_coverage")
@@ -9431,6 +10116,17 @@ func urnet_client_session_snapshot_get_loading(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_client_session_snapshot_get_other_session_count
+func urnet_client_session_snapshot_get_other_session_count(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_client_session_snapshot_get_other_session_count")
+	self_, ok := resolveHandle[*sdk.ClientSessionSnapshot](uint64(self), "urnet_client_session_snapshot_get_other_session_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetOtherSessionCount()
+	return C.int64_t(r0)
+}
+
 //export urnet_client_session_snapshot_get_refreshing
 func urnet_client_session_snapshot_get_refreshing(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_client_session_snapshot_get_refreshing")
@@ -9440,6 +10136,17 @@ func urnet_client_session_snapshot_get_refreshing(self C.uint64_t) C.bool {
 	}
 	r0 := self_.GetRefreshing()
 	return C.bool(r0)
+}
+
+//export urnet_client_session_snapshot_get_session_count
+func urnet_client_session_snapshot_get_session_count(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_client_session_snapshot_get_session_count")
+	self_, ok := resolveHandle[*sdk.ClientSessionSnapshot](uint64(self), "urnet_client_session_snapshot_get_session_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetSessionCount()
+	return C.int64_t(r0)
 }
 
 //export urnet_client_session_snapshot_get_sessions
@@ -9456,6 +10163,17 @@ func urnet_client_session_snapshot_get_sessions(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_client_session_snapshot_get_sessions_has_more
+func urnet_client_session_snapshot_get_sessions_has_more(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_client_session_snapshot_get_sessions_has_more")
+	self_, ok := resolveHandle[*sdk.ClientSessionSnapshot](uint64(self), "urnet_client_session_snapshot_get_sessions_has_more")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetSessionsHasMore()
+	return C.bool(r0)
+}
+
 //export urnet_client_session_snapshot_get_supported
 func urnet_client_session_snapshot_get_supported(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_client_session_snapshot_get_supported")
@@ -9464,6 +10182,17 @@ func urnet_client_session_snapshot_get_supported(self C.uint64_t) C.bool {
 		return C.bool(false)
 	}
 	r0 := self_.GetSupported()
+	return C.bool(r0)
+}
+
+//export urnet_client_session_snapshot_get_truncated
+func urnet_client_session_snapshot_get_truncated(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_client_session_snapshot_get_truncated")
+	self_, ok := resolveHandle[*sdk.ClientSessionSnapshot](uint64(self), "urnet_client_session_snapshot_get_truncated")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetTruncated()
 	return C.bool(r0)
 }
 
@@ -9564,6 +10293,16 @@ func urnet_client_session_view_controller_set_foreground(self C.uint64_t, foregr
 	self_.SetForeground(bool(foreground))
 }
 
+//export urnet_client_session_view_controller_set_group_expanded
+func urnet_client_session_view_controller_set_group_expanded(self C.uint64_t, kind *C.char, expanded C.bool) {
+	defer cgoGuard("urnet_client_session_view_controller_set_group_expanded")
+	self_, ok := resolveHandle[*sdk.ClientSessionViewController](uint64(self), "urnet_client_session_view_controller_set_group_expanded")
+	if !ok {
+		return
+	}
+	self_.SetGroupExpanded(goString(kind), bool(expanded))
+}
+
 //export urnet_client_session_view_controller_set_visible
 func urnet_client_session_view_controller_set_visible(self C.uint64_t, visible C.bool) {
 	defer cgoGuard("urnet_client_session_view_controller_set_visible")
@@ -9572,6 +10311,16 @@ func urnet_client_session_view_controller_set_visible(self C.uint64_t, visible C
 		return
 	}
 	self_.SetVisible(bool(visible))
+}
+
+//export urnet_client_session_view_controller_show_more_sessions
+func urnet_client_session_view_controller_show_more_sessions(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_client_session_view_controller_show_more_sessions")
+	self_, ok := resolveHandle[*sdk.ClientSessionViewController](uint64(self), "urnet_client_session_view_controller_show_more_sessions")
+	if !ok {
+		return
+	}
+	self_.ShowMoreSessions(goString(kind))
 }
 
 //export urnet_client_session_view_controller_start
@@ -9833,6 +10582,21 @@ func urnet_connect_view_controller_add_location_match_listener(self C.uint64_t, 
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_connect_view_controller_add_post_quantum_unavailable_listener
+func urnet_connect_view_controller_add_post_quantum_unavailable_listener(self C.uint64_t, listener_post_quantum_unavailable_changed C.urnet_post_quantum_unavailable_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_connect_view_controller_add_post_quantum_unavailable_listener")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_add_post_quantum_unavailable_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.PostQuantumUnavailableListener
+	if listener_post_quantum_unavailable_changed != nil {
+		listener_ = &cAdapterPostQuantumUnavailableListener{cbPostQuantumUnavailableChanged: listener_post_quantum_unavailable_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddPostQuantumUnavailableListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_connect_view_controller_add_selected_location_listener
 func urnet_connect_view_controller_add_selected_location_listener(self C.uint64_t, listener_selected_location_changed C.urnet_selected_location_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_connect_view_controller_add_selected_location_listener")
@@ -9912,6 +10676,16 @@ func urnet_connect_view_controller_disconnect(self C.uint64_t) {
 	self_.Disconnect()
 }
 
+//export urnet_connect_view_controller_excluded_exit_locations_changed
+func urnet_connect_view_controller_excluded_exit_locations_changed(self C.uint64_t) {
+	defer cgoGuard("urnet_connect_view_controller_excluded_exit_locations_changed")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_excluded_exit_locations_changed")
+	if !ok {
+		return
+	}
+	self_.ExcludedExitLocationsChanged()
+}
+
 //export urnet_connect_view_controller_get_connected
 func urnet_connect_view_controller_get_connected(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_connect_view_controller_get_connected")
@@ -9960,6 +10734,20 @@ func urnet_connect_view_controller_get_location_match(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_connect_view_controller_get_location_match")
+}
+
+//export urnet_connect_view_controller_get_post_quantum_unavailable
+func urnet_connect_view_controller_get_post_quantum_unavailable(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_connect_view_controller_get_post_quantum_unavailable")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_get_post_quantum_unavailable")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPostQuantumUnavailable()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connect_view_controller_get_post_quantum_unavailable")
 }
 
 //export urnet_connect_view_controller_get_selected_location
@@ -10299,11 +11087,80 @@ func urnet_contract_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_copy_dns_resolver_settings
+func urnet_copy_dns_resolver_settings(settings *C.char) *C.char {
+	defer cgoGuard("urnet_copy_dns_resolver_settings")
+	var settings_ *sdk.DnsResolverSettings
+	if settings != nil {
+		settings_ = &sdk.DnsResolverSettings{}
+		if !goJson(settings, settings_, "urnet_copy_dns_resolver_settings") {
+			return nil
+		}
+	}
+	r0 := sdk.CopyDnsResolverSettings(settings_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_copy_dns_resolver_settings")
+}
+
 //export urnet_create_payment_reference
 func urnet_create_payment_reference() *C.char {
 	defer cgoGuard("urnet_create_payment_reference")
 	r0 := sdk.CreatePaymentReference()
 	return cString(string(r0))
+}
+
+//export urnet_crypto_asset_decimals
+func urnet_crypto_asset_decimals(asset *C.char) C.int64_t {
+	defer cgoGuard("urnet_crypto_asset_decimals")
+	r0 := sdk.CryptoAssetDecimals(goString(asset))
+	return C.int64_t(r0)
+}
+
+//export urnet_crypto_asset_icon_key
+func urnet_crypto_asset_icon_key(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_asset_icon_key")
+	r0 := sdk.CryptoAssetIconKey(goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_asset_label
+func urnet_crypto_asset_label(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_asset_label")
+	r0 := sdk.CryptoAssetLabel(goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_asset_label_key
+func urnet_crypto_asset_label_key(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_asset_label_key")
+	r0 := sdk.CryptoAssetLabelKey(goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_asset_lines_for
+func urnet_crypto_asset_lines_for(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_asset_lines_for")
+	r0 := sdk.CryptoAssetLinesFor(goString(asset))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_crypto_asset_lines_for")
+}
+
+//export urnet_crypto_asset_market
+func urnet_crypto_asset_market(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_asset_market")
+	r0 := sdk.CryptoAssetMarket(goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_asset_quote_decimals
+func urnet_crypto_asset_quote_decimals(asset *C.char) C.int64_t {
+	defer cgoGuard("urnet_crypto_asset_quote_decimals")
+	r0 := sdk.CryptoAssetQuoteDecimals(goString(asset))
+	return C.int64_t(r0)
 }
 
 //export urnet_crypto_asset_sells
@@ -10324,6 +11181,13 @@ func urnet_crypto_asset_sells(assets *C.char, asset *C.char, item *C.char) C.boo
 func urnet_crypto_asset_ticker(asset *C.char) *C.char {
 	defer cgoGuard("urnet_crypto_asset_ticker")
 	r0 := sdk.CryptoAssetTicker(goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_checkout_url
+func urnet_crypto_checkout_url(linkHostName *C.char, authCode *C.char, language *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_checkout_url")
+	r0 := sdk.CryptoCheckoutUrl(goString(linkHostName), goString(authCode), goString(language))
 	return cString(string(r0))
 }
 
@@ -10448,6 +11312,103 @@ func urnet_crypto_invoice_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_crypto_paid_asset
+func urnet_crypto_paid_asset(market *C.char, asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_paid_asset")
+	r0 := sdk.CryptoPaidAsset(goString(market), goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_payment_event_product
+func urnet_crypto_payment_event_product(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_payment_event_product")
+	r0 := sdk.CryptoPaymentEventProduct(goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_payment_qr_text
+func urnet_crypto_payment_qr_text(asset *C.char, uri *C.char, address *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_payment_qr_text")
+	r0 := sdk.CryptoPaymentQrText(goString(asset), goString(uri), goString(address))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_payment_shows_memo
+func urnet_crypto_payment_shows_memo(asset *C.char, memo *C.char) C.bool {
+	defer cgoGuard("urnet_crypto_payment_shows_memo")
+	r0 := sdk.CryptoPaymentShowsMemo(goString(asset), goString(memo))
+	return C.bool(r0)
+}
+
+//export urnet_crypto_payment_steps
+func urnet_crypto_payment_steps(asset *C.char, status *C.char, confirmations C.int64_t, confirmationsRequired C.int64_t) *C.char {
+	defer cgoGuard("urnet_crypto_payment_steps")
+	r0 := sdk.CryptoPaymentSteps(goString(asset), goString(status), int(int64(confirmations)), int(int64(confirmationsRequired)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_crypto_payment_steps")
+}
+
+//export urnet_crypto_payment_tab_coin
+func urnet_crypto_payment_tab_coin(tab *C.char, lastChosen *C.char, remembered *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_payment_tab_coin")
+	var tab_ *sdk.CryptoPaymentTab
+	if tab != nil {
+		tab_ = &sdk.CryptoPaymentTab{}
+		if !goJson(tab, tab_, "urnet_crypto_payment_tab_coin") {
+			return nil
+		}
+	}
+	r0 := sdk.CryptoPaymentTabCoin(tab_, goString(lastChosen), goString(remembered))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_payment_tab_id
+func urnet_crypto_payment_tab_id(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_payment_tab_id")
+	r0 := sdk.CryptoPaymentTabId(goString(asset))
+	return cString(string(r0))
+}
+
+//export urnet_crypto_payment_tabs
+func urnet_crypto_payment_tabs(assets *C.char, unavailableAssets *C.char, items *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_payment_tabs")
+	var assets_ *sdk.CryptoPaymentAssetList
+	if assets != nil {
+		assets_ = &sdk.CryptoPaymentAssetList{}
+		if !goJson(assets, assets_, "urnet_crypto_payment_tabs") {
+			return nil
+		}
+	}
+	var unavailableAssets_ *sdk.CryptoPaymentAssetList
+	if unavailableAssets != nil {
+		unavailableAssets_ = &sdk.CryptoPaymentAssetList{}
+		if !goJson(unavailableAssets, unavailableAssets_, "urnet_crypto_payment_tabs") {
+			return nil
+		}
+	}
+	var items_ *sdk.StringList
+	if items != nil {
+		items_ = &sdk.StringList{}
+		if !goJson(items, items_, "urnet_crypto_payment_tabs") {
+			return nil
+		}
+	}
+	r0 := sdk.CryptoPaymentTabs(assets_, unavailableAssets_, items_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_crypto_payment_tabs")
+}
+
+//export urnet_crypto_payment_uri_scheme
+func urnet_crypto_payment_uri_scheme(asset *C.char) *C.char {
+	defer cgoGuard("urnet_crypto_payment_uri_scheme")
+	r0 := sdk.CryptoPaymentUriScheme(goString(asset))
+	return cString(string(r0))
+}
+
 //export urnet_crypto_term_notice_due
 func urnet_crypto_term_notice_due(term *C.char) C.bool {
 	defer cgoGuard("urnet_crypto_term_notice_due")
@@ -10470,6 +11431,20 @@ func urnet_crypto_wallet_suggestions(asset *C.char) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_crypto_wallet_suggestions")
+}
+
+//export urnet_decode_microsoft_sign_in_attempt
+func urnet_decode_microsoft_sign_in_attempt(encoded *C.char, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_decode_microsoft_sign_in_attempt")
+	r0, err := sdk.DecodeMicrosoftSignInAttempt(goString(encoded))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_default_compute_model_api_settings
@@ -10500,6 +11475,16 @@ func urnet_default_low_memory_device_local_settings() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_default_low_memory_device_local_settings")
+}
+
+//export urnet_default_performance_profile
+func urnet_default_performance_profile() *C.char {
+	defer cgoGuard("urnet_default_performance_profile")
+	r0 := sdk.DefaultPerformanceProfile()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_performance_profile")
 }
 
 //export urnet_default_provider_transport_settings
@@ -10577,6 +11562,47 @@ func urnet_default_tunnel_dns_setting() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_default_tunnel_dns_setting")
+}
+
+//export urnet_describe_dns_resolver_settings
+func urnet_describe_dns_resolver_settings(settings *C.char, exitCountryCode *C.char) *C.char {
+	defer cgoGuard("urnet_describe_dns_resolver_settings")
+	var settings_ *sdk.DnsResolverSettings
+	if settings != nil {
+		settings_ = &sdk.DnsResolverSettings{}
+		if !goJson(settings, settings_, "urnet_describe_dns_resolver_settings") {
+			return nil
+		}
+	}
+	r0 := sdk.DescribeDnsResolverSettings(settings_, goString(exitCountryCode))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_describe_dns_resolver_settings")
+}
+
+//export urnet_describe_dns_resolver_status
+func urnet_describe_dns_resolver_status(settings *C.char, status *C.char) *C.char {
+	defer cgoGuard("urnet_describe_dns_resolver_status")
+	var settings_ *sdk.DnsResolverSettings
+	if settings != nil {
+		settings_ = &sdk.DnsResolverSettings{}
+		if !goJson(settings, settings_, "urnet_describe_dns_resolver_status") {
+			return nil
+		}
+	}
+	var status_ *sdk.DnsResolverStatus
+	if status != nil {
+		status_ = &sdk.DnsResolverStatus{}
+		if !goJson(status, status_, "urnet_describe_dns_resolver_status") {
+			return nil
+		}
+	}
+	r0 := sdk.DescribeDnsResolverStatus(settings_, status_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_describe_dns_resolver_status")
 }
 
 //export urnet_device_add_allow_foreground_change_listener
@@ -10851,6 +11877,21 @@ func urnet_device_add_dns_resolver_settings_change_listener(self C.uint64_t, lis
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_add_dns_resolver_status_change_listener
+func urnet_device_add_dns_resolver_status_change_listener(self C.uint64_t, listener_dns_resolver_status_changed C.urnet_dns_resolver_status_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_device_add_dns_resolver_status_change_listener")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_add_dns_resolver_status_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.DnsResolverStatusChangeListener
+	if listener_dns_resolver_status_changed != nil {
+		listener_ = &cAdapterDnsResolverStatusChangeListener{cbDnsResolverStatusChanged: listener_dns_resolver_status_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddDnsResolverStatusChangeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_add_egress_contract_details_change_listener
 func urnet_device_add_egress_contract_details_change_listener(self C.uint64_t, listener_contract_details_changed C.urnet_contract_details_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_device_add_egress_contract_details_change_listener")
@@ -11016,6 +12057,21 @@ func urnet_device_add_performance_profile_change_listener(self C.uint64_t, liste
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_add_post_quantum_unavailable_change_listener
+func urnet_device_add_post_quantum_unavailable_change_listener(self C.uint64_t, listener_post_quantum_unavailable_changed C.urnet_post_quantum_unavailable_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_device_add_post_quantum_unavailable_change_listener")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_add_post_quantum_unavailable_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.PostQuantumUnavailableChangeListener
+	if listener_post_quantum_unavailable_changed != nil {
+		listener_ = &cAdapterPostQuantumUnavailableChangeListener{cbPostQuantumUnavailableChanged: listener_post_quantum_unavailable_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddPostQuantumUnavailableChangeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_add_provide_change_listener
 func urnet_device_add_provide_change_listener(self C.uint64_t, listener_provide_changed C.urnet_provide_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_device_add_provide_change_listener")
@@ -11103,6 +12159,21 @@ func urnet_device_add_provide_secret_keys_listener(self C.uint64_t, listener_pro
 		listener_ = &cAdapterProvideSecretKeysListener{cbProvideSecretKeysChanged: listener_provide_secret_keys_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddProvideSecretKeysListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_add_provide_share_status_change_listener
+func urnet_device_add_provide_share_status_change_listener(self C.uint64_t, listener_provide_share_status_changed C.urnet_provide_share_status_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_device_add_provide_share_status_change_listener")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_add_provide_share_status_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ProvideShareStatusChangeListener
+	if listener_provide_share_status_changed != nil {
+		listener_ = &cAdapterProvideShareStatusChangeListener{cbProvideShareStatusChanged: listener_provide_share_status_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddProvideShareStatusChangeListener(listener_)
 	return C.uint64_t(newHandle(r0))
 }
 
@@ -11622,6 +12693,17 @@ func urnet_device_get_default_location(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_device_get_default_location")
 }
 
+//export urnet_device_get_dns_blocked_count
+func urnet_device_get_dns_blocked_count(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_device_get_dns_blocked_count")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_dns_blocked_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetDnsBlockedCount()
+	return C.int64_t(r0)
+}
+
 //export urnet_device_get_dns_resolver_settings
 func urnet_device_get_dns_resolver_settings(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_device_get_dns_resolver_settings")
@@ -11634,6 +12716,20 @@ func urnet_device_get_dns_resolver_settings(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_device_get_dns_resolver_settings")
+}
+
+//export urnet_device_get_dns_resolver_status
+func urnet_device_get_dns_resolver_status(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_device_get_dns_resolver_status")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_dns_resolver_status")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetDnsResolverStatus()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_get_dns_resolver_status")
 }
 
 //export urnet_device_get_done
@@ -11873,6 +12969,20 @@ func urnet_device_get_performance_profile(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_device_get_performance_profile")
 }
 
+//export urnet_device_get_post_quantum_unavailable
+func urnet_device_get_post_quantum_unavailable(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_device_get_post_quantum_unavailable")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_post_quantum_unavailable")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPostQuantumUnavailable()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_get_post_quantum_unavailable")
+}
+
 //export urnet_device_get_provide_control_mode
 func urnet_device_get_provide_control_mode(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_device_get_provide_control_mode")
@@ -11903,6 +13013,17 @@ func urnet_device_get_provide_extender(self C.uint64_t) C.bool {
 		return C.bool(false)
 	}
 	r0 := self_.GetProvideExtender()
+	return C.bool(r0)
+}
+
+//export urnet_device_get_provide_extender_port_mapping
+func urnet_device_get_provide_extender_port_mapping(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_get_provide_extender_port_mapping")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_provide_extender_port_mapping")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetProvideExtenderPortMapping()
 	return C.bool(r0)
 }
 
@@ -11937,6 +13058,34 @@ func urnet_device_get_provide_paused(self C.uint64_t) C.bool {
 	}
 	r0 := self_.GetProvidePaused()
 	return C.bool(r0)
+}
+
+//export urnet_device_get_provide_share_limits
+func urnet_device_get_provide_share_limits(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_device_get_provide_share_limits")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_provide_share_limits")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProvideShareLimits()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_get_provide_share_limits")
+}
+
+//export urnet_device_get_provide_share_status
+func urnet_device_get_provide_share_status(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_device_get_provide_share_status")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_provide_share_status")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProvideShareStatus()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_get_provide_share_status")
 }
 
 //export urnet_device_get_provider_egress_contract_details
@@ -12325,6 +13474,28 @@ func urnet_device_reset_extenders(self C.uint64_t) {
 	self_.ResetExtenders()
 }
 
+//export urnet_device_retry_client_limit
+func urnet_device_retry_client_limit(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_retry_client_limit")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_retry_client_limit")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.RetryClientLimit()
+	return C.bool(r0)
+}
+
+//export urnet_device_retry_client_limit_after_change
+func urnet_device_retry_client_limit_after_change(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_retry_client_limit_after_change")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_retry_client_limit_after_change")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.RetryClientLimitAfterChange()
+	return C.bool(r0)
+}
+
 //export urnet_device_set_allow_foreground
 func urnet_device_set_allow_foreground(self C.uint64_t, allowForeground C.bool) {
 	defer cgoGuard("urnet_device_set_allow_foreground")
@@ -12544,6 +13715,16 @@ func urnet_device_set_provide_extender(self C.uint64_t, provideExtender C.bool) 
 	self_.SetProvideExtender(bool(provideExtender))
 }
 
+//export urnet_device_set_provide_extender_port_mapping
+func urnet_device_set_provide_extender_port_mapping(self C.uint64_t, portMapping C.bool) {
+	defer cgoGuard("urnet_device_set_provide_extender_port_mapping")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_set_provide_extender_port_mapping")
+	if !ok {
+		return
+	}
+	self_.SetProvideExtenderPortMapping(bool(portMapping))
+}
+
 //export urnet_device_set_provide_mode
 func urnet_device_set_provide_mode(self C.uint64_t, provideMode C.int64_t) {
 	defer cgoGuard("urnet_device_set_provide_mode")
@@ -12572,6 +13753,23 @@ func urnet_device_set_provide_paused(self C.uint64_t, providePaused C.bool) {
 		return
 	}
 	self_.SetProvidePaused(bool(providePaused))
+}
+
+//export urnet_device_set_provide_share_limits
+func urnet_device_set_provide_share_limits(self C.uint64_t, limits *C.char) {
+	defer cgoGuard("urnet_device_set_provide_share_limits")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_set_provide_share_limits")
+	if !ok {
+		return
+	}
+	var limits_ *sdk.ProvideShareLimits
+	if limits != nil {
+		limits_ = &sdk.ProvideShareLimits{}
+		if !goJson(limits, limits_, "urnet_device_set_provide_share_limits") {
+			return
+		}
+	}
+	self_.SetProvideShareLimits(limits_)
 }
 
 //export urnet_device_set_provider_transport_settings
@@ -12924,6 +14122,24 @@ func urnet_device_local_close_locations_view_controller(self C.uint64_t, vc C.ui
 	self_.CloseLocationsViewController(vc_)
 }
 
+//export urnet_device_local_close_manage_devices_view_controller
+func urnet_device_local_close_manage_devices_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_local_close_manage_devices_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_close_manage_devices_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.ManageDevicesViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.ManageDevicesViewController](uint64(vc), "urnet_device_local_close_manage_devices_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseManageDevicesViewController(vc_)
+}
+
 //export urnet_device_local_close_peer_view_controller
 func urnet_device_local_close_peer_view_controller(self C.uint64_t, vc C.uint64_t) {
 	defer cgoGuard("urnet_device_local_close_peer_view_controller")
@@ -13209,6 +14425,17 @@ func urnet_device_local_get_last_local_state_save_result(self C.uint64_t) C.uint
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_local_get_limited_window_size_fraction
+func urnet_device_local_get_limited_window_size_fraction(self C.uint64_t) C.double {
+	defer cgoGuard("urnet_device_local_get_limited_window_size_fraction")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_get_limited_window_size_fraction")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetLimitedWindowSizeFraction()
+	return C.double(r0)
+}
+
 //export urnet_device_local_get_memory_stats
 func urnet_device_local_get_memory_stats(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_device_local_get_memory_stats")
@@ -13263,6 +14490,17 @@ func urnet_device_local_get_provide_secret_keys(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_device_local_get_provide_secret_keys")
+}
+
+//export urnet_device_local_get_provider_client_key_published
+func urnet_device_local_get_provider_client_key_published(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_local_get_provider_client_key_published")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_get_provider_client_key_published")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetProviderClientKeyPublished()
+	return C.bool(r0)
 }
 
 //export urnet_device_local_get_provider_client_key_registered
@@ -13645,6 +14883,20 @@ func urnet_device_local_open_locations_view_controller(self C.uint64_t) C.uint64
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_local_open_manage_devices_view_controller
+func urnet_device_local_open_manage_devices_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_manage_devices_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_manage_devices_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenManageDevicesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_local_open_network_user_view_controller
 func urnet_device_local_open_network_user_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_device_local_open_network_user_view_controller")
@@ -13857,6 +15109,16 @@ func urnet_device_local_reconnect_checked(self C.uint64_t, location *C.char, out
 	return C.bool(true)
 }
 
+//export urnet_device_local_reset_limited_window_size_fraction
+func urnet_device_local_reset_limited_window_size_fraction(self C.uint64_t) {
+	defer cgoGuard("urnet_device_local_reset_limited_window_size_fraction")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_reset_limited_window_size_fraction")
+	if !ok {
+		return
+	}
+	self_.ResetLimitedWindowSizeFraction()
+}
+
 //export urnet_device_local_reset_reliability_metrics
 func urnet_device_local_reset_reliability_metrics(self C.uint64_t) {
 	defer cgoGuard("urnet_device_local_reset_reliability_metrics")
@@ -14066,6 +15328,16 @@ func urnet_device_local_set_key_material(self C.uint64_t, keyMaterial C.uint64_t
 		}
 	}
 	self_.SetKeyMaterial(keyMaterial_)
+}
+
+//export urnet_device_local_set_limited_window_size_fraction
+func urnet_device_local_set_limited_window_size_fraction(self C.uint64_t, fraction C.double) {
+	defer cgoGuard("urnet_device_local_set_limited_window_size_fraction")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_set_limited_window_size_fraction")
+	if !ok {
+		return
+	}
+	self_.SetLimitedWindowSizeFraction(float64(fraction))
 }
 
 //export urnet_device_local_set_network_metered
@@ -14337,6 +15609,20 @@ func urnet_device_local_sn_claims(self C.uint64_t, callback_result C.urnet_sn_cl
 	self_.SnClaims(callback_)
 }
 
+//export urnet_device_local_sn_ctf_client
+func urnet_device_local_sn_ctf_client(self C.uint64_t, callback_result C.urnet_sn_ctf_client_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_device_local_sn_ctf_client")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_sn_ctf_client")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SnCtfClientCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSnCtfClientCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SnCtfClient(callback_)
+}
+
 //export urnet_device_local_sn_gas_balance
 func urnet_device_local_sn_gas_balance(self C.uint64_t, callback_result C.urnet_sn_gas_balance_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_device_local_sn_gas_balance")
@@ -14395,6 +15681,24 @@ func urnet_device_local_sn_ledger_claim_transactions(self C.uint64_t, outError *
 		return nil
 	}
 	return cJson(r0, "urnet_device_local_sn_ledger_claim_transactions")
+}
+
+//export urnet_device_local_sn_ledger_claim_transactions_for_payer
+func urnet_device_local_sn_ledger_claim_transactions_for_payer(self C.uint64_t, payerAddress *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_device_local_sn_ledger_claim_transactions_for_payer")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_sn_ledger_claim_transactions_for_payer")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SnLedgerClaimTransactionsForPayer(goString(payerAddress))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_local_sn_ledger_claim_transactions_for_payer")
 }
 
 //export urnet_device_local_stall_exit
@@ -14535,6 +15839,17 @@ func urnet_device_local_transfer_diagnostic_snapshot_json(self C.uint64_t, outEr
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_device_local_tunnel_captures_traffic
+func urnet_device_local_tunnel_captures_traffic(self C.uint64_t, connectIntended C.bool) C.bool {
+	defer cgoGuard("urnet_device_local_tunnel_captures_traffic")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_tunnel_captures_traffic")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.TunnelCapturesTraffic(bool(connectIntended))
+	return C.bool(r0)
 }
 
 //export urnet_device_local_tunnel_dns_addresses_ipv4
@@ -15028,6 +16343,24 @@ func urnet_device_remote_close_locations_view_controller(self C.uint64_t, vc C.u
 		}
 	}
 	self_.CloseLocationsViewController(vc_)
+}
+
+//export urnet_device_remote_close_manage_devices_view_controller
+func urnet_device_remote_close_manage_devices_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_remote_close_manage_devices_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_close_manage_devices_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.ManageDevicesViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.ManageDevicesViewController](uint64(vc), "urnet_device_remote_close_manage_devices_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseManageDevicesViewController(vc_)
 }
 
 //export urnet_device_remote_close_peer_view_controller
@@ -15537,6 +16870,20 @@ func urnet_device_remote_open_locations_view_controller(self C.uint64_t) C.uint6
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_remote_open_manage_devices_view_controller
+func urnet_device_remote_open_manage_devices_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_manage_devices_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_manage_devices_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenManageDevicesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_remote_open_network_user_view_controller
 func urnet_device_remote_open_network_user_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_device_remote_open_network_user_view_controller")
@@ -15925,6 +17272,20 @@ func urnet_device_remote_sn_claims(self C.uint64_t, callback_result C.urnet_sn_c
 	self_.SnClaims(callback_)
 }
 
+//export urnet_device_remote_sn_ctf_client
+func urnet_device_remote_sn_ctf_client(self C.uint64_t, callback_result C.urnet_sn_ctf_client_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_device_remote_sn_ctf_client")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_sn_ctf_client")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SnCtfClientCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSnCtfClientCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SnCtfClient(callback_)
+}
+
 //export urnet_device_remote_sn_gas_balance
 func urnet_device_remote_sn_gas_balance(self C.uint64_t, callback_result C.urnet_sn_gas_balance_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_device_remote_sn_gas_balance")
@@ -15983,6 +17344,24 @@ func urnet_device_remote_sn_ledger_claim_transactions(self C.uint64_t, outError 
 		return nil
 	}
 	return cJson(r0, "urnet_device_remote_sn_ledger_claim_transactions")
+}
+
+//export urnet_device_remote_sn_ledger_claim_transactions_for_payer
+func urnet_device_remote_sn_ledger_claim_transactions_for_payer(self C.uint64_t, payerAddress *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_device_remote_sn_ledger_claim_transactions_for_payer")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_sn_ledger_claim_transactions_for_payer")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SnLedgerClaimTransactionsForPayer(goString(payerAddress))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_remote_sn_ledger_claim_transactions_for_payer")
 }
 
 //export urnet_device_remote_stall_exit
@@ -16269,6 +17648,57 @@ func urnet_devices_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_dns_resolver_settings_as_custom
+func urnet_dns_resolver_settings_as_custom(base *C.char) *C.char {
+	defer cgoGuard("urnet_dns_resolver_settings_as_custom")
+	var base_ *sdk.DnsResolverSettings
+	if base != nil {
+		base_ = &sdk.DnsResolverSettings{}
+		if !goJson(base, base_, "urnet_dns_resolver_settings_as_custom") {
+			return nil
+		}
+	}
+	r0 := sdk.DnsResolverSettingsAsCustom(base_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_dns_resolver_settings_as_custom")
+}
+
+//export urnet_dns_resolver_settings_with_fallback
+func urnet_dns_resolver_settings_with_fallback(base *C.char, enableFallback C.bool) *C.char {
+	defer cgoGuard("urnet_dns_resolver_settings_with_fallback")
+	var base_ *sdk.DnsResolverSettings
+	if base != nil {
+		base_ = &sdk.DnsResolverSettings{}
+		if !goJson(base, base_, "urnet_dns_resolver_settings_with_fallback") {
+			return nil
+		}
+	}
+	r0 := sdk.DnsResolverSettingsWithFallback(base_, bool(enableFallback))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_dns_resolver_settings_with_fallback")
+}
+
+//export urnet_dns_resolver_settings_with_preset
+func urnet_dns_resolver_settings_with_preset(base *C.char, presetId *C.char, personalId *C.char) *C.char {
+	defer cgoGuard("urnet_dns_resolver_settings_with_preset")
+	var base_ *sdk.DnsResolverSettings
+	if base != nil {
+		base_ = &sdk.DnsResolverSettings{}
+		if !goJson(base, base_, "urnet_dns_resolver_settings_with_preset") {
+			return nil
+		}
+	}
+	r0 := sdk.DnsResolverSettingsWithPreset(base_, goString(presetId), goString(personalId))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_dns_resolver_settings_with_preset")
+}
+
 //export urnet_encode_base58
 func urnet_encode_base58(data *C.uint8_t, data_len C.int32_t) *C.char {
 	defer cgoGuard("urnet_encode_base58")
@@ -16313,6 +17743,20 @@ func urnet_export_diagnostic_bundle(destPath *C.char, opts *C.char, outError **C
 		return nil
 	}
 	return cJson(r0, "urnet_export_diagnostic_bundle")
+}
+
+//export urnet_export_upload_logs
+func urnet_export_upload_logs(destPath *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_export_upload_logs")
+	r0, err := sdk.ExportUploadLogs(goString(destPath))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_export_upload_logs")
 }
 
 //export urnet_extender_dns_name
@@ -16837,6 +18281,50 @@ func urnet_get_default_tunnel_mtu() C.int64_t {
 	return C.int64_t(r0)
 }
 
+//export urnet_get_dns_picks
+func urnet_get_dns_picks(exitCountryCode *C.char) *C.char {
+	defer cgoGuard("urnet_get_dns_picks")
+	r0 := sdk.GetDnsPicks(goString(exitCountryCode))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_dns_picks")
+}
+
+//export urnet_get_dns_preset
+func urnet_get_dns_preset(presetId *C.char) *C.char {
+	defer cgoGuard("urnet_get_dns_preset")
+	r0 := sdk.GetDnsPreset(goString(presetId))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_dns_preset")
+}
+
+//export urnet_get_dns_preset_personal_id_for_edit
+func urnet_get_dns_preset_personal_id_for_edit(settings *C.char, presetId *C.char) *C.char {
+	defer cgoGuard("urnet_get_dns_preset_personal_id_for_edit")
+	var settings_ *sdk.DnsResolverSettings
+	if settings != nil {
+		settings_ = &sdk.DnsResolverSettings{}
+		if !goJson(settings, settings_, "urnet_get_dns_preset_personal_id_for_edit") {
+			return nil
+		}
+	}
+	r0 := sdk.GetDnsPresetPersonalIdForEdit(settings_, goString(presetId))
+	return cString(string(r0))
+}
+
+//export urnet_get_dns_preset_providers
+func urnet_get_dns_preset_providers() *C.char {
+	defer cgoGuard("urnet_get_dns_preset_providers")
+	r0 := sdk.GetDnsPresetProviders()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_dns_preset_providers")
+}
+
 //export urnet_get_extender_color_hex
 func urnet_get_extender_color_hex(ip *C.char) *C.char {
 	defer cgoGuard("urnet_get_extender_color_hex")
@@ -16943,6 +18431,13 @@ func urnet_get_tunnel_local_prefix_length_ipv6() C.int64_t {
 	return C.int64_t(r0)
 }
 
+//export urnet_google_sign_in_failure_message
+func urnet_google_sign_in_failure_message(source *C.char, domain *C.char, code C.int64_t, message *C.char) *C.char {
+	defer cgoGuard("urnet_google_sign_in_failure_message")
+	r0 := sdk.GoogleSignInFailureMessage(goString(source), goString(domain), int(int64(code)), goString(message))
+	return cString(string(r0))
+}
+
 //export urnet_gossip_url
 func urnet_gossip_url(key *C.char, values *C.char) *C.char {
 	defer cgoGuard("urnet_gossip_url")
@@ -17026,10 +18521,45 @@ func urnet_is_balance_code_format_valid(secret *C.char) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_is_cant_reach_error
+func urnet_is_cant_reach_error(errorMessage *C.char) C.bool {
+	defer cgoGuard("urnet_is_cant_reach_error")
+	r0 := sdk.IsCantReachError(goString(errorMessage))
+	return C.bool(r0)
+}
+
 //export urnet_is_checkout_redirect
 func urnet_is_checkout_redirect(uri *C.char) C.bool {
 	defer cgoGuard("urnet_is_checkout_redirect")
 	r0 := sdk.IsCheckoutRedirect(goString(uri))
+	return C.bool(r0)
+}
+
+//export urnet_is_favorite_exit
+func urnet_is_favorite_exit(location *C.char) C.bool {
+	defer cgoGuard("urnet_is_favorite_exit")
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_is_favorite_exit") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.IsFavoriteExit(location_)
+	return C.bool(r0)
+}
+
+//export urnet_is_invalid_user_auth_phone
+func urnet_is_invalid_user_auth_phone(userAuth *C.char) C.bool {
+	defer cgoGuard("urnet_is_invalid_user_auth_phone")
+	r0 := sdk.IsInvalidUserAuthPhone(goString(userAuth))
+	return C.bool(r0)
+}
+
+//export urnet_is_microsoft_sign_in_return_url
+func urnet_is_microsoft_sign_in_return_url(returnUrl *C.char) C.bool {
+	defer cgoGuard("urnet_is_microsoft_sign_in_return_url")
+	r0 := sdk.IsMicrosoftSignInReturnUrl(goString(returnUrl))
 	return C.bool(r0)
 }
 
@@ -17047,10 +18577,42 @@ func urnet_is_purchase_report_terminal(status *C.char) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_is_sandbox_purchase_refusal
+func urnet_is_sandbox_purchase_refusal(result *C.char) C.bool {
+	defer cgoGuard("urnet_is_sandbox_purchase_refusal")
+	var result_ *sdk.VerifyStorePurchaseResult
+	if result != nil {
+		result_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(result, result_, "urnet_is_sandbox_purchase_refusal") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.IsSandboxPurchaseRefusal(result_)
+	return C.bool(r0)
+}
+
 //export urnet_is_valid_payment_reference
 func urnet_is_valid_payment_reference(s *C.char) C.bool {
 	defer cgoGuard("urnet_is_valid_payment_reference")
 	r0 := sdk.IsValidPaymentReference(goString(s))
+	return C.bool(r0)
+}
+
+//export urnet_is_valid_user_auth_phone
+func urnet_is_valid_user_auth_phone(userAuth *C.char) C.bool {
+	defer cgoGuard("urnet_is_valid_user_auth_phone")
+	r0 := sdk.IsValidUserAuthPhone(goString(userAuth))
+	return C.bool(r0)
+}
+
+//export urnet_local_auth_state_snapshot_get_account_sign_in_required
+func urnet_local_auth_state_snapshot_get_account_sign_in_required(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_local_auth_state_snapshot_get_account_sign_in_required")
+	self_, ok := resolveHandle[*sdk.LocalAuthStateSnapshot](uint64(self), "urnet_local_auth_state_snapshot_get_account_sign_in_required")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetAccountSignInRequired()
 	return C.bool(r0)
 }
 
@@ -17225,6 +18787,50 @@ func urnet_local_auth_state_snapshot_set_default_location(self C.uint64_t, locat
 		}
 	}
 	err := self_.SetDefaultLocation(location_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_add_excluded_exit_location
+func urnet_local_state_add_excluded_exit_location(self C.uint64_t, location *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_add_excluded_exit_location")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_add_excluded_exit_location")
+	if !ok {
+		return C.bool(false)
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_local_state_add_excluded_exit_location") {
+			return C.bool(false)
+		}
+	}
+	err := self_.AddExcludedExitLocation(location_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_add_favorite_location
+func urnet_local_state_add_favorite_location(self C.uint64_t, location *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_add_favorite_location")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_add_favorite_location")
+	if !ok {
+		return C.bool(false)
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_local_state_add_favorite_location") {
+			return C.bool(false)
+		}
+	}
+	err := self_.AddFavoriteLocation(location_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -17418,6 +19024,20 @@ func urnet_local_state_get_dns_resolver_settings(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_local_state_get_dns_resolver_settings")
 }
 
+//export urnet_local_state_get_excluded_exit_locations
+func urnet_local_state_get_excluded_exit_locations(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_local_state_get_excluded_exit_locations")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_excluded_exit_locations")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetExcludedExitLocations()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_local_state_get_excluded_exit_locations")
+}
+
 //export urnet_local_state_get_extender_gossip_mode
 func urnet_local_state_get_extender_gossip_mode(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_local_state_get_extender_gossip_mode")
@@ -17427,6 +19047,34 @@ func urnet_local_state_get_extender_gossip_mode(self C.uint64_t) *C.char {
 	}
 	r0 := self_.GetExtenderGossipMode()
 	return cString(string(r0))
+}
+
+//export urnet_local_state_get_favorite_locations
+func urnet_local_state_get_favorite_locations(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_local_state_get_favorite_locations")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_favorite_locations")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetFavoriteLocations()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_local_state_get_favorite_locations")
+}
+
+//export urnet_local_state_get_hotspot_proxy_preferences
+func urnet_local_state_get_hotspot_proxy_preferences(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_local_state_get_hotspot_proxy_preferences")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_hotspot_proxy_preferences")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetHotspotProxyPreferences()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_local_state_get_hotspot_proxy_preferences")
 }
 
 //export urnet_local_state_get_instance_id
@@ -17495,6 +19143,17 @@ func urnet_local_state_get_provide_extender(self C.uint64_t) C.bool {
 		return C.bool(false)
 	}
 	r0 := self_.GetProvideExtender()
+	return C.bool(r0)
+}
+
+//export urnet_local_state_get_provide_extender_port_mapping
+func urnet_local_state_get_provide_extender_port_mapping(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_local_state_get_provide_extender_port_mapping")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_provide_extender_port_mapping")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetProvideExtenderPortMapping()
 	return C.bool(r0)
 }
 
@@ -17620,6 +19279,42 @@ func urnet_local_state_get_vpn_interface_while_offline(self C.uint64_t) C.bool {
 		return C.bool(false)
 	}
 	r0 := self_.GetVpnInterfaceWhileOffline()
+	return C.bool(r0)
+}
+
+//export urnet_local_state_is_excluded_exit_location
+func urnet_local_state_is_excluded_exit_location(self C.uint64_t, location *C.char) C.bool {
+	defer cgoGuard("urnet_local_state_is_excluded_exit_location")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_is_excluded_exit_location")
+	if !ok {
+		return C.bool(false)
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_local_state_is_excluded_exit_location") {
+			return C.bool(false)
+		}
+	}
+	r0 := self_.IsExcludedExitLocation(location_)
+	return C.bool(r0)
+}
+
+//export urnet_local_state_is_favorite_location
+func urnet_local_state_is_favorite_location(self C.uint64_t, location *C.char) C.bool {
+	defer cgoGuard("urnet_local_state_is_favorite_location")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_is_favorite_location")
+	if !ok {
+		return C.bool(false)
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_local_state_is_favorite_location") {
+			return C.bool(false)
+		}
+	}
+	r0 := self_.IsFavoriteLocation(location_)
 	return C.bool(r0)
 }
 
@@ -17780,6 +19475,50 @@ func urnet_local_state_read_device_local_key_material(self C.uint64_t, outError 
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_local_state_remove_excluded_exit_location
+func urnet_local_state_remove_excluded_exit_location(self C.uint64_t, location *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_remove_excluded_exit_location")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_remove_excluded_exit_location")
+	if !ok {
+		return C.bool(false)
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_local_state_remove_excluded_exit_location") {
+			return C.bool(false)
+		}
+	}
+	err := self_.RemoveExcludedExitLocation(location_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_remove_favorite_location
+func urnet_local_state_remove_favorite_location(self C.uint64_t, location *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_remove_favorite_location")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_remove_favorite_location")
+	if !ok {
+		return C.bool(false)
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_local_state_remove_favorite_location") {
+			return C.bool(false)
+		}
+	}
+	err := self_.RemoveFavoriteLocation(location_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_local_state_select_client_jwt_for_instance
@@ -18058,6 +19797,28 @@ func urnet_local_state_set_extender_gossip_mode(self C.uint64_t, mode *C.char, o
 	return C.bool(true)
 }
 
+//export urnet_local_state_set_hotspot_proxy_preferences
+func urnet_local_state_set_hotspot_proxy_preferences(self C.uint64_t, preferences *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_set_hotspot_proxy_preferences")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_set_hotspot_proxy_preferences")
+	if !ok {
+		return C.bool(false)
+	}
+	var preferences_ *sdk.HotspotProxyPreferences
+	if preferences != nil {
+		preferences_ = &sdk.HotspotProxyPreferences{}
+		if !goJson(preferences, preferences_, "urnet_local_state_set_hotspot_proxy_preferences") {
+			return C.bool(false)
+		}
+	}
+	err := self_.SetHotspotProxyPreferences(preferences_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_local_state_set_instance_id
 func urnet_local_state_set_instance_id(self C.uint64_t, instanceId *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_local_state_set_instance_id")
@@ -18163,6 +19924,21 @@ func urnet_local_state_set_provide_extender(self C.uint64_t, provideExtender C.b
 		return C.bool(false)
 	}
 	err := self_.SetProvideExtender(bool(provideExtender))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_set_provide_extender_port_mapping
+func urnet_local_state_set_provide_extender_port_mapping(self C.uint64_t, portMapping C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_set_provide_extender_port_mapping")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_set_provide_extender_port_mapping")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetProvideExtenderPortMapping(bool(portMapping))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
@@ -18505,6 +20281,12 @@ func urnet_log_app_info(tag *C.char, message *C.char) {
 	sdk.LogAppInfo(goString(tag), goString(message))
 }
 
+//export urnet_log_google_sign_in_failure
+func urnet_log_google_sign_in_failure(source *C.char, domain *C.char, code C.int64_t) {
+	defer cgoGuard("urnet_log_google_sign_in_failure")
+	sdk.LogGoogleSignInFailure(goString(source), goString(domain), int(int64(code)))
+}
+
 //export urnet_log_inventory
 func urnet_log_inventory() *C.char {
 	defer cgoGuard("urnet_log_inventory")
@@ -18513,6 +20295,16 @@ func urnet_log_inventory() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_log_inventory")
+}
+
+//export urnet_log_tails
+func urnet_log_tails() *C.char {
+	defer cgoGuard("urnet_log_tails")
+	r0 := sdk.LogTails()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_log_tails")
 }
 
 //export urnet_login_view_controller_close
@@ -18539,6 +20331,121 @@ func urnet_login_view_controller_start(self C.uint64_t) {
 func urnet_login_view_controller_stop(self C.uint64_t) {
 	defer cgoGuard("urnet_login_view_controller_stop")
 	self_, ok := resolveHandle[*sdk.LoginViewController](uint64(self), "urnet_login_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_low_data_warning_for_balance
+func urnet_low_data_warning_for_balance(localState C.uint64_t, result *C.char) *C.char {
+	defer cgoGuard("urnet_low_data_warning_for_balance")
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_low_data_warning_for_balance")
+		if !ok {
+			return nil
+		}
+	}
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_low_data_warning_for_balance") {
+			return nil
+		}
+	}
+	r0 := sdk.LowDataWarningForBalance(localState_, result_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_low_data_warning_for_balance")
+}
+
+//export urnet_manage_devices_view_controller_add_manage_devices_listener
+func urnet_manage_devices_view_controller_add_manage_devices_listener(self C.uint64_t, listener_manage_devices_changed C.urnet_manage_devices_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_manage_devices_view_controller_add_manage_devices_listener")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_add_manage_devices_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ManageDevicesListener
+	if listener_manage_devices_changed != nil {
+		listener_ = &cAdapterManageDevicesListener{cbManageDevicesChanged: listener_manage_devices_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddManageDevicesListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_manage_devices_view_controller_close
+func urnet_manage_devices_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_manage_devices_view_controller_close")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_manage_devices_view_controller_get_can_manage
+func urnet_manage_devices_view_controller_get_can_manage(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_manage_devices_view_controller_get_can_manage")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_get_can_manage")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetCanManage()
+	return C.bool(r0)
+}
+
+//export urnet_manage_devices_view_controller_get_snapshot
+func urnet_manage_devices_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_manage_devices_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_manage_devices_view_controller_get_snapshot")
+}
+
+//export urnet_manage_devices_view_controller_refresh
+func urnet_manage_devices_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_manage_devices_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_manage_devices_view_controller_remove_device
+func urnet_manage_devices_view_controller_remove_device(self C.uint64_t, clientId *C.char) {
+	defer cgoGuard("urnet_manage_devices_view_controller_remove_device")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_remove_device")
+	if !ok {
+		return
+	}
+	self_.RemoveDevice(goId(clientId, "urnet_manage_devices_view_controller_remove_device"))
+}
+
+//export urnet_manage_devices_view_controller_start
+func urnet_manage_devices_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_manage_devices_view_controller_start")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_manage_devices_view_controller_stop
+func urnet_manage_devices_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_manage_devices_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.ManageDevicesViewController](uint64(self), "urnet_manage_devices_view_controller_stop")
 	if !ok {
 		return
 	}
@@ -18594,6 +20501,86 @@ func urnet_memory_teardown_observation_wait_for_device_close(self C.uint64_t, ti
 	}
 	r0 := self_.WaitForDeviceClose(int64(timeoutMilliseconds))
 	return C.bool(r0)
+}
+
+//export urnet_microsoft_sign_in_attempt_encode
+func urnet_microsoft_sign_in_attempt_encode(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_microsoft_sign_in_attempt_encode")
+	self_, ok := resolveHandle[*sdk.MicrosoftSignInAttempt](uint64(self), "urnet_microsoft_sign_in_attempt_encode")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Encode()
+	return cString(string(r0))
+}
+
+//export urnet_microsoft_sign_in_attempt_finish
+func urnet_microsoft_sign_in_attempt_finish(self C.uint64_t, returnUrl *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_microsoft_sign_in_attempt_finish")
+	self_, ok := resolveHandle[*sdk.MicrosoftSignInAttempt](uint64(self), "urnet_microsoft_sign_in_attempt_finish")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Finish(goString(returnUrl))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_microsoft_sign_in_attempt_finish")
+}
+
+//export urnet_microsoft_sign_in_attempt_get_nonce
+func urnet_microsoft_sign_in_attempt_get_nonce(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_microsoft_sign_in_attempt_get_nonce")
+	self_, ok := resolveHandle[*sdk.MicrosoftSignInAttempt](uint64(self), "urnet_microsoft_sign_in_attempt_get_nonce")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetNonce()
+	return cString(string(r0))
+}
+
+//export urnet_microsoft_sign_in_attempt_get_return_scheme
+func urnet_microsoft_sign_in_attempt_get_return_scheme(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_microsoft_sign_in_attempt_get_return_scheme")
+	self_, ok := resolveHandle[*sdk.MicrosoftSignInAttempt](uint64(self), "urnet_microsoft_sign_in_attempt_get_return_scheme")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetReturnScheme()
+	return cString(string(r0))
+}
+
+//export urnet_microsoft_sign_in_attempt_get_state
+func urnet_microsoft_sign_in_attempt_get_state(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_microsoft_sign_in_attempt_get_state")
+	self_, ok := resolveHandle[*sdk.MicrosoftSignInAttempt](uint64(self), "urnet_microsoft_sign_in_attempt_get_state")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetState()
+	return cString(string(r0))
+}
+
+//export urnet_microsoft_sign_in_attempt_start_url
+func urnet_microsoft_sign_in_attempt_start_url(self C.uint64_t, apiUrl *C.char) *C.char {
+	defer cgoGuard("urnet_microsoft_sign_in_attempt_start_url")
+	self_, ok := resolveHandle[*sdk.MicrosoftSignInAttempt](uint64(self), "urnet_microsoft_sign_in_attempt_start_url")
+	if !ok {
+		return nil
+	}
+	r0 := self_.StartUrl(goString(apiUrl))
+	return cString(string(r0))
+}
+
+//export urnet_microsoft_sign_in_error_code_of
+func urnet_microsoft_sign_in_error_code_of(errorMessage *C.char) *C.char {
+	defer cgoGuard("urnet_microsoft_sign_in_error_code_of")
+	r0 := sdk.MicrosoftSignInErrorCodeOf(goString(errorMessage))
+	return cString(string(r0))
 }
 
 //export urnet_monthly_equivalent_amount
@@ -18678,6 +20665,17 @@ func urnet_network_session_info_get_accept_until(self C.uint64_t) C.int64_t {
 	return cTime(r0)
 }
 
+//export urnet_network_session_info_get_client_kind
+func urnet_network_session_info_get_client_kind(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_session_info_get_client_kind")
+	self_, ok := resolveHandle[*sdk.NetworkSessionInfo](uint64(self), "urnet_network_session_info_get_client_kind")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetClientKind()
+	return cString(string(r0))
+}
+
 //export urnet_network_session_info_get_create_time
 func urnet_network_session_info_get_create_time(self C.uint64_t) C.int64_t {
 	defer cgoGuard("urnet_network_session_info_get_create_time")
@@ -18756,6 +20754,17 @@ func urnet_network_session_info_get_session_id(self C.uint64_t) *C.char {
 	}
 	r0 := self_.GetSessionId()
 	return cId(r0)
+}
+
+//export urnet_network_session_info_get_session_kind
+func urnet_network_session_info_get_session_kind(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_session_info_get_session_kind")
+	self_, ok := resolveHandle[*sdk.NetworkSessionInfo](uint64(self), "urnet_network_session_info_get_session_kind")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSessionKind()
+	return cString(string(r0))
 }
 
 //export urnet_network_session_info_get_token_expire_time
@@ -18887,6 +20896,17 @@ func urnet_network_sessions_result_get_legacy_coverage(self C.uint64_t) *C.char 
 		return nil
 	}
 	r0 := self_.GetLegacyCoverage()
+	return cString(string(r0))
+}
+
+//export urnet_network_sessions_result_get_next_cursor
+func urnet_network_sessions_result_get_next_cursor(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_sessions_result_get_next_cursor")
+	self_, ok := resolveHandle[*sdk.NetworkSessionsResult](uint64(self), "urnet_network_sessions_result_get_next_cursor")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetNextCursor()
 	return cString(string(r0))
 }
 
@@ -19901,6 +21921,20 @@ func urnet_network_space_manager_update_network_space_values(self C.uint64_t, ke
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_network_user_email_sign_in
+func urnet_network_user_email_sign_in(user *C.char) *C.char {
+	defer cgoGuard("urnet_network_user_email_sign_in")
+	var user_ *sdk.NetworkUser
+	if user != nil {
+		user_ = &sdk.NetworkUser{}
+		if !goJson(user, user_, "urnet_network_user_email_sign_in") {
+			return nil
+		}
+	}
+	r0 := sdk.NetworkUserEmailSignIn(user_)
+	return cString(string(r0))
+}
+
 //export urnet_network_user_view_controller_add_is_loading_listener
 func urnet_network_user_view_controller_add_is_loading_listener(self C.uint64_t, listener_state_changed C.urnet_is_network_user_loading_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_network_user_view_controller_add_is_loading_listener")
@@ -20112,6 +22146,26 @@ func urnet_new_client_info(deviceType *C.char, appVersion *C.char) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_new_client_info")
+}
+
+//export urnet_new_client_info_with_distribution
+func urnet_new_client_info_with_distribution(deviceType *C.char, appVersion *C.char, distribution *C.char) *C.char {
+	defer cgoGuard("urnet_new_client_info_with_distribution")
+	r0 := sdk.NewClientInfoWithDistribution(goString(deviceType), goString(appVersion), goString(distribution))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_client_info_with_distribution")
+}
+
+//export urnet_new_client_limit_notice_tracker
+func urnet_new_client_limit_notice_tracker() C.uint64_t {
+	defer cgoGuard("urnet_new_client_limit_notice_tracker")
+	r0 := sdk.NewClientLimitNoticeTracker()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_new_connect_first_event
@@ -20387,6 +22441,20 @@ func urnet_new_login_view_controller(api C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_microsoft_sign_in_attempt
+func urnet_new_microsoft_sign_in_attempt(platform *C.char, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_new_microsoft_sign_in_attempt")
+	r0, err := sdk.NewMicrosoftSignInAttempt(goString(platform))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_network_name_validation_view_controller
 func urnet_new_network_name_validation_view_controller(api C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_new_network_name_validation_view_controller")
@@ -20551,6 +22619,26 @@ func urnet_new_platform_device_remote(networkSpace C.uint64_t, byJwt *C.char, pr
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_pro_features_notice_tracker
+func urnet_new_pro_features_notice_tracker() C.uint64_t {
+	defer cgoGuard("urnet_new_pro_features_notice_tracker")
+	r0 := sdk.NewProFeaturesNoticeTracker()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_provide_share_limits
+func urnet_new_provide_share_limits(maxBytesPerSecond C.int64_t, monthlyByteCount C.int64_t) *C.char {
+	defer cgoGuard("urnet_new_provide_share_limits")
+	r0 := sdk.NewProvideShareLimits(int64(maxBytesPerSecond), int64(monthlyByteCount))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_provide_share_limits")
+}
+
 //export urnet_new_proxy_device_with_defaults
 func urnet_new_proxy_device_with_defaults(proxyConfig *C.char, setupNewDeviceCallback_setup_new_device C.urnet_setup_new_device_cb, setupNewDeviceCallback_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_new_proxy_device_with_defaults")
@@ -20612,6 +22700,50 @@ func urnet_new_purchase_started_event(store *C.char, product *C.char, plan *C.ch
 	return cJson(r0, "urnet_new_purchase_started_event")
 }
 
+//export urnet_new_reengage_in_app
+func urnet_new_reengage_in_app(networkSpace C.uint64_t, platform *C.char, eventQueue C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_reengage_in_app")
+	var networkSpace_ *sdk.NetworkSpace
+	if networkSpace != 0 {
+		var ok bool
+		networkSpace_, ok = resolveHandle[*sdk.NetworkSpace](uint64(networkSpace), "urnet_new_reengage_in_app")
+		if !ok {
+			return 0
+		}
+	}
+	var eventQueue_ *sdk.ClientEventQueue
+	if eventQueue != 0 {
+		var ok bool
+		eventQueue_, ok = resolveHandle[*sdk.ClientEventQueue](uint64(eventQueue), "urnet_new_reengage_in_app")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewReengageInApp(networkSpace_, goString(platform), eventQueue_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_reengage_in_app_in_dir
+func urnet_new_reengage_in_app_in_dir(stateDir *C.char, platform *C.char, eventQueue C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_reengage_in_app_in_dir")
+	var eventQueue_ *sdk.ClientEventQueue
+	if eventQueue != 0 {
+		var ok bool
+		eventQueue_, ok = resolveHandle[*sdk.ClientEventQueue](uint64(eventQueue), "urnet_new_reengage_in_app_in_dir")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewReengageInAppInDir(goString(stateDir), goString(platform), eventQueue_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_sidecar_local
 func urnet_new_sidecar_local(networkSpace C.uint64_t, keyStore_delete_secret C.urnet_sidecar_key_store_delete_secret_cb, keyStore_get_secret C.urnet_sidecar_key_store_get_secret_cb, keyStore_put_secret C.urnet_sidecar_key_store_put_secret_cb, keyStore_user_data unsafe.Pointer, presenceSigner_get_attestation C.urnet_sidecar_presence_signer_get_attestation_cb, presenceSigner_sign_with_presence C.urnet_sidecar_presence_signer_sign_with_presence_cb, presenceSigner_user_data unsafe.Pointer, settings *C.char, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_new_sidecar_local")
@@ -20662,6 +22794,28 @@ func urnet_new_sidecar_remote(presenceSigner_get_attestation C.urnet_sidecar_pre
 		setErrorOut(outError, err)
 		return 0
 	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_sign_in_manage_devices_view_controller
+func urnet_new_sign_in_manage_devices_view_controller(api C.uint64_t, networkByJwt *C.char, retry_retry_sign_in C.urnet_manage_devices_sign_in_retry_cb, retry_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_new_sign_in_manage_devices_view_controller")
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_new_sign_in_manage_devices_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	var retry_ sdk.ManageDevicesSignInRetry
+	if retry_retry_sign_in != nil {
+		retry_ = &cAdapterManageDevicesSignInRetry{cbRetrySignIn: retry_retry_sign_in, userData: retry_user_data}
+	}
+	r0 := sdk.NewSignInManageDevicesViewController(api_, goString(networkByJwt), retry_)
 	if r0 == nil {
 		return 0
 	}
@@ -20795,6 +22949,34 @@ func urnet_new_subscription_balance_view_controller(api C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_subscription_pro_tracker
+func urnet_new_subscription_pro_tracker() C.uint64_t {
+	defer cgoGuard("urnet_new_subscription_pro_tracker")
+	r0 := sdk.NewSubscriptionProTracker()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_subscription_state_tracker
+func urnet_new_subscription_state_tracker(api C.uint64_t, cryptoPaySupported C.bool) C.uint64_t {
+	defer cgoGuard("urnet_new_subscription_state_tracker")
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_new_subscription_state_tracker")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewSubscriptionStateTracker(api_, bool(cryptoPaySupported))
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_time_unix_milli
 func urnet_new_time_unix_milli(unixMilli C.int64_t) C.int64_t {
 	defer cgoGuard("urnet_new_time_unix_milli")
@@ -20880,6 +23062,20 @@ func urnet_normal_extender_gossip_mode(mode *C.char) *C.char {
 func urnet_normalize_bittensor_signature(signature *C.char) *C.char {
 	defer cgoGuard("urnet_normalize_bittensor_signature")
 	r0 := sdk.NormalizeBittensorSignature(goString(signature))
+	return cString(string(r0))
+}
+
+//export urnet_normalize_dns_preset_personal_id
+func urnet_normalize_dns_preset_personal_id(presetId *C.char, input *C.char) *C.char {
+	defer cgoGuard("urnet_normalize_dns_preset_personal_id")
+	r0 := sdk.NormalizeDnsPresetPersonalId(goString(presetId), goString(input))
+	return cString(string(r0))
+}
+
+//export urnet_normalize_email_change_code
+func urnet_normalize_email_change_code(code *C.char) *C.char {
+	defer cgoGuard("urnet_normalize_email_change_code")
+	r0 := sdk.NormalizeEmailChangeCode(goString(code))
 	return cString(string(r0))
 }
 
@@ -21010,6 +23206,23 @@ func urnet_parse_vless_link(link *C.char) *C.char {
 	return cJson(r0, "urnet_parse_vless_link")
 }
 
+//export urnet_pay_sheet_disclosure_for
+func urnet_pay_sheet_disclosure_for(result *C.char) *C.char {
+	defer cgoGuard("urnet_pay_sheet_disclosure_for")
+	var result_ *sdk.StripePaymentSheetResult
+	if result != nil {
+		result_ = &sdk.StripePaymentSheetResult{}
+		if !goJson(result, result_, "urnet_pay_sheet_disclosure_for") {
+			return nil
+		}
+	}
+	r0 := sdk.PaySheetDisclosureFor(result_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_pay_sheet_disclosure_for")
+}
+
 //export urnet_payment_method_allows_plan
 func urnet_payment_method_allows_plan(method *C.char, plan *C.char) C.bool {
 	defer cgoGuard("urnet_payment_method_allows_plan")
@@ -21120,6 +23333,13 @@ func urnet_peer_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
+}
+
+//export urnet_plan_account_name
+func urnet_plan_account_name(networkName *C.char, guest C.bool) *C.char {
+	defer cgoGuard("urnet_plan_account_name")
+	r0 := sdk.PlanAccountName(goString(networkName), bool(guest))
+	return cString(string(r0))
 }
 
 //export urnet_points_leaderboard_key_of
@@ -21537,6 +23757,153 @@ func urnet_post_quantum_identity_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_pro_features_notice_tracker_dismiss
+func urnet_pro_features_notice_tracker_dismiss(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_pro_features_notice_tracker_dismiss")
+	self_, ok := resolveHandle[*sdk.ProFeaturesNoticeTracker](uint64(self), "urnet_pro_features_notice_tracker_dismiss")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Dismiss()
+	return cString(string(r0))
+}
+
+//export urnet_pro_features_notice_tracker_get_shown_prompt
+func urnet_pro_features_notice_tracker_get_shown_prompt(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_pro_features_notice_tracker_get_shown_prompt")
+	self_, ok := resolveHandle[*sdk.ProFeaturesNoticeTracker](uint64(self), "urnet_pro_features_notice_tracker_get_shown_prompt")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetShownPrompt()
+	return cString(string(r0))
+}
+
+//export urnet_pro_features_notice_tracker_reset
+func urnet_pro_features_notice_tracker_reset(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_pro_features_notice_tracker_reset")
+	self_, ok := resolveHandle[*sdk.ProFeaturesNoticeTracker](uint64(self), "urnet_pro_features_notice_tracker_reset")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Reset()
+	return cString(string(r0))
+}
+
+//export urnet_pro_features_notice_tracker_update
+func urnet_pro_features_notice_tracker_update(self C.uint64_t, status *C.char) *C.char {
+	defer cgoGuard("urnet_pro_features_notice_tracker_update")
+	self_, ok := resolveHandle[*sdk.ProFeaturesNoticeTracker](uint64(self), "urnet_pro_features_notice_tracker_update")
+	if !ok {
+		return nil
+	}
+	var status_ *sdk.ProFeaturesStatus
+	if status != nil {
+		status_ = &sdk.ProFeaturesStatus{}
+		if !goJson(status, status_, "urnet_pro_features_notice_tracker_update") {
+			return nil
+		}
+	}
+	r0 := self_.Update(status_)
+	return cString(string(r0))
+}
+
+//export urnet_pro_features_status_for
+func urnet_pro_features_status_for(result *C.char) *C.char {
+	defer cgoGuard("urnet_pro_features_status_for")
+	var result_ *sdk.NetworkClientsResult
+	if result != nil {
+		result_ = &sdk.NetworkClientsResult{}
+		if !goJson(result, result_, "urnet_pro_features_status_for") {
+			return nil
+		}
+	}
+	r0 := sdk.ProFeaturesStatusFor(result_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_pro_features_status_for")
+}
+
+//export urnet_pro_features_view_controller_add_pro_features_listener
+func urnet_pro_features_view_controller_add_pro_features_listener(self C.uint64_t, listener_pro_features_changed C.urnet_pro_features_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_pro_features_view_controller_add_pro_features_listener")
+	self_, ok := resolveHandle[*sdk.ProFeaturesViewController](uint64(self), "urnet_pro_features_view_controller_add_pro_features_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ProFeaturesListener
+	if listener_pro_features_changed != nil {
+		listener_ = &cAdapterProFeaturesListener{cbProFeaturesChanged: listener_pro_features_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddProFeaturesListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_pro_features_view_controller_close
+func urnet_pro_features_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_pro_features_view_controller_close")
+	self_, ok := resolveHandle[*sdk.ProFeaturesViewController](uint64(self), "urnet_pro_features_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_pro_features_view_controller_dismiss_main_notice
+func urnet_pro_features_view_controller_dismiss_main_notice(self C.uint64_t) {
+	defer cgoGuard("urnet_pro_features_view_controller_dismiss_main_notice")
+	self_, ok := resolveHandle[*sdk.ProFeaturesViewController](uint64(self), "urnet_pro_features_view_controller_dismiss_main_notice")
+	if !ok {
+		return
+	}
+	self_.DismissMainNotice()
+}
+
+//export urnet_pro_features_view_controller_get_snapshot
+func urnet_pro_features_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_pro_features_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.ProFeaturesViewController](uint64(self), "urnet_pro_features_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_pro_features_view_controller_get_snapshot")
+}
+
+//export urnet_pro_features_view_controller_refresh
+func urnet_pro_features_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_pro_features_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.ProFeaturesViewController](uint64(self), "urnet_pro_features_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_pro_features_view_controller_start
+func urnet_pro_features_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_pro_features_view_controller_start")
+	self_, ok := resolveHandle[*sdk.ProFeaturesViewController](uint64(self), "urnet_pro_features_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_pro_features_view_controller_stop
+func urnet_pro_features_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_pro_features_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.ProFeaturesViewController](uint64(self), "urnet_pro_features_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_provide_view_controller_close
 func urnet_provide_view_controller_close(self C.uint64_t) {
 	defer cgoGuard("urnet_provide_view_controller_close")
@@ -21799,6 +24166,31 @@ func urnet_provider_status_view_controller_get_last_fetch_error(self C.uint64_t)
 	return cString(string(r0))
 }
 
+//export urnet_provider_status_view_controller_get_network_provided
+func urnet_provider_status_view_controller_get_network_provided(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_provider_status_view_controller_get_network_provided")
+	self_, ok := resolveHandle[*sdk.ProviderStatusViewController](uint64(self), "urnet_provider_status_view_controller_get_network_provided")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetNetworkProvided()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_provider_status_view_controller_get_network_provided")
+}
+
+//export urnet_provider_status_view_controller_get_provided_epoch
+func urnet_provider_status_view_controller_get_provided_epoch(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_provider_status_view_controller_get_provided_epoch")
+	self_, ok := resolveHandle[*sdk.ProviderStatusViewController](uint64(self), "urnet_provider_status_view_controller_get_provided_epoch")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetProvidedEpoch()
+	return C.int64_t(r0)
+}
+
 //export urnet_provider_status_view_controller_get_provider_status
 func urnet_provider_status_view_controller_get_provider_status(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_provider_status_view_controller_get_provider_status")
@@ -21872,6 +24264,17 @@ func urnet_provider_status_view_controller_get_truncated(self C.uint64_t) C.bool
 	}
 	r0 := self_.GetTruncated()
 	return C.bool(r0)
+}
+
+//export urnet_provider_status_view_controller_get_unpaid_byte_count
+func urnet_provider_status_view_controller_get_unpaid_byte_count(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_provider_status_view_controller_get_unpaid_byte_count")
+	self_, ok := resolveHandle[*sdk.ProviderStatusViewController](uint64(self), "urnet_provider_status_view_controller_get_unpaid_byte_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetUnpaidByteCount()
+	return C.int64_t(r0)
 }
 
 //export urnet_provider_status_view_controller_refresh
@@ -21974,11 +24377,262 @@ func urnet_purchase_report_backoff_millis(attempt C.int64_t) C.int64_t {
 	return C.int64_t(r0)
 }
 
+//export urnet_purchase_report_error_code
+func urnet_purchase_report_error_code(result *C.char) *C.char {
+	defer cgoGuard("urnet_purchase_report_error_code")
+	var result_ *sdk.VerifyStorePurchaseResult
+	if result != nil {
+		result_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(result, result_, "urnet_purchase_report_error_code") {
+			return nil
+		}
+	}
+	r0 := sdk.PurchaseReportErrorCode(result_)
+	return cString(string(r0))
+}
+
 //export urnet_record_tunnel_recovery_stage
 func urnet_record_tunnel_recovery_stage(stage *C.char, result *C.char, intended C.bool, consumerPresent C.bool, hasLocation C.bool, providerCount C.int64_t, generation C.int64_t) *C.char {
 	defer cgoGuard("urnet_record_tunnel_recovery_stage")
 	r0 := sdk.RecordTunnelRecoveryStage(goString(stage), goString(result), bool(intended), bool(consumerPresent), bool(hasLocation), int64(providerCount), int64(generation))
 	return cString(string(r0))
+}
+
+//export urnet_reengage_in_app_auto_connect_offer_accepted
+func urnet_reengage_in_app_auto_connect_offer_accepted(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_auto_connect_offer_accepted")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_auto_connect_offer_accepted")
+	if !ok {
+		return
+	}
+	self_.AutoConnectOfferAccepted(goString(kind))
+}
+
+//export urnet_reengage_in_app_auto_connect_offer_dismissed
+func urnet_reengage_in_app_auto_connect_offer_dismissed(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_auto_connect_offer_dismissed")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_auto_connect_offer_dismissed")
+	if !ok {
+		return
+	}
+	self_.AutoConnectOfferDismissed(goString(kind))
+}
+
+//export urnet_reengage_in_app_auto_connect_offer_shown
+func urnet_reengage_in_app_auto_connect_offer_shown(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_auto_connect_offer_shown")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_auto_connect_offer_shown")
+	if !ok {
+		return
+	}
+	self_.AutoConnectOfferShown(goString(kind))
+}
+
+//export urnet_reengage_in_app_get_quiet_days
+func urnet_reengage_in_app_get_quiet_days(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_reengage_in_app_get_quiet_days")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_quiet_days")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetQuietDays()
+	return C.int64_t(r0)
+}
+
+//export urnet_reengage_in_app_get_reminder_plan
+func urnet_reengage_in_app_get_reminder_plan(self C.uint64_t, notificationsPermitted C.bool, utcOffsetSeconds C.int64_t) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_get_reminder_plan")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_reminder_plan")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetReminderPlan(bool(notificationsPermitted), int(int64(utcOffsetSeconds)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_get_reminder_plan")
+}
+
+//export urnet_reengage_in_app_get_reminders_enabled
+func urnet_reengage_in_app_get_reminders_enabled(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_get_reminders_enabled")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_reminders_enabled")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetRemindersEnabled()
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_get_welcome_back
+func urnet_reengage_in_app_get_welcome_back(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_get_welcome_back")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_get_welcome_back")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetWelcomeBack()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_get_welcome_back")
+}
+
+//export urnet_reengage_in_app_record_connected
+func urnet_reengage_in_app_record_connected(self C.uint64_t, notificationsPermitted C.bool, utcOffsetSeconds C.int64_t) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_record_connected")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_record_connected")
+	if !ok {
+		return nil
+	}
+	r0 := self_.RecordConnected(bool(notificationsPermitted), int(int64(utcOffsetSeconds)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_record_connected")
+}
+
+//export urnet_reengage_in_app_record_reminder_opened
+func urnet_reengage_in_app_record_reminder_opened(self C.uint64_t, day C.int64_t, highlight *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_record_reminder_opened")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_record_reminder_opened")
+	if !ok {
+		return
+	}
+	self_.RecordReminderOpened(int(int64(day)), goString(highlight))
+}
+
+//export urnet_reengage_in_app_reset
+func urnet_reengage_in_app_reset(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_reset")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_reset")
+	if !ok {
+		return
+	}
+	self_.Reset()
+}
+
+//export urnet_reengage_in_app_set_device_region
+func urnet_reengage_in_app_set_device_region(self C.uint64_t, region *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_set_device_region")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_set_device_region")
+	if !ok {
+		return
+	}
+	self_.SetDeviceRegion(goString(region))
+}
+
+//export urnet_reengage_in_app_set_plan
+func urnet_reengage_in_app_set_plan(self C.uint64_t, result *C.char) {
+	defer cgoGuard("urnet_reengage_in_app_set_plan")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_set_plan")
+	if !ok {
+		return
+	}
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_reengage_in_app_set_plan") {
+			return
+		}
+	}
+	self_.SetPlan(result_)
+}
+
+//export urnet_reengage_in_app_set_reminders_enabled
+func urnet_reengage_in_app_set_reminders_enabled(self C.uint64_t, enabled C.bool) {
+	defer cgoGuard("urnet_reengage_in_app_set_reminders_enabled")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_set_reminders_enabled")
+	if !ok {
+		return
+	}
+	self_.SetRemindersEnabled(bool(enabled))
+}
+
+//export urnet_reengage_in_app_should_offer_auto_connect
+func urnet_reengage_in_app_should_offer_auto_connect(self C.uint64_t, available C.bool, alreadyOn C.bool) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_should_offer_auto_connect")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_should_offer_auto_connect")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.ShouldOfferAutoConnect(bool(available), bool(alreadyOn))
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_submit_stop_reason
+func urnet_reengage_in_app_submit_stop_reason(self C.uint64_t, reason *C.char) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_submit_stop_reason")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_submit_stop_reason")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SubmitStopReason(goString(reason))
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_take_due_reminder
+func urnet_reengage_in_app_take_due_reminder(self C.uint64_t, day C.int64_t, notificationsPermitted C.bool) *C.char {
+	defer cgoGuard("urnet_reengage_in_app_take_due_reminder")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_take_due_reminder")
+	if !ok {
+		return nil
+	}
+	r0 := self_.TakeDueReminder(int(int64(day)), bool(notificationsPermitted))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_in_app_take_due_reminder")
+}
+
+//export urnet_reengage_in_app_welcome_back_connect
+func urnet_reengage_in_app_welcome_back_connect(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_welcome_back_connect")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_welcome_back_connect")
+	if !ok {
+		return
+	}
+	self_.WelcomeBackConnect()
+}
+
+//export urnet_reengage_in_app_welcome_back_dismissed
+func urnet_reengage_in_app_welcome_back_dismissed(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_welcome_back_dismissed")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_welcome_back_dismissed")
+	if !ok {
+		return
+	}
+	self_.WelcomeBackDismissed()
+}
+
+//export urnet_reengage_in_app_welcome_back_shown
+func urnet_reengage_in_app_welcome_back_shown(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_welcome_back_shown")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_welcome_back_shown")
+	if !ok {
+		return
+	}
+	self_.WelcomeBackShown()
+}
+
+//export urnet_reengage_reasons
+func urnet_reengage_reasons() *C.char {
+	defer cgoGuard("urnet_reengage_reasons")
+	r0 := sdk.ReengageReasons()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_reasons")
+}
+
+//export urnet_reengage_reminder_keys
+func urnet_reengage_reminder_keys() *C.char {
+	defer cgoGuard("urnet_reengage_reminder_keys")
+	r0 := sdk.ReengageReminderKeys()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reengage_reminder_keys")
 }
 
 //export urnet_referral_code_view_controller_add_referral_code_fetch_error_listener
@@ -22174,6 +24828,17 @@ func urnet_session_last_used_get_country_code(self C.uint64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_session_last_used_get_device_kind
+func urnet_session_last_used_get_device_kind(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_session_last_used_get_device_kind")
+	self_, ok := resolveHandle[*sdk.SessionLastUsed](uint64(self), "urnet_session_last_used_get_device_kind")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetDeviceKind()
+	return cString(string(r0))
+}
+
 //export urnet_session_last_used_get_device_type
 func urnet_session_last_used_get_device_type(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_session_last_used_get_device_type")
@@ -22182,6 +24847,17 @@ func urnet_session_last_used_get_device_type(self C.uint64_t) *C.char {
 		return nil
 	}
 	r0 := self_.GetDeviceType()
+	return cString(string(r0))
+}
+
+//export urnet_session_last_used_get_distribution
+func urnet_session_last_used_get_distribution(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_session_last_used_get_distribution")
+	self_, ok := resolveHandle[*sdk.SessionLastUsed](uint64(self), "urnet_session_last_used_get_distribution")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetDistribution()
 	return cString(string(r0))
 }
 
@@ -22349,6 +25025,12 @@ func urnet_set_control_ip_family_policy(policy C.int64_t) {
 func urnet_set_device_rpc_h1_plus_enabled(enabled C.bool) {
 	defer cgoGuard("urnet_set_device_rpc_h1_plus_enabled")
 	sdk.SetDeviceRpcH1PlusEnabled(bool(enabled))
+}
+
+//export urnet_set_dns_presets_hide_ad_blocking
+func urnet_set_dns_presets_hide_ad_blocking(hide C.bool) {
+	defer cgoGuard("urnet_set_dns_presets_hide_ad_blocking")
+	sdk.SetDnsPresetsHideAdBlocking(bool(hide))
 }
 
 //export urnet_set_egress_interface_index
@@ -25557,6 +28239,26 @@ func urnet_sn_claims_for(settings *C.char, coldkeySs58 *C.char, fromEpoch C.int6
 	sdk.SnClaimsFor(settings_, goString(coldkeySs58), int64(fromEpoch), callback_)
 }
 
+//export urnet_sn_ctf_client_of
+func urnet_sn_ctf_client_of(answerJson *C.char) *C.char {
+	defer cgoGuard("urnet_sn_ctf_client_of")
+	r0 := sdk.SnCtfClientOf(goString(answerJson))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_ctf_client_of")
+}
+
+//export urnet_sn_ctf_client_of_response
+func urnet_sn_ctf_client_of_response(statusCode C.int64_t, answerJson *C.char, networkCredential C.bool) *C.char {
+	defer cgoGuard("urnet_sn_ctf_client_of_response")
+	r0 := sdk.SnCtfClientOfResponse(int(int64(statusCode)), goString(answerJson), bool(networkCredential))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_ctf_client_of_response")
+}
+
 //export urnet_sn_fleet_binding_digest
 func urnet_sn_fleet_binding_digest(bindingJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sn_fleet_binding_digest")
@@ -25747,6 +28449,55 @@ func urnet_sn_ledger_accounts_for(settings *C.char, coldkeySs58 *C.char, callbac
 	sdk.SnLedgerAccountsFor(settings_, goString(coldkeySs58), callback_)
 }
 
+//export urnet_sn_ledger_claim_outcomes_for
+func urnet_sn_ledger_claim_outcomes_for(settings *C.char, coldkeySs58 *C.char, tx *C.char, receiptJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sn_ledger_claim_outcomes_for")
+	var settings_ *sdk.SnChainSettings
+	if settings != nil {
+		settings_ = &sdk.SnChainSettings{}
+		if !goJson(settings, settings_, "urnet_sn_ledger_claim_outcomes_for") {
+			return nil
+		}
+	}
+	var tx_ *sdk.SnLedgerUnsignedTx
+	if tx != nil {
+		tx_ = &sdk.SnLedgerUnsignedTx{}
+		if !goJson(tx, tx_, "urnet_sn_ledger_claim_outcomes_for") {
+			return nil
+		}
+	}
+	r0, err := sdk.SnLedgerClaimOutcomesFor(settings_, goString(coldkeySs58), tx_, goString(receiptJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_ledger_claim_outcomes_for")
+}
+
+//export urnet_sn_ledger_claim_outcomes_of
+func urnet_sn_ledger_claim_outcomes_of(tx *C.char, receiptJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sn_ledger_claim_outcomes_of")
+	var tx_ *sdk.SnLedgerUnsignedTx
+	if tx != nil {
+		tx_ = &sdk.SnLedgerUnsignedTx{}
+		if !goJson(tx, tx_, "urnet_sn_ledger_claim_outcomes_of") {
+			return nil
+		}
+	}
+	r0, err := sdk.SnLedgerClaimOutcomesOf(tx_, goString(receiptJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_ledger_claim_outcomes_of")
+}
+
 //export urnet_sn_ledger_claim_transactions_for
 func urnet_sn_ledger_claim_transactions_for(settings *C.char, coldkeySs58 *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sn_ledger_claim_transactions_for")
@@ -25768,6 +28519,27 @@ func urnet_sn_ledger_claim_transactions_for(settings *C.char, coldkeySs58 *C.cha
 	return cJson(r0, "urnet_sn_ledger_claim_transactions_for")
 }
 
+//export urnet_sn_ledger_claim_transactions_for_payer
+func urnet_sn_ledger_claim_transactions_for_payer(settings *C.char, coldkeySs58 *C.char, payerAddress *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sn_ledger_claim_transactions_for_payer")
+	var settings_ *sdk.SnChainSettings
+	if settings != nil {
+		settings_ = &sdk.SnChainSettings{}
+		if !goJson(settings, settings_, "urnet_sn_ledger_claim_transactions_for_payer") {
+			return nil
+		}
+	}
+	r0, err := sdk.SnLedgerClaimTransactionsForPayer(settings_, goString(coldkeySs58), goString(payerAddress))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_ledger_claim_transactions_for_payer")
+}
+
 //export urnet_sn_payout_leaf_hex
 func urnet_sn_payout_leaf_hex(coldkeySs58 *C.char, shareBps C.int64_t) *C.char {
 	defer cgoGuard("urnet_sn_payout_leaf_hex")
@@ -25783,6 +28555,34 @@ func urnet_sn_testnet_chain_settings() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_sn_testnet_chain_settings")
+}
+
+//export urnet_sn_wallet_disconnectable
+func urnet_sn_wallet_disconnectable(result *C.char) C.bool {
+	defer cgoGuard("urnet_sn_wallet_disconnectable")
+	var result_ *sdk.SnGetWalletResult
+	if result != nil {
+		result_ = &sdk.SnGetWalletResult{}
+		if !goJson(result, result_, "urnet_sn_wallet_disconnectable") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.SnWalletDisconnectable(result_)
+	return C.bool(r0)
+}
+
+//export urnet_sn_wallet_has_wallet
+func urnet_sn_wallet_has_wallet(result *C.char) C.bool {
+	defer cgoGuard("urnet_sn_wallet_has_wallet")
+	var result_ *sdk.SnGetWalletResult
+	if result != nil {
+		result_ = &sdk.SnGetWalletResult{}
+		if !goJson(result, result_, "urnet_sn_wallet_has_wallet") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.SnWalletHasWallet(result_)
+	return C.bool(r0)
 }
 
 //export urnet_socket_close
@@ -25928,6 +28728,23 @@ func urnet_socket_write(self C.uint64_t, data *C.uint8_t, data_len C.int32_t, ou
 		return 0
 	}
 	return C.int64_t(r0)
+}
+
+//export urnet_solana_wallet_failure_for
+func urnet_solana_wallet_failure_for(source *C.char, code *C.char, walletName *C.char) *C.char {
+	defer cgoGuard("urnet_solana_wallet_failure_for")
+	r0 := sdk.SolanaWalletFailureFor(goString(source), goString(code), goString(walletName))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_solana_wallet_failure_for")
+}
+
+//export urnet_store_paywall_for
+func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.bool, billingCountry *C.char) *C.char {
+	defer cgoGuard("urnet_store_paywall_for")
+	r0 := sdk.StorePaywallFor(bool(billingUnavailable), bool(productUnavailable), goString(billingCountry))
+	return cString(string(r0))
 }
 
 //export urnet_sub_close
@@ -26177,6 +28994,17 @@ func urnet_subscription_balance_view_controller_get_purchase_confirmation_state(
 	return cString(string(r0))
 }
 
+//export urnet_subscription_balance_view_controller_get_shown_plan
+func urnet_subscription_balance_view_controller_get_shown_plan(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_balance_view_controller_get_shown_plan")
+	self_, ok := resolveHandle[*sdk.SubscriptionBalanceViewController](uint64(self), "urnet_subscription_balance_view_controller_get_shown_plan")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetShownPlan()
+	return cString(string(r0))
+}
+
 //export urnet_subscription_balance_view_controller_get_start_balance_byte_count
 func urnet_subscription_balance_view_controller_get_start_balance_byte_count(self C.uint64_t) C.int64_t {
 	defer cgoGuard("urnet_subscription_balance_view_controller_get_start_balance_byte_count")
@@ -26327,6 +29155,214 @@ func urnet_subscription_balance_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_subscription_pro_tracker_balance_failed
+func urnet_subscription_pro_tracker_balance_failed(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_subscription_pro_tracker_balance_failed")
+	self_, ok := resolveHandle[*sdk.SubscriptionProTracker](uint64(self), "urnet_subscription_pro_tracker_balance_failed")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.BalanceFailed()
+	return C.bool(r0)
+}
+
+//export urnet_subscription_pro_tracker_balance_loaded
+func urnet_subscription_pro_tracker_balance_loaded(self C.uint64_t, serverIsPro C.bool) C.bool {
+	defer cgoGuard("urnet_subscription_pro_tracker_balance_loaded")
+	self_, ok := resolveHandle[*sdk.SubscriptionProTracker](uint64(self), "urnet_subscription_pro_tracker_balance_loaded")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.BalanceLoaded(bool(serverIsPro))
+	return C.bool(r0)
+}
+
+//export urnet_subscription_pro_tracker_get_is_pro
+func urnet_subscription_pro_tracker_get_is_pro(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_subscription_pro_tracker_get_is_pro")
+	self_, ok := resolveHandle[*sdk.SubscriptionProTracker](uint64(self), "urnet_subscription_pro_tracker_get_is_pro")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetIsPro()
+	return C.bool(r0)
+}
+
+//export urnet_subscription_pro_tracker_get_last_read_failed
+func urnet_subscription_pro_tracker_get_last_read_failed(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_subscription_pro_tracker_get_last_read_failed")
+	self_, ok := resolveHandle[*sdk.SubscriptionProTracker](uint64(self), "urnet_subscription_pro_tracker_get_last_read_failed")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetLastReadFailed()
+	return C.bool(r0)
+}
+
+//export urnet_subscription_pro_tracker_get_shown_plan
+func urnet_subscription_pro_tracker_get_shown_plan(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_pro_tracker_get_shown_plan")
+	self_, ok := resolveHandle[*sdk.SubscriptionProTracker](uint64(self), "urnet_subscription_pro_tracker_get_shown_plan")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetShownPlan()
+	return cString(string(r0))
+}
+
+//export urnet_subscription_pro_tracker_reset
+func urnet_subscription_pro_tracker_reset(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_pro_tracker_reset")
+	self_, ok := resolveHandle[*sdk.SubscriptionProTracker](uint64(self), "urnet_subscription_pro_tracker_reset")
+	if !ok {
+		return
+	}
+	self_.Reset()
+}
+
+//export urnet_subscription_pro_tracker_set_jwt
+func urnet_subscription_pro_tracker_set_jwt(self C.uint64_t, byJwt *C.char) C.bool {
+	defer cgoGuard("urnet_subscription_pro_tracker_set_jwt")
+	self_, ok := resolveHandle[*sdk.SubscriptionProTracker](uint64(self), "urnet_subscription_pro_tracker_set_jwt")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SetJwt(goString(byJwt))
+	return C.bool(r0)
+}
+
+//export urnet_subscription_state_for
+func urnet_subscription_state_for(balance *C.char, details *C.char, cryptoPaySupported C.bool, nowMillis C.int64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_for")
+	var balance_ *sdk.SubscriptionBalanceResult
+	if balance != nil {
+		balance_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(balance, balance_, "urnet_subscription_state_for") {
+			return nil
+		}
+	}
+	var details_ *sdk.SubscriptionDetailsResult
+	if details != nil {
+		details_ = &sdk.SubscriptionDetailsResult{}
+		if !goJson(details, details_, "urnet_subscription_state_for") {
+			return nil
+		}
+	}
+	r0 := sdk.SubscriptionStateFor(balance_, details_, bool(cryptoPaySupported), int64(nowMillis))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_for")
+}
+
+//export urnet_subscription_state_tracker_add_subscription_state_listener
+func urnet_subscription_state_tracker_add_subscription_state_listener(self C.uint64_t, listener_subscription_state_changed C.urnet_subscription_state_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_subscription_state_tracker_add_subscription_state_listener")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_add_subscription_state_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SubscriptionStateListener
+	if listener_subscription_state_changed != nil {
+		listener_ = &cAdapterSubscriptionStateListener{cbSubscriptionStateChanged: listener_subscription_state_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddSubscriptionStateListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_subscription_state_tracker_close
+func urnet_subscription_state_tracker_close(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_state_tracker_close")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_subscription_state_tracker_get_payment_failed_notice
+func urnet_subscription_state_tracker_get_payment_failed_notice(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_payment_failed_notice")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_payment_failed_notice")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPaymentFailedNotice()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_payment_failed_notice")
+}
+
+//export urnet_subscription_state_tracker_get_state
+func urnet_subscription_state_tracker_get_state(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_state")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_state")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetState()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_state")
+}
+
+//export urnet_subscription_state_tracker_get_trial_status
+func urnet_subscription_state_tracker_get_trial_status(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_trial_status")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_trial_status")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetTrialStatus()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_trial_status")
+}
+
+//export urnet_subscription_state_tracker_refresh
+func urnet_subscription_state_tracker_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_state_tracker_refresh")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_subscription_state_tracker_trial_reminder_plan
+func urnet_subscription_state_tracker_trial_reminder_plan(self C.uint64_t, enabled C.bool, scheduledReminderId *C.char) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_trial_reminder_plan")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_trial_reminder_plan")
+	if !ok {
+		return nil
+	}
+	r0 := self_.TrialReminderPlan(bool(enabled), goString(scheduledReminderId))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_trial_reminder_plan")
+}
+
+//export urnet_subscription_state_tracker_update_balance
+func urnet_subscription_state_tracker_update_balance(self C.uint64_t, balance *C.char) {
+	defer cgoGuard("urnet_subscription_state_tracker_update_balance")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_update_balance")
+	if !ok {
+		return
+	}
+	var balance_ *sdk.SubscriptionBalanceResult
+	if balance != nil {
+		balance_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(balance, balance_, "urnet_subscription_state_tracker_update_balance") {
+			return
+		}
+	}
+	self_.UpdateBalance(balance_)
+}
+
 //export urnet_suggest_emoji_tag
 func urnet_suggest_emoji_tag(count C.int64_t) *C.char {
 	defer cgoGuard("urnet_suggest_emoji_tag")
@@ -26423,6 +29459,50 @@ func urnet_transport_settings_with_mode(settings *C.char, mode *C.char) *C.char 
 	return cJson(r0, "urnet_transport_settings_with_mode")
 }
 
+//export urnet_trial_reminder_keys
+func urnet_trial_reminder_keys() *C.char {
+	defer cgoGuard("urnet_trial_reminder_keys")
+	r0 := sdk.TrialReminderKeys()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_trial_reminder_keys")
+}
+
+//export urnet_trial_reminder_notification_plan
+func urnet_trial_reminder_notification_plan(plan *C.char) *C.char {
+	defer cgoGuard("urnet_trial_reminder_notification_plan")
+	var plan_ *sdk.TrialReminderPlan
+	if plan != nil {
+		plan_ = &sdk.TrialReminderPlan{}
+		if !goJson(plan, plan_, "urnet_trial_reminder_notification_plan") {
+			return nil
+		}
+	}
+	r0 := sdk.TrialReminderNotificationPlan(plan_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_trial_reminder_notification_plan")
+}
+
+//export urnet_trial_reminder_plan_for
+func urnet_trial_reminder_plan_for(state *C.char, enabled C.bool, scheduledReminderId *C.char, nowMillis C.int64_t) *C.char {
+	defer cgoGuard("urnet_trial_reminder_plan_for")
+	var state_ *sdk.SubscriptionState
+	if state != nil {
+		state_ = &sdk.SubscriptionState{}
+		if !goJson(state, state_, "urnet_trial_reminder_plan_for") {
+			return nil
+		}
+	}
+	r0 := sdk.TrialReminderPlanFor(state_, bool(enabled), goString(scheduledReminderId), int64(nowMillis))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_trial_reminder_plan_for")
+}
+
 //export urnet_trim_memory
 func urnet_trim_memory() {
 	defer cgoGuard("urnet_trim_memory")
@@ -26486,6 +29566,25 @@ func urnet_validate_control_doh_url(dohUrl *C.char) (errorId *C.char) {
 		}
 	}()
 	r0 := sdk.ValidateControlDohUrl(goString(dohUrl))
+	return cString(string(r0))
+}
+
+//export urnet_validate_dns_preset_personal_id
+func urnet_validate_dns_preset_personal_id(presetId *C.char, personalId *C.char) (errorId *C.char) {
+	defer func() {
+		if r := recover(); r != nil {
+			cgoPanicked("urnet_validate_dns_preset_personal_id", r)
+			errorId = cString(errorIdInternal)
+		}
+	}()
+	r0 := sdk.ValidateDnsPresetPersonalId(goString(presetId), goString(personalId))
+	return cString(string(r0))
+}
+
+//export urnet_validate_email_change_address
+func urnet_validate_email_change_address(email *C.char) *C.char {
+	defer cgoGuard("urnet_validate_email_change_address")
+	r0 := sdk.ValidateEmailChangeAddress(goString(email))
 	return cString(string(r0))
 }
 
@@ -26608,31 +29707,6 @@ func urnet_wallet_view_controller_add_account_wallets_listener(self C.uint64_t, 
 	return C.uint64_t(newHandle(r0))
 }
 
-//export urnet_wallet_view_controller_add_external_wallet
-func urnet_wallet_view_controller_add_external_wallet(self C.uint64_t, address *C.char, blockchain *C.char) {
-	defer cgoGuard("urnet_wallet_view_controller_add_external_wallet")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_add_external_wallet")
-	if !ok {
-		return
-	}
-	self_.AddExternalWallet(goString(address), goString(blockchain))
-}
-
-//export urnet_wallet_view_controller_add_is_creating_external_wallet_listener
-func urnet_wallet_view_controller_add_is_creating_external_wallet_listener(self C.uint64_t, listener_state_changed C.urnet_is_creating_external_wallet_cb, listener_user_data unsafe.Pointer) C.uint64_t {
-	defer cgoGuard("urnet_wallet_view_controller_add_is_creating_external_wallet_listener")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_add_is_creating_external_wallet_listener")
-	if !ok {
-		return 0
-	}
-	var listener_ sdk.IsCreatingExternalWalletListener
-	if listener_state_changed != nil {
-		listener_ = &cAdapterIsCreatingExternalWalletListener{cbStateChanged: listener_state_changed, userData: listener_user_data}
-	}
-	r0 := self_.AddIsCreatingExternalWalletListener(listener_)
-	return C.uint64_t(newHandle(r0))
-}
-
 //export urnet_wallet_view_controller_add_is_removing_wallet_listener
 func urnet_wallet_view_controller_add_is_removing_wallet_listener(self C.uint64_t, listener_state_changed C.urnet_is_removing_wallet_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_wallet_view_controller_add_is_removing_wallet_listener")
@@ -26660,21 +29734,6 @@ func urnet_wallet_view_controller_add_payments_listener(self C.uint64_t, listene
 		listener_ = &cAdapterPaymentsListener{cbPaymentsChanged: listener_payments_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddPaymentsListener(listener_)
-	return C.uint64_t(newHandle(r0))
-}
-
-//export urnet_wallet_view_controller_add_payout_wallet_listener
-func urnet_wallet_view_controller_add_payout_wallet_listener(self C.uint64_t, listener_payout_wallet_changed C.urnet_payout_wallet_cb, listener_user_data unsafe.Pointer) C.uint64_t {
-	defer cgoGuard("urnet_wallet_view_controller_add_payout_wallet_listener")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_add_payout_wallet_listener")
-	if !ok {
-		return 0
-	}
-	var listener_ sdk.PayoutWalletListener
-	if listener_payout_wallet_changed != nil {
-		listener_ = &cAdapterPayoutWalletListener{cbPayoutWalletChanged: listener_payout_wallet_changed, userData: listener_user_data}
-	}
-	r0 := self_.AddPayoutWalletListener(listener_)
 	return C.uint64_t(newHandle(r0))
 }
 
@@ -26723,16 +29782,6 @@ func urnet_wallet_view_controller_fetch_payments(self C.uint64_t) {
 	self_.FetchPayments()
 }
 
-//export urnet_wallet_view_controller_fetch_payout_wallet
-func urnet_wallet_view_controller_fetch_payout_wallet(self C.uint64_t) {
-	defer cgoGuard("urnet_wallet_view_controller_fetch_payout_wallet")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_fetch_payout_wallet")
-	if !ok {
-		return
-	}
-	self_.FetchPayoutWallet()
-}
-
 //export urnet_wallet_view_controller_fetch_transfer_stats
 func urnet_wallet_view_controller_fetch_transfer_stats(self C.uint64_t) {
 	defer cgoGuard("urnet_wallet_view_controller_fetch_transfer_stats")
@@ -26769,28 +29818,6 @@ func urnet_wallet_view_controller_get_account_payments(self C.uint64_t) *C.char 
 		return nil
 	}
 	return cJson(r0, "urnet_wallet_view_controller_get_account_payments")
-}
-
-//export urnet_wallet_view_controller_get_next_payout_date
-func urnet_wallet_view_controller_get_next_payout_date(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_wallet_view_controller_get_next_payout_date")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_get_next_payout_date")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetNextPayoutDate()
-	return cString(string(r0))
-}
-
-//export urnet_wallet_view_controller_get_payout_wallet_id
-func urnet_wallet_view_controller_get_payout_wallet_id(self C.uint64_t) *C.char {
-	defer cgoGuard("urnet_wallet_view_controller_get_payout_wallet_id")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_get_payout_wallet_id")
-	if !ok {
-		return nil
-	}
-	r0 := self_.GetPayoutWalletId()
-	return cId(r0)
 }
 
 //export urnet_wallet_view_controller_get_unpaid_byte_count
@@ -26838,16 +29865,6 @@ func urnet_wallet_view_controller_set_is_polling_account_wallets(self C.uint64_t
 	self_.SetIsPollingAccountWallets(bool(isPolling))
 }
 
-//export urnet_wallet_view_controller_set_is_polling_payout_wallet
-func urnet_wallet_view_controller_set_is_polling_payout_wallet(self C.uint64_t, isPolling C.bool) {
-	defer cgoGuard("urnet_wallet_view_controller_set_is_polling_payout_wallet")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_set_is_polling_payout_wallet")
-	if !ok {
-		return
-	}
-	self_.SetIsPollingPayoutWallet(bool(isPolling))
-}
-
 //export urnet_wallet_view_controller_start
 func urnet_wallet_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_wallet_view_controller_start")
@@ -26866,21 +29883,6 @@ func urnet_wallet_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
-}
-
-//export urnet_wallet_view_controller_update_payout_wallet
-func urnet_wallet_view_controller_update_payout_wallet(self C.uint64_t, walletId *C.char, outError **C.char) C.bool {
-	defer cgoGuard("urnet_wallet_view_controller_update_payout_wallet")
-	self_, ok := resolveHandle[*sdk.WalletViewController](uint64(self), "urnet_wallet_view_controller_update_payout_wallet")
-	if !ok {
-		return C.bool(false)
-	}
-	err := self_.UpdatePayoutWallet(goId(walletId, "urnet_wallet_view_controller_update_payout_wallet"))
-	if err != nil {
-		setErrorOut(outError, err)
-		return C.bool(false)
-	}
-	return C.bool(true)
 }
 
 //export urnet_wallet_view_controller_validate_address
@@ -26910,6 +29912,23 @@ func urnet_websocket_device_rpc_listener_close(self C.uint64_t, outError **C.cha
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_widget_unpaid_data_provided_for_provider_status
+func urnet_widget_unpaid_data_provided_for_provider_status(result *C.char) *C.char {
+	defer cgoGuard("urnet_widget_unpaid_data_provided_for_provider_status")
+	var result_ *sdk.GetProviderStatusResult
+	if result != nil {
+		result_ = &sdk.GetProviderStatusResult{}
+		if !goJson(result, result_, "urnet_widget_unpaid_data_provided_for_provider_status") {
+			return nil
+		}
+	}
+	r0 := sdk.WidgetUnpaidDataProvidedForProviderStatus(result_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_widget_unpaid_data_provided_for_provider_status")
 }
 
 //export urnet_write_heap_profile

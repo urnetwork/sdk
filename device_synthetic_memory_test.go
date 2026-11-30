@@ -330,6 +330,10 @@ func newSyntheticMemoryEnvironment(
 	)
 	reliabilitySettings.ProviderProbe = false
 	device.SetReliabilitySettings(reliabilitySettings)
+	// the memory profile, not post-quantum: the synthetic exit runs no
+	// end-to-end sessions, so the profile turns the default post-quantum
+	// encryption off
+	device.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeAuto})
 
 	// Both measured provider paths use the bounded in-memory routes below. Stop
 	// the unrelated platform carrier from reconnecting to the fake test host;
@@ -613,9 +617,11 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 	// SendPacketBatch refuses policy blocks, redundant TCP packets already
 	// covered by Transfer, and the device's answers to a completed flow's late
 	// packets (a reset or re-acknowledgement offered while that flow's ended
-	// generation is still delivering, which takes no new generation). The
-	// workloads have no fixed count relationship; require every refusal to
-	// have a measured cause instead of a guessed tail.
+	// generation is still delivering, which takes no new generation). Native
+	// input may also refuse a not-yet-ready route or queue, counted apart from
+	// policy and duplicate prevention. The workloads have no fixed count
+	// relationship; require every refusal to have a measured cause instead of a
+	// guessed tail.
 	clientStats := self.remote.GetPacketStats()
 	rejected := self.bridge.droppedPacketCount.Load()
 	blocked := int64(0)
@@ -628,18 +634,20 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 	}
 	collapsed := int64(multi.TcpCollapseDropCount())
 	generation := int64(multi.FlowGenerationDropCount())
+	nativeRefused := int64(multi.NativeAdmissionRefusalCount())
 	t.Logf(
-		"compact packet route refusals: rejected=%d blocked=%d collapsed=%d generation=%d",
+		"compact packet route refusals: rejected=%d blocked=%d collapsed=%d generation=%d native-refused=%d",
 		rejected,
 		blocked,
 		collapsed,
 		generation,
+		nativeRefused,
 	)
 	// The refusal counters belong to one multi client; a destination change
 	// rebuilds it, and the retired one's counts would be lost to the sum.
 	if multi != self.multi {
 		t.Error("the compact route's multi client was replaced during the soak, so its refusals cannot be reconciled")
-	} else if err := syntheticPacketRejectionError(rejected, blocked, collapsed, generation); err != nil {
+	} else if err := syntheticPacketRejectionError(rejected, blocked, collapsed, generation, nativeRefused); err != nil {
 		t.Error(err)
 	}
 	for _, port := range []int{80, 443, 465, 587} {
@@ -695,16 +703,17 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 }
 
 // Reconciles the compact ABI's refusal count against intentional route
-// outcomes: policy blocks, TCP collapse, and packets whose tuple could take no
-// flow generation.
-func syntheticPacketRejectionError(rejected int64, blocked int64, collapsed int64, generation int64) error {
-	if rejected != blocked+collapsed+generation {
+// outcomes: policy blocks, TCP collapse, packets whose tuple could take no
+// flow generation, and native admission refusals.
+func syntheticPacketRejectionError(rejected int64, blocked int64, collapsed int64, generation int64, nativeRefused int64) error {
+	if rejected != blocked+collapsed+generation+nativeRefused {
 		return fmt.Errorf(
-			"compact packet route rejections are unexplained: rejected=%d blocked=%d collapsed=%d generation=%d",
+			"compact packet route rejections are unexplained: rejected=%d blocked=%d collapsed=%d generation=%d native-refused=%d",
 			rejected,
 			blocked,
 			collapsed,
 			generation,
+			nativeRefused,
 		)
 	}
 	return nil

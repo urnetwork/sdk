@@ -5,10 +5,11 @@ package sdk
 import (
 	"context"
 	"errors"
+	"maps"
 
 	// "fmt"
 	"math"
-	mathrand "math/rand"
+	mathrand "math/rand/v2"
 	"sync"
 	"time"
 
@@ -167,6 +168,19 @@ type ConnectViewController struct {
 	locationMatchListeners    *connect.CallbackList[LocationMatchListener]
 	// connectGridListeners       *connect.CallbackList[ConnectGridListener]
 	gridListeners *connect.CallbackList[GridListener]
+
+	// The device's notice that the selected location has no post-quantum
+	// exits, mirrored (connect_view_controller_post_quantum.go): the last value
+	// the device gave, whether a listener call has given one yet, the device's
+	// post-quantum setting as known off, and the notice the listeners last
+	// heard.
+	devicePostQuantumUnavailable      *PostQuantumUnavailable
+	devicePostQuantumUnavailableHeard bool
+	postQuantumEncryptionOff          bool
+	notifiedPostQuantumUnavailable    *PostQuantumUnavailable
+	performanceProfileChangedSub      Sub
+	postQuantumUnavailableChangedSub  Sub
+	postQuantumUnavailableListeners   *connect.CallbackList[PostQuantumUnavailableListener]
 }
 
 func newConnectViewController(ctx context.Context, device Device) *ConnectViewController {
@@ -188,6 +202,8 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 		// connectGridListeners:       connect.NewCallbackList[ConnectGridListener](),
 		// windowSizeListeners:   connect.NewCallbackList[WindowSizeListener](),
 		gridListeners: connect.NewCallbackList[GridListener](),
+
+		postQuantumUnavailableListeners: connect.NewCallbackList[PostQuantumUnavailableListener](),
 	}
 	// if location := device.GetConnectLocation(); location != nil {
 	// 	vc.setConnected(true)
@@ -196,6 +212,8 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 	// 	vc.setGrid()
 	// }
 	vc.connectLocationChangedSub = device.AddConnectLocationChangeListener(vc)
+	// the device's notice that the selection has no post-quantum exits
+	vc.listenToPostQuantumUnavailable()
 
 	connectedLocation := device.GetConnectLocation()
 	vc.ConnectLocationChanged(connectedLocation)
@@ -246,6 +264,7 @@ func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocat
 	if !retainRemoteGrid {
 		self.setGrid()
 	}
+	self.postQuantumUnavailableUpdated()
 }
 
 func (self *ConnectViewController) Start() {}
@@ -267,6 +286,8 @@ func (self *ConnectViewController) Close() {
 			self.grid = nil
 		}()
 		self.connectLocationChangedSub.Close()
+		self.performanceProfileChangedSub.Close()
+		self.postQuantumUnavailableChangedSub.Close()
 		if grid != nil {
 			grid.close()
 		}
@@ -297,6 +318,7 @@ func (self *ConnectViewController) setConnectionStatus(status ConnectionStatus) 
 	}()
 	if changed {
 		self.connectionStatusChanged()
+		self.postQuantumUnavailableUpdated()
 	}
 }
 
@@ -357,6 +379,7 @@ func (self *ConnectViewController) setSelectedLocation(location *ConnectLocation
 		self.selectedLocation = location
 	}()
 	self.selectedLocationChanged(location)
+	self.postQuantumUnavailableUpdated()
 }
 
 func (self *ConnectViewController) GetSelectedLocation() *ConnectLocation {
@@ -449,6 +472,7 @@ func (self *ConnectViewController) beginGeneration(status ConnectionStatus) {
 	}()
 	if changed {
 		self.connectionStatusChanged()
+		self.postQuantumUnavailableUpdated()
 	}
 	if locationMatchChanged {
 		self.locationMatchChanged()
@@ -508,9 +532,17 @@ func (self *ConnectViewController) setConnectionForGeneration(
 	if locationMatchChanged {
 		self.locationMatchChanged()
 	}
+	// a connected connection shows no post-quantum notice
+	if changed {
+		self.postQuantumUnavailableUpdated()
+	}
 }
 
 func (self *ConnectViewController) Connect(location *ConnectLocation) {
+	// the user's excluded exit locations as they stand now ride with the
+	// connection (exit_location_exclusion.go), and are saved with it
+	location = self.withExcludedExitLocations(location)
+
 	if local, ok := self.device.(*DeviceLocal); ok && local.GetAutoSave() {
 		generation, accepted := self.beginLocalPreferenceGesture()
 		if !accepted {
@@ -610,6 +642,52 @@ func (self *ConnectViewController) Disconnect() {
 
 	signIn.setConnectLocation(nil)
 	self.device.SetConnectLocation(nil)
+}
+
+// ExcludedExitLocationsChanged applies a change of the user's excluded exit
+// locations (LocalState.AddExcludedExitLocation, RemoveExcludedExitLocation)
+// to the connection in place: a connection whose picks the change affects
+// connects to its location again, now with the new list. Nothing while
+// disconnected, or for a connection the change does not affect (a pinned
+// exit, a pick inside the changed place): the next connect carries the list.
+func (self *ConnectViewController) ExcludedExitLocationsChanged() {
+	location := self.device.GetConnectLocation()
+	if location == nil {
+		return
+	}
+	updated := self.withExcludedExitLocations(location)
+	if maps.Equal(destinationExcludedLocationIds(location), destinationExcludedLocationIds(updated)) {
+		return
+	}
+	self.Connect(updated)
+}
+
+// The location with the user's excluded exit locations as they stand now; a
+// device without a local state keeps the location as it is.
+func (self *ConnectViewController) withExcludedExitLocations(location *ConnectLocation) *ConnectLocation {
+	if location == nil {
+		return nil
+	}
+	localState := self.localState()
+	if localState == nil {
+		return location
+	}
+	stamped := cloneConnectLocation(location)
+	stamped.ExcludeLocationIds = localState.excludedExitLocationIds()
+	return stamped
+}
+
+// The local state of the device's network space, nil when it has none.
+func (self *ConnectViewController) localState() *LocalState {
+	networkSpace := self.device.GetNetworkSpace()
+	if networkSpace == nil {
+		return nil
+	}
+	asyncLocalState := networkSpace.GetAsyncLocalState()
+	if asyncLocalState == nil {
+		return nil
+	}
+	return asyncLocalState.GetLocalState()
 }
 
 // The current sign-in of the device's network space, for this controller's own
@@ -1218,11 +1296,9 @@ func gridConnectionStatus(
 	activeProviderCount int,
 	locationProviderCount int32,
 ) ConnectionStatus {
-	if minSatisfied {
-		return Connected
-	}
-	if 0 < locationProviderCount && 0 < activeProviderCount &&
-		int(locationProviderCount) <= activeProviderCount {
+	// the satisfied cases, the rule the device's post-quantum notice also
+	// reads (connectionSatisfied)
+	if connectionSatisfied(minSatisfied, activeProviderCount, locationProviderCount) {
 		return Connected
 	}
 	if failed {
@@ -1306,8 +1382,9 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 					point.Active = providerEvent.State.IsActive()
 					providerGridPointChanged = true
 				}
-				// the category can change on a live point: a dualstack exit
-				// whose v6 dials keep failing is downgraded locally (IPV6.md B5)
+				// the category of a live point follows its event. Connect no
+				// longer downgrades an exit's v6 locally (IPV6.md B5 retired by
+				// server FP2-PROTOCOL.md D11.8), but an event may still re-label it
 				if ipFamily := ipFamilyValue(providerEvent.IpFamily); point.IpFamily != ipFamily {
 					point.IpFamily = ipFamily
 					point.IpFamilyLabel = ipFamilyLabel(providerEvent.IpFamily)
@@ -1335,8 +1412,8 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 
 					for range 8 {
 						c := gridPointCoord{
-							X: mathrand.Intn(self.sideLength),
-							Y: mathrand.Intn(self.sideLength),
+							X: mathrand.IntN(self.sideLength),
+							Y: mathrand.IntN(self.sideLength),
 						}
 						if gridPoint, ok := self.gridPoints[c]; ok && gridPoint.Plottable && !gridPoint.Occupied {
 							return gridPoint
@@ -1352,7 +1429,7 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 					if len(unoccupiedGridPoints) == 0 {
 						return nil
 					}
-					return unoccupiedGridPoints[mathrand.Intn(len(unoccupiedGridPoints))]
+					return unoccupiedGridPoints[mathrand.IntN(len(unoccupiedGridPoints))]
 				}
 
 				self.resize()

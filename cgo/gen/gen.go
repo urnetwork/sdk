@@ -57,6 +57,8 @@ var behavioralTypes = map[string]bool{
 	"ClientSessionSnapshot":   true,
 	"NetworkSessionInfoList":  true,
 	"ClientSessionActionList": true,
+	"ClientSessionGroup":      true,
+	"ClientSessionGroupList":  true,
 
 	"Socket": true,
 	// These immutable observations expose private state through getters.
@@ -99,9 +101,23 @@ var behavioralTypes = map[string]bool{
 	// one wallet-connect proof: lock-guarded session state and methods
 	"BittensorWalletSession": true,
 	"BittensorLocalKeyFlow":  true,
+	// one Microsoft browser sign-in: its private state, nonce and clock
+	"MicrosoftSignInAttempt": true,
 	// the Top 200 claim, both halves: lock-guarded, with their stores behind them
 	"SnFleetClaim":  true,
 	"SnFleetDevice": true,
+	// the client limit notice's episode state: private fields and methods
+	"ClientLimitNoticeTracker": true,
+	// the Pro features notice's episode state: private fields and methods
+	"ProFeaturesNoticeTracker": true,
+	// the balance's Pro and jwt refresh decision: lock-guarded private state
+	"SubscriptionProTracker": true,
+	// the subscription notices and the trial reminder: lock-guarded private
+	// state, a details read in flight, and listeners
+	"SubscriptionStateTracker": true,
+	// the in-app re-engagement rules: lock-guarded state persisted in the
+	// space's local state dir, with methods
+	"ReengageInApp": true,
 
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,
@@ -113,6 +129,7 @@ var behavioralTypes = map[string]bool{
 	"ContractDetailsViewController":       true,
 	"ClientSessionViewController":         true,
 	"DevicesViewController":               true,
+	"ManageDevicesViewController":         true,
 	"ExtenderViewController":              true,
 	"FeedbackViewController":              true,
 	"LocationsViewController":             true,
@@ -126,6 +143,7 @@ var behavioralTypes = map[string]bool{
 	"ReferralCodeViewController":          true,
 	"PointsLeaderboardViewController":     true,
 	"ProviderStatusViewController":        true,
+	"ProFeaturesViewController":           true,
 	"WalletViewController":                true,
 
 	// sdk.Sidecar's handles (sidecar §18.5's Gate table, SDK-M8-06): each holds a lock-guarded core or a daemon
@@ -185,6 +203,15 @@ var skipTypes = map[string]string{
 	"SidecarLocalInferenceHost":     "an app's compute host; see Sidecar.SetLocalInferenceHost",
 	"SidecarLocalInferenceListener": "the local inference host's listener; see Sidecar.SetLocalInferenceHost",
 	"SidecarSafetyClassifierHost":   "an app's compute host; see Sidecar.SetSafetyClassifierHost",
+	// the macOS app's provider and its handoff with the packet tunnel
+	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
+	// process, their service, so there is nothing to hand off
+	"AppProvider":                             "macOS app provider handoff (gomobile only)",
+	"AppProviderStatusChangeListener":         "macOS app provider handoff (gomobile only)",
+	"AppProviderClientIdentityChangeListener": "macOS app provider handoff (gomobile only)",
+	"ClientLease":                             "macOS app provider handoff (gomobile only)",
+	"ClientLeaseHold":                         "macOS app provider handoff (gomobile only)",
+	"ClientLeaseReleaseRequestListener":       "macOS app provider handoff (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -221,6 +248,15 @@ var skipFuncs = map[string]string{
 	"GenerateSharedSecret":       "byte buffer result; manual export in exports_manual.go",
 	// a list whose name lacks the List suffix the pattern below matches
 	"NewSidecarAuthFeatures": "list constructor: lists cross the abi as json arrays",
+	// the apple apps' MetricKit payloads (exit_diagnostics_metrickit.go)
+	"LogMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
+	"LogMetricKitMetricPayload":     "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
+	// the macOS app provider handoff, see skipTypes
+	"NewAppProvider":                     "macOS app provider handoff (gomobile only)",
+	"NewClientLease":                     "macOS app provider handoff (gomobile only)",
+	"AppProviderShouldRegisterLoginItem": "macOS app provider handoff (gomobile only)",
+	"ImportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
+	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{

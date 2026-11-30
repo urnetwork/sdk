@@ -78,6 +78,34 @@ void urnet_invoke_auth_code_login(urnet_auth_code_login_cb cb, void* user_data, 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_auth_email_change(urnet_auth_email_change_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_auth_email_change_cancel(urnet_auth_email_change_cancel_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_auth_email_change_confirm(urnet_auth_email_change_confirm_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_auth_email_change_status(urnet_auth_email_change_status_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_auth_login(urnet_auth_login_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -491,6 +519,13 @@ void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_chang
 	cb(user_data, dns_resolver_settings_json);
 }
 
+void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb cb, void* user_data, const char* dns_resolver_status_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, dns_resolver_status_json);
+}
+
 void urnet_invoke_extender_provide_status_change(urnet_extender_provide_status_change_cb cb, void* user_data, const char* status_json) {
 	if (cb == 0) {
 		return;
@@ -673,13 +708,6 @@ void urnet_invoke_get_network_user(urnet_get_network_user_cb cb, void* user_data
 	cb(user_data, result_json, err_param);
 }
 
-void urnet_invoke_get_payout_wallet(urnet_get_payout_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {
-	if (cb == 0) {
-		return;
-	}
-	cb(user_data, result_json, err_param);
-}
-
 void urnet_invoke_get_points_leaderboard(urnet_get_points_leaderboard_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -720,13 +748,6 @@ void urnet_invoke_io_loop_done(urnet_io_loop_done_cb cb, void* user_data) {
 		return;
 	}
 	cb(user_data);
-}
-
-void urnet_invoke_is_creating_external_wallet(urnet_is_creating_external_wallet_cb cb, void* user_data, bool p0) {
-	if (cb == 0) {
-		return;
-	}
-	cb(user_data, p0);
 }
 
 void urnet_invoke_is_network_user_loading(urnet_is_network_user_loading_cb cb, void* user_data, bool p0) {
@@ -807,6 +828,20 @@ int64_t urnet_invoke_local_state_sealer_put_seal_key(urnet_local_state_sealer_pu
 }
 
 void urnet_invoke_location_match(urnet_location_match_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_manage_devices(urnet_manage_devices_cb cb, void* user_data, const char* snapshot_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_manage_devices_sign_in_retry(urnet_manage_devices_sign_in_retry_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -960,13 +995,6 @@ void urnet_invoke_payments(urnet_payments_cb cb, void* user_data) {
 	cb(user_data);
 }
 
-void urnet_invoke_payout_wallet(urnet_payout_wallet_cb cb, void* user_data, const char* p0) {
-	if (cb == 0) {
-		return;
-	}
-	cb(user_data, p0);
-}
-
 void urnet_invoke_peers(urnet_peers_cb cb, void* user_data, const char* peers_json) {
 	if (cb == 0) {
 		return;
@@ -993,6 +1021,27 @@ void urnet_invoke_post_quantum_identity(urnet_post_quantum_identity_cb cb, void*
 		return;
 	}
 	cb(user_data);
+}
+
+void urnet_invoke_post_quantum_unavailable_change(urnet_post_quantum_unavailable_change_cb cb, void* user_data, const char* post_quantum_unavailable_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, post_quantum_unavailable_json);
+}
+
+void urnet_invoke_post_quantum_unavailable(urnet_post_quantum_unavailable_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_pro_features(urnet_pro_features_cb cb, void* user_data, const char* snapshot_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_provide_change(urnet_provide_change_cb cb, void* user_data, bool provide_enabled) {
@@ -1035,6 +1084,13 @@ void urnet_invoke_provide_secret_keys(urnet_provide_secret_keys_cb cb, void* use
 		return;
 	}
 	cb(user_data, provide_secret_key_list_json);
+}
+
+void urnet_invoke_provide_share_status_change(urnet_provide_share_status_change_cb cb, void* user_data, const char* status_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, status_json);
 }
 
 void urnet_invoke_provider_identity_change(urnet_provider_identity_change_cb cb, void* user_data) {
@@ -1220,13 +1276,6 @@ void urnet_invoke_set_network_leaderboard_public(urnet_set_network_leaderboard_p
 }
 
 void urnet_invoke_set_network_referral(urnet_set_network_referral_cb cb, void* user_data, const char* result_json, const char* err_param) {
-	if (cb == 0) {
-		return;
-	}
-	cb(user_data, result_json, err_param);
-}
-
-void urnet_invoke_set_payout_wallet(urnet_set_payout_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
 	}
@@ -1590,6 +1639,13 @@ void urnet_invoke_sn_connect_wallet(urnet_sn_connect_wallet_cb cb, void* user_da
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sn_ctf_client(urnet_sn_ctf_client_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_sn_epoch(urnet_sn_epoch_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -1765,6 +1821,20 @@ void urnet_invoke_sn_wallet_change(urnet_sn_wallet_change_cb cb, void* user_data
 	cb(user_data, wallet_json);
 }
 
+void urnet_invoke_sn_wallet_disconnect(urnet_sn_wallet_disconnect_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sn_wallet_disconnect_code(urnet_sn_wallet_disconnect_code_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_solana_payment_intent(urnet_solana_payment_intent_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -1849,11 +1919,25 @@ void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payme
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro) {
 	if (cb == 0) {
 		return;
 	}
 	cb(user_data, server_is_pro);
+}
+
+void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_throughput(urnet_throughput_cb cb, void* user_data) {
@@ -1955,6 +2039,13 @@ void urnet_invoke_verify_play_purchase(urnet_verify_play_purchase_cb cb, void* u
 }
 
 void urnet_invoke_verify_seeker_nft_holder(urnet_verify_seeker_nft_holder_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_verify_stripe_checkout(urnet_verify_stripe_checkout_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
 	}

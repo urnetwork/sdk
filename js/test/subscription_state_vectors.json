@@ -1,0 +1,605 @@
+[
+  {
+    "name": "no balance yet",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": null,
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": false
+    }
+  },
+  {
+    "name": "free plan",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true
+    }
+  },
+  {
+    "name": "a renewal fails: retry on the invoice page, crypto offered",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "sol",
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "payment_past_due": {
+        "store": "stripe",
+        "fail_time": "2026-11-28T09:00:00Z",
+        "update_payment_url": "https://ur.io/app/subscription",
+        "payment_url": "https://invoice.stripe.com/i/acct_example/test_example"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": {
+        "store": "stripe",
+        "fail_time_millis": 1795856400000,
+        "first_charge": false,
+        "message_key": "payment_past_due_notice",
+        "retry_url": "https://invoice.stripe.com/i/acct_example/test_example",
+        "update_payment_url": "https://ur.io/app/subscription",
+        "crypto_offered": true
+      },
+      "trial": null,
+      "trial_known": true
+    }
+  },
+  {
+    "name": "a trial's first charge fails, no page on file, a store build sells no crypto",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": false,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "crypto_assets": [
+        {
+          "asset": "sol",
+          "confirmations_required": 1,
+          "quote_ttl_seconds": 900
+        }
+      ],
+      "payment_past_due": {
+        "store": "stripe",
+        "fail_time": "2026-11-30T10:00:00.5Z",
+        "update_payment_url": "https://ur.io/app/subscription",
+        "first_charge": true
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": {
+        "store": "stripe",
+        "fail_time_millis": 1796032800500,
+        "first_charge": true,
+        "message_key": "payment_failed_trial_notice",
+        "retry_url": "",
+        "update_payment_url": "https://ur.io/app/subscription",
+        "crypto_offered": false
+      },
+      "trial": null,
+      "trial_known": true
+    }
+  },
+  {
+    "name": "no coin listed: no crypto even where the app sells it; a page not on https is never opened",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "payment_past_due": {
+        "store": "stripe",
+        "fail_time": "not a time",
+        "update_payment_url": "https://ur.io/app/subscription",
+        "payment_url": "javascript:alert(1)"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": {
+        "store": "stripe",
+        "fail_time_millis": 0,
+        "first_charge": false,
+        "message_key": "payment_past_due_notice",
+        "retry_url": "",
+        "update_payment_url": "https://ur.io/app/subscription",
+        "crypto_offered": false
+      },
+      "trial": null,
+      "trial_known": true
+    }
+  },
+  {
+    "name": "a Stripe yearly trial that renews at a known price",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "stripe",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z",
+            "price": {
+              "amount_micros": 39990000,
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "stripe",
+        "cadence": "yearly",
+        "end_time_millis": 1797249600000,
+        "renews": true,
+        "has_price": true,
+        "price_amount_micros": 39990000,
+        "price_currency": "USD",
+        "message_key": "trial_status_then_yearly"
+      },
+      "trial_known": true
+    }
+  },
+  {
+    "name": "a plan whose details are not read yet: no trial known, and none shown",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": false
+    }
+  },
+  {
+    "name": "an App Store monthly trial, the currency's case normalized",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": false,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "apple",
+        "plan": "supporter"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-07T12:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "https://apps.apple.com/account/subscriptions",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-07T12:00:00Z",
+            "price": {
+              "amount_micros": 600000000,
+              "currency": "jpy"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "apple",
+        "cadence": "monthly",
+        "end_time_millis": 1796644800000,
+        "renews": true,
+        "has_price": true,
+        "price_amount_micros": 600000000,
+        "price_currency": "JPY",
+        "message_key": "trial_status_then_monthly"
+      },
+      "trial_known": true
+    }
+  },
+  {
+    "name": "a Play trial whose price the store did not give",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": false,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "google",
+        "plan": "supporter"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "https://play.google.com/store/account/subscriptions",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z"
+          }
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "google",
+        "cadence": "",
+        "end_time_millis": 1797249600000,
+        "renews": true,
+        "has_price": false,
+        "price_amount_micros": 0,
+        "price_currency": "",
+        "message_key": "trial_status_renews"
+      },
+      "trial_known": true
+    }
+  },
+  {
+    "name": "renewal turned off: no charge",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": true,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z",
+            "price": {
+              "amount_micros": 39990000,
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "stripe",
+        "cadence": "yearly",
+        "end_time_millis": 1797249600000,
+        "renews": false,
+        "has_price": true,
+        "price_amount_micros": 39990000,
+        "price_currency": "USD",
+        "message_key": "trial_status_no_renew"
+      },
+      "trial_known": true
+    }
+  },
+  {
+    "name": "cancel at period end alone means no renewal",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "google",
+        "plan": "supporter"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": true,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z",
+            "price": {
+              "amount_micros": 39990000,
+              "currency": "EUR"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "google",
+        "cadence": "yearly",
+        "end_time_millis": 1797249600000,
+        "renews": false,
+        "has_price": true,
+        "price_amount_micros": 39990000,
+        "price_currency": "EUR",
+        "message_key": "trial_status_no_renew"
+      },
+      "trial_known": true
+    }
+  },
+  {
+    "name": "renewal unknown (the store lookup failed): it renews",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z",
+            "price": {
+              "amount_micros": 4000000,
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "stripe",
+        "cadence": "yearly",
+        "end_time_millis": 1797249600000,
+        "renews": true,
+        "has_price": true,
+        "price_amount_micros": 4000000,
+        "price_currency": "USD",
+        "message_key": "trial_status_then_yearly"
+      },
+      "trial_known": true
+    }
+  },
+  {
+    "name": "a trial that has ended is no trial",
+    "now": "2026-12-14T12:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-14T12:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z",
+            "price": {
+              "amount_micros": 39990000,
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true
+    }
+  },
+  {
+    "name": "no plan on the balance: older details show no trial (ended unpaid, or refunded)",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z",
+            "price": {
+              "amount_micros": 39990000,
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true
+    }
+  },
+  {
+    "name": "the entry in a trial, among others",
+    "now": "2026-12-01T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-01T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "apple",
+        "plan": "supporter"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-01-01T00:00:00Z",
+          "end_time": "2027-01-01T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        },
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-11-30T12:00:00Z",
+          "end_time": "2026-12-14T12:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "https://apps.apple.com/account/subscriptions",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-14T12:00:00Z",
+            "price": {
+              "amount_micros": 29990000,
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-01T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "apple",
+        "cadence": "yearly",
+        "end_time_millis": 1797249600000,
+        "renews": true,
+        "has_price": true,
+        "price_amount_micros": 29990000,
+        "price_currency": "USD",
+        "message_key": "trial_status_then_yearly"
+      },
+      "trial_known": true
+    }
+  }
+]
