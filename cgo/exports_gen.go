@@ -23241,6 +23241,96 @@ func urnet_sidecar_approvals_revoke_device(self C.uint64_t, planId *C.char, revo
 	self_.RevokeDevice(goId(planId, "urnet_sidecar_approvals_revoke_device"), revokeKeys_, callback_)
 }
 
+//export urnet_sidecar_calendar_check_link
+func urnet_sidecar_calendar_check_link(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_calendar_check_link")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_check_link")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.CheckLink(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_calendar_links
+func urnet_sidecar_calendar_links(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_calendar_links")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_links")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Links()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_calendar_links_to_replace
+func urnet_sidecar_calendar_links_to_replace(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_calendar_links_to_replace")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_links_to_replace")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.LinksToReplace(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_calendar_remove_link
+func urnet_sidecar_calendar_remove_link(self C.uint64_t, label *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_calendar_remove_link")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_remove_link")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.RemoveLink(goString(label))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_calendar_set_default
+func urnet_sidecar_calendar_set_default(self C.uint64_t, label *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_calendar_set_default")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_set_default")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetDefault(goString(label))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_calendar_set_link
+func urnet_sidecar_calendar_set_link(self C.uint64_t, requestJson *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_calendar_set_link")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_set_link")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetLink(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_compute_accept_terms
 func urnet_sidecar_compute_accept_terms(self C.uint64_t, versionText *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_compute_accept_terms")
