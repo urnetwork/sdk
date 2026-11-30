@@ -22,7 +22,7 @@ func newMemoryKeyStore() sidecar.SidecarKeyStore {
 // A quick burner's instance: the core's memory backend and a memory key store, with this leg's settings, as the page
 // Worker's (store_indexeddb.go's newPageInstance), so it writes nothing anywhere.
 func newBurnerInstance(ctx context.Context) (*sidecar.SidecarInstance, error) {
-	settings := sidecar.DefaultSidecarSettings()
+	settings := newPageSettings()
 	return sidecar.NewSidecarInstance(ctx, &sidecar.SidecarInstanceArgs{
 		Backend:  sidecar.NewSidecarMemoryBackend(),
 		KeyStore: newMemoryKeyStore(),

@@ -15,6 +15,11 @@ import (
 // The leg this main was built for, as the boot test reads it.
 const pageLegName = "sidecar_http"
 
+// This leg's settings: the root's defaults, whose pass cost is already §5.9's wasm cost (settings_http.go).
+func newPageSettings() *sidecar.SidecarSettings {
+	return sidecar.DefaultSidecarSettings()
+}
+
 // The network's Sidecar on host, this leg's.
 func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, error) {
 	return sidecar.NewSidecar(ctx, host, settings)

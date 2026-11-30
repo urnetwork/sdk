@@ -26,6 +26,14 @@ const pageLegName = "sidecar_page"
 // What a client generation answers on this leg until the page Worker's carrier lands (HARN-M13-02, HARN-M13-03).
 var errPageNoCarrier = errors.New("the page Worker has no carrier for a client generation yet")
 
+// This leg's settings: the root's defaults, which are the apps' connect legs', with the pass at §5.9's wasm cost, as an
+// app's host adjusts its own (settings_pass_wasm.go), since js/wasm runs one thread in a Worker's working set.
+func newPageSettings() *sidecar.SidecarSettings {
+	settings := sidecar.DefaultSidecarSettings()
+	settings.KeychainSettings.ApplyWasmPassCost()
+	return settings
+}
+
 // The network's Sidecar on host, the apps' NewSidecar with no host component, on the platform a part configured or
 // else this leg's own.
 func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, error) {

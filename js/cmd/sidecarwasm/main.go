@@ -156,7 +156,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		}
 		return self.opened.status(), nil
 	}
-	settings := sidecar.DefaultSidecarSettings()
+	settings := newPageSettings()
 	if err := applyPageServiceUrls(settings, config.Urls); err != nil {
 		return nil, err
 	}

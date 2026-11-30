@@ -424,9 +424,10 @@ func TestNetworkDatabasesKeepTheirOwnInstances(t *testing.T) {
 }
 
 // The page Worker's instance takes this leg's settings, whose Argon2id cost is §5.9's wasm cost, 19 MiB, t=2, p=1, set
-// by the root's settings_http.go alone.
+// by the root's settings_pass_wasm.go alone: the sidecar_http leg's defaults, and what the sidecar_page leg applies to
+// the apps' defaults.
 func TestPageWorkerSettingsCarryTheWasmPassCost(t *testing.T) {
-	keychain := sidecar.DefaultSidecarSettings().KeychainSettings
+	keychain := newPageSettings().KeychainSettings
 	if keychain.PassMemoryByteCount != 19*1024*1024 || keychain.PassIterationCount != 2 || keychain.PassThreadCount != 1 {
 		t.Errorf("Argon2id at %d B, t=%d, p=%d", keychain.PassMemoryByteCount, keychain.PassIterationCount, keychain.PassThreadCount)
 	}
