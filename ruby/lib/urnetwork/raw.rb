@@ -1585,6 +1585,7 @@ module URnetwork
       attach_function :urnet_build_checkout_bridge_url, [:string], :pointer, blocking: true
       attach_function :urnet_build_checkout_bridge_url_with_redirect, [:string, :string], :pointer, blocking: true
       attach_function :urnet_build_inline_checkout_bridge_url, [:string], :pointer, blocking: true
+      attach_function :urnet_build_pay_sheet_url, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_build_solana_payment_url, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_can_exclude_exit_location, [:string], :bool, blocking: true
       attach_function :urnet_can_favorite_location, [:string], :bool, blocking: true
@@ -1781,6 +1782,7 @@ module URnetwork
       attach_function :urnet_parse_client_events_json, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_parse_id, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_parse_vless_link, [:string], :pointer, blocking: true
+      attach_function :urnet_pay_sheet_disclosure_for, [:string], :pointer, blocking: true
       attach_function :urnet_payment_method_allows_plan, [:string, :string], :bool, blocking: true
       attach_function :urnet_payment_methods, [:string, :string], :pointer, blocking: true
       attach_function :urnet_plan_account_name, [:string, :bool], :pointer, blocking: true
