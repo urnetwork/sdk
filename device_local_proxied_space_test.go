@@ -337,7 +337,9 @@ func TestDeviceLocalProxiedExitLeavesThroughTheSpaceProxy(t *testing.T) {
 	})
 	defer unsub()
 
-	source := connect.SourceId(connect.NewId())
+	sourceId := connect.NewId()
+	device.provider.client.ContractManager().AddNoContractPeer(sourceId)
+	source := connect.SourceId(sourceId)
 	udpPort := udpDestination.LocalAddr().(*net.UDPAddr).Port
 	datagram := craftIpv4Packet(connect.IpProtocolUdp, net.ParseIP("192.0.2.42"), 40000, net.ParseIP("127.0.0.1"), udpPort, false, []byte("exit"))
 	// The loopback canary is eligible only for the authenticated Network relationship.
@@ -414,6 +416,7 @@ func TestDeviceLocalUnproxiedExitLeavesFromThisHost(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("the Public exit produced no refusal")
 	}
+	device.provider.client.ContractManager().AddNoContractPeer(source.SourceId)
 	send(protocol.ProvideMode_Network, 40002)
 	select {
 	case <-tcpDestination.accepted:

@@ -29,12 +29,17 @@ func TestH1OwnerGeneratorConstructorHooks(t *testing.T) {
 				// successful Provide response in the constructor's select.
 				endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.URL.Path == "/connect/control" {
-						<-r.Context().Done()
+						select {
+						case <-r.Context().Done():
+						case <-t.Context().Done():
+						}
 						return
 					}
 					f.server.Config.Handler.ServeHTTP(w, r)
 				}))
-				defer endpoint.Close()
+				// The subtest cancels its context before cleanup, including
+				// when the server has not consumed the POST body.
+				t.Cleanup(endpoint.Close)
 				apiURL = endpoint.URL
 			}
 			strategy := connect.NewClientStrategyWithDefaults(f.ctx)
