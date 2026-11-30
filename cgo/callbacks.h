@@ -463,8 +463,12 @@ typedef void (*urnet_subscription_balance_fetch_error_cb)(void* user_data, const
 void urnet_invoke_subscription_balance_fetch_error(urnet_subscription_balance_fetch_error_cb cb, void* user_data, const char* p0);
 typedef void (*urnet_subscription_create_payment_id_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payment_id_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_subscription_details_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_subscription_jwt_out_of_sync_cb)(void* user_data, bool server_is_pro);
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro);
+typedef void (*urnet_subscription_state_cb)(void* user_data);
+void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data);
 typedef void (*urnet_throughput_cb)(void* user_data);
 void urnet_invoke_throughput(urnet_throughput_cb cb, void* user_data);
 typedef void (*urnet_transport_delay_change_cb)(void* user_data, const char* delay_json);
