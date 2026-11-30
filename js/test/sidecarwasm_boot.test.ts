@@ -1,7 +1,11 @@
 // sidecar.wasm, the page Worker's main (sidecar §18.10, D-SDK-19), boots in Node and publishes the
-// version the build gave sidecar.Version. The test builds its own binary with a known version, the
-// way make build_sidecar_wasm does, so it never reads a stale wasm/ and the version it checks is the
-// one it set. GO names the go command, go by default.
+// version the build gave sidecar.Version, on each leg it builds for: sidecar_http, which ur.io's page
+// Worker serves until M13a and the extension's Worker keeps, and sidecar_page, ur.io's page Worker's
+// from M13a with the compute families and the full connect client (owner decision 794), whose Go tests
+// of the shell and of its compute part run here too, and the sidecar_http leg's of its taking no part.
+// The test builds its own binary with a known version, the way make build_sidecar_wasm and
+// build_sidecar_page_wasm do, so it never reads a stale wasm/ and the version it checks is the one it
+// set. GO names the go command, go by default.
 //
 // Go runs here as the page Worker runs it, with the one environment variable its loader gives
 // sidecar.wasm, GODEBUG=gcstoptheworld=1 (mmm's sidecar.ur.io/v1/worker.js, QD-909). A planted
@@ -12,11 +16,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync, spawnSync} from "node:child_process";
-import {mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {runSidecarWasmGoTests} from "./sidecarwasm_go_tests.ts";
 
 const jsDirectory = fileURLToPath(new URL("..", import.meta.url));
 const goCommand = process.env.GO ?? "go";
@@ -28,31 +33,83 @@ const workerGoEnv = {GODEBUG: "gcstoptheworld=1"};
 // its heap of pointers and a little garbage, and with none over 200 MB, nearly all the garbage it made.
 const gcLoopMaxMemoryByteCount = 64 * 1024 * 1024;
 
-test("sidecar.wasm boots in Node and publishes sidecar.Version", {timeout: 600000}, async () => {
-  const directory = mkdtempSync(join(tmpdir(), "sidecarwasm-boot-"));
+// Boots one sidecar.wasm as the page Worker's loader does and prints what its main published, then ends the process:
+// main never returns, and the sidecar_page leg's runtime keeps a timer of its own, which would hold a test's event
+// loop open after its last test. node boot.mjs <sidecar.wasm> <wasm_exec.js> <go env JSON>.
+const bootScript = `import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+const [wasmPath, wasmExecPath, goEnvJson] = process.argv.slice(2);
+createRequire(import.meta.url)(wasmExecPath);
+const runtime = new globalThis.Go();
+runtime.env = JSON.parse(goEnvJson);
+const {instance} = await WebAssembly.instantiate(readFileSync(wasmPath), runtime.importObject);
+// run returns once main first blocks, which is after it set its global; main never returns
+runtime.run(instance);
+const published = globalThis.urnetworkSidecar;
+console.log(JSON.stringify({published: typeof published, version: published?.version, exited: runtime.exited}));
+process.exit(0);
+`;
+
+// Builds the main for leg with version, boots it in a Node of its own as the page Worker's loader does, and checks what
+// it published.
+const bootsAndPublishes = (leg: string, version: string, linkerFlags: string[]) => {
+  const directory = mkdtempSync(join(tmpdir(), `sidecarwasm-boot-${leg}-`));
   try {
-    const version = "2026.11.8-boot";
     const wasmPath = join(directory, "sidecar.wasm");
     execFileSync(goCommand, [
-      "build", "-tags", "sidecar_http", "-trimpath",
-      "-ldflags", `-X github.com/urnetwork/sidecar.Version=${version}`,
+      "build", "-tags", leg, "-trimpath",
+      "-ldflags", [...linkerFlags, `-X github.com/urnetwork/sidecar.Version=${version}`].join(" "),
       "-o", wasmPath, "./cmd/sidecarwasm",
     ], {cwd: jsDirectory, env: {...process.env, GOOS: "js", GOARCH: "wasm", CGO_ENABLED: "0"}, stdio: ["ignore", "inherit", "inherit"]});
 
     const goroot = execFileSync(goCommand, ["env", "GOROOT"], {cwd: jsDirectory}).toString().trim();
-    createRequire(import.meta.url)(join(goroot, "lib", "wasm", "wasm_exec.js"));
-    const runtime = new (globalThis as any).Go();
-    runtime.env = {...workerGoEnv};
-    const {instance} = await WebAssembly.instantiate(readFileSync(wasmPath), runtime.importObject);
-    // run returns once main first blocks, which is after it set its global; main never returns
-    runtime.run(instance);
-    const published = (globalThis as any).urnetworkSidecar;
-    assert.equal(typeof published, "object");
-    assert.equal(published.version, version);
-    assert.equal(runtime.exited, false);
+    const scriptPath = join(directory, "boot.mjs");
+    writeFileSync(scriptPath, bootScript);
+    const run = spawnSync(process.execPath, [scriptPath, wasmPath, join(goroot, "lib", "wasm", "wasm_exec.js"), JSON.stringify(workerGoEnv)], {
+      cwd: jsDirectory,
+      encoding: "utf8",
+      timeout: 120000,
+    });
+    assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+    const booted = JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "{}");
+    assert.equal(booted.published, "object");
+    assert.equal(booted.version, version);
+    assert.equal(booted.exited, false);
   } finally {
     rmSync(directory, {recursive: true, force: true});
   }
+};
+
+test("sidecar.wasm boots in Node and publishes sidecar.Version", {timeout: 600000}, () => {
+  bootsAndPublishes("sidecar_http", "2026.11.8-boot", []);
+});
+
+// The page leg's main, stripped as make build_sidecar_page_wasm and sidecar's make size build it.
+test("on the sidecar_page leg sidecar.wasm boots in Node and publishes sidecar.Version", {timeout: 600000}, () => {
+  bootsAndPublishes("sidecar_page", "2026.11.30-page-boot", ["-s", "-w"]);
+});
+
+// The page leg's shell, enrollment and pass cost as on the sidecar_http leg, and its compute part: registered, started
+// with the network, holding the Sidecar's Harness, closed before the Sidecar, and failing closed where a part does not
+// start; and the sidecar_http leg taking no part.
+test("the page Worker's Go tests pass on the sidecar_page leg, and the sidecar_http leg takes no part", {timeout: 900000}, () => {
+  const pageNames = [
+    "TestPageWorkerBeforeOpen",
+    "TestPageWorkerOpensUnenrolled",
+    "TestBrowserBindsMarkedClientAndWaitsForAdmission",
+    "TestPageWorkerSettingsCarryTheWasmPassCost",
+    "TestPageLegRegistersItsComputePart",
+    "TestPageLegWorkerOpensWithItsCompute",
+    "TestPagePartsFailClosed",
+  ];
+  const page = runSidecarWasmGoTests(pageNames, [], "sidecar_page");
+  for (const [name, ok] of page.passed) {
+    assert.ok(ok, `${name} did not pass on the sidecar_page leg:\n${page.output}`);
+  }
+  assert.equal(page.status, 0, page.output);
+  const http = runSidecarWasmGoTests(["TestHttpLegTakesNoParts"]);
+  assert.ok(http.passed.get("TestHttpLegTakesNoParts"), http.output);
+  assert.equal(http.status, 0, http.output);
 });
 
 test("under the page Worker's environment each GC cycle ends before a planted allocation loop goes on", {timeout: 600000}, async () => {

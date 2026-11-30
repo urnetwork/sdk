@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 package main
 

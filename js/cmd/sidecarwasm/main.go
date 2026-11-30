@@ -1,24 +1,33 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The page Worker's main, sidecar.wasm (§18.10, D-SDK-19): the sidecar on the browser's leg, which the key origin
 // https://sidecar.ur.io/v1/ runs as a Worker for ur.io's pages (§18.8).
 //
-// It links the sidecar root and protocol and this module's sidecarworker, which names no sdk or connect package: a
-// connect-only js/wasm main is already 55.0 MB unstripped, since Go links every imported package's init, connect's IP
-// stack included. The module requires both, and sdk/dependency_boundary_test.go's leg for this main fails on any
-// connect, gVisor, sdk, net/rpc or template package in its closure.
+// It builds on two legs (owner decision 794). On the sidecar_http leg, which ur.io's page Worker serves until M13a and
+// the extension's Worker keeps after it, it links the sidecar root and protocol and this module's sidecarworker, which
+// names no sdk or connect package: a connect-only js/wasm main is already 55.0 MB unstripped, since Go links every
+// imported package's init, connect's IP stack included. The module requires both, and sdk/dependency_boundary_test.go's
+// leg for this main fails on any connect, gVisor, sdk, net/rpc or template package in its closure. On the sidecar_page
+// leg, ur.io's page Worker's from M13a (DESIGN-COMPUTE §7.5, D-HARN-15), it links the apps' leg of the root with its
+// compute families and the full connect client, the server engines' hosts left out, under the gate sidecar's make size
+// holds (check/size_page_test.go). The leg's own files say what differs (leg_http_js.go, leg_page_js.go), and each part
+// a leg adds to an opened network registers from its own file (components_js.go), so main.go is the same on both.
 //
-// Build it unstripped with make build_sidecar_wasm:
+// Build the sidecar_http leg unstripped with make build_sidecar_wasm:
 //
 //	CGO_ENABLED=0 GOOS=js GOARCH=wasm go build -tags sidecar_http -trimpath -o wasm/sidecar.wasm ./cmd/sidecarwasm
 //
+// and the sidecar_page leg stripped, as its gate reads it, with make build_sidecar_page_wasm, -tags sidecar_page and
+// -ldflags "-s -w" into wasm/sidecar_page.wasm. The loader serves only what its signed sums name, so the page leg's
+// build ships only once a release names it (M13a).
+//
 // The main is a thin shell (SDK-M4-04): it opens one network's state, from that network's own IndexedDB database,
-// urnetwork-sidecar-v1-<network_id> (store_indexeddb.go), its store and its WebCrypto root key, an instance on them
-// and this leg's sidecar.Sidecar, with no components and no TokenSource, so §5.6's
-// sidecarTokenManager refreshes over POST /sidecar/bind, GET /auth/refresh with the ClientKey's DPoP proof and the
-// token exchange for evs and gkm (§18.10's leg row). It runs no HeadCheck and raises no unwitnessed
-// (plan-SDK-small-readings #8). Everything a page asks goes to sidecarworker, whose seams this file fills: the
-// Sidecar, an EvsClient of this leg built at the first read, and the Sidecar's record reader. It never listens.
+// urnetwork-sidecar-v1-<network_id> (store_indexeddb.go), its store and its WebCrypto root key, an instance on them and
+// this leg's sidecar.Sidecar, with no host component and no TokenSource, so §5.6's sidecarTokenManager refreshes over
+// POST /sidecar/bind, GET /auth/refresh with the ClientKey's DPoP proof and the token exchange for evs and gkm
+// (§18.10's leg row), and then starts the parts its leg registers. It runs no HeadCheck and raises no unwitnessed
+// (plan-SDK-small-readings #8). Everything a page asks goes to sidecarworker, whose seams this file fills: the Sidecar,
+// an EvsClient of this leg built at the first read, and the Sidecar's record reader. It never listens.
 //
 // The same member replica as the native SDK checks config bases, group keys and EVS pushes. Views
 // become available once this browser's own read-only admission and authorization are published.
@@ -81,6 +90,9 @@ type pageStatusView struct {
 	SidecarId string `json:"sidecar_id,omitempty"`
 	State     string `json:"state"`
 	Reason    string `json:"reason,omitempty"`
+	// The parts this leg added to the network, each running or unavailable (components_js.go); none on the
+	// sidecar_http leg.
+	Components []*pageComponentView `json:"components,omitempty"`
 }
 
 // The page Worker: at most one opened network. Safe for concurrent use.
@@ -109,6 +121,8 @@ type pageNetwork struct {
 	worker    *sidecarworker.Worker
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
+	// the parts the leg registers, started once the network opened; none for a quick burner
+	components []*pageComponentEntry
 
 	replicaLock sync.Mutex
 	replica     *sidecar.MemberReplica
@@ -142,9 +156,14 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		}
 		return self.opened.status(), nil
 	}
-	settings := sidecar.DefaultSidecarSettings()
+	settings := newPageSettings()
 	if err := applyPageServiceUrls(settings, config.Urls); err != nil {
 		return nil, err
+	}
+	if !config.Burner {
+		if err := configurePageComponents(pageComponentRegistrations, settings); err != nil {
+			return nil, err
+		}
 	}
 	// §18.4's browsers row: the page Worker keeps 128 MiB of search cache in its own store, the burner its buckets in
 	// memory (SDK-M10-04)
@@ -176,7 +195,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
-	local, err := sidecar.NewSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
+	local, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
 	if err != nil {
 		instance.Close()
 		return nil, err
@@ -212,6 +231,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	network.worker = worker
 	// the key store's wrap of U: a store that is locked or failed creates nothing and leaves the Sidecar Locked
 	network.unlock()
+	network.components = startPageComponents(pageComponentRegistrations, network)
 	self.opened = network
 	return network.status(), nil
 }
@@ -253,6 +273,7 @@ func (self *pageWorker) close(ctx context.Context) error {
 	if network == nil {
 		return nil
 	}
+	closePageComponents(network.components)
 	network.closeReplica()
 	err := network.local.CloseAndWait(ctx)
 	network.instance.Close()
@@ -300,9 +321,10 @@ func (self pageUnopenedSidecar) Logout(ctx context.Context) error {
 func (self *pageNetwork) status() *pageStatusView {
 	status := self.local.Status()
 	view := &pageStatusView{
-		NetworkId: self.networkId.String(),
-		State:     string(status.State),
-		Reason:    string(status.Reason),
+		NetworkId:  self.networkId.String(),
+		State:      string(status.State),
+		Reason:     string(status.Reason),
+		Components: pageComponentViews(self.components),
 	}
 	if identity := self.local.Identity(); identity != nil {
 		view.SidecarId = identity.SidecarId.String()

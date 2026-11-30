@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The page Worker's boundary with its script, worker.js (§18.8, SDK-M4-05): one global, urnetworkSidecar, whose calls
 // take and answer JSON strings, so no Go value reaches script and every id crosses as a string, never a JS number

@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 // config_view, the other half of RS2's team console (§18.8's Identity bullet: a page Worker reads the config's names,
 // tags, groups and policy; §23.4's M6 exit: the console shows members and policy): one verified state of §7.9's log

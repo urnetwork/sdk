@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The search cache's own IndexedDB object store (§18.8's storage row, D-SDK-24; SDK-M10-04): in each network's
 // database, beside files and keys, a search store holds the index cache's files, the core's net/<network_id>/search/

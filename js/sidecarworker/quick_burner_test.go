@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 package sidecarworker
 

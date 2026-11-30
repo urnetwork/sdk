@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 // directory_view, RS2's team console on the page Worker (§18.8's pages and messages rows, §16.11's console row,
 // D-SDK-28, I-20): the team directory's current items as this device's own verified copy folds them, each a view built

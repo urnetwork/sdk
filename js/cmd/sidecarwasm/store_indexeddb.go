@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_http
+//go:build js && wasm && (sidecar_http || sidecar_page)
 
 // The page Worker's host (§18.10): its SidecarHost, whose Store is the core's sealed store over IndexedDB, whose
 // KeyStore is the non-extractable WebCrypto root key (keystore_webcrypto.go), and whose TokenSource is nil, so §5.6's
@@ -431,13 +431,13 @@ func (self *pageHost) TokenSource() sidecar.SidecarTokenSource {
 	return nil
 }
 
-// An instance on database, one network's, and keyStore, over the same database, with this leg's settings, whose
-// defaults carry §5.9's wasm cost for Argon2id, 19 MiB, t=2, p=1, since js/wasm runs one thread and a Worker has a
-// phone's memory, not a desktop's (the root's settings_http.go, its one source). The caller opens database once, with
+// An instance on database, one network's, and keyStore, over the same database, with this leg's settings
+// (newPageSettings), whose pass carries §5.9's wasm cost for Argon2id, 19 MiB, t=2, p=1, since js/wasm runs one thread
+// and a Worker has a phone's memory, not a desktop's (the root's settings_pass_wasm.go, its one source). The caller opens database once, with
 // openIndexedDb, and shares it with the key store; a database that will not open is an error there, never an empty
 // instance, so a Worker never enrolls anew over a store it merely failed to read.
 func newPageInstance(ctx context.Context, database *indexedDb, keyStore sidecar.SidecarKeyStore) (*sidecar.SidecarInstance, error) {
-	settings := sidecar.DefaultSidecarSettings()
+	settings := newPageSettings()
 	return sidecar.NewSidecarInstance(ctx, &sidecar.SidecarInstanceArgs{
 		Backend:  newIndexedDbStoreBackend(database),
 		KeyStore: keyStore,

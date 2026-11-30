@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 // The team console's drop states (§18.8's pages and messages rows, §18.5's Drops; D-SDK-29, I-13, owner decisions 183,
 // 184; SDK-M10-05): drop_states lists a repo's drops as evs's table holds them, each with its state, its window's end,

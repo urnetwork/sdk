@@ -1,4 +1,4 @@
-//go:build sidecar_http || !js
+//go:build sidecar_http || sidecar_page || !js
 
 // What a page Worker answers (§18.8's messages row): a Reply with a view, or a refusal's code and that code's fixed
 // message. Every view is this package's own struct, filled field by field from what the root verified, so nothing a
