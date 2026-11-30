@@ -971,6 +971,7 @@ public interface Raw extends Library {
   byte urnet_device_local_transfer_diag_defer_timeout_resend(long a0);
   byte urnet_device_local_transfer_diag_lane_rule(long a0);
   Pointer urnet_device_local_transfer_diagnostic_snapshot_json(long a0, PointerByReference a1);
+  byte urnet_device_local_tunnel_captures_traffic(long a0, byte a1);
   Pointer urnet_device_local_tunnel_dns_addresses_ipv4(long a0);
   Pointer urnet_device_local_tunnel_dns_addresses_ipv6(long a0);
   Pointer urnet_device_local_tunnel_dns_setting(long a0);

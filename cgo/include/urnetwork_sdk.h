@@ -2141,6 +2141,7 @@ char* urnet_device_local_take_memory_samples_json(uint64_t self);
 bool urnet_device_local_transfer_diag_defer_timeout_resend(uint64_t self);
 bool urnet_device_local_transfer_diag_lane_rule(uint64_t self);
 char* urnet_device_local_transfer_diagnostic_snapshot_json(uint64_t self, char** out_error);
+bool urnet_device_local_tunnel_captures_traffic(uint64_t self, bool connect_intended);
 char* urnet_device_local_tunnel_dns_addresses_ipv4(uint64_t self);
 char* urnet_device_local_tunnel_dns_addresses_ipv6(uint64_t self);
 char* urnet_device_local_tunnel_dns_setting(uint64_t self);

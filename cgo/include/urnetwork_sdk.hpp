@@ -25575,6 +25575,7 @@ public:
 	bool transferDiagDeferTimeoutResend() const;
 	bool transferDiagLaneRule() const;
 	std::string transferDiagnosticSnapshotJson() const;
+	bool tunnelCapturesTraffic(bool connect_intended) const;
 	std::optional<StringList> tunnelDnsAddressesIpv4() const;
 	std::optional<StringList> tunnelDnsAddressesIpv6() const;
 	std::optional<TunnelDnsSetting> tunnelDnsSetting() const;
@@ -38093,6 +38094,10 @@ inline std::string DeviceLocal::transferDiagnosticSnapshotJson() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline bool DeviceLocal::tunnelCapturesTraffic(bool connect_intended) const {
+	bool r = urnet_device_local_tunnel_captures_traffic(handle(), connect_intended);
+	return r;
 }
 inline std::optional<StringList> DeviceLocal::tunnelDnsAddressesIpv4() const {
 	char* r_c = urnet_device_local_tunnel_dns_addresses_ipv4(handle());
