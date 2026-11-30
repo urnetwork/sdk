@@ -378,3 +378,73 @@ func trialReminderPlanFor(
 func TrialReminderPlanFor(state *SubscriptionState, enabled bool, scheduledReminderId string, nowMillis int64) *TrialReminderPlan {
 	return trialReminderPlanFor(state, enabled, scheduledReminderId, time.UnixMilli(nowMillis), defaultTrialReminderSettings())
 }
+
+// ----- the trial reminder in the shared local notification plan -----
+
+// The trial reminder is one family of the shared local notification plan
+// (LocalNotificationPlan, reengage_in_app.go): every app keeps it pending
+// through the one scheduler that keeps the re-engagement reminders, with its
+// own kind and key, so the two families never cancel each other and one
+// scheduler serves both. TrialReminderPlanFor still decides it, against the
+// reminder id the app keeps, so a reminder that showed never shows twice;
+// GetNotificationPlan is that decision as the family's plan.
+
+// LocalNotificationKindTrialReminder marks the trial reminder.
+const LocalNotificationKindTrialReminder = "trial.reminder"
+
+// TrialReminderNotificationKey is the trial reminder family's one key: a new
+// reminder replaces the one pending under it.
+const TrialReminderNotificationKey = "trial.reminder"
+
+// TrialReminderKeys is every key of the trial reminder family, the keys an app
+// cancels when it drops the family, as at sign-out (with
+// ReengageReminderKeys for the re-engagement family).
+func TrialReminderKeys() *StringList {
+	keys := NewStringList()
+	keys.Add(TrialReminderNotificationKey)
+	return keys
+}
+
+// TrialReminderNotificationPlan is plan.GetNotificationPlan() for the apps
+// that read the sdk through its C ABI, which carries data types' fields but
+// not their methods; nil for a nil plan or a none.
+func TrialReminderNotificationPlan(plan *TrialReminderPlan) *LocalNotificationPlan {
+	if plan == nil {
+		return nil
+	}
+	return plan.GetNotificationPlan()
+}
+
+// GetNotificationPlan is the plan as the family's plan for the shared
+// scheduler: nil when the action is none (leave what is pending as it is);
+// the family's key and nothing to schedule for a cancel; the family's key and
+// the reminder to schedule otherwise. After applying it the app keeps the
+// reminder's Id (Reminder.Id, or "" after a cancel) for the next
+// TrialReminderPlanFor, as before.
+func (self *TrialReminderPlan) GetNotificationPlan() *LocalNotificationPlan {
+	switch self.Action {
+	case TrialReminderActionCancel:
+		return &LocalNotificationPlan{
+			Keys:          TrialReminderKeys(),
+			Notifications: NewLocalNotificationList(),
+		}
+	case TrialReminderActionSchedule:
+		if self.Reminder == nil {
+			return nil
+		}
+		notifications := NewLocalNotificationList()
+		notifications.Add(&LocalNotification{
+			Key:              TrialReminderNotificationKey,
+			Kind:             LocalNotificationKindTrialReminder,
+			FireAtUnixMillis: self.Reminder.FireTimeMillis,
+			Trial:            self.Reminder.Trial,
+			TitleKey:         self.Reminder.TitleKey,
+			BodyKey:          self.Reminder.BodyKey,
+		})
+		return &LocalNotificationPlan{
+			Keys:          TrialReminderKeys(),
+			Notifications: notifications,
+		}
+	}
+	return nil
+}

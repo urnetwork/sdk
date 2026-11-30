@@ -1876,6 +1876,8 @@ module URnetwork
       attach_function :urnet_transport_settings_equal, [:string, :string], :bool, blocking: true
       attach_function :urnet_transport_settings_with_auto_mode_enabled, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_transport_settings_with_mode, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_trial_reminder_keys, [], :pointer, blocking: true
+      attach_function :urnet_trial_reminder_notification_plan, [:string], :pointer, blocking: true
       attach_function :urnet_trial_reminder_plan_for, [:string, :bool, :string, :int64], :pointer, blocking: true
       attach_function :urnet_trim_memory, [], :void, blocking: true
       attach_function :urnet_upload_logs_inventory, [], :pointer, blocking: true

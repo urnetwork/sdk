@@ -500,6 +500,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_LICENSE_KIND_FONT "font"
 #define URNET_LICENSE_KIND_SOFTWARE "software"
 #define URNET_LOCAL_NOTIFICATION_KIND_REENGAGE_REMINDER "reengage.reminder"
+#define URNET_LOCAL_NOTIFICATION_KIND_TRIAL_REMINDER "trial.reminder"
 #define URNET_LOCAL_STORAGE_DIRECTORY_PERMISSIONS 448
 #define URNET_LOCAL_STORAGE_FILE_PERMISSIONS 384
 #define URNET_LOCATIONS_ERROR "LOCATIONS_ERROR"
@@ -908,6 +909,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_TRIAL_REMINDER_BODY "trial_reminder_body"
 #define URNET_TRIAL_REMINDER_BODY_MONTHLY "trial_reminder_body_monthly"
 #define URNET_TRIAL_REMINDER_BODY_YEARLY "trial_reminder_body_yearly"
+#define URNET_TRIAL_REMINDER_NOTIFICATION_KEY "trial.reminder"
 #define URNET_TRIAL_REMINDER_TITLE "trial_reminder_title"
 #define URNET_TRIAL_STATUS_MESSAGE_NO_RENEW "trial_status_no_renew"
 #define URNET_TRIAL_STATUS_MESSAGE_RENEWS "trial_status_renews"
@@ -3253,6 +3255,8 @@ char* urnet_transport_settings_enabled_transport_types(const char* settings_json
 bool urnet_transport_settings_equal(const char* a_json, const char* b_json);
 char* urnet_transport_settings_with_auto_mode_enabled(const char* settings_json, const char* mode, bool enabled);
 char* urnet_transport_settings_with_mode(const char* settings_json, const char* mode);
+char* urnet_trial_reminder_keys(void);
+char* urnet_trial_reminder_notification_plan(const char* plan_json);
 char* urnet_trial_reminder_plan_for(const char* state_json, bool enabled, const char* scheduled_reminder_id, int64_t now_millis);
 void urnet_trim_memory(void);
 char* urnet_upload_logs_inventory(void);
@@ -5110,6 +5114,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   fire_at_unix_millis: number
  *   day: number
  *   highlight: string
+ *   trial?: TrialStatus | null
+ *   title_key?: string
+ *   body_key?: string
  */
 
 /* LocalNotificationList (json):

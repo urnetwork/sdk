@@ -1877,6 +1877,8 @@ public interface Raw extends Library {
   byte urnet_transport_settings_equal(String a0, String a1);
   Pointer urnet_transport_settings_with_auto_mode_enabled(String a0, String a1, byte a2);
   Pointer urnet_transport_settings_with_mode(String a0, String a1);
+  Pointer urnet_trial_reminder_keys();
+  Pointer urnet_trial_reminder_notification_plan(String a0);
   Pointer urnet_trial_reminder_plan_for(String a0, byte a1, String a2, long a3);
   void urnet_trim_memory();
   Pointer urnet_upload_logs_inventory();

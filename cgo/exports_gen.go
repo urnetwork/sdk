@@ -25011,6 +25011,33 @@ func urnet_transport_settings_with_mode(settings *C.char, mode *C.char) *C.char 
 	return cJson(r0, "urnet_transport_settings_with_mode")
 }
 
+//export urnet_trial_reminder_keys
+func urnet_trial_reminder_keys() *C.char {
+	defer cgoGuard("urnet_trial_reminder_keys")
+	r0 := sdk.TrialReminderKeys()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_trial_reminder_keys")
+}
+
+//export urnet_trial_reminder_notification_plan
+func urnet_trial_reminder_notification_plan(plan *C.char) *C.char {
+	defer cgoGuard("urnet_trial_reminder_notification_plan")
+	var plan_ *sdk.TrialReminderPlan
+	if plan != nil {
+		plan_ = &sdk.TrialReminderPlan{}
+		if !goJson(plan, plan_, "urnet_trial_reminder_notification_plan") {
+			return nil
+		}
+	}
+	r0 := sdk.TrialReminderNotificationPlan(plan_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_trial_reminder_notification_plan")
+}
+
 //export urnet_trial_reminder_plan_for
 func urnet_trial_reminder_plan_for(state *C.char, enabled C.bool, scheduledReminderId *C.char, nowMillis C.int64_t) *C.char {
 	defer cgoGuard("urnet_trial_reminder_plan_for")

@@ -551,6 +551,7 @@ inline constexpr const char* LicenseKindData = "data";
 inline constexpr const char* LicenseKindFont = "font";
 inline constexpr const char* LicenseKindSoftware = "software";
 inline constexpr const char* LocalNotificationKindReengageReminder = "reengage.reminder";
+inline constexpr const char* LocalNotificationKindTrialReminder = "trial.reminder";
 inline constexpr int64_t LocalStorageDirectoryPermissions = 448;
 inline constexpr int64_t LocalStorageFilePermissions = 384;
 inline constexpr const char* LocationMatchCountry = "country";
@@ -959,6 +960,7 @@ inline constexpr const char* TrialReminderActionSchedule = "schedule";
 inline constexpr const char* TrialReminderBody = "trial_reminder_body";
 inline constexpr const char* TrialReminderBodyMonthly = "trial_reminder_body_monthly";
 inline constexpr const char* TrialReminderBodyYearly = "trial_reminder_body_yearly";
+inline constexpr const char* TrialReminderNotificationKey = "trial.reminder";
 inline constexpr const char* TrialReminderTitle = "trial_reminder_title";
 inline constexpr const char* TrialStatusMessageNoRenew = "trial_status_no_renew";
 inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
@@ -1281,6 +1283,7 @@ struct LeaderboardError;
 struct LeaderboardResult;
 struct LicenseInfo;
 struct ListApiKeysResult;
+struct TrialStatus;
 struct LocalNotification;
 struct LocalNotificationPlan;
 struct LocationDeviceResult;
@@ -1493,7 +1496,6 @@ struct SubscriptionPrice;
 struct SubscriptionTrial;
 struct SubscriptionDetail;
 struct SubscriptionDetailsResult;
-struct TrialStatus;
 struct SubscriptionState;
 struct ThroughputSample;
 struct ThroughputPoint;
@@ -3486,12 +3488,26 @@ struct ListApiKeysResult {
 	std::optional<ApiError> error;
 };
 
+struct TrialStatus {
+	std::string Store{};
+	std::string Cadence{};
+	int64_t EndTimeMillis{};
+	bool Renews{};
+	bool HasPrice{};
+	int64_t PriceAmountMicros{};
+	std::string PriceCurrency{};
+	std::string MessageKey{};
+};
+
 struct LocalNotification {
 	std::string key{};
 	std::string kind{};
 	int64_t fire_at_unix_millis{};
 	int64_t day{};
 	std::string highlight{};
+	std::optional<TrialStatus> trial;
+	std::optional<std::string> title_key;
+	std::optional<std::string> body_key;
 };
 
 struct LocalNotificationPlan {
@@ -5327,17 +5343,6 @@ struct SubscriptionDetailsResult {
 	std::string update_time{};
 };
 
-struct TrialStatus {
-	std::string Store{};
-	std::string Cadence{};
-	int64_t EndTimeMillis{};
-	bool Renews{};
-	bool HasPrice{};
-	int64_t PriceAmountMicros{};
-	std::string PriceCurrency{};
-	std::string MessageKey{};
-};
-
 struct SubscriptionState {
 	std::optional<PaymentFailedNotice> PaymentFailed;
 	std::optional<TrialStatus> Trial;
@@ -6071,6 +6076,8 @@ inline void to_json(nlohmann::json& j, const LicenseInfo& v);
 inline void from_json(const nlohmann::json& j, LicenseInfo& v);
 inline void to_json(nlohmann::json& j, const ListApiKeysResult& v);
 inline void from_json(const nlohmann::json& j, ListApiKeysResult& v);
+inline void to_json(nlohmann::json& j, const TrialStatus& v);
+inline void from_json(const nlohmann::json& j, TrialStatus& v);
 inline void to_json(nlohmann::json& j, const LocalNotification& v);
 inline void from_json(const nlohmann::json& j, LocalNotification& v);
 inline void to_json(nlohmann::json& j, const LocalNotificationPlan& v);
@@ -6495,8 +6502,6 @@ inline void to_json(nlohmann::json& j, const SubscriptionDetail& v);
 inline void from_json(const nlohmann::json& j, SubscriptionDetail& v);
 inline void to_json(nlohmann::json& j, const SubscriptionDetailsResult& v);
 inline void from_json(const nlohmann::json& j, SubscriptionDetailsResult& v);
-inline void to_json(nlohmann::json& j, const TrialStatus& v);
-inline void from_json(const nlohmann::json& j, TrialStatus& v);
 inline void to_json(nlohmann::json& j, const SubscriptionState& v);
 inline void from_json(const nlohmann::json& j, SubscriptionState& v);
 inline void to_json(nlohmann::json& j, const ThroughputSample& v);
@@ -15086,6 +15091,47 @@ inline void from_json(const nlohmann::json& j, ListApiKeysResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const TrialStatus& v) {
+	j = nlohmann::json::object();
+	j["Store"] = v.Store;
+	j["Cadence"] = v.Cadence;
+	j["EndTimeMillis"] = v.EndTimeMillis;
+	j["Renews"] = v.Renews;
+	j["HasPrice"] = v.HasPrice;
+	j["PriceAmountMicros"] = v.PriceAmountMicros;
+	j["PriceCurrency"] = v.PriceCurrency;
+	j["MessageKey"] = v.MessageKey;
+}
+inline void from_json(const nlohmann::json& j, TrialStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Store);
+	}
+	if (auto it = j.find("Cadence"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Cadence);
+	}
+	if (auto it = j.find("EndTimeMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.EndTimeMillis);
+	}
+	if (auto it = j.find("Renews"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Renews);
+	}
+	if (auto it = j.find("HasPrice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasPrice);
+	}
+	if (auto it = j.find("PriceAmountMicros"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PriceAmountMicros);
+	}
+	if (auto it = j.find("PriceCurrency"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PriceCurrency);
+	}
+	if (auto it = j.find("MessageKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MessageKey);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const LocalNotification& v) {
 	j = nlohmann::json::object();
 	j["key"] = v.key;
@@ -15093,6 +15139,15 @@ inline void to_json(nlohmann::json& j, const LocalNotification& v) {
 	j["fire_at_unix_millis"] = v.fire_at_unix_millis;
 	j["day"] = v.day;
 	j["highlight"] = v.highlight;
+	if (v.trial) {
+		j["trial"] = *v.trial;
+	}
+	if (v.title_key) {
+		j["title_key"] = *v.title_key;
+	}
+	if (v.body_key) {
+		j["body_key"] = *v.body_key;
+	}
 }
 inline void from_json(const nlohmann::json& j, LocalNotification& v) {
 	if (!j.is_object()) {
@@ -15112,6 +15167,21 @@ inline void from_json(const nlohmann::json& j, LocalNotification& v) {
 	}
 	if (auto it = j.find("highlight"); it != j.end() && !it->is_null()) {
 		it->get_to(v.highlight);
+	}
+	if (auto it = j.find("trial"); it != j.end() && !it->is_null()) {
+		TrialStatus tmp{};
+		it->get_to(tmp);
+		v.trial = std::move(tmp);
+	}
+	if (auto it = j.find("title_key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.title_key = std::move(tmp);
+	}
+	if (auto it = j.find("body_key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.body_key = std::move(tmp);
 	}
 }
 
@@ -23703,47 +23773,6 @@ inline void from_json(const nlohmann::json& j, SubscriptionDetailsResult& v) {
 	}
 	if (auto it = j.find("update_time"); it != j.end() && !it->is_null()) {
 		it->get_to(v.update_time);
-	}
-}
-
-inline void to_json(nlohmann::json& j, const TrialStatus& v) {
-	j = nlohmann::json::object();
-	j["Store"] = v.Store;
-	j["Cadence"] = v.Cadence;
-	j["EndTimeMillis"] = v.EndTimeMillis;
-	j["Renews"] = v.Renews;
-	j["HasPrice"] = v.HasPrice;
-	j["PriceAmountMicros"] = v.PriceAmountMicros;
-	j["PriceCurrency"] = v.PriceCurrency;
-	j["MessageKey"] = v.MessageKey;
-}
-inline void from_json(const nlohmann::json& j, TrialStatus& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("Store"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Store);
-	}
-	if (auto it = j.find("Cadence"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Cadence);
-	}
-	if (auto it = j.find("EndTimeMillis"); it != j.end() && !it->is_null()) {
-		it->get_to(v.EndTimeMillis);
-	}
-	if (auto it = j.find("Renews"); it != j.end() && !it->is_null()) {
-		it->get_to(v.Renews);
-	}
-	if (auto it = j.find("HasPrice"); it != j.end() && !it->is_null()) {
-		it->get_to(v.HasPrice);
-	}
-	if (auto it = j.find("PriceAmountMicros"); it != j.end() && !it->is_null()) {
-		it->get_to(v.PriceAmountMicros);
-	}
-	if (auto it = j.find("PriceCurrency"); it != j.end() && !it->is_null()) {
-		it->get_to(v.PriceCurrency);
-	}
-	if (auto it = j.find("MessageKey"); it != j.end() && !it->is_null()) {
-		it->get_to(v.MessageKey);
 	}
 }
 
@@ -44749,6 +44778,28 @@ inline std::optional<TransportSettings> transportSettingsWithMode(const std::opt
 		return std::nullopt;
 	}
 	return detail::parseJson<TransportSettings>(r_s->c_str());
+}
+inline std::optional<StringList> trialReminderKeys() {
+	char* r_c = urnet_trial_reminder_keys();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<LocalNotificationPlan> trialReminderNotificationPlan(const std::optional<TrialReminderPlan>& plan) {
+	std::string plan_json;
+	const char* plan_c = nullptr;
+	if (plan) {
+		plan_json = nlohmann::json(*plan).dump();
+		plan_c = plan_json.c_str();
+	}
+	char* r_c = urnet_trial_reminder_notification_plan(plan_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LocalNotificationPlan>(r_s->c_str());
 }
 inline std::optional<TrialReminderPlan> trialReminderPlanFor(const std::optional<SubscriptionState>& state, bool enabled, const std::string& scheduled_reminder_id, int64_t now_millis) {
 	std::string state_json;

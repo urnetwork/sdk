@@ -3495,6 +3495,10 @@ def bind(lib):
     lib.urnet_transport_settings_with_auto_mode_enabled.restype = c_void_p
     lib.urnet_transport_settings_with_mode.argtypes = [c_char_p, c_char_p]
     lib.urnet_transport_settings_with_mode.restype = c_void_p
+    lib.urnet_trial_reminder_keys.argtypes = []
+    lib.urnet_trial_reminder_keys.restype = c_void_p
+    lib.urnet_trial_reminder_notification_plan.argtypes = [c_char_p]
+    lib.urnet_trial_reminder_notification_plan.restype = c_void_p
     lib.urnet_trial_reminder_plan_for.argtypes = [c_char_p, c_bool, c_char_p, c_int64]
     lib.urnet_trial_reminder_plan_for.restype = c_void_p
     lib.urnet_trim_memory.argtypes = []
