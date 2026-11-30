@@ -244,6 +244,7 @@ func TestMailInboxListTakesItsRequest(t *testing.T) {
 	if request.Folder != "spam" || len(request.BurnerLabels) != 1 || request.Cursor != cursor || request.Limit != 20 || request.Inboxes {
 		t.Errorf("the backend was asked %+v", request)
 	}
+	// archive among them until QD-1477's archive label lands (mail-archive-label)
 	for _, requestJson := range []string{
 		`{"folder":"archive"}`, `{"folder":"label"}`, `{"cursor":"not a cursor"}`, `{"limit":-1}`, `{"inboxes":true,"addresses":["sam@net.example"]}`,
 	} {

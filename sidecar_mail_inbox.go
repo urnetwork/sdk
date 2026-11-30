@@ -40,7 +40,9 @@
 // MAIL_INVALID for an id, folder or cursor out of shape or a message this device's view does not hold. An action's
 // error is for a request that does not parse alone, and State's for a mail that has closed.
 //
-// What the screens still lack (this track's report): an Archive folder (B4), which §15.7 defines nowhere; a
+// What the screens still lack (this track's report): the Archive folder and B12's Archive button (B4, B12, B14, B20),
+// List refusing the folder "archive" as MAIL_INVALID and Flag a request naming "archive" until QD-1477's archive
+// label lands (the fix track mail-archive-label: MAIL-FORMAT.md's archive, MailView's Archive folder); a
 // category's earlier addresses (B14, rotation waits for dr27-design-ui-fold); a spam message's model and whether it
 // was reported (B20, the mail tools' model and spam reports are unbuilt), and an unsure call's "maybe", which no
 // threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone; B9's name

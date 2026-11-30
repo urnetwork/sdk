@@ -42,7 +42,8 @@ const (
 // A list a backend reads: the folder by its word, a selection, and the page's place and size. Its words parse
 // before any backend reads it (sidecarMailListRequest.parse).
 type sidecarMailListRequest struct {
-	// inbox (the default), sent, spam, trash, all or label (sidecar.ParseMailFolder).
+	// inbox (the default), sent, spam, trash, all or label (sidecar.ParseMailFolder), archive refused as MAIL_INVALID
+	// until QD-1477's archive label lands (mail-archive-label).
 	Folder string `json:"folder,omitempty"`
 	Label  string `json:"label,omitempty"`
 	// Messages to these addresses, to any name of these burners, or every inbox and group but the categories.
