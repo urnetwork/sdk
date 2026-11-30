@@ -230,8 +230,9 @@ func TestMailInboxStateCarriesTheCounts(t *testing.T) {
 	}
 }
 
-// List hands the backend the request's folder, selection, cursor and limit; a folder, cursor or selection out of shape
-// answers MAIL_INVALID before the backend, and a request that does not parse is the call's error.
+// List hands the backend the request's folder, selection, cursor and limit, one inbox's Archive folder among them
+// (QD-1477); a folder, cursor or selection out of shape answers MAIL_INVALID before the backend, and a request that
+// does not parse is the call's error.
 func TestMailInboxListTakesItsRequest(t *testing.T) {
 	backend := newTestMailReadBackend()
 	mail := newTestSidecarMail(t, backend)
@@ -244,9 +245,16 @@ func TestMailInboxListTakesItsRequest(t *testing.T) {
 	if request.Folder != "spam" || len(request.BurnerLabels) != 1 || request.Cursor != cursor || request.Limit != 20 || request.Inboxes {
 		t.Errorf("the backend was asked %+v", request)
 	}
-	// archive among them until QD-1477's archive label lands (mail-archive-label)
+	// one inbox's Archive folder (B4; QD-1477)
+	if archive := testMailInboxAnswerer(t)(mail.Inbox().List(`{"folder":"archive","addresses":["sam@net.example"]}`)); !archive.Ok || len(archive.Messages) != 1 {
+		t.Fatalf("the archive %+v", archive)
+	}
+	if request := backend.requests[1]; request.Folder != "archive" || len(request.Addresses) != 1 || request.Label != "" {
+		t.Errorf("the backend was asked %+v for the archive", request)
+	}
 	for _, requestJson := range []string{
-		`{"folder":"archive"}`, `{"folder":"label"}`, `{"cursor":"not a cursor"}`, `{"limit":-1}`, `{"inboxes":true,"addresses":["sam@net.example"]}`,
+		`{"folder":"archived"}`, `{"folder":"archive","label":"receipts"}`, `{"folder":"label"}`, `{"cursor":"not a cursor"}`, `{"limit":-1}`,
+		`{"inboxes":true,"addresses":["sam@net.example"]}`,
 	} {
 		refused := testMailInboxAnswerer(t)(mail.Inbox().List(requestJson))
 		if refused.Ok || refused.Code != sidecarMailCodeInvalid {
@@ -256,7 +264,7 @@ func TestMailInboxListTakesItsRequest(t *testing.T) {
 	if _, err := mail.Inbox().List(`{"shadow":true}`); err == nil {
 		t.Error("a request with a field it does not know answered")
 	}
-	if len(backend.requests) != 1 {
+	if len(backend.requests) != 2 {
 		t.Errorf("a refused list reached the backend: %d", len(backend.requests))
 	}
 	// an empty page answers an empty list, never null
@@ -299,7 +307,7 @@ func TestMailInboxReadAnswersTheMessage(t *testing.T) {
 }
 
 // Flag hands the backend each message and exactly what changes, answers what it taught, and tells the listeners; a
-// refusal tells none, and ids out of shape reach nothing.
+// refusal tells none, and ids out of shape reach nothing; the archive label goes as set and as cleared (QD-1477).
 func TestMailInboxFlagChangesAndTells(t *testing.T) {
 	backend := newTestMailReadBackend()
 	mail := newTestSidecarMail(t, backend)
@@ -327,11 +335,30 @@ func TestMailInboxFlagChangesAndTells(t *testing.T) {
 			t.Errorf("%s answered %+v", requestJson, refused)
 		}
 	}
-	if _, err := mail.Inbox().Flag(`{"ids":["` + first + `"],"archive":true}`); err == nil {
+	if _, err := mail.Inbox().Flag(`{"ids":["` + first + `"],"archived":true}`); err == nil {
 		t.Error("a flag with a field it does not know answered")
 	}
 	if len(backend.flagged) != 1 || listener.told() {
 		t.Errorf("a refusal reached the backend %d times or told a change", len(backend.flagged))
+	}
+	// the archive label: B12's Archive button, then its undo (QD-1477)
+	backend.setRead(func() { backend.flagErr = nil })
+	for _, c := range []struct {
+		requestJson string
+		archive     bool
+	}{
+		{requestJson: `{"ids":["` + first + `"],"archive":true}`, archive: true},
+		{requestJson: `{"ids":["` + first + `"],"archive":false}`, archive: false},
+	} {
+		if answer := testMailInboxAnswerer(t)(mail.Inbox().Flag(c.requestJson)); !answer.Ok {
+			t.Fatalf("%s answered %+v", c.requestJson, answer)
+		}
+		listener.await(t)
+		change, refs := backend.flagged[len(backend.flagged)-1], backend.flagRefs[len(backend.flagRefs)-1]
+		if change.Archive == nil || *change.Archive != c.archive || change.Trash != nil || change.Seen != nil || change.Verdict != "" ||
+			len(refs) != 1 || refs[0].String() != first {
+			t.Errorf("%s reached the backend as %+v of %v", c.requestJson, change, refs)
+		}
 	}
 }
 

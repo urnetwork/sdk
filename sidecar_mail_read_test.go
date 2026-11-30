@@ -54,7 +54,8 @@ func TestMailMarkSeenSetsTheSeenFlagAlone(t *testing.T) {
 }
 
 // The local backend calls the core's MailClient itself: one bound to nothing answers every read and the flags
-// MAIL_UNAVAILABLE, never a guess, and its hint is the core's.
+// MAIL_UNAVAILABLE, never a guess, the Archive folder and the archive flag among them, which reach the core rather than
+// refusing as MAIL_INVALID (QD-1477); and its hint is the core's.
 func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
 	client, err := sidecar.NewMailClient(&sidecar.MailClientArgs{NetworkId: sidecar.NewId(), SidecarId: sidecar.NewId(), Store: testEmptySidecarStore{}})
 	if err != nil {
@@ -65,10 +66,14 @@ func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
 	mail := newTestSidecarMail(t, backend)
 	inbox := mail.Inbox()
 	for name, answer := range map[string]func() (string, error){
-		"list": func() (string, error) { return inbox.List(`{"inboxes":true}`) },
-		"read": func() (string, error) { return inbox.Read(testMailInboxMessage(1).Id) },
+		"list":    func() (string, error) { return inbox.List(`{"inboxes":true}`) },
+		"archive": func() (string, error) { return inbox.List(`{"folder":"archive"}`) },
+		"read":    func() (string, error) { return inbox.Read(testMailInboxMessage(1).Id) },
 		"flag": func() (string, error) {
 			return inbox.Flag(`{"ids":["` + testMailInboxMessage(1).Id + `"],"seen":true}`)
+		},
+		"archive flag": func() (string, error) {
+			return inbox.Flag(`{"ids":["` + testMailInboxMessage(1).Id + `"],"archive":true}`)
 		},
 	} {
 		if refused := testMailInboxAnswerer(t)(answer()); refused.Ok || refused.Code != sidecarMailCodeUnavailable ||
@@ -94,9 +99,9 @@ func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
 }
 
 // On the remote backend the reads go to the daemon's mail.list, mail.read, mail.unread and mail.status unconfirmed and
-// the flags to mail.flags confirmed, the person's act in the app's UI; the params are the daemon's, read strictly
-// there, and the replies, the core's types, map back; a daemon that refuses a message by the core's error answers
-// MAIL_INVALID.
+// the flags to mail.flags confirmed, the person's act in the app's UI, the Archive folder and the archive flag among
+// them (QD-1477); the params are the daemon's, read strictly there, and the replies, the core's types, map back; a
+// daemon that refuses a message by the core's error answers MAIL_INVALID.
 func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
@@ -144,6 +149,12 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	if !flag.Ok || flag.Taught != 1 {
 		t.Errorf("the remote flag %+v", flag)
 	}
+	if archive := testMailInboxAnswerer(t)(inbox.List(`{"folder":"archive"}`)); !archive.Ok || len(archive.Messages) != 1 {
+		t.Errorf("the remote archive %+v", archive)
+	}
+	if archived := testMailInboxAnswerer(t)(inbox.Flag(`{"ids":["` + message.Id + `"],"archive":true}`)); !archived.Ok {
+		t.Errorf("the remote archive flag %+v", archived)
+	}
 	status := testMailInboxAnswerer(t)(inbox.Status())
 	if !status.Ok || status.Status == nil || !status.Status.Enabled || !status.Status.MailIndexer || status.Status.Prompt != "" {
 		t.Errorf("the remote status %+v", status)
@@ -157,6 +168,7 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	}
 
 	seen := map[string]int{}
+	archiveListed, archiveFlagged := false, false
 	for _, request := range daemon.seen() {
 		switch request.Method {
 		case sidecarControlMethodMailList, sidecarControlMethodMailRead, sidecarControlMethodMailUnread, sidecarControlMethodMailStatus:
@@ -178,19 +190,23 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 		delete(params, "network")
 		switch request.Method {
 		case sidecarControlMethodMailList:
-			if len(params) != 3 || params["inboxes"] != true || params["folder"] != "inbox" || params["limit"] != float64(20) {
+			inboxes := len(params) == 3 && params["inboxes"] == true && params["folder"] == "inbox" && params["limit"] == float64(20)
+			archive := len(params) == 1 && params["folder"] == "archive"
+			if !inboxes && !archive {
 				t.Errorf("the list's params %s", request.Params)
 			}
+			archiveListed = archiveListed || archive
 		case sidecarControlMethodMailFlags:
 			ids, _ := params["ids"].([]any)
-			if len(ids) != 1 || ids[0] != message.Id || (params["verdict"] != "spam" && params["seen"] != true) {
+			if len(ids) != 1 || ids[0] != message.Id || (params["verdict"] != "spam" && params["seen"] != true && params["archive"] != true) {
 				t.Errorf("the flags' params %s", request.Params)
 			}
+			archiveFlagged = archiveFlagged || (len(params) == 2 && params["archive"] == true)
 		}
 	}
-	if seen[sidecarControlMethodMailList] != 1 || seen[sidecarControlMethodMailRead] != 2 || seen[sidecarControlMethodMailFlags] != 2 ||
-		seen[sidecarControlMethodMailUnread] != 1 || seen[sidecarControlMethodMailStatus] != 1 {
-		t.Errorf("the daemon saw %v", seen)
+	if seen[sidecarControlMethodMailList] != 2 || seen[sidecarControlMethodMailRead] != 2 || seen[sidecarControlMethodMailFlags] != 3 ||
+		seen[sidecarControlMethodMailUnread] != 1 || seen[sidecarControlMethodMailStatus] != 1 || !archiveListed || !archiveFlagged {
+		t.Errorf("the daemon saw %v, the archive listed %t and flagged %t", seen, archiveListed, archiveFlagged)
 	}
 }
 
