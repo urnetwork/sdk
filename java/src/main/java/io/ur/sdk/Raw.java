@@ -216,6 +216,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_notification_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_team_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_used_at_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_vault_entries_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_claim_confirmed_cb extends Callback { void invoke(Pointer a0, long a1, String a2, long a3); }
@@ -1483,6 +1484,7 @@ public interface Raw extends Library {
   void urnet_sidecar_set_push_token(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_sign_edge_login(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   long urnet_sidecar_support(long a0);
+  long urnet_sidecar_team(long a0);
   Pointer urnet_sidecar_turn_on_auth_feature(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_unlock(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_agents_add_listener(long a0, urnet_sidecar_agents_on_agents_changed_cb a1, urnet_sidecar_agents_on_notification_cb a2, urnet_sidecar_agents_on_thread_message_cb a3, Pointer a4, PointerByReference a5);
@@ -1623,6 +1625,32 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_support_settings(long a0, PointerByReference a1);
   long urnet_sidecar_support_unread(long a0, PointerByReference a1);
   void urnet_sidecar_support_wake(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  Pointer urnet_sidecar_team_accept_invite(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_add_audit_webhook(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_add_domain(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_add_idp(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_team_add_listener(long a0, urnet_sidecar_team_cb a1, Pointer a2);
+  Pointer urnet_sidecar_team_admin_events(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_audit_webhooks(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_team_checkout(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_create_auth_key(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_create_oauth_client(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_create_team(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_invite(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_members(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_team_refresh(long a0);
+  Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_remove_domain(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_remove_member(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_team_set_api(long a0, long a1);
+  Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_state(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_team_switch_network(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_verify_domain(long a0, String a1, PointerByReference a2);
   void urnet_sn_fleet_claim_advance(long a0, urnet_sn_fleet_claim_cb a1, Pointer a2);
   void urnet_sn_fleet_claim_leave(long a0, long a1, urnet_sn_fleet_device_leave_cb a2, Pointer a3);
   void urnet_sn_fleet_claim_refresh(long a0, urnet_sn_fleet_claim_cb a1, Pointer a2);
