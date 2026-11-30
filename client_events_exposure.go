@@ -21,25 +21,25 @@ package sdk
 // sends it at the decision, for OfferSurfaceIntroStep, once the arm is known,
 // whatever the arm; the server keeps the first per network and surface.
 
-// EventOfferScreenEligible is the decision's event name.
+// The decision's event name.
 const EventOfferScreenEligible = "offer.screen.eligible"
 
-// WelcomeOfferShows reports whether this client shows the in-app welcome
-// offer. `variant` is the plan response's arm on ExperimentSurfaceOfferInApp,
-// "" when no experiment runs on it: the offer is the product and the holdout
-// the exception, so an unassigned network is shown it. `available` is false
-// where the platform cannot show this account the offer whatever the arm.
+// Whether this client shows the in-app welcome offer. `variant` is the plan
+// response's arm on ExperimentSurfaceOfferInApp, "" when no experiment runs on
+// it: the offer is the product and the holdout the exception, so an unassigned
+// network is shown it. `available` is false where the platform cannot show
+// this account the offer whatever the arm.
 func WelcomeOfferShows(variant string, available bool) bool {
 	return available && variant != ExperimentVariantHoldout
 }
 
-// NewOfferScreenEligibleEvent: the onboarding reached its welcome offer
-// decision for `surface` (OfferSurfaceIntroStep where the flow decides, or
-// OfferSurfaceFinalScreen), in any arm. experiment and variant are the plan
-// response's assignment on ExperimentSurfaceOfferInApp ("" when none) and
-// available as WelcomeOfferShows takes it; the event's shows prop is
-// WelcomeOfferShows. Nil when not available: a network that could not be
-// shown the offer in any arm is not exposed to it.
+// The onboarding reached its welcome offer decision for `surface`
+// (OfferSurfaceIntroStep where the flow decides, or OfferSurfaceFinalScreen),
+// in any arm. experiment and variant are the plan response's assignment on
+// ExperimentSurfaceOfferInApp ("" when none) and available as
+// WelcomeOfferShows takes it; the event's shows prop is WelcomeOfferShows.
+// Nil when not available: a network that could not be shown the offer in any
+// arm is not exposed to it.
 func NewOfferScreenEligibleEvent(surface string, experiment string, variant string, available bool) *ClientEvent {
 	if !available {
 		return nil
