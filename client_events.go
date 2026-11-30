@@ -461,6 +461,65 @@ const (
 	clientEventQueueFile     = ".client_events.json"
 )
 
+// The server's envelope bounds (server controller normalizeClientEvent, with
+// model.IsEventToken): a locale is a token of at most 32 characters and an app
+// version one of at most 64. The server refuses the whole event otherwise, and
+// a refusal is final: the queue drops the event and never resends it.
+const (
+	clientEventLocaleMaxLen     = 32
+	clientEventAppVersionMaxLen = 64
+)
+
+// isClientEventToken mirrors the server's envelope token: 1 to maxLen
+// characters of [A-Za-z0-9_.:+-].
+func isClientEventToken(value string, maxLen int) bool {
+	if value == "" || maxLen < len(value) {
+		return false
+	}
+	for _, c := range value {
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		case c == '_', c == '.', c == ':', c == '+', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// clientEventLocale is the one language a platform's locale names, as the
+// server accepts it, or "" (unknown) when it names none the server would take.
+// A platform may hand over a list, or a tag with keywords: the Windows app sent
+// MRT's Language qualifier, the user's languages separated by semicolons
+// ("en-US;zh-Hans-CN"), and every event it sent was refused for it; an
+// Accept-Language list is comma-separated; an Apple locale identifier can carry
+// ICU keywords ("en_US@calendar=japanese"). The first language, without
+// keywords, is the one meant. A locale the server refuses loses the event, not
+// just the locale.
+func clientEventLocale(locale string) string {
+	if i := strings.IndexAny(locale, ";,"); 0 <= i {
+		locale = locale[:i]
+	}
+	if i := strings.IndexByte(locale, '@'); 0 <= i {
+		locale = locale[:i]
+	}
+	locale = strings.TrimSpace(locale)
+	if !isClientEventToken(locale, clientEventLocaleMaxLen) {
+		return ""
+	}
+	return locale
+}
+
+// clientEventAppVersion is the app version as the server accepts it, or "" (not
+// given) when the server would refuse the event for it.
+func clientEventAppVersion(appVersion string) string {
+	appVersion = strings.TrimSpace(appVersion)
+	if !isClientEventToken(appVersion, clientEventAppVersionMaxLen) {
+		return ""
+	}
+	return appVersion
+}
+
 type queuedClientEvent struct {
 	Event    *ClientEvent `json:"event"`
 	Attempts int          `json:"attempts"`
@@ -549,8 +608,8 @@ func newClientEventQueue(
 		networkId:    networkId,
 		statePath:    statePath,
 		platform:     platform,
-		appVersion:   appVersion,
-		locale:       locale,
+		appVersion:   clientEventAppVersion(appVersion),
+		locale:       clientEventLocale(locale),
 		session:      newEventSessionId(),
 		flushTrigger: make(chan struct{}, 1),
 		done:         make(chan struct{}),
@@ -570,18 +629,19 @@ func newEventSessionId() string {
 	return "s_" + hex[len(hex)-16:]
 }
 
-// SetLocale updates the locale stamped on new events.
+// SetLocale updates the locale stamped on new events (its first language, as
+// clientEventLocale reads it).
 func (self *ClientEventQueue) SetLocale(locale string) {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	self.locale = locale
+	self.locale = clientEventLocale(locale)
 }
 
 // SetAppVersion updates the app version stamped on new events.
 func (self *ClientEventQueue) SetAppVersion(appVersion string) {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	self.appVersion = appVersion
+	self.appVersion = clientEventAppVersion(appVersion)
 }
 
 // NewSession starts a new app session id (call when the app returns to the
@@ -622,6 +682,9 @@ func (self *ClientEventQueue) Add(event *ClientEvent) {
 	if event.Locale == "" {
 		event.Locale = self.locale
 	}
+	// a value the caller set goes out as the server accepts it too
+	event.AppVersion = clientEventAppVersion(event.AppVersion)
+	event.Locale = clientEventLocale(event.Locale)
 	if event.Session == "" {
 		event.Session = self.session
 	}
@@ -824,6 +887,9 @@ func (self *ClientEventQueue) load() {
 	defer self.mutex.Unlock()
 	for _, q := range pending {
 		if q != nil && q.Event != nil && q.Event.Name != "" {
+			// an older sdk saved what the platform gave it (a language list)
+			q.Event.AppVersion = clientEventAppVersion(q.Event.AppVersion)
+			q.Event.Locale = clientEventLocale(q.Event.Locale)
 			self.pending = append(self.pending, q)
 		}
 	}
