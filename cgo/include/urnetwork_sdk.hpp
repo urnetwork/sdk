@@ -586,6 +586,11 @@ inline constexpr const char* OnboardingDestinationWidgets = "onboarding/widgets"
 inline constexpr const char* OnboardingOfferStateActive = "active";
 inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
+inline constexpr const char* PaySheetDisclosureCharge = "charge";
+inline constexpr const char* PaySheetDisclosureNone = "";
+inline constexpr const char* PaySheetDisclosureTrial = "trial";
+inline constexpr const char* PaySheetReturnLink = "urnetwork://pay/done";
+inline constexpr const char* PaySheetUrl = "https://ur.io/app/pay-sheet";
 inline constexpr const char* PaymentFailedActionPayWithCrypto = "payment_failed_pay_with_crypto";
 inline constexpr const char* PaymentFailedActionRetry = "payment_failed_retry";
 inline constexpr const char* PaymentFailedActionUpdatePayment = "payment_past_due_update_payment";
@@ -1295,6 +1300,7 @@ struct OnboardingOfferIssueArgs;
 struct OnboardingOfferIssueResult;
 struct OverrideLocalAppIds;
 struct PacketStats;
+struct PaySheetDisclosure;
 struct PaymentFailedNotice;
 struct PaymentPastDue;
 struct PointsLeaderboardError;
@@ -3911,6 +3917,13 @@ struct PacketStats {
 	std::optional<TransportPacketStatsList> TransportStats;
 };
 
+struct PaySheetDisclosure {
+	std::string kind{};
+	double amount_usd{};
+	double regular_usd{};
+	int64_t first_charge_time_unix_millis{};
+};
+
 struct PaymentFailedNotice {
 	std::string Store{};
 	int64_t FailTimeMillis{};
@@ -6093,6 +6106,8 @@ inline void to_json(nlohmann::json& j, const OverrideLocalAppIds& v);
 inline void from_json(const nlohmann::json& j, OverrideLocalAppIds& v);
 inline void to_json(nlohmann::json& j, const PacketStats& v);
 inline void from_json(const nlohmann::json& j, PacketStats& v);
+inline void to_json(nlohmann::json& j, const PaySheetDisclosure& v);
+inline void from_json(const nlohmann::json& j, PaySheetDisclosure& v);
 inline void to_json(nlohmann::json& j, const PaymentFailedNotice& v);
 inline void from_json(const nlohmann::json& j, PaymentFailedNotice& v);
 inline void to_json(nlohmann::json& j, const PaymentPastDue& v);
@@ -17295,6 +17310,31 @@ inline void from_json(const nlohmann::json& j, PacketStats& v) {
 		TransportPacketStatsList tmp{};
 		it->get_to(tmp);
 		v.TransportStats = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const PaySheetDisclosure& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["amount_usd"] = v.amount_usd;
+	j["regular_usd"] = v.regular_usd;
+	j["first_charge_time_unix_millis"] = v.first_charge_time_unix_millis;
+}
+inline void from_json(const nlohmann::json& j, PaySheetDisclosure& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("amount_usd"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_usd);
+	}
+	if (auto it = j.find("regular_usd"); it != j.end() && !it->is_null()) {
+		it->get_to(v.regular_usd);
+	}
+	if (auto it = j.find("first_charge_time_unix_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.first_charge_time_unix_millis);
 	}
 }
 
@@ -42321,6 +42361,16 @@ inline std::string buildInlineCheckoutBridgeUrl(const std::string& client_secret
 	char* r_c = urnet_build_inline_checkout_bridge_url(client_secret.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string buildPaySheetUrl(const std::optional<StripePaymentSheetResult>& result, const std::string& plan, const std::string& language) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_build_pay_sheet_url(result_c, plan.c_str(), language.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string buildSolanaPaymentUrl(const std::optional<SolanaPaymentUrlArgs>& args) {
 	std::string args_json;
 	const char* args_c = nullptr;
@@ -43813,6 +43863,20 @@ inline std::optional<VlessLinkResult> parseVlessLink(const std::string& link) {
 		return std::nullopt;
 	}
 	return detail::parseJson<VlessLinkResult>(r_s->c_str());
+}
+inline std::optional<PaySheetDisclosure> paySheetDisclosureFor(const std::optional<StripePaymentSheetResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_pay_sheet_disclosure_for(result_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PaySheetDisclosure>(r_s->c_str());
 }
 inline bool paymentMethodAllowsPlan(const std::string& method, const std::string& plan) {
 	bool r = urnet_payment_method_allows_plan(method.c_str(), plan.c_str());

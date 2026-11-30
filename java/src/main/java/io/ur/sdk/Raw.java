@@ -1597,6 +1597,7 @@ public interface Raw extends Library {
   Pointer urnet_build_checkout_bridge_url(String a0);
   Pointer urnet_build_checkout_bridge_url_with_redirect(String a0, String a1);
   Pointer urnet_build_inline_checkout_bridge_url(String a0);
+  Pointer urnet_build_pay_sheet_url(String a0, String a1, String a2);
   Pointer urnet_build_solana_payment_url(String a0, PointerByReference a1);
   byte urnet_can_exclude_exit_location(String a0);
   byte urnet_can_favorite_location(String a0);
@@ -1794,6 +1795,7 @@ public interface Raw extends Library {
   Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
   Pointer urnet_parse_id(String a0, PointerByReference a1);
   Pointer urnet_parse_vless_link(String a0);
+  Pointer urnet_pay_sheet_disclosure_for(String a0);
   byte urnet_payment_method_allows_plan(String a0, String a1);
   Pointer urnet_payment_methods(String a0, String a1);
   Pointer urnet_plan_account_name(String a0, byte a1);

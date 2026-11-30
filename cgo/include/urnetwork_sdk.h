@@ -541,6 +541,11 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_PAYMENT_FAILED_MESSAGE_FIRST_CHARGE "payment_failed_trial_notice"
 #define URNET_PAYMENT_FAILED_MESSAGE_RENEWAL "payment_past_due_notice"
 #define URNET_PAYMENT_METHOD_CARD "card"
+#define URNET_PAY_SHEET_DISCLOSURE_CHARGE "charge"
+#define URNET_PAY_SHEET_DISCLOSURE_NONE ""
+#define URNET_PAY_SHEET_DISCLOSURE_TRIAL "trial"
+#define URNET_PAY_SHEET_RETURN_LINK "urnetwork://pay/done"
+#define URNET_PAY_SHEET_URL "https://ur.io/app/pay-sheet"
 #define URNET_PLAN_MONTHLY "monthly"
 #define URNET_PLAN_YEARLY "yearly"
 #define URNET_PLAN_YEARLY_ONBOARDING "yearly_onboarding"
@@ -2933,6 +2938,7 @@ char* urnet_bittensor_wallet_transport_for(const char* wallet_id, const char* pl
 char* urnet_build_checkout_bridge_url(const char* client_secret);
 char* urnet_build_checkout_bridge_url_with_redirect(const char* client_secret, const char* redirect_link);
 char* urnet_build_inline_checkout_bridge_url(const char* client_secret);
+char* urnet_build_pay_sheet_url(const char* result_json, const char* plan, const char* language);
 char* urnet_build_solana_payment_url(const char* args_json, char** out_error);
 bool urnet_can_exclude_exit_location(const char* location_json);
 bool urnet_can_favorite_location(const char* location_json);
@@ -3130,6 +3136,7 @@ char* urnet_parse_checkout_redirect(const char* uri, char** out_error);
 char* urnet_parse_client_events_json(const char* events_json, char** out_error);
 char* urnet_parse_id(const char* src, char** out_error);
 char* urnet_parse_vless_link(const char* link);
+char* urnet_pay_sheet_disclosure_for(const char* result_json);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
 char* urnet_payment_methods(const char* assets_json, const char* items_json);
 char* urnet_plan_account_name(const char* network_name, bool guest);
@@ -5516,6 +5523,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   BlockIngressPacketCount: number
  *   BlockIngressByteCount: number
  *   TransportStats: TransportPacketStatsList | null
+ */
+
+/* PaySheetDisclosure (json):
+ *   kind: string
+ *   amount_usd: number
+ *   regular_usd: number
+ *   first_charge_time_unix_millis: number
  */
 
 /* PaymentFailedNotice (json):

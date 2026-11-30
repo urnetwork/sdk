@@ -8236,6 +8236,20 @@ func urnet_build_inline_checkout_bridge_url(clientSecret *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_build_pay_sheet_url
+func urnet_build_pay_sheet_url(result *C.char, plan *C.char, language *C.char) *C.char {
+	defer cgoGuard("urnet_build_pay_sheet_url")
+	var result_ *sdk.StripePaymentSheetResult
+	if result != nil {
+		result_ = &sdk.StripePaymentSheetResult{}
+		if !goJson(result, result_, "urnet_build_pay_sheet_url") {
+			return nil
+		}
+	}
+	r0 := sdk.BuildPaySheetUrl(result_, goString(plan), goString(language))
+	return cString(string(r0))
+}
+
 //export urnet_build_solana_payment_url
 func urnet_build_solana_payment_url(args *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_build_solana_payment_url")
@@ -21751,6 +21765,23 @@ func urnet_parse_vless_link(link *C.char) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_parse_vless_link")
+}
+
+//export urnet_pay_sheet_disclosure_for
+func urnet_pay_sheet_disclosure_for(result *C.char) *C.char {
+	defer cgoGuard("urnet_pay_sheet_disclosure_for")
+	var result_ *sdk.StripePaymentSheetResult
+	if result != nil {
+		result_ = &sdk.StripePaymentSheetResult{}
+		if !goJson(result, result_, "urnet_pay_sheet_disclosure_for") {
+			return nil
+		}
+	}
+	r0 := sdk.PaySheetDisclosureFor(result_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_pay_sheet_disclosure_for")
 }
 
 //export urnet_payment_method_allows_plan
