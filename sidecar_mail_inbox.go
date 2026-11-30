@@ -31,7 +31,8 @@
 //	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does
 //	Flag(json)           {"ids", "seen", "flagged", "trash", "verdict"}: each field given changes on every message
 //	                     named, verdict spam, not_spam (B20's Not spam, which teaches the mailbox's filter) or none;
-//	                     {"ok": true, "taught", "teach_failed"}. A person's act: the remote backend sends it confirmed
+//	                     {"ok": true, "taught", "teach_failed"}, each count left out at 0. A person's act: the remote
+//	                     backend sends it confirmed
 //	Status()             {"ok": true, "status": {...}}: mail on, this device's receiver, whether a mail indexer stands
 //	                     and §15.6's prompt while none does
 //
