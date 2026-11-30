@@ -163,8 +163,7 @@ type SidecarTeam struct {
 	stateLock sync.Mutex
 	api       *Api
 	listeners map[*sidecarTeamListen]bool
-	// the state last read and its JSON, and the hash of that JSON without its read time
-	state       *sidecarTeamState
+	// the JSON of the state last read, and the hash of that JSON without its read time
 	stateJson   string
 	stateSha256 [sha256.Size]byte
 	// what this session's actions learned that no route reads back
@@ -378,8 +377,7 @@ func newSidecarTeamWith(
 		listeners: map[*sidecarTeamListen]bool{},
 		session:   &sidecarTeamSession{domains: map[string]*sidecarTeamDomain{}},
 	}
-	self.state = self.emptyState()
-	self.stateJson, self.stateSha256 = sidecarTeamStateJson(self.state)
+	self.stateJson, self.stateSha256 = sidecarTeamStateJson(self.emptyState())
 	if events != nil {
 		self.removeEventListener = events.addListener(&sidecarTeamEventWake{team: self})
 	}
@@ -554,7 +552,7 @@ func (self *SidecarTeam) publish(state *sidecarTeamState) {
 			return nil
 		}
 		moved := self.stateSha256 != stateSha256
-		self.state, self.stateJson, self.stateSha256 = state, stateJson, stateSha256
+		self.stateJson, self.stateSha256 = stateJson, stateSha256
 		if !moved {
 			return nil
 		}

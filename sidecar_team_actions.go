@@ -4,8 +4,10 @@
 // app's UI, one route each with the network credential, a removal the route and then the MemberRevoke:
 //
 //	CreateTeam(json)          {"network_name"}: POST /network/team-create, a new team network named so, the person its
-//	                          first Owner (A4). The person's own network stays as it is; SwitchNetwork enters the team,
-//	                          and Checkout buys its tier. The App Store and Google Play Team product is the apps'
+//	                          first Owner (A4). The person's own network stays as it is, as the server builds it, where
+//	                          DESIGN-UI.md's Q-UI-45 upgrades it in place (question sdk-team-surface-team-create-in-place);
+//	                          SwitchNetwork enters the team, and Checkout buys its tier. The App Store and Google Play
+//	                          Team product is the apps'
 //	Checkout(json)            {"ui_mode", "redirect_on_completion"}, both optional: POST /network/team-checkout, the
 //	                          Stripe Checkout that buys the team tier for this team network, hosted (checkout_url) or
 //	                          embedded (client_secret, publishable_key, session_id); the Owner's or a Billing admin's

@@ -5,18 +5,30 @@ package sdk
 // SidecarTeam (sidecar_team.go). One unexported method a route, so the gomobile and C surfaces bind the view
 // controller alone:
 //
-//	POST /network/team-create         teamCreate             GET  /network/members           teamMembers(after)
-//	POST /network/team-checkout       teamCheckout           POST /network/member-invite     teamInvite
-//	POST /auth/network-switch         teamNetworkSwitch      POST /network/member-invite-accept teamInviteAccept
-//	POST /network/member-remove       teamMemberRemove       GET  /network/auth-keys         teamAuthKeys
-//	POST /network/auth-keys           teamAuthKeyCreate      POST /network/auth-key-revoke   teamAuthKeyRevoke
-//	GET  /network/oauth-clients       teamOauthClients       POST /network/oauth-clients     teamOauthClientCreate
-//	POST /network/oauth-client-revoke teamOauthClientRevoke  POST /network/idp               teamIdpCreate
-//	POST /network/scim-token          teamScimToken          GET  /network/scim-changes      teamScimChanges(after)
-//	POST /network/domain-add          teamDomainAdd          POST /network/domain-verify     teamDomainVerify
-//	POST /network/domain-remove       teamDomainRemove       GET  /network/dns               teamDns
-//	GET  /network/admin-events        teamAdminEvents        POST /network/audit-webhook     teamAuditWebhook
-//	GET  /network/usage               teamUsage              GET  /network/clients           teamClients
+//	POST /network/team-create            teamCreate
+//	POST /network/team-checkout          teamCheckout
+//	POST /auth/network-switch            teamNetworkSwitch
+//	GET  /network/members                teamMembers(after)
+//	POST /network/member-invite          teamInvite
+//	POST /network/member-invite-accept   teamInviteAccept
+//	POST /network/member-remove          teamMemberRemove
+//	GET  /network/auth-keys              teamAuthKeys
+//	POST /network/auth-keys              teamAuthKeyCreate
+//	POST /network/auth-key-revoke        teamAuthKeyRevoke
+//	GET  /network/oauth-clients          teamOauthClients
+//	POST /network/oauth-clients          teamOauthClientCreate
+//	POST /network/oauth-client-revoke    teamOauthClientRevoke
+//	POST /network/idp                    teamIdpCreate
+//	POST /network/scim-token             teamScimToken
+//	GET  /network/scim-changes           teamScimChanges(after)
+//	POST /network/domain-add             teamDomainAdd
+//	POST /network/domain-verify          teamDomainVerify
+//	POST /network/domain-remove          teamDomainRemove
+//	GET  /network/dns                    teamDns
+//	GET  /network/admin-events           teamAdminEvents(after, limit)
+//	POST /network/audit-webhook          teamAuditWebhook
+//	GET  /network/usage                  teamUsage(count)
+//	GET  /network/clients                teamClients
 //
 // Each sends its route's JSON body as the caller built it and answers the route's body as it came, so the formats stay
 // the server's own (its handlers' Args and Result types). Every one of these routes is an admin route of
