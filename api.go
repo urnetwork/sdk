@@ -3614,6 +3614,12 @@ const (
 	// sheet (StripePaymentSheet) or a NEW checkout session
 	// (CreateStripeCheckoutSession).
 	PurchaseErrorCodeIncorrectCvc = "incorrect_cvc"
+	// A Stripe yearly trial's card was declined by its bank when the server
+	// authorized it (a temporary hold, released at once, never charged): the
+	// trial did not start (no Pro) and the card was detached. Answered and
+	// handled like PurchaseErrorCodeIncorrectCvc; the app says so
+	// (checkout_error_card_declined) and the buyer tries another card.
+	PurchaseErrorCodeCardDeclined = "card_declined"
 	// An App Store sandbox purchase (a TestFlight build, a sandbox tester) for
 	// a network that is not one of the server's internal testers: sandbox
 	// purchases are free, so they unlock nothing. Only the App Store purchase
@@ -3926,6 +3932,11 @@ type RedeemBalanceCodePro struct {
 
 type RedeemBalanceCodeError struct {
 	Message string `json:"message"`
+	// the refusal's code when the apps word it themselves
+	// (BalanceCodeRedeemErrorCode*: a discounted gift pack's year on its
+	// buyer's account or on a welcome-offer account); "" for every other
+	// refusal, and from an older server
+	Code string `json:"code,omitempty"`
 }
 
 type RedeemBalanceCodeCallback connect.ApiCallback[*RedeemBalanceCodeResult]
