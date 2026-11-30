@@ -357,6 +357,7 @@ inline constexpr const char* CryptoAssetTao = "tao";
 inline constexpr const char* CryptoAssetUsdcSolana = "usdc_solana";
 inline constexpr const char* CryptoAssetXmr = "xmr";
 inline constexpr const char* CryptoAssetZec = "zec";
+inline constexpr const char* CryptoCheckoutDefaultHostName = "ur.io";
 inline constexpr const char* CryptoIconKeyBtc = "coin_btc";
 inline constexpr const char* CryptoIconKeyEth = "coin_eth";
 inline constexpr const char* CryptoIconKeySol = "coin_sol";
@@ -883,6 +884,9 @@ inline constexpr const char* SolanaWalletFailureSourceWalletApp = "wallet_app";
 inline constexpr const char* SolanaWalletFailureUserRejected = "user_rejected";
 inline constexpr const char* SolanaWalletFailureWallet = "wallet_error";
 inline constexpr const char* SolanaWalletFailureWalletAppNotFound = "wallet_app_not_found";
+inline constexpr const char* StorePaywallRussia = "russia";
+inline constexpr const char* StorePaywallSell = "sell";
+inline constexpr const char* StorePaywallUnavailable = "unavailable";
 inline constexpr const char* StripeCustomerPortalFlowPaymentMethodUpdate = "payment_method_update";
 inline constexpr const char* StripeIntentTypePayment = "payment";
 inline constexpr const char* StripeIntentTypeSetup = "setup";
@@ -42017,6 +42021,10 @@ inline std::string cryptoAssetTicker(const std::string& asset) {
 	char* r_c = urnet_crypto_asset_ticker(asset.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string cryptoCheckoutUrl(const std::string& link_host_name, const std::string& auth_code, const std::string& language) {
+	char* r_c = urnet_crypto_checkout_url(link_host_name.c_str(), auth_code.c_str(), language.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string cryptoPaidAsset(const std::string& market, const std::string& asset) {
 	char* r_c = urnet_crypto_paid_asset(market.c_str(), asset.c_str());
 	return detail::takeString(r_c);
@@ -43700,6 +43708,10 @@ inline std::optional<SolanaWalletFailure> solanaWalletFailureFor(const std::stri
 		return std::nullopt;
 	}
 	return detail::parseJson<SolanaWalletFailure>(r_s->c_str());
+}
+inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
+	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
+	return detail::takeString(r_c);
 }
 inline std::string suggestEmojiTag(int64_t count) {
 	char* r_c = urnet_suggest_emoji_tag(count);

@@ -306,6 +306,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_CRYPTO_ASSET_USDC_SOLANA "usdc_solana"
 #define URNET_CRYPTO_ASSET_XMR "xmr"
 #define URNET_CRYPTO_ASSET_ZEC "zec"
+#define URNET_CRYPTO_CHECKOUT_DEFAULT_HOST_NAME "ur.io"
 #define URNET_CRYPTO_ICON_KEY_BTC "coin_btc"
 #define URNET_CRYPTO_ICON_KEY_ETH "coin_eth"
 #define URNET_CRYPTO_ICON_KEY_SOL "coin_sol"
@@ -832,6 +833,9 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_SOLANA_WALLET_FAILURE_USER_REJECTED "user_rejected"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET "wallet_error"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET_APP_NOT_FOUND "wallet_app_not_found"
+#define URNET_STORE_PAYWALL_RUSSIA "russia"
+#define URNET_STORE_PAYWALL_SELL "sell"
+#define URNET_STORE_PAYWALL_UNAVAILABLE "unavailable"
 #define URNET_STRIPE_CUSTOMER_PORTAL_FLOW_PAYMENT_METHOD_UPDATE "payment_method_update"
 #define URNET_STRIPE_INTENT_TYPE_PAYMENT "payment"
 #define URNET_STRIPE_INTENT_TYPE_SETUP "setup"
@@ -2931,6 +2935,7 @@ char* urnet_crypto_asset_market(const char* asset);
 int64_t urnet_crypto_asset_quote_decimals(const char* asset);
 bool urnet_crypto_asset_sells(const char* assets_json, const char* asset, const char* item);
 char* urnet_crypto_asset_ticker(const char* asset);
+char* urnet_crypto_checkout_url(const char* link_host_name, const char* auth_code, const char* language);
 char* urnet_crypto_paid_asset(const char* market, const char* asset);
 char* urnet_crypto_payment_event_product(const char* asset);
 char* urnet_crypto_payment_qr_text(const char* asset, const char* uri, const char* address);
@@ -3150,6 +3155,7 @@ char* urnet_sn_testnet_chain_settings(void);
 bool urnet_sn_wallet_disconnectable(const char* result_json);
 bool urnet_sn_wallet_has_wallet(const char* result_json);
 char* urnet_solana_wallet_failure_for(const char* source, const char* code, const char* wallet_name);
+char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable, const char* billing_country);
 char* urnet_suggest_emoji_tag(int64_t count);
 char* urnet_transport_settings_auto_modes(const char* settings_json);
 char* urnet_transport_settings_enabled_transport_types(const char* settings_json);

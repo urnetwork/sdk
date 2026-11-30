@@ -2969,6 +2969,8 @@ def bind(lib):
     lib.urnet_crypto_asset_sells.restype = c_bool
     lib.urnet_crypto_asset_ticker.argtypes = [c_char_p]
     lib.urnet_crypto_asset_ticker.restype = c_void_p
+    lib.urnet_crypto_checkout_url.argtypes = [c_char_p, c_char_p, c_char_p]
+    lib.urnet_crypto_checkout_url.restype = c_void_p
     lib.urnet_crypto_paid_asset.argtypes = [c_char_p, c_char_p]
     lib.urnet_crypto_paid_asset.restype = c_void_p
     lib.urnet_crypto_payment_event_product.argtypes = [c_char_p]
@@ -3407,6 +3409,8 @@ def bind(lib):
     lib.urnet_sn_wallet_has_wallet.restype = c_bool
     lib.urnet_solana_wallet_failure_for.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_solana_wallet_failure_for.restype = c_void_p
+    lib.urnet_store_paywall_for.argtypes = [c_bool, c_bool, c_char_p]
+    lib.urnet_store_paywall_for.restype = c_void_p
     lib.urnet_suggest_emoji_tag.argtypes = [c_int64]
     lib.urnet_suggest_emoji_tag.restype = c_void_p
     lib.urnet_transport_settings_auto_modes.argtypes = [c_char_p]

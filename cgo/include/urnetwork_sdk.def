@@ -423,6 +423,7 @@ EXPORTS
 	urnet_crypto_asset_quote_decimals
 	urnet_crypto_asset_sells
 	urnet_crypto_asset_ticker
+	urnet_crypto_checkout_url
 	urnet_crypto_invoice_view_controller_add_crypto_invoice_listener
 	urnet_crypto_invoice_view_controller_close
 	urnet_crypto_invoice_view_controller_dismiss
@@ -1510,6 +1511,7 @@ EXPORTS
 	urnet_socket_set_write_deadline_millis
 	urnet_socket_write
 	urnet_solana_wallet_failure_for
+	urnet_store_paywall_for
 	urnet_sub_close
 	urnet_subscription_balance_view_controller_add_purchase_confirmation_listener
 	urnet_subscription_balance_view_controller_add_subscription_balance_change_listener
