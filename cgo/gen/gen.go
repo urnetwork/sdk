@@ -157,6 +157,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarModels":        true,
 	"SidecarSshSession":    true,
 	"SidecarSupport":       true,
+	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book (sdk-mail-wiring) and the inbox
+	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
+	"SidecarMailBook":  true,
+	"SidecarMailInbox": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions

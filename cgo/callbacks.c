@@ -1387,6 +1387,20 @@ int64_t urnet_invoke_sidecar_key_store_put_secret(urnet_sidecar_key_store_put_se
 	return cb(user_data, name, value_base64);
 }
 
+void urnet_invoke_sidecar_mail_book(urnet_sidecar_mail_book_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_mail_inbox(urnet_sidecar_mail_inbox_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_models(urnet_sidecar_models_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

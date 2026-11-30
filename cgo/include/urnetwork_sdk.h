@@ -1218,6 +1218,10 @@ typedef void (*urnet_sidecar_history_cb)(void* user_data, const char* result_jso
 typedef int64_t (*urnet_sidecar_key_store_delete_secret_cb)(void* user_data, const char* name);
 typedef char* (*urnet_sidecar_key_store_get_secret_cb)(void* user_data, const char* name);
 typedef int64_t (*urnet_sidecar_key_store_put_secret_cb)(void* user_data, const char* name, const char* value_base64);
+/* SidecarMailBookListener */
+typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
+/* SidecarMailInboxListener */
+typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 /* SidecarModelsListener */
 typedef void (*urnet_sidecar_models_cb)(void* user_data);
 /* SidecarModelsPullListener */
@@ -2711,9 +2715,11 @@ char* urnet_sidecar_get_state(uint64_t self);
 char* urnet_sidecar_get_state_reason(uint64_t self);
 uint64_t urnet_sidecar_listeners(uint64_t self);
 uint64_t urnet_sidecar_models(uint64_t self);
+char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
+bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
 void urnet_sidecar_set_disclosure_locale(uint64_t self, const char* locale);
 void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
 void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const char* token, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -2742,6 +2748,7 @@ void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, c
 
 /* ----- SidecarCompute ----- */
 
+bool urnet_sidecar_compute_accept_terms(uint64_t self, const char* version_text, char** out_error);
 bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
@@ -2751,6 +2758,7 @@ char* urnet_sidecar_compute_raise_budget(uint64_t self, const char* request_json
 char* urnet_sidecar_compute_redeem(uint64_t self, const char* code, char** out_error);
 char* urnet_sidecar_compute_spend(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_store_purchase(uint64_t self, uint64_t api, const char* market, const char* purchase_json, char** out_error);
+char* urnet_sidecar_compute_terms(uint64_t self, char** out_error);
 
 /* ----- SidecarDirectory ----- */
 
@@ -2808,6 +2816,7 @@ bool urnet_sidecar_harness_steer(uint64_t self, const char* agent_id, const char
 
 /* ----- SidecarMail ----- */
 
+uint64_t urnet_sidecar_mail_book(uint64_t self);
 void urnet_sidecar_mail_burn(uint64_t self, const char* address, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_check_send(uint64_t self, const char* draft_json, urnet_sidecar_send_check_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_create_burner(uint64_t self, const char* site, urnet_sidecar_burner_cb callback_result, void* callback_user_data);
@@ -2817,8 +2826,38 @@ char* urnet_sidecar_mail_get_receiver_coverage(uint64_t self);
 void urnet_sidecar_mail_get_send_result(uint64_t self, const char* send_id, urnet_sidecar_send_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_get_used_at(uint64_t self, const char* entry_id, urnet_sidecar_used_at_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_get_vault_entries(uint64_t self, urnet_sidecar_vault_entries_cb callback_result, void* callback_user_data);
+uint64_t urnet_sidecar_mail_inbox(uint64_t self);
+void urnet_sidecar_mail_mark_seen(uint64_t self, const char* message_ids_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_send(uint64_t self, const char* draft_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_mail_set_receiver_enabled(uint64_t self, bool enabled, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarMailBook ----- */
+
+char* urnet_sidecar_mail_book_add_group_members(uint64_t self, const char* request_json, char** out_error);
+uint64_t urnet_sidecar_mail_book_add_listener(uint64_t self, urnet_sidecar_mail_book_cb listener_on_book_changed, void* listener_user_data);
+char* urnet_sidecar_mail_book_burn_category(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_check_address(uint64_t self, const char* local_part, char** out_error);
+char* urnet_sidecar_mail_book_codes(uint64_t self, int64_t since_millis, char** out_error);
+char* urnet_sidecar_mail_book_create_address(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_create_category(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_create_group(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_delete_address(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_delete_entry(uint64_t self, const char* entry_id, char** out_error);
+char* urnet_sidecar_mail_book_entry(uint64_t self, const char* entry_id, char** out_error);
+char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_state(uint64_t self, char** out_error);
+char* urnet_sidecar_mail_book_used_at(uint64_t self, const char* entry_id, char** out_error);
+
+/* ----- SidecarMailInbox ----- */
+
+uint64_t urnet_sidecar_mail_inbox_add_listener(uint64_t self, urnet_sidecar_mail_inbox_cb listener_on_inbox_changed, void* listener_user_data);
+char* urnet_sidecar_mail_inbox_flag(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
+char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
+char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
 
 /* ----- SidecarModels ----- */
 
@@ -6013,7 +6052,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarBurner (json):
  *   ok: boolean
  *   address?: string
+ *   label?: string
  *   entry_id?: string (uuid) | null
+ *   no_vault_entry?: boolean
  *   coverage_copy?: string
  *   value?: string
  *   code?: string
@@ -6242,6 +6283,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ct_alarm?: string
  *   mail_receiver_alarm?: string
  *   auth_features?: string
+ *   disclosure_id?: string
  */
 
 /* SidecarForwardSecret (json):
@@ -6288,11 +6330,32 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = SidecarIndexer | null[]
  */
 
+/* SidecarNetworkDisclosure (json):
+ *   id: string
+ *   version?: number
+ *   current_version?: number
+ *   locale?: string
+ *   member_id?: string (uuid) | null
+ *   sidecar_id?: string (uuid) | null
+ *   signed_at_millis?: number
+ *   taken?: boolean
+ *   refusal?: string
+ *   stands?: boolean
+ *   in_grace?: boolean
+ *   grace_end_millis?: number
+ */
+
+/* SidecarNetworkDisclosureList (json):
+ *   = SidecarNetworkDisclosure | null[]
+ */
+
 /* SidecarOneTimeCode (json):
  *   code: string
  *   source: string
  *   entry_id?: string (uuid) | null
  *   address?: string
+ *   message_id?: string (uuid) | null
+ *   month?: number
  *   time_millis?: number
  *   expires_millis?: number
  */
