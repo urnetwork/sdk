@@ -365,6 +365,24 @@ const (
 	// again, or ask the user to retry (a retry after a committed redeem
 	// classifies as already_redeemed once the list is consulted).
 	BalanceCodeRedeemOutcomeUnknown = "unknown"
+	// BalanceCodeRedeemOutcomeOwnGift: a year from a discounted gift pack,
+	// redeemed on the account that bought the pack (owner, 2026-11-30: "No
+	// self-redeem of discounted gifts"). Nothing was used up; the UI says so
+	// (gift_redeem_error_own_gift) and the code can go to someone else.
+	BalanceCodeRedeemOutcomeOwnGift = "own_gift"
+	// BalanceCodeRedeemOutcomeWelcomeOffer: a year from a discounted gift
+	// pack, redeemed on an account that got the welcome offer. Nothing was
+	// used up; the UI says so (gift_redeem_error_welcome_offer).
+	BalanceCodeRedeemOutcomeWelcomeOffer = "welcome_offer"
+)
+
+// The codes of the redeem refusals the apps word themselves
+// (RedeemBalanceCodeError.Code); every other refusal has no code.
+const (
+	// the discounted gift pack's buyer redeeming one of its years
+	BalanceCodeRedeemErrorCodeOwnGift = "gift_own_gift"
+	// an account that got the welcome offer redeeming a discounted pack's year
+	BalanceCodeRedeemErrorCodeWelcomeOffer = "gift_welcome_offer"
 )
 
 // ClassifyBalanceCodeRedeem classifies the outcome of a RedeemBalanceCode
@@ -401,6 +419,12 @@ func ClassifyBalanceCodeRedeem(
 		}
 	}
 	if result != nil && result.Error != nil {
+		switch result.Error.Code {
+		case BalanceCodeRedeemErrorCodeOwnGift:
+			return BalanceCodeRedeemOutcomeOwnGift
+		case BalanceCodeRedeemErrorCodeWelcomeOffer:
+			return BalanceCodeRedeemOutcomeWelcomeOffer
+		}
 		return BalanceCodeRedeemOutcomeInvalid
 	}
 	return BalanceCodeRedeemOutcomeUnknown

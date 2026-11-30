@@ -917,8 +917,16 @@ void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payme
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro) {
 	cb(user_data, server_is_pro);
+}
+
+void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_throughput(urnet_throughput_cb cb, void* user_data) {

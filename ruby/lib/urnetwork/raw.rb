@@ -230,7 +230,9 @@ module URnetwork
       callback :urnet_subscription_balance_change_cb, [:pointer], :void
       callback :urnet_subscription_balance_fetch_error_cb, [:pointer, :string], :void
       callback :urnet_subscription_create_payment_id_cb, [:pointer, :string, :string], :void
+      callback :urnet_subscription_details_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_jwt_out_of_sync_cb, [:pointer, :bool], :void
+      callback :urnet_subscription_state_cb, [:pointer], :void
       callback :urnet_throughput_cb, [:pointer], :void
       callback :urnet_transport_delay_change_cb, [:pointer, :string], :void
       callback :urnet_transport_settings_change_cb, [:pointer, :string], :void
@@ -442,6 +444,7 @@ module URnetwork
       attach_function :urnet_api_subscription_balance, [:uint64, :urnet_subscription_balance_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_balance_for_storefront, [:uint64, :string, :urnet_subscription_balance_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_create_payment_id, [:uint64, :string, :urnet_subscription_create_payment_id_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_subscription_details, [:uint64, :urnet_subscription_details_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_unlink_referral_network, [:uint64, :urnet_unlink_referral_network_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest, [:uint64, :string, :urnet_upgrade_guest_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest_existing, [:uint64, :string, :urnet_upgrade_guest_existing_cb, :pointer], :void, blocking: true
@@ -1458,6 +1461,25 @@ module URnetwork
       attach_function :urnet_proxy_device_get_device, [:uint64], :uint64, blocking: true
       attach_function :urnet_proxy_device_get_done, [:uint64], :bool, blocking: true
       attach_function :urnet_proxy_device_get_proxy_config_result, [:uint64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_auto_connect_offer_accepted, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_auto_connect_offer_dismissed, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_auto_connect_offer_shown, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_get_quiet_days, [:uint64], :int64, blocking: true
+      attach_function :urnet_reengage_in_app_get_reminder_plan, [:uint64, :bool, :int64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_get_reminders_enabled, [:uint64], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_get_welcome_back, [:uint64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_record_connected, [:uint64, :bool, :int64], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_record_reminder_opened, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_reset, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_set_device_region, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_set_plan, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_reengage_in_app_set_reminders_enabled, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_reengage_in_app_should_offer_auto_connect, [:uint64, :bool, :bool], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_submit_stop_reason, [:uint64, :string], :bool, blocking: true
+      attach_function :urnet_reengage_in_app_take_due_reminder, [:uint64, :int64, :bool], :pointer, blocking: true
+      attach_function :urnet_reengage_in_app_welcome_back_connect, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_welcome_back_dismissed, [:uint64], :void, blocking: true
+      attach_function :urnet_reengage_in_app_welcome_back_shown, [:uint64], :void, blocking: true
       attach_function :urnet_referral_code_view_controller_add_referral_code_fetch_error_listener, [:uint64, :urnet_referral_code_fetch_error_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_referral_code_view_controller_add_referral_code_listener, [:uint64, :urnet_referral_code_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_referral_code_view_controller_close, [:uint64], :void, blocking: true
@@ -1548,6 +1570,14 @@ module URnetwork
       attach_function :urnet_subscription_pro_tracker_get_shown_plan, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_pro_tracker_reset, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_pro_tracker_set_jwt, [:uint64, :string], :bool, blocking: true
+      attach_function :urnet_subscription_state_tracker_add_subscription_state_listener, [:uint64, :urnet_subscription_state_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_subscription_state_tracker_close, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_payment_failed_notice, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_state, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_trial_status, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_state_tracker_trial_reminder_plan, [:uint64, :bool, :string], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_update_balance, [:uint64, :string], :void, blocking: true
       attach_function :urnet_tunnel_cancel, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_close, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_get_done, [:uint64], :bool, blocking: true
@@ -1757,6 +1787,8 @@ module URnetwork
       attach_function :urnet_new_purchase_completed_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
       attach_function :urnet_new_purchase_failed_event, [:string, :string, :string, :bool, :double, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_purchase_started_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
+      attach_function :urnet_new_reengage_in_app, [:uint64, :string, :uint64], :uint64, blocking: true
+      attach_function :urnet_new_reengage_in_app_in_dir, [:string, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_sign_in_manage_devices_view_controller, [:uint64, :string, :urnet_manage_devices_sign_in_retry_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_signup_optout_changed_event, [:bool], :pointer, blocking: true
       attach_function :urnet_new_sn_chain_settings, [], :pointer, blocking: true
@@ -1765,6 +1797,7 @@ module URnetwork
       attach_function :urnet_new_sn_fleet_device_for_remote, [:uint64, :uint64, :urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb, :urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_subscription_balance_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_new_subscription_pro_tracker, [], :uint64, blocking: true
+      attach_function :urnet_new_subscription_state_tracker, [:uint64, :bool], :uint64, blocking: true
       attach_function :urnet_new_time_unix_milli, [:int64], :int64, blocking: true
       attach_function :urnet_new_transfer_path, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_tunnel, [], :uint64, blocking: true
@@ -1796,6 +1829,8 @@ module URnetwork
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
+      attach_function :urnet_reengage_reasons, [], :pointer, blocking: true
+      attach_function :urnet_reengage_reminder_keys, [], :pointer, blocking: true
       attach_function :urnet_regional_control_doh_urls, [:string], :pointer, blocking: true
       attach_function :urnet_report_memory_trim_level, [:int64], :void, blocking: true
       attach_function :urnet_saving_percent, [:double, :double, :int64], :int64, blocking: true
@@ -1834,12 +1869,16 @@ module URnetwork
       attach_function :urnet_sn_wallet_has_wallet, [:string], :bool, blocking: true
       attach_function :urnet_solana_wallet_failure_for, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_store_paywall_for, [:bool, :bool, :string], :pointer, blocking: true
+      attach_function :urnet_subscription_state_for, [:string, :string, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_suggest_emoji_tag, [:int64], :pointer, blocking: true
       attach_function :urnet_transport_settings_auto_modes, [:string], :pointer, blocking: true
       attach_function :urnet_transport_settings_enabled_transport_types, [:string], :pointer, blocking: true
       attach_function :urnet_transport_settings_equal, [:string, :string], :bool, blocking: true
       attach_function :urnet_transport_settings_with_auto_mode_enabled, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_transport_settings_with_mode, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_trial_reminder_keys, [], :pointer, blocking: true
+      attach_function :urnet_trial_reminder_notification_plan, [:string], :pointer, blocking: true
+      attach_function :urnet_trial_reminder_plan_for, [:string, :bool, :string, :int64], :pointer, blocking: true
       attach_function :urnet_trim_memory, [], :void, blocking: true
       attach_function :urnet_upload_logs_inventory, [], :pointer, blocking: true
       attach_function :urnet_usd_to_nano_cents, [:double], :int64, blocking: true
