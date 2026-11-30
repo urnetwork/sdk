@@ -177,10 +177,14 @@ inline constexpr const char* AuthVerifySendErrorCodeSendFailed = "verify_send_fa
 inline constexpr const char* BalanceCodeKindData = "data";
 inline constexpr const char* BalanceCodeKindProGift = "pro_gift";
 inline constexpr int64_t BalanceCodeLength = 26;
+inline constexpr const char* BalanceCodeRedeemErrorCodeOwnGift = "gift_own_gift";
+inline constexpr const char* BalanceCodeRedeemErrorCodeWelcomeOffer = "gift_welcome_offer";
 inline constexpr const char* BalanceCodeRedeemOutcomeAlreadyRedeemed = "already_redeemed";
 inline constexpr const char* BalanceCodeRedeemOutcomeInvalid = "invalid";
+inline constexpr const char* BalanceCodeRedeemOutcomeOwnGift = "own_gift";
 inline constexpr const char* BalanceCodeRedeemOutcomeRedeemed = "redeemed";
 inline constexpr const char* BalanceCodeRedeemOutcomeUnknown = "unknown";
+inline constexpr const char* BalanceCodeRedeemOutcomeWelcomeOffer = "welcome_offer";
 inline constexpr const char* BittensorChainErrorWrongChain = "bittensor_wrong_chain";
 inline constexpr const char* BittensorConvertErrorAmountTooHigh = "convert_amount_too_high";
 inline constexpr const char* BittensorConvertErrorAmountTooLow = "convert_amount_too_low";
@@ -592,6 +596,11 @@ inline constexpr const char* PaySheetDisclosureNone = "";
 inline constexpr const char* PaySheetDisclosureTrial = "trial";
 inline constexpr const char* PaySheetReturnLink = "urnetwork://pay/done";
 inline constexpr const char* PaySheetUrl = "https://ur.io/app/pay-sheet";
+inline constexpr const char* PaymentFailedActionPayWithCrypto = "payment_failed_pay_with_crypto";
+inline constexpr const char* PaymentFailedActionRetry = "payment_failed_retry";
+inline constexpr const char* PaymentFailedActionUpdatePayment = "payment_past_due_update_payment";
+inline constexpr const char* PaymentFailedMessageFirstCharge = "payment_failed_trial_notice";
+inline constexpr const char* PaymentFailedMessageRenewal = "payment_past_due_notice";
 inline constexpr const char* PaymentMethodCard = "card";
 inline constexpr const char* PlanMonthly = "monthly";
 inline constexpr const char* PlanYearly = "yearly";
@@ -695,6 +704,7 @@ inline constexpr const char* PurchaseConfirmationStateConfirmed = "confirmed";
 inline constexpr const char* PurchaseConfirmationStateIdle = "idle";
 inline constexpr const char* PurchaseConfirmationStateWaitingForConfirmation = "waiting_for_confirmation";
 inline constexpr const char* PurchaseErrorCodeAssetUnavailable = "asset_unavailable";
+inline constexpr const char* PurchaseErrorCodeCardDeclined = "card_declined";
 inline constexpr const char* PurchaseErrorCodeGuestSignInRequired = "guest_sign_in_required";
 inline constexpr const char* PurchaseErrorCodeIncorrectCvc = "incorrect_cvc";
 inline constexpr const char* PurchaseErrorCodeQuoteExpired = "quote_expired";
@@ -898,6 +908,8 @@ inline constexpr const char* StripeRedirectOnCompletionNever = "never";
 inline constexpr const char* StripeUiModeEmbedded = "embedded";
 inline constexpr const char* StripeUiModeHosted = "hosted";
 inline constexpr int64_t SubprotocolReservedLimit = 1024;
+inline constexpr const char* SubscriptionCadenceMonthly = "monthly";
+inline constexpr const char* SubscriptionCadenceYearly = "yearly";
 inline constexpr const char* SubscriptionPlanSupporter = "supporter";
 inline constexpr const char* SubscriptionStoreApple = "apple";
 inline constexpr const char* SubscriptionStoreCrypto = "crypto";
@@ -918,6 +930,17 @@ inline constexpr const char* TransportTypeH1 = "h1";
 inline constexpr const char* TransportTypeH3 = "h3";
 inline constexpr const char* TransportTypeP2p = "p2p";
 inline constexpr const char* TransportTypeUnknown = "unknown";
+inline constexpr const char* TrialReminderActionCancel = "cancel";
+inline constexpr const char* TrialReminderActionNone = "none";
+inline constexpr const char* TrialReminderActionSchedule = "schedule";
+inline constexpr const char* TrialReminderBody = "trial_reminder_body";
+inline constexpr const char* TrialReminderBodyMonthly = "trial_reminder_body_monthly";
+inline constexpr const char* TrialReminderBodyYearly = "trial_reminder_body_yearly";
+inline constexpr const char* TrialReminderTitle = "trial_reminder_title";
+inline constexpr const char* TrialStatusMessageNoRenew = "trial_status_no_renew";
+inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
+inline constexpr const char* TrialStatusMessageThenMonthly = "trial_status_then_monthly";
+inline constexpr const char* TrialStatusMessageThenYearly = "trial_status_then_yearly";
 inline constexpr int64_t TunnelLocalPrefixLengthIpv6 = 64;
 inline constexpr const char* VerifySeekerNftHolderErrorCodeInvalidSignature = "seeker_invalid_signature";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeLookupFailed = "seeker_lookup_failed";
@@ -1017,6 +1040,7 @@ class SnFleetDevice;
 class Socket;
 class SubscriptionBalanceViewController;
 class SubscriptionProTracker;
+class SubscriptionStateTracker;
 class Tunnel;
 class WalletViewController;
 class WebsocketDeviceRpcDialer;
@@ -1286,6 +1310,7 @@ struct OnboardingOfferIssueResult;
 struct OverrideLocalAppIds;
 struct PacketStats;
 struct PaySheetDisclosure;
+struct PaymentFailedNotice;
 struct PaymentPastDue;
 struct PointsLeaderboardError;
 struct PointsLeaderboardKey;
@@ -1436,6 +1461,12 @@ struct SubscriptionBalanceResult;
 struct SubscriptionCreatePaymentIdArgs;
 struct SubscriptionCreatePaymentIdError;
 struct SubscriptionCreatePaymentIdResult;
+struct SubscriptionPrice;
+struct SubscriptionTrial;
+struct SubscriptionDetail;
+struct SubscriptionDetailsResult;
+struct TrialStatus;
+struct SubscriptionState;
 struct ThroughputSample;
 struct ThroughputPoint;
 struct Time;
@@ -1448,6 +1479,8 @@ struct TransportPacketStats;
 struct TransportSettings;
 struct TransportShare;
 struct TransportStatus;
+struct TrialReminder;
+struct TrialReminderPlan;
 struct TunnelDnsSetting;
 struct UnlinkReferralNetworkResult;
 struct UpgradeGuestArgs;
@@ -1562,6 +1595,7 @@ using SnUnsignedTxList = std::vector<SnUnsignedTx>;
 using SnWalletList = std::vector<SnWallet>;
 using StringList = std::vector<std::string>;
 using StripePaymentIntentList = std::vector<StripePaymentIntent>;
+using SubscriptionDetailList = std::vector<SubscriptionDetail>;
 using SubscriptionList = std::vector<Subscription>;
 using ThroughputPointList = std::vector<ThroughputPoint>;
 using TransferBalanceList = std::vector<TransferBalance>;
@@ -3899,10 +3933,22 @@ struct PaySheetDisclosure {
 	int64_t first_charge_time_unix_millis{};
 };
 
+struct PaymentFailedNotice {
+	std::string Store{};
+	int64_t FailTimeMillis{};
+	bool FirstCharge{};
+	std::string MessageKey{};
+	std::string RetryUrl{};
+	std::string UpdatePaymentUrl{};
+	bool CryptoOffered{};
+};
+
 struct PaymentPastDue {
 	std::string store{};
 	std::string fail_time{};
 	std::string update_payment_url{};
+	std::optional<std::string> payment_url;
+	std::optional<bool> first_charge;
 };
 
 struct PointsLeaderboardError {
@@ -4157,6 +4203,7 @@ struct RedeemBalanceCodeArgs {
 
 struct RedeemBalanceCodeError {
 	std::string message{};
+	std::optional<std::string> code;
 };
 
 struct RedeemBalanceCodePro {
@@ -5188,6 +5235,57 @@ struct SubscriptionCreatePaymentIdResult {
 	std::optional<SubscriptionCreatePaymentIdError> error;
 };
 
+struct SubscriptionPrice {
+	int64_t amount_micros{};
+	std::string currency{};
+};
+
+struct SubscriptionTrial {
+	std::string end_time{};
+	std::optional<SubscriptionPrice> price;
+};
+
+struct SubscriptionDetail {
+	std::string store{};
+	std::string plan{};
+	std::string cadence{};
+	std::string start_time{};
+	std::string end_time{};
+	bool auto_renew{};
+	bool auto_renew_known{};
+	bool cancel_at_period_end{};
+	bool can_cancel{};
+	std::string manage_url{};
+	std::optional<std::string> transaction_id;
+	std::optional<std::string> crypto_asset;
+	bool past_due{};
+	std::optional<std::string> payment_url;
+	std::optional<SubscriptionTrial> trial;
+};
+
+struct SubscriptionDetailsResult {
+	std::optional<SubscriptionDetailList> subscriptions;
+	bool has_stripe_customer{};
+	std::string update_time{};
+};
+
+struct TrialStatus {
+	std::string Store{};
+	std::string Cadence{};
+	int64_t EndTimeMillis{};
+	bool Renews{};
+	bool HasPrice{};
+	int64_t PriceAmountMicros{};
+	std::string PriceCurrency{};
+	std::string MessageKey{};
+};
+
+struct SubscriptionState {
+	std::optional<PaymentFailedNotice> PaymentFailed;
+	std::optional<TrialStatus> Trial;
+	bool TrialKnown{};
+};
+
 struct ThroughputSample {
 	int64_t EgressByteCount{};
 	int64_t IngressByteCount{};
@@ -5279,6 +5377,20 @@ struct TransportStatus {
 	bool auto_degraded{};
 	std::optional<StringList> auto_eligible_modes;
 	std::string auto_constraint{};
+};
+
+struct TrialReminder {
+	std::string Id{};
+	int64_t FireTimeMillis{};
+	std::optional<TrialStatus> Trial;
+	std::string TitleKey{};
+	std::string BodyKey{};
+};
+
+struct TrialReminderPlan {
+	std::string Action{};
+	std::optional<TrialReminder> Reminder;
+	std::string CancelId{};
 };
 
 struct TunnelDnsSetting {
@@ -6007,6 +6119,8 @@ inline void to_json(nlohmann::json& j, const PacketStats& v);
 inline void from_json(const nlohmann::json& j, PacketStats& v);
 inline void to_json(nlohmann::json& j, const PaySheetDisclosure& v);
 inline void from_json(const nlohmann::json& j, PaySheetDisclosure& v);
+inline void to_json(nlohmann::json& j, const PaymentFailedNotice& v);
+inline void from_json(const nlohmann::json& j, PaymentFailedNotice& v);
 inline void to_json(nlohmann::json& j, const PaymentPastDue& v);
 inline void from_json(const nlohmann::json& j, PaymentPastDue& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardError& v);
@@ -6307,6 +6421,18 @@ inline void to_json(nlohmann::json& j, const SubscriptionCreatePaymentIdError& v
 inline void from_json(const nlohmann::json& j, SubscriptionCreatePaymentIdError& v);
 inline void to_json(nlohmann::json& j, const SubscriptionCreatePaymentIdResult& v);
 inline void from_json(const nlohmann::json& j, SubscriptionCreatePaymentIdResult& v);
+inline void to_json(nlohmann::json& j, const SubscriptionPrice& v);
+inline void from_json(const nlohmann::json& j, SubscriptionPrice& v);
+inline void to_json(nlohmann::json& j, const SubscriptionTrial& v);
+inline void from_json(const nlohmann::json& j, SubscriptionTrial& v);
+inline void to_json(nlohmann::json& j, const SubscriptionDetail& v);
+inline void from_json(const nlohmann::json& j, SubscriptionDetail& v);
+inline void to_json(nlohmann::json& j, const SubscriptionDetailsResult& v);
+inline void from_json(const nlohmann::json& j, SubscriptionDetailsResult& v);
+inline void to_json(nlohmann::json& j, const TrialStatus& v);
+inline void from_json(const nlohmann::json& j, TrialStatus& v);
+inline void to_json(nlohmann::json& j, const SubscriptionState& v);
+inline void from_json(const nlohmann::json& j, SubscriptionState& v);
 inline void to_json(nlohmann::json& j, const ThroughputSample& v);
 inline void from_json(const nlohmann::json& j, ThroughputSample& v);
 inline void to_json(nlohmann::json& j, const ThroughputPoint& v);
@@ -6331,6 +6457,10 @@ inline void to_json(nlohmann::json& j, const TransportShare& v);
 inline void from_json(const nlohmann::json& j, TransportShare& v);
 inline void to_json(nlohmann::json& j, const TransportStatus& v);
 inline void from_json(const nlohmann::json& j, TransportStatus& v);
+inline void to_json(nlohmann::json& j, const TrialReminder& v);
+inline void from_json(const nlohmann::json& j, TrialReminder& v);
+inline void to_json(nlohmann::json& j, const TrialReminderPlan& v);
+inline void from_json(const nlohmann::json& j, TrialReminderPlan& v);
 inline void to_json(nlohmann::json& j, const TunnelDnsSetting& v);
 inline void from_json(const nlohmann::json& j, TunnelDnsSetting& v);
 inline void to_json(nlohmann::json& j, const UnlinkReferralNetworkResult& v);
@@ -17219,11 +17349,54 @@ inline void from_json(const nlohmann::json& j, PaySheetDisclosure& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const PaymentFailedNotice& v) {
+	j = nlohmann::json::object();
+	j["Store"] = v.Store;
+	j["FailTimeMillis"] = v.FailTimeMillis;
+	j["FirstCharge"] = v.FirstCharge;
+	j["MessageKey"] = v.MessageKey;
+	j["RetryUrl"] = v.RetryUrl;
+	j["UpdatePaymentUrl"] = v.UpdatePaymentUrl;
+	j["CryptoOffered"] = v.CryptoOffered;
+}
+inline void from_json(const nlohmann::json& j, PaymentFailedNotice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Store);
+	}
+	if (auto it = j.find("FailTimeMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FailTimeMillis);
+	}
+	if (auto it = j.find("FirstCharge"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FirstCharge);
+	}
+	if (auto it = j.find("MessageKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MessageKey);
+	}
+	if (auto it = j.find("RetryUrl"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RetryUrl);
+	}
+	if (auto it = j.find("UpdatePaymentUrl"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UpdatePaymentUrl);
+	}
+	if (auto it = j.find("CryptoOffered"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CryptoOffered);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const PaymentPastDue& v) {
 	j = nlohmann::json::object();
 	j["store"] = v.store;
 	j["fail_time"] = v.fail_time;
 	j["update_payment_url"] = v.update_payment_url;
+	if (v.payment_url) {
+		j["payment_url"] = *v.payment_url;
+	}
+	if (v.first_charge) {
+		j["first_charge"] = *v.first_charge;
+	}
 }
 inline void from_json(const nlohmann::json& j, PaymentPastDue& v) {
 	if (!j.is_object()) {
@@ -17237,6 +17410,16 @@ inline void from_json(const nlohmann::json& j, PaymentPastDue& v) {
 	}
 	if (auto it = j.find("update_payment_url"); it != j.end() && !it->is_null()) {
 		it->get_to(v.update_payment_url);
+	}
+	if (auto it = j.find("payment_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.payment_url = std::move(tmp);
+	}
+	if (auto it = j.find("first_charge"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.first_charge = std::move(tmp);
 	}
 }
 
@@ -18460,6 +18643,9 @@ inline void from_json(const nlohmann::json& j, RedeemBalanceCodeArgs& v) {
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeError& v) {
 	j = nlohmann::json::object();
 	j["message"] = v.message;
+	if (v.code) {
+		j["code"] = *v.code;
+	}
 }
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v) {
 	if (!j.is_object()) {
@@ -18467,6 +18653,11 @@ inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v) {
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
 	}
 }
 
@@ -23173,6 +23364,224 @@ inline void from_json(const nlohmann::json& j, SubscriptionCreatePaymentIdResult
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SubscriptionPrice& v) {
+	j = nlohmann::json::object();
+	j["amount_micros"] = v.amount_micros;
+	j["currency"] = v.currency;
+}
+inline void from_json(const nlohmann::json& j, SubscriptionPrice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("amount_micros"); it != j.end() && !it->is_null()) {
+		it->get_to(v.amount_micros);
+	}
+	if (auto it = j.find("currency"); it != j.end() && !it->is_null()) {
+		it->get_to(v.currency);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionTrial& v) {
+	j = nlohmann::json::object();
+	j["end_time"] = v.end_time;
+	if (v.price) {
+		j["price"] = *v.price;
+	}
+}
+inline void from_json(const nlohmann::json& j, SubscriptionTrial& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.end_time);
+	}
+	if (auto it = j.find("price"); it != j.end() && !it->is_null()) {
+		SubscriptionPrice tmp{};
+		it->get_to(tmp);
+		v.price = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionDetail& v) {
+	j = nlohmann::json::object();
+	j["store"] = v.store;
+	j["plan"] = v.plan;
+	j["cadence"] = v.cadence;
+	j["start_time"] = v.start_time;
+	j["end_time"] = v.end_time;
+	j["auto_renew"] = v.auto_renew;
+	j["auto_renew_known"] = v.auto_renew_known;
+	j["cancel_at_period_end"] = v.cancel_at_period_end;
+	j["can_cancel"] = v.can_cancel;
+	j["manage_url"] = v.manage_url;
+	if (v.transaction_id) {
+		j["transaction_id"] = *v.transaction_id;
+	}
+	if (v.crypto_asset) {
+		j["crypto_asset"] = *v.crypto_asset;
+	}
+	j["past_due"] = v.past_due;
+	if (v.payment_url) {
+		j["payment_url"] = *v.payment_url;
+	}
+	if (v.trial) {
+		j["trial"] = *v.trial;
+	}
+}
+inline void from_json(const nlohmann::json& j, SubscriptionDetail& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.store);
+	}
+	if (auto it = j.find("plan"); it != j.end() && !it->is_null()) {
+		it->get_to(v.plan);
+	}
+	if (auto it = j.find("cadence"); it != j.end() && !it->is_null()) {
+		it->get_to(v.cadence);
+	}
+	if (auto it = j.find("start_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.start_time);
+	}
+	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.end_time);
+	}
+	if (auto it = j.find("auto_renew"); it != j.end() && !it->is_null()) {
+		it->get_to(v.auto_renew);
+	}
+	if (auto it = j.find("auto_renew_known"); it != j.end() && !it->is_null()) {
+		it->get_to(v.auto_renew_known);
+	}
+	if (auto it = j.find("cancel_at_period_end"); it != j.end() && !it->is_null()) {
+		it->get_to(v.cancel_at_period_end);
+	}
+	if (auto it = j.find("can_cancel"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_cancel);
+	}
+	if (auto it = j.find("manage_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.manage_url);
+	}
+	if (auto it = j.find("transaction_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.transaction_id = std::move(tmp);
+	}
+	if (auto it = j.find("crypto_asset"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.crypto_asset = std::move(tmp);
+	}
+	if (auto it = j.find("past_due"); it != j.end() && !it->is_null()) {
+		it->get_to(v.past_due);
+	}
+	if (auto it = j.find("payment_url"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.payment_url = std::move(tmp);
+	}
+	if (auto it = j.find("trial"); it != j.end() && !it->is_null()) {
+		SubscriptionTrial tmp{};
+		it->get_to(tmp);
+		v.trial = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionDetailsResult& v) {
+	j = nlohmann::json::object();
+	if (v.subscriptions) {
+		j["subscriptions"] = *v.subscriptions;
+	}
+	j["has_stripe_customer"] = v.has_stripe_customer;
+	j["update_time"] = v.update_time;
+}
+inline void from_json(const nlohmann::json& j, SubscriptionDetailsResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("subscriptions"); it != j.end() && !it->is_null()) {
+		SubscriptionDetailList tmp{};
+		it->get_to(tmp);
+		v.subscriptions = std::move(tmp);
+	}
+	if (auto it = j.find("has_stripe_customer"); it != j.end() && !it->is_null()) {
+		it->get_to(v.has_stripe_customer);
+	}
+	if (auto it = j.find("update_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.update_time);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const TrialStatus& v) {
+	j = nlohmann::json::object();
+	j["Store"] = v.Store;
+	j["Cadence"] = v.Cadence;
+	j["EndTimeMillis"] = v.EndTimeMillis;
+	j["Renews"] = v.Renews;
+	j["HasPrice"] = v.HasPrice;
+	j["PriceAmountMicros"] = v.PriceAmountMicros;
+	j["PriceCurrency"] = v.PriceCurrency;
+	j["MessageKey"] = v.MessageKey;
+}
+inline void from_json(const nlohmann::json& j, TrialStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Store);
+	}
+	if (auto it = j.find("Cadence"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Cadence);
+	}
+	if (auto it = j.find("EndTimeMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.EndTimeMillis);
+	}
+	if (auto it = j.find("Renews"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Renews);
+	}
+	if (auto it = j.find("HasPrice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasPrice);
+	}
+	if (auto it = j.find("PriceAmountMicros"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PriceAmountMicros);
+	}
+	if (auto it = j.find("PriceCurrency"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PriceCurrency);
+	}
+	if (auto it = j.find("MessageKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MessageKey);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SubscriptionState& v) {
+	j = nlohmann::json::object();
+	if (v.PaymentFailed) {
+		j["PaymentFailed"] = *v.PaymentFailed;
+	}
+	if (v.Trial) {
+		j["Trial"] = *v.Trial;
+	}
+	j["TrialKnown"] = v.TrialKnown;
+}
+inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("PaymentFailed"); it != j.end() && !it->is_null()) {
+		PaymentFailedNotice tmp{};
+		it->get_to(tmp);
+		v.PaymentFailed = std::move(tmp);
+	}
+	if (auto it = j.find("Trial"); it != j.end() && !it->is_null()) {
+		TrialStatus tmp{};
+		it->get_to(tmp);
+		v.Trial = std::move(tmp);
+	}
+	if (auto it = j.find("TrialKnown"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TrialKnown);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ThroughputSample& v) {
 	j = nlohmann::json::object();
 	j["EgressByteCount"] = v.EgressByteCount;
@@ -23558,6 +23967,64 @@ inline void from_json(const nlohmann::json& j, TransportStatus& v) {
 	}
 	if (auto it = j.find("auto_constraint"); it != j.end() && !it->is_null()) {
 		it->get_to(v.auto_constraint);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const TrialReminder& v) {
+	j = nlohmann::json::object();
+	j["Id"] = v.Id;
+	j["FireTimeMillis"] = v.FireTimeMillis;
+	if (v.Trial) {
+		j["Trial"] = *v.Trial;
+	}
+	j["TitleKey"] = v.TitleKey;
+	j["BodyKey"] = v.BodyKey;
+}
+inline void from_json(const nlohmann::json& j, TrialReminder& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Id);
+	}
+	if (auto it = j.find("FireTimeMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FireTimeMillis);
+	}
+	if (auto it = j.find("Trial"); it != j.end() && !it->is_null()) {
+		TrialStatus tmp{};
+		it->get_to(tmp);
+		v.Trial = std::move(tmp);
+	}
+	if (auto it = j.find("TitleKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TitleKey);
+	}
+	if (auto it = j.find("BodyKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BodyKey);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const TrialReminderPlan& v) {
+	j = nlohmann::json::object();
+	j["Action"] = v.Action;
+	if (v.Reminder) {
+		j["Reminder"] = *v.Reminder;
+	}
+	j["CancelId"] = v.CancelId;
+}
+inline void from_json(const nlohmann::json& j, TrialReminderPlan& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Action);
+	}
+	if (auto it = j.find("Reminder"); it != j.end() && !it->is_null()) {
+		TrialReminder tmp{};
+		it->get_to(tmp);
+		v.Reminder = std::move(tmp);
+	}
+	if (auto it = j.find("CancelId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CancelId);
 	}
 }
 
@@ -24699,7 +25166,9 @@ using SubscriptionBalanceCallback = std::function<void(std::optional<Subscriptio
 using SubscriptionBalanceChangeListener = std::function<void()>;
 using SubscriptionBalanceFetchErrorListener = std::function<void(std::string p0)>;
 using SubscriptionCreatePaymentIdCallback = std::function<void(std::optional<SubscriptionCreatePaymentIdResult> result, std::optional<std::string> err_param)>;
+using SubscriptionDetailsCallback = std::function<void(std::optional<SubscriptionDetailsResult> result, std::optional<std::string> err_param)>;
 using SubscriptionJwtOutOfSyncListener = std::function<void(bool server_is_pro)>;
+using SubscriptionStateListener = std::function<void()>;
 using ThroughputListener = std::function<void()>;
 using TransportDelayChangeListener = std::function<void(std::optional<TransportDelay> delay)>;
 using TransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
@@ -25093,6 +25562,7 @@ public:
 	void subscriptionBalance(SubscriptionBalanceCallback callback) const;
 	void subscriptionBalanceForStorefront(const std::string& storefront_country, SubscriptionBalanceCallback callback) const;
 	void subscriptionCreatePaymentId(const std::optional<SubscriptionCreatePaymentIdArgs>& create_payment_id, SubscriptionCreatePaymentIdCallback callback) const;
+	void subscriptionDetails(SubscriptionDetailsCallback callback) const;
 	void unlinkReferralNetwork(UnlinkReferralNetworkCallback callback) const;
 	void upgradeGuest(const std::optional<UpgradeGuestArgs>& upgrade_guest, UpgradeGuestCallback callback) const;
 	void upgradeGuestExisting(const std::optional<UpgradeGuestExistingArgs>& upgrade_guest, UpgradeGuestExistingCallback callback) const;
@@ -26448,6 +26918,20 @@ public:
 	std::string getShownPlan() const;
 	void reset() const;
 	bool setJwt(const std::string& by_jwt) const;
+};
+
+class SubscriptionStateTracker final : public detail::Handle {
+public:
+	SubscriptionStateTracker() = default;
+	explicit SubscriptionStateTracker(uint64_t h) : detail::Handle(h) {}
+	Sub addSubscriptionStateListener(SubscriptionStateListener listener) const;
+	void close() const;
+	std::optional<PaymentFailedNotice> getPaymentFailedNotice() const;
+	std::optional<SubscriptionState> getState() const;
+	std::optional<TrialStatus> getTrialStatus() const;
+	void refresh() const;
+	std::optional<TrialReminderPlan> trialReminderPlan(bool enabled, const std::string& scheduled_reminder_id) const;
+	void updateBalance(const std::optional<SubscriptionBalanceResult>& balance) const;
 };
 
 class Tunnel final : public detail::Handle {
@@ -32905,6 +33389,42 @@ inline void oneshot_subscription_create_payment_id(void* user_data, const char* 
 	delete f;
 }
 
+inline void retained_subscription_details(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SubscriptionDetailsCallback*>(user_data);
+	try {
+		std::optional<SubscriptionDetailsResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SubscriptionDetailsResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_subscription_details(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SubscriptionDetailsCallback*>(user_data);
+	try {
+		std::optional<SubscriptionDetailsResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SubscriptionDetailsResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_subscription_jwt_out_of_sync(void* user_data, bool server_is_pro) {
 	auto* f = static_cast<SubscriptionJwtOutOfSyncListener*>(user_data);
 	try {
@@ -32918,6 +33438,26 @@ inline void oneshot_subscription_jwt_out_of_sync(void* user_data, bool server_is
 	auto* f = static_cast<SubscriptionJwtOutOfSyncListener*>(user_data);
 	try {
 		(*f)(server_is_pro);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_subscription_state(void* user_data) {
+	auto* f = static_cast<SubscriptionStateListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_subscription_state(void* user_data) {
+	auto* f = static_cast<SubscriptionStateListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -36080,6 +36620,10 @@ inline void Api::subscriptionCreatePaymentId(const std::optional<SubscriptionCre
 	}
 	auto* callback_fn = callback ? new SubscriptionCreatePaymentIdCallback(std::move(callback)) : nullptr;
 	urnet_api_subscription_create_payment_id(handle(), create_payment_id_c, callback_fn ? &detail::oneshot_subscription_create_payment_id : nullptr, callback_fn);
+}
+inline void Api::subscriptionDetails(SubscriptionDetailsCallback callback) const {
+	auto* callback_fn = callback ? new SubscriptionDetailsCallback(std::move(callback)) : nullptr;
+	urnet_api_subscription_details(handle(), callback_fn ? &detail::oneshot_subscription_details : nullptr, callback_fn);
 }
 inline void Api::unlinkReferralNetwork(UnlinkReferralNetworkCallback callback) const {
 	auto* callback_fn = callback ? new UnlinkReferralNetworkCallback(std::move(callback)) : nullptr;
@@ -41524,6 +42068,64 @@ inline bool SubscriptionProTracker::setJwt(const std::string& by_jwt) const {
 	bool r = urnet_subscription_pro_tracker_set_jwt(handle(), by_jwt.c_str());
 	return r;
 }
+inline Sub SubscriptionStateTracker::addSubscriptionStateListener(SubscriptionStateListener listener) const {
+	std::shared_ptr<SubscriptionStateListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SubscriptionStateListener>(std::move(listener));
+	}
+	Sub r(urnet_subscription_state_tracker_add_subscription_state_listener(handle(), listener_fn ? &detail::retained_subscription_state : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SubscriptionStateTracker::close() const {
+	urnet_subscription_state_tracker_close(handle());
+}
+inline std::optional<PaymentFailedNotice> SubscriptionStateTracker::getPaymentFailedNotice() const {
+	char* r_c = urnet_subscription_state_tracker_get_payment_failed_notice(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PaymentFailedNotice>(r_s->c_str());
+}
+inline std::optional<SubscriptionState> SubscriptionStateTracker::getState() const {
+	char* r_c = urnet_subscription_state_tracker_get_state(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SubscriptionState>(r_s->c_str());
+}
+inline std::optional<TrialStatus> SubscriptionStateTracker::getTrialStatus() const {
+	char* r_c = urnet_subscription_state_tracker_get_trial_status(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<TrialStatus>(r_s->c_str());
+}
+inline void SubscriptionStateTracker::refresh() const {
+	urnet_subscription_state_tracker_refresh(handle());
+}
+inline std::optional<TrialReminderPlan> SubscriptionStateTracker::trialReminderPlan(bool enabled, const std::string& scheduled_reminder_id) const {
+	char* r_c = urnet_subscription_state_tracker_trial_reminder_plan(handle(), enabled, scheduled_reminder_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<TrialReminderPlan>(r_s->c_str());
+}
+inline void SubscriptionStateTracker::updateBalance(const std::optional<SubscriptionBalanceResult>& balance) const {
+	std::string balance_json;
+	const char* balance_c = nullptr;
+	if (balance) {
+		balance_json = nlohmann::json(*balance).dump();
+		balance_c = balance_json.c_str();
+	}
+	urnet_subscription_state_tracker_update_balance(handle(), balance_c);
+}
 inline void Tunnel::cancel() const {
 	urnet_tunnel_cancel(handle());
 }
@@ -43148,6 +43750,10 @@ inline SubscriptionProTracker newSubscriptionProTracker() {
 	SubscriptionProTracker r(urnet_new_subscription_pro_tracker());
 	return r;
 }
+inline SubscriptionStateTracker newSubscriptionStateTracker(const Api& api, bool crypto_pay_supported) {
+	SubscriptionStateTracker r(urnet_new_subscription_state_tracker(api.handle(), crypto_pay_supported));
+	return r;
+}
 inline int64_t newTimeUnixMilli(int64_t unix_milli) {
 	int64_t r = urnet_new_time_unix_milli(unix_milli);
 	return r;
@@ -43718,6 +44324,26 @@ inline std::string storePaywallFor(bool billing_unavailable, bool product_unavai
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
 	return detail::takeString(r_c);
 }
+inline std::optional<SubscriptionState> subscriptionStateFor(const std::optional<SubscriptionBalanceResult>& balance, const std::optional<SubscriptionDetailsResult>& details, bool crypto_pay_supported, int64_t now_millis) {
+	std::string balance_json;
+	const char* balance_c = nullptr;
+	if (balance) {
+		balance_json = nlohmann::json(*balance).dump();
+		balance_c = balance_json.c_str();
+	}
+	std::string details_json;
+	const char* details_c = nullptr;
+	if (details) {
+		details_json = nlohmann::json(*details).dump();
+		details_c = details_json.c_str();
+	}
+	char* r_c = urnet_subscription_state_for(balance_c, details_c, crypto_pay_supported, now_millis);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SubscriptionState>(r_s->c_str());
+}
 inline std::string suggestEmojiTag(int64_t count) {
 	char* r_c = urnet_suggest_emoji_tag(count);
 	return detail::takeString(r_c);
@@ -43793,6 +44419,20 @@ inline std::optional<TransportSettings> transportSettingsWithMode(const std::opt
 		return std::nullopt;
 	}
 	return detail::parseJson<TransportSettings>(r_s->c_str());
+}
+inline std::optional<TrialReminderPlan> trialReminderPlanFor(const std::optional<SubscriptionState>& state, bool enabled, const std::string& scheduled_reminder_id, int64_t now_millis) {
+	std::string state_json;
+	const char* state_c = nullptr;
+	if (state) {
+		state_json = nlohmann::json(*state).dump();
+		state_c = state_json.c_str();
+	}
+	char* r_c = urnet_trial_reminder_plan_for(state_c, enabled, scheduled_reminder_id.c_str(), now_millis);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<TrialReminderPlan>(r_s->c_str());
 }
 inline void trimMemory() {
 	urnet_trim_memory();

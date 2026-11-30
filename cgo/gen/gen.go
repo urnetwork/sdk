@@ -108,6 +108,9 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesNoticeTracker": true,
 	// the balance's Pro and jwt refresh decision: lock-guarded private state
 	"SubscriptionProTracker": true,
+	// the subscription notices and the trial reminder: lock-guarded private
+	// state, a details read in flight, and listeners
+	"SubscriptionStateTracker": true,
 
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,

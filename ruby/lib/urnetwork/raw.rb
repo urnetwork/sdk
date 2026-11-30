@@ -230,7 +230,9 @@ module URnetwork
       callback :urnet_subscription_balance_change_cb, [:pointer], :void
       callback :urnet_subscription_balance_fetch_error_cb, [:pointer, :string], :void
       callback :urnet_subscription_create_payment_id_cb, [:pointer, :string, :string], :void
+      callback :urnet_subscription_details_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_jwt_out_of_sync_cb, [:pointer, :bool], :void
+      callback :urnet_subscription_state_cb, [:pointer], :void
       callback :urnet_throughput_cb, [:pointer], :void
       callback :urnet_transport_delay_change_cb, [:pointer, :string], :void
       callback :urnet_transport_settings_change_cb, [:pointer, :string], :void
@@ -442,6 +444,7 @@ module URnetwork
       attach_function :urnet_api_subscription_balance, [:uint64, :urnet_subscription_balance_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_balance_for_storefront, [:uint64, :string, :urnet_subscription_balance_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_subscription_create_payment_id, [:uint64, :string, :urnet_subscription_create_payment_id_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_subscription_details, [:uint64, :urnet_subscription_details_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_unlink_referral_network, [:uint64, :urnet_unlink_referral_network_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest, [:uint64, :string, :urnet_upgrade_guest_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_upgrade_guest_existing, [:uint64, :string, :urnet_upgrade_guest_existing_cb, :pointer], :void, blocking: true
@@ -1548,6 +1551,14 @@ module URnetwork
       attach_function :urnet_subscription_pro_tracker_get_shown_plan, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_pro_tracker_reset, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_pro_tracker_set_jwt, [:uint64, :string], :bool, blocking: true
+      attach_function :urnet_subscription_state_tracker_add_subscription_state_listener, [:uint64, :urnet_subscription_state_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_subscription_state_tracker_close, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_payment_failed_notice, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_state, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_trial_status, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_state_tracker_trial_reminder_plan, [:uint64, :bool, :string], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_update_balance, [:uint64, :string], :void, blocking: true
       attach_function :urnet_tunnel_cancel, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_close, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_get_done, [:uint64], :bool, blocking: true
@@ -1765,6 +1776,7 @@ module URnetwork
       attach_function :urnet_new_sn_fleet_device_for_remote, [:uint64, :uint64, :urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb, :urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_subscription_balance_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_new_subscription_pro_tracker, [], :uint64, blocking: true
+      attach_function :urnet_new_subscription_state_tracker, [:uint64, :bool], :uint64, blocking: true
       attach_function :urnet_new_time_unix_milli, [:int64], :int64, blocking: true
       attach_function :urnet_new_transfer_path, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_tunnel, [], :uint64, blocking: true
@@ -1834,12 +1846,14 @@ module URnetwork
       attach_function :urnet_sn_wallet_has_wallet, [:string], :bool, blocking: true
       attach_function :urnet_solana_wallet_failure_for, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_store_paywall_for, [:bool, :bool, :string], :pointer, blocking: true
+      attach_function :urnet_subscription_state_for, [:string, :string, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_suggest_emoji_tag, [:int64], :pointer, blocking: true
       attach_function :urnet_transport_settings_auto_modes, [:string], :pointer, blocking: true
       attach_function :urnet_transport_settings_enabled_transport_types, [:string], :pointer, blocking: true
       attach_function :urnet_transport_settings_equal, [:string, :string], :bool, blocking: true
       attach_function :urnet_transport_settings_with_auto_mode_enabled, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_transport_settings_with_mode, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_trial_reminder_plan_for, [:string, :bool, :string, :int64], :pointer, blocking: true
       attach_function :urnet_trim_memory, [], :void, blocking: true
       attach_function :urnet_upload_logs_inventory, [], :pointer, blocking: true
       attach_function :urnet_usd_to_nano_cents, [:double], :int64, blocking: true

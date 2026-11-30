@@ -1,0 +1,332 @@
+//go:build !ios_extension
+
+package sdk
+
+// SubscriptionStateTracker keeps the subscription state (subscription_state.go)
+// for an app: the payment failed notice from the balance the app already
+// reads, and the free trial from GET /subscription/details, which it reads
+// itself when due. The app feeds it every balance it reads (UpdateBalance),
+// asks it to read the details again when a screen that shows the plan opens
+// (Refresh), shows GetState, and applies TrialReminderPlan to its local
+// notification after each change (SubscriptionStateListener).
+//
+// The details are read while the balance shows a plan:
+//   - when none have been read, and after Refresh;
+//   - when the balance's plan, stores or failing payment change since the
+//     last read (a purchase, a cancel, a refund, a conversion);
+//   - DetailsRefreshInterval after the last read, so a renewal switch turned
+//     off in a store reaches the app;
+//   - after a trial they hold has ended, to learn whether it converted;
+//   - never more than one at a time, and DetailsRetryInterval after a read
+//     that failed. A failed read keeps the details read before.
+//
+// A balance with no plan drops the details at once, so a trial that ended
+// unpaid or was refunded leaves the state, and its reminder is canceled, with
+// no read. Safe for concurrent use; listeners are called outside the lock.
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+// Fires when GetState changes. The app re-reads the state, updates its
+// screens and applies TrialReminderPlan.
+type SubscriptionStateListener interface {
+	SubscriptionStateChanged()
+}
+
+// The tracker's tunables.
+type subscriptionStateTrackerSettings struct {
+	// How long details stay current while the balance does not move: 6
+	// hours, so a renewal switch turned off in a store, which moves nothing on
+	// the balance, reaches the status line and the reminder within hours.
+	// Non-positive reads them only when something else is due.
+	DetailsRefreshInterval time.Duration
+	// How long after a failed read the details are read again: 5 minutes.
+	DetailsRetryInterval time.Duration
+	Reminder             *trialReminderSettings
+}
+
+// A new instance on every call.
+func defaultSubscriptionStateTrackerSettings() *subscriptionStateTrackerSettings {
+	return &subscriptionStateTrackerSettings{
+		DetailsRefreshInterval: 6 * time.Hour,
+		DetailsRetryInterval:   5 * time.Minute,
+		Reminder:               defaultTrialReminderSettings(),
+	}
+}
+
+type SubscriptionStateTracker struct {
+	settings           *subscriptionStateTrackerSettings
+	cryptoPaySupported bool
+	// reads GET /subscription/details; answers on any goroutine
+	readDetails func(callback SubscriptionDetailsCallback)
+	now         func() time.Time
+
+	stateLock sync.Mutex
+	balance   *SubscriptionBalanceResult
+	details   *SubscriptionDetailsResult
+	// the balance key the details were read for (subscriptionStateBalanceKey)
+	detailsBalanceKey string
+	detailsReadTime   time.Time
+	detailsFailTime   time.Time
+	detailsReading    bool
+	// counts reads and drops: an answer of an older one is dropped
+	detailsGeneration uint64
+	// Refresh asked for a read
+	detailsStale bool
+	state        *SubscriptionState
+	closed       bool
+
+	listeners *connect.CallbackList[SubscriptionStateListener]
+}
+
+// NewSubscriptionStateTracker makes a tracker that reads the details through
+// api. cryptoPaySupported: this app sells crypto (no App Store or Google Play
+// build does), so the payment failed notice may offer it.
+func NewSubscriptionStateTracker(api *Api, cryptoPaySupported bool) *SubscriptionStateTracker {
+	return newSubscriptionStateTracker(
+		func(callback SubscriptionDetailsCallback) {
+			api.SubscriptionDetails(callback)
+		},
+		cryptoPaySupported,
+		time.Now,
+		defaultSubscriptionStateTrackerSettings(),
+	)
+}
+
+func newSubscriptionStateTracker(
+	readDetails func(callback SubscriptionDetailsCallback),
+	cryptoPaySupported bool,
+	now func() time.Time,
+	settings *subscriptionStateTrackerSettings,
+) *SubscriptionStateTracker {
+	return &SubscriptionStateTracker{
+		settings:           settings,
+		cryptoPaySupported: cryptoPaySupported,
+		readDetails:        readDetails,
+		now:                now,
+		state:              &SubscriptionState{},
+		listeners:          connect.NewCallbackList[SubscriptionStateListener](),
+	}
+}
+
+// What identifies the balance's subscription for the details: its plan's
+// store, every store billing it, and its failing payment. Details read for
+// another key are stale.
+func subscriptionStateBalanceKey(balance *SubscriptionBalanceResult) string {
+	if balance == nil {
+		return ""
+	}
+	parts := []string{}
+	if balance.CurrentSubscription != nil {
+		parts = append(parts, "plan="+balance.CurrentSubscription.Store)
+	}
+	if balance.Subscriptions != nil {
+		stores := []string{}
+		for i := 0; i < balance.Subscriptions.Len(); i += 1 {
+			if subscription := balance.Subscriptions.Get(i); subscription != nil {
+				stores = append(stores, subscription.Store)
+			}
+		}
+		slices.Sort(stores)
+		parts = append(parts, "stores="+strings.Join(stores, ","))
+	}
+	if pastDue := balance.PaymentPastDue; pastDue != nil {
+		parts = append(parts, "past_due="+pastDue.Store+"@"+pastDue.FailTime)
+	}
+	return strings.Join(parts, ";")
+}
+
+// Whether the details can say anything for the balance: only a plan has a
+// trial.
+func subscriptionStateNeedsDetails(balance *SubscriptionBalanceResult) bool {
+	return balance != nil && balance.CurrentSubscription != nil
+}
+
+// Whether the details hold a trial that has ended since they were read.
+// stateLock must be held.
+func (self *SubscriptionStateTracker) detailsTrialEndedLocked(now time.Time) bool {
+	if self.details == nil || self.details.Subscriptions == nil {
+		return false
+	}
+	for i := 0; i < self.details.Subscriptions.Len(); i += 1 {
+		detail := self.details.Subscriptions.Get(i)
+		if detail == nil || detail.Trial == nil {
+			continue
+		}
+		end := time.UnixMilli(subscriptionStateMillis(detail.Trial.EndTime))
+		if self.detailsReadTime.Before(end) && !now.Before(end) {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether the details are due to be read (see the file comment). stateLock
+// must be held.
+func (self *SubscriptionStateTracker) detailsDueLocked(now time.Time) bool {
+	if self.closed || !subscriptionStateNeedsDetails(self.balance) || self.detailsReading {
+		return false
+	}
+	if !self.detailsFailTime.IsZero() && now.Before(self.detailsFailTime.Add(self.settings.DetailsRetryInterval)) {
+		return false
+	}
+	switch {
+	case self.details == nil, self.detailsStale:
+		return true
+	case self.detailsBalanceKey != subscriptionStateBalanceKey(self.balance):
+		return true
+	case 0 < self.settings.DetailsRefreshInterval && !now.Before(self.detailsReadTime.Add(self.settings.DetailsRefreshInterval)):
+		return true
+	}
+	return self.detailsTrialEndedLocked(now)
+}
+
+// Recomputes the state and, when the details are due, starts a read. Returns
+// whether the state changed, and the read to start outside the lock (nil for
+// none). stateLock must be held.
+func (self *SubscriptionStateTracker) updateLocked(now time.Time) (changed bool, read func()) {
+	if !subscriptionStateNeedsDetails(self.balance) && (self.details != nil || self.detailsReading) {
+		// no plan: the details say nothing any more, and an answer in flight
+		// is dropped
+		self.details = nil
+		self.detailsBalanceKey = ""
+		self.detailsStale = false
+		self.detailsReading = false
+		self.detailsGeneration += 1
+	}
+	state := SubscriptionStateFor(self.balance, self.details, self.cryptoPaySupported, now.UnixMilli())
+	if !reflect.DeepEqual(state, self.state) {
+		self.state = state
+		changed = true
+	}
+	if self.detailsDueLocked(now) {
+		self.detailsReading = true
+		self.detailsGeneration += 1
+		generation := self.detailsGeneration
+		balanceKey := subscriptionStateBalanceKey(self.balance)
+		read = func() {
+			self.readDetails(connect.NewApiCallback[*SubscriptionDetailsResult](func(result *SubscriptionDetailsResult, err error) {
+				self.detailsRead(generation, balanceKey, result, err)
+			}))
+		}
+	}
+	return
+}
+
+// Runs an update and, outside the lock, the read it starts and the listeners.
+func (self *SubscriptionStateTracker) update(mutate func(now time.Time)) {
+	var changed bool
+	var read func()
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closed {
+			return
+		}
+		now := self.now()
+		mutate(now)
+		changed, read = self.updateLocked(now)
+	}()
+	if read != nil {
+		read()
+	}
+	if changed {
+		self.stateChanged()
+	}
+}
+
+// The answer of the read of generation, for the balance key it was read for.
+func (self *SubscriptionStateTracker) detailsRead(generation uint64, balanceKey string, result *SubscriptionDetailsResult, err error) {
+	self.update(func(now time.Time) {
+		if generation != self.detailsGeneration {
+			// dropped, or a newer read is in flight
+			return
+		}
+		self.detailsReading = false
+		if err != nil || result == nil {
+			self.detailsFailTime = now
+			return
+		}
+		self.details = result
+		self.detailsBalanceKey = balanceKey
+		self.detailsReadTime = now
+		self.detailsFailTime = time.Time{}
+		self.detailsStale = false
+	})
+}
+
+// UpdateBalance takes the latest balance the app read (every one, including
+// the background poll's), and reads the details when they are due.
+func (self *SubscriptionStateTracker) UpdateBalance(balance *SubscriptionBalanceResult) {
+	self.update(func(now time.Time) {
+		self.balance = balance
+	})
+}
+
+// Refresh reads the details again: a screen that shows the plan opened. A
+// failed read's wait still holds.
+func (self *SubscriptionStateTracker) Refresh() {
+	self.update(func(now time.Time) {
+		self.detailsStale = true
+	})
+}
+
+// GetState is the subscription state now. Never nil; replaced, never
+// changed, when it changes.
+func (self *SubscriptionStateTracker) GetState() *SubscriptionState {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.state
+}
+
+// The payment failed notice now, nil for none.
+func (self *SubscriptionStateTracker) GetPaymentFailedNotice() *PaymentFailedNotice {
+	return self.GetState().PaymentFailed
+}
+
+// The free trial's status now, nil for none.
+func (self *SubscriptionStateTracker) GetTrialStatus() *TrialStatus {
+	return self.GetState().Trial
+}
+
+// TrialReminderPlan is what the app does with its trial reminder now (see
+// TrialReminderPlanFor): enabled is its Settings switch, scheduledReminderId
+// the id it scheduled last ("" for none).
+func (self *SubscriptionStateTracker) TrialReminderPlan(enabled bool, scheduledReminderId string) *TrialReminderPlan {
+	self.stateLock.Lock()
+	state := self.state
+	now := self.now()
+	self.stateLock.Unlock()
+	return trialReminderPlanFor(state, enabled, scheduledReminderId, now, self.settings.Reminder)
+}
+
+func (self *SubscriptionStateTracker) AddSubscriptionStateListener(listener SubscriptionStateListener) Sub {
+	callbackId := self.listeners.Add(listener)
+	return newSub(func() {
+		self.listeners.Remove(callbackId)
+	})
+}
+
+// Close stops the tracker: no more reads start, and an answer in flight is
+// dropped.
+func (self *SubscriptionStateTracker) Close() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.closed = true
+	self.detailsGeneration += 1
+}
+
+func (self *SubscriptionStateTracker) stateChanged() {
+	for _, listener := range self.listeners.Get() {
+		connect.HandleError(func() {
+			listener.SubscriptionStateChanged()
+		})
+	}
+}

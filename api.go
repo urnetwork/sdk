@@ -2042,25 +2042,32 @@ type SubscriptionBalanceResult struct {
 	CryptoTerm *CryptoTerm `json:"crypto_term,omitempty"`
 
 	// ----- failed renewals -----
-	// PaymentPastDue is set while a store retries a renewal whose payment did
-	// not go through (a declined card on a Stripe renewal). Apps show the
-	// past-due notice while it is set, with an "Update payment method" action
-	// that opens its UpdatePaymentUrl. nil when no renewal is failing, and
+	// PaymentPastDue is set while a store retries a payment that did not go
+	// through: a renewal, or a free trial's first charge (a declined card on
+	// Stripe). Apps show the payment failed notice from it
+	// (SubscriptionState.PaymentFailed). nil when no payment is failing, and
 	// from an older server.
 	PaymentPastDue *PaymentPastDue `json:"payment_past_due,omitempty"`
 }
 
-// A renewal whose payment did not go through, which the store is retrying
+// A payment that did not go through, which the store is retrying
 // (SubscriptionBalanceResult.PaymentPastDue).
 type PaymentPastDue struct {
-	// the store retrying the renewal: "stripe"
+	// the store retrying the payment: "stripe"
 	Store string `json:"store"`
-	// when the renewal first failed, RFC 3339
+	// when the payment first failed, RFC 3339
 	FailTime string `json:"fail_time"`
 	// where the customer updates the payment method: ur.io's Manage
 	// Subscription, whose "Update payment method" opens the store's billing
 	// portal for the signed-in network
 	UpdatePaymentUrl string `json:"update_payment_url"`
+	// the failing invoice's Stripe-hosted page, where the same or another
+	// card pays it at once ("Retry payment"); "" when none is on file, and
+	// from an older server
+	PaymentUrl string `json:"payment_url,omitempty"`
+	// the failing payment is a free trial's first charge, not the renewal of
+	// a period that was paid; false from an older server
+	FirstCharge bool `json:"first_charge,omitempty"`
 }
 
 // ExperimentVariant is the caller's variant on a surface, "" when no
@@ -3607,6 +3614,12 @@ const (
 	// sheet (StripePaymentSheet) or a NEW checkout session
 	// (CreateStripeCheckoutSession).
 	PurchaseErrorCodeIncorrectCvc = "incorrect_cvc"
+	// A Stripe yearly trial's card was declined by its bank when the server
+	// authorized it (a temporary hold, released at once, never charged): the
+	// trial did not start (no Pro) and the card was detached. Answered and
+	// handled like PurchaseErrorCodeIncorrectCvc; the app says so
+	// (checkout_error_card_declined) and the buyer tries another card.
+	PurchaseErrorCodeCardDeclined = "card_declined"
 	// An App Store sandbox purchase (a TestFlight build, a sandbox tester) for
 	// a network that is not one of the server's internal testers: sandbox
 	// purchases are free, so they unlock nothing. Only the App Store purchase
@@ -3919,6 +3932,11 @@ type RedeemBalanceCodePro struct {
 
 type RedeemBalanceCodeError struct {
 	Message string `json:"message"`
+	// the refusal's code when the apps word it themselves
+	// (BalanceCodeRedeemErrorCode*: a discounted gift pack's year on its
+	// buyer's account or on a welcome-offer account); "" for every other
+	// refusal, and from an older server
+	Code string `json:"code,omitempty"`
 }
 
 type RedeemBalanceCodeCallback connect.ApiCallback[*RedeemBalanceCodeResult]

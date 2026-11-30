@@ -3678,6 +3678,27 @@ func (self *cAdapterSubscriptionCreatePaymentIdCallback) Result(result *sdk.Subs
 	}
 }
 
+type cAdapterSubscriptionDetailsCallback struct {
+	cbResult C.urnet_subscription_details_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSubscriptionDetailsCallback) Result(result *sdk.SubscriptionDetailsResult, errParam error) {
+	defer cgoGuard("urnet_subscription_details_cb")
+	result_ := cJson(result, "urnet_subscription_details_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_subscription_details(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSubscriptionJwtOutOfSyncListener struct {
 	cbSubscriptionJwtOutOfSync C.urnet_subscription_jwt_out_of_sync_cb
 	userData                   unsafe.Pointer
@@ -3686,6 +3707,16 @@ type cAdapterSubscriptionJwtOutOfSyncListener struct {
 func (self *cAdapterSubscriptionJwtOutOfSyncListener) SubscriptionJwtOutOfSync(serverIsPro bool) {
 	defer cgoGuard("urnet_subscription_jwt_out_of_sync_cb")
 	C.urnet_invoke_subscription_jwt_out_of_sync(self.cbSubscriptionJwtOutOfSync, self.userData, C.bool(bool(serverIsPro)))
+}
+
+type cAdapterSubscriptionStateListener struct {
+	cbSubscriptionStateChanged C.urnet_subscription_state_cb
+	userData                   unsafe.Pointer
+}
+
+func (self *cAdapterSubscriptionStateListener) SubscriptionStateChanged() {
+	defer cgoGuard("urnet_subscription_state_cb")
+	C.urnet_invoke_subscription_state(self.cbSubscriptionStateChanged, self.userData)
 }
 
 type cAdapterThroughputListener struct {
@@ -6725,6 +6756,20 @@ func urnet_api_subscription_create_payment_id(self C.uint64_t, createPaymentId *
 		callback_ = &cAdapterSubscriptionCreatePaymentIdCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.SubscriptionCreatePaymentId(createPaymentId_, callback_)
+}
+
+//export urnet_api_subscription_details
+func urnet_api_subscription_details(self C.uint64_t, callback_result C.urnet_subscription_details_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_subscription_details")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_subscription_details")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SubscriptionDetailsCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSubscriptionDetailsCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SubscriptionDetails(callback_)
 }
 
 //export urnet_api_unlink_referral_network
@@ -21493,6 +21538,24 @@ func urnet_new_subscription_pro_tracker() C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_subscription_state_tracker
+func urnet_new_subscription_state_tracker(api C.uint64_t, cryptoPaySupported C.bool) C.uint64_t {
+	defer cgoGuard("urnet_new_subscription_state_tracker")
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_new_subscription_state_tracker")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewSubscriptionStateTracker(api_, bool(cryptoPaySupported))
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_time_unix_milli
 func urnet_new_time_unix_milli(unixMilli C.int64_t) C.int64_t {
 	defer cgoGuard("urnet_new_time_unix_milli")
@@ -24439,6 +24502,138 @@ func urnet_subscription_pro_tracker_set_jwt(self C.uint64_t, byJwt *C.char) C.bo
 	return C.bool(r0)
 }
 
+//export urnet_subscription_state_for
+func urnet_subscription_state_for(balance *C.char, details *C.char, cryptoPaySupported C.bool, nowMillis C.int64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_for")
+	var balance_ *sdk.SubscriptionBalanceResult
+	if balance != nil {
+		balance_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(balance, balance_, "urnet_subscription_state_for") {
+			return nil
+		}
+	}
+	var details_ *sdk.SubscriptionDetailsResult
+	if details != nil {
+		details_ = &sdk.SubscriptionDetailsResult{}
+		if !goJson(details, details_, "urnet_subscription_state_for") {
+			return nil
+		}
+	}
+	r0 := sdk.SubscriptionStateFor(balance_, details_, bool(cryptoPaySupported), int64(nowMillis))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_for")
+}
+
+//export urnet_subscription_state_tracker_add_subscription_state_listener
+func urnet_subscription_state_tracker_add_subscription_state_listener(self C.uint64_t, listener_subscription_state_changed C.urnet_subscription_state_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_subscription_state_tracker_add_subscription_state_listener")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_add_subscription_state_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SubscriptionStateListener
+	if listener_subscription_state_changed != nil {
+		listener_ = &cAdapterSubscriptionStateListener{cbSubscriptionStateChanged: listener_subscription_state_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddSubscriptionStateListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_subscription_state_tracker_close
+func urnet_subscription_state_tracker_close(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_state_tracker_close")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_subscription_state_tracker_get_payment_failed_notice
+func urnet_subscription_state_tracker_get_payment_failed_notice(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_payment_failed_notice")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_payment_failed_notice")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPaymentFailedNotice()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_payment_failed_notice")
+}
+
+//export urnet_subscription_state_tracker_get_state
+func urnet_subscription_state_tracker_get_state(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_state")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_state")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetState()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_state")
+}
+
+//export urnet_subscription_state_tracker_get_trial_status
+func urnet_subscription_state_tracker_get_trial_status(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_trial_status")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_trial_status")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetTrialStatus()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_trial_status")
+}
+
+//export urnet_subscription_state_tracker_refresh
+func urnet_subscription_state_tracker_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_state_tracker_refresh")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_subscription_state_tracker_trial_reminder_plan
+func urnet_subscription_state_tracker_trial_reminder_plan(self C.uint64_t, enabled C.bool, scheduledReminderId *C.char) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_trial_reminder_plan")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_trial_reminder_plan")
+	if !ok {
+		return nil
+	}
+	r0 := self_.TrialReminderPlan(bool(enabled), goString(scheduledReminderId))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_trial_reminder_plan")
+}
+
+//export urnet_subscription_state_tracker_update_balance
+func urnet_subscription_state_tracker_update_balance(self C.uint64_t, balance *C.char) {
+	defer cgoGuard("urnet_subscription_state_tracker_update_balance")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_update_balance")
+	if !ok {
+		return
+	}
+	var balance_ *sdk.SubscriptionBalanceResult
+	if balance != nil {
+		balance_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(balance, balance_, "urnet_subscription_state_tracker_update_balance") {
+			return
+		}
+	}
+	self_.UpdateBalance(balance_)
+}
+
 //export urnet_suggest_emoji_tag
 func urnet_suggest_emoji_tag(count C.int64_t) *C.char {
 	defer cgoGuard("urnet_suggest_emoji_tag")
@@ -24533,6 +24728,23 @@ func urnet_transport_settings_with_mode(settings *C.char, mode *C.char) *C.char 
 		return nil
 	}
 	return cJson(r0, "urnet_transport_settings_with_mode")
+}
+
+//export urnet_trial_reminder_plan_for
+func urnet_trial_reminder_plan_for(state *C.char, enabled C.bool, scheduledReminderId *C.char, nowMillis C.int64_t) *C.char {
+	defer cgoGuard("urnet_trial_reminder_plan_for")
+	var state_ *sdk.SubscriptionState
+	if state != nil {
+		state_ = &sdk.SubscriptionState{}
+		if !goJson(state, state_, "urnet_trial_reminder_plan_for") {
+			return nil
+		}
+	}
+	r0 := sdk.TrialReminderPlanFor(state_, bool(enabled), goString(scheduledReminderId), int64(nowMillis))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_trial_reminder_plan_for")
 }
 
 //export urnet_trim_memory

@@ -231,7 +231,9 @@ public interface Raw extends Library {
   interface urnet_subscription_balance_change_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_subscription_balance_fetch_error_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_subscription_create_payment_id_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_subscription_details_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_subscription_jwt_out_of_sync_cb extends Callback { void invoke(Pointer a0, byte a1); }
+  interface urnet_subscription_state_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_throughput_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_transport_delay_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_transport_settings_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -443,6 +445,7 @@ public interface Raw extends Library {
   void urnet_api_subscription_balance(long a0, urnet_subscription_balance_cb a1, Pointer a2);
   void urnet_api_subscription_balance_for_storefront(long a0, String a1, urnet_subscription_balance_cb a2, Pointer a3);
   void urnet_api_subscription_create_payment_id(long a0, String a1, urnet_subscription_create_payment_id_cb a2, Pointer a3);
+  void urnet_api_subscription_details(long a0, urnet_subscription_details_cb a1, Pointer a2);
   void urnet_api_unlink_referral_network(long a0, urnet_unlink_referral_network_cb a1, Pointer a2);
   void urnet_api_upgrade_guest(long a0, String a1, urnet_upgrade_guest_cb a2, Pointer a3);
   void urnet_api_upgrade_guest_existing(long a0, String a1, urnet_upgrade_guest_existing_cb a2, Pointer a3);
@@ -1549,6 +1552,14 @@ public interface Raw extends Library {
   Pointer urnet_subscription_pro_tracker_get_shown_plan(long a0);
   void urnet_subscription_pro_tracker_reset(long a0);
   byte urnet_subscription_pro_tracker_set_jwt(long a0, String a1);
+  long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, urnet_subscription_state_cb a1, Pointer a2);
+  void urnet_subscription_state_tracker_close(long a0);
+  Pointer urnet_subscription_state_tracker_get_payment_failed_notice(long a0);
+  Pointer urnet_subscription_state_tracker_get_state(long a0);
+  Pointer urnet_subscription_state_tracker_get_trial_status(long a0);
+  void urnet_subscription_state_tracker_refresh(long a0);
+  Pointer urnet_subscription_state_tracker_trial_reminder_plan(long a0, byte a1, String a2);
+  void urnet_subscription_state_tracker_update_balance(long a0, String a1);
   void urnet_tunnel_cancel(long a0);
   void urnet_tunnel_close(long a0);
   byte urnet_tunnel_get_done(long a0);
@@ -1766,6 +1777,7 @@ public interface Raw extends Library {
   long urnet_new_sn_fleet_device_for_remote(long a0, long a1, urnet_sn_fleet_device_store_load_sn_fleet_device_state_cb a2, urnet_sn_fleet_device_store_save_sn_fleet_device_state_cb a3, Pointer a4);
   long urnet_new_subscription_balance_view_controller(long a0);
   long urnet_new_subscription_pro_tracker();
+  long urnet_new_subscription_state_tracker(long a0, byte a1);
   long urnet_new_time_unix_milli(long a0);
   Pointer urnet_new_transfer_path(String a0, String a1, String a2);
   long urnet_new_tunnel();
@@ -1835,12 +1847,14 @@ public interface Raw extends Library {
   byte urnet_sn_wallet_has_wallet(String a0);
   Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2);
   Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
+  Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3);
   Pointer urnet_suggest_emoji_tag(long a0);
   Pointer urnet_transport_settings_auto_modes(String a0);
   Pointer urnet_transport_settings_enabled_transport_types(String a0);
   byte urnet_transport_settings_equal(String a0, String a1);
   Pointer urnet_transport_settings_with_auto_mode_enabled(String a0, String a1, byte a2);
   Pointer urnet_transport_settings_with_mode(String a0, String a1);
+  Pointer urnet_trial_reminder_plan_for(String a0, byte a1, String a2, long a3);
   void urnet_trim_memory();
   Pointer urnet_upload_logs_inventory();
   long urnet_usd_to_nano_cents(double a0);
