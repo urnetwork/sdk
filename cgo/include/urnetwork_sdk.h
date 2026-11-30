@@ -3190,6 +3190,15 @@ char* urnet_sidecar_approvals_get_pending(uint64_t self);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
 void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, const char* revoke_keys_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
+/* ----- SidecarCalendar ----- */
+
+char* urnet_sidecar_calendar_check_link(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_calendar_links(uint64_t self, char** out_error);
+char* urnet_sidecar_calendar_links_to_replace(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_calendar_remove_link(uint64_t self, const char* label, char** out_error);
+bool urnet_sidecar_calendar_set_default(uint64_t self, const char* label, char** out_error);
+bool urnet_sidecar_calendar_set_link(uint64_t self, const char* request_json, char** out_error);
+
 /* ----- SidecarCompute ----- */
 
 bool urnet_sidecar_compute_accept_terms(uint64_t self, const char* version_text, char** out_error);

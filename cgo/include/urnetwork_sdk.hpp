@@ -31928,6 +31928,12 @@ class SidecarCalendar final : public detail::Handle {
 public:
 	SidecarCalendar() = default;
 	explicit SidecarCalendar(uint64_t h) : detail::Handle(h) {}
+	std::string checkLink(const std::string& request_json) const;
+	std::string links() const;
+	std::string linksToReplace(const std::string& request_json) const;
+	void removeLink(const std::string& label) const;
+	void setDefault(const std::string& label) const;
+	void setLink(const std::string& request_json) const;
 };
 
 class SidecarCompute final : public detail::Handle {
@@ -48937,6 +48943,60 @@ inline void SidecarApprovals::revokeDevice(const std::string& plan_id, const std
 	}
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_approvals_revoke_device(handle(), plan_id.c_str(), revoke_keys_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarCalendar::checkLink(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_calendar_check_link(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCalendar::links() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_calendar_links(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCalendar::linksToReplace(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_calendar_links_to_replace(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarCalendar::removeLink(const std::string& label) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_calendar_remove_link(handle(), label.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_calendar_remove_link failed");
+	}
+}
+inline void SidecarCalendar::setDefault(const std::string& label) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_calendar_set_default(handle(), label.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_calendar_set_default failed");
+	}
+}
+inline void SidecarCalendar::setLink(const std::string& request_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_calendar_set_link(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_calendar_set_link failed");
+	}
 }
 inline void SidecarCompute::acceptTerms(const std::string& version_text) const {
 	char* err_c = nullptr;
