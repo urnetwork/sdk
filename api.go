@@ -892,6 +892,10 @@ type NetworkCreateArgs struct {
 	// from SetMailLocale.
 	TimeZone string      `json:"time_zone,omitempty"`
 	Locales  *StringList `json:"locales,omitempty"`
+	// where the sign-up came from (acquisition.go): on Android, the Play
+	// install referrer's campaign labels (ParsePlayInstallReferrer). Sent
+	// normalized to the allowlist; nil, or nothing allowlisted, sends none.
+	Acquisition *NetworkAcquisition `json:"acquisition,omitempty"`
 }
 
 type NetworkCreateResult struct {
@@ -928,7 +932,7 @@ type NetworkCreateResultError struct {
 }
 
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
-	networkCreate = self.networkCreateArgsWithMailLocale(networkCreate)
+	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		httpPostRaw := sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw())
 		if networkCreate != nil && networkCreate.ResultErrors {
