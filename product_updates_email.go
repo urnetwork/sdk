@@ -202,6 +202,31 @@ func NewProductUpdatesSetArgs(
 	return args
 }
 
+// productUpdatesChangeEmail is the address a tick change sends, or why the
+// change can't go (ProductUpdatesEmailErrorEmpty or
+// ProductUpdatesEmailErrorInvalid): the typed address, checked, where the row
+// shows the email field, and none where it doesn't (an email login, an older
+// server). Before the first read of the preferences (loaded false) the row
+// can't know which it is, so a typed address goes with the change and the
+// server decides: an email login refuses it (ProductUpdatesEmailErrorEmailLogin)
+// and keeps the plain tick. Dropping it there would turn the tick on with no
+// address, which mails nothing and loses what was typed.
+func productUpdatesChangeEmail(view *ProductUpdatesView, loaded bool, checked bool, email string) (string, string) {
+	showsEmail := view != nil && view.ShowsEmail
+	if !loaded && strings.TrimSpace(email) != "" {
+		showsEmail = true
+	}
+	if !showsEmail {
+		return "", ""
+	}
+	if checked {
+		if problem := ProductUpdatesEmailProblem(email); problem != "" {
+			return "", problem
+		}
+	}
+	return email, ""
+}
+
 // ProductUpdatesSetResultError is a change's refusal
 // (ProductUpdatesEmailError*), "" for none.
 func ProductUpdatesSetResultError(result *AccountPreferencesSetResult) string {

@@ -357,3 +357,34 @@ func TestProductUpdatesPromptEventsAreInTheSchema(t *testing.T) {
 		connect.AssertEqual(t, 1, len(props))
 	}
 }
+
+// A tick change before the first read keeps the typed address: the server
+// decides, as an email login refuses it. Once read, a row without the email
+// field sends none, and a row with it checks the address first.
+func TestProductUpdatesChangeEmailBeforeTheFirstRead(t *testing.T) {
+	unread := NewProductUpdatesView(nil)
+	email, problem := productUpdatesChangeEmail(unread, false, true, "a@b.co")
+	connect.AssertEqual(t, "a@b.co", email)
+	connect.AssertEqual(t, "", problem)
+	_, problem = productUpdatesChangeEmail(unread, false, true, "nope")
+	connect.AssertEqual(t, ProductUpdatesEmailErrorInvalid, problem)
+	// nothing typed before the read: the plain tick
+	email, problem = productUpdatesChangeEmail(unread, false, true, "  ")
+	connect.AssertEqual(t, "", email)
+	connect.AssertEqual(t, "", problem)
+
+	plain := NewProductUpdatesView(&AccountPreferencesGetResult{ProductUpdatesEmail: &ProductUpdatesEmailState{EmailLogin: true}})
+	email, problem = productUpdatesChangeEmail(plain, true, true, "a@b.co")
+	connect.AssertEqual(t, "", email)
+	connect.AssertEqual(t, "", problem)
+
+	field := NewProductUpdatesView(&AccountPreferencesGetResult{ProductUpdatesEmail: &ProductUpdatesEmailState{}})
+	_, problem = productUpdatesChangeEmail(field, true, true, "")
+	connect.AssertEqual(t, ProductUpdatesEmailErrorEmpty, problem)
+	email, problem = productUpdatesChangeEmail(field, true, true, "a@b.co")
+	connect.AssertEqual(t, "a@b.co", email)
+	connect.AssertEqual(t, "", problem)
+	// turning it off needs no valid address
+	_, problem = productUpdatesChangeEmail(field, true, false, "")
+	connect.AssertEqual(t, "", problem)
+}

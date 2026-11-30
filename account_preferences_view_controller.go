@@ -39,6 +39,8 @@ type AccountPreferencesViewController struct {
 	// error
 	productUpdatesView  *ProductUpdatesView
 	productUpdatesError string
+	// a server's preferences were read or answered: the view is the server's
+	productUpdatesLoaded bool
 	// what a consent records (SetConsentContext)
 	consentPlatform   string
 	consentAppVersion string
@@ -217,15 +219,19 @@ func (self *AccountPreferencesViewController) GetProductUpdatesError() string {
 // with the address that waits for its confirmation sends the confirmation
 // again (the server limits how often).
 func (self *AccountPreferencesViewController) UpdateProductUpdates(checked bool, email string, surface string) {
-	view := self.GetProductUpdatesView()
-	if checked && view.ShowsEmail {
-		if problem := ProductUpdatesEmailProblem(email); problem != "" {
-			self.setPreferencesError(problem)
-			return
-		}
-	}
-	if !view.ShowsEmail {
-		email = ""
+	var view *ProductUpdatesView
+	var loaded bool
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		viewCopy := *self.productUpdatesView
+		view = &viewCopy
+		loaded = self.productUpdatesLoaded
+	}()
+	email, problem := productUpdatesChangeEmail(view, loaded, checked, email)
+	if problem != "" {
+		self.setPreferencesError(problem)
+		return
 	}
 
 	if !self.enterUpdate() {
@@ -272,6 +278,7 @@ func (self *AccountPreferencesViewController) setPreferences(preferences *Accoun
 		self.productUpdatesView = view
 		self.productUpdatesError = errorCode
 		self.allowProductUpdates = view.Checked
+		self.productUpdatesLoaded = true
 	}()
 	viewCopy := *view
 	self.productUpdatesViewChanged(&viewCopy, errorCode)
