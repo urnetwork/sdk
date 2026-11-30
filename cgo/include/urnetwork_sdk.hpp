@@ -430,6 +430,7 @@ inline constexpr const char* EventFeedbackSubmitted = "feedback.submitted";
 inline constexpr const char* EventOfferCardTapped = "offer.card.tapped";
 inline constexpr const char* EventOfferCtaTapped = "offer.cta.tapped";
 inline constexpr const char* EventOfferDeclined = "offer.declined";
+inline constexpr const char* EventOfferScreenEligible = "offer.screen.eligible";
 inline constexpr const char* EventOfferScreenShown = "offer.screen.shown";
 inline constexpr const char* EventOnboardingStepCompleted = "onboarding.step.completed";
 inline constexpr const char* EventOnboardingStepShown = "onboarding.step.shown";
@@ -43910,6 +43911,14 @@ inline std::optional<ClientEvent> newOfferDeclinedEvent(const std::string& contr
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
+inline std::optional<ClientEvent> newOfferScreenEligibleEvent(const std::string& surface, const std::string& experiment, const std::string& variant, bool available) {
+	char* r_c = urnet_new_offer_screen_eligible_event(surface.c_str(), experiment.c_str(), variant.c_str(), available);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
 inline std::optional<ClientEvent> newOfferScreenShownEvent(const std::string& surface, const std::string& experiment, const std::string& variant, const std::string& tier, double price_shown, const std::string& currency, int64_t expires_in_s) {
 	char* r_c = urnet_new_offer_screen_shown_event(surface.c_str(), experiment.c_str(), variant.c_str(), tier.c_str(), price_shown, currency.c_str(), expires_in_s);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44918,6 +44927,10 @@ inline std::string vlessSettingsLink(const std::optional<VlessSettings>& setting
 	}
 	char* r_c = urnet_vless_settings_link(settings_c);
 	return detail::takeString(r_c);
+}
+inline bool welcomeOfferShows(const std::string& variant, bool available) {
+	bool r = urnet_welcome_offer_shows(variant.c_str(), available);
+	return r;
 }
 inline std::optional<WidgetUnpaidDataProvided> widgetUnpaidDataProvidedForProviderStatus(const std::optional<GetProviderStatusResult>& result) {
 	std::string result_json;

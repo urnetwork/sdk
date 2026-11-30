@@ -1776,6 +1776,7 @@ public interface Raw extends Library {
   Pointer urnet_new_offer_card_tapped_event(String a0);
   Pointer urnet_new_offer_cta_tapped_event(String a0, String a1);
   Pointer urnet_new_offer_declined_event(String a0, long a1);
+  Pointer urnet_new_offer_screen_eligible_event(String a0, String a1, String a2, byte a3);
   Pointer urnet_new_offer_screen_shown_event(String a0, String a1, String a2, String a3, double a4, String a5, long a6);
   Pointer urnet_new_onboarding_step_completed_event(String a0, long a1, long a2);
   Pointer urnet_new_onboarding_step_shown_event(String a0, long a1, long a2);
@@ -1895,6 +1896,7 @@ public interface Raw extends Library {
   Pointer urnet_vless_networks();
   Pointer urnet_vless_securities();
   Pointer urnet_vless_settings_link(String a0);
+  byte urnet_welcome_offer_shows(String a0, byte a1);
   Pointer urnet_widget_unpaid_data_provided_for_provider_status(String a0);
   byte urnet_write_heap_profile(String a0, PointerByReference a1);
   Pointer urnet_write_heap_profile_for_diag(String a0, PointerByReference a1);
