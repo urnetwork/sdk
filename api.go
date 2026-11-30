@@ -2022,6 +2022,10 @@ type SubscriptionBalanceResult struct {
 	// Experiments is the caller's variant per experiment surface; nil when no
 	// experiment runs.
 	Experiments *ExperimentAssignmentList `json:"experiments,omitempty"`
+	// ReengageHighlights are the dated "what changed" items, one entry per
+	// platform each reached, for the in-app re-engagement copy
+	// (ReengageInApp.SetPlan); nil from an older server.
+	ReengageHighlights *ReengageHighlightList `json:"reengage_highlights,omitempty"`
 
 	// ----- crypto payments (crypto_pay_api.go) -----
 	// CryptoAssets are the coins the network can pay in now and what each
