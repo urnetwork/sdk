@@ -10,7 +10,7 @@
 //	read      ReadMessage; mail.read, alike
 //	unread    Unread; mail.unread, a plain read of counts
 //	flags     SetMessageFlags; mail.flags, a Confirm method the backend sends confirmed, the bound call being the
-//	          person's act in the app's UI (D-CORE-13), so no agent flags mail through it (Q-MAILCAL-4)
+//	          person's act in the app's UI (D-CORE-13), so no MCP session or hook flags mail through it (Q-MAILCAL-4)
 //	status    Status, mail's own and this device's receiver's; mail.status, as ur mail status reads it
 //	hints     the local core's new-mail hint (MailClient.ImapHints), which rises at each message its ingest writes and
 //	          each flag write; the remote backend has none, so the inbox's refresh tells another device's change
@@ -163,8 +163,13 @@ func (self *SidecarMail) MarkSeen(messageIds *StringList, callback SidecarResult
 			if _, err := backend.setFlags(ctx, refs, &sidecar.MailInboxFlags{Seen: &seen}); err != nil {
 				return sidecarMailResultOf("", err)
 			}
-			// the inbox's listeners hear of it as of any of its own actions
-			if inbox := self.existingInbox(); inbox != nil {
+			// the inbox's listeners, where Inbox made it, hear of it as of any of its own actions
+			inbox := func() *SidecarMailInbox {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				return self.inbox
+			}()
+			if inbox != nil {
 				inbox.change()
 			}
 			return &SidecarResult{Ok: true}

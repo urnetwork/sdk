@@ -106,13 +106,6 @@ func (self *SidecarMail) Inbox() *SidecarMailInbox {
 	return inbox
 }
 
-// The inbox if Inbox made it, else nil.
-func (self *SidecarMail) existingInbox() *SidecarMailInbox {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.inbox
-}
-
 // The inbox's state (the file's comment).
 type sidecarMailInboxState struct {
 	sidecar.MailInboxUnread
