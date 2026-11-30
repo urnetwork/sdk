@@ -977,6 +977,7 @@ module URnetwork
       attach_function :urnet_device_local_transfer_diag_defer_timeout_resend, [:uint64], :bool, blocking: true
       attach_function :urnet_device_local_transfer_diag_lane_rule, [:uint64], :bool, blocking: true
       attach_function :urnet_device_local_transfer_diagnostic_snapshot_json, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_device_local_tunnel_captures_traffic, [:uint64, :bool], :bool, blocking: true
       attach_function :urnet_device_local_tunnel_dns_addresses_ipv4, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_local_tunnel_dns_addresses_ipv6, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_local_tunnel_dns_setting, [:uint64], :pointer, blocking: true

@@ -14649,6 +14649,17 @@ func urnet_device_local_transfer_diagnostic_snapshot_json(self C.uint64_t, outEr
 	return cString(string(r0))
 }
 
+//export urnet_device_local_tunnel_captures_traffic
+func urnet_device_local_tunnel_captures_traffic(self C.uint64_t, connectIntended C.bool) C.bool {
+	defer cgoGuard("urnet_device_local_tunnel_captures_traffic")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_tunnel_captures_traffic")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.TunnelCapturesTraffic(bool(connectIntended))
+	return C.bool(r0)
+}
+
 //export urnet_device_local_tunnel_dns_addresses_ipv4
 func urnet_device_local_tunnel_dns_addresses_ipv4(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_device_local_tunnel_dns_addresses_ipv4")
