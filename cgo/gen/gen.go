@@ -114,6 +114,9 @@ var behavioralTypes = map[string]bool{
 	// the in-app re-engagement rules: lock-guarded state persisted in the
 	// space's local state dir, with methods
 	"ReengageInApp": true,
+	// one purchase attempt's events: lock-guarded state (started, ended) and
+	// methods that build each event once
+	"PurchaseAttempt": true,
 
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,

@@ -1284,10 +1284,12 @@ EXPORTS
 	urnet_new_onboarding_step_completed_event
 	urnet_new_onboarding_step_shown_event
 	urnet_new_onboarding_step_skipped_event
+	urnet_new_paywall_shown_event
 	urnet_new_platform_device_remote
 	urnet_new_pro_features_notice_tracker
 	urnet_new_provide_share_limits
 	urnet_new_proxy_device_with_defaults
+	urnet_new_purchase_attempt
 	urnet_new_purchase_cancelled_event
 	urnet_new_purchase_completed_event
 	urnet_new_purchase_failed_event
@@ -1427,6 +1429,14 @@ EXPORTS
 	urnet_proxy_device_get_done
 	urnet_proxy_device_get_proxy_config_result
 	urnet_public_identity_key_hash
+	urnet_purchase_attempt_abandon
+	urnet_purchase_attempt_cancel
+	urnet_purchase_attempt_complete
+	urnet_purchase_attempt_fail
+	urnet_purchase_attempt_get_purchase_id
+	urnet_purchase_attempt_is_open
+	urnet_purchase_attempt_set_terms
+	urnet_purchase_attempt_start
 	urnet_purchase_report_backoff_millis
 	urnet_purchase_report_error_code
 	urnet_record_tunnel_recovery_stage
