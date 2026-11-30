@@ -215,6 +215,7 @@ module URnetwork
       callback :urnet_sidecar_ssh_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_notification_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_team_cb, [:pointer], :void
       callback :urnet_sidecar_used_at_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_vault_entries_cb, [:pointer, :string, :string], :void
       callback :urnet_sn_claim_confirmed_cb, [:pointer, :int64, :string, :int64], :void
@@ -1482,6 +1483,7 @@ module URnetwork
       attach_function :urnet_sidecar_set_push_token, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_sign_edge_login, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_support, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_team, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_turn_on_auth_feature, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_unlock, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_agents_add_listener, [:uint64, :urnet_sidecar_agents_on_agents_changed_cb, :urnet_sidecar_agents_on_notification_cb, :urnet_sidecar_agents_on_thread_message_cb, :pointer, :pointer], :uint64, blocking: true
@@ -1622,6 +1624,32 @@ module URnetwork
       attach_function :urnet_sidecar_support_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_unread, [:uint64, :pointer], :int64, blocking: true
       attach_function :urnet_sidecar_support_wake, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_team_accept_invite, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_add_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_add_domain, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_add_idp, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_add_listener, [:uint64, :urnet_sidecar_team_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_team_admin_events, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_audit_webhooks, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_checkout, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_create_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_create_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_create_team, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_invite, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_members, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_plan_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_remove_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_remove_domain, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_revoke_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_revoke_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_scim_changes, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_set_api, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_set_scim_token, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_state, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_switch_network, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_verify_domain, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_fleet_claim_advance, [:uint64, :urnet_sn_fleet_claim_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_fleet_claim_leave, [:uint64, :uint64, :urnet_sn_fleet_device_leave_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_fleet_claim_refresh, [:uint64, :urnet_sn_fleet_claim_cb, :pointer], :void, blocking: true

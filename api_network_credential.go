@@ -146,10 +146,13 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /oauth/device_approve": apiRouteAccessNetwork,
 
 	// §7.5-§7.11's team routes (§7.17), sent by a person signed in to the
-	// team. The server's role gate (TEAM-M6-03) checks that person's role and
-	// answers a role that does not permit the route RolePermissionRefused, a
-	// 403 that leaves the person signed in. The sdk holds one network
-	// credential, the person's own, and never picks another member's
+	// team through the Account and Team screens' SidecarTeam (sidecar_team.go,
+	// api_team.go), as are GET /network/dns, GET /network/usage and the team's
+	// checkout below. The server's role gate (TEAM-M6-03) checks that person's
+	// role and answers a role that does not permit the route
+	// RolePermissionRefused, a 403 that leaves the person signed in. The sdk
+	// holds one network credential, the person's own, and never picks another
+	// member's
 	"POST /network/team-create":         apiRouteAccessNetwork,
 	"GET /network/members":              apiRouteAccessNetwork,
 	"POST /network/member-invite":       apiRouteAccessNetwork,

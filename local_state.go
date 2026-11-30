@@ -27,6 +27,12 @@ type ByJwt struct {
 	NetworkId   *Id
 	GuestMode   bool
 	Pro         bool
+	// The person's membership of a team network, the credential's member_id (DESIGN.md §7.5, TEAM-M6-02): new per
+	// join, and nil in a personal network, whose one person is its owner. With it A3's card names the team by
+	// NetworkName; the credential carries no role, which Sidecar.Team() reads.
+	MemberId *Id
+	// The sign-in came through the team's own IdP (§7.6).
+	TeamSso bool
 }
 
 type LocalState struct {
