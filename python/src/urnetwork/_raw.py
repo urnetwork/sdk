@@ -3071,6 +3071,8 @@ def bind(lib):
     lib.urnet_crypto_wallet_suggestions.restype = c_void_p
     lib.urnet_decode_microsoft_sign_in_attempt.argtypes = [c_char_p, POINTER(c_void_p)]
     lib.urnet_decode_microsoft_sign_in_attempt.restype = c_uint64
+    lib.urnet_decode_network_acquisition.argtypes = [c_char_p]
+    lib.urnet_decode_network_acquisition.restype = c_void_p
     lib.urnet_default_device_local_settings.argtypes = []
     lib.urnet_default_device_local_settings.restype = c_void_p
     lib.urnet_default_low_memory_device_local_settings.argtypes = []
@@ -3397,6 +3399,8 @@ def bind(lib):
     lib.urnet_parse_client_events_json.restype = c_void_p
     lib.urnet_parse_id.argtypes = [c_char_p, POINTER(c_void_p)]
     lib.urnet_parse_id.restype = c_void_p
+    lib.urnet_parse_play_install_referrer.argtypes = [c_char_p]
+    lib.urnet_parse_play_install_referrer.restype = c_void_p
     lib.urnet_parse_vless_link.argtypes = [c_char_p]
     lib.urnet_parse_vless_link.restype = c_void_p
     lib.urnet_pay_sheet_disclosure_for.argtypes = [c_char_p]

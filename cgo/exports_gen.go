@@ -10304,6 +10304,16 @@ func urnet_decode_microsoft_sign_in_attempt(encoded *C.char, outError **C.char) 
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_decode_network_acquisition
+func urnet_decode_network_acquisition(encoded *C.char) *C.char {
+	defer cgoGuard("urnet_decode_network_acquisition")
+	r0 := sdk.DecodeNetworkAcquisition(goString(encoded))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_decode_network_acquisition")
+}
+
 //export urnet_default_device_local_settings
 func urnet_default_device_local_settings() *C.char {
 	defer cgoGuard("urnet_default_device_local_settings")
@@ -21847,6 +21857,16 @@ func urnet_parse_id(src *C.char, outError **C.char) *C.char {
 		return nil
 	}
 	return cId(r0)
+}
+
+//export urnet_parse_play_install_referrer
+func urnet_parse_play_install_referrer(referrer *C.char) *C.char {
+	defer cgoGuard("urnet_parse_play_install_referrer")
+	r0 := sdk.ParsePlayInstallReferrer(goString(referrer))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_parse_play_install_referrer")
 }
 
 //export urnet_parse_vless_link

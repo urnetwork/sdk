@@ -586,6 +586,8 @@ inline constexpr const char* MicrosoftSignInErrorCodeNoToken = "no_token";
 inline constexpr const char* MicrosoftSignInErrorCodeNonceMismatch = "nonce_mismatch";
 inline constexpr const char* MicrosoftSignInErrorCodeNotConfigured = "not_configured";
 inline constexpr const char* MicrosoftSignInErrorCodeNotThisAttempt = "not_this_attempt";
+inline constexpr const char* NetworkAcquisitionChannelPlay = "play";
+inline constexpr const char* NetworkAcquisitionChannelWeb = "web";
 inline constexpr const char* NetworkClientRegistrationSchema = "urnetwork-client-registration-v1";
 inline constexpr const char* OAuthPlatformAndroid = "android";
 inline constexpr const char* OAuthPlatformIos = "ios";
@@ -1315,6 +1317,7 @@ struct MemoryStats;
 struct MemoryTeardownObservation;
 struct MicrosoftSignInResult;
 struct NetExtender;
+struct NetworkAcquisition;
 struct NetworkBlockLocationArgs;
 struct NetworkBlockLocationError;
 struct NetworkBlockLocationResult;
@@ -3689,6 +3692,17 @@ struct NetExtender {
 	std::string secret{};
 };
 
+struct NetworkAcquisition {
+	std::optional<std::string> channel;
+	std::optional<std::string> utm_source;
+	std::optional<std::string> utm_medium;
+	std::optional<std::string> utm_campaign;
+	std::optional<std::string> utm_content;
+	std::optional<std::string> utm_term;
+	std::optional<std::string> referrer_host;
+	std::optional<std::string> landing_path;
+};
+
 struct NetworkBlockLocationArgs {
 	std::optional<std::string> location_id;
 };
@@ -3784,6 +3798,7 @@ struct NetworkCreateArgs {
 	std::optional<bool> result_errors;
 	std::optional<std::string> time_zone;
 	std::optional<StringList> locales;
+	std::optional<NetworkAcquisition> acquisition;
 	std::optional<bool> product_updates;
 };
 
@@ -6126,6 +6141,8 @@ inline void to_json(nlohmann::json& j, const MicrosoftSignInResult& v);
 inline void from_json(const nlohmann::json& j, MicrosoftSignInResult& v);
 inline void to_json(nlohmann::json& j, const NetExtender& v);
 inline void from_json(const nlohmann::json& j, NetExtender& v);
+inline void to_json(nlohmann::json& j, const NetworkAcquisition& v);
+inline void from_json(const nlohmann::json& j, NetworkAcquisition& v);
 inline void to_json(nlohmann::json& j, const NetworkBlockLocationArgs& v);
 inline void from_json(const nlohmann::json& j, NetworkBlockLocationArgs& v);
 inline void to_json(nlohmann::json& j, const NetworkBlockLocationError& v);
@@ -15904,6 +15921,79 @@ inline void from_json(const nlohmann::json& j, NetExtender& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const NetworkAcquisition& v) {
+	j = nlohmann::json::object();
+	if (v.channel) {
+		j["channel"] = *v.channel;
+	}
+	if (v.utm_source) {
+		j["utm_source"] = *v.utm_source;
+	}
+	if (v.utm_medium) {
+		j["utm_medium"] = *v.utm_medium;
+	}
+	if (v.utm_campaign) {
+		j["utm_campaign"] = *v.utm_campaign;
+	}
+	if (v.utm_content) {
+		j["utm_content"] = *v.utm_content;
+	}
+	if (v.utm_term) {
+		j["utm_term"] = *v.utm_term;
+	}
+	if (v.referrer_host) {
+		j["referrer_host"] = *v.referrer_host;
+	}
+	if (v.landing_path) {
+		j["landing_path"] = *v.landing_path;
+	}
+}
+inline void from_json(const nlohmann::json& j, NetworkAcquisition& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("channel"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.channel = std::move(tmp);
+	}
+	if (auto it = j.find("utm_source"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_source = std::move(tmp);
+	}
+	if (auto it = j.find("utm_medium"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_medium = std::move(tmp);
+	}
+	if (auto it = j.find("utm_campaign"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_campaign = std::move(tmp);
+	}
+	if (auto it = j.find("utm_content"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_content = std::move(tmp);
+	}
+	if (auto it = j.find("utm_term"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_term = std::move(tmp);
+	}
+	if (auto it = j.find("referrer_host"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.referrer_host = std::move(tmp);
+	}
+	if (auto it = j.find("landing_path"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.landing_path = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const NetworkBlockLocationArgs& v) {
 	j = nlohmann::json::object();
 	if (v.location_id) {
@@ -16337,6 +16427,9 @@ inline void to_json(nlohmann::json& j, const NetworkCreateArgs& v) {
 	if (v.locales) {
 		j["locales"] = *v.locales;
 	}
+	if (v.acquisition) {
+		j["acquisition"] = *v.acquisition;
+	}
 	if (v.product_updates) {
 		j["product_updates"] = *v.product_updates;
 	}
@@ -16415,6 +16508,11 @@ inline void from_json(const nlohmann::json& j, NetworkCreateArgs& v) {
 		StringList tmp{};
 		it->get_to(tmp);
 		v.locales = std::move(tmp);
+	}
+	if (auto it = j.find("acquisition"); it != j.end() && !it->is_null()) {
+		NetworkAcquisition tmp{};
+		it->get_to(tmp);
+		v.acquisition = std::move(tmp);
 	}
 	if (auto it = j.find("product_updates"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -43150,6 +43248,14 @@ inline MicrosoftSignInAttempt decodeMicrosoftSignInAttempt(const std::string& en
 	}
 	return r;
 }
+inline std::optional<NetworkAcquisition> decodeNetworkAcquisition(const std::string& encoded) {
+	char* r_c = urnet_decode_network_acquisition(encoded.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkAcquisition>(r_s->c_str());
+}
 inline std::optional<DeviceLocalSettings> defaultDeviceLocalSettings() {
 	char* r_c = urnet_default_device_local_settings();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44339,6 +44445,14 @@ inline std::string parseId(const std::string& src) {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline std::optional<NetworkAcquisition> parsePlayInstallReferrer(const std::string& referrer) {
+	char* r_c = urnet_parse_play_install_referrer(referrer.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkAcquisition>(r_s->c_str());
 }
 inline std::optional<VlessLinkResult> parseVlessLink(const std::string& link) {
 	char* r_c = urnet_parse_vless_link(link.c_str());
