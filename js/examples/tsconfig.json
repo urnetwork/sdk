@@ -9,7 +9,6 @@
     "declaration": false,
     "declarationMap": false,
     "sourceMap": false,
-    "baseUrl": ".",
     "paths": {
       "@urnetwork/sdk": ["../src/index.ts"],
       "@urnetwork/sdk/client": ["../src/client.ts"]
