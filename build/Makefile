@@ -80,7 +80,8 @@ _build_android:
 	# see https://github.com/wlynxg/anet/pull/9
 	# see https://github.com/pion/webrtc/issues/2640
 	# note the android binding also binds the hotspot proxy (../hotspot, java package
-	# com.bringyour.hotspot), the only package that links the proxy repo; apple binds the sdk alone
+	# com.bringyour.hotspot), the only package that links the proxy repo; on apple only the
+	# packet tunnel extension's binding carries it (build_apple), as does the desktop c abi (../cgo)
 	set -e; \
 	BUILD_OWNER="$${URNETWORK_ANDROID_SDK_BUILD_OWNER:-unattributed}"; \
 	case "$$BUILD_OWNER" in ''|*[!A-Za-z0-9._:-]*) \
@@ -134,6 +135,9 @@ build_apple:
 	# the build dir swap is non-atomic
 	# note the recipe sets no GODEBUG, and the mobile api spells basic types where gobind mishandles
 	# type aliases; see _build_android
+	# note the extension's binding also binds the hotspot proxy (../hotspot), which runs next to the
+	# device in the packet tunnel extension; the app reaches it through the device rpc, so the app's
+	# binding does not link the proxy repo
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	export GOEXPERIMENT=greenteagc; \
@@ -160,7 +164,8 @@ build_apple:
 		-gcflags "-dwarf=false" \
 		-ldflags "-s -w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid=" \
 		-o "$$BUILD_DIR/URnetworkExtensionSdk.xcframework" \
-		"github.com/urnetwork/sdk"; \
+		"github.com/urnetwork/sdk" \
+		"github.com/urnetwork/sdk/hotspot"; \
 	test -d "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
 	./check_apple_size.sh \
 		--sdk "$$BUILD_DIR/URnetworkSdk.xcframework" \

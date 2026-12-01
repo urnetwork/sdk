@@ -681,6 +681,26 @@ type Device interface {
 	// the limits, the month or the budget state change
 	AddProvideShareStatusChangeListener(listener ProvideShareStatusChangeListener) Sub
 
+	// GetHotspotProxyStatus is the hotspot proxy the device's process runs
+	// (hotspot_proxy.go): whether there is one, whether its owner turned it
+	// on, where it listens and its credentials. Never nil. A remote whose
+	// device process cannot be reached answers the last status it read, not
+	// listening, with HotspotProxyErrorNotRunning while the choice is on.
+	GetHotspotProxyStatus() *HotspotProxyStatus
+
+	// kept in the space's local state; queued while the device process
+	// cannot be reached and replayed at the next sync, as the share limits
+	// are, and dropped by a device process that has no proxy
+	SetHotspotProxyEnabled(enabled bool)
+
+	// new credentials, which disconnect the devices signed in with the old
+	// ones; dropped while the device process cannot be reached
+	RegenerateHotspotProxyCredentials()
+
+	// on each change of the status, including a remote's device process
+	// coming and going
+	AddHotspotProxyStatusChangeListener(listener HotspotProxyStatusChangeListener) Sub
+
 	SetOffline(offline bool)
 
 	GetOffline() bool
