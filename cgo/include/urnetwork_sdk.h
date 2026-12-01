@@ -2427,6 +2427,7 @@ uint64_t urnet_feedback_view_controller_add_feedback_send_success_listener(uint6
 uint64_t urnet_feedback_view_controller_add_is_sending_feedback_listener(uint64_t self, urnet_is_sending_feedback_cb listener_state_changed, void* listener_user_data);
 void urnet_feedback_view_controller_close(uint64_t self);
 void urnet_feedback_view_controller_send_feedback(uint64_t self, const char* msg, int64_t star_count);
+void urnet_feedback_view_controller_set_email_reason(uint64_t self, const char* why);
 void urnet_feedback_view_controller_start(uint64_t self);
 void urnet_feedback_view_controller_stop(uint64_t self);
 
@@ -4928,6 +4929,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   uses?: FeedbackSendUses | null
  *   needs: FeedbackSendNeeds | null
  *   star_count: number
+ *   email_reason?: string
  */
 
 /* FeedbackSendNeeds (json):

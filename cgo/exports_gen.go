@@ -17150,6 +17150,16 @@ func urnet_feedback_view_controller_send_feedback(self C.uint64_t, msg *C.char, 
 	self_.SendFeedback(goString(msg), int(int64(starCount)))
 }
 
+//export urnet_feedback_view_controller_set_email_reason
+func urnet_feedback_view_controller_set_email_reason(self C.uint64_t, why *C.char) {
+	defer cgoGuard("urnet_feedback_view_controller_set_email_reason")
+	self_, ok := resolveHandle[*sdk.FeedbackViewController](uint64(self), "urnet_feedback_view_controller_set_email_reason")
+	if !ok {
+		return
+	}
+	self_.SetEmailReason(goString(why))
+}
+
 //export urnet_feedback_view_controller_start
 func urnet_feedback_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_feedback_view_controller_start")

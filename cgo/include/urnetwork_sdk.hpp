@@ -3266,6 +3266,7 @@ struct FeedbackSendArgs {
 	std::optional<FeedbackSendUses> uses;
 	std::optional<FeedbackSendNeeds> needs;
 	int64_t star_count{};
+	std::optional<std::string> email_reason;
 };
 
 struct FeedbackSendResult {
@@ -13949,6 +13950,9 @@ inline void to_json(nlohmann::json& j, const FeedbackSendArgs& v) {
 		j["needs"] = *v.needs;
 	}
 	j["star_count"] = v.star_count;
+	if (v.email_reason) {
+		j["email_reason"] = *v.email_reason;
+	}
 }
 inline void from_json(const nlohmann::json& j, FeedbackSendArgs& v) {
 	if (!j.is_object()) {
@@ -13966,6 +13970,11 @@ inline void from_json(const nlohmann::json& j, FeedbackSendArgs& v) {
 	}
 	if (auto it = j.find("star_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.star_count);
+	}
+	if (auto it = j.find("email_reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.email_reason = std::move(tmp);
 	}
 }
 
@@ -26949,6 +26958,7 @@ public:
 	Sub addIsSendingFeedbackListener(IsSendingFeedbackListener listener) const;
 	void close() const;
 	void sendFeedback(const std::string& msg, int64_t star_count) const;
+	void setEmailReason(const std::string& why) const;
 	void start() const;
 	void stop() const;
 };
@@ -40383,6 +40393,9 @@ inline void FeedbackViewController::close() const {
 }
 inline void FeedbackViewController::sendFeedback(const std::string& msg, int64_t star_count) const {
 	urnet_feedback_view_controller_send_feedback(handle(), msg.c_str(), star_count);
+}
+inline void FeedbackViewController::setEmailReason(const std::string& why) const {
+	urnet_feedback_view_controller_set_email_reason(handle(), why.c_str());
 }
 inline void FeedbackViewController::start() const {
 	urnet_feedback_view_controller_start(handle());
