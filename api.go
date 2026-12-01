@@ -2448,6 +2448,10 @@ type FeedbackSendArgs struct {
 	Uses      *FeedbackSendUses  `json:"uses,omitempty"`
 	Needs     *FeedbackSendNeeds `json:"needs"`
 	StarCount int                `json:"star_count"`
+	// the why= of the campaign email's feedback link that opened the form, ""
+	// when none did. SendFeedback sends it only as one of the emails' reason
+	// ids (feedback_email_reason.go), never as free text.
+	EmailReason string `json:"email_reason,omitempty"`
 }
 
 // FeedbackSendUses is how the user uses URnetwork (the feedback form's
@@ -2487,6 +2491,12 @@ func (self *Api) SendFeedback(
 	sendFeedback *FeedbackSendArgs,
 	callback SendFeedbackCallback,
 ) {
+	// whatever the caller set, only an email's reason id goes out
+	if sendFeedback != nil {
+		args := *sendFeedback
+		args.EmailReason = feedbackEmailReason(args.EmailReason)
+		sendFeedback = &args
+	}
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,

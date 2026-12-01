@@ -1195,6 +1195,12 @@ export interface FeedbackViewController {
   stop(): void;
 
   sendFeedback(message: string, starCount: number): void;
+  /**
+   * The why= of the campaign email's feedback link that opened the form. The
+   * next feedback sends it as its email reason (only the emails' reason ids,
+   * never free text); a sent feedback clears it, a failed one keeps it.
+   */
+  setEmailReason(why: string): void;
   addIsSendingFeedbackListener(cb: (sending: boolean) => void): Unsubscribe;
   /** One result per send, delivered before the sending state returns to false. */
   addFeedbackSendErrorListener(cb: (message: string) => void): Unsubscribe;

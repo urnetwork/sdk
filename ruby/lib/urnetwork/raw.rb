@@ -1153,6 +1153,7 @@ module URnetwork
       attach_function :urnet_feedback_view_controller_add_is_sending_feedback_listener, [:uint64, :urnet_is_sending_feedback_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_feedback_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_feedback_view_controller_send_feedback, [:uint64, :string, :int64], :void, blocking: true
+      attach_function :urnet_feedback_view_controller_set_email_reason, [:uint64, :string], :void, blocking: true
       attach_function :urnet_feedback_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_feedback_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_local_auth_state_snapshot_get_account_sign_in_required, [:uint64], :bool, blocking: true

@@ -965,6 +965,7 @@ EXPORTS
 	urnet_feedback_view_controller_add_is_sending_feedback_listener
 	urnet_feedback_view_controller_close
 	urnet_feedback_view_controller_send_feedback
+	urnet_feedback_view_controller_set_email_reason
 	urnet_feedback_view_controller_start
 	urnet_feedback_view_controller_stop
 	urnet_flush_glog

@@ -2045,6 +2045,8 @@ def bind(lib):
     lib.urnet_feedback_view_controller_close.restype = None
     lib.urnet_feedback_view_controller_send_feedback.argtypes = [c_uint64, c_char_p, c_int64]
     lib.urnet_feedback_view_controller_send_feedback.restype = None
+    lib.urnet_feedback_view_controller_set_email_reason.argtypes = [c_uint64, c_char_p]
+    lib.urnet_feedback_view_controller_set_email_reason.restype = None
     lib.urnet_feedback_view_controller_start.argtypes = [c_uint64]
     lib.urnet_feedback_view_controller_start.restype = None
     lib.urnet_feedback_view_controller_stop.argtypes = [c_uint64]
