@@ -3419,6 +3419,8 @@ def bind(lib):
     lib.urnet_purchase_report_backoff_millis.restype = c_int64
     lib.urnet_purchase_report_error_code.argtypes = [c_char_p]
     lib.urnet_purchase_report_error_code.restype = c_void_p
+    lib.urnet_purchase_report_store_id.argtypes = [c_char_p, c_char_p]
+    lib.urnet_purchase_report_store_id.restype = c_void_p
     lib.urnet_record_tunnel_recovery_stage.argtypes = [c_char_p, c_char_p, c_bool, c_bool, c_bool, c_int64, c_int64]
     lib.urnet_record_tunnel_recovery_stage.restype = c_void_p
     lib.urnet_reengage_reasons.argtypes = []

@@ -1839,6 +1839,7 @@ public interface Raw extends Library {
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);
+  Pointer urnet_purchase_report_store_id(String a0, String a1);
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
   Pointer urnet_reengage_reasons();
   Pointer urnet_reengage_reminder_keys();

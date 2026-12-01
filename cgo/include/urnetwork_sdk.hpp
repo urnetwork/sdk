@@ -5595,6 +5595,7 @@ struct VerifyStorePurchaseResult {
 	std::string status{};
 	std::optional<std::string> expiry_time;
 	std::optional<OnboardingError> error;
+	std::optional<std::string> invoice_id;
 };
 
 struct VerifyStripeCheckoutArgs {
@@ -24794,6 +24795,9 @@ inline void to_json(nlohmann::json& j, const VerifyStorePurchaseResult& v) {
 	if (v.error) {
 		j["error"] = *v.error;
 	}
+	if (v.invoice_id) {
+		j["invoice_id"] = *v.invoice_id;
+	}
 }
 inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 	if (!j.is_object()) {
@@ -24811,6 +24815,11 @@ inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+	if (auto it = j.find("invoice_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.invoice_id = std::move(tmp);
 	}
 }
 
@@ -44428,6 +44437,16 @@ inline std::string purchaseReportErrorCode(const std::optional<VerifyStorePurcha
 		result_c = result_json.c_str();
 	}
 	char* r_c = urnet_purchase_report_error_code(result_c);
+	return detail::takeString(r_c);
+}
+inline std::string purchaseReportStoreId(const std::optional<VerifyStorePurchaseResult>& result, const std::string& reported_id) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_purchase_report_store_id(result_c, reported_id.c_str());
 	return detail::takeString(r_c);
 }
 inline std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {

@@ -1439,6 +1439,7 @@ EXPORTS
 	urnet_purchase_attempt_start
 	urnet_purchase_report_backoff_millis
 	urnet_purchase_report_error_code
+	urnet_purchase_report_store_id
 	urnet_record_tunnel_recovery_stage
 	urnet_reengage_in_app_auto_connect_offer_accepted
 	urnet_reengage_in_app_auto_connect_offer_dismissed

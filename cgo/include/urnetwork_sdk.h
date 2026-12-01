@@ -3233,6 +3233,7 @@ char* urnet_pro_features_status_for(const char* result_json);
 char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_key_len);
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
+char* urnet_purchase_report_store_id(const char* result_json, const char* reported_id);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 char* urnet_reengage_reasons(void);
 char* urnet_reengage_reminder_keys(void);
@@ -7555,6 +7556,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   status: string
  *   expiry_time?: string (rfc3339) | null
  *   error?: OnboardingError | null
+ *   invoice_id?: string
  */
 
 /* VerifyStripeCheckoutArgs (json):

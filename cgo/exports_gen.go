@@ -23136,6 +23136,20 @@ func urnet_purchase_report_error_code(result *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_purchase_report_store_id
+func urnet_purchase_report_store_id(result *C.char, reportedId *C.char) *C.char {
+	defer cgoGuard("urnet_purchase_report_store_id")
+	var result_ *sdk.VerifyStorePurchaseResult
+	if result != nil {
+		result_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(result, result_, "urnet_purchase_report_store_id") {
+			return nil
+		}
+	}
+	r0 := sdk.PurchaseReportStoreId(result_, goString(reportedId))
+	return cString(string(r0))
+}
+
 //export urnet_record_tunnel_recovery_stage
 func urnet_record_tunnel_recovery_stage(stage *C.char, result *C.char, intended C.bool, consumerPresent C.bool, hasLocation C.bool, providerCount C.int64_t, generation C.int64_t) *C.char {
 	defer cgoGuard("urnet_record_tunnel_recovery_stage")
