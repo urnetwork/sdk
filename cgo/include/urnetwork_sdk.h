@@ -93,6 +93,11 @@ bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);
 
+/* the device's hotspot proxy (sdk/hotspot StartHotspotProxy), which lives as
+ * long as the device. Call once, right after the device is made and before
+ * its rpc server; the apps reach it through urnet_device_*_hotspot_proxy_*. */
+void urnet_device_local_start_hotspot_proxy(uint64_t self);
+
 /* ----- constants ----- */
 
 #define URNET_APP_PROVIDER_STATUS_OFF "off"
@@ -486,6 +491,10 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_ANDROID "android"
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_ANDROID_CREDENTIAL "android_credential"
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_APPLE "apple"
+#define URNET_HOTSPOT_PROXY_ERROR_CLOSED "hotspot_proxy_error_closed"
+#define URNET_HOTSPOT_PROXY_ERROR_LISTEN_FAILED "hotspot_proxy_error_listen_failed"
+#define URNET_HOTSPOT_PROXY_ERROR_NOT_RUNNING "hotspot_proxy_error_not_running"
+#define URNET_HOTSPOT_PROXY_ERROR_NO_HOTSPOT "hotspot_proxy_error_no_hotspot"
 #define URNET_IP_FAMILY_DUALSTACK "dualstack"
 #define URNET_IP_FAMILY_FILTER_V4_CAPABLE "v4-capable"
 #define URNET_IP_FAMILY_FILTER_V6_CAPABLE "v6-capable"
@@ -1175,6 +1184,8 @@ typedef void (*urnet_get_referral_network_cb)(void* user_data, const char* resul
 typedef void (*urnet_get_transfer_stats_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GridListener */
 typedef void (*urnet_grid_cb)(void* user_data);
+/* HotspotProxyStatusChangeListener */
+typedef void (*urnet_hotspot_proxy_status_change_cb)(void* user_data);
 /* IsNetworkUserLoadingListener */
 typedef void (*urnet_is_network_user_loading_cb)(void* user_data, bool p0);
 /* IsNetworkUserUpdatingListener */
@@ -1943,6 +1954,7 @@ uint64_t urnet_device_add_egress_contract_details_change_listener(uint64_t self,
 uint64_t urnet_device_add_egress_contract_stats_change_listener(uint64_t self, urnet_contract_stats_change_cb listener_contract_stats_changed, void* listener_user_data);
 uint64_t urnet_device_add_extender_provide_status_change_listener(uint64_t self, urnet_extender_provide_status_change_cb listener_extender_provide_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_extender_status_change_listener(uint64_t self, urnet_extender_status_change_cb listener_extender_status_changed, void* listener_user_data);
+uint64_t urnet_device_add_hotspot_proxy_status_change_listener(uint64_t self, urnet_hotspot_proxy_status_change_cb listener_hotspot_proxy_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_ingress_contract_details_change_listener(uint64_t self, urnet_contract_details_change_cb listener_contract_details_changed, void* listener_user_data);
 uint64_t urnet_device_add_ingress_contract_stats_change_listener(uint64_t self, urnet_contract_stats_change_cb listener_contract_stats_changed, void* listener_user_data);
 uint64_t urnet_device_add_jwt_refresh_listener(uint64_t self, urnet_jwt_refresh_cb listener_jwt_refreshed, void* listener_user_data);
@@ -2006,6 +2018,7 @@ char* urnet_device_get_egress_contract_stats(uint64_t self);
 char* urnet_device_get_extender_provide_status(uint64_t self);
 char* urnet_device_get_extender_stats(uint64_t self);
 char* urnet_device_get_extender_status(uint64_t self);
+char* urnet_device_get_hotspot_proxy_status(uint64_t self);
 char* urnet_device_get_ingress_contract_details(uint64_t self);
 char* urnet_device_get_ingress_contract_stats(uint64_t self);
 char* urnet_device_get_instance_id(uint64_t self);
@@ -2053,6 +2066,7 @@ void urnet_device_load_provide_secret_keys(uint64_t self, const char* provide_se
 uint64_t urnet_device_open_socket(uint64_t self, const char* network, const char* address, int64_t timeout_millis, const char* tls_options_json, char** out_error);
 void urnet_device_reconnect(uint64_t self, const char* location_json);
 bool urnet_device_refresh_token(uint64_t self, int64_t attempt, char** out_error);
+void urnet_device_regenerate_hotspot_proxy_credentials(uint64_t self);
 void urnet_device_remove_block_action_override(uint64_t self, const char* override_id);
 void urnet_device_remove_connected_provider(uint64_t self, const char* client_id);
 void urnet_device_remove_destination(uint64_t self);
@@ -2070,6 +2084,7 @@ void urnet_device_set_control_ip_family_policy(uint64_t self, int64_t policy);
 void urnet_device_set_default_location(uint64_t self, const char* location_json);
 void urnet_device_set_destination(uint64_t self, const char* location_json, const char* specs_json);
 void urnet_device_set_dns_resolver_settings(uint64_t self, const char* dns_resolver_settings_json);
+void urnet_device_set_hotspot_proxy_enabled(uint64_t self, bool enabled);
 void urnet_device_set_log_verbosity(uint64_t self, int64_t level);
 void urnet_device_set_measurements_enabled(uint64_t self, bool measurements_enabled);
 void urnet_device_set_offline(uint64_t self, bool offline);
@@ -5137,10 +5152,33 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: GetReferralNetworkError | null
  */
 
+/* HotspotProxyEndpoint (json):
+ *   interface_name: string
+ *   host: string
+ *   http_port: number
+ *   socks_port: number
+ *   http_proxy_url: string
+ *   socks_proxy_url: string
+ */
+
+/* HotspotProxyEndpointList (json):
+ *   = HotspotProxyEndpoint | null[]
+ */
+
 /* HotspotProxyPreferences (json):
  *   enabled: boolean
  *   username?: string
  *   password?: string
+ */
+
+/* HotspotProxyStatus (json):
+ *   available: boolean
+ *   enabled: boolean
+ *   listening: boolean
+ *   error_id: string
+ *   username: string
+ *   password: string
+ *   endpoints: HotspotProxyEndpointList | null
  */
 
 /* Id (json):

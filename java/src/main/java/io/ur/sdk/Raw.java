@@ -108,6 +108,7 @@ public interface Raw extends Library {
   interface urnet_get_referral_network_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_transfer_stats_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_grid_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_hotspot_proxy_status_change_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_is_network_user_loading_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_is_network_user_updating_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_is_removing_wallet_cb extends Callback { void invoke(Pointer a0, byte a1); }
@@ -295,6 +296,7 @@ public interface Raw extends Library {
   byte urnet_render_identicon_png(Pointer a0, int a1, int a2, Pointer a3, IntByReference a4, PointerByReference a5);
   byte urnet_device_get_public_identity_key(long a0, Pointer a1, IntByReference a2);
   byte urnet_packet_batch_get(long a0, long a1, Pointer a2, IntByReference a3);
+  void urnet_device_local_start_hotspot_proxy(long a0);
   long urnet_account_preferences_view_controller_add_allow_product_updates_listener(long a0, urnet_allow_product_updates_cb a1, Pointer a2);
   void urnet_account_preferences_view_controller_close(long a0);
   byte urnet_account_preferences_view_controller_get_allow_product_updates(long a0);
@@ -697,6 +699,7 @@ public interface Raw extends Library {
   long urnet_device_add_egress_contract_stats_change_listener(long a0, urnet_contract_stats_change_cb a1, Pointer a2);
   long urnet_device_add_extender_provide_status_change_listener(long a0, urnet_extender_provide_status_change_cb a1, Pointer a2);
   long urnet_device_add_extender_status_change_listener(long a0, urnet_extender_status_change_cb a1, Pointer a2);
+  long urnet_device_add_hotspot_proxy_status_change_listener(long a0, urnet_hotspot_proxy_status_change_cb a1, Pointer a2);
   long urnet_device_add_ingress_contract_details_change_listener(long a0, urnet_contract_details_change_cb a1, Pointer a2);
   long urnet_device_add_ingress_contract_stats_change_listener(long a0, urnet_contract_stats_change_cb a1, Pointer a2);
   long urnet_device_add_jwt_refresh_listener(long a0, urnet_jwt_refresh_cb a1, Pointer a2);
@@ -760,6 +763,7 @@ public interface Raw extends Library {
   Pointer urnet_device_get_extender_provide_status(long a0);
   Pointer urnet_device_get_extender_stats(long a0);
   Pointer urnet_device_get_extender_status(long a0);
+  Pointer urnet_device_get_hotspot_proxy_status(long a0);
   Pointer urnet_device_get_ingress_contract_details(long a0);
   Pointer urnet_device_get_ingress_contract_stats(long a0);
   Pointer urnet_device_get_instance_id(long a0);
@@ -807,6 +811,7 @@ public interface Raw extends Library {
   long urnet_device_open_socket(long a0, String a1, String a2, long a3, String a4, PointerByReference a5);
   void urnet_device_reconnect(long a0, String a1);
   byte urnet_device_refresh_token(long a0, long a1, PointerByReference a2);
+  void urnet_device_regenerate_hotspot_proxy_credentials(long a0);
   void urnet_device_remove_block_action_override(long a0, String a1);
   void urnet_device_remove_connected_provider(long a0, String a1);
   void urnet_device_remove_destination(long a0);
@@ -824,6 +829,7 @@ public interface Raw extends Library {
   void urnet_device_set_default_location(long a0, String a1);
   void urnet_device_set_destination(long a0, String a1, String a2);
   void urnet_device_set_dns_resolver_settings(long a0, String a1);
+  void urnet_device_set_hotspot_proxy_enabled(long a0, byte a1);
   void urnet_device_set_log_verbosity(long a0, long a1);
   void urnet_device_set_measurements_enabled(long a0, byte a1);
   void urnet_device_set_offline(long a0, byte a1);

@@ -487,6 +487,7 @@ EXPORTS
 	urnet_device_add_egress_contract_stats_change_listener
 	urnet_device_add_extender_provide_status_change_listener
 	urnet_device_add_extender_status_change_listener
+	urnet_device_add_hotspot_proxy_status_change_listener
 	urnet_device_add_ingress_contract_details_change_listener
 	urnet_device_add_ingress_contract_stats_change_listener
 	urnet_device_add_jwt_refresh_listener
@@ -552,6 +553,7 @@ EXPORTS
 	urnet_device_get_extender_provide_status
 	urnet_device_get_extender_stats
 	urnet_device_get_extender_status
+	urnet_device_get_hotspot_proxy_status
 	urnet_device_get_ingress_contract_details
 	urnet_device_get_ingress_contract_stats
 	urnet_device_get_instance_id
@@ -750,6 +752,7 @@ EXPORTS
 	urnet_device_local_sn_ledger_claim_transactions
 	urnet_device_local_sn_ledger_claim_transactions_for_payer
 	urnet_device_local_stall_exit
+	urnet_device_local_start_hotspot_proxy
 	urnet_device_local_start_probe_suite
 	urnet_device_local_stop_probe_suite
 	urnet_device_local_subprotocol_received_count
@@ -772,6 +775,7 @@ EXPORTS
 	urnet_device_open_socket
 	urnet_device_reconnect
 	urnet_device_refresh_token
+	urnet_device_regenerate_hotspot_proxy_credentials
 	urnet_device_remote_add_device_configuration_changed_listener
 	urnet_device_remote_add_device_recreated_listener
 	urnet_device_remote_add_remote_change_listener
@@ -886,6 +890,7 @@ EXPORTS
 	urnet_device_set_default_location
 	urnet_device_set_destination
 	urnet_device_set_dns_resolver_settings
+	urnet_device_set_hotspot_proxy_enabled
 	urnet_device_set_log_verbosity
 	urnet_device_set_measurements_enabled
 	urnet_device_set_offline

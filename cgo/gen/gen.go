@@ -249,6 +249,11 @@ var skipMethods = map[string]string{
 	"RenderIdenticonPng":                                     "manual export urnet_render_identicon_png",
 	"Device.GetPublicIdentityKey":                            "manual export urnet_device_get_public_identity_key",
 	"PostQuantumIdentityViewController.GetPublicIdentityKey": "device-level key; manual export urnet_device_get_public_identity_key",
+
+	// the hotspot package attaches its proxy in go; a desktop device process
+	// starts one with the manual export
+	"DeviceLocal.SetHotspotProxy":    "the hotspot package attaches its proxy; manual export urnet_device_local_start_hotspot_proxy",
+	"DeviceLocal.RemoveHotspotProxy": "the hotspot package detaches its proxy as it closes",
 }
 
 // symbols that only exist on unix-like targets (see device_local_ioloop.go)
@@ -2017,6 +2022,11 @@ bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* 
 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);
+
+/* the device's hotspot proxy (sdk/hotspot StartHotspotProxy), which lives as
+ * long as the device. Call once, right after the device is made and before
+ * its rpc server; the apps reach it through urnet_device_*_hotspot_proxy_*. */
+void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 `
 

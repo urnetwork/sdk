@@ -349,6 +349,7 @@ type DeviceRemote struct {
 	extenderProvideStatusChangeListeners     map[connect.Id]ExtenderProvideStatusChangeListener
 	clientLimitStatusChangeListeners         map[connect.Id]ClientLimitStatusChangeListener
 	provideShareStatusChangeListeners        map[connect.Id]ProvideShareStatusChangeListener
+	hotspotProxyStatusChangeListeners        map[connect.Id]HotspotProxyStatusChangeListener
 	postQuantumUnavailableChangeListeners    map[connect.Id]PostQuantumUnavailableChangeListener
 	transportDelayChangeListeners            map[connect.Id]TransportDelayChangeListener
 	blockActionWindowChangeListeners         map[connect.Id]BlockActionWindowChangeListener
@@ -440,6 +441,10 @@ type DeviceRemote struct {
 	// the last provide share status the local device answered or pushed, so
 	// a status read while the rpc is down still shows this month's sharing
 	lastProvideShareStatus *ProvideShareStatus
+	// the last hotspot proxy status the local device answered or pushed, so a
+	// status read while the device process cannot be reached keeps the
+	// choice and the credentials (device_remote_hotspot_proxy.go)
+	lastHotspotProxyStatus *HotspotProxyStatus
 	// the last post-quantum notice the local device answered or pushed
 	// (device_remote_post_quantum.go), which the getter answers while the
 	// device process cannot be reached
@@ -638,6 +643,7 @@ func newDeviceRemoteWithOverrides(
 		extenderProvideStatusChangeListeners:     map[connect.Id]ExtenderProvideStatusChangeListener{},
 		clientLimitStatusChangeListeners:         map[connect.Id]ClientLimitStatusChangeListener{},
 		provideShareStatusChangeListeners:        map[connect.Id]ProvideShareStatusChangeListener{},
+		hotspotProxyStatusChangeListeners:        map[connect.Id]HotspotProxyStatusChangeListener{},
 		postQuantumUnavailableChangeListeners:    map[connect.Id]PostQuantumUnavailableChangeListener{},
 		transportDelayChangeListeners:            map[connect.Id]TransportDelayChangeListener{},
 		blockActionWindowChangeListeners:         map[connect.Id]BlockActionWindowChangeListener{},
@@ -841,6 +847,7 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		ExtenderProvideStatusChangeListenerIds:    slices.Collect(maps.Keys(self.extenderProvideStatusChangeListeners)),
 		ClientLimitStatusChangeListenerIds:        slices.Collect(maps.Keys(self.clientLimitStatusChangeListeners)),
 		ProvideShareStatusChangeListenerIds:       slices.Collect(maps.Keys(self.provideShareStatusChangeListeners)),
+		HotspotProxyStatusChangeListenerIds:       slices.Collect(maps.Keys(self.hotspotProxyStatusChangeListeners)),
 		PostQuantumUnavailableChangeListenerIds:   slices.Collect(maps.Keys(self.postQuantumUnavailableChangeListeners)),
 		TransportDelayChangeListenerIds:           slices.Collect(maps.Keys(self.transportDelayChangeListeners)),
 		BlockActionWindowChangeListenerIds:        slices.Collect(maps.Keys(self.blockActionWindowChangeListeners)),
@@ -5697,6 +5704,9 @@ func (self *DeviceRemote) remoteChanged(remoteConnected bool) {
 	for _, listener := range self.remoteChangeListeners.Get() {
 		listener.RemoteChanged(remoteConnected)
 	}
+	// the hotspot proxy runs in the device process, so its status follows
+	// the process coming and going (device_remote_hotspot_proxy.go)
+	self.notifyHotspotProxyStatusChanged()
 }
 
 func (self *DeviceRemote) AddDeviceRecreatedListener(listener DeviceRecreatedListener) Sub {
@@ -7959,6 +7969,9 @@ type DeviceRemoteState struct {
 	// the owner's share limits (provide_share.go), queued as the provider
 	// extender setting is
 	ProvideShareLimits deviceRemoteValue[*ProvideShareLimits]
+	// the owner's hotspot proxy choice (hotspot_proxy.go), queued as the share
+	// limits are
+	HotspotProxyEnabled deviceRemoteValue[bool]
 	// the id of a reset of the extender state (EXTENDER.md E7) queued for the
 	// device process, a one-shot command applied during sync; a newer reset
 	// replaces an older one, which it covers
@@ -8050,6 +8063,7 @@ func (self *DeviceRemoteState) Merge(update *DeviceRemoteState) {
 	self.MeasurementsEnabled.Merge(update.MeasurementsEnabled)
 	self.ProvideExtenderPortMapping.Merge(update.ProvideExtenderPortMapping)
 	self.ProvideShareLimits.Merge(update.ProvideShareLimits)
+	self.HotspotProxyEnabled.Merge(update.HotspotProxyEnabled)
 	self.ExtenderReset.Merge(update.ExtenderReset)
 	self.ProvidePaused.Merge(update.ProvidePaused)
 	self.Offline.Merge(update.Offline)
@@ -8103,6 +8117,7 @@ func (self *DeviceRemoteState) hasPendingSyncState() bool {
 		self.MeasurementsEnabled.IsSet ||
 		self.ProvideExtenderPortMapping.IsSet ||
 		self.ProvideShareLimits.IsSet ||
+		self.HotspotProxyEnabled.IsSet ||
 		self.ExtenderReset.IsSet ||
 		self.ProvidePaused.IsSet ||
 		self.Offline.IsSet ||
@@ -8280,6 +8295,9 @@ type DeviceRemoteSyncRequest struct {
 	// the remote's provide share status listeners; a device that predates
 	// the share limits ignores them, and the remote reads the getter
 	ProvideShareStatusChangeListenerIds []connect.Id
+	// the remote's hotspot proxy status listeners; a device that predates the
+	// proxy ignores them, and the remote reads the getter
+	HotspotProxyStatusChangeListenerIds []connect.Id
 	// the remote's post-quantum notice listeners; a device that predates the
 	// notice ignores them, and the remote reads no notice
 	PostQuantumUnavailableChangeListenerIds    []connect.Id
@@ -10210,6 +10228,7 @@ type DeviceLocalRpc struct {
 	extenderProvideStatusChangeListenerIds     map[connect.Id]bool
 	clientLimitStatusChangeListenerIds         map[connect.Id]bool
 	provideShareStatusChangeListenerIds        map[connect.Id]bool
+	hotspotProxyStatusChangeListenerIds        map[connect.Id]bool
 	postQuantumUnavailableChangeListenerIds    map[connect.Id]bool
 	transportDelayChangeListenerIds            map[connect.Id]bool
 	blockActionWindowChangeListenerIds         map[connect.Id]bool
@@ -10267,6 +10286,7 @@ type DeviceLocalRpc struct {
 	extenderProvideStatusChangeListenerSub     Sub
 	clientLimitStatusChangeListenerSub         Sub
 	provideShareStatusChangeListenerSub        Sub
+	hotspotProxyStatusChangeListenerSub        Sub
 	postQuantumUnavailableChangeListenerSub    Sub
 	transportDelayChangeListenerSub            Sub
 	blockActionWindowChangeListenerSub         Sub
@@ -10359,6 +10379,7 @@ func newDeviceLocalRpc(
 		extenderProvideStatusChangeListenerIds:     map[connect.Id]bool{},
 		clientLimitStatusChangeListenerIds:         map[connect.Id]bool{},
 		provideShareStatusChangeListenerIds:        map[connect.Id]bool{},
+		hotspotProxyStatusChangeListenerIds:        map[connect.Id]bool{},
 		postQuantumUnavailableChangeListenerIds:    map[connect.Id]bool{},
 		transportDelayChangeListenerIds:            map[connect.Id]bool{},
 		blockActionWindowChangeListenerIds:         map[connect.Id]bool{},
@@ -10603,6 +10624,9 @@ func (self *DeviceLocalRpc) closeService() {
 	}
 	for provideShareStatusChangeListenerId := range self.provideShareStatusChangeListenerIds {
 		self.removeProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
+	}
+	for hotspotProxyStatusChangeListenerId := range self.hotspotProxyStatusChangeListenerIds {
+		self.removeHotspotProxyStatusChangeListenerWithLock(hotspotProxyStatusChangeListenerId)
 	}
 	for postQuantumUnavailableChangeListenerId := range self.postQuantumUnavailableChangeListenerIds {
 		self.removePostQuantumUnavailableChangeListenerWithLock(postQuantumUnavailableChangeListenerId)
@@ -11078,6 +11102,16 @@ func (self *DeviceLocalRpc) Sync(
 	if state.ProvideShareLimits.IsSet && !hostedIncompatible {
 		self.deviceLocal.SetProvideShareLimits(state.ProvideShareLimits.Value)
 	}
+	// and the hotspot proxy choice (hotspot_proxy.go), applied after the
+	// service lock as the preference notifications are: the proxy stores the
+	// choice, binds or closes its listeners, and tells its listeners on this
+	// goroutine, which include this service
+	if state.HotspotProxyEnabled.IsSet && !hostedIncompatible {
+		hotspotProxyEnabled := state.HotspotProxyEnabled.Value
+		preferenceNotifications = append(preferenceNotifications, func() {
+			self.deviceLocal.SetHotspotProxyEnabled(hotspotProxyEnabled)
+		})
+	}
 	// a reset the app made while this process could not be reached (E7)
 	if state.ExtenderReset.IsSet && !hostedIncompatible {
 		self.deviceLocal.applyExtenderReset(state.ExtenderReset.Value)
@@ -11299,6 +11333,9 @@ func (self *DeviceLocalRpc) Sync(
 	for _, provideShareStatusChangeListenerId := range syncRequest.ProvideShareStatusChangeListenerIds {
 		self.addProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
 	}
+	for _, hotspotProxyStatusChangeListenerId := range syncRequest.HotspotProxyStatusChangeListenerIds {
+		self.addHotspotProxyStatusChangeListenerWithLock(hotspotProxyStatusChangeListenerId)
+	}
 	for _, postQuantumUnavailableChangeListenerId := range syncRequest.PostQuantumUnavailableChangeListenerIds {
 		self.addPostQuantumUnavailableChangeListenerWithLock(postQuantumUnavailableChangeListenerId)
 	}
@@ -11500,6 +11537,9 @@ func (self *DeviceLocalRpc) SyncReverse(_ RpcNoArg, _ RpcVoid) error {
 	}
 	if self.provideShareStatusChangeListenerSub != nil {
 		self.provideShareStatusChangedWithLock(self.deviceLocal.GetProvideShareStatus())
+	}
+	if self.hotspotProxyStatusChangeListenerSub != nil {
+		self.hotspotProxyStatusChangedWithLock(self.deviceLocal.GetHotspotProxyStatus())
 	}
 	if self.postQuantumUnavailableChangeListenerSub != nil {
 		self.postQuantumUnavailableChangedWithLock(self.deviceLocal.GetPostQuantumUnavailable())

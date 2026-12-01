@@ -105,7 +105,7 @@ type hotspotProxyBindAddress struct {
 // interface that the platform reports as a tethering downstream and not as
 // one of the device's own networks. Nothing else is ever bound. Refused are:
 //   - an interface that is not tethered, or that carries a device network
-//     (the cellular WAN, a wi-fi the phone joined, a vpn), even if tethered;
+//     (the cellular WAN, a wi-fi the device joined, a vpn), even if tethered;
 //   - the wildcard, loopback, link-local, multicast and public addresses;
 //   - IPv6, whose hotspot addresses can be globally routed;
 //   - a subnet wider than minHotspotPrefixBits.
