@@ -121,6 +121,7 @@ module URnetwork
       callback :urnet_network_clients_cb, [:pointer, :string], :void
       callback :urnet_network_create_cb, [:pointer, :string, :string], :void
       callback :urnet_network_delete_cb, [:pointer, :string, :string], :void
+      callback :urnet_network_menu_change_cb, [:pointer, :string], :void
       callback :urnet_network_peers_change_cb, [:pointer, :string], :void
       callback :urnet_network_sessions_change_cb, [:pointer, :uint64], :void
       callback :urnet_network_space_update_cb, [:pointer, :string], :void
@@ -389,6 +390,7 @@ module URnetwork
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_network_menu_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_pro_features_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_redeem_balance_code, [:uint64, :string, :urnet_redeem_balance_code_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_refresh_jwt, [:uint64, :urnet_refresh_jwt_cb, :pointer], :void, blocking: true
@@ -1256,6 +1258,11 @@ module URnetwork
       attach_function :urnet_microsoft_sign_in_attempt_get_return_scheme, [:uint64], :pointer, blocking: true
       attach_function :urnet_microsoft_sign_in_attempt_get_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_microsoft_sign_in_attempt_start_url, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_network_menu_view_controller_add_network_menu_change_listener, [:uint64, :urnet_network_menu_change_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_network_menu_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_network_menu_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_network_menu_view_controller_menu_closed, [:uint64], :void, blocking: true
+      attach_function :urnet_network_menu_view_controller_menu_opened, [:uint64], :void, blocking: true
       attach_function :urnet_network_name_validation_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_network_name_validation_view_controller_network_check, [:uint64, :string, :urnet_network_check_cb, :pointer], :void, blocking: true
       attach_function :urnet_network_name_validation_view_controller_start, [:uint64], :void, blocking: true

@@ -1939,6 +1939,20 @@ func (self *cAdapterNetworkDeleteCallback) Result(result *sdk.NetworkDeleteResul
 	}
 }
 
+type cAdapterNetworkMenuChangeListener struct {
+	cbNetworkMenuChanged C.urnet_network_menu_change_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterNetworkMenuChangeListener) NetworkMenuChanged(snapshot *sdk.NetworkMenuSnapshot) {
+	defer cgoGuard("urnet_network_menu_change_cb")
+	snapshot_ := cJson(snapshot, "urnet_network_menu_change_cb")
+	C.urnet_invoke_network_menu_change(self.cbNetworkMenuChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterNetworkPeersChangeListener struct {
 	cbNetworkPeersChanged C.urnet_network_peers_change_cb
 	userData              unsafe.Pointer
@@ -5751,6 +5765,20 @@ func urnet_api_open_manage_devices_view_controller(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	r0 := self_.OpenManageDevicesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_network_menu_view_controller
+func urnet_api_open_network_menu_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_network_menu_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_network_menu_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenNetworkMenuViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -19331,6 +19359,65 @@ func urnet_nano_points_to_points(nanoPoints C.int64_t) C.double {
 func urnet_network_changed() {
 	defer cgoGuard("urnet_network_changed")
 	sdk.NetworkChanged()
+}
+
+//export urnet_network_menu_view_controller_add_network_menu_change_listener
+func urnet_network_menu_view_controller_add_network_menu_change_listener(self C.uint64_t, listener_network_menu_changed C.urnet_network_menu_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_network_menu_view_controller_add_network_menu_change_listener")
+	self_, ok := resolveHandle[*sdk.NetworkMenuViewController](uint64(self), "urnet_network_menu_view_controller_add_network_menu_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.NetworkMenuChangeListener
+	if listener_network_menu_changed != nil {
+		listener_ = &cAdapterNetworkMenuChangeListener{cbNetworkMenuChanged: listener_network_menu_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddNetworkMenuChangeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_network_menu_view_controller_close
+func urnet_network_menu_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_network_menu_view_controller_close")
+	self_, ok := resolveHandle[*sdk.NetworkMenuViewController](uint64(self), "urnet_network_menu_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_network_menu_view_controller_get_snapshot
+func urnet_network_menu_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_menu_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.NetworkMenuViewController](uint64(self), "urnet_network_menu_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_network_menu_view_controller_get_snapshot")
+}
+
+//export urnet_network_menu_view_controller_menu_closed
+func urnet_network_menu_view_controller_menu_closed(self C.uint64_t) {
+	defer cgoGuard("urnet_network_menu_view_controller_menu_closed")
+	self_, ok := resolveHandle[*sdk.NetworkMenuViewController](uint64(self), "urnet_network_menu_view_controller_menu_closed")
+	if !ok {
+		return
+	}
+	self_.MenuClosed()
+}
+
+//export urnet_network_menu_view_controller_menu_opened
+func urnet_network_menu_view_controller_menu_opened(self C.uint64_t) {
+	defer cgoGuard("urnet_network_menu_view_controller_menu_opened")
+	self_, ok := resolveHandle[*sdk.NetworkMenuViewController](uint64(self), "urnet_network_menu_view_controller_menu_opened")
+	if !ok {
+		return
+	}
+	self_.MenuOpened()
 }
 
 //export urnet_network_name_validation_view_controller_close

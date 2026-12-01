@@ -534,6 +534,22 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NOT_THIS_ATTEMPT "not_this_attempt"
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NO_TOKEN "no_token"
 #define URNET_NETWORK_CLIENT_REGISTRATION_SCHEMA "urnetwork-client-registration-v1"
+#define URNET_NETWORK_MENU_BADGE_BLOCKED "blocked"
+#define URNET_NETWORK_MENU_BADGE_NONE ""
+#define URNET_NETWORK_MENU_BADGE_NOT_FROM_HERE "not_from_here"
+#define URNET_NETWORK_MENU_BADGE_NO_ADDRESS "no_address"
+#define URNET_NETWORK_MENU_BADGE_OFFLINE "offline"
+#define URNET_NETWORK_MENU_BADGE_REACHABLE "reachable"
+#define URNET_NETWORK_MENU_BADGE_SHARED_PORT "shared_port"
+#define URNET_NETWORK_MENU_BADGE_WAITING "waiting"
+#define URNET_NETWORK_MENU_ERROR_LOAD_FAILED "load_failed"
+#define URNET_NETWORK_MENU_ERROR_NONE ""
+#define URNET_NETWORK_MENU_ERROR_SIGN_IN_REQUIRED "sign_in_required"
+#define URNET_NETWORK_MENU_LISTENERS_FAILED "failed"
+#define URNET_NETWORK_MENU_LISTENERS_LOADING "loading"
+#define URNET_NETWORK_MENU_LISTENERS_REVIEW_IN_APP "review_in_app"
+#define URNET_NETWORK_MENU_LISTENERS_SHOWN "shown"
+#define URNET_NETWORK_MENU_LISTENERS_UNAVAILABLE "unavailable"
 #define URNET_OFFER_DECLINE_CONTROL_BACK "back"
 #define URNET_OFFER_DECLINE_CONTROL_FREE_PLAN_LINK "free_plan_link"
 #define URNET_OFFER_DECLINE_CONTROL_SYSTEM_DISMISS "system_dismiss"
@@ -1177,6 +1193,8 @@ typedef void (*urnet_network_clients_cb)(void* user_data, const char* network_cl
 typedef void (*urnet_network_create_cb)(void* user_data, const char* result_json, const char* err_param);
 /* NetworkDeleteCallback */
 typedef void (*urnet_network_delete_cb)(void* user_data, const char* result_json, const char* err_param);
+/* NetworkMenuChangeListener */
+typedef void (*urnet_network_menu_change_cb)(void* user_data, const char* snapshot_json);
 /* NetworkPeersChangeListener */
 typedef void (*urnet_network_peers_change_cb)(void* user_data, const char* network_peers_json);
 /* NetworkSessionsChangeListener */
@@ -1547,6 +1565,7 @@ void urnet_api_onboarding_feedback_token(uint64_t self, const char* token, int64
 void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urnet_onboarding_offer_issue_cb callback_result, void* callback_user_data);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
+uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
 void urnet_api_refresh_jwt(uint64_t self, urnet_refresh_jwt_cb callback_result, void* callback_user_data);
@@ -2531,6 +2550,14 @@ char* urnet_microsoft_sign_in_attempt_get_nonce(uint64_t self);
 char* urnet_microsoft_sign_in_attempt_get_return_scheme(uint64_t self);
 char* urnet_microsoft_sign_in_attempt_get_state(uint64_t self);
 char* urnet_microsoft_sign_in_attempt_start_url(uint64_t self, const char* api_url);
+
+/* ----- NetworkMenuViewController ----- */
+
+uint64_t urnet_network_menu_view_controller_add_network_menu_change_listener(uint64_t self, urnet_network_menu_change_cb listener_network_menu_changed, void* listener_user_data);
+void urnet_network_menu_view_controller_close(uint64_t self);
+char* urnet_network_menu_view_controller_get_snapshot(uint64_t self);
+void urnet_network_menu_view_controller_menu_closed(uint64_t self);
+void urnet_network_menu_view_controller_menu_opened(uint64_t self);
 
 /* ----- NetworkNameValidationViewController ----- */
 
@@ -5419,6 +5446,62 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* NetworkDeleteResult (json):
  *   error?: ApiError | null
+ */
+
+/* NetworkMenuDevice (json):
+ *   ClientId: string (uuid) | null
+ *   Name: string
+ *   Platform: string
+ *   Spec: string
+ *   Online: boolean
+ *   LastSeenTime: number
+ *   CopyText: string
+ */
+
+/* NetworkMenuDeviceList (json):
+ *   = NetworkMenuDevice | null[]
+ */
+
+/* NetworkMenuListenerEntry (json):
+ *   Kind: string
+ *   Proto: string
+ *   Address: string
+ *   ListenerDescription: string
+ *   PrivateName: string
+ *   Badge: string
+ *   Rule: string
+ *   CopyText: string
+ */
+
+/* NetworkMenuListenerEntryList (json):
+ *   = NetworkMenuListenerEntry | null[]
+ */
+
+/* NetworkMenuListenerGroup (json):
+ *   SidecarId: string
+ *   DeviceName: string
+ *   PrivateName: string
+ *   ThisDevice: boolean
+ *   Badge: string
+ *   ReviewInApp: boolean
+ *   Entries: NetworkMenuListenerEntryList | null
+ */
+
+/* NetworkMenuListenerGroupList (json):
+ *   = NetworkMenuListenerGroup | null[]
+ */
+
+/* NetworkMenuSnapshot (json):
+ *   ThisDevice: NetworkMenuDevice | null
+ *   Peers: NetworkMenuDeviceList | null
+ *   OnlinePeerCount: number
+ *   PeerOverflowCount: number
+ *   Loaded: boolean
+ *   Loading: boolean
+ *   ErrorId: string
+ *   ListenersState: string
+ *   ListenerGroups: NetworkMenuListenerGroupList | null
+ *   ListenerOverflowCount: number
  */
 
 /* NetworkPeer (json):
