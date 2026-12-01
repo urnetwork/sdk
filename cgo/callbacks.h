@@ -211,6 +211,8 @@ typedef void (*urnet_get_transfer_stats_cb)(void* user_data, const char* result_
 void urnet_invoke_get_transfer_stats(urnet_get_transfer_stats_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_grid_cb)(void* user_data);
 void urnet_invoke_grid(urnet_grid_cb cb, void* user_data);
+typedef void (*urnet_hotspot_proxy_status_change_cb)(void* user_data);
+void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data);
 typedef void (*urnet_io_loop_done_cb)(void* user_data);
 void urnet_invoke_io_loop_done(urnet_io_loop_done_cb cb, void* user_data);
 typedef void (*urnet_is_network_user_loading_cb)(void* user_data, bool p0);

@@ -3604,7 +3604,7 @@ entries:
   - name: github.com/urnetwork/proxy
     kind: software
     origin: go
-    apps: [android]
+    apps: [android, apple, windows, linux]
     url: https://github.com/urnetwork/proxy
     spdx: MPL-2.0
     copyright: Copyright (c) 2023 BringYour, Inc.
@@ -3628,7 +3628,7 @@ entries:
   - name: github.com/urnetwork/userwireguard
     kind: software
     origin: go
-    apps: [android]
+    apps: [android, apple, windows, linux]
     url: https://github.com/urnetwork/userwireguard
     spdx: MPL-2.0
     copyright: Copyright (c) 2023 BringYour, Inc.
@@ -3752,7 +3752,7 @@ entries:
     version: v0.0.0-20241231184526-a9ab2273dd10
     kind: software
     origin: go
-    apps: [android]
+    apps: [android, apple, windows, linux]
     url: https://pkg.go.dev/golang.zx2c4.com/wireguard/wgctrl
     spdx: MIT
     copyright: Copyright (C) 2018-2022 Matt Layher

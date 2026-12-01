@@ -413,6 +413,10 @@ void urnet_invoke_grid(urnet_grid_cb cb, void* user_data) {
 	cb(user_data);
 }
 
+void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_io_loop_done(urnet_io_loop_done_cb cb, void* user_data) {
 	cb(user_data);
 }

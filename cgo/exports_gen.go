@@ -1713,6 +1713,16 @@ func (self *cAdapterGridListener) GridChanged() {
 	C.urnet_invoke_grid(self.cbGridChanged, self.userData)
 }
 
+type cAdapterHotspotProxyStatusChangeListener struct {
+	cbHotspotProxyStatusChanged C.urnet_hotspot_proxy_status_change_cb
+	userData                    unsafe.Pointer
+}
+
+func (self *cAdapterHotspotProxyStatusChangeListener) HotspotProxyStatusChanged() {
+	defer cgoGuard("urnet_hotspot_proxy_status_change_cb")
+	C.urnet_invoke_hotspot_proxy_status_change(self.cbHotspotProxyStatusChanged, self.userData)
+}
+
 type cAdapterIsNetworkUserLoadingListener struct {
 	cbStateChanged C.urnet_is_network_user_loading_cb
 	userData       unsafe.Pointer
@@ -10774,6 +10784,21 @@ func urnet_device_add_extender_status_change_listener(self C.uint64_t, listener_
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_add_hotspot_proxy_status_change_listener
+func urnet_device_add_hotspot_proxy_status_change_listener(self C.uint64_t, listener_hotspot_proxy_status_changed C.urnet_hotspot_proxy_status_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_device_add_hotspot_proxy_status_change_listener")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_add_hotspot_proxy_status_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.HotspotProxyStatusChangeListener
+	if listener_hotspot_proxy_status_changed != nil {
+		listener_ = &cAdapterHotspotProxyStatusChangeListener{cbHotspotProxyStatusChanged: listener_hotspot_proxy_status_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddHotspotProxyStatusChangeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_add_ingress_contract_details_change_listener
 func urnet_device_add_ingress_contract_details_change_listener(self C.uint64_t, listener_contract_details_changed C.urnet_contract_details_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_device_add_ingress_contract_details_change_listener")
@@ -11621,6 +11646,20 @@ func urnet_device_get_extender_status(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_device_get_extender_status")
 }
 
+//export urnet_device_get_hotspot_proxy_status
+func urnet_device_get_hotspot_proxy_status(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_device_get_hotspot_proxy_status")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_hotspot_proxy_status")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetHotspotProxyStatus()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_get_hotspot_proxy_status")
+}
+
 //export urnet_device_get_ingress_contract_details
 func urnet_device_get_ingress_contract_details(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_device_get_ingress_contract_details")
@@ -12242,6 +12281,16 @@ func urnet_device_refresh_token(self C.uint64_t, attempt C.int64_t, outError **C
 	return C.bool(true)
 }
 
+//export urnet_device_regenerate_hotspot_proxy_credentials
+func urnet_device_regenerate_hotspot_proxy_credentials(self C.uint64_t) {
+	defer cgoGuard("urnet_device_regenerate_hotspot_proxy_credentials")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_regenerate_hotspot_proxy_credentials")
+	if !ok {
+		return
+	}
+	self_.RegenerateHotspotProxyCredentials()
+}
+
 //export urnet_device_remove_block_action_override
 func urnet_device_remove_block_action_override(self C.uint64_t, overrideId *C.char) {
 	defer cgoGuard("urnet_device_remove_block_action_override")
@@ -12454,6 +12503,16 @@ func urnet_device_set_dns_resolver_settings(self C.uint64_t, dnsResolverSettings
 		}
 	}
 	self_.SetDnsResolverSettings(dnsResolverSettings_)
+}
+
+//export urnet_device_set_hotspot_proxy_enabled
+func urnet_device_set_hotspot_proxy_enabled(self C.uint64_t, enabled C.bool) {
+	defer cgoGuard("urnet_device_set_hotspot_proxy_enabled")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_set_hotspot_proxy_enabled")
+	if !ok {
+		return
+	}
+	self_.SetHotspotProxyEnabled(bool(enabled))
 }
 
 //export urnet_device_set_log_verbosity
