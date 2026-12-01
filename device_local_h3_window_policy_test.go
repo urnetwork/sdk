@@ -362,8 +362,15 @@ func TestDeviceH3WindowLimitAtPhoneTargets(t *testing.T) {
 
 // A public getter must finish before composition resumes. Unlike TryLock,
 // completion tolerates unrelated state owners and still detects a publisher
-// retaining stateLock across the real external-query boundary.
+// retaining stateLock across the real external-query boundary. It ends by
+// waiting for the window to grow to its H3 target, which connect's
+// process-wide backend health holds at one exit after earlier tests'
+// unreachable platforms, so it runs isolated as
+// TestDeviceH3WindowPolicyTracksLiveModeAndColdReconnect does.
 func TestDeviceH3WindowCompositionReleasesDeviceStateLock(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	device := newH3PolicyDevice(t, 32*1024*1024)
 	watchdog, stop := context.WithTimeout(t.Context(), 45*time.Second)
 	defer stop()
