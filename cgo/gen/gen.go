@@ -126,6 +126,7 @@ var behavioralTypes = map[string]bool{
 	"ClientSessionViewController":         true,
 	"DevicesViewController":               true,
 	"ManageDevicesViewController":         true,
+	"NetworkMenuViewController":           true,
 	"ExtenderViewController":              true,
 	"FeedbackViewController":              true,
 	"LocationsViewController":             true,

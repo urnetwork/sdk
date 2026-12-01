@@ -481,6 +481,10 @@ void urnet_invoke_network_delete(urnet_network_delete_cb cb, void* user_data, co
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_network_menu_change(urnet_network_menu_change_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_network_peers_change(urnet_network_peers_change_cb cb, void* user_data, const char* network_peers_json) {
 	cb(user_data, network_peers_json);
 }

@@ -122,6 +122,7 @@ public interface Raw extends Library {
   interface urnet_network_clients_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_network_create_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_network_delete_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_network_menu_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_network_peers_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_network_sessions_change_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_network_space_update_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -390,6 +391,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
+  long urnet_api_open_network_menu_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
   void urnet_api_redeem_balance_code(long a0, String a1, urnet_redeem_balance_code_cb a2, Pointer a3);
   void urnet_api_refresh_jwt(long a0, urnet_refresh_jwt_cb a1, Pointer a2);
@@ -1257,6 +1259,11 @@ public interface Raw extends Library {
   Pointer urnet_microsoft_sign_in_attempt_get_return_scheme(long a0);
   Pointer urnet_microsoft_sign_in_attempt_get_state(long a0);
   Pointer urnet_microsoft_sign_in_attempt_start_url(long a0, String a1);
+  long urnet_network_menu_view_controller_add_network_menu_change_listener(long a0, urnet_network_menu_change_cb a1, Pointer a2);
+  void urnet_network_menu_view_controller_close(long a0);
+  Pointer urnet_network_menu_view_controller_get_snapshot(long a0);
+  void urnet_network_menu_view_controller_menu_closed(long a0);
+  void urnet_network_menu_view_controller_menu_opened(long a0);
   void urnet_network_name_validation_view_controller_close(long a0);
   void urnet_network_name_validation_view_controller_network_check(long a0, String a1, urnet_network_check_cb a2, Pointer a3);
   void urnet_network_name_validation_view_controller_start(long a0);

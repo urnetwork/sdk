@@ -585,6 +585,22 @@ inline constexpr const char* MicrosoftSignInErrorCodeNonceMismatch = "nonce_mism
 inline constexpr const char* MicrosoftSignInErrorCodeNotConfigured = "not_configured";
 inline constexpr const char* MicrosoftSignInErrorCodeNotThisAttempt = "not_this_attempt";
 inline constexpr const char* NetworkClientRegistrationSchema = "urnetwork-client-registration-v1";
+inline constexpr const char* NetworkMenuBadgeBlocked = "blocked";
+inline constexpr const char* NetworkMenuBadgeNoAddress = "no_address";
+inline constexpr const char* NetworkMenuBadgeNone = "";
+inline constexpr const char* NetworkMenuBadgeNotFromHere = "not_from_here";
+inline constexpr const char* NetworkMenuBadgeOffline = "offline";
+inline constexpr const char* NetworkMenuBadgeReachable = "reachable";
+inline constexpr const char* NetworkMenuBadgeSharedPort = "shared_port";
+inline constexpr const char* NetworkMenuBadgeWaiting = "waiting";
+inline constexpr const char* NetworkMenuErrorLoadFailed = "load_failed";
+inline constexpr const char* NetworkMenuErrorNone = "";
+inline constexpr const char* NetworkMenuErrorSignInRequired = "sign_in_required";
+inline constexpr const char* NetworkMenuListenersFailed = "failed";
+inline constexpr const char* NetworkMenuListenersLoading = "loading";
+inline constexpr const char* NetworkMenuListenersReviewInApp = "review_in_app";
+inline constexpr const char* NetworkMenuListenersShown = "shown";
+inline constexpr const char* NetworkMenuListenersUnavailable = "unavailable";
 inline constexpr const char* OAuthPlatformAndroid = "android";
 inline constexpr const char* OAuthPlatformIos = "ios";
 inline constexpr const char* OAuthPlatformLinux = "linux";
@@ -1038,6 +1054,7 @@ class LocationsViewController;
 class LoginViewController;
 class ManageDevicesViewController;
 class MicrosoftSignInAttempt;
+class NetworkMenuViewController;
 class NetworkNameValidationViewController;
 class NetworkSessionInfo;
 class NetworkSessionInfoList;
@@ -1316,6 +1333,10 @@ struct NetworkCreateResultNetwork;
 struct NetworkCreateResultVerification;
 struct NetworkCreateResult;
 struct NetworkDeleteResult;
+struct NetworkMenuDevice;
+struct NetworkMenuListenerEntry;
+struct NetworkMenuListenerGroup;
+struct NetworkMenuSnapshot;
 struct NetworkPeer;
 struct NetworkPeers;
 struct NetworkSpaceKey;
@@ -1594,6 +1615,9 @@ using ManagedDeviceList = std::vector<ManagedDevice>;
 using MultiHopIdList = std::vector<IdList>;
 using NetworkClientConnectionList = std::vector<NetworkClientConnection>;
 using NetworkClientInfoList = std::vector<NetworkClientInfo>;
+using NetworkMenuDeviceList = std::vector<NetworkMenuDevice>;
+using NetworkMenuListenerEntryList = std::vector<NetworkMenuListenerEntry>;
+using NetworkMenuListenerGroupList = std::vector<NetworkMenuListenerGroup>;
 using NetworkPeerList = std::vector<NetworkPeer>;
 using NetworkSpaceList = std::vector<nlohmann::json>;
 using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
@@ -3800,6 +3824,50 @@ struct NetworkCreateResult {
 
 struct NetworkDeleteResult {
 	std::optional<ApiError> error;
+};
+
+struct NetworkMenuDevice {
+	std::optional<std::string> ClientId;
+	std::string Name{};
+	std::string Platform{};
+	std::string Spec{};
+	bool Online{};
+	int64_t LastSeenTime{};
+	std::string CopyText{};
+};
+
+struct NetworkMenuListenerEntry {
+	std::string Kind{};
+	std::string Proto{};
+	std::string Address{};
+	std::string ListenerDescription{};
+	std::string PrivateName{};
+	std::string Badge{};
+	std::string Rule{};
+	std::string CopyText{};
+};
+
+struct NetworkMenuListenerGroup {
+	std::string SidecarId{};
+	std::string DeviceName{};
+	std::string PrivateName{};
+	bool ThisDevice{};
+	std::string Badge{};
+	bool ReviewInApp{};
+	std::optional<NetworkMenuListenerEntryList> Entries;
+};
+
+struct NetworkMenuSnapshot {
+	std::optional<NetworkMenuDevice> ThisDevice;
+	std::optional<NetworkMenuDeviceList> Peers;
+	int64_t OnlinePeerCount{};
+	int64_t PeerOverflowCount{};
+	bool Loaded{};
+	bool Loading{};
+	std::string ErrorId{};
+	std::string ListenersState{};
+	std::optional<NetworkMenuListenerGroupList> ListenerGroups;
+	int64_t ListenerOverflowCount{};
 };
 
 struct NetworkPeer {
@@ -6142,6 +6210,14 @@ inline void to_json(nlohmann::json& j, const NetworkCreateResult& v);
 inline void from_json(const nlohmann::json& j, NetworkCreateResult& v);
 inline void to_json(nlohmann::json& j, const NetworkDeleteResult& v);
 inline void from_json(const nlohmann::json& j, NetworkDeleteResult& v);
+inline void to_json(nlohmann::json& j, const NetworkMenuDevice& v);
+inline void from_json(const nlohmann::json& j, NetworkMenuDevice& v);
+inline void to_json(nlohmann::json& j, const NetworkMenuListenerEntry& v);
+inline void from_json(const nlohmann::json& j, NetworkMenuListenerEntry& v);
+inline void to_json(nlohmann::json& j, const NetworkMenuListenerGroup& v);
+inline void from_json(const nlohmann::json& j, NetworkMenuListenerGroup& v);
+inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v);
+inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v);
 inline void to_json(nlohmann::json& j, const NetworkPeer& v);
 inline void from_json(const nlohmann::json& j, NetworkPeer& v);
 inline void to_json(nlohmann::json& j, const NetworkPeers& v);
@@ -16564,6 +16640,190 @@ inline void from_json(const nlohmann::json& j, NetworkDeleteResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const NetworkMenuDevice& v) {
+	j = nlohmann::json::object();
+	if (v.ClientId) {
+		j["ClientId"] = *v.ClientId;
+	}
+	j["Name"] = v.Name;
+	j["Platform"] = v.Platform;
+	j["Spec"] = v.Spec;
+	j["Online"] = v.Online;
+	j["LastSeenTime"] = v.LastSeenTime;
+	j["CopyText"] = v.CopyText;
+}
+inline void from_json(const nlohmann::json& j, NetworkMenuDevice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ClientId = std::move(tmp);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("Platform"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Platform);
+	}
+	if (auto it = j.find("Spec"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Spec);
+	}
+	if (auto it = j.find("Online"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Online);
+	}
+	if (auto it = j.find("LastSeenTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LastSeenTime);
+	}
+	if (auto it = j.find("CopyText"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CopyText);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const NetworkMenuListenerEntry& v) {
+	j = nlohmann::json::object();
+	j["Kind"] = v.Kind;
+	j["Proto"] = v.Proto;
+	j["Address"] = v.Address;
+	j["ListenerDescription"] = v.ListenerDescription;
+	j["PrivateName"] = v.PrivateName;
+	j["Badge"] = v.Badge;
+	j["Rule"] = v.Rule;
+	j["CopyText"] = v.CopyText;
+}
+inline void from_json(const nlohmann::json& j, NetworkMenuListenerEntry& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Kind);
+	}
+	if (auto it = j.find("Proto"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Proto);
+	}
+	if (auto it = j.find("Address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Address);
+	}
+	if (auto it = j.find("ListenerDescription"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ListenerDescription);
+	}
+	if (auto it = j.find("PrivateName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PrivateName);
+	}
+	if (auto it = j.find("Badge"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Badge);
+	}
+	if (auto it = j.find("Rule"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Rule);
+	}
+	if (auto it = j.find("CopyText"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CopyText);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const NetworkMenuListenerGroup& v) {
+	j = nlohmann::json::object();
+	j["SidecarId"] = v.SidecarId;
+	j["DeviceName"] = v.DeviceName;
+	j["PrivateName"] = v.PrivateName;
+	j["ThisDevice"] = v.ThisDevice;
+	j["Badge"] = v.Badge;
+	j["ReviewInApp"] = v.ReviewInApp;
+	if (v.Entries) {
+		j["Entries"] = *v.Entries;
+	}
+}
+inline void from_json(const nlohmann::json& j, NetworkMenuListenerGroup& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("SidecarId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SidecarId);
+	}
+	if (auto it = j.find("DeviceName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DeviceName);
+	}
+	if (auto it = j.find("PrivateName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PrivateName);
+	}
+	if (auto it = j.find("ThisDevice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ThisDevice);
+	}
+	if (auto it = j.find("Badge"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Badge);
+	}
+	if (auto it = j.find("ReviewInApp"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ReviewInApp);
+	}
+	if (auto it = j.find("Entries"); it != j.end() && !it->is_null()) {
+		NetworkMenuListenerEntryList tmp{};
+		it->get_to(tmp);
+		v.Entries = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
+	j = nlohmann::json::object();
+	if (v.ThisDevice) {
+		j["ThisDevice"] = *v.ThisDevice;
+	}
+	if (v.Peers) {
+		j["Peers"] = *v.Peers;
+	}
+	j["OnlinePeerCount"] = v.OnlinePeerCount;
+	j["PeerOverflowCount"] = v.PeerOverflowCount;
+	j["Loaded"] = v.Loaded;
+	j["Loading"] = v.Loading;
+	j["ErrorId"] = v.ErrorId;
+	j["ListenersState"] = v.ListenersState;
+	if (v.ListenerGroups) {
+		j["ListenerGroups"] = *v.ListenerGroups;
+	}
+	j["ListenerOverflowCount"] = v.ListenerOverflowCount;
+}
+inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ThisDevice"); it != j.end() && !it->is_null()) {
+		NetworkMenuDevice tmp{};
+		it->get_to(tmp);
+		v.ThisDevice = std::move(tmp);
+	}
+	if (auto it = j.find("Peers"); it != j.end() && !it->is_null()) {
+		NetworkMenuDeviceList tmp{};
+		it->get_to(tmp);
+		v.Peers = std::move(tmp);
+	}
+	if (auto it = j.find("OnlinePeerCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OnlinePeerCount);
+	}
+	if (auto it = j.find("PeerOverflowCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PeerOverflowCount);
+	}
+	if (auto it = j.find("Loaded"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Loaded);
+	}
+	if (auto it = j.find("Loading"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Loading);
+	}
+	if (auto it = j.find("ErrorId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ErrorId);
+	}
+	if (auto it = j.find("ListenersState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ListenersState);
+	}
+	if (auto it = j.find("ListenerGroups"); it != j.end() && !it->is_null()) {
+		NetworkMenuListenerGroupList tmp{};
+		it->get_to(tmp);
+		v.ListenerGroups = std::move(tmp);
+	}
+	if (auto it = j.find("ListenerOverflowCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ListenerOverflowCount);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const NetworkPeer& v) {
 	j = nlohmann::json::object();
 	if (v.ClientId) {
@@ -25272,6 +25532,7 @@ using NetworkCheckCallback = std::function<void(std::optional<NetworkCheckResult
 using NetworkClientsListener = std::function<void(std::optional<NetworkClientInfoList> network_clients)>;
 using NetworkCreateCallback = std::function<void(std::optional<NetworkCreateResult> result, std::optional<std::string> err_param)>;
 using NetworkDeleteCallback = std::function<void(std::optional<NetworkDeleteResult> result, std::optional<std::string> err_param)>;
+using NetworkMenuChangeListener = std::function<void(std::optional<NetworkMenuSnapshot> snapshot)>;
 using NetworkPeersChangeListener = std::function<void(std::optional<NetworkPeers> network_peers)>;
 using NetworkSessionsChangeListener = std::function<void(NetworkSessionsRevision revision)>;
 using NetworkSpaceUpdate = std::function<void(std::optional<NetworkSpaceValues> values)>;
@@ -25730,6 +25991,7 @@ public:
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	ClientSessionViewController openClientSessionViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
+	NetworkMenuViewController openNetworkMenuViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
 	void refreshJwt(RefreshJwtCallback callback) const;
@@ -26681,6 +26943,17 @@ public:
 	std::string getReturnScheme() const;
 	std::string getState() const;
 	std::string startUrl(const std::string& api_url) const;
+};
+
+class NetworkMenuViewController final : public detail::Handle {
+public:
+	NetworkMenuViewController() = default;
+	explicit NetworkMenuViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addNetworkMenuChangeListener(NetworkMenuChangeListener listener) const;
+	void close() const;
+	std::optional<NetworkMenuSnapshot> getSnapshot() const;
+	void menuClosed() const;
+	void menuOpened() const;
 };
 
 class NetworkNameValidationViewController final : public detail::Handle {
@@ -30619,6 +30892,34 @@ inline void oneshot_network_delete(void* user_data, const char* result_json, con
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_network_menu_change(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<NetworkMenuChangeListener*>(user_data);
+	try {
+		std::optional<NetworkMenuSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<NetworkMenuSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_network_menu_change(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<NetworkMenuChangeListener*>(user_data);
+	try {
+		std::optional<NetworkMenuSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<NetworkMenuSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -36393,6 +36694,10 @@ inline ManageDevicesViewController Api::openManageDevicesViewController() const 
 	ManageDevicesViewController r(urnet_api_open_manage_devices_view_controller(handle()));
 	return r;
 }
+inline NetworkMenuViewController Api::openNetworkMenuViewController() const {
+	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller(handle()));
+	return r;
+}
 inline ProFeaturesViewController Api::openProFeaturesViewController() const {
 	ProFeaturesViewController r(urnet_api_open_pro_features_view_controller(handle()));
 	return r;
@@ -40788,6 +41093,34 @@ inline std::string MicrosoftSignInAttempt::getState() const {
 inline std::string MicrosoftSignInAttempt::startUrl(const std::string& api_url) const {
 	char* r_c = urnet_microsoft_sign_in_attempt_start_url(handle(), api_url.c_str());
 	return detail::takeString(r_c);
+}
+inline Sub NetworkMenuViewController::addNetworkMenuChangeListener(NetworkMenuChangeListener listener) const {
+	std::shared_ptr<NetworkMenuChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<NetworkMenuChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_network_menu_view_controller_add_network_menu_change_listener(handle(), listener_fn ? &detail::retained_network_menu_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void NetworkMenuViewController::close() const {
+	urnet_network_menu_view_controller_close(handle());
+}
+inline std::optional<NetworkMenuSnapshot> NetworkMenuViewController::getSnapshot() const {
+	char* r_c = urnet_network_menu_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkMenuSnapshot>(r_s->c_str());
+}
+inline void NetworkMenuViewController::menuClosed() const {
+	urnet_network_menu_view_controller_menu_closed(handle());
+}
+inline void NetworkMenuViewController::menuOpened() const {
+	urnet_network_menu_view_controller_menu_opened(handle());
 }
 inline void NetworkNameValidationViewController::close() const {
 	urnet_network_name_validation_view_controller_close(handle());

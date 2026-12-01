@@ -120,6 +120,7 @@ pub type urnet_network_check_cb = Option<unsafe extern "C" fn(*mut c_void, *cons
 pub type urnet_network_clients_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_network_create_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_network_delete_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_network_menu_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_network_peers_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_network_sessions_change_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
 pub type urnet_network_space_update_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -390,6 +391,7 @@ pub struct Raw {
     pub urnet_api_onboarding_offer_issue: unsafe extern "C" fn(u64, *const c_char, urnet_onboarding_offer_issue_cb, *mut c_void) -> (),
     pub urnet_api_open_client_session_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_manage_devices_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_api_open_network_menu_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_pro_features_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_redeem_balance_code: unsafe extern "C" fn(u64, *const c_char, urnet_redeem_balance_code_cb, *mut c_void) -> (),
     pub urnet_api_refresh_jwt: unsafe extern "C" fn(u64, urnet_refresh_jwt_cb, *mut c_void) -> (),
@@ -1257,6 +1259,11 @@ pub struct Raw {
     pub urnet_microsoft_sign_in_attempt_get_return_scheme: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_microsoft_sign_in_attempt_get_state: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_microsoft_sign_in_attempt_start_url: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
+    pub urnet_network_menu_view_controller_add_network_menu_change_listener: unsafe extern "C" fn(u64, urnet_network_menu_change_cb, *mut c_void) -> u64,
+    pub urnet_network_menu_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_network_menu_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_network_menu_view_controller_menu_closed: unsafe extern "C" fn(u64) -> (),
+    pub urnet_network_menu_view_controller_menu_opened: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_name_validation_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_name_validation_view_controller_network_check: unsafe extern "C" fn(u64, *const c_char, urnet_network_check_cb, *mut c_void) -> (),
     pub urnet_network_name_validation_view_controller_start: unsafe extern "C" fn(u64) -> (),
@@ -2039,6 +2046,7 @@ impl Raw {
             urnet_api_onboarding_offer_issue: unsafe { *library.get(b"urnet_api_onboarding_offer_issue\0")? },
             urnet_api_open_client_session_view_controller: unsafe { *library.get(b"urnet_api_open_client_session_view_controller\0")? },
             urnet_api_open_manage_devices_view_controller: unsafe { *library.get(b"urnet_api_open_manage_devices_view_controller\0")? },
+            urnet_api_open_network_menu_view_controller: unsafe { *library.get(b"urnet_api_open_network_menu_view_controller\0")? },
             urnet_api_open_pro_features_view_controller: unsafe { *library.get(b"urnet_api_open_pro_features_view_controller\0")? },
             urnet_api_redeem_balance_code: unsafe { *library.get(b"urnet_api_redeem_balance_code\0")? },
             urnet_api_refresh_jwt: unsafe { *library.get(b"urnet_api_refresh_jwt\0")? },
@@ -2906,6 +2914,11 @@ impl Raw {
             urnet_microsoft_sign_in_attempt_get_return_scheme: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_get_return_scheme\0")? },
             urnet_microsoft_sign_in_attempt_get_state: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_get_state\0")? },
             urnet_microsoft_sign_in_attempt_start_url: unsafe { *library.get(b"urnet_microsoft_sign_in_attempt_start_url\0")? },
+            urnet_network_menu_view_controller_add_network_menu_change_listener: unsafe { *library.get(b"urnet_network_menu_view_controller_add_network_menu_change_listener\0")? },
+            urnet_network_menu_view_controller_close: unsafe { *library.get(b"urnet_network_menu_view_controller_close\0")? },
+            urnet_network_menu_view_controller_get_snapshot: unsafe { *library.get(b"urnet_network_menu_view_controller_get_snapshot\0")? },
+            urnet_network_menu_view_controller_menu_closed: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_closed\0")? },
+            urnet_network_menu_view_controller_menu_opened: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_opened\0")? },
             urnet_network_name_validation_view_controller_close: unsafe { *library.get(b"urnet_network_name_validation_view_controller_close\0")? },
             urnet_network_name_validation_view_controller_network_check: unsafe { *library.get(b"urnet_network_name_validation_view_controller_network_check\0")? },
             urnet_network_name_validation_view_controller_start: unsafe { *library.get(b"urnet_network_name_validation_view_controller_start\0")? },
