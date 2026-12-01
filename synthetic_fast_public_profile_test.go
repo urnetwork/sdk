@@ -13,13 +13,23 @@ import (
 
 // The external Fast fixture composes public factories; this SDK-owned control
 // compares their actual devices and destination generations to platform policy.
+// Each parity test waits for its windows to reach their target, which connect's
+// process-wide backend health holds at one exit after earlier tests'
+// unreachable platforms, so it runs isolated as
+// TestDeviceH3WindowPolicyTracksLiveModeAndColdReconnect does.
 func TestSyntheticFastPublicClient32FactoryParity(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	assertSyntheticFastPublicClientFactoryParity(t, 32*1024*1024, "ios", 6)
 }
 
 // A target-only desktop override would retain its smaller receive queue cap.
 // The complete public Connect factory must precede SDK ownership attachment.
 func TestSyntheticFastPublicClient64FactoryParity(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	assertSyntheticFastPublicClientFactoryParity(t, 64*1024*1024, "android", 12)
 }
 
