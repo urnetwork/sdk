@@ -9,6 +9,8 @@
     "declaration": false,
     "declarationMap": false,
     "sourceMap": false,
+    // the examples import the sdk's source (../src) through paths
+    "rootDir": "..",
     "paths": {
       "@urnetwork/sdk": ["../src/index.ts"],
       "@urnetwork/sdk/client": ["../src/client.ts"]
