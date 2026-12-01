@@ -1280,6 +1280,7 @@ EXPORTS
 	urnet_new_offer_card_tapped_event
 	urnet_new_offer_cta_tapped_event
 	urnet_new_offer_declined_event
+	urnet_new_offer_screen_eligible_event
 	urnet_new_offer_screen_shown_event
 	urnet_new_onboarding_step_completed_event
 	urnet_new_onboarding_step_shown_event
@@ -1647,6 +1648,7 @@ EXPORTS
 	urnet_wallet_view_controller_stop
 	urnet_wallet_view_controller_validate_address
 	urnet_websocket_device_rpc_listener_close
+	urnet_welcome_offer_shows
 	urnet_widget_unpaid_data_provided_for_provider_status
 	urnet_write_heap_profile
 	urnet_write_heap_profile_for_diag

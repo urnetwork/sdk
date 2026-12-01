@@ -379,6 +379,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_EVENT_OFFER_CARD_TAPPED "offer.card.tapped"
 #define URNET_EVENT_OFFER_CTA_TAPPED "offer.cta.tapped"
 #define URNET_EVENT_OFFER_DECLINED "offer.declined"
+#define URNET_EVENT_OFFER_SCREEN_ELIGIBLE "offer.screen.eligible"
 #define URNET_EVENT_OFFER_SCREEN_SHOWN "offer.screen.shown"
 #define URNET_EVENT_ONBOARDING_STEP_COMPLETED "onboarding.step.completed"
 #define URNET_EVENT_ONBOARDING_STEP_SHOWN "onboarding.step.shown"
@@ -3178,6 +3179,7 @@ uint64_t urnet_new_network_space_manager_with_api_alt(const char* storage_path, 
 char* urnet_new_offer_card_tapped_event(const char* plan);
 char* urnet_new_offer_cta_tapped_event(const char* plan, const char* store);
 char* urnet_new_offer_declined_event(const char* control, int64_t elapsed_ms);
+char* urnet_new_offer_screen_eligible_event(const char* surface, const char* experiment, const char* variant, bool available);
 char* urnet_new_offer_screen_shown_event(const char* surface, const char* experiment, const char* variant, const char* tier, double price_shown, const char* currency, int64_t expires_in_s);
 char* urnet_new_onboarding_step_completed_event(const char* step, int64_t index, int64_t elapsed_ms);
 char* urnet_new_onboarding_step_shown_event(const char* step, int64_t index, int64_t elapsed_ms);
@@ -3303,6 +3305,7 @@ char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
 char* urnet_vless_securities(void);
 char* urnet_vless_settings_link(const char* settings_json);
+bool urnet_welcome_offer_shows(const char* variant, bool available);
 char* urnet_widget_unpaid_data_provided_for_provider_status(const char* result_json);
 bool urnet_write_heap_profile(const char* path, char** out_error);
 char* urnet_write_heap_profile_for_diag(const char* path, char** out_error);

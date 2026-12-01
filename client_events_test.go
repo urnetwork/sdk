@@ -76,7 +76,9 @@ func TestClientEventConstructors(t *testing.T) {
 	}
 
 	names := ClientEventNames()
-	connect.AssertEqual(t, 26, names.Len())
+	// the 15 onboarding events, the 10 in-app re-engagement events, the
+	// welcome offer decision and the paywall impression
+	connect.AssertEqual(t, 27, names.Len())
 	sorted := names.getAll()
 	connect.AssertEqual(t, true, sort.StringsAreSorted(sorted))
 }

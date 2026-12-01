@@ -1783,6 +1783,7 @@ module URnetwork
       attach_function :urnet_new_offer_card_tapped_event, [:string], :pointer, blocking: true
       attach_function :urnet_new_offer_cta_tapped_event, [:string, :string], :pointer, blocking: true
       attach_function :urnet_new_offer_declined_event, [:string, :int64], :pointer, blocking: true
+      attach_function :urnet_new_offer_screen_eligible_event, [:string, :string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_new_offer_screen_shown_event, [:string, :string, :string, :string, :double, :string, :int64], :pointer, blocking: true
       attach_function :urnet_new_onboarding_step_completed_event, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_onboarding_step_shown_event, [:string, :int64, :int64], :pointer, blocking: true
@@ -1905,6 +1906,7 @@ module URnetwork
       attach_function :urnet_vless_networks, [], :pointer, blocking: true
       attach_function :urnet_vless_securities, [], :pointer, blocking: true
       attach_function :urnet_vless_settings_link, [:string], :pointer, blocking: true
+      attach_function :urnet_welcome_offer_shows, [:string, :bool], :bool, blocking: true
       attach_function :urnet_widget_unpaid_data_provided_for_provider_status, [:string], :pointer, blocking: true
       attach_function :urnet_write_heap_profile, [:string, :pointer], :bool, blocking: true
       attach_function :urnet_write_heap_profile_for_diag, [:string, :pointer], :pointer, blocking: true

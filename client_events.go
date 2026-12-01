@@ -129,6 +129,9 @@ var clientEventPropKeys = map[string][]string{
 	// the paywall impression (client_events_paywall.go)
 	EventPaywallShown: {"entry_point", "feature", "offer"},
 
+	// the welcome offer decision (client_events_exposure.go)
+	EventOfferScreenEligible: {"surface", "shows", "experiment", "variant"},
+
 	EventReengageReminderScheduled:      {"experiment", "variant", "day", "fire_in_s", "permission", "enabled", "highlight"},
 	EventReengageReminderOpened:         {"day", "highlight"},
 	EventReengageReminderSettingChanged: {"enabled"},

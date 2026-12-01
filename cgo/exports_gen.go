@@ -21236,6 +21236,16 @@ func urnet_new_offer_declined_event(control *C.char, elapsedMs C.int64_t) *C.cha
 	return cJson(r0, "urnet_new_offer_declined_event")
 }
 
+//export urnet_new_offer_screen_eligible_event
+func urnet_new_offer_screen_eligible_event(surface *C.char, experiment *C.char, variant *C.char, available C.bool) *C.char {
+	defer cgoGuard("urnet_new_offer_screen_eligible_event")
+	r0 := sdk.NewOfferScreenEligibleEvent(goString(surface), goString(experiment), goString(variant), bool(available))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_offer_screen_eligible_event")
+}
+
 //export urnet_new_offer_screen_shown_event
 func urnet_new_offer_screen_shown_event(surface *C.char, experiment *C.char, variant *C.char, tier *C.char, priceShown C.double, currency *C.char, expiresInS C.int64_t) *C.char {
 	defer cgoGuard("urnet_new_offer_screen_shown_event")
@@ -25600,6 +25610,13 @@ func urnet_websocket_device_rpc_listener_close(self C.uint64_t, outError **C.cha
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_welcome_offer_shows
+func urnet_welcome_offer_shows(variant *C.char, available C.bool) C.bool {
+	defer cgoGuard("urnet_welcome_offer_shows")
+	r0 := sdk.WelcomeOfferShows(goString(variant), bool(available))
+	return C.bool(r0)
 }
 
 //export urnet_widget_unpaid_data_provided_for_provider_status

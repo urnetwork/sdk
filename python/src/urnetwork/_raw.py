@@ -3309,6 +3309,8 @@ def bind(lib):
     lib.urnet_new_offer_cta_tapped_event.restype = c_void_p
     lib.urnet_new_offer_declined_event.argtypes = [c_char_p, c_int64]
     lib.urnet_new_offer_declined_event.restype = c_void_p
+    lib.urnet_new_offer_screen_eligible_event.argtypes = [c_char_p, c_char_p, c_char_p, c_bool]
+    lib.urnet_new_offer_screen_eligible_event.restype = c_void_p
     lib.urnet_new_offer_screen_shown_event.argtypes = [c_char_p, c_char_p, c_char_p, c_char_p, c_double, c_char_p, c_int64]
     lib.urnet_new_offer_screen_shown_event.restype = c_void_p
     lib.urnet_new_onboarding_step_completed_event.argtypes = [c_char_p, c_int64, c_int64]
@@ -3553,6 +3555,8 @@ def bind(lib):
     lib.urnet_vless_securities.restype = c_void_p
     lib.urnet_vless_settings_link.argtypes = [c_char_p]
     lib.urnet_vless_settings_link.restype = c_void_p
+    lib.urnet_welcome_offer_shows.argtypes = [c_char_p, c_bool]
+    lib.urnet_welcome_offer_shows.restype = c_bool
     lib.urnet_widget_unpaid_data_provided_for_provider_status.argtypes = [c_char_p]
     lib.urnet_widget_unpaid_data_provided_for_provider_status.restype = c_void_p
     lib.urnet_write_heap_profile.argtypes = [c_char_p, POINTER(c_void_p)]
