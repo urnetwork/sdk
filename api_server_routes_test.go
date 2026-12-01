@@ -151,6 +151,43 @@ var sdkApiUrlsPlannedOnServer = map[string]bool{
 	"/auth/microsoft/start":      true,
 }
 
+// Urls the sdk calls, or lists in apiAdminRouteAccess, that server's main
+// routes and server's sidecar branch does not yet: the sdk's sidecar branch
+// merged its main before server's did (QD-1462), and server's merge of its main
+// (main-merge-server) brings their routes. While the server checkout beside the
+// sdk lacks one it is logged, not failed, as a planned url is; once the server
+// routes one, it is checked like any other. Remove the list once server's
+// sidecar branch has merged its main.
+var sdkApiUrlsOnServerMain = map[string]bool{
+	// called: the blocker list's update, the ctf client and the Stripe
+	// checkout's verification
+	"/blocker/update":                      true,
+	"/sn/ctf/client":                       true,
+	"/subscription/verify-stripe-checkout": true,
+	// admin routes apiAdminRouteAccess lists before any sdk call sends them
+	"/pay/gamma/settings": true,
+	"/lag/drift-test":     true,
+}
+
+// Every entry of sdkApiUrlsOnServerMain names a url the sdk calls or a route
+// apiAdminRouteAccess lists, so the list cannot outlive what it excuses.
+func TestSdkApiUrlsOnServerMainAreTheSdks(t *testing.T) {
+	paths := map[string]bool{}
+	for _, url := range sdkApiUrls(t, ".") {
+		paths[url.path] = true
+	}
+	for route := range apiAdminRouteAccess {
+		if _, path, found := strings.Cut(route, " "); found {
+			paths[path] = true
+		}
+	}
+	for path := range sdkApiUrlsOnServerMain {
+		if !paths[path] {
+			t.Errorf("%s is neither called by the sdk nor listed in apiAdminRouteAccess; remove it", path)
+		}
+	}
+}
+
 // splitPlannedSdkApiUrls separates the unrouted urls that are planned on the
 // server from the ones to report.
 func splitPlannedSdkApiUrls(unrouted []*sdkApiUrl, planned map[string]bool) (reported []*sdkApiUrl, plannedUrls []*sdkApiUrl) {
@@ -321,6 +358,10 @@ func TestSdkApiUrlsMatchServerRoutes(t *testing.T) {
 	reported, planned := splitPlannedSdkApiUrls(unroutedSdkApiUrls(sdkApiUrls(t, "."), routes), sdkApiUrlsPlannedOnServer)
 	for _, url := range planned {
 		t.Logf("SDK calls %s (%s), planned on the server and not routed yet", url.path, url.position)
+	}
+	reported, onServerMain := splitPlannedSdkApiUrls(reported, sdkApiUrlsOnServerMain)
+	for _, url := range onServerMain {
+		t.Logf("SDK calls %s (%s), routed on server's main and not yet on this server branch", url.path, url.position)
 	}
 	for _, url := range reported {
 		t.Errorf("SDK calls %s (%s) but the server no longer routes it", url.path, url.position)

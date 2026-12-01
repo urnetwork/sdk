@@ -518,6 +518,12 @@ func TestApiAdminRoutesMatchTheServer(t *testing.T) {
 				t.Logf("apiAdminRouteAccess has %q ahead of the server, which plans it", route)
 				continue
 			}
+			// an admin route of server's main, which this server branch gains
+			// with server's merge of its main (sdkApiUrlsOnServerMain, QD-1462)
+			if _, path, found := strings.Cut(route, " "); found && sdkApiUrlsOnServerMain[path] {
+				t.Logf("apiAdminRouteAccess has %q, an admin route of server's main this server branch does not route yet", route)
+				continue
+			}
 			t.Errorf("apiAdminRouteAccess has %q, which is not an admin route on the server", route)
 		}
 	}
