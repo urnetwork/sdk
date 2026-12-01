@@ -783,7 +783,9 @@ type DeviceLocalSettings struct {
 	// settings and the c abi json do not change.
 	contractErrorLogInterval time.Duration
 
-	// the time window and max count of retained block actions
+	// the time window and max count of retained block actions, and of the
+	// retained dns lookups (dns_lookup.go): the owner asked for the dns lookup
+	// window to keep exactly the local traffic window's bounds (2026-12-01)
 	//
 	//gomobile:noexport time.Duration — bound as GetBlockActionWindowMillis/SetBlockActionWindowMillis
 	BlockActionWindowDuration time.Duration
@@ -1546,6 +1548,10 @@ type DeviceLocal struct {
 	// the recent routing decisions, newest last, gated by
 	// `BlockActionWindowDuration`/`BlockActionWindowMaxCount`
 	blockActions []*BlockAction
+	// the recent dns lookups, oldest first, gated by the same two settings
+	// (dns_lookup.go), and the removal of the live mux's lookup callback
+	dnsLookups   dnsLookupRing
+	dnsLookupSub func()
 	// packet stats accumulated from closed clients. the live client's
 	// stats are added on top
 	packetStatsBase                    connect.PacketStats
@@ -1644,6 +1650,9 @@ type DeviceLocal struct {
 	// its listeners (device_local_post_quantum.go). Always set; its checks run
 	// only on a device that is not hosted
 	postQuantumNotice *deviceLocalPostQuantumNotice
+
+	// fed by updateDnsLookups once per epoch while lookups arrive
+	dnsLookupWindowChangeListeners *connect.CallbackList[DnsLookupWindowChangeListener]
 
 	blockActionWindowChangeListeners         *connect.CallbackList[BlockActionWindowChangeListener]
 	blockStatsChangeListeners                *connect.CallbackList[BlockStatsChangeListener]
@@ -2303,6 +2312,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		authLogoutListeners:                      connect.NewCallbackList[AuthLogoutListener](),
 		authPublication:                          authPublication,
 		blockActionWindowChangeListeners:         connect.NewCallbackList[BlockActionWindowChangeListener](),
+		dnsLookupWindowChangeListeners:           connect.NewCallbackList[DnsLookupWindowChangeListener](),
 		blockStatsChangeListeners:                connect.NewCallbackList[BlockStatsChangeListener](),
 		blockActionOverridesChangeListeners:      connect.NewCallbackList[BlockActionOverridesChangeListener](),
 		transportSettingsChangeListeners:         connect.NewCallbackList[TransportSettingsChangeListener](),
@@ -5978,6 +5988,8 @@ func (self *DeviceLocal) applyDestination(
 				self.upgradeMuxLiveSettings = self.upgradeMuxSettings
 				// the dns resolver status follows this mux's resolver health
 				self.dnsResolverMuxChangedWithLock(upgradeMux)
+				// the dns lookup window takes this mux's lookups
+				self.dnsLookupMuxChangedWithLock(upgradeMux)
 				// pre-warm the DoH connections in the background: the tunnel dials park
 				// until the window can carry traffic and complete at tunnel-up, so the
 				// first lookup rides an already-open connection (see UpgradeMux.WarmDns)
@@ -7305,6 +7317,8 @@ func (self *DeviceLocal) closeUpgradeMuxWithLock() *connect.UpgradeMux {
 	self.upgradeMuxLiveSettings = nil
 	// no resolver until the next mux: the status reads unknown
 	self.dnsResolverMuxChangedWithLock(nil)
+	// the window keeps the lookups it has until they age out
+	self.dnsLookupMuxChangedWithLock(nil)
 	self.startLifecycleWorkerWithLock(func() {
 		_ = upgradeMux.WaitForPump(context.Background())
 	})

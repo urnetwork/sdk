@@ -47,6 +47,9 @@ type ViewControllerManager interface {
 
 	OpenBlockActionViewController() *BlockActionViewController
 
+	// the dns screen's live lookup list (dns_lookup_view_controller.go)
+	OpenDnsLookupViewController() *DnsLookupViewController
+
 	OpenPostQuantumIdentityViewController() *PostQuantumIdentityViewController
 
 	OpenExtenderViewController() *ExtenderViewController
@@ -191,6 +194,12 @@ func (self *viewControllerManager) OpenPointsLeaderboardViewController() *Points
 
 func (self *viewControllerManager) OpenBlockActionViewController() *BlockActionViewController {
 	vc := newBlockActionViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenDnsLookupViewController() *DnsLookupViewController {
+	vc := newDnsLookupViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }

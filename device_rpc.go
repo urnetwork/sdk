@@ -352,6 +352,7 @@ type DeviceRemote struct {
 	postQuantumUnavailableChangeListeners    map[connect.Id]PostQuantumUnavailableChangeListener
 	transportDelayChangeListeners            map[connect.Id]TransportDelayChangeListener
 	blockActionWindowChangeListeners         map[connect.Id]BlockActionWindowChangeListener
+	dnsLookupWindowChangeListeners           map[connect.Id]DnsLookupWindowChangeListener
 	blockStatsChangeListeners                map[connect.Id]BlockStatsChangeListener
 	blockActionOverridesChangeListeners      map[connect.Id]BlockActionOverridesChangeListener
 	transportSettingsChangeListeners         map[connect.Id]TransportSettingsChangeListener
@@ -446,6 +447,9 @@ type DeviceRemote struct {
 	// the last dns resolver status read or pushed, which the getter answers
 	// while the device process cannot be reached
 	lastDnsResolverStatus *DnsResolverStatus
+	// the last dns lookup window read or pushed, which the getter answers
+	// while the device process cannot be reached
+	lastDnsLookupWindow *DnsLookupWindow
 	// the last transport quality the local device answered or pushed, read
 	// while the rpc is down. Guarded by stateLock, as is the revision, which
 	// keeps a read from replacing a push or another read published while it
@@ -637,6 +641,7 @@ func newDeviceRemoteWithOverrides(
 		postQuantumUnavailableChangeListeners:    map[connect.Id]PostQuantumUnavailableChangeListener{},
 		transportDelayChangeListeners:            map[connect.Id]TransportDelayChangeListener{},
 		blockActionWindowChangeListeners:         map[connect.Id]BlockActionWindowChangeListener{},
+		dnsLookupWindowChangeListeners:           map[connect.Id]DnsLookupWindowChangeListener{},
 		blockStatsChangeListeners:                map[connect.Id]BlockStatsChangeListener{},
 		blockActionOverridesChangeListeners:      map[connect.Id]BlockActionOverridesChangeListener{},
 		transportSettingsChangeListeners:         map[connect.Id]TransportSettingsChangeListener{},
@@ -839,6 +844,7 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		PostQuantumUnavailableChangeListenerIds:   slices.Collect(maps.Keys(self.postQuantumUnavailableChangeListeners)),
 		TransportDelayChangeListenerIds:           slices.Collect(maps.Keys(self.transportDelayChangeListeners)),
 		BlockActionWindowChangeListenerIds:        slices.Collect(maps.Keys(self.blockActionWindowChangeListeners)),
+		DnsLookupWindowChangeListenerIds:          slices.Collect(maps.Keys(self.dnsLookupWindowChangeListeners)),
 		BlockStatsChangeListenerIds:               slices.Collect(maps.Keys(self.blockStatsChangeListeners)),
 		BlockActionOverridesChangeListenerIds:     slices.Collect(maps.Keys(self.blockActionOverridesChangeListeners)),
 		TransportSettingsChangeListenerIds: append(
@@ -8279,6 +8285,7 @@ type DeviceRemoteSyncRequest struct {
 	PostQuantumUnavailableChangeListenerIds    []connect.Id
 	TransportDelayChangeListenerIds            []connect.Id
 	BlockActionWindowChangeListenerIds         []connect.Id
+	DnsLookupWindowChangeListenerIds           []connect.Id
 	BlockStatsChangeListenerIds                []connect.Id
 	BlockActionOverridesChangeListenerIds      []connect.Id
 	TransportSettingsChangeListenerIds         []connect.Id
@@ -10206,6 +10213,7 @@ type DeviceLocalRpc struct {
 	postQuantumUnavailableChangeListenerIds    map[connect.Id]bool
 	transportDelayChangeListenerIds            map[connect.Id]bool
 	blockActionWindowChangeListenerIds         map[connect.Id]bool
+	dnsLookupWindowChangeListenerIds           map[connect.Id]bool
 	blockStatsChangeListenerIds                map[connect.Id]bool
 	blockActionOverridesChangeListenerIds      map[connect.Id]bool
 	transportSettingsChangeListenerIds         map[connect.Id]bool
@@ -10262,6 +10270,7 @@ type DeviceLocalRpc struct {
 	postQuantumUnavailableChangeListenerSub    Sub
 	transportDelayChangeListenerSub            Sub
 	blockActionWindowChangeListenerSub         Sub
+	dnsLookupWindowChangeListenerSub           Sub
 	blockStatsChangeListenerSub                Sub
 	blockActionOverridesChangeListenerSub      Sub
 	transportSettingsChangeListenerSub         Sub
@@ -10353,6 +10362,7 @@ func newDeviceLocalRpc(
 		postQuantumUnavailableChangeListenerIds:    map[connect.Id]bool{},
 		transportDelayChangeListenerIds:            map[connect.Id]bool{},
 		blockActionWindowChangeListenerIds:         map[connect.Id]bool{},
+		dnsLookupWindowChangeListenerIds:           map[connect.Id]bool{},
 		blockStatsChangeListenerIds:                map[connect.Id]bool{},
 		blockActionOverridesChangeListenerIds:      map[connect.Id]bool{},
 		transportSettingsChangeListenerIds:         map[connect.Id]bool{},
@@ -10602,6 +10612,9 @@ func (self *DeviceLocalRpc) closeService() {
 	}
 	for blockActionWindowChangeListenerId, _ := range self.blockActionWindowChangeListenerIds {
 		self.removeBlockActionWindowChangeListener(blockActionWindowChangeListenerId)
+	}
+	for dnsLookupWindowChangeListenerId := range self.dnsLookupWindowChangeListenerIds {
+		self.removeDnsLookupWindowChangeListenerWithLock(dnsLookupWindowChangeListenerId)
 	}
 	for blockStatsChangeListenerId, _ := range self.blockStatsChangeListenerIds {
 		self.removeBlockStatsChangeListener(blockStatsChangeListenerId)
@@ -11295,6 +11308,9 @@ func (self *DeviceLocalRpc) Sync(
 	for _, blockActionWindowChangeListenerId := range syncRequest.BlockActionWindowChangeListenerIds {
 		self.addBlockActionWindowChangeListener(blockActionWindowChangeListenerId)
 	}
+	for _, dnsLookupWindowChangeListenerId := range syncRequest.DnsLookupWindowChangeListenerIds {
+		self.addDnsLookupWindowChangeListenerWithLock(dnsLookupWindowChangeListenerId)
+	}
 	for _, blockStatsChangeListenerId := range syncRequest.BlockStatsChangeListenerIds {
 		self.addBlockStatsChangeListener(blockStatsChangeListenerId)
 	}
@@ -11493,6 +11509,9 @@ func (self *DeviceLocalRpc) SyncReverse(_ RpcNoArg, _ RpcVoid) error {
 	}
 	if self.blockActionWindowChangeListenerSub != nil {
 		self.blockActionWindowChanged(self.deviceLocal.GetBlockActions())
+	}
+	if self.dnsLookupWindowChangeListenerSub != nil {
+		self.dnsLookupWindowChangedWithLock(self.deviceLocal.GetDnsLookups())
 	}
 	if self.blockStatsChangeListenerSub != nil {
 		self.blockStatsChanged(self.deviceLocal.GetBlockStats())

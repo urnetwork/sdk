@@ -394,6 +394,16 @@ inline constexpr int64_t DeviceRpcVersion = 3;
 inline constexpr int64_t DeviceRpcWsBinary = 2;
 inline constexpr int64_t DeviceRpcWsPing = 9;
 inline constexpr const char* Disconnected = "DISCONNECTED";
+inline constexpr const char* DnsLookupResultAnswered = "answered";
+inline constexpr const char* DnsLookupResultBlocked = "blocked";
+inline constexpr const char* DnsLookupResultFailed = "failed";
+inline constexpr const char* DnsLookupResultNoRecords = "noRecords";
+inline constexpr const char* DnsLookupResultTruncated = "truncated";
+inline constexpr const char* DnsLookupSourceBlocker = "blocker";
+inline constexpr const char* DnsLookupSourceFailover = "failover";
+inline constexpr const char* DnsLookupSourceFallback = "fallback";
+inline constexpr const char* DnsLookupSourceLocal = "local";
+inline constexpr const char* DnsLookupSourceResolver = "resolver";
 inline constexpr const char* DnsPickKindCustom = "custom";
 inline constexpr const char* DnsPickKindDefault = "default";
 inline constexpr const char* DnsPickKindPreset = "preset";
@@ -1043,6 +1053,7 @@ class DeviceRemote;
 class DeviceRpcKeyMaterial;
 class DeviceStats;
 class DevicesViewController;
+class DnsLookupViewController;
 class ExtenderViewController;
 class FeedbackViewController;
 class LocalAuthStateSnapshot;
@@ -1230,6 +1241,9 @@ struct DeviceRemoteAddress;
 struct DeviceSetNameArgs;
 struct DeviceSetNameError;
 struct DeviceSetNameResult;
+struct DnsLookup;
+struct DnsLookupSummary;
+struct DnsLookupWindow;
 struct DnsPreset;
 struct DnsPick;
 struct DnsPresetProvider;
@@ -1592,6 +1606,7 @@ using CryptoPaymentCoinList = std::vector<CryptoPaymentCoin>;
 using CryptoPaymentStepList = std::vector<CryptoPaymentStep>;
 using CryptoPaymentTabList = std::vector<CryptoPaymentTab>;
 using DestinationExitList = std::vector<DestinationExit>;
+using DnsLookupList = std::vector<DnsLookup>;
 using DnsPickList = std::vector<DnsPick>;
 using DnsPresetList = std::vector<DnsPreset>;
 using DnsPresetProviderList = std::vector<DnsPresetProvider>;
@@ -2872,6 +2887,36 @@ struct DeviceSetNameError {
 
 struct DeviceSetNameResult {
 	std::optional<DeviceSetNameError> error;
+};
+
+struct DnsLookup {
+	std::optional<std::string> DnsLookupId;
+	int64_t Time{};
+	std::string Name{};
+	std::string Type{};
+	std::string Result{};
+	std::string Rcode{};
+	std::optional<StringList> Addrs;
+	int64_t AnswerCount{};
+	std::string Source{};
+	std::string PresetId{};
+	std::string Server{};
+	bool Cached{};
+	bool Stale{};
+	bool Blocked{};
+	bool BlockedByPreset{};
+	int64_t LatencyMillis{};
+};
+
+struct DnsLookupSummary {
+	std::string ResultKey{};
+	std::string SourceKey{};
+	std::string SourceNameProvider{};
+	std::string SourceCountryCode{};
+};
+
+struct DnsLookupWindow {
+	std::optional<DnsLookupList> DnsLookups;
 };
 
 struct DnsPreset {
@@ -6004,6 +6049,12 @@ inline void to_json(nlohmann::json& j, const DeviceSetNameError& v);
 inline void from_json(const nlohmann::json& j, DeviceSetNameError& v);
 inline void to_json(nlohmann::json& j, const DeviceSetNameResult& v);
 inline void from_json(const nlohmann::json& j, DeviceSetNameResult& v);
+inline void to_json(nlohmann::json& j, const DnsLookup& v);
+inline void from_json(const nlohmann::json& j, DnsLookup& v);
+inline void to_json(nlohmann::json& j, const DnsLookupSummary& v);
+inline void from_json(const nlohmann::json& j, DnsLookupSummary& v);
+inline void to_json(nlohmann::json& j, const DnsLookupWindow& v);
+inline void from_json(const nlohmann::json& j, DnsLookupWindow& v);
 inline void to_json(nlohmann::json& j, const DnsPreset& v);
 inline void from_json(const nlohmann::json& j, DnsPreset& v);
 inline void to_json(nlohmann::json& j, const DnsPick& v);
@@ -12390,6 +12441,129 @@ inline void from_json(const nlohmann::json& j, DeviceSetNameResult& v) {
 		DeviceSetNameError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const DnsLookup& v) {
+	j = nlohmann::json::object();
+	if (v.DnsLookupId) {
+		j["DnsLookupId"] = *v.DnsLookupId;
+	}
+	j["Time"] = v.Time;
+	j["Name"] = v.Name;
+	j["Type"] = v.Type;
+	j["Result"] = v.Result;
+	j["Rcode"] = v.Rcode;
+	if (v.Addrs) {
+		j["Addrs"] = *v.Addrs;
+	}
+	j["AnswerCount"] = v.AnswerCount;
+	j["Source"] = v.Source;
+	j["PresetId"] = v.PresetId;
+	j["Server"] = v.Server;
+	j["Cached"] = v.Cached;
+	j["Stale"] = v.Stale;
+	j["Blocked"] = v.Blocked;
+	j["BlockedByPreset"] = v.BlockedByPreset;
+	j["LatencyMillis"] = v.LatencyMillis;
+}
+inline void from_json(const nlohmann::json& j, DnsLookup& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("DnsLookupId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.DnsLookupId = std::move(tmp);
+	}
+	if (auto it = j.find("Time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Time);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("Type"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Type);
+	}
+	if (auto it = j.find("Result"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Result);
+	}
+	if (auto it = j.find("Rcode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Rcode);
+	}
+	if (auto it = j.find("Addrs"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.Addrs = std::move(tmp);
+	}
+	if (auto it = j.find("AnswerCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AnswerCount);
+	}
+	if (auto it = j.find("Source"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Source);
+	}
+	if (auto it = j.find("PresetId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PresetId);
+	}
+	if (auto it = j.find("Server"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Server);
+	}
+	if (auto it = j.find("Cached"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Cached);
+	}
+	if (auto it = j.find("Stale"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Stale);
+	}
+	if (auto it = j.find("Blocked"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Blocked);
+	}
+	if (auto it = j.find("BlockedByPreset"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BlockedByPreset);
+	}
+	if (auto it = j.find("LatencyMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LatencyMillis);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const DnsLookupSummary& v) {
+	j = nlohmann::json::object();
+	j["ResultKey"] = v.ResultKey;
+	j["SourceKey"] = v.SourceKey;
+	j["SourceNameProvider"] = v.SourceNameProvider;
+	j["SourceCountryCode"] = v.SourceCountryCode;
+}
+inline void from_json(const nlohmann::json& j, DnsLookupSummary& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ResultKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ResultKey);
+	}
+	if (auto it = j.find("SourceKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SourceKey);
+	}
+	if (auto it = j.find("SourceNameProvider"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SourceNameProvider);
+	}
+	if (auto it = j.find("SourceCountryCode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SourceCountryCode);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const DnsLookupWindow& v) {
+	j = nlohmann::json::object();
+	if (v.DnsLookups) {
+		j["DnsLookups"] = *v.DnsLookups;
+	}
+}
+inline void from_json(const nlohmann::json& j, DnsLookupWindow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("DnsLookups"); it != j.end() && !it->is_null()) {
+		DnsLookupList tmp{};
+		it->get_to(tmp);
+		v.DnsLookups = std::move(tmp);
 	}
 }
 
@@ -25483,6 +25657,8 @@ using DeleteApiKeyCallback = std::function<void(std::optional<DeleteApiKeyResult
 using DeviceConfigurationChangedListener = std::function<void()>;
 using DeviceRecreatedListener = std::function<void()>;
 using DeviceSetNameCallback = std::function<void(std::optional<DeviceSetNameResult> result, std::optional<std::string> err_param)>;
+using DnsLookupWindowChangeListener = std::function<void(std::optional<DnsLookupWindow> dns_lookup_window)>;
+using DnsLookupsListener = std::function<void()>;
 using DnsResolverSettingsChangeListener = std::function<void(std::optional<DnsResolverSettings> dns_resolver_settings)>;
 using DnsResolverStatusChangeListener = std::function<void(std::optional<DnsResolverStatus> dns_resolver_status)>;
 using ExtenderProvideStatusChangeListener = std::function<void(std::optional<ExtenderProvideStatus> status)>;
@@ -25725,6 +25901,7 @@ public:
 	Sub addConnectedProviderLocationChangeListener(ConnectedProviderLocationChangeListener listener) const;
 	Sub addContractStatusChangeListener(ContractStatusChangeListener listener) const;
 	Sub addDefaultLocationChangeListener(DefaultLocationChangeListener listener) const;
+	Sub addDnsLookupWindowChangeListener(DnsLookupWindowChangeListener listener) const;
 	Sub addDnsResolverSettingsChangeListener(DnsResolverSettingsChangeListener listener) const;
 	Sub addDnsResolverStatusChangeListener(DnsResolverStatusChangeListener listener) const;
 	Sub addEgressContractDetailsChangeListener(ContractDetailsChangeListener listener) const;
@@ -25785,6 +25962,7 @@ public:
 	std::string getControlIpFamilyStatus() const;
 	std::optional<ConnectLocation> getDefaultLocation() const;
 	int64_t getDnsBlockedCount() const;
+	std::optional<DnsLookupWindow> getDnsLookups() const;
 	std::optional<DnsResolverSettings> getDnsResolverSettings() const;
 	std::optional<DnsResolverStatus> getDnsResolverStatus() const;
 	bool getDone() const;
@@ -26406,6 +26584,7 @@ public:
 	void closeContractViewController(const ContractViewController& vc) const;
 	void closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
+	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
@@ -26459,6 +26638,7 @@ public:
 	ContractViewController openContractViewController() const;
 	CryptoInvoiceViewController openCryptoInvoiceViewController() const;
 	DevicesViewController openDevicesViewController() const;
+	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
 	FeedbackViewController openFeedbackViewController() const;
 	LocationsViewController openLocationsViewController() const;
@@ -26601,6 +26781,7 @@ public:
 	void closeContractViewController(const ContractViewController& vc) const;
 	void closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
+	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
 	void closeManageDevicesViewController(const ManageDevicesViewController& vc) const;
 	void closePeerViewController(const PeerViewController& vc) const;
@@ -26636,6 +26817,7 @@ public:
 	ContractViewController openContractViewController() const;
 	CryptoInvoiceViewController openCryptoInvoiceViewController() const;
 	DevicesViewController openDevicesViewController() const;
+	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
 	FeedbackViewController openFeedbackViewController() const;
 	LocationsViewController openLocationsViewController() const;
@@ -26716,6 +26898,22 @@ public:
 	Sub addNetworkClientsListener(NetworkClientsListener listener) const;
 	std::string clientId() const;
 	void close() const;
+	void start() const;
+	void stop() const;
+};
+
+class DnsLookupViewController final : public detail::Handle {
+public:
+	DnsLookupViewController() = default;
+	explicit DnsLookupViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addDnsLookupsListener(DnsLookupsListener listener) const;
+	void close() const;
+	void dnsLookupWindowChanged(const std::optional<DnsLookupWindow>& dns_lookup_window) const;
+	std::optional<DnsLookupList> getDnsLookups() const;
+	int64_t getMaxDnsLookups() const;
+	int64_t getWindowDurationSeconds() const;
+	void setMaxDnsLookups(int64_t max_dns_lookups) const;
+	void setWindowDurationSeconds(int64_t seconds) const;
 	void start() const;
 	void stop() const;
 };
@@ -29426,6 +29624,54 @@ inline void oneshot_device_set_name(void* user_data, const char* result_json, co
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_dns_lookup_window_change(void* user_data, const char* dns_lookup_window_json) {
+	auto* f = static_cast<DnsLookupWindowChangeListener*>(user_data);
+	try {
+		std::optional<DnsLookupWindow> dns_lookup_window_v;
+		if (dns_lookup_window_json) {
+			dns_lookup_window_v = parseJson<DnsLookupWindow>(dns_lookup_window_json);
+		}
+		(*f)(std::move(dns_lookup_window_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_dns_lookup_window_change(void* user_data, const char* dns_lookup_window_json) {
+	auto* f = static_cast<DnsLookupWindowChangeListener*>(user_data);
+	try {
+		std::optional<DnsLookupWindow> dns_lookup_window_v;
+		if (dns_lookup_window_json) {
+			dns_lookup_window_v = parseJson<DnsLookupWindow>(dns_lookup_window_json);
+		}
+		(*f)(std::move(dns_lookup_window_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_dns_lookups(void* user_data) {
+	auto* f = static_cast<DnsLookupsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_dns_lookups(void* user_data) {
+	auto* f = static_cast<DnsLookupsListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -34909,6 +35155,17 @@ inline Sub Device::addDefaultLocationChangeListener(DefaultLocationChangeListene
 	}
 	return r;
 }
+inline Sub Device::addDnsLookupWindowChangeListener(DnsLookupWindowChangeListener listener) const {
+	std::shared_ptr<DnsLookupWindowChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<DnsLookupWindowChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_dns_lookup_window_change_listener(handle(), listener_fn ? &detail::retained_dns_lookup_window_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addDnsResolverSettingsChangeListener(DnsResolverSettingsChangeListener listener) const {
 	std::shared_ptr<DnsResolverSettingsChangeListener> listener_fn;
 	if (listener) {
@@ -35429,6 +35686,14 @@ inline std::optional<ConnectLocation> Device::getDefaultLocation() const {
 inline int64_t Device::getDnsBlockedCount() const {
 	int64_t r = urnet_device_get_dns_blocked_count(handle());
 	return r;
+}
+inline std::optional<DnsLookupWindow> Device::getDnsLookups() const {
+	char* r_c = urnet_device_get_dns_lookups(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<DnsLookupWindow>(r_s->c_str());
 }
 inline std::optional<DnsResolverSettings> Device::getDnsResolverSettings() const {
 	char* r_c = urnet_device_get_dns_resolver_settings(handle());
@@ -38493,6 +38758,9 @@ inline void DeviceLocal::closeCryptoInvoiceViewController(const CryptoInvoiceVie
 inline void DeviceLocal::closeDevicesViewController(const DevicesViewController& vc) const {
 	urnet_device_local_close_devices_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closeDnsLookupViewController(const DnsLookupViewController& vc) const {
+	urnet_device_local_close_dns_lookup_view_controller(handle(), vc.handle());
+}
 inline void DeviceLocal::closeLocationsViewController(const LocationsViewController& vc) const {
 	urnet_device_local_close_locations_view_controller(handle(), vc.handle());
 }
@@ -38764,6 +39032,10 @@ inline CryptoInvoiceViewController DeviceLocal::openCryptoInvoiceViewController(
 }
 inline DevicesViewController DeviceLocal::openDevicesViewController() const {
 	DevicesViewController r(urnet_device_local_open_devices_view_controller(handle()));
+	return r;
+}
+inline DnsLookupViewController DeviceLocal::openDnsLookupViewController() const {
+	DnsLookupViewController r(urnet_device_local_open_dns_lookup_view_controller(handle()));
 	return r;
 }
 inline ExtenderViewController DeviceLocal::openExtenderViewController() const {
@@ -39385,6 +39657,9 @@ inline void DeviceRemote::closeCryptoInvoiceViewController(const CryptoInvoiceVi
 inline void DeviceRemote::closeDevicesViewController(const DevicesViewController& vc) const {
 	urnet_device_remote_close_devices_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeDnsLookupViewController(const DnsLookupViewController& vc) const {
+	urnet_device_remote_close_dns_lookup_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeLocationsViewController(const LocationsViewController& vc) const {
 	urnet_device_remote_close_locations_view_controller(handle(), vc.handle());
 }
@@ -39562,6 +39837,10 @@ inline CryptoInvoiceViewController DeviceRemote::openCryptoInvoiceViewController
 }
 inline DevicesViewController DeviceRemote::openDevicesViewController() const {
 	DevicesViewController r(urnet_device_remote_open_devices_view_controller(handle()));
+	return r;
+}
+inline DnsLookupViewController DeviceRemote::openDnsLookupViewController() const {
+	DnsLookupViewController r(urnet_device_remote_open_dns_lookup_view_controller(handle()));
 	return r;
 }
 inline ExtenderViewController DeviceRemote::openExtenderViewController() const {
@@ -39891,6 +40170,57 @@ inline void DevicesViewController::start() const {
 }
 inline void DevicesViewController::stop() const {
 	urnet_devices_view_controller_stop(handle());
+}
+inline Sub DnsLookupViewController::addDnsLookupsListener(DnsLookupsListener listener) const {
+	std::shared_ptr<DnsLookupsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<DnsLookupsListener>(std::move(listener));
+	}
+	Sub r(urnet_dns_lookup_view_controller_add_dns_lookups_listener(handle(), listener_fn ? &detail::retained_dns_lookups : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void DnsLookupViewController::close() const {
+	urnet_dns_lookup_view_controller_close(handle());
+}
+inline void DnsLookupViewController::dnsLookupWindowChanged(const std::optional<DnsLookupWindow>& dns_lookup_window) const {
+	std::string dns_lookup_window_json;
+	const char* dns_lookup_window_c = nullptr;
+	if (dns_lookup_window) {
+		dns_lookup_window_json = nlohmann::json(*dns_lookup_window).dump();
+		dns_lookup_window_c = dns_lookup_window_json.c_str();
+	}
+	urnet_dns_lookup_view_controller_dns_lookup_window_changed(handle(), dns_lookup_window_c);
+}
+inline std::optional<DnsLookupList> DnsLookupViewController::getDnsLookups() const {
+	char* r_c = urnet_dns_lookup_view_controller_get_dns_lookups(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<DnsLookupList>(r_s->c_str());
+}
+inline int64_t DnsLookupViewController::getMaxDnsLookups() const {
+	int64_t r = urnet_dns_lookup_view_controller_get_max_dns_lookups(handle());
+	return r;
+}
+inline int64_t DnsLookupViewController::getWindowDurationSeconds() const {
+	int64_t r = urnet_dns_lookup_view_controller_get_window_duration_seconds(handle());
+	return r;
+}
+inline void DnsLookupViewController::setMaxDnsLookups(int64_t max_dns_lookups) const {
+	urnet_dns_lookup_view_controller_set_max_dns_lookups(handle(), max_dns_lookups);
+}
+inline void DnsLookupViewController::setWindowDurationSeconds(int64_t seconds) const {
+	urnet_dns_lookup_view_controller_set_window_duration_seconds(handle(), seconds);
+}
+inline void DnsLookupViewController::start() const {
+	urnet_dns_lookup_view_controller_start(handle());
+}
+inline void DnsLookupViewController::stop() const {
+	urnet_dns_lookup_view_controller_stop(handle());
 }
 inline Sub ExtenderViewController::addStatusListener(ExtenderViewControllerListener listener) const {
 	std::shared_ptr<ExtenderViewControllerListener> listener_fn;
@@ -43469,6 +43799,20 @@ inline std::optional<TunnelDnsSetting> defaultTunnelDnsSetting() {
 		return std::nullopt;
 	}
 	return detail::parseJson<TunnelDnsSetting>(r_s->c_str());
+}
+inline std::optional<DnsLookupSummary> describeDnsLookup(const std::optional<DnsLookup>& dns_lookup) {
+	std::string dns_lookup_json;
+	const char* dns_lookup_c = nullptr;
+	if (dns_lookup) {
+		dns_lookup_json = nlohmann::json(*dns_lookup).dump();
+		dns_lookup_c = dns_lookup_json.c_str();
+	}
+	char* r_c = urnet_describe_dns_lookup(dns_lookup_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<DnsLookupSummary>(r_s->c_str());
 }
 inline std::optional<DnsSelectionSummary> describeDnsResolverSettings(const std::optional<DnsResolverSettings>& settings, const std::string& exit_country_code) {
 	std::string settings_json;

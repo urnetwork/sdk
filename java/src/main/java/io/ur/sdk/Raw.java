@@ -73,6 +73,8 @@ public interface Raw extends Library {
   interface urnet_device_configuration_changed_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_device_recreated_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_device_set_name_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_dns_lookup_window_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_dns_lookups_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_dns_resolver_settings_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_dns_resolver_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_provide_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -688,6 +690,7 @@ public interface Raw extends Library {
   long urnet_device_add_connected_provider_location_change_listener(long a0, urnet_connected_provider_location_change_cb a1, Pointer a2);
   long urnet_device_add_contract_status_change_listener(long a0, urnet_contract_status_change_cb a1, Pointer a2);
   long urnet_device_add_default_location_change_listener(long a0, urnet_default_location_change_cb a1, Pointer a2);
+  long urnet_device_add_dns_lookup_window_change_listener(long a0, urnet_dns_lookup_window_change_cb a1, Pointer a2);
   long urnet_device_add_dns_resolver_settings_change_listener(long a0, urnet_dns_resolver_settings_change_cb a1, Pointer a2);
   long urnet_device_add_dns_resolver_status_change_listener(long a0, urnet_dns_resolver_status_change_cb a1, Pointer a2);
   long urnet_device_add_egress_contract_details_change_listener(long a0, urnet_contract_details_change_cb a1, Pointer a2);
@@ -748,6 +751,7 @@ public interface Raw extends Library {
   Pointer urnet_device_get_control_ip_family_status(long a0);
   Pointer urnet_device_get_default_location(long a0);
   long urnet_device_get_dns_blocked_count(long a0);
+  Pointer urnet_device_get_dns_lookups(long a0);
   Pointer urnet_device_get_dns_resolver_settings(long a0);
   Pointer urnet_device_get_dns_resolver_status(long a0);
   byte urnet_device_get_done(long a0);
@@ -852,6 +856,7 @@ public interface Raw extends Library {
   void urnet_device_local_close_contract_view_controller(long a0, long a1);
   void urnet_device_local_close_crypto_invoice_view_controller(long a0, long a1);
   void urnet_device_local_close_devices_view_controller(long a0, long a1);
+  void urnet_device_local_close_dns_lookup_view_controller(long a0, long a1);
   void urnet_device_local_close_locations_view_controller(long a0, long a1);
   void urnet_device_local_close_manage_devices_view_controller(long a0, long a1);
   void urnet_device_local_close_peer_view_controller(long a0, long a1);
@@ -905,6 +910,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_contract_view_controller(long a0);
   long urnet_device_local_open_crypto_invoice_view_controller(long a0);
   long urnet_device_local_open_devices_view_controller(long a0);
+  long urnet_device_local_open_dns_lookup_view_controller(long a0);
   long urnet_device_local_open_extender_view_controller(long a0);
   long urnet_device_local_open_feedback_view_controller(long a0);
   long urnet_device_local_open_locations_view_controller(long a0);
@@ -1012,6 +1018,7 @@ public interface Raw extends Library {
   void urnet_device_remote_close_contract_view_controller(long a0, long a1);
   void urnet_device_remote_close_crypto_invoice_view_controller(long a0, long a1);
   void urnet_device_remote_close_devices_view_controller(long a0, long a1);
+  void urnet_device_remote_close_dns_lookup_view_controller(long a0, long a1);
   void urnet_device_remote_close_locations_view_controller(long a0, long a1);
   void urnet_device_remote_close_manage_devices_view_controller(long a0, long a1);
   void urnet_device_remote_close_peer_view_controller(long a0, long a1);
@@ -1047,6 +1054,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_contract_view_controller(long a0);
   long urnet_device_remote_open_crypto_invoice_view_controller(long a0);
   long urnet_device_remote_open_devices_view_controller(long a0);
+  long urnet_device_remote_open_dns_lookup_view_controller(long a0);
   long urnet_device_remote_open_extender_view_controller(long a0);
   long urnet_device_remote_open_feedback_view_controller(long a0);
   long urnet_device_remote_open_locations_view_controller(long a0);
@@ -1109,6 +1117,16 @@ public interface Raw extends Library {
   void urnet_devices_view_controller_close(long a0);
   void urnet_devices_view_controller_start(long a0);
   void urnet_devices_view_controller_stop(long a0);
+  long urnet_dns_lookup_view_controller_add_dns_lookups_listener(long a0, urnet_dns_lookups_cb a1, Pointer a2);
+  void urnet_dns_lookup_view_controller_close(long a0);
+  void urnet_dns_lookup_view_controller_dns_lookup_window_changed(long a0, String a1);
+  Pointer urnet_dns_lookup_view_controller_get_dns_lookups(long a0);
+  long urnet_dns_lookup_view_controller_get_max_dns_lookups(long a0);
+  long urnet_dns_lookup_view_controller_get_window_duration_seconds(long a0);
+  void urnet_dns_lookup_view_controller_set_max_dns_lookups(long a0, long a1);
+  void urnet_dns_lookup_view_controller_set_window_duration_seconds(long a0, long a1);
+  void urnet_dns_lookup_view_controller_start(long a0);
+  void urnet_dns_lookup_view_controller_stop(long a0);
   long urnet_extender_view_controller_add_status_listener(long a0, urnet_extender_view_controller_cb a1, Pointer a2);
   Pointer urnet_extender_view_controller_build_share(long a0, byte a1);
   void urnet_extender_view_controller_close(long a0);
@@ -1674,6 +1692,7 @@ public interface Raw extends Library {
   long urnet_default_transport_mode_priority(String a0);
   Pointer urnet_default_transport_settings();
   Pointer urnet_default_tunnel_dns_setting();
+  Pointer urnet_describe_dns_lookup(String a0);
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);
   Pointer urnet_dns_resolver_settings_as_custom(String a0);
