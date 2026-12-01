@@ -1154,6 +1154,7 @@ public interface Raw extends Library {
   long urnet_feedback_view_controller_add_is_sending_feedback_listener(long a0, urnet_is_sending_feedback_cb a1, Pointer a2);
   void urnet_feedback_view_controller_close(long a0);
   void urnet_feedback_view_controller_send_feedback(long a0, String a1, long a2);
+  void urnet_feedback_view_controller_set_email_reason(long a0, String a1);
   void urnet_feedback_view_controller_start(long a0);
   void urnet_feedback_view_controller_stop(long a0);
   byte urnet_local_auth_state_snapshot_get_account_sign_in_required(long a0);
