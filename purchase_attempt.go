@@ -82,6 +82,9 @@ const (
 // session and an invoice.
 var purchaseStripeIdPrefixes = []string{"sub_", "cs_", "in_"}
 
+// a Stripe invoice id's prefix (PurchaseReportStoreId)
+const purchaseStripeInvoicePrefix = "in_"
+
 // One purchase attempt and its events (see the file comment).
 type PurchaseAttempt struct {
 	purchaseId string

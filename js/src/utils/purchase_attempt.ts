@@ -52,6 +52,8 @@ const PURCHASE_TOKEN_MAX_LEN = 64;
 const PURCHASE_STRIPE_ID_MAX_LEN = 255;
 const PURCHASE_APPLE_ID_MAX_LEN = 20;
 const PURCHASE_STRIPE_ID_PREFIXES: readonly string[] = Object.freeze(["sub_", "cs_", "in_"]);
+// a Stripe invoice id's prefix (purchaseReportStoreId)
+const PURCHASE_STRIPE_INVOICE_PREFIX = "in_";
 const PURCHASE_ID_PATTERN = /^p_[0-9a-f]{16}$/;
 
 function isEventToken(value: string, maxLen: number): boolean {
@@ -112,6 +114,25 @@ export function purchaseStoreRef(store: string, storeId: string): string {
     default:
       return "";
   }
+}
+
+/**
+ * The store id a card purchase's attempt ends with, from its report's answer
+ * (POST /subscription/verify-stripe-checkout; `null` for none): the invoice
+ * the answer names (`invoice_id`, in_...), which the server's invoice ledger
+ * and renewals key the credit on, else `reportedId`, the checkout session or
+ * subscription the purchase was reported by. An older server names no
+ * invoice, and neither does an answer no credit follows.
+ */
+export function purchaseReportStoreId(
+  result: { invoice_id?: unknown } | null | undefined,
+  reportedId: string,
+): string {
+  const invoiceId = trimmed(result?.invoice_id);
+  if (invoiceId.startsWith(PURCHASE_STRIPE_INVOICE_PREFIX) && purchaseStoreRef("stripe", invoiceId) === invoiceId) {
+    return invoiceId;
+  }
+  return reportedId;
 }
 
 /** A saved attempt (toJSON), for the page that comes back from a checkout. */

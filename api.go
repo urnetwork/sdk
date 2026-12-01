@@ -4065,6 +4065,12 @@ type VerifyStorePurchaseResult struct {
 	// for an app that has no line of its own for the code. Nil on every other
 	// answer, and from an older server.
 	Error *OnboardingError `json:"error,omitempty"`
+	// The invoice a card purchase stands on (in_...), on a card payment
+	// report's credited, already_credited or pending answer: the id the
+	// server's invoice ledger and renewals key the credit on. A card
+	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
+	// other answer, from the other verify endpoints, and from an older server.
+	InvoiceId string `json:"invoice_id,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0
