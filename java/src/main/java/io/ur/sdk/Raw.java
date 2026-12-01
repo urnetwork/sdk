@@ -1657,6 +1657,7 @@ public interface Raw extends Library {
   byte urnet_crypto_term_notice_due(String a0);
   Pointer urnet_crypto_wallet_suggestions(String a0);
   long urnet_decode_microsoft_sign_in_attempt(String a0, PointerByReference a1);
+  Pointer urnet_decode_network_acquisition(String a0);
   Pointer urnet_default_device_local_settings();
   Pointer urnet_default_low_memory_device_local_settings();
   Pointer urnet_default_performance_profile();
@@ -1817,6 +1818,7 @@ public interface Raw extends Library {
   Pointer urnet_parse_checkout_redirect(String a0, PointerByReference a1);
   Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
   Pointer urnet_parse_id(String a0, PointerByReference a1);
+  Pointer urnet_parse_play_install_referrer(String a0);
   Pointer urnet_parse_vless_link(String a0);
   Pointer urnet_pay_sheet_disclosure_for(String a0);
   byte urnet_payment_method_allows_plan(String a0, String a1);

@@ -533,6 +533,8 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NOT_CONFIGURED "not_configured"
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NOT_THIS_ATTEMPT "not_this_attempt"
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NO_TOKEN "no_token"
+#define URNET_NETWORK_ACQUISITION_CHANNEL_PLAY "play"
+#define URNET_NETWORK_ACQUISITION_CHANNEL_WEB "web"
 #define URNET_NETWORK_CLIENT_REGISTRATION_SCHEMA "urnetwork-client-registration-v1"
 #define URNET_OFFER_DECLINE_CONTROL_BACK "back"
 #define URNET_OFFER_DECLINE_CONTROL_FREE_PLAN_LINK "free_plan_link"
@@ -3035,6 +3037,7 @@ char* urnet_crypto_payment_uri_scheme(const char* asset);
 bool urnet_crypto_term_notice_due(const char* term_json);
 char* urnet_crypto_wallet_suggestions(const char* asset);
 uint64_t urnet_decode_microsoft_sign_in_attempt(const char* encoded, char** out_error);
+char* urnet_decode_network_acquisition(const char* encoded);
 char* urnet_default_device_local_settings(void);
 char* urnet_default_low_memory_device_local_settings(void);
 char* urnet_default_performance_profile(void);
@@ -3195,6 +3198,7 @@ char* urnet_parse_bittensor_wallet_return(const char* uri, const char* redirect_
 char* urnet_parse_checkout_redirect(const char* uri, char** out_error);
 char* urnet_parse_client_events_json(const char* events_json, char** out_error);
 char* urnet_parse_id(const char* src, char** out_error);
+char* urnet_parse_play_install_referrer(const char* referrer);
 char* urnet_parse_vless_link(const char* link);
 char* urnet_pay_sheet_disclosure_for(const char* result_json);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
@@ -5311,6 +5315,17 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   secret: string
  */
 
+/* NetworkAcquisition (json):
+ *   channel?: string
+ *   utm_source?: string
+ *   utm_medium?: string
+ *   utm_campaign?: string
+ *   utm_content?: string
+ *   utm_term?: string
+ *   referrer_host?: string
+ *   landing_path?: string
+ */
+
 /* NetworkBlockLocationArgs (json):
  *   location_id: string (uuid) | null
  */
@@ -5389,6 +5404,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   result_errors?: boolean
  *   time_zone?: string
  *   locales?: StringList | null
+ *   acquisition?: NetworkAcquisition | null
  */
 
 /* NetworkCreateResult (json):
