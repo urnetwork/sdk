@@ -537,6 +537,10 @@ inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
 inline constexpr const char* GoogleSignInFailureSourceAndroidCredential = "android_credential";
 inline constexpr const char* GoogleSignInFailureSourceApple = "apple";
+inline constexpr const char* HotspotProxyErrorClosed = "hotspot_proxy_error_closed";
+inline constexpr const char* HotspotProxyErrorListenFailed = "hotspot_proxy_error_listen_failed";
+inline constexpr const char* HotspotProxyErrorNoHotspot = "hotspot_proxy_error_no_hotspot";
+inline constexpr const char* HotspotProxyErrorNotRunning = "hotspot_proxy_error_not_running";
 inline constexpr const char* IpFamilyDualstack = "dualstack";
 inline constexpr const char* IpFamilyFilterV4Capable = "v4-capable";
 inline constexpr const char* IpFamilyFilterV6Capable = "v6-capable";
@@ -1307,7 +1311,9 @@ struct GetProviderStatusResult;
 struct GetReferralNetworkError;
 struct ReferralNetwork;
 struct GetReferralNetworkResult;
+struct HotspotProxyEndpoint;
 struct HotspotProxyPreferences;
+struct HotspotProxyStatus;
 struct Id;
 struct LeaderboardEarner;
 struct LeaderboardError;
@@ -1615,6 +1621,7 @@ using ExperimentAssignmentList = std::vector<ExperimentAssignment>;
 using ExtenderInfoList = std::vector<ExtenderInfo>;
 using FindProvidersProviderList = std::vector<FindProvidersProvider>;
 using Float64List = std::vector<double>;
+using HotspotProxyEndpointList = std::vector<HotspotProxyEndpoint>;
 using IdList = std::vector<std::string>;
 using Int64List = std::vector<int64_t>;
 using IntList = std::vector<int64_t>;
@@ -3512,10 +3519,29 @@ struct GetReferralNetworkResult {
 	std::optional<GetReferralNetworkError> error;
 };
 
+struct HotspotProxyEndpoint {
+	std::string interface_name{};
+	std::string host{};
+	int64_t http_port{};
+	int64_t socks_port{};
+	std::string http_proxy_url{};
+	std::string socks_proxy_url{};
+};
+
 struct HotspotProxyPreferences {
 	bool enabled{};
 	std::optional<std::string> username;
 	std::optional<std::string> password;
+};
+
+struct HotspotProxyStatus {
+	bool available{};
+	bool enabled{};
+	bool listening{};
+	std::string error_id{};
+	std::string username{};
+	std::string password{};
+	std::optional<HotspotProxyEndpointList> endpoints;
 };
 
 struct Id {
@@ -6182,8 +6208,12 @@ inline void to_json(nlohmann::json& j, const ReferralNetwork& v);
 inline void from_json(const nlohmann::json& j, ReferralNetwork& v);
 inline void to_json(nlohmann::json& j, const GetReferralNetworkResult& v);
 inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyEndpoint& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyEndpoint& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyPreferences& v);
 inline void from_json(const nlohmann::json& j, HotspotProxyPreferences& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyStatus& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyStatus& v);
 inline void to_json(nlohmann::json& j, const Id& v);
 inline void from_json(const nlohmann::json& j, Id& v);
 inline void to_json(nlohmann::json& j, const LeaderboardEarner& v);
@@ -15163,6 +15193,39 @@ inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const HotspotProxyEndpoint& v) {
+	j = nlohmann::json::object();
+	j["interface_name"] = v.interface_name;
+	j["host"] = v.host;
+	j["http_port"] = v.http_port;
+	j["socks_port"] = v.socks_port;
+	j["http_proxy_url"] = v.http_proxy_url;
+	j["socks_proxy_url"] = v.socks_proxy_url;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyEndpoint& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("interface_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.interface_name);
+	}
+	if (auto it = j.find("host"); it != j.end() && !it->is_null()) {
+		it->get_to(v.host);
+	}
+	if (auto it = j.find("http_port"); it != j.end() && !it->is_null()) {
+		it->get_to(v.http_port);
+	}
+	if (auto it = j.find("socks_port"); it != j.end() && !it->is_null()) {
+		it->get_to(v.socks_port);
+	}
+	if (auto it = j.find("http_proxy_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.http_proxy_url);
+	}
+	if (auto it = j.find("socks_proxy_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.socks_proxy_url);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const HotspotProxyPreferences& v) {
 	j = nlohmann::json::object();
 	j["enabled"] = v.enabled;
@@ -15189,6 +15252,47 @@ inline void from_json(const nlohmann::json& j, HotspotProxyPreferences& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.password = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyStatus& v) {
+	j = nlohmann::json::object();
+	j["available"] = v.available;
+	j["enabled"] = v.enabled;
+	j["listening"] = v.listening;
+	j["error_id"] = v.error_id;
+	j["username"] = v.username;
+	j["password"] = v.password;
+	if (v.endpoints) {
+		j["endpoints"] = *v.endpoints;
+	}
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("available"); it != j.end() && !it->is_null()) {
+		it->get_to(v.available);
+	}
+	if (auto it = j.find("enabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.enabled);
+	}
+	if (auto it = j.find("listening"); it != j.end() && !it->is_null()) {
+		it->get_to(v.listening);
+	}
+	if (auto it = j.find("error_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.error_id);
+	}
+	if (auto it = j.find("username"); it != j.end() && !it->is_null()) {
+		it->get_to(v.username);
+	}
+	if (auto it = j.find("password"); it != j.end() && !it->is_null()) {
+		it->get_to(v.password);
+	}
+	if (auto it = j.find("endpoints"); it != j.end() && !it->is_null()) {
+		HotspotProxyEndpointList tmp{};
+		it->get_to(tmp);
+		v.endpoints = std::move(tmp);
 	}
 }
 
@@ -25701,6 +25805,7 @@ using GetProviderStatusCallback = std::function<void(std::optional<GetProviderSt
 using GetReferralNetworkCallback = std::function<void(std::optional<GetReferralNetworkResult> result, std::optional<std::string> err_param)>;
 using GetTransferStatsCallback = std::function<void(std::optional<TransferStatsResult> result, std::optional<std::string> err_param)>;
 using GridListener = std::function<void()>;
+using HotspotProxyStatusChangeListener = std::function<void()>;
 using IsNetworkUserLoadingListener = std::function<void(bool p0)>;
 using IsNetworkUserUpdatingListener = std::function<void(bool p0)>;
 using IsRemovingWalletListener = std::function<void(bool p0)>;
@@ -25917,6 +26022,7 @@ public:
 	Sub addEgressContractStatsChangeListener(ContractStatsChangeListener listener) const;
 	Sub addExtenderProvideStatusChangeListener(ExtenderProvideStatusChangeListener listener) const;
 	Sub addExtenderStatusChangeListener(ExtenderStatusChangeListener listener) const;
+	Sub addHotspotProxyStatusChangeListener(HotspotProxyStatusChangeListener listener) const;
 	Sub addIngressContractDetailsChangeListener(ContractDetailsChangeListener listener) const;
 	Sub addIngressContractStatsChangeListener(ContractStatsChangeListener listener) const;
 	Sub addJwtRefreshListener(JwtRefreshListener listener) const;
@@ -25980,6 +26086,7 @@ public:
 	std::optional<ExtenderProvideStatus> getExtenderProvideStatus() const;
 	std::optional<ExtenderStats> getExtenderStats() const;
 	std::optional<ExtenderStatus> getExtenderStatus() const;
+	std::optional<HotspotProxyStatus> getHotspotProxyStatus() const;
 	std::optional<ContractDetailsList> getIngressContractDetails() const;
 	std::optional<ContractStats> getIngressContractStats() const;
 	std::string getInstanceId() const;
@@ -26027,6 +26134,7 @@ public:
 	Socket openSocket(const std::string& network, const std::string& address, int64_t timeout_millis, const std::optional<SocketTLSOptions>& tls_options) const;
 	void reconnect(const std::optional<ConnectLocation>& location) const;
 	void refreshToken(int64_t attempt) const;
+	void regenerateHotspotProxyCredentials() const;
 	void removeBlockActionOverride(const std::string& override_id) const;
 	void removeConnectedProvider(const std::string& client_id) const;
 	void removeDestination() const;
@@ -26044,6 +26152,7 @@ public:
 	void setDefaultLocation(const std::optional<ConnectLocation>& location) const;
 	void setDestination(const std::optional<ConnectLocation>& location, const std::optional<ProviderSpecList>& specs) const;
 	void setDnsResolverSettings(const std::optional<DnsResolverSettings>& dns_resolver_settings) const;
+	void setHotspotProxyEnabled(bool enabled) const;
 	void setLogVerbosity(int64_t level) const;
 	void setMeasurementsEnabled(bool measurements_enabled) const;
 	void setOffline(bool offline) const;
@@ -26735,6 +26844,9 @@ public:
 	std::vector<uint8_t> getExtenderKeySeed() const;
 	/* the raw public identity key (post quantum identity) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
+	/* starts the device's hotspot proxy, which lives as long as the device:
+	 * once, right after the device is made and before setRpcServer */
+	void startHotspotProxy() const;
 };
 
 class DeviceLocalKeyMaterial final : public detail::Handle {
@@ -30706,6 +30818,26 @@ inline void retained_grid(void* user_data) {
 }
 inline void oneshot_grid(void* user_data) {
 	auto* f = static_cast<GridListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_hotspot_proxy_status_change(void* user_data) {
+	auto* f = static_cast<HotspotProxyStatusChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_hotspot_proxy_status_change(void* user_data) {
+	auto* f = static_cast<HotspotProxyStatusChangeListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -35242,6 +35374,17 @@ inline Sub Device::addExtenderStatusChangeListener(ExtenderStatusChangeListener 
 	}
 	return r;
 }
+inline Sub Device::addHotspotProxyStatusChangeListener(HotspotProxyStatusChangeListener listener) const {
+	std::shared_ptr<HotspotProxyStatusChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<HotspotProxyStatusChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_hotspot_proxy_status_change_listener(handle(), listener_fn ? &detail::retained_hotspot_proxy_status_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addIngressContractDetailsChangeListener(ContractDetailsChangeListener listener) const {
 	std::shared_ptr<ContractDetailsChangeListener> listener_fn;
 	if (listener) {
@@ -35765,6 +35908,14 @@ inline std::optional<ExtenderStatus> Device::getExtenderStatus() const {
 	}
 	return detail::parseJson<ExtenderStatus>(r_s->c_str());
 }
+inline std::optional<HotspotProxyStatus> Device::getHotspotProxyStatus() const {
+	char* r_c = urnet_device_get_hotspot_proxy_status(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyStatus>(r_s->c_str());
+}
 inline std::optional<ContractDetailsList> Device::getIngressContractDetails() const {
 	char* r_c = urnet_device_get_ingress_contract_details(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -36070,6 +36221,9 @@ inline void Device::refreshToken(int64_t attempt) const {
 		throw Error("urnet: urnet_device_refresh_token failed");
 	}
 }
+inline void Device::regenerateHotspotProxyCredentials() const {
+	urnet_device_regenerate_hotspot_proxy_credentials(handle());
+}
 inline void Device::removeBlockActionOverride(const std::string& override_id) const {
 	urnet_device_remove_block_action_override(handle(), override_id.c_str());
 }
@@ -36158,6 +36312,9 @@ inline void Device::setDnsResolverSettings(const std::optional<DnsResolverSettin
 		dns_resolver_settings_c = dns_resolver_settings_json.c_str();
 	}
 	urnet_device_set_dns_resolver_settings(handle(), dns_resolver_settings_c);
+}
+inline void Device::setHotspotProxyEnabled(bool enabled) const {
+	urnet_device_set_hotspot_proxy_enabled(handle(), enabled);
 }
 inline void Device::setLogVerbosity(int64_t level) const {
 	urnet_device_set_log_verbosity(handle(), level);
@@ -45693,6 +45850,10 @@ inline std::vector<uint8_t> DeviceRemote::getPublicIdentityKey() const {
 }
 inline std::vector<uint8_t> PacketBatch::get(int64_t index) const {
 	return detail::bufferOut([h = handle(), index](uint8_t* out, int32_t* len) { return urnet_packet_batch_get(h, index, out, len); });
+}
+
+inline void DeviceLocal::startHotspotProxy() const {
+	urnet_device_local_start_hotspot_proxy(handle());
 }
 
 /* the canonical identicon png for arbitrary input bytes (identity keys):

@@ -1,11 +1,29 @@
 // Package hotspot shares a device's URnetwork tunnel with the devices on
-// its hotspot or tethering, such as a laptop on the phone's wi-fi hotspot or
-// on usb or bluetooth tethering, through an HTTP and a SOCKS5 proxy on the
-// phone. The proxy servers are the proxy repo's (github.com/urnetwork/proxy),
-// the same HTTP and SOCKS components the hosted proxies run; this package adds
-// where they listen, the credentials and the tunnel-only dial. It is a child
-// of the sdk that only the android binding carries (sdk/build `build_android`),
-// so no other build of the sdk links the proxy repo.
+// its hotspot or connection sharing, such as a laptop on a phone's wi-fi
+// hotspot or usb or bluetooth tethering, or a phone on a computer's mobile
+// hotspot or Internet Sharing, through an HTTP and a SOCKS5 proxy on the
+// hotspot address. The proxy servers are the proxy repo's
+// (github.com/urnetwork/proxy), the same HTTP and SOCKS components the hosted
+// proxies run; this package adds where they listen, the credentials and the
+// tunnel-only dial. It is a child of the sdk that only the bindings of a
+// process that runs a device carry (sdk/build: the android binding and the
+// apple packet tunnel extension's; the desktop c abi), so the apps' own
+// processes on apple, which reach the device through the device rpc, do not
+// link the proxy repo.
+//
+// The proxy runs in the process that runs the device and attaches itself to
+// the device (sdk.DeviceLocal.SetHotspotProxy), so every app reaches it
+// through the device api (sdk/hotspot_proxy.go), across the device rpc where
+// the app runs in another process.
+//
+// Where the hotspot is comes from the platform, as facts:
+//   - android reports its tethering downstreams itself (SetInterfaces, from
+//     TETHER_STATE_CHANGED);
+//   - apple, windows and linux start the proxy with StartHotspotProxy, which
+//     reads the system's interfaces while the proxy is on and finds the
+//     hotspot by each system's rules (interfaces_system.go): Internet Sharing
+//     and Personal Hotspot bridges, the windows connection sharing address,
+//     NetworkManager's shared connections.
 //
 // Safety, in the order a request meets it:
 //   - Off until the owner turns it on, which is the space's stored choice
@@ -20,11 +38,12 @@
 //     request without them is refused before anything is dialed.
 //   - Dials only through the tunnel (sdk.DeviceLocal.DialTunnelOnlyContext):
 //     a device that is not connected refuses the request, and nothing ever
-//     falls back to the phone's own network.
+//     falls back to the device's own network.
 //
-// Not on ios: ios suspends an app shortly after it leaves the foreground,
-// which closes its listeners, and the packet tunnel extension that keeps
-// running has too tight a memory limit to serve other devices' connections.
+// On ios the proxy runs in the packet tunnel extension, which keeps running
+// while the vpn is on, rather than in the app, which ios suspends shortly
+// after it leaves the foreground. The extension's memory limit is tight, so
+// the proxy serves fewer connections there (applyLowMemoryHotspotProxySettings).
 //
 // A HotspotProxy is safe for concurrent use. Its status listeners are called
 // on the goroutine of the change, outside its locks.
@@ -39,6 +58,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"runtime"
 	"slices"
 	"strconv"
 	"sync"
@@ -51,17 +71,6 @@ import (
 	"github.com/urnetwork/sdk"
 )
 
-// The status error ids. Empty is no error.
-const (
-	// on, and there is no hotspot or tethering interface to listen on
-	HotspotProxyErrorNoHotspot = "hotspot_proxy_error_no_hotspot"
-	// on, and a hotspot address could not be listened on, e.g. its ports are
-	// taken by another app
-	HotspotProxyErrorListenFailed = "hotspot_proxy_error_listen_failed"
-	// the proxy closed with its device; the next device has its own proxy
-	HotspotProxyErrorClosed = "hotspot_proxy_error_closed"
-)
-
 // Tunables of a HotspotProxy.
 type hotspotProxySettings struct {
 	// The HTTP proxy's port on each hotspot address: the usual HTTP proxy port,
@@ -72,7 +81,7 @@ type hotspotProxySettings struct {
 	// picks a free port.
 	socksPort int
 	// The most connections served at once over every listener. Each holds a
-	// tunnel connection and relay buffers on the phone. A connection over the
+	// tunnel connection and relay buffers on the device. A connection over the
 	// cap is closed as it is accepted. Non-positive is no cap.
 	maxConnectionCount int
 	// The random characters of a generated user name, after its prefix.
@@ -91,20 +100,49 @@ type hotspotProxySettings struct {
 	// timeout.
 	httpProxySettings  *proxy.HttpProxySettings
 	socksProxySettings *proxy.SocksProxySettings
+	// Reads this system's interfaces with the hotspot found by its rules
+	// (interfaces_system.go), for a platform that does not report them itself.
+	// Nil is a platform that reports them (SetInterfaces), as android does.
+	systemInterfaces func() []hotspotProxyInterface
+	// How often the system's interfaces are read while the proxy is on: a
+	// hotspot or connection sharing turned on later is found within this. Off,
+	// the proxy reads none. Non-positive reads them only when the proxy is
+	// turned on.
+	systemInterfacePollInterval time.Duration
 }
 
 func defaultHotspotProxySettings() *hotspotProxySettings {
 	return &hotspotProxySettings{
-		httpPort:           8080,
-		socksPort:          1080,
-		maxConnectionCount: 256,
-		usernameLength:     8,
-		passwordLength:     20,
-		listen:             listenTcp4,
-		proxyReadTimeout:   5 * time.Minute,
-		httpProxySettings:  proxy.DefaultHttpProxySettings(),
-		socksProxySettings: proxy.DefaultSocksProxySettings(),
+		httpPort:                    8080,
+		socksPort:                   1080,
+		maxConnectionCount:          256,
+		usernameLength:              8,
+		passwordLength:              20,
+		listen:                      listenTcp4,
+		proxyReadTimeout:            5 * time.Minute,
+		httpProxySettings:           proxy.DefaultHttpProxySettings(),
+		socksProxySettings:          proxy.DefaultSocksProxySettings(),
+		systemInterfaces:            nil,
+		systemInterfacePollInterval: 5 * time.Second,
 	}
+}
+
+// The settings of a device process whose memory limit is tight: an ios
+// packet tunnel extension. Each connection holds a tunnel connection whose tcp
+// windows grow with its traffic, and the extension shares its limit with the
+// whole tunnel, so it serves a laptop's usual concurrent connections and closes
+// the rest as they are accepted.
+func applyLowMemoryHotspotProxySettings(settings *hotspotProxySettings) {
+	settings.maxConnectionCount = 32
+}
+
+// The defaults for the system this runs on.
+func defaultHotspotProxySettingsForPlatform(goos string) *hotspotProxySettings {
+	settings := defaultHotspotProxySettings()
+	if goos == "ios" {
+		applyLowMemoryHotspotProxySettings(settings)
+	}
+	return settings
 }
 
 // Dials through the tunnel only.
@@ -134,56 +172,6 @@ func (self *memoryHotspotProxyStore) SetHotspotProxyPreferences(preferences *sdk
 	defer self.stateLock.Unlock()
 	self.preferences = *preferences
 	return nil
-}
-
-// Called when the status changes. Read the status with GetStatus.
-type HotspotProxyStatusChangeListener interface {
-	HotspotProxyStatusChanged()
-}
-
-// One hotspot address the proxy listens on, with what a shared device needs
-// to use it.
-type HotspotProxyEndpoint struct {
-	// the hotspot interface, e.g. wlan1
-	InterfaceName string
-	// the address on that interface, e.g. 192.168.43.1
-	Host      string
-	HttpPort  int
-	SocksPort int
-	// the HTTP proxy with its credentials, http://user:password@host:port
-	HttpProxyUrl string
-	// the SOCKS5 proxy with its credentials, resolving names through the
-	// tunnel, socks5h://user:password@host:port
-	SocksProxyUrl string
-}
-
-// A list of endpoints, since gomobile binds no slice of structs.
-type HotspotProxyEndpointList struct {
-	endpoints []*HotspotProxyEndpoint
-}
-
-func (self *HotspotProxyEndpointList) Len() int {
-	return len(self.endpoints)
-}
-
-func (self *HotspotProxyEndpointList) Get(i int) *HotspotProxyEndpoint {
-	return self.endpoints[i]
-}
-
-// What the proxy is doing. Each GetStatus is a new copy.
-type HotspotProxyStatus struct {
-	// the owner turned the proxy on
-	Enabled bool
-	// listening on at least one hotspot address
-	Listening bool
-	// one of the HotspotProxyError ids, empty for none
-	ErrorId string
-	// the credentials, kept while the proxy is off; empty before the first
-	// time it is turned on
-	Username string
-	Password string
-	// the addresses listened on; empty while not listening
-	Endpoints *HotspotProxyEndpointList
 }
 
 // The listeners of one hotspot address, served until stop.
@@ -227,23 +215,44 @@ type HotspotProxy struct {
 	stateLock   sync.Mutex
 	preferences sdk.HotspotProxyPreferences
 	interfaces  []hotspotProxyInterface
-	status      *HotspotProxyStatus
+	status      *sdk.HotspotProxyStatus
 	closed      bool
 
-	statusChangeListeners *connect.CallbackList[HotspotProxyStatusChangeListener]
+	statusChangeListeners *connect.CallbackList[sdk.HotspotProxyStatusChangeListener]
+
+	// asks watchSystemInterfaces to read the interfaces now, when the choice
+	// changes
+	systemInterfacesUpdate chan struct{}
 
 	runDone chan struct{}
 }
 
 // The hotspot proxy of a device, which lives as long as the device: closing
-// the device closes its listeners and connections. Make one for each device.
-// It reads the owner's choice from the device's local state and does not
-// listen until it is on and the platform reports a hotspot (SetInterfaces).
+// the device closes its listeners and connections. Make one for each device;
+// it attaches itself to the device, whose api then reaches it. It reads the
+// owner's choice from the device's local state and does not listen until it
+// is on and the platform reports a hotspot (SetInterfaces).
 func NewHotspotProxyWithDefaults(device *sdk.DeviceLocal) *HotspotProxy {
+	return newDeviceHotspotProxy(device, defaultHotspotProxySettingsForPlatform(runtime.GOOS))
+}
+
+// The hotspot proxy of a device on a platform that does not report its
+// interfaces itself: apple, windows and linux. While the proxy is on it reads
+// the system's interfaces and finds the hotspot by the system's rules
+// (interfaces_system.go). Otherwise as NewHotspotProxyWithDefaults; the
+// process that runs the device makes one right after the device.
+func StartHotspotProxy(device *sdk.DeviceLocal) *HotspotProxy {
+	settings := defaultHotspotProxySettingsForPlatform(runtime.GOOS)
+	settings.systemInterfaces = systemHotspotInterfaces
+	return newDeviceHotspotProxy(device, settings)
+}
+
+// A device's proxy, attached to the device until the proxy closes.
+func newDeviceHotspotProxy(device *sdk.DeviceLocal, settings *hotspotProxySettings) *HotspotProxy {
 	if device == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		return newHotspotProxy(ctx, defaultHotspotProxySettings(), notConnectedDial, &memoryHotspotProxyStore{}, connect.DefaultLogger())
+		return newHotspotProxy(ctx, settings, notConnectedDial, &memoryHotspotProxyStore{}, connect.DefaultLogger())
 	}
 	var store hotspotProxyStore = &memoryHotspotProxyStore{}
 	if networkSpace := device.GetNetworkSpace(); networkSpace != nil {
@@ -253,7 +262,13 @@ func NewHotspotProxyWithDefaults(device *sdk.DeviceLocal) *HotspotProxy {
 			}
 		}
 	}
-	return newHotspotProxy(device.Ctx(), defaultHotspotProxySettings(), device.DialTunnelOnlyContext, store, connect.DefaultLogger())
+	hotspotProxy := newHotspotProxy(device.Ctx(), settings, device.DialTunnelOnlyContext, store, connect.DefaultLogger())
+	device.SetHotspotProxy(hotspotProxy)
+	go connect.HandleError(func() {
+		<-hotspotProxy.runDone
+		device.RemoveHotspotProxy(hotspotProxy)
+	})
+	return hotspotProxy
 }
 
 func notConnectedDial(ctx context.Context, network string, address string) (net.Conn, error) {
@@ -271,16 +286,17 @@ func newHotspotProxy(
 ) *HotspotProxy {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	self := &HotspotProxy{
-		ctx:                   cancelCtx,
-		cancel:                cancel,
-		settings:              settings,
-		log:                   log,
-		dial:                  dial,
-		store:                 store,
-		connections:           newHotspotProxyConnectionBudget(settings.maxConnectionCount),
-		bindings:              map[hotspotProxyBindAddress]*hotspotProxyBinding{},
-		statusChangeListeners: connect.NewCallbackList[HotspotProxyStatusChangeListener](),
-		runDone:               make(chan struct{}),
+		ctx:                    cancelCtx,
+		cancel:                 cancel,
+		settings:               settings,
+		log:                    log,
+		dial:                   dial,
+		store:                  store,
+		connections:            newHotspotProxyConnectionBudget(settings.maxConnectionCount),
+		bindings:               map[hotspotProxyBindAddress]*hotspotProxyBinding{},
+		statusChangeListeners:  connect.NewCallbackList[sdk.HotspotProxyStatusChangeListener](),
+		systemInterfacesUpdate: make(chan struct{}, 1),
+		runDone:                make(chan struct{}),
 	}
 	if preferences := store.GetHotspotProxyPreferences(); preferences != nil {
 		self.preferences = *preferences
@@ -301,6 +317,9 @@ func newHotspotProxy(
 
 	self.publishStatus()
 	go connect.HandleError(self.run)
+	if settings.systemInterfaces != nil {
+		go connect.HandleError(self.watchSystemInterfaces)
+	}
 	return self
 }
 
@@ -357,6 +376,7 @@ func (self *HotspotProxy) SetEnabled(enabled bool) {
 		return true
 	}()
 	if changed {
+		self.updateSystemInterfaces()
 		self.notifyStatusChanged()
 	}
 }
@@ -403,7 +423,10 @@ func (self *HotspotProxy) RegenerateCredentials() {
 // tethering downstreams; the proxy chooses its addresses from it. Call on
 // every change of the hotspot or tethering state.
 func (self *HotspotProxy) SetInterfaces(interfaces *HotspotInterfaceList) {
-	interfaceCopies := copyHotspotInterfaces(interfaces)
+	self.setInterfaces(copyHotspotInterfaces(interfaces))
+}
+
+func (self *HotspotProxy) setInterfaces(interfaceCopies []hotspotProxyInterface) {
 	changed := func() bool {
 		self.operationLock.Lock()
 		defer self.operationLock.Unlock()
@@ -424,13 +447,13 @@ func (self *HotspotProxy) SetInterfaces(interfaces *HotspotInterfaceList) {
 }
 
 // A copy of the current status.
-func (self *HotspotProxy) GetStatus() *HotspotProxyStatus {
+func (self *HotspotProxy) GetStatus() *sdk.HotspotProxyStatus {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return copyHotspotProxyStatus(self.status)
 }
 
-func (self *HotspotProxy) AddStatusChangeListener(listener HotspotProxyStatusChangeListener) sdk.Sub {
+func (self *HotspotProxy) AddStatusChangeListener(listener sdk.HotspotProxyStatusChangeListener) sdk.Sub {
 	callbackId := self.statusChangeListeners.Add(listener)
 	return &hotspotProxySub{
 		close: func() {
@@ -444,6 +467,41 @@ func (self *HotspotProxy) AddStatusChangeListener(listener HotspotProxyStatusCha
 func (self *HotspotProxy) Close() {
 	self.cancel()
 	<-self.runDone
+}
+
+// Asks watchSystemInterfaces to read the interfaces now. Never blocks: a
+// read already asked for covers this one.
+func (self *HotspotProxy) updateSystemInterfaces() {
+	select {
+	case self.systemInterfacesUpdate <- struct{}{}:
+	default:
+	}
+}
+
+// Reads the system's interfaces while the proxy is on: at once when it is
+// turned on, then every systemInterfacePollInterval, until the proxy closes.
+// Off, it waits for the next change of the choice and reads nothing.
+func (self *HotspotProxy) watchSystemInterfaces() {
+	for {
+		enabled := self.GetEnabled()
+		if enabled {
+			self.setInterfaces(self.settings.systemInterfaces())
+		} else {
+			// the next turn on binds the interfaces read then, never ones
+			// read before the proxy was turned off
+			self.setInterfaces(nil)
+		}
+		var poll <-chan time.Time
+		if enabled && 0 < self.settings.systemInterfacePollInterval {
+			poll = time.After(self.settings.systemInterfacePollInterval)
+		}
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.systemInterfacesUpdate:
+		case <-poll:
+		}
+	}
 }
 
 type hotspotProxySub struct {
@@ -581,11 +639,12 @@ func listenerAddrPort(listener net.Listener) netip.AddrPort {
 func (self *HotspotProxy) publishStatus() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	status := &HotspotProxyStatus{
+	status := &sdk.HotspotProxyStatus{
+		Available: true,
 		Enabled:   self.preferences.Enabled,
 		Username:  self.preferences.Username,
 		Password:  self.preferences.Password,
-		Endpoints: &HotspotProxyEndpointList{},
+		Endpoints: sdk.NewHotspotProxyEndpointList(),
 	}
 	failed := false
 	running := []*hotspotProxyBinding{}
@@ -606,7 +665,7 @@ func (self *HotspotProxy) publishStatus() bool {
 	for _, binding := range running {
 		bindAddress := binding.bindAddress
 		host := bindAddress.prefix.Addr().String()
-		status.Endpoints.endpoints = append(status.Endpoints.endpoints, &HotspotProxyEndpoint{
+		status.Endpoints.Add(&sdk.HotspotProxyEndpoint{
 			InterfaceName: bindAddress.interfaceName,
 			Host:          host,
 			HttpPort:      int(binding.httpAddrPort.Port()),
@@ -615,15 +674,15 @@ func (self *HotspotProxy) publishStatus() bool {
 			SocksProxyUrl: hotspotProxyUrl("socks5h", self.preferences, host, binding.socksAddrPort.Port()),
 		})
 	}
-	status.Listening = 0 < len(status.Endpoints.endpoints)
+	status.Listening = 0 < status.Endpoints.Len()
 	switch {
 	case !status.Enabled:
 	case self.closed:
-		status.ErrorId = HotspotProxyErrorClosed
+		status.ErrorId = sdk.HotspotProxyErrorClosed
 	case failed:
-		status.ErrorId = HotspotProxyErrorListenFailed
+		status.ErrorId = sdk.HotspotProxyErrorListenFailed
 	case !status.Listening:
-		status.ErrorId = HotspotProxyErrorNoHotspot
+		status.ErrorId = sdk.HotspotProxyErrorNoHotspot
 	}
 	changed := !hotspotProxyStatusEqual(self.status, status)
 	self.status = status
@@ -639,30 +698,32 @@ func hotspotProxyUrl(scheme string, preferences sdk.HotspotProxyPreferences, hos
 	return proxyUrl.String()
 }
 
-func copyHotspotProxyStatus(status *HotspotProxyStatus) *HotspotProxyStatus {
+func copyHotspotProxyStatus(status *sdk.HotspotProxyStatus) *sdk.HotspotProxyStatus {
 	if status == nil {
-		return &HotspotProxyStatus{Endpoints: &HotspotProxyEndpointList{}}
+		return &sdk.HotspotProxyStatus{Endpoints: sdk.NewHotspotProxyEndpointList()}
 	}
 	statusCopy := *status
-	statusCopy.Endpoints = &HotspotProxyEndpointList{}
-	for _, endpoint := range status.Endpoints.endpoints {
-		endpointCopy := *endpoint
-		statusCopy.Endpoints.endpoints = append(statusCopy.Endpoints.endpoints, &endpointCopy)
+	statusCopy.Endpoints = sdk.NewHotspotProxyEndpointList()
+	if status.Endpoints != nil {
+		for i := range status.Endpoints.Len() {
+			endpointCopy := *status.Endpoints.Get(i)
+			statusCopy.Endpoints.Add(&endpointCopy)
+		}
 	}
 	return &statusCopy
 }
 
-func hotspotProxyStatusEqual(a *HotspotProxyStatus, b *HotspotProxyStatus) bool {
+func hotspotProxyStatusEqual(a *sdk.HotspotProxyStatus, b *sdk.HotspotProxyStatus) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if a.Enabled != b.Enabled || a.Listening != b.Listening || a.ErrorId != b.ErrorId ||
-		a.Username != b.Username || a.Password != b.Password ||
-		len(a.Endpoints.endpoints) != len(b.Endpoints.endpoints) {
+	if a.Available != b.Available || a.Enabled != b.Enabled || a.Listening != b.Listening ||
+		a.ErrorId != b.ErrorId || a.Username != b.Username || a.Password != b.Password ||
+		a.Endpoints.Len() != b.Endpoints.Len() {
 		return false
 	}
-	for i, endpoint := range a.Endpoints.endpoints {
-		if *endpoint != *b.Endpoints.endpoints[i] {
+	for i := range a.Endpoints.Len() {
+		if *a.Endpoints.Get(i) != *b.Endpoints.Get(i) {
 			return false
 		}
 	}

@@ -107,6 +107,7 @@ urnet_get_provider_status_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_get_referral_network_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_get_transfer_stats_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_grid_cb = CFUNCTYPE(None, c_void_p)
+urnet_hotspot_proxy_status_change_cb = CFUNCTYPE(None, c_void_p)
 urnet_is_network_user_loading_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_is_network_user_updating_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_is_removing_wallet_cb = CFUNCTYPE(None, c_void_p, c_bool)
@@ -328,6 +329,8 @@ def bind(lib):
     lib.urnet_device_get_public_identity_key.restype = c_bool
     lib.urnet_packet_batch_get.argtypes = [c_uint64, c_int64, POINTER(c_uint8), POINTER(c_int32)]
     lib.urnet_packet_batch_get.restype = c_bool
+    lib.urnet_device_local_start_hotspot_proxy.argtypes = [c_uint64]
+    lib.urnet_device_local_start_hotspot_proxy.restype = None
     lib.urnet_account_preferences_view_controller_add_allow_product_updates_listener.argtypes = [c_uint64, urnet_allow_product_updates_cb, c_void_p]
     lib.urnet_account_preferences_view_controller_add_allow_product_updates_listener.restype = c_uint64
     lib.urnet_account_preferences_view_controller_close.argtypes = [c_uint64]
@@ -1132,6 +1135,8 @@ def bind(lib):
     lib.urnet_device_add_extender_provide_status_change_listener.restype = c_uint64
     lib.urnet_device_add_extender_status_change_listener.argtypes = [c_uint64, urnet_extender_status_change_cb, c_void_p]
     lib.urnet_device_add_extender_status_change_listener.restype = c_uint64
+    lib.urnet_device_add_hotspot_proxy_status_change_listener.argtypes = [c_uint64, urnet_hotspot_proxy_status_change_cb, c_void_p]
+    lib.urnet_device_add_hotspot_proxy_status_change_listener.restype = c_uint64
     lib.urnet_device_add_ingress_contract_details_change_listener.argtypes = [c_uint64, urnet_contract_details_change_cb, c_void_p]
     lib.urnet_device_add_ingress_contract_details_change_listener.restype = c_uint64
     lib.urnet_device_add_ingress_contract_stats_change_listener.argtypes = [c_uint64, urnet_contract_stats_change_cb, c_void_p]
@@ -1258,6 +1263,8 @@ def bind(lib):
     lib.urnet_device_get_extender_stats.restype = c_void_p
     lib.urnet_device_get_extender_status.argtypes = [c_uint64]
     lib.urnet_device_get_extender_status.restype = c_void_p
+    lib.urnet_device_get_hotspot_proxy_status.argtypes = [c_uint64]
+    lib.urnet_device_get_hotspot_proxy_status.restype = c_void_p
     lib.urnet_device_get_ingress_contract_details.argtypes = [c_uint64]
     lib.urnet_device_get_ingress_contract_details.restype = c_void_p
     lib.urnet_device_get_ingress_contract_stats.argtypes = [c_uint64]
@@ -1352,6 +1359,8 @@ def bind(lib):
     lib.urnet_device_reconnect.restype = None
     lib.urnet_device_refresh_token.argtypes = [c_uint64, c_int64, POINTER(c_void_p)]
     lib.urnet_device_refresh_token.restype = c_bool
+    lib.urnet_device_regenerate_hotspot_proxy_credentials.argtypes = [c_uint64]
+    lib.urnet_device_regenerate_hotspot_proxy_credentials.restype = None
     lib.urnet_device_remove_block_action_override.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_remove_block_action_override.restype = None
     lib.urnet_device_remove_connected_provider.argtypes = [c_uint64, c_char_p]
@@ -1386,6 +1395,8 @@ def bind(lib):
     lib.urnet_device_set_destination.restype = None
     lib.urnet_device_set_dns_resolver_settings.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_set_dns_resolver_settings.restype = None
+    lib.urnet_device_set_hotspot_proxy_enabled.argtypes = [c_uint64, c_bool]
+    lib.urnet_device_set_hotspot_proxy_enabled.restype = None
     lib.urnet_device_set_log_verbosity.argtypes = [c_uint64, c_int64]
     lib.urnet_device_set_log_verbosity.restype = None
     lib.urnet_device_set_measurements_enabled.argtypes = [c_uint64, c_bool]

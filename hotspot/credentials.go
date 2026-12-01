@@ -1,7 +1,7 @@
 package hotspot
 
 // credentials.go — the user name and password the shared devices sign in
-// with. They are generated on the phone, shown in the app, and checked on every
+// with. They are generated on the device, shown in the app, and checked on every
 // request before anything is dialed: Proxy-Authorization Basic for HTTP and
 // the SOCKS5 user/password method (RFC 1929), never "no authentication".
 
