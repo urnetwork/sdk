@@ -18,21 +18,25 @@
 //	                     is held, reads a State other than the one last answered, another device's change among them;
 //	                     on a Go thread, so hop to the UI's
 //	List(json)           {"folder", "label", "addresses", "burner_labels", "inboxes", "cursor", "limit"}: one page,
-//	                     newest first, of a folder (inbox, sent, spam, trash, all, or label with its label) of the
-//	                     messages the selection takes: All inboxes with "inboxes" (B3, each message tagged by its
-//	                     address and kind, its receiver label, validated, opportunistic or member-signed, and its
+//	                     newest first, of a folder (inbox, sent, spam, trash, archive, all, or label with its label)
+//	                     of the messages the selection takes: All inboxes with "inboxes" (B3, each message tagged by
+//	                     its address and kind, its receiver label, validated, opportunistic or member-signed, and its
 //	                     sign-in code as "code"), one inbox or group by its address (B3's chips, B4's folders), a
 //	                     category by its burner's label (B14: its current address, every name at the label), or the
 //	                     spam folder (B20: each message's spam_reason, verdict, filter or sender_check, and spam_score,
-//	                     parts per thousand). Answers {"ok": true, "messages", "next_cursor", "unreadable"}
+//	                     parts per thousand). archive is the Archive folder of B4, B14 and B20 (QD-1477): the
+//	                     messages carrying the archive label, which inbox leaves out, trash and spam keeping their
+//	                     precedence over it; each message's "archived" says it carries the label. Answers {"ok": true,
+//	                     "messages", "next_cursor", "unreadable"}
 //	Read(id)             one message, its id as a list names it (B12): {"ok": true, "read": {...}} with its headers,
 //	                     its text alone, never an HTML part, so no remote image loads (Q-UI-21), its attachments as
 //	                     links, its label's stated basis ("tls_statement"), its code and "reply_from", the address a
 //	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does
-//	Flag(json)           {"ids", "seen", "flagged", "trash", "verdict"}: each field given changes on every message
-//	                     named, verdict spam, not_spam (B20's Not spam, which teaches the mailbox's filter) or none;
-//	                     {"ok": true, "taught", "teach_failed"}, each count left out at 0. A person's act: the remote
-//	                     backend sends it confirmed
+//	Flag(json)           {"ids", "seen", "flagged", "trash", "archive", "verdict"}: each field given changes on every
+//	                     message named, archive true moving it into the Archive folder (B12's Archive button) and
+//	                     false back to inbox (its undo), verdict spam, not_spam (B20's Not spam, which teaches the
+//	                     mailbox's filter) or none; {"ok": true, "taught", "teach_failed"}, each count left out at 0. A
+//	                     person's act: the remote backend sends it confirmed
 //	Status()             {"ok": true, "status": {...}}: mail on, this device's receiver, whether a mail indexer stands
 //	                     and §15.6's prompt while none does
 //
@@ -40,14 +44,12 @@
 // MAIL_INVALID for an id, folder or cursor out of shape or a message this device's view does not hold. An action's
 // error is for a request that does not parse alone, and State's for a mail that has closed.
 //
-// What the screens still lack (this track's report): the Archive folder and B12's Archive button (B4, B12, B14, B20),
-// List refusing the folder "archive" as MAIL_INVALID and Flag a request naming "archive" until QD-1477's archive
-// label lands (the fix track mail-archive-label: MAIL-FORMAT.md's archive, MailView's Archive folder); a
-// category's earlier addresses (B14, rotation waits for dr27-design-ui-fold); a spam message's model and whether it
-// was reported (B20, the mail tools' model and spam reports are unbuilt), and an unsure call's "maybe", which no
-// threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone; B9's name
-// in Burner; and the indexer's own status at B1's top (COMPUTE §7.6's enclave_status). Nothing here logs an address,
-// a subject or a code (I-13). Safe for concurrent use.
+// What the screens still lack (sdk-mail-read's report, the Archive folder and B12's Archive button served since
+// QD-1477): a category's earlier addresses (B14, rotation waits for dr27-design-ui-fold); a spam message's model and
+// whether it was reported (B20, the mail tools' model and spam reports are unbuilt), and an unsure call's "maybe",
+// which no threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone;
+// B9's name in Burner; and the indexer's own status at B1's top (COMPUTE §7.6's enclave_status). Nothing here logs an
+// address, a subject or a code (I-13). Safe for concurrent use.
 
 package sdk
 

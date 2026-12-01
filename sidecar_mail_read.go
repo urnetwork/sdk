@@ -10,7 +10,8 @@
 //	read      ReadMessage; mail.read, alike
 //	unread    Unread; mail.unread, a plain read of counts
 //	flags     SetMessageFlags; mail.flags, a Confirm method the backend sends confirmed, the bound call being the
-//	          person's act in the app's UI (D-CORE-13), so no MCP session or hook flags mail through it (Q-MAILCAL-4)
+//	          person's act in the app's UI (D-CORE-13), so no MCP session or hook flags mail through it (Q-MAILCAL-4);
+//	          the archive label among them (QD-1477), which both backends take as the core's MailInboxFlags.Archive
 //	status    Status, mail's own and this device's receiver's; mail.status, as ur mail status reads it
 //	hints     the local core's new-mail hint (MailClient.ImapHints), which rises at each message its ingest writes and
 //	          each flag write; the remote backend has none, so the inbox's refresh tells another device's change
@@ -42,8 +43,7 @@ const (
 // A list a backend reads: the folder by its word, a selection, and the page's place and size. Its words parse
 // before any backend reads it (sidecarMailListRequest.parse).
 type sidecarMailListRequest struct {
-	// inbox (the default), sent, spam, trash, all or label (sidecar.ParseMailFolder), archive refused as MAIL_INVALID
-	// until QD-1477's archive label lands (mail-archive-label).
+	// inbox (the default), sent, spam, trash, archive (QD-1477's archive label), all or label (sidecar.ParseMailFolder).
 	Folder string `json:"folder,omitempty"`
 	Label  string `json:"label,omitempty"`
 	// Messages to these addresses, to any name of these burners, or every inbox and group but the categories.
