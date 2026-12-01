@@ -16,6 +16,7 @@ func TestCSharpPackagingDoesNotStartPersistentBuildServers(t *testing.T) {
 	copyFile(filepath.Join(sourceRoot, "csharp/global.json"), path("csharp/global.json"))
 	textFile(path("csharp/URnetwork.SDK.csproj"), "<Project />\n")
 	textFile(path("LICENSE"), "fixture license\n")
+	textFile(path("NOTICE"), "fixture notice\n")
 
 	bin := t.TempDir()
 	executable := filepath.Join(bin, "dotnet")
