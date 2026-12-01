@@ -281,6 +281,14 @@ void urnet_invoke_device_set_name(urnet_device_set_name_cb cb, void* user_data, 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_dns_lookup_window_change(urnet_dns_lookup_window_change_cb cb, void* user_data, const char* dns_lookup_window_json) {
+	cb(user_data, dns_lookup_window_json);
+}
+
+void urnet_invoke_dns_lookups(urnet_dns_lookups_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_change_cb cb, void* user_data, const char* dns_resolver_settings_json) {
 	cb(user_data, dns_resolver_settings_json);
 }

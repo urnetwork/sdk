@@ -343,6 +343,16 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_DEVICE_RPC_WS_BINARY 2
 #define URNET_DEVICE_RPC_WS_PING 9
 #define URNET_DISCONNECTED "DISCONNECTED"
+#define URNET_DNS_LOOKUP_RESULT_ANSWERED "answered"
+#define URNET_DNS_LOOKUP_RESULT_BLOCKED "blocked"
+#define URNET_DNS_LOOKUP_RESULT_FAILED "failed"
+#define URNET_DNS_LOOKUP_RESULT_NO_RECORDS "noRecords"
+#define URNET_DNS_LOOKUP_RESULT_TRUNCATED "truncated"
+#define URNET_DNS_LOOKUP_SOURCE_BLOCKER "blocker"
+#define URNET_DNS_LOOKUP_SOURCE_FAILOVER "failover"
+#define URNET_DNS_LOOKUP_SOURCE_FALLBACK "fallback"
+#define URNET_DNS_LOOKUP_SOURCE_LOCAL "local"
+#define URNET_DNS_LOOKUP_SOURCE_RESOLVER "resolver"
 #define URNET_DNS_PICK_KIND_CUSTOM "custom"
 #define URNET_DNS_PICK_KIND_DEFAULT "default"
 #define URNET_DNS_PICK_KIND_PRESET "preset"
@@ -1079,6 +1089,10 @@ typedef void (*urnet_device_configuration_changed_cb)(void* user_data);
 typedef void (*urnet_device_recreated_cb)(void* user_data);
 /* DeviceSetNameCallback */
 typedef void (*urnet_device_set_name_cb)(void* user_data, const char* result_json, const char* err_param);
+/* DnsLookupWindowChangeListener */
+typedef void (*urnet_dns_lookup_window_change_cb)(void* user_data, const char* dns_lookup_window_json);
+/* DnsLookupsListener */
+typedef void (*urnet_dns_lookups_cb)(void* user_data);
 /* DnsResolverSettingsChangeListener */
 typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const char* dns_resolver_settings_json);
 /* DnsResolverStatusChangeListener */
@@ -1903,6 +1917,7 @@ uint64_t urnet_device_add_connect_location_change_listener(uint64_t self, urnet_
 uint64_t urnet_device_add_connected_provider_location_change_listener(uint64_t self, urnet_connected_provider_location_change_cb listener_connected_provider_locations_changed, void* listener_user_data);
 uint64_t urnet_device_add_contract_status_change_listener(uint64_t self, urnet_contract_status_change_cb listener_contract_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_default_location_change_listener(uint64_t self, urnet_default_location_change_cb listener_default_location_changed, void* listener_user_data);
+uint64_t urnet_device_add_dns_lookup_window_change_listener(uint64_t self, urnet_dns_lookup_window_change_cb listener_dns_lookup_window_changed, void* listener_user_data);
 uint64_t urnet_device_add_dns_resolver_settings_change_listener(uint64_t self, urnet_dns_resolver_settings_change_cb listener_dns_resolver_settings_changed, void* listener_user_data);
 uint64_t urnet_device_add_dns_resolver_status_change_listener(uint64_t self, urnet_dns_resolver_status_change_cb listener_dns_resolver_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_egress_contract_details_change_listener(uint64_t self, urnet_contract_details_change_cb listener_contract_details_changed, void* listener_user_data);
@@ -1963,6 +1978,7 @@ int64_t urnet_device_get_control_ip_family_policy(uint64_t self);
 char* urnet_device_get_control_ip_family_status(uint64_t self);
 char* urnet_device_get_default_location(uint64_t self);
 int64_t urnet_device_get_dns_blocked_count(uint64_t self);
+char* urnet_device_get_dns_lookups(uint64_t self);
 char* urnet_device_get_dns_resolver_settings(uint64_t self);
 char* urnet_device_get_dns_resolver_status(uint64_t self);
 bool urnet_device_get_done(uint64_t self);
@@ -2070,6 +2086,7 @@ void urnet_device_local_close_contract_details_view_controller(uint64_t self, ui
 void urnet_device_local_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_devices_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_manage_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_peer_view_controller(uint64_t self, uint64_t vc);
@@ -2123,6 +2140,7 @@ uint64_t urnet_device_local_open_contract_details_view_controller(uint64_t self)
 uint64_t urnet_device_local_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_crypto_invoice_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_devices_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_extender_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_feedback_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_locations_view_controller(uint64_t self);
@@ -2242,6 +2260,7 @@ void urnet_device_remote_close_contract_details_view_controller(uint64_t self, u
 void urnet_device_remote_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_devices_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_manage_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_peer_view_controller(uint64_t self, uint64_t vc);
@@ -2277,6 +2296,7 @@ uint64_t urnet_device_remote_open_contract_details_view_controller(uint64_t self
 uint64_t urnet_device_remote_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_crypto_invoice_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_devices_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_extender_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_feedback_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_locations_view_controller(uint64_t self);
@@ -2348,6 +2368,19 @@ char* urnet_devices_view_controller_client_id(uint64_t self);
 void urnet_devices_view_controller_close(uint64_t self);
 void urnet_devices_view_controller_start(uint64_t self);
 void urnet_devices_view_controller_stop(uint64_t self);
+
+/* ----- DnsLookupViewController ----- */
+
+uint64_t urnet_dns_lookup_view_controller_add_dns_lookups_listener(uint64_t self, urnet_dns_lookups_cb listener_dns_lookups_changed, void* listener_user_data);
+void urnet_dns_lookup_view_controller_close(uint64_t self);
+void urnet_dns_lookup_view_controller_dns_lookup_window_changed(uint64_t self, const char* dns_lookup_window_json);
+char* urnet_dns_lookup_view_controller_get_dns_lookups(uint64_t self);
+int64_t urnet_dns_lookup_view_controller_get_max_dns_lookups(uint64_t self);
+int64_t urnet_dns_lookup_view_controller_get_window_duration_seconds(uint64_t self);
+void urnet_dns_lookup_view_controller_set_max_dns_lookups(uint64_t self, int64_t max_dns_lookups);
+void urnet_dns_lookup_view_controller_set_window_duration_seconds(uint64_t self, int64_t seconds);
+void urnet_dns_lookup_view_controller_start(uint64_t self);
+void urnet_dns_lookup_view_controller_stop(uint64_t self);
 
 /* ----- ExtenderViewController ----- */
 
@@ -3045,6 +3078,7 @@ char* urnet_default_sn_chain_settings(void);
 int64_t urnet_default_transport_mode_priority(const char* mode);
 char* urnet_default_transport_settings(void);
 char* urnet_default_tunnel_dns_setting(void);
+char* urnet_describe_dns_lookup(const char* dns_lookup_json);
 char* urnet_describe_dns_resolver_settings(const char* settings_json, const char* exit_country_code);
 char* urnet_describe_dns_resolver_status(const char* settings_json, const char* status_json);
 char* urnet_dns_resolver_settings_as_custom(const char* base_json);
@@ -4483,6 +4517,40 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* DeviceSetNameResult (json):
  *   error?: DeviceSetNameError | null
+ */
+
+/* DnsLookup (json):
+ *   DnsLookupId: string (uuid) | null
+ *   Time: number
+ *   Name: string
+ *   Type: string
+ *   Result: string
+ *   Rcode: string
+ *   Addrs: StringList | null
+ *   AnswerCount: number
+ *   Source: string
+ *   PresetId: string
+ *   Server: string
+ *   Cached: boolean
+ *   Stale: boolean
+ *   Blocked: boolean
+ *   BlockedByPreset: boolean
+ *   LatencyMillis: number
+ */
+
+/* DnsLookupList (json):
+ *   = DnsLookup | null[]
+ */
+
+/* DnsLookupSummary (json):
+ *   ResultKey: string
+ *   SourceKey: string
+ *   SourceNameProvider: string
+ *   SourceCountryCode: string
+ */
+
+/* DnsLookupWindow (json):
+ *   DnsLookups: DnsLookupList | null
  */
 
 /* DnsPick (json):
