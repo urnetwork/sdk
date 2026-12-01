@@ -203,11 +203,15 @@ func (self *testingLinkCellUpstream) await(t *testing.T, count int) [][]byte {
 	}
 }
 
-// Sends flowCount public UDP flows, one datagram each, through a provider NAT holding hook, nil for none, to upstream:
-// the NAT, kept open, and the payloads sent.
+// Sends flowCount public UDP flows, one datagram each, through a NAT holding hook, nil for none, to upstream: the NAT,
+// kept open, and the payloads sent. Connect's main refuses, at a provider NAT's dial, a flow whose destination is not
+// public unicast, as the upstream on loopback is (the provider dial policy of connect's ip_security_dial.go), with the
+// hook or without it, so the cell's NATs take connect's NAT defaults, which hold no such guard: the hook is all that
+// differs between the two, which is what the cell compares (QD-1462).
 func testingLinkCellPublicFlows(t *testing.T, ctx context.Context, hook connect.EgressHook, upstream *testingLinkCellUpstream, flowCount int, tag string) (*connect.LocalUserNat, [][]byte) {
 	t.Helper()
-	natSettings := providerLocalUserNatSettings(0, connect.NewNoopLogger(), nil)
+	natSettings := connect.DefaultLocalUserNatSettings()
+	natSettings.Log = connect.NewNoopLogger()
 	natSettings.EgressHook = hook
 	nat, err := connect.TryNewLocalUserNat(ctx, connect.NewId().String(), natSettings)
 	if err != nil {
