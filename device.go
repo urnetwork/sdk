@@ -1037,6 +1037,15 @@ type Device interface {
 	// device rpc, and reads zero while the device cannot be reached.
 	GetDnsBlockedCount() int64
 
+	// GetDnsLookups is the device's recent dns lookups and their results,
+	// oldest first, inside the block action window's bounds (dns_lookup.go).
+	// They stay on the device. A remote device reads through to the device
+	// process, with the last window cached while it cannot be reached.
+	GetDnsLookups() *DnsLookupWindow
+
+	// once per epoch while lookups arrive, like the block action window
+	AddDnsLookupWindowChangeListener(listener DnsLookupWindowChangeListener) Sub
+
 	GetNetworkPeers() *NetworkPeers
 
 	AddNetworkPeersChangeListener(listener NetworkPeersChangeListener) Sub

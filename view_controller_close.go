@@ -33,6 +33,12 @@ func (self *viewControllerManager) CloseBlockActionViewController(vc *BlockActio
 	}
 }
 
+func (self *viewControllerManager) CloseDnsLookupViewController(vc *DnsLookupViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}
+
 func (self *viewControllerManager) CloseLocationsViewController(vc *LocationsViewController) {
 	if vc != nil {
 		self.CloseViewController(vc)
