@@ -204,5 +204,61 @@
         {"op": "complete", "store_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "event": "purchase.completed", "props": {"store": "zcash", "product": "pro_yearly_zec", "plan": "yearly", "trial": false, "price": 29.99, "currency": "USD", "purchase_id": "p_2222222222222222"}}
       ]
     }
+  ],
+  "report_store_ids": [
+    {
+      "name": "a credited checkout's answer names its invoice",
+      "answer": {"status": "credited", "expiry_time": "2026-12-12T00:00:00Z", "invoice_id": "in_1Q2w3E4r5T6y7U8i"},
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "in_1Q2w3E4r5T6y7U8i"
+    },
+    {
+      "name": "an already credited sheet's answer names its invoice",
+      "answer": {"status": "already_credited", "invoice_id": "in_9Z8y7X6w5V4u"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "in_9Z8y7X6w5V4u"
+    },
+    {
+      "name": "a pending answer names the invoice it waits on",
+      "answer": {"status": "pending", "invoice_id": "in_5T6y7U8i9O0p"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "in_5T6y7U8i9O0p"
+    },
+    {
+      "name": "an older server names no invoice: the id it was reported by",
+      "answer": {"status": "credited"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "sub_1Q2w3E4r5T6y7U8i"
+    },
+    {
+      "name": "a refusal names no invoice",
+      "answer": {"status": "invalid", "error": {"code": "incorrect_cvc", "message": "synthetic"}},
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "cs_test_a1B2c3D4"
+    },
+    {
+      "name": "no answer",
+      "answer": null,
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "cs_test_a1B2c3D4"
+    },
+    {
+      "name": "an id that is not an invoice's",
+      "answer": {"status": "credited", "invoice_id": "pi_3Q2w3E4r5T6y7U8i"},
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "cs_test_a1B2c3D4"
+    },
+    {
+      "name": "an invoice id with a character no Stripe id has",
+      "answer": {"status": "credited", "invoice_id": "in_1Q2w 3E4r"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "sub_1Q2w3E4r5T6y7U8i"
+    },
+    {
+      "name": "an invoice prefix alone",
+      "answer": {"status": "credited", "invoice_id": "in_"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "sub_1Q2w3E4r5T6y7U8i"
+    }
   ]
 }

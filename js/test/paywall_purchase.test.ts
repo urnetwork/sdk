@@ -24,6 +24,7 @@ const {
   newPurchaseAttempt,
   newPurchaseId,
   purchaseIdFrom,
+  purchaseReportStoreId,
   purchaseStoreRef,
   restorePurchaseAttempt,
 } = await import("../src/utils/purchase_attempt.ts");
@@ -71,6 +72,13 @@ test("store references replay the vectors", () => {
       continue;
     }
     assert.equal(purchaseStoreRef(vector.store, vector.store_id), vector.store_ref, vector.name);
+  }
+});
+
+test("a card purchase's store id replays the vectors", () => {
+  assert.ok(vectors.report_store_ids.length > 0);
+  for (const vector of vectors.report_store_ids) {
+    assert.equal(purchaseReportStoreId(vector.answer, vector.reported_id), vector.store_id, vector.name);
   }
 });
 

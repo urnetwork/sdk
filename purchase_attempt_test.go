@@ -57,13 +57,23 @@ type purchaseAttemptVector struct {
 	Steps      []*purchaseAttemptStepVector `json:"steps"`
 }
 
+// A card purchase report's answer, as the server sends it (null for none),
+// and the store id its purchase attempt ends with.
+type purchaseReportStoreIdVector struct {
+	Name       string          `json:"name"`
+	Answer     json.RawMessage `json:"answer"`
+	ReportedId string          `json:"reported_id"`
+	StoreId    string          `json:"store_id"`
+}
+
 type paywallPurchaseVectors struct {
-	EntryPoints  []string                  `json:"entry_points"`
-	Features     []string                  `json:"features"`
-	PaywallShown []*paywallShownVector     `json:"paywall_shown"`
-	PurchaseIds  []*purchaseIdVector       `json:"purchase_ids"`
-	StoreRefs    []*purchaseStoreRefVector `json:"store_refs"`
-	Attempts     []*purchaseAttemptVector  `json:"attempts"`
+	EntryPoints    []string                       `json:"entry_points"`
+	Features       []string                       `json:"features"`
+	PaywallShown   []*paywallShownVector          `json:"paywall_shown"`
+	PurchaseIds    []*purchaseIdVector            `json:"purchase_ids"`
+	StoreRefs      []*purchaseStoreRefVector      `json:"store_refs"`
+	Attempts       []*purchaseAttemptVector       `json:"attempts"`
+	ReportStoreIds []*purchaseReportStoreIdVector `json:"report_store_ids"`
 }
 
 func loadPaywallPurchaseVectors(t *testing.T) *paywallPurchaseVectors {
@@ -158,6 +168,29 @@ func TestPurchaseStoreRefReplaysTheVectors(t *testing.T) {
 		storeRef := purchaseStoreRef(vector.Store, vector.StoreId)
 		if storeRef != vector.StoreRef {
 			t.Errorf("%s: store_ref %q, want %q", vector.Name, storeRef, vector.StoreRef)
+		}
+	}
+}
+
+// A card purchase's attempt ends with the invoice its report's answer names
+// (invoice_id), which the server's invoice ledger and renewals key the credit
+// on, else with the id it was reported by. The answer's invoice_id was not
+// read: every card purchase ended with its checkout session or subscription,
+// which no ledger stores.
+func TestPurchaseReportStoreIdReplaysTheVectors(t *testing.T) {
+	vectors := loadPaywallPurchaseVectors(t)
+	if len(vectors.ReportStoreIds) == 0 {
+		t.Fatal("no report store id vectors")
+	}
+	for _, vector := range vectors.ReportStoreIds {
+		// the answer as the api decodes it
+		var result *VerifyStorePurchaseResult
+		if err := json.Unmarshal(vector.Answer, &result); err != nil {
+			t.Fatalf("%s: %v", vector.Name, err)
+		}
+		storeId := PurchaseReportStoreId(result, vector.ReportedId)
+		if storeId != vector.StoreId {
+			t.Errorf("%s: store id %q, want %q", vector.Name, storeId, vector.StoreId)
 		}
 	}
 }
