@@ -26,6 +26,10 @@ package sdk
 // credit. Surface it as "purchased under a different account", finalize, and
 // keep the store receipt UI as the user's recourse.
 
+import (
+	"strings"
+)
+
 // Purchase report statuses, the wire values of VerifyStorePurchaseResult
 // .Status from POST /subscription/verify-play-purchase,
 // POST /subscription/verify-apple-transaction and
@@ -75,6 +79,23 @@ func PurchaseReportErrorCode(result *VerifyStorePurchaseResult) string {
 		return ""
 	}
 	return result.Error.Code
+}
+
+// The store id a card purchase's attempt (PurchaseAttempt Complete or Fail)
+// ends with, from its report's answer (nil for none): the invoice the answer
+// names (InvoiceId, in_...), which the server's invoice ledger and renewals
+// key the credit on, else reportedId, the checkout session (cs_...) or
+// subscription (sub_...) the purchase was reported by. An older server names
+// no invoice, and neither does an answer no credit follows (wrong_network,
+// invalid, a refusal).
+func PurchaseReportStoreId(result *VerifyStorePurchaseResult, reportedId string) string {
+	if result != nil {
+		invoiceId := strings.TrimSpace(result.InvoiceId)
+		if strings.HasPrefix(invoiceId, purchaseStripeInvoicePrefix) && purchaseStoreRef(EventStoreStripe, invoiceId) == invoiceId {
+			return invoiceId
+		}
+	}
+	return reportedId
 }
 
 // IsSandboxPurchaseRefusal reports whether the answer refuses an App Store

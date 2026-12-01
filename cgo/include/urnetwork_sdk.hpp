@@ -434,6 +434,7 @@ inline constexpr const char* EventOfferScreenShown = "offer.screen.shown";
 inline constexpr const char* EventOnboardingStepCompleted = "onboarding.step.completed";
 inline constexpr const char* EventOnboardingStepShown = "onboarding.step.shown";
 inline constexpr const char* EventOnboardingStepSkipped = "onboarding.step.skipped";
+inline constexpr const char* EventPaywallShown = "paywall.shown";
 inline constexpr const char* EventPlatformAndroid = "android";
 inline constexpr const char* EventPlatformIos = "ios";
 inline constexpr const char* EventPlatformLinux = "linux";
@@ -615,6 +616,17 @@ inline constexpr const char* PaymentFailedActionUpdatePayment = "payment_past_du
 inline constexpr const char* PaymentFailedMessageFirstCharge = "payment_failed_trial_notice";
 inline constexpr const char* PaymentFailedMessageRenewal = "payment_past_due_notice";
 inline constexpr const char* PaymentMethodCard = "card";
+inline constexpr const char* PaywallEntryPointEmailLink = "email_link";
+inline constexpr const char* PaywallEntryPointFeatureGate = "feature_gate";
+inline constexpr const char* PaywallEntryPointGetPro = "get_pro";
+inline constexpr const char* PaywallEntryPointOnboardingOffer = "onboarding_offer";
+inline constexpr const char* PaywallEntryPointOnboardingPlan = "onboarding_plan";
+inline constexpr const char* PaywallEntryPointOther = "other";
+inline constexpr const char* PaywallEntryPointOutOfData = "out_of_data";
+inline constexpr const char* PaywallEntryPointPaymentFailed = "payment_failed";
+inline constexpr const char* PaywallFeatureClientLimit = "client_limit";
+inline constexpr const char* PaywallFeatureProxyProtocol = "proxy_protocol";
+inline constexpr const char* PaywallFeatureUniqueExit = "unique_exit";
 inline constexpr const char* PlanMonthly = "monthly";
 inline constexpr const char* PlanYearly = "yearly";
 inline constexpr const char* PlanYearlyOnboarding = "yearly_onboarding";
@@ -716,6 +728,7 @@ inline constexpr const char* PurchaseConfirmationStateConfirmationGaveUp = "conf
 inline constexpr const char* PurchaseConfirmationStateConfirmed = "confirmed";
 inline constexpr const char* PurchaseConfirmationStateIdle = "idle";
 inline constexpr const char* PurchaseConfirmationStateWaitingForConfirmation = "waiting_for_confirmation";
+inline constexpr const char* PurchaseErrorClassAbandoned = "abandoned";
 inline constexpr const char* PurchaseErrorCodeAssetUnavailable = "asset_unavailable";
 inline constexpr const char* PurchaseErrorCodeCardDeclined = "card_declined";
 inline constexpr const char* PurchaseErrorCodeGuestSignInRequired = "guest_sign_in_required";
@@ -1056,6 +1069,7 @@ class ProvideViewController;
 class ProviderLocationsViewController;
 class ProviderStatusViewController;
 class ProxyDevice;
+class PurchaseAttempt;
 class ReengageInApp;
 class ReferralCodeViewController;
 class SessionLastUsed;
@@ -5581,6 +5595,7 @@ struct VerifyStorePurchaseResult {
 	std::string status{};
 	std::optional<std::string> expiry_time;
 	std::optional<OnboardingError> error;
+	std::optional<std::string> invoice_id;
 };
 
 struct VerifyStripeCheckoutArgs {
@@ -24780,6 +24795,9 @@ inline void to_json(nlohmann::json& j, const VerifyStorePurchaseResult& v) {
 	if (v.error) {
 		j["error"] = *v.error;
 	}
+	if (v.invoice_id) {
+		j["invoice_id"] = *v.invoice_id;
+	}
 }
 inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 	if (!j.is_object()) {
@@ -24797,6 +24815,11 @@ inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+	if (auto it = j.find("invoice_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.invoice_id = std::move(tmp);
 	}
 }
 
@@ -26998,6 +27021,20 @@ public:
 	Device getDevice() const;
 	bool getDone() const;
 	std::optional<ProxyConfigResult> getProxyConfigResult() const;
+};
+
+class PurchaseAttempt final : public detail::Handle {
+public:
+	PurchaseAttempt() = default;
+	explicit PurchaseAttempt(uint64_t h) : detail::Handle(h) {}
+	std::optional<ClientEvent> abandon() const;
+	std::optional<ClientEvent> cancel() const;
+	std::optional<ClientEvent> complete(const std::string& store_id) const;
+	std::optional<ClientEvent> fail(const std::string& error_class, const std::string& store_id) const;
+	std::string getPurchaseId() const;
+	bool isOpen() const;
+	void setTerms(bool trial, double price, const std::string& currency) const;
+	std::optional<ClientEvent> start() const;
 };
 
 class ReengageInApp final : public detail::Handle {
@@ -41859,6 +41896,57 @@ inline std::optional<ProxyConfigResult> ProxyDevice::getProxyConfigResult() cons
 	}
 	return detail::parseJson<ProxyConfigResult>(r_s->c_str());
 }
+inline std::optional<ClientEvent> PurchaseAttempt::abandon() const {
+	char* r_c = urnet_purchase_attempt_abandon(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::cancel() const {
+	char* r_c = urnet_purchase_attempt_cancel(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::complete(const std::string& store_id) const {
+	char* r_c = urnet_purchase_attempt_complete(handle(), store_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::fail(const std::string& error_class, const std::string& store_id) const {
+	char* r_c = urnet_purchase_attempt_fail(handle(), error_class.c_str(), store_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::string PurchaseAttempt::getPurchaseId() const {
+	char* r_c = urnet_purchase_attempt_get_purchase_id(handle());
+	return detail::takeString(r_c);
+}
+inline bool PurchaseAttempt::isOpen() const {
+	bool r = urnet_purchase_attempt_is_open(handle());
+	return r;
+}
+inline void PurchaseAttempt::setTerms(bool trial, double price, const std::string& currency) const {
+	urnet_purchase_attempt_set_terms(handle(), trial, price, currency.c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::start() const {
+	char* r_c = urnet_purchase_attempt_start(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
 inline void ReengageInApp::autoConnectOfferAccepted(const std::string& kind) const {
 	urnet_reengage_in_app_auto_connect_offer_accepted(handle(), kind.c_str());
 }
@@ -43942,6 +44030,14 @@ inline std::optional<ClientEvent> newOnboardingStepSkippedEvent(const std::strin
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
+inline std::optional<ClientEvent> newPaywallShownEvent(const std::string& entry_point, const std::string& feature, bool offer) {
+	char* r_c = urnet_new_paywall_shown_event(entry_point.c_str(), feature.c_str(), offer);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
 inline DeviceRemote newPlatformDeviceRemote(const NetworkSpace& network_space, const std::string& by_jwt, const std::string& proxy_url, const std::string& signed_proxy_id, const std::string& instance_id) {
 	char* err_c = nullptr;
 	DeviceRemote r(urnet_new_platform_device_remote(network_space.handle(), by_jwt.c_str(), proxy_url.c_str(), signed_proxy_id.c_str(), instance_id.c_str(), &err_c));
@@ -43977,6 +44073,10 @@ inline ProxyDevice newProxyDeviceWithDefaults(const std::optional<ProxyConfig>& 
 	if (setup_new_device_callback_fn) {
 		r.retain(setup_new_device_callback_fn);
 	}
+	return r;
+}
+inline PurchaseAttempt newPurchaseAttempt(const std::string& store, const std::string& product, const std::string& plan, bool trial, double price, const std::string& currency) {
+	PurchaseAttempt r(urnet_new_purchase_attempt(store.c_str(), product.c_str(), plan.c_str(), trial, price, currency.c_str()));
 	return r;
 }
 inline std::optional<ClientEvent> newPurchaseCancelledEvent(const std::string& store, const std::string& product, const std::string& plan, bool trial, double price, const std::string& currency) {
@@ -44337,6 +44437,16 @@ inline std::string purchaseReportErrorCode(const std::optional<VerifyStorePurcha
 		result_c = result_json.c_str();
 	}
 	char* r_c = urnet_purchase_report_error_code(result_c);
+	return detail::takeString(r_c);
+}
+inline std::string purchaseReportStoreId(const std::optional<VerifyStorePurchaseResult>& result, const std::string& reported_id) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_purchase_report_store_id(result_c, reported_id.c_str());
 	return detail::takeString(r_c);
 }
 inline std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {

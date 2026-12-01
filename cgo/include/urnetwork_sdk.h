@@ -383,6 +383,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_EVENT_ONBOARDING_STEP_COMPLETED "onboarding.step.completed"
 #define URNET_EVENT_ONBOARDING_STEP_SHOWN "onboarding.step.shown"
 #define URNET_EVENT_ONBOARDING_STEP_SKIPPED "onboarding.step.skipped"
+#define URNET_EVENT_PAYWALL_SHOWN "paywall.shown"
 #define URNET_EVENT_PLATFORM_ANDROID "android"
 #define URNET_EVENT_PLATFORM_IOS "ios"
 #define URNET_EVENT_PLATFORM_LINUX "linux"
@@ -559,6 +560,17 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_PAYMENT_FAILED_MESSAGE_FIRST_CHARGE "payment_failed_trial_notice"
 #define URNET_PAYMENT_FAILED_MESSAGE_RENEWAL "payment_past_due_notice"
 #define URNET_PAYMENT_METHOD_CARD "card"
+#define URNET_PAYWALL_ENTRY_POINT_EMAIL_LINK "email_link"
+#define URNET_PAYWALL_ENTRY_POINT_FEATURE_GATE "feature_gate"
+#define URNET_PAYWALL_ENTRY_POINT_GET_PRO "get_pro"
+#define URNET_PAYWALL_ENTRY_POINT_ONBOARDING_OFFER "onboarding_offer"
+#define URNET_PAYWALL_ENTRY_POINT_ONBOARDING_PLAN "onboarding_plan"
+#define URNET_PAYWALL_ENTRY_POINT_OTHER "other"
+#define URNET_PAYWALL_ENTRY_POINT_OUT_OF_DATA "out_of_data"
+#define URNET_PAYWALL_ENTRY_POINT_PAYMENT_FAILED "payment_failed"
+#define URNET_PAYWALL_FEATURE_CLIENT_LIMIT "client_limit"
+#define URNET_PAYWALL_FEATURE_PROXY_PROTOCOL "proxy_protocol"
+#define URNET_PAYWALL_FEATURE_UNIQUE_EXIT "unique_exit"
 #define URNET_PAY_SHEET_DISCLOSURE_CHARGE "charge"
 #define URNET_PAY_SHEET_DISCLOSURE_NONE ""
 #define URNET_PAY_SHEET_DISCLOSURE_TRIAL "trial"
@@ -665,6 +677,7 @@ bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t*
 #define URNET_PURCHASE_CONFIRMATION_STATE_CONFIRMED "confirmed"
 #define URNET_PURCHASE_CONFIRMATION_STATE_IDLE "idle"
 #define URNET_PURCHASE_CONFIRMATION_STATE_WAITING_FOR_CONFIRMATION "waiting_for_confirmation"
+#define URNET_PURCHASE_ERROR_CLASS_ABANDONED "abandoned"
 #define URNET_PURCHASE_ERROR_CODE_ASSET_UNAVAILABLE "asset_unavailable"
 #define URNET_PURCHASE_ERROR_CODE_CARD_DECLINED "card_declined"
 #define URNET_PURCHASE_ERROR_CODE_GUEST_SIGN_IN_REQUIRED "guest_sign_in_required"
@@ -2793,6 +2806,17 @@ uint64_t urnet_proxy_device_get_device(uint64_t self);
 bool urnet_proxy_device_get_done(uint64_t self);
 char* urnet_proxy_device_get_proxy_config_result(uint64_t self);
 
+/* ----- PurchaseAttempt ----- */
+
+char* urnet_purchase_attempt_abandon(uint64_t self);
+char* urnet_purchase_attempt_cancel(uint64_t self);
+char* urnet_purchase_attempt_complete(uint64_t self, const char* store_id);
+char* urnet_purchase_attempt_fail(uint64_t self, const char* error_class, const char* store_id);
+char* urnet_purchase_attempt_get_purchase_id(uint64_t self);
+bool urnet_purchase_attempt_is_open(uint64_t self);
+void urnet_purchase_attempt_set_terms(uint64_t self, bool trial, double price, const char* currency);
+char* urnet_purchase_attempt_start(uint64_t self);
+
 /* ----- ReengageInApp ----- */
 
 void urnet_reengage_in_app_auto_connect_offer_accepted(uint64_t self, const char* kind);
@@ -3158,10 +3182,12 @@ char* urnet_new_offer_screen_shown_event(const char* surface, const char* experi
 char* urnet_new_onboarding_step_completed_event(const char* step, int64_t index, int64_t elapsed_ms);
 char* urnet_new_onboarding_step_shown_event(const char* step, int64_t index, int64_t elapsed_ms);
 char* urnet_new_onboarding_step_skipped_event(const char* step, int64_t index, int64_t elapsed_ms);
+char* urnet_new_paywall_shown_event(const char* entry_point, const char* feature, bool offer);
 uint64_t urnet_new_platform_device_remote(uint64_t network_space, const char* by_jwt, const char* proxy_url, const char* signed_proxy_id, const char* instance_id, char** out_error);
 uint64_t urnet_new_pro_features_notice_tracker(void);
 char* urnet_new_provide_share_limits(int64_t max_bytes_per_second, int64_t monthly_byte_count);
 uint64_t urnet_new_proxy_device_with_defaults(const char* proxy_config_json, urnet_setup_new_device_cb setup_new_device_callback_setup_new_device, void* setup_new_device_callback_user_data);
+uint64_t urnet_new_purchase_attempt(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 char* urnet_new_purchase_cancelled_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 char* urnet_new_purchase_completed_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 char* urnet_new_purchase_failed_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency, const char* error_class);
@@ -3207,6 +3233,7 @@ char* urnet_pro_features_status_for(const char* result_json);
 char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_key_len);
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
+char* urnet_purchase_report_store_id(const char* result_json, const char* reported_id);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 char* urnet_reengage_reasons(void);
 char* urnet_reengage_reminder_keys(void);
@@ -7529,6 +7556,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   status: string
  *   expiry_time?: string (rfc3339) | null
  *   error?: OnboardingError | null
+ *   invoice_id?: string
  */
 
 /* VerifyStripeCheckoutArgs (json):

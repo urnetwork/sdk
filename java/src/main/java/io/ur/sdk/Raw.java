@@ -1462,6 +1462,14 @@ public interface Raw extends Library {
   long urnet_proxy_device_get_device(long a0);
   byte urnet_proxy_device_get_done(long a0);
   Pointer urnet_proxy_device_get_proxy_config_result(long a0);
+  Pointer urnet_purchase_attempt_abandon(long a0);
+  Pointer urnet_purchase_attempt_cancel(long a0);
+  Pointer urnet_purchase_attempt_complete(long a0, String a1);
+  Pointer urnet_purchase_attempt_fail(long a0, String a1, String a2);
+  Pointer urnet_purchase_attempt_get_purchase_id(long a0);
+  byte urnet_purchase_attempt_is_open(long a0);
+  void urnet_purchase_attempt_set_terms(long a0, byte a1, double a2, String a3);
+  Pointer urnet_purchase_attempt_start(long a0);
   void urnet_reengage_in_app_auto_connect_offer_accepted(long a0, String a1);
   void urnet_reengage_in_app_auto_connect_offer_dismissed(long a0, String a1);
   void urnet_reengage_in_app_auto_connect_offer_shown(long a0, String a1);
@@ -1780,10 +1788,12 @@ public interface Raw extends Library {
   Pointer urnet_new_onboarding_step_completed_event(String a0, long a1, long a2);
   Pointer urnet_new_onboarding_step_shown_event(String a0, long a1, long a2);
   Pointer urnet_new_onboarding_step_skipped_event(String a0, long a1, long a2);
+  Pointer urnet_new_paywall_shown_event(String a0, String a1, byte a2);
   long urnet_new_platform_device_remote(long a0, String a1, String a2, String a3, String a4, PointerByReference a5);
   long urnet_new_pro_features_notice_tracker();
   Pointer urnet_new_provide_share_limits(long a0, long a1);
   long urnet_new_proxy_device_with_defaults(String a0, urnet_setup_new_device_cb a1, Pointer a2);
+  long urnet_new_purchase_attempt(String a0, String a1, String a2, byte a3, double a4, String a5);
   Pointer urnet_new_purchase_cancelled_event(String a0, String a1, String a2, byte a3, double a4, String a5);
   Pointer urnet_new_purchase_completed_event(String a0, String a1, String a2, byte a3, double a4, String a5);
   Pointer urnet_new_purchase_failed_event(String a0, String a1, String a2, byte a3, double a4, String a5, String a6);
@@ -1829,6 +1839,7 @@ public interface Raw extends Library {
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);
+  Pointer urnet_purchase_report_store_id(String a0, String a1);
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
   Pointer urnet_reengage_reasons();
   Pointer urnet_reengage_reminder_keys();

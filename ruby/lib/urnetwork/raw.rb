@@ -1461,6 +1461,14 @@ module URnetwork
       attach_function :urnet_proxy_device_get_device, [:uint64], :uint64, blocking: true
       attach_function :urnet_proxy_device_get_done, [:uint64], :bool, blocking: true
       attach_function :urnet_proxy_device_get_proxy_config_result, [:uint64], :pointer, blocking: true
+      attach_function :urnet_purchase_attempt_abandon, [:uint64], :pointer, blocking: true
+      attach_function :urnet_purchase_attempt_cancel, [:uint64], :pointer, blocking: true
+      attach_function :urnet_purchase_attempt_complete, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_purchase_attempt_fail, [:uint64, :string, :string], :pointer, blocking: true
+      attach_function :urnet_purchase_attempt_get_purchase_id, [:uint64], :pointer, blocking: true
+      attach_function :urnet_purchase_attempt_is_open, [:uint64], :bool, blocking: true
+      attach_function :urnet_purchase_attempt_set_terms, [:uint64, :bool, :double, :string], :void, blocking: true
+      attach_function :urnet_purchase_attempt_start, [:uint64], :pointer, blocking: true
       attach_function :urnet_reengage_in_app_auto_connect_offer_accepted, [:uint64, :string], :void, blocking: true
       attach_function :urnet_reengage_in_app_auto_connect_offer_dismissed, [:uint64, :string], :void, blocking: true
       attach_function :urnet_reengage_in_app_auto_connect_offer_shown, [:uint64, :string], :void, blocking: true
@@ -1779,10 +1787,12 @@ module URnetwork
       attach_function :urnet_new_onboarding_step_completed_event, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_onboarding_step_shown_event, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_onboarding_step_skipped_event, [:string, :int64, :int64], :pointer, blocking: true
+      attach_function :urnet_new_paywall_shown_event, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_new_platform_device_remote, [:uint64, :string, :string, :string, :string, :pointer], :uint64, blocking: true
       attach_function :urnet_new_pro_features_notice_tracker, [], :uint64, blocking: true
       attach_function :urnet_new_provide_share_limits, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_new_proxy_device_with_defaults, [:string, :urnet_setup_new_device_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_new_purchase_attempt, [:string, :string, :string, :bool, :double, :string], :uint64, blocking: true
       attach_function :urnet_new_purchase_cancelled_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
       attach_function :urnet_new_purchase_completed_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
       attach_function :urnet_new_purchase_failed_event, [:string, :string, :string, :bool, :double, :string, :string], :pointer, blocking: true
@@ -1828,6 +1838,7 @@ module URnetwork
       attach_function :urnet_public_identity_key_hash, [:pointer, :int32], :pointer, blocking: true
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
+      attach_function :urnet_purchase_report_store_id, [:string, :string], :pointer, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_reengage_reasons, [], :pointer, blocking: true
       attach_function :urnet_reengage_reminder_keys, [], :pointer, blocking: true
