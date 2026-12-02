@@ -2968,6 +2968,8 @@ def bind(lib):
     lib.urnet_sidecar_approvals_add_pending_listener.restype = c_uint64
     lib.urnet_sidecar_approvals_decide.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_approvals_decide.restype = None
+    lib.urnet_sidecar_approvals_decide_events.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_approvals_decide_events.restype = None
     lib.urnet_sidecar_approvals_get_devices.argtypes = [c_uint64]
     lib.urnet_sidecar_approvals_get_devices.restype = c_void_p
     lib.urnet_sidecar_approvals_get_pending.argtypes = [c_uint64]

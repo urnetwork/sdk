@@ -28,6 +28,11 @@
 //	          item carries as Uses and its text renders (QD-1010, owner decision 574), a template's count as its
 //	          agent asked it and 1 for any other action; a version-1 template's request names no count, so the core
 //	          lists it with deny alone
+//	events    a calendar write's request (DESIGN-COMPUTE §23.9; MAILCAL-M13-06) carries its cards, one per event with
+//	          its switch, every switch on (SidecarCalendarApprovalCards), the calendar's account as this device's own
+//	          copy of the link names it, and why the device signs nothing where that link is gone or points elsewhere:
+//	          DecideEvents approves the events the person left on, by their indexes, and Decide approves every event as
+//	          shown; a selection naming none, on any other kind, or past the batch's events is refused, nothing signed
 //	devices   GetDevices, PreviewRevokeDevice and RevokeDevice wrap §5.4's calls (D-SDK-30): the plan a person reads,
 //	          then RevokeDevice of that plan id, with the plan's key items the person left selected. Refusals carry
 //	          §5.6's REVOKE_ codes, FAILED_PRECONDITION while locked or unenrolled, and UNAVAILABLE when nothing could
@@ -57,6 +62,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,6 +128,8 @@ var (
 	errSidecarApprovalUnknown = errors.New("no such item waits for this device's decision")
 	// The item does not offer that decision to this device now.
 	errSidecarApprovalDecision = errors.New("the item does not take that decision from this device")
+	// A selection of events outside a calendar write, one naming none, or one past its events (§23.9).
+	errSidecarApprovalEvents = errors.New("a selection names at least one event of a calendar write, by its index")
 )
 
 // One item that waits for this device's decision (§18.5's GetPending), each decided once with Decide. A field is set
@@ -167,11 +175,155 @@ type SidecarApprovalItem struct {
 	AccessRequest *SidecarAccessRequest `json:"access_request,omitempty"`
 	// admissions_near_cap: the list a revoke signs, as this device showed it.
 	Cleanup *SidecarCleanupList `json:"cleanup,omitempty"`
+	// request, a calendar write: one card per event with its switch, which DecideEvents approves by index (§23.9).
+	Calendar *SidecarCalendarApprovalCards `json:"calendar,omitempty"`
 	// What this device may answer: approve, deny, revoke.
 	Decisions *StringList `json:"decisions"`
 
 	// where the backend found it, which Decide dispatches by; never crosses
 	source sidecarApprovalSource
+}
+
+// A change's values before it, on its card.
+type SidecarCalendarApprovalBefore struct {
+	Title      string      `json:"title,omitempty"`
+	Start      string      `json:"start,omitempty"`
+	End        string      `json:"end,omitempty"`
+	Zone       string      `json:"zone,omitempty"`
+	AllDay     bool        `json:"all_day,omitempty"`
+	Recurrence string      `json:"recurrence,omitempty"`
+	Location   string      `json:"location,omitempty"`
+	Reminders  *StringList `json:"reminders"`
+	Attendees  *StringList `json:"attendees"`
+	// Whole, its lines joined by line feeds, each line escaped.
+	Description string `json:"description,omitempty"`
+}
+
+// One event of a calendar write as its card shows it (§23.9): every string escaped by the core as untrusted text, an
+// address's domain in punycode, the description whole.
+type SidecarCalendarApprovalCard struct {
+	// Its index in the call as made, which DecideEvents names.
+	Index int64 `json:"index"`
+	// The switch's starting state: on.
+	On bool `json:"on"`
+	// add, change or remove.
+	Operation  string `json:"operation"`
+	Uid        string `json:"uid"`
+	Occurrence string `json:"occurrence,omitempty"`
+	// The revision a change or removal expects.
+	Expected   string      `json:"expected,omitempty"`
+	Title      string      `json:"title"`
+	Start      string      `json:"start,omitempty"`
+	End        string      `json:"end,omitempty"`
+	Zone       string      `json:"zone,omitempty"`
+	AllDay     bool        `json:"all_day,omitempty"`
+	Recurrence string      `json:"recurrence,omitempty"`
+	Location   string      `json:"location,omitempty"`
+	Reminders  *StringList `json:"reminders"`
+	Attendees  *StringList `json:"attendees"`
+	// What the provider will mail, and to whom.
+	Mails *StringList `json:"mails"`
+	// Whole, its lines joined by line feeds, each line escaped.
+	Description string                         `json:"description,omitempty"`
+	Before      *SidecarCalendarApprovalBefore `json:"before,omitempty"`
+	// The message the agent says the event came from: its claim.
+	Source string      `json:"source,omitempty"`
+	Flags  *StringList `json:"flags"`
+}
+
+// A calendar write's cards, in index order.
+type SidecarCalendarApprovalCardList struct {
+	exportedList[*SidecarCalendarApprovalCard]
+}
+
+// An empty list.
+func NewSidecarCalendarApprovalCardList() *SidecarCalendarApprovalCardList {
+	return &SidecarCalendarApprovalCardList{
+		exportedList: *newExportedList[*SidecarCalendarApprovalCard](),
+	}
+}
+
+// A calendar write's request as the app shows it (§23.9): the calendar by its link's label, provider host and name,
+// the account this device read from its own copy of the link, who will see the events, and one card per event.
+type SidecarCalendarApprovalCards struct {
+	Label   string `json:"label"`
+	Host    string `json:"host"`
+	Name    string `json:"name"`
+	Account string `json:"account,omitempty"`
+	// Who will see the events: the sharing or publishing the provider reports, else that anyone who can see the
+	// calendar will.
+	Audience string `json:"audience"`
+	// Why this device signs nothing, the link gone or pointing at another calendar; empty where it checked. With it
+	// set the item offers deny alone.
+	Changed string                           `json:"changed,omitempty"`
+	Events  *SidecarCalendarApprovalCardList `json:"events"`
+	Flags   *StringList                      `json:"flags"`
+}
+
+// A list of the core's strings, never nil.
+func sidecarStringListOf(values []string) *StringList {
+	list := NewStringList()
+	list.addAll(values...)
+	return list
+}
+
+// The core's cards as the app binds them; nil for none.
+func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendarApprovalCards {
+	if cards == nil {
+		return nil
+	}
+	bound := &SidecarCalendarApprovalCards{
+		Label:    cards.Label,
+		Host:     cards.Host,
+		Name:     cards.Name,
+		Account:  cards.Account,
+		Audience: cards.Audience,
+		Changed:  cards.Changed,
+		Events:   NewSidecarCalendarApprovalCardList(),
+		Flags:    sidecarStringListOf(cards.Flags),
+	}
+	for _, card := range cards.Events {
+		if card == nil {
+			continue
+		}
+		boundCard := &SidecarCalendarApprovalCard{
+			Index:       int64(card.Index),
+			On:          card.On,
+			Operation:   card.Operation,
+			Uid:         card.Uid,
+			Occurrence:  card.Occurrence,
+			Expected:    card.Expected,
+			Title:       card.Title,
+			Start:       card.Start,
+			End:         card.End,
+			Zone:        card.Zone,
+			AllDay:      card.AllDay,
+			Recurrence:  card.Recurrence,
+			Location:    card.Location,
+			Reminders:   sidecarStringListOf(card.Reminders),
+			Attendees:   sidecarStringListOf(card.Attendees),
+			Mails:       sidecarStringListOf(card.Mails),
+			Description: strings.Join(card.Description, "\n"),
+			Source:      card.Source,
+			Flags:       sidecarStringListOf(card.Flags),
+		}
+		if before := card.Before; before != nil {
+			boundCard.Before = &SidecarCalendarApprovalBefore{
+				Title:       before.Title,
+				Start:       before.Start,
+				End:         before.End,
+				Zone:        before.Zone,
+				AllDay:      before.AllDay,
+				Recurrence:  before.Recurrence,
+				Location:    before.Location,
+				Reminders:   sidecarStringListOf(before.Reminders),
+				Attendees:   sidecarStringListOf(before.Attendees),
+				Description: strings.Join(before.Description, "\n"),
+			}
+		}
+		bound.Events.Add(boundCard)
+	}
+	return bound
 }
 
 // Where an item comes from, inside a backend.
@@ -265,8 +417,9 @@ type sidecarApprovalsBackend interface {
 	// The items waiting for this device's decision. preview shows each cleanup's list as well, which this device then
 	// keeps as the one a revoke signs; Decide's own read never does, so it signs what the person was shown.
 	pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, error)
-	// Decides item, which pending answered: the result's Value, empty for none.
-	decide(ctx context.Context, item *SidecarApprovalItem, decision string, signer SidecarPresenceSigner) (string, error)
+	// Decides item, which pending answered: the result's Value, empty for none. selected, nil for none, is a calendar
+	// write's events left on, which only an approval of one carries.
+	decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error)
 	devices(ctx context.Context) ([]*SidecarDevice, error)
 	// The plan, or a refusal in it.
 	previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error)
@@ -555,8 +708,40 @@ func (self *SidecarApprovals) release(id sidecar.Id, decided bool) {
 
 // Decides one item: decision is approve, deny or revoke, one the item offers this device (the file's decide row). A
 // person's act in the app's UI. The result is Ok once the decision is made, its statements signed and kept even where a
-// post's answer was lost, which then goes again on its own; a refusal carries one of the SidecarCode values.
+// post's answer was lost, which then goes again on its own; a refusal carries one of the SidecarCode values. A calendar
+// write's approval writes every event as shown (the file's events row).
 func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback SidecarResultCallback) {
+	self.decide(approvalId, decision, nil, callback)
+}
+
+// Approves a calendar write's events the person left on, by their cards' indexes (the file's events row): a person's
+// act in the app's UI, as Decide is. A list naming none, an item that is no calendar write, or an index past its cards
+// is refused, nothing signed; to write none, Decide deny.
+func (self *SidecarApprovals) DecideEvents(approvalId *Id, events *Int64List, callback SidecarResultCallback) {
+	selected := []uint32{}
+	valid := events != nil && 0 < events.Len()
+	if valid {
+		for _, index := range events.getAll() {
+			if index < 0 || math.MaxUint32 < index {
+				valid = false
+				break
+			}
+			selected = append(selected, uint32(index))
+		}
+	}
+	if !valid {
+		trace(func() {
+			sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+				return sidecarApprovalsResultOf("", errSidecarApprovalEvents)
+			}, connect.ApiCallback[*SidecarResult](callback))
+		})
+		return
+	}
+	self.decide(approvalId, SidecarDecisionApprove, selected, callback)
+}
+
+// Decide and DecideEvents: selected nil for none.
+func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, callback SidecarResultCallback) {
 	trace(func() {
 		var id sidecar.Id
 		named := approvalId != nil
@@ -595,7 +780,18 @@ func (self *SidecarApprovals) Decide(approvalId *Id, decision string, callback S
 			if item.Decisions == nil || !item.Decisions.Contains(decision) {
 				return sidecarApprovalsResultOf("", errSidecarApprovalDecision)
 			}
-			value, err := self.backend.decide(ctx, item, decision, self.signer)
+			if selected != nil {
+				// a selection is a calendar write's, each index one of its cards
+				if item.Calendar == nil || item.Calendar.Events == nil {
+					return sidecarApprovalsResultOf("", errSidecarApprovalEvents)
+				}
+				for _, index := range selected {
+					if int64(item.Calendar.Events.Len()) <= int64(index) {
+						return sidecarApprovalsResultOf("", errSidecarApprovalEvents)
+					}
+				}
+			}
+			value, err := self.backend.decide(ctx, item, decision, selected, self.signer)
 			// a statement signed and kept is a decision made, whatever its post's answer
 			decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
 			return sidecarApprovalsResultOf(value, err)
@@ -725,7 +921,8 @@ func sidecarApprovalsCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrSidecarDevicesPrecondition):
 		return SidecarCodeFailedPrecondition
 	case errors.Is(err, errSidecarApprovalsArgument), errors.Is(err, sidecar.ErrSidecarRevokeReason),
-		errors.Is(err, sidecar.ErrSidecarRevokeKey):
+		errors.Is(err, sidecar.ErrSidecarRevokeKey), errors.Is(err, errSidecarApprovalEvents),
+		errors.Is(err, sidecar.ErrApprovalSelected):
 		return SidecarCodeInvalidArgument
 	case errors.Is(err, sidecar.ErrSidecarActPresence), errors.Is(err, errSidecarPresenceNoSigner),
 		errors.Is(err, errSidecarPresenceRefused), errors.Is(err, errSidecarPresenceEvidence):
@@ -949,6 +1146,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Uses = int64(request.Render.Uses)
 		item.Text = request.Render.Text()
 		item.SidecarId = sidecarIdOfValue(request.Render.RequesterSidecarId)
+		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
 	}
 	return item
 }
@@ -986,9 +1184,12 @@ func sidecarCleanupListOf(list *sidecar.SidecarCleanupList) *SidecarCleanupList 
 
 // See sidecarApprovalsBackend: the item's own path, as the person's confirmation, under the app's presence check where
 // the log covers what the decision signs.
-func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, signer SidecarPresenceSigner) (string, error) {
+func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
 	id := sidecar.Id(item.ApprovalId.id)
 	check := sidecarPresenceCheckOf(signer)
+	if selected != nil && item.source != sidecarApprovalSourceRequest {
+		return "", errSidecarApprovalEvents
+	}
 	switch item.source {
 	case sidecarApprovalSourceAuthority:
 		return "", self.local.DecideApproval(ctx, id, decision, sidecar.SidecarActConfirmed, check)
@@ -997,8 +1198,8 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 		if err != nil {
 			return "", err
 		}
-		return "", approver.ForHost(sidecar.ApprovalHostAppLocal).Decide(ctx, id, &sidecar.SidecarRequestDecision{Decision: decision},
-			sidecar.SidecarActConfirmed, check)
+		return "", approver.ForHost(sidecar.ApprovalHostAppLocal).Decide(ctx, id, &sidecar.SidecarRequestDecision{Decision: decision,
+			Selected: selected}, sidecar.SidecarActConfirmed, check)
 	case sidecarApprovalSourceAccess:
 		client := self.local.Directory()
 		if client == nil {
@@ -1176,6 +1377,8 @@ type sidecarControlRequestItem struct {
 	Refused   string   `json:"refused,omitempty"`
 	Channel   string   `json:"channel,omitempty"`
 	Decisions []string `json:"decisions"`
+	// A calendar write's cards (daemon_approvals_app.go's DaemonApprovalsAppItem.Calendar).
+	Calendar *sidecar.CalendarActionCards `json:"calendar,omitempty"`
 }
 
 // approvals.app.requests' reply.
@@ -1183,11 +1386,13 @@ type sidecarControlRequestsReply struct {
 	Items []*sidecarControlRequestItem `json:"items"`
 }
 
-// approvals.app.request's params: one item, one decision, on the pairing's network.
+// approvals.app.request's params: one item, one decision, on the pairing's network, and a calendar write's events
+// left on, absent for every event as shown.
 type sidecarControlRequestDecideParams struct {
-	Network    string `json:"network,omitempty"`
-	ApprovalId *Id    `json:"approval_id"`
-	Decision   string `json:"decision"`
+	Network    string    `json:"network,omitempty"`
+	ApprovalId *Id       `json:"approval_id"`
+	Decision   string    `json:"decision"`
+	Selected   *[]uint32 `json:"selected,omitempty"`
 }
 
 // §5.6's refusal as the devices methods carry it.
@@ -1342,6 +1547,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Text:       request.Text,
 			Refused:    request.Refused,
 			Decisions:  newSidecarDecisionList(request.Decisions),
+			Calendar:   sidecarCalendarCardsOf(request.Calendar),
 			source:     sidecarApprovalSourceRequest,
 		})
 	}
@@ -1381,7 +1587,10 @@ func sidecarCleanupListOfControl(list *sidecarControlCleanupListReply) *SidecarC
 // two calls, the app's signer countersigning the bytes the first answers, else, on a daemon from before them, the one
 // approvals.decide under the daemon's own presence prompt (the file's presence row); a request's on channel device
 // alone (the remote-mode row).
-func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, signer SidecarPresenceSigner) (string, error) {
+func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
+	if selected != nil && item.source != sidecarApprovalSourceRequest {
+		return "", errSidecarApprovalEvents
+	}
 	switch item.source {
 	case sidecarApprovalSourceAuthority:
 		network := self.network()
@@ -1409,6 +1618,9 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		return "", nil
 	case sidecarApprovalSourceRequest:
 		params := &sidecarControlRequestDecideParams{Network: self.network(), ApprovalId: item.ApprovalId, Decision: decision}
+		if selected != nil {
+			params.Selected = &selected
+		}
 		return "", self.remote.call(ctx, sidecarControlMethodApprovalsAppRequest, params, true, nil)
 	}
 	return "", errSidecarApprovalUnknown

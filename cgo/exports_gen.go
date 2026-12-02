@@ -25860,6 +25860,27 @@ func urnet_sidecar_approvals_decide(self C.uint64_t, approvalId *C.char, decisio
 	self_.Decide(goId(approvalId, "urnet_sidecar_approvals_decide"), goString(decision), callback_)
 }
 
+//export urnet_sidecar_approvals_decide_events
+func urnet_sidecar_approvals_decide_events(self C.uint64_t, approvalId *C.char, events *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_approvals_decide_events")
+	self_, ok := resolveHandle[*sdk.SidecarApprovals](uint64(self), "urnet_sidecar_approvals_decide_events")
+	if !ok {
+		return
+	}
+	var events_ *sdk.Int64List
+	if events != nil {
+		events_ = &sdk.Int64List{}
+		if !goJson(events, events_, "urnet_sidecar_approvals_decide_events") {
+			return
+		}
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.DecideEvents(goId(approvalId, "urnet_sidecar_approvals_decide_events"), events_, callback_)
+}
+
 //export urnet_sidecar_approvals_get_devices
 func urnet_sidecar_approvals_get_devices(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_sidecar_approvals_get_devices")

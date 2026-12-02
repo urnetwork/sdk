@@ -3185,6 +3185,7 @@ char* urnet_sidecar_agents_send(uint64_t self, const char* request_json, char** 
 
 uint64_t urnet_sidecar_approvals_add_pending_listener(uint64_t self, urnet_sidecar_approval_cb listener_approvals_changed, void* listener_user_data);
 void urnet_sidecar_approvals_decide(uint64_t self, const char* approval_id, const char* decision, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_approvals_decide_events(uint64_t self, const char* approval_id, const char* events_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_approvals_get_devices(uint64_t self);
 char* urnet_sidecar_approvals_get_pending(uint64_t self);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
@@ -7074,6 +7075,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   refused?: string
  *   access_request?: SidecarAccessRequest | null
  *   cleanup?: SidecarCleanupList | null
+ *   calendar?: SidecarCalendarApprovalCards | null
  *   decisions: StringList | null
  */
 
@@ -7119,6 +7121,57 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   signer_sidecar_id?: string (uuid) | null
  *   code?: string
  *   message?: string
+ */
+
+/* SidecarCalendarApprovalBefore (json):
+ *   title?: string
+ *   start?: string
+ *   end?: string
+ *   zone?: string
+ *   all_day?: boolean
+ *   recurrence?: string
+ *   location?: string
+ *   reminders: StringList | null
+ *   attendees: StringList | null
+ *   description?: string
+ */
+
+/* SidecarCalendarApprovalCard (json):
+ *   index: number
+ *   on: boolean
+ *   operation: string
+ *   uid: string
+ *   occurrence?: string
+ *   expected?: string
+ *   title: string
+ *   start?: string
+ *   end?: string
+ *   zone?: string
+ *   all_day?: boolean
+ *   recurrence?: string
+ *   location?: string
+ *   reminders: StringList | null
+ *   attendees: StringList | null
+ *   mails: StringList | null
+ *   description?: string
+ *   before?: SidecarCalendarApprovalBefore | null
+ *   source?: string
+ *   flags: StringList | null
+ */
+
+/* SidecarCalendarApprovalCardList (json):
+ *   = SidecarCalendarApprovalCard | null[]
+ */
+
+/* SidecarCalendarApprovalCards (json):
+ *   label: string
+ *   host: string
+ *   name: string
+ *   account?: string
+ *   audience: string
+ *   changed?: string
+ *   events: SidecarCalendarApprovalCardList | null
+ *   flags: StringList | null
  */
 
 /* SidecarCarriedConfigRecord (json):

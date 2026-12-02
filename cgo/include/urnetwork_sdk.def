@@ -1553,6 +1553,7 @@ EXPORTS
 	urnet_sidecar_agents_send
 	urnet_sidecar_approvals_add_pending_listener
 	urnet_sidecar_approvals_decide
+	urnet_sidecar_approvals_decide_events
 	urnet_sidecar_approvals_get_devices
 	urnet_sidecar_approvals_get_pending
 	urnet_sidecar_approvals_preview_revoke_device

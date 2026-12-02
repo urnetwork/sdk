@@ -743,6 +743,8 @@ type testApprovalsBackend struct {
 	stateLock sync.Mutex
 	items     []*SidecarApprovalItem
 	decided   []string
+	// each decision's selection, nil for none
+	selections [][]uint32
 	// the previews each read asked for
 	previews []bool
 }
@@ -765,10 +767,11 @@ func (self *testApprovalsBackend) pending(ctx context.Context, preview bool) ([]
 	return items, nil
 }
 
-func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, signer SidecarPresenceSigner) (string, error) {
+func (self *testApprovalsBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.decided = append(self.decided, item.ApprovalId.String()+" "+decision)
+	self.selections = append(self.selections, selected)
 	self.items = slices.DeleteFunc(self.items, func(each *SidecarApprovalItem) bool { return each.ApprovalId.Cmp(item.ApprovalId) == 0 })
 	return "", nil
 }
@@ -974,9 +977,9 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		"DaemonDevicesRevokeReply":   {`json:"position,omitempty"`, `json:"proposal_id,omitempty"`, `json:"joined,omitempty"`, `json:"revoked_key_ids,omitempty"`, `json:"pending,omitempty"`, `json:"refusal,omitempty"`},
 		"DaemonApprovalsAppParams":   {`json:"network,omitempty"`},
 		"DaemonApprovalsAppItem": {`json:"approval_id,omitempty"`, `json:"entry_id"`, `json:"sidecar_id,omitempty"`, `json:"kind,omitempty"`, `json:"template,omitempty"`,
-			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`},
+			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`},
 		"DaemonApprovalsAppReply":        {`json:"items"`},
-		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`},
+		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`, `json:"selected,omitempty"`},
 		"DaemonApprovalsDecideParams":    {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`},
 		"DaemonApprovalsDecideReply":     {`json:"pending,omitempty"`, `json:"refusal,omitempty"`},
 	} {

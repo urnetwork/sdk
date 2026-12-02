@@ -1601,11 +1601,14 @@ struct SidecarAccessDecision;
 struct SidecarAccessRequest;
 struct SidecarAlias;
 struct SidecarAnnouncement;
+struct SidecarCalendarApprovalCards;
 struct SidecarCleanupList;
 struct SidecarApprovalItem;
 struct SidecarAuthFeature;
 struct SidecarBurner;
 struct SidecarBytes;
+struct SidecarCalendarApprovalBefore;
+struct SidecarCalendarApprovalCard;
 struct SidecarCarriedConfigRecord;
 struct SidecarCleanupWorker;
 struct SidecarDevice;
@@ -1856,6 +1859,7 @@ using SidecarAliasList = std::vector<SidecarAlias>;
 using SidecarAnnouncementList = std::vector<SidecarAnnouncement>;
 using SidecarApprovalList = std::vector<SidecarApprovalItem>;
 using SidecarAuthFeatures = std::vector<SidecarAuthFeature>;
+using SidecarCalendarApprovalCardList = std::vector<SidecarCalendarApprovalCard>;
 using SidecarCarriedConfigRecordList = std::vector<SidecarCarriedConfigRecord>;
 using SidecarCleanupWorkerList = std::vector<SidecarCleanupWorker>;
 using SidecarDeviceList = std::vector<SidecarDevice>;
@@ -4922,6 +4926,17 @@ struct SidecarAnnouncement {
 	std::optional<int32_t> untrusted_withheld;
 };
 
+struct SidecarCalendarApprovalCards {
+	std::string label{};
+	std::string host{};
+	std::string name{};
+	std::optional<std::string> account;
+	std::string audience{};
+	std::optional<std::string> changed;
+	std::optional<SidecarCalendarApprovalCardList> events;
+	std::optional<StringList> flags;
+};
+
 struct SidecarCleanupList {
 	int32_t admission_count{};
 	int32_t admission_cap{};
@@ -4946,6 +4961,7 @@ struct SidecarApprovalItem {
 	std::optional<std::string> refused;
 	std::optional<SidecarAccessRequest> access_request;
 	std::optional<SidecarCleanupList> cleanup;
+	std::optional<SidecarCalendarApprovalCards> calendar;
 	std::optional<StringList> decisions;
 };
 
@@ -4983,6 +4999,42 @@ struct SidecarBytes {
 	std::optional<std::string> signer_sidecar_id;
 	std::optional<std::string> code;
 	std::optional<std::string> message;
+};
+
+struct SidecarCalendarApprovalBefore {
+	std::optional<std::string> title;
+	std::optional<std::string> start;
+	std::optional<std::string> end;
+	std::optional<std::string> zone;
+	std::optional<bool> all_day;
+	std::optional<std::string> recurrence;
+	std::optional<std::string> location;
+	std::optional<StringList> reminders;
+	std::optional<StringList> attendees;
+	std::optional<std::string> description;
+};
+
+struct SidecarCalendarApprovalCard {
+	int64_t index{};
+	bool on{};
+	std::string operation{};
+	std::string uid{};
+	std::optional<std::string> occurrence;
+	std::optional<std::string> expected;
+	std::string title{};
+	std::optional<std::string> start;
+	std::optional<std::string> end;
+	std::optional<std::string> zone;
+	std::optional<bool> all_day;
+	std::optional<std::string> recurrence;
+	std::optional<std::string> location;
+	std::optional<StringList> reminders;
+	std::optional<StringList> attendees;
+	std::optional<StringList> mails;
+	std::optional<std::string> description;
+	std::optional<SidecarCalendarApprovalBefore> before;
+	std::optional<std::string> source;
+	std::optional<StringList> flags;
 };
 
 struct SidecarCarriedConfigRecord {
@@ -7226,6 +7278,8 @@ inline void to_json(nlohmann::json& j, const SidecarAlias& v);
 inline void from_json(const nlohmann::json& j, SidecarAlias& v);
 inline void to_json(nlohmann::json& j, const SidecarAnnouncement& v);
 inline void from_json(const nlohmann::json& j, SidecarAnnouncement& v);
+inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalCards& v);
+inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalCards& v);
 inline void to_json(nlohmann::json& j, const SidecarCleanupList& v);
 inline void from_json(const nlohmann::json& j, SidecarCleanupList& v);
 inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v);
@@ -7236,6 +7290,10 @@ inline void to_json(nlohmann::json& j, const SidecarBurner& v);
 inline void from_json(const nlohmann::json& j, SidecarBurner& v);
 inline void to_json(nlohmann::json& j, const SidecarBytes& v);
 inline void from_json(const nlohmann::json& j, SidecarBytes& v);
+inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalBefore& v);
+inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalBefore& v);
+inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalCard& v);
+inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalCard& v);
 inline void to_json(nlohmann::json& j, const SidecarCarriedConfigRecord& v);
 inline void from_json(const nlohmann::json& j, SidecarCarriedConfigRecord& v);
 inline void to_json(nlohmann::json& j, const SidecarCleanupWorker& v);
@@ -21716,6 +21774,63 @@ inline void from_json(const nlohmann::json& j, SidecarAnnouncement& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalCards& v) {
+	j = nlohmann::json::object();
+	j["label"] = v.label;
+	j["host"] = v.host;
+	j["name"] = v.name;
+	if (v.account) {
+		j["account"] = *v.account;
+	}
+	j["audience"] = v.audience;
+	if (v.changed) {
+		j["changed"] = *v.changed;
+	}
+	if (v.events) {
+		j["events"] = *v.events;
+	}
+	if (v.flags) {
+		j["flags"] = *v.flags;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalCards& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("host"); it != j.end() && !it->is_null()) {
+		it->get_to(v.host);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("account"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.account = std::move(tmp);
+	}
+	if (auto it = j.find("audience"); it != j.end() && !it->is_null()) {
+		it->get_to(v.audience);
+	}
+	if (auto it = j.find("changed"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.changed = std::move(tmp);
+	}
+	if (auto it = j.find("events"); it != j.end() && !it->is_null()) {
+		SidecarCalendarApprovalCardList tmp{};
+		it->get_to(tmp);
+		v.events = std::move(tmp);
+	}
+	if (auto it = j.find("flags"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.flags = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarCleanupList& v) {
 	j = nlohmann::json::object();
 	j["admission_count"] = v.admission_count;
@@ -21796,6 +21911,9 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	}
 	if (v.cleanup) {
 		j["cleanup"] = *v.cleanup;
+	}
+	if (v.calendar) {
+		j["calendar"] = *v.calendar;
 	}
 	if (v.decisions) {
 		j["decisions"] = *v.decisions;
@@ -21882,6 +22000,11 @@ inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 		SidecarCleanupList tmp{};
 		it->get_to(tmp);
 		v.cleanup = std::move(tmp);
+	}
+	if (auto it = j.find("calendar"); it != j.end() && !it->is_null()) {
+		SidecarCalendarApprovalCards tmp{};
+		it->get_to(tmp);
+		v.calendar = std::move(tmp);
 	}
 	if (auto it = j.find("decisions"); it != j.end() && !it->is_null()) {
 		StringList tmp{};
@@ -22090,6 +22213,244 @@ inline void from_json(const nlohmann::json& j, SidecarBytes& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.message = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalBefore& v) {
+	j = nlohmann::json::object();
+	if (v.title) {
+		j["title"] = *v.title;
+	}
+	if (v.start) {
+		j["start"] = *v.start;
+	}
+	if (v.end) {
+		j["end"] = *v.end;
+	}
+	if (v.zone) {
+		j["zone"] = *v.zone;
+	}
+	if (v.all_day) {
+		j["all_day"] = *v.all_day;
+	}
+	if (v.recurrence) {
+		j["recurrence"] = *v.recurrence;
+	}
+	if (v.location) {
+		j["location"] = *v.location;
+	}
+	if (v.reminders) {
+		j["reminders"] = *v.reminders;
+	}
+	if (v.attendees) {
+		j["attendees"] = *v.attendees;
+	}
+	if (v.description) {
+		j["description"] = *v.description;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalBefore& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("title"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.title = std::move(tmp);
+	}
+	if (auto it = j.find("start"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.start = std::move(tmp);
+	}
+	if (auto it = j.find("end"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.end = std::move(tmp);
+	}
+	if (auto it = j.find("zone"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.zone = std::move(tmp);
+	}
+	if (auto it = j.find("all_day"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.all_day = std::move(tmp);
+	}
+	if (auto it = j.find("recurrence"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.recurrence = std::move(tmp);
+	}
+	if (auto it = j.find("location"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location = std::move(tmp);
+	}
+	if (auto it = j.find("reminders"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.reminders = std::move(tmp);
+	}
+	if (auto it = j.find("attendees"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.attendees = std::move(tmp);
+	}
+	if (auto it = j.find("description"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.description = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalCard& v) {
+	j = nlohmann::json::object();
+	j["index"] = v.index;
+	j["on"] = v.on;
+	j["operation"] = v.operation;
+	j["uid"] = v.uid;
+	if (v.occurrence) {
+		j["occurrence"] = *v.occurrence;
+	}
+	if (v.expected) {
+		j["expected"] = *v.expected;
+	}
+	j["title"] = v.title;
+	if (v.start) {
+		j["start"] = *v.start;
+	}
+	if (v.end) {
+		j["end"] = *v.end;
+	}
+	if (v.zone) {
+		j["zone"] = *v.zone;
+	}
+	if (v.all_day) {
+		j["all_day"] = *v.all_day;
+	}
+	if (v.recurrence) {
+		j["recurrence"] = *v.recurrence;
+	}
+	if (v.location) {
+		j["location"] = *v.location;
+	}
+	if (v.reminders) {
+		j["reminders"] = *v.reminders;
+	}
+	if (v.attendees) {
+		j["attendees"] = *v.attendees;
+	}
+	if (v.mails) {
+		j["mails"] = *v.mails;
+	}
+	if (v.description) {
+		j["description"] = *v.description;
+	}
+	if (v.before) {
+		j["before"] = *v.before;
+	}
+	if (v.source) {
+		j["source"] = *v.source;
+	}
+	if (v.flags) {
+		j["flags"] = *v.flags;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalCard& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("index"); it != j.end() && !it->is_null()) {
+		it->get_to(v.index);
+	}
+	if (auto it = j.find("on"); it != j.end() && !it->is_null()) {
+		it->get_to(v.on);
+	}
+	if (auto it = j.find("operation"); it != j.end() && !it->is_null()) {
+		it->get_to(v.operation);
+	}
+	if (auto it = j.find("uid"); it != j.end() && !it->is_null()) {
+		it->get_to(v.uid);
+	}
+	if (auto it = j.find("occurrence"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.occurrence = std::move(tmp);
+	}
+	if (auto it = j.find("expected"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.expected = std::move(tmp);
+	}
+	if (auto it = j.find("title"); it != j.end() && !it->is_null()) {
+		it->get_to(v.title);
+	}
+	if (auto it = j.find("start"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.start = std::move(tmp);
+	}
+	if (auto it = j.find("end"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.end = std::move(tmp);
+	}
+	if (auto it = j.find("zone"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.zone = std::move(tmp);
+	}
+	if (auto it = j.find("all_day"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.all_day = std::move(tmp);
+	}
+	if (auto it = j.find("recurrence"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.recurrence = std::move(tmp);
+	}
+	if (auto it = j.find("location"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location = std::move(tmp);
+	}
+	if (auto it = j.find("reminders"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.reminders = std::move(tmp);
+	}
+	if (auto it = j.find("attendees"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.attendees = std::move(tmp);
+	}
+	if (auto it = j.find("mails"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.mails = std::move(tmp);
+	}
+	if (auto it = j.find("description"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.description = std::move(tmp);
+	}
+	if (auto it = j.find("before"); it != j.end() && !it->is_null()) {
+		SidecarCalendarApprovalBefore tmp{};
+		it->get_to(tmp);
+		v.before = std::move(tmp);
+	}
+	if (auto it = j.find("source"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.source = std::move(tmp);
+	}
+	if (auto it = j.find("flags"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.flags = std::move(tmp);
 	}
 }
 
@@ -31912,6 +32273,7 @@ public:
 	explicit SidecarApprovals(uint64_t h) : detail::Handle(h) {}
 	Sub addPendingListener(SidecarApprovalListener listener) const;
 	void decide(const std::string& approval_id, const std::string& decision, SidecarResultCallback callback) const;
+	void decideEvents(const std::string& approval_id, const std::optional<Int64List>& events, SidecarResultCallback callback) const;
 	std::optional<SidecarDeviceList> getDevices() const;
 	std::optional<SidecarApprovalList> getPending() const;
 	void previewRevokeDevice(const std::string& sidecar_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n, SidecarRevokePlanCallback callback) const;
@@ -48913,6 +49275,16 @@ inline Sub SidecarApprovals::addPendingListener(SidecarApprovalListener listener
 inline void SidecarApprovals::decide(const std::string& approval_id, const std::string& decision, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_approvals_decide(handle(), approval_id.c_str(), decision.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarApprovals::decideEvents(const std::string& approval_id, const std::optional<Int64List>& events, SidecarResultCallback callback) const {
+	std::string events_json;
+	const char* events_c = nullptr;
+	if (events) {
+		events_json = nlohmann::json(*events).dump();
+		events_c = events_json.c_str();
+	}
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_approvals_decide_events(handle(), approval_id.c_str(), events_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline std::optional<SidecarDeviceList> SidecarApprovals::getDevices() const {
 	char* r_c = urnet_sidecar_approvals_get_devices(handle());
