@@ -148,6 +148,9 @@ func TestSidecarCalendarReconcileConfirmed(t *testing.T) {
 	if err := calendar.Reconcile("not an id", 2, true); !errors.Is(err, errSidecarCalendarRequest) {
 		t.Errorf("a bad id: %v", err)
 	}
+	if err := calendar.Reconcile(approvalId, 1<<32, true); !errors.Is(err, errSidecarCalendarRequest) {
+		t.Errorf("an index past any event's: %v", err)
+	}
 	if err := calendar.Reconcile(approvalId, -1, false); !errors.Is(err, errSidecarCalendarRequest) {
 		t.Errorf("a negative index: %v", err)
 	}

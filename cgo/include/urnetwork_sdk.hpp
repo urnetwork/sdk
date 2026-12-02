@@ -5034,6 +5034,9 @@ struct SidecarCalendarApprovalCard {
 	std::optional<std::string> description;
 	std::optional<SidecarCalendarApprovalBefore> before;
 	std::optional<std::string> source;
+	std::optional<std::string> source_sender;
+	std::optional<std::string> source_subject;
+	std::optional<std::string> source_snippet;
 	std::optional<StringList> flags;
 };
 
@@ -22354,6 +22357,15 @@ inline void to_json(nlohmann::json& j, const SidecarCalendarApprovalCard& v) {
 	if (v.source) {
 		j["source"] = *v.source;
 	}
+	if (v.source_sender) {
+		j["source_sender"] = *v.source_sender;
+	}
+	if (v.source_subject) {
+		j["source_subject"] = *v.source_subject;
+	}
+	if (v.source_snippet) {
+		j["source_snippet"] = *v.source_snippet;
+	}
 	if (v.flags) {
 		j["flags"] = *v.flags;
 	}
@@ -22446,6 +22458,21 @@ inline void from_json(const nlohmann::json& j, SidecarCalendarApprovalCard& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.source = std::move(tmp);
+	}
+	if (auto it = j.find("source_sender"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.source_sender = std::move(tmp);
+	}
+	if (auto it = j.find("source_subject"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.source_subject = std::move(tmp);
+	}
+	if (auto it = j.find("source_snippet"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.source_snippet = std::move(tmp);
 	}
 	if (auto it = j.find("flags"); it != j.end() && !it->is_null()) {
 		StringList tmp{};

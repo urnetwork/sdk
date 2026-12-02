@@ -7157,6 +7157,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   description?: string
  *   before?: SidecarCalendarApprovalBefore | null
  *   source?: string
+ *   source_sender?: string
+ *   source_subject?: string
+ *   source_snippet?: string
  *   flags: StringList | null
  */
 

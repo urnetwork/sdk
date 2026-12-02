@@ -21,7 +21,8 @@ func testSidecarCalendarCards(count int) *sidecar.CalendarActionCards {
 	for i := range count {
 		cards.Events = append(cards.Events, &sidecar.CalendarActionCard{Index: uint32(i), On: true, Operation: "add",
 			Title: "Event", Attendees: []string{"anna@xn--bcher-kva.example"}, Description: []string{"line one", "line two"},
-			Before: &sidecar.CalendarActionCardBefore{Title: "Before"}})
+			Before: &sidecar.CalendarActionCardBefore{Title: "Before"}, Source: "202612/a", SourceSender: "Ana <ana@mail.example>",
+			SourceSubject: "Dinner", SourceSnippet: "Friday at 7"})
 	}
 	return cards
 }
@@ -35,6 +36,10 @@ func TestDecideEventsSelection(t *testing.T) {
 		bound.Events.Get(0).Attendees.Get(0) != "anna@xn--bcher-kva.example" || bound.Events.Get(0).Description != "line one\nline two" ||
 		bound.Events.Get(0).Before.Title != "Before" || bound.Events.Get(0).Mails == nil || bound.Flags == nil {
 		t.Fatalf("the cards: %+v", bound)
+	}
+	if card := bound.Events.Get(2); card.Source != "202612/a" || card.SourceSender != "Ana <ana@mail.example>" ||
+		card.SourceSubject != "Dinner" || card.SourceSnippet != "Friday at 7" {
+		t.Errorf("the cited message: %+v", card)
 	}
 	if sidecarCalendarCardsOf(nil) != nil {
 		t.Error("no cards bound to some")

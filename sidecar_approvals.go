@@ -227,8 +227,12 @@ type SidecarCalendarApprovalCard struct {
 	Description string                         `json:"description,omitempty"`
 	Before      *SidecarCalendarApprovalBefore `json:"before,omitempty"`
 	// The message the agent says the event came from: its claim.
-	Source string      `json:"source,omitempty"`
-	Flags  *StringList `json:"flags"`
+	Source string `json:"source,omitempty"`
+	// That message's sender, subject and snippet as this device read them; empty where it read none.
+	SourceSender  string      `json:"source_sender,omitempty"`
+	SourceSubject string      `json:"source_subject,omitempty"`
+	SourceSnippet string      `json:"source_snippet,omitempty"`
+	Flags         *StringList `json:"flags"`
 }
 
 // A calendar write's cards, in index order.
@@ -287,25 +291,28 @@ func sidecarCalendarCardsOf(cards *sidecar.CalendarActionCards) *SidecarCalendar
 			continue
 		}
 		boundCard := &SidecarCalendarApprovalCard{
-			Index:       int64(card.Index),
-			On:          card.On,
-			Operation:   card.Operation,
-			Uid:         card.Uid,
-			Occurrence:  card.Occurrence,
-			Expected:    card.Expected,
-			Title:       card.Title,
-			Start:       card.Start,
-			End:         card.End,
-			Zone:        card.Zone,
-			AllDay:      card.AllDay,
-			Recurrence:  card.Recurrence,
-			Location:    card.Location,
-			Reminders:   sidecarStringListOf(card.Reminders),
-			Attendees:   sidecarStringListOf(card.Attendees),
-			Mails:       sidecarStringListOf(card.Mails),
-			Description: strings.Join(card.Description, "\n"),
-			Source:      card.Source,
-			Flags:       sidecarStringListOf(card.Flags),
+			Index:         int64(card.Index),
+			On:            card.On,
+			Operation:     card.Operation,
+			Uid:           card.Uid,
+			Occurrence:    card.Occurrence,
+			Expected:      card.Expected,
+			Title:         card.Title,
+			Start:         card.Start,
+			End:           card.End,
+			Zone:          card.Zone,
+			AllDay:        card.AllDay,
+			Recurrence:    card.Recurrence,
+			Location:      card.Location,
+			Reminders:     sidecarStringListOf(card.Reminders),
+			Attendees:     sidecarStringListOf(card.Attendees),
+			Mails:         sidecarStringListOf(card.Mails),
+			Description:   strings.Join(card.Description, "\n"),
+			Source:        card.Source,
+			SourceSender:  card.SourceSender,
+			SourceSubject: card.SourceSubject,
+			SourceSnippet: card.SourceSnippet,
+			Flags:         sidecarStringListOf(card.Flags),
 		}
 		if before := card.Before; before != nil {
 			boundCard.Before = &SidecarCalendarApprovalBefore{

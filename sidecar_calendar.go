@@ -38,7 +38,8 @@
 // (DESIGN-UI.md's B18, events added to the linked calendar). Links change on no event of their own yet: a screen reads
 // Links again after each action and as it opens.
 //
-// Connect, List and Undo are MAILCAL-M13-10's and -12's, each answering ErrSidecarComputeNotBuilt until it is built. Nothing here runs in the VPN extension. Safe for concurrent use.
+// Connect, List and Undo are MAILCAL-M13-10's and -12's, each answering ErrSidecarComputeNotBuilt until it is built.
+// Nothing here runs in the VPN extension. Safe for concurrent use.
 
 package sdk
 
@@ -46,6 +47,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -387,7 +389,8 @@ func (self *SidecarCalendar) LinksToReplace(requestJson string) (string, error) 
 // reconcile_required where no uncertain event of that approval and index waits.
 func (self *SidecarCalendar) Reconcile(approvalId string, index int64, applied bool) error {
 	return traceWithError(func() error {
-		if _, err := sidecar.ParseId(approvalId); err != nil || index < 0 {
+		// an index no event holds, which a narrower one would read as another event's
+		if _, err := sidecar.ParseId(approvalId); err != nil || index < 0 || math.MaxUint32 < index {
 			return errSidecarCalendarRequest
 		}
 		local, remote, err := self.backend()
