@@ -1644,7 +1644,7 @@ pub struct Raw {
     pub urnet_sidecar_calendar_check_link: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_calendar_links: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_calendar_links_to_replace: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
-    pub urnet_sidecar_calendar_reconcile: unsafe extern "C" fn(u64, *const c_char, i64, bool, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_calendar_reconcile: unsafe extern "C" fn(u64, *const c_char, i64, bool, *mut *mut c_char) -> bool,
     pub urnet_sidecar_calendar_remove_link: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_calendar_set_default: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_calendar_set_link: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,

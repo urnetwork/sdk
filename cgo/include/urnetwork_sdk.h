@@ -3196,7 +3196,7 @@ void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, c
 char* urnet_sidecar_calendar_check_link(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_calendar_links(uint64_t self, char** out_error);
 char* urnet_sidecar_calendar_links_to_replace(uint64_t self, const char* request_json, char** out_error);
-char* urnet_sidecar_calendar_reconcile(uint64_t self, const char* approval_id, int64_t index, bool applied, char** out_error);
+bool urnet_sidecar_calendar_reconcile(uint64_t self, const char* approval_id, int64_t index, bool applied, char** out_error);
 bool urnet_sidecar_calendar_remove_link(uint64_t self, const char* label, char** out_error);
 bool urnet_sidecar_calendar_set_default(uint64_t self, const char* label, char** out_error);
 bool urnet_sidecar_calendar_set_link(uint64_t self, const char* request_json, char** out_error);

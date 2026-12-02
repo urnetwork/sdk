@@ -23,8 +23,10 @@
 //	Reconcile(approvalId, index, applied)
 //	                  the person's answer to a calendar write its provider could not settle after a lost answer
 //	                  (§23.9, MAILCAL-M13-07), from the event's card: applied records it done, else it is sent once
-//	                  more under the same approval; JSON, the event's {index, state, code}; remote: the Confirm method
-//	                  calendar.reconcile, sent confirmed
+//	                  more under the same approval; a refusal answers an error naming its code, reconcile_required
+//	                  where no uncertain event of that approval and index waits; remote: the Confirm method
+//	                  calendar.reconcile, sent confirmed, its name and params the sdk's own, since the daemon's file
+//	                  builds on desktop legs alone
 //
 // The json CheckLink and SetLink take: {"label", "form" (caldav or ics), "address" (caldav: the URL or host the person
 // typed), "username", "secret" (caldav's app password, ics's address), "egress" (auto or direct), "pin" (the key the
@@ -58,8 +60,18 @@ const (
 	sidecarControlMethodCalendarLinkRm      = sidecar.DaemonMethodCalendarLinkRm
 	sidecarControlMethodCalendarLinkDefault = sidecar.DaemonMethodCalendarLinkDefault
 	sidecarControlMethodCalendarLinkReplace = sidecar.DaemonMethodCalendarLinkReplace
-	sidecarControlMethodCalendarReconcile   = sidecar.DaemonMethodCalendarReconcile
+	// the root's DaemonMethodCalendarReconcile, which only the desktop legs build; a wire test holds the two alike
+	sidecarControlMethodCalendarReconcile = "calendar.reconcile"
 )
+
+// calendar.reconcile's params, as the root's DaemonCalendarReconcileParams, which only the desktop legs build, writes
+// them.
+type sidecarCalendarReconcileParams struct {
+	Network    string `json:"network,omitempty"`
+	ApprovalId string `json:"approval_id"`
+	Index      int64  `json:"index"`
+	Applied    bool   `json:"applied,omitempty"`
+}
 
 var (
 	// What Calendar answers with neither a local core nor a remote backend: a closed Sidecar.
@@ -371,40 +383,36 @@ func (self *SidecarCalendar) LinksToReplace(requestJson string) (string, error) 
 }
 
 // The person's answer to an uncertain calendar write, from its event's card (see the file header): applied records it
-// done, otherwise it is sent once more under the same approval. JSON: the event's answer, or {"refusal": {"code"}},
+// done, otherwise it is sent once more under the same approval. A refusal answers an error naming its code alone,
 // reconcile_required where no uncertain event of that approval and index waits.
-func (self *SidecarCalendar) Reconcile(approvalId string, index int64, applied bool) (string, error) {
-	return traceWithReturnError(func() (string, error) {
+func (self *SidecarCalendar) Reconcile(approvalId string, index int64, applied bool) error {
+	return traceWithError(func() error {
 		if _, err := sidecar.ParseId(approvalId); err != nil || index < 0 {
-			return "", errSidecarCalendarRequest
+			return errSidecarCalendarRequest
 		}
 		local, remote, err := self.backend()
 		if err != nil {
-			return "", err
+			return err
 		}
 		if remote != nil {
 			// the Confirm method, sent confirmed: the person answered on the event's card
-			return self.remoteJson(remote, sidecarControlMethodCalendarReconcile, &sidecar.DaemonCalendarReconcileParams{
+			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarReconcile, &sidecarCalendarReconcileParams{
 				Network: sidecarCalendarNetwork(remote), ApprovalId: approvalId, Index: index, Applied: applied}, true)
+			if err != nil {
+				return err
+			}
+			return sidecarCalendarAnswerError(answer)
 		}
 		component, err := local.CalendarComponent()
 		if err != nil {
-			return "", err
+			return err
 		}
 		parsed, _ := sidecar.ParseId(approvalId)
-		answer, err := component.Reconcile(self.ctx(), &sidecar.CalendarReconcileArgs{ApprovalId: parsed, Index: uint32(index),
+		_, err = component.Reconcile(self.ctx(), &sidecar.CalendarReconcileArgs{ApprovalId: parsed, Index: uint32(index),
 			Applied: applied, Confirmed: true})
-		var value any = answer
-		switch {
-		case errors.Is(err, sidecar.ErrCalendarReconcileNotUncertain):
-			value = &sidecar.DaemonCalendarRefusalReply{Refusal: &sidecar.DaemonCalendarRefusal{Code: string(sidecar.CalendarCodeReconcileRequired)}}
-		case err != nil:
-			return "", err
+		if errors.Is(err, sidecar.ErrCalendarReconcileNotUncertain) {
+			return &sidecarCalendarRefusalError{code: string(sidecar.CalendarCodeReconcileRequired)}
 		}
-		data, err := json.Marshal(value)
-		if err != nil {
-			return "", err
-		}
-		return string(data), nil
+		return err
 	})
 }

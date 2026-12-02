@@ -25990,18 +25990,18 @@ func urnet_sidecar_calendar_links_to_replace(self C.uint64_t, requestJson *C.cha
 }
 
 //export urnet_sidecar_calendar_reconcile
-func urnet_sidecar_calendar_reconcile(self C.uint64_t, approvalId *C.char, index C.int64_t, applied C.bool, outError **C.char) *C.char {
+func urnet_sidecar_calendar_reconcile(self C.uint64_t, approvalId *C.char, index C.int64_t, applied C.bool, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_calendar_reconcile")
 	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_reconcile")
 	if !ok {
-		return nil
+		return C.bool(false)
 	}
-	r0, err := self_.Reconcile(goString(approvalId), int64(index), bool(applied))
+	err := self_.Reconcile(goString(approvalId), int64(index), bool(applied))
 	if err != nil {
 		setErrorOut(outError, err)
-		return nil
+		return C.bool(false)
 	}
-	return cString(string(r0))
+	return C.bool(true)
 }
 
 //export urnet_sidecar_calendar_remove_link
