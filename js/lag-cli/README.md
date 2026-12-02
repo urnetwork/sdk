@@ -10,7 +10,7 @@ tickets and limits. lag.dev/PLAN.md amendment 12, item 17.
 
 ## Run it
 
-It needs Node 22 or later.
+It needs Node 22.19 or later.
 
 ```sh
 cd sdk/js/lag-cli
