@@ -20,7 +20,12 @@ import (
 )
 
 // The proxy as a device reaches it: the hotspot package's HotspotProxy.
-type deviceHotspotProxy interface {
+//
+// An alias of an unnamed interface, which gobind has no name for, so it skips
+// SetHotspotProxy and RemoveHotspotProxy, which are for that package only. As a
+// named unexported type it bound them, with a name the binding cannot see, and
+// neither the generated go nor the generated java compiled.
+type deviceHotspotProxy = interface {
 	SetEnabled(enabled bool)
 	RegenerateCredentials()
 	GetStatus() *HotspotProxyStatus

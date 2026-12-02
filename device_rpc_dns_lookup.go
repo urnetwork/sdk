@@ -22,11 +22,9 @@ func (self *DeviceRemote) GetDnsLookups() *DnsLookupWindow {
 		if self.service == nil {
 			return nil, false
 		}
-		event, err := rpcCallNoArgAllowMissingMethod[*DeviceRemoteDnsLookupWindow](
-			self.service,
-			"DeviceLocalRpc.GetDnsLookups",
-			self.closeService,
-		)
+		event, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteDnsLookupWindow, error) {
+			return rpcCallNoArgAllowMissingMethod[*DeviceRemoteDnsLookupWindow](rpcService, "DeviceLocalRpc.GetDnsLookups", rpcCleanup)
+		})
 		if err != nil || event == nil {
 			return nil, false
 		}
@@ -34,7 +32,9 @@ func (self *DeviceRemote) GetDnsLookups() *DnsLookupWindow {
 		if window == nil {
 			return nil, false
 		}
-		self.lastDnsLookupWindow = window
+		if current {
+			self.lastDnsLookupWindow = window
+		}
 		return window, true
 	}()
 	if success {
@@ -64,8 +64,7 @@ func (self *DeviceRemote) dnsLookupWindowChanged(window *DnsLookupWindow) {
 		window = &DnsLookupWindow{DnsLookups: NewDnsLookupList()}
 	}
 	listeners := func() []DnsLookupWindowChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		self.lastDnsLookupWindow = window
 		return listenerList(self.dnsLookupWindowChangeListeners)
 	}()
