@@ -56,13 +56,13 @@ func (self *DeviceRemote) GetProvideShareLimits() *ProvideShareLimits {
 		return cloneProvideShareLimits(self.state.ProvideShareLimits.Value)
 	}
 	if self.service != nil {
-		limits, err := rpcCallNoArgAllowMissingMethod[*ProvideShareLimits](
-			self.service,
-			"DeviceLocalRpc.GetProvideShareLimits",
-			self.closeService,
-		)
+		limits, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*ProvideShareLimits, error) {
+			return rpcCallNoArgAllowMissingMethod[*ProvideShareLimits](rpcService, "DeviceLocalRpc.GetProvideShareLimits", rpcCleanup)
+		})
 		if err == nil && limits != nil {
-			self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(limits))
+			if current {
+				self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(limits))
+			}
 			return limits
 		}
 	}
@@ -82,8 +82,7 @@ func (self *DeviceRemote) SetProvideShareLimits(limits *ProvideShareLimits) {
 		return
 	}
 	normal := normalProvideShareLimits(limits)
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	// a queued value is kept as last known too, as SetProvideExtender keeps it
 	if self.service == nil {
@@ -91,12 +90,9 @@ func (self *DeviceRemote) SetProvideShareLimits(limits *ProvideShareLimits) {
 		self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
 		return
 	}
-	err := rpcCallVoidAllowMissingMethod(
-		self.service,
-		"DeviceLocalRpc.SetProvideShareLimits",
-		&normal,
-		self.closeService,
-	)
+	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetProvideShareLimits", &normal, rpcCleanup)
+	})
 	switch {
 	case err == nil:
 		self.state.ProvideShareLimits.Unset()
@@ -117,13 +113,13 @@ func (self *DeviceRemote) GetProvideShareStatus() *ProvideShareStatus {
 	defer self.stateLock.Unlock()
 
 	if self.service != nil {
-		status, err := rpcCallNoArgAllowMissingMethod[*ProvideShareStatus](
-			self.service,
-			"DeviceLocalRpc.GetProvideShareStatus",
-			self.closeService,
-		)
+		status, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*ProvideShareStatus, error) {
+			return rpcCallNoArgAllowMissingMethod[*ProvideShareStatus](rpcService, "DeviceLocalRpc.GetProvideShareStatus", rpcCleanup)
+		})
 		if err == nil && status != nil {
-			self.lastProvideShareStatus = cloneProvideShareStatus(status)
+			if current {
+				self.lastProvideShareStatus = cloneProvideShareStatus(status)
+			}
 			return status
 		}
 	}
@@ -151,8 +147,7 @@ func (self *DeviceRemote) AddProvideShareStatusChangeListener(listener ProvideSh
 // after a disconnect answers what the device last published.
 func (self *DeviceRemote) provideShareStatusChanged(status *ProvideShareStatus) {
 	listenerList := func() []ProvideShareStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if status != nil {
 			self.lastProvideShareStatus = cloneProvideShareStatus(status)
 		}
