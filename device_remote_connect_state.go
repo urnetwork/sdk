@@ -200,6 +200,8 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 		deviceRemoteLocation = newDeviceRemoteConnectLocation(nil)
 	}
 	deliver := func() bool {
+		self.commandLock.Lock()
+		defer self.commandLock.Unlock()
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 
@@ -221,6 +223,8 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 // The device's report of whether connect is enabled (reverse rpc).
 func (self *DeviceRemote) connectEnabledReported(connectEnabled bool) {
 	deliver := func() bool {
+		self.commandLock.Lock()
+		defer self.commandLock.Unlock()
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 

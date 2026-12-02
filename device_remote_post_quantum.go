@@ -57,11 +57,9 @@ func (self *DeviceRemote) GetPostQuantumUnavailable() *PostQuantumUnavailable {
 	defer self.stateLock.Unlock()
 
 	if self.service != nil {
-		postQuantumUnavailable, err := rpcCallNoArgAllowMissingMethod[*DeviceRemotePostQuantumUnavailable](
-			self.service,
-			"DeviceLocalRpc.GetPostQuantumUnavailable",
-			self.closeService,
-		)
+		postQuantumUnavailable, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemotePostQuantumUnavailable, error) {
+			return rpcCallNoArgAllowMissingMethod[*DeviceRemotePostQuantumUnavailable](rpcService, "DeviceLocalRpc.GetPostQuantumUnavailable", rpcCleanup)
+		})
 		if err == nil {
 			self.lastPostQuantumUnavailable = postQuantumUnavailable.toPostQuantumUnavailable()
 		}
