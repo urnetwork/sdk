@@ -57,13 +57,16 @@ func (self *DeviceRemote) GetHotspotProxyStatus() *HotspotProxyStatus {
 	defer self.stateLock.Unlock()
 
 	if self.service != nil {
-		statusRpc, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*HotspotProxyStatusRpc, error) {
+		statusRpc, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*HotspotProxyStatusRpc, error) {
 			return rpcCallNoArgAllowMissingMethod[*HotspotProxyStatusRpc](rpcService, "DeviceLocalRpc.GetHotspotProxyStatus", rpcCleanup)
 		})
 		switch {
 		case err == nil && statusRpc != nil:
-			self.lastHotspotProxyStatus = statusRpc.toHotspotProxyStatus()
-			return copyHotspotProxyStatus(self.lastHotspotProxyStatus)
+			status := statusRpc.toHotspotProxyStatus()
+			if current {
+				self.lastHotspotProxyStatus = status
+			}
+			return copyHotspotProxyStatus(status)
 		case err != nil && rpcMissingMethodError(err):
 			self.lastHotspotProxyStatus = newUnavailableHotspotProxyStatus()
 			return newUnavailableHotspotProxyStatus()
@@ -82,10 +85,7 @@ func (self *DeviceRemote) SetHotspotProxyEnabled(enabled bool) {
 		return
 	}
 	queued := func() bool {
-		self.commandLock.Lock()
-		defer self.commandLock.Unlock()
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.service == nil {
 			self.state.HotspotProxyEnabled.Set(enabled)
@@ -121,10 +121,7 @@ func (self *DeviceRemote) RegenerateHotspotProxyCredentials() {
 	if self.hostedIncompatibleGuarded("RegenerateHotspotProxyCredentials") {
 		return
 	}
-	self.commandLock.Lock()
-	defer self.commandLock.Unlock()
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		self.log.Infof("[dr]hotspot proxy credentials not renewed: the device process cannot be reached")
@@ -158,8 +155,7 @@ func (self *DeviceRemote) AddHotspotProxyStatusChangeListener(listener HotspotPr
 func (self *DeviceRemote) hotspotProxyStatusChanged(statusRpc *HotspotProxyStatusRpc) {
 	if statusRpc != nil {
 		func() {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
+			defer self.lockCommand()()
 			self.lastHotspotProxyStatus = statusRpc.toHotspotProxyStatus()
 		}()
 	}

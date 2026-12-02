@@ -3,9 +3,9 @@
 // answer while a write's rpc is in flight, while an api request is being sent,
 // and while the run loop waits to reach the device process.
 //
-// The apple app's launch hang, 2026-12-02: ~50 main thread calls on the
-// DeviceRemote, each waiting for stateLock while another call's rpc held it
-// as the tunnel extension started.
+// The apple app makes about 50 of these calls on its main thread at launch; one
+// that waited for another's rpc waited as long as the tunnel extension took to
+// answer it.
 //
 // The orderings are barriers: a write or a request held in a fake device
 // service, a dial held in the dialer. Timers only bound a broken run.
@@ -15,6 +15,10 @@ import (
 	"context"
 	"net"
 	"net/rpc"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -255,4 +259,34 @@ func TestDeviceRemoteGettersAnswerWhileTheRunLoopWaitsToReconnect(t *testing.T) 
 	// no live service: the getters answer the pending write and the last
 	// known state
 	requireDeviceRemoteGettersAnswer(t, remote, "the run loop's dial")
+}
+
+// The live service's rpc is made by deviceRemoteRpc, which releases stateLock.
+// An rpc on self.service, with closeService as its cleanup, is made under
+// stateLock, and every getter waits for it: the first conversion missed five,
+// in three files it did not look in.
+func TestDeviceRemoteMakesNoRpcUnderStateLock(t *testing.T) {
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockedRpc := regexp.MustCompile(`rpcCall\w*(?:\[[^\]]*\])?\(\s*self\.service\b`)
+	checked := 0
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked += 1
+		for _, at := range lockedRpc.FindAllIndex(source, -1) {
+			line := 1 + strings.Count(string(source[:at[0]]), "\n")
+			t.Errorf("%s:%d makes an rpc under stateLock: use deviceRemoteRpc", path, line)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no source to check")
+	}
 }
