@@ -10,7 +10,7 @@ sources:
     commit: 427807c2e41463d8d2866e8f82da9610ebc839c0
   - origin: swiftpm
     repo: apple
-    commit: 309b0d794e4249216ad401dd09dc8bff44186481
+    commit: 5bcda0136e2f8891f19dd44c49ab3b7c7e30442a
   - origin: npm-web
     repo: mmm
     commit: d2c668bcd04ce2efd4b3562575f540f9a78330b7
@@ -1840,7 +1840,7 @@ entries:
     copyright: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
     text: 48da2f39e100
   - name: app-check
-    version: 11.2.0
+    version: 12.1.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -1848,7 +1848,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: appauth-ios
-    version: 1.7.6
+    version: 3.0.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3775,7 +3775,7 @@ entries:
     copyright: Copyright (c) 2018 The Go Authors. All rights reserved.
     text: 4835612df009
   - name: googlesignin-ios
-    version: 8.0.0
+    version: 10.1.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3783,7 +3783,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: googleutilities
-    version: 8.1.0
+    version: 8.1.5
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3808,7 +3808,7 @@ entries:
     copyright: Copyright (C) The gtkmm Development Team
     text: 5749785c8bde
   - name: gtm-session-fetcher
-    version: 3.5.0
+    version: 5.3.1
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3816,7 +3816,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: gtmappauth
-    version: 4.1.1
+    version: 6.0.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3849,6 +3849,14 @@ entries:
     spdx: ISC
     copyright: Copyright 2021 Mike Bostock
     text: 9ea8903938da
+  - name: interop-ios-for-google-sdks
+    version: 101.0.0
+    kind: software
+    origin: swiftpm
+    apps: [apple]
+    url: https://github.com/google/interop-ios-for-google-sdks
+    spdx: Apache-2.0
+    text: 50e6751797c5
   - name: io.github.funkatronics:kborsh
     version: 0.1.3
     kind: software
@@ -4291,14 +4299,6 @@ entries:
     url: https://github.com/lukeapage/pngjs
     spdx: MIT
     text: 176b07a18c0b
-  - name: promises
-    version: 2.4.0
-    kind: software
-    origin: swiftpm
-    apps: [apple]
-    url: https://github.com/google/promises
-    spdx: Apache-2.0
-    text: 50e6751797c5
   - name: QR Code generator library (C++)
     version: 1.8.0
     kind: software
