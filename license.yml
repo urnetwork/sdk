@@ -3297,7 +3297,7 @@ entries:
     copyright: Copyright (c) 2009 The Go Authors. All rights reserved.
     text: 4821ff85b9d2
   - name: github.com/Microsoft/go-winio
-    version: v0.6.2
+    version: v0.6.4
     kind: software
     origin: go
     apps: [windows]
