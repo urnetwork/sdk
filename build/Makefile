@@ -38,6 +38,10 @@ _clean:
 # -w omit DWARF symbol table
 # see https://go.dev/doc/gdb
 # see https://github.com/xaionaro/documentation/blob/master/golang/reduce-binary-size.md
+# the android library keeps its symbol table (-w without -s): the app's bundle carries it
+# as the native debug symbols Play symbolizes native crashes with (the app's ndk
+# debugSymbolLevel SYMBOL_TABLE), and the app's packaging strips it from the installed
+# library with the ndk the app's ndkVersion names, so the download does not grow
 
 build_android:
 	@"$(ANDROID_OUTPUT_GATE)" sdk-build-android -- \
@@ -99,7 +103,7 @@ _build_android:
 		-javapkg com.bringyour \
 		-trimpath \
 		-gcflags "-dwarf=false" \
-		-ldflags "-s -w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid= -checklinkname=0" \
+		-ldflags "-w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid= -checklinkname=0" \
 		-o "$$BUILD_DIR/URnetworkSdk.aar" \
 		"github.com/urnetwork/sdk" \
 		"github.com/urnetwork/sdk/hotspot"; \

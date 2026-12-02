@@ -200,8 +200,7 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 		deviceRemoteLocation = newDeviceRemoteConnectLocation(nil)
 	}
 	deliver := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.hasPendingConnectStateWithLock() {
 			// made before the device had the pending write, which the next
@@ -221,8 +220,7 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 // The device's report of whether connect is enabled (reverse rpc).
 func (self *DeviceRemote) connectEnabledReported(connectEnabled bool) {
 	deliver := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.hasPendingConnectStateWithLock() {
 			// made before the device had the pending write, which the next
