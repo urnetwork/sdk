@@ -57,15 +57,16 @@ func (self *DeviceRemote) GetHotspotProxyStatus() *HotspotProxyStatus {
 	defer self.stateLock.Unlock()
 
 	if self.service != nil {
-		statusRpc, err := rpcCallNoArgAllowMissingMethod[*HotspotProxyStatusRpc](
-			self.service,
-			"DeviceLocalRpc.GetHotspotProxyStatus",
-			self.closeService,
-		)
+		statusRpc, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*HotspotProxyStatusRpc, error) {
+			return rpcCallNoArgAllowMissingMethod[*HotspotProxyStatusRpc](rpcService, "DeviceLocalRpc.GetHotspotProxyStatus", rpcCleanup)
+		})
 		switch {
 		case err == nil && statusRpc != nil:
-			self.lastHotspotProxyStatus = statusRpc.toHotspotProxyStatus()
-			return copyHotspotProxyStatus(self.lastHotspotProxyStatus)
+			status := statusRpc.toHotspotProxyStatus()
+			if current {
+				self.lastHotspotProxyStatus = status
+			}
+			return copyHotspotProxyStatus(status)
 		case err != nil && rpcMissingMethodError(err):
 			self.lastHotspotProxyStatus = newUnavailableHotspotProxyStatus()
 			return newUnavailableHotspotProxyStatus()
@@ -84,19 +85,15 @@ func (self *DeviceRemote) SetHotspotProxyEnabled(enabled bool) {
 		return
 	}
 	queued := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.service == nil {
 			self.state.HotspotProxyEnabled.Set(enabled)
 			return true
 		}
-		err := rpcCallVoidAllowMissingMethod(
-			self.service,
-			"DeviceLocalRpc.SetHotspotProxyEnabled",
-			enabled,
-			self.closeService,
-		)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetHotspotProxyEnabled", enabled, rpcCleanup)
+		})
 		switch {
 		case err == nil:
 			// the device process pushes the status it changed to
@@ -124,20 +121,16 @@ func (self *DeviceRemote) RegenerateHotspotProxyCredentials() {
 	if self.hostedIncompatibleGuarded("RegenerateHotspotProxyCredentials") {
 		return
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		self.log.Infof("[dr]hotspot proxy credentials not renewed: the device process cannot be reached")
 		return
 	}
 	var noArg RpcNoArg
-	err := rpcCallVoidAllowMissingMethod(
-		self.service,
-		"DeviceLocalRpc.RegenerateHotspotProxyCredentials",
-		noArg,
-		self.closeService,
-	)
+	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.RegenerateHotspotProxyCredentials", noArg, rpcCleanup)
+	})
 	if err != nil && rpcMissingMethodError(err) {
 		self.log.Infof("[dr]hotspot proxy credentials not renewed: the device process has no proxy")
 	}
@@ -162,8 +155,7 @@ func (self *DeviceRemote) AddHotspotProxyStatusChangeListener(listener HotspotPr
 func (self *DeviceRemote) hotspotProxyStatusChanged(statusRpc *HotspotProxyStatusRpc) {
 	if statusRpc != nil {
 		func() {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
+			defer self.lockCommand()()
 			self.lastHotspotProxyStatus = statusRpc.toHotspotProxyStatus()
 		}()
 	}
