@@ -38,8 +38,9 @@
 // (DESIGN-UI.md's B18, events added to the linked calendar). Links change on no event of their own yet: a screen reads
 // Links again after each action and as it opens.
 //
-// Connect, List and Undo are MAILCAL-M13-10's and -12's, each answering ErrSidecarComputeNotBuilt until it is built.
-// Nothing here runs in the VPN extension. Safe for concurrent use.
+// Connect and List are MAILCAL-M13-12's and -10's, not built yet. Calendar writes ship with no Undo (the owner's
+// S-REACH-9, QD-1662): the person fixes a mistake in their calendar app. Nothing here runs in the VPN extension. Safe
+// for concurrent use.
 
 package sdk
 
