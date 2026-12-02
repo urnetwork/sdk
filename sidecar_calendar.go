@@ -20,6 +20,11 @@
 //	SetDefault(label) the link made the default for new events, the person's act; remote: calendar.link.default
 //	LinksToReplace(json) the links a revoked device or a leaving member leaves to replace (§23.6's A lost device),
 //	                  JSON; remote: calendar.link.replace
+//	Reconcile(approvalId, index, applied)
+//	                  the person's answer to a calendar write its provider could not settle after a lost answer
+//	                  (§23.9, MAILCAL-M13-07), from the event's card: applied records it done, else it is sent once
+//	                  more under the same approval; JSON, the event's {index, state, code}; remote: the Confirm method
+//	                  calendar.reconcile, sent confirmed
 //
 // The json CheckLink and SetLink take: {"label", "form" (caldav or ics), "address" (caldav: the URL or host the person
 // typed), "username", "secret" (caldav's app password, ics's address), "egress" (auto or direct), "pin" (the key the
@@ -31,8 +36,7 @@
 // (DESIGN-UI.md's B18, events added to the linked calendar). Links change on no event of their own yet: a screen reads
 // Links again after each action and as it opens.
 //
-// Connect, List, Undo and Reconcile are MAILCAL-M13-07's, -10's and -12's, each answering ErrSidecarComputeNotBuilt
-// until it is built. Nothing here runs in the VPN extension. Safe for concurrent use.
+// Connect, List and Undo are MAILCAL-M13-10's and -12's, each answering ErrSidecarComputeNotBuilt until it is built. Nothing here runs in the VPN extension. Safe for concurrent use.
 
 package sdk
 
@@ -54,6 +58,7 @@ const (
 	sidecarControlMethodCalendarLinkRm      = sidecar.DaemonMethodCalendarLinkRm
 	sidecarControlMethodCalendarLinkDefault = sidecar.DaemonMethodCalendarLinkDefault
 	sidecarControlMethodCalendarLinkReplace = sidecar.DaemonMethodCalendarLinkReplace
+	sidecarControlMethodCalendarReconcile   = sidecar.DaemonMethodCalendarReconcile
 )
 
 var (
@@ -362,5 +367,44 @@ func (self *SidecarCalendar) LinksToReplace(requestJson string) (string, error) 
 			args.RevokedAt = time.UnixMilli(params.RevokedAtMs)
 		}
 		return sidecarCalendarJson(local.CalendarLinksToReplace(self.ctx(), args))
+	})
+}
+
+// The person's answer to an uncertain calendar write, from its event's card (see the file header): applied records it
+// done, otherwise it is sent once more under the same approval. JSON: the event's answer, or {"refusal": {"code"}},
+// reconcile_required where no uncertain event of that approval and index waits.
+func (self *SidecarCalendar) Reconcile(approvalId string, index int64, applied bool) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if _, err := sidecar.ParseId(approvalId); err != nil || index < 0 {
+			return "", errSidecarCalendarRequest
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			// the Confirm method, sent confirmed: the person answered on the event's card
+			return self.remoteJson(remote, sidecarControlMethodCalendarReconcile, &sidecar.DaemonCalendarReconcileParams{
+				Network: sidecarCalendarNetwork(remote), ApprovalId: approvalId, Index: index, Applied: applied}, true)
+		}
+		component, err := local.CalendarComponent()
+		if err != nil {
+			return "", err
+		}
+		parsed, _ := sidecar.ParseId(approvalId)
+		answer, err := component.Reconcile(self.ctx(), &sidecar.CalendarReconcileArgs{ApprovalId: parsed, Index: uint32(index),
+			Applied: applied, Confirmed: true})
+		var value any = answer
+		switch {
+		case errors.Is(err, sidecar.ErrCalendarReconcileNotUncertain):
+			value = &sidecar.DaemonCalendarRefusalReply{Refusal: &sidecar.DaemonCalendarRefusal{Code: string(sidecar.CalendarCodeReconcileRequired)}}
+		case err != nil:
+			return "", err
+		}
+		data, err := json.Marshal(value)
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
 	})
 }

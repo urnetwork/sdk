@@ -125,3 +125,31 @@ func TestSidecarCalendarRemoveAndDefaultConfirmed(t *testing.T) {
 		t.Errorf("rm's params: %s", calls[0].params)
 	}
 }
+
+// Reconcile sends the Confirm method confirmed, with the approval, the index and the answer; a request that does not
+// read sends nothing.
+func TestSidecarCalendarReconcileConfirmed(t *testing.T) {
+	approvalId := sidecar.NewId().String()
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodCalendarReconcile: &sidecar.CalendarWriteAnswer{Index: 2, State: "done"},
+	})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	answer, err := calendar.Reconcile(approvalId, 2, true)
+	if err != nil || !strings.Contains(answer, `"state":"done"`) {
+		t.Fatalf("the answer %q: %v", answer, err)
+	}
+	if _, err := calendar.Reconcile("not an id", 2, true); !errors.Is(err, errSidecarCalendarRequest) {
+		t.Errorf("a bad id: %v", err)
+	}
+	if _, err := calendar.Reconcile(approvalId, -1, false); !errors.Is(err, errSidecarCalendarRequest) {
+		t.Errorf("a negative index: %v", err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 1 || calls[0].method != sidecarControlMethodCalendarReconcile || !calls[0].confirmed {
+		t.Fatalf("the calls: %+v", calls)
+	}
+	params := &sidecar.DaemonCalendarReconcileParams{}
+	if err := json.Unmarshal(calls[0].params, params); err != nil || params.ApprovalId != approvalId || params.Index != 2 || !params.Applied {
+		t.Errorf("the params: %s", calls[0].params)
+	}
+}

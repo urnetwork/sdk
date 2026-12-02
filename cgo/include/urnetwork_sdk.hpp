@@ -32293,6 +32293,7 @@ public:
 	std::string checkLink(const std::string& request_json) const;
 	std::string links() const;
 	std::string linksToReplace(const std::string& request_json) const;
+	std::string reconcile(const std::string& approval_id, int64_t index, bool applied) const;
 	void removeLink(const std::string& label) const;
 	void setDefault(const std::string& label) const;
 	void setLink(const std::string& request_json) const;
@@ -49335,6 +49336,14 @@ inline std::string SidecarCalendar::links() const {
 inline std::string SidecarCalendar::linksToReplace(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_calendar_links_to_replace(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCalendar::reconcile(const std::string& approval_id, int64_t index, bool applied) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_calendar_reconcile(handle(), approval_id.c_str(), index, applied, &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

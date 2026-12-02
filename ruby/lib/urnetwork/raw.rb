@@ -1643,6 +1643,7 @@ module URnetwork
       attach_function :urnet_sidecar_calendar_check_link, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_links, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_links_to_replace, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_calendar_reconcile, [:uint64, :string, :int64, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_remove_link, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_calendar_set_default, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_calendar_set_link, [:uint64, :string, :pointer], :bool, blocking: true
