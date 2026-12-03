@@ -557,7 +557,7 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	teamTestServeTeam(server)
 	networkJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
 	switchedJwt := teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestMemberId)
-	server.set("POST /network/team-create", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","network_name":"acme-test","member_id":"`+teamTestMemberId+`","role":"owner"}`)
+	server.set("POST /network/team-create", 0, `{"network_id":"`+credentialTestNetworkId+`","network_name":"team-test","member_id":"`+credentialTestUserId+`","role":"owner"}`)
 	server.set("POST /network/team-checkout", 0, `{"ui_mode":"hosted","checkout_url":"https://checkout.example/session"}`)
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`","network_name":"acme-test","member_id":"`+teamTestMemberId+`","role":"owner"}`)
 	server.set("POST /network/member-invite", 0, `{"invite_id":"`+teamTestInviteId+`","invite_bearer":"ur-invite-testbearer","expire_time":"2026-12-07T12:00:00Z"}`)
@@ -580,11 +580,15 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 		check    func(answer map[string]any)
 	}
 	actions := []action{
-		{route: "POST /network/team-create", body: `{"network_name":"acme-test"}`,
-			run: func() (string, error) { return team.CreateTeam(`{"network_name":"acme-test"}`) },
+		{route: "POST /network/team-create", body: `{}`,
+			run: func() (string, error) { return team.CreateTeam(`{}`) },
 			check: func(answer map[string]any) {
-				connect.AssertEqual(t, answer["network_id"], credentialTestOtherNetworkId)
+				// this Sidecar's own network, converted, the person its first Owner by its own user id
+				connect.AssertEqual(t, answer["network_id"], credentialTestNetworkId)
+				connect.AssertEqual(t, answer["member_id"], credentialTestUserId)
 				connect.AssertEqual(t, answer["role"], "owner")
+				// the route answered no sign-in to keep
+				connect.AssertEqual(t, answer["credential_renewed"], false)
 			}},
 		{route: "POST /network/team-checkout", body: `{"ui_mode":"hosted"}`,
 			run: func() (string, error) { return team.Checkout(`{"ui_mode":"hosted"}`) },
@@ -733,6 +737,67 @@ func TestSidecarTeamStateHoldsNoCredentialAnActionAnswered(t *testing.T) {
 	}
 }
 
+// CreateTeam upgrades this Sidecar's own network into a team in place (owner decision 854): the Api keeps the sign-in
+// the server re-minted as the Owner's membership in place of the one the call carried, in its LocalState too, so the
+// state reads the team at once with no switch, and the answer never carries the token; a re-minted token naming
+// another network or user is dropped, and the sign-in stays as it was.
+func TestSidecarTeamCreateKeepsTheOwnersSignIn(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	networkJwt := teamTestNetworkJwt(t, credentialTestNetworkId, "")
+	ownerJwt := teamTestNetworkJwt(t, credentialTestNetworkId, credentialTestUserId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	localState := newRenewalTestLocalState(t, t.TempDir(), networkJwt, clientJwt)
+	_, api := newTestApi(t, server)
+	installTestDeviceByJwt(t, api, localState, clientJwt, localState.GetInstanceId())
+	team := newTestTeam(t, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true})
+	team.SetApi(api)
+	if state := teamTestRead(t, team); state.MemberId != nil {
+		t.Fatalf("a personal network's sign-in reads a member: %+v", state)
+	}
+	server.set("POST /network/team-create", 0, `{"network_id":"`+credentialTestNetworkId+`","network_name":"team-test","member_id":"`+credentialTestUserId+`","role":"owner","by_jwt":"`+ownerJwt+`"}`)
+	server.take()
+
+	answer := teamTestAnswerOf(t)(team.CreateTeam(`{}`))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["credential_renewed"], true)
+	connect.AssertEqual(t, answer["network_id"], credentialTestNetworkId)
+	connect.AssertEqual(t, answer["member_id"], credentialTestUserId)
+	if _, found := answer["by_jwt"]; found {
+		t.Fatal("the answer carries the sign-in")
+	}
+	created := 0
+	for _, request := range server.take() {
+		if request.method+" "+request.path == "POST /network/team-create" {
+			created += 1
+			connect.AssertEqual(t, request.byJwt, networkJwt)
+			connect.AssertEqual(t, request.body, `{}`)
+		}
+	}
+	connect.AssertEqual(t, created, 1)
+	connect.AssertEqual(t, api.networkCredential(), ownerJwt)
+	connect.AssertEqual(t, localState.GetByJwt(), ownerJwt)
+	connect.AssertEqual(t, localState.GetByClientJwt(), clientJwt)
+	connect.AssertEqual(t, api.GetByJwt(), clientJwt)
+	state := teamTestRead(t, team)
+	if !state.Team || state.MemberId == nil || state.MemberId.String() != credentialTestUserId {
+		t.Fatalf("the state after the upgrade: %+v", state)
+	}
+
+	// a token of another network, or of another user, is no renewal of this sign-in
+	for _, other := range []string{
+		teamTestNetworkJwt(t, credentialTestOtherNetworkId, credentialTestUserId),
+		credentialTestJwt(t, gojwt.MapClaims{"network_id": credentialTestNetworkId, "user_id": teamTestOtherUserId, "member_id": teamTestOtherUserId}),
+	} {
+		server.set("POST /network/team-create", 0, `{"network_id":"`+credentialTestNetworkId+`","member_id":"`+credentialTestUserId+`","role":"owner","by_jwt":"`+other+`"}`)
+		answer = teamTestAnswerOf(t)(team.CreateTeam(`{}`))
+		connect.AssertEqual(t, answer["ok"], true)
+		connect.AssertEqual(t, answer["credential_renewed"], false)
+		connect.AssertEqual(t, api.networkCredential(), ownerJwt)
+		connect.AssertEqual(t, localState.GetByJwt(), ownerJwt)
+	}
+}
+
 // Refusals: a route's own code and message, the role gate's 403, a 401, a malformed request (an error, nothing sent),
 // a request missing a field (request, nothing sent), a pre-approved key and a key's malformed tag (nothing sent).
 func TestSidecarTeamActionRefusals(t *testing.T) {
@@ -779,7 +844,6 @@ func TestSidecarTeamActionRefusals(t *testing.T) {
 		code string
 		run  func() (string, error)
 	}{
-		{sidecarTeamCodeRequest, func() (string, error) { return team.CreateTeam(`{}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.Invite(`{"email":"no-at-sign"}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.Invite(`{"email":"priya@team-test.example","role":"superuser"}`) }},
 		{sidecarTeamCodeRequest, func() (string, error) { return team.SwitchNetwork(`{}`) }},

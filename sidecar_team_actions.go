@@ -3,11 +3,15 @@
 // The team view controller's actions (sidecar_team.go's comment for the answers' shape), each the person's act in the
 // app's UI, one route each with the network credential, a removal the route and then the MemberRevoke:
 //
-//	CreateTeam(json)          {"network_name"}: POST /network/team-create, a new team network named so, the person its
-//	                          first Owner (A4). The person's own network stays as it is, as the server builds it, where
-//	                          DESIGN-UI.md's Q-UI-45 upgrades it in place (question sdk-team-surface-team-create-in-place);
-//	                          SwitchNetwork enters the team, and Checkout buys its tier. The App Store and Google Play
-//	                          Team product is the apps'
+//	CreateTeam(json)          {} or {"network_name"}: POST /network/team-create, which upgrades the person's own network,
+//	                          this Sidecar's, into a team in place (A4; Q-UI-45, owner decision 854): its devices,
+//	                          addresses, mail and storage stay, and the person is its first Owner and first seat, its
+//	                          member_id the person's user id. The network keeps its name, which network_name never
+//	                          changes. The server answers the person's sign-in re-minted as the Owner's membership,
+//	                          which the Api keeps in place of the one it sent, as a renewal of that sign-in, so the
+//	                          state reads the team at once and no switch is needed (credential_renewed); the token is
+//	                          never in the answer. Checkout then buys the tier, a Pro subscription's unused time
+//	                          credited. The App Store and Google Play Team product is the apps'
 //	Checkout(json)            {"ui_mode", "redirect_on_completion"}, both optional: POST /network/team-checkout, the
 //	                          Stripe Checkout that buys the team tier for this team network, hosted (checkout_url) or
 //	                          embedded (client_secret, publishable_key, session_id); the Owner's or a Billing admin's
@@ -166,25 +170,27 @@ func sidecarTeamRoleValid(role string) bool {
 // CreateTeam's answer.
 type sidecarTeamCreateAnswer struct {
 	sidecarTeamRefusal
+	// The team's network: this Sidecar's own, converted.
 	NetworkId   *Id    `json:"network_id,omitempty"`
 	NetworkName string `json:"network_name,omitempty"`
 	MemberId    *Id    `json:"member_id,omitempty"`
 	Role        string `json:"role,omitempty"`
+	// The Api keeps the person's sign-in re-minted as the Owner's membership in place of the one it sent, so the team
+	// reads at once; false where it keeps no sign-in it renews, or another than it sent, whose credential the server
+	// still takes as the Owner's until it renews.
+	CredentialRenewed bool `json:"credential_renewed"`
 }
 
-// A new team network, the person its first Owner (sidecar_team_actions.go's comment).
+// The person's own network upgraded into a team in place (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) CreateTeam(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
-			NetworkName string `json:"network_name"`
+			NetworkName string `json:"network_name,omitempty"`
 		}{}
 		if err := sidecarTeamDecode(requestJson, request); err != nil {
 			return "", err
 		}
 		answer := &sidecarTeamCreateAnswer{}
-		if strings.TrimSpace(request.NetworkName) == "" {
-			return self.answer(answer, sidecarTeamRequestRefusal("a team needs its network_name"))
-		}
 		body, err := sidecarTeamBody(request)
 		if err != nil {
 			return "", err
@@ -194,11 +200,15 @@ func (self *SidecarTeam) CreateTeam(requestJson string) (string, error) {
 			NetworkName string                 `json:"network_name,omitempty"`
 			MemberId    *Id                    `json:"member_id,omitempty"`
 			Role        string                 `json:"role,omitempty"`
+			ByJwt       string                 `json:"by_jwt,omitempty"`
 			Error       *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
+		var sentApi *Api
+		sent := ""
 		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			sentApi, sent = api, api.networkCredential()
 			return api.teamCreate(ctx, body)
 		}, result); refusal != nil {
 			return self.answer(answer, refusal)
@@ -207,8 +217,27 @@ func (self *SidecarTeam) CreateTeam(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.NetworkId, answer.NetworkName, answer.MemberId, answer.Role = result.NetworkId, result.NetworkName, result.MemberId, result.Role
+		if result.ByJwt != "" && sentApi != nil {
+			answer.CredentialRenewed = sentApi.keepRenewedNetworkCredential(sent, result.ByJwt)
+		}
 		return self.answer(answer, nil)
 	})
+}
+
+// Keeps renewed, which the server answered for the sign-in previous (team-create's Owner membership), in previous's
+// place, written to its LocalState as a scheduled renewal is (commitNetworkRenewal), when the Api still keeps previous
+// as the sign-in it renews and renewed is a sign-in of the same network and user. False otherwise, renewed dropped: an
+// Api that keeps no renewable sign-in, or another than previous, keeps what it holds.
+func (self *Api) keepRenewedNetworkCredential(previous string, renewed string) bool {
+	if previous == "" || validateRenewedNetworkJwt(previous, renewed) != nil {
+		return false
+	}
+	target, ok := self.currentNetworkRenewalTarget()
+	if !ok || target.byJwt != previous {
+		return false
+	}
+	_, committed, err := self.commitNetworkRenewal(target, renewed)
+	return err == nil && committed
 }
 
 // Checkout's answer: Stripe's hosted url, or what Stripe.js mounts embedded checkout with.
