@@ -408,6 +408,16 @@ func NewBlockActionList() *BlockActionList {
 	}
 }
 
+type DnsLookupList struct {
+	exportedList[*DnsLookup]
+}
+
+func NewDnsLookupList() *DnsLookupList {
+	return &DnsLookupList{
+		exportedList: *newExportedList[*DnsLookup](),
+	}
+}
+
 type ThroughputPointList struct {
 	exportedList[*ThroughputPoint]
 }

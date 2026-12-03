@@ -1625,7 +1625,8 @@ class LagLoadRun {
         finished.add(next.socket);
       }
       try {
-        next.socket.send(message);
+        // every keystream message views an ArrayBuffer the keystream allocated
+        next.socket.send(message as Uint8Array<ArrayBuffer>);
       } catch {
         live = live.filter((stream) => stream !== next);
         continue;

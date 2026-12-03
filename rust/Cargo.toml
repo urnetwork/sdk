@@ -7,7 +7,7 @@ description = "URnetwork userspace networking SDK over the CGo ABI"
 license = "MPL-2.0"
 repository = "https://github.com/urnetwork/sdk"
 readme = "README.md"
-include = ["src/**", "native/**", "build.rs", "Cargo.toml", "README.md", "LICENSE"]
+include = ["src/**", "native/**", "build.rs", "Cargo.toml", "README.md", "LICENSE", "NOTICE"]
 
 [build-dependencies]
 ureq = "3"

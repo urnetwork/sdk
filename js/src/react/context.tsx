@@ -42,7 +42,7 @@ export function URNetworkAPIProvider({
   children,
   config,
 }: URNetworkAPIProviderProps) {
-  const apiRef = useRef<URNetworkAPI>();
+  const apiRef = useRef<URNetworkAPI | undefined>(undefined);
 
   if (!apiRef.current) {
     apiRef.current = new URNetworkAPI(config);

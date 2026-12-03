@@ -218,6 +218,7 @@ test("account host and controller declarations match WASM runtime keys", () => {
     "addNetworkUserUpdateSuccessListener",
     "addIsUpdatingListener",
     "sendFeedback",
+    "setEmailReason",
     "addIsSendingFeedbackListener",
     "getReferralCode",
     "addReferralCodeListener",

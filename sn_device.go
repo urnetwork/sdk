@@ -236,7 +236,9 @@ func (self *DeviceRemote) GetSnClientKey() string {
 	if self.service == nil {
 		return ""
 	}
-	key, err := rpcCallNoArg[string](self.service, "DeviceLocalRpc.GetSnClientKey", self.closeService)
+	key, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (string, error) {
+		return rpcCallNoArg[string](rpcService, "DeviceLocalRpc.GetSnClientKey", rpcCleanup)
+	})
 	if err != nil {
 		return ""
 	}
@@ -251,7 +253,9 @@ func (self *DeviceRemote) SignSnFleetBinding(bindingJson string) (string, error)
 	if self.service == nil {
 		return "", errors.New("device service not connected")
 	}
-	signature, err := rpcCall[string](self.service, "DeviceLocalRpc.SignSnFleetBinding", bindingJson, self.closeService)
+	signature, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (string, error) {
+		return rpcCall[string](rpcService, "DeviceLocalRpc.SignSnFleetBinding", bindingJson, rpcCleanup)
+	})
 	if err != nil {
 		return "", err
 	}
@@ -269,7 +273,9 @@ func (self *DeviceRemote) SignSnFleetRevoke(revokeJson string) (string, error) {
 	if self.service == nil {
 		return "", errors.New("device service not connected")
 	}
-	signature, err := rpcCall[string](self.service, "DeviceLocalRpc.SignSnFleetRevoke", revokeJson, self.closeService)
+	signature, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (string, error) {
+		return rpcCall[string](rpcService, "DeviceLocalRpc.SignSnFleetRevoke", revokeJson, rpcCleanup)
+	})
 	if err != nil {
 		return "", err
 	}

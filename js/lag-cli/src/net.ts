@@ -13,6 +13,10 @@
 // reached under the production names: `connectTo` sends every connection to
 // one address (the stack's front) while TLS keeps the real server name, and
 // `caPem` adds the stack's root to the trusted ones.
+//
+// The agent speaks HTTP/1.1 only. undici 8 offers h2 by default, which would
+// put a load's parallel downloads on one TCP connection, where a measurement
+// needs one connection for each.
 
 import { rootCertificates } from "node:tls";
 import { Agent, buildConnector, fetch as undiciFetch, WebSocket as UndiciWebSocket } from "undici";
@@ -81,6 +85,7 @@ export function createNet(options: NetOptions = {}): Net {
   const base = buildConnector({
     ...(options.caPem ? { ca: [...rootCertificates, options.caPem] } : {}),
     timeout: options.connectTimeoutMs ?? 10_000,
+    allowH2: false,
   });
   const connect: buildConnector.connector = connectTo
     ? (connectOptions, callback) =>
@@ -94,7 +99,7 @@ export function createNet(options: NetOptions = {}): Net {
           callback,
         )
     : base;
-  const dispatcher = new Agent({ connect });
+  const dispatcher = new Agent({ connect, allowH2: false });
 
   // undici's fetch takes the agent as `dispatcher`; its types are its own,
   // so the wrappers are typed as the platform's

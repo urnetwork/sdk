@@ -7,7 +7,7 @@ Gem::Specification.new do |spec|
   spec.homepage = "https://ur.io"
   spec.license = "MPL-2.0"
   spec.required_ruby_version = ">= 2.6"
-  spec.files = Dir["lib/**/*", "README.md", "LICENSE"]
+  spec.files = Dir["lib/**/*", "README.md", "LICENSE", "NOTICE"]
   spec.require_paths = ["lib"]
   spec.platform = Gem::Platform.new(ENV.fetch("SDK_GEM_PLATFORM", "ruby"))
   spec.add_dependency "ffi", ">= 1.17", "< 2"

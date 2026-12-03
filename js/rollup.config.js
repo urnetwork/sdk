@@ -1,8 +1,7 @@
 import { readFile } from "node:fs/promises";
-import ts from "typescript";
 import { typescript } from "./rollup-typescript.js";
 
-const compile = () => typescript(ts, "./tsconfig.json");
+const compile = () => typescript("./tsconfig.json");
 
 // The lag SDK starts its download Worker from its own module,
 // `new Worker(new URL("./downloadWorker.ts", import.meta.url))`, which a

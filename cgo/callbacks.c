@@ -512,6 +512,20 @@ void urnet_invoke_device_set_name(urnet_device_set_name_cb cb, void* user_data, 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_dns_lookup_window_change(urnet_dns_lookup_window_change_cb cb, void* user_data, const char* dns_lookup_window_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, dns_lookup_window_json);
+}
+
+void urnet_invoke_dns_lookups(urnet_dns_lookups_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_change_cb cb, void* user_data, const char* dns_resolver_settings_json) {
 	if (cb == 0) {
 		return;
@@ -743,6 +757,13 @@ void urnet_invoke_grid(urnet_grid_cb cb, void* user_data) {
 	cb(user_data);
 }
 
+void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_io_loop_done(urnet_io_loop_done_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
@@ -881,6 +902,13 @@ void urnet_invoke_network_delete(urnet_network_delete_cb cb, void* user_data, co
 		return;
 	}
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_network_menu_change(urnet_network_menu_change_cb cb, void* user_data, const char* snapshot_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_network_peers_change(urnet_network_peers_change_cb cb, void* user_data, const char* network_peers_json) {

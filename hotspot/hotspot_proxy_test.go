@@ -459,7 +459,7 @@ func TestHotspotProxyListensOnlyOnTheHotspotInterfaces(t *testing.T) {
 	hotspotProxy := newTestHotspotProxy(t, recorder, &testTunnel{}, &memoryHotspotProxyStore{}, nil)
 
 	hotspotProxy.SetEnabled(true)
-	if status := hotspotProxy.GetStatus(); status.Listening || status.ErrorId != HotspotProxyErrorNoHotspot {
+	if status := hotspotProxy.GetStatus(); status.Listening || status.ErrorId != sdk.HotspotProxyErrorNoHotspot {
 		t.Fatalf("status with no hotspot = %+v", status)
 	}
 	if requested := recorder.requestedAddresses(); len(requested) != 0 {
@@ -494,7 +494,7 @@ func TestHotspotProxyListensOnlyOnTheHotspotInterfaces(t *testing.T) {
 	for _, requested := range wantRequested {
 		expectNotListening(t, recorder.actualAddress(t, requested))
 	}
-	if status := hotspotProxy.GetStatus(); status.Listening || status.ErrorId != HotspotProxyErrorNoHotspot || status.Endpoints.Len() != 0 {
+	if status := hotspotProxy.GetStatus(); status.Listening || status.ErrorId != sdk.HotspotProxyErrorNoHotspot || status.Endpoints.Len() != 0 {
 		t.Fatalf("status after the hotspot went off = %+v", status)
 	}
 	if requested := recorder.requestedAddresses(); len(requested) != len(wantRequested) {
@@ -518,7 +518,7 @@ func TestHotspotProxyReportsAFailedListen(t *testing.T) {
 	})
 	hotspotProxy.SetInterfaces(testHotspotInterfaces())
 	hotspotProxy.SetEnabled(true)
-	if status := hotspotProxy.GetStatus(); status.Listening || status.ErrorId != HotspotProxyErrorListenFailed {
+	if status := hotspotProxy.GetStatus(); status.Listening || status.ErrorId != sdk.HotspotProxyErrorListenFailed {
 		t.Fatalf("status after a failed listen = %+v", status)
 	}
 
@@ -817,7 +817,7 @@ func TestHotspotProxyClosesWithItsDevice(t *testing.T) {
 	}
 	expectNotListening(t, httpAddress)
 	status := hotspotProxy.GetStatus()
-	if status.Listening || status.ErrorId != HotspotProxyErrorClosed {
+	if status.Listening || status.ErrorId != sdk.HotspotProxyErrorClosed {
 		t.Fatalf("status after the device closed = %+v", status)
 	}
 	// a closed proxy changes nothing, so the next device's proxy is still on

@@ -787,7 +787,9 @@ type DeviceLocalSettings struct {
 	// settings and the c abi json do not change.
 	contractErrorLogInterval time.Duration
 
-	// the time window and max count of retained block actions
+	// the time window and max count of retained block actions, and of the
+	// retained dns lookups (dns_lookup.go): the owner asked for the dns lookup
+	// window to keep exactly the local traffic window's bounds (2026-12-01)
 	//
 	//gomobile:noexport time.Duration — bound as GetBlockActionWindowMillis/SetBlockActionWindowMillis
 	BlockActionWindowDuration time.Duration
@@ -1476,6 +1478,13 @@ type DeviceLocal struct {
 	// forwarded live so the liveness probe timings ease on a slow device.
 	performanceDegraded atomic.Bool
 
+	// The network changes NetworkChanged admits, at most one pending. The
+	// device delivers each on its own goroutine (deliverNetworkChanges): a
+	// host reports them from its ui thread, and a delivery takes stateLock
+	// and closes pooled connections. A change admitted while one is pending
+	// rides on it, since a delivery acts on the state it finds.
+	networkChangeRequests chan struct{}
+
 	// the app and network state the apps report, which declines the
 	// platform's advisory moves (device_local_move.go). Shared with the
 	// provider and every window transport.
@@ -1494,7 +1503,9 @@ type DeviceLocal struct {
 	// it is rebuilt under `stateLock` (via `updateSendRouteWithLock`) whenever
 	// any of those change, and read lock-free by `sendPacket`, so the hot path
 	// does not take `stateLock` once per packet just to read rarely-changing
-	// configuration.
+	// configuration. GetConnectEnabled reads it too: it is published once at
+	// the end of a destination change, so a reader never sees the gap between
+	// the window that closes and the one that replaces it.
 	sendRoute atomic.Pointer[deviceLocalSendRoute]
 
 	// the keyless device role (device_sidecar.go): its owner, set at
@@ -1521,6 +1532,9 @@ type DeviceLocal struct {
 	remoteUserNatProviderLocalUserNat *connect.LocalUserNat
 	remoteUserNatProviderEgressBridge deviceBridge
 	remoteUserNatProvider             *connect.RemoteUserNatProvider
+	// Whether remoteUserNatProvider is set, written beside it under stateLock
+	// and read by GetProvideEnabled without it.
+	provideEnabled atomic.Bool
 	// A saturation rotation detaches its provider before joining it. Keep the
 	// retiring pointer in packet-stat snapshots until its final cumulative
 	// value is folded into the base, and block replacement until both old NAT
@@ -1564,7 +1578,8 @@ type DeviceLocal struct {
 	provideNetworkMode       ProvideNetworkMode // wifi, cellular
 	offline                  bool
 	vpnInterfaceWhileOffline bool
-	tunnelStarted            bool
+	// written under stateLock, read by GetTunnelStarted without it
+	tunnelStarted atomic.Bool
 	// The provider extender setting on a space that keeps no local state
 	// (F3): set by SetProvideExtender and held for the life of the device,
 	// with settings.DefaultProvideExtender in force until it is set. A space
@@ -1585,7 +1600,9 @@ type DeviceLocal struct {
 	provideExtenderPortMapping    bool
 
 	orderedContractStatusUpdates []*contractStatusUpdate
-	netContractStatus            *ContractStatus
+	// Never nil once the device is built. Replaced, never changed in place,
+	// under stateLock, and read by GetContractStatus without it.
+	netContractStatus atomic.Pointer[ContractStatus]
 	// rate-limit the `[contract]error` lines, one throttle per kind
 	insufficientBalanceLogThrottle contractErrorLogThrottle
 	noPermissionLogThrottle        contractErrorLogThrottle
@@ -1627,6 +1644,10 @@ type DeviceLocal struct {
 	// the recent routing decisions, newest last, gated by
 	// `BlockActionWindowDuration`/`BlockActionWindowMaxCount`
 	blockActions []*BlockAction
+	// the recent dns lookups, oldest first, gated by the same two settings
+	// (dns_lookup.go), and the removal of the live mux's lookup callback
+	dnsLookups   dnsLookupRing
+	dnsLookupSub func()
 	// packet stats accumulated from closed clients. the live client's
 	// stats are added on top
 	packetStatsBase                    connect.PacketStats
@@ -1713,6 +1734,9 @@ type DeviceLocal struct {
 	authLogoutListeners    *connect.CallbackList[AuthLogoutListener]
 	// fed by watchClientLimitStatus from the provider's client limit hold
 	clientLimitStatusChangeListeners *connect.CallbackList[ClientLimitStatusChangeListener]
+	// the hotspot proxy the device's process attached, and the listeners of
+	// its status (device_local_hotspot_proxy.go)
+	hotspotProxy *deviceLocalHotspotProxy
 	// the plan the client limit prompt follows: the pro and
 	// client_limit_upgrade claims of the client jwt, set at construction and on
 	// every applied refresh (device_local_client_limit.go)
@@ -1725,6 +1749,9 @@ type DeviceLocal struct {
 	// its listeners (device_local_post_quantum.go). Always set; its checks run
 	// only on a device that is not hosted
 	postQuantumNotice *deviceLocalPostQuantumNotice
+
+	// fed by updateDnsLookups once per epoch while lookups arrive
+	dnsLookupWindowChangeListeners *connect.CallbackList[DnsLookupWindowChangeListener]
 
 	blockActionWindowChangeListeners         *connect.CallbackList[BlockActionWindowChangeListener]
 	blockStatsChangeListeners                *connect.CallbackList[BlockStatsChangeListener]
@@ -2392,9 +2419,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		provideNetworkMode:                       settings.DefaultProvideNetworkMode,
 		offline:                                  settings.DefaultOffline,
 		vpnInterfaceWhileOffline:                 settings.DefaultVpnInterfaceWhileOffline,
-		tunnelStarted:                            settings.DefaultTunnelStarted,
 		orderedContractStatusUpdates:             []*contractStatusUpdate{},
-		netContractStatus:                        &ContractStatus{},
+		networkChangeRequests:                    make(chan struct{}, 1),
 		contracts:                                newDeviceContractTracker(),
 		providerContracts:                        newDeviceContractTracker(),
 		contractStatsFlushWake:                   make(chan struct{}, 1),
@@ -2429,6 +2455,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		extenderProvideStatusChangeListeners:     connect.NewCallbackList[ExtenderProvideStatusChangeListener](),
 		extenderProvideMonitor:                   connect.NewMonitor(),
 		clientLimitStatusChangeListeners:         connect.NewCallbackList[ClientLimitStatusChangeListener](),
+		hotspotProxy:                             newDeviceLocalHotspotProxy(),
 		clientLimitPlanValue:                     connect.NewMonitorValue(clientLimitPlanClaims(byJwt)),
 		transportDelayChangeListeners:            connect.NewCallbackList[TransportDelayChangeListener](),
 		transportDelay:                           newTransportDelayWindow(settings),
@@ -2438,6 +2465,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		authLogoutListeners:                      connect.NewCallbackList[AuthLogoutListener](),
 		authPublication:                          authPublication,
 		blockActionWindowChangeListeners:         connect.NewCallbackList[BlockActionWindowChangeListener](),
+		dnsLookupWindowChangeListeners:           connect.NewCallbackList[DnsLookupWindowChangeListener](),
 		blockStatsChangeListeners:                connect.NewCallbackList[BlockStatsChangeListener](),
 		blockActionOverridesChangeListeners:      connect.NewCallbackList[BlockActionOverridesChangeListener](),
 		transportSettingsChangeListeners:         connect.NewCallbackList[TransportSettingsChangeListener](),
@@ -2459,6 +2487,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		providerIngressContractStatsChangeListeners:   connect.NewCallbackList[ContractStatsChangeListener](),
 		providerIngressContractDetailsChangeListeners: connect.NewCallbackList[ContractDetailsChangeListener](),
 	}
+	deviceLocal.tunnelStarted.Store(settings.DefaultTunnelStarted)
+	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both
 	deviceLocal.transportConnect = newTransportConnectWindow(ctx, settings, deviceLocal.notifyTransportDelay)
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(
@@ -2626,6 +2656,13 @@ func newDeviceLocalWithOverridesForPlatform(
 			deviceLocal.watchProviderConnected(provider)
 		})
 	}
+
+	// the network changes the host reports, delivered off its thread
+	deviceLocal.lifecycleWorkers.Add(1)
+	go connect.HandleError(func() {
+		defer deviceLocal.lifecycleWorkers.Done()
+		deviceLocal.deliverNetworkChanges()
+	})
 
 	// the provider extender status, coalesced to one callback per second (F3).
 	// The wake is armed here, before the goroutine exists, so a provide or
@@ -3911,12 +3948,13 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 		// the window is still the last word on the balance when such a result
 		// pushes it out: clearing it there withdrew the app's out of balance alert,
 		// and reads to a desktop tunnel's failsafe as the balance having come back
+		previousNetContractStatus := self.netContractStatus.Load()
 		if contractStatus.Error != nil &&
 			*contractStatus.Error != protocol.ContractError_InsufficientBalance &&
 			*contractStatus.Error != protocol.ContractError_NoPermission &&
-			self.netContractStatus != nil {
-			netContractStatus.InsufficientBalance = self.netContractStatus.InsufficientBalance
-			netContractStatus.NoPermission = self.netContractStatus.NoPermission
+			previousNetContractStatus != nil {
+			netContractStatus.InsufficientBalance = previousNetContractStatus.InsufficientBalance
+			netContractStatus.NoPermission = previousNetContractStatus.NoPermission
 		}
 
 		// only the new update's error is logged. The summary above visits
@@ -3925,8 +3963,8 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 		// update tells a repeat from a new error
 		if contractStatus.Error != nil {
 			priorContractStatus := ContractStatus{}
-			if self.netContractStatus != nil {
-				priorContractStatus = *self.netContractStatus
+			if previousNetContractStatus != nil {
+				priorContractStatus = *previousNetContractStatus
 			}
 			allowLog := func(throttle *contractErrorLogThrottle, repeat bool, line string) {
 				if allowed, suppressedCount := throttle.allow(now, self.settings.contractErrorLogInterval, repeat); allowed {
@@ -3942,8 +3980,8 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 			}
 		}
 
-		if self.netContractStatus == nil || *self.netContractStatus != *netContractStatus {
-			self.netContractStatus = netContractStatus
+		if previousNetContractStatus == nil || *previousNetContractStatus != *netContractStatus {
+			self.netContractStatus.Store(netContractStatus)
 			event = true
 		}
 	}()
@@ -3969,8 +4007,8 @@ func (self *DeviceLocal) SetTunnelStarted(tunnelStarted bool) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 
-		if self.tunnelStarted != tunnelStarted {
-			self.tunnelStarted = tunnelStarted
+		if self.tunnelStarted.Load() != tunnelStarted {
+			self.tunnelStarted.Store(tunnelStarted)
 			event = true
 		}
 	}()
@@ -3979,18 +4017,16 @@ func (self *DeviceLocal) SetTunnelStarted(tunnelStarted bool) {
 	}
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a destination change.
 func (self *DeviceLocal) GetTunnelStarted() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.tunnelStarted
+	return self.tunnelStarted.Load()
 }
 
+// Never waits on stateLock, as GetTunnelStarted. A new status replaces the old
+// one; none is changed after it is published.
 func (self *DeviceLocal) GetContractStatus() *ContractStatus {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.netContractStatus
+	return self.netContractStatus.Load()
 }
 
 func (self *DeviceLocal) GetClientId() *Id {
@@ -5212,11 +5248,10 @@ func (self *DeviceLocal) SetKeyMaterial(keyMaterial *DeviceLocalKeyMaterial) {
 	self.provideSecretKeysChanged(self.GetProvideSecretKeys())
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a provider rebuild.
 func (self *DeviceLocal) GetProvideEnabled() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.remoteUserNatProvider != nil
+	return self.provideEnabled.Load()
 }
 
 // Reports whether the provider's current platform carrier has a registered
@@ -5267,11 +5302,12 @@ func (self *DeviceLocal) AddExtenderStatusChangeListener(
 	return self.networkSpace.AddExtenderStatusChangeListener(listener)
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a destination change. It reads the send route a destination
+// change publishes as it ends, so a rebuilt connection never reads as off.
 func (self *DeviceLocal) GetConnectEnabled() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.remoteUserNatClient != nil
+	sendRoute := self.sendRoute.Load()
+	return sendRoute != nil && sendRoute.remoteUserNatClient != nil
 }
 
 // applyProvideMemorySharesWithLock reallocates the transfer budget
@@ -5622,14 +5658,6 @@ func (self *DeviceLocal) saveDohServerScoresWithLock(upgradeMux *connect.Upgrade
 	}
 }
 
-// NetworkChanged reacts to a host network path change (wifi<->cell, interface
-// change): every platform transport closes its live connection and re-dials
-// over the new path immediately — instead of discovering the dead socket via
-// ping timeouts seconds later — and the mux drops its pooled DoH connections,
-// treats the tunnel-DoH as unproven (short local fallback until it re-proves),
-// and re-warms in the background. Apps call this from the OS path-update
-// signal (NWPathMonitor / ConnectivityManager); it is cheap and safe to call
-// on every update.
 // SetPerformanceDegraded reports the host's degraded-performance state: low
 // power mode, thermal throttling, or a weak/constrained network. While set,
 // the window clients' liveness probe timings are scaled up (default 3x) so a
@@ -5650,7 +5678,45 @@ func (self *DeviceLocal) SetPerformanceDegraded(degraded bool) {
 	}
 }
 
+// NetworkChanged reacts to a host network path change (wifi<->cell, interface
+// change): every platform transport closes its live connection and re-dials
+// over the new path immediately — instead of discovering the dead socket via
+// ping timeouts seconds later — and the mux drops its pooled DoH connections,
+// treats the tunnel-DoH as unproven (short local fallback until it re-proves),
+// and re-warms in the background. Apps call this from the OS path-update
+// signal (NWPathMonitor / ConnectivityManager), often on their ui thread; it
+// is cheap and safe to call on every update.
+//
+// It only admits the change and returns: the device delivers it on its own
+// goroutine (deliverNetworkChanges), since the delivery waits on stateLock,
+// which a destination change holds while it builds its window, and closes
+// pooled connections, which can wait on a dead path. Play Android vitals (28
+// days to 12-01) had the Android main thread inside this call when the system
+// declared it not responding. Changes reported while one is pending are
+// delivered together.
 func (self *DeviceLocal) NetworkChanged() {
+	select {
+	case self.networkChangeRequests <- struct{}{}:
+	default:
+		// one is pending, and its delivery reads the state as it is then
+	}
+}
+
+// Delivers the network changes NetworkChanged admits, one at a time, until
+// the device closes.
+func (self *DeviceLocal) deliverNetworkChanges() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.networkChangeRequests:
+			self.applyNetworkChanged()
+		}
+	}
+}
+
+// What a network change does, on the caller's goroutine.
+func (self *DeviceLocal) applyNetworkChanged() {
 	// The multi-client owns the liveness epoch as well as the process-wide
 	// transport kick. Routing through it avoids carrying stale pre-suspend
 	// uplink clocks onto the recovered path. Provider-only/disconnected devices
@@ -5775,8 +5841,8 @@ func (self *DeviceLocal) applyDestination(
 		// while disconnected no new contract result can ever clear it, so the
 		// UI keeps asking to subscribe after the balance has been refreshed
 		self.orderedContractStatusUpdates = []*contractStatusUpdate{}
-		if self.netContractStatus == nil || *self.netContractStatus != (ContractStatus{}) {
-			self.netContractStatus = &ContractStatus{}
+		if netContractStatus := self.netContractStatus.Load(); netContractStatus == nil || *netContractStatus != (ContractStatus{}) {
+			self.netContractStatus.Store(&ContractStatus{})
 			contractStatusChanged = true
 		}
 		if self.windowMonitorSub != nil {
@@ -6126,6 +6192,8 @@ func (self *DeviceLocal) applyDestination(
 				self.upgradeMuxLiveSettings = self.upgradeMuxSettings
 				// the dns resolver status follows this mux's resolver health
 				self.dnsResolverMuxChangedWithLock(upgradeMux)
+				// the dns lookup window takes this mux's lookups
+				self.dnsLookupMuxChangedWithLock(upgradeMux)
 				// pre-warm the DoH connections in the background: the tunnel dials park
 				// until the window can carry traffic and complete at tunnel-up, so the
 				// first lookup rides an already-open connection (see UpgradeMux.WarmDns)
@@ -7345,6 +7413,7 @@ func (self *DeviceLocal) ensureRemoteUserNatProviderWithLock() error {
 		return err
 	}
 	self.remoteUserNatProvider = provider
+	self.provideEnabled.Store(true)
 	self.providerPacketStatsSub = packetStatsSub
 	return nil
 }
@@ -7405,6 +7474,7 @@ func (self *DeviceLocal) remoteUserNatProviderSourceLifecycleSaturated(
 	provider := self.remoteUserNatProvider
 	localUserNat := self.remoteUserNatProviderLocalUserNat
 	self.remoteUserNatProvider = nil
+	self.provideEnabled.Store(false)
 	self.remoteUserNatProviderLocalUserNat = nil
 	self.remoteUserNatProviderEgressBridge = nil
 	if self.providerPacketStatsSub != nil {
@@ -7458,6 +7528,7 @@ func (self *DeviceLocal) closeRemoteUserNatProviderWithLock() {
 	self.remoteUserNatProviderEgressBridge = nil
 	provider := self.remoteUserNatProvider
 	self.remoteUserNatProvider = nil
+	self.provideEnabled.Store(false)
 	if self.providerPacketStatsSub != nil {
 		self.providerPacketStatsSub()
 		self.providerPacketStatsSub = nil
@@ -7503,6 +7574,8 @@ func (self *DeviceLocal) closeUpgradeMuxWithLock() *connect.UpgradeMux {
 	self.upgradeMuxLiveSettings = nil
 	// no resolver until the next mux: the status reads unknown
 	self.dnsResolverMuxChangedWithLock(nil)
+	// the window keeps the lookups it has until they age out
+	self.dnsLookupMuxChangedWithLock(nil)
 	self.startLifecycleWorkerWithLock(func() {
 		_ = upgradeMux.WaitForPump(context.Background())
 	})
