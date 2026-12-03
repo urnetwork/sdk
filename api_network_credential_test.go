@@ -206,6 +206,9 @@ func apiCredentialCases() []apiCredentialCase {
 				api.WalletValidateAddress(&WalletValidateAddressArgs{}, cb)
 			})
 		}},
+		{"SubscriptionDetails", "GET /subscription/details", "/subscription/details", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionDetailsResult]) { api.SubscriptionDetails(cb) })
+		}},
 		{"SubscriptionBalance", "GET /subscription/balance", "/subscription/balance", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionBalanceResult]) { api.SubscriptionBalance(cb) })
 		}},
