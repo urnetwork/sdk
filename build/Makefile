@@ -142,11 +142,15 @@ build_apple:
 	# note the extension's binding also binds the hotspot proxy (../hotspot), which runs next to the
 	# device in the packet tunnel extension; the app reaches it through the device rpc, so the app's
 	# binding does not link the proxy repo
+	# gomobile sets CGO_CFLAGS and CGO_CXXFLAGS to Apple platform flags.
+	# Pass -Oz through CGO_CPPFLAGS to optimize the generated bindings for size.
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	export GOEXPERIMENT=greenteagc; \
 	export GOFIPS140=off; \
 	export MACOSX_DEPLOYMENT_TARGET=13.5; \
+	apple_cgo_cppflags="$$(go env CGO_CPPFLAGS)"; \
+	export CGO_CPPFLAGS="$${apple_cgo_cppflags:+$$apple_cgo_cppflags }-Oz"; \
 	BUILD_DIR=apple.`date +%s`; \
 	test ! -e "$$BUILD_DIR"; \
 	mkdir "$$BUILD_DIR"; \
