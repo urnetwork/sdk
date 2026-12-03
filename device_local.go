@@ -1277,6 +1277,9 @@ type DeviceLocal struct {
 	apiMultiClientGenerator   *connect.ApiMultiClientGenerator
 	ownedMultiClientGenerator deviceMultiClientGenerator
 	provider                  *deviceLocalProvider
+	// provider, for a reader that must not wait on stateLock (SetProvidePaused):
+	// set at construction and cleared by close, with it
+	currentProvider atomic.Pointer[deviceLocalProvider]
 	// the enabled subprotocols and their listeners (device_local_subprotocol.go)
 	subprotocols *deviceLocalSubprotocols
 
@@ -1492,13 +1495,15 @@ type DeviceLocal struct {
 	canRefer             bool
 	allowForeground      bool
 
-	provideMode              ProvideMode
-	provideControlMode       ProvideControlMode // auto, always, network, never
-	provideNetworkMode       ProvideNetworkMode // wifi, cellular
-	offline                  bool
-	vpnInterfaceWhileOffline bool
-	// written under stateLock, read by GetTunnelStarted without it
-	tunnelStarted atomic.Bool
+	provideMode        ProvideMode
+	provideControlMode ProvideControlMode // auto, always, network, never
+	provideNetworkMode ProvideNetworkMode // wifi, cellular
+	// The host's own state, reported from its ui thread, which must not wait on
+	// stateLock: a destination change holds it while it builds its window.
+	// Read and written without it.
+	offline                  atomic.Bool
+	vpnInterfaceWhileOffline atomic.Bool
+	tunnelStarted            atomic.Bool
 	// The provider extender setting on a space that keeps no local state
 	// (F3): set by SetProvideExtender and held for the life of the device,
 	// with settings.DefaultProvideExtender in force until it is set. A space
@@ -1588,7 +1593,8 @@ type DeviceLocal struct {
 	// the pause the platform asked for (SetProvidePaused): the battery and
 	// power policy. The provider is paused while this or the share budget
 	// holds (applyProvidePaused).
-	platformProvidePaused bool
+	// Read and written without stateLock, as offline.
+	platformProvidePaused atomic.Bool
 	// contracts of the provider client, which lives as long as the device
 	providerContracts *deviceContractTracker
 	// shared by both trackers: signaled when an update leaves something for
@@ -2282,8 +2288,6 @@ func newDeviceLocalWithOverridesForPlatform(
 		provideMode:                              ProvideModeNone,
 		provideControlMode:                       defaultProvideControlMode,
 		provideNetworkMode:                       settings.DefaultProvideNetworkMode,
-		offline:                                  settings.DefaultOffline,
-		vpnInterfaceWhileOffline:                 settings.DefaultVpnInterfaceWhileOffline,
 		orderedContractStatusUpdates:             []*contractStatusUpdate{},
 		networkChangeRequests:                    make(chan struct{}, 1),
 		contracts:                                newDeviceContractTracker(),
@@ -2352,6 +2356,9 @@ func newDeviceLocalWithOverridesForPlatform(
 		providerIngressContractStatsChangeListeners:   connect.NewCallbackList[ContractStatsChangeListener](),
 		providerIngressContractDetailsChangeListeners: connect.NewCallbackList[ContractDetailsChangeListener](),
 	}
+	deviceLocal.currentProvider.Store(provider)
+	deviceLocal.offline.Store(settings.DefaultOffline)
+	deviceLocal.vpnInterfaceWhileOffline.Store(settings.DefaultVpnInterfaceWhileOffline)
 	deviceLocal.tunnelStarted.Store(settings.DefaultTunnelStarted)
 	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both
@@ -3584,6 +3591,15 @@ func (self *DeviceLocal) providerClient() *connect.Client {
 	return self.provider.Client()
 }
 
+// The provider's client, without waiting on stateLock; nil without a provider.
+func (self *DeviceLocal) currentProviderClient() *connect.Client {
+	provider := self.currentProvider.Load()
+	if provider == nil {
+		return nil
+	}
+	return provider.Client()
+}
+
 func (self *DeviceLocal) providerClientSnapshot() *connect.Client {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -3854,21 +3870,12 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 	}
 }
 
+// Never waits on stateLock, as SetOffline.
 func (self *DeviceLocal) SetTunnelStarted(tunnelStarted bool) {
 	if self.hostedIncompatibleGuarded("SetTunnelStarted") {
 		return
 	}
-	event := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-
-		if self.tunnelStarted.Load() != tunnelStarted {
-			self.tunnelStarted.Store(tunnelStarted)
-			event = true
-		}
-	}()
-	if event {
+	if self.tunnelStarted.Swap(tunnelStarted) != tunnelStarted {
 		self.tunnelChanged(self.GetTunnelStarted())
 	}
 }
@@ -5407,22 +5414,16 @@ func (self *DeviceLocal) GetProvideMode() ProvideMode {
 // (device_local_provide_share.go); the two compose (applyProvidePaused), and
 // this setter and its getter and listeners carry the platform's value alone,
 // so a round trip of the platform's value never carries the budget.
+//
+// Never waits on stateLock, as SetOffline.
 func (self *DeviceLocal) SetProvidePaused(providePaused bool) {
 	if self.hostedIncompatibleGuarded("SetProvidePaused") {
 		return
 	}
-	if self.providerClientSnapshot() == nil {
+	if self.currentProviderClient() == nil {
 		return
 	}
-	changed := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.platformProvidePaused == providePaused {
-			return false
-		}
-		self.platformProvidePaused = providePaused
-		return true
-	}()
+	changed := self.platformProvidePaused.Swap(providePaused) != providePaused
 	self.applyProvidePaused()
 	if changed {
 		self.log.Infof("[device]provide paused = %t\n", providePaused)
@@ -5433,31 +5434,20 @@ func (self *DeviceLocal) SetProvidePaused(providePaused bool) {
 // The platform's pause (SetProvidePaused), false without a provider. Whether
 // the share budget pauses providing too is GetProvideShareStatus().BudgetReached.
 func (self *DeviceLocal) GetProvidePaused() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.providerClient() != nil && self.platformProvidePaused
+	return self.currentProviderClient() != nil && self.platformProvidePaused.Load()
 }
 
+// Never waits on stateLock: a host reports it from its ui thread, in its
+// network callbacks, and stateLock is held across a destination change.
 func (self *DeviceLocal) SetOffline(offline bool) {
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.offline != offline {
-			self.offline = offline
-			changed = true
-		}
-	}()
-	if changed {
+	if self.offline.Swap(offline) != offline {
 		self.log.Infof("[device]offline = %t\n", offline)
 		self.offlineChanged(self.GetOffline(), self.GetVpnInterfaceWhileOffline())
 	}
 }
 
 func (self *DeviceLocal) GetOffline() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.offline
+	return self.offline.Load()
 }
 
 func (self *DeviceLocal) SetVpnInterfaceWhileOffline(vpnInterfaceWhileOffline bool) {
@@ -5469,15 +5459,7 @@ func (self *DeviceLocal) applyVpnInterfaceWhileOfflineWithLock(vpnInterfaceWhile
 	if self.hostedIncompatibleGuarded("SetVpnInterfaceWhileOffline") {
 		return nil, nil
 	}
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.vpnInterfaceWhileOffline != vpnInterfaceWhileOffline {
-			self.vpnInterfaceWhileOffline = vpnInterfaceWhileOffline
-			changed = true
-		}
-	}()
+	changed := self.vpnInterfaceWhileOffline.Swap(vpnInterfaceWhileOffline) != vpnInterfaceWhileOffline
 	return func() {
 		if changed {
 			self.vpnInterfaceWhileOfflineChanged(vpnInterfaceWhileOffline)
@@ -5487,9 +5469,7 @@ func (self *DeviceLocal) applyVpnInterfaceWhileOfflineWithLock(vpnInterfaceWhile
 }
 
 func (self *DeviceLocal) GetVpnInterfaceWhileOffline() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.vpnInterfaceWhileOffline
+	return self.vpnInterfaceWhileOffline.Load()
 }
 
 func (self *DeviceLocal) RemoveDestination() {
@@ -6815,6 +6795,7 @@ func (self *DeviceLocal) close() {
 		// reporter
 		provider.Close()
 		self.provider = nil
+		self.currentProvider.Store(nil)
 		self.startLifecycleWorkerWithLock(func() {
 			_ = provider.CloseAndWait(context.Background())
 		})
