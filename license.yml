@@ -13,7 +13,7 @@ sources:
     commit: 5bcda0136e2f8891f19dd44c49ab3b7c7e30442a
   - origin: npm-web
     repo: mmm
-    commit: d2c668bcd04ce2efd4b3562575f540f9a78330b7
+    commit: f6a9c5cddf58b863f743a7616e876735bd79804a
   - origin: npm-extension
     repo: extension
     commit: fc42ee649e524b8b6662f4f963da23caa6928e23
@@ -85,7 +85,7 @@ entries:
     copyright: Copyright 2013-2019 Michael Bostock
     text: 945a2f51f2b6
   - name: '@astrojs/react'
-    version: 7.1.9
+    version: 7.1.0
     kind: software
     origin: npm-web
     apps: [web]
@@ -1856,7 +1856,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: astro
-    version: 7.4.14
+    version: 7.4.1
     kind: software
     origin: npm-web
     apps: [web]
