@@ -1338,6 +1338,8 @@ struct BlockActionOverride;
 struct BlockActionWindow;
 struct BlockStats;
 struct BlockedLocation;
+struct BridgeForwardStatus;
+struct BridgeMapStatus;
 struct BridgeNetworkStatus;
 struct BridgeRoute;
 struct BridgeStatus;
@@ -1797,6 +1799,8 @@ using AccountWalletsList = std::vector<AccountWallet>;
 using BlockActionList = std::vector<BlockAction>;
 using BlockActionOverrideList = std::vector<BlockActionOverride>;
 using BlockedLocationsList = std::vector<BlockedLocation>;
+using BridgeForwardStatusList = std::vector<BridgeForwardStatus>;
+using BridgeMapStatusList = std::vector<BridgeMapStatus>;
 using BridgeNetworkStatusList = std::vector<BridgeNetworkStatus>;
 using BridgeRouteList = std::vector<BridgeRoute>;
 using ClientEventList = std::vector<ClientEvent>;
@@ -2575,6 +2579,23 @@ struct BlockedLocation {
 	std::string country_code{};
 };
 
+struct BridgeForwardStatus {
+	std::string protocol{};
+	int32_t port{};
+	std::optional<StringList> binds;
+	std::string to{};
+	std::optional<int64_t> expires_millis;
+};
+
+struct BridgeMapStatus {
+	std::string protocol{};
+	std::optional<int32_t> first_port;
+	std::optional<int32_t> last_port;
+	std::string target{};
+	std::optional<int32_t> target_port;
+	std::optional<int64_t> expires_millis;
+};
+
 struct BridgeNetworkStatus {
 	std::optional<std::string> network_id;
 	std::optional<bool> hosting;
@@ -2612,6 +2633,8 @@ struct BridgeStatus {
 	std::optional<int32_t> link_building_count;
 	std::optional<int32_t> name_count;
 	std::optional<BridgeNetworkStatusList> networks;
+	std::optional<BridgeMapStatusList> maps;
+	std::optional<BridgeForwardStatusList> forwards;
 };
 
 struct ByJwt {
@@ -6755,6 +6778,10 @@ inline void to_json(nlohmann::json& j, const BlockStats& v);
 inline void from_json(const nlohmann::json& j, BlockStats& v);
 inline void to_json(nlohmann::json& j, const BlockedLocation& v);
 inline void from_json(const nlohmann::json& j, BlockedLocation& v);
+inline void to_json(nlohmann::json& j, const BridgeForwardStatus& v);
+inline void from_json(const nlohmann::json& j, BridgeForwardStatus& v);
+inline void to_json(nlohmann::json& j, const BridgeMapStatus& v);
+inline void from_json(const nlohmann::json& j, BridgeMapStatus& v);
 inline void to_json(nlohmann::json& j, const BridgeNetworkStatus& v);
 inline void from_json(const nlohmann::json& j, BridgeNetworkStatus& v);
 inline void to_json(nlohmann::json& j, const BridgeRoute& v);
@@ -11010,6 +11037,92 @@ inline void from_json(const nlohmann::json& j, BlockedLocation& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const BridgeForwardStatus& v) {
+	j = nlohmann::json::object();
+	j["protocol"] = v.protocol;
+	j["port"] = v.port;
+	if (v.binds) {
+		j["binds"] = *v.binds;
+	}
+	j["to"] = v.to;
+	if (v.expires_millis) {
+		j["expires_millis"] = *v.expires_millis;
+	}
+}
+inline void from_json(const nlohmann::json& j, BridgeForwardStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("protocol"); it != j.end() && !it->is_null()) {
+		it->get_to(v.protocol);
+	}
+	if (auto it = j.find("port"); it != j.end() && !it->is_null()) {
+		it->get_to(v.port);
+	}
+	if (auto it = j.find("binds"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.binds = std::move(tmp);
+	}
+	if (auto it = j.find("to"); it != j.end() && !it->is_null()) {
+		it->get_to(v.to);
+	}
+	if (auto it = j.find("expires_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.expires_millis = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BridgeMapStatus& v) {
+	j = nlohmann::json::object();
+	j["protocol"] = v.protocol;
+	if (v.first_port) {
+		j["first_port"] = *v.first_port;
+	}
+	if (v.last_port) {
+		j["last_port"] = *v.last_port;
+	}
+	j["target"] = v.target;
+	if (v.target_port) {
+		j["target_port"] = *v.target_port;
+	}
+	if (v.expires_millis) {
+		j["expires_millis"] = *v.expires_millis;
+	}
+}
+inline void from_json(const nlohmann::json& j, BridgeMapStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("protocol"); it != j.end() && !it->is_null()) {
+		it->get_to(v.protocol);
+	}
+	if (auto it = j.find("first_port"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.first_port = std::move(tmp);
+	}
+	if (auto it = j.find("last_port"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.last_port = std::move(tmp);
+	}
+	if (auto it = j.find("target"); it != j.end() && !it->is_null()) {
+		it->get_to(v.target);
+	}
+	if (auto it = j.find("target_port"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.target_port = std::move(tmp);
+	}
+	if (auto it = j.find("expires_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.expires_millis = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const BridgeNetworkStatus& v) {
 	j = nlohmann::json::object();
 	if (v.network_id) {
@@ -11191,6 +11304,12 @@ inline void to_json(nlohmann::json& j, const BridgeStatus& v) {
 	if (v.networks) {
 		j["networks"] = *v.networks;
 	}
+	if (v.maps) {
+		j["maps"] = *v.maps;
+	}
+	if (v.forwards) {
+		j["forwards"] = *v.forwards;
+	}
 }
 inline void from_json(const nlohmann::json& j, BridgeStatus& v) {
 	if (!j.is_object()) {
@@ -11258,6 +11377,16 @@ inline void from_json(const nlohmann::json& j, BridgeStatus& v) {
 		BridgeNetworkStatusList tmp{};
 		it->get_to(tmp);
 		v.networks = std::move(tmp);
+	}
+	if (auto it = j.find("maps"); it != j.end() && !it->is_null()) {
+		BridgeMapStatusList tmp{};
+		it->get_to(tmp);
+		v.maps = std::move(tmp);
+	}
+	if (auto it = j.find("forwards"); it != j.end() && !it->is_null()) {
+		BridgeForwardStatusList tmp{};
+		it->get_to(tmp);
+		v.forwards = std::move(tmp);
 	}
 }
 
@@ -30429,6 +30558,10 @@ struct SidecarKeyStore {
 	std::function<std::optional<SidecarSecret>(std::string name)> get_secret;
 	std::function<int64_t(std::string name, std::string value_base64)> put_secret;
 };
+struct SidecarListenersListener {
+	std::function<void()> on_listeners_changed;
+	std::function<void(std::string request_json)> on_ui_request;
+};
 using SidecarMailBookListener = std::function<void()>;
 using SidecarMailInboxListener = std::function<void()>;
 using SidecarModelsListener = std::function<void()>;
@@ -32425,6 +32558,14 @@ class SidecarListeners final : public detail::Handle {
 public:
 	SidecarListeners() = default;
 	explicit SidecarListeners(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarListenersListener listener) const;
+	void confirm() const;
+	void hide(int64_t port, const std::string& proto, bool on) const;
+	void hideDevice(bool on) const;
+	void label(int64_t port, const std::string& proto, const std::string& text, const std::string& service_type) const;
+	std::string list(const std::string& options_json) const;
+	void map(const std::string& sidecar_id, int64_t port, const std::string& proto) const;
+	void refresh(const std::string& sidecar_id) const;
 };
 
 class SidecarMail final : public detail::Handle {
@@ -38332,6 +38473,29 @@ inline int64_t retained_sidecar_key_store_put_secret(void* user_data, const char
 	} catch (...) {
 	}
 	return r;
+}
+
+inline void retained_sidecar_listeners_on_listeners_changed(void* user_data) {
+	auto* f = static_cast<SidecarListenersListener*>(user_data);
+	try {
+		if (f->on_listeners_changed) {
+			f->on_listeners_changed();
+		}
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void retained_sidecar_listeners_on_ui_request(void* user_data, const char* request_json) {
+	auto* f = static_cast<SidecarListenersListener*>(user_data);
+	try {
+		if (f->on_ui_request) {
+			f->on_ui_request(std::string(request_json ? request_json : ""));
+		}
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
 }
 
 inline void retained_sidecar_mail_book(void* user_data) {
@@ -49791,6 +49955,89 @@ inline void SidecarHarness::steer(const std::string& agent_id, const std::string
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_steer failed");
+	}
+}
+inline Sub SidecarListeners::addListener(SidecarListenersListener listener) const {
+	std::shared_ptr<SidecarListenersListener> listener_fn;
+	if ((static_cast<bool>(listener.on_listeners_changed) || static_cast<bool>(listener.on_ui_request))) {
+		listener_fn = std::make_shared<SidecarListenersListener>(std::move(listener));
+	}
+	char* err_c = nullptr;
+	Sub r(urnet_sidecar_listeners_add_listener(handle(), listener_fn ? &detail::retained_sidecar_listeners_on_listeners_changed : nullptr, listener_fn ? &detail::retained_sidecar_listeners_on_ui_request : nullptr, listener_fn.get(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarListeners::confirm() const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_listeners_confirm(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_listeners_confirm failed");
+	}
+}
+inline void SidecarListeners::hide(int64_t port, const std::string& proto, bool on) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_listeners_hide(handle(), port, proto.c_str(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_listeners_hide failed");
+	}
+}
+inline void SidecarListeners::hideDevice(bool on) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_listeners_hide_device(handle(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_listeners_hide_device failed");
+	}
+}
+inline void SidecarListeners::label(int64_t port, const std::string& proto, const std::string& text, const std::string& service_type) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_listeners_label(handle(), port, proto.c_str(), text.c_str(), service_type.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_listeners_label failed");
+	}
+}
+inline std::string SidecarListeners::list(const std::string& options_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_listeners_list(handle(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarListeners::map(const std::string& sidecar_id, int64_t port, const std::string& proto) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_listeners_map(handle(), sidecar_id.c_str(), port, proto.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_listeners_map failed");
+	}
+}
+inline void SidecarListeners::refresh(const std::string& sidecar_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_listeners_refresh(handle(), sidecar_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_listeners_refresh failed");
 	}
 }
 inline SidecarMailBook SidecarMail::book() const {

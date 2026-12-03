@@ -1641,6 +1641,14 @@ EXPORTS
 	urnet_sidecar_harness_set_model
 	urnet_sidecar_harness_steer
 	urnet_sidecar_listeners
+	urnet_sidecar_listeners_add_listener
+	urnet_sidecar_listeners_confirm
+	urnet_sidecar_listeners_hide
+	urnet_sidecar_listeners_hide_device
+	urnet_sidecar_listeners_label
+	urnet_sidecar_listeners_list
+	urnet_sidecar_listeners_map
+	urnet_sidecar_listeners_refresh
 	urnet_sidecar_mail_book
 	urnet_sidecar_mail_book_add_group_members
 	urnet_sidecar_mail_book_add_listener

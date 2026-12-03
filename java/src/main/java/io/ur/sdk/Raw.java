@@ -207,6 +207,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_key_store_delete_secret_cb extends Callback { long invoke(Pointer a0, String a1); }
   interface urnet_sidecar_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
   interface urnet_sidecar_key_store_put_secret_cb extends Callback { long invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_listeners_on_listeners_changed_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_listeners_on_ui_request_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_mail_book_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_inbox_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_models_cb extends Callback { void invoke(Pointer a0); }
@@ -1701,6 +1703,14 @@ public interface Raw extends Library {
   void urnet_sidecar_harness_set_foreground(long a0, byte a1);
   byte urnet_sidecar_harness_set_model(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_steer(long a0, String a1, String a2, PointerByReference a3);
+  long urnet_sidecar_listeners_add_listener(long a0, urnet_sidecar_listeners_on_listeners_changed_cb a1, urnet_sidecar_listeners_on_ui_request_cb a2, Pointer a3, PointerByReference a4);
+  byte urnet_sidecar_listeners_confirm(long a0, PointerByReference a1);
+  byte urnet_sidecar_listeners_hide(long a0, long a1, String a2, byte a3, PointerByReference a4);
+  byte urnet_sidecar_listeners_hide_device(long a0, byte a1, PointerByReference a2);
+  byte urnet_sidecar_listeners_label(long a0, long a1, String a2, String a3, String a4, PointerByReference a5);
+  Pointer urnet_sidecar_listeners_list(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_listeners_map(long a0, String a1, long a2, String a3, PointerByReference a4);
+  byte urnet_sidecar_listeners_refresh(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_mail_book(long a0);
   void urnet_sidecar_mail_burn(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_mail_check_send(long a0, String a1, urnet_sidecar_send_check_cb a2, Pointer a3);

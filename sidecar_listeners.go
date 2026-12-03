@@ -1,22 +1,800 @@
 //go:build !ios_extension && !js
 
-// The network's listeners for the apps, each ip:port (description) (DESIGN-COMPUTE §15.3, §26). Created as a shell by
-// CSURF-M11-01, with its type and its constructor; LSTN's tasks add its methods here, List, Refresh, Label, Hide,
-// HideDevice, Map, AddListener and Confirm, each answering ErrSidecarComputeNotBuilt until it is built, never a nil, an
-// empty success or a default, and none of them edits sidecar.go. The remote backend reaches the daemon through
-// sidecarBackend.call, under method names that are LSTN's. A close method, once one is added, runs at the Sidecar's
-// Close.
+// The network's listeners for the apps (DESIGN-COMPUTE §15.3's Listeners(), §26; R-LSTN-1, R-LSTN-4, R-LSTN-9,
+// D-LSTN-14; LSTN-M13-14): the view controller the apps' Account › Bridge and desktop menu bind, gomobile-safe, its
+// structures JSON text, over the local core's listeners component in process, or on the remote backend over ur
+// daemon's listeners methods (the root's listeners_daemon.go). Both answer the JSON the root's listeners_app.go builds,
+// so every surface shows the same (D-LSTN-14).
+//
+//	List(optionsJson)       §26.8's answer, {"include_own_view": bool} its options; remote: listeners.view
+//	Refresh(sidecarId)      a live ask of one device; "" asks as the Listeners section's opening does, this device's
+//	                        tables at once and the person's other devices, and raises listeners:publish's request at
+//	                        the section's first open (§26.6); remote: listeners.refresh, then listeners.prompt
+//	Label(port, proto, text, serviceType)
+//	                        the person's word for a port and its Bonjour type ("none", or "" for the port's own), text ""
+//	                        clearing it: the person's act in the app's UI alone; remote: the Confirm method
+//	                        listeners.label, sent confirmed
+//	Hide(port, proto, on)   a hide at once; on false an unhide, the person's act, since it opens the entry to the
+//	                        listeners rule again (§26.6); remote: listeners.hide, or the Confirm method listeners.unhide
+//	HideDevice(on)          the device hidden at once, or shown again by the person's act; remote: listeners.hide_device,
+//	                        an unhide sent confirmed
+//	Map(sidecarId, port, proto)
+//	                        "map it" for an enclave container's socket: refused until LSTN-M14-01 builds it
+//	AddListener(listener)   OnListenersChanged at each change of a list, this device's own included, and OnUiRequest with
+//	                        listeners:publish's request at the first start after the feature ships, the first listener a
+//	                        run adds (§26.6); local: an open view of the viewer, its lease and its live answers, and the
+//	                        VPN component's status; remote: listeners.view read every RemoteChangeInterval while the
+//	                        listener stays, a change told once, and listeners.prompt
+//	Confirm()               this desktop's first list, the person's act in the app's UI alone (§26.6); remote: the
+//	                        Confirm method listeners.confirm, sent confirmed
+//
+// The app host, on the local backend: SetForwardingDevice hands this wrapper the app's device (bindDevice), and once the
+// core holds its identity its listeners component is bound to it (sidecar.BindListenersApp): the VPN component's maps,
+// forwards and addresses from its status, kept from the device's listener so a build never waits on the device RPC;
+// its listed set as the hook's sink (DeviceLocal in process, the device RPC to an Apple extension); device's
+// BridgeListenerReach as the viewer's; whether the app's VPN carries the network; and the OS's tables where a desktop
+// app's platform lets it read them, none on a phone, which then lists its forwards, maps and services alone (§26.4).
+//
+// The screens it serves (DESIGN-UI.md): BR1 by device and BR2 a device (List's devices and entries with their badges,
+// Copy by an entry's address, Open by its open_url, Label, Hide, Hide device and Unhide), BR3 by endpoint (each entry's
+// kind and badge), BR4 a blocked endpoint (its blocked badge and the rule that would open it; who else that rule opens to
+// is not in the answer yet), and D3, the desktop menu (List with include_own_view false, AddListener's changes,
+// Refresh). Label, an unhide and Confirm are the app's UI's alone, never a tool's or a run's: no MCP tool or Harness
+// reaches them. Nothing here runs in the VPN extension. Safe for concurrent use.
 
 package sdk
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/urnetwork/connect"
+
+	"github.com/urnetwork/sidecar"
+	sidecardevice "github.com/urnetwork/sidecar/device"
+	"github.com/urnetwork/sidecar/protocol"
+)
+
+// The daemon's listeners methods (the root's listeners_daemon.go), named here since a mobile build links none of the
+// daemon's code; TestListenersControlWireMatchesTheDaemon holds them to that source on the legs that build it.
+const (
+	sidecarControlMethodListenersView       = "listeners.view"
+	sidecarControlMethodListenersPrompt     = "listeners.prompt"
+	sidecarControlMethodListenersRefresh    = "listeners.refresh"
+	sidecarControlMethodListenersLabel      = "listeners.label"
+	sidecarControlMethodListenersHide       = "listeners.hide"
+	sidecarControlMethodListenersUnhide     = "listeners.unhide"
+	sidecarControlMethodListenersHideDevice = "listeners.hide_device"
+	sidecarControlMethodListenersConfirm    = "listeners.confirm"
+)
+
+var (
+	// What Listeners answers with neither a local core nor a remote backend: a closed Sidecar.
+	errSidecarListenersNoCore = errors.New("listeners: this Sidecar has no core, local or remote")
+	// A request the method cannot take; the text names no value it held.
+	errSidecarListenersRequest = errors.New("listeners: the request is malformed")
+	// "map it" is LSTN-M14-01's, which builds an enclave container's entries.
+	errSidecarListenersMapUnbuilt = errors.New("listeners: map it is not built in this sdk yet")
+)
+
+// A listener of the network's listeners.
+type SidecarListenersListener interface {
+	// A list changed, this device's own among them: List answers anew.
+	OnListenersChanged()
+	// listeners:publish's request (§26.6, §7.6): a ui_request's JSON of kind disclosure, its id and version alone. Only
+	// the person's acknowledgment answers it (Sidecar.AckDisclosure), after the app showed the whole text.
+	OnUiRequest(requestJson string)
+}
+
+// The listeners' tunables in the sdk.
+type sidecarListenersSettings struct {
+	// How often a remote backend's listener reads listeners.view for a change: 30 s, proposed, since the daemon offers
+	// no watch of the lists yet; a change of a list is told within it.
+	RemoteChangeInterval time.Duration
+}
+
+// The defaults, the only place one is set.
+func defaultSidecarListenersSettings() *sidecarListenersSettings {
+	return &sidecarListenersSettings{
+		RemoteChangeInterval: 30 * time.Second,
+	}
+}
+
+// The params the daemon's methods take, as listeners_daemon.go names them.
+type sidecarControlListenersViewParams struct {
+	Network        string `json:"network,omitempty"`
+	IncludeOwnView bool   `json:"include_own_view,omitempty"`
+}
+
+type sidecarControlListenersPromptParams struct {
+	Network string `json:"network,omitempty"`
+	Moment  string `json:"moment"`
+}
+
+type sidecarControlListenersPromptReply struct {
+	UiRequest json.RawMessage `json:"ui_request,omitempty"`
+}
+
+type sidecarControlListenersRefreshParams struct {
+	Network string `json:"network,omitempty"`
+	Device  string `json:"device,omitempty"`
+}
+
+type sidecarControlListenersPortParams struct {
+	Network string `json:"network,omitempty"`
+	Port    string `json:"port"`
+}
+
+type sidecarControlListenersLabelParams struct {
+	Network string `json:"network,omitempty"`
+	Port    string `json:"port"`
+	Text    string `json:"text,omitempty"`
+	Type    string `json:"type,omitempty"`
+	Clear   bool   `json:"clear,omitempty"`
+}
+
+type sidecarControlListenersHideDeviceParams struct {
+	Network string `json:"network,omitempty"`
+	Hidden  bool   `json:"hidden"`
+}
+
+type sidecarControlListenersConfirmParams struct {
+	Network string `json:"network,omitempty"`
+}
 
 // The network's listeners for the apps, each ip:port (description). Made once per Sidecar, at Listeners()'s first call;
 // safe for concurrent use.
 type SidecarListeners struct {
 	// the Sidecar's ctx and backends, which its methods call
-	args *sidecarComputeArgs
+	args     *sidecarComputeArgs
+	settings *sidecarListenersSettings
+	// a test's component in place of the local core's; nil reads the core's
+	component func() (*sidecar.ListenersComponent, error)
+
+	stateLock sync.Mutex
+	// the listeners added and not closed, by their sequence
+	listeners   map[uint64]SidecarListenersListener
+	listenerSeq uint64
+	// the first-start request was asked for this run
+	startPrompted bool
+	// the app host's device and its binding, on the local backend
+	device  sidecarListenersDevice
+	binding *sidecarListenersAppBinding
+	closed  bool
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarListeners(args *sidecarComputeArgs) *SidecarListeners {
-	return &SidecarListeners{args: args}
+	return &SidecarListeners{
+		args:      args,
+		settings:  defaultSidecarListenersSettings(),
+		listeners: map[uint64]SidecarListenersListener{},
+	}
+}
+
+// The Sidecar's context, which its Close ends; a Sidecar made with none, as a test makes one, never ends.
+func (self *SidecarListeners) ctx() context.Context {
+	if self.args.ctx != nil {
+		return self.args.ctx
+	}
+	return context.Background()
+}
+
+// The local core's listeners component, or the remote backend to call; one of them.
+func (self *SidecarListeners) backend() (*sidecar.ListenersComponent, sidecarBackend, error) {
+	switch {
+	case self.component != nil:
+		component, err := self.component()
+		return component, nil, err
+	case self.args.local != nil:
+		component, err := self.args.local.Listeners()
+		return component, nil, err
+	case self.args.remote != nil:
+		return nil, self.args.remote, nil
+	}
+	return nil, nil, errSidecarListenersNoCore
+}
+
+// optionsJson into options, strictly; "" leaves it as it is.
+func sidecarListenersDecode(optionsJson string, options any) error {
+	if err := sidecarComputeDecode(optionsJson, options); err != nil {
+		return errSidecarListenersRequest
+	}
+	return nil
+}
+
+// Every device's entries with their badges and their lists' ages, as §26.8's answer (the file's List row).
+func (self *SidecarListeners) List(optionsJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		options := &sidecar.ListenersAppListOptions{}
+		if err := sidecarListenersDecode(optionsJson, options); err != nil {
+			return "", err
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			params := &sidecarControlListenersViewParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: options.IncludeOwnView}
+			if err := remote.call(self.ctx(), sidecarControlMethodListenersView, params, false, &result); err != nil {
+				return "", err
+			}
+			return string(result), nil
+		}
+		answer, err := component.AppList(self.ctx(), options)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(answer)
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
+	})
+}
+
+// A live ask of sidecarId, or with "" as the Listeners section's opening asks (the file's Refresh row).
+func (self *SidecarListeners) Refresh(sidecarId string) error {
+	return traceWithError(func() error {
+		component, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			params := &sidecarControlListenersRefreshParams{Network: sidecarSupportNetwork(remote), Device: sidecarId}
+			if err := remote.call(self.ctx(), sidecarControlMethodListenersRefresh, params, false, nil); err != nil {
+				return err
+			}
+		} else if err := component.AppRefresh(self.ctx(), sidecarId); err != nil {
+			return err
+		}
+		if sidecarId == "" {
+			// the section's opening: listeners:publish's request at its first open
+			self.prompt(sidecar.ListenersPromptOpen, self.listenersNow())
+		}
+		return nil
+	})
+}
+
+// The person's label for port, or with text "" its clearing (the file's Label row): their act in the app's UI alone.
+func (self *SidecarListeners) Label(port int64, proto string, text string, serviceType string) error {
+	return traceWithError(func() error {
+		listenersProtocol, listenersPort, err := sidecar.ListenersAppPort(port, proto)
+		if err != nil {
+			return errSidecarListenersRequest
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			params := &sidecarControlListenersLabelParams{
+				Network: sidecarSupportNetwork(remote),
+				Port:    sidecar.ListenersPortText(listenersProtocol, listenersPort),
+				Text:    text,
+				Type:    serviceType,
+				Clear:   text == "",
+			}
+			// the person confirmed it in the app's UI (D-CORE-13); the daemon refuses it otherwise
+			return remote.call(self.ctx(), sidecarControlMethodListenersLabel, params, true, nil)
+		}
+		var label *sidecar.ListenersLabel
+		if text != "" {
+			label = &sidecar.ListenersLabel{Text: text, Type: serviceType}
+		}
+		return component.Label(sidecar.SidecarActConfirmed, false, listenersProtocol, listenersPort, label)
+	})
+}
+
+// Hides port at once, or with on false unhides it, the person's act (the file's Hide row).
+func (self *SidecarListeners) Hide(port int64, proto string, on bool) error {
+	return traceWithError(func() error {
+		listenersProtocol, listenersPort, err := sidecar.ListenersAppPort(port, proto)
+		if err != nil {
+			return errSidecarListenersRequest
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			params := &sidecarControlListenersPortParams{
+				Network: sidecarSupportNetwork(remote),
+				Port:    sidecar.ListenersPortText(listenersProtocol, listenersPort),
+			}
+			if on {
+				return remote.call(self.ctx(), sidecarControlMethodListenersHide, params, false, nil)
+			}
+			return remote.call(self.ctx(), sidecarControlMethodListenersUnhide, params, true, nil)
+		}
+		if on {
+			return component.Hide(listenersProtocol, listenersPort)
+		}
+		return component.Unhide(sidecar.SidecarActConfirmed, false, listenersProtocol, listenersPort)
+	})
+}
+
+// Hides this device whole at once, or with on false shows it again, the person's act (the file's HideDevice row).
+func (self *SidecarListeners) HideDevice(on bool) error {
+	return traceWithError(func() error {
+		component, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			params := &sidecarControlListenersHideDeviceParams{Network: sidecarSupportNetwork(remote), Hidden: on}
+			return remote.call(self.ctx(), sidecarControlMethodListenersHideDevice, params, !on, nil)
+		}
+		return component.HideDevice(sidecar.SidecarActConfirmed, false, on)
+	})
+}
+
+// "map it" for an enclave container's socket (§26.4): refused until LSTN-M14-01.
+func (self *SidecarListeners) Map(sidecarId string, port int64, proto string) error {
+	return traceWithError(func() error {
+		return errSidecarListenersMapUnbuilt
+	})
+}
+
+// The person's confirmation of this desktop's own first list, their act in the app's UI alone (the file's Confirm row).
+func (self *SidecarListeners) Confirm() error {
+	return traceWithError(func() error {
+		component, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			params := &sidecarControlListenersConfirmParams{Network: sidecarSupportNetwork(remote)}
+			return remote.call(self.ctx(), sidecarControlMethodListenersConfirm, params, true, nil)
+		}
+		return component.Confirm(sidecar.SidecarActConfirmed, false)
+	})
+}
+
+// Adds listener (the file's AddListener row); the Sub removes it.
+func (self *SidecarListeners) AddListener(listener SidecarListenersListener) (Sub, error) {
+	return traceWithReturnError(func() (Sub, error) {
+		if listener == nil {
+			return nil, errSidecarListenersRequest
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return nil, err
+		}
+		var stop func()
+		if remote == nil {
+			viewer, err := component.Viewer()
+			if err != nil {
+				return nil, err
+			}
+			closeView, err := viewer.Open(listener.OnListenersChanged)
+			if err != nil {
+				return nil, err
+			}
+			stop = closeView
+		} else {
+			ctx, cancel := context.WithCancel(self.ctx())
+			go connect.HandleError(func() { self.watchRemote(ctx, remote, listener) })
+			stop = cancel
+		}
+		listenerId, first := func() (uint64, bool) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.listenerSeq += 1
+			self.listeners[self.listenerSeq] = listener
+			first := !self.startPrompted
+			self.startPrompted = true
+			return self.listenerSeq, first
+		}()
+		if first {
+			// the first start after the feature ships: the first listener this run adds
+			self.prompt(sidecar.ListenersPromptStart, []SidecarListenersListener{listener})
+		}
+		return newSub(func() {
+			func() {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				delete(self.listeners, listenerId)
+			}()
+			stop()
+		}), nil
+	})
+}
+
+// The listeners added and not closed.
+func (self *SidecarListeners) listenersNow() []SidecarListenersListener {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	listeners := make([]SidecarListenersListener, 0, len(self.listeners))
+	for _, listener := range self.listeners {
+		listeners = append(listeners, listener)
+	}
+	return listeners
+}
+
+// Tells every listener a list changed, on a goroutine of its own.
+func (self *SidecarListeners) tellChanged() {
+	listeners := self.listenersNow()
+	if len(listeners) == 0 {
+		return
+	}
+	go connect.HandleError(func() {
+		for _, listener := range listeners {
+			listener.OnListenersChanged()
+		}
+	})
+}
+
+// Raises listeners:publish's request at moment to listeners where one is due, on a goroutine of its own: the core's on
+// the local backend, the daemon's listeners.prompt on the remote one.
+func (self *SidecarListeners) prompt(moment sidecar.ListenersPromptMoment, listeners []SidecarListenersListener) {
+	if len(listeners) == 0 {
+		return
+	}
+	go connect.HandleError(func() {
+		requestJson, err := self.promptJson(moment)
+		if err != nil || len(requestJson) == 0 || bytes.Equal(requestJson, []byte("null")) {
+			return
+		}
+		for _, listener := range listeners {
+			listener.OnUiRequest(string(requestJson))
+		}
+	})
+}
+
+// listeners:publish's request at moment as JSON, empty where none is due.
+func (self *SidecarListeners) promptJson(moment sidecar.ListenersPromptMoment) ([]byte, error) {
+	component, remote, err := self.backend()
+	if err != nil {
+		return nil, err
+	}
+	if remote != nil {
+		reply := &sidecarControlListenersPromptReply{}
+		params := &sidecarControlListenersPromptParams{Network: sidecarSupportNetwork(remote), Moment: string(moment)}
+		if err := remote.call(self.ctx(), sidecarControlMethodListenersPrompt, params, false, reply); err != nil {
+			return nil, err
+		}
+		return reply.UiRequest, nil
+	}
+	request, err := component.DisclosurePrompt(self.ctx(), moment)
+	if err != nil || request == nil {
+		return nil, err
+	}
+	return json.Marshal(request)
+}
+
+// Reads listeners.view every RemoteChangeInterval until ctx ends, telling listener once each time the answer changed
+// (the file's AddListener row). A read that fails is tried again at the next interval.
+func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBackend, listener SidecarListenersListener) {
+	var last [sha256.Size]byte
+	read := false
+	for {
+		var result json.RawMessage
+		params := &sidecarControlListenersViewParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: true}
+		if err := remote.call(ctx, sidecarControlMethodListenersView, params, false, &result); err == nil {
+			digest := sha256.Sum256(result)
+			if read && digest != last {
+				listener.OnListenersChanged()
+			}
+			last, read = digest, true
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(self.settings.RemoteChangeInterval):
+		}
+	}
+}
+
+// What the app host reads of the app's device (the file's app host paragraph): its VPN component's status and its
+// changes, whether its VPN runs, and the listed set's channel. DeviceLocal and DeviceRemote.
+type sidecarListenersDevice interface {
+	GetBridgeStatus() *BridgeStatus
+	AddBridgeStatusChangeListener(listener BridgeStatusChangeListener) Sub
+	GetTunnelStarted() bool
+	AddTunnelChangeListener(listener TunnelChangeListener) Sub
+	deviceListenersChannel
+}
+
+var (
+	_ sidecarListenersDevice = (*DeviceLocal)(nil)
+	_ sidecarListenersDevice = (*DeviceRemote)(nil)
+)
+
+// One binding of the app host: its run, which ends at stop.
+type sidecarListenersAppBinding struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// Ends the binding's run and waits for it.
+func (self *sidecarListenersAppBinding) stop() {
+	self.cancel()
+	<-self.done
+}
+
+// Binds the local core's listeners to the app's device (the file's app host paragraph), in place of the device bound
+// before; nothing on the remote backend, whose daemon binds its own, or for a device that is not an app's.
+func (self *SidecarListeners) bindDevice(device Device) {
+	local := self.args.local
+	listenersDevice, ok := device.(sidecarListenersDevice)
+	if local == nil || !ok || listenersDevice == nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(self.ctx())
+	binding := &sidecarListenersAppBinding{cancel: cancel, done: make(chan struct{})}
+	previous, bound := func() (*sidecarListenersAppBinding, bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closed || self.device == listenersDevice {
+			return nil, false
+		}
+		previous := self.binding
+		self.device, self.binding = listenersDevice, binding
+		return previous, true
+	}()
+	if !bound {
+		cancel()
+		return
+	}
+	go connect.HandleError(func() {
+		defer close(binding.done)
+		if previous != nil {
+			// one host at a time: the earlier device's binding ends before this one binds
+			previous.stop()
+		}
+		self.runAppHost(ctx, local, listenersDevice)
+	})
+}
+
+// The app host's run: once the core holds its identity, the core's listeners bound over device until ctx ends.
+func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sidecar, device sidecarListenersDevice) {
+	if _, err := awaitSidecarIdentity(ctx, local); err != nil {
+		return
+	}
+	component, err := local.Listeners()
+	if err != nil {
+		return
+	}
+	host := newSidecarListenersAppHost(device, func() {
+		component.Changed()
+		self.tellChanged()
+	})
+	defer host.close()
+	// a desktop app's tables where its platform lets the app read them; none on a phone, which lists as one (§26.4)
+	discoverer, err := sidecar.NewListenersDiscoverer(nil)
+	if err != nil {
+		discoverer = nil
+	}
+	unbind, err := local.BindListenersApp(&sidecar.ListenersAppHostArgs{
+		Discoverer: discoverer,
+		Status:     host.listenersStatus,
+		Sink:       host,
+		Reach:      sidecarListenersReach,
+		Overlay:    host.overlay,
+	})
+	if err != nil {
+		if discoverer != nil {
+			discoverer.Close()
+		}
+		return
+	}
+	defer unbind()
+	self.tellChanged()
+	<-ctx.Done()
+}
+
+// Ends the app host and refuses a later device: the Sidecar's Close.
+func (self *SidecarListeners) close() {
+	binding := func() *sidecarListenersAppBinding {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.closed = true
+		binding := self.binding
+		self.binding = nil
+		return binding
+	}()
+	if binding != nil {
+		binding.stop()
+	}
+}
+
+// The app host over one device (the file's app host paragraph): the VPN component's status and VPN state as last told,
+// the listed set's sink, and changed at each change of either. Safe for concurrent use.
+type sidecarListenersAppHost struct {
+	device  sidecarListenersDevice
+	changed func()
+
+	status atomic.Pointer[sidecar.ListenersAppStatus]
+	// the device role's posture's word, legacy before any
+	state  atomic.Pointer[string]
+	tunnel atomic.Bool
+
+	stateLock sync.Mutex
+	statusSub Sub
+	tunnelSub Sub
+}
+
+// A host over device, its status and VPN state read once, then kept from the device's listeners.
+func newSidecarListenersAppHost(device sidecarListenersDevice, changed func()) *sidecarListenersAppHost {
+	host := &sidecarListenersAppHost{device: device, changed: changed}
+	host.takeStatus(device.GetBridgeStatus())
+	host.tunnel.Store(device.GetTunnelStarted())
+	statusSub := device.AddBridgeStatusChangeListener(host)
+	tunnelSub := device.AddTunnelChangeListener(host)
+	func() {
+		host.stateLock.Lock()
+		defer host.stateLock.Unlock()
+		host.statusSub, host.tunnelSub = statusSub, tunnelSub
+	}()
+	return host
+}
+
+// Keeps status's maps, forwards and addresses (§26.5's own state).
+func (self *sidecarListenersAppHost) takeStatus(status *BridgeStatus) {
+	listenersStatus, state := sidecarListenersAppStatusOf(status)
+	self.status.Store(listenersStatus)
+	self.state.Store(&state)
+}
+
+// BridgeStatusChangeListener: the status kept, and the list built again.
+func (self *sidecarListenersAppHost) BridgeStatusChanged(status *BridgeStatus) {
+	self.takeStatus(status)
+	self.changed()
+}
+
+// TunnelChangeListener: the VPN state kept, and the list built again, since its badges read it.
+func (self *sidecarListenersAppHost) TunnelChanged(tunnelStarted bool) {
+	self.tunnel.Store(tunnelStarted)
+	self.changed()
+}
+
+// The kept status (sidecar.ListenersAppHostArgs.Status): no I/O.
+func (self *sidecarListenersAppHost) listenersStatus() *sidecar.ListenersAppStatus {
+	return self.status.Load()
+}
+
+// Whether the app's VPN carries the network: its tunnel runs and its device role has left legacy.
+func (self *sidecarListenersAppHost) overlay() bool {
+	state := self.state.Load()
+	return self.tunnel.Load() && state != nil && *state != "" && *state != sidecardevice.PostureLegacy.String()
+}
+
+// See sidecar.ListenersHookSink: the device role's listed set.
+func (self *sidecarListenersAppHost) SetListed(set *sidecar.ListenersListedSet, generation uint64) error {
+	return self.device.setBridgeListedPorts(sidecarListenersDevicePorts(set.Ports()), generation)
+}
+
+// See sidecar.ListenersHookSink.
+func (self *sidecarListenersAppHost) Remove(ports []sidecar.ListenersListedPort) error {
+	return self.device.removeBridgeListedPorts(sidecarListenersDevicePorts(ports))
+}
+
+// Ends the device's listeners.
+func (self *sidecarListenersAppHost) close() {
+	statusSub, tunnelSub := func() (Sub, Sub) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		statusSub, tunnelSub := self.statusSub, self.tunnelSub
+		self.statusSub, self.tunnelSub = nil, nil
+		return statusSub, tunnelSub
+	}()
+	if statusSub != nil {
+		statusSub.Close()
+	}
+	if tunnelSub != nil {
+		tunnelSub.Close()
+	}
+}
+
+// The IP protocol numbers the device role keys its listed set by.
+const (
+	sidecarListenersIpprotoTcp uint32 = 6
+	sidecarListenersIpprotoUdp uint32 = 17
+)
+
+// A listeners protocol's IP protocol number.
+func sidecarListenersIpProtocol(proto protocol.ListenersProtocol) uint32 {
+	if proto == protocol.ListenersProtocol_LISTENERS_PROTOCOL_UDP {
+		return sidecarListenersIpprotoUdp
+	}
+	return sidecarListenersIpprotoTcp
+}
+
+// The listed set's ports as the device role takes them.
+func sidecarListenersDevicePorts(ports []sidecar.ListenersListedPort) []sidecardevice.BridgeListedPort {
+	listed := make([]sidecardevice.BridgeListedPort, 0, len(ports))
+	for _, port := range ports {
+		listed = append(listed, sidecardevice.BridgeListedPort{Protocol: sidecarListenersIpProtocol(port.Protocol), Port: port.Port})
+	}
+	return listed
+}
+
+// The viewer's badges by the hook's own code (sidecar.ListenersReachFunction): device.BridgeListenerReach over the
+// host's state as this device compiled it and the host's listed set from its file, as ur daemon installs it.
+func sidecarListenersReach(query *sidecar.ListenersReachQuery) sidecar.ListenersReach {
+	result := sidecardevice.BridgeListenerReach(query.State, sidecarListenersDevicePorts(query.Listed.Ports()), connect.Id(query.Viewer),
+		sidecarListenersIpProtocol(query.Protocol), query.Port, query.Now, nil)
+	switch result.Verdict {
+	case sidecardevice.BridgeListenerReachAllowAll:
+		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachAllowAll}
+	case sidecardevice.BridgeListenerReachListenersRule:
+		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachListenersRule}
+	case sidecardevice.BridgeListenerReachRule:
+		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachRule, RuleId: result.GrantId}
+	case sidecardevice.BridgeListenerReachShared:
+		return sidecar.ListenersReach{Verdict: sidecar.ListenersReachShared}
+	}
+	return sidecar.ListenersReach{Verdict: sidecar.ListenersReachBlocked}
+}
+
+// What the list reads of a VPN component's status (§26.5's own state), with its posture's word: its overlay addresses,
+// each map range and each forward. An entry whose words do not read is left out.
+func sidecarListenersAppStatusOf(status *BridgeStatus) (*sidecar.ListenersAppStatus, string) {
+	listenersStatus := &sidecar.ListenersAppStatus{}
+	if status == nil {
+		return listenersStatus, ""
+	}
+	if status.Addresses != nil {
+		for _, text := range status.Addresses.getAll() {
+			if address, err := netip.ParseAddr(text); err == nil {
+				listenersStatus.Addresses = append(listenersStatus.Addresses, address.Unmap())
+			}
+		}
+	}
+	if status.Maps != nil {
+		for _, bridgeMap := range status.Maps.getAll() {
+			if bridgeMap == nil {
+				continue
+			}
+			number, ok := deviceBridgeProtocolNumber(bridgeMap.Protocol)
+			target, err := netip.ParseAddr(bridgeMap.Target)
+			if !ok || err != nil || bridgeMap.FirstPort < 0 || bridgeMap.LastPort < 0 || bridgeMap.TargetPort < 0 {
+				continue
+			}
+			appMap := &sidecar.ListenersAppMap{
+				Protocol:   number,
+				FirstPort:  uint32(bridgeMap.FirstPort),
+				LastPort:   uint32(bridgeMap.LastPort),
+				Target:     target.Unmap(),
+				TargetPort: uint32(bridgeMap.TargetPort),
+			}
+			if 0 < bridgeMap.ExpiresMillis {
+				appMap.Until = time.UnixMilli(bridgeMap.ExpiresMillis)
+			}
+			listenersStatus.Maps = append(listenersStatus.Maps, appMap)
+		}
+	}
+	if status.Forwards != nil {
+		for _, forward := range status.Forwards.getAll() {
+			if forward == nil {
+				continue
+			}
+			listenersProtocol, port, err := sidecar.ListenersAppPort(int64(forward.Port), forward.Protocol)
+			if err != nil {
+				continue
+			}
+			listed := &sidecar.ListenersForward{Protocol: listenersProtocol, Port: port, To: forward.To}
+			if forward.Binds != nil {
+				for _, text := range forward.Binds.getAll() {
+					if bind, err := netip.ParseAddr(text); err == nil {
+						listed.Binds = append(listed.Binds, bind.Unmap())
+					}
+				}
+			}
+			if 0 < forward.ExpiresMillis {
+				listed.Until = time.UnixMilli(forward.ExpiresMillis)
+			}
+			listenersStatus.Forwards = append(listenersStatus.Forwards, listed)
+		}
+	}
+	return listenersStatus, status.State
 }

@@ -1436,6 +1436,20 @@ int64_t urnet_invoke_sidecar_key_store_put_secret(urnet_sidecar_key_store_put_se
 	return cb(user_data, name, value_base64);
 }
 
+void urnet_invoke_sidecar_listeners_on_listeners_changed(urnet_sidecar_listeners_on_listeners_changed_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_listeners_on_ui_request(urnet_sidecar_listeners_on_ui_request_cb cb, void* user_data, const char* request_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, request_json);
+}
+
 void urnet_invoke_sidecar_mail_book(urnet_sidecar_mail_book_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

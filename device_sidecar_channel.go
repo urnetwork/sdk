@@ -7,14 +7,21 @@
 //	witness    ForwardingWitness(networkId, pin, fork): the app's witnessed pin, a hint the component's Forwarder
 //	           follows to and judges itself
 //	status     GetBridgeStatus and AddBridgeStatusChangeListener: the device role's state with each forwarding role's
-//	           fields, read-only
+//	           fields, read-only; with them the device client's network's maps and the forwards the component runs,
+//	           each with its ports, target and end, which the sidecar role lists, since the component runs them and
+//	           writes no EVS (DESIGN-COMPUTE §26.5's own state, R-LSTN-9; LSTN-M13-14)
+//	listed     SetBridgeListedPorts and RemoveBridgeListedPorts: the sidecar role's listed set for the device client's
+//	           network's hook (DESIGN-COMPUTE §26.7; LSTN-M13-14): the ports the role's last published file lists, a
+//	           removal at once, an addition once its write landed, as the publisher drives every host's sink
 //
 // In process on Android (DeviceLocal's own calls), over the device RPC to the Apple extensions (DeviceRemote), and from
 // ur daemon through a paired desktop app (sidecar_forward_setup.go relays to the daemon). Each RPC method is additive
 // and listed in its method table, so an older peer answers it unknown and DeviceRpcVersion stays 3. No state,
 // delegation or key crosses: the component compiles its own state, signs its own links, and its private keys never
 // leave it, while the sidecar's never enter it (KeysStayPut). Nothing the channel carries can lower a posture: a
-// witness is a hint, a status is read-only, and a hand-off the component did not verify is refused (DP1).
+// witness is a hint, a status is read-only, a hand-off the component did not verify is refused (DP1), and a listed set
+// moves no posture: the listeners rule admits a flow only from a source the component's own compiled listener rows
+// name, so a set opens nothing those rows do not, and an empty one, or none, admits nothing by the rule.
 //
 // GetBridgeRoutes and SetBridgeLocalAddresses are the tun owner's, bound on DeviceLocal in its own process (§18.15).
 // Hosted devices refuse every call (D-SDK-12). Untagged: the tunnel links it. Safe for concurrent use.
@@ -300,9 +307,77 @@ func NewBridgeNetworkStatusList() *BridgeNetworkStatusList {
 	}
 }
 
+// One port range of a map of the device client's network's overlay address (§17.8's BridgeMap), as the status shows
+// it for the sidecar role's listeners list (DESIGN-COMPUTE §26.5). json in the C ABI and js.
+type BridgeMapStatus struct {
+	// tcp, udp or icmp
+	Protocol string `json:"protocol"`
+	// The range's ports; 0 and 0 for an every-port or ICMP map.
+	FirstPort int32 `json:"first_port,omitempty"`
+	LastPort  int32 `json:"last_port,omitempty"`
+	// Where it leads, its person's choice.
+	Target string `json:"target"`
+	// 0 keeps the port; the range maps by offset.
+	TargetPort int32 `json:"target_port,omitempty"`
+	// When it ends, in unix milliseconds, 0 for none.
+	ExpiresMillis int64 `json:"expires_millis,omitempty"`
+}
+
+// Each map's ranges.
+type BridgeMapStatusList struct {
+	exportedList[*BridgeMapStatus]
+}
+
+// An empty list.
+func NewBridgeMapStatusList() *BridgeMapStatusList {
+	return &BridgeMapStatusList{
+		exportedList: *newExportedList[*BridgeMapStatus](),
+	}
+}
+
+// One forward the VPN component runs (DESIGN-COMPUTE §26.4's phone row): a local listener carrying each connection to
+// another client's port or a socket name, for the sidecar role's listeners list. json in the C ABI and js.
+type BridgeForwardStatus struct {
+	// tcp or udp
+	Protocol string `json:"protocol"`
+	// Its listener's port and the addresses it binds.
+	Port  int32       `json:"port"`
+	Binds *StringList `json:"binds,omitempty"`
+	// Where it carries each connection: <client>:<port> or sock:<name>.
+	To string `json:"to"`
+	// When its grant ends, in unix milliseconds, 0 for none.
+	ExpiresMillis int64 `json:"expires_millis,omitempty"`
+}
+
+// The forwards.
+type BridgeForwardStatusList struct {
+	exportedList[*BridgeForwardStatus]
+}
+
+// An empty list.
+func NewBridgeForwardStatusList() *BridgeForwardStatusList {
+	return &BridgeForwardStatusList{
+		exportedList: *newExportedList[*BridgeForwardStatus](),
+	}
+}
+
+// The IP protocol numbers' words, and back.
+var deviceBridgeProtocolWords = map[uint32]string{1: "icmp", 6: "tcp", 17: "udp"}
+
+// A map's or forward's protocol word as its IP protocol number, false for none it knows.
+func deviceBridgeProtocolNumber(word string) (uint32, bool) {
+	for number, held := range deviceBridgeProtocolWords {
+		if held == word {
+			return number, true
+		}
+	}
+	return 0, false
+}
+
 // The device role's status as the mirror carries it (§18.6's Status): the device client's network's bridge, then each
 // forwarding role. Names states, counts and this network's own block, never a key, a name or a client's address
-// (I-13). json in the C ABI and js.
+// (I-13); and that network's maps and the component's forwards, each with the target its person chose, for the
+// sidecar role's listeners list (DESIGN-COMPUTE §26.5), which the person reads. json in the C ABI and js.
 type BridgeStatus struct {
 	// legacy, pending, enforcing_doc or enforcing_nodoc for the device client's network (§17.8).
 	State       string `json:"state"`
@@ -324,6 +399,11 @@ type BridgeStatus struct {
 	NameCount int32 `json:"name_count,omitempty"`
 	// Each forwarding role, in the order the networks joined.
 	Networks *BridgeNetworkStatusList `json:"networks,omitempty"`
+	// The device client's network's maps in force, one a port range (DESIGN-COMPUTE §26.5).
+	Maps *BridgeMapStatusList `json:"maps,omitempty"`
+	// The forwards the component runs. None runs in this build: the apps' forwards come with their UI (owner rule 6),
+	// so it reports none until they do.
+	Forwards *BridgeForwardStatusList `json:"forwards,omitempty"`
 }
 
 // App-implemented: called on a Go thread with each status after a change.
@@ -346,12 +426,37 @@ func bridgeStatusOf(status sidecardevice.BridgeStatus, roles []deviceForwardingS
 		LinkBuildingCount: int32(status.LinkBuildingCount),
 		NameCount:         int32(status.NameCount),
 		Networks:          NewBridgeNetworkStatusList(),
+		Maps:              NewBridgeMapStatusList(),
+		Forwards:          NewBridgeForwardStatusList(),
 	}
 	if status.Block.IsValid() {
 		bound.Block = status.Block.String()
 	}
 	for _, address := range status.Addresses {
 		bound.Addresses.Add(address.String())
+	}
+	for _, bridgeMap := range status.Maps {
+		protocolWord, ok := deviceBridgeProtocolWords[bridgeMap.Protocol]
+		if !ok || !bridgeMap.Target.IsValid() {
+			continue
+		}
+		ranges := bridgeMap.Ports
+		if len(ranges) == 0 {
+			ranges = []sidecardevice.BridgeMapPortRange{{}}
+		}
+		for _, ports := range ranges {
+			mapStatus := &BridgeMapStatus{
+				Protocol:   protocolWord,
+				FirstPort:  int32(min(ports.First, 0xffff)),
+				LastPort:   int32(min(ports.Last, 0xffff)),
+				Target:     bridgeMap.Target.String(),
+				TargetPort: int32(min(bridgeMap.TargetPort, 0xffff)),
+			}
+			if !bridgeMap.Expires.IsZero() {
+				mapStatus.ExpiresMillis = bridgeMap.Expires.UnixMilli()
+			}
+			bound.Maps.Add(mapStatus)
+		}
 	}
 	for _, role := range roles {
 		network := &BridgeNetworkStatus{
@@ -459,6 +564,32 @@ type DeviceRemoteBridgeStatus struct {
 	LinkBuildingCount int32
 	NameCount         int32
 	Networks          []*DeviceRemoteBridgeNetworkStatus
+	// Added after DeviceRpcVersion 3: gob leaves them empty from an older component.
+	Maps     []*DeviceRemoteBridgeMapStatus
+	Forwards []*DeviceRemoteBridgeForwardStatus
+}
+
+// One map range as the device RPC carries it.
+//
+//gomobile:noexport
+type DeviceRemoteBridgeMapStatus struct {
+	Protocol      string
+	FirstPort     int32
+	LastPort      int32
+	Target        string
+	TargetPort    int32
+	ExpiresMillis int64
+}
+
+// One forward as the device RPC carries it.
+//
+//gomobile:noexport
+type DeviceRemoteBridgeForwardStatus struct {
+	Protocol      string
+	Port          int32
+	Binds         []string
+	To            string
+	ExpiresMillis int64
 }
 
 // One forwarding role's fields as the device RPC carries them.
@@ -503,6 +634,38 @@ func newDeviceRemoteBridgeStatus(status *BridgeStatus) *DeviceRemoteBridgeStatus
 	}
 	if status.Addresses != nil {
 		mirrored.Addresses = status.Addresses.getAll()
+	}
+	if status.Maps != nil {
+		for _, bridgeMap := range status.Maps.getAll() {
+			if bridgeMap == nil {
+				continue
+			}
+			mirrored.Maps = append(mirrored.Maps, &DeviceRemoteBridgeMapStatus{
+				Protocol:      bridgeMap.Protocol,
+				FirstPort:     bridgeMap.FirstPort,
+				LastPort:      bridgeMap.LastPort,
+				Target:        bridgeMap.Target,
+				TargetPort:    bridgeMap.TargetPort,
+				ExpiresMillis: bridgeMap.ExpiresMillis,
+			})
+		}
+	}
+	if status.Forwards != nil {
+		for _, forward := range status.Forwards.getAll() {
+			if forward == nil {
+				continue
+			}
+			mirroredForward := &DeviceRemoteBridgeForwardStatus{
+				Protocol:      forward.Protocol,
+				Port:          forward.Port,
+				To:            forward.To,
+				ExpiresMillis: forward.ExpiresMillis,
+			}
+			if forward.Binds != nil {
+				mirroredForward.Binds = forward.Binds.getAll()
+			}
+			mirrored.Forwards = append(mirrored.Forwards, mirroredForward)
+		}
 	}
 	if status.Networks != nil {
 		for _, network := range status.Networks.getAll() {
@@ -556,6 +719,33 @@ func (self *DeviceRemoteBridgeStatus) toBridgeStatus() *BridgeStatus {
 		LinkBuildingCount: self.LinkBuildingCount,
 		NameCount:         self.NameCount,
 		Networks:          NewBridgeNetworkStatusList(),
+		Maps:              NewBridgeMapStatusList(),
+		Forwards:          NewBridgeForwardStatusList(),
+	}
+	for _, bridgeMap := range self.Maps {
+		if bridgeMap == nil {
+			continue
+		}
+		status.Maps.Add(&BridgeMapStatus{
+			Protocol:      bridgeMap.Protocol,
+			FirstPort:     bridgeMap.FirstPort,
+			LastPort:      bridgeMap.LastPort,
+			Target:        bridgeMap.Target,
+			TargetPort:    bridgeMap.TargetPort,
+			ExpiresMillis: bridgeMap.ExpiresMillis,
+		})
+	}
+	for _, forward := range self.Forwards {
+		if forward == nil {
+			continue
+		}
+		status.Forwards.Add(&BridgeForwardStatus{
+			Protocol:      forward.Protocol,
+			Port:          forward.Port,
+			Binds:         stringListFromStringsOrNil(forward.Binds),
+			To:            forward.To,
+			ExpiresMillis: forward.ExpiresMillis,
+		})
 	}
 	for _, network := range self.Networks {
 		if network == nil {
@@ -679,6 +869,140 @@ func (self *DeviceRemote) bridgeStatusChanged(status *BridgeStatus) {
 			listener.BridgeStatusChanged(status)
 		})
 	}
+}
+
+// What the sidecar role's listeners hand the device client's network's hook (the file's listed row): DeviceLocal in
+// process, DeviceRemote over the device RPC. Go only.
+type deviceListenersChannel interface {
+	// Swaps ports in as the listed set under generation; a set older than the one in force is refused.
+	setBridgeListedPorts(ports []sidecardevice.BridgeListedPort, generation uint64) error
+	// Takes ports out of the set in force at once, closing the flows the listeners rule admitted to them.
+	removeBridgeListedPorts(ports []sidecardevice.BridgeListedPort) error
+}
+
+var (
+	_ deviceListenersChannel = (*DeviceLocal)(nil)
+	_ deviceListenersChannel = (*DeviceRemote)(nil)
+)
+
+// The listed set's half of a device role's bridge: device.Bridge's (device/bridge_listeners.go).
+type deviceBridgeListed interface {
+	SetListedPorts(ports []sidecardevice.BridgeListedPort, generation uint64) error
+	RemoveListedPorts(ports []sidecardevice.BridgeListedPort) error
+}
+
+var _ deviceBridgeListed = (*sidecardevice.Bridge)(nil)
+
+// The device client's network has no bridge that takes a listed set: the role is legacy, or its bridge holds none.
+var errDeviceBridgeListedNone = errors.New("the device client's network's bridge takes no listed set")
+
+// See deviceListenersChannel: the device client's network's bridge, whose hook the exit NAT holds.
+func (self *DeviceLocal) setBridgeListedPorts(ports []sidecardevice.BridgeListedPort, generation uint64) error {
+	if self.hostedIncompatibleGuarded("setBridgeListedPorts") {
+		return errDeviceBridgeHosted
+	}
+	if self.bridgeOwner == nil {
+		return errDeviceBridgeListedNone
+	}
+	return self.bridgeOwner.withListed(func(listed deviceBridgeListed) error {
+		return listed.SetListedPorts(ports, generation)
+	})
+}
+
+// See deviceListenersChannel.
+func (self *DeviceLocal) removeBridgeListedPorts(ports []sidecardevice.BridgeListedPort) error {
+	if self.hostedIncompatibleGuarded("removeBridgeListedPorts") {
+		return errDeviceBridgeHosted
+	}
+	if self.bridgeOwner == nil {
+		return errDeviceBridgeListedNone
+	}
+	return self.bridgeOwner.withListed(func(listed deviceBridgeListed) error {
+		return listed.RemoveListedPorts(ports)
+	})
+}
+
+// Runs call on the device client's network's bridge under the operation lock, so no bridge built or closed meanwhile
+// takes or misses it; errDeviceBridgeListedNone while none stands. A rebuilt bridge starts with no set, which admits
+// nothing by the listeners rule until the role's publisher sets one again.
+func (self *deviceLocalBridgeOwner) withListed(call func(listed deviceBridgeListed) error) error {
+	if self.refusal != nil {
+		return self.refusal
+	}
+	self.operationLock.Lock()
+	defer self.operationLock.Unlock()
+	if self.closed {
+		return errDeviceBridgeClosed
+	}
+	listed, ok := self.bridge.(deviceBridgeListed)
+	if !ok {
+		return errDeviceBridgeListedNone
+	}
+	return call(listed)
+}
+
+// SetBridgeListedPorts' and RemoveBridgeListedPorts' argument: each port by its IP protocol number, and the set's
+// generation, which a removal leaves out.
+//
+//gomobile:noexport
+type DeviceRemoteBridgeListedPorts struct {
+	Ports      []DeviceRemoteBridgeListedPort
+	Generation uint64
+}
+
+// One port of a listed set as the device RPC carries it.
+//
+//gomobile:noexport
+type DeviceRemoteBridgeListedPort struct {
+	Protocol uint32
+	Port     uint16
+}
+
+// The ports as the bridge takes them.
+func (self *DeviceRemoteBridgeListedPorts) bridgePorts() []sidecardevice.BridgeListedPort {
+	ports := make([]sidecardevice.BridgeListedPort, 0, len(self.Ports))
+	for _, port := range self.Ports {
+		ports = append(ports, sidecardevice.BridgeListedPort{Protocol: port.Protocol, Port: port.Port})
+	}
+	return ports
+}
+
+// The RPC's copy of ports under generation.
+func newDeviceRemoteBridgeListedPorts(ports []sidecardevice.BridgeListedPort, generation uint64) *DeviceRemoteBridgeListedPorts {
+	listed := &DeviceRemoteBridgeListedPorts{Ports: make([]DeviceRemoteBridgeListedPort, 0, len(ports)), Generation: generation}
+	for _, port := range ports {
+		listed.Ports = append(listed.Ports, DeviceRemoteBridgeListedPort{Protocol: port.Protocol, Port: port.Port})
+	}
+	return listed
+}
+
+// The device RPC's SetBridgeListedPorts (the file's listed row).
+func (self *DeviceLocalRpc) SetBridgeListedPorts(args *DeviceRemoteBridgeListedPorts, _ RpcVoid) error {
+	if args == nil {
+		return errors.New("a listed set is needed")
+	}
+	return self.deviceLocal.setBridgeListedPorts(args.bridgePorts(), args.Generation)
+}
+
+// The device RPC's RemoveBridgeListedPorts (the file's listed row).
+func (self *DeviceLocalRpc) RemoveBridgeListedPorts(args *DeviceRemoteBridgeListedPorts, _ RpcVoid) error {
+	if args == nil {
+		return errors.New("the ports to remove are needed")
+	}
+	return self.deviceLocal.removeBridgeListedPorts(args.bridgePorts())
+}
+
+// See deviceListenersChannel: over the device RPC, unreachable while the VPN component's process does not answer or is
+// too old to know the call, which the publisher tries again.
+func (self *DeviceRemote) setBridgeListedPorts(ports []sidecardevice.BridgeListedPort, generation uint64) error {
+	_, err := deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.SetBridgeListedPorts", newDeviceRemoteBridgeListedPorts(ports, generation))
+	return err
+}
+
+// See deviceListenersChannel.
+func (self *DeviceRemote) removeBridgeListedPorts(ports []sidecardevice.BridgeListedPort) error {
+	_, err := deviceRemoteForwardingCall[RpcVoid](self, "DeviceLocalRpc.RemoveBridgeListedPorts", newDeviceRemoteBridgeListedPorts(ports, 0))
+	return err
 }
 
 // One prefix the tun owner routes into the tun (§17.4). json in the C ABI and js.
