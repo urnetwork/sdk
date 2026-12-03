@@ -112,8 +112,10 @@ require (
 	github.com/theodorsm/covert-dtls v1.5.1 // indirect
 	github.com/urnetwork/goidenticons v0.0.0 // indirect
 	github.com/urnetwork/operator-core v0.0.0 // indirect
+	github.com/urnetwork/proxy v0.0.0 // indirect
 	github.com/urnetwork/quic-go v0.0.0 // indirect
 	github.com/urnetwork/sidecar v0.0.0 // indirect
+	github.com/urnetwork/userwireguard v0.0.0 // indirect
 	github.com/veraison/go-cose v1.3.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
@@ -127,6 +129,7 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
+	golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10 // indirect
 	gvisor.dev/gvisor v0.0.0-20260909230408-9b1144b679cb // indirect
 	lukechampine.com/blake3 v1.5.3 // indirect
 	src.agwa.name/tlshacks v0.0.4 // indirect
@@ -168,3 +171,11 @@ replace github.com/google/go-sev-guest => ../../sidecar/third_party/go-sev-guest
 // sidecar's vendored copy of rrule-go v1.8.2, which its root expands calendars' recurrences with, repeated as the
 // forks above are (sidecar/third_party/rrule-go/URNETWORK.md, QD-1469).
 replace github.com/teambition/rrule-go => ../../sidecar/third_party/rrule-go
+
+// The proxy repo's HTTP and SOCKS servers, for the desktop hotspot proxy
+// (../hotspot, urnet_device_local_start_hotspot_proxy). The proxy package
+// also holds the hosted WireGuard server, so its userwireguard requirement
+// comes along; the linker drops that code, since nothing reaches it.
+replace github.com/urnetwork/proxy => ../../proxy
+
+replace github.com/urnetwork/userwireguard => ../../userwireguard

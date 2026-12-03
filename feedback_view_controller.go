@@ -37,6 +37,8 @@ type FeedbackViewController struct {
 	stateLock sync.Mutex
 
 	isSendingFeedback bool
+	// the email reason the next feedback carries (SetEmailReason)
+	emailReason string
 
 	isSendingFeedbackListeners   *connect.CallbackList[IsSendingFeedbackListener]
 	feedbackSendErrorListeners   *connect.CallbackList[FeedbackSendErrorListener]
@@ -147,18 +149,35 @@ func (vc *FeedbackViewController) setIsSendingFeedback(isSending bool) {
 	vc.isSendingFeedbackChanged(isSending)
 }
 
+// Records the why= of the campaign email's feedback link that opened the
+// form. The next feedback this controller sends carries it as its email
+// reason (FeedbackSendArgs.EmailReason), and a sent feedback clears it:
+// the email's one answer goes with the first feedback sent after the link, and
+// a failed send keeps it for the retry. Only an email's reason id is kept
+// (feedback_email_reason.go); anything else clears it.
+func (vc *FeedbackViewController) SetEmailReason(why string) {
+	emailReason := feedbackEmailReason(why)
+	func() {
+		vc.stateLock.Lock()
+		defer vc.stateLock.Unlock()
+		vc.emailReason = emailReason
+	}()
+}
+
 func (vc *FeedbackViewController) SendFeedback(
 	msg string,
 	starCount int,
 ) {
 	// check-and-set under the lock so concurrent callers don't both proceed
 	enter := false
+	emailReason := ""
 	func() {
 		vc.stateLock.Lock()
 		defer vc.stateLock.Unlock()
 		if !vc.isSendingFeedback {
 			vc.isSendingFeedback = true
 			enter = true
+			emailReason = vc.emailReason
 		}
 	}()
 	if !enter {
@@ -170,7 +189,8 @@ func (vc *FeedbackViewController) SendFeedback(
 		Needs: &FeedbackSendNeeds{
 			Other: msg,
 		},
-		StarCount: starCount,
+		StarCount:   starCount,
+		EmailReason: emailReason,
 	}
 
 	vc.requestSendFeedback(args, SendFeedbackCallback(connect.NewApiCallback[*FeedbackSendResult](
@@ -180,6 +200,15 @@ func (vc *FeedbackViewController) SendFeedback(
 				deviceLog(vc.device).Infof("[fbvc]error sending feedback: %s", err)
 				vc.feedbackSendFailed(err.Error())
 			} else {
+				// the email's answer went with this feedback; a reason set by
+				// another link meanwhile stays for the next one
+				func() {
+					vc.stateLock.Lock()
+					defer vc.stateLock.Unlock()
+					if vc.emailReason == emailReason {
+						vc.emailReason = ""
+					}
+				}()
 				vc.feedbackSendSucceeded()
 			}
 			vc.setIsSendingFeedback(false)

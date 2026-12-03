@@ -6,7 +6,7 @@ require (
 	github.com/urnetwork/connect v0.0.0
 	github.com/urnetwork/sdk v0.0.0
 	github.com/urnetwork/sidecar v0.0.0
-	golang.org/x/crypto/x509roots/fallback v0.0.0-20260908180501-3f62bf119e84
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261123192653-4dc4fb521066
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 )

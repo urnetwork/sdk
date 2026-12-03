@@ -906,6 +906,10 @@ type NetworkCreateArgs struct {
 	// from SetMailLocale.
 	TimeZone string      `json:"time_zone,omitempty"`
 	Locales  *StringList `json:"locales,omitempty"`
+	// where the sign-up came from (acquisition.go): on Android, the Play
+	// install referrer's campaign labels (ParsePlayInstallReferrer). Sent
+	// normalized to the allowlist; nil, or nothing allowlisted, sends none.
+	Acquisition *NetworkAcquisition `json:"acquisition,omitempty"`
 }
 
 type NetworkCreateResult struct {
@@ -942,7 +946,7 @@ type NetworkCreateResultError struct {
 }
 
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
-	networkCreate = self.networkCreateArgsWithMailLocale(networkCreate)
+	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		httpPostRaw := sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw())
 		if networkCreate != nil && networkCreate.ResultErrors {
@@ -2487,6 +2491,10 @@ type FeedbackSendArgs struct {
 	Uses      *FeedbackSendUses  `json:"uses,omitempty"`
 	Needs     *FeedbackSendNeeds `json:"needs"`
 	StarCount int                `json:"star_count"`
+	// the why= of the campaign email's feedback link that opened the form, ""
+	// when none did. SendFeedback sends it only as one of the emails' reason
+	// ids (feedback_email_reason.go), never as free text.
+	EmailReason string `json:"email_reason,omitempty"`
 }
 
 // FeedbackSendUses is how the user uses URnetwork (the feedback form's
@@ -2526,6 +2534,12 @@ func (self *Api) SendFeedback(
 	sendFeedback *FeedbackSendArgs,
 	callback SendFeedbackCallback,
 ) {
+	// whatever the caller set, only an email's reason id goes out
+	if sendFeedback != nil {
+		args := *sendFeedback
+		args.EmailReason = feedbackEmailReason(args.EmailReason)
+		sendFeedback = &args
+	}
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -4106,6 +4120,12 @@ type VerifyStorePurchaseResult struct {
 	// for an app that has no line of its own for the code. Nil on every other
 	// answer, and from an older server.
 	Error *OnboardingError `json:"error,omitempty"`
+	// The invoice a card purchase stands on (in_...), on a card payment
+	// report's credited, already_credited or pending answer: the id the
+	// server's invoice ledger and renewals key the credit on. A card
+	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
+	// other answer, from the other verify endpoints, and from an older server.
+	InvoiceId string `json:"invoice_id,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0

@@ -23,7 +23,7 @@ func TestRubyFFIInstallArguments(t *testing.T) {
 		{"windows", "amd64", ""},
 	} {
 		t.Run(test.system+"-"+test.arch, func(t *testing.T) {
-			want := []string{"install", "ffi", "-v", "1.17.2", "--no-document"}
+			want := []string{"install", "ffi", "-v", "1.17.4", "--no-document"}
 			if test.platform != "" {
 				want = append(want, "--platform", test.platform)
 			}
@@ -79,7 +79,7 @@ func TestRubyPackageCheckPinsHostFFIPlatform(t *testing.T) {
 	out, artifact := fixturePackage(t, "urnetwork-sdk.fixture.gem")
 	bin := t.TempDir()
 	log := filepath.Join(bin, "commands")
-	ffiCommand := "install ffi -v 1.17.2 --no-document"
+	ffiCommand := "install ffi -v 1.17.4 --no-document"
 	if runtime.GOOS == "darwin" {
 		switch runtime.GOARCH {
 		case "arm64":

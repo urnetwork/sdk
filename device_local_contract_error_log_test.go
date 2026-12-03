@@ -57,13 +57,14 @@ func (self *testingContractErrorLogger) contractErrorLines() []string {
 // A device with only what updateContractStatus touches, and the default
 // settings, so it runs inside a synctest bubble.
 func newContractErrorLogDevice(log connect.Logger) *DeviceLocal {
-	return &DeviceLocal{
+	device := &DeviceLocal{
 		settings:                      DefaultDeviceLocalSettings(),
 		log:                           log,
 		orderedContractStatusUpdates:  []*contractStatusUpdate{},
-		netContractStatus:             &ContractStatus{},
 		contractStatusChangeListeners: connect.NewCallbackList[ContractStatusChangeListener](),
 	}
+	device.netContractStatus.Store(&ContractStatus{})
+	return device
 }
 
 func testingContractErrorStatus(contractError protocol.ContractError) *connect.ContractStatus {

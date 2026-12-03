@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingHttpHeaders } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { registerTsResolve } from "../../test/ts-resolve.ts";
 import { startMockApi } from "./mock_api.ts";
 
@@ -61,6 +61,40 @@ test("measurement requests carry lag.dev's origin, the api's none, and connect-t
   } finally {
     await net.close();
     await server.close();
+  }
+});
+
+// A bufferbloat load is N parallel downloads on N connections. undici 8 offers
+// h2 unless it is told not to, and an h2 server would carry them all on one.
+// What a connection may speak is in its ClientHello's ALPN list, in plain
+// bytes, so a server that only reads the hello sees it without a certificate.
+test("every connection offers HTTP/1.1 alone", async () => {
+  const hellos: Buffer[] = [];
+  const server = createTcpServer((socket) => {
+    socket.on("error", () => undefined);
+    socket.once("data", (hello) => {
+      hellos.push(hello);
+      socket.destroy();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const net = createNet({ connectTo: { host: "127.0.0.1", port: (server.address() as AddressInfo).port } });
+  try {
+    await assert.rejects(net.apiFetch("https://api.example.invalid/my-ip-info"));
+    await assert.rejects(net.measureFetch("https://x1.extender.example.invalid/lag/v1/down?stream=0"));
+    await new Promise<void>((resolve) => {
+      const socket = new net.WebSocket("wss://x1.extender.example.invalid/lag/v1/session?ticket=t");
+      socket.addEventListener("close", () => resolve());
+      socket.addEventListener("error", () => undefined);
+    });
+    assert.ok(hellos.length >= 3, `${hellos.length} connections`);
+    for (const hello of hellos) {
+      assert.ok(hello.includes("\x08http/1.1"), "offers http/1.1");
+      assert.ok(!hello.includes("\x02h2"), "offers h2");
+    }
+  } finally {
+    await net.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
 

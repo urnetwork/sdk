@@ -114,6 +114,7 @@ end
 `, v, url, digest))
 		jsonWrite(filepath.Join(out, "URnetworkSdk.json"), map[string]string{v: url})
 		copyFile(path("LICENSE"), filepath.Join(out, "LICENSE"))
+		copyFile(path("NOTICE"), filepath.Join(out, "NOTICE"))
 		copyFile(path("swift/README.md"), filepath.Join(out, "README.md"))
 		artifacts := path("swift/dist/artifacts")
 		must(os.RemoveAll(artifacts))

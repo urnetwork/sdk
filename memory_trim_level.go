@@ -171,6 +171,15 @@ var (
 // Android delivers it to ComponentCallbacks2.onTrimMemory (onLowMemory reports
 // 80). The sdk maps the level to a reclamation; see mobileTrimLevelActionFor.
 // Safe to call from any thread and before SetMemoryLimit.
+//
+// It returns at once and reclaims on a goroutine of its own: Android delivers
+// the level on its main thread, and a reclamation can force a collection and
+// return memory to the system, which takes as long as the heap is large (Play
+// Android vitals, 28 days to 12-01: the Android main thread inside
+// Sdk.reportMemoryTrimLevel). The reporter's lock orders the reclamations.
 func ReportMemoryTrimLevel(level int64) {
-	defaultMobileTrimLevelReporter.report(level)
+	reporter := defaultMobileTrimLevelReporter
+	go connect.HandleError(func() {
+		reporter.report(level)
+	})
 }

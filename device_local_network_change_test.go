@@ -15,7 +15,7 @@ func TestDeviceLocalNetworkChangedRebasesMultiAndKicksExactlyOnce(t *testing.T) 
 	unregister := connect.AddNetworkChangeListener(func() { kicks++ })
 	defer unregister()
 
-	device.NetworkChanged()
+	device.applyNetworkChanged()
 
 	if kicks != 1 {
 		t.Fatalf("NetworkChanged fired %d process kicks, want exactly 1", kicks)
@@ -34,7 +34,7 @@ func TestDeviceLocalNetworkChangedStillKicksWithoutMultiClient(t *testing.T) {
 	unregister := connect.AddNetworkChangeListener(func() { kicks++ })
 	defer unregister()
 
-	device.NetworkChanged()
+	device.applyNetworkChanged()
 
 	if kicks != 1 {
 		t.Fatalf("provider-only NetworkChanged fired %d kicks, want exactly 1", kicks)
@@ -42,15 +42,44 @@ func TestDeviceLocalNetworkChangedStillKicksWithoutMultiClient(t *testing.T) {
 }
 
 func TestNotifyNetworkChangeUsesCanonicalRecoverySeam(t *testing.T) {
-	device := &DeviceLocal{}
+	device := &DeviceLocal{networkChangeRequests: make(chan struct{}, 1)}
 	kicks := 0
 	unregister := connect.AddNetworkChangeListener(func() { kicks++ })
 	defer unregister()
 
 	device.NotifyNetworkChange()
+	// admitted like NetworkChanged, and delivered by the device's goroutine,
+	// which this literal device does not run: deliver it here
+	select {
+	case <-device.networkChangeRequests:
+	default:
+		t.Fatal("NotifyNetworkChange admitted no network change")
+	}
+	device.applyNetworkChanged()
 
 	if kicks != 1 {
 		t.Fatalf("NotifyNetworkChange fired %d kicks, want canonical single kick", kicks)
+	}
+}
+
+// Changes reported while one is pending ride on it: one delivery, which reads
+// the state as it is then.
+func TestDeviceLocalNetworkChangedCoalescesWhileOneIsPending(t *testing.T) {
+	device := &DeviceLocal{networkChangeRequests: make(chan struct{}, 1)}
+
+	device.NetworkChanged()
+	device.NetworkChanged()
+	device.NetworkChanged()
+
+	select {
+	case <-device.networkChangeRequests:
+	default:
+		t.Fatal("NetworkChanged admitted no network change")
+	}
+	select {
+	case <-device.networkChangeRequests:
+		t.Fatal("NetworkChanged admitted a second change while one was pending")
+	default:
 	}
 }
 
@@ -79,7 +108,7 @@ func TestDeviceLocalNetworkChangedAlsoInvalidatesQuality(t *testing.T) {
 	unregisterQuality := connect.AddNetworkQualityChangeListener(func() { qualityChanges++ })
 	defer unregisterQuality()
 
-	device.NetworkChanged()
+	device.applyNetworkChanged()
 
 	if qualityChanges != 1 {
 		t.Fatalf("NetworkChanged fired %d quality changes, want exactly 1", qualityChanges)

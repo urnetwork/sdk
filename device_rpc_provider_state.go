@@ -322,8 +322,7 @@ func (self *DeviceRemote) providerStateChanged(providerState *DeviceRemoteProvid
 	var egressListeners []ContractDetailsChangeListener
 	var ingressListeners []ContractDetailsChangeListener
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		previous := self.lastProviderState
 		initial := !self.providerStatePushed || previous == nil
 		self.providerStatePushed = true
@@ -370,13 +369,13 @@ func (self *DeviceRemote) GetProviderConnected() bool {
 	defer self.stateLock.Unlock()
 
 	if self.service != nil {
-		providerConnected, err := rpcCallNoArgAllowMissingMethod[bool](
-			self.service,
-			"DeviceLocalRpc.GetProviderConnected",
-			self.closeService,
-		)
+		providerConnected, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.GetProviderConnected", rpcCleanup)
+		})
 		if err == nil {
-			self.lastProviderConnected = providerConnected
+			if current {
+				self.lastProviderConnected = providerConnected
+			}
 			return providerConnected
 		}
 	}

@@ -1,0 +1,264 @@
+{
+  "entry_points": [
+    "onboarding_plan",
+    "onboarding_offer",
+    "get_pro",
+    "out_of_data",
+    "feature_gate",
+    "payment_failed",
+    "email_link",
+    "other"
+  ],
+  "features": [
+    "client_limit",
+    "proxy_protocol",
+    "unique_exit"
+  ],
+  "paywall_shown": [
+    {
+      "name": "an entry point with no feature",
+      "entry_point": "get_pro",
+      "feature": "",
+      "offer": false,
+      "props": {"entry_point": "get_pro", "offer": false}
+    },
+    {
+      "name": "the welcome offer is on the sheet",
+      "entry_point": "onboarding_plan",
+      "feature": "",
+      "offer": true,
+      "props": {"entry_point": "onboarding_plan", "offer": true}
+    },
+    {
+      "name": "a feature gate names its feature",
+      "entry_point": "feature_gate",
+      "feature": "client_limit",
+      "offer": false,
+      "props": {"entry_point": "feature_gate", "feature": "client_limit", "offer": false}
+    },
+    {
+      "name": "a feature away from a feature gate is left out",
+      "entry_point": "out_of_data",
+      "feature": "proxy_protocol",
+      "offer": true,
+      "props": {"entry_point": "out_of_data", "offer": true}
+    },
+    {
+      "name": "a feature outside the set is left out",
+      "entry_point": "feature_gate",
+      "feature": "teleport",
+      "offer": false,
+      "props": {"entry_point": "feature_gate", "offer": false}
+    },
+    {
+      "name": "an entry point outside the set is other",
+      "entry_point": "popup",
+      "feature": "",
+      "offer": false,
+      "props": {"entry_point": "other", "offer": false}
+    },
+    {
+      "name": "an empty entry point is other",
+      "entry_point": "",
+      "feature": "unique_exit",
+      "offer": false,
+      "props": {"entry_point": "other", "offer": false}
+    },
+    {
+      "name": "surrounding space is trimmed",
+      "entry_point": " feature_gate ",
+      "feature": " unique_exit ",
+      "offer": false,
+      "props": {"entry_point": "feature_gate", "feature": "unique_exit", "offer": false}
+    }
+  ],
+  "purchase_ids": [
+    {"random_hex": "0123456789abcdef", "purchase_id": "p_0123456789abcdef"},
+    {"random_hex": "00000000000000ff", "purchase_id": "p_00000000000000ff"},
+    {"random_hex": "ffffffffffffffff", "purchase_id": "p_ffffffffffffffff"}
+  ],
+  "store_refs": [
+    {"name": "an App Store transaction id", "store": "apple", "store_id": "2000000123456789", "store_ref": "2000000123456789"},
+    {"name": "an App Store transaction id with space", "store": "apple", "store_id": " 2000000123456789\n", "store_ref": "2000000123456789"},
+    {"name": "an App Store id that is not a transaction id", "store": "apple", "store_id": "2000000123456789.1", "store_ref": ""},
+    {"name": "an App Store id longer than a 64-bit number", "store": "apple", "store_id": "123456789012345678901", "store_ref": ""},
+    {"name": "a Play purchase token is sent as its sha-256", "store": "play", "store_id": "synthetic.play.token-AO-J1Ozexample0001", "store_ref": "84cb4ae7106b1c68dfe58cbd208624ae13eae32e729175ba55c5a9b5d9f7efc1", "skip_js": true},
+    {"name": "no Play purchase token", "store": "play", "store_id": "  ", "store_ref": ""},
+    {"name": "a Stripe subscription", "store": "stripe", "store_id": "sub_1Q2w3E4r5T6y7U8i", "store_ref": "sub_1Q2w3E4r5T6y7U8i"},
+    {"name": "a Stripe checkout session", "store": "stripe", "store_id": "cs_test_a1B2c3D4e5F6g7H8", "store_ref": "cs_test_a1B2c3D4e5F6g7H8"},
+    {"name": "a Stripe invoice", "store": "stripe", "store_id": "in_1Q2w3E4r5T6y7U8i", "store_ref": "in_1Q2w3E4r5T6y7U8i"},
+    {"name": "an embedded checkout's client secret is cut to its session id", "store": "stripe", "store_id": "cs_test_a1B2c3D4_secret_q9W8e7R6", "store_ref": "cs_test_a1B2c3D4"},
+    {"name": "a payment intent's client secret is never sent", "store": "stripe", "store_id": "pi_3Q2w3E4r5T6y7U8i_secret_q9W8e7R6", "store_ref": ""},
+    {"name": "a setup intent is not a ledger id", "store": "stripe", "store_id": "seti_1Q2w3E4r5T6y7U8i", "store_ref": ""},
+    {"name": "a Stripe id with a character outside the id alphabet", "store": "stripe", "store_id": "sub_1Q2w3E4r-5T6y", "store_ref": ""},
+    {"name": "a Stripe id that is all prefix", "store": "stripe", "store_id": "sub_", "store_ref": ""},
+    {"name": "a crypto invoice is never linked", "store": "solana", "store_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "store_ref": ""},
+    {"name": "a Monero invoice is never linked", "store": "monero", "store_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "store_ref": ""},
+    {"name": "an unknown store", "store": "giftshop", "store_id": "sub_1Q2w3E4r5T6y7U8i", "store_ref": ""}
+  ],
+  "attempts": [
+    {
+      "name": "started, then completed once",
+      "purchase_id": "p_0123456789abcdef",
+      "store": "stripe",
+      "product": "pro_yearly",
+      "plan": "yearly",
+      "trial": true,
+      "price": 39.99,
+      "currency": "USD",
+      "steps": [
+        {"op": "start", "event": "purchase.started", "props": {"store": "stripe", "product": "pro_yearly", "plan": "yearly", "trial": true, "price": 39.99, "currency": "USD", "purchase_id": "p_0123456789abcdef"}},
+        {"op": "start", "event": ""},
+        {"op": "complete", "store_id": "cs_test_a1B2c3D4_secret_q9W8e7R6", "event": "purchase.completed", "props": {"store": "stripe", "product": "pro_yearly", "plan": "yearly", "trial": true, "price": 39.99, "currency": "USD", "purchase_id": "p_0123456789abcdef", "store_ref": "cs_test_a1B2c3D4"}},
+        {"op": "fail", "error_class": "incorrect_cvc", "store_id": "cs_test_a1B2c3D4", "event": ""},
+        {"op": "cancel", "event": ""},
+        {"op": "abandon", "event": ""}
+      ]
+    },
+    {
+      "name": "a terminal event needs its start",
+      "purchase_id": "p_00000000000000ff",
+      "store": "apple",
+      "product": "supporter_yearly",
+      "plan": "yearly",
+      "trial": false,
+      "price": -1,
+      "currency": "",
+      "steps": [
+        {"op": "complete", "store_id": "2000000123456789", "event": ""},
+        {"op": "abandon", "event": ""},
+        {"op": "start", "event": "purchase.started", "props": {"store": "apple", "product": "supporter_yearly", "plan": "yearly", "trial": false, "purchase_id": "p_00000000000000ff"}},
+        {"op": "cancel", "event": "purchase.cancelled", "props": {"store": "apple", "product": "supporter_yearly", "plan": "yearly", "trial": false, "purchase_id": "p_00000000000000ff"}},
+        {"op": "complete", "store_id": "2000000123456789", "event": ""}
+      ]
+    },
+    {
+      "name": "the terms the store named go on the later events",
+      "purchase_id": "p_ffffffffffffffff",
+      "store": "stripe",
+      "product": "pro_monthly",
+      "plan": "monthly",
+      "trial": false,
+      "price": 4.99,
+      "currency": "USD",
+      "steps": [
+        {"op": "start", "event": "purchase.started", "props": {"store": "stripe", "product": "pro_monthly", "plan": "monthly", "trial": false, "price": 4.99, "currency": "USD", "purchase_id": "p_ffffffffffffffff"}},
+        {"op": "set_terms", "trial": false, "price": 2.5, "currency": "usd", "event": ""},
+        {"op": "fail", "error_class": "card_declined", "store_id": "sub_1Q2w3E4r5T6y7U8i", "event": "purchase.failed", "props": {"store": "stripe", "product": "pro_monthly", "plan": "monthly", "trial": false, "price": 2.5, "currency": "USD", "error_class": "card_declined", "purchase_id": "p_ffffffffffffffff", "store_ref": "sub_1Q2w3E4r5T6y7U8i"}}
+      ]
+    },
+    {
+      "name": "an attempt nothing ended is abandoned",
+      "purchase_id": "p_1111111111111111",
+      "store": "play",
+      "product": "supporter",
+      "plan": "monthly",
+      "trial": false,
+      "price": 4.99,
+      "currency": "EUR",
+      "steps": [
+        {"op": "start", "event": "purchase.started", "props": {"store": "play", "product": "supporter", "plan": "monthly", "trial": false, "price": 4.99, "currency": "EUR", "purchase_id": "p_1111111111111111"}},
+        {"op": "abandon", "event": "purchase.failed", "props": {"store": "play", "product": "supporter", "plan": "monthly", "trial": false, "price": 4.99, "currency": "EUR", "error_class": "abandoned", "purchase_id": "p_1111111111111111"}},
+        {"op": "complete", "store_id": "synthetic.play.token-AO-J1Ozexample0001", "event": ""}
+      ]
+    },
+    {
+      "name": "what the server would refuse the whole event for is left out",
+      "purchase_id": "p_3333333333333333",
+      "store": "solana",
+      "product": "pro yearly",
+      "plan": "yearly_onboarding",
+      "trial": false,
+      "price": 100001,
+      "currency": "USDC",
+      "steps": [
+        {"op": "start", "event": "purchase.started", "props": {"store": "solana", "trial": false, "purchase_id": "p_3333333333333333"}},
+        {"op": "fail", "error_class": "wallet rejected the request", "store_id": "", "event": "purchase.failed", "props": {"store": "solana", "trial": false, "purchase_id": "p_3333333333333333"}}
+      ]
+    },
+    {
+      "name": "an attempt with a store outside the set sends nothing",
+      "purchase_id": "p_4444444444444444",
+      "store": "giftshop",
+      "product": "pro_yearly",
+      "plan": "yearly",
+      "trial": false,
+      "price": 29.99,
+      "currency": "USD",
+      "steps": [
+        {"op": "start", "event": ""},
+        {"op": "abandon", "event": ""}
+      ]
+    },
+    {
+      "name": "a crypto purchase carries no store reference",
+      "purchase_id": "p_2222222222222222",
+      "store": "zcash",
+      "product": "pro_yearly_zec",
+      "plan": "yearly",
+      "trial": false,
+      "price": 29.99,
+      "currency": "USD",
+      "steps": [
+        {"op": "start", "event": "purchase.started", "props": {"store": "zcash", "product": "pro_yearly_zec", "plan": "yearly", "trial": false, "price": 29.99, "currency": "USD", "purchase_id": "p_2222222222222222"}},
+        {"op": "complete", "store_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "event": "purchase.completed", "props": {"store": "zcash", "product": "pro_yearly_zec", "plan": "yearly", "trial": false, "price": 29.99, "currency": "USD", "purchase_id": "p_2222222222222222"}}
+      ]
+    }
+  ],
+  "report_store_ids": [
+    {
+      "name": "a credited checkout's answer names its invoice",
+      "answer": {"status": "credited", "expiry_time": "2026-12-12T00:00:00Z", "invoice_id": "in_1Q2w3E4r5T6y7U8i"},
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "in_1Q2w3E4r5T6y7U8i"
+    },
+    {
+      "name": "an already credited sheet's answer names its invoice",
+      "answer": {"status": "already_credited", "invoice_id": "in_9Z8y7X6w5V4u"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "in_9Z8y7X6w5V4u"
+    },
+    {
+      "name": "a pending answer names the invoice it waits on",
+      "answer": {"status": "pending", "invoice_id": "in_5T6y7U8i9O0p"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "in_5T6y7U8i9O0p"
+    },
+    {
+      "name": "an older server names no invoice: the id it was reported by",
+      "answer": {"status": "credited"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "sub_1Q2w3E4r5T6y7U8i"
+    },
+    {
+      "name": "a refusal names no invoice",
+      "answer": {"status": "invalid", "error": {"code": "incorrect_cvc", "message": "synthetic"}},
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "cs_test_a1B2c3D4"
+    },
+    {
+      "name": "no answer",
+      "answer": null,
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "cs_test_a1B2c3D4"
+    },
+    {
+      "name": "an id that is not an invoice's",
+      "answer": {"status": "credited", "invoice_id": "pi_3Q2w3E4r5T6y7U8i"},
+      "reported_id": "cs_test_a1B2c3D4",
+      "store_id": "cs_test_a1B2c3D4"
+    },
+    {
+      "name": "an invoice id with a character no Stripe id has",
+      "answer": {"status": "credited", "invoice_id": "in_1Q2w 3E4r"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "sub_1Q2w3E4r5T6y7U8i"
+    },
+    {
+      "name": "an invoice prefix alone",
+      "answer": {"status": "credited", "invoice_id": "in_"},
+      "reported_id": "sub_1Q2w3E4r5T6y7U8i",
+      "store_id": "sub_1Q2w3E4r5T6y7U8i"
+    }
+  ]
+}
