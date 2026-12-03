@@ -117,6 +117,9 @@ func (self *DeviceLocal) watchTransportDelay() {
 			evaluateTimer.Stop()
 		}
 		if transportDelayLevelChanged(notified, delay) {
+			if transportDelayLogged(notified, delay) {
+				self.logTransportDelay(delay, connectScore)
+			}
 			notified = delay
 			// contain a panic to the emit: a failed emit must never end the watch
 			connect.HandleError(func() {
@@ -124,4 +127,28 @@ func (self *DeviceLocal) watchTransportDelay() {
 			})
 		}
 	}
+}
+
+// Logs one line for a reading as it leaves or returns to normal operation and
+// as the fallback comes and goes, with the carriers the window transports are
+// on: which carrier the device was on when an app said that its connection was
+// slow is otherwise in no log (owner report, 2026-12-03). Only levels, rates,
+// delays and counts appear.
+func (self *DeviceLocal) logTransportDelay(delay *TransportDelay, connectScore transportConnectScore) {
+	if self.log == nil {
+		return
+	}
+	self.log.Infof(
+		"[device]transport delay up=%.2f down=%.2f fallback=%t up=%dbit/s,%dms down=%dbit/s,%dms stall=%dms dns=%t transports %s\n",
+		delay.UpQuality,
+		delay.DownQuality,
+		delay.Fallback,
+		delay.UpBitsPerSecond,
+		delay.UpQueueDelayMillis,
+		delay.DownBitsPerSecond,
+		delay.DownQueueDelayMillis,
+		connectScore.stall.Milliseconds(),
+		connectScore.dnsCarried,
+		self.transportConnect.logText(),
+	)
 }
