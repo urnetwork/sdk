@@ -95,7 +95,7 @@ func (self *testDirectoryStore) addRun(title string, branch string, byteCount in
 				RenewedMillis:  2000,
 				ExpiresMillis:  3000,
 				State:          1,
-				Who:            &protocol.AnnounceWho{MemberId: memberId.Bytes(), SidecarId: writerId.Bytes(), AgentLabel: "builder", Harness: "claude-code"},
+				Who:            &protocol.AnnounceWho{MemberId: memberId.Bytes(), SidecarId: writerId.Bytes(), AgentLabel: "builder", Harness: "claude"},
 				What:           &protocol.AnnounceWhat{Title: title, RunId: sidecar.NewId().Bytes()},
 				Where:          &protocol.AnnounceWhere{Project: "example-project", Branch: branch},
 			},
