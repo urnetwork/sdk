@@ -45,6 +45,22 @@ void urnet_invoke_auth_code_login(urnet_auth_code_login_cb cb, void* user_data, 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_auth_email_change(urnet_auth_email_change_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_auth_email_change_cancel(urnet_auth_email_change_cancel_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_auth_email_change_confirm(urnet_auth_email_change_confirm_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_auth_email_change_status(urnet_auth_email_change_status_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_auth_login(urnet_auth_login_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
@@ -265,6 +281,14 @@ void urnet_invoke_device_set_name(urnet_device_set_name_cb cb, void* user_data, 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_dns_lookup_window_change(urnet_dns_lookup_window_change_cb cb, void* user_data, const char* dns_lookup_window_json) {
+	cb(user_data, dns_lookup_window_json);
+}
+
+void urnet_invoke_dns_lookups(urnet_dns_lookups_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_change_cb cb, void* user_data, const char* dns_resolver_settings_json) {
 	cb(user_data, dns_resolver_settings_json);
 }
@@ -397,6 +421,10 @@ void urnet_invoke_grid(urnet_grid_cb cb, void* user_data) {
 	cb(user_data);
 }
 
+void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_io_loop_done(urnet_io_loop_done_cb cb, void* user_data) {
 	cb(user_data);
 }
@@ -463,6 +491,10 @@ void urnet_invoke_network_create(urnet_network_create_cb cb, void* user_data, co
 
 void urnet_invoke_network_delete(urnet_network_delete_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_network_menu_change(urnet_network_menu_change_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_network_peers_change(urnet_network_peers_change_cb cb, void* user_data, const char* network_peers_json) {
@@ -579,6 +611,10 @@ void urnet_invoke_provide_paused_change(urnet_provide_paused_change_cb cb, void*
 
 void urnet_invoke_provide_secret_keys(urnet_provide_secret_keys_cb cb, void* user_data, const char* provide_secret_key_list_json) {
 	cb(user_data, provide_secret_key_list_json);
+}
+
+void urnet_invoke_provide_share_status_change(urnet_provide_share_status_change_cb cb, void* user_data, const char* status_json) {
+	cb(user_data, status_json);
 }
 
 void urnet_invoke_provider_identity_change(urnet_provider_identity_change_cb cb, void* user_data) {
@@ -841,6 +877,14 @@ void urnet_invoke_sn_wallet_change(urnet_sn_wallet_change_cb cb, void* user_data
 	cb(user_data, wallet_json);
 }
 
+void urnet_invoke_sn_wallet_disconnect(urnet_sn_wallet_disconnect_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sn_wallet_disconnect_code(urnet_sn_wallet_disconnect_code_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_solana_payment_intent(urnet_solana_payment_intent_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
@@ -889,8 +933,16 @@ void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payme
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro) {
 	cb(user_data, server_is_pro);
+}
+
+void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_throughput(urnet_throughput_cb cb, void* user_data) {

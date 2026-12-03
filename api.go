@@ -892,6 +892,10 @@ type NetworkCreateArgs struct {
 	// from SetMailLocale.
 	TimeZone string      `json:"time_zone,omitempty"`
 	Locales  *StringList `json:"locales,omitempty"`
+	// where the sign-up came from (acquisition.go): on Android, the Play
+	// install referrer's campaign labels (ParsePlayInstallReferrer). Sent
+	// normalized to the allowlist; nil, or nothing allowlisted, sends none.
+	Acquisition *NetworkAcquisition `json:"acquisition,omitempty"`
 }
 
 type NetworkCreateResult struct {
@@ -928,7 +932,7 @@ type NetworkCreateResultError struct {
 }
 
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
-	networkCreate = self.networkCreateArgsWithMailLocale(networkCreate)
+	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		httpPostRaw := sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw())
 		if networkCreate != nil && networkCreate.ResultErrors {
@@ -2022,6 +2026,10 @@ type SubscriptionBalanceResult struct {
 	// Experiments is the caller's variant per experiment surface; nil when no
 	// experiment runs.
 	Experiments *ExperimentAssignmentList `json:"experiments,omitempty"`
+	// ReengageHighlights are the dated "what changed" items, one entry per
+	// platform each reached, for the in-app re-engagement copy
+	// (ReengageInApp.SetPlan); nil from an older server.
+	ReengageHighlights *ReengageHighlightList `json:"reengage_highlights,omitempty"`
 
 	// ----- crypto payments (crypto_pay_api.go) -----
 	// CryptoAssets are the coins the network can pay in now and what each
@@ -2042,25 +2050,32 @@ type SubscriptionBalanceResult struct {
 	CryptoTerm *CryptoTerm `json:"crypto_term,omitempty"`
 
 	// ----- failed renewals -----
-	// PaymentPastDue is set while a store retries a renewal whose payment did
-	// not go through (a declined card on a Stripe renewal). Apps show the
-	// past-due notice while it is set, with an "Update payment method" action
-	// that opens its UpdatePaymentUrl. nil when no renewal is failing, and
+	// PaymentPastDue is set while a store retries a payment that did not go
+	// through: a renewal, or a free trial's first charge (a declined card on
+	// Stripe). Apps show the payment failed notice from it
+	// (SubscriptionState.PaymentFailed). nil when no payment is failing, and
 	// from an older server.
 	PaymentPastDue *PaymentPastDue `json:"payment_past_due,omitempty"`
 }
 
-// A renewal whose payment did not go through, which the store is retrying
+// A payment that did not go through, which the store is retrying
 // (SubscriptionBalanceResult.PaymentPastDue).
 type PaymentPastDue struct {
-	// the store retrying the renewal: "stripe"
+	// the store retrying the payment: "stripe"
 	Store string `json:"store"`
-	// when the renewal first failed, RFC 3339
+	// when the payment first failed, RFC 3339
 	FailTime string `json:"fail_time"`
 	// where the customer updates the payment method: ur.io's Manage
 	// Subscription, whose "Update payment method" opens the store's billing
 	// portal for the signed-in network
 	UpdatePaymentUrl string `json:"update_payment_url"`
+	// the failing invoice's Stripe-hosted page, where the same or another
+	// card pays it at once ("Retry payment"); "" when none is on file, and
+	// from an older server
+	PaymentUrl string `json:"payment_url,omitempty"`
+	// the failing payment is a free trial's first charge, not the renewal of
+	// a period that was paid; false from an older server
+	FirstCharge bool `json:"first_charge,omitempty"`
 }
 
 // ExperimentVariant is the caller's variant on a surface, "" when no
@@ -2437,6 +2452,10 @@ type FeedbackSendArgs struct {
 	Uses      *FeedbackSendUses  `json:"uses,omitempty"`
 	Needs     *FeedbackSendNeeds `json:"needs"`
 	StarCount int                `json:"star_count"`
+	// the why= of the campaign email's feedback link that opened the form, ""
+	// when none did. SendFeedback sends it only as one of the emails' reason
+	// ids (feedback_email_reason.go), never as free text.
+	EmailReason string `json:"email_reason,omitempty"`
 }
 
 // FeedbackSendUses is how the user uses URnetwork (the feedback form's
@@ -2476,6 +2495,12 @@ func (self *Api) SendFeedback(
 	sendFeedback *FeedbackSendArgs,
 	callback SendFeedbackCallback,
 ) {
+	// whatever the caller set, only an email's reason id goes out
+	if sendFeedback != nil {
+		args := *sendFeedback
+		args.EmailReason = feedbackEmailReason(args.EmailReason)
+		sendFeedback = &args
+	}
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -3462,6 +3487,47 @@ type ProviderStatus struct {
 	EvaluateTime *Time                  `json:"evaluate_time"`
 	// nil when the server could not read the histogram
 	Appearances *ProviderAppearanceHistogram `json:"appearances,omitempty"`
+	// the data SN25 counted for this client in the newest settled epoch;
+	// nil while the server has read no settled epoch, and from a server
+	// that predates the field
+	Provided *ProviderStatusProvided `json:"provided,omitempty"`
+}
+
+// How a client's provided data was paid in its epoch
+// (ProviderStatusProvided.Payout).
+const (
+	// counted in the epoch's SN25 operator pool, to the client's payout wallet
+	ProviderStatusProvidedPaid = "paid"
+	// left out of the pool for the network's Top 200 head seat, which earns it
+	ProviderStatusProvidedHead = "head"
+	// no payout wallet: SN25 paid nothing for it
+	ProviderStatusProvidedUnpaid = "unpaid"
+	// the epoch counted nothing for the client
+	ProviderStatusProvidedNone = "none"
+)
+
+// One client's data in the newest settled SN25 epoch: the usage bytes the
+// epoch's payout split its pool by (the epoch's provider rows), the figure
+// SN25 paid on. Data, never an amount. The byte counts here and in
+// ProviderStatusNetworkProvided are int64, not ByteCount, so gobind binds
+// them as primitives (build/cmd/mobileexports type_alias_test.go).
+type ProviderStatusProvided struct {
+	Epoch          int64 `json:"epoch"`
+	UsageByteCount int64 `json:"usage_byte_count"`
+	// one of ProviderStatusProvided*
+	Payout string `json:"payout"`
+}
+
+// The network's data in the newest settled SN25 epoch, over all its devices:
+// what the epoch counted, and the part of it SN25 did not pay because the
+// device had no payout wallet, the unpaid data provided.
+type ProviderStatusNetworkProvided struct {
+	Epoch           int64 `json:"epoch"`
+	UsageByteCount  int64 `json:"usage_byte_count"`
+	UnpaidByteCount int64 `json:"unpaid_byte_count"`
+	// the network has more devices than the totals read, so they are at least
+	// these
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // The bound form of []*ProviderStatus.
@@ -3482,6 +3548,9 @@ type GetProviderStatusResult struct {
 	Providers *ProviderStatusList `json:"providers"`
 	// the network has more provider clients than one answer covers
 	Truncated bool `json:"truncated,omitempty"`
+	// the network's data in the newest settled epoch; nil while the server
+	// has read none, and from a server that predates it
+	Provided *ProviderStatusNetworkProvided `json:"provided,omitempty"`
 }
 
 // Receives the GetProviderStatus answer.
@@ -3563,6 +3632,12 @@ const (
 	// sheet (StripePaymentSheet) or a NEW checkout session
 	// (CreateStripeCheckoutSession).
 	PurchaseErrorCodeIncorrectCvc = "incorrect_cvc"
+	// A Stripe yearly trial's card was declined by its bank when the server
+	// authorized it (a temporary hold, released at once, never charged): the
+	// trial did not start (no Pro) and the card was detached. Answered and
+	// handled like PurchaseErrorCodeIncorrectCvc; the app says so
+	// (checkout_error_card_declined) and the buyer tries another card.
+	PurchaseErrorCodeCardDeclined = "card_declined"
 	// An App Store sandbox purchase (a TestFlight build, a sandbox tester) for
 	// a network that is not one of the server's internal testers: sandbox
 	// purchases are free, so they unlock nothing. Only the App Store purchase
@@ -3875,6 +3950,11 @@ type RedeemBalanceCodePro struct {
 
 type RedeemBalanceCodeError struct {
 	Message string `json:"message"`
+	// the refusal's code when the apps word it themselves
+	// (BalanceCodeRedeemErrorCode*: a discounted gift pack's year on its
+	// buyer's account or on a welcome-offer account); "" for every other
+	// refusal, and from an older server
+	Code string `json:"code,omitempty"`
 }
 
 type RedeemBalanceCodeCallback connect.ApiCallback[*RedeemBalanceCodeResult]
@@ -3999,6 +4079,12 @@ type VerifyStorePurchaseResult struct {
 	// for an app that has no line of its own for the code. Nil on every other
 	// answer, and from an older server.
 	Error *OnboardingError `json:"error,omitempty"`
+	// The invoice a card purchase stands on (in_...), on a card payment
+	// report's credited, already_credited or pending answer: the id the
+	// server's invoice ledger and renewals key the credit on. A card
+	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
+	// other answer, from the other verify endpoints, and from an older server.
+	InvoiceId string `json:"invoice_id,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0

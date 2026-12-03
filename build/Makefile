@@ -38,6 +38,10 @@ _clean:
 # -w omit DWARF symbol table
 # see https://go.dev/doc/gdb
 # see https://github.com/xaionaro/documentation/blob/master/golang/reduce-binary-size.md
+# the android library keeps its symbol table (-w without -s): the app's bundle carries it
+# as the native debug symbols Play symbolizes native crashes with (the app's ndk
+# debugSymbolLevel SYMBOL_TABLE), and the app's packaging strips it from the installed
+# library with the ndk the app's ndkVersion names, so the download does not grow
 
 build_android:
 	@"$(ANDROID_OUTPUT_GATE)" sdk-build-android -- \
@@ -79,6 +83,9 @@ _build_android:
 	# note the 1.26 linker on android needs to use an additional -checklinkname=0 parameter, which is fixed in a pending PR to the anet lib
 	# see https://github.com/wlynxg/anet/pull/9
 	# see https://github.com/pion/webrtc/issues/2640
+	# note the android binding also binds the hotspot proxy (../hotspot, java package
+	# com.bringyour.hotspot), the only package that links the proxy repo; on apple only the
+	# packet tunnel extension's binding carries it (build_apple), as does the desktop c abi (../cgo)
 	set -e; \
 	BUILD_OWNER="$${URNETWORK_ANDROID_SDK_BUILD_OWNER:-unattributed}"; \
 	case "$$BUILD_OWNER" in ''|*[!A-Za-z0-9._:-]*) \
@@ -96,9 +103,10 @@ _build_android:
 		-javapkg com.bringyour \
 		-trimpath \
 		-gcflags "-dwarf=false" \
-		-ldflags "-s -w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid= -checklinkname=0" \
+		-ldflags "-w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid= -checklinkname=0" \
 		-o "$$BUILD_DIR/URnetworkSdk.aar" \
-		"github.com/urnetwork/sdk"; \
+		"github.com/urnetwork/sdk" \
+		"github.com/urnetwork/sdk/hotspot"; \
 	test -s "$$BUILD_DIR/URnetworkSdk.aar"; \
 	test -s "$$BUILD_DIR/URnetworkSdk-sources.jar"; \
 	unzip "$$BUILD_DIR/URnetworkSdk.aar" -d "$$BUILD_DIR/edit"; \
@@ -131,6 +139,9 @@ build_apple:
 	# the build dir swap is non-atomic
 	# note the recipe sets no GODEBUG, and the mobile api spells basic types where gobind mishandles
 	# type aliases; see _build_android
+	# note the extension's binding also binds the hotspot proxy (../hotspot), which runs next to the
+	# device in the packet tunnel extension; the app reaches it through the device rpc, so the app's
+	# binding does not link the proxy repo
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	export GOEXPERIMENT=greenteagc; \
@@ -157,7 +168,8 @@ build_apple:
 		-gcflags "-dwarf=false" \
 		-ldflags "-s -w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid=" \
 		-o "$$BUILD_DIR/URnetworkExtensionSdk.xcframework" \
-		"github.com/urnetwork/sdk"; \
+		"github.com/urnetwork/sdk" \
+		"github.com/urnetwork/sdk/hotspot"; \
 	test -d "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
 	./check_apple_size.sh \
 		--sdk "$$BUILD_DIR/URnetworkSdk.xcframework" \

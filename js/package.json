@@ -45,7 +45,8 @@
   "files": [
     "dist",
     "wasm",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "scripts": {
     "clean": "rm -rf dist",
@@ -54,7 +55,8 @@
     "build:bundle": "rollup -c",
     "dev": "rollup -c -w",
     "prepublishOnly": "npm run build && test -s wasm/sdk.wasm && test -s wasm/wasm_exec.js",
-    "test": "node --test test/*.test.ts test/lag/*.test.ts"
+    "test": "node --test test/*.test.ts test/lag/*.test.ts",
+    "typecheck:examples": "tsc -p examples/tsconfig.json"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0"
@@ -65,11 +67,11 @@
     }
   },
   "devDependencies": {
-    "@types/react": "^18.2.0",
-    "react": "^18.2.0",
-    "rollup": "^4.9.0",
-    "tslib": "^2.6.2",
-    "typescript": "^5.3.3"
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "rollup": "^4.69.2",
+    "tslib": "^2.9.1",
+    "typescript": "^7.0.2"
   },
   "keywords": [
     "urnetwork",

@@ -303,7 +303,14 @@ type DeviceRemote struct {
 	// egressSecurityPolicy *deviceRemoteEgressSecurityPolicy
 	// ingressSecurityPolicy *deviceRemote
 
-	stateLock sync.Mutex
+	// Held by a write across its rpc, which runs without stateLock, by a
+	// report's state update and by the run loop's sync request (lockCommand,
+	// device_remote_rpc_unlocked.go). Taken before stateLock.
+	commandLock sync.Mutex
+	stateLock   sync.Mutex
+	// moved by each write, report and sync as it ends, so a read can tell that
+	// its answer was overtaken. Guarded by stateLock
+	stateRevision uint64
 
 	// The dialer and its change channel are one stateLock-guarded generation.
 	// Replacing the dialer closes only the channel paired with the old one.
@@ -348,9 +355,12 @@ type DeviceRemote struct {
 	extenderStatusChangeListeners            map[connect.Id]ExtenderStatusChangeListener
 	extenderProvideStatusChangeListeners     map[connect.Id]ExtenderProvideStatusChangeListener
 	clientLimitStatusChangeListeners         map[connect.Id]ClientLimitStatusChangeListener
+	provideShareStatusChangeListeners        map[connect.Id]ProvideShareStatusChangeListener
+	hotspotProxyStatusChangeListeners        map[connect.Id]HotspotProxyStatusChangeListener
 	postQuantumUnavailableChangeListeners    map[connect.Id]PostQuantumUnavailableChangeListener
 	transportDelayChangeListeners            map[connect.Id]TransportDelayChangeListener
 	blockActionWindowChangeListeners         map[connect.Id]BlockActionWindowChangeListener
+	dnsLookupWindowChangeListeners           map[connect.Id]DnsLookupWindowChangeListener
 	blockStatsChangeListeners                map[connect.Id]BlockStatsChangeListener
 	blockActionOverridesChangeListeners      map[connect.Id]BlockActionOverridesChangeListener
 	transportSettingsChangeListeners         map[connect.Id]TransportSettingsChangeListener
@@ -435,6 +445,13 @@ type DeviceRemote struct {
 	// the last client limit status the local device answered or pushed, so
 	// a status read while the rpc is down still says when the device retries
 	lastClientLimitStatus *ClientLimitStatus
+	// the last provide share status the local device answered or pushed, so
+	// a status read while the rpc is down still shows this month's sharing
+	lastProvideShareStatus *ProvideShareStatus
+	// the last hotspot proxy status the local device answered or pushed, so a
+	// status read while the device process cannot be reached keeps the
+	// choice and the credentials (device_remote_hotspot_proxy.go)
+	lastHotspotProxyStatus *HotspotProxyStatus
 	// the last post-quantum notice the local device answered or pushed
 	// (device_remote_post_quantum.go), which the getter answers while the
 	// device process cannot be reached
@@ -442,6 +459,9 @@ type DeviceRemote struct {
 	// the last dns resolver status read or pushed, which the getter answers
 	// while the device process cannot be reached
 	lastDnsResolverStatus *DnsResolverStatus
+	// the last dns lookup window read or pushed, which the getter answers
+	// while the device process cannot be reached
+	lastDnsLookupWindow *DnsLookupWindow
 	// the last transport quality the local device answered or pushed, read
 	// while the rpc is down. Guarded by stateLock, as is the revision, which
 	// keeps a read from replacing a push or another read published while it
@@ -629,9 +649,12 @@ func newDeviceRemoteWithOverrides(
 		extenderStatusChangeListeners:            map[connect.Id]ExtenderStatusChangeListener{},
 		extenderProvideStatusChangeListeners:     map[connect.Id]ExtenderProvideStatusChangeListener{},
 		clientLimitStatusChangeListeners:         map[connect.Id]ClientLimitStatusChangeListener{},
+		provideShareStatusChangeListeners:        map[connect.Id]ProvideShareStatusChangeListener{},
+		hotspotProxyStatusChangeListeners:        map[connect.Id]HotspotProxyStatusChangeListener{},
 		postQuantumUnavailableChangeListeners:    map[connect.Id]PostQuantumUnavailableChangeListener{},
 		transportDelayChangeListeners:            map[connect.Id]TransportDelayChangeListener{},
 		blockActionWindowChangeListeners:         map[connect.Id]BlockActionWindowChangeListener{},
+		dnsLookupWindowChangeListeners:           map[connect.Id]DnsLookupWindowChangeListener{},
 		blockStatsChangeListeners:                map[connect.Id]BlockStatsChangeListener{},
 		blockActionOverridesChangeListeners:      map[connect.Id]BlockActionOverridesChangeListener{},
 		transportSettingsChangeListeners:         map[connect.Id]TransportSettingsChangeListener{},
@@ -787,9 +810,10 @@ func newDeviceRemoteWithOverrides(
 // Moves the current pending state into one immutable sync request. New writes
 // land in a fresh state while the external RPC is in flight, so no state lock
 // spans network I/O and a newer write can never be erased by an older reply.
+// A write whose rpc is in flight finishes first (commandLock), so its pending
+// state is in this request or was delivered.
 func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	syncState := self.state
 	self.state = DeviceRemoteState{}
@@ -830,9 +854,12 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		ExtenderStatusChangeListenerIds:           slices.Collect(maps.Keys(self.extenderStatusChangeListeners)),
 		ExtenderProvideStatusChangeListenerIds:    slices.Collect(maps.Keys(self.extenderProvideStatusChangeListeners)),
 		ClientLimitStatusChangeListenerIds:        slices.Collect(maps.Keys(self.clientLimitStatusChangeListeners)),
+		ProvideShareStatusChangeListenerIds:       slices.Collect(maps.Keys(self.provideShareStatusChangeListeners)),
+		HotspotProxyStatusChangeListenerIds:       slices.Collect(maps.Keys(self.hotspotProxyStatusChangeListeners)),
 		PostQuantumUnavailableChangeListenerIds:   slices.Collect(maps.Keys(self.postQuantumUnavailableChangeListeners)),
 		TransportDelayChangeListenerIds:           slices.Collect(maps.Keys(self.transportDelayChangeListeners)),
 		BlockActionWindowChangeListenerIds:        slices.Collect(maps.Keys(self.blockActionWindowChangeListeners)),
+		DnsLookupWindowChangeListenerIds:          slices.Collect(maps.Keys(self.dnsLookupWindowChangeListeners)),
 		BlockStatsChangeListenerIds:               slices.Collect(maps.Keys(self.blockStatsChangeListeners)),
 		BlockActionOverridesChangeListenerIds:     slices.Collect(maps.Keys(self.blockActionOverridesChangeListeners)),
 		TransportSettingsChangeListenerIds: append(
@@ -1058,6 +1085,8 @@ func (self *DeviceRemote) run() {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 
+				// a read's answer from before this sync is overtaken
+				self.stateRevision += 1
 				self.lastKnownState = syncResponse.State
 				if self.hasPendingConnectStateWithLock() {
 					// a connect write made while this sync was in flight is not
@@ -1277,8 +1306,7 @@ func (self *DeviceRemote) SetPerformanceProfile(performanceProfile *PerformanceP
 	}
 	performanceProfile = clonePerformanceProfile(performanceProfile)
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.state.PerformanceProfile.IsSet {
 			if performanceProfileValuesEqual(self.state.PerformanceProfile.Value, performanceProfile) {
@@ -1301,7 +1329,9 @@ func (self *DeviceRemote) SetPerformanceProfile(performanceProfile *PerformanceP
 			devicePerformanceProfile := &DevicePerformanceProfile{
 				PerformanceProfile: performanceProfile,
 			}
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetPerformanceProfile", devicePerformanceProfile, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetPerformanceProfile", devicePerformanceProfile, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -1349,12 +1379,16 @@ func (self *DeviceRemote) GetPerformanceProfile() *PerformanceProfile {
 			return nil, false
 		}
 
-		devicePerformanceProfile, err := rpcCallNoArg[*DevicePerformanceProfile](self.service, "DeviceLocalRpc.GetPerformanceProfile", self.closeService)
+		devicePerformanceProfile, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DevicePerformanceProfile, error) {
+			return rpcCallNoArg[*DevicePerformanceProfile](rpcService, "DeviceLocalRpc.GetPerformanceProfile", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
 		performanceProfile := devicePerformanceProfile.PerformanceProfile
-		self.lastKnownState.PerformanceProfile.Set(clonePerformanceProfile(performanceProfile))
+		if current {
+			self.lastKnownState.PerformanceProfile.Set(clonePerformanceProfile(performanceProfile))
+		}
 		return clonePerformanceProfile(performanceProfile), true
 	}()
 	if success {
@@ -1378,12 +1412,16 @@ func (self *DeviceRemote) GetPublicIdentityKey() []byte {
 			return nil, false
 		}
 
-		devicePublicIdentityKey, err := rpcCallNoArg[*DevicePublicIdentityKey](self.service, "DeviceLocalRpc.GetPublicIdentityKey", self.closeService)
+		devicePublicIdentityKey, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DevicePublicIdentityKey, error) {
+			return rpcCallNoArg[*DevicePublicIdentityKey](rpcService, "DeviceLocalRpc.GetPublicIdentityKey", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
 		publicIdentityKey := devicePublicIdentityKey.PublicKey
-		self.lastPublicIdentityKey = publicIdentityKey
+		if current {
+			self.lastPublicIdentityKey = publicIdentityKey
+		}
 		return publicIdentityKey, true
 	}()
 	if success {
@@ -1414,11 +1452,15 @@ func (self *DeviceRemote) GetProviderFamilyTransportStatus() *ProviderFamilyTran
 		if self.service == nil {
 			return nil, false
 		}
-		status, err := rpcCallNoArg[*ProviderFamilyTransportStatus](self.service, "DeviceLocalRpc.GetProviderFamilyTransportStatus", self.closeService)
+		status, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*ProviderFamilyTransportStatus, error) {
+			return rpcCallNoArg[*ProviderFamilyTransportStatus](rpcService, "DeviceLocalRpc.GetProviderFamilyTransportStatus", rpcCleanup)
+		})
 		if err != nil || status == nil {
 			return nil, false
 		}
-		self.lastProviderFamilyTransportStatus = cloneProviderFamilyTransportStatus(status)
+		if current {
+			self.lastProviderFamilyTransportStatus = cloneProviderFamilyTransportStatus(status)
+		}
 		return status, true
 	}()
 	if success {
@@ -1445,11 +1487,15 @@ func (self *DeviceRemote) GetExtenderStatus() *ExtenderStatus {
 		}
 		// a device process from before this method degrades to the cached or
 		// empty status rather than losing its rpc session over a panel
-		status, err := rpcCallNoArgAllowMissingMethod[*DeviceRemoteExtenderStatus](self.service, "DeviceLocalRpc.GetExtenderStatus", self.closeService)
+		status, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteExtenderStatus, error) {
+			return rpcCallNoArgAllowMissingMethod[*DeviceRemoteExtenderStatus](rpcService, "DeviceLocalRpc.GetExtenderStatus", rpcCleanup)
+		})
 		if err != nil || status == nil || status.ExtenderStatus == nil {
 			return nil, false
 		}
-		self.lastExtenderStatus = status.ExtenderStatus
+		if current {
+			self.lastExtenderStatus = status.ExtenderStatus
+		}
 		return status.ExtenderStatus.toExtenderStatus(), true
 	}()
 	if success {
@@ -1477,11 +1523,9 @@ func (self *DeviceRemote) GetExtenderProvideStatus() *ExtenderProvideStatus {
 			return nil, false
 		}
 		// a device process from before this method keeps its rpc session
-		status, err := rpcCallNoArgAllowMissingMethod[*ExtenderProvideStatus](
-			self.service,
-			"DeviceLocalRpc.GetExtenderProvideStatus",
-			self.closeService,
-		)
+		status, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*ExtenderProvideStatus, error) {
+			return rpcCallNoArgAllowMissingMethod[*ExtenderProvideStatus](rpcService, "DeviceLocalRpc.GetExtenderProvideStatus", rpcCleanup)
+		})
 		if err != nil && rpcMissingMethodError(err) {
 			// the role is unsupported there even when a newer process answered
 			// before a downgrade, so the last value goes with it: a kept one
@@ -1492,7 +1536,9 @@ func (self *DeviceRemote) GetExtenderProvideStatus() *ExtenderProvideStatus {
 		if err != nil || status == nil {
 			return nil, false
 		}
-		self.lastExtenderProvideStatus = cloneExtenderProvideStatus(status)
+		if current {
+			self.lastExtenderProvideStatus = cloneExtenderProvideStatus(status)
+		}
 		return status, true
 	}()
 	if success {
@@ -1518,15 +1564,15 @@ func (self *DeviceRemote) GetClientLimitStatus() *ClientLimitStatus {
 		if self.service == nil {
 			return nil, false
 		}
-		status, err := rpcCallNoArgAllowMissingMethod[*ClientLimitStatus](
-			self.service,
-			"DeviceLocalRpc.GetClientLimitStatus",
-			self.closeService,
-		)
+		status, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*ClientLimitStatus, error) {
+			return rpcCallNoArgAllowMissingMethod[*ClientLimitStatus](rpcService, "DeviceLocalRpc.GetClientLimitStatus", rpcCleanup)
+		})
 		if err != nil || status == nil {
 			return nil, false
 		}
-		self.lastClientLimitStatus = cloneClientLimitStatus(status)
+		if current {
+			self.lastClientLimitStatus = cloneClientLimitStatus(status)
+		}
 		return status, true
 	}()
 	if success {
@@ -1557,17 +1603,14 @@ func cachedClientLimitStatus(last *ClientLimitStatus, now time.Time) *ClientLimi
 // A device process too old to answer keeps its rpc session and ends none, which
 // is what the caller reads from false.
 func (self *DeviceRemote) RetryClientLimit() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return false
 	}
-	retried, err := rpcCallNoArgAllowMissingMethod[bool](
-		self.service,
-		"DeviceLocalRpc.RetryClientLimit",
-		self.closeService,
-	)
+	retried, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.RetryClientLimit", rpcCleanup)
+	})
 	if err != nil {
 		return false
 	}
@@ -1580,26 +1623,21 @@ func (self *DeviceRemote) RetryClientLimit() bool {
 // RetryClientLimit does. A device process too old to know it gets
 // RetryClientLimit instead, which still ends the hold within its floor.
 func (self *DeviceRemote) RetryClientLimitAfterChange() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return false
 	}
-	retried, err := rpcCallNoArgAllowMissingMethod[bool](
-		self.service,
-		"DeviceLocalRpc.RetryClientLimitAfterChange",
-		self.closeService,
-	)
+	retried, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.RetryClientLimitAfterChange", rpcCleanup)
+	})
 	if err != nil {
 		if !rpcMissingMethodError(err) || self.service == nil {
 			return false
 		}
-		retried, err = rpcCallNoArgAllowMissingMethod[bool](
-			self.service,
-			"DeviceLocalRpc.RetryClientLimit",
-			self.closeService,
-		)
+		retried, err = deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.RetryClientLimit", rpcCleanup)
+		})
 		if err != nil {
 			return false
 		}
@@ -1654,13 +1692,13 @@ func (self *DeviceRemote) GetSupportsExtenderPin() bool {
 	defer self.stateLock.Unlock()
 
 	if self.service != nil {
-		supports, err := rpcCallNoArgAllowMissingMethod[bool](
-			self.service,
-			"DeviceLocalRpc.GetSupportsExtenderPin",
-			self.closeService,
-		)
+		supports, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.GetSupportsExtenderPin", rpcCleanup)
+		})
 		if err == nil {
-			self.lastSupportsExtenderPin = supports
+			if current {
+				self.lastSupportsExtenderPin = supports
+			}
 			return supports
 		}
 		if rpcMissingMethodError(err) {
@@ -1688,13 +1726,13 @@ func (self *DeviceRemote) GetProvideExtender() bool {
 		// as the status above: a device process that does not have the method
 		// yet keeps its session. The row is hidden against it, since its status
 		// reports the role unsupported.
-		provideExtender, err := rpcCallNoArgAllowMissingMethod[bool](
-			self.service,
-			"DeviceLocalRpc.GetProvideExtender",
-			self.closeService,
-		)
+		provideExtender, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.GetProvideExtender", rpcCleanup)
+		})
 		if err == nil {
-			self.lastKnownState.ProvideExtender.Set(provideExtender)
+			if current {
+				self.lastKnownState.ProvideExtender.Set(provideExtender)
+			}
 			return provideExtender
 		}
 	}
@@ -1714,8 +1752,7 @@ func (self *DeviceRemote) SetProvideExtender(provideExtender bool) {
 	if self.hostedIncompatibleGuarded("SetProvideExtender") {
 		return
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	// a queued value is kept as last known too, so the getter answers it while
 	// a sync that took it is in flight (device_remote_setting_state.go)
@@ -1724,12 +1761,9 @@ func (self *DeviceRemote) SetProvideExtender(provideExtender bool) {
 		self.lastKnownState.ProvideExtender.Set(provideExtender)
 		return
 	}
-	err := rpcCallVoidAllowMissingMethod(
-		self.service,
-		"DeviceLocalRpc.SetProvideExtender",
-		provideExtender,
-		self.closeService,
-	)
+	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetProvideExtender", provideExtender, rpcCleanup)
+	})
 	switch {
 	case err == nil:
 		self.state.ProvideExtender.Unset()
@@ -1758,13 +1792,13 @@ func (self *DeviceRemote) GetProvideExtenderPortMapping() bool {
 		return self.state.ProvideExtenderPortMapping.Value
 	}
 	if self.service != nil {
-		portMapping, err := rpcCallNoArgAllowMissingMethod[bool](
-			self.service,
-			"DeviceLocalRpc.GetProvideExtenderPortMapping",
-			self.closeService,
-		)
+		portMapping, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.GetProvideExtenderPortMapping", rpcCleanup)
+		})
 		if err == nil {
-			self.lastKnownState.ProvideExtenderPortMapping.Set(portMapping)
+			if current {
+				self.lastKnownState.ProvideExtenderPortMapping.Set(portMapping)
+			}
 			return portMapping
 		}
 	}
@@ -1782,8 +1816,7 @@ func (self *DeviceRemote) SetProvideExtenderPortMapping(portMapping bool) {
 	if self.hostedIncompatibleGuarded("SetProvideExtenderPortMapping") {
 		return
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	// a queued value is kept as last known too, as SetProvideExtender keeps it
 	if self.service == nil {
@@ -1791,12 +1824,9 @@ func (self *DeviceRemote) SetProvideExtenderPortMapping(portMapping bool) {
 		self.lastKnownState.ProvideExtenderPortMapping.Set(portMapping)
 		return
 	}
-	err := rpcCallVoidAllowMissingMethod(
-		self.service,
-		"DeviceLocalRpc.SetProvideExtenderPortMapping",
-		portMapping,
-		self.closeService,
-	)
+	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetProvideExtenderPortMapping", portMapping, rpcCleanup)
+	})
 	switch {
 	case err == nil:
 		self.state.ProvideExtenderPortMapping.Unset()
@@ -1824,13 +1854,13 @@ func (self *DeviceRemote) GetMeasurementsEnabled() bool {
 		return self.state.MeasurementsEnabled.Value
 	}
 	if self.service != nil {
-		measurementsEnabled, err := rpcCallNoArgAllowMissingMethod[bool](
-			self.service,
-			"DeviceLocalRpc.GetMeasurementsEnabled",
-			self.closeService,
-		)
+		measurementsEnabled, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.GetMeasurementsEnabled", rpcCleanup)
+		})
 		if err == nil {
-			self.lastKnownState.MeasurementsEnabled.Set(measurementsEnabled)
+			if current {
+				self.lastKnownState.MeasurementsEnabled.Set(measurementsEnabled)
+			}
 			return measurementsEnabled
 		}
 	}
@@ -1849,8 +1879,7 @@ func (self *DeviceRemote) SetMeasurementsEnabled(measurementsEnabled bool) {
 	if self.hostedIncompatibleGuarded("SetMeasurementsEnabled") {
 		return
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	// a queued value is kept as last known too, as SetProvideExtender keeps it
 	if self.service == nil {
@@ -1858,12 +1887,9 @@ func (self *DeviceRemote) SetMeasurementsEnabled(measurementsEnabled bool) {
 		self.lastKnownState.MeasurementsEnabled.Set(measurementsEnabled)
 		return
 	}
-	err := rpcCallVoidAllowMissingMethod(
-		self.service,
-		"DeviceLocalRpc.SetMeasurementsEnabled",
-		measurementsEnabled,
-		self.closeService,
-	)
+	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetMeasurementsEnabled", measurementsEnabled, rpcCleanup)
+	})
 	switch {
 	case err == nil:
 		self.state.MeasurementsEnabled.Unset()
@@ -1896,19 +1922,15 @@ func (self *DeviceRemote) ResetExtenders() {
 		resetId = self.networkSpace.ResetExtenders()
 	}
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		self.state.ExtenderReset.Set(resetId)
 		return
 	}
-	err := rpcCallVoidAllowMissingMethod(
-		self.service,
-		"DeviceLocalRpc.ApplyExtenderReset",
-		resetId,
-		self.closeService,
-	)
+	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.ApplyExtenderReset", resetId, rpcCleanup)
+	})
 	switch {
 	case err == nil:
 		self.state.ExtenderReset.Unset()
@@ -1933,11 +1955,9 @@ func (self *DeviceRemote) GetExtenderStats() *ExtenderStats {
 	if self.service == nil {
 		return nil
 	}
-	stats, err := rpcCallNoArgAllowMissingMethod[*DeviceRemoteExtenderStats](
-		self.service,
-		"DeviceLocalRpc.GetExtenderStats",
-		self.closeService,
-	)
+	stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteExtenderStats, error) {
+		return rpcCallNoArgAllowMissingMethod[*DeviceRemoteExtenderStats](rpcService, "DeviceLocalRpc.GetExtenderStats", rpcCleanup)
+	})
 	if err != nil || stats == nil {
 		return nil
 	}
@@ -1953,12 +1973,16 @@ func (self *DeviceRemote) GetProviderIdentities() *ProviderIdentityList {
 			return nil, false
 		}
 
-		deviceProviderIdentities, err := rpcCallNoArg[*DeviceProviderIdentities](self.service, "DeviceLocalRpc.GetProviderIdentities", self.closeService)
+		deviceProviderIdentities, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceProviderIdentities, error) {
+			return rpcCallNoArg[*DeviceProviderIdentities](rpcService, "DeviceLocalRpc.GetProviderIdentities", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
 		providerIdentities := deviceProviderIdentities.toProviderIdentityList()
-		self.lastProviderIdentities = providerIdentities.getAll()
+		if current {
+			self.lastProviderIdentities = providerIdentities.getAll()
+		}
 		return providerIdentities, true
 	}()
 	if success {
@@ -2123,15 +2147,16 @@ func (self *DeviceRemote) SetTunnelStarted(tunnelStarted bool) {
 	if self.hostedIncompatibleGuarded("SetTunnelStarted") {
 		return
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func() bool {
 		if self.service == nil {
 			return false
 		}
 
-		err := rpcCallVoid(self.service, "DeviceLocalRpc.SetTunnelStarted", tunnelStarted, self.closeService)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoid(rpcService, "DeviceLocalRpc.SetTunnelStarted", tunnelStarted, rpcCleanup)
+		})
 		if err != nil {
 			return false
 		}
@@ -2154,11 +2179,15 @@ func (self *DeviceRemote) GetTunnelStarted() bool {
 			return false, false
 		}
 
-		tunnelStarted, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetTunnelStarted", self.closeService)
+		tunnelStarted, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetTunnelStarted", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.TunnelStarted.Set(tunnelStarted)
+		if current {
+			self.lastKnownState.TunnelStarted.Set(tunnelStarted)
+		}
 		return tunnelStarted, true
 	}()
 	if success {
@@ -2210,12 +2239,16 @@ func (self *DeviceRemote) GetWindowStatus() *WindowStatus {
 			return nil, false
 		}
 
-		status, err := rpcCallNoArg[*DeviceRemoteWindowStatus](self.service, "DeviceLocalRpc.GetWindowStatus", self.closeService)
+		status, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteWindowStatus, error) {
+			return rpcCallNoArg[*DeviceRemoteWindowStatus](rpcService, "DeviceLocalRpc.GetWindowStatus", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
 		windowStatus := status.WindowStatus
-		self.lastKnownState.WindowStatus.Set(windowStatus)
+		if current {
+			self.lastKnownState.WindowStatus.Set(windowStatus)
+		}
 		return windowStatus, true
 	}()
 	if success {
@@ -2241,7 +2274,9 @@ func (self *DeviceRemote) GetStats() *DeviceStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceStats](self.service, "DeviceLocalRpc.GetStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceStats, error) {
+			return rpcCallNoArg[*DeviceStats](rpcService, "DeviceLocalRpc.GetStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -2267,7 +2302,9 @@ func (self *DeviceRemote) GetShouldShowRatingDialog() bool {
 			return false, false
 		}
 
-		shouldShowRatingDialog, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetShouldShowRatingDialog", self.closeService)
+		shouldShowRatingDialog, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetShouldShowRatingDialog", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
@@ -2295,11 +2332,15 @@ func (self *DeviceRemote) GetCanShowRatingDialog() bool {
 			return false, false
 		}
 
-		canShowRatingDialog, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetCanShowRatingDialog", self.closeService)
+		canShowRatingDialog, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetCanShowRatingDialog", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.CanShowRatingDialog.Set(canShowRatingDialog)
+		if current {
+			self.lastKnownState.CanShowRatingDialog.Set(canShowRatingDialog)
+		}
 		return canShowRatingDialog, true
 	}()
 	if success {
@@ -2314,15 +2355,16 @@ func (self *DeviceRemote) GetCanShowRatingDialog() bool {
 func (self *DeviceRemote) SetCanShowRatingDialog(canShowRatingDialog bool) {
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetCanShowRatingDialog", canShowRatingDialog, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetCanShowRatingDialog", canShowRatingDialog, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -2360,11 +2402,15 @@ func (self *DeviceRemote) GetCanPromptIntroFunnel() bool {
 			return false, false
 		}
 
-		canPromptIntroFunnel, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetCanPromptIntroFunnel", self.closeService)
+		canPromptIntroFunnel, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetCanPromptIntroFunnel", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.CanPromptIntroFunnel.Set(canPromptIntroFunnel)
+		if current {
+			self.lastKnownState.CanPromptIntroFunnel.Set(canPromptIntroFunnel)
+		}
 		return canPromptIntroFunnel, true
 	}()
 	if success {
@@ -2379,15 +2425,16 @@ func (self *DeviceRemote) GetCanPromptIntroFunnel() bool {
 func (self *DeviceRemote) SetCanPromptIntroFunnel(canPromptIntroFunnel bool) {
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetCanPromptIntroFunnel", canPromptIntroFunnel, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetCanPromptIntroFunnel", canPromptIntroFunnel, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -2421,11 +2468,15 @@ func (self *DeviceRemote) GetCanRefer() bool {
 			return false, false
 		}
 
-		canRefer, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetCanRefer", self.closeService)
+		canRefer, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetCanRefer", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.CanRefer.Set(canRefer)
+		if current {
+			self.lastKnownState.CanRefer.Set(canRefer)
+		}
 		return canRefer, true
 	}()
 	if success {
@@ -2440,15 +2491,16 @@ func (self *DeviceRemote) GetCanRefer() bool {
 func (self *DeviceRemote) SetCanRefer(canRefer bool) {
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetCanRefer", canRefer, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetCanRefer", canRefer, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -2482,11 +2534,15 @@ func (self *DeviceRemote) GetAllowForeground() bool {
 			return false, false
 		}
 
-		allowForeground, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetAllowForeground", self.closeService)
+		allowForeground, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetAllowForeground", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.AllowForeground.Set(allowForeground)
+		if current {
+			self.lastKnownState.AllowForeground.Set(allowForeground)
+		}
 		return allowForeground, true
 	}()
 	if success {
@@ -2501,15 +2557,16 @@ func (self *DeviceRemote) GetAllowForeground() bool {
 func (self *DeviceRemote) SetAllowForeground(allowForeground bool) {
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetAllowForeground", allowForeground, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetAllowForeground", allowForeground, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -2541,15 +2598,16 @@ func (self *DeviceRemote) SetRouteLocal(routeLocal bool) {
 	}
 	deliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetRouteLocal", routeLocal, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetRouteLocal", routeLocal, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -2583,11 +2641,15 @@ func (self *DeviceRemote) GetRouteLocal() bool {
 			return false, false
 		}
 
-		routeLocal, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetRouteLocal", self.closeService)
+		routeLocal, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetRouteLocal", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.RouteLocal.Set(routeLocal)
+		if current {
+			self.lastKnownState.RouteLocal.Set(routeLocal)
+		}
 		return routeLocal, true
 	}()
 	if success {
@@ -2601,15 +2663,16 @@ func (self *DeviceRemote) SetBlockerEnabled(blockerEnabled bool) {
 	deliver := false
 	var save func()
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetBlockerEnabled", blockerEnabled, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetBlockerEnabled", blockerEnabled, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -2649,12 +2712,16 @@ func (self *DeviceRemote) GetBlockerEnabled() bool {
 				return false, false
 			}
 
-			blockerEnabled, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetBlockerEnabled", self.closeService)
+			blockerEnabled, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+				return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetBlockerEnabled", rpcCleanup)
+			})
 			if err != nil {
 				return false, false
 			}
-			self.lastKnownState.BlockerEnabled.Set(blockerEnabled)
-			save = self.learnBlockerEnabledWithLock(blockerEnabled, deviceRemoteSettingReported)
+			if current {
+				self.lastKnownState.BlockerEnabled.Set(blockerEnabled)
+				save = self.learnBlockerEnabledWithLock(blockerEnabled, deviceRemoteSettingReported)
+			}
 			return blockerEnabled, true
 		}()
 		if success {
@@ -3155,15 +3222,16 @@ func (self *DeviceRemote) GetAuthLogoutCause() string {
 func (self *DeviceRemote) LoadProvideSecretKeys(provideSecretKeyList *ProvideSecretKeyList) {
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.LoadProvideSecretKeys", provideSecretKeyList.getAll(), self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.LoadProvideSecretKeys", provideSecretKeyList.getAll(), rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3190,15 +3258,16 @@ func (self *DeviceRemote) LoadProvideSecretKeys(provideSecretKeyList *ProvideSec
 }
 
 func (self *DeviceRemote) InitProvideSecretKeys() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func() bool {
 		if self.service == nil {
 			return false
 		}
 
-		err := rpcCallNoArgVoid(self.service, "DeviceLocalRpc.InitProvideSecretKeys", self.closeService)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.InitProvideSecretKeys", rpcCleanup)
+		})
 		if err != nil {
 			return false
 		}
@@ -3233,11 +3302,15 @@ func (self *DeviceRemote) GetProvideControlMode() ProvideControlMode {
 			return ProvideControlModeAuto, false
 		}
 
-		provideControlMode, err := rpcCallNoArg[ProvideControlMode](self.service, "DeviceLocalRpc.GetProvideControlMode", self.closeService)
+		provideControlMode, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (ProvideControlMode, error) {
+			return rpcCallNoArg[ProvideControlMode](rpcService, "DeviceLocalRpc.GetProvideControlMode", rpcCleanup)
+		})
 		if err != nil {
 			return ProvideControlModeAuto, false
 		}
-		self.lastKnownState.ProvideControlMode.Set(provideControlMode)
+		if current {
+			self.lastKnownState.ProvideControlMode.Set(provideControlMode)
+		}
 		return provideControlMode, true
 	}()
 	if success {
@@ -3258,15 +3331,16 @@ func (self *DeviceRemote) SetProvideControlMode(mode ProvideControlMode) {
 	provideModeDeliver := false
 	provideEnabledDeliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetProvideControlMode", mode, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetProvideControlMode", mode, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3310,11 +3384,15 @@ func (self *DeviceRemote) GetProvideEnabled() bool {
 			return false, false
 		}
 
-		provideEnabled, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetProvideEnabled", self.closeService)
+		provideEnabled, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetProvideEnabled", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.ProvideEnabled.Set(provideEnabled)
+		if current {
+			self.lastKnownState.ProvideEnabled.Set(provideEnabled)
+		}
 		return provideEnabled, true
 	}()
 	if success {
@@ -3379,11 +3457,15 @@ func (self *DeviceRemote) GetConnectEnabled() bool {
 			return false, false
 		}
 
-		connectEnabled, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetConnectEnabled", self.closeService)
+		connectEnabled, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetConnectEnabled", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.ConnectEnabled.Set(connectEnabled)
+		if current {
+			self.lastKnownState.ConnectEnabled.Set(connectEnabled)
+		}
 		return connectEnabled, true
 	}()
 	if success {
@@ -3403,15 +3485,16 @@ func (self *DeviceRemote) SetProvideMode(provideMode ProvideMode) {
 	deliver := false
 	provideEnabledDeliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetProvideMode", provideMode, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetProvideMode", provideMode, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3457,12 +3540,16 @@ func (self *DeviceRemote) GetProvideMode() ProvideMode {
 			return empty, false
 		}
 
-		provideMode, err := rpcCallNoArg[ProvideMode](self.service, "DeviceLocalRpc.GetProvideMode", self.closeService)
+		provideMode, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (ProvideMode, error) {
+			return rpcCallNoArg[ProvideMode](rpcService, "DeviceLocalRpc.GetProvideMode", rpcCleanup)
+		})
 		if err != nil {
 			var empty ProvideMode
 			return empty, false
 		}
-		self.lastKnownState.ProvideMode.Set(provideMode)
+		if current {
+			self.lastKnownState.ProvideMode.Set(provideMode)
+		}
 		return provideMode, true
 	}()
 	if success {
@@ -3525,15 +3612,16 @@ func (self *DeviceRemote) SetProvidePaused(providePaused bool) {
 	}
 	deliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetProvidePaused", providePaused, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetProvidePaused", providePaused, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3567,11 +3655,15 @@ func (self *DeviceRemote) GetProvidePaused() bool {
 			return false, false
 		}
 
-		providePaused, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetProvidePaused", self.closeService)
+		providePaused, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetProvidePaused", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.ProvidePaused.Set(providePaused)
+		if current {
+			self.lastKnownState.ProvidePaused.Set(providePaused)
+		}
 		return providePaused, true
 	}()
 	if success {
@@ -3587,15 +3679,16 @@ func (self *DeviceRemote) SetProvideNetworkMode(provideNetworkMode ProvideNetwor
 	}
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetProvideNetworkMode", provideNetworkMode, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetProvideNetworkMode", provideNetworkMode, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3629,11 +3722,15 @@ func (self *DeviceRemote) GetProvideNetworkMode() ProvideNetworkMode {
 			return ProvideNetworkModeWiFi, false
 		}
 
-		provideNetworkMode, err := rpcCallNoArg[ProvideNetworkMode](self.service, "DeviceLocalRpc.GetProvideNetworkMode", self.closeService)
+		provideNetworkMode, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (ProvideNetworkMode, error) {
+			return rpcCallNoArg[ProvideNetworkMode](rpcService, "DeviceLocalRpc.GetProvideNetworkMode", rpcCleanup)
+		})
 		if err != nil {
 			return ProvideNetworkModeWiFi, false
 		}
-		self.lastKnownState.ProvideNetworkMode.Set(provideNetworkMode)
+		if current {
+			self.lastKnownState.ProvideNetworkMode.Set(provideNetworkMode)
+		}
 		return provideNetworkMode, true
 	}()
 	if success {
@@ -3648,15 +3745,16 @@ func (self *DeviceRemote) GetProvideNetworkMode() ProvideNetworkMode {
 func (self *DeviceRemote) SetOffline(offline bool) {
 	deliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetOffline", offline, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetOffline", offline, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3691,11 +3789,15 @@ func (self *DeviceRemote) GetOffline() bool {
 			return false, false
 		}
 
-		offline, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetOffline", self.closeService)
+		offline, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetOffline", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.Offline.Set(offline)
+		if current {
+			self.lastKnownState.Offline.Set(offline)
+		}
 		return offline, true
 	}()
 	if success {
@@ -3712,15 +3814,16 @@ func (self *DeviceRemote) SetVpnInterfaceWhileOffline(vpnInterfaceWhileOffline b
 	vpnInterfaceWhileOfflineDeliver := false
 	offlineDeliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetVpnInterfaceWhileOffline", vpnInterfaceWhileOffline, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetVpnInterfaceWhileOffline", vpnInterfaceWhileOffline, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3759,11 +3862,15 @@ func (self *DeviceRemote) GetVpnInterfaceWhileOffline() bool {
 			return false, false
 		}
 
-		vpnInterfaceWhileOffline, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.GetVpnInterfaceWhileOffline", self.closeService)
+		vpnInterfaceWhileOffline, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+			return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.GetVpnInterfaceWhileOffline", rpcCleanup)
+		})
 		if err != nil {
 			return false, false
 		}
-		self.lastKnownState.VpnInterfaceWhileOffline.Set(vpnInterfaceWhileOffline)
+		if current {
+			self.lastKnownState.VpnInterfaceWhileOffline.Set(vpnInterfaceWhileOffline)
+		}
 		return vpnInterfaceWhileOffline, true
 	}()
 	if success {
@@ -3786,8 +3893,7 @@ func (self *DeviceRemote) RemoveDestination() {
 	provideModeDeliver := false
 	provideEnabledDeliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.state.RemoveDestination.IsSet ||
 			(!self.state.Destination.IsSet &&
@@ -3801,7 +3907,9 @@ func (self *DeviceRemote) RemoveDestination() {
 				return false
 			}
 
-			err := rpcCallNoArgVoid(self.service, "DeviceLocalRpc.RemoveDestination", self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.RemoveDestination", rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3854,8 +3962,7 @@ func (self *DeviceRemote) SetDestination(location *ConnectLocation, specs *Provi
 	provideModeDeliver := false
 	provideEnabledDeliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.state.Destination.IsSet &&
 			deviceRemoteDestinationsEqual(self.state.Destination.Value, destination) {
@@ -3874,7 +3981,9 @@ func (self *DeviceRemote) SetDestination(location *ConnectLocation, specs *Provi
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetDestination", destination, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetDestination", destination, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -3956,8 +4065,7 @@ func (self *DeviceRemote) setConnectLocation(location *ConnectLocation, rebuild 
 	provideModeDeliver := false
 	provideEnabledDeliver := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		// Only a pending SetConnectLocation carries enough provenance to
 		// suppress here. A last-known Location may have come from a custom
@@ -3976,7 +4084,9 @@ func (self *DeviceRemote) setConnectLocation(location *ConnectLocation, rebuild 
 				return false
 			}
 
-			err := rpcCallVoid(self.service, rpcMethod, deviceRemoteLocation, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, rpcMethod, deviceRemoteLocation, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -4031,13 +4141,17 @@ func (self *DeviceRemote) GetConnectLocation() *ConnectLocation {
 			return nil, false
 		}
 
-		deviceRemoteLocation, err := rpcCallNoArg[*DeviceRemoteConnectLocation](self.service, "DeviceLocalRpc.GetConnectLocation", self.closeService)
+		deviceRemoteLocation, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteConnectLocation, error) {
+			return rpcCallNoArg[*DeviceRemoteConnectLocation](rpcService, "DeviceLocalRpc.GetConnectLocation", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
-		self.lastKnownState.Location.Set(deviceRemoteLocation)
-		self.lastKnownState.Destination.Unset()
-		self.lastKnownState.RemoveDestination.Unset()
+		if current {
+			self.lastKnownState.Location.Set(deviceRemoteLocation)
+			self.lastKnownState.Destination.Unset()
+			self.lastKnownState.RemoveDestination.Unset()
+		}
 		return deviceRemoteLocation.toConnectLocation(), true
 	}()
 	if success {
@@ -4087,11 +4201,15 @@ func (self *DeviceRemote) GetDefaultLocation() *ConnectLocation {
 			return nil, false
 		}
 
-		defaultLocation, err := rpcCallNoArg[*DeviceRemoteConnectLocation](self.service, "DeviceLocalRpc.GetDefaultLocation", self.closeService)
+		defaultLocation, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteConnectLocation, error) {
+			return rpcCallNoArg[*DeviceRemoteConnectLocation](rpcService, "DeviceLocalRpc.GetDefaultLocation", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
-		self.lastKnownState.DefaultLocation.Set(defaultLocation)
+		if current {
+			self.lastKnownState.DefaultLocation.Set(defaultLocation)
+		}
 		return defaultLocation.toConnectLocation(), true
 	}()
 	if success {
@@ -4113,8 +4231,7 @@ func (self *DeviceRemote) SetDefaultLocation(connectLocation *ConnectLocation) {
 	deviceRemoteLocation := newDeviceRemoteDefaultLocation(connectLocation)
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.state.DefaultLocation.IsSet {
 			if self.state.DefaultLocation.Value != nil {
@@ -4136,7 +4253,9 @@ func (self *DeviceRemote) SetDefaultLocation(connectLocation *ConnectLocation) {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetDefaultLocation", deviceRemoteLocation, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetDefaultLocation", deviceRemoteLocation, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -4157,15 +4276,16 @@ func (self *DeviceRemote) SetDefaultLocation(connectLocation *ConnectLocation) {
 }
 
 func (self *DeviceRemote) Shuffle() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func() bool {
 		if self.service == nil {
 			return false
 		}
 
-		err := rpcCallNoArgVoid(self.service, "DeviceLocalRpc.Shuffle", self.closeService)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.Shuffle", rpcCleanup)
+		})
 		if err != nil {
 			return false
 		}
@@ -4345,8 +4465,7 @@ func (self *DeviceRemote) windowMonitor() windowMonitor {
 }
 
 func (self *DeviceRemote) windowMonitorAddMonitorEventCallback(windowMonitor *deviceRemoteWindowMonitor, monitorEventCallback connect.MonitorEventFunction) func() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if existing, ok := self.windowMonitors[windowMonitor.windowId]; ok && existing != windowMonitor {
 		// IDs are unique, but do not allow an obsolete object to replace a live
@@ -4382,8 +4501,7 @@ func (self *DeviceRemote) windowMonitorAddMonitorEventCallback(windowMonitor *de
 	}
 
 	return func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		delete(windowMonitor.listeners, listenerId)
 		if len(windowMonitor.listeners) == 0 {
@@ -4396,7 +4514,9 @@ func (self *DeviceRemote) windowMonitorAddMonitorEventCallback(windowMonitor *de
 					WindowId:   windowMonitor.windowId,
 					ListenerId: listenerId,
 				}
-				err := rpcCallVoid(self.service, "DeviceLocalRpc.RemoveWindowMonitorEventListener", windowListenerId, self.closeService)
+				err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+					return rpcCallVoid(rpcService, "DeviceLocalRpc.RemoveWindowMonitorEventListener", windowListenerId, rpcCleanup)
+				})
 				if err != nil {
 					return
 				}
@@ -4424,7 +4544,9 @@ func (self *DeviceRemote) windowMonitorEvents(windowMonitor *deviceRemoteWindowM
 		return &connect.WindowExpandEvent{}, map[connect.Id]*connect.ProviderEvent{}, false
 	}
 
-	event, err := rpcCallNoArg[*DeviceRemoteWindowMonitorEvent](self.service, "DeviceLocalRpc.WindowMonitorEvents", self.closeService)
+	event, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteWindowMonitorEvent, error) {
+		return rpcCallNoArg[*DeviceRemoteWindowMonitorEvent](rpcService, "DeviceLocalRpc.WindowMonitorEvents", rpcCleanup)
+	})
 	if err != nil {
 		return &connect.WindowExpandEvent{}, map[connect.Id]*connect.ProviderEvent{}, false
 	}
@@ -4485,15 +4607,16 @@ func (self *deviceRemoteWindowMonitor) EventsWithAvailability() (*connect.Window
 }
 
 func (self *DeviceRemote) egressSecurityPolicyStats(reset bool) connect.SecurityPolicyStats {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	stats, success := func() (connect.SecurityPolicyStats, bool) {
 		if self.service == nil {
 			return connect.SecurityPolicyStats{}, false
 		}
 
-		stats, err := rpcCall[connect.SecurityPolicyStats](self.service, "DeviceLocalRpc.EgressSecurityPolicyStats", reset, self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (connect.SecurityPolicyStats, error) {
+			return rpcCall[connect.SecurityPolicyStats](rpcService, "DeviceLocalRpc.EgressSecurityPolicyStats", reset, rpcCleanup)
+		})
 		if err != nil {
 			return connect.SecurityPolicyStats{}, false
 		}
@@ -4530,15 +4653,16 @@ func (self *DeviceRemote) egressSecurityPolicyStats(reset bool) connect.Security
 
 /*
 func (self *DeviceRemote) resetEgressSecurityPolicyStats() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func()(bool) {
 		if self.service == nil {
 			return false
 		}
 
-		err := rpcCallNoArgVoid(self.service, "DeviceLocalRpc.ResetEgressSecurityPolicyStats", self.closeService)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+	return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.ResetEgressSecurityPolicyStats", rpcCleanup)
+})
 		if err != nil {
 			return false
 		}
@@ -4554,15 +4678,16 @@ func (self *DeviceRemote) resetEgressSecurityPolicyStats() {
 */
 
 func (self *DeviceRemote) ingressSecurityPolicyStats(reset bool) connect.SecurityPolicyStats {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	stats, success := func() (connect.SecurityPolicyStats, bool) {
 		if self.service == nil {
 			return connect.SecurityPolicyStats{}, false
 		}
 
-		stats, err := rpcCall[connect.SecurityPolicyStats](self.service, "DeviceLocalRpc.IngressSecurityPolicyStats", reset, self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (connect.SecurityPolicyStats, error) {
+			return rpcCall[connect.SecurityPolicyStats](rpcService, "DeviceLocalRpc.IngressSecurityPolicyStats", reset, rpcCleanup)
+		})
 		if err != nil {
 			return connect.SecurityPolicyStats{}, false
 		}
@@ -4599,15 +4724,16 @@ func (self *DeviceRemote) ingressSecurityPolicyStats(reset bool) connect.Securit
 
 /*
 func (self *DeviceRemote) resetIngressSecurityPolicyStats() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func()(bool) {
 		if self.service == nil {
 			return false
 		}
 
-		err := rpcCallNoArgVoid(self.service, "DeviceLocalRpc.ResetIngressSecurityPolicyStats", self.closeService)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+	return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.ResetIngressSecurityPolicyStats", rpcCleanup)
+})
 		if err != nil {
 			return false
 		}
@@ -4649,7 +4775,9 @@ func (self *DeviceRemote) securityPolicyReasons(name string, reset bool) connect
 	if self.service == nil {
 		return connect.SecurityPolicyReasonStats{}
 	}
-	reasons, err := rpcCall[connect.SecurityPolicyReasonStats](self.service, name, reset, self.closeService)
+	reasons, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (connect.SecurityPolicyReasonStats, error) {
+		return rpcCall[connect.SecurityPolicyReasonStats](rpcService, name, reset, rpcCleanup)
+	})
 	if err != nil {
 		return connect.SecurityPolicyReasonStats{}
 	}
@@ -4715,8 +4843,7 @@ func listenerList[T any](listenerMap map[connect.Id]T) []T {
 // the next sync applies over it: it is neither kept as last known nor told.
 func (self *DeviceRemote) canShowRatingDialogChanged(canShowRatingDialog bool, reported bool) {
 	listenerList := func() []CanShowRatingDialogChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if reported && self.state.CanShowRatingDialog.IsSet {
 			return nil
 		}
@@ -4735,8 +4862,7 @@ func (self *DeviceRemote) canShowRatingDialogChanged(canShowRatingDialog bool, r
 // the next sync applies over it: it is neither kept as last known nor told.
 func (self *DeviceRemote) canPromptIntroFunnelChanged(canPromptIntroFunnel bool, reported bool) {
 	listenerList := func() []CanPromptIntroFunnelChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if reported && self.state.CanPromptIntroFunnel.IsSet {
 			return nil
 		}
@@ -4755,8 +4881,7 @@ func (self *DeviceRemote) canPromptIntroFunnelChanged(canPromptIntroFunnel bool,
 // the next sync applies over it: it is neither kept as last known nor told.
 func (self *DeviceRemote) allowForegroundChanged(allowForeground bool, reported bool) {
 	listenerList := func() []AllowForegroundChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if reported && self.state.AllowForeground.IsSet {
 			return nil
 		}
@@ -4775,8 +4900,7 @@ func (self *DeviceRemote) allowForegroundChanged(allowForeground bool, reported 
 // the next sync applies over it: it is neither kept as last known nor told.
 func (self *DeviceRemote) canReferChanged(canRefer bool, reported bool) {
 	listenerList := func() []CanReferChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if reported && self.state.CanRefer.IsSet {
 			return nil
 		}
@@ -4792,8 +4916,7 @@ func (self *DeviceRemote) canReferChanged(canRefer bool, reported bool) {
 
 func (self *DeviceRemote) providerIdentitiesChanged(providerIdentities *ProviderIdentityList) {
 	listenerList := func() []ProviderIdentityChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if providerIdentities != nil {
 			self.lastProviderIdentities = providerIdentities.getAll()
 		} else {
@@ -4814,8 +4937,7 @@ func (self *DeviceRemote) providerIdentitiesChanged(providerIdentities *Provider
 func (self *DeviceRemote) performanceProfileReported(performanceProfile *PerformanceProfile) {
 	performanceProfile = clonePerformanceProfile(performanceProfile)
 	listenerList := func() []PerformanceProfileChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if self.state.PerformanceProfile.IsSet {
 			return nil
 		}
@@ -4836,8 +4958,7 @@ func (self *DeviceRemote) performanceProfileReported(performanceProfile *Perform
 // the next sync applies over it: it is neither kept as last known nor told.
 func (self *DeviceRemote) provideNetworkModeChanged(provideNetworkMode ProvideNetworkMode, reported bool) {
 	listenerList := func() []ProvideNetworkModeChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if reported && self.state.ProvideNetworkMode.IsSet {
 			return nil
 		}
@@ -4856,8 +4977,7 @@ func (self *DeviceRemote) provideNetworkModeChanged(provideNetworkMode ProvideNe
 // the next sync applies over it: it is neither kept as last known nor told.
 func (self *DeviceRemote) defaultLocationChanged(location *ConnectLocation, reported bool) {
 	listenerList := func() []DefaultLocationChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if reported && self.state.DefaultLocation.IsSet {
 			return nil
 		}
@@ -4873,8 +4993,7 @@ func (self *DeviceRemote) defaultLocationChanged(location *ConnectLocation, repo
 
 func (self *DeviceRemote) provideSecretKeysChanged(provideSecretKeys []*ProvideSecretKey) {
 	listenerList := func() []ProvideSecretKeysListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.provideSecretKeysListeners)
 	}()
 	provideSecretKeyList := NewProvideSecretKeyList()
@@ -4888,8 +5007,7 @@ func (self *DeviceRemote) provideSecretKeysChanged(provideSecretKeys []*ProvideS
 
 func (self *DeviceRemote) tunnelChanged(tunnelStarted bool) {
 	listenerList := func() []TunnelChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		self.lastKnownState.TunnelStarted.Set(tunnelStarted)
 		return listenerList(self.tunnelChangeListeners)
 	}()
@@ -4902,8 +5020,7 @@ func (self *DeviceRemote) tunnelChanged(tunnelStarted bool) {
 
 func (self *DeviceRemote) contractStatusChanged(contractStatus *ContractStatus) {
 	listenerList := func() []ContractStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		self.lastKnownState.ContractStatus.Set(contractStatus)
 		self.contractStatusRevision++
 		return listenerList(self.contractStatusChangeListeners)
@@ -4933,8 +5050,7 @@ func (self *DeviceRemote) authLogout() {
 
 func (self *DeviceRemote) windowStatusChanged(windowStatus *WindowStatus) {
 	listenerList := func() []WindowStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		self.lastKnownState.WindowStatus.Set(windowStatus)
 		return listenerList(self.windowStatusChangeListeners)
 	}()
@@ -4951,8 +5067,7 @@ func (self *DeviceRemote) windowStatusChanged(windowStatus *WindowStatus) {
 func (self *DeviceRemote) extenderStatusChanged(extenderStatusRpc *ExtenderStatusRpc) {
 	status := extenderStatusRpc.toExtenderStatus()
 	listenerList := func() []ExtenderStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if extenderStatusRpc != nil {
 			self.lastExtenderStatus = extenderStatusRpc
 		}
@@ -4970,8 +5085,7 @@ func (self *DeviceRemote) extenderStatusChanged(extenderStatusRpc *ExtenderStatu
 // last published (N2).
 func (self *DeviceRemote) extenderProvideStatusChanged(status *ExtenderProvideStatus) {
 	listenerList := func() []ExtenderProvideStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if status != nil {
 			self.lastExtenderProvideStatus = cloneExtenderProvideStatus(status)
 		}
@@ -4995,8 +5109,7 @@ func (self *DeviceRemote) extenderProvideStatusChanged(status *ExtenderProvideSt
 // still answers when the device retries.
 func (self *DeviceRemote) clientLimitStatusChanged(status *ClientLimitStatus) {
 	listenerList := func() []ClientLimitStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if status != nil {
 			self.lastClientLimitStatus = cloneClientLimitStatus(status)
 		}
@@ -5024,8 +5137,7 @@ func (self *DeviceRemote) transportDelayChanged(delay *TransportDelay) {
 		published = noneTransportDelay()
 	}
 	listenerList := func() []TransportDelayChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		self.lastTransportDelay = cloneTransportDelay(published)
 		self.transportDelayRevision++
 		return listenerList(self.transportDelayChangeListeners)
@@ -5039,8 +5151,7 @@ func (self *DeviceRemote) transportDelayChanged(delay *TransportDelay) {
 
 func (self *DeviceRemote) blockActionWindowChanged(blockActionWindow *BlockActionWindow) {
 	listenerList := func() []BlockActionWindowChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.blockActionWindowChangeListeners)
 	}()
 	for _, blockActionWindowChangeListener := range listenerList {
@@ -5052,8 +5163,7 @@ func (self *DeviceRemote) blockActionWindowChanged(blockActionWindow *BlockActio
 
 func (self *DeviceRemote) blockStatsChanged(blockStats *BlockStats) {
 	listenerList := func() []BlockStatsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.blockStatsChangeListeners)
 	}()
 	for _, blockStatsChangeListener := range listenerList {
@@ -5072,8 +5182,7 @@ func (self *DeviceRemote) blockActionOverridesChanged(
 ) {
 	var save func()
 	listenerList := func() []BlockActionOverridesChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if source == deviceRemoteSettingReported && self.state.BlockActionOverrides.IsSet {
 			// made before the device had the pending write, which the next
 			// sync applies over it: neither kept, told nor saved
@@ -5095,8 +5204,7 @@ func (self *DeviceRemote) blockActionOverridesChanged(
 
 func (self *DeviceRemote) packetStatsChanged(packetStats *PacketStats) {
 	listenerList := func() []PacketStatsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.packetStatsChangeListeners)
 	}()
 	for _, packetStatsChangeListener := range listenerList {
@@ -5108,8 +5216,7 @@ func (self *DeviceRemote) packetStatsChanged(packetStats *PacketStats) {
 
 func (self *DeviceRemote) egressContractStatsChanged(contractStats *ContractStats) {
 	listenerList := func() []ContractStatsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.egressContractStatsChangeListeners)
 	}()
 	for _, contractStatsChangeListener := range listenerList {
@@ -5121,8 +5228,7 @@ func (self *DeviceRemote) egressContractStatsChanged(contractStats *ContractStat
 
 func (self *DeviceRemote) egressContractDetailsChanged(contractDetails *ContractDetails) {
 	listenerList := func() []ContractDetailsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.egressContractDetailsChangeListeners)
 	}()
 	for _, contractDetailsChangeListener := range listenerList {
@@ -5134,8 +5240,7 @@ func (self *DeviceRemote) egressContractDetailsChanged(contractDetails *Contract
 
 func (self *DeviceRemote) ingressContractStatsChanged(contractStats *ContractStats) {
 	listenerList := func() []ContractStatsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.ingressContractStatsChangeListeners)
 	}()
 	for _, contractStatsChangeListener := range listenerList {
@@ -5147,8 +5252,7 @@ func (self *DeviceRemote) ingressContractStatsChanged(contractStats *ContractSta
 
 func (self *DeviceRemote) ingressContractDetailsChanged(contractDetails *ContractDetails) {
 	listenerList := func() []ContractDetailsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.ingressContractDetailsChangeListeners)
 	}()
 	for _, contractDetailsChangeListener := range listenerList {
@@ -5160,8 +5264,7 @@ func (self *DeviceRemote) ingressContractDetailsChanged(contractDetails *Contrac
 
 func (self *DeviceRemote) providerPacketStatsChanged(packetStats *PacketStats) {
 	listenerList := func() []PacketStatsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.providerPacketStatsChangeListeners)
 	}()
 	for _, packetStatsChangeListener := range listenerList {
@@ -5173,8 +5276,7 @@ func (self *DeviceRemote) providerPacketStatsChanged(packetStats *PacketStats) {
 
 func (self *DeviceRemote) providerEgressContractStatsChanged(contractStats *ContractStats) {
 	listenerList := func() []ContractStatsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.providerEgressContractStatsChangeListeners)
 	}()
 	for _, contractStatsChangeListener := range listenerList {
@@ -5186,8 +5288,7 @@ func (self *DeviceRemote) providerEgressContractStatsChanged(contractStats *Cont
 
 func (self *DeviceRemote) providerEgressContractDetailsChanged(contractDetails *ContractDetails) {
 	listenerList := func() []ContractDetailsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.providerEgressContractDetailsChangeListeners)
 	}()
 	for _, contractDetailsChangeListener := range listenerList {
@@ -5199,8 +5300,7 @@ func (self *DeviceRemote) providerEgressContractDetailsChanged(contractDetails *
 
 func (self *DeviceRemote) providerIngressContractStatsChanged(contractStats *ContractStats) {
 	listenerList := func() []ContractStatsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.providerIngressContractStatsChangeListeners)
 	}()
 	for _, contractStatsChangeListener := range listenerList {
@@ -5212,8 +5312,7 @@ func (self *DeviceRemote) providerIngressContractStatsChanged(contractStats *Con
 
 func (self *DeviceRemote) providerIngressContractDetailsChanged(contractDetails *ContractDetails) {
 	listenerList := func() []ContractDetailsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		return listenerList(self.providerIngressContractDetailsChangeListeners)
 	}()
 	for _, contractDetailsChangeListener := range listenerList {
@@ -5239,8 +5338,7 @@ func (self *DeviceRemote) transportSettingsChanged(
 		[]TransportStatusChangeListener,
 		*TransportStatus,
 	) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		stale := reported && self.state.TransportSettings.IsSet
 		if !stale {
 			self.lastKnownState.TransportSettings.Set(settingsRpc)
@@ -5287,8 +5385,7 @@ func (self *DeviceRemote) providerTransportSettingsChanged(
 		[]ProviderTransportStatusChangeListener,
 		*TransportStatus,
 	) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		stale := reported && self.state.ProviderTransportSettings.IsSet
 		if !stale {
 			self.lastKnownState.ProviderTransportSettings.Set(settingsRpc)
@@ -5328,8 +5425,7 @@ func (self *DeviceRemote) dnsResolverSettingsChanged(
 ) {
 	var save func()
 	listenerList := func() []DnsResolverSettingsChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if source == deviceRemoteSettingReported && self.state.DnsResolverSettings.IsSet {
 			// made before the device had the pending write, which the next
 			// sync applies over it: neither kept, told nor saved
@@ -5351,8 +5447,7 @@ func (self *DeviceRemote) dnsResolverSettingsChanged(
 
 func (self *DeviceRemote) networkPeersChanged(networkPeers *NetworkPeers) {
 	listenerList := func() []NetworkPeersChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		self.lastNetworkPeers = newNetworkPeersRpc(networkPeers).toNetworkPeers()
 		return listenerList(self.networkPeersChangeListeners)
 	}()
@@ -5441,18 +5536,21 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 				close(httpResponseChannel)
 				return
 			}
-			err = rpcCallHttpVoid(service, "DeviceLocalRpc.HttpPostRaw", httpRequest, self.closeService)
+			// registered before the request goes out, so a response the device
+			// process sends before the rpc returns finds it. The rpc runs
+			// without stateLock (device_remote_rpc_unlocked.go), and the
+			// deferred removal unregisters a request that failed
+			self.httpResponseChannels[httpRequestId] = httpResponseChannel
+		}()
+		if err == nil {
+			err = rpcCallHttpVoid(service, "DeviceLocalRpc.HttpPostRaw", httpRequest, func() {
+				self.closeServiceInstance(service)
+			})
 			// Encoding is complete once the forward RPC returns; do not retain a
 			// request body for the entire remote fetch/response lifetime.
 			httpRequest.RequestBodyBytes = nil
 			requestBodyBytes = nil
-			if err != nil {
-				close(httpResponseChannel)
-				return
-			}
-
-			self.httpResponseChannels[httpRequestId] = httpResponseChannel
-		}()
+		}
 
 		if err != nil {
 			return nil, err
@@ -5548,14 +5646,14 @@ func (self *DeviceRemote) httpGetRaw(ctx context.Context, requestUrl string, byJ
 				close(httpResponseChannel)
 				return
 			}
-			err = rpcCallHttpVoid(service, "DeviceLocalRpc.HttpGetRaw", httpRequest, self.closeService)
-			if err != nil {
-				close(httpResponseChannel)
-				return
-			}
-
+			// registered before the request goes out (httpPostRaw)
 			self.httpResponseChannels[httpRequestId] = httpResponseChannel
 		}()
+		if err == nil {
+			err = rpcCallHttpVoid(service, "DeviceLocalRpc.HttpGetRaw", httpRequest, func() {
+				self.closeServiceInstance(service)
+			})
+		}
 
 		if err != nil {
 			return nil, err
@@ -5685,6 +5783,9 @@ func (self *DeviceRemote) remoteChanged(remoteConnected bool) {
 	for _, listener := range self.remoteChangeListeners.Get() {
 		listener.RemoteChanged(remoteConnected)
 	}
+	// the hotspot proxy runs in the device process, so its status follows
+	// the process coming and going (device_remote_hotspot_proxy.go)
+	self.notifyHotspotProxyStatusChanged()
 }
 
 func (self *DeviceRemote) AddDeviceRecreatedListener(listener DeviceRecreatedListener) Sub {
@@ -5730,7 +5831,9 @@ func (self *DeviceRemote) GetBlockStats() *BlockStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceRemoteBlockStats](self.service, "DeviceLocalRpc.GetBlockStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteBlockStats, error) {
+			return rpcCallNoArg[*DeviceRemoteBlockStats](rpcService, "DeviceLocalRpc.GetBlockStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -5752,7 +5855,9 @@ func (self *DeviceRemote) GetBlockActions() *BlockActionWindow {
 			return nil, false
 		}
 
-		window, err := rpcCallNoArg[*DeviceRemoteBlockActionWindow](self.service, "DeviceLocalRpc.GetBlockActions", self.closeService)
+		window, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteBlockActionWindow, error) {
+			return rpcCallNoArg[*DeviceRemoteBlockActionWindow](rpcService, "DeviceLocalRpc.GetBlockActions", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -5775,8 +5880,7 @@ func (self *DeviceRemote) AddBlockActionOverride(override *BlockActionOverride) 
 	event := false
 	var save func()
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		// maintain the full overrides list locally, replacing an existing
 		// override with the same id (see `DeviceLocal.AddBlockActionOverride`)
@@ -5793,7 +5897,9 @@ func (self *DeviceRemote) AddBlockActionOverride(override *BlockActionOverride) 
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.AddBlockActionOverride", overrideRpc, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.AddBlockActionOverride", overrideRpc, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -5825,8 +5931,7 @@ func (self *DeviceRemote) RemoveBlockActionOverride(overrideId *Id) {
 	event := false
 	var save func()
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		// maintain the full overrides list locally
 		// (see `DeviceLocal.RemoveBlockActionOverride`)
@@ -5842,7 +5947,9 @@ func (self *DeviceRemote) RemoveBlockActionOverride(overrideId *Id) {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.RemoveBlockActionOverride", overrideId.toConnectId(), self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.RemoveBlockActionOverride", overrideId.toConnectId(), rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -5870,8 +5977,7 @@ func (self *DeviceRemote) SetBlockActionOverrides(overrides *BlockActionOverride
 	event := false
 	var save func()
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
@@ -5881,7 +5987,9 @@ func (self *DeviceRemote) SetBlockActionOverrides(overrides *BlockActionOverride
 			deviceOverrides := &DeviceRemoteBlockActionOverrides{
 				BlockActionOverrides: overridesRpc,
 			}
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetBlockActionOverrides", deviceOverrides, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetBlockActionOverrides", deviceOverrides, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -5920,12 +6028,16 @@ func (self *DeviceRemote) GetBlockActionOverrides() *BlockActionOverrideList {
 				return nil, false
 			}
 
-			deviceOverrides, err := rpcCallNoArg[*DeviceRemoteBlockActionOverrides](self.service, "DeviceLocalRpc.GetBlockActionOverrides", self.closeService)
+			deviceOverrides, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteBlockActionOverrides, error) {
+				return rpcCallNoArg[*DeviceRemoteBlockActionOverrides](rpcService, "DeviceLocalRpc.GetBlockActionOverrides", rpcCleanup)
+			})
 			if err != nil {
 				return nil, false
 			}
 			overridesRpc := deviceOverrides.BlockActionOverrides
-			save = self.learnBlockActionOverridesWithLock(overridesRpc, deviceRemoteSettingReported)
+			if current {
+				save = self.learnBlockActionOverridesWithLock(overridesRpc, deviceRemoteSettingReported)
+			}
 			return overridesRpc, true
 		}()
 		if success {
@@ -5951,7 +6063,9 @@ func (self *DeviceRemote) GetLocalOverrideAppIds() *OverrideLocalAppIds {
 			return nil, false
 		}
 
-		appIds, err := rpcCallNoArg[*DeviceRemoteLocalOverrideAppIds](self.service, "DeviceLocalRpc.GetLocalOverrideAppIds", self.closeService)
+		appIds, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteLocalOverrideAppIds, error) {
+			return rpcCallNoArg[*DeviceRemoteLocalOverrideAppIds](rpcService, "DeviceLocalRpc.GetLocalOverrideAppIds", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6005,7 +6119,9 @@ func (self *DeviceRemote) GetPacketStats() *PacketStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceRemotePacketStats](self.service, "DeviceLocalRpc.GetPacketStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemotePacketStats, error) {
+			return rpcCallNoArg[*DeviceRemotePacketStats](rpcService, "DeviceLocalRpc.GetPacketStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6039,7 +6155,9 @@ func (self *DeviceRemote) GetEgressContractStats() *ContractStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceRemoteContractStats](self.service, "DeviceLocalRpc.GetEgressContractStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractStats, error) {
+			return rpcCallNoArg[*DeviceRemoteContractStats](rpcService, "DeviceLocalRpc.GetEgressContractStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6061,7 +6179,9 @@ func (self *DeviceRemote) GetEgressContractDetails() *ContractDetailsList {
 			return nil, false
 		}
 
-		details, err := rpcCallNoArg[*DeviceRemoteContractDetailsList](self.service, "DeviceLocalRpc.GetEgressContractDetails", self.closeService)
+		details, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractDetailsList, error) {
+			return rpcCallNoArg[*DeviceRemoteContractDetailsList](rpcService, "DeviceLocalRpc.GetEgressContractDetails", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6083,7 +6203,9 @@ func (self *DeviceRemote) GetIngressContractStats() *ContractStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceRemoteContractStats](self.service, "DeviceLocalRpc.GetIngressContractStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractStats, error) {
+			return rpcCallNoArg[*DeviceRemoteContractStats](rpcService, "DeviceLocalRpc.GetIngressContractStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6105,7 +6227,9 @@ func (self *DeviceRemote) GetIngressContractDetails() *ContractDetailsList {
 			return nil, false
 		}
 
-		details, err := rpcCallNoArg[*DeviceRemoteContractDetailsList](self.service, "DeviceLocalRpc.GetIngressContractDetails", self.closeService)
+		details, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractDetailsList, error) {
+			return rpcCallNoArg[*DeviceRemoteContractDetailsList](rpcService, "DeviceLocalRpc.GetIngressContractDetails", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6169,7 +6293,9 @@ func (self *DeviceRemote) GetProviderPacketStats() *PacketStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceRemotePacketStats](self.service, "DeviceLocalRpc.GetProviderPacketStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemotePacketStats, error) {
+			return rpcCallNoArg[*DeviceRemotePacketStats](rpcService, "DeviceLocalRpc.GetProviderPacketStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6204,7 +6330,9 @@ func (self *DeviceRemote) GetProviderEgressContractStats() *ContractStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceRemoteContractStats](self.service, "DeviceLocalRpc.GetProviderEgressContractStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractStats, error) {
+			return rpcCallNoArg[*DeviceRemoteContractStats](rpcService, "DeviceLocalRpc.GetProviderEgressContractStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6227,7 +6355,9 @@ func (self *DeviceRemote) GetProviderEgressContractDetails() *ContractDetailsLis
 			return nil, false
 		}
 
-		details, err := rpcCallNoArg[*DeviceRemoteContractDetailsList](self.service, "DeviceLocalRpc.GetProviderEgressContractDetails", self.closeService)
+		details, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractDetailsList, error) {
+			return rpcCallNoArg[*DeviceRemoteContractDetailsList](rpcService, "DeviceLocalRpc.GetProviderEgressContractDetails", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6253,7 +6383,9 @@ func (self *DeviceRemote) GetProviderIngressContractStats() *ContractStats {
 			return nil, false
 		}
 
-		stats, err := rpcCallNoArg[*DeviceRemoteContractStats](self.service, "DeviceLocalRpc.GetProviderIngressContractStats", self.closeService)
+		stats, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractStats, error) {
+			return rpcCallNoArg[*DeviceRemoteContractStats](rpcService, "DeviceLocalRpc.GetProviderIngressContractStats", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6276,7 +6408,9 @@ func (self *DeviceRemote) GetProviderIngressContractDetails() *ContractDetailsLi
 			return nil, false
 		}
 
-		details, err := rpcCallNoArg[*DeviceRemoteContractDetailsList](self.service, "DeviceLocalRpc.GetProviderIngressContractDetails", self.closeService)
+		details, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteContractDetailsList, error) {
+			return rpcCallNoArg[*DeviceRemoteContractDetailsList](rpcService, "DeviceLocalRpc.GetProviderIngressContractDetails", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6359,8 +6493,7 @@ func (self *DeviceRemote) SetDnsResolverSettings(dnsResolverSettings *DnsResolve
 	event := false
 	var save func()
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
@@ -6370,7 +6503,9 @@ func (self *DeviceRemote) SetDnsResolverSettings(dnsResolverSettings *DnsResolve
 			deviceSettings := &DeviceRemoteDnsResolverSettings{
 				DnsResolverSettings: settingsRpc,
 			}
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.SetDnsResolverSettings", deviceSettings, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.SetDnsResolverSettings", deviceSettings, rpcCleanup)
+			})
 			if err != nil {
 				return false
 			}
@@ -6409,12 +6544,16 @@ func (self *DeviceRemote) GetDnsResolverSettings() *DnsResolverSettings {
 				return nil, false
 			}
 
-			deviceSettings, err := rpcCallNoArg[*DeviceRemoteDnsResolverSettings](self.service, "DeviceLocalRpc.GetDnsResolverSettings", self.closeService)
+			deviceSettings, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteDnsResolverSettings, error) {
+				return rpcCallNoArg[*DeviceRemoteDnsResolverSettings](rpcService, "DeviceLocalRpc.GetDnsResolverSettings", rpcCleanup)
+			})
 			if err != nil {
 				return nil, false
 			}
 			settingsRpc := deviceSettings.DnsResolverSettings
-			save = self.learnDnsResolverSettingsWithLock(settingsRpc, deviceRemoteSettingReported)
+			if current {
+				save = self.learnDnsResolverSettingsWithLock(settingsRpc, deviceRemoteSettingReported)
+			}
 			return settingsRpc, true
 		}()
 		if success {
@@ -6453,15 +6592,15 @@ func (self *DeviceRemote) GetDnsResolverStatus() *DnsResolverStatus {
 		if self.service == nil {
 			return nil, false
 		}
-		status, err := rpcCallNoArgAllowMissingMethod[*DnsResolverStatus](
-			self.service,
-			"DeviceLocalRpc.GetDnsResolverStatus",
-			self.closeService,
-		)
+		status, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DnsResolverStatus, error) {
+			return rpcCallNoArgAllowMissingMethod[*DnsResolverStatus](rpcService, "DeviceLocalRpc.GetDnsResolverStatus", rpcCleanup)
+		})
 		if err != nil || status == nil {
 			return nil, false
 		}
-		self.lastDnsResolverStatus = cloneDnsResolverStatus(status)
+		if current {
+			self.lastDnsResolverStatus = cloneDnsResolverStatus(status)
+		}
 		return status, true
 	}()
 	if success {
@@ -6497,11 +6636,9 @@ func (self *DeviceRemote) GetDnsBlockedCount() int64 {
 	if self.service == nil {
 		return 0
 	}
-	count, err := rpcCallNoArgAllowMissingMethod[int64](
-		self.service,
-		"DeviceLocalRpc.GetDnsBlockedCount",
-		self.closeService,
-	)
+	count, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (int64, error) {
+		return rpcCallNoArgAllowMissingMethod[int64](rpcService, "DeviceLocalRpc.GetDnsBlockedCount", rpcCleanup)
+	})
 	if err != nil {
 		return 0
 	}
@@ -6512,8 +6649,7 @@ func (self *DeviceRemote) GetDnsBlockedCount() int64 {
 // called right after a disconnect still answers it.
 func (self *DeviceRemote) dnsResolverStatusChanged(status *DnsResolverStatus) {
 	listenerList := func() []DnsResolverStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if status != nil {
 			self.lastDnsResolverStatus = cloneDnsResolverStatus(status)
 		}
@@ -6544,8 +6680,7 @@ func (self *DeviceRemote) setTransportSettings(transportSettings *TransportSetti
 	settingsRpc := newTransportSettingsRpc(transportSettings, provider)
 	event := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		var currentRpc *TransportSettingsRpc
 		if provider {
@@ -6570,7 +6705,9 @@ func (self *DeviceRemote) setTransportSettings(transportSettings *TransportSetti
 		success := false
 		if self.service != nil {
 			deviceSettings := &DeviceRemoteTransportSettingsRpc{TransportSettings: settingsRpc}
-			success = rpcCallVoid(self.service, method, deviceSettings, self.closeService) == nil
+			success = deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, method, deviceSettings, rpcCleanup)
+			}) == nil
 		}
 		if provider {
 			if success {
@@ -6626,9 +6763,13 @@ func (self *DeviceRemote) getTransportSettings(provider bool) *TransportSettings
 		method = "DeviceLocalRpc.GetProviderTransportSettings"
 	}
 	if self.service != nil {
-		deviceSettings, err := rpcCallNoArg[*DeviceRemoteTransportSettingsRpc](self.service, method, self.closeService)
+		deviceSettings, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteTransportSettingsRpc, error) {
+			return rpcCallNoArg[*DeviceRemoteTransportSettingsRpc](rpcService, method, rpcCleanup)
+		})
 		if err == nil && deviceSettings != nil && deviceSettings.TransportSettings != nil {
-			if provider {
+			if !current {
+				// overtaken: answered, not recorded
+			} else if provider {
 				self.lastKnownState.ProviderTransportSettings.Set(deviceSettings.TransportSettings)
 				if deviceSettings.TransportStatus != nil {
 					self.lastKnownState.ProviderTransportStatus.Set(deviceSettings.TransportStatus)
@@ -6730,19 +6871,25 @@ func (self *DeviceRemote) GetNetworkPeers() *NetworkPeers {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
+	current := false
 	networkPeers, success := func() (*NetworkPeers, bool) {
 		if self.service == nil {
 			return nil, false
 		}
 
-		peers, err := rpcCallNoArg[*DeviceRemoteNetworkPeers](self.service, "DeviceLocalRpc.GetNetworkPeers", self.closeService)
+		peers, answerCurrent, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteNetworkPeers, error) {
+			return rpcCallNoArg[*DeviceRemoteNetworkPeers](rpcService, "DeviceLocalRpc.GetNetworkPeers", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
+		current = answerCurrent
 		return peers.NetworkPeers.toNetworkPeers(), true
 	}()
 	if success {
-		self.lastNetworkPeers = newNetworkPeersRpc(networkPeers).toNetworkPeers()
+		if current {
+			self.lastNetworkPeers = newNetworkPeersRpc(networkPeers).toNetworkPeers()
+		}
 		return networkPeers
 	} else {
 		return newNetworkPeersRpc(self.lastNetworkPeers).toNetworkPeers()
@@ -6797,7 +6944,9 @@ func (self *DeviceRemote) GetReliabilitySettings() *ReliabilitySettings {
 			return nil, false
 		}
 
-		deviceSettings, err := rpcCallNoArg[*DeviceRemoteReliabilitySettingsRpc](self.service, "DeviceLocalRpc.GetReliabilitySettings", self.closeService)
+		deviceSettings, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteReliabilitySettingsRpc, error) {
+			return rpcCallNoArg[*DeviceRemoteReliabilitySettingsRpc](rpcService, "DeviceLocalRpc.GetReliabilitySettings", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6805,7 +6954,9 @@ func (self *DeviceRemote) GetReliabilitySettings() *ReliabilitySettings {
 		// mirror the local's answer, nil included: once the rpc drops, the
 		// fallback below must not resurrect settings the local has already
 		// stopped reporting
-		self.lastKnownState.ReliabilitySettings.Set(cloneReliabilitySettings(settings))
+		if current {
+			self.lastKnownState.ReliabilitySettings.Set(cloneReliabilitySettings(settings))
+		}
 		return settings, true
 	}()
 	if success {
@@ -6844,8 +6995,7 @@ func (self *DeviceRemote) SetReliabilitySettings(reliabilitySettings *Reliabilit
 	// read-modify-write ui pattern) cannot corrupt the queued sync state
 	settings := cloneReliabilitySettings(reliabilitySettings)
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func() bool {
 		if self.service == nil {
@@ -6855,7 +7005,9 @@ func (self *DeviceRemote) SetReliabilitySettings(reliabilitySettings *Reliabilit
 		deviceSettings := &DeviceRemoteReliabilitySettingsRpc{
 			ReliabilitySettings: settings,
 		}
-		err := rpcCallVoid(self.service, "DeviceLocalRpc.SetReliabilitySettings", deviceSettings, self.closeService)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoid(rpcService, "DeviceLocalRpc.SetReliabilitySettings", deviceSettings, rpcCleanup)
+		})
 		if err != nil {
 			return false
 		}
@@ -6874,15 +7026,16 @@ func (self *DeviceRemote) SetReliabilitySettings(reliabilitySettings *Reliabilit
 // re-applied on reconnect; while the rpc is down the reset itself is queued
 // and applied on the next sync.
 func (self *DeviceRemote) ResetReliabilitySettings() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func() bool {
 		if self.service == nil {
 			return false
 		}
 
-		err := rpcCallNoArgVoid(self.service, "DeviceLocalRpc.ResetReliabilitySettings", self.closeService)
+		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.ResetReliabilitySettings", rpcCleanup)
+		})
 		if err != nil {
 			return false
 		}
@@ -6914,7 +7067,9 @@ func (self *DeviceRemote) GetReliabilityMetrics() *ReliabilityMetrics {
 			return nil, false
 		}
 
-		deviceMetrics, err := rpcCallNoArg[*DeviceRemoteReliabilityMetricsRpc](self.service, "DeviceLocalRpc.GetReliabilityMetrics", self.closeService)
+		deviceMetrics, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteReliabilityMetricsRpc, error) {
+			return rpcCallNoArg[*DeviceRemoteReliabilityMetricsRpc](rpcService, "DeviceLocalRpc.GetReliabilityMetrics", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6930,13 +7085,14 @@ func (self *DeviceRemote) GetReliabilityMetrics() *ReliabilityMetrics {
 // rpc is down rather than queued, so a reset can never zero a later run the
 // user is not watching.
 func (self *DeviceRemote) ResetReliabilityMetrics() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return
 	}
-	rpcCallNoArgVoid(self.service, "DeviceLocalRpc.ResetReliabilityMetrics", self.closeService)
+	deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.ResetReliabilityMetrics", rpcCleanup)
+	})
 }
 
 // GetExits lists the current provider channels with the flow count pinned to
@@ -6951,7 +7107,9 @@ func (self *DeviceRemote) GetExits() *ExitList {
 			return nil, false
 		}
 
-		deviceExits, err := rpcCallNoArg[*DeviceRemoteExitListRpc](self.service, "DeviceLocalRpc.GetExits", self.closeService)
+		deviceExits, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteExitListRpc, error) {
+			return rpcCallNoArg[*DeviceRemoteExitListRpc](rpcService, "DeviceLocalRpc.GetExits", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6974,7 +7132,9 @@ func (self *DeviceRemote) GetDestinationExits() *DestinationExitList {
 			return nil, false
 		}
 
-		deviceDestinationExits, err := rpcCallNoArg[*DeviceRemoteDestinationExitListRpc](self.service, "DeviceLocalRpc.GetDestinationExits", self.closeService)
+		deviceDestinationExits, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteDestinationExitListRpc, error) {
+			return rpcCallNoArg[*DeviceRemoteDestinationExitListRpc](rpcService, "DeviceLocalRpc.GetDestinationExits", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -6999,13 +7159,14 @@ func (self *DeviceRemote) MigrateExit(exitClientId string) int32 {
 		return -1
 	}
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return -1
 	}
-	migratedCount, err := rpcCall[int32](self.service, "DeviceLocalRpc.MigrateExit", exitId.toConnectId(), self.closeService)
+	migratedCount, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (int32, error) {
+		return rpcCall[int32](rpcService, "DeviceLocalRpc.MigrateExit", exitId.toConnectId(), rpcCleanup)
+	})
 	if err != nil {
 		return -1
 	}
@@ -7028,13 +7189,14 @@ func (self *DeviceRemote) MigrateExit(exitClientId string) int32 {
 // is down -- the same "nothing was scheduled" value `DeviceLocal` reports
 // while disconnected or while provider probing is off.
 func (self *DeviceRemote) ProbeAllExits() int32 {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return 0
 	}
-	probeCount, err := rpcCallNoArg[int32](self.service, "DeviceLocalRpc.ProbeAllExits", self.closeService)
+	probeCount, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (int32, error) {
+		return rpcCallNoArg[int32](rpcService, "DeviceLocalRpc.ProbeAllExits", rpcCleanup)
+	})
 	if err != nil {
 		return 0
 	}
@@ -7052,13 +7214,14 @@ func (self *DeviceRemote) DropExit(exitClientId string) bool {
 		return false
 	}
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return false
 	}
-	dropped, err := rpcCall[bool](self.service, "DeviceLocalRpc.DropExit", exitId.toConnectId(), self.closeService)
+	dropped, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCall[bool](rpcService, "DeviceLocalRpc.DropExit", exitId.toConnectId(), rpcCleanup)
+	})
 	if err != nil {
 		return false
 	}
@@ -7079,8 +7242,7 @@ func (self *DeviceRemote) StallExit(exitClientId string, stalled bool) bool {
 		return false
 	}
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return false
@@ -7089,7 +7251,9 @@ func (self *DeviceRemote) StallExit(exitClientId string, stalled bool) bool {
 		ClientId: exitId.toConnectId(),
 		Stalled:  stalled,
 	}
-	set, err := rpcCall[bool](self.service, "DeviceLocalRpc.StallExit", stallExit, self.closeService)
+	set, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCall[bool](rpcService, "DeviceLocalRpc.StallExit", stallExit, rpcCleanup)
+	})
 	if err != nil {
 		return false
 	}
@@ -7115,21 +7279,21 @@ func (self *DeviceRemote) StallExit(exitClientId string, stalled bool) bool {
 // So this is deliberately non-queued, like the other six advanced-mode
 // actions, and `Shuffle` is left exactly as it was for its existing callers.
 func (self *DeviceRemote) ShuffleExits() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return
 	}
-	rpcCallNoArgVoid(self.service, "DeviceLocalRpc.ShuffleExits", self.closeService)
+	deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.ShuffleExits", rpcCleanup)
+	})
 }
 
 // StartProbeSuite begins a probe run and returns immediately. Returns false
 // when a run is already in progress, and for a down rpc. A nil config means
 // the local default (`GetDefaultProbeSuiteConfig`).
 func (self *DeviceRemote) StartProbeSuite(config *ProbeSuiteConfig) bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return false
@@ -7139,7 +7303,9 @@ func (self *DeviceRemote) StartProbeSuite(config *ProbeSuiteConfig) bool {
 	probeSuiteConfig := &DeviceRemoteProbeSuiteConfigRpc{
 		Config: config,
 	}
-	started, err := rpcCall[bool](self.service, "DeviceLocalRpc.StartProbeSuite", probeSuiteConfig, self.closeService)
+	started, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCall[bool](rpcService, "DeviceLocalRpc.StartProbeSuite", probeSuiteConfig, rpcCleanup)
+	})
 	if err != nil {
 		return false
 	}
@@ -7150,13 +7316,14 @@ func (self *DeviceRemote) StartProbeSuite(config *ProbeSuiteConfig) bool {
 // kept, so `GetProbeResults` stays meaningful after a stop. No-op while the
 // rpc is down.
 func (self *DeviceRemote) StopProbeSuite() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return
 	}
-	rpcCallNoArgVoid(self.service, "DeviceLocalRpc.StopProbeSuite", self.closeService)
+	deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.StopProbeSuite", rpcCleanup)
+	})
 }
 
 // ProbeSuiteRunning reports whether a run is in progress. This is polled by
@@ -7168,7 +7335,9 @@ func (self *DeviceRemote) ProbeSuiteRunning() bool {
 	if self.service == nil {
 		return false
 	}
-	running, err := rpcCallNoArg[bool](self.service, "DeviceLocalRpc.ProbeSuiteRunning", self.closeService)
+	running, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArg[bool](rpcService, "DeviceLocalRpc.ProbeSuiteRunning", rpcCleanup)
+	})
 	if err != nil {
 		return false
 	}
@@ -7188,7 +7357,9 @@ func (self *DeviceRemote) GetProbeResults() *ProbeResultList {
 			return nil, false
 		}
 
-		deviceProbeResults, err := rpcCallNoArg[*DeviceRemoteProbeResultListRpc](self.service, "DeviceLocalRpc.GetProbeResults", self.closeService)
+		deviceProbeResults, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteProbeResultListRpc, error) {
+			return rpcCallNoArg[*DeviceRemoteProbeResultListRpc](rpcService, "DeviceLocalRpc.GetProbeResults", rpcCleanup)
+		})
 		if err != nil {
 			return nil, false
 		}
@@ -7203,13 +7374,14 @@ func (self *DeviceRemote) GetProbeResults() *ProbeResultList {
 // SimulateNetworkChange fires the platform network-change path on demand --
 // the storm drill. No-op while the rpc is down.
 func (self *DeviceRemote) SimulateNetworkChange() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		return
 	}
-	rpcCallNoArgVoid(self.service, "DeviceLocalRpc.SimulateNetworkChange", self.closeService)
+	deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallNoArgVoid(rpcService, "DeviceLocalRpc.SimulateNetworkChange", rpcCleanup)
+	})
 }
 
 // Asks the device's process to upload the log files it can read
@@ -7298,15 +7470,16 @@ func (self *DeviceRemote) UploadLogs(feedbackId string, callback UploadLogsCallb
 func (self *DeviceRemote) uploadLogsUnreported(feedbackId string) error {
 	logsUploaded := false
 	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		success := func() bool {
 			if self.service == nil {
 				return false
 			}
 
-			err := rpcCallVoid(self.service, "DeviceLocalRpc.UploadLogs", feedbackId, self.closeService)
+			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+				return rpcCallVoid(rpcService, "DeviceLocalRpc.UploadLogs", feedbackId, rpcCleanup)
+			})
 
 			if err != nil {
 				self.log.Infof("Failed to upload logs: %v", err)
@@ -7383,7 +7556,9 @@ func (self *DeviceRemote) DiagnosticManifestJson() string {
 		})
 	}
 
-	manifestJson, err := rpcCallNoArg[string](self.service, "DeviceLocalRpc.DiagnosticManifestJson", self.closeService)
+	manifestJson, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (string, error) {
+		return rpcCallNoArg[string](rpcService, "DeviceLocalRpc.DiagnosticManifestJson", rpcCleanup)
+	})
 	if err != nil {
 		return buildDiagnosticManifestJson(diagnosticManifestInput{
 			SdkVersion:      Version,
@@ -7404,8 +7579,7 @@ func (self *DeviceRemote) DiagnosticManifestJson() string {
 func (self *DeviceRemote) FlushGlog() {
 	FlushGlog()
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	if self.service == nil {
 		// the tunnel is not running, so the extension has nothing buffered
@@ -7413,7 +7587,9 @@ func (self *DeviceRemote) FlushGlog() {
 		return
 	}
 
-	rpcCallVoidAllowMissingMethod(self.service, "DeviceLocalRpc.FlushGlog", RpcNoArg(0), self.closeService)
+	deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.FlushGlog", RpcNoArg(0), rpcCleanup)
+	})
 }
 
 // SetLogVerbosity sets both processes' glog verbosity: this one directly, and
@@ -7467,8 +7643,7 @@ func (self *DeviceRemote) SetLogVerbosity(level int) {
 		return
 	}
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	clamped := clampLogVerbosity(level)
 
@@ -7477,12 +7652,9 @@ func (self *DeviceRemote) SetLogVerbosity(level int) {
 			// the tunnel is not running
 			return false
 		}
-		return rpcCallVoidAllowMissingMethod(
-			self.service,
-			"DeviceLocalRpc.SetLogVerbosity",
-			clamped,
-			self.closeService,
-		) == nil
+		return deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetLogVerbosity", clamped, rpcCleanup)
+		}) == nil
 	}()
 	if success {
 		// nothing is left to replay, and an older queued level must not
@@ -7561,20 +7733,16 @@ func (self *DeviceRemote) SetControlIpFamilyPolicy(policy int) {
 		return
 	}
 
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	defer self.lockCommand()()
 
 	success := func() bool {
 		if self.service == nil {
 			// the tunnel is not running
 			return false
 		}
-		return rpcCallVoidAllowMissingMethod(
-			self.service,
-			"DeviceLocalRpc.SetControlIpFamilyPolicy",
-			clamped,
-			self.closeService,
-		) == nil
+		return deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetControlIpFamilyPolicy", clamped, rpcCleanup)
+		}) == nil
 	}()
 	if success {
 		// nothing is left to replay, and an older queued policy must not
@@ -7644,11 +7812,9 @@ func (self *DeviceRemote) GetControlIpFamilyStatus() string {
 			return "", false
 		}
 
-		status, err := rpcCallNoArg[string](
-			self.service,
-			"DeviceLocalRpc.GetControlIpFamilyStatus",
-			self.closeService,
-		)
+		status, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (string, error) {
+			return rpcCallNoArg[string](rpcService, "DeviceLocalRpc.GetControlIpFamilyStatus", rpcCleanup)
+		})
 		if err != nil {
 			return "", false
 		}
@@ -7944,6 +8110,12 @@ type DeviceRemoteState struct {
 	// the router port mapping setting (connect EXTENDER.md S10), stored beside
 	// the provider extender setting and queued as it is
 	ProvideExtenderPortMapping deviceRemoteValue[bool]
+	// the owner's share limits (provide_share.go), queued as the provider
+	// extender setting is
+	ProvideShareLimits deviceRemoteValue[*ProvideShareLimits]
+	// the owner's hotspot proxy choice (hotspot_proxy.go), queued as the share
+	// limits are
+	HotspotProxyEnabled deviceRemoteValue[bool]
 	// the id of a reset of the extender state (EXTENDER.md E7) queued for the
 	// device process, a one-shot command applied during sync; a newer reset
 	// replaces an older one, which it covers
@@ -8034,6 +8206,8 @@ func (self *DeviceRemoteState) Merge(update *DeviceRemoteState) {
 	self.ProvideExtender.Merge(update.ProvideExtender)
 	self.MeasurementsEnabled.Merge(update.MeasurementsEnabled)
 	self.ProvideExtenderPortMapping.Merge(update.ProvideExtenderPortMapping)
+	self.ProvideShareLimits.Merge(update.ProvideShareLimits)
+	self.HotspotProxyEnabled.Merge(update.HotspotProxyEnabled)
 	self.ExtenderReset.Merge(update.ExtenderReset)
 	self.ProvidePaused.Merge(update.ProvidePaused)
 	self.Offline.Merge(update.Offline)
@@ -8086,6 +8260,8 @@ func (self *DeviceRemoteState) hasPendingSyncState() bool {
 		self.ProvideExtender.IsSet ||
 		self.MeasurementsEnabled.IsSet ||
 		self.ProvideExtenderPortMapping.IsSet ||
+		self.ProvideShareLimits.IsSet ||
+		self.HotspotProxyEnabled.IsSet ||
 		self.ExtenderReset.IsSet ||
 		self.ProvidePaused.IsSet ||
 		self.Offline.IsSet ||
@@ -8260,11 +8436,18 @@ type DeviceRemoteSyncRequest struct {
 	ExtenderStatusChangeListenerIds           []connect.Id
 	ExtenderProvideStatusChangeListenerIds    []connect.Id
 	ClientLimitStatusChangeListenerIds        []connect.Id
+	// the remote's provide share status listeners; a device that predates
+	// the share limits ignores them, and the remote reads the getter
+	ProvideShareStatusChangeListenerIds []connect.Id
+	// the remote's hotspot proxy status listeners; a device that predates the
+	// proxy ignores them, and the remote reads the getter
+	HotspotProxyStatusChangeListenerIds []connect.Id
 	// the remote's post-quantum notice listeners; a device that predates the
 	// notice ignores them, and the remote reads no notice
 	PostQuantumUnavailableChangeListenerIds    []connect.Id
 	TransportDelayChangeListenerIds            []connect.Id
 	BlockActionWindowChangeListenerIds         []connect.Id
+	DnsLookupWindowChangeListenerIds           []connect.Id
 	BlockStatsChangeListenerIds                []connect.Id
 	BlockActionOverridesChangeListenerIds      []connect.Id
 	TransportSettingsChangeListenerIds         []connect.Id
@@ -8388,6 +8571,11 @@ type DeviceRemoteConnectLocationValue struct {
 	// the stayed-on exit's extender pin (EXTENDER.md K10); an optional field a
 	// local without it drops, which `GetSupportsExtenderPin` gates
 	ExtenderIp string
+
+	// the excluded exit locations the connection avoids
+	// (exit_location_exclusion.go); an optional field a local without it drops,
+	// which then uses every provider
+	ExcludeLocationIds []connect.Id
 }
 
 func newDeviceRemoteConnectLocationValue(connectLocation *ConnectLocation) *DeviceRemoteConnectLocationValue {
@@ -8414,6 +8602,15 @@ func newDeviceRemoteConnectLocationValue(connectLocation *ConnectLocation) *Devi
 	}
 	if connectLocation.ConnectLocationId != nil {
 		deviceRemoteConnectLocationValue.ConnectLocationId = newDeviceRemoteConnectLocationId(connectLocation.ConnectLocationId)
+	}
+	if connectLocation.ExcludeLocationIds != nil {
+		excludeLocationIds := []connect.Id{}
+		for _, id := range connectLocation.ExcludeLocationIds.getAll() {
+			if id != nil {
+				excludeLocationIds = append(excludeLocationIds, id.toConnectId())
+			}
+		}
+		deviceRemoteConnectLocationValue.ExcludeLocationIds = excludeLocationIds
 	}
 	if connectLocation.CityLocationId != nil {
 		id := connectLocation.CityLocationId.toConnectId()
@@ -8454,6 +8651,13 @@ func (self *DeviceRemoteConnectLocationValue) toConnectLocation() *ConnectLocati
 	}
 	if self.ConnectLocationId != nil {
 		connectLocation.ConnectLocationId = self.ConnectLocationId.toConnectLocationId()
+	}
+	if 0 < len(self.ExcludeLocationIds) {
+		excludeLocationIds := NewIdList()
+		for _, id := range self.ExcludeLocationIds {
+			excludeLocationIds.Add(newId(id))
+		}
+		connectLocation.ExcludeLocationIds = excludeLocationIds
 	}
 	if self.CityLocationId != nil {
 		connectLocation.CityLocationId = newId(*self.CityLocationId)
@@ -10167,9 +10371,12 @@ type DeviceLocalRpc struct {
 	extenderStatusChangeListenerIds            map[connect.Id]bool
 	extenderProvideStatusChangeListenerIds     map[connect.Id]bool
 	clientLimitStatusChangeListenerIds         map[connect.Id]bool
+	provideShareStatusChangeListenerIds        map[connect.Id]bool
+	hotspotProxyStatusChangeListenerIds        map[connect.Id]bool
 	postQuantumUnavailableChangeListenerIds    map[connect.Id]bool
 	transportDelayChangeListenerIds            map[connect.Id]bool
 	blockActionWindowChangeListenerIds         map[connect.Id]bool
+	dnsLookupWindowChangeListenerIds           map[connect.Id]bool
 	blockStatsChangeListenerIds                map[connect.Id]bool
 	blockActionOverridesChangeListenerIds      map[connect.Id]bool
 	transportSettingsChangeListenerIds         map[connect.Id]bool
@@ -10222,9 +10429,12 @@ type DeviceLocalRpc struct {
 	extenderStatusChangeListenerSub            Sub
 	extenderProvideStatusChangeListenerSub     Sub
 	clientLimitStatusChangeListenerSub         Sub
+	provideShareStatusChangeListenerSub        Sub
+	hotspotProxyStatusChangeListenerSub        Sub
 	postQuantumUnavailableChangeListenerSub    Sub
 	transportDelayChangeListenerSub            Sub
 	blockActionWindowChangeListenerSub         Sub
+	dnsLookupWindowChangeListenerSub           Sub
 	blockStatsChangeListenerSub                Sub
 	blockActionOverridesChangeListenerSub      Sub
 	transportSettingsChangeListenerSub         Sub
@@ -10312,9 +10522,12 @@ func newDeviceLocalRpc(
 		extenderStatusChangeListenerIds:            map[connect.Id]bool{},
 		extenderProvideStatusChangeListenerIds:     map[connect.Id]bool{},
 		clientLimitStatusChangeListenerIds:         map[connect.Id]bool{},
+		provideShareStatusChangeListenerIds:        map[connect.Id]bool{},
+		hotspotProxyStatusChangeListenerIds:        map[connect.Id]bool{},
 		postQuantumUnavailableChangeListenerIds:    map[connect.Id]bool{},
 		transportDelayChangeListenerIds:            map[connect.Id]bool{},
 		blockActionWindowChangeListenerIds:         map[connect.Id]bool{},
+		dnsLookupWindowChangeListenerIds:           map[connect.Id]bool{},
 		blockStatsChangeListenerIds:                map[connect.Id]bool{},
 		blockActionOverridesChangeListenerIds:      map[connect.Id]bool{},
 		transportSettingsChangeListenerIds:         map[connect.Id]bool{},
@@ -10553,6 +10766,12 @@ func (self *DeviceLocalRpc) closeService() {
 	for clientLimitStatusChangeListenerId := range self.clientLimitStatusChangeListenerIds {
 		self.removeClientLimitStatusChangeListenerWithLock(clientLimitStatusChangeListenerId)
 	}
+	for provideShareStatusChangeListenerId := range self.provideShareStatusChangeListenerIds {
+		self.removeProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
+	}
+	for hotspotProxyStatusChangeListenerId := range self.hotspotProxyStatusChangeListenerIds {
+		self.removeHotspotProxyStatusChangeListenerWithLock(hotspotProxyStatusChangeListenerId)
+	}
 	for postQuantumUnavailableChangeListenerId := range self.postQuantumUnavailableChangeListenerIds {
 		self.removePostQuantumUnavailableChangeListenerWithLock(postQuantumUnavailableChangeListenerId)
 	}
@@ -10561,6 +10780,9 @@ func (self *DeviceLocalRpc) closeService() {
 	}
 	for blockActionWindowChangeListenerId, _ := range self.blockActionWindowChangeListenerIds {
 		self.removeBlockActionWindowChangeListener(blockActionWindowChangeListenerId)
+	}
+	for dnsLookupWindowChangeListenerId := range self.dnsLookupWindowChangeListenerIds {
+		self.removeDnsLookupWindowChangeListenerWithLock(dnsLookupWindowChangeListenerId)
 	}
 	for blockStatsChangeListenerId, _ := range self.blockStatsChangeListenerIds {
 		self.removeBlockStatsChangeListener(blockStatsChangeListenerId)
@@ -10807,6 +11029,7 @@ func (self *DeviceLocalRpc) state() DeviceRemoteState {
 	state.ProvideExtender.Set(self.deviceLocal.GetProvideExtender())
 	state.MeasurementsEnabled.Set(self.deviceLocal.GetMeasurementsEnabled())
 	state.ProvideExtenderPortMapping.Set(self.deviceLocal.GetProvideExtenderPortMapping())
+	state.ProvideShareLimits.Set(self.deviceLocal.GetProvideShareLimits())
 	state.ProvidePaused.Set(self.deviceLocal.GetProvidePaused())
 	state.Offline.Set(self.deviceLocal.GetOffline())
 	state.VpnInterfaceWhileOffline.Set(self.deviceLocal.GetVpnInterfaceWhileOffline())
@@ -11018,6 +11241,20 @@ func (self *DeviceLocalRpc) Sync(
 	// and so is the router port mapping setting (connect EXTENDER.md S10)
 	if state.ProvideExtenderPortMapping.IsSet && !hostedIncompatible {
 		self.deviceLocal.SetProvideExtenderPortMapping(state.ProvideExtenderPortMapping.Value)
+	}
+	// and the share limits (provide_share.go)
+	if state.ProvideShareLimits.IsSet && !hostedIncompatible {
+		self.deviceLocal.SetProvideShareLimits(state.ProvideShareLimits.Value)
+	}
+	// and the hotspot proxy choice (hotspot_proxy.go), applied after the
+	// service lock as the preference notifications are: the proxy stores the
+	// choice, binds or closes its listeners, and tells its listeners on this
+	// goroutine, which include this service
+	if state.HotspotProxyEnabled.IsSet && !hostedIncompatible {
+		hotspotProxyEnabled := state.HotspotProxyEnabled.Value
+		preferenceNotifications = append(preferenceNotifications, func() {
+			self.deviceLocal.SetHotspotProxyEnabled(hotspotProxyEnabled)
+		})
 	}
 	// a reset the app made while this process could not be reached (E7)
 	if state.ExtenderReset.IsSet && !hostedIncompatible {
@@ -11237,6 +11474,12 @@ func (self *DeviceLocalRpc) Sync(
 	for _, clientLimitStatusChangeListenerId := range syncRequest.ClientLimitStatusChangeListenerIds {
 		self.addClientLimitStatusChangeListenerWithLock(clientLimitStatusChangeListenerId)
 	}
+	for _, provideShareStatusChangeListenerId := range syncRequest.ProvideShareStatusChangeListenerIds {
+		self.addProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
+	}
+	for _, hotspotProxyStatusChangeListenerId := range syncRequest.HotspotProxyStatusChangeListenerIds {
+		self.addHotspotProxyStatusChangeListenerWithLock(hotspotProxyStatusChangeListenerId)
+	}
 	for _, postQuantumUnavailableChangeListenerId := range syncRequest.PostQuantumUnavailableChangeListenerIds {
 		self.addPostQuantumUnavailableChangeListenerWithLock(postQuantumUnavailableChangeListenerId)
 	}
@@ -11245,6 +11488,9 @@ func (self *DeviceLocalRpc) Sync(
 	}
 	for _, blockActionWindowChangeListenerId := range syncRequest.BlockActionWindowChangeListenerIds {
 		self.addBlockActionWindowChangeListener(blockActionWindowChangeListenerId)
+	}
+	for _, dnsLookupWindowChangeListenerId := range syncRequest.DnsLookupWindowChangeListenerIds {
+		self.addDnsLookupWindowChangeListenerWithLock(dnsLookupWindowChangeListenerId)
 	}
 	for _, blockStatsChangeListenerId := range syncRequest.BlockStatsChangeListenerIds {
 		self.addBlockStatsChangeListener(blockStatsChangeListenerId)
@@ -11433,6 +11679,12 @@ func (self *DeviceLocalRpc) SyncReverse(_ RpcNoArg, _ RpcVoid) error {
 	if self.clientLimitStatusChangeListenerSub != nil {
 		self.clientLimitStatusChangedWithLock(self.deviceLocal.GetClientLimitStatus())
 	}
+	if self.provideShareStatusChangeListenerSub != nil {
+		self.provideShareStatusChangedWithLock(self.deviceLocal.GetProvideShareStatus())
+	}
+	if self.hotspotProxyStatusChangeListenerSub != nil {
+		self.hotspotProxyStatusChangedWithLock(self.deviceLocal.GetHotspotProxyStatus())
+	}
 	if self.postQuantumUnavailableChangeListenerSub != nil {
 		self.postQuantumUnavailableChangedWithLock(self.deviceLocal.GetPostQuantumUnavailable())
 	}
@@ -11441,6 +11693,9 @@ func (self *DeviceLocalRpc) SyncReverse(_ RpcNoArg, _ RpcVoid) error {
 	}
 	if self.blockActionWindowChangeListenerSub != nil {
 		self.blockActionWindowChanged(self.deviceLocal.GetBlockActions())
+	}
+	if self.dnsLookupWindowChangeListenerSub != nil {
+		self.dnsLookupWindowChangedWithLock(self.deviceLocal.GetDnsLookups())
 	}
 	if self.blockStatsChangeListenerSub != nil {
 		self.blockStatsChanged(self.deviceLocal.GetBlockStats())

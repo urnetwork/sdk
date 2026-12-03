@@ -396,6 +396,18 @@ export interface NetworkCreateArgs {
   result_errors?: boolean;
   time_zone?: string;
   locales?: string[] | null;
+  acquisition?: NetworkAcquisition | null;
+}
+
+export interface NetworkAcquisition {
+  channel?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+  referrer_host?: string;
+  landing_path?: string;
 }
 
 export interface NetworkCreateResult {
@@ -762,6 +774,7 @@ export interface ConnectLocation {
   strong_privacy: boolean;
   network_peer?: boolean;
   extender_ip?: string;
+  exclude_location_ids?: string[] | null;
 }
 
 export interface ProxyDeviceState {

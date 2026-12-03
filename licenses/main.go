@@ -351,10 +351,13 @@ func (target goTarget) moduleDir() string {
 	return filepath.Join(sdkRepoDir, target.dir)
 }
 
+// The android binding and the apple packet tunnel extension's binding also
+// bind ./hotspot, the hotspot proxy (sdk/build build_android, build_apple),
+// which carries the proxy repo; the cgo module imports it too.
 var goTargets = []goTarget{
-	{".", []string{"GOOS=android", "GOARCH=arm64", "CGO_ENABLED=1"}, "sdk_mobile_bind", []string{".", "golang.org/x/mobile/bind/java", "golang.org/x/mobile/bind/seq"}, []string{"android"}},
+	{".", []string{"GOOS=android", "GOARCH=arm64", "CGO_ENABLED=1"}, "sdk_mobile_bind", []string{".", "./hotspot", "golang.org/x/mobile/bind/java", "golang.org/x/mobile/bind/seq"}, []string{"android"}},
 	{".", []string{"GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"}, "sdk_mobile_bind", []string{".", "golang.org/x/mobile/bind/objc", "golang.org/x/mobile/bind/seq"}, []string{"apple"}},
-	{".", []string{"GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"}, "sdk_mobile_bind,ios_extension", []string{".", "golang.org/x/mobile/bind/objc", "golang.org/x/mobile/bind/seq"}, []string{"apple"}},
+	{".", []string{"GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1"}, "sdk_mobile_bind,ios_extension", []string{".", "./hotspot", "golang.org/x/mobile/bind/objc", "golang.org/x/mobile/bind/seq"}, []string{"apple"}},
 	{".", []string{"GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=1"}, "sdk_mobile_bind", []string{".", "golang.org/x/mobile/bind/objc", "golang.org/x/mobile/bind/seq"}, []string{"apple"}},
 	{"cgo", []string{"GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=1"}, "", []string{"."}, []string{"windows"}},
 	{"cgo", []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}, "", []string{"."}, []string{"linux"}},

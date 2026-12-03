@@ -782,6 +782,18 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 		)
 	}
 
+	// the space's ECH state, which the strategy's dials to the edge's names
+	// read and the edge's responses update (ech.go)
+	clientStrategySettings.EchConfigStore = newSpaceEchConfigStore(
+		cancelCtx,
+		&key,
+		&values,
+		apiUrl,
+		platformUrl,
+		asyncLocalState,
+		clientStrategySettings.Log,
+	)
+
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 
 	if values.NetExtender != nil {
@@ -2149,6 +2161,10 @@ type NetworkSpaceManager struct {
 	activeNetworkSpace *NetworkSpace
 	closed             bool
 
+	// The closes of the spaces an update replaced (closeReplacedNetworkSpace),
+	// which Close joins.
+	replacedNetworkSpaceCloses sync.WaitGroup
+
 	networkSpacesChangeListeners      *connect.CallbackList[NetworkSpacesChangeListener]
 	activeNetworkSpaceChangeListeners *connect.CallbackList[ActiveNetworkSpaceChangeListener]
 
@@ -2619,6 +2635,8 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 				self.activeNetworkSpace = copyNetworkSpace
 				activeSet = true
 			}
+			// counted while the manager is open, so Close joins its close
+			self.replacedNetworkSpaceCloses.Add(1)
 		}
 		self.networkSpaces[*key] = copyNetworkSpace
 		installed = true
@@ -2639,7 +2657,7 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 		return nil
 	}
 	if previousNetworkSpace != nil {
-		previousNetworkSpace.close()
+		self.closeReplacedNetworkSpace(previousNetworkSpace)
 	}
 	self.store()
 	self.networkSpacesChanged()
@@ -2647,6 +2665,23 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 		self.activeNetworkSpaceChanged(self.GetActiveNetworkSpace())
 	}
 	return self.GetNetworkSpace(key)
+}
+
+// Closes a space an update replaced, on the manager's own goroutine, which
+// the caller counted in replacedNetworkSpaceCloses. The space is out of the
+// manager by now, and its context ends here, so nothing new starts in it. Its
+// close joins its network workers and flushes its local state, which can wait
+// on a dead path or slow storage, and each app updates its bundled space at
+// launch on the thread that starts it: Play Android vitals (28 days to 12-01)
+// had the Android main thread inside updateNetworkSpace in Application.onCreate
+// when the system declared it not responding. Close joins the close, so the
+// manager still releases everything it owned before it returns.
+func (self *NetworkSpaceManager) closeReplacedNetworkSpace(networkSpace *NetworkSpace) {
+	networkSpace.cancel()
+	go connect.HandleError(func() {
+		defer self.replacedNetworkSpaceCloses.Done()
+		networkSpace.close()
+	})
 }
 
 func (self *NetworkSpaceManager) RemoveNetworkSpace(networkSpace *NetworkSpace) bool {
@@ -2853,6 +2888,8 @@ func (self *NetworkSpaceManager) Close() {
 	for _, networkSpace := range networkSpaces {
 		networkSpace.close()
 	}
+	// and the spaces updates replaced, whose closes may still run
+	self.replacedNetworkSpaceCloses.Wait()
 }
 
 func (self *NetworkSpaceManager) ImportNetworkSpaceFromJson(networkSpaceJson string) (*NetworkSpace, error) {

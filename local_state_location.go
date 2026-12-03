@@ -4,6 +4,7 @@
 package sdk
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -83,13 +84,25 @@ func (self *LocalState) setLocationWithLock(name string, location *ConnectLocati
 	return self.writePreferenceBytesWithLock(name, data)
 }
 
-// Both callers supply fixed existing filenames. Nil means explicit removal;
-// a complete nonnil byte record commits before live preference adoption.
+// Callers supply fixed existing filenames: the locations, the preference
+// catalog and the low-data warning state. Nil means explicit removal; a
+// complete nonnil byte record commits before live preference adoption.
+//
+// A record the file already holds is committed as it stands, with no write:
+// each app seeds its device at launch with the preferences it just read, and
+// each write syncs the file and its directory on the thread that starts the
+// app (Play Android vitals, 28 days to 12-01: the Android main thread inside
+// these setters in Application.onCreate).
 func (self *LocalState) writePreferenceBytesWithLock(name string, data []byte) (returnErr error) {
 	if self.ctx.Err() != nil {
 		return errors.New("location storage owner is closed")
 	}
 	path := filepath.Join(self.localStorageDir, name)
+	if data != nil {
+		if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, data) {
+			return nil
+		}
+	}
 	if data == nil {
 		if err := os.Remove(path); err != nil {
 			if !errors.Is(err, os.ErrNotExist) {

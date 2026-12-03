@@ -656,9 +656,50 @@ type Device interface {
 
 	AddProvideModeChangeListener(listener ProvideModeChangeListener) Sub
 
+	// the platform's pause, the battery and power policy; the share budget's
+	// pause is GetProvideShareStatus().BudgetReached
 	SetProvidePaused(providePaused bool)
 
 	GetProvidePaused() bool
+
+	// GetProvideShareLimits is the owner's cap on how much this device shares
+	// (provide_share.go): the sharing speed and the monthly data budget, zero
+	// for none. A device that cannot be reached reads the value queued for
+	// it, else the last value read, else none.
+	GetProvideShareLimits() *ProvideShareLimits
+
+	// applied at once and kept across restarts; queued while the device
+	// cannot be reached and replayed at the next sync, as the provide mode is
+	SetProvideShareLimits(limits *ProvideShareLimits)
+
+	// GetProvideShareStatus is this month's sharing against the limits: the
+	// data shared, when the month ends, and whether the budget paused
+	// providing. Never nil.
+	GetProvideShareStatus() *ProvideShareStatus
+
+	// at most about once a second while the device shares, and at once when
+	// the limits, the month or the budget state change
+	AddProvideShareStatusChangeListener(listener ProvideShareStatusChangeListener) Sub
+
+	// GetHotspotProxyStatus is the hotspot proxy the device's process runs
+	// (hotspot_proxy.go): whether there is one, whether its owner turned it
+	// on, where it listens and its credentials. Never nil. A remote whose
+	// device process cannot be reached answers the last status it read, not
+	// listening, with HotspotProxyErrorNotRunning while the choice is on.
+	GetHotspotProxyStatus() *HotspotProxyStatus
+
+	// kept in the space's local state; queued while the device process
+	// cannot be reached and replayed at the next sync, as the share limits
+	// are, and dropped by a device process that has no proxy
+	SetHotspotProxyEnabled(enabled bool)
+
+	// new credentials, which disconnect the devices signed in with the old
+	// ones; dropped while the device process cannot be reached
+	RegenerateHotspotProxyCredentials()
+
+	// on each change of the status, including a remote's device process
+	// coming and going
+	AddHotspotProxyStatusChangeListener(listener HotspotProxyStatusChangeListener) Sub
 
 	SetOffline(offline bool)
 
@@ -1015,6 +1056,15 @@ type Device interface {
 	// logged, saved or sent anywhere. A remote device reads it through the
 	// device rpc, and reads zero while the device cannot be reached.
 	GetDnsBlockedCount() int64
+
+	// GetDnsLookups is the device's recent dns lookups and their results,
+	// oldest first, inside the block action window's bounds (dns_lookup.go).
+	// They stay on the device. A remote device reads through to the device
+	// process, with the last window cached while it cannot be reached.
+	GetDnsLookups() *DnsLookupWindow
+
+	// once per epoch while lookups arrive, like the block action window
+	AddDnsLookupWindowChangeListener(listener DnsLookupWindowChangeListener) Sub
 
 	GetNetworkPeers() *NetworkPeers
 
