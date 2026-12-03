@@ -202,7 +202,7 @@ func (self *testConsoleWriter) runItem(announcementId sidecar.Id, version uint64
 			MemberId:   self.memberId.Bytes(),
 			AgentId:    sidecar.NewId().Bytes(),
 			AgentLabel: agentLabel,
-			Harness:    "claude-code",
+			Harness:    "claude",
 		},
 		What:  &protocol.AnnounceWhat{Title: title, RunId: sidecar.NewId().Bytes()},
 		Where: &protocol.AnnounceWhere{Project: "example.org/team/app", Branch: branch},
@@ -394,7 +394,7 @@ func TestDirectoryViewShowsVerifiedItems(t *testing.T) {
 		runView.PushTimeMillis == 0 {
 		t.Errorf("the run's attested fields: %+v", runView)
 	}
-	if runView.IdentifierTrust != "member" || runView.Identifiers["who.agent_label"] != "builder" || runView.Identifiers["who.harness"] != "claude-code" ||
+	if runView.IdentifierTrust != "member" || runView.Identifiers["who.agent_label"] != "builder" || runView.Identifiers["who.harness"] != "claude" ||
 		runView.Identifiers["where.branch"] != "main" || runView.Identifiers["where.project"] != "example.org/team/app" {
 		t.Errorf("the run's identifiers: %s %v", runView.IdentifierTrust, runView.Identifiers)
 	}

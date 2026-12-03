@@ -713,7 +713,7 @@ func (self *Sidecar) OpenSsh(host string, user string, cols int, rows int, liste
 	})
 }
 
-// The recURd skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go).
+// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go).
 func (self *Sidecar) Agents() *SidecarAgents {
 	agents, _ := traceWithReturn(func() *SidecarAgents {
 		return sidecarComputeWrapperOf(self, &self.agents, newSidecarAgents)

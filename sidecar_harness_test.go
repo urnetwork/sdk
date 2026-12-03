@@ -164,7 +164,7 @@ func (self *sidecarHarnessTestJournal) text(t *testing.T) string {
 	return strings.Join(lines, "\n")
 }
 
-// The recURd skill as these tests fix it.
+// The sidecar skill as these tests fix it.
 type sidecarHarnessTestSkill struct{}
 
 func (sidecarHarnessTestSkill) Text(profile sidecar.HarnessProfile) (string, error) {

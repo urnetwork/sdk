@@ -1,6 +1,6 @@
 //go:build !ios_extension && !js
 
-// The recURd skill's agents for the apps (DESIGN-COMPUTE §15.3's Agents(), §20.7, §20.8, §20.10; SKILL-M11-08): the
+// The sidecar skill's agents for the apps (DESIGN-COMPUTE §15.3's Agents(), §20.7, §20.8, §20.10; SKILL-M11-08): the
 // view controller the bot tab's agents screens bind, gomobile-safe, its structures JSON text, over the local core's
 // agents client (the root's agents_*.go) in process, or, on the remote backend, over ur daemon's agents methods (the
 // root's agents_daemon.go, the ones ur agents calls), so a desktop app shows what its daemon holds and both answer the
@@ -49,7 +49,7 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The recURd skill's agents for the apps: what they are doing, their inboxes and the agent graph. Made once per
+// The sidecar skill's agents for the apps: what they are doing, their inboxes and the agent graph. Made once per
 // Sidecar, at Agents()'s first call; safe for concurrent use.
 type SidecarAgents struct {
 	// the Sidecar's ctx and backends, which its methods call
