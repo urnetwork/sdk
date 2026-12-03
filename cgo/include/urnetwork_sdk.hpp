@@ -27155,6 +27155,8 @@ public:
 	std::optional<DnsLookupList> getDnsLookups() const;
 	int64_t getMaxDnsLookups() const;
 	int64_t getWindowDurationSeconds() const;
+	int64_t pendingCount() const;
+	void setAtTop(bool at_top) const;
 	void setMaxDnsLookups(int64_t max_dns_lookups) const;
 	void setWindowDurationSeconds(int64_t seconds) const;
 	void start() const;
@@ -40512,6 +40514,13 @@ inline int64_t DnsLookupViewController::getMaxDnsLookups() const {
 inline int64_t DnsLookupViewController::getWindowDurationSeconds() const {
 	int64_t r = urnet_dns_lookup_view_controller_get_window_duration_seconds(handle());
 	return r;
+}
+inline int64_t DnsLookupViewController::pendingCount() const {
+	int64_t r = urnet_dns_lookup_view_controller_pending_count(handle());
+	return r;
+}
+inline void DnsLookupViewController::setAtTop(bool at_top) const {
+	urnet_dns_lookup_view_controller_set_at_top(handle(), at_top);
 }
 inline void DnsLookupViewController::setMaxDnsLookups(int64_t max_dns_lookups) const {
 	urnet_dns_lookup_view_controller_set_max_dns_lookups(handle(), max_dns_lookups);
