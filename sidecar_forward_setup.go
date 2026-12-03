@@ -167,6 +167,8 @@ func (self *Sidecar) SetForwardingDevice(device Device) {
 	if closed {
 		return
 	}
+	// the same VPN component hosts the app's listeners: its maps, forwards and listed set (sidecar_listeners.go)
+	self.Listeners().bindDevice(device)
 	forwarding.stateLock.Lock()
 	defer forwarding.stateLock.Unlock()
 	if forwarding.stopped || self.ctx.Err() != nil {

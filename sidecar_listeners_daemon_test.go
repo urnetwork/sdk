@@ -1,0 +1,143 @@
+//go:build !js && !ios && !android && !sdk_mobile_bind && !sidecar_http && !ios_extension
+
+package sdk
+
+// The remote backend's listeners wire against ur daemon's own (the root's listeners_daemon.go, which builds on desktop
+// legs alone, as this file does): the method names are the daemon's, its Confirm methods are the ones the sdk sends
+// confirmed, every params decodes whole into the daemon's, and over one component the local and remote backends answer
+// List alike, the daemon refusing the person's acts sent unconfirmed.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Each method name is the daemon's; label, unhide and confirm are its Confirm methods and the rest are not; each params
+// decodes into the daemon's with no field left over.
+func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
+	for own, daemon := range map[string]string{
+		sidecarControlMethodListenersView:       sidecar.DaemonMethodListenersView,
+		sidecarControlMethodListenersPrompt:     sidecar.DaemonMethodListenersPrompt,
+		sidecarControlMethodListenersRefresh:    sidecar.DaemonMethodListenersRefresh,
+		sidecarControlMethodListenersLabel:      sidecar.DaemonMethodListenersLabel,
+		sidecarControlMethodListenersHide:       sidecar.DaemonMethodListenersHide,
+		sidecarControlMethodListenersUnhide:     sidecar.DaemonMethodListenersUnhide,
+		sidecarControlMethodListenersHideDevice: sidecar.DaemonMethodListenersHideDevice,
+		sidecarControlMethodListenersConfirm:    sidecar.DaemonMethodListenersConfirm,
+	} {
+		if own != daemon {
+			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
+		}
+	}
+	confirms := map[string]bool{}
+	for _, method := range sidecar.NewDaemonListeners(nil).Methods() {
+		confirms[method.Name] = method.Confirm
+	}
+	for name, confirm := range map[string]bool{
+		sidecarControlMethodListenersView: false, sidecarControlMethodListenersPrompt: false, sidecarControlMethodListenersRefresh: false,
+		sidecarControlMethodListenersHide: false, sidecarControlMethodListenersHideDevice: false, sidecarControlMethodListenersLabel: true,
+		sidecarControlMethodListenersUnhide: true, sidecarControlMethodListenersConfirm: true,
+	} {
+		if held, ok := confirms[name]; !ok || held != confirm {
+			t.Errorf("%s: served %t, confirm %t", name, ok, held)
+		}
+	}
+	strict := func(value any, into any) {
+		t.Helper()
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(into); err != nil {
+			t.Errorf("%s: %v", data, err)
+		}
+	}
+	strict(&sidecarControlListenersViewParams{Network: "acme", IncludeOwnView: true}, &sidecar.DaemonListenersViewParams{})
+	strict(&sidecarControlListenersPromptParams{Network: "acme", Moment: "open"}, &sidecar.DaemonListenersPromptParams{})
+	strict(&sidecarControlListenersRefreshParams{Network: "acme", Device: "laptop"}, &sidecar.DaemonListenersRefreshParams{})
+	strict(&sidecarControlListenersPortParams{Network: "acme", Port: "53/udp"}, &sidecar.DaemonListenersPortParams{})
+	strict(&sidecarControlListenersLabelParams{Network: "acme", Port: "3000", Text: "shop", Type: "_http._tcp", Clear: true}, &sidecar.DaemonListenersLabelParams{})
+	strict(&sidecarControlListenersHideDeviceParams{Network: "acme", Hidden: true}, &sidecar.DaemonListenersHideDeviceParams{})
+	strict(&sidecarControlListenersConfirmParams{Network: "acme"}, &sidecar.DaemonListenersConfirmParams{})
+	reply := &sidecarControlListenersPromptReply{}
+	strict(&sidecar.DaemonListenersPromptReply{UiRequest: &sidecar.HarnessUiRequest{Id: "a", Method: sidecar.HarnessUiDisclosure,
+		DisclosureId: sidecar.ListenersDisclosureId, DisclosureVersion: 2}}, reply)
+	if len(reply.UiRequest) == 0 {
+		t.Error("the prompt's request did not read")
+	}
+}
+
+// Over one component, the local backend and the remote one through the daemon's own methods answer List alike, with and
+// without the own view; the daemon refuses Label, an unhide and Confirm sent unconfirmed, and the remote backend sends
+// them confirmed, so they are taken.
+func TestSidecarListenersBackendsAnswerAlike(t *testing.T) {
+	world := newTestingListenersWorld(t, testingListenersVerdict(2, 0))
+	methods := map[string]*sidecar.DaemonMethod{}
+	for _, method := range sidecar.NewDaemonListeners(&sidecar.DaemonListenersArgs{
+		Component:       func(call *sidecar.DaemonCall) (*sidecar.ListenersComponent, error) { return world.component, nil },
+		HarnessAncestor: func(ctx context.Context, call *sidecar.DaemonCall) bool { return false },
+	}).Methods() {
+		methods[method.Name] = method
+	}
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(name string, params json.RawMessage, confirmed bool) (any, error) {
+		method := methods[name]
+		if method == nil {
+			return nil, errors.New("method not found")
+		}
+		return method.Handler(context.Background(), &sidecar.DaemonCall{Hello: &sidecar.DaemonHello{Mode: sidecar.DaemonModeControl},
+			Params: params, Confirmed: confirmed})
+	}
+	local := world.wrapper()
+	remote := newSidecarListeners(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
+	for _, options := range []string{`{"include_own_view": false}`, `{"include_own_view": true}`, ""} {
+		localJson, err := local.List(options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		remoteJson, err := remote.List(options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if localJson != remoteJson {
+			t.Fatalf("%s: the local backend answered %s, the remote one %s", options, localJson, remoteJson)
+		}
+	}
+
+	// sent unconfirmed, the daemon refuses the person's acts
+	for _, act := range []struct {
+		method string
+		params any
+	}{
+		{method: sidecarControlMethodListenersLabel, params: &sidecarControlListenersLabelParams{Port: "3000", Text: "shop"}},
+		{method: sidecarControlMethodListenersUnhide, params: &sidecarControlListenersPortParams{Port: "3000"}},
+		{method: sidecarControlMethodListenersConfirm, params: &sidecarControlListenersConfirmParams{}},
+	} {
+		if err := daemon.call(context.Background(), act.method, act.params, false, nil); err == nil {
+			t.Errorf("%s was taken unconfirmed", act.method)
+		}
+	}
+	if world.component.Confirmed() {
+		t.Fatal("an unconfirmed call confirmed")
+	}
+	// the remote backend sends them as the person's
+	if err := remote.Label(3000, "tcp", "shop", ""); err != nil {
+		t.Errorf("Label: %v", err)
+	}
+	if err := remote.Hide(3000, "tcp", false); err != nil {
+		t.Errorf("an unhide: %v", err)
+	}
+	if err := remote.Confirm(); err != nil {
+		t.Errorf("Confirm: %v", err)
+	}
+	if !world.component.Confirmed() {
+		t.Fatal("the remote backend's Confirm was not taken")
+	}
+}

@@ -1,0 +1,586 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// Listeners() for the apps (LSTN-M13-14; DESIGN-COMPUTE §15.3, §26.4-§26.10): the remote backend's calls and which of
+// them are sent as the person's confirmed acts, the local backend over a core's component, an app device's list from
+// its VPN component's status, the hook's sink over the device role, and listeners:publish's request at the first start
+// and the section's first open.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+	sidecardevice "github.com/urnetwork/sidecar/device"
+	"github.com/urnetwork/sidecar/protocol"
+)
+
+// A bounded wait for an asynchronous callback; never a sleep.
+const testListenersWait = 30 * time.Second
+
+// The remote backend calls the daemon's methods with the paired network; Label, an unhide, a device's unhide and Confirm
+// go as the person's confirmed acts, a hide, a device's hide, List, Refresh and the request's read unconfirmed; ports go
+// as `ur listeners` writes them; a request the methods cannot take is refused before any call.
+func TestSidecarListenersRemoteCallsAndTheirConfirmations(t *testing.T) {
+	answer := map[string]any{"v": 1, "disclosure": "acknowledged", "lists": "all", "devices": []any{}}
+	empty := map[string]any{}
+	daemon := newTestingListenersDaemon(map[string]any{
+		sidecarControlMethodListenersView: answer, sidecarControlMethodListenersRefresh: empty,
+		sidecarControlMethodListenersLabel: empty, sidecarControlMethodListenersHide: empty, sidecarControlMethodListenersUnhide: empty,
+		sidecarControlMethodListenersHideDevice: empty, sidecarControlMethodListenersConfirm: empty, sidecarControlMethodListenersPrompt: empty,
+	})
+	listeners := newSidecarListeners(&sidecarComputeArgs{remote: daemon})
+
+	listJson, err := listeners.List(`{"include_own_view": true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := map[string]any{}
+	if err := json.Unmarshal([]byte(listJson), &read); err != nil || read["disclosure"] != "acknowledged" || read["lists"] != "all" {
+		t.Fatalf("List: %s, %v", listJson, err)
+	}
+	if views := testAgentsParams[sidecarControlListenersViewParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersView); len(views) != 1 ||
+		!views[0].IncludeOwnView || views[0].Network != "the paired network" {
+		t.Fatalf("List's params: %+v", views)
+	}
+	if err := listeners.Label(51820, "udp", "wireguard", "none"); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.Label(3000, "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	labels := testAgentsParams[sidecarControlListenersLabelParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersLabel)
+	if len(labels) != 2 || labels[0].Port != "51820/udp" || labels[0].Text != "wireguard" || labels[0].Type != "none" || labels[0].Clear ||
+		labels[1].Port != "3000" || !labels[1].Clear {
+		t.Fatalf("Label's params: %+v", labels)
+	}
+	if err := listeners.Hide(3000, "tcp", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.Hide(3000, "tcp", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.HideDevice(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.HideDevice(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.Refresh("ab"); err != nil {
+		t.Fatal(err)
+	}
+	devices := testAgentsParams[sidecarControlListenersHideDeviceParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersHideDevice)
+	if len(devices) != 2 || !devices[0].Hidden || devices[1].Hidden {
+		t.Fatalf("HideDevice's params: %+v", devices)
+	}
+	confirmed := map[string][]bool{}
+	for _, call := range daemon.taken() {
+		confirmed[call.method] = append(confirmed[call.method], call.confirmed)
+	}
+	for method, want := range map[string][]bool{
+		sidecarControlMethodListenersView:       {false},
+		sidecarControlMethodListenersLabel:      {true, true},
+		sidecarControlMethodListenersHide:       {false},
+		sidecarControlMethodListenersUnhide:     {true},
+		sidecarControlMethodListenersHideDevice: {false, true},
+		sidecarControlMethodListenersConfirm:    {true},
+		sidecarControlMethodListenersRefresh:    {false},
+	} {
+		if !slices.Equal(confirmed[method], want) {
+			t.Errorf("%s went confirmed %v, want %v", method, confirmed[method], want)
+		}
+	}
+	if refreshes := testAgentsParams[sidecarControlListenersRefreshParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersRefresh); len(refreshes) != 1 || refreshes[0].Device != "ab" {
+		t.Fatalf("Refresh's params: %+v", refreshes)
+	}
+
+	// what the methods cannot take goes nowhere
+	before := len(daemon.taken())
+	if _, err := listeners.List(`{"own": true}`); !errors.Is(err, errSidecarListenersRequest) {
+		t.Errorf("an unknown option: %v", err)
+	}
+	for _, refused := range []error{listeners.Label(0, "tcp", "x", ""), listeners.Label(70000, "tcp", "x", ""), listeners.Hide(80, "sctp", true)} {
+		if !errors.Is(refused, errSidecarListenersRequest) {
+			t.Errorf("a port no one can have meant: %v", refused)
+		}
+	}
+	if len(daemon.taken()) != before {
+		t.Fatal("a refused request reached the daemon")
+	}
+	if err := listeners.Map(sidecar.NewId().String(), 8000, "tcp"); !errors.Is(err, errSidecarListenersMapUnbuilt) {
+		t.Errorf("Map: %v", err)
+	}
+	// a Sidecar with no core answers an error from every call
+	none := newSidecarListeners(&sidecarComputeArgs{})
+	if _, err := none.List(""); !errors.Is(err, errSidecarListenersNoCore) {
+		t.Errorf("no core: %v", err)
+	}
+}
+
+// A VPN component reports a forward and a map; the sidecar role lists both from its status, the forward with where it
+// leads and the map with its target, an every-port map left out, and reads the component's VPN as able to send only
+// past legacy with its tunnel up (R-LSTN-9, §26.5's own state).
+func TestSidecarListenersAppDeviceListsItsVpnComponentsForwards(t *testing.T) {
+	device := newTestingListenersDevice()
+	device.setStatus(testingListenersStatus("enforcing_doc"))
+	host := newSidecarListenersAppHost(device, func() {})
+	t.Cleanup(host.close)
+	inputs := sidecar.ListenersAppInputsOf(host.listenersStatus())
+	inputs.SidecarId, inputs.Now = sidecar.NewId(), time.UnixMilli(1_800_000_000_000)
+	list := sidecar.BuildListenersList(inputs, sidecar.DefaultListenersSettings())
+	kinds := []protocol.ListenersEntryKind{}
+	for _, entry := range list.File.GetEntries() {
+		kinds = append(kinds, entry.GetKind())
+	}
+	if !slices.Equal(kinds, []protocol.ListenersEntryKind{protocol.ListenersEntryKind_LISTENERS_ENTRY_KIND_MAP, protocol.ListenersEntryKind_LISTENERS_ENTRY_KIND_FORWARD}) {
+		t.Fatalf("the list: %v", list.File)
+	}
+	if forward := list.File.GetEntries()[1]; forward.GetPort() != 15432 || forward.GetTo() != "db1:5432" || forward.GetBind() != "0.0.0.0" ||
+		forward.GetUntil() != 1_800_003_600_000 {
+		t.Fatalf("the forward: %v", forward)
+	}
+	if mapEntry := list.File.GetEntries()[0]; mapEntry.GetPort() != 8000 || mapEntry.GetTarget() != "192.0.2.20:8000" {
+		t.Fatalf("the map: %v", mapEntry)
+	}
+	// the VPN carries the network only with its tunnel up and the role past legacy
+	if host.overlay() {
+		t.Fatal("a tunnel that is down carries the network")
+	}
+	host.TunnelChanged(true)
+	if !host.overlay() {
+		t.Fatal("an enforcing role's tunnel does not carry the network")
+	}
+	host.BridgeStatusChanged(testingListenersStatus("legacy"))
+	if host.overlay() {
+		t.Fatal("a legacy role carries the network")
+	}
+	// the hook's sink reaches the device role by IP protocol number
+	set := sidecar.ListenersListedSetOf(list.File, nil)
+	if err := host.SetListed(set, 7); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Remove([]sidecar.ListenersListedPort{{Protocol: protocol.ListenersProtocol_LISTENERS_PROTOCOL_UDP, Port: 53}}); err != nil {
+		t.Fatal(err)
+	}
+	calls := device.listedCalls()
+	if len(calls) != 2 || calls[0].generation != 7 || !slices.Equal(calls[0].ports, []sidecardevice.BridgeListedPort{{Protocol: 6, Port: 8000}}) ||
+		!calls[1].remove || !slices.Equal(calls[1].ports, []sidecardevice.BridgeListedPort{{Protocol: 17, Port: 53}}) {
+		t.Fatalf("the device role's listed set calls: %+v", calls)
+	}
+}
+
+// listeners:publish's request reaches the first listener a run adds (the first start) and every listener at the
+// section's first open (Refresh("")), once each a version; never again at a second open, nor at a second listener.
+func TestSidecarListenersDisclosureRequestAtFirstOpen(t *testing.T) {
+	world := newTestingListenersWorld(t, testingListenersVerdict(2, 0))
+	listeners := world.wrapper()
+	first := newTestingListenersListener()
+	sub, err := listeners.AddListener(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	request := first.expectRequest(t)
+	if request["method"] != "disclosure" || request["disclosureId"] != sidecar.ListenersDisclosureId || request["disclosureVersion"] != 2.0 {
+		t.Fatalf("the first start's request: %v", request)
+	}
+	// the open raises its own, to every listener
+	second := newTestingListenersListener()
+	secondSub, err := listeners.AddListener(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer secondSub.Close()
+	if err := listeners.Refresh(""); err != nil {
+		t.Fatal(err)
+	}
+	first.expectRequest(t)
+	second.expectRequest(t)
+	// a second open and a second start raise nothing
+	if requestJson, err := listeners.promptJson(sidecar.ListenersPromptOpen); err != nil || len(requestJson) != 0 {
+		t.Fatalf("a second open: %s, %v", requestJson, err)
+	}
+	if requestJson, err := listeners.promptJson(sidecar.ListenersPromptStart); err != nil || len(requestJson) != 0 {
+		t.Fatalf("a second start: %s, %v", requestJson, err)
+	}
+	// acknowledged at a new version, nothing is asked
+	world.acks.set(testingListenersVerdict(3, 3))
+	if requestJson, err := listeners.promptJson(sidecar.ListenersPromptOpen); err != nil || len(requestJson) != 0 {
+		t.Fatalf("after the acknowledgment: %s, %v", requestJson, err)
+	}
+}
+
+// The local backend over a core's component: List answers §26.8's shape, its options read strictly; the person's acts
+// are taken as theirs, Confirm recording the desktop's first list; a hide and an unhide of a port.
+func TestSidecarListenersLocalBackend(t *testing.T) {
+	world := newTestingListenersWorld(t, testingListenersVerdict(2, 2))
+	listeners := world.wrapper()
+	listJson, err := listeners.List(`{"include_own_view": false}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := map[string]any{}
+	if err := json.Unmarshal([]byte(listJson), &read); err != nil {
+		t.Fatal(err)
+	}
+	devices, _ := read["devices"].([]any)
+	if read["v"] != 1.0 || read["disclosure"] != "acknowledged" || read["lists"] != "all" || len(devices) != 1 ||
+		devices[0].(map[string]any)["whose"] != "this_device" {
+		t.Fatalf("List: %s", listJson)
+	}
+	if _, err := listeners.List(`{"include_own_view": "yes"}`); !errors.Is(err, errSidecarListenersRequest) {
+		t.Errorf("a malformed option: %v", err)
+	}
+	if err := listeners.Label(3000, "tcp", "shop", "_http._tcp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.Hide(5432, "tcp", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := listeners.Hide(5432, "tcp", false); err != nil {
+		t.Fatal(err)
+	}
+	if world.component.Confirmed() {
+		t.Fatal("confirmed before the person's act")
+	}
+	if err := listeners.Confirm(); err != nil {
+		t.Fatal(err)
+	}
+	if !world.component.Confirmed() {
+		t.Fatal("the person's Confirm was not kept")
+	}
+	// a live ask goes nowhere from a component that holds no asker
+	if err := listeners.Refresh(sidecar.NewId().String()); !errors.Is(err, sidecar.ErrListenersAskUnavailable) {
+		t.Errorf("a live ask with no asker: %v", err)
+	}
+	if err := listeners.Refresh("not an id"); !errors.Is(err, sidecar.ErrListenersDeviceNotFound) {
+		t.Errorf("a device no id names: %v", err)
+	}
+}
+
+// The daemon as a remote test sets it: the compute fake's replies and record, a call with no result taken as the real
+// channel takes it, and, where handle is set, each call answered by it instead, the daemon's own methods on the legs
+// that build them.
+type testingListenersDaemon struct {
+	*testComputeDaemon
+	handle func(method string, params json.RawMessage, confirmed bool) (any, error)
+}
+
+func newTestingListenersDaemon(replies map[string]any) *testingListenersDaemon {
+	return &testingListenersDaemon{testComputeDaemon: newTestComputeDaemon(replies)}
+}
+
+func (self *testingListenersDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if result == nil {
+		result = &json.RawMessage{}
+	}
+	if self.handle == nil {
+		return self.testComputeDaemon.call(ctx, method, params, confirmed, result)
+	}
+	paramsJson, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	func() {
+		self.testComputeDaemon.stateLock.Lock()
+		defer self.testComputeDaemon.stateLock.Unlock()
+		self.testComputeDaemon.calls = append(self.testComputeDaemon.calls, testComputeDaemonCall{method: method, confirmed: confirmed, params: paramsJson})
+	}()
+	reply, err := self.handle(method, paramsJson, confirmed)
+	if err != nil {
+		return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: err.Error()}
+	}
+	replyJson, err := json.Marshal(reply)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(replyJson, result)
+}
+
+// A listeners world for the sdk's tests: one component over an in-memory store, listeners:publish's verdict as the test
+// sets it, and a network holding this device alone, its repo empty.
+type testingListenersWorld struct {
+	sidecarId sidecar.Id
+	acks      *testingListenersAcks
+	component *sidecar.ListenersComponent
+}
+
+func newTestingListenersWorld(t *testing.T, verdict *sidecar.ComputeDisclosureVerdict) *testingListenersWorld {
+	t.Helper()
+	world := &testingListenersWorld{sidecarId: sidecar.NewId(), acks: &testingListenersAcks{verdict: verdict}}
+	store := newTestingListenersStore()
+	component, err := sidecar.NewListenersComponent(&sidecar.ListenersComponentArgs{
+		SidecarId:       func() (sidecar.Id, bool) { return world.sidecarId, true },
+		Store:           func() (sidecar.SidecarStore, error) { return store, nil },
+		Acknowledgments: world.acks,
+		ViewNetwork: &testingListenersViewNetwork{config: &sidecar.ListenersViewConfig{
+			Devices: []*sidecar.ListenersViewDevice{{SidecarId: world.sidecarId, ClientName: "phone", Address: netip.MustParseAddr("100.64.0.2")}},
+		}},
+		ViewFiles: &testingListenersViewFiles{repoId: sidecar.NewId()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(component.Close)
+	world.component = component
+	return world
+}
+
+// The wrapper over the world's component, as the local backend reads a core's.
+func (self *testingListenersWorld) wrapper() *SidecarListeners {
+	listeners := newSidecarListeners(&sidecarComputeArgs{ctx: context.Background()})
+	listeners.component = func() (*sidecar.ListenersComponent, error) { return self.component, nil }
+	return listeners
+}
+
+// The person's listeners:publish at version, acknowledged at acknowledged.
+func testingListenersVerdict(version uint32, acknowledged uint32) *sidecar.ComputeDisclosureVerdict {
+	return &sidecar.ComputeDisclosureVerdict{Id: sidecar.ListenersDisclosureId, Version: version, Asks: true,
+		Scope: sidecar.ComputeDisclosureScopePerson, Acknowledged: acknowledged, Covered: version <= acknowledged}
+}
+
+// listeners:publish's verdict as a test sets it.
+type testingListenersAcks struct {
+	stateLock sync.Mutex
+	verdict   *sidecar.ComputeDisclosureVerdict
+}
+
+func (self *testingListenersAcks) Publish(ctx context.Context) (*sidecar.ListenersAck, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return &sidecar.ListenersAck{Stands: self.verdict != nil && self.verdict.Covered}, nil
+}
+
+func (self *testingListenersAcks) PublishVerdict(ctx context.Context) (*sidecar.ComputeDisclosureVerdict, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.verdict == nil {
+		return nil, errors.New("no policy")
+	}
+	verdict := *self.verdict
+	return &verdict, nil
+}
+
+func (self *testingListenersAcks) set(verdict *sidecar.ComputeDisclosureVerdict) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.verdict = verdict
+}
+
+// The network as a test sets it.
+type testingListenersViewNetwork struct {
+	config *sidecar.ListenersViewConfig
+}
+
+func (self *testingListenersViewNetwork) Config(ctx context.Context, viewerId sidecar.Id) (*sidecar.ListenersViewConfig, error) {
+	return self.config, nil
+}
+
+// A listeners repo with no file in it.
+type testingListenersViewFiles struct {
+	repoId sidecar.Id
+}
+
+func (self *testingListenersViewFiles) Read(ctx context.Context, known []sidecar.Id) (sidecar.Id, []*sidecar.ListenersFileRead, error) {
+	return self.repoId, nil, nil
+}
+
+func (self *testingListenersViewFiles) Lease(changed func()) (func(), error) {
+	return func() {}, nil
+}
+
+// A sealed store in memory: each file whole, committed at once.
+type testingListenersStore struct {
+	stateLock sync.Mutex
+	files     map[string][]byte
+}
+
+func newTestingListenersStore() *testingListenersStore {
+	return &testingListenersStore{files: map[string][]byte{}}
+}
+
+func (self *testingListenersStore) Open(name string) (io.ReadCloser, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	data, ok := self.files[name]
+	if !ok {
+		return nil, sidecar.ErrSidecarStoreAbsent
+	}
+	return io.NopCloser(bytes.NewReader(data)), nil
+}
+
+func (self *testingListenersStore) Create(name string) (sidecar.SidecarStoreWriter, error) {
+	return &testingListenersStoreWriter{store: self, name: name}, nil
+}
+
+func (self *testingListenersStore) Remove(name string) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	delete(self.files, name)
+	return nil
+}
+
+func (self *testingListenersStore) List(prefix string) ([]sidecar.SidecarStoreEntry, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	entries := []sidecar.SidecarStoreEntry{}
+	for name, data := range self.files {
+		if strings.HasPrefix(name, prefix) {
+			entries = append(entries, sidecar.SidecarStoreEntry{Name: name, ByteCount: int64(len(data))})
+		}
+	}
+	slices.SortFunc(entries, func(a sidecar.SidecarStoreEntry, b sidecar.SidecarStoreEntry) int { return strings.Compare(a.Name, b.Name) })
+	return entries, nil
+}
+
+func (self *testingListenersStore) Directory(name string, class string) (sidecar.SidecarStore, error) {
+	return self, nil
+}
+
+// One file on its way into the store.
+type testingListenersStoreWriter struct {
+	store *testingListenersStore
+	name  string
+	data  bytes.Buffer
+}
+
+func (self *testingListenersStoreWriter) Write(data []byte) (int, error) {
+	return self.data.Write(data)
+}
+
+func (self *testingListenersStoreWriter) Commit() error {
+	self.store.stateLock.Lock()
+	defer self.store.stateLock.Unlock()
+	self.store.files[self.name] = bytes.Clone(self.data.Bytes())
+	return nil
+}
+
+func (self *testingListenersStoreWriter) Close() error {
+	return nil
+}
+
+// A listener that keeps what it heard.
+type testingListenersListener struct {
+	changes  chan struct{}
+	requests chan string
+}
+
+func newTestingListenersListener() *testingListenersListener {
+	return &testingListenersListener{changes: make(chan struct{}, 64), requests: make(chan string, 64)}
+}
+
+func (self *testingListenersListener) OnListenersChanged() {
+	select {
+	case self.changes <- struct{}{}:
+	default:
+	}
+}
+
+func (self *testingListenersListener) OnUiRequest(requestJson string) {
+	self.requests <- requestJson
+}
+
+// The next request heard, as JSON, within a bounded wait.
+func (self *testingListenersListener) expectRequest(t *testing.T) map[string]any {
+	t.Helper()
+	select {
+	case requestJson := <-self.requests:
+		request := map[string]any{}
+		if err := json.Unmarshal([]byte(requestJson), &request); err != nil {
+			t.Fatal(err)
+		}
+		return request
+	case <-time.After(testListenersWait):
+		t.Fatal("no request")
+		return nil
+	}
+}
+
+// One call into the device role's listed set.
+type testingListenersListedCall struct {
+	ports      []sidecardevice.BridgeListedPort
+	generation uint64
+	remove     bool
+}
+
+// An app device as the app host reads it: a status and a tunnel the test sets, each call into its listed set kept.
+type testingListenersDevice struct {
+	stateLock sync.Mutex
+	status    *BridgeStatus
+	tunnel    bool
+	calls     []*testingListenersListedCall
+}
+
+func newTestingListenersDevice() *testingListenersDevice {
+	return &testingListenersDevice{status: bridgeStatusOf(sidecardevice.BridgeStatus{State: sidecardevice.PostureLegacy}, nil)}
+}
+
+func (self *testingListenersDevice) setStatus(status *BridgeStatus) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.status = status
+}
+
+func (self *testingListenersDevice) GetBridgeStatus() *BridgeStatus {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.status
+}
+
+func (self *testingListenersDevice) AddBridgeStatusChangeListener(listener BridgeStatusChangeListener) Sub {
+	return newSub(func() {})
+}
+
+func (self *testingListenersDevice) GetTunnelStarted() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.tunnel
+}
+
+func (self *testingListenersDevice) AddTunnelChangeListener(listener TunnelChangeListener) Sub {
+	return newSub(func() {})
+}
+
+func (self *testingListenersDevice) setBridgeListedPorts(ports []sidecardevice.BridgeListedPort, generation uint64) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, &testingListenersListedCall{ports: slices.Clone(ports), generation: generation})
+	return nil
+}
+
+func (self *testingListenersDevice) removeBridgeListedPorts(ports []sidecardevice.BridgeListedPort) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, &testingListenersListedCall{ports: slices.Clone(ports), remove: true})
+	return nil
+}
+
+func (self *testingListenersDevice) listedCalls() []*testingListenersListedCall {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.calls)
+}
+
+// A VPN component's status in state: its address, a TCP map at 8000, an every-port map, and a forward at 15432.
+func testingListenersStatus(state string) *BridgeStatus {
+	status := &BridgeStatus{State: state, Addresses: stringListFromStrings([]string{"100.64.0.9"}), Maps: NewBridgeMapStatusList(),
+		Forwards: NewBridgeForwardStatusList()}
+	status.Maps.Add(&BridgeMapStatus{Protocol: "tcp", FirstPort: 8000, LastPort: 8000, Target: "192.0.2.20", TargetPort: 8000})
+	status.Maps.Add(&BridgeMapStatus{Protocol: "tcp", Target: "192.0.2.21"})
+	status.Forwards.Add(&BridgeForwardStatus{Protocol: "tcp", Port: 15432, Binds: stringListFromStrings([]string{"0.0.0.0"}), To: "db1:5432",
+		ExpiresMillis: 1_800_003_600_000})
+	return status
+}

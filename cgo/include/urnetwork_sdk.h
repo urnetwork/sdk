@@ -1495,6 +1495,9 @@ typedef void (*urnet_sidecar_history_cb)(void* user_data, const char* result_jso
 typedef int64_t (*urnet_sidecar_key_store_delete_secret_cb)(void* user_data, const char* name);
 typedef char* (*urnet_sidecar_key_store_get_secret_cb)(void* user_data, const char* name);
 typedef int64_t (*urnet_sidecar_key_store_put_secret_cb)(void* user_data, const char* name, const char* value_base64);
+/* SidecarListenersListener */
+typedef void (*urnet_sidecar_listeners_on_listeners_changed_cb)(void* user_data);
+typedef void (*urnet_sidecar_listeners_on_ui_request_cb)(void* user_data, const char* request_json);
 /* SidecarMailBookListener */
 typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
 /* SidecarMailInboxListener */
@@ -3269,6 +3272,17 @@ void urnet_sidecar_harness_set_foreground(uint64_t self, bool foreground);
 bool urnet_sidecar_harness_set_model(uint64_t self, const char* agent_id, const char* model, char** out_error);
 bool urnet_sidecar_harness_steer(uint64_t self, const char* agent_id, const char* text, char** out_error);
 
+/* ----- SidecarListeners ----- */
+
+uint64_t urnet_sidecar_listeners_add_listener(uint64_t self, urnet_sidecar_listeners_on_listeners_changed_cb listener_on_listeners_changed, urnet_sidecar_listeners_on_ui_request_cb listener_on_ui_request, void* listener_user_data, char** out_error);
+bool urnet_sidecar_listeners_confirm(uint64_t self, char** out_error);
+bool urnet_sidecar_listeners_hide(uint64_t self, int64_t port, const char* proto, bool on, char** out_error);
+bool urnet_sidecar_listeners_hide_device(uint64_t self, bool on, char** out_error);
+bool urnet_sidecar_listeners_label(uint64_t self, int64_t port, const char* proto, const char* text, const char* service_type, char** out_error);
+char* urnet_sidecar_listeners_list(uint64_t self, const char* options_json, char** out_error);
+bool urnet_sidecar_listeners_map(uint64_t self, const char* sidecar_id, int64_t port, const char* proto, char** out_error);
+bool urnet_sidecar_listeners_refresh(uint64_t self, const char* sidecar_id, char** out_error);
+
 /* ----- SidecarMail ----- */
 
 uint64_t urnet_sidecar_mail_book(uint64_t self);
@@ -4413,6 +4427,31 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = BlockedLocation | null[]
  */
 
+/* BridgeForwardStatus (json):
+ *   protocol: string
+ *   port: number
+ *   binds?: StringList | null
+ *   to: string
+ *   expires_millis?: number
+ */
+
+/* BridgeForwardStatusList (json):
+ *   = BridgeForwardStatus | null[]
+ */
+
+/* BridgeMapStatus (json):
+ *   protocol: string
+ *   first_port?: number
+ *   last_port?: number
+ *   target: string
+ *   target_port?: number
+ *   expires_millis?: number
+ */
+
+/* BridgeMapStatusList (json):
+ *   = BridgeMapStatus | null[]
+ */
+
 /* BridgeNetworkStatus (json):
  *   network_id: string (uuid) | null
  *   hosting?: boolean
@@ -4458,6 +4497,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   link_building_count?: number
  *   name_count?: number
  *   networks?: BridgeNetworkStatusList | null
+ *   maps?: BridgeMapStatusList | null
+ *   forwards?: BridgeForwardStatusList | null
  */
 
 /* ByJwt (json):

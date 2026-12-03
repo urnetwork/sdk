@@ -415,6 +415,10 @@ typedef char* (*urnet_sidecar_key_store_get_secret_cb)(void* user_data, const ch
 char* urnet_invoke_sidecar_key_store_get_secret(urnet_sidecar_key_store_get_secret_cb cb, void* user_data, const char* name);
 typedef int64_t (*urnet_sidecar_key_store_put_secret_cb)(void* user_data, const char* name, const char* value_base64);
 int64_t urnet_invoke_sidecar_key_store_put_secret(urnet_sidecar_key_store_put_secret_cb cb, void* user_data, const char* name, const char* value_base64);
+typedef void (*urnet_sidecar_listeners_on_listeners_changed_cb)(void* user_data);
+void urnet_invoke_sidecar_listeners_on_listeners_changed(urnet_sidecar_listeners_on_listeners_changed_cb cb, void* user_data);
+typedef void (*urnet_sidecar_listeners_on_ui_request_cb)(void* user_data, const char* request_json);
+void urnet_invoke_sidecar_listeners_on_ui_request(urnet_sidecar_listeners_on_ui_request_cb cb, void* user_data, const char* request_json);
 typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_book(urnet_sidecar_mail_book_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);

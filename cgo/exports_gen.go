@@ -3210,6 +3210,24 @@ func (self *cAdapterSidecarKeyStore) PutSecret(name string, valueBase64 string) 
 	return int32(int64(r0_))
 }
 
+type cAdapterSidecarListenersListener struct {
+	cbOnListenersChanged C.urnet_sidecar_listeners_on_listeners_changed_cb
+	cbOnUiRequest        C.urnet_sidecar_listeners_on_ui_request_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterSidecarListenersListener) OnListenersChanged() {
+	defer cgoGuard("urnet_sidecar_listeners_on_listeners_changed_cb")
+	C.urnet_invoke_sidecar_listeners_on_listeners_changed(self.cbOnListenersChanged, self.userData)
+}
+
+func (self *cAdapterSidecarListenersListener) OnUiRequest(requestJson string) {
+	defer cgoGuard("urnet_sidecar_listeners_on_ui_request_cb")
+	requestJson_ := cString(string(requestJson))
+	C.urnet_invoke_sidecar_listeners_on_ui_request(self.cbOnUiRequest, self.userData, requestJson_)
+	cStringFree(requestJson_)
+}
+
 type cAdapterSidecarMailBookListener struct {
 	cbOnBookChanged C.urnet_sidecar_mail_book_cb
 	userData        unsafe.Pointer
@@ -26832,6 +26850,130 @@ func urnet_sidecar_harness_steer(self C.uint64_t, agentId *C.char, text *C.char,
 		return C.bool(false)
 	}
 	err := self_.Steer(goString(agentId), goString(text))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_add_listener
+func urnet_sidecar_listeners_add_listener(self C.uint64_t, listener_on_listeners_changed C.urnet_sidecar_listeners_on_listeners_changed_cb, listener_on_ui_request C.urnet_sidecar_listeners_on_ui_request_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_listeners_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarListenersListener
+	if listener_on_listeners_changed != nil {
+		listener_ = &cAdapterSidecarListenersListener{cbOnListenersChanged: listener_on_listeners_changed, cbOnUiRequest: listener_on_ui_request, userData: listener_user_data}
+	}
+	r0, err := self_.AddListener(listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_listeners_confirm
+func urnet_sidecar_listeners_confirm(self C.uint64_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_listeners_confirm")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_confirm")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Confirm()
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_hide
+func urnet_sidecar_listeners_hide(self C.uint64_t, port C.int64_t, proto *C.char, on C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_listeners_hide")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_hide")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Hide(int64(port), goString(proto), bool(on))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_hide_device
+func urnet_sidecar_listeners_hide_device(self C.uint64_t, on C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_listeners_hide_device")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_hide_device")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.HideDevice(bool(on))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_label
+func urnet_sidecar_listeners_label(self C.uint64_t, port C.int64_t, proto *C.char, text *C.char, serviceType *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_listeners_label")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_label")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Label(int64(port), goString(proto), goString(text), goString(serviceType))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_list
+func urnet_sidecar_listeners_list(self C.uint64_t, optionsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_listeners_list")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_list")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.List(goString(optionsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_listeners_map
+func urnet_sidecar_listeners_map(self C.uint64_t, sidecarId *C.char, port C.int64_t, proto *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_listeners_map")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_map")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Map(goString(sidecarId), int64(port), goString(proto))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_refresh
+func urnet_sidecar_listeners_refresh(self C.uint64_t, sidecarId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_listeners_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_refresh")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Refresh(goString(sidecarId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)

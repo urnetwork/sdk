@@ -205,6 +205,8 @@ pub type urnet_sidecar_history_cb = Option<unsafe extern "C" fn(*mut c_void, *co
 pub type urnet_sidecar_key_store_delete_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> i64>;
 pub type urnet_sidecar_key_store_get_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char>;
 pub type urnet_sidecar_key_store_put_secret_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> i64>;
+pub type urnet_sidecar_listeners_on_listeners_changed_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_sidecar_listeners_on_ui_request_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_mail_book_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_mail_inbox_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_models_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -1701,6 +1703,14 @@ pub struct Raw {
     pub urnet_sidecar_harness_set_foreground: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_sidecar_harness_set_model: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_harness_steer: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_listeners_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_listeners_on_listeners_changed_cb, urnet_sidecar_listeners_on_ui_request_cb, *mut c_void, *mut *mut c_char) -> u64,
+    pub urnet_sidecar_listeners_confirm: unsafe extern "C" fn(u64, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_listeners_hide: unsafe extern "C" fn(u64, i64, *const c_char, bool, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_listeners_hide_device: unsafe extern "C" fn(u64, bool, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_listeners_label: unsafe extern "C" fn(u64, i64, *const c_char, *const c_char, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_listeners_list: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_listeners_map: unsafe extern "C" fn(u64, *const c_char, i64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_listeners_refresh: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_mail_book: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_mail_burn: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_check_send: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_send_check_cb, *mut c_void) -> (),
@@ -3603,6 +3613,14 @@ impl Raw {
             urnet_sidecar_harness_set_foreground: unsafe { *library.get(b"urnet_sidecar_harness_set_foreground\0")? },
             urnet_sidecar_harness_set_model: unsafe { *library.get(b"urnet_sidecar_harness_set_model\0")? },
             urnet_sidecar_harness_steer: unsafe { *library.get(b"urnet_sidecar_harness_steer\0")? },
+            urnet_sidecar_listeners_add_listener: unsafe { *library.get(b"urnet_sidecar_listeners_add_listener\0")? },
+            urnet_sidecar_listeners_confirm: unsafe { *library.get(b"urnet_sidecar_listeners_confirm\0")? },
+            urnet_sidecar_listeners_hide: unsafe { *library.get(b"urnet_sidecar_listeners_hide\0")? },
+            urnet_sidecar_listeners_hide_device: unsafe { *library.get(b"urnet_sidecar_listeners_hide_device\0")? },
+            urnet_sidecar_listeners_label: unsafe { *library.get(b"urnet_sidecar_listeners_label\0")? },
+            urnet_sidecar_listeners_list: unsafe { *library.get(b"urnet_sidecar_listeners_list\0")? },
+            urnet_sidecar_listeners_map: unsafe { *library.get(b"urnet_sidecar_listeners_map\0")? },
+            urnet_sidecar_listeners_refresh: unsafe { *library.get(b"urnet_sidecar_listeners_refresh\0")? },
             urnet_sidecar_mail_book: unsafe { *library.get(b"urnet_sidecar_mail_book\0")? },
             urnet_sidecar_mail_burn: unsafe { *library.get(b"urnet_sidecar_mail_burn\0")? },
             urnet_sidecar_mail_check_send: unsafe { *library.get(b"urnet_sidecar_mail_check_send\0")? },
