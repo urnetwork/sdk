@@ -35,9 +35,11 @@
 // The app host, on the local backend: SetForwardingDevice hands this wrapper the app's device (bindDevice), and once the
 // core holds its identity its listeners component is bound to it (sidecar.BindListenersApp): the VPN component's maps,
 // forwards and addresses from its status, kept from the device's listener so a build never waits on the device RPC;
-// its listed set as the hook's sink (DeviceLocal in process, the device RPC to an Apple extension); device's
-// BridgeListenerReach as the viewer's; whether the app's VPN carries the network; and the OS's tables where a desktop
-// app's platform lets it read them, none on a phone, which then lists its forwards, maps and services alone (§26.4).
+// its listed set as the hook's sink (DeviceLocal in process, the device RPC to an Apple extension), handed again to a
+// bridge the device role rebuilt or a VPN component that restarted, which a status shows by an older set's generation;
+// device's BridgeListenerReach as the viewer's; whether the app's VPN carries the network; and the OS's tables where a
+// desktop app's platform lets it read them, none on a phone, which then lists its forwards, maps and services alone
+// (§26.4).
 //
 // The screens it serves (DESIGN-UI.md): BR1 by device and BR2 a device (List's devices and entries with their badges,
 // Copy by an entry's address, Open by its open_url, Label, Hide, Hide device and Unhide), BR3 by endpoint (each entry's
@@ -599,7 +601,7 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 	host := newSidecarListenersAppHost(device, func() {
 		component.Changed()
 		self.tellChanged()
-	})
+	}, component.ResendListed)
 	defer host.close()
 	// a desktop app's tables where its platform lets the app read them; none on a phone, which lists as one (§26.4)
 	discoverer, err := sidecar.NewListenersDiscoverer(nil)
@@ -640,15 +642,23 @@ func (self *SidecarListeners) close() {
 }
 
 // The app host over one device (the file's app host paragraph): the VPN component's status and VPN state as last told,
-// the listed set's sink, and changed at each change of either. Safe for concurrent use.
+// the listed set's sink, and changed at each change of either. A hook that lost its set, a bridge the device role rebuilt
+// or a VPN component that restarted, both of which hold none, shows in a status as a generation below the newest set
+// handed to it, and resend asks the core to hand it the set again, once a set. Safe for concurrent use.
 type sidecarListenersAppHost struct {
 	device  sidecarListenersDevice
 	changed func()
+	// asks the core for the set in force again (ListenersComponent.ResendListed)
+	resend func()
 
 	status atomic.Pointer[sidecar.ListenersAppStatus]
 	// the device role's posture's word, legacy before any
 	state  atomic.Pointer[string]
 	tunnel atomic.Bool
+	// the newest set's generation handed to the hook, kept before the call so a hook rebuilt while it runs reads below
+	// it in its next status; and the generation a resend was last asked for, so a lost set asks once
+	listedGeneration atomic.Uint64
+	resendAsked      atomic.Uint64
 
 	stateLock sync.Mutex
 	statusSub Sub
@@ -656,8 +666,8 @@ type sidecarListenersAppHost struct {
 }
 
 // A host over device, its status and VPN state read once, then kept from the device's listeners.
-func newSidecarListenersAppHost(device sidecarListenersDevice, changed func()) *sidecarListenersAppHost {
-	host := &sidecarListenersAppHost{device: device, changed: changed}
+func newSidecarListenersAppHost(device sidecarListenersDevice, changed func(), resend func()) *sidecarListenersAppHost {
+	host := &sidecarListenersAppHost{device: device, changed: changed, resend: resend}
 	host.takeStatus(device.GetBridgeStatus())
 	host.tunnel.Store(device.GetTunnelStarted())
 	statusSub := device.AddBridgeStatusChangeListener(host)
@@ -677,10 +687,27 @@ func (self *sidecarListenersAppHost) takeStatus(status *BridgeStatus) {
 	self.state.Store(&state)
 }
 
-// BridgeStatusChangeListener: the status kept, and the list built again.
+// BridgeStatusChangeListener: the status kept, a hook that lost its set handed it again, and the list built again.
 func (self *sidecarListenersAppHost) BridgeStatusChanged(status *BridgeStatus) {
 	self.takeStatus(status)
+	self.resendIfLost(status)
 	self.changed()
+}
+
+// Asks for the set again where status shows a hook holding an older set than the newest handed to it (the type's
+// comment), once a set; nothing while the device role runs no bridge, which takes no set, and nothing before a set was
+// handed.
+func (self *sidecarListenersAppHost) resendIfLost(status *BridgeStatus) {
+	if status == nil || status.State == "" || status.State == sidecardevice.PostureLegacy.String() {
+		return
+	}
+	listed := self.listedGeneration.Load()
+	if listed == 0 || listed <= status.listedGeneration || self.resendAsked.Swap(listed) == listed {
+		return
+	}
+	if self.resend != nil {
+		self.resend()
+	}
 }
 
 // TunnelChangeListener: the VPN state kept, and the list built again, since its badges read it.
@@ -700,8 +727,9 @@ func (self *sidecarListenersAppHost) overlay() bool {
 	return self.tunnel.Load() && state != nil && *state != "" && *state != sidecardevice.PostureLegacy.String()
 }
 
-// See sidecar.ListenersHookSink: the device role's listed set.
+// See sidecar.ListenersHookSink: the device role's listed set, its generation kept first (the type's comment).
 func (self *sidecarListenersAppHost) SetListed(set *sidecar.ListenersListedSet, generation uint64) error {
+	self.listedGeneration.Store(generation)
 	return self.device.setBridgeListedPorts(sidecarListenersDevicePorts(set.Ports()), generation)
 }
 

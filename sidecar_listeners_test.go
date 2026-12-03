@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -144,7 +145,7 @@ func TestSidecarListenersRemoteCallsAndTheirConfirmations(t *testing.T) {
 func TestSidecarListenersAppDeviceListsItsVpnComponentsForwards(t *testing.T) {
 	device := newTestingListenersDevice()
 	device.setStatus(testingListenersStatus("enforcing_doc"))
-	host := newSidecarListenersAppHost(device, func() {})
+	host := newSidecarListenersAppHost(device, func() {}, func() {})
 	t.Cleanup(host.close)
 	inputs := sidecar.ListenersAppInputsOf(host.listenersStatus())
 	inputs.SidecarId, inputs.Now = sidecar.NewId(), time.UnixMilli(1_800_000_000_000)
@@ -188,6 +189,121 @@ func TestSidecarListenersAppDeviceListsItsVpnComponentsForwards(t *testing.T) {
 		!calls[1].remove || !slices.Equal(calls[1].ports, []sidecardevice.BridgeListedPort{{Protocol: 17, Port: 53}}) {
 		t.Fatalf("the device role's listed set calls: %+v", calls)
 	}
+}
+
+// A hook that lost its set (LSTN-M13-14): a status whose listed generation is below the newest set handed to the device
+// role asks the core for the set again, once a set; one that holds it, a legacy role's, which runs no bridge, and any
+// before a first set ask nothing.
+func TestSidecarListenersAppHostAsksAgainForALostSet(t *testing.T) {
+	device := newTestingListenersDevice()
+	device.setStatus(testingListenersStatus("enforcing_doc"))
+	var resends atomic.Int32
+	host := newSidecarListenersAppHost(device, func() {}, func() { resends.Add(1) })
+	t.Cleanup(host.close)
+	statusAt := func(state string, generation uint64) *BridgeStatus {
+		status := testingListenersStatus(state)
+		status.listedGeneration = generation
+		return status
+	}
+	host.BridgeStatusChanged(statusAt("enforcing_doc", 0))
+	if resends.Load() != 0 {
+		t.Fatal("asked again before any set was handed")
+	}
+	set := &sidecar.ListenersListedSet{Entries: []*sidecar.ListenersListedEntry{
+		{ListenersListedPort: sidecar.ListenersListedPort{Protocol: protocol.ListenersProtocol_LISTENERS_PROTOCOL_TCP, Port: 8000}},
+	}}
+	if err := host.SetListed(set, 7); err != nil {
+		t.Fatal(err)
+	}
+	host.BridgeStatusChanged(statusAt("enforcing_doc", 7))
+	if resends.Load() != 0 {
+		t.Fatal("asked again of a hook that holds the set")
+	}
+	// a rebuilt bridge, or a restarted component, holds none
+	host.BridgeStatusChanged(statusAt("enforcing_doc", 0))
+	host.BridgeStatusChanged(statusAt("enforcing_nodoc", 0))
+	if resends.Load() != 1 {
+		t.Fatalf("asked %d times for one lost set", resends.Load())
+	}
+	if err := host.SetListed(set, 9); err != nil {
+		t.Fatal(err)
+	}
+	host.BridgeStatusChanged(statusAt("legacy", 0))
+	if resends.Load() != 1 {
+		t.Fatal("asked again of a role that runs no bridge")
+	}
+	host.BridgeStatusChanged(statusAt("pending", 0))
+	if resends.Load() != 2 {
+		t.Fatalf("a second lost set asked %d times in all", resends.Load())
+	}
+}
+
+// The composed path (LSTN-M13-14): a core's component bound over the app host hands the device role its set once the
+// write lands; then a status showing the role's bridge rebuilt, holding no set, brings the same set to it again under a
+// newer generation, with nothing else moved.
+func TestSidecarListenersAppHostHandsARebuiltHookItsSet(t *testing.T) {
+	settings := sidecar.DefaultListenersSettings()
+	// short schedules on the real clock: each step below waits on the device's calls, never on time
+	settings.PublishDelay, settings.PublishMinInterval, settings.HookRetryInterval = time.Millisecond, time.Millisecond, time.Millisecond
+	sidecarId := sidecar.NewId()
+	store := newTestingListenersStore()
+	component, err := sidecar.NewListenersComponent(&sidecar.ListenersComponentArgs{
+		SidecarId:       func() (sidecar.Id, bool) { return sidecarId, true },
+		Settings:        settings,
+		Store:           func() (sidecar.SidecarStore, error) { return store, nil },
+		Acknowledgments: &testingListenersAcks{verdict: testingListenersVerdict(1, 1)},
+		Network:         testingListenersPublishes{},
+		Files:           testingListenersWrites{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(component.Close)
+	device := newTestingListenersDevice()
+	device.setStatus(testingListenersStatus("enforcing_doc"))
+	host := newSidecarListenersAppHost(device, component.Changed, component.ResendListed)
+	t.Cleanup(host.close)
+	unbind, err := component.Bind(&sidecar.ListenersHost{
+		Inputs: func() *sidecar.ListenersInputs { return sidecar.ListenersAppInputsOf(host.listenersStatus()) },
+		Sink:   host,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unbind)
+	isSet := func(call *testingListenersListedCall) bool {
+		return !call.remove && slices.Equal(call.ports, []sidecardevice.BridgeListedPort{{Protocol: 6, Port: 8000}})
+	}
+	first := device.awaitCall(t, isSet)
+	rebuilt := testingListenersStatus("enforcing_doc")
+	rebuilt.listedGeneration = 0
+	device.setStatus(rebuilt)
+	host.BridgeStatusChanged(rebuilt)
+	again := device.awaitCall(t, func(call *testingListenersListedCall) bool {
+		return isSet(call) && first.generation < call.generation
+	})
+	if again.generation <= first.generation {
+		t.Fatalf("the set again at %d after %d", again.generation, first.generation)
+	}
+	for _, call := range device.listedCalls() {
+		if call.remove {
+			t.Fatalf("a removal while nothing moved: %+v", call)
+		}
+	}
+}
+
+// A network whose listeners block leaves the device publishing.
+type testingListenersPublishes struct{}
+
+func (self testingListenersPublishes) Publishes(now time.Time) (bool, error) {
+	return true, nil
+}
+
+// A listeners repo every write lands in.
+type testingListenersWrites struct{}
+
+func (self testingListenersWrites) WriteListenersFile(ctx context.Context, data []byte) error {
+	return nil
 }
 
 // listeners:publish's request reaches the first listener a run adds (the first start) and every listener at the
@@ -530,8 +646,11 @@ type testingListenersListedCall struct {
 	remove     bool
 }
 
-// An app device as the app host reads it: a status and a tunnel the test sets, each call into its listed set kept.
+// An app device as the app host reads it: a status and a tunnel the test sets, each call into its listed set kept and
+// signalled on called.
 type testingListenersDevice struct {
+	called chan struct{}
+
 	stateLock sync.Mutex
 	status    *BridgeStatus
 	tunnel    bool
@@ -539,7 +658,10 @@ type testingListenersDevice struct {
 }
 
 func newTestingListenersDevice() *testingListenersDevice {
-	return &testingListenersDevice{status: bridgeStatusOf(sidecardevice.BridgeStatus{State: sidecardevice.PostureLegacy}, nil)}
+	return &testingListenersDevice{
+		called: make(chan struct{}, 64),
+		status: bridgeStatusOf(sidecardevice.BridgeStatus{State: sidecardevice.PostureLegacy}, nil),
+	}
 }
 
 func (self *testingListenersDevice) setStatus(status *BridgeStatus) {
@@ -569,17 +691,50 @@ func (self *testingListenersDevice) AddTunnelChangeListener(listener TunnelChang
 }
 
 func (self *testingListenersDevice) setBridgeListedPorts(ports []sidecardevice.BridgeListedPort, generation uint64) error {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.calls = append(self.calls, &testingListenersListedCall{ports: slices.Clone(ports), generation: generation})
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.calls = append(self.calls, &testingListenersListedCall{ports: slices.Clone(ports), generation: generation})
+	}()
+	self.signal()
 	return nil
 }
 
 func (self *testingListenersDevice) removeBridgeListedPorts(ports []sidecardevice.BridgeListedPort) error {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.calls = append(self.calls, &testingListenersListedCall{ports: slices.Clone(ports), remove: true})
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.calls = append(self.calls, &testingListenersListedCall{ports: slices.Clone(ports), remove: true})
+	}()
+	self.signal()
 	return nil
+}
+
+// Signals a call, joining one already waiting.
+func (self *testingListenersDevice) signal() {
+	select {
+	case self.called <- struct{}{}:
+	default:
+	}
+}
+
+// Waits for a call into the listed set that satisfies done, within a bounded wait, and answers it.
+func (self *testingListenersDevice) awaitCall(t *testing.T, done func(call *testingListenersListedCall) bool) *testingListenersListedCall {
+	t.Helper()
+	timeout := time.After(testListenersWait)
+	for {
+		for _, call := range self.listedCalls() {
+			if done(call) {
+				return call
+			}
+		}
+		select {
+		case <-self.called:
+		case <-timeout:
+			t.Fatalf("no such call into the listed set: %+v", self.listedCalls())
+			return nil
+		}
+	}
 }
 
 func (self *testingListenersDevice) listedCalls() []*testingListenersListedCall {

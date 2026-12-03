@@ -12,7 +12,9 @@
 //	           writes no EVS (DESIGN-COMPUTE §26.5's own state, R-LSTN-9; LSTN-M13-14)
 //	listed     SetBridgeListedPorts and RemoveBridgeListedPorts: the sidecar role's listed set for the device client's
 //	           network's hook (DESIGN-COMPUTE §26.7; LSTN-M13-14): the ports the role's last published file lists, a
-//	           removal at once, an addition once its write landed, as the publisher drives every host's sink
+//	           removal at once, an addition once its write landed, as the publisher drives every host's sink. The status
+//	           carries the generation of the set the hook holds, so the role hands a rebuilt bridge or a restarted
+//	           component, which hold none, its set again
 //
 // In process on Android (DeviceLocal's own calls), over the device RPC to the Apple extensions (DeviceRemote), and from
 // ur daemon through a paired desktop app (sidecar_forward_setup.go relays to the daemon). Each RPC method is additive
@@ -404,6 +406,12 @@ type BridgeStatus struct {
 	// The forwards the component runs. None runs in this build: the apps' forwards come with their UI (owner rule 6),
 	// so it reports none until they do.
 	Forwards *BridgeForwardStatusList `json:"forwards,omitempty"`
+
+	// The generation of the listed set the device client's network's hook holds, 0 for none (DESIGN-COMPUTE §26.7):
+	// below the one the sidecar role last handed it, the hook lost its set, a rebuilt bridge or a restarted VPN
+	// component, and the role hands it the set again (sidecar_listeners.go's app host). Plumbing between the two roles,
+	// which no app reads, so it is kept out of the bound surface.
+	listedGeneration uint64
 }
 
 // App-implemented: called on a Go thread with each status after a change.
@@ -428,6 +436,7 @@ func bridgeStatusOf(status sidecardevice.BridgeStatus, roles []deviceForwardingS
 		Networks:          NewBridgeNetworkStatusList(),
 		Maps:              NewBridgeMapStatusList(),
 		Forwards:          NewBridgeForwardStatusList(),
+		listedGeneration:  status.ListedGeneration,
 	}
 	if status.Block.IsValid() {
 		bound.Block = status.Block.String()
@@ -565,8 +574,9 @@ type DeviceRemoteBridgeStatus struct {
 	NameCount         int32
 	Networks          []*DeviceRemoteBridgeNetworkStatus
 	// Added after DeviceRpcVersion 3: gob leaves them empty from an older component.
-	Maps     []*DeviceRemoteBridgeMapStatus
-	Forwards []*DeviceRemoteBridgeForwardStatus
+	Maps             []*DeviceRemoteBridgeMapStatus
+	Forwards         []*DeviceRemoteBridgeForwardStatus
+	ListedGeneration uint64
 }
 
 // One map range as the device RPC carries it.
@@ -631,6 +641,7 @@ func newDeviceRemoteBridgeStatus(status *BridgeStatus) *DeviceRemoteBridgeStatus
 		LinkOpenCount:     status.LinkOpenCount,
 		LinkBuildingCount: status.LinkBuildingCount,
 		NameCount:         status.NameCount,
+		ListedGeneration:  status.listedGeneration,
 	}
 	if status.Addresses != nil {
 		mirrored.Addresses = status.Addresses.getAll()
@@ -721,6 +732,7 @@ func (self *DeviceRemoteBridgeStatus) toBridgeStatus() *BridgeStatus {
 		Networks:          NewBridgeNetworkStatusList(),
 		Maps:              NewBridgeMapStatusList(),
 		Forwards:          NewBridgeForwardStatusList(),
+		listedGeneration:  self.ListedGeneration,
 	}
 	for _, bridgeMap := range self.Maps {
 		if bridgeMap == nil {

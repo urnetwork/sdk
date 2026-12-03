@@ -75,6 +75,26 @@ func TestBridgeStatusCarriesTheMapsToTheSidecarRole(t *testing.T) {
 	}
 }
 
+// The listed set's generation the device role's bridge holds reaches the status the sidecar role reads (LSTN-M13-14):
+// none from a role that runs no bridge, and the bridge's own from one that does.
+func TestBridgeStatusCarriesTheListedGeneration(t *testing.T) {
+	if status := bridgeStatusOf(sidecardevice.BridgeStatus{State: sidecardevice.PostureLegacy}, nil); status.listedGeneration != 0 {
+		t.Fatalf("a legacy role reads %d", status.listedGeneration)
+	}
+	role := newTestingDeviceRole(t)
+	device := role.device(t, nil)
+	role.enforce(t, device, testingBridgeRules())
+	if generation := device.GetBridgeStatus().listedGeneration; generation != 0 {
+		t.Fatalf("a bridge that took no set reads %d", generation)
+	}
+	if err := device.setBridgeListedPorts([]sidecardevice.BridgeListedPort{{Protocol: 6, Port: 8000}}, 5); err != nil {
+		t.Fatal(err)
+	}
+	if generation := device.GetBridgeStatus().listedGeneration; generation != 5 {
+		t.Fatalf("after a set at 5 the status reads %d", generation)
+	}
+}
+
 // The RPC's copy of the bridge status carries every field through gob both ways. The bound status holds StringLists
 // and a bound list, which gob cannot encode, so a status sent as itself never crossed: a mirror that forgets a field
 // drops it silently, which device_rpc_mirror_test.go exists for.
@@ -82,7 +102,9 @@ func TestRpcMirrorBridgeStatusComplete(t *testing.T) {
 	seed := 0
 	status := &BridgeStatus{}
 	fillNonZero(t, reflect.ValueOf(status), &seed)
-	// the bound lists' backing slices are unexported, so fillNonZero cannot fill them; the rows are filled here
+	// the bound lists' backing slices and the listed set's generation are unexported, so fillNonZero cannot fill them;
+	// they are filled here
+	status.listedGeneration = 1_800_000_000_123
 	status.Addresses = stringListFromStrings([]string{"10.1.0.2", "fd00::2"})
 	status.Networks = NewBridgeNetworkStatusList()
 	for range 2 {
