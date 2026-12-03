@@ -91,7 +91,8 @@ test("on the sidecar_page leg sidecar.wasm boots in Node and publishes sidecar.V
 
 // The page leg's shell, enrollment and pass cost as on the sidecar_http leg, and its compute part: registered, started
 // with the network, holding the Sidecar's Harness, closed before the Sidecar, and failing closed where a part does not
-// start; and the sidecar_http leg taking no part.
+// start; its connect part: the browser's WebSocket under the network's connections, the network's own token sent first,
+// and an overlay link one device's alone; and the sidecar_http leg taking no part.
 test("the page Worker's Go tests pass on the sidecar_page leg, and the sidecar_http leg takes no part", {timeout: 900000}, () => {
   const pageNames = [
     "TestPageWorkerBeforeOpen",
@@ -101,6 +102,10 @@ test("the page Worker's Go tests pass on the sidecar_page leg, and the sidecar_h
     "TestPageLegRegistersItsComputePart",
     "TestPageLegWorkerOpensWithItsCompute",
     "TestPagePartsFailClosed",
+    "TestPageLegRegistersItsConnectPart",
+    "TestPageLegWorkerOpensWithItsConnect",
+    "TestPageConnectOpensTheBrowsersSocket",
+    "TestPageOverlayLinkIsOneDevices",
   ];
   const page = runSidecarWasmGoTests(pageNames, [], "sidecar_page");
   for (const [name, ok] of page.passed) {

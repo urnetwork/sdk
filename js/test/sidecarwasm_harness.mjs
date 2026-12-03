@@ -13,6 +13,9 @@ import {installFakeIndexedDb} from "./fake_indexeddb.mjs";
 
 const [wasmPath, wasmExecPath, ...args] = process.argv.slice(2);
 installFakeIndexedDb(globalThis);
+// Node has a WebSocket of its own, which C4's carrier would dial: without it a test reaches no network unless it
+// installs a WebSocket itself (connect_js_test.go).
+delete globalThis.WebSocket;
 createRequire(import.meta.url)(wasmExecPath);
 const go = new globalThis.Go();
 go.argv = [wasmPath, ...args];

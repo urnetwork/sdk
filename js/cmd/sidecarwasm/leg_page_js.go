@@ -6,9 +6,10 @@
 // starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go).
 //
 // URnetwork's own hosts it reaches over HTTPS as the sidecar_http leg does (DESIGN-COMPUTE §7.5): api through the
-// browser's fetch, net/http's js transport, since connect's client strategy dials sockets a page cannot open. Until the
-// page Worker's connect client over C4 configures a platform of its own from its file (HARN-M13-03), the leg's platform
-// opens no client generation, so the network makes no connection to the platform and nothing falls back to a socket.
+// browser's fetch, net/http's js transport, since connect's client strategy dials sockets a page cannot open. Everything
+// else goes over C4: the connect part (connect_js.go) puts the browser's WebSocket under the network's connections and
+// sets the platform. A quick burner takes no part, so it keeps this file's platform, which opens no client generation:
+// it makes no connection to the platform, and nothing falls back to a socket.
 
 package main
 
@@ -23,8 +24,8 @@ import (
 // The leg this main was built for, as the boot test reads it.
 const pageLegName = "sidecar_page"
 
-// What a client generation answers on this leg until the page Worker's carrier lands (HARN-M13-02, HARN-M13-03).
-var errPageNoCarrier = errors.New("the page Worker has no carrier for a client generation yet")
+// What a client generation answers where no part set a platform: a quick burner's.
+var errPageNoCarrier = errors.New("this network has no carrier for a client generation")
 
 // This leg's settings: the root's defaults, which are the apps' connect legs', with the pass at §5.9's wasm cost, as an
 // app's host adjusts its own (settings_pass_wasm.go), since js/wasm runs one thread in a Worker's working set.
@@ -43,7 +44,7 @@ func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sid
 	return sidecar.NewSidecar(ctx, host, nil, settings)
 }
 
-// The page leg's platform until HARN-M13-03's: api over the browser's fetch, and no client generation.
+// The page leg's platform where no part set one: api over the browser's fetch, and no client generation.
 type pageFetchPlatform struct{}
 
 var _ sidecar.SidecarApiPlatform = pageFetchPlatform{}
@@ -53,7 +54,7 @@ func (self pageFetchPlatform) ApiTransport() http.RoundTripper {
 	return pageFetchTransport{}
 }
 
-// Refuses: a page has no carrier for a generation's client until C4's (HARN-M13-02).
+// Refuses: no part put a carrier under this network's connections.
 func (self pageFetchPlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
 	return nil, errPageNoCarrier
 }
