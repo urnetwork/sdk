@@ -27,8 +27,9 @@
 //	AddListener(listener)   OnListenersChanged at each change of a list, this device's own included, and OnUiRequest with
 //	                        listeners:publish's request at the first start after the feature ships, the first listener a
 //	                        run adds (§26.6); local: an open view of the viewer, its lease and its live answers, and the
-//	                        VPN component's status; remote: listeners.view read every RemoteChangeInterval while the
-//	                        listener stays, a change told once, and listeners.prompt
+//	                        VPN component's status; remote: listeners.watch long-polled on a session of its own while the
+//	                        listener stays, the daemon holding a view open as the local backend does and answering at a
+//	                        change or its wait's end, a change told once, and listeners.prompt
 //	Confirm()               this desktop's first list, the person's act in the app's UI alone (§26.6); remote: the
 //	                        Confirm method listeners.confirm, sent confirmed
 //
@@ -53,7 +54,6 @@ package sdk
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"net/netip"
@@ -80,6 +80,7 @@ const (
 	sidecarControlMethodListenersHideDevice = "listeners.hide_device"
 	sidecarControlMethodListenersConfirm    = "listeners.confirm"
 	sidecarControlMethodListenersMap        = "listeners.map"
+	sidecarControlMethodListenersWatch      = "listeners.watch"
 )
 
 var (
@@ -100,15 +101,22 @@ type SidecarListenersListener interface {
 
 // The listeners' tunables in the sdk.
 type sidecarListenersSettings struct {
-	// How often a remote backend's listener reads listeners.view for a change: 30 s, proposed, since the daemon offers
-	// no watch of the lists yet; a change of a list is told within it.
-	RemoteChangeInterval time.Duration
+	// The bound of one listeners.watch call on the remote backend: the daemon's wait (ListenersSettings.DaemonWatchWait,
+	// 25 s) and a margin: 35 s, as agents.watch's.
+	WatchCallTimeout time.Duration
+	// The first wait before listeners.watch is called again after a failure: 1 s, doubling at each failure in a row up
+	// to WatchRetryMaxInterval, and back to this once a call answers.
+	WatchRetryMinInterval time.Duration
+	// The longest such wait: 30 s.
+	WatchRetryMaxInterval time.Duration
 }
 
 // The defaults, the only place one is set.
 func defaultSidecarListenersSettings() *sidecarListenersSettings {
 	return &sidecarListenersSettings{
-		RemoteChangeInterval: 30 * time.Second,
+		WatchCallTimeout:      35 * time.Second,
+		WatchRetryMinInterval: 1 * time.Second,
+		WatchRetryMaxInterval: 30 * time.Second,
 	}
 }
 
@@ -158,6 +166,17 @@ type sidecarControlListenersMapParams struct {
 	Network string `json:"network,omitempty"`
 	Device  string `json:"device"`
 	Port    string `json:"port"`
+}
+
+type sidecarControlListenersWatchParams struct {
+	Network        string `json:"network,omitempty"`
+	IncludeOwnView bool   `json:"include_own_view,omitempty"`
+	Cursor         string `json:"cursor,omitempty"`
+}
+
+type sidecarControlListenersWatchReply struct {
+	Cursor  string `json:"cursor"`
+	Changed bool   `json:"changed"`
 }
 
 // The network's listeners for the apps, each ip:port (description). Made once per Sidecar, at Listeners()'s first call;
@@ -415,8 +434,15 @@ func (self *SidecarListeners) AddListener(listener SidecarListenersListener) (Su
 			}
 			stop = closeView
 		} else {
+			// the daemon is asked first, so one that holds no listeners answers its error here rather than a listener
+			// that never hears; its first answer is the cursor alone
+			first := &sidecarControlListenersWatchReply{}
+			params := &sidecarControlListenersWatchParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: true}
+			if err := remote.call(self.ctx(), sidecarControlMethodListenersWatch, params, false, first); err != nil {
+				return nil, err
+			}
 			ctx, cancel := context.WithCancel(self.ctx())
-			go connect.HandleError(func() { self.watchRemote(ctx, remote, listener) })
+			go connect.HandleError(func() { self.watchRemote(ctx, remote, first.Cursor, listener) })
 			stop = cancel
 		}
 		listenerId, first := func() (uint64, bool) {
@@ -505,25 +531,67 @@ func (self *SidecarListeners) promptJson(moment sidecar.ListenersPromptMoment) (
 	return json.Marshal(request)
 }
 
-// Reads listeners.view every RemoteChangeInterval until ctx ends, telling listener once each time the answer changed
-// (the file's AddListener row). A read that fails is tried again at the next interval.
-func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBackend, listener SidecarListenersListener) {
-	var last [sha256.Size]byte
-	read := false
-	for {
-		var result json.RawMessage
-		params := &sidecarControlListenersViewParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: true}
-		if err := remote.call(ctx, sidecarControlMethodListenersView, params, false, &result); err == nil {
-			digest := sha256.Sum256(result)
-			if read && digest != last {
-				listener.OnListenersChanged()
-			}
-			last, read = digest, true
+// Long-polls listeners.watch from cursor on a session of its own until ctx ends, telling listener once at each answer
+// that moved (the file's AddListener row), and calling again after a failure once its wait passes, as agents.watch's
+// listener does. The daemon answers at once only at a change, so the loop calls no faster than the lists change.
+func (self *SidecarListeners) watchRemote(ctx context.Context, remote sidecarBackend, cursor string, listener SidecarListenersListener) {
+	var channel sidecarControlChannel
+	defer func() {
+		if channel != nil {
+			channel.close()
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(self.settings.RemoteChangeInterval):
+	}()
+	dialer, ownSession := remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	failureCount := 0
+	for ctx.Err() == nil {
+		if 0 < failureCount {
+			wait := self.settings.WatchRetryMinInterval
+			for i := 1; i < failureCount && wait < self.settings.WatchRetryMaxInterval; i += 1 {
+				wait *= 2
+			}
+			reconnect := connect.NewPacedReconnect(min(wait, self.settings.WatchRetryMaxInterval))
+			select {
+			case <-ctx.Done():
+				return
+			case <-reconnect.After():
+			}
+		}
+		callCtx, cancel := context.WithTimeout(ctx, self.settings.WatchCallTimeout)
+		reply := &sidecarControlListenersWatchReply{}
+		params := &sidecarControlListenersWatchParams{Network: sidecarSupportNetwork(remote), IncludeOwnView: true, Cursor: cursor}
+		var err error
+		if !ownSession {
+			err = remote.call(callCtx, sidecarControlMethodListenersWatch, params, false, reply)
+		} else {
+			if channel == nil {
+				channel, err = dialer.dialOwn(callCtx)
+				if err != nil {
+					channel = nil
+				}
+			}
+			if channel != nil {
+				err = channel.call(callCtx, sidecarControlMethodListenersWatch, params, false, reply)
+				var refusal *sidecarControlError
+				if err != nil && !errors.As(err, &refusal) {
+					// the session is gone; the next call dials another
+					channel.close()
+					channel = nil
+				}
+			}
+		}
+		cancel()
+		if err != nil {
+			failureCount += 1
+			continue
+		}
+		failureCount = 0
+		if reply.Cursor != "" {
+			cursor = reply.Cursor
+		}
+		if reply.Changed && ctx.Err() == nil {
+			listener.OnListenersChanged()
 		}
 	}
 }

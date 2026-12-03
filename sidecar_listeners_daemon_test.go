@@ -12,7 +12,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -30,6 +33,7 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodListenersHideDevice: sidecar.DaemonMethodListenersHideDevice,
 		sidecarControlMethodListenersConfirm:    sidecar.DaemonMethodListenersConfirm,
 		sidecarControlMethodListenersMap:        sidecar.DaemonMethodListenersMap,
+		sidecarControlMethodListenersWatch:      sidecar.DaemonMethodListenersWatch,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -43,6 +47,7 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodListenersView: false, sidecarControlMethodListenersPrompt: false, sidecarControlMethodListenersRefresh: false,
 		sidecarControlMethodListenersHide: false, sidecarControlMethodListenersHideDevice: false, sidecarControlMethodListenersLabel: true,
 		sidecarControlMethodListenersUnhide: true, sidecarControlMethodListenersConfirm: true, sidecarControlMethodListenersMap: true,
+		sidecarControlMethodListenersWatch: false,
 	} {
 		if held, ok := confirms[name]; !ok || held != confirm {
 			t.Errorf("%s: served %t, confirm %t", name, ok, held)
@@ -68,6 +73,8 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 	strict(&sidecarControlListenersHideDeviceParams{Network: "acme", Hidden: true}, &sidecar.DaemonListenersHideDeviceParams{})
 	strict(&sidecarControlListenersConfirmParams{Network: "acme"}, &sidecar.DaemonListenersConfirmParams{})
 	strict(&sidecarControlListenersMapParams{Network: "acme", Device: "agents", Port: "8000"}, &sidecar.DaemonListenersMapParams{})
+	strict(&sidecarControlListenersWatchParams{Network: "acme", IncludeOwnView: true, Cursor: "c"}, &sidecar.DaemonListenersWatchParams{})
+	strict(&sidecar.DaemonListenersWatchReply{Cursor: "c", Changed: true}, &sidecarControlListenersWatchReply{})
 	reply := &sidecarControlListenersPromptReply{}
 	strict(&sidecar.DaemonListenersPromptReply{UiRequest: &sidecar.HarnessUiRequest{Id: "a", Method: sidecar.HarnessUiDisclosure,
 		DisclosureId: sidecar.ListenersDisclosureId, DisclosureVersion: 2}}, reply)
@@ -89,12 +96,12 @@ func TestSidecarListenersBackendsAnswerAlike(t *testing.T) {
 		methods[method.Name] = method
 	}
 	daemon := newTestingListenersDaemon(nil)
-	daemon.handle = func(name string, params json.RawMessage, confirmed bool) (any, error) {
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
 		method := methods[name]
 		if method == nil {
 			return nil, errors.New("method not found")
 		}
-		return method.Handler(context.Background(), &sidecar.DaemonCall{Hello: &sidecar.DaemonHello{Mode: sidecar.DaemonModeControl},
+		return method.Handler(ctx, &sidecar.DaemonCall{Hello: &sidecar.DaemonHello{Mode: sidecar.DaemonModeControl},
 			Params: params, Confirmed: confirmed})
 	}
 	local := world.wrapper()
@@ -141,5 +148,65 @@ func TestSidecarListenersBackendsAnswerAlike(t *testing.T) {
 	}
 	if !world.component.Confirmed() {
 		t.Fatal("the remote backend's Confirm was not taken")
+	}
+}
+
+// The remote backend's listener over the daemon's own listeners.watch (LSTN-M13-14): AddListener's first call answers
+// the cursor and opens the daemon's view of the network's lists, its lease taken as a local listener's is; a device the
+// network's config gains, told to that view, reaches the listener at once, with no poll of listeners.view; and the
+// listener's end ends its call, so the daemon's wait stops with it.
+func TestSidecarListenersRemoteListenerHearsTheDaemonsWatch(t *testing.T) {
+	world := newTestingListenersWorld(t, testingListenersVerdict(2, 2))
+	methods := map[string]*sidecar.DaemonMethod{}
+	for _, method := range sidecar.NewDaemonListeners(&sidecar.DaemonListenersArgs{
+		Component:       func(call *sidecar.DaemonCall) (*sidecar.ListenersComponent, error) { return world.component, nil },
+		HarnessAncestor: func(ctx context.Context, call *sidecar.DaemonCall) bool { return false },
+	}).Methods() {
+		methods[method.Name] = method
+	}
+	// each call the daemon is running, and a signal each time none is
+	var inFlight atomic.Int32
+	idle := make(chan struct{}, 64)
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
+		inFlight.Add(1)
+		defer func() {
+			if inFlight.Add(-1) == 0 {
+				select {
+				case idle <- struct{}{}:
+				default:
+				}
+			}
+		}()
+		return methods[name].Handler(ctx, &sidecar.DaemonCall{Hello: &sidecar.DaemonHello{Mode: sidecar.DaemonModeControl}, Params: params})
+	}
+	remote := newSidecarListeners(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
+	listener := newTestingListenersListener()
+	sub, err := remote.AddListener(listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leased := world.viewFiles.awaitLease(t)
+	world.viewNetwork.addDevice(&sidecar.ListenersViewDevice{SidecarId: sidecar.NewId(), ClientName: "desktop", Address: netip.MustParseAddr("100.64.0.4")})
+	leased()
+	select {
+	case <-listener.changes:
+	case <-time.After(testListenersWait):
+		t.Fatal("the listener did not hear the change")
+	}
+	for _, call := range daemon.taken() {
+		if call.method == sidecarControlMethodListenersView {
+			t.Fatal("the listener read listeners.view")
+		}
+	}
+	// the listener's call in flight ends with it, so the daemon's wait stops with the listener
+	sub.Close()
+	deadline := time.After(testListenersWait)
+	for 0 < inFlight.Load() {
+		select {
+		case <-idle:
+		case <-deadline:
+			t.Fatal("the daemon's wait outlived the listener")
+		}
 	}
 }

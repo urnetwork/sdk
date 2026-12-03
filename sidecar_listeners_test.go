@@ -404,7 +404,7 @@ func TestSidecarListenersLocalBackend(t *testing.T) {
 // that build them.
 type testingListenersDaemon struct {
 	*testComputeDaemon
-	handle func(method string, params json.RawMessage, confirmed bool) (any, error)
+	handle func(ctx context.Context, method string, params json.RawMessage, confirmed bool) (any, error)
 }
 
 func newTestingListenersDaemon(replies map[string]any) *testingListenersDaemon {
@@ -427,7 +427,7 @@ func (self *testingListenersDaemon) call(ctx context.Context, method string, par
 		defer self.testComputeDaemon.stateLock.Unlock()
 		self.testComputeDaemon.calls = append(self.testComputeDaemon.calls, testComputeDaemonCall{method: method, confirmed: confirmed, params: paramsJson})
 	}()
-	reply, err := self.handle(method, paramsJson, confirmed)
+	reply, err := self.handle(ctx, method, paramsJson, confirmed)
 	if err != nil {
 		return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: err.Error()}
 	}
@@ -441,23 +441,27 @@ func (self *testingListenersDaemon) call(ctx context.Context, method string, par
 // A listeners world for the sdk's tests: one component over an in-memory store, listeners:publish's verdict as the test
 // sets it, and a network holding this device alone, its repo empty.
 type testingListenersWorld struct {
-	sidecarId sidecar.Id
-	acks      *testingListenersAcks
-	component *sidecar.ListenersComponent
+	sidecarId   sidecar.Id
+	acks        *testingListenersAcks
+	component   *sidecar.ListenersComponent
+	viewNetwork *testingListenersViewNetwork
+	viewFiles   *testingListenersViewFiles
 }
 
 func newTestingListenersWorld(t *testing.T, verdict *sidecar.ComputeDisclosureVerdict) *testingListenersWorld {
 	t.Helper()
 	world := &testingListenersWorld{sidecarId: sidecar.NewId(), acks: &testingListenersAcks{verdict: verdict}}
+	world.viewNetwork = &testingListenersViewNetwork{config: &sidecar.ListenersViewConfig{
+		Devices: []*sidecar.ListenersViewDevice{{SidecarId: world.sidecarId, ClientName: "phone", Address: netip.MustParseAddr("100.64.0.2")}},
+	}}
+	world.viewFiles = newTestingListenersViewFiles()
 	store := newTestingListenersStore()
 	component, err := sidecar.NewListenersComponent(&sidecar.ListenersComponentArgs{
 		SidecarId:       func() (sidecar.Id, bool) { return world.sidecarId, true },
 		Store:           func() (sidecar.SidecarStore, error) { return store, nil },
 		Acknowledgments: world.acks,
-		ViewNetwork: &testingListenersViewNetwork{config: &sidecar.ListenersViewConfig{
-			Devices: []*sidecar.ListenersViewDevice{{SidecarId: world.sidecarId, ClientName: "phone", Address: netip.MustParseAddr("100.64.0.2")}},
-		}},
-		ViewFiles: &testingListenersViewFiles{repoId: sidecar.NewId()},
+		ViewNetwork:     world.viewNetwork,
+		ViewFiles:       world.viewFiles,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -510,16 +514,33 @@ func (self *testingListenersAcks) set(verdict *sidecar.ComputeDisclosureVerdict)
 
 // The network as a test sets it.
 type testingListenersViewNetwork struct {
-	config *sidecar.ListenersViewConfig
+	stateLock sync.Mutex
+	config    *sidecar.ListenersViewConfig
 }
 
 func (self *testingListenersViewNetwork) Config(ctx context.Context, viewerId sidecar.Id) (*sidecar.ListenersViewConfig, error) {
-	return self.config, nil
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	config := *self.config
+	config.Devices = slices.Clone(self.config.Devices)
+	return &config, nil
 }
 
-// A listeners repo with no file in it.
+// The config gains device, telling no view: a test tells the lease's holder itself.
+func (self *testingListenersViewNetwork) addDevice(device *sidecar.ListenersViewDevice) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.config.Devices = append(self.config.Devices, device)
+}
+
+// A listeners repo with no file in it, whose lease a test sees taken, and whose holder it can tell of a change.
 type testingListenersViewFiles struct {
 	repoId sidecar.Id
+	leases chan func()
+}
+
+func newTestingListenersViewFiles() *testingListenersViewFiles {
+	return &testingListenersViewFiles{repoId: sidecar.NewId(), leases: make(chan func(), 16)}
 }
 
 func (self *testingListenersViewFiles) Read(ctx context.Context, known []sidecar.Id) (sidecar.Id, []*sidecar.ListenersFileRead, error) {
@@ -527,7 +548,23 @@ func (self *testingListenersViewFiles) Read(ctx context.Context, known []sidecar
 }
 
 func (self *testingListenersViewFiles) Lease(changed func()) (func(), error) {
+	select {
+	case self.leases <- changed:
+	default:
+	}
 	return func() {}, nil
+}
+
+// The next lease taken, within a bounded wait: its callback, which tells its holder of a change.
+func (self *testingListenersViewFiles) awaitLease(t *testing.T) func() {
+	t.Helper()
+	select {
+	case changed := <-self.leases:
+		return changed
+	case <-time.After(testListenersWait):
+		t.Fatal("no lease was taken")
+		return nil
+	}
 }
 
 // A sealed store in memory: each file whole, committed at once.
