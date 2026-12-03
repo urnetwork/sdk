@@ -10366,6 +10366,16 @@ func urnet_decode_microsoft_sign_in_attempt(encoded *C.char, outError **C.char) 
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_decode_network_acquisition
+func urnet_decode_network_acquisition(encoded *C.char) *C.char {
+	defer cgoGuard("urnet_decode_network_acquisition")
+	r0 := sdk.DecodeNetworkAcquisition(goString(encoded))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_decode_network_acquisition")
+}
+
 //export urnet_default_device_local_settings
 func urnet_default_device_local_settings() *C.char {
 	defer cgoGuard("urnet_default_device_local_settings")
@@ -21644,6 +21654,16 @@ func urnet_new_offer_declined_event(control *C.char, elapsedMs C.int64_t) *C.cha
 	return cJson(r0, "urnet_new_offer_declined_event")
 }
 
+//export urnet_new_offer_screen_eligible_event
+func urnet_new_offer_screen_eligible_event(surface *C.char, experiment *C.char, variant *C.char, available C.bool) *C.char {
+	defer cgoGuard("urnet_new_offer_screen_eligible_event")
+	r0 := sdk.NewOfferScreenEligibleEvent(goString(surface), goString(experiment), goString(variant), bool(available))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_offer_screen_eligible_event")
+}
+
 //export urnet_new_offer_screen_shown_event
 func urnet_new_offer_screen_shown_event(surface *C.char, experiment *C.char, variant *C.char, tier *C.char, priceShown C.double, currency *C.char, expiresInS C.int64_t) *C.char {
 	defer cgoGuard("urnet_new_offer_screen_shown_event")
@@ -21682,6 +21702,16 @@ func urnet_new_onboarding_step_skipped_event(step *C.char, index C.int64_t, elap
 		return nil
 	}
 	return cJson(r0, "urnet_new_onboarding_step_skipped_event")
+}
+
+//export urnet_new_paywall_shown_event
+func urnet_new_paywall_shown_event(entryPoint *C.char, feature *C.char, offer C.bool) *C.char {
+	defer cgoGuard("urnet_new_paywall_shown_event")
+	r0 := sdk.NewPaywallShownEvent(goString(entryPoint), goString(feature), bool(offer))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_paywall_shown_event")
 }
 
 //export urnet_new_platform_device_remote
@@ -21741,6 +21771,16 @@ func urnet_new_proxy_device_with_defaults(proxyConfig *C.char, setupNewDeviceCal
 		setupNewDeviceCallback_ = &cAdapterSetupNewDeviceCallback{cbSetupNewDevice: setupNewDeviceCallback_setup_new_device, userData: setupNewDeviceCallback_user_data}
 	}
 	r0 := sdk.NewProxyDeviceWithDefaults(proxyConfig_, setupNewDeviceCallback_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_purchase_attempt
+func urnet_new_purchase_attempt(store *C.char, product *C.char, plan *C.char, trial C.bool, price C.double, currency *C.char) C.uint64_t {
+	defer cgoGuard("urnet_new_purchase_attempt")
+	r0 := sdk.NewPurchaseAttempt(goString(store), goString(product), goString(plan), bool(trial), float64(price), goString(currency))
 	if r0 == nil {
 		return 0
 	}
@@ -22225,6 +22265,16 @@ func urnet_parse_id(src *C.char, outError **C.char) *C.char {
 		return nil
 	}
 	return cId(r0)
+}
+
+//export urnet_parse_play_install_referrer
+func urnet_parse_play_install_referrer(referrer *C.char) *C.char {
+	defer cgoGuard("urnet_parse_play_install_referrer")
+	r0 := sdk.ParsePlayInstallReferrer(goString(referrer))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_parse_play_install_referrer")
 }
 
 //export urnet_parse_vless_link
@@ -23401,6 +23451,108 @@ func urnet_public_identity_key_hash(publicKey *C.uint8_t, publicKey_len C.int32_
 	return cString(string(r0))
 }
 
+//export urnet_purchase_attempt_abandon
+func urnet_purchase_attempt_abandon(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_purchase_attempt_abandon")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_abandon")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Abandon()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_purchase_attempt_abandon")
+}
+
+//export urnet_purchase_attempt_cancel
+func urnet_purchase_attempt_cancel(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_purchase_attempt_cancel")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_cancel")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Cancel()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_purchase_attempt_cancel")
+}
+
+//export urnet_purchase_attempt_complete
+func urnet_purchase_attempt_complete(self C.uint64_t, storeId *C.char) *C.char {
+	defer cgoGuard("urnet_purchase_attempt_complete")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_complete")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Complete(goString(storeId))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_purchase_attempt_complete")
+}
+
+//export urnet_purchase_attempt_fail
+func urnet_purchase_attempt_fail(self C.uint64_t, errorClass *C.char, storeId *C.char) *C.char {
+	defer cgoGuard("urnet_purchase_attempt_fail")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_fail")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Fail(goString(errorClass), goString(storeId))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_purchase_attempt_fail")
+}
+
+//export urnet_purchase_attempt_get_purchase_id
+func urnet_purchase_attempt_get_purchase_id(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_purchase_attempt_get_purchase_id")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_get_purchase_id")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPurchaseId()
+	return cString(string(r0))
+}
+
+//export urnet_purchase_attempt_is_open
+func urnet_purchase_attempt_is_open(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_purchase_attempt_is_open")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_is_open")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsOpen()
+	return C.bool(r0)
+}
+
+//export urnet_purchase_attempt_set_terms
+func urnet_purchase_attempt_set_terms(self C.uint64_t, trial C.bool, price C.double, currency *C.char) {
+	defer cgoGuard("urnet_purchase_attempt_set_terms")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_set_terms")
+	if !ok {
+		return
+	}
+	self_.SetTerms(bool(trial), float64(price), goString(currency))
+}
+
+//export urnet_purchase_attempt_start
+func urnet_purchase_attempt_start(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_purchase_attempt_start")
+	self_, ok := resolveHandle[*sdk.PurchaseAttempt](uint64(self), "urnet_purchase_attempt_start")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Start()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_purchase_attempt_start")
+}
+
 //export urnet_purchase_report_backoff_millis
 func urnet_purchase_report_backoff_millis(attempt C.int64_t) C.int64_t {
 	defer cgoGuard("urnet_purchase_report_backoff_millis")
@@ -23419,6 +23571,20 @@ func urnet_purchase_report_error_code(result *C.char) *C.char {
 		}
 	}
 	r0 := sdk.PurchaseReportErrorCode(result_)
+	return cString(string(r0))
+}
+
+//export urnet_purchase_report_store_id
+func urnet_purchase_report_store_id(result *C.char, reportedId *C.char) *C.char {
+	defer cgoGuard("urnet_purchase_report_store_id")
+	var result_ *sdk.VerifyStorePurchaseResult
+	if result != nil {
+		result_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(result, result_, "urnet_purchase_report_store_id") {
+			return nil
+		}
+	}
+	r0 := sdk.PurchaseReportStoreId(result_, goString(reportedId))
 	return cString(string(r0))
 }
 
@@ -25872,6 +26038,13 @@ func urnet_websocket_device_rpc_listener_close(self C.uint64_t, outError **C.cha
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_welcome_offer_shows
+func urnet_welcome_offer_shows(variant *C.char, available C.bool) C.bool {
+	defer cgoGuard("urnet_welcome_offer_shows")
+	r0 := sdk.WelcomeOfferShows(goString(variant), bool(available))
+	return C.bool(r0)
 }
 
 //export urnet_widget_unpaid_data_provided_for_provider_status

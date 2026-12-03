@@ -2725,6 +2725,22 @@ def bind(lib):
     lib.urnet_proxy_device_get_done.restype = c_bool
     lib.urnet_proxy_device_get_proxy_config_result.argtypes = [c_uint64]
     lib.urnet_proxy_device_get_proxy_config_result.restype = c_void_p
+    lib.urnet_purchase_attempt_abandon.argtypes = [c_uint64]
+    lib.urnet_purchase_attempt_abandon.restype = c_void_p
+    lib.urnet_purchase_attempt_cancel.argtypes = [c_uint64]
+    lib.urnet_purchase_attempt_cancel.restype = c_void_p
+    lib.urnet_purchase_attempt_complete.argtypes = [c_uint64, c_char_p]
+    lib.urnet_purchase_attempt_complete.restype = c_void_p
+    lib.urnet_purchase_attempt_fail.argtypes = [c_uint64, c_char_p, c_char_p]
+    lib.urnet_purchase_attempt_fail.restype = c_void_p
+    lib.urnet_purchase_attempt_get_purchase_id.argtypes = [c_uint64]
+    lib.urnet_purchase_attempt_get_purchase_id.restype = c_void_p
+    lib.urnet_purchase_attempt_is_open.argtypes = [c_uint64]
+    lib.urnet_purchase_attempt_is_open.restype = c_bool
+    lib.urnet_purchase_attempt_set_terms.argtypes = [c_uint64, c_bool, c_double, c_char_p]
+    lib.urnet_purchase_attempt_set_terms.restype = None
+    lib.urnet_purchase_attempt_start.argtypes = [c_uint64]
+    lib.urnet_purchase_attempt_start.restype = c_void_p
     lib.urnet_reengage_in_app_auto_connect_offer_accepted.argtypes = [c_uint64, c_char_p]
     lib.urnet_reengage_in_app_auto_connect_offer_accepted.restype = None
     lib.urnet_reengage_in_app_auto_connect_offer_dismissed.argtypes = [c_uint64, c_char_p]
@@ -3115,6 +3131,8 @@ def bind(lib):
     lib.urnet_crypto_wallet_suggestions.restype = c_void_p
     lib.urnet_decode_microsoft_sign_in_attempt.argtypes = [c_char_p, POINTER(c_void_p)]
     lib.urnet_decode_microsoft_sign_in_attempt.restype = c_uint64
+    lib.urnet_decode_network_acquisition.argtypes = [c_char_p]
+    lib.urnet_decode_network_acquisition.restype = c_void_p
     lib.urnet_default_device_local_settings.argtypes = []
     lib.urnet_default_device_local_settings.restype = c_void_p
     lib.urnet_default_low_memory_device_local_settings.argtypes = []
@@ -3355,6 +3373,8 @@ def bind(lib):
     lib.urnet_new_offer_cta_tapped_event.restype = c_void_p
     lib.urnet_new_offer_declined_event.argtypes = [c_char_p, c_int64]
     lib.urnet_new_offer_declined_event.restype = c_void_p
+    lib.urnet_new_offer_screen_eligible_event.argtypes = [c_char_p, c_char_p, c_char_p, c_bool]
+    lib.urnet_new_offer_screen_eligible_event.restype = c_void_p
     lib.urnet_new_offer_screen_shown_event.argtypes = [c_char_p, c_char_p, c_char_p, c_char_p, c_double, c_char_p, c_int64]
     lib.urnet_new_offer_screen_shown_event.restype = c_void_p
     lib.urnet_new_onboarding_step_completed_event.argtypes = [c_char_p, c_int64, c_int64]
@@ -3363,6 +3383,8 @@ def bind(lib):
     lib.urnet_new_onboarding_step_shown_event.restype = c_void_p
     lib.urnet_new_onboarding_step_skipped_event.argtypes = [c_char_p, c_int64, c_int64]
     lib.urnet_new_onboarding_step_skipped_event.restype = c_void_p
+    lib.urnet_new_paywall_shown_event.argtypes = [c_char_p, c_char_p, c_bool]
+    lib.urnet_new_paywall_shown_event.restype = c_void_p
     lib.urnet_new_platform_device_remote.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_new_platform_device_remote.restype = c_uint64
     lib.urnet_new_pro_features_notice_tracker.argtypes = []
@@ -3371,6 +3393,8 @@ def bind(lib):
     lib.urnet_new_provide_share_limits.restype = c_void_p
     lib.urnet_new_proxy_device_with_defaults.argtypes = [c_char_p, urnet_setup_new_device_cb, c_void_p]
     lib.urnet_new_proxy_device_with_defaults.restype = c_uint64
+    lib.urnet_new_purchase_attempt.argtypes = [c_char_p, c_char_p, c_char_p, c_bool, c_double, c_char_p]
+    lib.urnet_new_purchase_attempt.restype = c_uint64
     lib.urnet_new_purchase_cancelled_event.argtypes = [c_char_p, c_char_p, c_char_p, c_bool, c_double, c_char_p]
     lib.urnet_new_purchase_cancelled_event.restype = c_void_p
     lib.urnet_new_purchase_completed_event.argtypes = [c_char_p, c_char_p, c_char_p, c_bool, c_double, c_char_p]
@@ -3437,6 +3461,8 @@ def bind(lib):
     lib.urnet_parse_client_events_json.restype = c_void_p
     lib.urnet_parse_id.argtypes = [c_char_p, POINTER(c_void_p)]
     lib.urnet_parse_id.restype = c_void_p
+    lib.urnet_parse_play_install_referrer.argtypes = [c_char_p]
+    lib.urnet_parse_play_install_referrer.restype = c_void_p
     lib.urnet_parse_vless_link.argtypes = [c_char_p]
     lib.urnet_parse_vless_link.restype = c_void_p
     lib.urnet_pay_sheet_disclosure_for.argtypes = [c_char_p]
@@ -3461,6 +3487,8 @@ def bind(lib):
     lib.urnet_purchase_report_backoff_millis.restype = c_int64
     lib.urnet_purchase_report_error_code.argtypes = [c_char_p]
     lib.urnet_purchase_report_error_code.restype = c_void_p
+    lib.urnet_purchase_report_store_id.argtypes = [c_char_p, c_char_p]
+    lib.urnet_purchase_report_store_id.restype = c_void_p
     lib.urnet_record_tunnel_recovery_stage.argtypes = [c_char_p, c_char_p, c_bool, c_bool, c_bool, c_int64, c_int64]
     lib.urnet_record_tunnel_recovery_stage.restype = c_void_p
     lib.urnet_reengage_reasons.argtypes = []
@@ -3593,6 +3621,8 @@ def bind(lib):
     lib.urnet_vless_securities.restype = c_void_p
     lib.urnet_vless_settings_link.argtypes = [c_char_p]
     lib.urnet_vless_settings_link.restype = c_void_p
+    lib.urnet_welcome_offer_shows.argtypes = [c_char_p, c_bool]
+    lib.urnet_welcome_offer_shows.restype = c_bool
     lib.urnet_widget_unpaid_data_provided_for_provider_status.argtypes = [c_char_p]
     lib.urnet_widget_unpaid_data_provided_for_provider_status.restype = c_void_p
     lib.urnet_write_heap_profile.argtypes = [c_char_p, POINTER(c_void_p)]

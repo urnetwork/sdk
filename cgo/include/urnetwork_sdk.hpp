@@ -440,10 +440,12 @@ inline constexpr const char* EventFeedbackSubmitted = "feedback.submitted";
 inline constexpr const char* EventOfferCardTapped = "offer.card.tapped";
 inline constexpr const char* EventOfferCtaTapped = "offer.cta.tapped";
 inline constexpr const char* EventOfferDeclined = "offer.declined";
+inline constexpr const char* EventOfferScreenEligible = "offer.screen.eligible";
 inline constexpr const char* EventOfferScreenShown = "offer.screen.shown";
 inline constexpr const char* EventOnboardingStepCompleted = "onboarding.step.completed";
 inline constexpr const char* EventOnboardingStepShown = "onboarding.step.shown";
 inline constexpr const char* EventOnboardingStepSkipped = "onboarding.step.skipped";
+inline constexpr const char* EventPaywallShown = "paywall.shown";
 inline constexpr const char* EventPlatformAndroid = "android";
 inline constexpr const char* EventPlatformIos = "ios";
 inline constexpr const char* EventPlatformLinux = "linux";
@@ -598,6 +600,8 @@ inline constexpr const char* MicrosoftSignInErrorCodeNoToken = "no_token";
 inline constexpr const char* MicrosoftSignInErrorCodeNonceMismatch = "nonce_mismatch";
 inline constexpr const char* MicrosoftSignInErrorCodeNotConfigured = "not_configured";
 inline constexpr const char* MicrosoftSignInErrorCodeNotThisAttempt = "not_this_attempt";
+inline constexpr const char* NetworkAcquisitionChannelPlay = "play";
+inline constexpr const char* NetworkAcquisitionChannelWeb = "web";
 inline constexpr const char* NetworkClientRegistrationSchema = "urnetwork-client-registration-v1";
 inline constexpr const char* NetworkMenuBadgeBlocked = "blocked";
 inline constexpr const char* NetworkMenuBadgeNoAddress = "no_address";
@@ -645,6 +649,17 @@ inline constexpr const char* PaymentFailedActionUpdatePayment = "payment_past_du
 inline constexpr const char* PaymentFailedMessageFirstCharge = "payment_failed_trial_notice";
 inline constexpr const char* PaymentFailedMessageRenewal = "payment_past_due_notice";
 inline constexpr const char* PaymentMethodCard = "card";
+inline constexpr const char* PaywallEntryPointEmailLink = "email_link";
+inline constexpr const char* PaywallEntryPointFeatureGate = "feature_gate";
+inline constexpr const char* PaywallEntryPointGetPro = "get_pro";
+inline constexpr const char* PaywallEntryPointOnboardingOffer = "onboarding_offer";
+inline constexpr const char* PaywallEntryPointOnboardingPlan = "onboarding_plan";
+inline constexpr const char* PaywallEntryPointOther = "other";
+inline constexpr const char* PaywallEntryPointOutOfData = "out_of_data";
+inline constexpr const char* PaywallEntryPointPaymentFailed = "payment_failed";
+inline constexpr const char* PaywallFeatureClientLimit = "client_limit";
+inline constexpr const char* PaywallFeatureProxyProtocol = "proxy_protocol";
+inline constexpr const char* PaywallFeatureUniqueExit = "unique_exit";
 inline constexpr const char* PlanMonthly = "monthly";
 inline constexpr const char* PlanYearly = "yearly";
 inline constexpr const char* PlanYearlyOnboarding = "yearly_onboarding";
@@ -746,6 +761,7 @@ inline constexpr const char* PurchaseConfirmationStateConfirmationGaveUp = "conf
 inline constexpr const char* PurchaseConfirmationStateConfirmed = "confirmed";
 inline constexpr const char* PurchaseConfirmationStateIdle = "idle";
 inline constexpr const char* PurchaseConfirmationStateWaitingForConfirmation = "waiting_for_confirmation";
+inline constexpr const char* PurchaseErrorClassAbandoned = "abandoned";
 inline constexpr const char* PurchaseErrorCodeAssetUnavailable = "asset_unavailable";
 inline constexpr const char* PurchaseErrorCodeCardDeclined = "card_declined";
 inline constexpr const char* PurchaseErrorCodeGuestSignInRequired = "guest_sign_in_required";
@@ -1088,6 +1104,7 @@ class ProvideViewController;
 class ProviderLocationsViewController;
 class ProviderStatusViewController;
 class ProxyDevice;
+class PurchaseAttempt;
 class ReengageInApp;
 class ReferralCodeViewController;
 class SessionLastUsed;
@@ -1337,6 +1354,7 @@ struct MemoryStats;
 struct MemoryTeardownObservation;
 struct MicrosoftSignInResult;
 struct NetExtender;
+struct NetworkAcquisition;
 struct NetworkBlockLocationArgs;
 struct NetworkBlockLocationError;
 struct NetworkBlockLocationResult;
@@ -3770,6 +3788,17 @@ struct NetExtender {
 	std::string secret{};
 };
 
+struct NetworkAcquisition {
+	std::optional<std::string> channel;
+	std::optional<std::string> utm_source;
+	std::optional<std::string> utm_medium;
+	std::optional<std::string> utm_campaign;
+	std::optional<std::string> utm_content;
+	std::optional<std::string> utm_term;
+	std::optional<std::string> referrer_host;
+	std::optional<std::string> landing_path;
+};
+
 struct NetworkBlockLocationArgs {
 	std::optional<std::string> location_id;
 };
@@ -3865,6 +3894,7 @@ struct NetworkCreateArgs {
 	std::optional<bool> result_errors;
 	std::optional<std::string> time_zone;
 	std::optional<StringList> locales;
+	std::optional<NetworkAcquisition> acquisition;
 	std::optional<bool> product_updates;
 };
 
@@ -5721,6 +5751,7 @@ struct VerifyStorePurchaseResult {
 	std::string status{};
 	std::optional<std::string> expiry_time;
 	std::optional<OnboardingError> error;
+	std::optional<std::string> invoice_id;
 };
 
 struct VerifyStripeCheckoutArgs {
@@ -6260,6 +6291,8 @@ inline void to_json(nlohmann::json& j, const MicrosoftSignInResult& v);
 inline void from_json(const nlohmann::json& j, MicrosoftSignInResult& v);
 inline void to_json(nlohmann::json& j, const NetExtender& v);
 inline void from_json(const nlohmann::json& j, NetExtender& v);
+inline void to_json(nlohmann::json& j, const NetworkAcquisition& v);
+inline void from_json(const nlohmann::json& j, NetworkAcquisition& v);
 inline void to_json(nlohmann::json& j, const NetworkBlockLocationArgs& v);
 inline void from_json(const nlohmann::json& j, NetworkBlockLocationArgs& v);
 inline void to_json(nlohmann::json& j, const NetworkBlockLocationError& v);
@@ -16251,6 +16284,79 @@ inline void from_json(const nlohmann::json& j, NetExtender& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const NetworkAcquisition& v) {
+	j = nlohmann::json::object();
+	if (v.channel) {
+		j["channel"] = *v.channel;
+	}
+	if (v.utm_source) {
+		j["utm_source"] = *v.utm_source;
+	}
+	if (v.utm_medium) {
+		j["utm_medium"] = *v.utm_medium;
+	}
+	if (v.utm_campaign) {
+		j["utm_campaign"] = *v.utm_campaign;
+	}
+	if (v.utm_content) {
+		j["utm_content"] = *v.utm_content;
+	}
+	if (v.utm_term) {
+		j["utm_term"] = *v.utm_term;
+	}
+	if (v.referrer_host) {
+		j["referrer_host"] = *v.referrer_host;
+	}
+	if (v.landing_path) {
+		j["landing_path"] = *v.landing_path;
+	}
+}
+inline void from_json(const nlohmann::json& j, NetworkAcquisition& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("channel"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.channel = std::move(tmp);
+	}
+	if (auto it = j.find("utm_source"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_source = std::move(tmp);
+	}
+	if (auto it = j.find("utm_medium"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_medium = std::move(tmp);
+	}
+	if (auto it = j.find("utm_campaign"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_campaign = std::move(tmp);
+	}
+	if (auto it = j.find("utm_content"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_content = std::move(tmp);
+	}
+	if (auto it = j.find("utm_term"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.utm_term = std::move(tmp);
+	}
+	if (auto it = j.find("referrer_host"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.referrer_host = std::move(tmp);
+	}
+	if (auto it = j.find("landing_path"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.landing_path = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const NetworkBlockLocationArgs& v) {
 	j = nlohmann::json::object();
 	if (v.location_id) {
@@ -16684,6 +16790,9 @@ inline void to_json(nlohmann::json& j, const NetworkCreateArgs& v) {
 	if (v.locales) {
 		j["locales"] = *v.locales;
 	}
+	if (v.acquisition) {
+		j["acquisition"] = *v.acquisition;
+	}
 	if (v.product_updates) {
 		j["product_updates"] = *v.product_updates;
 	}
@@ -16762,6 +16871,11 @@ inline void from_json(const nlohmann::json& j, NetworkCreateArgs& v) {
 		StringList tmp{};
 		it->get_to(tmp);
 		v.locales = std::move(tmp);
+	}
+	if (auto it = j.find("acquisition"); it != j.end() && !it->is_null()) {
+		NetworkAcquisition tmp{};
+		it->get_to(tmp);
+		v.acquisition = std::move(tmp);
 	}
 	if (auto it = j.find("product_updates"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -25327,6 +25441,9 @@ inline void to_json(nlohmann::json& j, const VerifyStorePurchaseResult& v) {
 	if (v.error) {
 		j["error"] = *v.error;
 	}
+	if (v.invoice_id) {
+		j["invoice_id"] = *v.invoice_id;
+	}
 }
 inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 	if (!j.is_object()) {
@@ -25344,6 +25461,11 @@ inline void from_json(const nlohmann::json& j, VerifyStorePurchaseResult& v) {
 		OnboardingError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+	if (auto it = j.find("invoice_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.invoice_id = std::move(tmp);
 	}
 }
 
@@ -27591,6 +27713,20 @@ public:
 	Device getDevice() const;
 	bool getDone() const;
 	std::optional<ProxyConfigResult> getProxyConfigResult() const;
+};
+
+class PurchaseAttempt final : public detail::Handle {
+public:
+	PurchaseAttempt() = default;
+	explicit PurchaseAttempt(uint64_t h) : detail::Handle(h) {}
+	std::optional<ClientEvent> abandon() const;
+	std::optional<ClientEvent> cancel() const;
+	std::optional<ClientEvent> complete(const std::string& store_id) const;
+	std::optional<ClientEvent> fail(const std::string& error_class, const std::string& store_id) const;
+	std::string getPurchaseId() const;
+	bool isOpen() const;
+	void setTerms(bool trial, double price, const std::string& currency) const;
+	std::optional<ClientEvent> start() const;
 };
 
 class ReengageInApp final : public detail::Handle {
@@ -42692,6 +42828,57 @@ inline std::optional<ProxyConfigResult> ProxyDevice::getProxyConfigResult() cons
 	}
 	return detail::parseJson<ProxyConfigResult>(r_s->c_str());
 }
+inline std::optional<ClientEvent> PurchaseAttempt::abandon() const {
+	char* r_c = urnet_purchase_attempt_abandon(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::cancel() const {
+	char* r_c = urnet_purchase_attempt_cancel(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::complete(const std::string& store_id) const {
+	char* r_c = urnet_purchase_attempt_complete(handle(), store_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::fail(const std::string& error_class, const std::string& store_id) const {
+	char* r_c = urnet_purchase_attempt_fail(handle(), error_class.c_str(), store_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::string PurchaseAttempt::getPurchaseId() const {
+	char* r_c = urnet_purchase_attempt_get_purchase_id(handle());
+	return detail::takeString(r_c);
+}
+inline bool PurchaseAttempt::isOpen() const {
+	bool r = urnet_purchase_attempt_is_open(handle());
+	return r;
+}
+inline void PurchaseAttempt::setTerms(bool trial, double price, const std::string& currency) const {
+	urnet_purchase_attempt_set_terms(handle(), trial, price, currency.c_str());
+}
+inline std::optional<ClientEvent> PurchaseAttempt::start() const {
+	char* r_c = urnet_purchase_attempt_start(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
 inline void ReengageInApp::autoConnectOfferAccepted(const std::string& kind) const {
 	urnet_reengage_in_app_auto_connect_offer_accepted(handle(), kind.c_str());
 }
@@ -43894,6 +44081,14 @@ inline MicrosoftSignInAttempt decodeMicrosoftSignInAttempt(const std::string& en
 	}
 	return r;
 }
+inline std::optional<NetworkAcquisition> decodeNetworkAcquisition(const std::string& encoded) {
+	char* r_c = urnet_decode_network_acquisition(encoded.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkAcquisition>(r_s->c_str());
+}
 inline std::optional<DeviceLocalSettings> defaultDeviceLocalSettings() {
 	char* r_c = urnet_default_device_local_settings();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44757,6 +44952,14 @@ inline std::optional<ClientEvent> newOfferDeclinedEvent(const std::string& contr
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
+inline std::optional<ClientEvent> newOfferScreenEligibleEvent(const std::string& surface, const std::string& experiment, const std::string& variant, bool available) {
+	char* r_c = urnet_new_offer_screen_eligible_event(surface.c_str(), experiment.c_str(), variant.c_str(), available);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
 inline std::optional<ClientEvent> newOfferScreenShownEvent(const std::string& surface, const std::string& experiment, const std::string& variant, const std::string& tier, double price_shown, const std::string& currency, int64_t expires_in_s) {
 	char* r_c = urnet_new_offer_screen_shown_event(surface.c_str(), experiment.c_str(), variant.c_str(), tier.c_str(), price_shown, currency.c_str(), expires_in_s);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44783,6 +44986,14 @@ inline std::optional<ClientEvent> newOnboardingStepShownEvent(const std::string&
 }
 inline std::optional<ClientEvent> newOnboardingStepSkippedEvent(const std::string& step, int64_t index, int64_t elapsed_ms) {
 	char* r_c = urnet_new_onboarding_step_skipped_event(step.c_str(), index, elapsed_ms);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newPaywallShownEvent(const std::string& entry_point, const std::string& feature, bool offer) {
+	char* r_c = urnet_new_paywall_shown_event(entry_point.c_str(), feature.c_str(), offer);
 	auto r_s = detail::takeStringOpt(r_c);
 	if (!r_s) {
 		return std::nullopt;
@@ -44824,6 +45035,10 @@ inline ProxyDevice newProxyDeviceWithDefaults(const std::optional<ProxyConfig>& 
 	if (setup_new_device_callback_fn) {
 		r.retain(setup_new_device_callback_fn);
 	}
+	return r;
+}
+inline PurchaseAttempt newPurchaseAttempt(const std::string& store, const std::string& product, const std::string& plan, bool trial, double price, const std::string& currency) {
+	PurchaseAttempt r(urnet_new_purchase_attempt(store.c_str(), product.c_str(), plan.c_str(), trial, price, currency.c_str()));
 	return r;
 }
 inline std::optional<ClientEvent> newPurchaseCancelledEvent(const std::string& store, const std::string& product, const std::string& plan, bool trial, double price, const std::string& currency) {
@@ -45078,6 +45293,14 @@ inline std::string parseId(const std::string& src) {
 	}
 	return detail::takeString(r_c);
 }
+inline std::optional<NetworkAcquisition> parsePlayInstallReferrer(const std::string& referrer) {
+	char* r_c = urnet_parse_play_install_referrer(referrer.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkAcquisition>(r_s->c_str());
+}
 inline std::optional<VlessLinkResult> parseVlessLink(const std::string& link) {
 	char* r_c = urnet_parse_vless_link(link.c_str());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -45184,6 +45407,16 @@ inline std::string purchaseReportErrorCode(const std::optional<VerifyStorePurcha
 		result_c = result_json.c_str();
 	}
 	char* r_c = urnet_purchase_report_error_code(result_c);
+	return detail::takeString(r_c);
+}
+inline std::string purchaseReportStoreId(const std::optional<VerifyStorePurchaseResult>& result, const std::string& reported_id) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_purchase_report_store_id(result_c, reported_id.c_str());
 	return detail::takeString(r_c);
 }
 inline std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {
@@ -45765,6 +45998,10 @@ inline std::string vlessSettingsLink(const std::optional<VlessSettings>& setting
 	}
 	char* r_c = urnet_vless_settings_link(settings_c);
 	return detail::takeString(r_c);
+}
+inline bool welcomeOfferShows(const std::string& variant, bool available) {
+	bool r = urnet_welcome_offer_shows(variant.c_str(), available);
+	return r;
 }
 inline std::optional<WidgetUnpaidDataProvided> widgetUnpaidDataProvidedForProviderStatus(const std::optional<GetProviderStatusResult>& result) {
 	std::string result_json;

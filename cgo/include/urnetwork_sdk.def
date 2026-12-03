@@ -450,6 +450,7 @@ EXPORTS
 	urnet_crypto_wallet_suggestions
 	urnet_decode_base58
 	urnet_decode_microsoft_sign_in_attempt
+	urnet_decode_network_acquisition
 	urnet_decrypt_data
 	urnet_default_device_local_settings
 	urnet_default_low_memory_device_local_settings
@@ -1309,14 +1310,17 @@ EXPORTS
 	urnet_new_offer_card_tapped_event
 	urnet_new_offer_cta_tapped_event
 	urnet_new_offer_declined_event
+	urnet_new_offer_screen_eligible_event
 	urnet_new_offer_screen_shown_event
 	urnet_new_onboarding_step_completed_event
 	urnet_new_onboarding_step_shown_event
 	urnet_new_onboarding_step_skipped_event
+	urnet_new_paywall_shown_event
 	urnet_new_platform_device_remote
 	urnet_new_pro_features_notice_tracker
 	urnet_new_provide_share_limits
 	urnet_new_proxy_device_with_defaults
+	urnet_new_purchase_attempt
 	urnet_new_purchase_cancelled_event
 	urnet_new_purchase_completed_event
 	urnet_new_purchase_failed_event
@@ -1354,6 +1358,7 @@ EXPORTS
 	urnet_parse_checkout_redirect
 	urnet_parse_client_events_json
 	urnet_parse_id
+	urnet_parse_play_install_referrer
 	urnet_parse_vless_link
 	urnet_pay_sheet_disclosure_for
 	urnet_payment_method_allows_plan
@@ -1456,8 +1461,17 @@ EXPORTS
 	urnet_proxy_device_get_done
 	urnet_proxy_device_get_proxy_config_result
 	urnet_public_identity_key_hash
+	urnet_purchase_attempt_abandon
+	urnet_purchase_attempt_cancel
+	urnet_purchase_attempt_complete
+	urnet_purchase_attempt_fail
+	urnet_purchase_attempt_get_purchase_id
+	urnet_purchase_attempt_is_open
+	urnet_purchase_attempt_set_terms
+	urnet_purchase_attempt_start
 	urnet_purchase_report_backoff_millis
 	urnet_purchase_report_error_code
+	urnet_purchase_report_store_id
 	urnet_record_tunnel_recovery_stage
 	urnet_reengage_in_app_auto_connect_offer_accepted
 	urnet_reengage_in_app_auto_connect_offer_dismissed
@@ -1665,6 +1679,7 @@ EXPORTS
 	urnet_wallet_view_controller_stop
 	urnet_wallet_view_controller_validate_address
 	urnet_websocket_device_rpc_listener_close
+	urnet_welcome_offer_shows
 	urnet_widget_unpaid_data_provided_for_provider_status
 	urnet_write_heap_profile
 	urnet_write_heap_profile_for_diag

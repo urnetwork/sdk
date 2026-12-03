@@ -394,10 +394,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EVENT_OFFER_CARD_TAPPED "offer.card.tapped"
 #define URNET_EVENT_OFFER_CTA_TAPPED "offer.cta.tapped"
 #define URNET_EVENT_OFFER_DECLINED "offer.declined"
+#define URNET_EVENT_OFFER_SCREEN_ELIGIBLE "offer.screen.eligible"
 #define URNET_EVENT_OFFER_SCREEN_SHOWN "offer.screen.shown"
 #define URNET_EVENT_ONBOARDING_STEP_COMPLETED "onboarding.step.completed"
 #define URNET_EVENT_ONBOARDING_STEP_SHOWN "onboarding.step.shown"
 #define URNET_EVENT_ONBOARDING_STEP_SKIPPED "onboarding.step.skipped"
+#define URNET_EVENT_PAYWALL_SHOWN "paywall.shown"
 #define URNET_EVENT_PLATFORM_ANDROID "android"
 #define URNET_EVENT_PLATFORM_IOS "ios"
 #define URNET_EVENT_PLATFORM_LINUX "linux"
@@ -552,6 +554,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NOT_CONFIGURED "not_configured"
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NOT_THIS_ATTEMPT "not_this_attempt"
 #define URNET_MICROSOFT_SIGN_IN_ERROR_CODE_NO_TOKEN "no_token"
+#define URNET_NETWORK_ACQUISITION_CHANNEL_PLAY "play"
+#define URNET_NETWORK_ACQUISITION_CHANNEL_WEB "web"
 #define URNET_NETWORK_CLIENT_REGISTRATION_SCHEMA "urnetwork-client-registration-v1"
 #define URNET_NETWORK_MENU_BADGE_BLOCKED "blocked"
 #define URNET_NETWORK_MENU_BADGE_NONE ""
@@ -594,6 +598,17 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PAYMENT_FAILED_MESSAGE_FIRST_CHARGE "payment_failed_trial_notice"
 #define URNET_PAYMENT_FAILED_MESSAGE_RENEWAL "payment_past_due_notice"
 #define URNET_PAYMENT_METHOD_CARD "card"
+#define URNET_PAYWALL_ENTRY_POINT_EMAIL_LINK "email_link"
+#define URNET_PAYWALL_ENTRY_POINT_FEATURE_GATE "feature_gate"
+#define URNET_PAYWALL_ENTRY_POINT_GET_PRO "get_pro"
+#define URNET_PAYWALL_ENTRY_POINT_ONBOARDING_OFFER "onboarding_offer"
+#define URNET_PAYWALL_ENTRY_POINT_ONBOARDING_PLAN "onboarding_plan"
+#define URNET_PAYWALL_ENTRY_POINT_OTHER "other"
+#define URNET_PAYWALL_ENTRY_POINT_OUT_OF_DATA "out_of_data"
+#define URNET_PAYWALL_ENTRY_POINT_PAYMENT_FAILED "payment_failed"
+#define URNET_PAYWALL_FEATURE_CLIENT_LIMIT "client_limit"
+#define URNET_PAYWALL_FEATURE_PROXY_PROTOCOL "proxy_protocol"
+#define URNET_PAYWALL_FEATURE_UNIQUE_EXIT "unique_exit"
 #define URNET_PAY_SHEET_DISCLOSURE_CHARGE "charge"
 #define URNET_PAY_SHEET_DISCLOSURE_NONE ""
 #define URNET_PAY_SHEET_DISCLOSURE_TRIAL "trial"
@@ -700,6 +715,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PURCHASE_CONFIRMATION_STATE_CONFIRMED "confirmed"
 #define URNET_PURCHASE_CONFIRMATION_STATE_IDLE "idle"
 #define URNET_PURCHASE_CONFIRMATION_STATE_WAITING_FOR_CONFIRMATION "waiting_for_confirmation"
+#define URNET_PURCHASE_ERROR_CLASS_ABANDONED "abandoned"
 #define URNET_PURCHASE_ERROR_CODE_ASSET_UNAVAILABLE "asset_unavailable"
 #define URNET_PURCHASE_ERROR_CODE_CARD_DECLINED "card_declined"
 #define URNET_PURCHASE_ERROR_CODE_GUEST_SIGN_IN_REQUIRED "guest_sign_in_required"
@@ -2869,6 +2885,17 @@ uint64_t urnet_proxy_device_get_device(uint64_t self);
 bool urnet_proxy_device_get_done(uint64_t self);
 char* urnet_proxy_device_get_proxy_config_result(uint64_t self);
 
+/* ----- PurchaseAttempt ----- */
+
+char* urnet_purchase_attempt_abandon(uint64_t self);
+char* urnet_purchase_attempt_cancel(uint64_t self);
+char* urnet_purchase_attempt_complete(uint64_t self, const char* store_id);
+char* urnet_purchase_attempt_fail(uint64_t self, const char* error_class, const char* store_id);
+char* urnet_purchase_attempt_get_purchase_id(uint64_t self);
+bool urnet_purchase_attempt_is_open(uint64_t self);
+void urnet_purchase_attempt_set_terms(uint64_t self, bool trial, double price, const char* currency);
+char* urnet_purchase_attempt_start(uint64_t self);
+
 /* ----- ReengageInApp ----- */
 
 void urnet_reengage_in_app_auto_connect_offer_accepted(uint64_t self, const char* kind);
@@ -3111,6 +3138,7 @@ char* urnet_crypto_payment_uri_scheme(const char* asset);
 bool urnet_crypto_term_notice_due(const char* term_json);
 char* urnet_crypto_wallet_suggestions(const char* asset);
 uint64_t urnet_decode_microsoft_sign_in_attempt(const char* encoded, char** out_error);
+char* urnet_decode_network_acquisition(const char* encoded);
 char* urnet_default_device_local_settings(void);
 char* urnet_default_low_memory_device_local_settings(void);
 char* urnet_default_performance_profile(void);
@@ -3231,14 +3259,17 @@ uint64_t urnet_new_network_space_manager_with_api_alt(const char* storage_path, 
 char* urnet_new_offer_card_tapped_event(const char* plan);
 char* urnet_new_offer_cta_tapped_event(const char* plan, const char* store);
 char* urnet_new_offer_declined_event(const char* control, int64_t elapsed_ms);
+char* urnet_new_offer_screen_eligible_event(const char* surface, const char* experiment, const char* variant, bool available);
 char* urnet_new_offer_screen_shown_event(const char* surface, const char* experiment, const char* variant, const char* tier, double price_shown, const char* currency, int64_t expires_in_s);
 char* urnet_new_onboarding_step_completed_event(const char* step, int64_t index, int64_t elapsed_ms);
 char* urnet_new_onboarding_step_shown_event(const char* step, int64_t index, int64_t elapsed_ms);
 char* urnet_new_onboarding_step_skipped_event(const char* step, int64_t index, int64_t elapsed_ms);
+char* urnet_new_paywall_shown_event(const char* entry_point, const char* feature, bool offer);
 uint64_t urnet_new_platform_device_remote(uint64_t network_space, const char* by_jwt, const char* proxy_url, const char* signed_proxy_id, const char* instance_id, char** out_error);
 uint64_t urnet_new_pro_features_notice_tracker(void);
 char* urnet_new_provide_share_limits(int64_t max_bytes_per_second, int64_t monthly_byte_count);
 uint64_t urnet_new_proxy_device_with_defaults(const char* proxy_config_json, urnet_setup_new_device_cb setup_new_device_callback_setup_new_device, void* setup_new_device_callback_user_data);
+uint64_t urnet_new_purchase_attempt(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 char* urnet_new_purchase_cancelled_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 char* urnet_new_purchase_completed_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 char* urnet_new_purchase_failed_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency, const char* error_class);
@@ -3272,6 +3303,7 @@ char* urnet_parse_bittensor_wallet_return(const char* uri, const char* redirect_
 char* urnet_parse_checkout_redirect(const char* uri, char** out_error);
 char* urnet_parse_client_events_json(const char* events_json, char** out_error);
 char* urnet_parse_id(const char* src, char** out_error);
+char* urnet_parse_play_install_referrer(const char* referrer);
 char* urnet_parse_vless_link(const char* link);
 char* urnet_pay_sheet_disclosure_for(const char* result_json);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
@@ -3284,6 +3316,7 @@ char* urnet_pro_features_status_for(const char* result_json);
 char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_key_len);
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
+char* urnet_purchase_report_store_id(const char* result_json, const char* reported_id);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 char* urnet_reengage_reasons(void);
 char* urnet_reengage_reminder_keys(void);
@@ -3353,6 +3386,7 @@ char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
 char* urnet_vless_securities(void);
 char* urnet_vless_settings_link(const char* settings_json);
+bool urnet_welcome_offer_shows(const char* variant, bool available);
 char* urnet_widget_unpaid_data_provided_for_provider_status(const char* result_json);
 bool urnet_write_heap_profile(const char* path, char** out_error);
 char* urnet_write_heap_profile_for_diag(const char* path, char** out_error);
@@ -5446,6 +5480,17 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   secret: string
  */
 
+/* NetworkAcquisition (json):
+ *   channel?: string
+ *   utm_source?: string
+ *   utm_medium?: string
+ *   utm_campaign?: string
+ *   utm_content?: string
+ *   utm_term?: string
+ *   referrer_host?: string
+ *   landing_path?: string
+ */
+
 /* NetworkBlockLocationArgs (json):
  *   location_id: string (uuid) | null
  */
@@ -5524,6 +5569,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   result_errors?: boolean
  *   time_zone?: string
  *   locales?: StringList | null
+ *   acquisition?: NetworkAcquisition | null
  */
 
 /* NetworkCreateResult (json):
@@ -7720,6 +7766,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   status: string
  *   expiry_time?: string (rfc3339) | null
  *   error?: OnboardingError | null
+ *   invoice_id?: string
  */
 
 /* VerifyStripeCheckoutArgs (json):
