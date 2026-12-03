@@ -16724,6 +16724,27 @@ func urnet_dns_lookup_view_controller_get_window_duration_seconds(self C.uint64_
 	return C.int64_t(r0)
 }
 
+//export urnet_dns_lookup_view_controller_pending_count
+func urnet_dns_lookup_view_controller_pending_count(self C.uint64_t) C.int64_t {
+	defer cgoGuard("urnet_dns_lookup_view_controller_pending_count")
+	self_, ok := resolveHandle[*sdk.DnsLookupViewController](uint64(self), "urnet_dns_lookup_view_controller_pending_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.PendingCount()
+	return C.int64_t(r0)
+}
+
+//export urnet_dns_lookup_view_controller_set_at_top
+func urnet_dns_lookup_view_controller_set_at_top(self C.uint64_t, atTop C.bool) {
+	defer cgoGuard("urnet_dns_lookup_view_controller_set_at_top")
+	self_, ok := resolveHandle[*sdk.DnsLookupViewController](uint64(self), "urnet_dns_lookup_view_controller_set_at_top")
+	if !ok {
+		return
+	}
+	self_.SetAtTop(bool(atTop))
+}
+
 //export urnet_dns_lookup_view_controller_set_max_dns_lookups
 func urnet_dns_lookup_view_controller_set_max_dns_lookups(self C.uint64_t, maxDnsLookups C.int64_t) {
 	defer cgoGuard("urnet_dns_lookup_view_controller_set_max_dns_lookups")

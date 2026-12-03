@@ -2427,6 +2427,8 @@ void urnet_dns_lookup_view_controller_dns_lookup_window_changed(uint64_t self, c
 char* urnet_dns_lookup_view_controller_get_dns_lookups(uint64_t self);
 int64_t urnet_dns_lookup_view_controller_get_max_dns_lookups(uint64_t self);
 int64_t urnet_dns_lookup_view_controller_get_window_duration_seconds(uint64_t self);
+int64_t urnet_dns_lookup_view_controller_pending_count(uint64_t self);
+void urnet_dns_lookup_view_controller_set_at_top(uint64_t self, bool at_top);
 void urnet_dns_lookup_view_controller_set_max_dns_lookups(uint64_t self, int64_t max_dns_lookups);
 void urnet_dns_lookup_view_controller_set_window_duration_seconds(uint64_t self, int64_t seconds);
 void urnet_dns_lookup_view_controller_start(uint64_t self);
