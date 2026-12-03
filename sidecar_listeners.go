@@ -19,7 +19,11 @@
 //	HideDevice(on)          the device hidden at once, or shown again by the person's act; remote: listeners.hide_device,
 //	                        an unhide sent confirmed
 //	Map(sidecarId, port, proto)
-//	                        "map it" for an enclave container's socket: refused until LSTN-M14-01 builds it
+//	                        "map it" for an enclave container's socket (§26.4's Enclaves; LSTN-M14-01): `ur bridge expose`
+//	                        run on the enclave over the person's own root session, its expose then waiting for their
+//	                        approval, the person's act in the app's UI alone; the sdk installs no root session until SSH's
+//	                        client is in it (SSH-M14-07), so the local backend refuses it meanwhile; remote: the Confirm
+//	                        method listeners.map, sent confirmed
 //	AddListener(listener)   OnListenersChanged at each change of a list, this device's own included, and OnUiRequest with
 //	                        listeners:publish's request at the first start after the feature ships, the first listener a
 //	                        run adds (§26.6); local: an open view of the viewer, its lease and its live answers, and the
@@ -73,6 +77,7 @@ const (
 	sidecarControlMethodListenersUnhide     = "listeners.unhide"
 	sidecarControlMethodListenersHideDevice = "listeners.hide_device"
 	sidecarControlMethodListenersConfirm    = "listeners.confirm"
+	sidecarControlMethodListenersMap        = "listeners.map"
 )
 
 var (
@@ -80,8 +85,6 @@ var (
 	errSidecarListenersNoCore = errors.New("listeners: this Sidecar has no core, local or remote")
 	// A request the method cannot take; the text names no value it held.
 	errSidecarListenersRequest = errors.New("listeners: the request is malformed")
-	// "map it" is LSTN-M14-01's, which builds an enclave container's entries.
-	errSidecarListenersMapUnbuilt = errors.New("listeners: map it is not built in this sdk yet")
 )
 
 // A listener of the network's listeners.
@@ -147,6 +150,12 @@ type sidecarControlListenersHideDeviceParams struct {
 
 type sidecarControlListenersConfirmParams struct {
 	Network string `json:"network,omitempty"`
+}
+
+type sidecarControlListenersMapParams struct {
+	Network string `json:"network,omitempty"`
+	Device  string `json:"device"`
+	Port    string `json:"port"`
 }
 
 // The network's listeners for the apps, each ip:port (description). Made once per Sidecar, at Listeners()'s first call;
@@ -337,10 +346,33 @@ func (self *SidecarListeners) HideDevice(on bool) error {
 	})
 }
 
-// "map it" for an enclave container's socket (§26.4): refused until LSTN-M14-01.
+// "map it" for the container socket at port of the enclave sidecarId names (the file's Map row): the person's act in
+// the app's UI alone.
 func (self *SidecarListeners) Map(sidecarId string, port int64, proto string) error {
 	return traceWithError(func() error {
-		return errSidecarListenersMapUnbuilt
+		listenersProtocol, listenersPort, err := sidecar.ListenersAppPort(port, proto)
+		if err != nil {
+			return errSidecarListenersRequest
+		}
+		enclaveId, err := sidecar.ParseId(sidecarId)
+		if err != nil {
+			return errSidecarListenersRequest
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote != nil {
+			params := &sidecarControlListenersMapParams{
+				Network: sidecarSupportNetwork(remote),
+				Device:  enclaveId.String(),
+				Port:    sidecar.ListenersPortText(listenersProtocol, listenersPort),
+			}
+			return remote.call(self.ctx(), sidecarControlMethodListenersMap, params, true, nil)
+		}
+		// no root session in the sdk yet: SSH's client is SSH-M14-07's, and until it is installed the core refuses
+		_, err = component.Map(self.ctx(), sidecar.SidecarActConfirmed, false, enclaveId, listenersProtocol, listenersPort, nil)
+		return err
 	})
 }
 

@@ -38,6 +38,7 @@ func TestSidecarListenersRemoteCallsAndTheirConfirmations(t *testing.T) {
 		sidecarControlMethodListenersView: answer, sidecarControlMethodListenersRefresh: empty,
 		sidecarControlMethodListenersLabel: empty, sidecarControlMethodListenersHide: empty, sidecarControlMethodListenersUnhide: empty,
 		sidecarControlMethodListenersHideDevice: empty, sidecarControlMethodListenersConfirm: empty, sidecarControlMethodListenersPrompt: empty,
+		sidecarControlMethodListenersMap: map[string]any{"exit_code": 0},
 	})
 	listeners := newSidecarListeners(&sidecarComputeArgs{remote: daemon})
 
@@ -82,6 +83,14 @@ func TestSidecarListenersRemoteCallsAndTheirConfirmations(t *testing.T) {
 	if err := listeners.Refresh("ab"); err != nil {
 		t.Fatal(err)
 	}
+	enclaveId := sidecar.NewId()
+	if err := listeners.Map(enclaveId.String(), 53, "udp"); err != nil {
+		t.Fatal(err)
+	}
+	if maps := testAgentsParams[sidecarControlListenersMapParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersMap); len(maps) != 1 ||
+		maps[0].Device != enclaveId.String() || maps[0].Port != "53/udp" || maps[0].Network != "the paired network" {
+		t.Fatalf("Map's params: %+v", maps)
+	}
 	devices := testAgentsParams[sidecarControlListenersHideDeviceParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersHideDevice)
 	if len(devices) != 2 || !devices[0].Hidden || devices[1].Hidden {
 		t.Fatalf("HideDevice's params: %+v", devices)
@@ -98,6 +107,7 @@ func TestSidecarListenersRemoteCallsAndTheirConfirmations(t *testing.T) {
 		sidecarControlMethodListenersHideDevice: {false, true},
 		sidecarControlMethodListenersConfirm:    {true},
 		sidecarControlMethodListenersRefresh:    {false},
+		sidecarControlMethodListenersMap:        {true},
 	} {
 		if !slices.Equal(confirmed[method], want) {
 			t.Errorf("%s went confirmed %v, want %v", method, confirmed[method], want)
@@ -112,16 +122,14 @@ func TestSidecarListenersRemoteCallsAndTheirConfirmations(t *testing.T) {
 	if _, err := listeners.List(`{"own": true}`); !errors.Is(err, errSidecarListenersRequest) {
 		t.Errorf("an unknown option: %v", err)
 	}
-	for _, refused := range []error{listeners.Label(0, "tcp", "x", ""), listeners.Label(70000, "tcp", "x", ""), listeners.Hide(80, "sctp", true)} {
+	for _, refused := range []error{listeners.Label(0, "tcp", "x", ""), listeners.Label(70000, "tcp", "x", ""), listeners.Hide(80, "sctp", true),
+		listeners.Map("not an id", 8000, "tcp"), listeners.Map(sidecar.NewId().String(), 0, "tcp")} {
 		if !errors.Is(refused, errSidecarListenersRequest) {
 			t.Errorf("a port no one can have meant: %v", refused)
 		}
 	}
 	if len(daemon.taken()) != before {
 		t.Fatal("a refused request reached the daemon")
-	}
-	if err := listeners.Map(sidecar.NewId().String(), 8000, "tcp"); !errors.Is(err, errSidecarListenersMapUnbuilt) {
-		t.Errorf("Map: %v", err)
 	}
 	// a Sidecar with no core answers an error from every call
 	none := newSidecarListeners(&sidecarComputeArgs{})
@@ -268,6 +276,10 @@ func TestSidecarListenersLocalBackend(t *testing.T) {
 	}
 	if err := listeners.Refresh("not an id"); !errors.Is(err, sidecar.ErrListenersDeviceNotFound) {
 		t.Errorf("a device no id names: %v", err)
+	}
+	// "map it" needs the enclave's container socket from its live answer, and then a root session, which the sdk lacks
+	if err := listeners.Map(sidecar.NewId().String(), 8000, "tcp"); !errors.Is(err, sidecar.ErrListenersMapNoEntry) {
+		t.Errorf("a map of no container socket: %v", err)
 	}
 }
 

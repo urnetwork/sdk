@@ -29,6 +29,7 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodListenersUnhide:     sidecar.DaemonMethodListenersUnhide,
 		sidecarControlMethodListenersHideDevice: sidecar.DaemonMethodListenersHideDevice,
 		sidecarControlMethodListenersConfirm:    sidecar.DaemonMethodListenersConfirm,
+		sidecarControlMethodListenersMap:        sidecar.DaemonMethodListenersMap,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -41,7 +42,7 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 	for name, confirm := range map[string]bool{
 		sidecarControlMethodListenersView: false, sidecarControlMethodListenersPrompt: false, sidecarControlMethodListenersRefresh: false,
 		sidecarControlMethodListenersHide: false, sidecarControlMethodListenersHideDevice: false, sidecarControlMethodListenersLabel: true,
-		sidecarControlMethodListenersUnhide: true, sidecarControlMethodListenersConfirm: true,
+		sidecarControlMethodListenersUnhide: true, sidecarControlMethodListenersConfirm: true, sidecarControlMethodListenersMap: true,
 	} {
 		if held, ok := confirms[name]; !ok || held != confirm {
 			t.Errorf("%s: served %t, confirm %t", name, ok, held)
@@ -66,6 +67,7 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 	strict(&sidecarControlListenersLabelParams{Network: "acme", Port: "3000", Text: "shop", Type: "_http._tcp", Clear: true}, &sidecar.DaemonListenersLabelParams{})
 	strict(&sidecarControlListenersHideDeviceParams{Network: "acme", Hidden: true}, &sidecar.DaemonListenersHideDeviceParams{})
 	strict(&sidecarControlListenersConfirmParams{Network: "acme"}, &sidecar.DaemonListenersConfirmParams{})
+	strict(&sidecarControlListenersMapParams{Network: "acme", Device: "agents", Port: "8000"}, &sidecar.DaemonListenersMapParams{})
 	reply := &sidecarControlListenersPromptReply{}
 	strict(&sidecar.DaemonListenersPromptReply{UiRequest: &sidecar.HarnessUiRequest{Id: "a", Method: sidecar.HarnessUiDisclosure,
 		DisclosureId: sidecar.ListenersDisclosureId, DisclosureVersion: 2}}, reply)
