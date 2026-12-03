@@ -43,6 +43,10 @@ package sdk
 // when at least one transport is connected and DNS carries every connected
 // one (D10).
 //
+// The window also reads whether the device is on the fallback: DNS carries most
+// of its connected transports, by the mode each transport elected. The delay
+// window reads the samples of DNS-carried transports by it.
+//
 // Safe for concurrent use. The state is behind the window's own lock, under
 // which only the transports' own state is read, so neither the generator's
 // setup path nor a transport watcher ever waits on the device. The readings
@@ -51,6 +55,7 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -114,6 +119,9 @@ type transportConnectScore struct {
 	// the stall that set the quality was the fallback's. false while the
 	// quality is 0
 	fallback bool
+	// DNS carries most of the connected transports, as last read with any
+	// connected: the device is on the fallback
+	dnsCarried bool
 }
 
 // transportConnectWindow is the connect state of one multi client generation's
@@ -142,6 +150,9 @@ type transportConnectWindow struct {
 	stalled           bool
 	stallProgressTime time.Time
 	stallLongest      time.Duration
+	// whether DNS carries most of the connected transports, held while none is
+	// connected
+	dnsCarried bool
 	// the ended stalls longer than the good stall, oldest first
 	endedStalls []transportConnectStall
 
@@ -194,6 +205,7 @@ func (self *transportConnectWindow) reset(generation int64) {
 	self.carrierStates = map[transportConnectCarrier]*transportConnectCarrierState{}
 	self.stalled = false
 	self.stallLongest = 0
+	self.dnsCarried = false
 	self.endedStalls = nil
 }
 
@@ -364,7 +376,9 @@ func (self *transportConnectWindow) evaluate(now time.Time) (transportConnectSco
 	self.endedStalls = slices.DeleteFunc(self.endedStalls, func(stall transportConnectStall) bool {
 		return !self.liveWithLock(stall.endTime, now)
 	})
-	var score transportConnectScore
+	score := transportConnectScore{
+		dnsCarried: self.dnsCarried,
+	}
 	take := func(stall time.Duration, fallback bool) {
 		switch {
 		case score.stall < stall:
@@ -391,13 +405,14 @@ func (self *transportConnectWindow) evaluate(now time.Time) (transportConnectSco
 	return score, self.stalled || 0 < len(self.endedStalls)
 }
 
-// Counts the trying and connected transports at now and moves the stall: one
-// starts when at least one transport is trying and no more are connected than
-// trying, and ends when that no longer holds. An ended stall longer than the
-// good stall stays evidence. Must be called with stateLock.
+// Counts the trying and connected transports at now, and those DNS carries, and
+// moves the stall: one starts when at least one transport is trying and no more
+// are connected than trying, and ends when that no longer holds. An ended stall
+// longer than the good stall stays evidence. Must be called with stateLock.
 func (self *transportConnectWindow) updateWithLock(now time.Time) {
 	tryingCount := 0
 	connectedCount := 0
+	dnsCarriedCount := 0
 	for carrier := range self.carrierStates {
 		switch carrier.State() {
 		case connect.PlatformTransportStateConnecting:
@@ -408,7 +423,13 @@ func (self *transportConnectWindow) updateWithLock(now time.Time) {
 			}
 		case connect.PlatformTransportStateConnected:
 			connectedCount += 1
+			if transportModeDnsCarried(carrier.ActiveMode()) {
+				dnsCarriedCount += 1
+			}
 		}
+	}
+	if 0 < connectedCount {
+		self.dnsCarried = connectedCount < 2*dnsCarriedCount
 	}
 	stalled := 0 < tryingCount && connectedCount <= tryingCount
 	switch {
@@ -439,13 +460,46 @@ func (self *transportConnectWindow) fallbackWithLock() bool {
 			continue
 		}
 		connectedCount += 1
-		switch carrier.ActiveMode() {
-		case connect.TransportModeH3Dns, connect.TransportModeH3DnsPump:
-		default:
+		if !transportModeDnsCarried(carrier.ActiveMode()) {
 			return false
 		}
 	}
 	return 0 < connectedCount
+}
+
+// Whether a transport elected the fallback (D10).
+func transportModeDnsCarried(mode connect.TransportMode) bool {
+	return mode == connect.TransportModeH3Dns || mode == connect.TransportModeH3DnsPump
+}
+
+// The window's transports as a log line names them: the connected ones by the
+// mode each elected, as "h1=7 h3=0 h3dns=1 h3dnspump=0", and the rest as trying
+// or held.
+func (self *transportConnectWindow) logText() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	modeCounts := map[connect.TransportMode]int{}
+	tryingCount := 0
+	heldCount := 0
+	for carrier := range self.carrierStates {
+		switch carrier.State() {
+		case connect.PlatformTransportStateConnected:
+			modeCounts[carrier.ActiveMode()] += 1
+		case connect.PlatformTransportStateConnecting:
+			tryingCount += 1
+		default:
+			heldCount += 1
+		}
+	}
+	return fmt.Sprintf(
+		"h1=%d h3=%d h3dns=%d h3dnspump=%d trying=%d held=%d",
+		modeCounts[connect.TransportModeH1],
+		modeCounts[connect.TransportModeH3],
+		modeCounts[connect.TransportModeH3Dns],
+		modeCounts[connect.TransportModeH3DnsPump],
+		tryingCount,
+		heldCount,
+	)
 }
 
 // An ended stall is evidence while it ended less than the timeout ago on both

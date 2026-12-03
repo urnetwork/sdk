@@ -4,8 +4,9 @@ package sdk
 // (transport_connect.go): a slow connect raises the level, a prompt one does
 // not, connect's own dial pacing reads as no stall, recovery clears the level
 // by age or by a prompt connect, connects hovering at the good stall do not
-// flap it, held transports are no evidence, the DNS fallback, the generation
-// fence, the defaults, the transport watcher, and the device wiring.
+// flap it, held transports are no evidence, the DNS fallback, whether DNS
+// carries the device, the generation fence, the defaults, the transport watcher,
+// and the device wiring.
 //
 // The window tests place their events at times of their choosing, with no
 // monotonic reading, and read what the listeners would hear through a delay
@@ -493,6 +494,111 @@ func TestTransportConnectFallback(t *testing.T) {
 	delay := testTransportConnectExpectLevel(t, connectWindow, delayWindow, base, 7, 0.25)
 	if !delay.Fallback {
 		t.Fatalf("the fallback's ongoing stall read as the user's network: %+v", delay)
+	}
+}
+
+// The device is on the fallback while DNS carries most of its connected
+// transports, where half is not most, a transport still dialing does not count,
+// and with none connected the last reading holds, so a fallback that drops and
+// dials again is the fallback throughout. A reset forgets it.
+func TestTransportConnectDnsCarried(t *testing.T) {
+	base := testTransportConnectBase()
+	window := newTransportConnectWindow(context.Background(), testTransportDelaySettings(), nil)
+	window.reset(1)
+	second := 0.0
+	expect := func(dnsCarried bool) {
+		t.Helper()
+		second += 0.1
+		score, _ := window.evaluate(testTransportConnectAt(base, second))
+		if score.dnsCarried != dnsCarried {
+			t.Fatalf("at %.1fs dns carried is %t", second, score.dnsCarried)
+		}
+	}
+	carriers := testTransportConnectAdd(t, window, base, 4)
+	expect(false)
+	testTransportConnectConnect(t, window, carriers[0], connect.TransportModeH3Dns, testTransportConnectAt(base, second))
+	expect(true)
+	testTransportConnectConnect(t, window, carriers[1], connect.TransportModeH1, testTransportConnectAt(base, second))
+	expect(false)
+	testTransportConnectConnect(t, window, carriers[2], connect.TransportModeH3DnsPump, testTransportConnectAt(base, second))
+	expect(true)
+	testTransportConnectConnect(t, window, carriers[3], connect.TransportModeH3, testTransportConnectAt(base, second))
+	expect(false)
+	// h1 took over a transport that DNS carried, whose DNS connection drains:
+	// an election with no change of what is registered
+	testTransportConnectLose(t, window, carriers[1], testTransportConnectAt(base, second))
+	testTransportConnectLose(t, window, carriers[3], testTransportConnectAt(base, second))
+	expect(true)
+	carriers[0].set(connect.PlatformTransportStateConnected, connect.TransportModeH1)
+	expect(false)
+	carriers[0].set(connect.PlatformTransportStateConnected, connect.TransportModeH3Dns)
+	expect(true)
+	for _, carrier := range carriers {
+		testTransportConnectLose(t, window, carrier, testTransportConnectAt(base, second))
+	}
+	expect(true)
+	testTransportConnectConnect(t, window, carriers[1], connect.TransportModeH1, testTransportConnectAt(base, second))
+	expect(false)
+	testTransportConnectLose(t, window, carriers[1], testTransportConnectAt(base, second))
+	expect(false)
+	testTransportConnectConnect(t, window, carriers[0], connect.TransportModeH3Dns, testTransportConnectAt(base, second))
+	expect(true)
+	window.reset(2)
+	expect(false)
+}
+
+// The log names the connected transports by mode, and those trying and held.
+func TestTransportConnectLogText(t *testing.T) {
+	window := newTransportConnectWindow(context.Background(), testTransportDelaySettings(), nil)
+	window.reset(1)
+	base := testTransportConnectBase()
+	connect.AssertEqual(t, window.logText(), "h1=0 h3=0 h3dns=0 h3dnspump=0 trying=0 held=0")
+	carriers := testTransportConnectAdd(t, window, base, 7)
+	for i, mode := range []connect.TransportMode{
+		connect.TransportModeH1,
+		connect.TransportModeH1,
+		connect.TransportModeH3,
+		connect.TransportModeH3Dns,
+		connect.TransportModeH3DnsPump,
+	} {
+		testTransportConnectConnect(t, window, carriers[i], mode, base)
+	}
+	carriers[6].set(connect.PlatformTransportStateDisabled, connect.TransportModeNone)
+	connect.AssertEqual(t, window.logText(), "h1=2 h3=1 h3dns=1 h3dnspump=1 trying=1 held=1")
+}
+
+// A window client's transport left on DNS beside two on h1 reads nothing of the
+// slow seconds DNS had, and the same seconds are the fallback's once h1 is lost
+// and DNS carries what is connected.
+func TestTransportConnectDnsCarriedMovesTheReading(t *testing.T) {
+	settings := testTransportDelaySettings()
+	connectWindow := newTransportConnectWindow(context.Background(), settings, nil)
+	connectWindow.reset(1)
+	delayWindow, multi := testTransportDelayWindowWithSettings(settings)
+	base := testTransportDelayBase()
+	carriers := testTransportConnectAdd(t, connectWindow, base, 3)
+	testTransportConnectConnect(t, connectWindow, carriers[0], connect.TransportModeH3Dns, base)
+	testTransportConnectConnect(t, connectWindow, carriers[1], connect.TransportModeH1, base)
+	testTransportConnectConnect(t, connectWindow, carriers[2], connect.TransportModeH1, base)
+	usual := connect.NewId()
+	dns := connect.NewId()
+	for second := range 2 {
+		stats := testTransportDelayStats(usual, connect.TransportTypeH1, testTransportDelayAt(base, second))
+		stats.SendByteCount = 1_000_000
+		stats.ReceiveByteCount = 1_000_000
+		testTransportDelayAdd(t, delayWindow, multi, stats)
+	}
+	for second := 2; second < 4; second += 1 {
+		testTransportDelayAdd(t, delayWindow, multi, testTransportDelayLimited(dns, connect.TransportTypeH3Dns, testTransportDelayAt(base, second), 60_000, 60_000))
+	}
+	now := testTransportDelayAt(base, 3)
+	if delay := testTransportConnectRead(connectWindow, delayWindow, now); testTransportConnectLevel(delay) != 0 || delay.Fallback {
+		t.Fatalf("dns beside h1 read %+v", delay)
+	}
+	testTransportConnectLose(t, connectWindow, carriers[1], now)
+	testTransportConnectLose(t, connectWindow, carriers[2], now)
+	if delay := testTransportConnectRead(connectWindow, delayWindow, now); testTransportConnectLevel(delay) != 1 || !delay.Fallback {
+		t.Fatalf("a device on the fallback read %+v", delay)
 	}
 }
 
