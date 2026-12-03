@@ -442,7 +442,9 @@ func (self *testingListenersStore) List(prefix string) ([]sidecar.SidecarStoreEn
 			entries = append(entries, sidecar.SidecarStoreEntry{Name: name, ByteCount: int64(len(data))})
 		}
 	}
-	slices.SortFunc(entries, func(a sidecar.SidecarStoreEntry, b sidecar.SidecarStoreEntry) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(entries, func(a sidecar.SidecarStoreEntry, b sidecar.SidecarStoreEntry) int {
+		return strings.Compare(a.Name, b.Name)
+	})
 	return entries, nil
 }
 
