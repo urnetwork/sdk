@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -80,11 +81,11 @@ func TestSidecarConnectedAppsReadsAndActsAsThePerson(t *testing.T) {
 	grantId, clientId := NewId(), NewId()
 	reply := fmt.Sprintf(`{"sites":[
 		{"origin":"https://shop.example:8443","host":"shop.example","port":8443,
-		"first_sign_in_time":"2026-12-01T02:03:04Z","last_sign_in_time":"2026-12-02T02:03:04.123Z","client_id":"%s",
+		"first_sign_in_time":"2026-12-01T02:03:04Z","last_sign_in_time":"2026-12-02T02:03:04.123Z","client_id":"%s","accept_charge":true,
 		"charge":{"grant_id":"%s","visitor_pays":"ask","issue_time":"2026-12-01T02:03:04Z",
 		"renew_time":"2026-12-02T02:03:04.123Z","expire_time":"2027-01-01T02:03:04Z","revoked":true,
 		"month_start":"2026-12-01","month_byte_count":42000}},
-		{"origin":"https://bare.example","host":"bare.example","port":443}]}`, clientId.String(), grantId.String())
+		{"origin":"https://bare.example","host":"bare.example","port":443,"accept_charge":false}]}`, clientId.String(), grantId.String())
 	var forgotten atomic.Bool
 	api.setHttpGetRaw(func(_ context.Context, requestUrl string, credential string) ([]byte, error) {
 		if requestUrl != api.apiUrl+apiChargeGrantsPath || credential != token {
@@ -124,7 +125,7 @@ func TestSidecarConnectedAppsReadsAndActsAsThePerson(t *testing.T) {
 	expire := time.Date(2027, 1, 1, 2, 3, 4, 0, time.UTC).UnixMilli()
 	if site.Origin != "https://shop.example:8443" || site.Host != "shop.example" || site.Port != 8443 ||
 		site.FirstSignInMs == nil || *site.FirstSignInMs != first || site.LastSignInMs == nil || *site.LastSignInMs != last ||
-		site.ClientId == nil || site.ClientId.Cmp(clientId) != 0 {
+		site.ClientId == nil || site.ClientId.Cmp(clientId) != 0 || !site.AcceptCharge {
 		t.Fatal("the site's sign-in was not mapped from the server reply")
 	}
 	charge := site.Charge
@@ -133,7 +134,7 @@ func TestSidecarConnectedAppsReadsAndActsAsThePerson(t *testing.T) {
 		charge.MonthStart != "2026-12-01" || charge.MonthByteCount != 42000 {
 		t.Fatal("the site's charge was not mapped from the server reply")
 	}
-	if bare := state.Sites[1]; bare.Charge != nil || bare.ClientId != nil || bare.FirstSignInMs != nil || bare.LastSignInMs != nil {
+	if bare := state.Sites[1]; bare.AcceptCharge || bare.Charge != nil || bare.ClientId != nil || bare.FirstSignInMs != nil || bare.LastSignInMs != nil {
 		t.Fatal("absent charge and sign-in fields were invented")
 	}
 	testConnectedAppsAction(t, func() (string, error) { return apps.Revoke(grantId.String()) }, true, "")
@@ -155,24 +156,30 @@ func TestSidecarConnectedAppsDiscardsAFormerAccountsRead(t *testing.T) {
 		"network_id": credentialTestNetworkId, "user_id": connect.NewId().String(),
 	})
 	started, release := make(chan struct{}), make(chan struct{})
+	var firstReads atomic.Int32
 	api.setHttpGetRaw(func(ctx context.Context, _ string, credential string) ([]byte, error) {
 		if credential == first {
+			if firstReads.Add(1) == 1 {
+				return []byte(`{"sites":[{"origin":"https://cached.example","host":"cached.example","port":443,"accept_charge":false}]}`), nil
+			}
 			close(started)
 			select {
 			case <-release:
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
-			return []byte(`{"sites":[{"origin":"https://former.example","host":"former.example","port":443}]}`), nil
+			return []byte(`{"sites":[{"origin":"https://former.example","host":"former.example","port":443,"accept_charge":false}]}`), nil
 		}
 		if credential != second {
 			t.Error("the read did not carry a captured sign-in")
 		}
-		return []byte(`{"sites":[{"origin":"https://current.example","host":"current.example","port":443}]}`), nil
+		return []byte(`{"sites":[{"origin":"https://current.example","host":"current.example","port":443,"accept_charge":false}]}`), nil
 	})
 	api.SetByJwt(first)
 	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
 	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "cached.example") })
+	apps.Refresh()
 	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
 	defer cancel()
 	select {
@@ -181,7 +188,7 @@ func TestSidecarConnectedAppsDiscardsAFormerAccountsRead(t *testing.T) {
 		t.Fatal("the former account did not reach the read barrier")
 	}
 	api.SetByJwt(second)
-	apps.Refresh()
+	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsEmptyState })
 	close(release)
 	testAwaitConnectedApps(t, states, func(state string) bool {
 		if strings.Contains(state, "former.example") {
@@ -215,6 +222,13 @@ func TestSidecarConnectedAppsRefusesWrongNetworkAndClosedActions(t *testing.T) {
 	default:
 	}
 	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	badId := strings.ReplaceAll(target, "-", "x")
+	testConnectedAppsAction(t, func() (string, error) { return apps.Revoke(badId) }, false, "request")
+	select {
+	case <-writes:
+		t.Fatal("an invalid UUID reached the server")
+	default:
+	}
 	testConnectedAppsAction(t, func() (string, error) {
 		result, err := revoke()
 		if strings.Contains(result, "opaque server text") {
@@ -229,4 +243,203 @@ func TestSidecarConnectedAppsRefusesWrongNetworkAndClosedActions(t *testing.T) {
 	}
 	apps.close()
 	testConnectedAppsAction(t, revoke, false, "closed")
+}
+
+// A response read before a forget cannot put the removed site back, even when the replacement read is still held.
+func TestSidecarConnectedAppsFencesReadsBeforeForget(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	const original = `{"sites":[{"origin":"https://forgotten.example","host":"forgotten.example","port":443,"accept_charge":false}]}`
+	oldStarted, releaseOld := make(chan struct{}), make(chan struct{})
+	freshStarted, releaseFresh := make(chan struct{}), make(chan struct{})
+	var reads atomic.Int32
+	api.setHttpGetRaw(func(ctx context.Context, _, _ string) ([]byte, error) {
+		switch reads.Add(1) {
+		case 1:
+			return []byte(original), nil
+		case 2:
+			close(oldStarted)
+			select {
+			case <-releaseOld:
+				return []byte(original), nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		case 3:
+			close(freshStarted)
+			select {
+			case <-releaseFresh:
+				return []byte(`{"sites":[]}`), nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		default:
+			return []byte(`{"sites":[]}`), nil
+		}
+	})
+	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+		return []byte(`{"grant_ids":[],"forgotten":true}`), nil
+	})
+	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "forgotten.example") })
+	apps.Refresh()
+	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	select {
+	case <-oldStarted:
+	case <-wait.Done():
+		t.Fatal("the pre-mutation read did not reach its barrier")
+	}
+	testConnectedAppsAction(t, func() (string, error) { return apps.Forget("https://forgotten.example") }, true, "")
+	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsRefreshingSites })
+	close(releaseOld)
+	select {
+	case <-freshStarted:
+	case <-wait.Done():
+		t.Fatal("the forget did not start a replacement read")
+	}
+	if state, err := apps.State(); err != nil || state != sidecarConnectedAppsRefreshingSites {
+		t.Fatal("the old sites were published while the replacement read was held")
+	}
+	close(releaseFresh)
+}
+
+// The API can close while its Sidecar stays open. This cancels an in-flight action and refuses further writes.
+func TestSidecarConnectedAppsHonorsApiOnlyClose(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	started, canceled := make(chan struct{}, 2), make(chan struct{}, 2)
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return []byte(`{"sites":[]}`), nil })
+	api.setHttpPostRaw(func(ctx context.Context, _ string, _ []byte, _ string) ([]byte, error) {
+		started <- struct{}{}
+		<-ctx.Done()
+		canceled <- struct{}{}
+		return []byte(`{"grant_ids":[],"forgotten":true}`), nil
+	})
+	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsRefreshingSites })
+	var answer string
+	var err error
+	finished := make(chan struct{})
+	forget := func() (string, error) { return apps.Forget("https://site.example") }
+	go func() {
+		defer close(finished)
+		answer, err = forget()
+	}()
+	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	select {
+	case <-started:
+	case <-wait.Done():
+		t.Fatal("the action did not reach its transport")
+	}
+	api.Close()
+	select {
+	case <-canceled:
+	case <-wait.Done():
+		t.Fatal("the transport did not observe the API close")
+	}
+	select {
+	case <-finished:
+	case <-wait.Done():
+		t.Fatal("the action outlived its API")
+	}
+	testConnectedAppsAction(t, func() (string, error) { return answer, err }, false, "closed")
+	testConnectedAppsAction(t, forget, false, "closed")
+	select {
+	case <-started:
+		t.Fatal("a closed API dispatched a second action")
+	default:
+	}
+}
+
+// A person's credential refusal is distinct from a service refusal. The raw response body carries no view text.
+func TestSidecarConnectedAppsRedactsTheCredentialRefusal(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	token := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(token)
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		return nil, &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(token)}
+	})
+	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+		return nil, &connect.HttpStatusError{StatusCode: http.StatusServiceUnavailable, Body: []byte(token)}
+	})
+	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+	apps.SetApi(api)
+	encoded := testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, `"code":"credential"`) })
+	var state sidecarConnectedAppsState
+	if json.Unmarshal([]byte(encoded), &state) != nil || state.SignedIn || strings.Contains(encoded, token) || api.GetByJwt() != token {
+		t.Fatal("the credential refusal exposed an invalid view or changed the API's sign-in")
+	}
+	testConnectedAppsAction(t, func() (string, error) {
+		encoded, err := apps.Forget("https://site.example")
+		if strings.Contains(encoded, token) {
+			t.Fatal("the service refusal exposed the credential")
+		}
+		return encoded, err
+	}, false, "unavailable")
+}
+
+// The required reply fields distinguish a real empty answer from malformed sites or mutation receipts.
+func TestSidecarConnectedAppsRefusesMalformedReplies(t *testing.T) {
+	for _, encoded := range []string{
+		`{}`, `{"sites":[null]}`,
+		`{"sites":[{"origin":"https://site.example","host":"site.example","port":443}]}`,
+		`{"sites":[{"origin":"https://site.example","host":"site.example","port":443,"accept_charge":true,"charge":{}}]}`,
+	} {
+		var result apiChargeGrantsResult
+		if err := json.Unmarshal([]byte(encoded), &result); err == nil && result.valid() {
+			t.Fatal("a malformed sites reply was accepted")
+		}
+	}
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return []byte(`{"sites":[null]}`), nil })
+	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool {
+		return strings.Contains(state, `"sites":[],"unavailable":[{"part":"sites","code":"unavailable"`)
+	})
+	for _, encoded := range []string{`{"grant_ids":[]}`, `{"grant_ids":[null],"forgotten":true}`} {
+		api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) { return []byte(encoded), nil })
+		testConnectedAppsAction(t, func() (string, error) { return apps.Forget("https://site.example") }, false, "unavailable")
+	}
+}
+
+// An armed cadence tick is checked again after the last listener has been removed.
+func TestSidecarConnectedAppsStopsCadenceAfterLastListener(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		api := NewApi(t.Context(), nil, "https://api.connected.example")
+		defer api.Close()
+		api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+		var reads atomic.Int32
+		api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+			reads.Add(1)
+			return []byte(`{"sites":[]}`), nil
+		})
+		clock := newTestingForwardClock(time.Now())
+		settings := defaultSidecarConnectedAppsSettings()
+		apps := newSidecarConnectedAppsWith(t.Context(), func() (string, uint64) { return credentialTestNetworkId, 1 }, settings, clock.After)
+		defer apps.close()
+		apps.SetApi(api)
+		synctest.Wait()
+		listener := &testConnectedAppsListener{apps: apps, states: make(chan string, 8)}
+		sub := apps.AddListener(listener)
+		synctest.Wait()
+		clock.Advance(settings.RefreshInterval)
+		synctest.Wait()
+		before := reads.Load()
+		if before != 3 {
+			t.Fatalf("the listener's cadence ran %d reads, want 3", before)
+		}
+		sub.Close()
+		apps.AddListener(nil).Close()
+		clock.Advance(settings.RefreshInterval)
+		synctest.Wait()
+		if reads.Load() != before {
+			t.Fatal("the view made a read after its last subscription was closed")
+		}
+	})
 }

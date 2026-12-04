@@ -29,6 +29,7 @@ type sidecarConnectedAppsSettings struct {
 	RefreshInterval time.Duration
 }
 
+// The screen's normal call bound and refresh cadence.
 func defaultSidecarConnectedAppsSettings() sidecarConnectedAppsSettings {
 	return sidecarConnectedAppsSettings{CallTimeout: 30 * time.Second, RefreshInterval: time.Minute}
 }
@@ -39,46 +40,84 @@ type SidecarConnectedApps struct {
 	cancel   context.CancelFunc
 	network  func() (string, uint64)
 	settings sidecarConnectedAppsSettings
+	after    func(time.Duration) <-chan time.Time
 	wake     chan struct{}
+	changed  chan struct{}
 
-	stateLock   sync.Mutex
-	api         *Api
-	apiRevision uint64
-	stateScope  sidecarConnectedAppsScope
-	stateJson   string
-	listeners   map[*sidecarConnectedAppsListen]struct{}
+	stateLock    sync.Mutex
+	api          *Api
+	apiRevision  uint64
+	apiSubs      []Sub
+	readRevision uint64
+	stateScope   sidecarConnectedAppsScope
+	stateJson    string
+	listeners    map[*sidecarConnectedAppsListen]struct{}
 }
 
+// One subscription. Two registrations of one listener close independently.
 type sidecarConnectedAppsListen struct {
 	listener SidecarConnectedAppsListener
+}
+
+// Watches the lifetime and sign-in of the particular API the view installed.
+type sidecarConnectedAppsApiListen struct {
+	apps     *SidecarConnectedApps
+	api      *Api
+	revision uint64
+}
+
+func (self *sidecarConnectedAppsApiListen) NetworkSessionsChanged(*NetworkSessionsRevision) {
+	self.changed()
+}
+func (self *sidecarConnectedAppsApiListen) AuthLogoutEvent(int64, string) { self.changed() }
+func (self *sidecarConnectedAppsApiListen) AccountSignInRequired()        { self.changed() }
+
+// Invalidates a displaced account on the notification worker, even while a read is held.
+func (self *sidecarConnectedAppsApiListen) changed() {
+	self.apps.stateLock.Lock()
+	defer self.apps.stateLock.Unlock()
+	if self.apps.ctx.Err() != nil || self.apps.api != self.api || self.apps.apiRevision != self.revision {
+		return
+	}
+	scope := self.apps.scopeWithLock()
+	if scope != self.apps.stateScope {
+		self.apps.setStateWithLock(scope, sidecarConnectedAppsEmptyState)
+		self.apps.Refresh()
+	}
 }
 
 // Identifies the selected account and Sidecar network without retaining the credential in the view.
 type sidecarConnectedAppsScope struct {
 	api                  *Api
 	apiRevision          uint64
+	apiClosed            bool
 	credentialGeneration uint64
 	networkId            string
 	networkRevision      uint64
 }
 
+// The captured API session and revision of a sites read.
 type sidecarConnectedAppsCall struct {
-	scope   sidecarConnectedAppsScope
-	session *apiTeamMemberSession
+	scope        sidecarConnectedAppsScope
+	session      *apiTeamMemberSession
+	readRevision uint64
 }
 
+// State as the app reads it.
 type sidecarConnectedAppsState struct {
 	SignedIn    bool                              `json:"signed_in"`
 	Sites       []sidecarConnectedAppsSite        `json:"sites"`
 	Unavailable []sidecarConnectedAppsUnavailable `json:"unavailable,omitempty"`
 }
 
+// Why one named part of the state is absent.
 type sidecarConnectedAppsUnavailable struct {
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
+// A site's remembered decision and optional latest grant.
 type sidecarConnectedAppsSite struct {
 	Origin        string                      `json:"origin"`
 	Host          string                      `json:"host"`
@@ -86,9 +125,11 @@ type sidecarConnectedAppsSite struct {
 	FirstSignInMs *int64                      `json:"first_sign_in_ms,omitempty"`
 	LastSignInMs  *int64                      `json:"last_sign_in_ms,omitempty"`
 	ClientId      *Id                         `json:"client_id,omitempty"`
+	AcceptCharge  bool                        `json:"accept_charge"`
 	Charge        *sidecarConnectedAppsCharge `json:"charge,omitempty"`
 }
 
+// The grant and the account's usage for the month containing month_start.
 type sidecarConnectedAppsCharge struct {
 	GrantId        *Id    `json:"grant_id"`
 	VisitorPays    string `json:"visitor_pays"`
@@ -100,16 +141,30 @@ type sidecarConnectedAppsCharge struct {
 	MonthByteCount int64  `json:"month_byte_count"`
 }
 
-const sidecarConnectedAppsEmptyState = `{"signed_in":false,"sites":[]}`
+const (
+	sidecarConnectedAppsEmptyState      = `{"signed_in":false,"sites":[]}`
+	sidecarConnectedAppsRefreshingSites = `{"signed_in":true,"sites":[]}`
+)
 
-// Starts the view's worker. network reads the selected network and revision without making an RPC.
+// Starts the view's workers. network reads the selected network and revision without making an RPC.
 func newSidecarConnectedApps(ctx context.Context, network func() (string, uint64), settings sidecarConnectedAppsSettings) *SidecarConnectedApps {
+	return newSidecarConnectedAppsWith(ctx, network, settings, time.After)
+}
+
+// Lets tests drive the listener refresh cadence.
+func newSidecarConnectedAppsWith(ctx context.Context, network func() (string, uint64), settings sidecarConnectedAppsSettings,
+	after func(time.Duration) <-chan time.Time) *SidecarConnectedApps {
 	ctx, cancel := context.WithCancel(ctx)
 	apps := &SidecarConnectedApps{
-		ctx: ctx, cancel: cancel, network: network, settings: settings, wake: make(chan struct{}, 1),
+		ctx: ctx, cancel: cancel, network: network, settings: settings, after: after,
+		wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
 		stateJson: sidecarConnectedAppsEmptyState, listeners: map[*sidecarConnectedAppsListen]struct{}{},
 	}
-	go connect.HandleError(apps.run)
+	go connect.HandleError(func() {
+		defer apps.close()
+		apps.run()
+	})
+	go connect.HandleError(apps.notify)
 	return apps
 }
 
@@ -117,21 +172,43 @@ func newSidecarConnectedApps(ctx context.Context, network func() (string, uint64
 func (self *SidecarConnectedApps) close() {
 	self.cancel()
 	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
+	subs := self.apiSubs
+	self.apiSubs = nil
 	self.api = nil
 	self.stateScope = sidecarConnectedAppsScope{}
 	self.stateJson = sidecarConnectedAppsEmptyState
 	clear(self.listeners)
+	self.stateLock.Unlock()
+	for _, sub := range subs {
+		sub.Close()
+	}
 }
 
 // Uses the person's network sign-in from api and refreshes the state. Nil clears the sign-in.
 func (self *SidecarConnectedApps) SetApi(api *Api) {
 	self.stateLock.Lock()
+	var before []Sub
 	if self.ctx.Err() == nil && self.api != api {
+		before = self.apiSubs
+		self.apiSubs = nil
 		self.api = api
 		self.apiRevision++
+		if api != nil && api.ctx != nil {
+			listen := &sidecarConnectedAppsApiListen{apps: self, api: api, revision: self.apiRevision}
+			stop := context.AfterFunc(api.ctx, listen.changed)
+			self.apiSubs = []Sub{
+				api.AddNetworkSessionsChangeListener(listen),
+				api.AddAuthLogoutEventListener(listen),
+				api.AddAccountSignInRequiredListener(listen),
+				newSub(func() { stop() }),
+			}
+		}
+		self.setStateWithLock(self.scopeWithLock(), sidecarConnectedAppsEmptyState)
 	}
 	self.stateLock.Unlock()
+	for _, sub := range before {
+		sub.Close()
+	}
 	self.Refresh()
 }
 
@@ -157,9 +234,11 @@ func (self *SidecarConnectedApps) Refresh() {
 func (self *SidecarConnectedApps) AddListener(listener SidecarConnectedAppsListener) Sub {
 	listen := &sidecarConnectedAppsListen{listener: listener}
 	self.stateLock.Lock()
-	if listener != nil && self.ctx.Err() == nil {
-		self.listeners[listen] = struct{}{}
+	if listener == nil || self.ctx.Err() != nil {
+		self.stateLock.Unlock()
+		return newSub(func() {})
 	}
+	self.listeners[listen] = struct{}{}
 	self.stateLock.Unlock()
 	self.Refresh()
 	return newSub(func() {
@@ -169,21 +248,28 @@ func (self *SidecarConnectedApps) AddListener(listener SidecarConnectedAppsListe
 	})
 }
 
+// Whether a screen still holds a listener.
+func (self *SidecarConnectedApps) listening() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return 0 < len(self.listeners)
+}
+
 // Reads once per wake, or on the cadence while the screen is listening.
 func (self *SidecarConnectedApps) run() {
 	for self.ctx.Err() == nil {
-		self.stateLock.Lock()
-		listening := 0 < len(self.listeners)
-		self.stateLock.Unlock()
 		var tick <-chan time.Time
-		if listening && 0 < self.settings.RefreshInterval {
-			tick = time.After(self.settings.RefreshInterval)
+		if 0 < self.settings.RefreshInterval && self.listening() {
+			tick = self.after(self.settings.RefreshInterval)
 		}
 		select {
 		case <-self.ctx.Done():
 			return
 		case <-self.wake:
 		case <-tick:
+			if !self.listening() {
+				continue
+			}
 		}
 		self.refresh()
 	}
@@ -193,32 +279,39 @@ func (self *SidecarConnectedApps) run() {
 func (self *SidecarConnectedApps) capture() sidecarConnectedAppsCall {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	networkId, networkRevision := self.network()
-	call := sidecarConnectedAppsCall{scope: sidecarConnectedAppsScope{
-		api: self.api, apiRevision: self.apiRevision, networkId: networkId, networkRevision: networkRevision,
-	}}
-	if self.api != nil {
+	call := sidecarConnectedAppsCall{scope: self.scopeWithLock(), readRevision: self.readRevision}
+	if self.api != nil && !call.scope.apiClosed {
 		call.session = self.api.captureTeamMemberSession()
 		call.scope.credentialGeneration = call.session.target.generation
 	}
 	return call
 }
 
+// The current selected account and network, with stateLock held.
+func (self *SidecarConnectedApps) scopeWithLock() sidecarConnectedAppsScope {
+	networkId, networkRevision := self.network()
+	scope := sidecarConnectedAppsScope{
+		api: self.api, apiRevision: self.apiRevision, networkId: networkId, networkRevision: networkRevision,
+	}
+	if self.api != nil {
+		scope.apiClosed = self.api.ctx == nil || self.api.ctx.Err() != nil
+		scope.credentialGeneration = self.api.sessionCredentialGeneration()
+	}
+	return scope
+}
+
 // Checks the current scope with stateLock held.
 func (self *SidecarConnectedApps) currentWithLock(scope sidecarConnectedAppsScope) bool {
-	if self.ctx.Err() != nil || self.api != scope.api || self.apiRevision != scope.apiRevision {
-		return false
-	}
-	networkId, networkRevision := self.network()
-	return networkId == scope.networkId && networkRevision == scope.networkRevision &&
-		(self.api == nil || self.api.captureNetworkTarget().generation == scope.credentialGeneration)
+	return self.ctx.Err() == nil && self.scopeWithLock() == scope
 }
 
 // Refuses a claim of another network or anything other than a person. The server verifies the captured credential.
 func (self *sidecarConnectedAppsCall) credentialRefusal() *SidecarResult {
-	required := &SidecarResult{Code: "credential", Message: "Sign in to see your connected apps."}
+	if self.scope.apiClosed {
+		return &SidecarResult{Code: "closed", Message: "The API closed."}
+	}
 	if self.session == nil {
-		return required
+		return sidecarConnectedAppsNeedSignIn()
 	}
 	claims, valid := unverifiedCredentialClaims(self.session.target.byJwt)
 	userText, _ := claims["user_id"].(string)
@@ -227,7 +320,7 @@ func (self *sidecarConnectedAppsCall) credentialRefusal() *SidecarResult {
 	networkId, networkErr := ParseId(networkText)
 	if !valid || claims["client_id"] != nil || claims["api_key_id"] != nil || userErr != nil || networkErr != nil ||
 		userId.id == [16]byte{} || networkId.id == [16]byte{} {
-		return required
+		return sidecarConnectedAppsNeedSignIn()
 	}
 	if self.scope.networkId != "" && self.scope.networkId != networkId.String() {
 		return &SidecarResult{Code: "wrong_network", Message: "The sign-in is for another network."}
@@ -235,13 +328,25 @@ func (self *sidecarConnectedAppsCall) credentialRefusal() *SidecarResult {
 	return nil
 }
 
+// The site's routes take the person's sign-in.
+func sidecarConnectedAppsNeedSignIn() *SidecarResult {
+	return &SidecarResult{Code: "credential", Message: "Sign in to manage your connected apps."}
+}
+
 // A request uses the captured transport and checks its scope again before returning data to the caller.
-func (self *SidecarConnectedApps) request(ctx context.Context, call sidecarConnectedAppsCall, path string, args *apiChargeGrantRevokeArgs, result any) *SidecarResult {
+func (self *SidecarConnectedApps) request(call sidecarConnectedAppsCall, path string, args *apiChargeGrantRevokeArgs, result any) *SidecarResult {
 	self.stateLock.Lock()
 	current := self.currentWithLock(call.scope)
 	self.stateLock.Unlock()
 	if !current {
-		return self.staleCall()
+		return self.staleCall(call.scope)
+	}
+	ctx, cancel := context.WithTimeout(call.session.api.ctx, self.settings.CallTimeout)
+	defer cancel()
+	stop := context.AfterFunc(self.ctx, cancel)
+	defer stop()
+	if self.ctx.Err() != nil {
+		return self.staleCall(call.scope)
 	}
 	err := apiChargeGrantRequest(ctx, call.session, path, args, result)
 	if err == nil {
@@ -251,7 +356,7 @@ func (self *SidecarConnectedApps) request(ctx context.Context, call sidecarConne
 	current = self.currentWithLock(call.scope)
 	self.stateLock.Unlock()
 	if !current {
-		return self.staleCall()
+		return self.staleCall(call.scope)
 	}
 	if err == nil {
 		return nil
@@ -261,15 +366,24 @@ func (self *SidecarConnectedApps) request(ctx context.Context, call sidecarConne
 		return &SidecarResult{Code: "signed_out", Message: "Sign in again to see your connected apps."}
 	}
 	var status *connect.HttpStatusError
-	if errors.As(err, &status) && status != nil && status.StatusCode == http.StatusBadRequest {
-		return &SidecarResult{Code: "request", Message: "The connected apps request was refused."}
+	if errors.As(err, &status) && status != nil {
+		switch status.StatusCode {
+		case http.StatusBadRequest:
+			return &SidecarResult{Code: "request", Message: "The connected apps request was refused."}
+		case http.StatusForbidden:
+			return sidecarConnectedAppsNeedSignIn()
+		}
 	}
 	return &SidecarResult{Code: "unavailable", Message: "Connected apps could not be reached."}
 }
 
-func (self *SidecarConnectedApps) staleCall() *SidecarResult {
+// The request's API or account may have gone away while the transport was working.
+func (self *SidecarConnectedApps) staleCall(scope sidecarConnectedAppsScope) *SidecarResult {
 	if self.ctx.Err() != nil {
 		return &SidecarResult{Code: "closed", Message: "The Sidecar closed."}
+	}
+	if scope.api != nil && (scope.api.ctx == nil || scope.api.ctx.Err() != nil) {
+		return &SidecarResult{Code: "closed", Message: "The API closed."}
 	}
 	return &SidecarResult{Code: "session_changed", Message: "The sign-in or network changed during the request."}
 }
@@ -281,56 +395,81 @@ func (self *SidecarConnectedApps) refresh() {
 	refusal := call.credentialRefusal()
 	if refusal == nil {
 		state.SignedIn = true
-		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
 		var reply apiChargeGrantsResult
-		refusal = self.request(ctx, call, apiChargeGrantsPath, nil, &reply)
-		cancel()
-		if refusal == nil {
+		refusal = self.request(call, apiChargeGrantsPath, nil, &reply)
+		if refusal == nil && reply.valid() {
 			for _, site := range reply.Sites {
 				state.Sites = append(state.Sites, sidecarConnectedAppsSiteOf(site))
 			}
 			encoded, err := json.Marshal(state)
-			if err == nil && reply.Sites != nil && !strings.Contains(string(encoded), call.session.target.byJwt) {
-				self.publish(call.scope, string(encoded))
+			if err == nil && !strings.Contains(string(encoded), call.session.target.byJwt) {
+				self.publish(call, string(encoded))
 				return
 			}
 			state.Sites = []sidecarConnectedAppsSite{}
-			refusal = &SidecarResult{Code: "unavailable", Message: "The connected apps answer was invalid."}
 		}
+		if refusal == nil {
+			refusal = sidecarConnectedAppsInvalidAnswer()
+		}
+		state.SignedIn = refusal.Code != "credential" && refusal.Code != "signed_out" && refusal.Code != "closed"
 	}
 	state.Unavailable = []sidecarConnectedAppsUnavailable{{Part: "sites", Code: refusal.Code, Message: refusal.Message}}
 	encoded, err := json.Marshal(state)
 	if err == nil {
-		self.publish(call.scope, string(encoded))
+		self.publish(call, string(encoded))
 	}
 }
 
-// Replaces the cached state and calls the listeners outside its lock.
-func (self *SidecarConnectedApps) publish(scope sidecarConnectedAppsScope, encoded string) {
+// Publishes a read only for its original account and revision.
+func (self *SidecarConnectedApps) publish(call sidecarConnectedAppsCall, encoded string) {
 	self.stateLock.Lock()
-	if !self.currentWithLock(scope) || (self.stateScope == scope && self.stateJson == encoded) {
-		self.stateLock.Unlock()
+	defer self.stateLock.Unlock()
+	if self.currentWithLock(call.scope) && self.readRevision == call.readRevision {
+		self.setStateWithLock(call.scope, encoded)
+	}
+}
+
+// Keeps a changed view and wakes its listener worker. The caller holds stateLock.
+func (self *SidecarConnectedApps) setStateWithLock(scope sidecarConnectedAppsScope, encoded string) {
+	if self.stateScope == scope && self.stateJson == encoded {
 		return
 	}
 	self.stateScope, self.stateJson = scope, encoded
-	listeners := make([]*sidecarConnectedAppsListen, 0, len(self.listeners))
-	for listen := range self.listeners {
-		listeners = append(listeners, listen)
+	select {
+	case self.changed <- struct{}{}:
+	default:
 	}
-	self.stateLock.Unlock()
-	for _, listen := range listeners {
+}
+
+// Listeners read the newest view while the read worker may be waiting on an API call.
+func (self *SidecarConnectedApps) notify() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.changed:
+		}
 		self.stateLock.Lock()
-		_, present := self.listeners[listen]
-		current := self.currentWithLock(scope)
+		scope := self.stateScope
+		listeners := make([]*sidecarConnectedAppsListen, 0, len(self.listeners))
+		for listen := range self.listeners {
+			listeners = append(listeners, listen)
+		}
 		self.stateLock.Unlock()
-		if present && current {
-			connect.HandleError(listen.listener.OnConnectedAppsChanged)
+		for _, listen := range listeners {
+			self.stateLock.Lock()
+			_, present := self.listeners[listen]
+			current := self.currentWithLock(scope)
+			self.stateLock.Unlock()
+			if present && current {
+				connect.HandleError(listen.listener.OnConnectedAppsChanged)
+			}
 		}
 	}
 }
 
 // The view uses milliseconds and keeps missing sign-ins and grants absent.
-func sidecarConnectedAppsSiteOf(site apiChargeGrantSite) sidecarConnectedAppsSite {
+func sidecarConnectedAppsSiteOf(site *apiChargeGrantSite) sidecarConnectedAppsSite {
 	millis := func(value *time.Time) *int64 {
 		if value == nil {
 			return nil
@@ -339,14 +478,14 @@ func sidecarConnectedAppsSiteOf(site apiChargeGrantSite) sidecarConnectedAppsSit
 		return &ms
 	}
 	bound := sidecarConnectedAppsSite{
-		Origin: site.Origin, Host: site.Host, Port: site.Port, ClientId: site.ClientId,
+		Origin: site.Origin, Host: site.Host, Port: site.Port, ClientId: site.ClientId, AcceptCharge: *site.AcceptCharge,
 		FirstSignInMs: millis(site.FirstSignInTime), LastSignInMs: millis(site.LastSignInTime),
 	}
 	if charge := site.Charge; charge != nil {
 		bound.Charge = &sidecarConnectedAppsCharge{
 			GrantId: charge.GrantId, VisitorPays: charge.VisitorPays, IssueMs: charge.IssueTime.UnixMilli(),
 			RenewMs: charge.RenewTime.UnixMilli(), ExpireMs: charge.ExpireTime.UnixMilli(),
-			Revoked: charge.Revoked, MonthStart: charge.MonthStart, MonthByteCount: charge.MonthByteCount,
+			Revoked: *charge.Revoked, MonthStart: charge.MonthStart, MonthByteCount: *charge.MonthByteCount,
 		}
 	}
 	return bound
@@ -355,7 +494,8 @@ func sidecarConnectedAppsSiteOf(site apiChargeGrantSite) sidecarConnectedAppsSit
 // Stops this charge grant and refreshes the site's state.
 func (self *SidecarConnectedApps) Revoke(grantId string) (string, error) {
 	id, err := ParseId(grantId)
-	if err != nil || id.id == [16]byte{} {
+	if err != nil || !apiChargeGrantIdValid(id) ||
+		(!strings.EqualFold(grantId, id.String()) && !strings.EqualFold(grantId, strings.ReplaceAll(id.String(), "-", ""))) {
 		return sidecarConnectedAppsJson(&SidecarResult{Code: "request", Message: "Name a charge grant to revoke."})
 	}
 	return self.revoke(&apiChargeGrantRevokeArgs{GrantId: id})
@@ -373,27 +513,42 @@ func (self *SidecarConnectedApps) Forget(origin string) (string, error) {
 func (self *SidecarConnectedApps) revoke(args *apiChargeGrantRevokeArgs) (string, error) {
 	call := self.capture()
 	if self.ctx.Err() != nil {
-		return sidecarConnectedAppsJson(self.staleCall())
+		return sidecarConnectedAppsJson(self.staleCall(call.scope))
 	}
 	if refusal := call.credentialRefusal(); refusal != nil {
 		return sidecarConnectedAppsJson(refusal)
 	}
-	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
-	defer cancel()
 	var reply apiChargeGrantRevokeResult
-	if refusal := self.request(ctx, call, apiChargeGrantRevokePath, args, &reply); refusal != nil {
+	if refusal := self.request(call, apiChargeGrantRevokePath, args, &reply); refusal != nil {
 		return sidecarConnectedAppsJson(refusal)
+	}
+	if !reply.valid() {
+		return sidecarConnectedAppsJson(sidecarConnectedAppsInvalidAnswer())
 	}
 	if reply.Error != nil && reply.Error.Code == "unknown_grant" {
 		return sidecarConnectedAppsJson(&SidecarResult{Code: "unknown_grant", Message: "No such charge grant."})
 	}
-	if reply.Error != nil || reply.GrantIds == nil {
-		return sidecarConnectedAppsJson(&SidecarResult{Code: "unavailable", Message: "The connected apps answer was invalid."})
+	if reply.Error != nil {
+		return sidecarConnectedAppsJson(sidecarConnectedAppsInvalidAnswer())
 	}
+	self.stateLock.Lock()
+	if !self.currentWithLock(call.scope) {
+		self.stateLock.Unlock()
+		return sidecarConnectedAppsJson(self.staleCall(call.scope))
+	}
+	self.readRevision++
+	self.setStateWithLock(call.scope, sidecarConnectedAppsRefreshingSites)
+	self.stateLock.Unlock()
 	self.Refresh()
 	return sidecarConnectedAppsJson(&SidecarResult{Ok: true})
 }
 
+// The server reply did not describe the state or action the wire promises.
+func sidecarConnectedAppsInvalidAnswer() *SidecarResult {
+	return &SidecarResult{Code: "unavailable", Message: "The connected apps answer was invalid."}
+}
+
+// The JSON action result expected by the screen.
 func sidecarConnectedAppsJson(result *SidecarResult) (string, error) {
 	encoded, err := json.Marshal(result)
 	return string(encoded), err
