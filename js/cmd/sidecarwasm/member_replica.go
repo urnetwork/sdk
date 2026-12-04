@@ -88,26 +88,24 @@ func (self *pageNetwork) pageApprovals() (*sidecar.PageApprovalChannel, error) {
 		return nil, err
 	}
 	self.replicaLock.Lock()
+	defer self.replicaLock.Unlock()
 	if self.closed || self.replica == nil {
-		self.replicaLock.Unlock()
 		return nil, sidecar.ErrSidecarClosed
 	}
 	if approvals := self.approvals; approvals != nil {
-		self.replicaLock.Unlock()
 		return approvals, nil
 	}
+	// Capture this enrollment before verifying the channel. Latching it under replicaLock keeps explicit close from
+	// overtaking the capture. The support writer does all store I/O on its own goroutine.
+	attachSupportLog := self.supportLog.PrepareAttach(self.local.LocalStore())
 	approvals, err := self.replica.OpenPageApprovals(self.ctx, nil)
-	if err == nil {
-		self.approvals = approvals
-	}
-	self.replicaLock.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	// The verified channel can proceed while its bounded support buffer attaches to sealed storage.
-	if self.supportLog != nil {
-		go self.supportLog.Start(self.local.LocalStore())
+	if attachSupportLog != nil {
+		attachSupportLog()
 	}
+	self.approvals = approvals
 	return approvals, nil
 }
 

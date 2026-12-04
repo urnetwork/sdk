@@ -6,7 +6,7 @@ package main
 
 import "github.com/urnetwork/sidecar"
 
-// The local capture handle. Its dynamic type keeps the ring outside SupportClient's native bundle source.
+// The capture lifecycle held by the page host.
 type pageSupportLog = sidecar.MemberPageSupportLog
 
 // Selects local capture for the protected member leg only. A verified PageApprovalChannel attaches its sealed store.
@@ -15,6 +15,6 @@ func newPageSupportLog(settings *sidecar.SidecarSettings, memberDevice bool) *pa
 		return nil
 	}
 	log := sidecar.NewMemberPageSupportLog(settings.Support, settings.Clock)
-	settings.SupportLog = log
+	settings.SupportLog = log.Writer()
 	return log
 }

@@ -12,8 +12,8 @@ type pageSupportLog struct{}
 // Leaves the HTTP leg without a writer.
 func newPageSupportLog(*sidecar.SidecarSettings, bool) *pageSupportLog { return nil }
 
-// The HTTP worker never starts a page ring.
-func (self *pageSupportLog) Start(sidecar.SidecarStore) error { return nil }
+// The HTTP worker has no attachment to prepare.
+func (self *pageSupportLog) PrepareAttach(sidecar.SidecarStore) func() { return nil }
 
 // The HTTP worker has no ring to drain.
 func (self *pageSupportLog) Close() {}
