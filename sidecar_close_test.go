@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -139,5 +140,24 @@ func TestSidecarReopenReturnsRetryCodeAtCloseWaitBound(t *testing.T) {
 	}
 	release()
 	awaitTestSidecarCloseValue(t, local.closeDone)
+	world.open(t)
+}
+
+func TestSidecarFailedStartupReleasesStateDirectory(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	settings := DefaultSidecarSettings()
+	settings.StateDir = world.stateDir
+	settings.Components.Add(SidecarComponentMail)
+	startFailure := errors.New("the test component could not start")
+	local, err := newSidecarLocal(t.Context(), world.space, world.keyStore, nil, settings, &sidecarLocalOptions{
+		componentFactories: map[string]sidecarComponentFactory{
+			SidecarComponentMail: func(ctx context.Context, core *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
+				return nil, startFailure
+			},
+		},
+	})
+	if local != nil || !errors.Is(err, startFailure) {
+		t.Fatalf("the failed startup: %v", err)
+	}
 	world.open(t)
 }

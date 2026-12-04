@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -51,16 +52,15 @@ type testRemoteDaemon struct {
 	listener   net.Listener
 	serving    sync.WaitGroup
 
-	stateLock      sync.Mutex
-	networkId      sidecar.Id
-	sidecarId      sidecar.Id
-	state          string
-	reason         string
-	generation     int64
-	parentClientId sidecar.Id
-	requests       []testRemoteDaemonRequest
-	conns          []net.Conn
-	pairedJwts     []string
+	stateLock  sync.Mutex
+	networkId  sidecar.Id
+	sidecarId  sidecar.Id
+	state      string
+	reason     string
+	generation int64
+	requests   []testRemoteDaemonRequest
+	conns      []net.Conn
+	pairedJwts []string
 	// answers a request in place of the daemon's own, when it returns true
 	answer func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool)
 	// extra fields every status reply carries
@@ -221,7 +221,6 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "pair takes the child's token"}
 		}
 		self.pairedJwts = append(self.pairedJwts, params.ChildJwt)
-		self.parentClientId = params.ParentClientId
 		self.generation += 1
 		self.state, self.reason = "online", ""
 		return &sidecar.DaemonPairReply{NetworkId: self.networkId, Generation: self.generation}, nil
@@ -230,12 +229,8 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 		if json.Unmarshal(request.Params, params) != nil || params.Network != "" && params.Network != self.networkId.String() {
 			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "the enrollment network is unknown"}
 		}
-		var parent string
-		if self.parentClientId != (sidecar.Id{}) {
-			parent = self.parentClientId.String()
-		}
 		return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: 0 < self.generation,
-			ParentClientId: parent, Generation: self.generation}, nil
+			Generation: self.generation}, nil
 	}
 	return nil, &sidecar.DaemonRpcError{Code: -32601, Message: "method not found"}
 }
@@ -582,7 +577,7 @@ func TestRemoteEnrollmentReadsThePairedNetwork(t *testing.T) {
 	case <-device.ctx.Done():
 		t.Fatal("the pairing did not answer")
 	}
-	requireTestSidecarEnrollment(t, remote, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: credentialTestClientId, Generation: 1})
+	requireTestSidecarEnrollment(t, remote, sidecar.SidecarEnrollment{Enrolled: true, Generation: 1})
 	requests := daemon.seen()
 	last := requests[len(requests)-1]
 	parameters := &sidecarControlNetworkParams{}
@@ -603,6 +598,53 @@ func TestRemoteEnrollmentReadsThePairedNetwork(t *testing.T) {
 	requireTestSidecarEnrollment(t, remote, sidecar.SidecarEnrollment{})
 	if len(daemon.seen()) != len(requests) {
 		t.Fatal("the closed remote handle sent another daemon request")
+	}
+}
+
+func TestRemoteEnrollmentPinsFollowedNetworkBeforePairing(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.set("online", "", 8)
+	// A fresh handle follows the first status row. An empty daemon selector would be ambiguous on this instance.
+	daemon.statusExtra = map[string]any{"networks": []map[string]any{
+		{"network_id": daemon.networkId, "sidecar_id": daemon.sidecarId, "state": "online", "generation": 8},
+		{"network_id": sidecar.NewId(), "sidecar_id": sidecar.NewId(), "state": "offline", "generation": 3},
+	}}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	requireTestSidecarEnrollment(t, remote, sidecar.SidecarEnrollment{Enrolled: true, Generation: 8})
+	requests := daemon.seen()
+	if len(requests) != 2 || requests[0].Method != sidecarControlMethodStatus || requests[1].Method != sidecar.DaemonMethodSidecarEnrollment {
+		t.Fatal("a fresh handle did not select its network from daemon status")
+	}
+	parameters := &sidecarControlNetworkParams{}
+	if json.Unmarshal(requests[1].Params, parameters) != nil || parameters.Network != daemon.networkId.String() {
+		t.Fatal("the enrollment read did not name the network the handle follows")
+	}
+}
+
+func TestRemoteEnrollmentPreservesMintRefusal(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	device := newTestSessionServer(func(request testSessionRequest) (int, any) {
+		return http.StatusOK, &sidecarChildMintResult{Error: &AuthNetworkClientError{Code: "not_preview", Message: "Preview is closed."}}
+	})
+	ctx, api := newTestApi(t, device)
+	api.SetByJwt(dpopTestClientToken(t))
+	callback, results := testSidecarResultCallback()
+	remote.EnrollWithDevice(&testSidecarEnrollmentDevice{api: api}, callback)
+	select {
+	case answer := <-results:
+		if answer.Ok || answer.Code != "not_preview" || answer.Message != "Preview is closed." {
+			t.Fatalf("the remote enrollment answered %+v", answer)
+		}
+	case <-ctx.Done():
+		t.Fatal("the enrollment did not answer")
+	}
+	if methods := daemon.seenMethods(); !slices.Equal(methods, []string{sidecarControlMethodStatus}) {
+		t.Fatal("a refused mint reached the daemon's pairing method")
 	}
 }
 
@@ -1010,7 +1052,6 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		back    any
 	}{
 		{"pair params", &sidecarControlPairParams{ChildJwt: "a-child"}, &sidecar.DaemonPairParams{}, &sidecarControlPairParams{}},
-		{"pair params with parent", &sidecarControlPairParams{ChildJwt: "a-child", ParentClientId: NewId()}, &sidecar.DaemonPairParams{}, &sidecarControlPairParams{}},
 		{"pair reply", &sidecarControlPairReply{NetworkId: NewId(), Generation: 7}, &sidecar.DaemonPairReply{}, &sidecarControlPairReply{}},
 		{"setup params", &sidecarControlForwardingSetupParams{Network: "a-network", Keys: []byte{1, 2}, ConfirmAfterRevocation: true}, &sidecar.DaemonForwardingSetupParams{}, &sidecarControlForwardingSetupParams{}},
 		{"setup reply", &sidecarControlForwardingSetupReply{HandOff: []byte{3}}, &sidecar.DaemonForwardingSetupReply{}, &sidecarControlForwardingSetupReply{}},

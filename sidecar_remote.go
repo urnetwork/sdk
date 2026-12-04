@@ -242,13 +242,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		removeChild()
 		return "", errSidecarRemoteChildMarks
 	}
-	if attributed, ok := remote.(interface {
-		pairWithParent(context.Context, string, *Id) (*sidecarControlPairReply, error)
-	}); ok {
-		_, err = attributed.pairWithParent(ctx, child.ByClientJwt, newId([16]byte(parentClientId)))
-	} else {
-		_, err = remote.pair(ctx, child.ByClientJwt)
-	}
+	_, err = remote.pair(ctx, child.ByClientJwt)
 	// the daemon holds the child's token now, or nobody does
 	child.ByClientJwt = ""
 	if err != nil {

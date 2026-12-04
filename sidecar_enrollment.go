@@ -10,7 +10,7 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The enrollment reply for this Sidecar as versioned JSON, including the parent when known.
+// The enrollment reply for this Sidecar as versioned JSON, including the parent when known from the mint.
 // A closed handle or an unavailable enrollment read answers enrolled false with no parent or generation.
 func (self *Sidecar) GetEnrollment() string {
 	empty := sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion}
@@ -26,24 +26,27 @@ func (self *Sidecar) GetEnrollment() string {
 		if local != nil {
 			return local.Enrollment()
 		}
-		if remote == nil {
+		backend, ok := remote.(*sidecarRemoteBackend)
+		if !ok {
 			return empty
 		}
-		params := &sidecarControlNetworkParams{}
-		backend, _ := remote.(*sidecarRemoteBackend)
-		var revision uint64
-		if backend != nil {
-			revision = backend.revision()
+		network, revision := backend.enrollmentSelection()
+		if network == "" {
+			if err := backend.refresh(self.ctx); err != nil {
+				return empty
+			}
+			network, revision = backend.enrollmentSelection()
+			if network == "" {
+				return empty
+			}
 		}
-		if named, ok := remote.(interface{ network() string }); ok {
-			params.Network = named.network()
-		}
+		params := &sidecarControlNetworkParams{Network: network}
 		var answer sidecar.SidecarEnrollment
-		if err := remote.call(self.ctx, sidecarControlMethodEnrollment, params, false, &answer); err != nil ||
+		if err := backend.call(self.ctx, sidecarControlMethodEnrollment, params, false, &answer); err != nil ||
 			answer.Version != sidecar.SidecarEnrollmentVersion || !answer.Enrolled || answer.Generation < 0 {
 			return empty
 		}
-		if backend != nil && backend.revision() != revision {
+		if currentNetwork, currentRevision := backend.enrollmentSelection(); currentNetwork != network || currentRevision != revision {
 			return empty
 		}
 		if answer.ParentClientId != "" {
@@ -60,4 +63,14 @@ func (self *Sidecar) GetEnrollment() string {
 	}
 	encoded, _ := json.Marshal(enrollment)
 	return string(encoded)
+}
+
+// The remote handle's selected network and the revision that makes it safe to use its answer.
+func (self *sidecarRemoteBackend) enrollmentSelection() (string, uint64) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if network := self.followedWithLock(); network != nil && !self.closed {
+		return network.String(), self.identityRevision
+	}
+	return "", self.identityRevision
 }

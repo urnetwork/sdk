@@ -181,6 +181,7 @@ type Sidecar struct {
 
 // A Sidecar on the local backend: the instance under settings' StateDir, the app's keyStore wrapping U, networkSpace's
 // service urls, and settings' components by name. presenceSigner may be nil, in which case another device approves.
+// A StateDir still in use past the configured close wait returns SidecarCodeStateDirBusy and may be retried.
 func NewSidecarLocal(networkSpace *NetworkSpace, keyStore SidecarKeyStore, presenceSigner SidecarPresenceSigner, settings *SidecarSettings) (*Sidecar, error) {
 	return traceWithReturnError(func() (*Sidecar, error) {
 		return newSidecarLocal(context.Background(), networkSpace, keyStore, presenceSigner, settings, &sidecarLocalOptions{})
@@ -319,12 +320,17 @@ func newSidecarLocal(
 		supportLog:         supportLog,
 	}
 	stateDirOwner = nil // Close now owns release, including after a failed component startup.
+	ready := false
+	defer func() {
+		if !ready {
+			self.Close()
+		}
+	}()
 	self.removeEventCallback = local.AddEventCallback(self.events.offer)
 	// whatever components the app names, the network's label table, which every zone the core's DnsClient fetches
 	// writes, and the zone's hints, from the core's first client generation on (the core's dns component, §12.5's
 	// label row), as ur daemon adds it to each network's Sidecar; the core closes it with itself
 	if _, err := local.AddComponent(local.NewDnsComponent()); err != nil {
-		self.Close()
 		return nil, fmt.Errorf("the dns component: %w", err)
 	}
 	// D-TRUST-9's zone watch on a host class that stays up, as ur daemon adds it beside the dns component and as that
@@ -332,7 +338,6 @@ func newSidecarLocal(
 	if watch := newSidecarDnsWatchComponent(local, hostClass, options.dnsWatchSettings); watch != nil {
 		if _, err := local.AddComponent(watch); err != nil {
 			watch.Close()
-			self.Close()
 			return nil, fmt.Errorf("the zone watch: %w", err)
 		}
 	}
@@ -344,7 +349,6 @@ func newSidecarLocal(
 				self.deferredComponents = append(self.deferredComponents, name)
 				continue
 			}
-			self.Close()
 			return nil, fmt.Errorf("component %s: %w", name, err)
 		}
 	}
@@ -353,6 +357,7 @@ func newSidecarLocal(
 	local.Unlock(nil)
 	self.localWork.Add(1)
 	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
+	ready = true
 	return self, nil
 }
 

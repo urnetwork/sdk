@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -48,8 +50,13 @@ func TestSidecarEnrollmentTracksParentAcrossReopen(t *testing.T) {
 	t.Cleanup(core.Close)
 	firstParent, secondParent := sidecar.NewId(), sidecar.NewId()
 	firstChild, secondChild := sidecar.NewId(), sidecar.NewId()
-	firstParentToken := testSidecarChildToken(t, credentialTestNetworkId, firstParent.String(), 0)
-	secondParentToken := testSidecarChildToken(t, credentialTestNetworkId, secondParent.String(), 0)
+	parentToken := func(id sidecar.Id) string {
+		return credentialTestJwt(t, gojwt.MapClaims{
+			"network_id": credentialTestNetworkId, "user_id": credentialTestUserId,
+			"client_id": id.String(), "device_id": credentialTestDeviceId,
+		})
+	}
+	firstParentToken, secondParentToken := parentToken(firstParent), parentToken(secondParent)
 	firstChildToken := testSidecarChildToken(t, credentialTestNetworkId, firstChild.String(), 0)
 	secondChildToken := testSidecarChildToken(t, credentialTestNetworkId, secondChild.String(), 0)
 	device := newTestSessionServer(func(request testSessionRequest) (int, any) {
