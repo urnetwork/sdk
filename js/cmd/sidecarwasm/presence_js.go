@@ -131,6 +131,9 @@ func (self *browserPresenceCeremony) completeRegistration(reply browserPresenceR
 		!browserPresenceClientDataMatches(reply.ClientDataJson, "webauthn.create", self.request.Challenge) {
 		return nil, errBrowserPresenceCeremony
 	}
+	if err := bridge.CheckWebAuthnRegistrationClientData(reply.ClientDataJson); err != nil {
+		return nil, errBrowserPresenceCeremony
+	}
 	parsed, err := x509.ParsePKIXPublicKey(reply.PublicKeySpki)
 	if err != nil {
 		return nil, errBrowserPresenceCeremony

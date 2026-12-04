@@ -21,12 +21,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func browserPresenceTestClientData(t *testing.T, kind string, challenge []byte, crossed bool) []byte {
+func browserPresenceTestClientData(t *testing.T, kind, origin string, challenge []byte, crossed bool) []byte {
 	t.Helper()
-	encoded, err := json.Marshal(map[string]any{
-		"type": kind, "challenge": base64.RawURLEncoding.EncodeToString(challenge),
-		"origin": "https://page.presence.test", "crossOrigin": crossed,
-	})
+	data := map[string]any{"type": kind, "challenge": base64.RawURLEncoding.EncodeToString(challenge), "crossOrigin": crossed}
+	if origin != "" {
+		data["origin"] = origin
+	}
+	encoded, err := json.Marshal(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestBrowserPresenceRegistrationChecksES256AndConsumesReply(t *testing.T) {
 			}
 			id := []byte("credential")
 			reply := browserPresenceRegistration{CredentialId: id, PublicKeySpki: spki,
-				ClientDataJson: browserPresenceTestClientData(t, "webauthn.create", prompt.Challenge, false)}
+				ClientDataJson: browserPresenceTestClientData(t, "webauthn.create", "https://ur.io", prompt.Challenge, false)}
 			prompt.Challenge[0] ^= 1
 			key, err := ceremony.completeRegistration(reply)
 			if curve != elliptic.P256() {
@@ -77,6 +78,23 @@ func TestBrowserPresenceRegistrationChecksES256AndConsumesReply(t *testing.T) {
 			}
 			if again, err := ceremony.completeRegistration(reply); again != nil || !errors.Is(err, errBrowserPresenceCeremony) {
 				t.Fatalf("registration reply replay returned %v", err)
+			}
+			for _, bad := range []struct{ name, origin string }{
+				{name: "another origin", origin: "https://page.presence.test"},
+				{name: "key origin", origin: "https://sidecar.ur.io"},
+				{name: "missing origin"},
+			} {
+				t.Run(bad.name, func(t *testing.T) {
+					ceremony, err := newBrowserPresenceCreate(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					reply := browserPresenceRegistration{CredentialId: key.CredentialId, PublicKeySpki: spki,
+						ClientDataJson: browserPresenceTestClientData(t, "webauthn.create", bad.origin, ceremony.prompt().Challenge, false)}
+					if rejected, err := ceremony.completeRegistration(reply); rejected != nil || !errors.Is(err, errBrowserPresenceCeremony) {
+						t.Fatalf("unlisted registration origin returned %v", err)
+					}
+				})
 			}
 		})
 	}
@@ -139,7 +157,7 @@ func TestBrowserPresenceAssertionBindsTheExactDecisionAndCredential(t *testing.T
 				cancel()
 			}
 			reply := browserPresenceAssertion{CredentialId: id,
-				ClientDataJson: browserPresenceTestClientData(t, "webauthn.get", answer[:], c.crossed),
+				ClientDataJson: browserPresenceTestClientData(t, "webauthn.get", "https://page.presence.test", answer[:], c.crossed),
 				// Candidate bytes only. The shared verifier checks their signature.
 				AuthenticatorData: bytes.Repeat([]byte{1}, 37), Signature: bytes.Repeat([]byte{2}, 8)}
 			evidence, err := ceremony.completeAssertion(reply)
