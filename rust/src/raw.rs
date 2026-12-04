@@ -62,6 +62,7 @@ pub type urnet_contract_stats_change_cb = Option<unsafe extern "C" fn(*mut c_voi
 pub type urnet_contract_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_create_account_wallet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_create_api_key_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_create_proxy_wg_config_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_crypto_invoice_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_crypto_payment_assets_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_crypto_payment_intent_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -341,6 +342,8 @@ pub struct Raw {
     pub urnet_api_create_api_key: unsafe extern "C" fn(u64, *const c_char, urnet_create_api_key_cb, *mut c_void) -> (),
     pub urnet_api_create_crypto_payment_intent: unsafe extern "C" fn(u64, *const c_char, urnet_crypto_payment_intent_cb, *mut c_void) -> (),
     pub urnet_api_create_data_crypto_payment_intent: unsafe extern "C" fn(u64, *const c_char, urnet_crypto_payment_intent_cb, *mut c_void) -> (),
+    pub urnet_api_create_proxy_wg_config: unsafe extern "C" fn(u64, *const c_char, urnet_create_proxy_wg_config_cb, *mut c_void) -> (),
+    pub urnet_api_create_proxy_wg_config_sync: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_create_solana_payment_intent: unsafe extern "C" fn(u64, *const c_char, urnet_solana_payment_intent_cb, *mut c_void) -> (),
     pub urnet_api_create_stripe_checkout_session: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_create_checkout_session_cb, *mut c_void) -> (),
     pub urnet_api_create_stripe_payment_intent: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_payment_intent_cb, *mut c_void) -> (),
@@ -2044,6 +2047,8 @@ impl Raw {
             urnet_api_create_api_key: unsafe { *library.get(b"urnet_api_create_api_key\0")? },
             urnet_api_create_crypto_payment_intent: unsafe { *library.get(b"urnet_api_create_crypto_payment_intent\0")? },
             urnet_api_create_data_crypto_payment_intent: unsafe { *library.get(b"urnet_api_create_data_crypto_payment_intent\0")? },
+            urnet_api_create_proxy_wg_config: unsafe { *library.get(b"urnet_api_create_proxy_wg_config\0")? },
+            urnet_api_create_proxy_wg_config_sync: unsafe { *library.get(b"urnet_api_create_proxy_wg_config_sync\0")? },
             urnet_api_create_solana_payment_intent: unsafe { *library.get(b"urnet_api_create_solana_payment_intent\0")? },
             urnet_api_create_stripe_checkout_session: unsafe { *library.get(b"urnet_api_create_stripe_checkout_session\0")? },
             urnet_api_create_stripe_payment_intent: unsafe { *library.get(b"urnet_api_create_stripe_payment_intent\0")? },

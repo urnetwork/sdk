@@ -63,6 +63,7 @@ module URnetwork
       callback :urnet_contract_status_change_cb, [:pointer, :string], :void
       callback :urnet_create_account_wallet_cb, [:pointer, :string, :string], :void
       callback :urnet_create_api_key_cb, [:pointer, :string, :string], :void
+      callback :urnet_create_proxy_wg_config_cb, [:pointer, :string, :string], :void
       callback :urnet_crypto_invoice_cb, [:pointer], :void
       callback :urnet_crypto_payment_assets_cb, [:pointer, :string, :string], :void
       callback :urnet_crypto_payment_intent_cb, [:pointer, :string, :string], :void
@@ -340,6 +341,8 @@ module URnetwork
       attach_function :urnet_api_create_api_key, [:uint64, :string, :urnet_create_api_key_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_create_crypto_payment_intent, [:uint64, :string, :urnet_crypto_payment_intent_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_create_data_crypto_payment_intent, [:uint64, :string, :urnet_crypto_payment_intent_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_create_proxy_wg_config, [:uint64, :string, :urnet_create_proxy_wg_config_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_create_proxy_wg_config_sync, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_api_create_solana_payment_intent, [:uint64, :string, :urnet_solana_payment_intent_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_create_stripe_checkout_session, [:uint64, :string, :urnet_stripe_create_checkout_session_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_create_stripe_payment_intent, [:uint64, :string, :urnet_stripe_payment_intent_cb, :pointer], :void, blocking: true
