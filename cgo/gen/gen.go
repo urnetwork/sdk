@@ -44,6 +44,12 @@ import (
 
 const sdkPath = "github.com/urnetwork/sdk"
 
+const snTopStandingAddListenerCName = "urnet_sn_top_standing_view_controller_add_standing_listener"
+
+const snTopStandingListenerHeaderDoc = `/* Passing release_user_data transfers ownership on entry, even if registration fails.
+ * It receives listener_user_data once after retirement and all admitted calls finish.
+ * Without it, the caller keeps the callback data alive through admitted calls. */`
+
 // behavioral types cross the abi as opaque handles
 var behavioralTypes = map[string]bool{
 	"SessionLastUsed":         true,
@@ -1125,6 +1131,16 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 		body = append(body, g.resultReturn(*resultInfo, cName)...)
 	}
 
+	// The C Standing subscription owns its user data until admitted callbacks return.
+	if cName == snTopStandingAddListenerCName {
+		goParams = append(goParams, "release_user_data C.urnet_sn_top_standing_cb")
+		cParams = append(cParams, "urnet_sn_top_standing_cb release_user_data")
+		body = []string{
+			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
+			"\treturn cAddSnTopStandingListener(self, listener_standing_changed, listener_user_data, release_user_data)",
+		}
+	}
+
 	goCode := fmt.Sprintf("//export %s\nfunc %s(%s)%s {\n%s\n}\n",
 		cName, cName, strings.Join(goParams, ", "), goRet, strings.Join(body, "\n"))
 	cDecl := fmt.Sprintf("%s %s(%s);", cRet, cName, strings.Join(cParams, ", "))
@@ -1950,6 +1966,10 @@ func (g *gen) write() error {
 			for _, e := range groups[group] {
 				if e.sig.errorId {
 					b.WriteString(errorIdHeaderDoc)
+					b.WriteString("\n")
+				}
+				if e.cName == snTopStandingAddListenerCName {
+					b.WriteString(snTopStandingListenerHeaderDoc)
 					b.WriteString("\n")
 				}
 				b.WriteString(e.cDecl)

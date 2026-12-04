@@ -57,6 +57,22 @@ func (self snTopStandingTestListener) StandingChanged() {
 	self <- struct{}{}
 }
 
+// Records both notifications and resource cleanup on the native adapter's optional path.
+type snTopStandingTestCallback struct {
+	changed  func()
+	detached func()
+}
+
+func (self snTopStandingTestCallback) StandingChanged() {
+	self.changed()
+}
+
+func (self snTopStandingTestCallback) StandingListenerDetached() {
+	if self.detached != nil {
+		self.detached()
+	}
+}
+
 // Captures the request and gives the test custody of its response.
 type snTopStandingTestRequest struct {
 	ctx   context.Context
@@ -214,6 +230,71 @@ func TestSnTopStandingViewControllerDeliversChangedStanding(t *testing.T) {
 	})
 }
 
+// A callback can read state and close its own and a later registration in the same notification.
+func TestSnTopStandingViewControllerSkipsRetiredListenerInCurrentDelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		device, requests := newSnTopStandingTestDevice(t, false)
+		controller := newSnTopStandingViewController(t.Context(), device, snTopStandingTestSettings())
+		defer controller.Close()
+
+		called := make(snTopStandingTestListener, 2)
+		removed := make(snTopStandingTestListener, 2)
+		firstReturned := make(chan struct{}, 1)
+		var first, second Sub
+		first = controller.AddStandingListener(snTopStandingTestCallback{changed: func() {
+			if standing := controller.GetStanding(); standing == nil || standing.Position != 173 {
+				t.Error("the listener could not read its standing")
+			}
+			second.Close()
+			first.Close()
+			firstReturned <- struct{}{}
+		}})
+		second = controller.AddStandingListener(snTopStandingTestCallback{
+			changed:  called.StandingChanged,
+			detached: removed.StandingChanged,
+		})
+		takeSnTopStandingTestRequest(t, requests).answer(t, 173, 7)
+		if len(firstReturned) != 1 || len(removed) != 1 || len(called) != 0 {
+			t.Fatalf("first returned %d times, later listener closed %d times and called %d times",
+				len(firstReturned), len(removed), len(called))
+		}
+		second.Close()
+		if len(removed) != 1 {
+			t.Fatal("closing a retired listener repeated its cleanup")
+		}
+	})
+}
+
+// A closed controller retires both the registrations it held and one it cannot accept.
+func TestSnTopStandingViewControllerDetachesOnCloseAndRefusal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		device, _ := newSnTopStandingTestDevice(t, false)
+		controller := newSnTopStandingViewController(t.Context(), device, snTopStandingTestSettings())
+		defer controller.Close()
+		controller.Stop()
+		removed := make(snTopStandingTestListener, 3)
+		listener := snTopStandingTestCallback{
+			changed:  func() { t.Error("the paused or closed controller invoked a listener") },
+			detached: removed.StandingChanged,
+		}
+		first := controller.AddStandingListener(listener)
+		controller.Close()
+		synctest.Wait()
+		if len(removed) != 1 {
+			t.Fatal("the closed controller did not release its registration")
+		}
+		rejected := controller.AddStandingListener(listener)
+		if len(removed) != 2 {
+			t.Fatal("refusal did not release the incoming registration")
+		}
+		first.Close()
+		rejected.Close()
+		if len(removed) != 2 {
+			t.Fatal("the subscriptions repeated callback cleanup")
+		}
+	})
+}
+
 // A replacement login delivers the clear and starts its read while the
 // canceled transport is still held. Its late answer cannot overwrite the
 // replacement account's standing.
@@ -307,7 +388,7 @@ func TestSnTopStandingViewControllerRetriesUnsentReadAfterTokenRefresh(t *testin
 			api:       device.api,
 			settings:  settings,
 			wake:      make(chan struct{}, 1),
-			listeners: connect.NewCallbackList[SnTopStandingListener](),
+			listeners: connect.NewCallbackList[*snTopStandingRegistration](),
 		}
 		controller.Refresh()
 		_, stale, _ := controller.step()

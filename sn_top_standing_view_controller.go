@@ -8,6 +8,7 @@ import (
 	"context"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -69,7 +70,7 @@ type SnTopStandingViewController struct {
 	account        snTopStandingAccount
 	standing       *SnTopStanding
 	notifyPending  bool
-	listeners      *connect.CallbackList[SnTopStandingListener]
+	listeners      *connect.CallbackList[*snTopStandingRegistration]
 	paused         bool
 	refreshPending bool
 	nextReadAt     time.Time
@@ -129,7 +130,7 @@ func newSnTopStandingViewController(ctx context.Context, device Device, settings
 		api:       device.GetApi(),
 		settings:  settings,
 		wake:      make(chan struct{}, 1),
-		listeners: connect.NewCallbackList[SnTopStandingListener](),
+		listeners: connect.NewCallbackList[*snTopStandingRegistration](),
 	}
 	stopApi := context.AfterFunc(controller.api.ctx, cancel)
 	observer := snTopStandingAuthObserver{changed: controller.authChanged}
@@ -146,9 +147,13 @@ func newSnTopStandingViewController(ctx context.Context, device Device, settings
 			subscription.Close()
 		}
 		controller.stateLock.Lock()
-		defer controller.stateLock.Unlock()
 		controller.standing = nil
+		listeners := controller.listeners.Get()
 		controller.listeners = nil
+		controller.stateLock.Unlock()
+		for _, listener := range listeners {
+			listener.retire()
+		}
 	}()
 	return controller
 }
@@ -198,17 +203,37 @@ func (self *SnTopStandingViewController) Refresh() {
 	self.signal()
 }
 
+// One listener registration, which a pending dispatch can still hold after removal.
+type snTopStandingRegistration struct {
+	listener SnTopStandingListener
+	retired  atomic.Bool
+}
+
+// Stops admission and tells the native callback adapter when it can begin releasing
+// its resources. The adapter waits for its own admitted callbacks without joining here.
+func (self *snTopStandingRegistration) retire() {
+	if self.retired.Swap(true) {
+		return
+	}
+	if owner, ok := self.listener.(interface{ StandingListenerDetached() }); ok {
+		connect.HandleError(owner.StandingListenerDetached)
+	}
+}
+
 // Attaches a reader and enables polling while at least one reader is present.
 func (self *SnTopStandingViewController) AddStandingListener(listener SnTopStandingListener) Sub {
+	registration := &snTopStandingRegistration{listener: listener}
 	self.stateLock.Lock()
 	if listener == nil || self.ctx.Err() != nil {
 		self.stateLock.Unlock()
+		registration.retire()
 		return newSub(func() {})
 	}
-	listenerId := self.listeners.Add(listener)
+	listenerId := self.listeners.Add(registration)
 	self.stateLock.Unlock()
 	self.signal()
 	return newSub(func() {
+		registration.retire()
 		self.stateLock.Lock()
 		if self.listeners != nil {
 			self.listeners.Remove(listenerId)
@@ -313,10 +338,12 @@ func (self *SnTopStandingViewController) run() {
 				if self.ctx.Err() != nil {
 					return
 				}
-				func() {
-					defer func() { _ = recover() }()
-					listener.StandingChanged()
-				}()
+				if !listener.retired.Load() {
+					func() {
+						defer func() { _ = recover() }()
+						listener.listener.StandingChanged()
+					}()
+				}
 			}
 			continue
 		}
@@ -343,7 +370,7 @@ func (self *SnTopStandingViewController) run() {
 
 // Claims a shared read slot or returns its next eligible time. A pending
 // visible change is delivered before beginning another request.
-func (self *SnTopStandingViewController) step() ([]SnTopStandingListener, *snTopStandingRead, time.Duration) {
+func (self *SnTopStandingViewController) step() ([]*snTopStandingRegistration, *snTopStandingRead, time.Duration) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	byJwt, credentialGeneration := self.updateAccountWithLock()

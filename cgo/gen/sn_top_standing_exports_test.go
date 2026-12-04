@@ -49,6 +49,26 @@ func TestSnTopStandingBindingsUseDeviceHandles(t *testing.T) {
 		callback.methods[0].typedef != "typedef void (*urnet_sn_top_standing_cb)(void* user_data);" {
 		t.Errorf("AddStandingListener must take the standing callback and user data, got %q", add.cDecl)
 	}
+	wantDeclaration := "uint64_t " + snTopStandingAddListenerCName +
+		"(uint64_t self, urnet_sn_top_standing_cb listener_standing_changed, void* listener_user_data, urnet_sn_top_standing_cb release_user_data);"
+	if add.cDecl != wantDeclaration {
+		t.Errorf("AddStandingListener declares %q, want %q", add.cDecl, wantDeclaration)
+	}
+	if !strings.Contains(add.goCode, "cAddSnTopStandingListener(self, listener_standing_changed, listener_user_data, release_user_data)") {
+		t.Error("AddStandingListener must pass the release hook to the native subscription")
+	}
+
+	var wrapper strings.Builder
+	g.hppCallable(&wrapper, add, controller)
+	for _, want := range []string{
+		"inline Sub SnTopStandingViewController::addStandingListener(SnTopStandingListener listener) const",
+		"&detail::retained_sn_top_standing, listener_fn.release()",
+		"delete static_cast<SnTopStandingListener*>(user_data)",
+	} {
+		if !strings.Contains(wrapper.String(), want) {
+			t.Errorf("AddStandingListener C++ wrapper is missing %q", want)
+		}
+	}
 	for _, method := range []string{"Refresh", "Start", "Stop", "Close"} {
 		_ = testingPreferenceExport(t, g, controller, method)
 	}
