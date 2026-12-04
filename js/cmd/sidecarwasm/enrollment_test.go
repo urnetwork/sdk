@@ -125,5 +125,13 @@ func TestBrowserMemberModeRequiresTheStagedPageLegAndAdmission(t *testing.T) {
 		if reply.Code != wantCode {
 			t.Fatalf("malformed request: %+v", reply)
 		}
+		for _, selection := range []string{"[null]", "[0]"} {
+			request := fmt.Sprintf(`{"op":"approval_decide","id":"events","approval_id":%q,"decision":"approve","confirmation":%q,"selected":%s}`,
+				sidecar.NewId(), strings.Repeat("a", 64), selection)
+			reply := testPageReply(t, worker, request)
+			if reply.Ok || full && (reply.Code == sidecarworker.CodeInvalid) != (selection == "[null]") {
+				t.Fatalf("invalid boundary behavior for %s: %+v", selection, reply)
+			}
+		}
 	}
 }

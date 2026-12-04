@@ -112,15 +112,15 @@ type Request struct {
 	// search_more's and search_cancel's search, as search's reply named it.
 	SearchId string `json:"search_id,omitempty"`
 	// search_policy's mode for all: background, wifi_charging, on_demand or never; empty restores the default.
-	Policy           string   `json:"policy,omitempty"`
-	ApprovalRevision string   `json:"approval_revision,omitempty"`
-	ApprovalId       string   `json:"approval_id,omitempty"`
-	Decision         string   `json:"decision,omitempty"`
-	Selected         []uint32 `json:"selected,omitempty"`
-	Confirmation     string   `json:"confirmation,omitempty"`
-	SafetyNumber     string   `json:"safety_number,omitempty"`
-	TargetSidecarId  string   `json:"target_sidecar_id,omitempty"`
-	MemberDevice     *bool    `json:"member_device,omitempty"`
+	Policy           string    `json:"policy,omitempty"`
+	ApprovalRevision string    `json:"approval_revision,omitempty"`
+	ApprovalId       string    `json:"approval_id,omitempty"`
+	Decision         string    `json:"decision,omitempty"`
+	Selected         []*uint32 `json:"selected,omitempty"`
+	Confirmation     string    `json:"confirmation,omitempty"`
+	SafetyNumber     string    `json:"safety_number,omitempty"`
+	TargetSidecarId  string    `json:"target_sidecar_id,omitempty"`
+	MemberDevice     *bool     `json:"member_device,omitempty"`
 }
 
 // A request from its JSON, refusing a field this package does not know.
@@ -191,6 +191,7 @@ type requestFields struct {
 	// search's (ops_search.go)
 	search          *searchFields
 	approvalId      *sidecar.Id
+	selected        []uint32
 	targetSidecarId *sidecar.Id
 }
 
@@ -363,6 +364,15 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		default:
 			return nil, errors.New("invalid approval decision")
 		}
+		if request.Selected != nil {
+			fields.selected = make([]uint32, len(request.Selected))
+			for i, index := range request.Selected {
+				if index == nil {
+					return nil, errors.New("a selected event needs an explicit index")
+				}
+				fields.selected[i] = *index
+			}
+		}
 	}
 	if self.browserAdmission {
 		fields.targetSidecarId, err = optionalRequestId(request.TargetSidecarId)
@@ -516,7 +526,7 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 		reply.Approvals, err = channel.Pending(ctx, request.ApprovalRevision)
 	case OperationApprovalDecide:
 		err = channel.Decide(ctx, sidecar.PageApprovalDecision{ApprovalId: *fields.approvalId, Decision: request.Decision,
-			Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: request.Selected})
+			Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: fields.selected})
 	case OperationBrowserAdmissionPreview:
 		reply.BrowserAdmission, err = channel.PreviewBrowserAdmission(ctx, *fields.targetSidecarId, *request.MemberDevice)
 	case OperationBrowserAdmissionConfirm:
