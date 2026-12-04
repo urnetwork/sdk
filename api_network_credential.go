@@ -63,6 +63,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-session":            apiRouteAccessNetwork,
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
+	"GET /sidecar/availability":               apiRouteAccessNetwork,
 	// §7.4's stage 2: the server's table holds these six as Network, and its
 	// gate keeps them app admin until stage 2 is live. The sdk sends the
 	// network credential on both classes, so a device's client token never
