@@ -22,7 +22,7 @@ import (
 
 // How long a test waits before it declares a read or a delivery stuck. Only a
 // failing build waits it out.
-const hotGetterTestGuardTimeout = 5 * time.Second
+var hotGetterTestGuardTimeout = testingScaled(5 * time.Second)
 
 // A connected device whose next destination change waits at its generator,
 // stateLock held, until the test releases it.

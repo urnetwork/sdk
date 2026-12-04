@@ -24,7 +24,7 @@ func newHeldAuthNetworkClient(t *testing.T) *heldAuthNetworkClient {
 	t.Helper()
 	api := newApi(t.Context(), nil, "https://registration.example")
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := api.CloseAndWait(ctx); err != nil {
 			t.Errorf("close registration API: %v", err)

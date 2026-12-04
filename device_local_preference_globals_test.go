@@ -95,7 +95,7 @@ func testingRetiredGlobalPreference(t *testing.T, preference testingGlobalPrefer
 	select {
 	case err := <-completed:
 		completedErr = err
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("held old scalar application did not finish")
 	}
 	if preference.get() != preference.newValue || preference.stored(fixture.localState) != preference.newValue {

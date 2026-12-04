@@ -67,7 +67,7 @@ func awaitWalletApiAnswer[R any](t *testing.T, call func(connect.ApiCallback[R])
 	select {
 	case a := <-answers:
 		return a.result, a.err
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the api call never answered")
 	}
 	var empty R

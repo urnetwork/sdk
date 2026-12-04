@@ -81,7 +81,7 @@ func testingAuthConstructorPublicationOrder(t *testing.T, remote bool, apiLogin 
 	var first testingAuthConstructorResult
 	select {
 	case first = <-firstDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("overtaken constructor did not finish its cleanup")
 	}
 	if first.local != nil {

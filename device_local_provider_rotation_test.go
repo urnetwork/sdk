@@ -57,7 +57,7 @@ func newProviderRotationTestFixture(t *testing.T) *providerRotationTestFixture {
 		device.stateLock.Unlock()
 		device.lifecycleWorkers.Wait()
 		cancel()
-		closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer closeCancel()
 		for _, ownedClient := range fixture.clients {
 			if err := ownedClient.CloseAndWait(closeCtx); err != nil {
@@ -83,7 +83,7 @@ func waitProviderRotationBarrier(t *testing.T, barrier <-chan struct{}, name str
 	t.Helper()
 	select {
 	case <-barrier:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatalf("timed out waiting for %s", name)
 	}
 }

@@ -20,7 +20,7 @@ func newClientLimitPromptApi(t *testing.T, answer func() ([]byte, error)) *Api {
 	t.Helper()
 	api := newApi(t.Context(), nil, "https://client-limit.example")
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := api.CloseAndWait(ctx); err != nil {
 			t.Errorf("close client limit API: %v", err)

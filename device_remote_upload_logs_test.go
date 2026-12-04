@@ -55,7 +55,7 @@ func (self *testingUploadLogsCallbackRecord) waitCall(t *testing.T, what string)
 	t.Helper()
 	select {
 	case <-self.called:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatalf("%s: the callback was never called", what)
 	}
 }
@@ -215,7 +215,7 @@ func TestDeviceRemoteUploadLogsCallbackEndsWithTheRpc(t *testing.T) {
 	}
 	select {
 	case <-enteredChannel:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the upload never started")
 	}
 
@@ -233,7 +233,7 @@ func TestDeviceRemoteUploadLogsCallbackEndsWithTheRpc(t *testing.T) {
 	close(releaseChannel)
 	select {
 	case <-postedChannel:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the device process did not finish the upload")
 	}
 	select {
@@ -275,7 +275,7 @@ func TestDeviceRemoteUploadLogsCallbackFromAnOlderDeviceProcess(t *testing.T) {
 	}
 	select {
 	case <-postedChannel:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the older device process was not asked to upload")
 	}
 	if !deviceRemote.GetRemoteConnected() {

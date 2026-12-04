@@ -145,7 +145,7 @@ func waitForHotspotProxyStatus(
 	match func(status *HotspotProxyStatus) bool,
 ) *HotspotProxyStatus {
 	t.Helper()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(testingScaled(10 * time.Second))
 	for {
 		if status := read(); match(status) {
 			return status
@@ -327,7 +327,7 @@ func TestDeviceRemoteHotspotProxyThroughTheDeviceRpc(t *testing.T) {
 		if !enabled {
 			t.Fatal("the remote turned the proxy off")
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the choice never reached the proxy")
 	}
 
@@ -407,7 +407,7 @@ func TestDeviceRemoteHotspotProxyChoiceQueuedWhileTheDeviceProcessIsAway(t *test
 		if !enabled {
 			t.Fatal("the replay turned the proxy off")
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the queued choice was never replayed to the proxy")
 	}
 	waitForHotspotProxyStatus(t, events, deviceRemote.GetHotspotProxyStatus, func(status *HotspotProxyStatus) bool {

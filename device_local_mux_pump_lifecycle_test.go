@@ -18,7 +18,11 @@ import (
 	"github.com/urnetwork/connect/protocol"
 )
 
-const muxPumpLifecycleWatchdog = 5 * time.Second
+var muxPumpLifecycleWatchdog = testingScaled(5 * time.Second)
+
+// How long a join of a held pump is given to return too early. The join is
+// meant to run out, so no factor lengthens it.
+const muxPumpLifecycleHeldWait = 5 * time.Second
 
 // Packet bytes stay borrowed on the pump callback stack until release.
 // Every pump saved here has a real owner.
@@ -234,7 +238,7 @@ func (self *muxPumpLifecycleFixture) requireHeldPump(t *testing.T, mux *connect.
 func (self *muxPumpLifecycleFixture) requireSdkOwnsHeldPump(t *testing.T, mux *connect.UpgradeMux, marker string) {
 	t.Helper()
 	self.requireHeldPump(t, mux)
-	ctx, cancel := context.WithTimeout(context.Background(), muxPumpLifecycleWatchdog)
+	ctx, cancel := context.WithTimeout(context.Background(), muxPumpLifecycleHeldWait)
 	err := self.device.CloseAndWait(ctx)
 	cancel()
 	self.requireHeldPump(t, mux)

@@ -59,7 +59,7 @@ func (self *testExtenderResetNetwork) helloCountValue() (int, chan struct{}) {
 // Waits until hello has been read more than `count` times.
 func (self *testExtenderResetNetwork) waitHelloAfter(t *testing.T, count int) {
 	t.Helper()
-	timeout := time.After(30 * time.Second)
+	timeout := time.After(testingScaled(30 * time.Second))
 	for {
 		helloCount, update := self.helloCountValue()
 		if count < helloCount {

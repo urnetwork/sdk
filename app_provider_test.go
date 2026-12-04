@@ -420,7 +420,7 @@ func (self *testingAppProviderHost) waitStarted(t *testing.T) *testingAppProvide
 	select {
 	case device := <-self.started:
 		return device
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("no device started")
 		return nil
 	}
@@ -516,7 +516,7 @@ func (self *testingAppProviderFixture) signIn() {
 
 func (self *testingAppProviderFixture) waitStatus(status string) {
 	self.t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		value, changed := self.provider.status.Get()
 		if value == status {
@@ -533,7 +533,7 @@ func (self *testingAppProviderFixture) waitStatus(status string) {
 // Waits for the loop to take `action`.
 func (self *testingAppProviderFixture) waitAction(action appProviderAction) {
 	self.t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		select {
 		case taken := <-self.actions:
@@ -552,7 +552,7 @@ func testingAwait(t *testing.T, ready <-chan struct{}, what string) {
 	t.Helper()
 	select {
 	case <-ready:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatalf("%s did not happen", what)
 	}
 }
@@ -563,7 +563,7 @@ func testingAwaitHold(t *testing.T, acquired chan *ClientLeaseHold) *ClientLease
 	select {
 	case hold := <-acquired:
 		return hold
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the tunnel did not take the client")
 		return nil
 	}
@@ -615,7 +615,7 @@ func TestAppProviderHandsTheClientToTheTunnelAfterItsDeviceCloses(t *testing.T) 
 	fixture.waitStatus(AppProviderStatusRunning)
 
 	tunnel := fixture.tunnelLease(fixture.instanceId)
-	tunnelAcquired := testingAcquireAsync(tunnel, 10*time.Second)
+	tunnelAcquired := testingAcquireAsync(tunnel, testingScaled(10*time.Second))
 	testingAwait(t, device.closeRequest, "the device's close")
 	fixture.waitStatus(AppProviderStatusStopping)
 	// the app's client is still closing: the tunnel's must not start
@@ -714,9 +714,9 @@ func TestAppProviderReleaseRequestDuringStartStopsAfterTheStart(t *testing.T) {
 	fixture.waitStatus(AppProviderStatusStarting)
 
 	tunnel := fixture.tunnelLease(fixture.instanceId)
-	tunnelAcquired := testingAcquireAsync(tunnel, 10*time.Second)
+	tunnelAcquired := testingAcquireAsync(tunnel, testingScaled(10*time.Second))
 	// the request is answered while the build waits
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for !func() bool {
 		fixture.provider.stateLock.Lock()
 		defer fixture.provider.stateLock.Unlock()
@@ -758,7 +758,7 @@ func TestAppProviderTunnelWantedGivesTheClientUp(t *testing.T) {
 // Waits until `lease` can take the lease unasked.
 func testingWaitHeldFree(t *testing.T, lease *ClientLease) *ClientLeaseHold {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		if hold := lease.TryAcquire(); hold != nil {
 			return hold

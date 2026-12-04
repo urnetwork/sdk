@@ -65,11 +65,11 @@ func testingHeldConstructorWithoutRefresh(t *testing.T, remote bool) {
 	var built testingAuthConstructorResult
 	select {
 	case built = <-result:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("reserved constructor did not finish")
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if built.local != nil {
 			if err := built.local.CloseAndWait(ctx); err != nil {
@@ -147,7 +147,7 @@ func testingPreparedConstructorRefreshSupersession(t *testing.T, remote bool) {
 	var built testingAuthConstructorResult
 	select {
 	case built = <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("superseded constructor did not finish")
 	}
 	if built.local != nil {

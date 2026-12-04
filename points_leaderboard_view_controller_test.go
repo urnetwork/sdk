@@ -117,7 +117,7 @@ func (self *pointsLeaderboardTestListener) PointsLeaderboardChanged() {
 // waitFor polls the condition through the listener's change signal.
 func waitForPointsLeaderboard(t *testing.T, listener *pointsLeaderboardTestListener, condition func() bool) {
 	t.Helper()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(testingScaled(5 * time.Second))
 	for !condition() {
 		select {
 		case <-listener.changed:

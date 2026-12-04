@@ -49,7 +49,7 @@ func testingClientLease(t *testing.T, instanceId *Id, role string, settings *cli
 // so this wakes on the change itself; the bound only fails a broken test.
 func testingWaitHeld(t *testing.T, lease *ClientLease, held bool) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		value, changed := lease.held.Get()
 		if value == held {
@@ -181,7 +181,7 @@ func TestClientLeaseAppHolderReleasesToTheTunnel(t *testing.T) {
 
 	select {
 	case <-requests.requests:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the app's holder was not asked")
 	}
 	// asked but not yet released: the tunnel does not hold it
@@ -192,7 +192,7 @@ func TestClientLeaseAppHolderReleasesToTheTunnel(t *testing.T) {
 	var result acquired
 	select {
 	case result = <-tunnelAcquired:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the tunnel did not take the client")
 	}
 	connect.AssertEqual(t, result.err, nil)
@@ -359,7 +359,7 @@ func TestClientLeaseRequestsBeyondTheBoundAreClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.Close()
-	second.SetDeadline(time.Now().Add(10 * time.Second))
+	second.SetDeadline(time.Now().Add(testingScaled(10 * time.Second)))
 	_, err = io.ReadFull(second, make([]byte, 1))
 	connect.AssertEqual(t, errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF), true)
 }

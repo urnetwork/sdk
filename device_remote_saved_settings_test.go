@@ -103,7 +103,7 @@ func waitForSavedSettingsTestSaves(t *testing.T, networkSpace *NetworkSpace) {
 	}, done)
 	select {
 	case <-done:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the app's local state never ran the queued saves")
 	}
 }
