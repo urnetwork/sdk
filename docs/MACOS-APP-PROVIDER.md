@@ -167,6 +167,18 @@ the item appears only after the user chose to provide.
   holds a `userInitiatedAllowingIdleSystemSleep` activity, so App Nap and
   automatic termination do not stop the provider. The system still sleeps when
   idle.
+- The VPN status comes from the app's own profiles only (`TunnelStatusObserver`):
+  it observes the connections of the profiles it loaded, never every connection
+  object in the process, and loads the profiles at start and on a configuration
+  change, one load at a time with at most one more queued. A status change is
+  read from those connections without a load. Until 2026.12.3 the host observed
+  every connection and loaded every profile on each notification; a load's new
+  connection objects post their status, so each load started the next, and the
+  app ran out of mach ports.
+- The identity request, and the provide power mode message of the iOS and macOS
+  apps, go to a tunnel once per connect: `TunnelConnectOnce` decides, keyed by
+  the session's connect time (`NEVPNConnection.connectedDate`), so the repeated
+  status reports of one connect act once.
 - On macOS the tunnel no longer runs for provide alone:
   `shouldRun = connect || kill switch`.
 - The profile carries `client_identity`. The tunnel answers the
@@ -197,6 +209,10 @@ barriers rather than timing.
   under its own lease; a refreshed credential; restart; a build failure; a second
   app; adoption before the next start; a stale request; close keeping the lease
   under a closing device.
+- `tunnel_connect_once_test.go`: one action per connect time over many
+  reports, a reconnect acting once more, the same connect after a disconnected
+  report from a new connection object, a connect without a time acting once per
+  disconnect, other statuses changing nothing, and concurrent reports.
 - `app_provider_host_test.go`, on a real `DeviceLocal`: a provider-only device
   (no tunnel, no destination); a saved destination dropped at the next start;
   the identity kept across starts; a handed over identity presented; a

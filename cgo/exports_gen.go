@@ -8439,6 +8439,20 @@ func urnet_check_crypto_payment_uri(asset *C.char, uri *C.char, address *C.char)
 	return C.bool(r0)
 }
 
+//export urnet_check_release_signatures
+func urnet_check_release_signatures(version *C.char, fileName *C.char, sha256Sums *C.uint8_t, sha256Sums_len C.int32_t, sig *C.uint8_t, sig_len C.int32_t, sigs *C.uint8_t, sigs_len C.int32_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_check_release_signatures")
+	r0, err := sdk.CheckReleaseSignatures(goString(version), goString(fileName), goBytes(sha256Sums, sha256Sums_len), goBytes(sig, sig_len), goBytes(sigs, sigs_len))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_check_release_signatures")
+}
+
 //export urnet_classify_balance_code_redeem
 func urnet_classify_balance_code_redeem(result *C.char, redeemedCodes *C.char, secret *C.char) *C.char {
 	defer cgoGuard("urnet_classify_balance_code_redeem")
