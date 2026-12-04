@@ -433,7 +433,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 // Every exported signature the file adds is one gomobile binds (sidecar_accessors_compute_test.go's check), the app's
 // Api among them.
 func TestSidecarComputeSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go"}, map[string]string{"Sidecar": "struct", "Api": "struct"})
+	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go"}, map[string]string{"Sidecar": "struct", "Api": "struct", "Sub": "interface"})
 	for _, finding := range findings {
 		t.Error(finding)
 	}
