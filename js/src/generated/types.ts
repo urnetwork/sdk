@@ -117,6 +117,9 @@ export interface WgConfig {
   proxy_public_key: string;
   client_ipv4: string;
   config: string;
+  preshared_key?: string;
+  has_preshared_key?: boolean;
+  previous_expire_time?: string | null;
 }
 
 export interface ApiError {
@@ -653,6 +656,7 @@ export interface AuthNetworkClientError {
   client_limit_exceeded: boolean;
   upgrade_required?: boolean;
   no_unique_supply?: boolean;
+  wg_preshared_key_unavailable?: boolean;
   code?: string;
   message: string;
   client_limit_prompt?: string;
@@ -680,6 +684,7 @@ export interface ProxyConfig {
   http_require_auth: boolean;
   https_require_auth: boolean;
   enable_wg: boolean;
+  wg_preshared_key?: boolean;
   unique_exit?: boolean;
   unique_exit_replace?: string;
   initial_device_state: ProxyDeviceState | null;

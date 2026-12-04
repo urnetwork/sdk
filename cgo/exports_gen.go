@@ -972,6 +972,27 @@ func (self *cAdapterCreateApiKeyCallback) Result(result *sdk.CreateApiKeyResult,
 	}
 }
 
+type cAdapterCreateProxyWgConfigCallback struct {
+	cbResult C.urnet_create_proxy_wg_config_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterCreateProxyWgConfigCallback) Result(result *sdk.CreateProxyWgConfigResult, errParam error) {
+	defer cgoGuard("urnet_create_proxy_wg_config_cb")
+	result_ := cJson(result, "urnet_create_proxy_wg_config_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_create_proxy_wg_config(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterCryptoInvoiceListener struct {
 	cbCryptoInvoiceChanged C.urnet_crypto_invoice_cb
 	userData               unsafe.Pointer
@@ -4930,6 +4951,52 @@ func urnet_api_create_data_crypto_payment_intent(self C.uint64_t, args *C.char, 
 		callback_ = &cAdapterCryptoPaymentIntentCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.CreateDataCryptoPaymentIntent(args_, callback_)
+}
+
+//export urnet_api_create_proxy_wg_config
+func urnet_api_create_proxy_wg_config(self C.uint64_t, args *C.char, callback_result C.urnet_create_proxy_wg_config_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_create_proxy_wg_config")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_create_proxy_wg_config")
+	if !ok {
+		return
+	}
+	var args_ *sdk.CreateProxyWgConfigArgs
+	if args != nil {
+		args_ = &sdk.CreateProxyWgConfigArgs{}
+		if !goJson(args, args_, "urnet_api_create_proxy_wg_config") {
+			return
+		}
+	}
+	var callback_ sdk.CreateProxyWgConfigCallback
+	if callback_result != nil {
+		callback_ = &cAdapterCreateProxyWgConfigCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CreateProxyWgConfig(args_, callback_)
+}
+
+//export urnet_api_create_proxy_wg_config_sync
+func urnet_api_create_proxy_wg_config_sync(self C.uint64_t, args *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_api_create_proxy_wg_config_sync")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_create_proxy_wg_config_sync")
+	if !ok {
+		return nil
+	}
+	var args_ *sdk.CreateProxyWgConfigArgs
+	if args != nil {
+		args_ = &sdk.CreateProxyWgConfigArgs{}
+		if !goJson(args, args_, "urnet_api_create_proxy_wg_config_sync") {
+			return nil
+		}
+	}
+	r0, err := self_.CreateProxyWgConfigSync(args_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_create_proxy_wg_config_sync")
 }
 
 //export urnet_api_create_solana_payment_intent

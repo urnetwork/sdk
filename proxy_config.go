@@ -27,6 +27,11 @@ type ProxyConfig struct {
 	HttpsRequireAuth bool `json:"https_require_auth"`
 	// EnableWg asks for a WireGuard leg (issued only when the plan allows it)
 	EnableWg bool `json:"enable_wg"`
+	// WgPresharedKey, with EnableWg, asks for a WireGuard config with a shared
+	// secret. The create is refused when none can be set
+	// (AuthNetworkClientError.WgPresharedKeyUnavailable), and the config is
+	// shown only in its answer.
+	WgPresharedKey bool `json:"wg_preshared_key,omitempty"`
 
 	// UniqueExit pins the proxy to one exit whose egress IP no other active
 	// unique-exit proxy of the network uses (server

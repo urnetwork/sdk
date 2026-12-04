@@ -1241,6 +1241,9 @@ struct CreateApiKeyArgs;
 struct CreateApiKeyResult;
 struct CreateCryptoPaymentIntentArgs;
 struct CreateDataCryptoPaymentIntentArgs;
+struct CreateProxyWgConfigArgs;
+struct CreateProxyWgConfigError;
+struct CreateProxyWgConfigResult;
 struct CryptoAssetLines;
 struct CryptoInvoiceState;
 struct CryptoPaymentAsset;
@@ -2027,6 +2030,7 @@ struct ProxyConfig {
 	bool http_require_auth{};
 	bool https_require_auth{};
 	bool enable_wg{};
+	std::optional<bool> wg_preshared_key;
 	std::optional<bool> unique_exit;
 	std::optional<std::string> unique_exit_replace;
 	std::optional<ProxyDeviceState> initial_device_state;
@@ -2050,6 +2054,7 @@ struct AuthNetworkClientError {
 	bool client_limit_exceeded{};
 	std::optional<bool> upgrade_required;
 	std::optional<bool> no_unique_supply;
+	std::optional<bool> wg_preshared_key_unavailable;
 	std::optional<std::string> code;
 	std::string message{};
 	std::optional<std::string> client_limit_prompt;
@@ -2078,6 +2083,9 @@ struct WgConfig {
 	std::string proxy_public_key{};
 	std::string client_ipv4{};
 	std::string config{};
+	std::optional<std::string> preshared_key;
+	std::optional<bool> has_preshared_key;
+	std::optional<std::string> previous_expire_time;
 };
 
 struct ProxyConfigResult {
@@ -2609,6 +2617,24 @@ struct CreateDataCryptoPaymentIntentArgs {
 	std::string item_id{};
 	std::string network_name{};
 	std::string email{};
+};
+
+struct CreateProxyWgConfigArgs {
+	std::optional<std::string> client_id;
+	std::optional<bool> revoke_previous;
+};
+
+struct CreateProxyWgConfigError {
+	std::optional<bool> rate_limited;
+	std::optional<bool> upgrade_required;
+	std::optional<bool> unavailable;
+	std::string message{};
+};
+
+struct CreateProxyWgConfigResult {
+	std::optional<WgConfig> wg_config;
+	std::optional<std::string> previous_expire_time;
+	std::optional<CreateProxyWgConfigError> error;
 };
 
 struct CryptoAssetLines {
@@ -6065,6 +6091,12 @@ inline void to_json(nlohmann::json& j, const CreateCryptoPaymentIntentArgs& v);
 inline void from_json(const nlohmann::json& j, CreateCryptoPaymentIntentArgs& v);
 inline void to_json(nlohmann::json& j, const CreateDataCryptoPaymentIntentArgs& v);
 inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs& v);
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigArgs& v);
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigArgs& v);
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigError& v);
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigError& v);
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigResult& v);
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigResult& v);
 inline void to_json(nlohmann::json& j, const CryptoAssetLines& v);
 inline void from_json(const nlohmann::json& j, CryptoAssetLines& v);
 inline void to_json(nlohmann::json& j, const CryptoInvoiceState& v);
@@ -8460,6 +8492,9 @@ inline void to_json(nlohmann::json& j, const ProxyConfig& v) {
 	j["http_require_auth"] = v.http_require_auth;
 	j["https_require_auth"] = v.https_require_auth;
 	j["enable_wg"] = v.enable_wg;
+	if (v.wg_preshared_key) {
+		j["wg_preshared_key"] = *v.wg_preshared_key;
+	}
 	if (v.unique_exit) {
 		j["unique_exit"] = *v.unique_exit;
 	}
@@ -8494,6 +8529,11 @@ inline void from_json(const nlohmann::json& j, ProxyConfig& v) {
 	}
 	if (auto it = j.find("enable_wg"); it != j.end() && !it->is_null()) {
 		it->get_to(v.enable_wg);
+	}
+	if (auto it = j.find("wg_preshared_key"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.wg_preshared_key = std::move(tmp);
 	}
 	if (auto it = j.find("unique_exit"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -8610,6 +8650,9 @@ inline void to_json(nlohmann::json& j, const AuthNetworkClientError& v) {
 	if (v.no_unique_supply) {
 		j["no_unique_supply"] = *v.no_unique_supply;
 	}
+	if (v.wg_preshared_key_unavailable) {
+		j["wg_preshared_key_unavailable"] = *v.wg_preshared_key_unavailable;
+	}
 	if (v.code) {
 		j["code"] = *v.code;
 	}
@@ -8634,6 +8677,11 @@ inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.no_unique_supply = std::move(tmp);
+	}
+	if (auto it = j.find("wg_preshared_key_unavailable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.wg_preshared_key_unavailable = std::move(tmp);
 	}
 	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -8740,6 +8788,15 @@ inline void to_json(nlohmann::json& j, const WgConfig& v) {
 	j["proxy_public_key"] = v.proxy_public_key;
 	j["client_ipv4"] = v.client_ipv4;
 	j["config"] = v.config;
+	if (v.preshared_key) {
+		j["preshared_key"] = *v.preshared_key;
+	}
+	if (v.has_preshared_key) {
+		j["has_preshared_key"] = *v.has_preshared_key;
+	}
+	if (v.previous_expire_time) {
+		j["previous_expire_time"] = *v.previous_expire_time;
+	}
 }
 inline void from_json(const nlohmann::json& j, WgConfig& v) {
 	if (!j.is_object()) {
@@ -8762,6 +8819,21 @@ inline void from_json(const nlohmann::json& j, WgConfig& v) {
 	}
 	if (auto it = j.find("config"); it != j.end() && !it->is_null()) {
 		it->get_to(v.config);
+	}
+	if (auto it = j.find("preshared_key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.preshared_key = std::move(tmp);
+	}
+	if (auto it = j.find("has_preshared_key"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.has_preshared_key = std::move(tmp);
+	}
+	if (auto it = j.find("previous_expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.previous_expire_time = std::move(tmp);
 	}
 }
 
@@ -11136,6 +11208,101 @@ inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs
 	}
 	if (auto it = j.find("email"); it != j.end() && !it->is_null()) {
 		it->get_to(v.email);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigArgs& v) {
+	j = nlohmann::json::object();
+	if (v.client_id) {
+		j["client_id"] = *v.client_id;
+	}
+	if (v.revoke_previous) {
+		j["revoke_previous"] = *v.revoke_previous;
+	}
+}
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("client_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_id = std::move(tmp);
+	}
+	if (auto it = j.find("revoke_previous"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.revoke_previous = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigError& v) {
+	j = nlohmann::json::object();
+	if (v.rate_limited) {
+		j["rate_limited"] = *v.rate_limited;
+	}
+	if (v.upgrade_required) {
+		j["upgrade_required"] = *v.upgrade_required;
+	}
+	if (v.unavailable) {
+		j["unavailable"] = *v.unavailable;
+	}
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("rate_limited"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.rate_limited = std::move(tmp);
+	}
+	if (auto it = j.find("upgrade_required"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.upgrade_required = std::move(tmp);
+	}
+	if (auto it = j.find("unavailable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.unavailable = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigResult& v) {
+	j = nlohmann::json::object();
+	if (v.wg_config) {
+		j["wg_config"] = *v.wg_config;
+	}
+	if (v.previous_expire_time) {
+		j["previous_expire_time"] = *v.previous_expire_time;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("wg_config"); it != j.end() && !it->is_null()) {
+		WgConfig tmp{};
+		it->get_to(tmp);
+		v.wg_config = std::move(tmp);
+	}
+	if (auto it = j.find("previous_expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.previous_expire_time = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		CreateProxyWgConfigError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
@@ -25883,6 +26050,7 @@ using ContractStatsChangeListener = std::function<void(std::optional<ContractSta
 using ContractStatusChangeListener = std::function<void(std::optional<ContractStatus> contract_status)>;
 using CreateAccountWalletCallback = std::function<void(std::optional<CreateAccountWalletResult> result, std::optional<std::string> err_param)>;
 using CreateApiKeyCallback = std::function<void(std::optional<CreateApiKeyResult> result, std::optional<std::string> err_param)>;
+using CreateProxyWgConfigCallback = std::function<void(std::optional<CreateProxyWgConfigResult> result, std::optional<std::string> err_param)>;
 using CryptoInvoiceListener = std::function<void()>;
 using CryptoPaymentAssetsCallback = std::function<void(std::optional<CryptoPaymentAssetsResult> result, std::optional<std::string> err_param)>;
 using CryptoPaymentIntentCallback = std::function<void(std::optional<CryptoPaymentIntentResult> result, std::optional<std::string> err_param)>;
@@ -26355,6 +26523,8 @@ public:
 	void createApiKey(const std::optional<CreateApiKeyArgs>& args, CreateApiKeyCallback callback) const;
 	void createCryptoPaymentIntent(const std::optional<CreateCryptoPaymentIntentArgs>& args, CryptoPaymentIntentCallback callback) const;
 	void createDataCryptoPaymentIntent(const std::optional<CreateDataCryptoPaymentIntentArgs>& args, CryptoPaymentIntentCallback callback) const;
+	void createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const;
+	std::optional<CreateProxyWgConfigResult> createProxyWgConfigSync(const std::optional<CreateProxyWgConfigArgs>& args) const;
 	void createSolanaPaymentIntent(const std::optional<SolanaPaymentIntentArgs>& args, SolanaPaymentIntentCallback callback) const;
 	void createStripeCheckoutSession(const std::optional<StripeCreateCheckoutSessionArgs>& args, StripeCreateCheckoutSessionCallback callback) const;
 	void createStripePaymentIntent(const std::optional<StripeCreatePaymentIntentArgs>& args, StripePaymentIntentCallback callback) const;
@@ -29610,6 +29780,42 @@ inline void oneshot_create_api_key(void* user_data, const char* result_json, con
 		std::optional<CreateApiKeyResult> result_v;
 		if (result_json) {
 			result_v = parseJson<CreateApiKeyResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_create_proxy_wg_config(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<CreateProxyWgConfigCallback*>(user_data);
+	try {
+		std::optional<CreateProxyWgConfigResult> result_v;
+		if (result_json) {
+			result_v = parseJson<CreateProxyWgConfigResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_create_proxy_wg_config(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<CreateProxyWgConfigCallback*>(user_data);
+	try {
+		std::optional<CreateProxyWgConfigResult> result_v;
+		if (result_json) {
+			result_v = parseJson<CreateProxyWgConfigResult>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -36910,6 +37116,34 @@ inline void Api::createDataCryptoPaymentIntent(const std::optional<CreateDataCry
 	}
 	auto* callback_fn = callback ? new CryptoPaymentIntentCallback(std::move(callback)) : nullptr;
 	urnet_api_create_data_crypto_payment_intent(handle(), args_c, callback_fn ? &detail::oneshot_crypto_payment_intent : nullptr, callback_fn);
+}
+inline void Api::createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new CreateProxyWgConfigCallback(std::move(callback)) : nullptr;
+	urnet_api_create_proxy_wg_config(handle(), args_c, callback_fn ? &detail::oneshot_create_proxy_wg_config : nullptr, callback_fn);
+}
+inline std::optional<CreateProxyWgConfigResult> Api::createProxyWgConfigSync(const std::optional<CreateProxyWgConfigArgs>& args) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	char* err_c = nullptr;
+	char* r_c = urnet_api_create_proxy_wg_config_sync(handle(), args_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<CreateProxyWgConfigResult>(r_s->c_str());
 }
 inline void Api::createSolanaPaymentIntent(const std::optional<SolanaPaymentIntentArgs>& args, SolanaPaymentIntentCallback callback) const {
 	std::string args_json;
