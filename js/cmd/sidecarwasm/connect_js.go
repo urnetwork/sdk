@@ -42,6 +42,7 @@ var (
 	errPageOverlayLink = errors.New("an overlay link the page does not build")
 )
 
+// Registers the part, which every opened network on this leg then takes.
 func init() {
 	registerPageComponent(&pageComponentRegistration{
 		name:      pageConnectPartName,
@@ -58,6 +59,7 @@ type pageConnectSettings struct {
 	bridge *device.BridgeSettings
 }
 
+// Each package's own defaults, fresh each call.
 func defaultPageConnectSettings() *pageConnectSettings {
 	return &pageConnectSettings{
 		carrier: connect.DefaultWebSocketCarrierSettings(),
