@@ -158,8 +158,8 @@ func (self *SidecarCompute) close() {
 	}
 }
 
-// Keeps a periodic read from publishing an app action midway through that action's reply. The next refresh observes
-// the result and delivers one invalidation even if the balance read itself fails.
+// Keeps a balance sample taken during an action from publishing that action's result. A scheduled invalidation can
+// still be delivered while the action runs. A completed action wakes the watcher to observe its result.
 func (self *SidecarCompute) beginChange() func(bool) {
 	func() {
 		self.stateLock.Lock()
@@ -266,8 +266,8 @@ func (self *SidecarCompute) refreshSnapshot(ctx context.Context) (sidecarCompute
 	return snapshot, true
 }
 
-// Samples once for a baseline and again after app actions. A scheduled refresh invalidates the view whether or not its
-// sample moved. An action wake keeps the existing deadline, so it can share the next invalidation with a due refresh.
+// Samples once for a baseline and again after app actions. A scheduled refresh invalidates the view, including while
+// an action is still running. An action wake keeps the deadline so a due refresh can report the same settled result.
 func (self *SidecarCompute) refresh(watch *sidecarComputeWatch) {
 	defer close(watch.done)
 	var previous sidecarComputeSnapshot
@@ -286,47 +286,57 @@ func (self *SidecarCompute) refresh(watch *sidecarComputeWatch) {
 			defer self.stateLock.Unlock()
 			return self.changeEpoch, self.watch == watch && self.changing == 0
 		}()
+		var snapshot sidecarComputeSnapshot
+		var ok bool
 		if read {
-			snapshot, ok := self.refreshSnapshot(watch.ctx)
-			if interval > 0 && !scheduled {
-				select {
-				case <-tick:
-					scheduled = true
-				default:
-					scheduled = !self.clock.Now().Before(refreshAt)
-				}
-				if scheduled {
-					tick = nil
-				}
+			snapshot, ok = self.refreshSnapshot(watch.ctx)
+		}
+		if interval > 0 && !scheduled {
+			select {
+			case <-tick:
+				scheduled = true
+			default:
+				scheduled = !self.clock.Now().Before(refreshAt)
 			}
-			changed, current := func() (bool, bool) {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				if self.watch != watch || epoch != self.changeEpoch || watch.ctx.Err() != nil {
-					return false, false
-				}
-				changed := watch.changed
-				watch.changed = false
-				return changed, true
-			}()
-			if current {
-				moved := ok && known && snapshot != previous
-				if ok || changed {
-					// An action already invalidates the view if this read failed. Reestablish the baseline on recovery.
-					previous, known = snapshot, ok
-				}
-				if scheduled || changed || moved {
-					self.tell(watch)
-				}
-				if scheduled {
-					refreshAt = refreshAt.Add(interval)
-					now := self.clock.Now()
-					if !now.Before(refreshAt) {
-						refreshAt = now.Add(interval)
-					}
-					scheduled = false
-				}
+			if scheduled {
+				tick = nil
 			}
+		}
+		changed, sampled, due := func() (bool, bool, bool) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.watch != watch || watch.ctx.Err() != nil {
+				return false, false, false
+			}
+			sampled := read && epoch == self.changeEpoch
+			// A read crossed by an already-completed action is sampled again on its wake. A pending action cannot
+			// postpone a due invalidation, which also covers any other actions that have already completed.
+			due := scheduled && (sampled || 0 < self.changing)
+			if !sampled && !due {
+				return false, false, false
+			}
+			changed := watch.changed
+			watch.changed = false
+			return changed, sampled, due
+		}()
+		moved := sampled && ok && known && snapshot != previous
+		if sampled && (ok || changed) {
+			previous, known = snapshot, ok
+		}
+		if due {
+			// An invalidation without a sample already asks the app to refresh. The next read establishes a baseline.
+			if !sampled {
+				known = false
+			}
+			refreshAt = refreshAt.Add(interval)
+			now := self.clock.Now()
+			if !now.Before(refreshAt) {
+				refreshAt = now.Add(interval)
+			}
+			scheduled = false
+		}
+		if due || changed || moved {
+			self.tell(watch)
 		}
 		if interval > 0 && tick == nil && !scheduled && watch.ctx.Err() == nil {
 			tick = self.clock.After(refreshAt.Sub(self.clock.Now()))
