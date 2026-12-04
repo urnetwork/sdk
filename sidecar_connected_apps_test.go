@@ -41,7 +41,7 @@ func testConnectedAppsWithNetwork(t *testing.T, ctx context.Context, network fun
 	t.Helper()
 	settings := defaultSidecarConnectedAppsSettings()
 	settings.RefreshInterval = 0
-	apps := newSidecarConnectedApps(ctx, network, settings)
+	apps := newSidecarConnectedApps(ctx, nil, network, settings)
 	t.Cleanup(apps.close)
 	listener := &testConnectedAppsListener{apps: apps, states: make(chan string, 16)}
 	sub := apps.AddListener(listener)
@@ -727,7 +727,7 @@ func TestSidecarConnectedAppsRedactsTheCredentialRefusal(t *testing.T) {
 	})
 	settings := defaultSidecarConnectedAppsSettings()
 	settings.RefreshInterval = 0
-	apps := newSidecarConnectedApps(ctx, func() (string, uint64) { return credentialTestNetworkId, 1 }, settings)
+	apps := newSidecarConnectedApps(ctx, nil, func() (string, uint64) { return credentialTestNetworkId, 1 }, settings)
 	defer apps.close()
 	apps.SetApi(api)
 	listener := &testConnectedAppsListener{apps: apps, states: make(chan string, 8)}
@@ -802,7 +802,7 @@ func TestSidecarConnectedAppsStopsCadenceAfterLastListener(t *testing.T) {
 		})
 		clock := newTestingForwardClock(time.Now())
 		settings := defaultSidecarConnectedAppsSettings()
-		apps := newSidecarConnectedAppsWith(t.Context(), func() (string, uint64) { return credentialTestNetworkId, 1 }, settings, clock.After)
+		apps := newSidecarConnectedAppsWith(t.Context(), nil, func() (string, uint64) { return credentialTestNetworkId, 1 }, settings, clock.After)
 		defer apps.close()
 		apps.SetApi(api)
 		synctest.Wait()
@@ -825,13 +825,20 @@ func TestSidecarConnectedAppsStopsCadenceAfterLastListener(t *testing.T) {
 	})
 }
 
-// A listener that observes retirement.
-type testConnectedAppsOwnedListener func()
+// A listener whose callback and retirement can be observed independently.
+type testConnectedAppsOwnedListener struct {
+	changed  func()
+	detached func()
+}
 
-func (self testConnectedAppsOwnedListener) OnConnectedAppsChanged() {}
+func (self *testConnectedAppsOwnedListener) OnConnectedAppsChanged() {
+	if self.changed != nil {
+		self.changed()
+	}
+}
 
-func (self testConnectedAppsOwnedListener) ConnectedAppsListenerDetached() {
-	self()
+func (self *testConnectedAppsOwnedListener) ConnectedAppsListenerDetached() {
+	self.detached()
 }
 
 // Each registration retires once, and its retirement callback can reenter the controller.
@@ -839,25 +846,25 @@ func TestSidecarConnectedAppsRetiresEachSubscription(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		settings := defaultSidecarConnectedAppsSettings()
 		settings.RefreshInterval = 0
-		apps := newSidecarConnectedApps(t.Context(), nil, settings)
+		apps := newSidecarConnectedApps(t.Context(), nil, nil, settings)
 		defer apps.close()
 		var detached atomic.Int32
-		listener := testConnectedAppsOwnedListener(func() {
+		listener := &testConnectedAppsOwnedListener{detached: func() {
 			if _, err := apps.State(); err != nil {
 				t.Errorf("reading state on retirement: %v", err)
 			}
 			detached.Add(1)
-		})
+		}}
 		first, second := apps.AddListener(listener), apps.AddListener(listener)
 		first.Close()
 		first.Close()
 		if detached.Load() != 1 || !apps.listening() {
 			t.Fatalf("one subscription closed with %d retirements, listening=%t", detached.Load(), apps.listening())
 		}
-		reentrant := apps.AddListener(testConnectedAppsOwnedListener(func() {
+		reentrant := apps.AddListener(&testConnectedAppsOwnedListener{detached: func() {
 			apps.close()
 			detached.Add(1)
-		}))
+		}})
 		apps.close()
 		second.Close()
 		reentrant.Close()
@@ -871,5 +878,92 @@ func TestSidecarConnectedAppsRetiresEachSubscription(t *testing.T) {
 		if detached.Load() != 4 || apps.listening() {
 			t.Errorf("rejected subscription left %d retirements, listening=%t", detached.Load(), apps.listening())
 		}
+	})
+}
+
+// A concurrent public Close can return before the first caller tears down the controller.
+func TestSidecarConnectedAppsStopsAtConcurrentPublicClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local := newTestSidecarWorld(t).open(t)
+		apps := local.ConnectedApps()
+		if apps == nil {
+			t.Fatal("the local Sidecar returned no controller")
+		}
+		removing, releaseRemoval := make(chan struct{}), make(chan struct{})
+		unblockRemoval := sync.OnceFunc(func() { close(releaseRemoval) })
+		defer unblockRemoval()
+		local.stateLock.Lock()
+		remove := local.removeEventCallback
+		local.removeEventCallback = func() {
+			close(removing)
+			<-releaseRemoval
+			remove()
+		}
+		local.stateLock.Unlock()
+
+		entered, releaseCallback := make(chan struct{}), make(chan struct{})
+		detached := make(chan struct{})
+		unblockCallback := sync.OnceFunc(func() { close(releaseCallback) })
+		defer unblockCallback()
+		var calls atomic.Int32
+		sub := apps.AddListener(&testConnectedAppsOwnedListener{
+			changed: func() {
+				if calls.Add(1) == 1 {
+					close(entered)
+					<-releaseCallback
+				}
+			},
+			detached: func() { close(detached) },
+		})
+		defer sub.Close()
+		awaitTestSidecarCloseValue(t, entered)
+		synctest.Wait()
+		apps.stateLock.Lock()
+		apps.setStateWithLock(apps.scopeWithLock(), testConnectedAppsEmptyList)
+		apps.stateLock.Unlock()
+		if state, err := apps.State(); err != nil || state != testConnectedAppsEmptyList {
+			t.Fatalf("the fixture did not queue its new state: %q, %v", state, err)
+		}
+
+		firstReturned, secondReturned := make(chan struct{}), make(chan struct{})
+		go func() {
+			local.Close()
+			close(firstReturned)
+		}()
+		awaitTestSidecarCloseValue(t, removing)
+		go func() {
+			local.Close()
+			close(secondReturned)
+		}()
+		awaitTestSidecarCloseValue(t, secondReturned)
+		if apps.ctx.Err() != nil {
+			t.Fatal("the first closer already canceled the controller")
+		}
+		if state, err := apps.State(); err != nil || state != sidecarConnectedAppsEmptyState {
+			t.Errorf("the closing owner answered %q, %v", state, err)
+		}
+		testConnectedAppsAction(t, func() (string, error) {
+			return apps.Forget("https://site.example")
+		}, false, "closed")
+		rejected := make(chan struct{})
+		late := apps.AddListener(&testConnectedAppsOwnedListener{
+			changed:  func() { t.Error("the closing owner delivered to a new listener") },
+			detached: func() { close(rejected) },
+		})
+		defer late.Close()
+		select {
+		case <-rejected:
+		default:
+			t.Error("the closing owner admitted a new listener")
+		}
+
+		unblockCallback()
+		synctest.Wait()
+		if calls.Load() != 1 {
+			t.Errorf("the closing owner delivered the queued change, total calls %d", calls.Load())
+		}
+		unblockRemoval()
+		awaitTestSidecarCloseValue(t, firstReturned)
+		awaitTestSidecarCloseValue(t, detached)
 	})
 }
