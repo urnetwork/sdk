@@ -480,6 +480,9 @@ func zipUploadLogs(maxByteCount int64, uploadLogsFiles []*UploadLogsFile, log co
 // callback (when not nil) gets its result, and the zip is removed when the post
 // is done.
 func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles []*UploadLogsFile, callback UploadLogsCallback) error {
+	if api != nil {
+		logKeyExchangeStats(api.clientStrategy, log)
+	}
 	zipPath, err := zipUploadLogs(uploadLogsMaxByteCount, uploadLogsFiles, log)
 	if err != nil {
 		log.Errorf("Failed to zip the log files: %v", err)
