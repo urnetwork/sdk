@@ -207,7 +207,7 @@ func (self *testingConfigurationListener) awaitRecords(
 	condition func(syncs []testingConfigurationSync) bool,
 ) {
 	t.Helper()
-	timeout := time.After(30 * time.Second)
+	timeout := time.After(testingScaled(30 * time.Second))
 	for !condition(self.syncRecords()) {
 		select {
 		case <-self.recorded:

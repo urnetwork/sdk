@@ -238,7 +238,7 @@ func testingDnsPresetDevice(t *testing.T, configure func(settings *DeviceLocalSe
 		t.Fatal("could not build a dns preset device")
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := device.CloseAndWait(ctx); err != nil {
 			t.Error("dns preset device did not join")
@@ -264,7 +264,7 @@ func (self *testingDnsResolverStatusListener) DnsResolverStatusChanged(status *D
 // channel; the deadline only bounds a failing test.
 func (self *testingDnsResolverStatusListener) next(t *testing.T, what string, match func(*DnsResolverStatus) bool) *DnsResolverStatus {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		select {
 		case status := <-self.statuses:
@@ -350,7 +350,7 @@ func TestDeviceLocalDnsResolverStatusFollowsHealthAndVerification(t *testing.T) 
 	select {
 	case name := <-probes:
 		connect.AssertEqual(t, name, "example.com")
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("no verification probe")
 	}
 	rejected := listener.next(t, "rejected", func(status *DnsResolverStatus) bool {

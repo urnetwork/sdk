@@ -750,7 +750,7 @@ func (self *testingTransportDelayListener) next(t *testing.T, message string) *T
 			t.Fatalf("%s: the listener heard nil", message)
 		}
 		return delay
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal(message)
 		return nil
 	}
@@ -810,7 +810,7 @@ func testTransportDelayConnect(device *DeviceLocal) *ConnectLocation {
 // Waits until the device's readout satisfies done.
 func testWaitTransportDelay(t *testing.T, device Device, done func(delay *TransportDelay) bool) {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(testingScaled(30 * time.Second))
 	for !done(device.GetTransportDelay()) {
 		if !time.Now().Before(deadline) {
 			t.Fatalf("the device never reported the transport delay, last = %+v", device.GetTransportDelay())

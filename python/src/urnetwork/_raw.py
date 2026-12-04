@@ -2968,6 +2968,8 @@ def bind(lib):
     lib.urnet_sidecar_check_clock.restype = None
     lib.urnet_sidecar_close.argtypes = [c_uint64]
     lib.urnet_sidecar_close.restype = None
+    lib.urnet_sidecar_close_with_callback.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_close_with_callback.restype = None
     lib.urnet_sidecar_compute.argtypes = [c_uint64]
     lib.urnet_sidecar_compute.restype = c_uint64
     lib.urnet_sidecar_confirm_forwarding_setup.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
@@ -2990,6 +2992,8 @@ def bind(lib):
     lib.urnet_sidecar_get_directory.restype = c_uint64
     lib.urnet_sidecar_get_discovery.argtypes = [c_uint64]
     lib.urnet_sidecar_get_discovery.restype = c_uint64
+    lib.urnet_sidecar_get_enrollment.argtypes = [c_uint64]
+    lib.urnet_sidecar_get_enrollment.restype = c_void_p
     lib.urnet_sidecar_get_evs.argtypes = [c_uint64]
     lib.urnet_sidecar_get_evs.restype = c_uint64
     lib.urnet_sidecar_get_mail.argtypes = [c_uint64]
@@ -4110,6 +4114,8 @@ def bind(lib):
     lib.urnet_set_transfer_diagnostic_snapshots_enabled.restype = c_bool
     lib.urnet_short_ss58.argtypes = [c_char_p]
     lib.urnet_short_ss58.restype = c_void_p
+    lib.urnet_sidecar_instance_for_network.argtypes = [c_char_p]
+    lib.urnet_sidecar_instance_for_network.restype = c_void_p
     lib.urnet_sn_claim_transactions_for.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sn_claim_transactions_for.restype = c_void_p
     lib.urnet_sn_claims_for.argtypes = [c_char_p, c_char_p, c_int64, urnet_sn_claims_cb, c_void_p]

@@ -1195,6 +1195,7 @@ export interface SnHeadResult {
 export interface SidecarSettings {
   instance?: string;
   state_dir?: string;
+  state_dir_close_wait_millis?: number;
   components?: string[] | null;
   memory_budget_byte_count?: number;
   host_class?: string;

@@ -46,7 +46,7 @@ func newTestProxiedSpaceSocks(t *testing.T) *testProxiedSpaceSocks {
 	}
 	serve := func(conn net.Conn) {
 		defer conn.Close()
-		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		conn.SetDeadline(time.Now().Add(testingScaled(10 * time.Second)))
 		greeting := make([]byte, 2)
 		if _, err := io.ReadFull(conn, greeting); err != nil {
 			return
@@ -200,7 +200,7 @@ func testProxiedSpaceStrategySettings(proxySettings *connect.ProxySettings) *con
 // standby of a public provider took a direct strategy that dropped the proxy
 // (J4) and dialed the platform from this host.
 func TestDeviceLocalProviderPublicStandbyDialsThroughTheSpaceProxy(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
 	defer cancel()
 
 	socks := newTestProxiedSpaceSocks(t)
@@ -285,7 +285,7 @@ func newTestProxiedSpaceExitDevice(t *testing.T, networkSpace *NetworkSpace) *De
 		device.stateLock.Unlock()
 		device.lifecycleWorkers.Wait()
 		cancel()
-		closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer closeCancel()
 		if err := client.CloseAndWait(closeCtx); err != nil {
 			t.Errorf("close provider client: %v", err)
@@ -300,7 +300,7 @@ func newTestProxiedSpaceExitDevice(t *testing.T, networkSpace *NetworkSpace) *De
 // Before, the exit nat took no proxy, since sn passes no
 // ProviderDialContextSettings, and sent both from this host.
 func TestDeviceLocalProxiedExitLeavesThroughTheSpaceProxy(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
 	defer cancel()
 
 	socks := newTestProxiedSpaceSocks(t)
@@ -381,7 +381,7 @@ func TestDeviceLocalProxiedExitLeavesThroughTheSpaceProxy(t *testing.T) {
 // The control: an exit in a space with no proxy leaves from this host, as
 // every app's does.
 func TestDeviceLocalUnproxiedExitLeavesFromThisHost(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
 	defer cancel()
 
 	tcpDestination := newTestProxiedSpaceTcpCanary(t)

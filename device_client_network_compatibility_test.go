@@ -187,7 +187,7 @@ func TestDeviceLocalRejectsClientOnlyKeyFixtureWithoutAuthMutation(t *testing.T)
 func testingCleanupNetworkCompatibilityDevice(t *testing.T, built testingAuthConstructorResult) {
 	t.Helper()
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if built.local != nil {
 			if err := built.local.CloseAndWait(ctx); err != nil {
@@ -341,12 +341,12 @@ func testingDeviceNetworkRefreshOverlap(t *testing.T, remote bool, conflict bool
 	var built testingAuthConstructorResult
 	select {
 	case built = <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		resume()
 		t.Error("startup joined the held prior device callback")
 		select {
 		case built = <-done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testingScaled(5 * time.Second)):
 			t.Fatal("startup did not finish after releasing its prior callback")
 		}
 	}

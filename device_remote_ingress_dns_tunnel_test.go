@@ -23,7 +23,7 @@ import (
 // state, and the deadline only bounds a failure.
 
 // Bounds a wait for an event that should come; a passing run never waits it.
-const ingressDnsTestWait = 10 * time.Second
+var ingressDnsTestWait = testingScaled(10 * time.Second)
 
 // An app process and a tunnel process: the app's space, the tunnel's own
 // space, and the remote and device synced over the rpc. `beforeAttach` runs

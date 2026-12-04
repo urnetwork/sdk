@@ -702,7 +702,7 @@ func (self *testProvideExtenderFixture) waitPass() {
 	self.t.Helper()
 	select {
 	case <-self.operator.hellos:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		self.t.Fatal("the activation loop did not run a pass")
 	}
 }
@@ -720,7 +720,7 @@ func (self *testProvideExtenderFixture) waitPost() *testProvideExtenderPost {
 	select {
 	case post := <-self.operator.posts:
 		return post
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		self.t.Fatal("the activation loop did not post an activation")
 		return nil
 	}
@@ -733,7 +733,7 @@ func (self *testProvideExtenderFixture) waitStatus(
 	accept func(status *ExtenderProvideStatus) bool,
 ) *ExtenderProvideStatus {
 	self.t.Helper()
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		select {
 		case status := <-self.statuses:
@@ -753,7 +753,7 @@ func (self *testProvideExtenderFixture) waitStatus(
 // post's answer rebuilds the node, and the space runs none in between.
 func (self *testProvideExtenderFixture) waitExtenderNode() *spaceExtenderNode {
 	self.t.Helper()
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		update := self.networkSpace.extenderNodeMonitor.NotifyChannel()
 		if extenderNode := self.networkSpace.getExtenderNode(); extenderNode != nil {
@@ -773,7 +773,7 @@ func (self *testProvideExtenderFixture) waitExtenderNode() *spaceExtenderNode {
 func (self *testProvideExtenderFixture) waitNodeListenAddrs(expectedAddrs []string) {
 	self.t.Helper()
 	slices.Sort(expectedAddrs)
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		// every swap notifies this monitor, so the subscribe belongs before
 		// the read: a rebuild in between wakes the next wait rather than
@@ -1103,7 +1103,7 @@ func TestDeviceLocalProviderExtenderRelaysThroughTheDeviceEgress(t *testing.T) {
 		if dial != "tcp4 dest.example:443" {
 			t.Fatalf("forward dial = %q, expected the family narrowed destination", dial)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the forward dial did not reach the device egress")
 	}
 
@@ -1187,7 +1187,7 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 	connectSettings := connect.DefaultConnectSettings()
 	connectSettings.ConnectTimeout = 10 * time.Second
 	connectSettings.TlsTimeout = 10 * time.Second
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testingScaled(20*time.Second))
 	defer cancel()
 	conn, _, err := connect.DialExtender(
 		ctx,
@@ -1210,7 +1210,7 @@ func TestDeviceLocalProviderExtenderStatsFollowTheRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(testingScaled(20 * time.Second))); err != nil {
 		t.Fatal(err)
 	}
 	ingressChunk := bytes.Repeat([]byte("i"), ingressChunkByteCount)
@@ -1628,7 +1628,7 @@ func TestDeviceRemoteExtenderProvideStatusPushCarriesTheErrorCase(t *testing.T) 
 	// providing is what asks for the role
 	deviceLocal.SetProvideMode(ProvideModePublic)
 
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		select {
 		case status := <-statuses:
@@ -1725,7 +1725,7 @@ func TestDeviceLocalProviderExtenderFallbackRefusalMarksEveryFamily(t *testing.T
 			}
 			select {
 			case <-operatorReady:
-			case <-time.After(30 * time.Second):
+			case <-time.After(testingScaled(30 * time.Second)):
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
@@ -1781,7 +1781,7 @@ func TestDeviceLocalProviderExtenderFallbackRefusalMarksEveryFamily(t *testing.T
 			if post != expected {
 				t.Fatalf("post %d, expected post %d", post, expected)
 			}
-		case <-time.After(60 * time.Second):
+		case <-time.After(testingScaled(60 * time.Second)):
 			t.Fatalf("the activation loop did not post activation %d", expected)
 		}
 	}
@@ -1875,7 +1875,7 @@ func TestDeviceRemoteExtenderProvideStatusPushCarriesARefusal(t *testing.T) {
 	// providing is what starts the role, which activates at start (G3)
 	deviceLocal.SetProvideMode(ProvideModePublic)
 
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		select {
 		case status := <-statuses:
@@ -1943,7 +1943,7 @@ func TestDeviceLocalProviderExtenderDisabledBySettings(t *testing.T) {
 	)
 
 	// providing is on, which is what the role follows when it is allowed to
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for !fixture.device.GetProvideEnabled() {
 		if deadline.Before(time.Now()) {
 			t.Fatal("the device never started providing")
@@ -2278,7 +2278,7 @@ func (self *testProvideExtenderFixture) probeExtender(
 	connectSettings := connect.DefaultConnectSettings()
 	connectSettings.ConnectTimeout = 10 * time.Second
 	connectSettings.TlsTimeout = 10 * time.Second
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testingScaled(20*time.Second))
 	defer cancel()
 	probe, err := connect.ProbeExtenderLatency(
 		ctx,
@@ -2486,7 +2486,7 @@ func TestDeviceLocalProviderExtenderPingsItsPeers(t *testing.T) {
 	// a peer refuses a pinger it does not know, so the pinger waits for this
 	// extender's own record, which the activation applies (GEOMAP §2.1)
 	directory := fixture.networkSpace.extenderDirectory
-	ownRecordDeadline := time.After(60 * time.Second)
+	ownRecordDeadline := time.After(testingScaled(60 * time.Second))
 	for {
 		_, update := directory.ChangeMonitor().Get()
 		if directory.IsActiveKey(publicKey) {
@@ -2558,7 +2558,7 @@ func TestDeviceLocalProviderExtenderPingsItsPeers(t *testing.T) {
 	publicKeyHex := hex.EncodeToString(publicKey)
 	outcomeCounts := map[connect.ExtenderPingOutcome]int{}
 	targetKeyHexes := map[string]bool{}
-	reportDeadline := time.After(60 * time.Second)
+	reportDeadline := time.After(testingScaled(60 * time.Second))
 	for range peers {
 		select {
 		case report := <-reports:
@@ -2592,7 +2592,7 @@ func TestDeviceLocalProviderExtenderPingsItsPeers(t *testing.T) {
 	fixture.applyPeerRecord(heldPeer)
 	select {
 	case <-pings.held:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the role never pinged the newest peer")
 	}
 	fixture.device.SetProvideExtender(false)

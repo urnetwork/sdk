@@ -125,7 +125,7 @@ func awaitSnTop(t *testing.T, api *Api, args *SnTopArgs) (*SnTopResult, error) {
 	}))
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("SnTop did not complete")
 	}
 	return result, err
@@ -142,7 +142,7 @@ func awaitSnTopMe(t *testing.T, api *Api) (*SnTopMeResult, error) {
 	}))
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("SnTopMe did not complete")
 	}
 	return result, err

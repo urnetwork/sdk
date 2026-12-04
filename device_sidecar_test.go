@@ -41,7 +41,7 @@ import (
 )
 
 // How long a test waits for what a real device does on another goroutine before it fails.
-const testingDeviceRoleWatchdog = 5 * time.Second
+var testingDeviceRoleWatchdog = testingScaled(5 * time.Second)
 
 // sidecar's posture vectors, decoded.
 type testingPostureVectors struct {

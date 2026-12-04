@@ -129,7 +129,7 @@ func (self *testCamouflageSpaceSeams) requireParked(what string) time.Duration {
 		return wait
 	case post := <-self.posts:
 		self.t.Fatalf("%s: a post, want a park: %+v", what, post.args)
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		self.t.Fatalf("%s: the sender did not park", what)
 	}
 	return 0
@@ -145,7 +145,7 @@ func (self *testCamouflageSpaceSeams) postAfter(wait time.Duration, what string)
 		return post
 	case wait := <-self.parks:
 		self.t.Fatalf("%s: a park of %s, want a post", what, wait)
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		self.t.Fatalf("%s: no post", what)
 	}
 	return nil
@@ -258,7 +258,7 @@ func TestExtenderCamouflageReportFollowsTheCohortControl(t *testing.T) {
 	space.applyExtenderGatedPreference(false)
 	select {
 	case <-post.ctx.Done():
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the post was not canceled")
 	}
 	seams.requireIdle("off again")
@@ -313,7 +313,7 @@ func TestExtenderCamouflageReportDropsOnAccountChange(t *testing.T) {
 	space.extenderReleaseCredentialChanged()
 	select {
 	case <-post.ctx.Done():
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the post was not canceled")
 	}
 	wait = seams.requireParked("the new identity")
@@ -579,7 +579,7 @@ func TestExtenderCamouflageReportPostsOverTheSpacesApiTransport(t *testing.T) {
 		if !strings.HasPrefix(post.requestUrl, networkSpace.apiUrl) {
 			t.Errorf("url = %q, want under %q", post.requestUrl, networkSpace.apiUrl)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the report did not take the api transport")
 	}
 }
