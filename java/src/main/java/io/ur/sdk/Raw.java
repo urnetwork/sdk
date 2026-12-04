@@ -1129,6 +1129,8 @@ public interface Raw extends Library {
   Pointer urnet_dns_lookup_view_controller_get_dns_lookups(long a0);
   long urnet_dns_lookup_view_controller_get_max_dns_lookups(long a0);
   long urnet_dns_lookup_view_controller_get_window_duration_seconds(long a0);
+  long urnet_dns_lookup_view_controller_pending_count(long a0);
+  void urnet_dns_lookup_view_controller_set_at_top(long a0, byte a1);
   void urnet_dns_lookup_view_controller_set_max_dns_lookups(long a0, long a1);
   void urnet_dns_lookup_view_controller_set_window_duration_seconds(long a0, long a1);
   void urnet_dns_lookup_view_controller_start(long a0);
@@ -1781,6 +1783,7 @@ public interface Raw extends Library {
   void urnet_log_google_sign_in_failure(String a0, String a1, long a2);
   Pointer urnet_log_inventory();
   Pointer urnet_log_tails();
+  byte urnet_low_data_warning_ended_for_balance(long a0, String a1);
   Pointer urnet_low_data_warning_for_balance(long a0, String a1);
   Pointer urnet_memory_classes_json_for_diag();
   Pointer urnet_microsoft_sign_in_error_code_of(String a0);

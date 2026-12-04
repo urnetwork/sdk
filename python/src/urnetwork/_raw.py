@@ -1995,6 +1995,10 @@ def bind(lib):
     lib.urnet_dns_lookup_view_controller_get_max_dns_lookups.restype = c_int64
     lib.urnet_dns_lookup_view_controller_get_window_duration_seconds.argtypes = [c_uint64]
     lib.urnet_dns_lookup_view_controller_get_window_duration_seconds.restype = c_int64
+    lib.urnet_dns_lookup_view_controller_pending_count.argtypes = [c_uint64]
+    lib.urnet_dns_lookup_view_controller_pending_count.restype = c_int64
+    lib.urnet_dns_lookup_view_controller_set_at_top.argtypes = [c_uint64, c_bool]
+    lib.urnet_dns_lookup_view_controller_set_at_top.restype = None
     lib.urnet_dns_lookup_view_controller_set_max_dns_lookups.argtypes = [c_uint64, c_int64]
     lib.urnet_dns_lookup_view_controller_set_max_dns_lookups.restype = None
     lib.urnet_dns_lookup_view_controller_set_window_duration_seconds.argtypes = [c_uint64, c_int64]
@@ -3299,6 +3303,8 @@ def bind(lib):
     lib.urnet_log_inventory.restype = c_void_p
     lib.urnet_log_tails.argtypes = []
     lib.urnet_log_tails.restype = c_void_p
+    lib.urnet_low_data_warning_ended_for_balance.argtypes = [c_uint64, c_char_p]
+    lib.urnet_low_data_warning_ended_for_balance.restype = c_bool
     lib.urnet_low_data_warning_for_balance.argtypes = [c_uint64, c_char_p]
     lib.urnet_low_data_warning_for_balance.restype = c_void_p
     lib.urnet_memory_classes_json_for_diag.argtypes = []
