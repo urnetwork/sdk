@@ -45,13 +45,11 @@
 // An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, the code one
 // of SidecarMail's MAIL_ codes; or, for an outward action §5.4's gate holds for a person, {"ok": false,
 // "approval_id"}, which the app shows as waiting on another approval-capable device. An action's error is for a
-// request that does not parse alone, and State's for a mail that has closed. The vault's calls and the codes are the
-// owner's consented devices' alone (§15.8), and on the
-// remote backend Confirm methods the book sends confirmed, the bound call being the person's act in the app's UI.
+// request that does not parse alone, and State's for a mail that has closed. The vault's calls, the codes and inbox
+// preferences are the owner's consented devices' alone. The remote backend confirms each of these calls.
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
-// people's names and invitations (the server's member routes, sdk-team-surface); B9's name in Burner, its place in All
-// inboxes and its notifications, which the core holds nowhere; and DESIGN-UI.md's newer Burner rules, per-site cards
+// people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules, per-site cards
 // with passkeys, address rotation and the password generator, which wait for dr27-design-ui-fold: State's categories
 // and sites keep room for them. Nothing here logs an address, a password, a code or a secret (I-7, I-13). Safe for
 // concurrent use.
