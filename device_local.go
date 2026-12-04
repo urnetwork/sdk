@@ -1511,6 +1511,18 @@ type DeviceLocal struct {
 	offline                  atomic.Bool
 	vpnInterfaceWhileOffline atomic.Bool
 	tunnelStarted            atomic.Bool
+	// whether the host ever called SetOffline. Before that, offline is only
+	// DefaultOffline and says nothing about the network (noNetwork)
+	offlineReported atomic.Bool
+	// the network changes the host reports, for the device's own components
+	// (device_network_change.go)
+	networkChangeListeners *connect.CallbackList[networkChangeListener]
+	// retries a failed connect when the network changes
+	// (device_local_network_retry.go). Set by the constructor
+	networkRetry *networkRetry
+	// the tests' stand-in for whether the window gave up; nil reads the
+	// window's status
+	testingNetworkRetryWindowFailed atomic.Pointer[func() bool]
 	// The provider extender setting on a space that keeps no local state
 	// (F3): set by SetProvideExtender and held for the life of the device,
 	// with settings.DefaultProvideExtender in force until it is set. A space
@@ -2318,6 +2330,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		providePausedChangeListeners:             connect.NewCallbackList[ProvidePausedChangeListener](),
 		provideNetworkModeChangeListeners:        connect.NewCallbackList[ProvideNetworkModeChangeListener](),
 		offlineChangeListeners:                   connect.NewCallbackList[OfflineChangeListener](),
+		networkChangeListeners:                   connect.NewCallbackList[networkChangeListener](),
 		vpnInterfaceWhileOfflineChangeListeners:  connect.NewCallbackList[VpnInterfaceWhileOfflineChangeListener](),
 		connectChangeListeners:                   connect.NewCallbackList[ConnectChangeListener](),
 		routeLocalChangeListeners:                connect.NewCallbackList[RouteLocalChangeListener](),
@@ -2370,6 +2383,7 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both
 	deviceLocal.transportConnect = newTransportConnectWindow(ctx, settings, deviceLocal.notifyTransportDelay)
+	deviceLocal.networkRetry = deviceLocal.newNetworkRetry()
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(
 		ctx,
 		deviceLocal,
@@ -2536,6 +2550,13 @@ func newDeviceLocalWithOverridesForPlatform(
 	go connect.HandleError(func() {
 		defer deviceLocal.lifecycleWorkers.Done()
 		deviceLocal.deliverNetworkChanges()
+	})
+
+	// the retry of a failed connect decides off the host's thread too
+	deviceLocal.lifecycleWorkers.Add(1)
+	go connect.HandleError(func() {
+		defer deviceLocal.lifecycleWorkers.Done()
+		deviceLocal.networkRetry.Run(deviceLocal.ctx)
 	})
 
 	// the provider extender status, coalesced to one callback per second (F3).
@@ -5446,10 +5467,19 @@ func (self *DeviceLocal) GetProvidePaused() bool {
 
 // Never waits on stateLock: a host reports it from its ui thread, in its
 // network callbacks, and stateLock is held across a destination change.
+//
+// offline true says the OS has no network for the device: airplane mode, no
+// signal. From the host's first report on, the transport delay's NoNetwork and
+// the connect screen's retry follow it (device_network_change.go).
 func (self *DeviceLocal) SetOffline(offline bool) {
+	firstReport := !self.offlineReported.Swap(true)
 	if self.offline.Swap(offline) != offline {
 		self.log.Infof("[device]offline = %t\n", offline)
 		self.offlineChanged(self.GetOffline(), self.GetVpnInterfaceWhileOffline())
+		self.networkAvailabilityChanged(offline)
+	} else if firstReport {
+		// the default was already this value; NoNetwork follows it from now
+		self.notifyTransportDelay()
 	}
 }
 
@@ -5570,6 +5600,7 @@ func (self *DeviceLocal) applyNetworkChanged() {
 		connect.NetworkChanged()
 	}
 	self.networkChangedUpgradeMux()
+	self.networkChangeReported(networkChangePath)
 }
 
 // NetworkQualityChanged reports a radio or path-quality change that does not
@@ -5577,6 +5608,7 @@ func (self *DeviceLocal) applyNetworkChanged() {
 // their adaptive pacing and notify active peers, including provider clients.
 func (self *DeviceLocal) NetworkQualityChanged() {
 	connect.NetworkQualityChanged()
+	self.networkChangeReported(networkChangeQuality)
 }
 
 func (self *DeviceLocal) networkChangedUpgradeMux() {
@@ -6067,6 +6099,9 @@ func (self *DeviceLocal) applyDestination(
 				}()
 				if current && changed {
 					self.windowStatusChanged(windowStatus)
+				}
+				if current && 0 < windowStatus.ProviderStateAdded {
+					self.networkRetryConnected()
 				}
 				// expand-only events (nil providerEvents) cannot change the
 				// connected provider set
@@ -6758,6 +6793,9 @@ func (self *DeviceLocal) CloseAndWait(ctx context.Context) error {
 }
 
 func (self *DeviceLocal) close() {
+	if self.networkRetry != nil {
+		self.networkRetry.close()
+	}
 	// before any device lock: the unbind may wait on a release answer being
 	// applied
 	if self.extenderReleaseUnbind != nil {

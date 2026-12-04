@@ -5567,6 +5567,7 @@ struct TransportDelay {
 	int64_t UpQueueDelayMillis{};
 	int64_t DownQueueDelayMillis{};
 	bool Fallback{};
+	bool NoNetwork{};
 };
 
 struct TransportDistribution {
@@ -24653,6 +24654,7 @@ inline void to_json(nlohmann::json& j, const TransportDelay& v) {
 	j["UpQueueDelayMillis"] = v.UpQueueDelayMillis;
 	j["DownQueueDelayMillis"] = v.DownQueueDelayMillis;
 	j["Fallback"] = v.Fallback;
+	j["NoNetwork"] = v.NoNetwork;
 }
 inline void from_json(const nlohmann::json& j, TransportDelay& v) {
 	if (!j.is_object()) {
@@ -24678,6 +24680,9 @@ inline void from_json(const nlohmann::json& j, TransportDelay& v) {
 	}
 	if (auto it = j.find("Fallback"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Fallback);
+	}
+	if (auto it = j.find("NoNetwork"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoNetwork);
 	}
 }
 
