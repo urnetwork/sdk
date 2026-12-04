@@ -1281,6 +1281,10 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 
 	sig := e.sig
 	var body []string
+	if e.cName == "urnet_sidecar_run_window" {
+		// The C dispatch does not take ownership of a callback on an empty handle.
+		body = append(body, "\tif (!handle()) {\n\t\treturn;\n\t}")
+	}
 	var callArgs []string
 	if class != "" {
 		callArgs = append(callArgs, "handle()")
