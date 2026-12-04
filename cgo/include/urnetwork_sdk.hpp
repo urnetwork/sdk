@@ -847,6 +847,7 @@ inline constexpr const char* SidecarCodeRevokeRefused = "REVOKE_REFUSED";
 inline constexpr const char* SidecarCodeRevokeSelf = "REVOKE_SELF";
 inline constexpr const char* SidecarCodeRevokeSince = "REVOKE_SINCE";
 inline constexpr const char* SidecarCodeRevokeStale = "REVOKE_STALE";
+inline constexpr const char* SidecarCodeStateDirBusy = "state_dir_busy";
 inline constexpr const char* SidecarCodeUnavailable = "UNAVAILABLE";
 inline constexpr const char* SidecarComponentBridge = "bridge";
 inline constexpr const char* SidecarComponentEvs = "evs";
@@ -1293,6 +1294,7 @@ class SidecarSupport;
 class SidecarTeam;
 class SnFleetClaim;
 class SnFleetDevice;
+class SnTopStandingViewController;
 class Socket;
 class SubscriptionBalanceViewController;
 class SubscriptionProTracker;
@@ -1759,6 +1761,7 @@ struct SnTopMe;
 struct SnTopSnapshot;
 struct SnTopMeResult;
 struct SnTopResult;
+struct SnTopStanding;
 struct SnUnsignedTx;
 struct SnValidateWalletResult;
 struct SnWalletDisconnectError;
@@ -5618,6 +5621,7 @@ struct SidecarSendResult {
 struct SidecarSettings {
 	std::optional<std::string> instance;
 	std::optional<std::string> state_dir;
+	std::optional<int64_t> state_dir_close_wait_millis;
 	std::optional<StringList> components;
 	std::optional<int64_t> memory_budget_byte_count;
 	std::optional<std::string> host_class;
@@ -6182,6 +6186,14 @@ struct SnTopResult {
 	std::optional<SnTopRow> me;
 	std::string next{};
 	std::optional<ApiError> error;
+};
+
+struct SnTopStanding {
+	int64_t position{};
+	double margin{};
+	std::string label{};
+	int64_t trend{};
+	std::optional<SnTopSnapshot> snapshot;
 };
 
 struct SnUnsignedTx {
@@ -7693,6 +7705,8 @@ inline void to_json(nlohmann::json& j, const SnTopMeResult& v);
 inline void from_json(const nlohmann::json& j, SnTopMeResult& v);
 inline void to_json(nlohmann::json& j, const SnTopResult& v);
 inline void from_json(const nlohmann::json& j, SnTopResult& v);
+inline void to_json(nlohmann::json& j, const SnTopStanding& v);
+inline void from_json(const nlohmann::json& j, SnTopStanding& v);
 inline void to_json(nlohmann::json& j, const SnUnsignedTx& v);
 inline void from_json(const nlohmann::json& j, SnUnsignedTx& v);
 inline void to_json(nlohmann::json& j, const SnValidateWalletResult& v);
@@ -25575,6 +25589,9 @@ inline void to_json(nlohmann::json& j, const SidecarSettings& v) {
 	if (v.state_dir) {
 		j["state_dir"] = *v.state_dir;
 	}
+	if (v.state_dir_close_wait_millis) {
+		j["state_dir_close_wait_millis"] = *v.state_dir_close_wait_millis;
+	}
 	if (v.components) {
 		j["components"] = *v.components;
 	}
@@ -25601,6 +25618,11 @@ inline void from_json(const nlohmann::json& j, SidecarSettings& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.state_dir = std::move(tmp);
+	}
+	if (auto it = j.find("state_dir_close_wait_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.state_dir_close_wait_millis = std::move(tmp);
 	}
 	if (auto it = j.find("components"); it != j.end() && !it->is_null()) {
 		StringList tmp{};
@@ -28269,6 +28291,39 @@ inline void from_json(const nlohmann::json& j, SnTopResult& v) {
 		ApiError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SnTopStanding& v) {
+	j = nlohmann::json::object();
+	j["position"] = v.position;
+	j["margin"] = v.margin;
+	j["label"] = v.label;
+	j["trend"] = v.trend;
+	if (v.snapshot) {
+		j["snapshot"] = *v.snapshot;
+	}
+}
+inline void from_json(const nlohmann::json& j, SnTopStanding& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("position"); it != j.end() && !it->is_null()) {
+		it->get_to(v.position);
+	}
+	if (auto it = j.find("margin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.margin);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("trend"); it != j.end() && !it->is_null()) {
+		it->get_to(v.trend);
+	}
+	if (auto it = j.find("snapshot"); it != j.end() && !it->is_null()) {
+		SnTopSnapshot tmp{};
+		it->get_to(tmp);
+		v.snapshot = std::move(tmp);
 	}
 }
 
@@ -31298,6 +31353,7 @@ using SnNetworkConsentStatusCallback = std::function<void(std::optional<SnNetwor
 using SnSetWalletCallback = std::function<void(std::optional<SnSetWalletResult> result, std::optional<std::string> err_param)>;
 using SnTopCallback = std::function<void(std::optional<SnTopResult> result, std::optional<std::string> err_param)>;
 using SnTopMeCallback = std::function<void(std::optional<SnTopMeResult> result, std::optional<std::string> err_param)>;
+using SnTopStandingListener = std::function<void()>;
 using SnValidateWalletCallback = std::function<void(std::optional<SnValidateWalletResult> result, std::optional<std::string> err_param)>;
 using SnWalletChangeListener = std::function<void(std::optional<SnWallet> wallet)>;
 using SnWalletDisconnectCallback = std::function<void(std::optional<SnWalletDisconnectResult> result, std::optional<std::string> err_param)>;
@@ -32172,6 +32228,7 @@ public:
 	ProviderLocationsViewController openProviderLocationsViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
+	SnTopStandingViewController openSnTopStandingViewController() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
@@ -32355,6 +32412,7 @@ public:
 	ProviderLocationsViewController openProviderLocationsViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
+	SnTopStandingViewController openSnTopStandingViewController() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
 	int64_t probeAllExits() const;
@@ -33111,6 +33169,7 @@ public:
 	SidecarCalendar calendar() const;
 	void checkClock() const;
 	void close() const;
+	void closeWithCallback(SidecarResultCallback callback) const;
 	SidecarCompute compute() const;
 	void confirmForwardingSetup(const std::string& network_id, SidecarResultCallback callback) const;
 	SidecarConnections connections() const;
@@ -33122,6 +33181,7 @@ public:
 	std::optional<SidecarCarriedConfigRecordList> getCarriedConfigRecords() const;
 	SidecarDirectory getDirectory() const;
 	SidecarDiscovery getDiscovery() const;
+	std::string getEnrollment() const;
 	SidecarEvs getEvs() const;
 	SidecarMail getMail() const;
 	SidecarSearch getSearch() const;
@@ -33337,6 +33397,7 @@ public:
 	std::string pauseCategory(const std::string& request_json) const;
 	std::string putEntry(const std::string& request_json) const;
 	std::string removeGroupMember(const std::string& request_json) const;
+	std::string setInboxSettings(const std::string& request_json) const;
 	std::string state() const;
 	std::string usedAt(const std::string& entry_id) const;
 };
@@ -33448,7 +33509,9 @@ public:
 	std::string createOauthClient(const std::string& request_json) const;
 	std::string createTeam(const std::string& request_json) const;
 	std::string invite(const std::string& request_json) const;
+	std::string inviteForMember(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string members(const std::string& request_json) const;
+	std::string membersForMember(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string planRemoveMember(const std::string& request_json) const;
 	void refresh() const;
 	std::string removeAuditWebhook(const std::string& request_json) const;
@@ -33484,6 +33547,18 @@ public:
 	void leave(SnFleetDeviceLeaveCallback callback) const;
 	void reset() const;
 	void start(SnFleetDeviceListener listener) const;
+};
+
+class SnTopStandingViewController final : public detail::Handle {
+public:
+	SnTopStandingViewController() = default;
+	explicit SnTopStandingViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addStandingListener(SnTopStandingListener listener) const;
+	void close() const;
+	std::optional<SnTopStanding> getStanding() const;
+	void refresh() const;
+	void start() const;
+	void stop() const;
 };
 
 class Socket final : public detail::Handle {
@@ -40733,6 +40808,26 @@ inline void oneshot_sn_top_me(void* user_data, const char* result_json, const ch
 	delete f;
 }
 
+inline void retained_sn_top_standing(void* user_data) {
+	auto* f = static_cast<SnTopStandingListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sn_top_standing(void* user_data) {
+	auto* f = static_cast<SnTopStandingListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_sn_validate_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SnValidateWalletCallback*>(user_data);
 	try {
@@ -46446,6 +46541,10 @@ inline ReferralCodeViewController DeviceLocal::openReferralCodeViewController() 
 	ReferralCodeViewController r(urnet_device_local_open_referral_code_view_controller(handle()));
 	return r;
 }
+inline SnTopStandingViewController DeviceLocal::openSnTopStandingViewController() const {
+	SnTopStandingViewController r(urnet_device_local_open_sn_top_standing_view_controller(handle()));
+	return r;
+}
 inline SubscriptionBalanceViewController DeviceLocal::openSubscriptionBalanceViewController() const {
 	SubscriptionBalanceViewController r(urnet_device_local_open_subscription_balance_view_controller(handle()));
 	return r;
@@ -47258,6 +47357,10 @@ inline ProviderStatusViewController DeviceRemote::openProviderStatusViewControll
 }
 inline ReferralCodeViewController DeviceRemote::openReferralCodeViewController() const {
 	ReferralCodeViewController r(urnet_device_remote_open_referral_code_view_controller(handle()));
+	return r;
+}
+inline SnTopStandingViewController DeviceRemote::openSnTopStandingViewController() const {
+	SnTopStandingViewController r(urnet_device_remote_open_sn_top_standing_view_controller(handle()));
 	return r;
 }
 inline SubscriptionBalanceViewController DeviceRemote::openSubscriptionBalanceViewController() const {
@@ -50234,6 +50337,10 @@ inline void Sidecar::checkClock() const {
 inline void Sidecar::close() const {
 	urnet_sidecar_close(handle());
 }
+inline void Sidecar::closeWithCallback(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_close_with_callback(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline SidecarCompute Sidecar::compute() const {
 	SidecarCompute r(urnet_sidecar_compute(handle()));
 	return r;
@@ -50297,6 +50404,10 @@ inline SidecarDirectory Sidecar::getDirectory() const {
 inline SidecarDiscovery Sidecar::getDiscovery() const {
 	SidecarDiscovery r(urnet_sidecar_get_discovery(handle()));
 	return r;
+}
+inline std::string Sidecar::getEnrollment() const {
+	char* r_c = urnet_sidecar_get_enrollment(handle());
+	return detail::takeString(r_c);
 }
 inline SidecarEvs Sidecar::getEvs() const {
 	SidecarEvs r(urnet_sidecar_get_evs(handle()));
@@ -51262,6 +51373,14 @@ inline std::string SidecarMailBook::removeGroupMember(const std::string& request
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarMailBook::setInboxSettings(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_set_inbox_settings(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarMailBook::state() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_state(handle(), &err_c);
@@ -51713,9 +51832,25 @@ inline std::string SidecarTeam::invite(const std::string& request_json) const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarTeam::inviteForMember(const std::string& expected_member_id, const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_invite_for_member(handle(), expected_member_id.c_str(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarTeam::members(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_members(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::membersForMember(const std::string& expected_member_id, const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_members_for_member(handle(), expected_member_id.c_str(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -51865,6 +52000,34 @@ inline void SnFleetDevice::start(SnFleetDeviceListener listener) const {
 		retain(listener_fn);
 	}
 	urnet_sn_fleet_device_start(handle(), listener_fn ? &detail::retained_sn_fleet_device : nullptr, listener_fn.get());
+}
+inline Sub SnTopStandingViewController::addStandingListener(SnTopStandingListener listener) const {
+	if (!listener) {
+		return Sub(urnet_sn_top_standing_view_controller_add_standing_listener(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SnTopStandingListener>(std::move(listener));
+	return Sub(urnet_sn_top_standing_view_controller_add_standing_listener(handle(), &detail::retained_sn_top_standing, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SnTopStandingListener*>(user_data); }));
+}
+inline void SnTopStandingViewController::close() const {
+	urnet_sn_top_standing_view_controller_close(handle());
+}
+inline std::optional<SnTopStanding> SnTopStandingViewController::getStanding() const {
+	char* r_c = urnet_sn_top_standing_view_controller_get_standing(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SnTopStanding>(r_s->c_str());
+}
+inline void SnTopStandingViewController::refresh() const {
+	urnet_sn_top_standing_view_controller_refresh(handle());
+}
+inline void SnTopStandingViewController::start() const {
+	urnet_sn_top_standing_view_controller_start(handle());
+}
+inline void SnTopStandingViewController::stop() const {
+	urnet_sn_top_standing_view_controller_stop(handle());
 }
 inline void Socket::close() const {
 	char* err_c = nullptr;
@@ -54384,6 +54547,10 @@ inline bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 }
 inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string sidecarInstanceForNetwork(const std::string& network_id) {
+	char* r_c = urnet_sidecar_instance_for_network(network_id.c_str());
 	return detail::takeString(r_c);
 }
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {

@@ -9,10 +9,12 @@
 //
 //	State()                  the book: the receiver coverage and its copy; the network's admin, id and agent
 //	                         addresses, each with whether it delivers to this member; the groups, each with its
-//	                         members and whether this device manages it; the categories, this member's burners each
+//	                         members and whether this device manages it; the member's preferences on addresses
+//	                         and groups; the categories, this member's burners each
 //	                         with its state and the vault entries under its label; the vault entries of no burner; the
 //	                         network's people; and the parts that could not be read, each with its MAIL_ code. It
-//	                         carries no password, note, TOTP secret or code: Entry and Codes answer those on request
+//	                         carries no password, note, TOTP secret or code: Entry and Codes answer those on request.
+//	                         A selection change during a remote read leaves the book unavailable
 //	AddListener(listener)    OnBookChanged once an action through the book changed something, and once a refresh,
 //	                         every BookRefreshInterval while a listener is held, reads a State other than the one last
 //	                         answered, a change another device made among them; on a Go thread, so hop to the UI's
@@ -20,12 +22,14 @@
 //	                         taken (B2's, B9's and B15's Available)
 //	CreateAddress(json)      {"local_part"}: an id into this member's mailbox (B2's Create your address, B9's Add
 //	                         inbox), an outward action
-//	DeleteAddress(json)      {"local_part"}: an id's address removed, or a group's, which is B16's Delete group: its
-//	                         repo and the mail in it stay with its members; an outward action
-//	CreateGroup(json)        {"local_part", "display_name", "private", "member_ids"}: the group's address and repo,
-//	                         then each member's way in (B15)
-//	AddGroupMembers(json)    {"group", "member_ids"}: each one's record and reader grant (B17)
-//	RemoveGroupMember(json)  {"group", "member_id"}: the record, then the RepoRevoke of the grant (B16)
+//	SetInboxSettings(json)   {"address", "display_name", "in_all_inboxes", "notify"}: changes the given fields for
+//	                         one inbox (B9). An empty name uses its address. Omitted fields keep their values
+//	DeleteAddress(json)      {"local_part", "expected_repo_id"}: removes an id or group address (B16) through the
+//	                         approval gate. A group's repo and mail stay with its members
+//	CreateGroup(json)        {"local_part", "display_name", "private", "member_ids"}: creates the group's address and
+//	                         repo, returns repo_id and uses that repo for each initial member (B15)
+//	AddGroupMembers(json)    {"group", "member_ids", "expected_repo_id"}: each one's record and reader grant (B17)
+//	RemoveGroupMember(json)  {"group", "member_id", "expected_repo_id"}: the record, then the RepoRevoke (B16)
 //	CreateCategory(json)     {"site"}: a burner and its site's vault entry (B8's new category), an outward action
 //	PauseCategory(json)      {"address", "paused"}: a burner, by address or label, paused or resumed (B6)
 //	BurnCategory(json)       {"address"}: a burner burned for good (B6)
@@ -39,16 +43,15 @@
 //	                         each one's expires_millis, since State does not change with them
 //	UsedAt(entryId)          the domains the entry's address got mail from
 //
-// An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, the code one
-// of SidecarMail's MAIL_ codes; or, for an outward action §5.4's gate holds for a person, {"ok": false,
-// "approval_id"}, which the app shows as waiting on another approval-capable device. An action's error is for a
-// request that does not parse alone, and State's for a mail that has closed. The vault's calls and the codes are the
-// owner's consented devices' alone (§15.8), and on the
-// remote backend Confirm methods the book sends confirmed, the bound call being the person's act in the app's UI.
+// A supplied expected_repo_id must match the selected group's repo. Omission keeps the address-only call.
+// An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, using
+// SidecarMail's codes, including group_changed for a stale group. For an outward action §5.4's gate holds, it answers
+// {"ok": false, "approval_id"}, which the app shows as waiting on another approval-capable device. An action's error
+// is for a request that does not parse, and State's is for a mail that has closed. The vault's calls, the codes and inbox
+// preferences are the owner's consented devices' alone. The remote backend confirms each of these calls.
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
-// people's names and invitations (the server's member routes, sdk-team-surface); B9's name in Burner, its place in All
-// inboxes and its notifications, which the core holds nowhere; and DESIGN-UI.md's newer Burner rules, per-site cards
+// people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules, per-site cards
 // with passkeys, address rotation and the password generator, which wait for dr27-design-ui-fold: State's categories
 // and sites keep room for them. Nothing here logs an address, a password, a code or a secret (I-7, I-13). Safe for
 // concurrent use.
@@ -139,6 +142,7 @@ type sidecarMailBookAddress struct {
 	Known bool `json:"known"`
 	// It delivers to this device's member's mailbox, so it is one of the person's inboxes.
 	Mine bool `json:"mine"`
+	*sidecar.MailInboxPreference
 }
 
 // One group.
@@ -150,6 +154,7 @@ type sidecarMailBookGroup struct {
 	// This device may add and remove its members and delete it.
 	Manages bool                     `json:"manages"`
 	Members []*sidecarMailBookMember `json:"members"`
+	*sidecar.MailInboxPreference
 }
 
 // One member of a group, with the addresses the network's people list gives it.
@@ -229,6 +234,8 @@ type sidecarMailBookAnswer struct {
 	// CheckAddress's, CreateAddress's and CreateCategory's address; CheckAddress's verdict.
 	Address   string `json:"address,omitempty"`
 	Available *bool  `json:"available,omitempty"`
+	// The mailbox repo returned by CreateGroup.
+	RepoId *Id `json:"repo_id,omitempty"`
 	// taken, reserved or invalid, for an address that is not available.
 	Reason string `json:"reason,omitempty"`
 	// CreateCategory's burner.
@@ -340,13 +347,28 @@ func (self *SidecarMailBook) State() (string, error) {
 // Reads every part of the state, each part the backend refuses named in Unavailable rather than failing the rest.
 func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	backend := self.mail.backend
-	state := &sidecarMailBookState{
-		Addresses:  []*sidecarMailBookAddress{},
-		Groups:     []*sidecarMailBookGroup{},
-		Categories: []*sidecarMailBookCategory{},
-		Entries:    []*sidecarMailBookSite{},
-		People:     []*sidecarMailBookPerson{},
+	var pinned *sidecarMailRemoteBackend
+	var selectionErr error
+	if remote, ok := backend.(*sidecarMailRemoteBackend); ok {
+		selection, err := remote.inboxSettingsSelection(ctx)
+		selectionErr = err
+		if err == nil {
+			pinned = &sidecarMailRemoteBackend{remote: remote.remote, bookSelection: &selection}
+			backend = pinned
+		}
 	}
+	emptyState := func() *sidecarMailBookState {
+		return &sidecarMailBookState{
+			Coverage:     SidecarReceiverCoverageForegroundOnly,
+			CoverageCopy: sidecar.MailCoverageCopy(sidecar.MailCoverageForegroundOnly),
+			Addresses:    []*sidecarMailBookAddress{},
+			Groups:       []*sidecarMailBookGroup{},
+			Categories:   []*sidecarMailBookCategory{},
+			Entries:      []*sidecarMailBookSite{},
+			People:       []*sidecarMailBookPerson{},
+		}
+	}
+	state := emptyState()
 	unavailable := func(part string, err error) {
 		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error()})
 	}
@@ -446,6 +468,33 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 		if entry.Address != "" && !slices.Contains(category.Addresses, entry.Address) {
 			category.Addresses = append(category.Addresses, entry.Address)
 		}
+	}
+	if settings, ok := backend.(sidecarMailInboxSettingsBackend); ok {
+		var preferences map[string]*sidecar.MailInboxPreference
+		if selectionErr == nil {
+			preferences, selectionErr = settings.inboxSettings(ctx)
+		}
+		if selectionErr != nil {
+			unavailable("inbox_settings", selectionErr)
+		} else {
+			defaults := &sidecar.MailInboxPreference{InAllInboxes: true, Notify: true}
+			forAddress := func(address string) *sidecar.MailInboxPreference {
+				if preference := preferences[strings.ToLower(address)]; preference != nil {
+					return preference
+				}
+				return defaults
+			}
+			for _, address := range state.Addresses {
+				address.MailInboxPreference = forAddress(address.Address)
+			}
+			for _, group := range state.Groups {
+				group.MailInboxPreference = forAddress(group.Address)
+			}
+		}
+	}
+	if pinned != nil && pinned.networkSelection() != *pinned.bookSelection {
+		state = emptyState()
+		unavailable("book", errSidecarMailUnavailable)
 	}
 	return state
 }
@@ -644,7 +693,7 @@ func (self *SidecarMailBook) CheckAddress(localPart string) (string, error) {
 	})
 }
 
-// CreateAddress's and DeleteAddress's request.
+// CreateAddress's request.
 type sidecarMailBookAddressRequest struct {
 	LocalPart string `json:"local_part"`
 }
@@ -666,15 +715,42 @@ func (self *SidecarMailBook) CreateAddress(requestJson string) (string, error) {
 	})
 }
 
-// An id's or a group's address removed (the file's comment).
-func (self *SidecarMailBook) DeleteAddress(requestJson string) (string, error) {
+// Changes one inbox's personal preferences (B9), answering {"ok":true} or the usual mail refusal.
+func (self *SidecarMailBook) SetInboxSettings(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		request := &sidecarMailBookAddressRequest{}
-		if err := sidecarMailBookDecode(requestJson, request); err != nil || request.LocalPart == "" {
+		request := &sidecar.MailInboxPreferenceUpdate{}
+		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Address == "" {
 			return "", errSidecarMailBookRequest
 		}
 		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
-			return sidecarMailBookAnswerOf(self.mail.backend.deleteAlias(ctx, request.LocalPart))
+			backend, ok := self.mail.backend.(sidecarMailInboxSettingsBackend)
+			if !ok {
+				return sidecarMailBookAnswerOf(errSidecarMailNotLanded("change inbox settings"))
+			}
+			err := backend.setInboxSettings(ctx, request)
+			if err == nil && request.InAllInboxes != nil {
+				self.mail.Inbox().change()
+			}
+			return sidecarMailBookAnswerOf(err)
+		})
+	})
+}
+
+// DeleteAddress's request. Omission of ExpectedRepoId also serves ordinary aliases.
+type sidecarMailBookDeleteAddressRequest struct {
+	LocalPart      string                 `json:"local_part"`
+	ExpectedRepoId sidecarMailGroupRepoId `json:"expected_repo_id"`
+}
+
+// An id's or a group's address removed (the file's comment).
+func (self *SidecarMailBook) DeleteAddress(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarMailBookDeleteAddressRequest{}
+		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.LocalPart == "" {
+			return "", errSidecarMailBookRequest
+		}
+		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+			return sidecarMailBookAnswerOf(self.mail.backend.deleteAddress(ctx, request.LocalPart, sidecar.Id(request.ExpectedRepoId)))
 		})
 	})
 }
@@ -696,10 +772,19 @@ func (self *SidecarMailBook) CreateGroup(requestJson string) (string, error) {
 			return "", errSidecarMailBookRequest
 		}
 		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
-			if err := self.mail.backend.createGroup(ctx, request.LocalPart, request.DisplayName, request.Private); err != nil {
+			repoId, err := self.mail.backend.createGroup(ctx, request.LocalPart, request.DisplayName, request.Private)
+			if err != nil {
 				return sidecarMailBookAnswerOf(err)
 			}
-			answer := self.addMembers(ctx, request.LocalPart, request.MemberIds)
+			answer := sidecarMailBookAddMembers(request.MemberIds, func(memberId sidecar.Id) error {
+				if repoId == (sidecar.Id{}) {
+					return errSidecarMailNotLanded("add initial group members (creation answered no group repo)")
+				}
+				return self.mail.backend.addGroupMember(ctx, request.LocalPart, repoId, memberId)
+			})
+			if repoId != (sidecar.Id{}) {
+				answer.RepoId = newId([16]byte(repoId))
+			}
 			answer.Ok = true
 			return answer
 		})
@@ -708,31 +793,34 @@ func (self *SidecarMailBook) CreateGroup(requestJson string) (string, error) {
 
 // AddGroupMembers' request.
 type sidecarMailBookMembersRequest struct {
-	Group     string `json:"group"`
-	MemberIds []*Id  `json:"member_ids"`
+	Group          string                 `json:"group"`
+	ExpectedRepoId sidecarMailGroupRepoId `json:"expected_repo_id"`
+	MemberIds      []*Id                  `json:"member_ids"`
 }
 
 // Each member's record and reader grant (the file's comment): ok once every one is in.
 func (self *SidecarMailBook) AddGroupMembers(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarMailBookMembersRequest{}
-		if err := sidecarMailBookDecode(requestJson, request); err != nil || request.Group == "" || len(request.MemberIds) == 0 ||
+		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Group == "" || len(request.MemberIds) == 0 ||
 			slices.Contains(request.MemberIds, nil) {
 			return "", errSidecarMailBookRequest
 		}
 		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
-			answer := self.addMembers(ctx, request.Group, request.MemberIds)
+			answer := sidecarMailBookAddMembers(request.MemberIds, func(memberId sidecar.Id) error {
+				return self.mail.backend.addGroupMember(ctx, request.Group, sidecar.Id(request.ExpectedRepoId), memberId)
+			})
 			answer.Ok = len(answer.Failed) == 0
 			return answer
 		})
 	})
 }
 
-// Adds each of memberIds to group, in order, naming each added and each refused.
-func (self *SidecarMailBook) addMembers(ctx context.Context, group string, memberIds []*Id) *sidecarMailBookAnswer {
+// Adds members in order, naming each added and each refused.
+func sidecarMailBookAddMembers(memberIds []*Id, add func(memberId sidecar.Id) error) *sidecarMailBookAnswer {
 	answer := &sidecarMailBookAnswer{}
 	for _, memberId := range memberIds {
-		err := self.mail.backend.addGroupMember(ctx, group, sidecar.Id(memberId.id))
+		err := add(sidecar.Id(memberId.id))
 		if err == nil {
 			answer.Added = append(answer.Added, memberId)
 			continue
@@ -745,19 +833,21 @@ func (self *SidecarMailBook) addMembers(ctx context.Context, group string, membe
 
 // RemoveGroupMember's request.
 type sidecarMailBookMemberRequest struct {
-	Group    string `json:"group"`
-	MemberId *Id    `json:"member_id"`
+	Group          string                 `json:"group"`
+	ExpectedRepoId sidecarMailGroupRepoId `json:"expected_repo_id"`
+	MemberId       *Id                    `json:"member_id"`
 }
 
 // The member out of the group's record, then its reader grant revoked (the file's comment).
 func (self *SidecarMailBook) RemoveGroupMember(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarMailBookMemberRequest{}
-		if err := sidecarMailBookDecode(requestJson, request); err != nil || request.Group == "" || request.MemberId == nil {
+		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Group == "" || request.MemberId == nil {
 			return "", errSidecarMailBookRequest
 		}
 		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
-			return sidecarMailBookAnswerOf(self.mail.backend.removeGroupMember(ctx, request.Group, sidecar.Id(request.MemberId.id)))
+			err := self.mail.backend.removeGroupMember(ctx, request.Group, sidecar.Id(request.ExpectedRepoId), sidecar.Id(request.MemberId.id))
+			return sidecarMailBookAnswerOf(err)
 		})
 	})
 }

@@ -213,13 +213,21 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 // The daemon must answer before anything is minted, so a daemon that is not there leaves no client behind, and a child
 // the daemon did not take is removed.
 func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBackend, deviceApi *Api) (string, error) {
-	if deviceApi == nil || deviceApi.GetByJwt() == "" {
+	if deviceApi == nil {
+		return "", errors.New("the device holds no client token to mint the daemon's client with")
+	}
+	deviceJwt := deviceApi.GetByJwt()
+	if deviceJwt == "" {
 		return "", errors.New("the device holds no client token to mint the daemon's client with")
 	}
 	if err := remote.refresh(ctx); err != nil {
 		return "", err
 	}
-	child, err := mintSidecarChild(ctx, deviceApi)
+	parentClientId, err := sidecarDeviceParent(deviceJwt)
+	if err != nil {
+		return "", err
+	}
+	child, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
 	if err != nil {
 		return "", err
 	}
@@ -228,7 +236,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 			return
 		}
 		// best effort: an unbound strict_exp child that stays ends at its exp (§7.4)
-		removeSidecarChild(ctx, deviceApi, newId([16]byte(child.ClientId)))
+		removeSidecarChild(ctx, deviceApi, deviceJwt, newId([16]byte(child.ClientId)))
 	}
 	if !child.AdminRefused || !child.StrictExp {
 		removeChild()
@@ -257,13 +265,13 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 }
 
 // POST /network/remove-client on the device's token, for a child the daemon did not take.
-func removeSidecarChild(ctx context.Context, deviceApi *Api, clientId *Id) error {
+func removeSidecarChild(ctx context.Context, deviceApi *Api, deviceJwt string, clientId *Id) error {
 	_, err := connect.HttpPostWithRawFunction(
 		ctx,
 		deviceApi.getHttpPostRaw(),
 		fmt.Sprintf("%s/network/remove-client", deviceApi.apiUrl),
 		&RemoveNetworkClientArgs{ClientId: clientId},
-		deviceApi.GetByJwt(),
+		deviceJwt,
 		&RemoveNetworkClientResult{},
 		connect.NewNoopApiCallback[*RemoveNetworkClientResult](),
 	)
