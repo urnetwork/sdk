@@ -27,7 +27,7 @@
 //	vault      sidecar_mail_vault.go: GetVaultEntries and GetUsedAt
 //	groups     sidecar_mail_groups.go: the address, group and people calls the book makes
 //	book       sidecar_mail_book.go: Book(), Burner's view controller over all of these, its state as JSON, a listener
-//	           and the screens' actions (UI-HANDOFF.md section 5.4)
+//	           and the screens' actions, including the member's private inbox preferences
 //	read       sidecar_mail_read.go: the backends' mail reads, the core's MailClient inbox calls or ur daemon's mail.list,
 //	           mail.read, mail.unread, mail.flags and mail.status; and MarkSeen, the seen flag a person sets, as the
 //	           summary card's "Mark these read" does (MAILCAL-M13-10)
@@ -129,6 +129,8 @@ const (
 // daemon_mail.go; the burner, vault and group ones in their files). The js leg links none of this file.
 const (
 	sidecarControlMethodIdList           = "id.ls"
+	sidecarControlMethodInboxSettings    = "mail.inbox_settings"
+	sidecarControlMethodInboxSettingsSet = "mail.inbox_settings.set"
 	sidecarControlMethodIndexerDesignate = "indexer.designate"
 	sidecarControlMethodIndexerRetire    = "indexer.retire_scope"
 	sidecarControlMethodMailCoverage     = "mail.coverage"
@@ -239,6 +241,12 @@ type sidecarMailBackend interface {
 	// the send a send_id names, each per recipient domain.
 	checkSend(ctx context.Context, draft *SidecarDraft) (*sidecar.SmtpSendCheck, error)
 	sendResult(ctx context.Context, sendId sidecar.Id) (*sidecar.SmtpSendResult, error)
+}
+
+// The book's private inbox preferences on backends that provide them.
+type sidecarMailInboxSettingsBackend interface {
+	inboxSettings(ctx context.Context) (map[string]*sidecar.MailInboxPreference, error)
+	setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error
 }
 
 // The mail component's factory: the core's MailClient, which attaches to the core's generations as the "mail"
@@ -362,7 +370,7 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeUnavailable
 	case errors.Is(err, errSidecarMailReceiverLocal):
 		return sidecarMailCodeRefused
-	case errors.Is(err, sidecar.ErrMailVaultNotConsented):
+	case errors.Is(err, sidecar.ErrMailVaultNotConsented), errors.Is(err, sidecar.ErrMailInboxPreferenceNotConsented):
 		return sidecarMailCodeNotConsented
 	case errors.Is(err, sidecar.ErrMailNoMailbox), errors.Is(err, sidecar.ErrMailNoConfig):
 		return sidecarMailCodeNoMailbox
@@ -409,6 +417,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigNoGate, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailReposNoState, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailVaultNotConsented, sidecarMailCodeNotConsented},
+		{sidecar.ErrMailInboxPreferenceNotConsented, sidecarMailCodeNotConsented},
 		{sidecar.ErrMailNoMailbox, sidecarMailCodeNoMailbox},
 		{sidecar.ErrMailNoConfig, sidecarMailCodeNoMailbox},
 		{sidecar.ErrMailConfigAddressTaken, sidecarMailCodeTaken},
@@ -583,6 +592,22 @@ type sidecarMailCoreBackend struct {
 	client *sidecar.MailClient
 }
 
+// The native core's preferences for the member's own mailbox.
+func (self *sidecarMailCoreBackend) inboxSettings(ctx context.Context) (map[string]*sidecar.MailInboxPreference, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.InboxSettings(ctx)
+}
+
+// The native core's authorized change to one inbox.
+func (self *sidecarMailCoreBackend) setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error {
+	if self.client == nil {
+		return sidecar.ErrMailUnbound
+	}
+	return self.client.SetInboxSettings(ctx, update)
+}
+
 // See sidecarMailBackend.
 func (self *sidecarMailCoreBackend) aliases(ctx context.Context) ([]*SidecarAlias, error) {
 	if self.client == nil {
@@ -744,6 +769,32 @@ type sidecarControlMailParams struct {
 	Network string `json:"network,omitempty"`
 }
 
+// Request to change the member's preferences for one inbox on the paired network.
+type sidecarControlInboxSettingsParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.MailInboxPreferenceUpdate
+}
+
+// The daemon's confirmed read of the member's private preferences.
+func (self *sidecarMailRemoteBackend) inboxSettings(ctx context.Context) (map[string]*sidecar.MailInboxPreference, error) {
+	var preferences map[string]*sidecar.MailInboxPreference
+	params := &sidecarControlMailParams{Network: self.network()}
+	if err := self.remote.call(ctx, sidecarControlMethodInboxSettings, params, true, &preferences); err != nil {
+		return nil, sidecarMailRemoteErr(err, "read inbox settings through its daemon")
+	}
+	if preferences == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return preferences, nil
+}
+
+// The daemon's confirmed change to one inbox, with explicit false values preserved.
+func (self *sidecarMailRemoteBackend) setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error {
+	params := &sidecarControlInboxSettingsParams{Network: self.network(), MailInboxPreferenceUpdate: *update}
+	err := self.remote.call(ctx, sidecarControlMethodInboxSettingsSet, params, true, nil)
+	return sidecarMailRemoteErr(err, "change inbox settings through its daemon")
+}
+
 type sidecarControlMailCoverageReply struct {
 	Coverage string `json:"coverage"`
 	Copy     string `json:"copy,omitempty"`
@@ -759,6 +810,8 @@ func (self *sidecarMailRemoteBackend) receiverCoverage(ctx context.Context) (str
 }
 
 var (
-	_ sidecarMailBackend = (*sidecarMailCoreBackend)(nil)
-	_ sidecarMailBackend = (*sidecarMailRemoteBackend)(nil)
+	_ sidecarMailBackend              = (*sidecarMailCoreBackend)(nil)
+	_ sidecarMailBackend              = (*sidecarMailRemoteBackend)(nil)
+	_ sidecarMailInboxSettingsBackend = (*sidecarMailCoreBackend)(nil)
+	_ sidecarMailInboxSettingsBackend = (*sidecarMailRemoteBackend)(nil)
 )
