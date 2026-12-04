@@ -378,11 +378,7 @@ func (self *DeviceLocal) AddProvideShareStatusChangeListener(listener ProvideSha
 // Pauses the provider's contract manager while the platform's pause or the
 // share budget holds, and resumes it when neither does.
 func (self *DeviceLocal) applyProvidePaused() {
-	client, platformPaused := func() (*connect.Client, bool) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return self.providerClient(), self.platformProvidePaused
-	}()
+	client, platformPaused := self.currentProviderClient(), self.platformProvidePaused.Load()
 	if client == nil {
 		return
 	}
