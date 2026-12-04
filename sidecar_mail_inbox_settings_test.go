@@ -231,7 +231,8 @@ func TestMailInboxSettingsRemoteRejectsStaleSelection(t *testing.T) {
 		resume <- struct{}{}
 		result := <-results
 		if result.err != nil || !strings.Contains(result.body, `"code":"MAIL_UNAVAILABLE"`) ||
-			strings.Contains(result.body, "Old network's private name") || strings.Contains(result.body, `"ok":true`) {
+			strings.Contains(result.body, "Old network's private name") || strings.Contains(result.body, address) ||
+			strings.Contains(result.body, `"ok":true`) {
 			t.Fatalf("stale %s: %+v", request.method, result)
 		}
 	}

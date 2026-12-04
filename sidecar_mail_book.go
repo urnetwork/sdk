@@ -13,7 +13,8 @@
 //	                         and groups; the categories, this member's burners each
 //	                         with its state and the vault entries under its label; the vault entries of no burner; the
 //	                         network's people; and the parts that could not be read, each with its MAIL_ code. It
-//	                         carries no password, note, TOTP secret or code: Entry and Codes answer those on request
+//	                         carries no password, note, TOTP secret or code: Entry and Codes answer those on request.
+//	                         A selection change during a remote read leaves the book unavailable
 //	AddListener(listener)    OnBookChanged once an action through the book changed something, and once a refresh,
 //	                         every BookRefreshInterval while a listener is held, reads a State other than the one last
 //	                         answered, a change another device made among them; on a Go thread, so hop to the UI's
@@ -343,21 +344,28 @@ func (self *SidecarMailBook) State() (string, error) {
 // Reads every part of the state, each part the backend refuses named in Unavailable rather than failing the rest.
 func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	backend := self.mail.backend
+	var pinned *sidecarMailRemoteBackend
 	var selectionErr error
 	if remote, ok := backend.(*sidecarMailRemoteBackend); ok {
 		selection, err := remote.inboxSettingsSelection(ctx)
 		selectionErr = err
 		if err == nil {
-			backend = &sidecarMailRemoteBackend{remote: remote.remote, bookSelection: &selection}
+			pinned = &sidecarMailRemoteBackend{remote: remote.remote, bookSelection: &selection}
+			backend = pinned
 		}
 	}
-	state := &sidecarMailBookState{
-		Addresses:  []*sidecarMailBookAddress{},
-		Groups:     []*sidecarMailBookGroup{},
-		Categories: []*sidecarMailBookCategory{},
-		Entries:    []*sidecarMailBookSite{},
-		People:     []*sidecarMailBookPerson{},
+	emptyState := func() *sidecarMailBookState {
+		return &sidecarMailBookState{
+			Coverage:     SidecarReceiverCoverageForegroundOnly,
+			CoverageCopy: sidecar.MailCoverageCopy(sidecar.MailCoverageForegroundOnly),
+			Addresses:    []*sidecarMailBookAddress{},
+			Groups:       []*sidecarMailBookGroup{},
+			Categories:   []*sidecarMailBookCategory{},
+			Entries:      []*sidecarMailBookSite{},
+			People:       []*sidecarMailBookPerson{},
+		}
 	}
+	state := emptyState()
 	unavailable := func(part string, err error) {
 		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error()})
 	}
@@ -480,6 +488,10 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 				group.MailInboxPreference = forAddress(group.Address)
 			}
 		}
+	}
+	if pinned != nil && pinned.networkSelection() != *pinned.bookSelection {
+		state = emptyState()
+		unavailable("book", errSidecarMailUnavailable)
 	}
 	return state
 }
