@@ -46,7 +46,7 @@ func newTestProxiedSpaceSocks(t *testing.T) *testProxiedSpaceSocks {
 	}
 	serve := func(conn net.Conn) {
 		defer conn.Close()
-		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		conn.SetDeadline(time.Now().Add(testingScaled(10 * time.Second)))
 		greeting := make([]byte, 2)
 		if _, err := io.ReadFull(conn, greeting); err != nil {
 			return

@@ -248,7 +248,7 @@ func newTestSubscriptionBalanceVc(
 
 func awaitCondition(t *testing.T, message string, condition func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testingScaled(5 * time.Second))
 	for time.Now().Before(deadline) {
 		if condition() {
 			return

@@ -1146,7 +1146,7 @@ func TestClientLimitRetriesInALoopKeepTheBackoff(t *testing.T) {
 		connection = platform.nextConnectionDeclaring(t, "")
 		waitProviderSettled(t, device)
 		connection.closeForClientLimit()
-		deadline := time.Now().Add(30 * time.Second)
+		deadline := time.Now().Add(testingScaled(30 * time.Second))
 		for !held() {
 			if time.Now().After(deadline) {
 				t.Fatal("the refused redial did not hold the device")

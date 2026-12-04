@@ -491,7 +491,7 @@ func TestDeviceLocalProviderExtenderReplacedWhenTheTcpPortIsLostBeforeItsFirstRe
 	t.Cleanup(func() { close(holdBind) })
 	binds.setHold(holdBind)
 	binds.current().fail()
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for {
 		// the provider has the role a moment after the role has started
 		role := fixture.extender()
@@ -580,7 +580,7 @@ func TestDeviceLocalProviderExtenderPostsARecordMissingACarrierWhenItReturns(t *
 
 	holdingQuicBind.Store(true)
 	(*quicConn.Load()).Close()
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for slices.Contains(fixture.extender().currentServer().Carriers(), connect.ExtenderCarrierQuic) {
 		if deadline.Before(time.Now()) {
 			t.Fatal("the server did not lose its quic carrier")
@@ -767,7 +767,7 @@ func testExtenderRestartWaitUnder(t *testing.T, waits chan time.Duration, maxWai
 // Waits for the provider to be running another role than `role`.
 func testExtenderRoleReplaced(t *testing.T, fixture *testProvideExtenderFixture, role *deviceLocalExtender) {
 	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for {
 		if current := fixture.extender(); current != nil && current != role {
 			return

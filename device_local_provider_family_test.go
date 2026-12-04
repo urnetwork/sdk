@@ -267,7 +267,7 @@ func TestDeviceLocalProviderMigrationBuildsGroupAndKeepsOldOnTimeout(t *testing.
 	if group.Ipv4Transport() == nil || group.Ipv6Transport() == nil {
 		t.Fatal("replacement group is missing its pinned transports")
 	}
-	for deadline := time.Now().Add(10 * time.Second); provider.migrating.Load() && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(testingScaled(10 * time.Second)); provider.migrating.Load() && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if provider.migrating.Load() {

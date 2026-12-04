@@ -359,7 +359,7 @@ func TestClientLeaseRequestsBeyondTheBoundAreClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.Close()
-	second.SetDeadline(time.Now().Add(10 * time.Second))
+	second.SetDeadline(time.Now().Add(testingScaled(10 * time.Second)))
 	_, err = io.ReadFull(second, make([]byte, 1))
 	connect.AssertEqual(t, errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF), true)
 }

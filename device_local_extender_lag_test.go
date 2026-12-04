@@ -319,7 +319,7 @@ func testOpenProvideMeasurementSession(
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(testingScaled(30 * time.Second)))
 	messageType, messageBytes, err := conn.ReadMessage()
 	if err != nil {
 		t.Fatal(err)
@@ -451,7 +451,7 @@ func TestDeviceLocalProviderExtenderMeasurementAdmitsATicket(t *testing.T) {
 // Reads one session's messages until it closes, and returns how it closed.
 func testProvideMeasurementSessionClose(t *testing.T, conn *websocket.Conn) *websocket.CloseError {
 	t.Helper()
-	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(testingScaled(30 * time.Second)))
 	for {
 		if _, _, err := conn.ReadMessage(); err != nil {
 			closeErr := &websocket.CloseError{}
@@ -489,7 +489,7 @@ func testOpenProvideMeasurementSessionConn(
 	t.Cleanup(func() {
 		conn.Close()
 	})
-	conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(testingScaled(30 * time.Second)))
 	_, messageBytes, err := conn.ReadMessage()
 	if err != nil {
 		t.Fatal(err)
