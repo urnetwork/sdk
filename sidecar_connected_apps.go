@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 // Hears a changed Connected apps state on a Go thread.
@@ -45,6 +46,8 @@ type SidecarConnectedApps struct {
 	wake     chan struct{}
 	changed  chan struct{}
 
+	closeOnce sync.Once
+
 	stateLock    sync.Mutex
 	api          *Api
 	apiRevision  uint64
@@ -53,6 +56,8 @@ type SidecarConnectedApps struct {
 	stateScope   sidecarConnectedAppsScope
 	stateJson    string
 	listeners    map[*sidecarConnectedAppsListen]struct{}
+
+	removeLocalWatch func()
 }
 
 // One subscription. Two registrations of one listener close independently.
@@ -119,6 +124,96 @@ type sidecarConnectedAppsCharge struct {
 
 const sidecarConnectedAppsEmptyState = `{"signed_in":false,"sites":[]}`
 
+// The Connected apps controller for this Sidecar. The same handle is returned after Close.
+func (self *Sidecar) ConnectedApps() *SidecarConnectedApps {
+	apps, _ := traceWithReturn(func() *SidecarConnectedApps {
+		apps, local := func() (*SidecarConnectedApps, *sidecar.Sidecar) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.connectedApps != nil {
+				return self.connectedApps, nil
+			}
+			local := self.local
+			if self.closed {
+				local = nil
+			}
+			apps := newSidecarConnectedApps(self.ctx, sidecarConnectedAppsLocalNetwork(local), defaultSidecarConnectedAppsSettings())
+			if self.closed {
+				apps.cancel()
+			}
+			self.connectedApps = apps
+			return apps, local
+		}()
+		if local != nil {
+			apps.watchLocalSelection(local)
+		}
+		return apps
+	})
+	return apps
+}
+
+// Tracks the local identity as the core installs it. The controller samples this reader under its state lock.
+// A new sidecar id restarts its generation even when it enrolls in the same network.
+func sidecarConnectedAppsLocalNetwork(local *sidecar.Sidecar) func() (string, uint64) {
+	type selection struct {
+		networkId  sidecar.Id
+		sidecarId  sidecar.Id
+		generation int64
+	}
+	var selected selection
+	var revision uint64
+	return func() (string, uint64) {
+		var current selection
+		if local != nil {
+			if identity := local.Identity(); identity != nil && identity.Generation > 0 {
+				if networkId := local.NetworkId(); networkId != nil && *networkId == identity.NetworkId {
+					current = selection{networkId: *networkId, sidecarId: identity.SidecarId, generation: identity.Generation}
+				}
+			}
+		}
+		if selected != current {
+			selected = current
+			revision++
+		}
+		if selected.networkId == (sidecar.Id{}) {
+			return "", revision
+		}
+		return selected.networkId.String(), revision
+	}
+}
+
+// Reads the current selection after a core state event, even while a transport or app listener waits.
+func (self *SidecarConnectedApps) watchLocalSelection(local *sidecar.Sidecar) {
+	wake := make(chan struct{}, 1)
+	remove := local.AddEventCallback(func(event sidecar.SidecarEvent) {
+		if event.Kind == sidecar.SidecarEventState {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
+	})
+	self.stateLock.Lock()
+	if self.ctx.Err() != nil {
+		self.stateLock.Unlock()
+		remove()
+		return
+	}
+	self.removeLocalWatch = remove
+	self.stateLock.Unlock()
+	go connect.HandleError(func() {
+		// Subscribe before the first read to cover an enrollment during attachment.
+		for {
+			self.refreshScope(false)
+			select {
+			case <-self.ctx.Done():
+				return
+			case <-wake:
+			}
+		}
+	})
+}
+
 // Starts the view's workers. network reads the selected network and revision without making an RPC.
 func newSidecarConnectedApps(ctx context.Context, network func() (string, uint64), settings sidecarConnectedAppsSettings) *SidecarConnectedApps {
 	return newSidecarConnectedAppsWith(ctx, network, settings, time.After)
@@ -143,14 +238,22 @@ func newSidecarConnectedAppsWith(ctx context.Context, network func() (string, ui
 
 // Ends the view, its API requests and its listeners.
 func (self *SidecarConnectedApps) close() {
-	self.cancel()
-	self.stateLock.Lock()
-	self.stopApiWatch = nil
-	self.api = nil
-	self.stateScope = sidecarConnectedAppsScope{}
-	self.stateJson = sidecarConnectedAppsEmptyState
-	clear(self.listeners)
-	self.stateLock.Unlock()
+	self.closeOnce.Do(func() {
+		self.cancel()
+		self.stateLock.Lock()
+		removeLocalWatch := self.removeLocalWatch
+		self.removeLocalWatch = nil
+		self.stopApiWatch = nil
+		self.api = nil
+		self.network = nil
+		self.stateScope = sidecarConnectedAppsScope{}
+		self.stateJson = sidecarConnectedAppsEmptyState
+		clear(self.listeners)
+		self.stateLock.Unlock()
+		if removeLocalWatch != nil {
+			removeLocalWatch()
+		}
+	})
 }
 
 // Uses the person's network sign-in from api and refreshes the state. Nil clears the sign-in.
@@ -218,12 +321,21 @@ func (self *SidecarConnectedApps) State() (string, error) {
 
 // Reconciles the selected Sidecar network, then asks the worker for a fresh list.
 func (self *SidecarConnectedApps) Refresh() {
+	self.refreshScope(true)
+}
+
+// A core event refreshes the list when it changes the selection.
+func (self *SidecarConnectedApps) refreshScope(force bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.ctx.Err() == nil {
-		if scope := self.scopeWithLock(); scope != self.stateScope {
-			self.setStateWithLock(scope, sidecarConnectedAppsEmptyState)
-		}
+	if self.ctx.Err() != nil {
+		return
+	}
+	if scope := self.scopeWithLock(); scope != self.stateScope {
+		self.setStateWithLock(scope, sidecarConnectedAppsEmptyState)
+		force = true
+	}
+	if force {
 		self.queueRefresh()
 	}
 }
@@ -295,9 +407,9 @@ func (self *SidecarConnectedApps) capture() sidecarConnectedAppsCall {
 
 // The current selected account and network, with stateLock held.
 func (self *SidecarConnectedApps) scopeWithLock() sidecarConnectedAppsScope {
-	networkId, networkRevision := self.network()
-	scope := sidecarConnectedAppsScope{
-		api: self.api, apiRevision: self.apiRevision, networkId: networkId, networkRevision: networkRevision,
+	scope := sidecarConnectedAppsScope{api: self.api, apiRevision: self.apiRevision}
+	if self.network != nil {
+		scope.networkId, scope.networkRevision = self.network()
 	}
 	if self.api != nil {
 		scope.apiClosed = self.api.ctx == nil || self.api.ctx.Err() != nil
@@ -328,7 +440,10 @@ func (self *sidecarConnectedAppsCall) credentialRefusal() *SidecarResult {
 		userId.id == [16]byte{} || networkId.id == [16]byte{} {
 		return sidecarConnectedAppsNeedSignIn()
 	}
-	if self.scope.networkId != "" && self.scope.networkId != networkId.String() {
+	if self.scope.networkId == "" {
+		return &SidecarResult{Code: "unavailable", Message: "The Connected apps network is unavailable."}
+	}
+	if self.scope.networkId != networkId.String() {
 		return &SidecarResult{Code: "wrong_network", Message: "The sign-in is for another network."}
 	}
 	return nil

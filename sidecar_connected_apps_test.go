@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 type testConnectedAppsListener struct {
@@ -309,6 +311,169 @@ func TestSidecarConnectedAppsRefreshClearsAFormerNetwork(t *testing.T) {
 		}
 		return strings.Contains(state, `"code":"wrong_network"`)
 	})
+}
+
+// A real local enrollment selects the network. A re-enrollment clears that generation's view while its read waits.
+func TestSidecarConnectedAppsFollowsLocalEnrollment(t *testing.T) {
+	coreServer := httptest.NewServer(newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/sidecar/bind":
+			var body struct{ Binding []byte }
+			if err := json.Unmarshal(request.body, &body); err == nil {
+				if binding, err := sidecar.VerifySidecarIdentityBinding(body.Binding); err == nil {
+					return http.StatusOK, map[string]int64{"generation": binding.Generation}
+				}
+			}
+			return http.StatusBadRequest, nil
+		case "/network/remove-client":
+			return http.StatusOK, map[string]any{}
+		}
+		return http.StatusNotFound, nil
+	}))
+	t.Cleanup(coreServer.Close)
+	childIds := []sidecar.Id{sidecar.NewId(), sidecar.NewId()}
+	children := []string{
+		testSidecarChildToken(t, credentialTestNetworkId, childIds[0].String(), 0),
+		testSidecarChildToken(t, credentialTestNetworkId, childIds[1].String(), 0),
+	}
+	var mints atomic.Int32
+	deviceServer := newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/network/auth-client":
+			index := int(mints.Add(1)) - 1
+			if index < len(children) {
+				return http.StatusOK, map[string]any{
+					"by_client_jwt": children[index], "client_id": childIds[index],
+					"admin_refused": true, "strict_exp": true,
+				}
+			}
+		case "/auth/refresh":
+			for _, child := range children {
+				if request.authorization == "Bearer "+child {
+					return http.StatusOK, map[string]string{"by_jwt": child}
+				}
+			}
+		}
+		return http.StatusNotFound, nil
+	})
+	_, deviceApi := newTestApi(t, deviceServer)
+	deviceApi.SetByJwt(dpopTestClientToken(t))
+
+	local := openTestEnrollingSidecar(t, newTestSidecarWorld(t), coreServer.URL)
+	apps := local.ConnectedApps()
+	if apps == nil || apps != local.ConnectedApps() {
+		t.Fatal("a local Sidecar did not return its one Connected apps controller")
+	}
+	states := make(chan string, 16)
+	sub := apps.AddListener(&testConnectedAppsListener{apps: apps, states: states})
+	defer sub.Close()
+
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	var reads, writes atomic.Int32
+	held, releaseHeld := make(chan struct{}), make(chan struct{})
+	replacement, releaseReplacement := make(chan struct{}), make(chan struct{})
+	api.setHttpGetRaw(func(ctx context.Context, _, _ string) ([]byte, error) {
+		switch reads.Add(1) {
+		case 1:
+			return []byte(`{"sites":[{"origin":"https://first.example","host":"first.example","port":443,"accept_charge":false}]}`), nil
+		case 2:
+			close(held)
+			select {
+			case <-releaseHeld:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			return []byte(`{"sites":[{"origin":"https://late.example","host":"late.example","port":443,"accept_charge":false}]}`), nil
+		case 3:
+			close(replacement)
+			select {
+			case <-releaseReplacement:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return []byte(`{"sites":[{"origin":"https://next.example","host":"next.example","port":443,"accept_charge":false}]}`), nil
+	})
+	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+		writes.Add(1)
+		return []byte(`{"grant_ids":[],"forgotten":true}`), nil
+	})
+	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool {
+		return strings.Contains(state, `"code":"unavailable"`)
+	})
+	forget := func() (string, error) { return apps.Forget("https://first.example") }
+	testConnectedAppsAction(t, forget, false, "unavailable")
+	if reads.Load() != 0 || writes.Load() != 0 {
+		t.Fatal("Connected apps sent a call before the local network was selected")
+	}
+
+	enroll := func() {
+		t.Helper()
+		callback, results := testSidecarResultCallback()
+		local.EnrollWithDevice(&testSidecarEnrollmentDevice{api: deviceApi}, callback)
+		select {
+		case result := <-results:
+			if !result.Ok {
+				t.Fatalf("local enrollment failed: %s", result.Message)
+			}
+		case <-ctx.Done():
+			t.Fatal("local enrollment did not finish")
+		}
+	}
+	enroll()
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "first.example") })
+	first := local.Core().Identity()
+	if first == nil || first.NetworkId.String() != credentialTestNetworkId || first.Generation != 1 {
+		t.Fatal("the local core did not install the first enrollment")
+	}
+	apps.Refresh()
+	select {
+	case <-held:
+	case <-ctx.Done():
+		t.Fatal("the first generation's second read did not reach its barrier")
+	}
+	enroll()
+	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsEmptyState })
+	next := local.Core().Identity()
+	if next == nil || next.NetworkId != first.NetworkId || next.SidecarId != first.SidecarId || next.Generation != 2 {
+		t.Fatal("the local core did not install the replacement generation")
+	}
+	close(releaseHeld)
+	select {
+	case <-replacement:
+	case <-ctx.Done():
+		t.Fatal("the replacement generation did not issue its read")
+	}
+	if state, _ := apps.State(); state != sidecarConnectedAppsEmptyState {
+		t.Fatal("the held read came back after the generation changed")
+	}
+	close(releaseReplacement)
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "next.example") })
+
+	var removals atomic.Int32
+	apps.stateLock.Lock()
+	remove := apps.removeLocalWatch
+	if remove != nil {
+		apps.removeLocalWatch = func() {
+			remove()
+			removals.Add(1)
+		}
+	}
+	apps.stateLock.Unlock()
+	if remove == nil {
+		t.Fatal("the local controller had no selection observer")
+	}
+	local.Close()
+	local.Close()
+	if removals.Load() != 1 || local.ConnectedApps() != apps {
+		t.Fatal("closing the Sidecar did not remove its observer and keep its controller")
+	}
+	if state, _ := apps.State(); state != sidecarConnectedAppsEmptyState {
+		t.Fatal("the closed controller retained state")
+	}
+	testConnectedAppsAction(t, forget, false, "closed")
 }
 
 // An API key or a sign-in of another network cannot send the person's action. A typed server refusal is safe to
