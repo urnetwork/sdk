@@ -219,6 +219,102 @@ func TestTransportConnectPromptConnectStaysNormal(t *testing.T) {
 	}
 }
 
+// The windows of testTransportConnectWindows, whose reader takes the process's
+// pauses out of a stall.
+func testTransportConnectSuspendWindows() (*transportConnectWindow, *transportDelayWindow) {
+	settings := testTransportDelaySettings()
+	settings.transportDelaySuspendTimeout = defaultTransportDelaySuspendTimeout
+	connectWindow := newTransportConnectWindow(context.Background(), settings, nil)
+	connectWindow.reset(1)
+	delayWindow, _ := testTransportDelayWindowWithSettings(settings)
+	return connectWindow, delayWindow
+}
+
+// The reader's evaluations, one a second from fromSeconds up to seconds, which
+// returns the level at seconds.
+func testTransportConnectTick(connectWindow *transportConnectWindow, delayWindow *transportDelayWindow, base time.Time, fromSeconds float64, seconds float64) float64 {
+	for tickSeconds := fromSeconds; tickSeconds < seconds; tickSeconds += 1 {
+		testTransportConnectRead(connectWindow, delayWindow, testTransportConnectAt(base, tickSeconds))
+	}
+	return testTransportConnectLevel(testTransportConnectRead(connectWindow, delayWindow, testTransportConnectAt(base, seconds)))
+}
+
+// A computer falls asleep while its transports dial. Go's monotonic clock counts
+// the sleep on Windows, as these readings do, so the stall read all of it: the
+// worst level as the computer woke, and for the window timeout after the
+// transports connected. The sleep is no time spent trying: the stall goes on
+// from where it was.
+func TestTransportConnectASleepIsNoStall(t *testing.T) {
+	base := testTransportConnectBase()
+	const sleepSeconds = 8 * 60 * 60
+	asleep := func() (*transportConnectWindow, *transportDelayWindow, []*testingTransportConnectCarrier) {
+		connectWindow, delayWindow := testTransportConnectSuspendWindows()
+		carriers := testTransportConnectAdd(t, connectWindow, base, 4)
+		if level := testTransportConnectTick(connectWindow, delayWindow, base, 0, 3); level != 0 {
+			t.Fatalf("a 3 s stall read level %v", level)
+		}
+		return connectWindow, delayWindow, carriers
+	}
+
+	// the reader is the first to run as it wakes
+	connectWindow, delayWindow, carriers := asleep()
+	wake := float64(3 + sleepSeconds)
+	if level := testTransportConnectTick(connectWindow, delayWindow, base, wake, wake+1); level != 0 {
+		t.Fatalf("a stall of 3 s before a sleep and 1 s after it read level %v", level)
+	}
+	for _, carrier := range carriers {
+		testTransportConnectConnect(t, connectWindow, carrier, connect.TransportModeH1, testTransportConnectAt(base, wake+1.5))
+	}
+	if level := testTransportConnectTick(connectWindow, delayWindow, base, wake+2, wake+6); level != 0 {
+		t.Fatalf("the sleep stayed evidence at level %v", level)
+	}
+
+	// a transport is: it connected, or closed, before the reader ran
+	connectWindow, delayWindow, carriers = asleep()
+	for _, carrier := range carriers {
+		testTransportConnectConnect(t, connectWindow, carrier, connect.TransportModeH1, testTransportConnectAt(base, wake))
+	}
+	if level := testTransportConnectTick(connectWindow, delayWindow, base, wake+1, wake+4); level != 0 {
+		t.Fatalf("a connect right after the sleep left level %v", level)
+	}
+	connectWindow, delayWindow, carriers = asleep()
+	for _, carrier := range carriers {
+		if !connectWindow.remove(1, carrier, testTransportConnectAt(base, wake)) {
+			t.Fatal("the window lost a transport of its generation")
+		}
+	}
+	if level := testTransportConnectTick(connectWindow, delayWindow, base, wake+1, wake+4); level != 0 {
+		t.Fatalf("a close right after the sleep left level %v", level)
+	}
+	connectWindow, delayWindow, _ = asleep()
+	testTransportConnectAdd(t, connectWindow, testTransportConnectAt(base, wake), 1)
+	if level := testTransportConnectTick(connectWindow, delayWindow, base, wake+1, wake+2); level != 0 {
+		t.Fatalf("a new transport right after the sleep left level %v", level)
+	}
+
+	// and a stall that goes on after it is one: 3 s before and 12 s after
+	connectWindow, delayWindow, _ = asleep()
+	if level := testTransportConnectTick(connectWindow, delayWindow, base, wake, wake+12); level != 1 {
+		t.Fatalf("a 15 s stall around a sleep read level %v", level)
+	}
+}
+
+// A reader that is late on a busy device still reads the whole stall, and no gap
+// is taken out with the timeout off.
+func TestTransportConnectALateReadingCountsTheStall(t *testing.T) {
+	base := testTransportConnectBase()
+	connectWindow, delayWindow := testTransportConnectSuspendWindows()
+	testTransportConnectAdd(t, connectWindow, base, 4)
+	for _, seconds := range []float64{4, 8, 12} {
+		testTransportConnectRead(connectWindow, delayWindow, testTransportConnectAt(base, seconds))
+	}
+	testTransportConnectExpectLevel(t, connectWindow, delayWindow, base, 16, 1)
+
+	connectWindow, delayWindow = testTransportConnectWindows()
+	testTransportConnectAdd(t, connectWindow, base, 4)
+	testTransportConnectExpectLevel(t, connectWindow, delayWindow, base, 60, 1)
+}
+
 // Connect's own dial pacing on a healthy network reads as no stall: a burst of
 // new dials spread one pacing step apart, a fleet-wide reconnect spread over
 // the reconnect jitter, and one transport stuck beside a working window.
@@ -715,6 +811,11 @@ func TestTransportConnectThresholdsFollowConnectDefaults(t *testing.T) {
 		connect.AssertEqual(t, settings.TransportDelayGoodConnectStall, 5*time.Second)
 		connect.AssertEqual(t, settings.TransportDelayBadConnectStall, 15*time.Second)
 		connect.AssertEqual(t, settings.TransportDelayPromptConnectTimeout, 2*time.Second)
+		connect.AssertEqual(t, settings.transportDelaySuspendTimeout, 5*time.Second)
+	}
+	// far past one evaluation that is late
+	if defaultTransportDelaySuspendTimeout < 5*transportDelayEvaluateInterval {
+		t.Fatal("a late evaluation of a busy device reads as a pause of the process")
 	}
 	settings := DefaultDeviceLocalSettings()
 	connect.AssertEqual(t, settings.GetTransportDelayGoodConnectStallMillis(), int64(5000))

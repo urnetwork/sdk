@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/urnetwork/connect"
 )
@@ -260,6 +262,70 @@ func TestCantReachRuleForgetsFailuresPastTheWindow(t *testing.T) {
 	}
 	if !rule.apiFailure(cantReachTestTimeout, t0.Add(81*time.Second)) {
 		t.Fatal("failures that lasted the hold inside the window did not raise")
+	}
+}
+
+// The reading of time.Now on a device that ran for awake and slept for slept
+// since base, a real reading: the wall part moved by both, and the monotonic
+// part, which stops while the device sleeps, by awake alone. time.Time offers no
+// way to set a monotonic part, so it is set through reflect, as connect's
+// testHostClock does, and the reading is checked to compare as it must.
+func testSleptReading(t *testing.T, base time.Time, awake time.Duration, slept time.Duration) time.Time {
+	t.Helper()
+	reading := base.Add(awake + slept)
+	monotonic := reflect.ValueOf(&reading).Elem().FieldByName("ext")
+	if !monotonic.IsValid() || monotonic.Kind() != reflect.Int64 {
+		t.Fatal("this Go version's time.Time has no monotonic part to set")
+	}
+	*(*int64)(unsafe.Pointer(monotonic.UnsafeAddr())) -= int64(slept)
+	if reading.Sub(base) != awake || reading.Round(0).Sub(base.Round(0)) != awake+slept {
+		t.Fatalf("a reading after %s awake and %s asleep does not compare as one", awake, slept)
+	}
+	return reading
+}
+
+// A phone's sleep is not time between two failures, but it is age: the call cut
+// as the phone fell asleep and the one cut as it woke, hours later, are two
+// blips, however little the phone ran between them.
+func TestCantReachRuleForgetsFailuresFromBeforeASleep(t *testing.T) {
+	rule := newCantReachRule(defaultCantReachSettings())
+	base := time.Now()
+	rule.apiFailure(cantReachTestTimeout, base)
+	// 15s later the phone sleeps for 8 hours, and 10s after it wakes a call
+	// fails: 25s of running, past the hold and inside the window
+	slept := 8 * time.Hour
+	if rule.apiFailure(cantReachTestTimeout, testSleptReading(t, base, 25*time.Second, slept)) {
+		t.Fatal("two failures with a sleep between them raised the prompt")
+	}
+	if rule.apiFailure(cantReachTestTimeout, testSleptReading(t, base, 40*time.Second, slept)) {
+		t.Fatal("raised before the hold, counted from the wake")
+	}
+	if !rule.apiFailure(cantReachTestTimeout, testSleptReading(t, base, 45*time.Second, slept)) {
+		t.Fatal("failures that lasted the hold since the wake did not raise")
+	}
+}
+
+// A sleep inside the window leaves the failures before it, and the hold counts
+// the time the phone ran.
+func TestCantReachRuleHoldDoesNotCountASleep(t *testing.T) {
+	rule := newCantReachRule(defaultCantReachSettings())
+	base := time.Now()
+	rule.apiFailure(cantReachTestTimeout, base)
+	if rule.apiFailure(cantReachTestTimeout, testSleptReading(t, base, 5*time.Second, 30*time.Second)) {
+		t.Fatal("a 30s sleep counted toward the hold")
+	}
+	if !rule.apiFailure(cantReachTestTimeout, testSleptReading(t, base, 20*time.Second, 30*time.Second)) {
+		t.Fatal("failures that lasted the hold around a short sleep did not raise")
+	}
+}
+
+// A wall clock that is set back keeps no failure past the window.
+func TestCantReachRuleForgetsFailuresWithTheClockSetBack(t *testing.T) {
+	rule := newCantReachRule(defaultCantReachSettings())
+	base := time.Now()
+	rule.apiFailure(cantReachTestTimeout, base)
+	if rule.apiFailure(cantReachTestTimeout, testSleptReading(t, base, 61*time.Second, -time.Hour)) {
+		t.Fatal("two failures a minute apart raised the prompt after the clock was set back")
 	}
 }
 

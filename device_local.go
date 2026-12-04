@@ -497,6 +497,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		TransportDelayGoodConnectStall:     defaultTransportDelayGoodConnectStall,
 		TransportDelayBadConnectStall:      defaultTransportDelayBadConnectStall,
 		TransportDelayPromptConnectTimeout: defaultTransportDelayPromptConnectTimeout,
+		transportDelaySuspendTimeout:       defaultTransportDelaySuspendTimeout,
 
 		// a user's retry after acting on the client limit prompt dials at most
 		// this often (DeviceLocal.RetryClientLimit)
@@ -973,6 +974,12 @@ type DeviceLocalSettings struct {
 	//
 	//gomobile:noexport time.Duration — bound as GetTransportDelayPromptConnectTimeoutMillis/SetTransportDelayPromptConnectTimeoutMillis
 	TransportDelayPromptConnectTimeout time.Duration
+	// How long a gap between two readings of a stall is a pause of the process,
+	// as the device slept, which is no time spent connecting
+	// (transport_connect.go). During a stall they are a second apart. Non-positive
+	// counts every gap. Unexported, so the bound settings and the c abi json do
+	// not change.
+	transportDelaySuspendTimeout time.Duration
 	// the least time between two client limit holds RetryClientLimit ends.
 	// Each retry is one dial the platform judges again, and a refusal starts a
 	// new hold of at least 15 minutes, so this bounds the dials an app or a
