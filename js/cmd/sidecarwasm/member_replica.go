@@ -58,6 +58,7 @@ func (self *pageNetwork) closeReplica() {
 	if replica != nil {
 		replica.Close()
 	}
+	self.supportLog.Close()
 }
 
 // Reads require this identity's active browser admission. The HTTP leg and a
@@ -87,18 +88,27 @@ func (self *pageNetwork) pageApprovals() (*sidecar.PageApprovalChannel, error) {
 		return nil, err
 	}
 	self.replicaLock.Lock()
-	defer self.replicaLock.Unlock()
 	if self.closed || self.replica == nil {
+		self.replicaLock.Unlock()
 		return nil, sidecar.ErrSidecarClosed
 	}
-	if self.approvals == nil {
-		approvals, err := self.replica.OpenPageApprovals(self.ctx, nil)
-		if err != nil {
-			return nil, err
-		}
+	if approvals := self.approvals; approvals != nil {
+		self.replicaLock.Unlock()
+		return approvals, nil
+	}
+	approvals, err := self.replica.OpenPageApprovals(self.ctx, nil)
+	if err == nil {
 		self.approvals = approvals
 	}
-	return self.approvals, nil
+	self.replicaLock.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	// The verified channel can proceed while its bounded support buffer attaches to sealed storage.
+	if self.supportLog != nil {
+		go self.supportLog.Start(self.local.LocalStore())
+	}
+	return approvals, nil
 }
 
 func (self *pageNetwork) sharedMailbox() (sidecar.Id, bool) {

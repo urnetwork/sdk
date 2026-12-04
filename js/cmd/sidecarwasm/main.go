@@ -123,6 +123,7 @@ type pageNetwork struct {
 	instance     *sidecar.SidecarInstance
 	local        *sidecar.Sidecar
 	worker       *sidecarworker.Worker
+	supportLog   *pageSupportLog
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
 	// the parts the leg registers, started once the network opened; none for a quick burner
@@ -200,18 +201,22 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
+	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
+	supportLog := newPageSupportLog(settings, memberDevice)
 	local, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
 	if err != nil {
+		supportLog.Close()
 		instance.Close()
 		return nil, err
 	}
 	network := &pageNetwork{
 		ctx:          self.ctx,
 		networkId:    networkId,
-		memberDevice: config.MemberDevice && pageLegName == "sidecar_page",
+		memberDevice: memberDevice,
 		settings:     settings,
 		instance:     instance,
 		local:        local,
+		supportLog:   supportLog,
 	}
 	workerSettings := sidecarworker.DefaultWorkerSettings()
 	workerSettings.DirectoryViewCoalesce = settings.Directory.ViewCoalesce
@@ -237,6 +242,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	})
 	if err != nil {
 		local.Close()
+		supportLog.Close()
 		instance.Close()
 		return nil, err
 	}
