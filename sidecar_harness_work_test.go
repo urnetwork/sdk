@@ -265,6 +265,16 @@ func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 }
 
 func TestSidecarHarnessWorkStopsAtPublicClose(t *testing.T) {
+	t.Run("held_core_teardown", func(t *testing.T) {
+		testSidecarHarnessWorkStopsAtPublicClose(t, false)
+	})
+	t.Run("concurrent_close", func(t *testing.T) {
+		testSidecarHarnessWorkStopsAtPublicClose(t, true)
+	})
+}
+
+func testSidecarHarnessWorkStopsAtPublicClose(t *testing.T, holdRemoval bool) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		settings := DefaultSidecarSettings()
 		settings.HostClass = SidecarHostClassAndroid
@@ -275,10 +285,24 @@ func TestSidecarHarnessWorkStopsAtPublicClose(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if owned.ctx() != local.ctx || owned.args.harnessWorkCtx != local.events.ctx {
+		if owned.ctx() != local.ctx || owned.args.harnessWorkCtx != local.events.ctx ||
+			owned.args.harnessWorkClosed == nil || owned.args.harnessWorkClosed() {
 			t.Fatal("the local constructor did not give Work the event lifetime alongside the ordinary Harness lifetime")
 		}
 		coreClosing, releaseCore := holdTestSidecarClose(t, local)
+		removing, releaseRemoval := make(chan struct{}), make(chan struct{})
+		unblockRemoval := sync.OnceFunc(func() { close(releaseRemoval) })
+		defer unblockRemoval()
+		if holdRemoval {
+			local.stateLock.Lock()
+			remove := local.removeEventCallback
+			local.removeEventCallback = func() {
+				close(removing)
+				<-releaseRemoval
+				remove()
+			}
+			local.stateLock.Unlock()
+		}
 
 		// Use the public constructor's owner arguments with the scripted
 		// Harness so the run can report work without network enrollment.
@@ -325,8 +349,21 @@ func TestSidecarHarnessWorkStopsAtPublicClose(t *testing.T) {
 			local.Close()
 			close(closeReturned)
 		}()
-		awaitTestSidecarCloseValue(t, closeReturned)
-		awaitTestSidecarCloseValue(t, coreClosing)
+		if holdRemoval {
+			awaitTestSidecarCloseValue(t, removing)
+			secondReturned := make(chan struct{})
+			go func() {
+				local.Close()
+				close(secondReturned)
+			}()
+			awaitTestSidecarCloseValue(t, secondReturned)
+			if work.ctx.Err() != nil {
+				t.Fatal("the first closer passed event removal before the second returned")
+			}
+		} else {
+			awaitTestSidecarCloseValue(t, closeReturned)
+			awaitTestSidecarCloseValue(t, coreClosing)
+		}
 		if err := view.ctx().Err(); err != nil {
 			t.Fatalf("the ordinary Harness lifetime ended before core teardown: %v", err)
 		}
@@ -349,13 +386,24 @@ func TestSidecarHarnessWorkStopsAtPublicClose(t *testing.T) {
 			!errors.Is(err, context.Canceled) {
 			t.Fatalf("a new subscription was admitted during owner teardown: %v", err)
 		}
-		awaitTestSidecarCloseValue(t, detached)
+		if holdRemoval {
+			// Hold the first closer and make the queued report eligible.
+			time.Sleep(view.settings.WorkUpdateMinInterval)
+		} else {
+			awaitTestSidecarCloseValue(t, detached)
+		}
 		unblock()
 		synctest.Wait()
 		select {
 		case <-states:
 			t.Fatal("queued work reached the listener after public Close returned")
 		default:
+		}
+		awaitTestSidecarCloseValue(t, detached)
+		if holdRemoval {
+			unblockRemoval()
+			awaitTestSidecarCloseValue(t, closeReturned)
+			awaitTestSidecarCloseValue(t, coreClosing)
 		}
 
 		releaseCore()

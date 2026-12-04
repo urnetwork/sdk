@@ -22,11 +22,12 @@ var errSidecarHarnessWorkLocal = errors.New("harness: work views require an in-p
 // SidecarHarnessWork is the person's local work view of one agent and run.
 // The view is read-only and safe for concurrent use.
 type SidecarHarnessWork struct {
-	ctx     context.Context
-	harness *sidecar.Harness
-	clock   sidecar.Clock
-	agentId sidecar.Id
-	runId   sidecar.Id
+	ctx         context.Context
+	ownerClosed func() bool
+	harness     *sidecar.Harness
+	clock       sidecar.Clock
+	agentId     sidecar.Id
+	runId       sidecar.Id
 }
 
 // SidecarHarnessWorkListener receives the initial state and later snapshots
@@ -48,18 +49,18 @@ func (self *SidecarHarness) Work(agentId, runId string) (*SidecarHarnessWork, er
 		if agentErr != nil || runErr != nil || agent == (sidecar.Id{}) || run == (sidecar.Id{}) {
 			return nil, errSidecarHarnessRequest
 		}
-		ctx := self.ctx()
+		work := &SidecarHarnessWork{ctx: self.ctx(), harness: self.harness, clock: self.clock, agentId: agent, runId: run}
 		if self.args != nil && self.args.harnessWorkCtx != nil {
-			ctx = self.args.harnessWorkCtx
+			work.ctx = self.args.harnessWorkCtx
+			work.ownerClosed = self.args.harnessWorkClosed
 		}
-		work := &SidecarHarnessWork{ctx: ctx, harness: self.harness, clock: self.clock, agentId: agent, runId: run}
-		if err := work.ctx.Err(); err != nil {
+		if err := work.check(); err != nil {
 			return nil, err
 		}
 		if _, err := work.harness.WorkState(agent, run); err != nil {
 			return nil, err
 		}
-		if err := work.ctx.Err(); err != nil {
+		if err := work.check(); err != nil {
 			return nil, err
 		}
 		return work, nil
@@ -125,7 +126,7 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 	ctx, cancel := context.WithCancel(self.ctx)
 	updates := &sidecarHarnessWorkUpdates{wake: make(chan struct{}, 1)}
 	initial, unsubscribe, err := subscribeWork(self.agentId, self.runId, func(event *sidecar.HarnessEvent) {
-		if ctx.Err() == nil && event.Enclave == "" {
+		if ctx.Err() == nil && event.Enclave == "" && self.check() == nil {
 			updates.offer(event.WorkUpdate())
 		}
 	})
@@ -153,7 +154,7 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 		// A callback panic can contain private report text.
 		_ = trace(func() {
 			deliveredAt := self.clock.Now()
-			if ctx.Err() == nil {
+			if ctx.Err() == nil && self.check() == nil {
 				listener.OnWorkState(encoded)
 				self.follow(ctx, listener, updates, state, sidecarHarnessWorkCursorOf(initial), deliveredAt)
 			}
@@ -173,7 +174,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 	tick := sidecar.ClockAfterAt(self.clock, nextDelivery)
 	missingOnTick := false
 	retire := false
-	for ctx.Err() == nil {
+	for ctx.Err() == nil && self.check() == nil {
 		timed := false
 		select {
 		case <-ctx.Done():
@@ -182,6 +183,9 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 		case <-tick:
 			timed = true
 			tick = self.clock.After(interval)
+		}
+		if err := self.check(); err != nil {
+			return
 		}
 		if self.clock.Now().Before(nextDelivery) {
 			continue
@@ -211,7 +215,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 				}
 				lastState = state
 				nextDelivery = self.clock.Now().Add(interval)
-				if ctx.Err() != nil {
+				if ctx.Err() != nil || self.check() != nil {
 					return
 				}
 				listener.OnWorkState(encoded)
@@ -220,7 +224,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 		}
 		if retire {
 			state, err := self.json(&sidecarHarnessWorkClosed{Agent: self.agentId, Run: self.runId, Closed: true})
-			if err == nil && ctx.Err() == nil {
+			if err == nil && ctx.Err() == nil && self.check() == nil {
 				listener.OnWorkState(state)
 			}
 			return
@@ -292,7 +296,15 @@ func (self *SidecarHarnessWork) check() error {
 	if self.harness == nil || self.ctx == nil {
 		return errSidecarHarnessWorkLocal
 	}
-	return self.ctx.Err()
+	if err := self.ctx.Err(); err != nil {
+		return err
+	}
+	// A concurrent Close can return after the owner marks itself closed
+	// and before the first caller cancels its event context.
+	if self.ownerClosed != nil && self.ownerClosed() {
+		return context.Canceled
+	}
+	return nil
 }
 
 func (self *SidecarHarnessWork) snapshot(update *sidecar.HarnessWorkUpdate) *sidecarHarnessWorkState {
@@ -342,7 +354,7 @@ func (self *SidecarHarnessWork) json(value any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := self.ctx.Err(); err != nil {
+	if err := self.check(); err != nil {
 		return "", err
 	}
 	return encoded, nil

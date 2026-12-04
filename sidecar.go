@@ -701,8 +701,10 @@ type sidecarComputeArgs struct {
 	remote sidecarBackend
 	// The most recent app-wide report, when a new local Harness joins after that report.
 	foreground *bool
-	// The local app's Work view ends at public Close, before the core finishes closing.
+	// The local app's events context retires Work before core teardown.
 	harnessWorkCtx context.Context
+	// The owner's close flag also fences admission while event removal is in progress.
+	harnessWorkClosed func() bool
 }
 
 // This Sidecar's args, read under stateLock.
@@ -756,6 +758,11 @@ func (self *Sidecar) NewHarness(settingsJson string) (*SidecarHarness, error) {
 		args := self.computeArgs()
 		if args.local != nil && self.events != nil {
 			args.harnessWorkCtx = self.events.ctx
+			args.harnessWorkClosed = func() bool {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				return self.closed
+			}
 		}
 		if self.foregroundReported && args.local != nil {
 			foreground := self.foreground
