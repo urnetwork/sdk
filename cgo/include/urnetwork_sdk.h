@@ -3115,6 +3115,7 @@ bool urnet_can_exclude_exit_location(const char* location_json);
 bool urnet_can_favorite_location(const char* location_json);
 bool urnet_cant_reach_on_stall(const char* previous_stall_reason, const char* stall_reason);
 bool urnet_check_crypto_payment_uri(const char* asset, const char* uri, const char* address);
+char* urnet_check_release_signatures(const char* version, const char* file_name, const uint8_t* sha256_sums, int32_t sha256_sums_len, const uint8_t* sig, int32_t sig_len, const uint8_t* sigs, int32_t sigs_len, char** out_error);
 char* urnet_classify_balance_code_redeem(const char* result_json, const char* redeemed_codes_json, const char* secret);
 char* urnet_classify_subscription_store(const char* store);
 char* urnet_client_event_names(void);
@@ -6391,6 +6392,14 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* RegionalDnsServerList (json):
  *   = RegionalDnsServer | null[]
+ */
+
+/* ReleaseSignatureCheck (json):
+ *   Sha256: string
+ *   State: number
+ *   Ed25519: string
+ *   MlDsa87: string
+ *   Log: string
  */
 
 /* ReliabilityMetrics (json):

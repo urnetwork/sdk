@@ -274,6 +274,7 @@ EXPORTS
 	urnet_can_favorite_location
 	urnet_cant_reach_on_stall
 	urnet_check_crypto_payment_uri
+	urnet_check_release_signatures
 	urnet_classify_balance_code_redeem
 	urnet_classify_subscription_store
 	urnet_client_event_names

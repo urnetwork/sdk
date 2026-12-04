@@ -1443,6 +1443,7 @@ struct RegenerateSeedphraseArgs;
 struct RegenerateSeedphraseResult;
 struct RegionGroup;
 struct RegionalDnsServer;
+struct ReleaseSignatureCheck;
 struct ReliabilityMetrics;
 struct ReliabilitySettings;
 struct RemoveAuthArgs;
@@ -4509,6 +4510,14 @@ struct RegionalDnsServer {
 	std::string Ipv4{};
 };
 
+struct ReleaseSignatureCheck {
+	std::string Sha256{};
+	int64_t State{};
+	std::string Ed25519{};
+	std::string MlDsa87{};
+	std::string Log{};
+};
+
 struct ReliabilityMetrics {
 	int64_t FlowsOpened{};
 	int64_t ExitLossEvents{};
@@ -6471,6 +6480,8 @@ inline void to_json(nlohmann::json& j, const RegionGroup& v);
 inline void from_json(const nlohmann::json& j, RegionGroup& v);
 inline void to_json(nlohmann::json& j, const RegionalDnsServer& v);
 inline void from_json(const nlohmann::json& j, RegionalDnsServer& v);
+inline void to_json(nlohmann::json& j, const ReleaseSignatureCheck& v);
+inline void from_json(const nlohmann::json& j, ReleaseSignatureCheck& v);
 inline void to_json(nlohmann::json& j, const ReliabilityMetrics& v);
 inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v);
 inline void to_json(nlohmann::json& j, const ReliabilitySettings& v);
@@ -19849,6 +19860,35 @@ inline void from_json(const nlohmann::json& j, RegionalDnsServer& v) {
 	}
 	if (auto it = j.find("Ipv4"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Ipv4);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ReleaseSignatureCheck& v) {
+	j = nlohmann::json::object();
+	j["Sha256"] = v.Sha256;
+	j["State"] = v.State;
+	j["Ed25519"] = v.Ed25519;
+	j["MlDsa87"] = v.MlDsa87;
+	j["Log"] = v.Log;
+}
+inline void from_json(const nlohmann::json& j, ReleaseSignatureCheck& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Sha256"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Sha256);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("Ed25519"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Ed25519);
+	}
+	if (auto it = j.find("MlDsa87"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MlDsa87);
+	}
+	if (auto it = j.find("Log"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Log);
 	}
 }
 
@@ -43860,6 +43900,18 @@ inline bool cantReachOnStall(const std::string& previous_stall_reason, const std
 inline bool checkCryptoPaymentUri(const std::string& asset, const std::string& uri, const std::string& address) {
 	bool r = urnet_check_crypto_payment_uri(asset.c_str(), uri.c_str(), address.c_str());
 	return r;
+}
+inline std::optional<ReleaseSignatureCheck> checkReleaseSignatures(const std::string& version, const std::string& file_name, const uint8_t* sha256_sums, int32_t sha256_sums_len, const uint8_t* sig, int32_t sig_len, const uint8_t* sigs, int32_t sigs_len) {
+	char* err_c = nullptr;
+	char* r_c = urnet_check_release_signatures(version.c_str(), file_name.c_str(), sha256_sums, sha256_sums_len, sig, sig_len, sigs, sigs_len, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReleaseSignatureCheck>(r_s->c_str());
 }
 inline std::string classifyBalanceCodeRedeem(const std::optional<RedeemBalanceCodeResult>& result, const std::optional<RedeemedBalanceCodeList>& redeemed_codes, const std::string& secret) {
 	std::string result_json;
