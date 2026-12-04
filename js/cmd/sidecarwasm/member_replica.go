@@ -27,7 +27,11 @@ func (self *pageNetwork) standingReplica() (*sidecar.ConfigClient, *sidecar.EvsC
 		if self.local.Identity() == nil {
 			return nil, nil, sidecar.ErrEvsNoConfig
 		}
-		replica, err := self.local.OpenPageMemberReplica(self.ctx)
+		open := self.local.OpenPageMemberReplica
+		if self.memberDevice {
+			open = self.local.OpenFullPageMemberReplica
+		}
+		replica, err := open(self.ctx)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -45,14 +49,19 @@ func (self *pageNetwork) closeReplica() {
 	self.closed = true
 	replica := self.replica
 	self.replica = nil
+	approvals := self.approvals
+	self.approvals = nil
 	self.replicaLock.Unlock()
+	if approvals != nil {
+		approvals.Close()
+	}
 	if replica != nil {
 		replica.Close()
 	}
 }
 
-// All page reads require this identity's own active, untagged, read-only admission.
-// A durable page also needs member consent; a burner proves its separate mailbox share.
+// Reads require this identity's active browser admission. The HTTP leg and a
+// page opened without member operations keep their read-only enrollment path.
 func (self *pageNetwork) admittedMember(state *sidecar.ConfigState) *sidecar.AclSidecar {
 	identity := self.local.Identity()
 	status := self.local.Status()
@@ -60,18 +69,34 @@ func (self *pageNetwork) admittedMember(state *sidecar.ConfigState) *sidecar.Acl
 		(status.State != sidecar.SidecarStateOnline && status.State != sidecar.SidecarStateOffline) {
 		return nil
 	}
-	own := state.Sidecar(identity.SidecarId)
-	if own == nil || own.Row == nil || own.MemberId == (sidecar.Id{}) || len(own.TagIds) != 0 ||
-		own.Ephemeral != self.ephemeral || (!self.ephemeral && own.Row.GetCapabilities()&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) == 0) ||
-		own.Row.GetRevokedAt() != 0 || own.Row.GetParkedAt() != 0 || state.Suspended(identity.SidecarId) ||
-		!bytes.Equal(state.IdentityKey(identity.SidecarId), identity.IdentityPublicKey) {
-		return nil
-	}
-	acl, err := state.Acl()
-	if err != nil || (!self.ephemeral && !acl.ConsentedFor(identity.SidecarId, own.MemberId)) {
+	own := sidecar.PageDeviceAdmission(state, identity, self.ephemeral)
+	if own != nil && !self.ephemeral && !self.memberDevice &&
+		own.Row.GetCapabilities()&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) == 0 {
 		return nil
 	}
 	return own
+}
+
+func (self *pageNetwork) pageApprovals() (*sidecar.PageApprovalChannel, error) {
+	if !self.memberDevice || self.ephemeral {
+		return nil, sidecar.ErrSidecarApprovalNotEligible
+	}
+	if _, _, err := self.standingReplica(); err != nil {
+		return nil, err
+	}
+	self.replicaLock.Lock()
+	defer self.replicaLock.Unlock()
+	if self.closed || self.replica == nil {
+		return nil, sidecar.ErrSidecarClosed
+	}
+	if self.approvals == nil {
+		approvals, err := self.replica.OpenPageApprovals(self.ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		self.approvals = approvals
+	}
+	return self.approvals, nil
 }
 
 func (self *pageNetwork) sharedMailbox() (sidecar.Id, bool) {
