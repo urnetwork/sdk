@@ -4138,6 +4138,16 @@ func (self *cAdapterSnTopMeCallback) Result(result *sdk.SnTopMeResult, errParam 
 	}
 }
 
+type cAdapterSnTopStandingListener struct {
+	cbStandingChanged C.urnet_sn_top_standing_cb
+	userData          unsafe.Pointer
+}
+
+func (self *cAdapterSnTopStandingListener) StandingChanged() {
+	defer cgoGuard("urnet_sn_top_standing_cb")
+	C.urnet_invoke_sn_top_standing(self.cbStandingChanged, self.userData)
+}
+
 type cAdapterSnValidateWalletCallback struct {
 	cbResult C.urnet_sn_validate_wallet_cb
 	userData unsafe.Pointer
@@ -15240,6 +15250,20 @@ func urnet_device_local_open_referral_code_view_controller(self C.uint64_t) C.ui
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_local_open_sn_top_standing_view_controller
+func urnet_device_local_open_sn_top_standing_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_sn_top_standing_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_sn_top_standing_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSnTopStandingViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_local_open_subscription_balance_view_controller
 func urnet_device_local_open_subscription_balance_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_device_local_open_subscription_balance_view_controller")
@@ -17253,6 +17277,20 @@ func urnet_device_remote_open_referral_code_view_controller(self C.uint64_t) C.u
 		return 0
 	}
 	r0 := self_.OpenReferralCodeViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_sn_top_standing_view_controller
+func urnet_device_remote_open_sn_top_standing_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_sn_top_standing_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_sn_top_standing_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenSnTopStandingViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -29495,6 +29533,75 @@ func urnet_sn_testnet_chain_settings() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_sn_testnet_chain_settings")
+}
+
+//export urnet_sn_top_standing_view_controller_add_standing_listener
+func urnet_sn_top_standing_view_controller_add_standing_listener(self C.uint64_t, listener_standing_changed C.urnet_sn_top_standing_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sn_top_standing_view_controller_add_standing_listener")
+	self_, ok := resolveHandle[*sdk.SnTopStandingViewController](uint64(self), "urnet_sn_top_standing_view_controller_add_standing_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SnTopStandingListener
+	if listener_standing_changed != nil {
+		listener_ = &cAdapterSnTopStandingListener{cbStandingChanged: listener_standing_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddStandingListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sn_top_standing_view_controller_close
+func urnet_sn_top_standing_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_top_standing_view_controller_close")
+	self_, ok := resolveHandle[*sdk.SnTopStandingViewController](uint64(self), "urnet_sn_top_standing_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sn_top_standing_view_controller_get_standing
+func urnet_sn_top_standing_view_controller_get_standing(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sn_top_standing_view_controller_get_standing")
+	self_, ok := resolveHandle[*sdk.SnTopStandingViewController](uint64(self), "urnet_sn_top_standing_view_controller_get_standing")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetStanding()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_top_standing_view_controller_get_standing")
+}
+
+//export urnet_sn_top_standing_view_controller_refresh
+func urnet_sn_top_standing_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_top_standing_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.SnTopStandingViewController](uint64(self), "urnet_sn_top_standing_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sn_top_standing_view_controller_start
+func urnet_sn_top_standing_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_top_standing_view_controller_start")
+	self_, ok := resolveHandle[*sdk.SnTopStandingViewController](uint64(self), "urnet_sn_top_standing_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_sn_top_standing_view_controller_stop
+func urnet_sn_top_standing_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_sn_top_standing_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.SnTopStandingViewController](uint64(self), "urnet_sn_top_standing_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_sn_wallet_disconnectable

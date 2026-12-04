@@ -265,6 +265,7 @@ module URnetwork
       callback :urnet_sn_set_wallet_cb, [:pointer, :string, :string], :void
       callback :urnet_sn_top_cb, [:pointer, :string, :string], :void
       callback :urnet_sn_top_me_cb, [:pointer, :string, :string], :void
+      callback :urnet_sn_top_standing_cb, [:pointer], :void
       callback :urnet_sn_validate_wallet_cb, [:pointer, :string, :string], :void
       callback :urnet_sn_wallet_change_cb, [:pointer, :string], :void
       callback :urnet_sn_wallet_disconnect_cb, [:pointer, :string, :string], :void
@@ -1004,6 +1005,7 @@ module URnetwork
       attach_function :urnet_device_local_open_provider_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_provider_status_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_referral_code_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_sn_top_standing_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_subscription_balance_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_wallet_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_probe_all_exits, [:uint64], :int64, blocking: true
@@ -1149,6 +1151,7 @@ module URnetwork
       attach_function :urnet_device_remote_open_provider_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_provider_status_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_referral_code_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_sn_top_standing_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_subscription_balance_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_wallet_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_probe_all_exits, [:uint64], :int64, blocking: true
@@ -1866,6 +1869,12 @@ module URnetwork
       attach_function :urnet_sn_fleet_device_leave, [:uint64, :urnet_sn_fleet_device_leave_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_fleet_device_reset, [:uint64, :pointer], :bool, blocking: true
       attach_function :urnet_sn_fleet_device_start, [:uint64, :urnet_sn_fleet_device_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sn_top_standing_view_controller_add_standing_listener, [:uint64, :urnet_sn_top_standing_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sn_top_standing_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sn_top_standing_view_controller_get_standing, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sn_top_standing_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sn_top_standing_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sn_top_standing_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_socket_close, [:uint64, :pointer], :bool, blocking: true
       attach_function :urnet_socket_close_read, [:uint64, :pointer], :bool, blocking: true
       attach_function :urnet_socket_close_write, [:uint64, :pointer], :bool, blocking: true

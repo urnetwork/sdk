@@ -266,6 +266,7 @@ public interface Raw extends Library {
   interface urnet_sn_set_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_top_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_top_me_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sn_top_standing_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sn_validate_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_wallet_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sn_wallet_disconnect_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -1005,6 +1006,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_provider_locations_view_controller(long a0);
   long urnet_device_local_open_provider_status_view_controller(long a0);
   long urnet_device_local_open_referral_code_view_controller(long a0);
+  long urnet_device_local_open_sn_top_standing_view_controller(long a0);
   long urnet_device_local_open_subscription_balance_view_controller(long a0);
   long urnet_device_local_open_wallet_view_controller(long a0);
   long urnet_device_local_probe_all_exits(long a0);
@@ -1150,6 +1152,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_provider_locations_view_controller(long a0);
   long urnet_device_remote_open_provider_status_view_controller(long a0);
   long urnet_device_remote_open_referral_code_view_controller(long a0);
+  long urnet_device_remote_open_sn_top_standing_view_controller(long a0);
   long urnet_device_remote_open_subscription_balance_view_controller(long a0);
   long urnet_device_remote_open_wallet_view_controller(long a0);
   long urnet_device_remote_probe_all_exits(long a0);
@@ -1867,6 +1870,12 @@ public interface Raw extends Library {
   void urnet_sn_fleet_device_leave(long a0, urnet_sn_fleet_device_leave_cb a1, Pointer a2);
   byte urnet_sn_fleet_device_reset(long a0, PointerByReference a1);
   void urnet_sn_fleet_device_start(long a0, urnet_sn_fleet_device_cb a1, Pointer a2);
+  long urnet_sn_top_standing_view_controller_add_standing_listener(long a0, urnet_sn_top_standing_cb a1, Pointer a2);
+  void urnet_sn_top_standing_view_controller_close(long a0);
+  Pointer urnet_sn_top_standing_view_controller_get_standing(long a0);
+  void urnet_sn_top_standing_view_controller_refresh(long a0);
+  void urnet_sn_top_standing_view_controller_start(long a0);
+  void urnet_sn_top_standing_view_controller_stop(long a0);
   byte urnet_socket_close(long a0, PointerByReference a1);
   byte urnet_socket_close_read(long a0, PointerByReference a1);
   byte urnet_socket_close_write(long a0, PointerByReference a1);
