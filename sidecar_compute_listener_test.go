@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -492,7 +493,7 @@ func TestSidecarComputeListenerUsesTheNewestAcceptedStatus(t *testing.T) {
 	}
 }
 
-func TestSidecarComputeListenerKeepsTheGapStateFromTheNewestStatus(t *testing.T) {
+func TestSidecarComputeListenerUsesTheNewestStatusForEventRefresh(t *testing.T) {
 	network := sidecarControlNetworkStatus{NetworkId: NewId(), SidecarId: NewId(), State: sidecarRemoteStateOnline, Generation: 5}
 	daemon := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodStatus:         &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{network}},
@@ -514,7 +515,6 @@ func TestSidecarComputeListenerKeepsTheGapStateFromTheNewestStatus(t *testing.T)
 	sub := compute.AddListener(testComputeListenerFunc(func() { callbacks.Add(1) }))
 	defer sub.Close()
 	tick := clock.timer(t)
-	selection := remote.computeSelection()
 	readStatus := func(state string) *sidecarControlStatus {
 		t.Helper()
 		row := network
@@ -526,18 +526,38 @@ func TestSidecarComputeListenerKeepsTheGapStateFromTheNewestStatus(t *testing.T)
 		}
 		return reply
 	}
-	gap := readStatus(sidecarRemoteStateLocked)
-	ordinary := readStatus(sidecarRemoteStateOffline)
-	remote.applyStatusAt(ordinary, false, false, selection.identityRevision)
-	if state, _ := remote.state(); state != sidecarRemoteStateOnline || len(states) != 0 {
-		t.Fatal("the ordinary status read replaced the state carried by events")
-	}
-	remote.applyStatusAt(gap, true, true, selection.identityRevision)
-	state, _ := remote.state()
-	current := remote.computeSelection()
-	if state != sidecarRemoteStateOffline || len(states) != 1 || states[0] != state ||
-		current.network != selection.network || current.statusFirstRevision != selection.statusFirstRevision {
-		t.Fatalf("the gap did not emit the newest state for the same network: %s, %v", state, states)
+	for _, scenario := range []struct {
+		name         string
+		state        string
+		always       bool
+		wantEmission bool
+	}{
+		{name: "initial subscription with changed state", state: sidecarRemoteStateOffline, wantEmission: true},
+		{name: "initial subscription with unchanged state", state: sidecarRemoteStateOffline},
+		{name: "gap with unchanged state", state: sidecarRemoteStateOffline, always: true, wantEmission: true},
+		{name: "gap with changed state", state: sidecarRemoteStateOnline, always: true, wantEmission: true},
+	} {
+		states = nil
+		prior, _ := remote.state()
+		selection := remote.computeSelection()
+		eventReply := readStatus(sidecarRemoteStateLocked)
+		ordinary := readStatus(scenario.state)
+		remote.applyStatusAt(ordinary, false, false, selection.identityRevision)
+		if state, _ := remote.state(); state != prior || len(states) != 0 {
+			t.Fatalf("%s: the ordinary status read replaced the state carried by events", scenario.name)
+		}
+		remote.applyStatusAt(eventReply, true, scenario.always, selection.identityRevision)
+		var want []string
+		if scenario.wantEmission {
+			want = []string{scenario.state}
+		}
+		state, _ := remote.state()
+		if state != scenario.state || !slices.Equal(states, want) {
+			t.Fatalf("%s: the event refresh delivered %v and left state %s", scenario.name, states, state)
+		}
+		if actual := remote.computeSelection(); actual.network != selection.network || actual.statusFirstRevision != selection.statusFirstRevision {
+			t.Fatalf("%s: the event refresh rewound the watch's selected row", scenario.name)
+		}
 	}
 	tick <- clock.Now()
 	clock.timer(t)

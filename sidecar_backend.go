@@ -403,7 +403,7 @@ type sidecarRemoteBackend struct {
 	generationFloor int64
 	// A status read that crosses a pairing or state event must not clear the resulting identity.
 	identityRevision uint64
-	// The newest accepted control reply. A forced event refresh can use it when an ordinary read overtakes it.
+	// The newest accepted control reply. An event refresh can use it when an ordinary read overtakes it.
 	acceptedStatus *sidecarControlStatus
 	// Events still queued at a reconnect can predate the logout already observed in status.
 	loggedOutSidecarId *Id
@@ -940,10 +940,10 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 			return false, self.status
 		}
 		if accepted := self.acceptedStatus; accepted != nil && reply.sequence != 0 && reply.sequence <= accepted.sequence {
-			if !fromEvents || !always || reply.sequence == accepted.sequence {
+			if !fromEvents || reply.sequence == accepted.sequence {
 				return false, self.status
 			}
-			// A gap still needs its state emission. The newer ordinary read may have left the state to events.
+			// An event refresh still supplies state. The newer ordinary read may have deferred it.
 			reply = accepted
 		}
 		// A daemon with no running core cannot report which enrollments still exist.
