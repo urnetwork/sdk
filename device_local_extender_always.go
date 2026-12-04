@@ -1,0 +1,139 @@
+package sdk
+
+// device_local_extender_always.go -- always use extenders, the device side
+// (EXTENDER-ALWAYS.md; connect EXTENDER.md E9).
+//
+// The setting is one of the device's catalog preferences
+// (device_local_preference_catalog.go): saved with the others once the host
+// turned on autosave, and applied by Load at the device's start, so it holds
+// across restarts and with the app closed. The device keeps the value it
+// applied and hands it to the client strategy of its network space, which
+// every api call and platform transport of the device dials through; the
+// strategy does the rest (connect ClientStrategy.SetAlwaysUseExtenders). The
+// window transports follow through their policy: an h3 mode the user pinned
+// has no extender path, so h1 stands in for it while the setting is on
+// (windowTransportPolicy).
+//
+// The space's strategy outlives a device: a sign-out builds the next device
+// on the same space. So a device puts the strategy at the default, off, when
+// it is built (applyDefaultAlwaysUseExtenders), and never inherits the last
+// device's setting; its Load then applies its own saved value, as it applies
+// every catalog preference, and a constructor restores none of them. The apps
+// call Load right after the constructor, before a destination is set. A
+// hosted device refuses the setting, since its strategy is its host's.
+//
+// The device's value is an atomic, read with no lock; the strategy is applied
+// after every lock is released, from the value at that moment, so concurrent
+// changes converge on the last one.
+
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/urnetwork/connect"
+)
+
+const (
+	// the preference catalog name and file of the setting
+	alwaysUseExtendersPreference = "always-use-extenders"
+	alwaysUseExtendersFileName   = ".always_use_extenders"
+)
+
+// SetAlwaysUseExtenders turns always use extenders on or off, saves it when
+// autosave is on, and applies it at once (Device.SetAlwaysUseExtenders).
+func (self *DeviceLocal) SetAlwaysUseExtenders(alwaysUseExtenders bool) {
+	_ = self.setLocalCatalogPreference(alwaysUseExtendersPreference, alwaysUseExtenders)
+}
+
+// GetAlwaysUseExtenders is the setting this device applied, off by default.
+// It never waits on a lock.
+func (self *DeviceLocal) GetAlwaysUseExtenders() bool {
+	return self.alwaysUseExtenders.Load()
+}
+
+// Applies without saving; its owning operation runs the returned work once
+// every lock is released.
+func (self *DeviceLocal) applyAlwaysUseExtendersWithLock(alwaysUseExtenders bool) (func(), error) {
+	if self.hostedIncompatibleGuarded("SetAlwaysUseExtenders") {
+		return nil, nil
+	}
+	if self.alwaysUseExtenders.Swap(alwaysUseExtenders) == alwaysUseExtenders {
+		return nil, nil
+	}
+	return self.applyAlwaysUseExtenders, nil
+}
+
+// Puts the space's strategy at the default, off, as the device is built, so
+// the setting of a device built before on the same space does not carry over.
+func (self *DeviceLocal) applyDefaultAlwaysUseExtenders() {
+	if self.settings.HostedIncompatible || self.clientStrategy == nil {
+		return
+	}
+	self.alwaysUseExtenders.Store(false)
+	self.clientStrategy.SetAlwaysUseExtenders(false)
+}
+
+// Hands the device's value at this moment to its strategy and its window
+// transports, and publishes the extender status the drawer reads. Called with
+// no lock held.
+func (self *DeviceLocal) applyAlwaysUseExtenders() {
+	alwaysUseExtenders := self.alwaysUseExtenders.Load()
+	if self.log != nil {
+		self.log.Infof("[device]always use extenders = %t\n", alwaysUseExtenders)
+	}
+	self.clientStrategy.SetAlwaysUseExtenders(alwaysUseExtenders)
+	var apiGenerator *connect.ApiMultiClientGenerator
+	var transportSettings *TransportSettings
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		apiGenerator = self.apiMultiClientGenerator
+		transportSettings = cloneTransportSettings(self.transportSettings)
+	}()
+	if apiGenerator != nil {
+		// an h3 mode the user pinned gives way to h1 while the setting is on,
+		// and comes back when it is off; an unchanged policy is a no-op
+		mode, preferences := windowTransportPolicy(transportSettings, alwaysUseExtenders)
+		apiGenerator.SetPlatformTransportPolicy(mode, preferences)
+	}
+	if self.networkSpace != nil {
+		self.networkSpace.extenderStatusChanged()
+	}
+}
+
+// The policy of the window transports: the user's, and while every dial goes
+// through an extender, one whose transports can dial. The h3 modes have no
+// extender path and wait (connect PlatformTransport.waitH3ExtenderPath), so an
+// h3 mode the user pinned, or an auto policy without h1, carries on h1 instead.
+// An auto policy with h1 is kept: its h1 carries the transports while its h3
+// modes wait.
+func windowTransportPolicy(
+	transportSettings *TransportSettings,
+	alwaysUseExtenders bool,
+) (connect.TransportMode, map[connect.TransportMode]int) {
+	mode, preferences := toConnectTransportPolicy(transportSettings, false)
+	if !alwaysUseExtenders || mode == connect.TransportModeH1 {
+		return mode, preferences
+	}
+	if mode == connect.TransportModeAuto {
+		if _, ok := preferences[connect.TransportModeH1]; ok {
+			return mode, preferences
+		}
+	}
+	return connect.TransportModeH1, nil
+}
+
+// The saved setting and whether there is one; an unreadable record is none.
+// A plain read of the one file, as blockerEnabledIfSet's, under no lock.
+func (self *LocalState) alwaysUseExtendersIfSet() (bool, bool) {
+	path := filepath.Join(self.localStorageDir, alwaysUseExtendersFileName)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, false
+	}
+	value, err := decodeLocalPreference(alwaysUseExtendersPreference, data)
+	if err != nil {
+		return false, false
+	}
+	return value.(bool), true
+}

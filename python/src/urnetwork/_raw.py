@@ -1207,6 +1207,8 @@ def bind(lib):
     lib.urnet_device_flush_glog.restype = None
     lib.urnet_device_get_allow_foreground.argtypes = [c_uint64]
     lib.urnet_device_get_allow_foreground.restype = c_bool
+    lib.urnet_device_get_always_use_extenders.argtypes = [c_uint64]
+    lib.urnet_device_get_always_use_extenders.restype = c_bool
     lib.urnet_device_get_api.argtypes = [c_uint64]
     lib.urnet_device_get_api.restype = c_uint64
     lib.urnet_device_get_auth_logout_cause.argtypes = [c_uint64]
@@ -1375,6 +1377,8 @@ def bind(lib):
     lib.urnet_device_retry_client_limit_after_change.restype = c_bool
     lib.urnet_device_set_allow_foreground.argtypes = [c_uint64, c_bool]
     lib.urnet_device_set_allow_foreground.restype = None
+    lib.urnet_device_set_always_use_extenders.argtypes = [c_uint64, c_bool]
+    lib.urnet_device_set_always_use_extenders.restype = None
     lib.urnet_device_set_block_action_overrides.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_set_block_action_overrides.restype = None
     lib.urnet_device_set_blocker_enabled.argtypes = [c_uint64, c_bool]

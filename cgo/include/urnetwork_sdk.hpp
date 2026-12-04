@@ -3263,6 +3263,8 @@ struct ExtenderStatus {
 	int64_t GatedUsableCount{};
 	std::string GatedReleaseOutcome{};
 	int64_t GatedRecordExpireTime{};
+	bool AlwaysUseExtenders{};
+	bool NoExtenderReachable{};
 };
 
 struct FeedbackSendNeeds {
@@ -13848,6 +13850,8 @@ inline void to_json(nlohmann::json& j, const ExtenderStatus& v) {
 	j["GatedUsableCount"] = v.GatedUsableCount;
 	j["GatedReleaseOutcome"] = v.GatedReleaseOutcome;
 	j["GatedRecordExpireTime"] = v.GatedRecordExpireTime;
+	j["AlwaysUseExtenders"] = v.AlwaysUseExtenders;
+	j["NoExtenderReachable"] = v.NoExtenderReachable;
 }
 inline void from_json(const nlohmann::json& j, ExtenderStatus& v) {
 	if (!j.is_object()) {
@@ -13917,6 +13921,12 @@ inline void from_json(const nlohmann::json& j, ExtenderStatus& v) {
 	}
 	if (auto it = j.find("GatedRecordExpireTime"); it != j.end() && !it->is_null()) {
 		it->get_to(v.GatedRecordExpireTime);
+	}
+	if (auto it = j.find("AlwaysUseExtenders"); it != j.end() && !it->is_null()) {
+		it->get_to(v.AlwaysUseExtenders);
+	}
+	if (auto it = j.find("NoExtenderReachable"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoExtenderReachable);
 	}
 }
 
@@ -26186,6 +26196,7 @@ public:
 	std::string diagnosticManifestJson() const;
 	void flushGlog() const;
 	bool getAllowForeground() const;
+	bool getAlwaysUseExtenders() const;
 	Api getApi() const;
 	std::string getAuthLogoutCause() const;
 	std::optional<BlockActionOverrideList> getBlockActionOverrides() const;
@@ -26270,6 +26281,7 @@ public:
 	bool retryClientLimit() const;
 	bool retryClientLimitAfterChange() const;
 	void setAllowForeground(bool allow_foreground) const;
+	void setAlwaysUseExtenders(bool always_use_extenders) const;
 	void setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const;
 	void setBlockerEnabled(bool blocker_enabled) const;
 	void setCanPromptIntroFunnel(bool can_prompt) const;
@@ -35884,6 +35896,10 @@ inline bool Device::getAllowForeground() const {
 	bool r = urnet_device_get_allow_foreground(handle());
 	return r;
 }
+inline bool Device::getAlwaysUseExtenders() const {
+	bool r = urnet_device_get_always_use_extenders(handle());
+	return r;
+}
 inline Api Device::getApi() const {
 	Api r(urnet_device_get_api(handle()));
 	return r;
@@ -36398,6 +36414,9 @@ inline bool Device::retryClientLimitAfterChange() const {
 }
 inline void Device::setAllowForeground(bool allow_foreground) const {
 	urnet_device_set_allow_foreground(handle(), allow_foreground);
+}
+inline void Device::setAlwaysUseExtenders(bool always_use_extenders) const {
+	urnet_device_set_always_use_extenders(handle(), always_use_extenders);
 }
 inline void Device::setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const {
 	std::string overrides_json;

@@ -108,9 +108,13 @@ direct again. (Owner question 1 below.)
 - On: the device's client strategy dials the platform only through extender
   dialers (api calls, the h1/websocket platform transports, the hello). The
   normal, resilient, VLESS and alt dialers are left out, the h3 carriers wait
-  unless the strategy has an extender to carry them, the direct read of the
-  extender hint is skipped, and live transports move to extender paths when
-  the setting turns on.
+  unless the strategy has an extender to carry them (a transport mode the user
+  pinned to h3 or dns carries on h1 meanwhile), the extender hint is read
+  through the extenders for the platform's location only, and live
+  transports move to extender paths when the setting turns on.
+- The device builds with the setting off and its `Load` applies the saved
+  value, as for every catalog preference; so a sign-out's next device never
+  inherits it.
 - Off: exactly today's strategy.
 - Extender choice everywhere uses the path weight toward the operator's
   platform location (EXTENDER.md E8): weight = d(client, platform) /

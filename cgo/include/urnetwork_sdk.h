@@ -2006,6 +2006,7 @@ void urnet_device_close(uint64_t self);
 char* urnet_device_diagnostic_manifest_json(uint64_t self);
 void urnet_device_flush_glog(uint64_t self);
 bool urnet_device_get_allow_foreground(uint64_t self);
+bool urnet_device_get_always_use_extenders(uint64_t self);
 uint64_t urnet_device_get_api(uint64_t self);
 char* urnet_device_get_auth_logout_cause(uint64_t self);
 char* urnet_device_get_block_action_overrides(uint64_t self);
@@ -2090,6 +2091,7 @@ void urnet_device_reset_extenders(uint64_t self);
 bool urnet_device_retry_client_limit(uint64_t self);
 bool urnet_device_retry_client_limit_after_change(uint64_t self);
 void urnet_device_set_allow_foreground(uint64_t self, bool allow_foreground);
+void urnet_device_set_always_use_extenders(uint64_t self, bool always_use_extenders);
 void urnet_device_set_block_action_overrides(uint64_t self, const char* overrides_json);
 void urnet_device_set_blocker_enabled(uint64_t self, bool blocker_enabled);
 void urnet_device_set_can_prompt_intro_funnel(uint64_t self, bool can_prompt);
@@ -4981,6 +4983,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   GatedUsableCount: number
  *   GatedReleaseOutcome: string
  *   GatedRecordExpireTime: number
+ *   AlwaysUseExtenders: boolean
+ *   NoExtenderReachable: boolean
  */
 
 /* FeedbackSendArgs (json):

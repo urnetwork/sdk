@@ -1511,6 +1511,9 @@ type DeviceLocal struct {
 	offline                  atomic.Bool
 	vpnInterfaceWhileOffline atomic.Bool
 	tunnelStarted            atomic.Bool
+	// always use extenders (device_local_extender_always.go): the value this
+	// device last applied to its strategy, read with no lock
+	alwaysUseExtenders atomic.Bool
 	// whether the host ever called SetOffline. Before that, offline is only
 	// DefaultOffline and says nothing about the network (noNetwork)
 	offlineReported atomic.Bool
@@ -2379,6 +2382,9 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.currentProvider.Store(provider)
 	deviceLocal.offline.Store(settings.DefaultOffline)
 	deviceLocal.vpnInterfaceWhileOffline.Store(settings.DefaultVpnInterfaceWhileOffline)
+	// always use extenders starts at its default, off, whatever a device
+	// built before on this space set; Load applies this device's own
+	deviceLocal.applyDefaultAlwaysUseExtenders()
 	deviceLocal.tunnelStarted.Store(settings.DefaultTunnelStarted)
 	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both
@@ -5840,7 +5846,9 @@ func (self *DeviceLocal) applyDestination(
 					self.networkSpace.apiUrl,
 				)
 				apiGeneratorSettings.PlatformTransportSettingsGenerator = self.windowPlatformTransportSettings
-				transportMode, modePreferences := toConnectTransportPolicy(self.transportSettings, false)
+				// with always use extenders on, h1 stands in for a pinned h3
+				// mode (device_local_extender_always.go)
+				transportMode, modePreferences := windowTransportPolicy(self.transportSettings, self.alwaysUseExtenders.Load())
 				apiGeneratorSettings.PlatformTransportMode = transportMode
 				apiGeneratorSettings.PlatformTransportModePreferences = modePreferences
 				// every window client's transports measure, and report how
@@ -7490,7 +7498,7 @@ func (self *DeviceLocal) applyTransportSettingsWithLock(transportSettings *Trans
 		multiClient.SetWindowSizeLimit(windowSizeLimit)
 	}
 	if apiGenerator != nil {
-		mode, preferences := toConnectTransportPolicy(transportSettings, false)
+		mode, preferences := windowTransportPolicy(transportSettings, self.alwaysUseExtenders.Load())
 		apiGenerator.SetPlatformTransportPolicy(mode, preferences)
 	}
 	return func() {
