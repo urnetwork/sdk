@@ -568,18 +568,37 @@ func TestSidecarHarnessWorkKeepsNewestPendingSnapshot(t *testing.T) {
 	pending.offer(earlier)
 	pending.offer(fresherEstimate)
 	pending.offer(accepted)
-	if wake := len(pending.wake); wake != 1 || pending.take() != fresherEstimate {
+	if wake := len(pending.wake); wake != 1 || pending.take(false) != fresherEstimate {
 		t.Fatal("the mailbox did not retain only the latest estimate of the latest plan")
 	}
 	pending.offer(newProgress)
 	pending.offer(fresherEstimate)
-	if pending.take() != newProgress {
+	if pending.take(false) != newProgress {
 		t.Fatal("a later ETA displaced a newer progress revision")
 	}
 	clear := &sidecar.HarnessWorkUpdate{Revision: 8}
 	pending.offer(clear)
 	pending.offer(newProgress)
-	if pending.take() != clear {
+	if pending.take(false) != clear {
 		t.Fatal("a queued plan displaced the newer clear")
+	}
+
+	// The ordinary read has drained the slot, but a callback can offer a
+	// final snapshot before registry retirement seals it.
+	final := &sidecar.HarnessWorkUpdate{Revision: 9}
+	offered, sealed, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		pending.offer(final)
+		close(offered)
+		<-sealed
+		pending.offer(&sidecar.HarnessWorkUpdate{Revision: 10})
+		close(done)
+	}()
+	<-offered
+	drained := pending.take(true)
+	close(sealed)
+	<-done
+	if drained != final || pending.take(false) != nil {
+		t.Fatal("retirement lost the admitted final snapshot or accepted an offer after sealing")
 	}
 }

@@ -182,11 +182,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 		if self.clock.Now().Before(nextDelivery) {
 			continue
 		}
-		update := updates.take()
 		current, readErr := self.harness.WorkState(self.agentId, self.runId)
-		if readErr == nil && sidecarHarnessWorkCursorOf(current).compare(sidecarHarnessWorkCursorOf(update)) >= 0 {
-			update = current
-		}
 		if timed {
 			missing := false
 			if readErr != nil {
@@ -195,6 +191,10 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 			}
 			retire = retire || missing && missingOnTick
 			missingOnTick = missing
+		}
+		update := updates.take(retire)
+		if readErr == nil && sidecarHarnessWorkCursorOf(current).compare(sidecarHarnessWorkCursorOf(update)) >= 0 {
+			update = current
 		}
 		cursor := sidecarHarnessWorkCursorOf(update)
 		if (readErr == nil || update != nil) && cursor.compare(lastCursor) >= 0 {
@@ -369,12 +369,13 @@ type sidecarHarnessWorkUpdates struct {
 	lock   sync.Mutex
 	update *sidecar.HarnessWorkUpdate
 	wake   chan struct{}
+	sealed bool
 }
 
 func (self *sidecarHarnessWorkUpdates) offer(update *sidecar.HarnessWorkUpdate) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	if sidecarHarnessWorkCursorOf(update).compare(sidecarHarnessWorkCursorOf(self.update)) <= 0 {
+	if self.sealed || sidecarHarnessWorkCursorOf(update).compare(sidecarHarnessWorkCursorOf(self.update)) <= 0 {
 		return
 	}
 	self.update = update
@@ -384,9 +385,11 @@ func (self *sidecarHarnessWorkUpdates) offer(update *sidecar.HarnessWorkUpdate) 
 	}
 }
 
-func (self *sidecarHarnessWorkUpdates) take() *sidecar.HarnessWorkUpdate {
+// Sealing and taking the last accepted snapshot share a lock boundary.
+func (self *sidecarHarnessWorkUpdates) take(seal bool) *sidecar.HarnessWorkUpdate {
 	self.lock.Lock()
 	defer self.lock.Unlock()
+	self.sealed = self.sealed || seal
 	update := self.update
 	self.update = nil
 	return update
