@@ -1148,6 +1148,7 @@ EXPORTS
 	urnet_login_view_controller_close
 	urnet_login_view_controller_start
 	urnet_login_view_controller_stop
+	urnet_low_data_warning_ended_for_balance
 	urnet_low_data_warning_for_balance
 	urnet_manage_devices_view_controller_add_manage_devices_listener
 	urnet_manage_devices_view_controller_close

@@ -1785,6 +1785,7 @@ public interface Raw extends Library {
   void urnet_log_google_sign_in_failure(String a0, String a1, long a2);
   Pointer urnet_log_inventory();
   Pointer urnet_log_tails();
+  byte urnet_low_data_warning_ended_for_balance(long a0, String a1);
   Pointer urnet_low_data_warning_for_balance(long a0, String a1);
   Pointer urnet_memory_classes_json_for_diag();
   Pointer urnet_microsoft_sign_in_error_code_of(String a0);

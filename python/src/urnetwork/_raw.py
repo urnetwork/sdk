@@ -3307,6 +3307,8 @@ def bind(lib):
     lib.urnet_log_inventory.restype = c_void_p
     lib.urnet_log_tails.argtypes = []
     lib.urnet_log_tails.restype = c_void_p
+    lib.urnet_low_data_warning_ended_for_balance.argtypes = [c_uint64, c_char_p]
+    lib.urnet_low_data_warning_ended_for_balance.restype = c_bool
     lib.urnet_low_data_warning_for_balance.argtypes = [c_uint64, c_char_p]
     lib.urnet_low_data_warning_for_balance.restype = c_void_p
     lib.urnet_memory_classes_json_for_diag.argtypes = []

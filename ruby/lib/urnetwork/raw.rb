@@ -1784,6 +1784,7 @@ module URnetwork
       attach_function :urnet_log_google_sign_in_failure, [:string, :string, :int64], :void, blocking: true
       attach_function :urnet_log_inventory, [], :pointer, blocking: true
       attach_function :urnet_log_tails, [], :pointer, blocking: true
+      attach_function :urnet_low_data_warning_ended_for_balance, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_low_data_warning_for_balance, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_memory_classes_json_for_diag, [], :pointer, blocking: true
       attach_function :urnet_microsoft_sign_in_error_code_of, [:string], :pointer, blocking: true
