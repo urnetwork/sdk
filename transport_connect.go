@@ -226,6 +226,25 @@ func (self *transportConnectWindow) reset(generation int64) {
 	self.endedStalls = nil
 }
 
+// Starts the stalls over at now and keeps the transports. The device's network
+// came back, and the time the transports tried without one says nothing about
+// it (DeviceLocal.SetOffline). A transport still trying starts its attempt now,
+// so a stall from here on belongs to the new network.
+func (self *transportConnectWindow) restartStalls(now time.Time) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.resumeWithLock(now)
+	self.stalled = false
+	self.stallLongest = 0
+	self.endedStalls = nil
+	for _, carrierState := range self.carrierStates {
+		if !carrierState.connected {
+			carrierState.attemptStartTime = now
+		}
+	}
+	self.updateWithLock(now)
+}
+
 // Ends the window with the device: no transport is taken from here on and
 // every watcher ends. wait joins them.
 func (self *transportConnectWindow) close() {

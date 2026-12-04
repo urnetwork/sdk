@@ -113,11 +113,18 @@ type TransportDelay struct {
 	// the second that set the reported level: the apps say URnetwork is using a
 	// slower fallback connection, not that the user's internet is slow (D10)
 	Fallback bool
+	// the host says the device has no network right now: airplane mode, no
+	// signal (DeviceLocal.SetOffline). The apps hide every slow internet
+	// surface while it is true, at once and with no "back to normal", since
+	// there is no connection to call slow (owner, 2026-12-04). The levels
+	// keep their reading. False on a host that never reported the network
+	NoNetwork bool
 }
 
 // TransportDelayChangeListener receives each change of either direction's
-// quality level and of Fallback (see Device.GetTransportDelay). The throughput
-// and standing queue ride along, but a change of only those does not fire it.
+// quality level, of Fallback and of NoNetwork (see Device.GetTransportDelay).
+// The throughput and standing queue ride along, but a change of only those
+// does not fire it.
 type TransportDelayChangeListener interface {
 	TransportDelayChanged(delay *TransportDelay)
 }
@@ -136,12 +143,13 @@ func cloneTransportDelay(delay *TransportDelay) *TransportDelay {
 	return &copied
 }
 
-// Reports a change the listeners hear: a level of either direction, or
-// Fallback.
+// Reports a change the listeners hear: a level of either direction, Fallback,
+// or NoNetwork.
 func transportDelayLevelChanged(a *TransportDelay, b *TransportDelay) bool {
 	return a.UpQuality != b.UpQuality ||
 		a.DownQuality != b.DownQuality ||
-		a.Fallback != b.Fallback
+		a.Fallback != b.Fallback ||
+		a.NoNetwork != b.NoNetwork
 }
 
 // Reports a change the log names: the reading leaves or returns to normal
@@ -410,6 +418,21 @@ func (self *transportDelayWindow) reset(generation int64, multi *connect.RemoteU
 	self.multi = multi
 	self.delay = TransportDelay{}
 	// the buffers grow with the connections of a generation; let them go
+	self.samples = nil
+	self.sortedSamples = nil
+	self.upSeconds = nil
+	self.downSeconds = nil
+	self.scoreSeconds = nil
+}
+
+// Starts the window over within its generation, as reset does across
+// generations: every sample and both levels are dropped. The device's network
+// came back, and what the window read before says nothing about it
+// (DeviceLocal.SetOffline).
+func (self *transportDelayWindow) restart() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.delay = TransportDelay{}
 	self.samples = nil
 	self.sortedSamples = nil
 	self.upSeconds = nil
