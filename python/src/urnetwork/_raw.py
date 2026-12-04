@@ -1995,6 +1995,10 @@ def bind(lib):
     lib.urnet_dns_lookup_view_controller_get_max_dns_lookups.restype = c_int64
     lib.urnet_dns_lookup_view_controller_get_window_duration_seconds.argtypes = [c_uint64]
     lib.urnet_dns_lookup_view_controller_get_window_duration_seconds.restype = c_int64
+    lib.urnet_dns_lookup_view_controller_pending_count.argtypes = [c_uint64]
+    lib.urnet_dns_lookup_view_controller_pending_count.restype = c_int64
+    lib.urnet_dns_lookup_view_controller_set_at_top.argtypes = [c_uint64, c_bool]
+    lib.urnet_dns_lookup_view_controller_set_at_top.restype = None
     lib.urnet_dns_lookup_view_controller_set_max_dns_lookups.argtypes = [c_uint64, c_int64]
     lib.urnet_dns_lookup_view_controller_set_max_dns_lookups.restype = None
     lib.urnet_dns_lookup_view_controller_set_window_duration_seconds.argtypes = [c_uint64, c_int64]
@@ -2051,6 +2055,10 @@ def bind(lib):
     lib.urnet_feedback_view_controller_start.restype = None
     lib.urnet_feedback_view_controller_stop.argtypes = [c_uint64]
     lib.urnet_feedback_view_controller_stop.restype = None
+    lib.urnet_insufficient_balance_notice_quiet_time_post.argtypes = [c_uint64]
+    lib.urnet_insufficient_balance_notice_quiet_time_post.restype = c_bool
+    lib.urnet_insufficient_balance_notice_quiet_time_remove.argtypes = [c_uint64]
+    lib.urnet_insufficient_balance_notice_quiet_time_remove.restype = None
     lib.urnet_local_auth_state_snapshot_get_account_sign_in_required.argtypes = [c_uint64]
     lib.urnet_local_auth_state_snapshot_get_account_sign_in_required.restype = c_bool
     lib.urnet_local_auth_state_snapshot_get_by_client_jwt.argtypes = [c_uint64]
@@ -3353,6 +3361,8 @@ def bind(lib):
     lib.urnet_new_feedback_submitted_event.restype = c_void_p
     lib.urnet_new_id.argtypes = []
     lib.urnet_new_id.restype = c_void_p
+    lib.urnet_new_insufficient_balance_notice_quiet_time.argtypes = []
+    lib.urnet_new_insufficient_balance_notice_quiet_time.restype = c_uint64
     lib.urnet_new_login_view_controller.argtypes = [c_uint64]
     lib.urnet_new_login_view_controller.restype = c_uint64
     lib.urnet_new_microsoft_sign_in_attempt.argtypes = [c_char_p, POINTER(c_void_p)]

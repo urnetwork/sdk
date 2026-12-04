@@ -2464,6 +2464,11 @@ void urnet_feedback_view_controller_set_email_reason(uint64_t self, const char* 
 void urnet_feedback_view_controller_start(uint64_t self);
 void urnet_feedback_view_controller_stop(uint64_t self);
 
+/* ----- InsufficientBalanceNoticeQuietTime ----- */
+
+bool urnet_insufficient_balance_notice_quiet_time_post(uint64_t self);
+void urnet_insufficient_balance_notice_quiet_time_remove(uint64_t self);
+
 /* ----- LocalAuthStateSnapshot ----- */
 
 bool urnet_local_auth_state_snapshot_get_account_sign_in_required(uint64_t self);
@@ -3251,6 +3256,7 @@ uint64_t urnet_new_device_remote_with_defaults(uint64_t network_space, const cha
 char* urnet_new_export_options(void);
 char* urnet_new_feedback_submitted_event(int64_t rating, const char* reason, const char* text);
 char* urnet_new_id(void);
+uint64_t urnet_new_insufficient_balance_notice_quiet_time(void);
 uint64_t urnet_new_login_view_controller(uint64_t api);
 uint64_t urnet_new_microsoft_sign_in_attempt(const char* platform, char** out_error);
 uint64_t urnet_new_network_name_validation_view_controller(uint64_t api);

@@ -17661,6 +17661,27 @@ func urnet_ingress_plain_dns_servers(countryCode *C.char) *C.char {
 	return cJson(r0, "urnet_ingress_plain_dns_servers")
 }
 
+//export urnet_insufficient_balance_notice_quiet_time_post
+func urnet_insufficient_balance_notice_quiet_time_post(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_insufficient_balance_notice_quiet_time_post")
+	self_, ok := resolveHandle[*sdk.InsufficientBalanceNoticeQuietTime](uint64(self), "urnet_insufficient_balance_notice_quiet_time_post")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.Post()
+	return C.bool(r0)
+}
+
+//export urnet_insufficient_balance_notice_quiet_time_remove
+func urnet_insufficient_balance_notice_quiet_time_remove(self C.uint64_t) {
+	defer cgoGuard("urnet_insufficient_balance_notice_quiet_time_remove")
+	self_, ok := resolveHandle[*sdk.InsufficientBalanceNoticeQuietTime](uint64(self), "urnet_insufficient_balance_notice_quiet_time_remove")
+	if !ok {
+		return
+	}
+	self_.Remove()
+}
+
 //export urnet_is_balance_code_format_valid
 func urnet_is_balance_code_format_valid(secret *C.char) C.bool {
 	defer cgoGuard("urnet_is_balance_code_format_valid")
@@ -21553,6 +21574,16 @@ func urnet_new_id() *C.char {
 	defer cgoGuard("urnet_new_id")
 	r0 := sdk.NewId()
 	return cId(r0)
+}
+
+//export urnet_new_insufficient_balance_notice_quiet_time
+func urnet_new_insufficient_balance_notice_quiet_time() C.uint64_t {
+	defer cgoGuard("urnet_new_insufficient_balance_notice_quiet_time")
+	r0 := sdk.NewInsufficientBalanceNoticeQuietTime()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_new_login_view_controller

@@ -1076,6 +1076,7 @@ class DevicesViewController;
 class DnsLookupViewController;
 class ExtenderViewController;
 class FeedbackViewController;
+class InsufficientBalanceNoticeQuietTime;
 class LocalAuthStateSnapshot;
 class LocalState;
 class LocalStateKeyMaterialReadResult;
@@ -27199,6 +27200,14 @@ public:
 	void stop() const;
 };
 
+class InsufficientBalanceNoticeQuietTime final : public detail::Handle {
+public:
+	InsufficientBalanceNoticeQuietTime() = default;
+	explicit InsufficientBalanceNoticeQuietTime(uint64_t h) : detail::Handle(h) {}
+	bool post() const;
+	void remove() const;
+};
+
 #if !defined(_WIN32)
 class IoLoop final : public detail::Handle {
 public:
@@ -40705,6 +40714,13 @@ inline void FeedbackViewController::start() const {
 inline void FeedbackViewController::stop() const {
 	urnet_feedback_view_controller_stop(handle());
 }
+inline bool InsufficientBalanceNoticeQuietTime::post() const {
+	bool r = urnet_insufficient_balance_notice_quiet_time_post(handle());
+	return r;
+}
+inline void InsufficientBalanceNoticeQuietTime::remove() const {
+	urnet_insufficient_balance_notice_quiet_time_remove(handle());
+}
 #if !defined(_WIN32)
 inline void IoLoop::close() const {
 	urnet_io_loop_close(handle());
@@ -44887,6 +44903,10 @@ inline std::optional<ClientEvent> newFeedbackSubmittedEvent(int64_t rating, cons
 inline std::string newId() {
 	char* r_c = urnet_new_id();
 	return detail::takeString(r_c);
+}
+inline InsufficientBalanceNoticeQuietTime newInsufficientBalanceNoticeQuietTime() {
+	InsufficientBalanceNoticeQuietTime r(urnet_new_insufficient_balance_notice_quiet_time());
+	return r;
 }
 #if !defined(_WIN32)
 inline IoLoop newIoLoop(const DeviceLocal& device_local, int64_t fd, IoLoopDoneCallback done_callback) {
