@@ -1614,6 +1614,7 @@ EXPORTS
 	urnet_sidecar_calendar_set_link
 	urnet_sidecar_check_clock
 	urnet_sidecar_close
+	urnet_sidecar_close_with_callback
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
 	urnet_sidecar_compute_auto_renew
@@ -1659,6 +1660,7 @@ EXPORTS
 	urnet_sidecar_get_carried_config_records
 	urnet_sidecar_get_directory
 	urnet_sidecar_get_discovery
+	urnet_sidecar_get_enrollment
 	urnet_sidecar_get_evs
 	urnet_sidecar_get_mail
 	urnet_sidecar_get_search
@@ -1685,6 +1687,7 @@ EXPORTS
 	urnet_sidecar_harness_set_foreground
 	urnet_sidecar_harness_set_model
 	urnet_sidecar_harness_steer
+	urnet_sidecar_instance_for_network
 	urnet_sidecar_listeners
 	urnet_sidecar_listeners_add_listener
 	urnet_sidecar_listeners_confirm

@@ -64,6 +64,7 @@ type sidecarBackend interface {
 const (
 	sidecarControlMethodStatus            = "status"
 	sidecarControlMethodPair              = "pair"
+	sidecarControlMethodEnrollment        = "sidecar.enrollment"
 	sidecarControlMethodForwardingSetup   = "bridge.forwarding.setup"
 	sidecarControlMethodForwardingWitness = "bridge.forwarding.witness"
 	sidecarControlMethodEvents            = "events"
