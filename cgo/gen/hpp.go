@@ -1278,6 +1278,18 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 `, g.hppSignature(e, class, true), e.cName, e.cName)
 		return
 	}
+	if e.cName == sidecarConnectedAppsAddListenerCName {
+		fmt.Fprintf(b, `%s {
+	if (!listener) {
+		return Sub(%s(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SidecarConnectedAppsListener>(std::move(listener));
+	return Sub(%s(handle(), &detail::retained_sidecar_connected_apps, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SidecarConnectedAppsListener*>(user_data); }));
+}
+`, g.hppSignature(e, class, true), e.cName, e.cName)
+		return
+	}
 
 	sig := e.sig
 	var body []string

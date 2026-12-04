@@ -403,3 +403,12 @@ urnet_sn_top_standing_view_controller_stop
 urnet_sidecar_get_paused
 urnet_sidecar_run_window
 urnet_sidecar_set_foreground
+
+# The native Connected apps controller and its owned listener (A5).
+urnet_sidecar_connected_apps
+urnet_sidecar_connected_apps_add_listener
+urnet_sidecar_connected_apps_forget
+urnet_sidecar_connected_apps_refresh
+urnet_sidecar_connected_apps_revoke
+urnet_sidecar_connected_apps_set_api
+urnet_sidecar_connected_apps_state
