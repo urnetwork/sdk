@@ -1129,6 +1129,8 @@ public interface Raw extends Library {
   Pointer urnet_dns_lookup_view_controller_get_dns_lookups(long a0);
   long urnet_dns_lookup_view_controller_get_max_dns_lookups(long a0);
   long urnet_dns_lookup_view_controller_get_window_duration_seconds(long a0);
+  long urnet_dns_lookup_view_controller_pending_count(long a0);
+  void urnet_dns_lookup_view_controller_set_at_top(long a0, byte a1);
   void urnet_dns_lookup_view_controller_set_max_dns_lookups(long a0, long a1);
   void urnet_dns_lookup_view_controller_set_window_duration_seconds(long a0, long a1);
   void urnet_dns_lookup_view_controller_start(long a0);
@@ -1157,6 +1159,8 @@ public interface Raw extends Library {
   void urnet_feedback_view_controller_set_email_reason(long a0, String a1);
   void urnet_feedback_view_controller_start(long a0);
   void urnet_feedback_view_controller_stop(long a0);
+  byte urnet_insufficient_balance_notice_quiet_time_post(long a0);
+  void urnet_insufficient_balance_notice_quiet_time_remove(long a0);
   byte urnet_local_auth_state_snapshot_get_account_sign_in_required(long a0);
   Pointer urnet_local_auth_state_snapshot_get_by_client_jwt(long a0);
   Pointer urnet_local_auth_state_snapshot_get_by_jwt(long a0);
@@ -1808,6 +1812,7 @@ public interface Raw extends Library {
   Pointer urnet_new_export_options();
   Pointer urnet_new_feedback_submitted_event(long a0, String a1, String a2);
   Pointer urnet_new_id();
+  long urnet_new_insufficient_balance_notice_quiet_time();
   long urnet_new_login_view_controller(long a0);
   long urnet_new_microsoft_sign_in_attempt(String a0, PointerByReference a1);
   long urnet_new_network_name_validation_view_controller(long a0);

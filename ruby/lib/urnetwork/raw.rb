@@ -1128,6 +1128,8 @@ module URnetwork
       attach_function :urnet_dns_lookup_view_controller_get_dns_lookups, [:uint64], :pointer, blocking: true
       attach_function :urnet_dns_lookup_view_controller_get_max_dns_lookups, [:uint64], :int64, blocking: true
       attach_function :urnet_dns_lookup_view_controller_get_window_duration_seconds, [:uint64], :int64, blocking: true
+      attach_function :urnet_dns_lookup_view_controller_pending_count, [:uint64], :int64, blocking: true
+      attach_function :urnet_dns_lookup_view_controller_set_at_top, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_dns_lookup_view_controller_set_max_dns_lookups, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_dns_lookup_view_controller_set_window_duration_seconds, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_dns_lookup_view_controller_start, [:uint64], :void, blocking: true
@@ -1156,6 +1158,8 @@ module URnetwork
       attach_function :urnet_feedback_view_controller_set_email_reason, [:uint64, :string], :void, blocking: true
       attach_function :urnet_feedback_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_feedback_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_insufficient_balance_notice_quiet_time_post, [:uint64], :bool, blocking: true
+      attach_function :urnet_insufficient_balance_notice_quiet_time_remove, [:uint64], :void, blocking: true
       attach_function :urnet_local_auth_state_snapshot_get_account_sign_in_required, [:uint64], :bool, blocking: true
       attach_function :urnet_local_auth_state_snapshot_get_by_client_jwt, [:uint64], :pointer, blocking: true
       attach_function :urnet_local_auth_state_snapshot_get_by_jwt, [:uint64], :pointer, blocking: true
@@ -1807,6 +1811,7 @@ module URnetwork
       attach_function :urnet_new_export_options, [], :pointer, blocking: true
       attach_function :urnet_new_feedback_submitted_event, [:int64, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_id, [], :pointer, blocking: true
+      attach_function :urnet_new_insufficient_balance_notice_quiet_time, [], :uint64, blocking: true
       attach_function :urnet_new_login_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_new_microsoft_sign_in_attempt, [:string, :pointer], :uint64, blocking: true
       attach_function :urnet_new_network_name_validation_view_controller, [:uint64], :uint64, blocking: true

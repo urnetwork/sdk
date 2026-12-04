@@ -1017,6 +1017,8 @@ EXPORTS
 	urnet_ingress_country_codes
 	urnet_ingress_doh_urls
 	urnet_ingress_plain_dns_servers
+	urnet_insufficient_balance_notice_quiet_time_post
+	urnet_insufficient_balance_notice_quiet_time_remove
 	urnet_is_balance_code_format_valid
 	urnet_is_cant_reach_error
 	urnet_is_checkout_redirect
@@ -1302,6 +1304,7 @@ EXPORTS
 	urnet_new_export_options
 	urnet_new_feedback_submitted_event
 	urnet_new_id
+	urnet_new_insufficient_balance_notice_quiet_time
 	urnet_new_login_view_controller
 	urnet_new_microsoft_sign_in_attempt
 	urnet_new_network_name_validation_view_controller
