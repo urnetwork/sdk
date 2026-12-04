@@ -37,7 +37,7 @@ func testingReportProvideEnabled(t *testing.T, deviceRemote *DeviceRemote, provi
 	})
 	select {
 	case <-handled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the reverse report was not handled")
 	}
 }

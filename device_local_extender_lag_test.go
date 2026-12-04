@@ -384,7 +384,7 @@ func testWaitProvideMeasurementCertificate(t *testing.T, measurementCert *extend
 		}
 		select {
 		case <-change:
-		case <-time.After(60 * time.Second):
+		case <-time.After(testingScaled(60 * time.Second)):
 			t.Fatal("the measurement certificate was not installed")
 			return nil
 		}
@@ -786,7 +786,7 @@ func waitTestProvideMeasurementChange(t *testing.T, measurementCert *extender.Ex
 		}
 		select {
 		case <-change:
-		case <-time.After(60 * time.Second):
+		case <-time.After(testingScaled(60 * time.Second)):
 			t.Fatal("the measurement certificate did not change")
 		}
 	}

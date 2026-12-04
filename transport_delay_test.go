@@ -750,7 +750,7 @@ func (self *testingTransportDelayListener) next(t *testing.T, message string) *T
 			t.Fatalf("%s: the listener heard nil", message)
 		}
 		return delay
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal(message)
 		return nil
 	}

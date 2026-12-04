@@ -165,7 +165,7 @@ func (self *balanceFetchStub) awaitFetch(t *testing.T, message string) {
 	t.Helper()
 	select {
 	case <-self.fetched:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal(message)
 	}
 }
@@ -184,7 +184,7 @@ func (self *confirmationStateRecorder) PurchaseConfirmationStateChanged(state st
 
 func (self *confirmationStateRecorder) await(t *testing.T, expected string, message string) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		select {
 		case state := <-self.states:

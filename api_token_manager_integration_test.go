@@ -13,7 +13,7 @@ func receiveStringWithin(t *testing.T, values <-chan string, message string) str
 	select {
 	case value := <-values:
 		return value
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal(message)
 		return ""
 	}

@@ -30,7 +30,7 @@ func newTestProviderClient(t *testing.T) (*connect.Client, *connect.ClientStrate
 	client := connect.NewClient(ctx, connect.NewId(), control, settings)
 	t.Cleanup(func() {
 		cancel()
-		joinCtx, joinCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		joinCtx, joinCancel := context.WithTimeout(context.Background(), testingScaled(10*time.Second))
 		defer joinCancel()
 		_ = client.CloseAndWait(joinCtx)
 		_ = control.CloseAndWait(joinCtx)
@@ -68,7 +68,7 @@ func newTestFamilyProvider(t *testing.T, platformUrlV4 string, platformUrlV6 str
 
 func waitTransportDone(t *testing.T, transport migratablePlatformTransport) {
 	t.Helper()
-	joinCtx, joinCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	joinCtx, joinCancel := context.WithTimeout(context.Background(), testingScaled(10*time.Second))
 	defer joinCancel()
 	if joining, ok := transport.(interface {
 		CloseAndWait(context.Context) error

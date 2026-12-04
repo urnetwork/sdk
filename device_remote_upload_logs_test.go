@@ -55,7 +55,7 @@ func (self *testingUploadLogsCallbackRecord) waitCall(t *testing.T, what string)
 	t.Helper()
 	select {
 	case <-self.called:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatalf("%s: the callback was never called", what)
 	}
 }

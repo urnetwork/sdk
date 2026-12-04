@@ -33,7 +33,7 @@ func (self *provideShareStatusEvents) ProvideShareStatusChanged(status *ProvideS
 // Waits for a told status that matches, the wait only a liveness bound.
 func (self *provideShareStatusEvents) waitFor(t *testing.T, match func(status *ProvideShareStatus) bool) *ProvideShareStatus {
 	t.Helper()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(testingScaled(10 * time.Second))
 	for {
 		select {
 		case status := <-self.statuses:

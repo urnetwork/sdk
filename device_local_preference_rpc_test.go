@@ -27,7 +27,7 @@ func testingPreferenceRpc(t *testing.T, device *DeviceLocal) (*DeviceLocalRpc, *
 	t.Cleanup(func() {
 		_ = client.Close()
 		_ = clientReverseConn.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := server.CloseAndWait(ctx); err != nil {
 			t.Error("preference RPC server did not join")
@@ -43,7 +43,7 @@ func testingPreferenceRpcCall(t *testing.T, client *deviceRpcClient, method stri
 	select {
 	case completed := <-call.Done:
 		return completed.Error
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("preference RPC did not complete")
 		return errors.New("unreachable")
 	}

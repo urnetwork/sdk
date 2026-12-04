@@ -58,7 +58,7 @@ func testingAuthDiscoveryCall(t *testing.T, log *testingAuthDiscoveryLogger, arg
 	select {
 	case value := <-answers:
 		return value.result, value.err
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("discovery callback did not arrive")
 		return nil, nil
 	}

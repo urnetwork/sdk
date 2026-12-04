@@ -54,7 +54,7 @@ func testingPreparedConstructorExplicitMutation(t *testing.T, remote bool, mutat
 	var built testingAuthConstructorResult
 	select {
 	case built = <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("prepared constructor did not finish after explicit auth mutation")
 	}
 	if built.local != nil {

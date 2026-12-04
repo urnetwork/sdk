@@ -45,7 +45,7 @@ func (self *testingProviderContractDetailsListener) ContractDetailsChanged(contr
 // Waits for a row of contractId, or fails.
 func (self *testingProviderContractDetailsListener) waitForContract(t *testing.T, contractId connect.Id) *ContractDetails {
 	t.Helper()
-	timeout := time.After(60 * time.Second)
+	timeout := time.After(testingScaled(60 * time.Second))
 	for {
 		select {
 		case contractDetails := <-self.contractDetails:

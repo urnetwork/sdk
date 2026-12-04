@@ -49,7 +49,7 @@ func testingClientLease(t *testing.T, instanceId *Id, role string, settings *cli
 // so this wakes on the change itself; the bound only fails a broken test.
 func testingWaitHeld(t *testing.T, lease *ClientLease, held bool) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		value, changed := lease.held.Get()
 		if value == held {

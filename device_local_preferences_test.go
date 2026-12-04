@@ -65,7 +65,7 @@ func testingPreferenceDevice(t *testing.T, fixture *testingAuthClientShape) *Dev
 // Joins the real client/generator/API publication lifecycle before reopening.
 func testingJoinPreferenceDevice(t *testing.T, device *DeviceLocal) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 	defer cancel()
 	if err := device.CloseAndWait(ctx); err != nil {
 		t.Fatal("preference device did not join")

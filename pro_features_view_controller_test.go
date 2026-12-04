@@ -109,7 +109,7 @@ func (self *testingProFeaturesListener) until(t *testing.T, message string, done
 			if done(snapshot) {
 				return snapshot
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatal(message)
 			return nil
 		}

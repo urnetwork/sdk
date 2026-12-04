@@ -98,7 +98,7 @@ func testingWaitHeldSync(t *testing.T, held *testingHeldSyncConn, what string) {
 	t.Helper()
 	select {
 	case <-held.entered:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatalf("the remote never started %s", what)
 	}
 }
@@ -110,7 +110,7 @@ func testingServeDeviceLocalRpc(t *testing.T, deviceLocal *DeviceLocal) func(net
 		settings.DisableLogging = true
 		server := newDeviceLocalRpc(context.Background(), serverConn, serverReverseConn, deviceLocal, settings)
 		return func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 			defer cancel()
 			if err := server.CloseAndWait(ctx); err != nil {
 				t.Error("the device rpc did not join")
@@ -722,7 +722,7 @@ func testingServeValueSettingsFakeDevice(t *testing.T, device *testingValueSetti
 			serverReverseConn.Close()
 			select {
 			case <-done:
-			case <-time.After(15 * time.Second):
+			case <-time.After(testingScaled(15 * time.Second)):
 				t.Error("the fake device rpc did not join")
 			}
 		}
@@ -831,7 +831,7 @@ func testingReportValueSetting(t *testing.T, deviceRemote *DeviceRemote, setting
 	})
 	select {
 	case <-handled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatalf("%s: the reverse report was not handled", setting.name)
 	}
 }

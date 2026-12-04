@@ -702,7 +702,7 @@ func (self *testProvideExtenderFixture) waitPass() {
 	self.t.Helper()
 	select {
 	case <-self.operator.hellos:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		self.t.Fatal("the activation loop did not run a pass")
 	}
 }
@@ -720,7 +720,7 @@ func (self *testProvideExtenderFixture) waitPost() *testProvideExtenderPost {
 	select {
 	case post := <-self.operator.posts:
 		return post
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		self.t.Fatal("the activation loop did not post an activation")
 		return nil
 	}
@@ -733,7 +733,7 @@ func (self *testProvideExtenderFixture) waitStatus(
 	accept func(status *ExtenderProvideStatus) bool,
 ) *ExtenderProvideStatus {
 	self.t.Helper()
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		select {
 		case status := <-self.statuses:
@@ -753,7 +753,7 @@ func (self *testProvideExtenderFixture) waitStatus(
 // post's answer rebuilds the node, and the space runs none in between.
 func (self *testProvideExtenderFixture) waitExtenderNode() *spaceExtenderNode {
 	self.t.Helper()
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		update := self.networkSpace.extenderNodeMonitor.NotifyChannel()
 		if extenderNode := self.networkSpace.getExtenderNode(); extenderNode != nil {
@@ -773,7 +773,7 @@ func (self *testProvideExtenderFixture) waitExtenderNode() *spaceExtenderNode {
 func (self *testProvideExtenderFixture) waitNodeListenAddrs(expectedAddrs []string) {
 	self.t.Helper()
 	slices.Sort(expectedAddrs)
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		// every swap notifies this monitor, so the subscribe belongs before
 		// the read: a rebuild in between wakes the next wait rather than

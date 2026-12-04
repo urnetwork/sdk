@@ -36,7 +36,7 @@ func testingDeviceKeyLoadConstructor(t *testing.T, fixture *testingAuthClientSha
 // Every constructed graph is joined; bounds diagnose deadlock, not absence.
 func testingDeviceKeyLoadJoin(t *testing.T, device *DeviceLocal) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 	defer cancel()
 	if err := device.CloseAndWait(ctx); err != nil {
 		t.Fatal("key-load control did not join its local device")

@@ -285,7 +285,7 @@ func newTestProxiedSpaceExitDevice(t *testing.T, networkSpace *NetworkSpace) *De
 		device.stateLock.Unlock()
 		device.lifecycleWorkers.Wait()
 		cancel()
-		closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer closeCancel()
 		if err := client.CloseAndWait(closeCtx); err != nil {
 			t.Errorf("close provider client: %v", err)

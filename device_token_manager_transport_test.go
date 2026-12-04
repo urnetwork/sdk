@@ -64,7 +64,7 @@ func waitForTokenManagerTransportSignal(t *testing.T, signal <-chan struct{}, me
 	t.Helper()
 	select {
 	case <-signal:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal(message)
 	}
 }

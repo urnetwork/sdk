@@ -175,7 +175,7 @@ func newH1OwnerFixtureWithProviders(t *testing.T, providerCount int, timeout tim
 		}
 		f.mu.Unlock()
 		f.wsWorkers.Wait()
-		join, done := context.WithTimeout(context.Background(), 5*time.Second)
+		join, done := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer done()
 		for _, provider := range f.providers {
 			if err := provider.CloseAndWait(join); err != nil {
@@ -319,7 +319,7 @@ func (f *h1OwnerFixture) connectDeviceWithTarget(t *testing.T, memoryTarget Byte
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := device.CloseAndWait(ctx); err != nil {
 			t.Error(err)
@@ -368,7 +368,7 @@ func h1OwnerTraffic(t *testing.T, device *DeviceLocal) {
 			if !bytes.Equal(got, payload) {
 				t.Fatal("H1 payload mismatch")
 			}
-		case <-time.After(10 * time.Second):
+		case <-time.After(testingScaled(10 * time.Second)):
 			t.Fatal("no H1 echo")
 		}
 	}

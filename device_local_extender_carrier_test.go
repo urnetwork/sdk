@@ -750,7 +750,7 @@ func TestDeviceLocalProviderExtenderRestartSpreadDoubles(t *testing.T) {
 
 func testExtenderRestartWaitUnder(t *testing.T, waits chan time.Duration, maxWait time.Duration) {
 	t.Helper()
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	// the wait for the lost port may be asked first, on the way to the server's end
 	for {
 		select {

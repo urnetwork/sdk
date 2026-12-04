@@ -153,7 +153,7 @@ func testReadLedger(t *testing.T, read func(SnLedgerAccountsCallback)) *SnLedger
 	select {
 	case result := <-results:
 		return result
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the ledger read did not call back")
 		return nil
 	}
@@ -182,7 +182,7 @@ func testReadClaims(t *testing.T, device *snDevice) *SnClaimsResult {
 	select {
 	case result := <-results:
 		return result
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the claims read did not call back")
 		return nil
 	}

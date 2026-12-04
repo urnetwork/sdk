@@ -182,7 +182,7 @@ func (self *testingManageDevicesListener) until(t *testing.T, message string, do
 			if done(snapshot) {
 				return snapshot
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatal(message)
 			return nil
 		}
@@ -201,7 +201,7 @@ func newTestingManageDevicesApi(t *testing.T, byJwt string) *Api {
 	t.Helper()
 	api := newApi(t.Context(), nil, "https://manage-devices.example")
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := api.CloseAndWait(ctx); err != nil {
 			t.Errorf("close manage devices API: %v", err)

@@ -145,7 +145,7 @@ func waitForHotspotProxyStatus(
 	match func(status *HotspotProxyStatus) bool,
 ) *HotspotProxyStatus {
 	t.Helper()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(testingScaled(10 * time.Second))
 	for {
 		if status := read(); match(status) {
 			return status

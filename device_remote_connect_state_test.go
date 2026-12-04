@@ -117,7 +117,7 @@ func testingReportConnectState(t *testing.T, deviceRemote *DeviceRemote, locatio
 	})
 	select {
 	case <-handled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("reverse reports were not handled")
 	}
 }
@@ -292,7 +292,7 @@ func testingInstallFakeDeviceService(t *testing.T, deviceRemote *DeviceRemote, r
 		serverConn.Close()
 		select {
 		case <-done:
-		case <-time.After(15 * time.Second):
+		case <-time.After(testingScaled(15 * time.Second)):
 			t.Error("the fake device rpc server did not join")
 		}
 	})

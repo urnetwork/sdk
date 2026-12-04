@@ -122,7 +122,7 @@ func receiveTestProviderMove[T any](t *testing.T, values <-chan T, message strin
 	select {
 	case value := <-values:
 		return value
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal(message)
 		var empty T
 		return empty

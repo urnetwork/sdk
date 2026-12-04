@@ -222,7 +222,7 @@ func newTestSeedExtender(t *testing.T, index int, api *testSeedApi, records ...*
 		}()
 		select {
 		case <-joined:
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Errorf("the test's seed extender did not join")
 		}
 		feedServer.Close()

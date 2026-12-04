@@ -131,7 +131,7 @@ func (self *testingAuthClientShape) startRemote(t *testing.T) {
 func (self *testingAuthClientShape) installCleanup(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := self.joinDevice(ctx); err != nil {
 			t.Error("device auth-shape fixture did not join")
@@ -168,7 +168,7 @@ func (self *testingAuthClientShape) requireCurrentRefresh(t *testing.T) {
 			connect.DefaultApiMultiClientGeneratorSettings(),
 		)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 			defer cancel()
 			if err := generator.CloseAndWait(ctx); err != nil {
 				t.Error("window auth consumer did not join")
@@ -202,7 +202,7 @@ func (self *testingAuthClientShape) requireCurrentRefresh(t *testing.T) {
 		t.Error("accepted API refresh did not persist the restartable credential and stable instance")
 	}
 	if generator != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if _, err := generator.NewClientArgsContext(ctx); err != nil {
 			t.Fatal("window client auth request did not complete")

@@ -69,7 +69,7 @@ func testingCloseAndJoinSpace(t testing.TB, networkSpace *NetworkSpace) bool {
 	select {
 	case <-closed:
 		return true
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Errorf("the test's network space did not join")
 		return false
 	}
@@ -82,7 +82,7 @@ func testingCloseAndJoin(t testing.TB, name string, closer interface {
 	CloseAndWait(ctx context.Context) error
 }) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testingScaled(30*time.Second))
 	defer cancel()
 	if err := closer.CloseAndWait(ctx); err != nil {
 		t.Errorf("the test's %s did not join: %v", name, err)

@@ -58,7 +58,7 @@ func awaitClientSessionOperationTestSignal(t *testing.T, signal <-chan struct{})
 	t.Helper()
 	select {
 	case <-signal:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("session operation did not reach its explicit completion barrier")
 	}
 }

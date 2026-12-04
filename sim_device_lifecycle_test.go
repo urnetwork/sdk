@@ -134,7 +134,7 @@ func newBlockedSimProvider(t *testing.T) (*SimProvider, <-chan struct{}, func())
 func waitForSimProviderLifecycleEdge(t *testing.T, edge <-chan struct{}, description string) {
 	t.Helper()
 	select {
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatalf("timed out waiting for %s", description)
 	case <-edge:
 	}

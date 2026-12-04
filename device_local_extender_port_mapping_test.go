@@ -180,7 +180,7 @@ func (self *testExtenderRouter) nextWait(t *testing.T) testExtenderRouterWait {
 	select {
 	case wait := <-self.waits:
 		return wait
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the mapper asked for no wait")
 		return testExtenderRouterWait{}
 	}

@@ -122,7 +122,7 @@ func receiveStandbyStrategy(t *testing.T, strategies chan *connect.ClientStrateg
 	select {
 	case strategy := <-strategies:
 		return strategy
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the provide mode change did not rebuild the provider transports")
 		return nil
 	}

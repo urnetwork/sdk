@@ -268,7 +268,7 @@ func (self *testReleaseHarness) nextPost() *testReleasePost {
 			if event.post != nil {
 				return event.post
 			}
-		case <-time.After(10 * time.Second):
+		case <-time.After(testingScaled(10 * time.Second)):
 			self.t.Fatal("the fetcher made no request")
 			return nil
 		}
@@ -283,7 +283,7 @@ func (self *testReleaseHarness) requireParked(what string) {
 		if event.post != nil {
 			self.t.Fatalf("%s: the fetcher asked again (%v)", what, event.post.args)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		self.t.Fatalf("%s: the fetcher did not park", what)
 	}
 	for {
