@@ -21,7 +21,7 @@ import (
 const sidecarHarnessTestModel = "engy-glm-5.2-high"
 
 // The longest a test waits on a listener or a run: a bound on a broken test, which proves nothing.
-const sidecarHarnessTestTimeout = 60 * time.Second
+var sidecarHarnessTestTimeout = testingScaled(60 * time.Second)
 
 // A router a test scripts: each call answers the next script's events, after its gate where one is given.
 type sidecarHarnessTestRouter struct {

@@ -739,7 +739,7 @@ func (self *testProbeAttestorRecorder) waitForProbes(
 	ips ...string,
 ) []*connect.ExtenderProbeAttestor {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		probe := self.probeMonitor.NotifyChannel()
 		probedIps := map[string]bool{}
@@ -768,7 +768,7 @@ func (self *testProbeAttestorRecorder) waitForProbes(
 // which the probe of it records: a probe pass has measured it.
 func testWaitForProbeAttestorSamples(t *testing.T, networkSpace *NetworkSpace, ips ...string) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		_, change := networkSpace.extenderDirectory.ChangeMonitor().Get()
 		measuredIps := map[string]bool{}

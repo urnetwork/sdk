@@ -207,7 +207,7 @@ func (self *testingClientLimitPlatform) nextConnectionDeclaring(
 	provideIntent string,
 ) *testingClientLimitPlatformConnection {
 	t.Helper()
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	for {
 		select {
 		case connection := <-self.connections:
@@ -261,7 +261,7 @@ func (self *testingClientLimitListener) next(t *testing.T, message string) *Clie
 	select {
 	case status := <-self.statuses:
 		return status
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal(message)
 		return nil
 	}

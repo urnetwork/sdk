@@ -27,7 +27,7 @@ import (
 )
 
 // Bounds a broken run; a passing run never waits for it.
-const deviceRemoteUnlockedTestGuard = 5 * time.Second
+var deviceRemoteUnlockedTestGuard = testingScaled(5 * time.Second)
 
 // A device service whose write and api request are held until released, and
 // whose reads answer at once.
