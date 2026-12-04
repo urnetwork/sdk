@@ -264,6 +264,112 @@ func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 	}
 }
 
+func TestSidecarHarnessWorkStopsAtPublicClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		settings := DefaultSidecarSettings()
+		settings.HostClass = SidecarHostClassAndroid
+		local := newTestSidecarWorld(t).openWith(t, settings, &sidecarLocalOptions{
+			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+		})
+		owned, err := local.NewHarness("{}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if owned.ctx() != local.ctx || owned.args.harnessWorkCtx != local.events.ctx {
+			t.Fatal("the local constructor did not give Work the event lifetime alongside the ordinary Harness lifetime")
+		}
+		coreClosing, releaseCore := holdTestSidecarClose(t, local)
+
+		// Use the public constructor's owner arguments with the scripted
+		// Harness so the run can report work without network enrollment.
+		router := newSidecarHarnessTestRouter(t)
+		scripted, _ := newSidecarHarnessWorkTest(t, router, 0)
+		view := newSidecarHarnessOver(owned.args, scripted.harness, scripted.host, scripted.clock)
+		agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
+		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"Initial work"}`)
+
+		states := make(chan string, 8)
+		releaseListener := make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(releaseListener) })
+		defer unblock()
+		queued, detached := make(chan struct{}), make(chan struct{})
+		reportQueued := sync.OnceFunc(func() { close(queued) })
+		sub, err := work.subscribe(sidecarHarnessWorkTestListener(func(state string) {
+			states <- state
+			<-releaseListener
+		}), func(agentId, runId sidecar.Id, listener func(*sidecar.HarnessEvent)) (*sidecar.HarnessWorkUpdate, func(), error) {
+			initial, unsubscribe, err := view.harness.SubscribeWork(agentId, runId, func(event *sidecar.HarnessEvent) {
+				listener(event)
+				if update := event.WorkUpdate(); update != nil && update.Revision == 2 {
+					reportQueued()
+				}
+			})
+			if err != nil {
+				return nil, nil, err
+			}
+			return initial, func() {
+				unsubscribe()
+				close(detached)
+			}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		testAwaitWorkRevision(t, states, 1)
+		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"Queued work"}`)
+		awaitTestSidecarCloseValue(t, queued)
+
+		closeReturned := make(chan struct{})
+		go func() {
+			local.Close()
+			close(closeReturned)
+		}()
+		awaitTestSidecarCloseValue(t, closeReturned)
+		awaitTestSidecarCloseValue(t, coreClosing)
+		if err := view.ctx().Err(); err != nil {
+			t.Fatalf("the ordinary Harness lifetime ended before core teardown: %v", err)
+		}
+		if state, err := view.harness.WorkState(agent.Id(), agent.Run().Id()); err != nil || state == nil || state.Revision != 2 {
+			t.Fatalf("the scripted run stopped supplying the queued report before owner retirement: %v", err)
+		}
+		for name, read := range map[string]func() (string, error){
+			"state":   work.State,
+			"earlier": func() (string, error) { return work.EarlierGoals("") },
+			"items":   func() (string, error) { return work.Items(`{"step":"review"}`) },
+		} {
+			if state, err := read(); state != "" || !errors.Is(err, context.Canceled) {
+				t.Fatalf("%s did not refuse at the public close boundary: %v", name, err)
+			}
+		}
+		if reopened, err := view.Work(agent.Id().String(), agent.Run().Id().String()); reopened != nil || !errors.Is(err, context.Canceled) {
+			t.Fatalf("a new Work view was admitted during owner teardown: %v", err)
+		}
+		if afterClose, err := work.Subscribe(sidecarHarnessWorkTestListener(func(state string) { states <- state })); afterClose != nil ||
+			!errors.Is(err, context.Canceled) {
+			t.Fatalf("a new subscription was admitted during owner teardown: %v", err)
+		}
+		awaitTestSidecarCloseValue(t, detached)
+		unblock()
+		synctest.Wait()
+		select {
+		case <-states:
+			t.Fatal("queued work reached the listener after public Close returned")
+		default:
+		}
+
+		releaseCore()
+		ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+		defer cancel()
+		if err := local.CloseAndWait(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.ctx().Err(); !errors.Is(err, context.Canceled) {
+			t.Fatalf("the ordinary Harness lifetime survived completed teardown: %v", err)
+		}
+	})
+}
+
 func testAwaitWorkClosed(t *testing.T, states <-chan string, agent sidecar.HarnessAgent, lastRevision uint64) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), sidecarHarnessTestTimeout)

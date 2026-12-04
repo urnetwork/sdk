@@ -48,7 +48,11 @@ func (self *SidecarHarness) Work(agentId, runId string) (*SidecarHarnessWork, er
 		if agentErr != nil || runErr != nil || agent == (sidecar.Id{}) || run == (sidecar.Id{}) {
 			return nil, errSidecarHarnessRequest
 		}
-		work := &SidecarHarnessWork{ctx: self.ctx(), harness: self.harness, clock: self.clock, agentId: agent, runId: run}
+		ctx := self.ctx()
+		if self.args != nil && self.args.harnessWorkCtx != nil {
+			ctx = self.args.harnessWorkCtx
+		}
+		work := &SidecarHarnessWork{ctx: ctx, harness: self.harness, clock: self.clock, agentId: agent, runId: run}
 		if err := work.ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -148,8 +152,8 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 		defer stop()
 		// A callback panic can contain private report text.
 		_ = trace(func() {
+			deliveredAt := self.clock.Now()
 			if ctx.Err() == nil {
-				deliveredAt := self.clock.Now()
 				listener.OnWorkState(encoded)
 				self.follow(ctx, listener, updates, state, sidecarHarnessWorkCursorOf(initial), deliveredAt)
 			}
@@ -202,11 +206,14 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 			state := self.snapshot(update)
 			if !reflect.DeepEqual(lastState.withoutSampleTimes(), state.withoutSampleTimes()) {
 				encoded, err := self.json(state)
-				if err != nil || ctx.Err() != nil {
+				if err != nil {
 					return
 				}
 				lastState = state
 				nextDelivery = self.clock.Now().Add(interval)
+				if ctx.Err() != nil {
+					return
+				}
 				listener.OnWorkState(encoded)
 				continue
 			}
