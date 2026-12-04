@@ -234,7 +234,15 @@ func (self *sidecarMailCoreBackend) vaultEntry(ctx context.Context, entryId side
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
+	ctx, cancel, err := self.client.ForegroundFillReadContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
 	entry, err := self.client.VaultEntry(ctx, entryId)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return nil, err
 	}

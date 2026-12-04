@@ -7,6 +7,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -174,6 +175,111 @@ func TestSdkSidecarForegroundColdFillAndClose(t *testing.T) {
 	if result := awaitForegroundSdkResult(t, refused); result.Ok {
 		t.Fatalf("the closed role accepted a new grant: %+v", result)
 	}
+}
+
+// A signed child can reopen the existing store for a fill. Attachment and verified mailbox access are separate, and
+// a fixture with no genesis cannot make Book release data even when the grant and wrappers are present.
+func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	clock := newTestSearchCellClock()
+	clock.now = time.Now()
+	childId := sidecar.NewId()
+	child := testSidecarChildToken(t, credentialTestNetworkId, childId.String(), 0)
+	coreUrl := newTestTlsCoreServer(t, childId.String())
+	ctx, device := newTestApi(t, newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/network/auth-client":
+			if testSidecarMintHasDeviceParent(request) {
+				return http.StatusOK, map[string]any{"by_client_jwt": child, "client_id": childId.String(), "admin_refused": true, "strict_exp": true}
+			}
+		case "/auth/refresh":
+			return http.StatusOK, map[string]string{"by_jwt": child}
+		}
+		return http.StatusNotFound, nil
+	}))
+	device.SetByJwt(dpopTestClientToken(t))
+	settings := DefaultSidecarSettings()
+	settings.HostClass = SidecarHostClassIos
+	settings.Components.Add(SidecarComponentMail)
+	settings.Components.Add(SidecarComponentEvs)
+	options := func(attached chan struct{}) *sidecarLocalOptions {
+		return &sidecarLocalOptions{
+			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+				settings.Clock = clock
+				settings.ApiUrl, settings.EvsUrl, settings.GkmUrl = coreUrl, coreUrl, coreUrl
+				settings.PlatformUrl = "wss://127.0.0.1:1"
+			},
+			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+			deferredComponentsBuilt: func() {
+				if attached != nil {
+					close(attached)
+				}
+			},
+		}
+	}
+	warm := world.openWith(t, settings, options(nil))
+	awaitTestSidecarState(t, warm, sidecar.SidecarStateUnenrolled, "")
+	if _, err := warm.enrollWithDeviceApi(ctx, device); err != nil {
+		t.Fatal(err)
+	}
+	identity := warm.Core().Identity()
+	if identity == nil || identity.ClientId != childId {
+		t.Fatal("the fixture did not bind its signed child")
+	}
+	world.close(t, warm)
+
+	settings.InitiallyPaused = true
+	attached := make(chan struct{})
+	cold := world.openWith(t, settings, options(attached))
+	awaitTestSidecarState(t, cold, sidecar.SidecarStateOffline, "")
+	if enrolled := cold.Core().Identity(); enrolled == nil || enrolled.SidecarId != identity.SidecarId || !cold.GetPaused() {
+		t.Fatal("the cold provider did not retain its paused enrollment")
+	}
+	fill, ended := testSidecarResultCallback()
+	const budget = 200
+	cold.RunWindow(sidecar.SidecarWindowFill, budget, fill)
+	select {
+	case <-attached:
+	case <-ended:
+		t.Fatal("the fill ended before Mail attached")
+	case <-ctx.Done():
+		t.Fatal("the enrolled cold provider did not attach its components")
+	}
+	mail := cold.GetMail()
+	if mail == nil || cold.GetEvs() == nil || cold.GetPaused() {
+		t.Fatal("the open OS window did not expose its enrolled Mail and EVS wrappers")
+	}
+	result := make(chan error, 1)
+	go func() {
+		encoded, err := mail.Book().Codes(0)
+		if err != nil {
+			result <- err
+			return
+		}
+		var reply sidecarMailBookAnswer
+		if err := json.Unmarshal([]byte(encoded), &reply); err != nil {
+			result <- err
+			return
+		}
+		if reply.Ok || reply.Code != sidecarMailCodeUnavailable || len(reply.Codes) != 0 {
+			result <- errors.New("Book returned data without verified Mail")
+			return
+		}
+		result <- nil
+	}()
+	clock.Advance(budget * time.Millisecond)
+	if reply := awaitForegroundSdkResult(t, ended); !reply.Ok || !cold.GetPaused() {
+		t.Fatalf("the enrolled fill answered %+v, paused=%t", reply, cold.GetPaused())
+	}
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the unverified Book read outlived its fill")
+	}
+	world.close(t, cold)
 }
 
 // Desktop role state does not follow the UI. Invalid windows are refused on the local backend too.

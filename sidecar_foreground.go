@@ -83,6 +83,8 @@ func (self *Sidecar) GetPaused() bool {
 
 // Opens one OS-granted background_sync, wake, fill or picker window. The callback is answered once, at the end
 // of its grant or when its budget expires. On a continuous host a valid window answers immediately.
+// A cold fill uses InitiallyPaused and the mail component. Wait within the grant for GetMail to attach. Book.Entry
+// and Book.Codes then wait for the verified mailbox within that same grant. Close the fill handle when finished.
 func (self *Sidecar) RunWindow(kind string, budgetMillis int64, callback SidecarResultCallback) {
 	local, remote := self.backends()
 	if local == nil {

@@ -324,7 +324,15 @@ func (self *sidecarMailCoreBackend) oneTimeCodes(ctx context.Context, since time
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
+	ctx, cancel, err := self.client.ForegroundFillReadContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
 	codes, err := self.client.OneTimeCodes(ctx, since)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return nil, err
 	}
