@@ -96,10 +96,13 @@ func TestSidecarConnectedAppsCallbackFollowsLocalSidecar(t *testing.T) {
 		t.Fatalf("invalid controller returned %d after %d releases", handle, refused.Load())
 	}
 
-	spaceHandle := testingMemoryTeardownSpace(t)
-	space, ok := resolveHandle[*sdk.NetworkSpace](spaceHandle, "connected apps fixture")
-	if !ok {
-		t.Fatal("missing offline network space")
+	// The local Sidecar derives its service hosts from the API's host label.
+	space := sdk.NewNetworkSpaceWithUrls(
+		t.Context(), "https://api.sdktest.example", "wss://connect.sdktest.example", testingOfflineClientStrategySettings(),
+	)
+	t.Cleanup(space.Close)
+	if err := space.GetApi().CloseAndWait(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	store := abitest.NewSidecarKeyStore()
 	t.Cleanup(store.Free)
