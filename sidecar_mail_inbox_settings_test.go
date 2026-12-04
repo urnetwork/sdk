@@ -73,6 +73,8 @@ func TestMailInboxSettingsRemoteBook(t *testing.T) {
 			return &sidecarControlMailCoverageReply{Coverage: SidecarReceiverCoverageForegroundOnly}, nil, true
 		case sidecarControlMethodMailVaultList, sidecarControlMethodBurnerList:
 			return struct{}{}, nil, true
+		case sidecarControlMethodIdGroupRemove:
+			return struct{}{}, nil, true
 		}
 		return nil, nil, false
 	}
@@ -107,9 +109,27 @@ func TestMailInboxSettingsRemoteBook(t *testing.T) {
 	if preference := state.Groups[0].MailInboxPreference; preference == nil || preference.DisplayName != "Family" || !preference.Notify {
 		t.Fatalf("shared inbox: %s", body)
 	}
+	// A separate action continues to ask the daemon to resolve its network until this handle pairs.
+	removed, err := book.RemoveGroupMember(`{"group":"family","member_id":"` + ownId.String() + `"}`)
+	if err != nil || !strings.Contains(removed, `"ok":true`) {
+		t.Fatalf("group action: %s, %v", removed, err)
+	}
+	legacyChange := false
 	readCount, writeCount := 0, 0
 	for _, request := range daemon.seen() {
 		switch request.Method {
+		case sidecarControlMethodMailCoverage, sidecarControlMethodMailPeople, sidecarControlMethodIdList,
+			sidecarControlMethodIdGroups, sidecarControlMethodMailVaultList, sidecarControlMethodBurnerList:
+			var params sidecarControlMailParams
+			if err := json.Unmarshal(request.Params, &params); err != nil || params.Network != daemon.networkId.String() {
+				t.Fatalf("Book.State request: %+v, %v", request, err)
+			}
+		case sidecarControlMethodIdGroupRemove:
+			var params sidecarControlMailParams
+			if err := json.Unmarshal(request.Params, &params); err != nil || !request.UrConfirmed || params.Network != "" {
+				t.Fatalf("legacy action request: %+v, %v", request, err)
+			}
+			legacyChange = true
 		case sidecarControlMethodInboxSettings:
 			readCount += 1
 			var params sidecarControlMailParams
@@ -127,8 +147,8 @@ func TestMailInboxSettingsRemoteBook(t *testing.T) {
 			}
 		}
 	}
-	if readCount != 1 || writeCount != 2 {
-		t.Fatalf("control calls: %d reads, %d writes", readCount, writeCount)
+	if readCount != 1 || writeCount != 2 || !legacyChange {
+		t.Fatalf("control calls: %d reads, %d writes, legacy action %t", readCount, writeCount, legacyChange)
 	}
 }
 

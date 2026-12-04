@@ -677,11 +677,19 @@ func (self *sidecarMailCoreBackend) receiverCoverage(ctx context.Context) (strin
 // have, as an older daemon's, answers errSidecarMailNotLanded naming what waits on it (sidecarMailRemoteErr).
 type sidecarMailRemoteBackend struct {
 	remote sidecarBackend
+	// Set only on the temporary backend that assembles one Book.State snapshot.
+	bookSelection *sidecarMailNetworkSelection
 }
 
-// The mail controller follows the same network as the remote handle's state and events.
+// Ordinary calls use the pairing's network. Book.State snapshots pin their reads to the followed network.
 func (self *sidecarMailRemoteBackend) network() string {
-	return self.networkSelection().network
+	if self.bookSelection != nil {
+		return self.bookSelection.network
+	}
+	if named, ok := self.remote.(interface{ network() string }); ok {
+		return named.network()
+	}
+	return ""
 }
 
 // The selected network and the remote handle's current identity revision.
@@ -709,6 +717,12 @@ func (self *sidecarMailRemoteBackend) networkSelection() sidecarMailNetworkSelec
 // Private preferences need an explicit network, including on a fresh handle before its first status poll.
 func (self *sidecarMailRemoteBackend) inboxSettingsSelection(ctx context.Context) (sidecarMailNetworkSelection, error) {
 	selection := self.networkSelection()
+	if self.bookSelection != nil {
+		if selection != *self.bookSelection {
+			return selection, errSidecarMailUnavailable
+		}
+		return selection, nil
+	}
 	if selection.network == "" {
 		if err := self.remote.refresh(ctx); err != nil {
 			return selection, err
