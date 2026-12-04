@@ -1795,7 +1795,9 @@ EXPORTS
 	urnet_sidecar_team_create_oauth_client
 	urnet_sidecar_team_create_team
 	urnet_sidecar_team_invite
+	urnet_sidecar_team_invite_for_member
 	urnet_sidecar_team_members
+	urnet_sidecar_team_members_for_member
 	urnet_sidecar_team_plan_remove_member
 	urnet_sidecar_team_refresh
 	urnet_sidecar_team_remove_audit_webhook
