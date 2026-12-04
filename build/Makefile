@@ -86,6 +86,8 @@ _build_android:
 	# note the android binding also binds the hotspot proxy (../hotspot, java package
 	# com.bringyour.hotspot), the only package that links the proxy repo; on apple only the
 	# packet tunnel extension's binding carries it (build_apple), as does the desktop c abi (../cgo)
+	# note gomobile runs the first gobind on PATH, so cmd/gobind goes first: it runs the installed one and fixes
+	# the binding's handling of a java exception a callback throws
 	set -e; \
 	BUILD_OWNER="$${URNETWORK_ANDROID_SDK_BUILD_OWNER:-unattributed}"; \
 	case "$$BUILD_OWNER" in ''|*[!A-Za-z0-9._:-]*) \
@@ -97,6 +99,8 @@ _build_android:
 	BUILD_DIR=android.`date +%s`; \
 	test ! -e "$$BUILD_DIR"; \
 	mkdir "$$BUILD_DIR"; \
+	go build -C "$(dir $(SDK_BUILD_MAKEFILE))" -o "$$PWD/$$BUILD_DIR/bin/gobind" ./cmd/gobind; \
+	export PATH="$$PWD/$$BUILD_DIR/bin:$$PATH"; \
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target android/arm64,android/arm,android/amd64 -androidapi 24 \
 		-tags sdk_mobile_bind \
@@ -126,6 +130,7 @@ _build_android:
 	go run ./cmd/mobileexports "$$BUILD_DIR/validate"; \
 	rm -rf "$$BUILD_DIR/edit"; \
 	rm -rf "$$BUILD_DIR/validate"; \
+	rm -rf "$$BUILD_DIR/bin"; \
 	printf '%s\n' "$$BUILD_OWNER" >"$$BUILD_DIR/.build-owner"; \
 	chmod 600 "$$BUILD_DIR/.build-owner"; \
 	if [ -e "android" ]; then mv android android.old.`date +%s`; fi; \
