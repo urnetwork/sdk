@@ -203,22 +203,38 @@ func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
 
 // Mints against the same device token that supplied the recorded parent, even if the device signs in again meanwhile.
 func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id) (*sidecar.SidecarAuthClientResult, error) {
-	rawPost := codedRefusalResult(deviceApi.getHttpPostRaw())
+	rawPost := deviceApi.getHttpPostRaw()
 	withCodedError := func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
 		encoded, err := rawPost(ctx, url, body, byJwt)
 		var status *connect.HttpStatusError
-		if !errors.As(err, &status) || status == nil || status.StatusCode/100 != 4 {
+		if !errors.As(err, &status) || status == nil {
 			return encoded, err
 		}
-		// Session refusals use a top-level code and an error message string.
-		var refusal struct {
-			Code  string `json:"code"`
-			Error string `json:"error"`
+		// API results nest error fields. Session refusals can put the code next to a plain error string.
+		var envelope struct {
+			Code        string          `json:"code"`
+			Message     string          `json:"message"`
+			Error       json.RawMessage `json:"error"`
+			ByClientJwt string          `json:"by_client_jwt"`
 		}
-		if json.Unmarshal(status.Body, &refusal) != nil || refusal.Code == "" {
+		if json.Unmarshal(status.Body, &envelope) != nil {
 			return encoded, err
 		}
-		return json.Marshal(&sidecarChildMintResult{Error: &AuthNetworkClientError{Code: refusal.Code, Message: refusal.Error}})
+		var refusal *AuthNetworkClientError
+		if json.Unmarshal(envelope.Error, &refusal) != nil || refusal == nil {
+			if envelope.Code == "" {
+				return encoded, err
+			}
+			refusal = &AuthNetworkClientError{}
+			_ = json.Unmarshal(envelope.Error, &refusal.Message)
+		}
+		if refusal.Code == "" {
+			refusal.Code = envelope.Code
+		}
+		if refusal.Message == "" {
+			refusal.Message = envelope.Message
+		}
+		return json.Marshal(&sidecarChildMintResult{ByClientJwt: envelope.ByClientJwt, Error: refusal})
 	}
 	reply, err := connect.HttpPostWithRawFunction(
 		ctx,
@@ -237,6 +253,10 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		connect.NewNoopApiCallback[*sidecarChildMintResult](),
 	)
 	if err != nil {
+		var status *connect.HttpStatusError
+		if errors.As(err, &status) && status != nil {
+			return nil, fmt.Errorf("api refused the sidecar's client (HTTP %d)", status.StatusCode)
+		}
 		return nil, err
 	}
 	if reply != nil && reply.Error != nil {

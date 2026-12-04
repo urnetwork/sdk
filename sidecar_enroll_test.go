@@ -220,10 +220,17 @@ func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
 		{refusal: AuthNetworkClientError{Code: deviceToken, Message: deviceToken}, message: "api refused the sidecar's client"},
 		{status: http.StatusForbidden, refusal: AuthNetworkClientError{Code: "another_refusal", Message: "A forbidden mint."},
 			code: "another_refusal", message: "A forbidden mint."},
+		{status: http.StatusTooManyRequests, refusal: AuthNetworkClientError{ClientLimitExceeded: true, Message: "Try again later."},
+			code: "client_limit_exceeded", message: "Try again later."},
 		{status: http.StatusConflict, wire: map[string]string{"code": "session_limit_reached", "error": "Too many active sessions."},
 			code: "session_limit_reached", message: "Too many active sessions."},
 		{status: http.StatusPaymentRequired, wire: map[string]string{"error": "Upgrade to continue."},
 			code: "upgrade_required", message: "Upgrade to continue."},
+		{status: http.StatusServiceUnavailable, wire: map[string]string{"code": "session_state_unavailable", "error": "The session store is unavailable."},
+			code: "session_state_unavailable", message: "The session store is unavailable."},
+		{status: http.StatusServiceUnavailable, refusal: AuthNetworkClientError{Code: "temporarily_unavailable", Message: "Please try again."},
+			code: "temporarily_unavailable", message: "Please try again."},
+		{status: http.StatusBadGateway, wire: deviceToken, message: "api refused the sidecar's client (HTTP 502)"},
 	} {
 		if test.status == 0 {
 			test.status = http.StatusOK
