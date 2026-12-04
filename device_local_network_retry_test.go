@@ -620,10 +620,11 @@ func TestNetworkRetryInterval(t *testing.T) {
 }
 
 // A host's network report never waits on the device's state, which a
-// destination change holds while it builds its window (DeviceLocal.SetOffline).
-// The retry only notes the change, and its own goroutine asks the device.
-// (A quality report is left out: connect's own quality listener can read a
-// client that a rebuild is still making, which the race detector reports.)
+// destination change holds while it builds its window (DeviceLocal.SetOffline,
+// DeviceLocal.NetworkQualityChanged). The retry only notes the change, and its
+// own goroutine asks the device. The quality report also reaches connect's
+// clients, and a client joins that list only once it is built, so the report
+// never reads a client that the rebuild is still making.
 func TestDeviceNetworkRetryReportsReturnWhileADestinationChangeHoldsStateLock(t *testing.T) {
 	held := newHeldDestinationDeviceWithProvider(t, true)
 	device := held.device
@@ -636,6 +637,7 @@ func TestDeviceNetworkRetryReportsReturnWhileADestinationChangeHoldsStateLock(t 
 	}{
 		{"SetOffline(true)", func() { device.SetOffline(true) }},
 		{"SetOffline(false)", func() { device.SetOffline(false) }},
+		{"NetworkQualityChanged()", func() { device.NetworkQualityChanged() }},
 	} {
 		returned := make(chan struct{})
 		go func() {
