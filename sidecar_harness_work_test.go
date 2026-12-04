@@ -1,0 +1,280 @@
+//go:build !ios_extension && !js && !sidecar_http && !ios && !android && !sdk_mobile_bind
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+func newSidecarHarnessWorkTest(t *testing.T) (*SidecarHarness, *sidecarHarnessTestRouter, context.CancelFunc) {
+	t.Helper()
+	router := newSidecarHarnessTestRouter(t)
+	settings := sidecar.DefaultHarnessSettings()
+	settings.Work = sidecar.DefaultAgentWorkSettings()
+	settings.Work.ItemPageCount = 2
+	settings.Work.EarlierGoalPageCount = 1
+	harness, err := sidecar.NewHarness(&sidecar.HarnessArgs{
+		Settings: settings, Router: router, Journal: &sidecarHarnessTestJournal{},
+		Skill: sidecarHarnessTestSkill{}, Runs: newSidecarHarnessTestRuns(),
+		TurnHooks: map[string]sidecar.HarnessTurnHook{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(harness.Close)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	host := &sidecarHarnessHost{workspaceDirectory: t.TempDir(), foreground: true}
+	return newSidecarHarnessOver(&sidecarComputeArgs{ctx: ctx}, harness, host, nil), router, cancel
+}
+
+func testSidecarHarnessWorkAgent(t *testing.T, view *SidecarHarness, name string) (sidecar.HarnessAgent, *SidecarHarnessWork) {
+	t.Helper()
+	agent, err := view.harness.NewAgent(t.Context(), &sidecar.HarnessAgentSpec{
+		Name: name, Model: sidecarHarnessTestModel, Tools: []string{sidecar.AgentToolWorkPlan, sidecar.AgentToolWorkItems},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	work, err := view.Work(agent.Id().String(), agent.Run().Id().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return agent, work
+}
+
+func testSidecarHarnessWorkReport(t *testing.T, view *SidecarHarness, router *sidecarHarnessTestRouter,
+	agent sidecar.HarnessAgent, name, args string) {
+	t.Helper()
+	router.script(sidecarHarnessTestToolCall(sidecar.NewId().String(), name, args), sidecarHarnessTestText("Reported the work."))
+	ctx, cancel := context.WithTimeout(t.Context(), sidecarHarnessTestTimeout)
+	defer cancel()
+	if err := view.Prompt(agent.Id().String(), "Update the plan."); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.WaitForIdle(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readSidecarHarnessWorkTest[T any](t *testing.T, read func() (string, error)) T {
+	t.Helper()
+	state, err := read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var value T
+	if err := json.Unmarshal([]byte(state), &value); err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
+	view, router, cancel := newSidecarHarnessWorkTest(t)
+	agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
+	otherAgent, otherWork := testSidecarHarnessWorkAgent(t, view, "different")
+	if wrong, err := view.Work(otherAgent.Id().String(), agent.Run().Id().String()); wrong != nil ||
+		!errors.Is(err, sidecar.ErrHarnessAgentUnknown) {
+		t.Fatalf("another agent's run was admitted: %v", err)
+	}
+	remote := &SidecarHarness{args: &sidecarComputeArgs{remote: sidecarHarnessNoBackend{}}}
+	if remoteWork, err := remote.Work(agent.Id().String(), agent.Run().Id().String()); remoteWork != nil ||
+		!errors.Is(err, errSidecarHarnessWorkLocal) {
+		t.Fatalf("a remote Harness admitted the local work view: %v", err)
+	}
+	initial := readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State)
+	if initial.Agent != agent.Id() || initial.Run != agent.Run().Id() || initial.Work != nil || initial.Revision != 0 ||
+		initial.Progress == nil || initial.Progress.Kind != sidecar.AgentWorkProgressNone || initial.Activity == nil {
+		t.Fatalf("the initial state did not identify the unreported local run: %+v", initial)
+	}
+	if err := agent.Run().Taint(t.Context(), sidecar.RunTaintUntrustedData); err != nil {
+		t.Fatal(err)
+	}
+	const plan = `{"goal":"Review private items","steps":[{"id":"review","title":"Review repos","state":"doing"}]}`
+	const items = `{"step":"review","total":5,"items":[
+		{"id":"one","name":"Repo one","state":"done","note":"<reviewed>"},
+		{"id":"three","name":"Repo three","state":"blocked","note":"Wait for operator"},
+		{"id":"two","name":"Repo two","state":"failed"}]}`
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, plan)
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkItems, items)
+	active := readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State)
+	if active.Revision != 2 || active.ProgressRevision == 0 || active.Work == nil || active.Work.Goal != "Review private items" ||
+		len(active.Work.Steps) != 1 || active.Work.Steps[0].Items == nil || active.Work.Steps[0].Items.Known != 3 ||
+		active.Progress == nil || active.Progress.Kind != sidecar.AgentWorkProgressCount || active.Progress.Failed != 1 ||
+		active.Progress.Total != 5 || active.Progress.Fraction == nil || *active.Progress.Fraction != 0.4 {
+		t.Fatalf("the SDK did not preserve the current work and numeric progress: %+v", active)
+	}
+	page := readSidecarHarnessWorkTest[sidecar.HarnessWorkItemPage](t, func() (string, error) {
+		return work.Items(`{"step":"review"}`)
+	})
+	if len(page.Items) != 2 || page.Items[0].Note != "<reviewed>" || page.Items[1].State != sidecar.AgentWorkBlocked ||
+		page.Cursor == "" || page.Summary == nil || page.Summary.Known != 3 || page.Summary.Total != 5 {
+		t.Fatalf("the person did not get the first bounded page from their tainted run: %+v", page)
+	}
+	nextQuery := `{"step":"review","cursor":` + strconv.Quote(page.Cursor) + `}`
+	next := readSidecarHarnessWorkTest[sidecar.HarnessWorkItemPage](t, func() (string, error) {
+		return work.Items(nextQuery)
+	})
+	if len(next.Items) != 1 || next.Items[0].Id != "two" || next.Cursor != "" {
+		t.Fatalf("the second page did not finish the selected list: %+v", next)
+	}
+	failed := readSidecarHarnessWorkTest[sidecar.HarnessWorkItemPage](t, func() (string, error) {
+		return work.Items(`{"step":"review","state":"failed","search":"repo two"}`)
+	})
+	if len(failed.Items) != 1 || failed.Items[0].Id != "two" || failed.Summary.Total != 5 {
+		t.Fatalf("search and state changed the step's overall counts: %+v", failed)
+	}
+	if leaked, err := work.Items(`{"step":"review","state":"failed","cursor":` + strconv.Quote(page.Cursor) + `}`); err == nil || leaked != "" {
+		t.Fatal("the list accepted a cursor from another filter")
+	}
+	if leaked, err := work.Items(`{"step":"review","run":"` + otherAgent.Run().Id().String() + `"}`); !errors.Is(err, errSidecarHarnessRequest) || leaked != "" {
+		t.Fatal("the item query accepted a replacement run")
+	}
+	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkPlan,
+		`{"goal":"Other run","steps":[{"id":"review","title":"Other repos","state":"doing"}]}`)
+	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkItems,
+		`{"step":"review","items":[{"id":"three","name":"Other item","state":"todo"}]}`)
+	if leaked, err := otherWork.Items(nextQuery); err == nil || leaked != "" {
+		t.Fatal("a cursor was accepted in another run's same-named step")
+	}
+
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan,
+		`{"goal":"Follow-up","steps":[{"id":"response","title":"Send response","state":"todo"}]}`)
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":null}`)
+	cleared := readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State)
+	if cleared.Revision != 4 || cleared.Work != nil || cleared.Progress == nil || cleared.Progress.Kind != sidecar.AgentWorkProgressNone {
+		t.Fatalf("the clear was lost or reported as a first open: %+v", cleared)
+	}
+	earlier := readSidecarHarnessWorkTest[sidecar.HarnessWorkEarlierReply](t, func() (string, error) {
+		return work.EarlierGoals("")
+	})
+	if len(earlier.Goals) != 1 || earlier.Goals[0].Goal != "Follow-up" || earlier.Goals[0].ClosedAt.IsZero() || earlier.NextBefore == 0 {
+		t.Fatalf("the earlier goal or its closure was lost: %+v", earlier)
+	}
+	oldest := readSidecarHarnessWorkTest[sidecar.HarnessWorkEarlierReply](t, func() (string, error) {
+		return work.EarlierGoals(strconv.FormatUint(earlier.NextBefore, 10))
+	})
+	if len(oldest.Goals) != 1 || oldest.Goals[0].Goal != "Review private items" || oldest.Goals[0].ClosedAt.IsZero() ||
+		oldest.Goals[0].Counts.Doing != 1 || oldest.NextBefore != 0 {
+		t.Fatalf("the retained plan changed or leaked a goal from another run: %+v", oldest)
+	}
+
+	cancel()
+	if leaked, err := work.State(); !errors.Is(err, context.Canceled) || leaked != "" {
+		t.Fatalf("the closed Sidecar returned work: %v", err)
+	}
+}
+
+type sidecarHarnessWorkTestListener func(string)
+
+func (self sidecarHarnessWorkTestListener) OnWorkState(state string) {
+	self(state)
+}
+
+func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
+	view, router, closeView := newSidecarHarnessWorkTest(t)
+	agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
+	otherAgent, _ := testSidecarHarnessWorkAgent(t, view, "different")
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan,
+		`{"goal":"Review initial","steps":[{"id":"review","title":"Review source","state":"doing"}]}`)
+	states := make(chan string, 8)
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(unblock)
+	var first sync.Once
+	sub, err := work.Subscribe(sidecarHarnessWorkTestListener(func(state string) {
+		states <- state
+		first.Do(func() { <-release })
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	await := func(t *testing.T) sidecarHarnessWorkState {
+		t.Helper()
+		return readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, func() (string, error) {
+			ctx, cancel := context.WithTimeout(t.Context(), sidecarHarnessTestTimeout)
+			defer cancel()
+			select {
+			case state := <-states:
+				if strings.Contains(state, "Other run") {
+					t.Fatal("a different run reached the local work subscription")
+				}
+				return state, nil
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		})
+	}
+	initial := await(t)
+	if initial.Revision != 1 || initial.Work == nil || initial.Work.Goal != "Review initial" {
+		t.Fatalf("the first callback was not the initial authorized state: %+v", initial)
+	}
+	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkPlan, `{"goal":"Other run"}`)
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"Next report"}`)
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":null}`)
+	unblock()
+	previous := initial.Revision
+	for {
+		state := await(t)
+		if state.Agent != initial.Agent || state.Run != initial.Run || state.Revision < previous {
+			t.Fatalf("a callback changed scope or reversed its work revision: %+v", state)
+		}
+		if state.Revision == 3 {
+			if state.Work != nil {
+				t.Fatal("the final work update did not clear the goal")
+			}
+			break
+		}
+		previous = state.Revision
+	}
+	closeView()
+	if unexpected, err := work.Subscribe(sidecarHarnessWorkTestListener(func(string) {
+		t.Error("a new callback ran after Sidecar close")
+	})); !errors.Is(err, context.Canceled) || unexpected != nil {
+		t.Fatalf("a closed scope admitted a new listener: %v", err)
+	}
+}
+
+func TestSidecarHarnessWorkKeepsNewestPendingSnapshot(t *testing.T) {
+	pending := &sidecarHarnessWorkUpdates{wake: make(chan struct{}, 1)}
+	sample := time.Date(2026, time.December, 4, 12, 0, 0, 0, time.UTC)
+	makeUpdate := func(planRevision, progressRevision uint64, sample time.Time) *sidecar.HarnessWorkUpdate {
+		return &sidecar.HarnessWorkUpdate{
+			Revision: planRevision, ProgressRevision: progressRevision,
+			Work: &sidecar.AgentWorkSnapshot{Revision: planRevision, Progress: &sidecar.AgentWorkProgress{SampledAt: sample}},
+		}
+	}
+	earlier := makeUpdate(6, 20, sample.Add(time.Hour))
+	accepted := makeUpdate(7, 1, sample)
+	fresherEstimate := makeUpdate(7, 1, sample.Add(time.Second))
+	newProgress := makeUpdate(7, 2, sample)
+	pending.offer(accepted)
+	pending.offer(earlier)
+	pending.offer(fresherEstimate)
+	pending.offer(accepted)
+	if wake := len(pending.wake); wake != 1 || pending.take() != fresherEstimate {
+		t.Fatal("the mailbox did not retain only the latest estimate of the latest plan")
+	}
+	pending.offer(newProgress)
+	pending.offer(fresherEstimate)
+	if pending.take() != newProgress {
+		t.Fatal("a later ETA displaced a newer progress revision")
+	}
+	clear := &sidecar.HarnessWorkUpdate{Revision: 8}
+	pending.offer(clear)
+	pending.offer(newProgress)
+	if pending.take() != clear {
+		t.Fatal("a queued plan displaced the newer clear")
+	}
+}
