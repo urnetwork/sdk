@@ -1129,6 +1129,8 @@ public interface Raw extends Library {
   Pointer urnet_dns_lookup_view_controller_get_dns_lookups(long a0);
   long urnet_dns_lookup_view_controller_get_max_dns_lookups(long a0);
   long urnet_dns_lookup_view_controller_get_window_duration_seconds(long a0);
+  long urnet_dns_lookup_view_controller_pending_count(long a0);
+  void urnet_dns_lookup_view_controller_set_at_top(long a0, byte a1);
   void urnet_dns_lookup_view_controller_set_max_dns_lookups(long a0, long a1);
   void urnet_dns_lookup_view_controller_set_window_duration_seconds(long a0, long a1);
   void urnet_dns_lookup_view_controller_start(long a0);

@@ -1995,6 +1995,10 @@ def bind(lib):
     lib.urnet_dns_lookup_view_controller_get_max_dns_lookups.restype = c_int64
     lib.urnet_dns_lookup_view_controller_get_window_duration_seconds.argtypes = [c_uint64]
     lib.urnet_dns_lookup_view_controller_get_window_duration_seconds.restype = c_int64
+    lib.urnet_dns_lookup_view_controller_pending_count.argtypes = [c_uint64]
+    lib.urnet_dns_lookup_view_controller_pending_count.restype = c_int64
+    lib.urnet_dns_lookup_view_controller_set_at_top.argtypes = [c_uint64, c_bool]
+    lib.urnet_dns_lookup_view_controller_set_at_top.restype = None
     lib.urnet_dns_lookup_view_controller_set_max_dns_lookups.argtypes = [c_uint64, c_int64]
     lib.urnet_dns_lookup_view_controller_set_max_dns_lookups.restype = None
     lib.urnet_dns_lookup_view_controller_set_window_duration_seconds.argtypes = [c_uint64, c_int64]

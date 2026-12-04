@@ -1128,6 +1128,8 @@ module URnetwork
       attach_function :urnet_dns_lookup_view_controller_get_dns_lookups, [:uint64], :pointer, blocking: true
       attach_function :urnet_dns_lookup_view_controller_get_max_dns_lookups, [:uint64], :int64, blocking: true
       attach_function :urnet_dns_lookup_view_controller_get_window_duration_seconds, [:uint64], :int64, blocking: true
+      attach_function :urnet_dns_lookup_view_controller_pending_count, [:uint64], :int64, blocking: true
+      attach_function :urnet_dns_lookup_view_controller_set_at_top, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_dns_lookup_view_controller_set_max_dns_lookups, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_dns_lookup_view_controller_set_window_duration_seconds, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_dns_lookup_view_controller_start, [:uint64], :void, blocking: true
