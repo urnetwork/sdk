@@ -438,6 +438,8 @@ func TestMobileSidecarIsBound(t *testing.T) {
 		t.Errorf("mobileSidecarHandleTypes names %s, which the sdk does not declare as a handle", handleType)
 	}
 	handleTypes := append(slices.Clone(mobileSidecarHandleTypes), leftOutTypes...)
+	// The Protocol standing controller belongs to the device. Both native app devices must open it.
+	handleTypes = append(handleTypes, "SnTopStandingViewController")
 	outputDirectory := mobileSidecarGenerate(t, "java", "objc")
 	javaProblems, err := mobileSidecarJavaProblems(filepath.Join(outputDirectory, "java"), surface, handleTypes)
 	if err != nil {
@@ -453,7 +455,26 @@ func TestMobileSidecarIsBound(t *testing.T) {
 	for _, problem := range mobileSidecarObjcProblems(string(header), surface, handleTypes) {
 		t.Error(problem)
 	}
-	facade, err := os.ReadFile(filepath.Join(outputDirectory, "java", "com", "bringyour", "sdk", "Sdk.java"))
+
+	const standingJavaOpener = "public native SnTopStandingViewController openSnTopStandingViewController();"
+	const standingObjcOpener = "- (SdkSnTopStandingViewController* _Nullable)openSnTopStandingViewController;"
+	javaDirectory := filepath.Join(outputDirectory, "java", "com", "bringyour", "sdk")
+	for _, device := range []string{"DeviceLocal", "DeviceRemote"} {
+		javaSource, err := os.ReadFile(filepath.Join(javaDirectory, device+".java"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(javaSource), standingJavaOpener) {
+			t.Errorf("%s.java does not open the Protocol standing controller", device)
+		}
+		_, objcTail, found := strings.Cut(string(header), "@interface Sdk"+device+" :")
+		objcInterface, _, ended := strings.Cut(objcTail, "\n@end")
+		if !found || !ended || !strings.Contains(objcInterface, standingObjcOpener) {
+			t.Errorf("Sdk%s does not open the Protocol standing controller", device)
+		}
+	}
+
+	facade, err := os.ReadFile(filepath.Join(javaDirectory, "Sdk.java"))
 	if err != nil {
 		t.Fatal(err)
 	}

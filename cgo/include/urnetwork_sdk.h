@@ -1654,6 +1654,8 @@ typedef void (*urnet_sn_set_wallet_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_sn_top_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SnTopMeCallback */
 typedef void (*urnet_sn_top_me_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SnTopStandingListener */
+typedef void (*urnet_sn_top_standing_cb)(void* user_data);
 /* SnValidateWalletCallback */
 typedef void (*urnet_sn_validate_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SnWalletChangeListener */
@@ -2473,6 +2475,7 @@ uint64_t urnet_device_local_open_provider_contract_details_view_controller(uint6
 uint64_t urnet_device_local_open_provider_locations_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_provider_status_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_referral_code_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_sn_top_standing_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_subscription_balance_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_local_probe_all_exits(uint64_t self);
@@ -2630,6 +2633,7 @@ uint64_t urnet_device_remote_open_provider_contract_details_view_controller(uint
 uint64_t urnet_device_remote_open_provider_locations_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_provider_status_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_referral_code_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_sn_top_standing_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_subscription_balance_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_remote_probe_all_exits(uint64_t self);
@@ -3538,6 +3542,18 @@ void urnet_sn_fleet_device_close(uint64_t self);
 void urnet_sn_fleet_device_leave(uint64_t self, urnet_sn_fleet_device_leave_cb callback_result, void* callback_user_data);
 bool urnet_sn_fleet_device_reset(uint64_t self, char** out_error);
 void urnet_sn_fleet_device_start(uint64_t self, urnet_sn_fleet_device_cb listener_sn_fleet_device_checked, void* listener_user_data);
+
+/* ----- SnTopStandingViewController ----- */
+
+/* Passing release_user_data transfers ownership on entry, even if registration fails.
+ * It receives listener_user_data once after retirement and all admitted calls finish.
+ * Without it, the caller keeps the callback data alive through admitted calls. */
+uint64_t urnet_sn_top_standing_view_controller_add_standing_listener(uint64_t self, urnet_sn_top_standing_cb listener_standing_changed, void* listener_user_data, urnet_sn_top_standing_cb release_user_data);
+void urnet_sn_top_standing_view_controller_close(uint64_t self);
+char* urnet_sn_top_standing_view_controller_get_standing(uint64_t self);
+void urnet_sn_top_standing_view_controller_refresh(uint64_t self);
+void urnet_sn_top_standing_view_controller_start(uint64_t self);
+void urnet_sn_top_standing_view_controller_stop(uint64_t self);
 
 /* ----- Socket ----- */
 
@@ -8546,6 +8562,14 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   precision_at_200: number
  *   has_precision_at_200: boolean
  *   stale: boolean
+ */
+
+/* SnTopStanding (json):
+ *   position: number
+ *   margin: number
+ *   label: string
+ *   trend: number
+ *   snapshot: SnTopSnapshot | null
  */
 
 /* SnUnsignedTx (json):
