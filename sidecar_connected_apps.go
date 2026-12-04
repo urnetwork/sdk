@@ -464,8 +464,23 @@ func (self *SidecarConnectedApps) closedWithLock() bool {
 }
 
 // Checks the current scope and admits a read or notification while the owner is live.
+// If the owner lock is busy, wait for its close flag and sample the scope again before admitting.
 func (self *SidecarConnectedApps) currentWithLock(scope sidecarConnectedAppsScope) bool {
-	return self.ctx.Err() == nil && self.scopeWithLock() == scope && !self.closedWithLock()
+	owner := self.owner
+	for self.ctx.Err() == nil && self.scopeWithLock() == scope {
+		if owner == nil {
+			return self.ctx.Err() == nil
+		}
+		if owner.stateLock.TryLock() {
+			closed := owner.closed
+			owner.stateLock.Unlock()
+			return !closed && self.ctx.Err() == nil
+		}
+		if self.closedWithLock() {
+			return false
+		}
+	}
+	return false
 }
 
 // Refuses a claim of another network or anything other than a person. The server verifies the captured credential.
@@ -603,7 +618,7 @@ func (self *SidecarConnectedApps) publish(call sidecarConnectedAppsCall, encoded
 
 // Keeps a changed view and wakes its listener worker. The caller holds stateLock.
 func (self *SidecarConnectedApps) setStateWithLock(scope sidecarConnectedAppsScope, encoded string) {
-	if (self.stateScope == scope && self.stateJson == encoded) || self.closedWithLock() {
+	if (self.stateScope == scope && self.stateJson == encoded) || !self.currentWithLock(scope) {
 		return
 	}
 	self.stateScope, self.stateJson = scope, encoded

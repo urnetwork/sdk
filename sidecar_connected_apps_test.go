@@ -967,3 +967,74 @@ func TestSidecarConnectedAppsStopsAtConcurrentPublicClose(t *testing.T) {
 		awaitTestSidecarCloseValue(t, detached)
 	})
 }
+
+// Waiting for the Sidecar owner must not extend the life of a previous account's scope proof.
+func TestSidecarConnectedAppsResamplesCredentialAfterOwnerWait(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	owner := &Sidecar{}
+	const cached = `{"signed_in":true,"sites":[{"origin":"https://former.example","host":"former.example","port":443,"accept_charge":false}]}`
+	apps := &SidecarConnectedApps{
+		ctx: ctx, owner: owner, api: api, stateJson: cached,
+		network: func() (string, uint64) { return credentialTestNetworkId, 1 },
+	}
+	apps.stateScope = apps.scopeWithLock()
+	if state, err := apps.State(); err != nil || state != cached {
+		t.Fatalf("the controller did not return its initial cached state: %q, %v", state, err)
+	}
+	initialGeneration := api.sessionCredentialGeneration()
+	owner.stateLock.Lock()
+	releaseOwner := sync.OnceFunc(owner.stateLock.Unlock)
+	defer releaseOwner()
+	type stateResult struct {
+		json string
+		err  error
+	}
+	results := make(chan stateResult, 1)
+	go func() {
+		state, err := apps.State()
+		results <- stateResult{json: state, err: err}
+	}()
+
+	// The owner wait follows the scope sample. Observe the actual mutex wait
+	// before changing the credential, which has its own lock.
+	waitingForOwner := func() bool {
+		for stack := range captureGoroutineStacks() {
+			if strings.Contains(stack, "(*SidecarConnectedApps).closedWithLock") &&
+				strings.Contains(stack, "(*Mutex).lockSlow") &&
+				strings.Contains(stack, "TestSidecarConnectedAppsResamplesCredentialAfterOwnerWait.func") {
+				return true
+			}
+		}
+		return false
+	}
+	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	probe := time.NewTicker(10 * time.Millisecond)
+	defer probe.Stop()
+	for !waitingForOwner() {
+		select {
+		case result := <-results:
+			t.Fatalf("the cached-state read bypassed the held owner lock: %q, %v", result.json, result.err)
+		case <-wait.Done():
+			t.Fatal("the cached-state read did not reach the owner lock after sampling its scope")
+		case <-probe.C:
+		}
+	}
+
+	api.SetByJwt(credentialTestJwt(t, gojwt.MapClaims{
+		"network_id": credentialTestNetworkId, "user_id": connect.NewId().String(),
+	}))
+	if api.sessionCredentialGeneration() <= initialGeneration {
+		t.Fatal("installing the replacement account did not advance the same API's credential generation")
+	}
+	releaseOwner()
+	select {
+	case result := <-results:
+		if result.err != nil || result.json != sidecarConnectedAppsEmptyState {
+			t.Errorf("the waiting read returned the former scope: %q, %v", result.json, result.err)
+		}
+	case <-wait.Done():
+		t.Fatal("the cached-state read did not complete after releasing the owner")
+	}
+}
