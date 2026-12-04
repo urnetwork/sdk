@@ -404,9 +404,11 @@ type sidecarRemoteBackend struct {
 	loggedOutSidecarId *Id
 	// the network the pairing bound, nil before one
 	networkId *Id
-	// the networks the last status named, and its first, which an unpaired backend follows; nil while it names none
-	statusNetworkIds   []*Id
-	statusFirstNetwork *Id
+	// The networks in the last status and its first row, which an unpaired backend follows. Its revision also
+	// advances when the first row leaves and returns with the same identity.
+	statusNetworkIds    []*Id
+	statusFirstNetwork  sidecarControlNetworkStatus
+	statusFirstRevision uint64
 	// the events long-poll answers, so its state events move the state and status reads by anything else leave it
 	eventsCarryState bool
 	// the next state or event emitted is the first of a sidecar this backend did not follow before: a pairing moved
@@ -667,7 +669,7 @@ func (self *sidecarRemoteBackend) followedWithLock() *Id {
 	if self.networkId != nil {
 		return self.networkId
 	}
-	return self.statusFirstNetwork
+	return self.statusFirstNetwork.NetworkId
 }
 
 // Whether what is emitted now is the first of a sidecar this backend did not follow before: another sidecar_id than
@@ -950,15 +952,20 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 		}
 		followedBefore := self.followedWithLock()
 		self.statusNetworkIds = nil
-		self.statusFirstNetwork = nil
 		for i := range reply.Networks {
 			if networkId := reply.Networks[i].NetworkId; networkId != nil {
 				self.statusNetworkIds = append(self.statusNetworkIds, networkId)
 			}
 		}
-		if 0 < len(reply.Networks) {
-			self.statusFirstNetwork = reply.Networks[0].NetworkId
+		var first sidecarControlNetworkStatus
+		if len(reply.Networks) != 0 {
+			first = reply.Networks[0]
 		}
+		previous := self.statusFirstNetwork
+		if !sidecarControlSameId(previous.NetworkId, first.NetworkId) || !sidecarControlSameId(previous.SidecarId, first.SidecarId) || previous.Generation != first.Generation {
+			self.statusFirstRevision++
+		}
+		self.statusFirstNetwork = first
 		next.state, next.reason = sidecarRemoteStateOf(next.state, next.reason)
 		current := self.status
 		if !hosted {

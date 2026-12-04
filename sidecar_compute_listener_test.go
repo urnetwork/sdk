@@ -80,8 +80,6 @@ func TestSidecarComputeListenerSeesCheckoutSettlementAndBookedRunCharge(t *testi
 	if _, err := compute.Checkout(`{"pack_credits":10}`); err != nil {
 		t.Fatal(err)
 	}
-	tick <- clock.Now()
-	tick = clock.timer(t)
 	if count := calls.Load(); count != 0 {
 		t.Fatalf("creating the Checkout URL triggered %d callbacks before payment", count)
 	}
@@ -106,8 +104,40 @@ func TestSidecarComputeListenerSeesCheckoutSettlementAndBookedRunCharge(t *testi
 	}
 	tick <- clock.Now()
 	clock.timer(t)
+	if count := calls.Load(); count != 3 {
+		t.Errorf("an unchanged refresh triggered %d total callbacks, want 3", count)
+	}
+}
+
+func TestSidecarComputeListenerRefreshesWhileUnavailableAndAfterRecovery(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeBalance: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "unavailable"}},
+	})
+	compute := newTestComputeListenerSidecar(t, daemon).Compute()
+	clock := &testComputeListenerClock{armed: make(chan chan time.Time, 4)}
+	compute.clock = clock
+	var calls atomic.Int64
+	sub := compute.AddListener(testComputeListenerFunc(func() { calls.Add(1) }))
+	defer sub.Close()
+	tick := clock.timer(t)
+	if count := calls.Load(); count != 0 {
+		t.Fatalf("attaching the listener triggered %d callbacks, want 0", count)
+	}
+	tick <- clock.Now()
+	tick = clock.timer(t)
+	if count := calls.Load(); count != 1 {
+		t.Fatalf("an unavailable refresh triggered %d callbacks, want 1", count)
+	}
+	testComputeListenerSetReply(daemon, sidecarControlMethodComputeBalance, testComputeBalance(true, true))
+	tick <- clock.Now()
+	tick = clock.timer(t)
 	if count := calls.Load(); count != 2 {
-		t.Errorf("an unchanged refresh triggered %d total callbacks, want 2", count)
+		t.Fatalf("the first working refresh triggered %d total callbacks, want 2", count)
+	}
+	tick <- clock.Now()
+	clock.timer(t)
+	if count := calls.Load(); count != 3 {
+		t.Errorf("an unchanged working refresh triggered %d total callbacks, want 3", count)
 	}
 }
 
@@ -128,17 +158,35 @@ func TestSidecarComputeListenerReportsSuccessfulMutationsOnce(t *testing.T) {
 	clock := &testComputeListenerClock{armed: make(chan chan time.Time, 4)}
 	compute.clock = clock
 	var calls atomic.Int64
-	sub := compute.AddListener(testComputeListenerFunc(func() { calls.Add(1) }))
+	notified := make(chan struct{}, 16)
+	sub := compute.AddListener(testComputeListenerFunc(func() {
+		calls.Add(1)
+		notified <- struct{}{}
+	}))
 	defer sub.Close()
-	clock.timer(t)
-	checkRefresh := func(want int64) {
+	tick := clock.timer(t)
+	awaitNotification := func() {
 		t.Helper()
-		tick := clock.timer(t)
+		select {
+		case <-notified:
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the compute change was not reported")
+		}
+	}
+	var want int64
+	checkRefresh := func(changed bool) {
+		t.Helper()
+		if changed {
+			awaitNotification()
+			want++
+		}
 		if count := calls.Load(); count != want {
 			t.Fatalf("action triggered %d total callbacks, want %d", count, want)
 		}
 		tick <- clock.Now()
-		clock.timer(t)
+		awaitNotification()
+		tick = clock.timer(t)
+		want++
 		if count := calls.Load(); count != want {
 			t.Fatalf("refresh triggered %d total callbacks, want %d", count, want)
 		}
@@ -149,11 +197,11 @@ func TestSidecarComputeListenerReportsSuccessfulMutationsOnce(t *testing.T) {
 	if _, err := compute.Redeem("SYNTHETICCODE1234"); err != nil {
 		t.Fatal(err)
 	}
-	checkRefresh(1)
+	checkRefresh(true)
 	if err := compute.AutoRenew(`{"mode":"threshold","on":false}`); err != nil {
 		t.Fatal(err)
 	}
-	checkRefresh(2)
+	checkRefresh(true)
 	const purchase = `{"signed_transaction":"test.jws.transaction"}`
 	report := func(status string) {
 		t.Helper()
@@ -163,17 +211,17 @@ func TestSidecarComputeListenerReportsSuccessfulMutationsOnce(t *testing.T) {
 		}
 	}
 	report(PurchaseReportStatusPending)
-	checkRefresh(2)
+	checkRefresh(false)
 	report(PurchaseReportStatusCredited)
-	checkRefresh(3)
+	checkRefresh(true)
 	report(PurchaseReportStatusAlreadyCredited)
-	checkRefresh(3)
+	checkRefresh(false)
 	testComputeListenerSetReply(daemon, sidecarControlMethodComputeRedeem,
 		&sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "code_unknown"}})
 	if _, err := compute.Redeem("SYNTHETICWRONGCODE"); err != nil {
 		t.Fatal(err)
 	}
-	checkRefresh(3)
+	checkRefresh(false)
 }
 
 type testComputeListenerBlockedRefresh struct {
@@ -224,15 +272,118 @@ func TestSidecarComputeListenerDeduplicatesARefreshCrossingRedeem(t *testing.T) 
 	redeemed.Version++
 	testComputeListenerSetReply(daemon.testComputeDaemon, sidecarControlMethodComputeBalance, &redeemed)
 	close(daemon.release)
-	clock.timer(t)
 	tick := clock.timer(t)
 	if count := calls.Load(); count != 1 {
 		t.Fatalf("a redemption crossing a refresh triggered %d callbacks, want 1", count)
 	}
 	tick <- clock.Now()
 	clock.timer(t)
-	if count := calls.Load(); count != 1 {
-		t.Errorf("a subsequent refresh triggered %d callbacks, want 1", count)
+	if count := calls.Load(); count != 2 {
+		t.Errorf("a subsequent scheduled refresh triggered %d callbacks, want 2", count)
+	}
+}
+
+func TestSidecarComputeListenerPinsTheStatusSelectedNetwork(t *testing.T) {
+	for _, crossing := range []string{"a new generation", "a switch away and back"} {
+		networkA := sidecarControlNetworkStatus{NetworkId: NewId(), SidecarId: NewId(), State: sidecarRemoteStateOnline, Generation: 1}
+		networkB := sidecarControlNetworkStatus{NetworkId: NewId(), SidecarId: NewId(), State: sidecarRemoteStateOnline, Generation: 1}
+		status := func(rows ...sidecarControlNetworkStatus) *sidecarControlStatus {
+			return &sidecarControlStatus{State: sidecarRemoteStateOnline, Generation: 1, Networks: rows}
+		}
+		daemon := &testComputeListenerBlockedRefresh{
+			testComputeDaemon: newTestComputeDaemon(map[string]any{
+				sidecarControlMethodStatus:         status(networkA, networkB),
+				sidecarControlMethodComputeBalance: testComputeBalance(true, true),
+			}),
+			entered: make(chan struct{}),
+			release: make(chan struct{}),
+		}
+		ctx := t.Context()
+		remote := newSidecarRemoteBackend(ctx, func(context.Context) (sidecarControlChannel, error) { return daemon, nil }, defaultSidecarRemoteSettings(), nil, nil)
+		compute := newTestComputeListenerSidecar(t, remote).Compute()
+		if snapshot, ok := compute.refreshSnapshot(ctx); !ok || snapshot.network != networkA.NetworkId.String() || remote.network() != "" {
+			t.Fatal("the first balance read did not use the unpaired handle's status-selected network")
+		}
+		oldAccepted := make(chan bool, 1)
+		go func() {
+			_, ok := compute.refreshSnapshot(ctx)
+			oldAccepted <- ok
+		}()
+		select {
+		case <-daemon.entered:
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the second balance read did not reach the barrier")
+		}
+		// Top-level status stays the same while the row the watcher follows changes.
+		before := remote.revision()
+		if crossing == "a new generation" {
+			networkA.Generation++
+		} else {
+			remote.applyStatusAt(status(networkB, networkA), true, false, remote.revision())
+		}
+		remote.applyStatusAt(status(networkA, networkB), true, false, remote.revision())
+		close(daemon.release)
+		if remote.revision() != before {
+			t.Errorf("%s changed the backend's existing control revision", crossing)
+		}
+		select {
+		case accepted := <-oldAccepted:
+			if accepted {
+				t.Errorf("a balance from before %s was accepted", crossing)
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the crossed balance read did not finish")
+		}
+		remote.applyStatusAt(status(networkB, networkA), true, false, remote.revision())
+		if snapshot, ok := compute.refreshSnapshot(ctx); !ok || snapshot.network != networkB.NetworkId.String() || remote.network() != "" {
+			t.Fatal("the next balance read did not follow the new unpaired selection")
+		}
+		calls := daemon.taken()
+		if len(calls) != 4 || calls[0].method != sidecarControlMethodStatus {
+			t.Fatalf("selection and balance produced %d daemon calls, want one status and three balance reads", len(calls))
+		}
+		for index, want := range []string{networkA.NetworkId.String(), networkA.NetworkId.String(), networkB.NetworkId.String()} {
+			call := calls[index+1]
+			var params sidecarControlComputeParams
+			if err := json.Unmarshal(call.params, &params); err != nil || params.Network != want || call.method != sidecarControlMethodComputeBalance || call.confirmed {
+				t.Errorf("read %d did not explicitly select the followed network", index)
+			}
+		}
+	}
+}
+
+func TestSidecarComputeListenerCloseCancelsInFlightRefresh(t *testing.T) {
+	daemon := &testComputeListenerBlockedRefresh{
+		testComputeDaemon: newTestComputeDaemon(map[string]any{
+			sidecarControlMethodComputeBalance: testComputeBalance(true, true),
+		}),
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	held := newTestComputeListenerSidecar(t, daemon)
+	compute := held.Compute()
+	clock := &testComputeListenerClock{armed: make(chan chan time.Time, 4)}
+	compute.clock = clock
+	var calls atomic.Int64
+	sub := compute.AddListener(testComputeListenerFunc(func() { calls.Add(1) }))
+	defer sub.Close()
+	clock.timer(t) <- clock.Now()
+	select {
+	case <-daemon.entered:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the scheduled balance read did not reach the barrier")
+	}
+	compute.stateLock.Lock()
+	done := compute.watch.done
+	compute.stateLock.Unlock()
+	held.Close()
+	select {
+	case <-done:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the compute refresh survived closing the Sidecar")
+	}
+	if count := calls.Load(); count != 0 {
+		t.Errorf("the canceled refresh triggered %d callbacks", count)
 	}
 }
 

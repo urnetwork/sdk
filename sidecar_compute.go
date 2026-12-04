@@ -25,8 +25,8 @@
 //	                        kind 21 filed for the person to approve (§16.3): done, or approval_pending with the
 //	                        approval's id; remote: compute.budget.raise
 //	Spend(requestJson)      §9.13's spend view, its ids named on this device; remote: compute.spend
-//	AddListener(listener)   invalidates balance and spend after a change. While held, the listener refreshes
-//	                        compute.balance to see booked charges and Stripe settlements.
+//	AddListener(listener)   invalidates balance and spend after a change and at each refresh interval while held.
+//	                        Reads compute.balance to see booked charges and Stripe settlements.
 //
 // A refusal api answered with a code reads, for the methods that answer JSON, as {"refusal": {"code",
 // "retry_after_ms"}}, the daemon's own shape, with no error, so an app shows the code's fix whichever backend it runs
@@ -57,7 +57,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Signals that the app should read the compute balance and spend again. Calls run on a Go thread.
+// Signals that the app should read the compute balance and spend again, after a change or on a scheduled refresh.
+// Calls run on a Go thread.
 type SidecarComputeListener interface {
 	OnComputeChanged()
 }
@@ -180,8 +181,29 @@ func (self *SidecarCompute) beginChange() func(bool) {
 	}
 }
 
+type sidecarComputeSelection struct {
+	network             string
+	identityRevision    uint64
+	statusFirstRevision uint64
+}
+
+// Pins the followed network as well as the revisions that can move its identity while a read is in flight.
+func (self *sidecarRemoteBackend) computeSelection() sidecarComputeSelection {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	network := self.followedWithLock()
+	if self.closed || network == nil {
+		return sidecarComputeSelection{}
+	}
+	selection := sidecarComputeSelection{network: network.String(), identityRevision: self.identityRevision}
+	if self.networkId == nil {
+		selection.statusFirstRevision = self.statusFirstRevision
+	}
+	return selection
+}
+
 type sidecarComputeSnapshot struct {
-	network string
+	sidecarComputeSelection
 	utcDay  string
 	balance [sha256.Size]byte
 }
@@ -198,14 +220,28 @@ func (self *SidecarCompute) refreshSnapshot(ctx context.Context) (sidecarCompute
 	defer cancel()
 	var balance *sidecar.ComputeBalance
 	if remote != nil {
-		snapshot.network = sidecarSupportNetwork(remote)
+		selection := func() sidecarComputeSelection { return sidecarComputeSelection{network: sidecarSupportNetwork(remote)} }
+		if backend, ok := remote.(*sidecarRemoteBackend); ok {
+			selection = backend.computeSelection
+			if selection().network == "" {
+				if err := backend.refresh(ctx); err != nil {
+					return snapshot, false
+				}
+			}
+		}
+		snapshot.sidecarComputeSelection = selection()
+		if snapshot.network == "" {
+			return snapshot, false
+		}
 		reply := &struct {
 			sidecar.ComputeBalance
 			Refusal *sidecarComputeRefusal `json:"refusal"`
 		}{}
 		params := &sidecarControlComputeParams{Network: snapshot.network}
-		if err := remote.call(ctx, sidecarControlMethodComputeBalance, params, false, reply); err != nil || reply.Refusal != nil || reply.State == "" ||
-			snapshot.network != sidecarSupportNetwork(remote) {
+		if err := remote.call(ctx, sidecarControlMethodComputeBalance, params, false, reply); err != nil || reply.Refusal != nil || reply.State == "" {
+			return snapshot, false
+		}
+		if selection() != snapshot.sidecarComputeSelection {
 			return snapshot, false
 		}
 		balance = &reply.ComputeBalance
@@ -215,7 +251,8 @@ func (self *SidecarCompute) refreshSnapshot(ctx context.Context) (sidecarCompute
 			return snapshot, false
 		}
 		balance, err = client.Balance(ctx)
-		if current := self.args.local.Identity(); err != nil || current == nil || current.NetworkId != identity.NetworkId {
+		if current := self.args.local.Identity(); err != nil || current == nil || current.NetworkId != identity.NetworkId ||
+			current.SidecarId != identity.SidecarId || current.Generation != identity.Generation {
 			return snapshot, false
 		}
 		snapshot.network = identity.NetworkId.String()
@@ -229,11 +266,16 @@ func (self *SidecarCompute) refreshSnapshot(ctx context.Context) (sidecarCompute
 	return snapshot, true
 }
 
-// Samples once for a baseline, then after app actions and each refresh interval while anyone listens.
+// Samples once for a baseline and again after app actions. A scheduled refresh invalidates the view whether or not its
+// sample moved. An action wake keeps the existing deadline, so it can share the next invalidation with a due refresh.
 func (self *SidecarCompute) refresh(watch *sidecarComputeWatch) {
 	defer close(watch.done)
 	var previous sidecarComputeSnapshot
 	var known bool
+	interval := self.settings.RefreshInterval
+	refreshAt := self.clock.Now().Add(interval)
+	var tick <-chan time.Time
+	var scheduled bool
 	for watch.ctx.Err() == nil {
 		select {
 		case <-watch.wake:
@@ -246,6 +288,17 @@ func (self *SidecarCompute) refresh(watch *sidecarComputeWatch) {
 		}()
 		if read {
 			snapshot, ok := self.refreshSnapshot(watch.ctx)
+			if interval > 0 && !scheduled {
+				select {
+				case <-tick:
+					scheduled = true
+				default:
+					scheduled = !self.clock.Now().Before(refreshAt)
+				}
+				if scheduled {
+					tick = nil
+				}
+			}
 			changed, current := func() (bool, bool) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
@@ -262,20 +315,29 @@ func (self *SidecarCompute) refresh(watch *sidecarComputeWatch) {
 					// An action already invalidates the view if this read failed. Reestablish the baseline on recovery.
 					previous, known = snapshot, ok
 				}
-				if changed || moved {
+				if scheduled || changed || moved {
 					self.tell(watch)
+				}
+				if scheduled {
+					refreshAt = refreshAt.Add(interval)
+					now := self.clock.Now()
+					if !now.Before(refreshAt) {
+						refreshAt = now.Add(interval)
+					}
+					scheduled = false
 				}
 			}
 		}
-		var wait <-chan time.Time
-		if interval := self.settings.RefreshInterval; interval > 0 {
-			wait = self.clock.After(interval)
+		if interval > 0 && tick == nil && !scheduled && watch.ctx.Err() == nil {
+			tick = self.clock.After(refreshAt.Sub(self.clock.Now()))
 		}
 		select {
 		case <-watch.ctx.Done():
 			return
 		case <-watch.wake:
-		case <-wait:
+		case <-tick:
+			tick = nil
+			scheduled = true
 		}
 	}
 }
@@ -720,9 +782,9 @@ type sidecarComputeSpendRequest struct {
 	By string `json:"by,omitempty"`
 }
 
-// §9.13's spend view, JSON: each service's total since the network's first charge and its last 7 UTC days, with the
-// window's bounds, net of refunds, broken down by the request's dimension, every id named on this device from its
-// signed sources, an unresolved one as unknown.
+// The JSON spend view includes each service's total since the first charge, its recent UTC days and the window's
+// bounds. Figures are net of refunds and grouped by the requested dimension. This device resolves labels from its
+// signed sources and shows unresolved names as unknown.
 func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarComputeSpendRequest{}
