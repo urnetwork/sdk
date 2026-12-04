@@ -1670,6 +1670,7 @@ module URnetwork
       attach_function :urnet_can_favorite_location, [:string], :bool, blocking: true
       attach_function :urnet_cant_reach_on_stall, [:string, :string], :bool, blocking: true
       attach_function :urnet_check_crypto_payment_uri, [:string, :string, :string], :bool, blocking: true
+      attach_function :urnet_check_release_signatures, [:string, :string, :pointer, :int32, :pointer, :int32, :pointer, :int32, :pointer], :pointer, blocking: true
       attach_function :urnet_classify_balance_code_redeem, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_classify_subscription_store, [:string], :pointer, blocking: true
       attach_function :urnet_client_event_names, [], :pointer, blocking: true
