@@ -48,7 +48,7 @@ type SidecarConnectedApps struct {
 	stateLock    sync.Mutex
 	api          *Api
 	apiRevision  uint64
-	apiSubs      []Sub
+	stopApiWatch context.CancelFunc
 	readRevision uint64
 	stateScope   sidecarConnectedAppsScope
 	stateJson    string
@@ -58,33 +58,6 @@ type SidecarConnectedApps struct {
 // One subscription. Two registrations of one listener close independently.
 type sidecarConnectedAppsListen struct {
 	listener SidecarConnectedAppsListener
-}
-
-// Watches the lifetime and sign-in of the particular API the view installed.
-type sidecarConnectedAppsApiListen struct {
-	apps     *SidecarConnectedApps
-	api      *Api
-	revision uint64
-}
-
-func (self *sidecarConnectedAppsApiListen) NetworkSessionsChanged(*NetworkSessionsRevision) {
-	self.changed()
-}
-func (self *sidecarConnectedAppsApiListen) AuthLogoutEvent(int64, string) { self.changed() }
-func (self *sidecarConnectedAppsApiListen) AccountSignInRequired()        { self.changed() }
-
-// Invalidates a displaced account on the notification worker, even while a read is held.
-func (self *sidecarConnectedAppsApiListen) changed() {
-	self.apps.stateLock.Lock()
-	defer self.apps.stateLock.Unlock()
-	if self.apps.ctx.Err() != nil || self.apps.api != self.api || self.apps.apiRevision != self.revision {
-		return
-	}
-	scope := self.apps.scopeWithLock()
-	if scope != self.apps.stateScope {
-		self.apps.setStateWithLock(scope, sidecarConnectedAppsEmptyState)
-		self.apps.queueRefresh()
-	}
 }
 
 // Identifies the selected account and Sidecar network without retaining the credential in the view.
@@ -172,44 +145,65 @@ func newSidecarConnectedAppsWith(ctx context.Context, network func() (string, ui
 func (self *SidecarConnectedApps) close() {
 	self.cancel()
 	self.stateLock.Lock()
-	subs := self.apiSubs
-	self.apiSubs = nil
+	self.stopApiWatch = nil
 	self.api = nil
 	self.stateScope = sidecarConnectedAppsScope{}
 	self.stateJson = sidecarConnectedAppsEmptyState
 	clear(self.listeners)
 	self.stateLock.Unlock()
-	for _, sub := range subs {
-		sub.Close()
-	}
 }
 
 // Uses the person's network sign-in from api and refreshes the state. Nil clears the sign-in.
 func (self *SidecarConnectedApps) SetApi(api *Api) {
 	self.stateLock.Lock()
-	var before []Sub
 	if self.ctx.Err() == nil && self.api != api {
-		before = self.apiSubs
-		self.apiSubs = nil
+		if self.stopApiWatch != nil {
+			self.stopApiWatch()
+			self.stopApiWatch = nil
+		}
 		self.api = api
 		self.apiRevision++
-		if api != nil && api.ctx != nil {
-			listen := &sidecarConnectedAppsApiListen{apps: self, api: api, revision: self.apiRevision}
-			stop := context.AfterFunc(api.ctx, listen.changed)
-			self.apiSubs = []Sub{
-				api.AddNetworkSessionsChangeListener(listen),
-				api.AddAuthLogoutEventListener(listen),
-				api.AddAccountSignInRequiredListener(listen),
-				newSub(func() { stop() }),
-			}
-		}
 		self.setStateWithLock(self.scopeWithLock(), sidecarConnectedAppsEmptyState)
+		if api != nil && api.ctx != nil && api.networkRenewer != nil {
+			ctx, cancel := context.WithCancel(self.ctx)
+			self.stopApiWatch = cancel
+			revision := self.apiRevision
+			go connect.HandleError(func() {
+				defer cancel()
+				self.watchApi(ctx, api, revision)
+			})
+		}
 	}
 	self.stateLock.Unlock()
-	for _, sub := range before {
-		sub.Close()
-	}
 	self.Refresh()
+}
+
+// Invalidates a replaced or withdrawn credential even while the list worker holds a request.
+func (self *SidecarConnectedApps) watchApi(ctx context.Context, api *Api, revision uint64) {
+	for ctx.Err() == nil {
+		// Subscribe before sampling the generation. Device installation can change it without an auth event.
+		changed := api.networkRenewer.monitor.NotifyChannel()
+		self.stateLock.Lock()
+		if ctx.Err() != nil || self.api != api || self.apiRevision != revision {
+			self.stateLock.Unlock()
+			return
+		}
+		scope := self.scopeWithLock()
+		if scope != self.stateScope {
+			self.setStateWithLock(scope, sidecarConnectedAppsEmptyState)
+			self.queueRefresh()
+		}
+		self.stateLock.Unlock()
+		if scope.apiClosed {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-api.ctx.Done():
+		case <-changed:
+		}
+	}
 }
 
 // The latest Connected apps state as JSON.

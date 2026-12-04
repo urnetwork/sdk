@@ -205,6 +205,63 @@ func TestSidecarConnectedAppsDiscardsAFormerAccountsRead(t *testing.T) {
 	})
 }
 
+// Installing a device of another network withdraws the person's sign-in even when the API and Sidecar selection stay put.
+func TestSidecarConnectedAppsClearsCredentialWithdrawnByDevice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		api := NewApi(ctx, nil, "https://api.connected.example")
+		defer api.Close()
+		person := credentialTestNetworkJwt(t, credentialTestNetworkId)
+		api.SetByJwt(person)
+		release := make(chan struct{})
+		var reads atomic.Int32
+		api.setHttpGetRaw(func(ctx context.Context, _ string, credential string) ([]byte, error) {
+			if credential != person {
+				t.Error("the list used a credential other than the person who was signed in")
+			}
+			if reads.Add(1) == 1 {
+				return []byte(`{"sites":[{"origin":"https://cached.example","host":"cached.example","port":443,"accept_charge":false}]}`), nil
+			}
+			select {
+			case <-release:
+				return []byte(`{"sites":[{"origin":"https://former.example","host":"former.example","port":443,"accept_charge":false}]}`), nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		})
+		apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+		synctest.Wait()
+		apps.SetApi(api)
+		synctest.Wait()
+		testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "cached.example") })
+		apps.Refresh()
+		synctest.Wait()
+		if reads.Load() != 2 {
+			t.Fatal("the former account did not reach its second read")
+		}
+
+		device := credentialTestClientJwt(t, credentialTestOtherNetworkId, "other network")
+		installTestDeviceByJwt(t, api, nil, device, nil)
+		if api.HasNetworkCredential() {
+			t.Fatal("the device installation retained another network's credential")
+		}
+		synctest.Wait()
+		testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsEmptyState })
+
+		close(release)
+		synctest.Wait()
+		testAwaitConnectedApps(t, states, func(state string) bool {
+			if strings.Contains(state, "former.example") || strings.Contains(state, "cached.example") {
+				t.Fatal("sites of the withdrawn credential reached a listener")
+			}
+			return strings.Contains(state, `"code":"credential"`)
+		})
+		if reads.Load() != 2 {
+			t.Fatal("a list used the device credential after the person's credential was withdrawn")
+		}
+	})
+}
+
 // The selected Sidecar network can change before the API follows it. Refresh clears the former selection as soon
 // as the host reports the switch, even while the worker is waiting for a reply of that selection.
 func TestSidecarConnectedAppsRefreshClearsAFormerNetwork(t *testing.T) {
@@ -328,7 +385,11 @@ func testConnectedAppsMutationWhileReading(t *testing.T, forget bool) {
 	fresh := otherOnly
 	reply := `{"grant_ids":[],"forgotten":true}`
 	if !forget {
-		fresh = strings.ReplaceAll(strings.ReplaceAll(original, `"revoked":false`, `"revoked":true`), `"accept_charge":true`, `"accept_charge":false`)
+		fresh = strings.NewReplacer(
+			`"revoked":false`, `"revoked":true`,
+			`"accept_charge":true`, `"accept_charge":false`,
+			`"month_byte_count":42`, `"month_byte_count":51`,
+		).Replace(original)
 		reply = fmt.Sprintf(`{"grant_ids":["%s"],"forgotten":false}`, grantId.String())
 	}
 	oldStarted, releaseOld := make(chan struct{}), make(chan struct{})
@@ -407,6 +468,15 @@ func testConnectedAppsMutationWhileReading(t *testing.T, forget bool) {
 		t.Fatal("the old sites were published while the replacement read was held")
 	}
 	close(releaseFresh)
+	if !forget {
+		after := testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, `"month_byte_count":51`) })
+		var refreshed sidecarConnectedAppsState
+		if json.Unmarshal([]byte(after), &refreshed) != nil || len(refreshed.Sites) != 2 ||
+			refreshed.Sites[0].ChargeRefreshing || refreshed.Sites[0].AcceptCharge || refreshed.Sites[0].Charge == nil ||
+			refreshed.Sites[0].Charge.MonthByteCount != 51 || !refreshed.Sites[0].Charge.Revoked {
+			t.Fatal("the replacement list did not supply the current grant and renewal decision")
+		}
+	}
 }
 
 // The API can close while its Sidecar stays open. This cancels an in-flight action and refuses further writes.
