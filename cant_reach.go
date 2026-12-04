@@ -39,6 +39,7 @@ package sdk
 // sdk's api request seams report each answer (noteCantReachApiResult).
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -224,10 +225,11 @@ type cantReachSettings struct {
 	// the first failure.
 	ApiFailureHold time.Duration
 	// How long a failure counts toward the hold: older ones are forgotten, so
-	// two blips minutes apart are not one outage. 60s holds about three of
-	// the hold's spans and the app's regular refreshes. Non-positive forgets
-	// every failure but the latest, so only a text that settles it raises the
-	// prompt while the hold is positive.
+	// two blips minutes apart are not one outage, nor two with a sleep of the
+	// device between them. 60s holds about three of the hold's spans and the
+	// app's regular refreshes. Non-positive forgets every failure but the
+	// latest, so only a text that settles it raises the prompt while the hold
+	// is positive.
 	ApiFailureWindow time.Duration
 }
 
@@ -267,11 +269,14 @@ func (self *cantReachRule) apiFailure(errorMessage string, now time.Time) bool {
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	windowStart := now.Add(-self.settings.ApiFailureWindow)
-	i := 0
-	for ; i < len(self.failureTimes) && self.failureTimes[i].Before(windowStart); i += 1 {
-	}
-	failureTimes := append(self.failureTimes[i:], now)
+	// on the monotonic and the wall clock: Go's monotonic clock stops while a
+	// phone sleeps, so by it alone a failure from before a sleep is recent as
+	// the phone wakes, and the calls cut by the wake would last the hold with it
+	failureTimes := slices.DeleteFunc(self.failureTimes, func(failureTime time.Time) bool {
+		return self.settings.ApiFailureWindow < now.Sub(failureTime) ||
+			self.settings.ApiFailureWindow < now.Round(0).Sub(failureTime.Round(0))
+	})
+	failureTimes = append(failureTimes, now)
 	if self.settings.ApiFailureWindow <= 0 {
 		failureTimes = failureTimes[len(failureTimes)-1:]
 	}
