@@ -67,10 +67,12 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -85,9 +87,6 @@ const sidecarTeamNoSuchMemberMessage = "No such member of the team."
 
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
-
-// The route rejected a sign-in that the configured session has superseded.
-var errSidecarTeamSessionChanged = errors.New("the team's sign-in changed during the request")
 
 // The error object a route's answer may carry: a code where the route names one, and its message.
 type sidecarTeamRouteError struct {
@@ -151,17 +150,65 @@ func (self *SidecarTeam) callMemberRoute(
 	if refusal != nil {
 		return nil, refusal
 	}
-	refusal = self.get(ctx, func(ctx context.Context) ([]byte, error) {
-		response, err := send(ctx, session.api, session)
-		if ConfirmedClientRefreshRejection(err) {
-			if self.currentApi() != session.api || !session.api.rejectNetworkCredential(session.target, confirmedRejectionCause(err)) {
-				return nil, errSidecarTeamSessionChanged
-			}
-			err = errors.Join(err, session.api.GetCredentialPersistenceError())
+	response, err := send(ctx, session.api, session)
+	if self.ctx.Err() != nil {
+		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: "the Sidecar closed"}
+	}
+	if ConfirmedClientRefreshRejection(err) {
+		if self.currentApi() != session.api || !session.api.rejectNetworkCredential(session.target, confirmedRejectionCause(err)) {
+			return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeSessionChanged, Message: "the team's sign-in changed during the request"}
 		}
-		return response, err
-	}, result)
-	return credential, refusal
+		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeSignedOut, Message: "the server rejected the team's sign-in"}
+	}
+	if err != nil {
+		return nil, sidecarTeamMemberRouteRefusal(err)
+	}
+	if json.Unmarshal(response, result) != nil {
+		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer did not parse"}
+	}
+	// Check the decoded fields so an escaped credential in the route's JSON
+	// cannot be passed on as an invite, a member field, or a refusal.
+	decoded, err := json.Marshal(result)
+	if err != nil || bytes.Contains(decoded, []byte(session.target.byJwt)) {
+		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the team route returned an invalid answer"}
+	}
+	return credential, nil
+}
+
+// Uses known status and quota fields for mobile refusals. Transport and server
+// text can contain the credential. An unconfirmed 401 is a request failure.
+func sidecarTeamMemberRouteRefusal(err error) *sidecarTeamRefusal {
+	refusal := &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the team request failed"}
+	var status *connect.HttpStatusError
+	if !errors.As(err, &status) || status == nil {
+		return refusal
+	}
+	switch status.StatusCode {
+	case http.StatusForbidden:
+		refusal.Code, refusal.Message = sidecarTeamCodeRole, RolePermissionRefusedMessage
+	case http.StatusServiceUnavailable:
+		refusal.Code, refusal.Message = sidecarTeamCodeUnavailable, "the team route is unavailable"
+	case http.StatusBadRequest:
+		refusal.Code, refusal.Message = sidecarTeamCodeRequest, "the team route refused the request"
+	case http.StatusPaymentRequired, http.StatusTooManyRequests:
+		refusal.Code, refusal.Message = sidecarTeamCodeRateLimited, "the team route asked to wait"
+		quota := struct {
+			LimitKey     string `json:"limit_key"`
+			RetryAfterMs int64  `json:"retry_after_ms"`
+			Upgrade      bool   `json:"upgrade"`
+		}{}
+		validQuota := json.Unmarshal(status.Body, &quota) == nil
+		if validQuota {
+			if quota.LimitKey == "team" {
+				refusal.LimitKey = "team"
+			}
+			refusal.RetryAfterMs = max(quota.RetryAfterMs, 0)
+		}
+		if status.StatusCode == http.StatusPaymentRequired || validQuota && quota.Upgrade {
+			refusal.Code, refusal.Message = sidecarTeamCodeUpgrade, "the team route requires an upgrade"
+		}
+	}
+	return refusal
 }
 
 // A request's JSON body.
@@ -508,6 +555,9 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return self.answer(answer, refusal)
 		}
 		if result.Error != nil {
+			if expectedMemberId != nil {
+				return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeRefused, Message: "the server refused the invitation"})
+			}
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		if result.InviteBearer == "" {

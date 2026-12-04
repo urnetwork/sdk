@@ -78,14 +78,18 @@ func (self *Api) captureTeamMemberSession() *apiTeamMemberSession {
 // Sends the captured credential over the installed GET or POST transport (a
 // nil body selects GET). The default is the same immutable client strategy
 // the ordinary API transport uses. The caller attributes any rejection.
-func (self *apiTeamMemberSession) send(ctx context.Context, requestUrl string, requestBody []byte) ([]byte, error) {
+func (self *apiTeamMemberSession) send(ctx context.Context, requestUrl string, requestBody []byte) (result []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			// The transport's panic can contain request details.
+			result, err = nil, errApiRequestFailed
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	ctx = self.api.clientInfoContext(ctx)
 	byJwt := self.target.byJwt
-	var result []byte
-	var err error
 	switch {
 	case requestBody == nil && self.httpGetRaw != nil:
 		result, err = self.httpGetRaw(ctx, requestUrl, byJwt)

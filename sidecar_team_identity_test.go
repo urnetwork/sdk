@@ -8,7 +8,10 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -43,6 +46,7 @@ type teamMemberTestReceipt struct {
 	Members  []*sidecarTeamMember `json:"members,omitempty"`
 	More     bool                 `json:"more,omitempty"`
 	InviteId *Id                  `json:"invite_id,omitempty"`
+	Invite   string               `json:"invite,omitempty"`
 }
 
 // Defines both route calls used throughout the identity tests.
@@ -173,7 +177,7 @@ func TestSidecarTeamMemberBoundKeepsSessionThroughDispatch(t *testing.T) {
 			if !answer.More || len(answer.Members) != 2 || !answer.Members[0].Me || answer.Members[1].Me {
 				t.Fatal("the returned page used the replacement identity")
 			}
-		} else if answer.InviteId == nil || answer.InviteId.String() != teamTestInviteId {
+		} else if answer.InviteId == nil || answer.InviteId.String() != teamTestInviteId || answer.Invite != "ur-invite-testbearer" {
 			t.Fatal("the invitation did not return the route's receipt")
 		}
 	}
@@ -197,7 +201,7 @@ func TestSidecarTeamMemberBoundRejectsOnlyTheCapturedSignIn(t *testing.T) {
 				if replacement == "at transport" {
 					api.SetByJwt(memberJwt)
 				}
-				return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
+				return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Body: []byte(memberJwt)}
 			})
 			core := &teamMemberTestCore{
 				testTeamCore: testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true},
@@ -217,5 +221,156 @@ func TestSidecarTeamMemberBoundRejectsOnlyTheCapturedSignIn(t *testing.T) {
 				t.Errorf("%s %s: wrong rejection attribution with replacement %s", action.method, action.path, replacement)
 			}
 		}
+	}
+}
+
+// Transport error text and server-controlled quota fields stay native. A
+// mixed rejection is an error without a logout, even if it contains a 401.
+func TestSidecarTeamMemberBoundKeepsCredentialOutOfRefusals(t *testing.T) {
+	memberJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	api := newApi(t.Context(), nil, teamMemberTestApiUrl)
+	t.Cleanup(api.Close)
+	team := newTestTeam(t, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true})
+	team.settings.MessageMaxByteCount = 16
+	team.SetApi(api)
+	logoutCount := 0
+	api.AddAuthLogoutListener(authLogoutListenerFunc(func() { logoutCount++ }))
+	unavailable := errors.New(memberJwt)
+	unauthorized := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Body: []byte(memberJwt)}
+	for _, test := range []struct {
+		name         string
+		err          error
+		panics       bool
+		code         string
+		limitKey     string
+		retryAfterMs int64
+	}{
+		{name: "transport error", err: unavailable, code: sidecarTeamCodeError},
+		{name: "transport panic", panics: true, code: sidecarTeamCodeError},
+		{name: "mixed 401 and transport error", err: errors.Join(unauthorized, unavailable), code: sidecarTeamCodeError},
+		{name: "role refusal", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(memberJwt)}, code: sidecarTeamCodeRole},
+		{
+			name:         "untrusted quota key",
+			err:          &connect.HttpStatusError{StatusCode: http.StatusTooManyRequests, Body: []byte(`{"limit_key":"` + memberJwt + `","retry_after_ms":42}`)},
+			code:         sidecarTeamCodeRateLimited,
+			retryAfterMs: 42,
+		},
+		{
+			name:     "known team quota key",
+			err:      &connect.HttpStatusError{StatusCode: http.StatusPaymentRequired, Body: []byte(`{"limit_key":"team","upgrade":true}`)},
+			code:     sidecarTeamCodeUpgrade,
+			limitKey: "team",
+		},
+	} {
+		for _, action := range teamMemberTestActions() {
+			api.SetByJwt(memberJwt)
+			setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
+				if test.panics {
+					panic(memberJwt)
+				}
+				return nil, test.err
+			})
+			answerJson, err := action.run(team, teamTestMemberId)
+			var answer teamMemberTestReceipt
+			if err != nil || strings.Contains(answerJson, memberJwt[:12]) || json.Unmarshal([]byte(answerJson), &answer) != nil {
+				t.Errorf("%s %s returned an unsafe refusal for %s", action.method, action.path, test.name)
+				continue
+			}
+			if answer.Ok || answer.Code != test.code || answer.LimitKey != test.limitKey || answer.RetryAfterMs != test.retryAfterMs ||
+				api.GetByJwt() != memberJwt || logoutCount != 0 {
+				t.Errorf("%s %s returned an incorrect refusal for %s", action.method, action.path, test.name)
+			}
+		}
+	}
+}
+
+// Checks decoded JSON so an escaped credential cannot become a public
+// member field, invitation bearer, or in-band error.
+func TestSidecarTeamMemberBoundKeepsCredentialOutOfRouteReplies(t *testing.T) {
+	memberJwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	escapedJwt := fmt.Sprintf("\\u%04x%s", memberJwt[0], memberJwt[1:])
+	api := newApi(t.Context(), nil, teamMemberTestApiUrl)
+	t.Cleanup(api.Close)
+	api.SetByJwt(memberJwt)
+	team := newTestTeam(t, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true})
+	team.SetApi(api)
+	for _, test := range []struct {
+		action string
+		reply  string
+		code   string
+	}{
+		{
+			action: http.MethodGet,
+			reply:  `{"members":[{"member_id":"` + teamTestMemberId + `","email":"` + escapedJwt + `","role":"admin"}]}`,
+			code:   sidecarTeamCodeError,
+		},
+		{action: http.MethodPost, reply: `{"invite_bearer":"` + escapedJwt + `"}`, code: sidecarTeamCodeError},
+		{action: http.MethodPost, reply: `{"error":{"code":"` + escapedJwt + `","message":"` + escapedJwt + `"}}`, code: sidecarTeamCodeError},
+		{action: http.MethodPost, reply: `{"error":{"code":"server_text","message":"untrusted refusal text"}}`, code: sidecarTeamCodeRefused},
+	} {
+		setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
+			return []byte(test.reply), nil
+		})
+		for _, action := range teamMemberTestActions() {
+			if action.method != test.action {
+				continue
+			}
+			answerJson, err := action.run(team, teamTestMemberId)
+			var answer teamMemberTestReceipt
+			if err != nil || strings.Contains(answerJson, memberJwt[:12]) || json.Unmarshal([]byte(answerJson), &answer) != nil {
+				t.Errorf("%s %s returned an unsafe route receipt", action.method, action.path)
+				continue
+			}
+			if answer.Ok || answer.Code != test.code || answer.Invite != "" || len(answer.Members) != 0 || strings.Contains(answer.Message, "untrusted refusal text") {
+				t.Errorf("%s %s accepted an unsafe route receipt", action.method, action.path)
+			}
+		}
+	}
+}
+
+// Reopening the SDK handle of an enrolled daemon learns its network from
+// status. Its explicit pairing field stays empty.
+func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.networkId = teamTestSidecarId(t, credentialTestNetworkId)
+	daemon.set("online", "", 1)
+	daemon.start()
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	core := func() sidecarTeamCore {
+		remote.stateLock.Lock()
+		defer remote.stateLock.Unlock()
+		return sidecarTeamCoreOfWithLock(remote)
+	}()
+	team := newTestTeam(t, core)
+	api := newApi(t.Context(), nil, teamMemberTestApiUrl)
+	t.Cleanup(api.Close)
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	team.SetApi(api)
+	requestCount := 0
+	actions := teamMemberTestActions()
+	setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
+		t.Error("the reopened team reached transport before learning its network")
+		return []byte("{}"), nil
+	})
+	for _, action := range actions {
+		if answer := action.call(t, team, teamTestMemberId); answer.Ok || answer.Code != sidecarTeamCodeWrongNetwork {
+			t.Fatal("the reopened team used an unknown network")
+		}
+	}
+	if err := backend.refresh(t.Context()); err != nil || backend.network() != "" {
+		t.Fatal("reopening did not learn the network independently of pairing")
+	}
+	for _, action := range actions {
+		setTeamMemberTestTransport(api, func(string, string, []byte, string) ([]byte, error) {
+			requestCount++
+			return []byte(action.response), nil
+		})
+		if answer := action.call(t, team, teamTestMemberId); !answer.Ok {
+			t.Errorf("%s %s refused the network the reopened daemon follows", action.method, action.path)
+		}
+	}
+	if requestCount != len(actions) {
+		t.Fatal("the reopened team did not send both routes")
 	}
 }

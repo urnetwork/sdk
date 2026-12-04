@@ -672,7 +672,11 @@ func (self *SidecarTeam) memberSession(expectedMemberId string) (*apiTeamMemberS
 		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeCredential, Message: ErrNetworkCredentialRequired.Error()}
 	}
 	credential := sidecarTeamCredentialOf(session.target.byJwt)
-	sidecarNetworkId, known := self.core.networkId()
+	networkOf := self.core.networkId
+	if remote, ok := self.core.(*sidecarTeamRemoteCore); ok {
+		networkOf = remote.followedNetworkId
+	}
+	sidecarNetworkId, known := networkOf()
 	if !known || sidecarNetworkId == (connect.Id{}) || credential.networkId == nil || connect.Id(credential.networkId.id) != sidecarNetworkId {
 		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongNetwork, Message: "the api's network credential does not match the sidecar's network"}
 	}
@@ -703,9 +707,6 @@ func (self *SidecarTeam) refusalOf(err error) *sidecarTeamRefusal {
 	}
 	if self.ctx.Err() != nil {
 		return &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: "the Sidecar closed"}
-	}
-	if errors.Is(err, errSidecarTeamSessionChanged) {
-		return &sidecarTeamRefusal{Code: sidecarTeamCodeSessionChanged, Message: errSidecarTeamSessionChanged.Error()}
 	}
 	var status *connect.HttpStatusError
 	if !errors.As(err, &status) {
