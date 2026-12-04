@@ -24,7 +24,7 @@
 //
 // The actions (sidecar_team_actions.go) each run one route, or for a removal the route and then the MemberRevoke, and
 // answer {"ok": true, ...} with what the route answered, or {"ok": false, "code", "message"} for a refusal, the code
-// one of the sidecarTeamCode values or a route's own (team-create's invalid, not_available and rate_limited; checkout's
+// one of the sidecarTeamCode values or a route's own (team-create's already_team, not_owner and rate_limited; checkout's
 // not_team and its purchase codes). The answers that carry a credential, shown to the person once (an invite's bearer,
 // an auth key, an OAuth client's secret, a SCIM bearer, a webhook's signing key, a switched network's sign-in token, a
 // checkout's client secret), are in that action's answer alone: the state never holds one, and nothing here logs an

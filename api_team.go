@@ -66,7 +66,8 @@ func teamRequestUrl(requestUrl string, query url.Values) string {
 	return requestUrl + "?" + query.Encode()
 }
 
-// POST /network/team-create {network_name}: a new team network, the caller its first Owner.
+// POST /network/team-create {network_name?}: the caller's own network converted into a team in place, the caller its
+// first Owner, answered with the caller's sign-in re-minted as that membership.
 func (self *Api) teamCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/team-create", self.apiUrl), requestBody)
 }
