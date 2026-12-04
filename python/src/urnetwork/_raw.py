@@ -3003,6 +3003,8 @@ def bind(lib):
     lib.urnet_sidecar_get_evs.restype = c_uint64
     lib.urnet_sidecar_get_mail.argtypes = [c_uint64]
     lib.urnet_sidecar_get_mail.restype = c_uint64
+    lib.urnet_sidecar_get_paused.argtypes = [c_uint64]
+    lib.urnet_sidecar_get_paused.restype = c_bool
     lib.urnet_sidecar_get_search.argtypes = [c_uint64]
     lib.urnet_sidecar_get_search.restype = c_uint64
     lib.urnet_sidecar_get_sidecar_id.argtypes = [c_uint64]
@@ -3027,8 +3029,12 @@ def bind(lib):
     lib.urnet_sidecar_open_ssh.restype = c_uint64
     lib.urnet_sidecar_remove_network_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_remove_network_disclosure.restype = c_bool
+    lib.urnet_sidecar_run_window.argtypes = [c_uint64, c_char_p, c_int64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_run_window.restype = None
     lib.urnet_sidecar_set_disclosure_locale.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_set_disclosure_locale.restype = None
+    lib.urnet_sidecar_set_foreground.argtypes = [c_uint64, c_bool]
+    lib.urnet_sidecar_set_foreground.restype = None
     lib.urnet_sidecar_set_forwarding_device.argtypes = [c_uint64, c_uint64]
     lib.urnet_sidecar_set_forwarding_device.restype = None
     lib.urnet_sidecar_set_push_token.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]

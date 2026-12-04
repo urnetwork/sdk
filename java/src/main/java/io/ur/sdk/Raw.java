@@ -1657,6 +1657,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_get_enrollment(long a0);
   long urnet_sidecar_get_evs(long a0);
   long urnet_sidecar_get_mail(long a0);
+  byte urnet_sidecar_get_paused(long a0);
   long urnet_sidecar_get_search(long a0);
   Pointer urnet_sidecar_get_sidecar_id(long a0);
   long urnet_sidecar_get_sockets(long a0);
@@ -1669,7 +1670,9 @@ public interface Raw extends Library {
   byte urnet_sidecar_open_disclosure(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_open_ssh(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_ssh_cb a5, Pointer a6, PointerByReference a7);
   byte urnet_sidecar_remove_network_disclosure(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_run_window(long a0, String a1, long a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_set_disclosure_locale(long a0, String a1);
+  void urnet_sidecar_set_foreground(long a0, byte a1);
   void urnet_sidecar_set_forwarding_device(long a0, long a1);
   void urnet_sidecar_set_push_token(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_sign_edge_login(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);

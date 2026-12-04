@@ -3266,6 +3266,7 @@ uint64_t urnet_sidecar_get_discovery(uint64_t self);
 char* urnet_sidecar_get_enrollment(uint64_t self);
 uint64_t urnet_sidecar_get_evs(uint64_t self);
 uint64_t urnet_sidecar_get_mail(uint64_t self);
+bool urnet_sidecar_get_paused(uint64_t self);
 uint64_t urnet_sidecar_get_search(uint64_t self);
 char* urnet_sidecar_get_sidecar_id(uint64_t self);
 uint64_t urnet_sidecar_get_sockets(uint64_t self);
@@ -3278,7 +3279,9 @@ uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, cha
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
 bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
+void urnet_sidecar_run_window(uint64_t self, const char* kind, int64_t budget_millis, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_set_disclosure_locale(uint64_t self, const char* locale);
+void urnet_sidecar_set_foreground(uint64_t self, bool on);
 void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
 void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const char* token, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_sign_edge_login(uint64_t self, const char* origin, const char* nonce_base64, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -7934,6 +7937,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   instance?: string
  *   state_dir?: string
  *   state_dir_close_wait_millis?: number
+ *   foreground_pause_grace_millis?: number
+ *   initially_paused?: boolean
  *   components?: StringList | null
  *   memory_budget_byte_count?: number
  *   host_class?: string

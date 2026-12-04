@@ -5622,6 +5622,8 @@ struct SidecarSettings {
 	std::optional<std::string> instance;
 	std::optional<std::string> state_dir;
 	std::optional<int64_t> state_dir_close_wait_millis;
+	std::optional<int64_t> foreground_pause_grace_millis;
+	std::optional<bool> initially_paused;
 	std::optional<StringList> components;
 	std::optional<int64_t> memory_budget_byte_count;
 	std::optional<std::string> host_class;
@@ -25592,6 +25594,12 @@ inline void to_json(nlohmann::json& j, const SidecarSettings& v) {
 	if (v.state_dir_close_wait_millis) {
 		j["state_dir_close_wait_millis"] = *v.state_dir_close_wait_millis;
 	}
+	if (v.foreground_pause_grace_millis) {
+		j["foreground_pause_grace_millis"] = *v.foreground_pause_grace_millis;
+	}
+	if (v.initially_paused) {
+		j["initially_paused"] = *v.initially_paused;
+	}
 	if (v.components) {
 		j["components"] = *v.components;
 	}
@@ -25623,6 +25631,16 @@ inline void from_json(const nlohmann::json& j, SidecarSettings& v) {
 		int64_t tmp{};
 		it->get_to(tmp);
 		v.state_dir_close_wait_millis = std::move(tmp);
+	}
+	if (auto it = j.find("foreground_pause_grace_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.foreground_pause_grace_millis = std::move(tmp);
+	}
+	if (auto it = j.find("initially_paused"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.initially_paused = std::move(tmp);
 	}
 	if (auto it = j.find("components"); it != j.end() && !it->is_null()) {
 		StringList tmp{};
@@ -33184,6 +33202,7 @@ public:
 	std::string getEnrollment() const;
 	SidecarEvs getEvs() const;
 	SidecarMail getMail() const;
+	bool getPaused() const;
 	SidecarSearch getSearch() const;
 	std::string getSidecarId() const;
 	SidecarSockets getSockets() const;
@@ -33196,7 +33215,9 @@ public:
 	void openDisclosure(const std::string& id) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
 	void removeNetworkDisclosure(const std::string& id) const;
+	void runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const;
 	void setDisclosureLocale(const std::string& locale) const;
+	void setForeground(bool on) const;
 	void setForwardingDevice(const Device& device) const;
 	void setPushToken(const std::string& platform, const std::string& token, SidecarResultCallback callback) const;
 	void signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const;
@@ -50417,6 +50438,10 @@ inline SidecarMail Sidecar::getMail() const {
 	SidecarMail r(urnet_sidecar_get_mail(handle()));
 	return r;
 }
+inline bool Sidecar::getPaused() const {
+	bool r = urnet_sidecar_get_paused(handle());
+	return r;
+}
 inline SidecarSearch Sidecar::getSearch() const {
 	SidecarSearch r(urnet_sidecar_get_search(handle()));
 	return r;
@@ -50500,8 +50525,15 @@ inline void Sidecar::removeNetworkDisclosure(const std::string& id) const {
 		throw Error("urnet: urnet_sidecar_remove_network_disclosure failed");
 	}
 }
+inline void Sidecar::runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_run_window(handle(), kind.c_str(), budget_millis, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline void Sidecar::setDisclosureLocale(const std::string& locale) const {
 	urnet_sidecar_set_disclosure_locale(handle(), locale.c_str());
+}
+inline void Sidecar::setForeground(bool on) const {
+	urnet_sidecar_set_foreground(handle(), on);
 }
 inline void Sidecar::setForwardingDevice(const Device& device) const {
 	urnet_sidecar_set_forwarding_device(handle(), device.handle());
