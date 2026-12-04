@@ -32,14 +32,16 @@ func TestMailInboxSettingsWireMatchesDaemon(t *testing.T) {
 	}
 }
 
-// The paired daemon sees both confirmations, partial requests, and the paired network.
-// Burner shows the saved preferences and supplies the legacy defaults for unset inboxes.
+// An app reopening a daemon with two enrolled networks follows its status selection. Both confirmations name
+// that network and Burner shows its stored preferences beside the legacy defaults for unset inboxes.
 func TestMailInboxSettingsRemoteBook(t *testing.T) {
 	const own = "sam@net.example"
 	const unset = "admin@net.example"
 	const group = "family@net.example"
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.set("online", "", 2)
+	daemon.statusExtra = map[string]any{"networks": testMailSettingsNetworks(daemon.networkId, sidecar.Id{2})}
 	ownId := sidecar.Id{1}
 	aliases := []*sidecarControlIdAddress{
 		{Address: own, Kind: "id", Known: true},
@@ -75,10 +77,7 @@ func TestMailInboxSettingsRemoteBook(t *testing.T) {
 		return nil, nil, false
 	}
 	daemon.start()
-	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
-	backend.stateLock.Lock()
-	backend.networkId = newId([16]byte(daemon.networkId))
-	backend.stateLock.Unlock()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	book := remote.GetMail().Book()
 	answer, err := book.SetInboxSettings(`{"address":"sam@net.example","in_all_inboxes":false,"notify":false}`)
 	if err != nil || !strings.Contains(answer, `"ok":true`) {
@@ -130,6 +129,91 @@ func TestMailInboxSettingsRemoteBook(t *testing.T) {
 	}
 	if readCount != 1 || writeCount != 2 {
 		t.Fatalf("control calls: %d reads, %d writes", readCount, writeCount)
+	}
+}
+
+// Status's two enrolled networks, in the order an unpaired SDK handle follows.
+func testMailSettingsNetworks(first, second sidecar.Id) []sidecarControlNetworkStatus {
+	return []sidecarControlNetworkStatus{
+		{NetworkId: newId([16]byte(first)), State: "online", Generation: 2},
+		{NetworkId: newId([16]byte(second)), State: "online", Generation: 2},
+	}
+}
+
+// A settings reply held across a selection change cannot be shown or acknowledged as the new network's.
+func TestMailInboxSettingsRemoteRejectsStaleSelection(t *testing.T) {
+	const address = "sam@net.example"
+	ctx := t.Context()
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	secondId := sidecar.Id{2}
+	daemon.set("online", "", 2)
+	daemon.statusExtra = map[string]any{"networks": testMailSettingsNetworks(daemon.networkId, secondId)}
+	called := make(chan testRemoteDaemonRequest, 1)
+	resume := make(chan struct{})
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodIdList:
+			return &sidecarControlIdListReply{Addresses: []*sidecarControlIdAddress{{Address: address, Kind: "id", Known: true}}}, nil, true
+		case sidecarControlMethodInboxSettings, sidecarControlMethodInboxSettingsSet:
+			called <- request
+			select {
+			case <-resume:
+			case <-ctx.Done():
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "test ended"}, true
+			}
+			if request.Method == sidecarControlMethodInboxSettingsSet {
+				return struct{}{}, nil, true
+			}
+			return map[string]*sidecar.MailInboxPreference{address: {DisplayName: "Old network's private name"}}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	book := remote.GetMail().Book()
+	type answer struct {
+		body string
+		err  error
+	}
+	results := make(chan answer, 1)
+	for _, request := range []struct {
+		method string
+		from   sidecar.Id
+		to     sidecar.Id
+		invoke func() (string, error)
+	}{
+		{method: sidecarControlMethodInboxSettings, from: daemon.networkId, to: secondId, invoke: book.State},
+		{
+			method: sidecarControlMethodInboxSettingsSet, from: secondId, to: daemon.networkId,
+			invoke: func() (string, error) {
+				return book.SetInboxSettings(`{"address":"sam@net.example","notify":false}`)
+			},
+		},
+	} {
+		go func() {
+			body, err := request.invoke()
+			results <- answer{body: body, err: err}
+		}()
+		select {
+		case wire := <-called:
+			var params sidecarControlMailParams
+			if err := json.Unmarshal(wire.Params, &params); err != nil ||
+				wire.Method != request.method || !wire.UrConfirmed || params.Network != request.from.String() {
+				t.Fatalf("request under the old selection: %+v, %v", wire, err)
+			}
+		case result := <-results:
+			t.Fatalf("call finished before reaching the daemon: %+v", result)
+		}
+		// The independently delivered status updates the handle before the original control reply comes back.
+		backend.applyStatusAt(&sidecarControlStatus{State: "online", Generation: 2, Networks: testMailSettingsNetworks(request.to, request.from)},
+			true, false, backend.revision())
+		resume <- struct{}{}
+		result := <-results
+		if result.err != nil || !strings.Contains(result.body, `"code":"MAIL_UNAVAILABLE"`) ||
+			strings.Contains(result.body, "Old network's private name") || strings.Contains(result.body, `"ok":true`) {
+			t.Fatalf("stale %s: %+v", request.method, result)
+		}
 	}
 }
 

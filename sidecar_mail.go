@@ -679,12 +679,46 @@ type sidecarMailRemoteBackend struct {
 	remote sidecarBackend
 }
 
-// The network the pairing bound, as a control call's network argument.
+// The mail controller follows the same network as the remote handle's state and events.
 func (self *sidecarMailRemoteBackend) network() string {
-	if named, ok := self.remote.(interface{ network() string }); ok {
-		return named.network()
+	return self.networkSelection().network
+}
+
+// The selected network and the remote handle's current identity revision.
+type sidecarMailNetworkSelection struct {
+	network  string
+	revision uint64
+}
+
+// Snapshots the followed network and its identity together so a reply can be checked against it.
+func (self *sidecarMailRemoteBackend) networkSelection() sidecarMailNetworkSelection {
+	if backend, ok := self.remote.(*sidecarRemoteBackend); ok {
+		backend.stateLock.Lock()
+		defer backend.stateLock.Unlock()
+		if network := backend.followedWithLock(); network != nil && !backend.closed {
+			return sidecarMailNetworkSelection{network: network.String(), revision: backend.identityRevision}
+		}
+		return sidecarMailNetworkSelection{}
 	}
-	return ""
+	if named, ok := self.remote.(interface{ network() string }); ok {
+		return sidecarMailNetworkSelection{network: named.network()}
+	}
+	return sidecarMailNetworkSelection{}
+}
+
+// Private preferences need an explicit network, including on a fresh handle before its first status poll.
+func (self *sidecarMailRemoteBackend) inboxSettingsSelection(ctx context.Context) (sidecarMailNetworkSelection, error) {
+	selection := self.networkSelection()
+	if selection.network == "" {
+		if err := self.remote.refresh(ctx); err != nil {
+			return selection, err
+		}
+		selection = self.networkSelection()
+	}
+	if selection.network == "" {
+		return selection, errSidecarMailUnavailable
+	}
+	return selection, nil
 }
 
 // id.ls's params and reply, as cli's ur id names them.
@@ -777,9 +811,17 @@ type sidecarControlInboxSettingsParams struct {
 
 // The daemon's confirmed read of the member's private preferences.
 func (self *sidecarMailRemoteBackend) inboxSettings(ctx context.Context) (map[string]*sidecar.MailInboxPreference, error) {
+	selection, err := self.inboxSettingsSelection(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var preferences map[string]*sidecar.MailInboxPreference
-	params := &sidecarControlMailParams{Network: self.network()}
-	if err := self.remote.call(ctx, sidecarControlMethodInboxSettings, params, true, &preferences); err != nil {
+	params := &sidecarControlMailParams{Network: selection.network}
+	err = self.remote.call(ctx, sidecarControlMethodInboxSettings, params, true, &preferences)
+	if selection != self.networkSelection() {
+		return nil, errSidecarMailUnavailable
+	}
+	if err != nil {
 		return nil, sidecarMailRemoteErr(err, "read inbox settings through its daemon")
 	}
 	if preferences == nil {
@@ -790,8 +832,15 @@ func (self *sidecarMailRemoteBackend) inboxSettings(ctx context.Context) (map[st
 
 // The daemon's confirmed change to one inbox, with explicit false values preserved.
 func (self *sidecarMailRemoteBackend) setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error {
-	params := &sidecarControlInboxSettingsParams{Network: self.network(), MailInboxPreferenceUpdate: *update}
-	err := self.remote.call(ctx, sidecarControlMethodInboxSettingsSet, params, true, nil)
+	selection, err := self.inboxSettingsSelection(ctx)
+	if err != nil {
+		return err
+	}
+	params := &sidecarControlInboxSettingsParams{Network: selection.network, MailInboxPreferenceUpdate: *update}
+	err = self.remote.call(ctx, sidecarControlMethodInboxSettingsSet, params, true, nil)
+	if selection != self.networkSelection() {
+		return errSidecarMailUnavailable
+	}
 	return sidecarMailRemoteErr(err, "change inbox settings through its daemon")
 }
 

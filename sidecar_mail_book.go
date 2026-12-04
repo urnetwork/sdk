@@ -343,6 +343,12 @@ func (self *SidecarMailBook) State() (string, error) {
 // Reads every part of the state, each part the backend refuses named in Unavailable rather than failing the rest.
 func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	backend := self.mail.backend
+	remote, isRemote := backend.(*sidecarMailRemoteBackend)
+	var selection sidecarMailNetworkSelection
+	var selectionErr error
+	if isRemote {
+		selection, selectionErr = remote.inboxSettingsSelection(ctx)
+	}
 	state := &sidecarMailBookState{
 		Addresses:  []*sidecarMailBookAddress{},
 		Groups:     []*sidecarMailBookGroup{},
@@ -451,9 +457,15 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 		}
 	}
 	if settings, ok := backend.(sidecarMailInboxSettingsBackend); ok {
-		preferences, err := settings.inboxSettings(ctx)
-		if err != nil {
-			unavailable("inbox_settings", err)
+		var preferences map[string]*sidecar.MailInboxPreference
+		if selectionErr == nil {
+			preferences, selectionErr = settings.inboxSettings(ctx)
+			if selectionErr == nil && isRemote && selection != remote.networkSelection() {
+				selectionErr = errSidecarMailUnavailable
+			}
+		}
+		if selectionErr != nil {
+			unavailable("inbox_settings", selectionErr)
 		} else {
 			defaults := &sidecar.MailInboxPreference{InAllInboxes: true, Notify: true}
 			forAddress := func(address string) *sidecar.MailInboxPreference {
