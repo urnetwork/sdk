@@ -198,6 +198,8 @@ func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
 	local := openTestEnrollingSidecar(t, world, coreUrl)
 	deviceToken := dpopTestClientToken(t)
 	for _, test := range []struct {
+		status  int
+		wire    any
 		refusal AuthNetworkClientError
 		code    string
 		message string
@@ -216,9 +218,21 @@ func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
 			code: "client_limit_exceeded", message: "the network has no room for another client"},
 		{refusal: AuthNetworkClientError{Message: "A refusal without a code."}, message: "A refusal without a code."},
 		{refusal: AuthNetworkClientError{Code: deviceToken, Message: deviceToken}, message: "api refused the sidecar's client"},
+		{status: http.StatusForbidden, refusal: AuthNetworkClientError{Code: "another_refusal", Message: "A forbidden mint."},
+			code: "another_refusal", message: "A forbidden mint."},
+		{status: http.StatusConflict, wire: map[string]string{"code": "session_limit_reached", "error": "Too many active sessions."},
+			code: "session_limit_reached", message: "Too many active sessions."},
+		{status: http.StatusPaymentRequired, wire: map[string]string{"error": "Upgrade to continue."},
+			code: "upgrade_required", message: "Upgrade to continue."},
 	} {
+		if test.status == 0 {
+			test.status = http.StatusOK
+		}
+		if test.wire == nil {
+			test.wire = &sidecarChildMintResult{Error: &test.refusal}
+		}
 		deviceServer := newTestSessionServer(func(request testSessionRequest) (int, any) {
-			return http.StatusOK, &sidecarChildMintResult{Error: &test.refusal}
+			return test.status, test.wire
 		})
 		ctx, api := newTestApi(t, deviceServer)
 		api.SetByJwt(deviceToken)

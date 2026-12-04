@@ -19,6 +19,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -202,9 +203,26 @@ func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
 
 // Mints against the same device token that supplied the recorded parent, even if the device signs in again meanwhile.
 func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id) (*sidecar.SidecarAuthClientResult, error) {
+	rawPost := codedRefusalResult(deviceApi.getHttpPostRaw())
+	withCodedError := func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
+		encoded, err := rawPost(ctx, url, body, byJwt)
+		var status *connect.HttpStatusError
+		if !errors.As(err, &status) || status == nil || status.StatusCode/100 != 4 {
+			return encoded, err
+		}
+		// Session refusals use a top-level code and an error message string.
+		var refusal struct {
+			Code  string `json:"code"`
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(status.Body, &refusal) != nil || refusal.Code == "" {
+			return encoded, err
+		}
+		return json.Marshal(&sidecarChildMintResult{Error: &AuthNetworkClientError{Code: refusal.Code, Message: refusal.Error}})
+	}
 	reply, err := connect.HttpPostWithRawFunction(
 		ctx,
-		deviceApi.getHttpPostRaw(),
+		authNetworkClientRefusalHttpPostRaw(withCodedError),
 		fmt.Sprintf("%s/network/auth-client", deviceApi.apiUrl),
 		&sidecarChildMintArgs{
 			SourceClientId:   parentClientId,
@@ -221,7 +239,7 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 	if err != nil {
 		return nil, err
 	}
-	if reply.Error != nil {
+	if reply != nil && reply.Error != nil {
 		code, message := reply.Error.Code, reply.Error.Message
 		fallbackCode, fallbackMessage := "", "api refused the sidecar's client"
 		switch {
@@ -241,7 +259,7 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		}
 		return nil, &sidecarChildMintRefusal{code: code, message: message}
 	}
-	if reply.ByClientJwt == "" {
+	if reply == nil || reply.ByClientJwt == "" {
 		return nil, errors.New("api answered no token for the sidecar's client")
 	}
 	result := &sidecar.SidecarAuthClientResult{
