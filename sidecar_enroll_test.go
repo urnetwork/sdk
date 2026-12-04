@@ -197,6 +197,7 @@ func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
 	_, coreUrl := newTestCoreServer(t)
 	local := openTestEnrollingSidecar(t, world, coreUrl)
 	deviceToken := dpopTestClientToken(t)
+	childToken := testSidecarChildToken(t, credentialTestNetworkId, sidecar.NewId().String(), 0)
 	for _, test := range []struct {
 		status  int
 		wire    any
@@ -226,6 +227,13 @@ func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
 			code: "session_limit_reached", message: "Too many active sessions."},
 		{status: http.StatusPaymentRequired, wire: map[string]string{"error": "Upgrade to continue."},
 			code: "upgrade_required", message: "Upgrade to continue."},
+		{status: http.StatusPaymentRequired, wire: map[string]string{"error": "Cannot use " + childToken, "by_client_jwt": childToken},
+			code: "upgrade_required", message: "the network is at its plan's client limit"},
+		{status: http.StatusPaymentRequired, refusal: AuthNetworkClientError{Message: "This request needs an upgrade."},
+			code: "upgrade_required", message: "This request needs an upgrade."},
+		{status: http.StatusPaymentRequired, refusal: AuthNetworkClientError{ClientLimitExceeded: true, Message: "The cap still applies."},
+			code: "client_limit_exceeded", message: "The cap still applies."},
+		{status: http.StatusPaymentRequired, wire: "old payment required", code: "upgrade_required", message: "the network is at its plan's client limit"},
 		{status: http.StatusServiceUnavailable, wire: map[string]string{"code": "session_state_unavailable", "error": "The session store is unavailable."},
 			code: "session_state_unavailable", message: "The session store is unavailable."},
 		{status: http.StatusServiceUnavailable, refusal: AuthNetworkClientError{Code: "temporarily_unavailable", Message: "Please try again."},

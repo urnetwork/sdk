@@ -222,7 +222,7 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		}
 		var refusal *AuthNetworkClientError
 		if json.Unmarshal(envelope.Error, &refusal) != nil || refusal == nil {
-			if envelope.Code == "" {
+			if envelope.Code == "" && !status.PaymentRequired() {
 				return encoded, err
 			}
 			refusal = &AuthNetworkClientError{}
@@ -234,11 +234,14 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 		if refusal.Message == "" {
 			refusal.Message = envelope.Message
 		}
+		if status.PaymentRequired() && refusal.Code == "" && !refusal.ClientLimitExceeded {
+			refusal.UpgradeRequired = true
+		}
 		return json.Marshal(&sidecarChildMintResult{ByClientJwt: envelope.ByClientJwt, Error: refusal})
 	}
 	reply, err := connect.HttpPostWithRawFunction(
 		ctx,
-		authNetworkClientRefusalHttpPostRaw(withCodedError),
+		withCodedError,
 		fmt.Sprintf("%s/network/auth-client", deviceApi.apiUrl),
 		&sidecarChildMintArgs{
 			SourceClientId:   parentClientId,
@@ -254,10 +257,14 @@ func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt st
 	)
 	if err != nil {
 		var status *connect.HttpStatusError
-		if errors.As(err, &status) && status != nil {
+		if !errors.As(err, &status) || status == nil {
+			return nil, err
+		}
+		if !status.PaymentRequired() {
 			return nil, fmt.Errorf("api refused the sidecar's client (HTTP %d)", status.StatusCode)
 		}
-		return nil, err
+		// Some older servers return an unstructured 402. It still means an upgrade lifts the refusal.
+		reply = &sidecarChildMintResult{Error: &AuthNetworkClientError{UpgradeRequired: true}}
 	}
 	if reply != nil && reply.Error != nil {
 		code, message := reply.Error.Code, reply.Error.Message
