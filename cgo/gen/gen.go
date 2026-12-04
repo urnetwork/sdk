@@ -173,6 +173,10 @@ var skipTypes = map[string]string{
 	"ClientLease":                             "macOS app provider handoff (gomobile only)",
 	"ClientLeaseHold":                         "macOS app provider handoff (gomobile only)",
 	"ClientLeaseReleaseRequestListener":       "macOS app provider handoff (gomobile only)",
+	// the apple apps' once per connect decision over the system's VPN status
+	// notifications (tunnel_connect_once.go): windows and linux read the
+	// tunnel state from their own service
+	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -214,6 +218,8 @@ var skipFuncs = map[string]string{
 	"AppProviderShouldRegisterLoginItem": "macOS app provider handoff (gomobile only)",
 	"ImportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
+	// the apple apps' once per connect decision, see skipTypes
+	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{
