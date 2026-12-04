@@ -1266,6 +1266,19 @@ func (g *gen) hppSignature(e *export, class string, definition bool) string {
 
 // hppCallable renders the inline definition of a method or free function
 func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
+	if e.cName == snTopStandingAddListenerCName {
+		fmt.Fprintf(b, `%s {
+	if (!listener) {
+		return Sub(%s(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SnTopStandingListener>(std::move(listener));
+	return Sub(%s(handle(), &detail::retained_sn_top_standing, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SnTopStandingListener*>(user_data); }));
+}
+`, g.hppSignature(e, class, true), e.cName, e.cName)
+		return
+	}
+
 	sig := e.sig
 	var body []string
 	var callArgs []string

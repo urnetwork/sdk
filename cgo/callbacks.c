@@ -1849,6 +1849,13 @@ void urnet_invoke_sn_top_me(urnet_sn_top_me_cb cb, void* user_data, const char* 
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sn_top_standing(urnet_sn_top_standing_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sn_validate_wallet(urnet_sn_validate_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;

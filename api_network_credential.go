@@ -63,6 +63,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-session":            apiRouteAccessNetwork,
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
+	"GET /sidecar/availability":               apiRouteAccessNetwork,
 	// §7.4's stage 2: the server's table holds these six as Network, and its
 	// gate keeps them app admin until stage 2 is live. The sdk sends the
 	// network credential on both classes, so a device's client token never
@@ -501,7 +502,9 @@ func (self *Api) getHttpPostRaw(expectedNetworkGeneration ...uint64) connect.Htt
 	}
 }
 
-func (self *Api) getHttpGetRaw() connect.HttpGetRawFunction {
+// A read bound to an invocation can supply the network credential generation
+// it captured, so a rejection cannot end a later sign-in with equal bytes.
+func (self *Api) getHttpGetRaw(expectedNetworkGeneration ...uint64) connect.HttpGetRawFunction {
 	httpGetRaw := self.transportHttpGetRaw()
 	return func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
 		byJwt, err := self.requestByJwt(http.MethodGet, requestUrl, byJwt)
@@ -514,6 +517,9 @@ func (self *Api) getHttpGetRaw() connect.HttpGetRawFunction {
 			return nil, err
 		}
 		target, tracked := self.networkRequestTarget(byJwt)
+		if 0 < len(expectedNetworkGeneration) && target.generation != expectedNetworkGeneration[0] {
+			tracked = false
+		}
 		ctx = self.clientInfoContext(ctx)
 		var result []byte
 		var requestErr error
