@@ -77,7 +77,7 @@ func (self *sidecarLocalOptions) componentFactoryOf(name string) (sidecarCompone
 
 // A host whose credential scan a test set (sidecarLocalOptions.hostCredentialStores).
 type sdkSidecarScannedHost struct {
-	*sdkSidecarHost
+	*sdkSidecarLifecycleHost
 	stores func() []sidecar.SidecarHostCredentialStore
 }
 
@@ -108,6 +108,11 @@ type Sidecar struct {
 	// held across one build of the waiting components, so a second waits for the first to finish: an
 	// EnrollWithDevice that returns finds them built, whichever started them. Taken before stateLock, never inside it.
 	deferredBuildLock sync.Mutex
+	// Serializes the app's reports to the local core and to its search and Harness surfaces.
+	foregroundLock     sync.Mutex
+	foregroundReported bool
+	foreground         bool
+	foregroundHarness  *SidecarHarness
 
 	stateLock sync.Mutex
 	local     *sidecar.Sidecar
@@ -276,9 +281,10 @@ func newSidecarLocal(
 		networkId = &records[0].NetworkId
 	}
 	host := &sdkSidecarHost{store: instance.Store(networkId), keyStore: keyStoreAdapter}
-	var coreHost sidecar.SidecarHost = host
+	lifecycleHost := &sdkSidecarLifecycleHost{sdkSidecarHost: host, foreground: hostClass.foregroundSettings(settings)}
+	var coreHost sidecar.SidecarHost = lifecycleHost
 	if options.hostCredentialStores != nil {
-		coreHost = &sdkSidecarScannedHost{sdkSidecarHost: host, stores: options.hostCredentialStores}
+		coreHost = &sdkSidecarScannedHost{sdkSidecarLifecycleHost: lifecycleHost, stores: options.hostCredentialStores}
 	}
 	local, err := sidecar.NewSidecar(cancelCtx, coreHost, nil, coreSettings)
 	if err != nil {
@@ -287,6 +293,7 @@ func newSidecarLocal(
 		cancel()
 		return nil, err
 	}
+	searchHost.core = local
 
 	eventSettings := options.eventSettings
 	if eventSettings == nil {
@@ -309,6 +316,7 @@ func newSidecarLocal(
 		host:               host,
 		hostClass:          hostClass,
 		searchHost:         searchHost,
+		foregroundReported: hostClass.foregroundOnly && settings.InitiallyPaused,
 		closeDone:          closeDone,
 		stateDirOwner:      stateDirOwner,
 		local:              local,
@@ -457,13 +465,15 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 		return nil, errors.New("a local sidecar needs settings")
 	}
 	checked := &SidecarSettings{
-		Instance:                settings.Instance,
-		StateDir:                settings.StateDir,
-		StateDirCloseWaitMillis: settings.StateDirCloseWaitMillis,
-		Components:              NewStringList(),
-		MemoryBudgetByteCount:   settings.MemoryBudgetByteCount,
-		HostClass:               settings.HostClass,
-		DaemonSocketDir:         settings.DaemonSocketDir,
+		Instance:                   settings.Instance,
+		StateDir:                   settings.StateDir,
+		StateDirCloseWaitMillis:    settings.StateDirCloseWaitMillis,
+		ForegroundPauseGraceMillis: settings.ForegroundPauseGraceMillis,
+		InitiallyPaused:            settings.InitiallyPaused,
+		Components:                 NewStringList(),
+		MemoryBudgetByteCount:      settings.MemoryBudgetByteCount,
+		HostClass:                  settings.HostClass,
+		DaemonSocketDir:            settings.DaemonSocketDir,
 	}
 	if _, err := sidecarHostClassOf(settings.HostClass); err != nil {
 		return nil, err
@@ -481,6 +491,12 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 	}
 	if checked.StateDirCloseWaitMillis == 0 {
 		checked.StateDirCloseWaitMillis = DefaultSidecarSettings().StateDirCloseWaitMillis
+	}
+	if checked.ForegroundPauseGraceMillis < 0 || math.MaxInt64/int64(time.Millisecond) < checked.ForegroundPauseGraceMillis {
+		return nil, errors.New("a sidecar's foreground grace is out of range")
+	}
+	if checked.ForegroundPauseGraceMillis == 0 {
+		checked.ForegroundPauseGraceMillis = DefaultSidecarSettings().ForegroundPauseGraceMillis
 	}
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
@@ -679,6 +695,8 @@ type sidecarComputeArgs struct {
 	ctx    context.Context
 	local  *sidecar.Sidecar
 	remote sidecarBackend
+	// The most recent app-wide report, when a new local Harness joins after that report.
+	foreground *bool
 }
 
 // This Sidecar's args, read under stateLock.
@@ -727,7 +745,18 @@ func sidecarComputeWrapperOf[T any](self *Sidecar, slot **T, newWrapper func(arg
 // (sidecar_harness.go).
 func (self *Sidecar) NewHarness(settingsJson string) (*SidecarHarness, error) {
 	return traceWithReturnError(func() (*SidecarHarness, error) {
-		return newSidecarHarness(self.computeArgs(), settingsJson)
+		self.foregroundLock.Lock()
+		defer self.foregroundLock.Unlock()
+		args := self.computeArgs()
+		if self.foregroundReported && args.local != nil {
+			foreground := self.foreground
+			args.foreground = &foreground
+		}
+		harness, err := newSidecarHarness(args, settingsJson)
+		if err == nil && args.local != nil {
+			self.foregroundHarness = harness
+		}
+		return harness, err
 	})
 }
 

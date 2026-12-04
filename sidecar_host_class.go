@@ -14,9 +14,8 @@
 //	                   in remote mode (§5.8)
 //
 // An app's MemoryBudgetByteCount, where it sets one, takes the class's place. The foreground, the OS windows and the
-// wakes that let a phone's sidecar run in the background are reported to the sdk by SDK-M10-02's host calls
-// (sidecar_search_conditions.go, sidecar_search_host.go) and SDK-M8-10's wakes; mayRun is the rule they consult, and
-// an Android class never counts the VPN as a reason to run.
+// wakes that let a phone's sidecar run in the background are reported through the app's Sidecar (AN-3).
+// Search keeps its own conditions and visibility report. The app role does not depend on the VPN.
 //
 // Every value of the table is a field of sidecarHostClassSettings, set only by defaultSidecarHostClassSettings
 // (QD-702): the classes are §18.4's rows, and a test or a later host adjusts an instance.
@@ -164,6 +163,15 @@ func applySidecarHostClass(settings *SidecarSettings, coreSettings *sidecar.Side
 		coreSettings.MemoryBudgetByteCount = settings.MemoryBudgetByteCount
 	}
 	return hostClass, nil
+}
+
+// Translates the SDK's local host class and bindable settings into the app-role policy.
+func (self *sidecarHostClass) foregroundSettings(settings *SidecarSettings) sidecar.SidecarForegroundSettings {
+	return sidecar.SidecarForegroundSettings{
+		ForegroundOnly:  self.foregroundOnly,
+		InitiallyPaused: settings.InitiallyPaused,
+		PauseGrace:      time.Duration(settings.ForegroundPauseGraceMillis) * time.Millisecond,
+	}
 }
 
 // Whether the sidecar role may run now: on a foreground-only class only while the app is open, in an OS-granted

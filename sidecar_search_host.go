@@ -30,6 +30,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"time"
 
@@ -48,6 +49,8 @@ var errSidecarSearchBudget = errors.New("a background window needs a positive bu
 type sidecarSearchHost struct {
 	hostClass *sidecarHostClass
 	stateDir  string
+	// Local app-role admission, including its OS grants. Set before publishing the host.
+	core *sidecar.Sidecar
 	// statfs's free bytes on a directory's volume: sidecarFreeByteCount, or a test's
 	freeByteCount func(dir string) (uint64, error)
 	// the clock a window's deadline is read on: time.Now, or a test's
@@ -134,7 +137,8 @@ func (self *sidecarSearchHost) setForeground(foreground bool) {
 func (self *sidecarSearchHost) mayRun(wake bool) bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.hostClass.mayRun(self.foreground, 0 < self.windowCount, wake, false)
+	return self.hostClass.mayRun(self.foreground, 0 < self.windowCount, wake, false) &&
+		(self.core == nil || !self.core.ForegroundPaused())
 }
 
 // Opens a window, answering what closes it.
@@ -189,12 +193,21 @@ func (self *SidecarSearch) RunBackgroundSync(budgetMillis int64, callback Sideca
 		if err != nil {
 			return sidecarSearchResultOf(err)
 		}
-		if budgetMillis <= 0 {
+		if budgetMillis <= 0 || math.MaxInt64/int64(time.Millisecond) < budgetMillis {
 			return sidecarSearchResultOf(errors.Join(errSidecarSearchQuery, errSidecarSearchBudget))
 		}
 		now := time.Now
 		if self.host != nil {
 			now = self.host.now
+			if self.host.core != nil {
+				_, release, err := self.host.core.OpenForegroundWindow(sidecar.SidecarWindowBackgroundSync, budgetMillis)
+				if err != nil {
+					return sidecarSearchResultOf(err)
+				}
+				if release != nil {
+					defer release()
+				}
+			}
 			closeWindow := self.host.openWindow()
 			defer closeWindow()
 		}

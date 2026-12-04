@@ -161,6 +161,9 @@ func newSidecarHarness(args *sidecarComputeArgs, settingsJson string) (*SidecarH
 	if settings.Foreground != nil {
 		host.foreground = *settings.Foreground
 	}
+	if args.foreground != nil {
+		host.foreground = *args.foreground
+	}
 	switch {
 	case args.local != nil:
 		harness, err := args.local.Harness()
@@ -464,15 +467,18 @@ func (self *SidecarHarness) RespondUi(requestId string, responseJson string) err
 // up from where they left when it comes back.
 func (self *SidecarHarness) SetForeground(foreground bool) {
 	trace(func() {
-		func() {
-			self.host.stateLock.Lock()
-			defer self.host.stateLock.Unlock()
-			self.host.foreground = foreground
-		}()
-		if self.harness != nil {
-			self.harness.HostForegroundChanged(self.ctx())
-		}
+		self.setForeground(foreground)
 	})
+}
+
+// Supplies the app's report to the Harness, which finishes its current item before pausing.
+func (self *SidecarHarness) setForeground(foreground bool) {
+	self.host.stateLock.Lock()
+	self.host.foreground = foreground
+	self.host.stateLock.Unlock()
+	if self.harness != nil {
+		self.harness.HostForegroundChanged(self.ctx())
+	}
 }
 
 // One listener's queue: its events in order on a goroutine of its own, text deltas past the bound dropped, never

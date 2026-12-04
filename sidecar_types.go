@@ -44,6 +44,10 @@ type SidecarSettings struct {
 	StateDir string `json:"state_dir,omitempty"`
 	// How long a local reopen may wait for the previous owner of StateDir. Zero takes the default.
 	StateDirCloseWaitMillis int64 `json:"state_dir_close_wait_millis,omitempty"`
+	// How long a phone's app role stays up for a picker after leaving the foreground. Zero takes the default.
+	ForegroundPauseGraceMillis int64 `json:"foreground_pause_grace_millis,omitempty"`
+	// Start a local phone's app role paused, for a cold open that will use an OS grant such as autofill.
+	InitiallyPaused bool `json:"initially_paused,omitempty"`
 	// The components the core attaches, by name: evs, mail, sockets, bridge and tls (§5.4). A name this sdk has not
 	// bound yet is refused, never dropped.
 	Components *StringList `json:"components,omitempty"`
@@ -62,9 +66,10 @@ type SidecarSettings struct {
 // The defaults: the default instance, no components, and the core's budget.
 func DefaultSidecarSettings() *SidecarSettings {
 	return &SidecarSettings{
-		Instance:                "default",
-		Components:              NewStringList(),
-		StateDirCloseWaitMillis: 3_000,
+		Instance:                   "default",
+		Components:                 NewStringList(),
+		StateDirCloseWaitMillis:    3_000,
+		ForegroundPauseGraceMillis: 1_000,
 	}
 }
 
