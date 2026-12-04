@@ -8,6 +8,7 @@ package sdk
 // refusal as an error naming its code; a request that does not read sends nothing. Synthetic values only.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -48,6 +49,41 @@ func TestSidecarCalendarLinksNoSecret(t *testing.T) {
 	calls := daemon.taken()
 	if len(calls) != 1 || calls[0].method != sidecarControlMethodCalendarLinkLs || calls[0].confirmed {
 		t.Errorf("the calls: %+v", calls)
+	}
+}
+
+// The native member-bound call refuses an invalid or missing identity. It never sends the daemon's unscoped method.
+func TestSidecarCalendarLinksForMemberRefusesUnboundRead(t *testing.T) {
+	memberId := sidecar.NewId().String()
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarLinkLs: testSidecarCalendarViews()})
+	remote := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	for _, invalid := range []string{"", "malformed", (sidecar.Id{}).String()} {
+		if answer, err := remote.LinksForMember(invalid); answer != "" || !errors.Is(err, errSidecarCalendarRequest) {
+			t.Fatalf("an invalid ID returned %q and %v", answer, err)
+		}
+	}
+	if answer, err := remote.LinksForMember(memberId); answer != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Fatalf("a daemon-backed scoped call returned %q and %v", answer, err)
+	}
+	if calls := daemon.taken(); len(calls) != 0 {
+		t.Fatal("a scoped request reached the daemon")
+	}
+	if answer, err := remote.Links(); err != nil || !strings.Contains(answer, `"label":"holidays"`) {
+		t.Fatalf("the legacy daemon list returned %q and %v", answer, err)
+	}
+	if calls := daemon.taken(); len(calls) != 1 || calls[0].method != sidecarControlMethodCalendarLinkLs || calls[0].confirmed {
+		t.Fatalf("the legacy list sent %+v", calls)
+	}
+
+	local := newSidecarCalendar(&sidecarComputeArgs{local: &sidecar.Sidecar{}})
+	if answer, err := local.LinksForMember(memberId); err != nil || answer != `{"refusal":{"code":"refused"}}` {
+		t.Fatalf("a native read without admission returned %q and %v", answer, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	closed := newSidecarCalendar(&sidecarComputeArgs{ctx: ctx, local: &sidecar.Sidecar{}})
+	if answer, err := closed.LinksForMember(memberId); answer != "" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("a canceled native read returned %q and %v", answer, err)
 	}
 }
 
