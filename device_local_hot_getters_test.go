@@ -13,6 +13,7 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -35,6 +36,11 @@ type heldDestinationDevice struct {
 }
 
 func newHeldDestinationDevice(t *testing.T) *heldDestinationDevice {
+	return newHeldDestinationDeviceWithProvider(t, false)
+}
+
+// As newHeldDestinationDevice, for a device that can provide when allowProvider.
+func newHeldDestinationDeviceWithProvider(t *testing.T, allowProvider bool) *heldDestinationDevice {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
@@ -53,7 +59,7 @@ func newHeldDestinationDevice(t *testing.T) *heldDestinationDevice {
 	}
 	settings := DefaultDeviceLocalSettings()
 	settings.DisableLogging = true
-	settings.AllowProvider = false
+	settings.AllowProvider = allowProvider
 	settings.GeneratorFunc = func(specs []*connect.ProviderSpec) connect.MultiClientGenerator {
 		if held.holdGenerator.Load() {
 			held.generatorEntered <- struct{}{}
@@ -205,4 +211,105 @@ func TestDeviceLocalNetworkChangedReturnsWhileADestinationChangeHoldsStateLock(t
 	case <-time.After(hotGetterTestGuardTimeout):
 		t.Fatal("the network change was never delivered")
 	}
+}
+
+// The host reports its own state from its ui thread: the physical network is
+// gone or back, the platform's pause of providing, the tunnel is up or down.
+// Play Android vitals, 60 days to 2026-12-03: the main thread inside
+// DeviceLocal.setOffline, setProvidePaused and setTunnelStarted, from the
+// network callbacks, as it had been inside networkChanged.
+func TestDeviceLocalHostReportsReturnWhileADestinationChangeHoldsStateLock(t *testing.T) {
+	held := newHeldDestinationDeviceWithProvider(t, true)
+	device := held.device
+	contractManager := device.providerClientSnapshot().ContractManager()
+	// a device begins offline until its host reports a network
+	device.SetOffline(false)
+	if device.GetOffline() || device.GetProvidePaused() || contractManager.IsProvidePaused() {
+		t.Fatal("the device began offline or paused")
+	}
+
+	release, reconnectDone := held.holdReconnect(t)
+	type hostState struct {
+		offline        bool
+		providePaused  bool
+		providerPaused bool
+		tunnelStarted  bool
+	}
+	for _, c := range []struct {
+		name   string
+		report func()
+		want   hostState
+	}{
+		{"SetOffline(true)", func() { device.SetOffline(true) }, hostState{offline: true, tunnelStarted: true}},
+		{"SetProvidePaused(true)", func() { device.SetProvidePaused(true) }, hostState{offline: true, providePaused: true, providerPaused: true, tunnelStarted: true}},
+		{"SetTunnelStarted(false)", func() { device.SetTunnelStarted(false) }, hostState{offline: true, providePaused: true, providerPaused: true}},
+		{"SetOffline(false)", func() { device.SetOffline(false) }, hostState{providePaused: true, providerPaused: true}},
+		{"SetProvidePaused(false)", func() { device.SetProvidePaused(false) }, hostState{}},
+	} {
+		answered := make(chan hostState, 1)
+		go func() {
+			c.report()
+			// the report holds at once for its reader, still without the lock
+			answered <- hostState{
+				offline:        device.GetOffline(),
+				providePaused:  device.GetProvidePaused(),
+				providerPaused: contractManager.IsProvidePaused(),
+				tunnelStarted:  device.GetTunnelStarted(),
+			}
+		}()
+		select {
+		case state := <-answered:
+			if state != c.want {
+				t.Fatalf("%s: the device reads %+v, want %+v", c.name, state, c.want)
+			}
+		case <-time.After(hotGetterTestGuardTimeout):
+			t.Fatalf("%s waited on stateLock while a destination change held it", c.name)
+		}
+	}
+	release()
+	<-reconnectDone
+}
+
+// A report is told to its listeners once, and a repeat of it not at all.
+func TestDeviceLocalHostReportsTellTheirListenersOnce(t *testing.T) {
+	held := newHeldDestinationDeviceWithProvider(t, true)
+	device := held.device
+	device.SetOffline(false)
+	events := &hostReportEvents{}
+	defer device.AddOfflineChangeListener(events).Close()
+	defer device.AddProvidePausedChangeListener(events).Close()
+	defer device.AddTunnelChangeListener(events).Close()
+
+	for range 2 {
+		device.SetOffline(true)
+		device.SetProvidePaused(true)
+		device.SetTunnelStarted(false)
+	}
+	for range 2 {
+		device.SetOffline(false)
+		device.SetProvidePaused(false)
+		device.SetTunnelStarted(true)
+	}
+	want := "offline true, paused true, tunnel false, offline false, paused false, tunnel true, "
+	if events.told != want {
+		t.Fatalf("the listeners were told %q, want %q", events.told, want)
+	}
+}
+
+// What a device told its host state listeners, which are called on the
+// reporter's goroutine.
+type hostReportEvents struct {
+	told string
+}
+
+func (self *hostReportEvents) OfflineChanged(offline bool, vpnInterfaceWhileOffline bool) {
+	self.told += fmt.Sprintf("offline %t, ", offline)
+}
+
+func (self *hostReportEvents) ProvidePausedChanged(providePaused bool) {
+	self.told += fmt.Sprintf("paused %t, ", providePaused)
+}
+
+func (self *hostReportEvents) TunnelChanged(tunnelStarted bool) {
+	self.told += fmt.Sprintf("tunnel %t, ", tunnelStarted)
 }
