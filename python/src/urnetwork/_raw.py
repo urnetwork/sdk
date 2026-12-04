@@ -3084,6 +3084,8 @@ def bind(lib):
     lib.urnet_cant_reach_on_stall.restype = c_bool
     lib.urnet_check_crypto_payment_uri.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_check_crypto_payment_uri.restype = c_bool
+    lib.urnet_check_release_signatures.argtypes = [c_char_p, c_char_p, POINTER(c_uint8), c_int32, POINTER(c_uint8), c_int32, POINTER(c_uint8), c_int32, POINTER(c_void_p)]
+    lib.urnet_check_release_signatures.restype = c_void_p
     lib.urnet_classify_balance_code_redeem.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_classify_balance_code_redeem.restype = c_void_p
     lib.urnet_classify_subscription_store.argtypes = [c_char_p]
