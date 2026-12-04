@@ -28896,6 +28896,21 @@ func urnet_sidecar_team_invite(self C.uint64_t, requestJson *C.char, outError **
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_invite_for_member
+func urnet_sidecar_team_invite_for_member(self C.uint64_t, expectedMemberId *C.char, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_invite_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_invite_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.InviteForMember(goString(expectedMemberId), goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_members
 func urnet_sidecar_team_members(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_members")
@@ -28904,6 +28919,21 @@ func urnet_sidecar_team_members(self C.uint64_t, requestJson *C.char, outError *
 		return nil
 	}
 	r0, err := self_.Members(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_members_for_member
+func urnet_sidecar_team_members_for_member(self C.uint64_t, expectedMemberId *C.char, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_members_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_members_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.MembersForMember(goString(expectedMemberId), goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

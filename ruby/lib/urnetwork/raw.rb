@@ -1840,7 +1840,9 @@ module URnetwork
       attach_function :urnet_sidecar_team_create_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_team, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_invite, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_invite_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_members, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_members_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_remove_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
