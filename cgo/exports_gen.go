@@ -3040,6 +3040,16 @@ func (self *cAdapterSidecarBytesCallback) Result(result *sdk.SidecarBytes, errPa
 	}
 }
 
+type cAdapterSidecarConnectedAppsListener struct {
+	cbOnConnectedAppsChanged C.urnet_sidecar_connected_apps_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterSidecarConnectedAppsListener) OnConnectedAppsChanged() {
+	defer cgoGuard("urnet_sidecar_connected_apps_cb")
+	C.urnet_invoke_sidecar_connected_apps(self.cbOnConnectedAppsChanged, self.userData)
+}
+
 type cAdapterSidecarDirectoryListener struct {
 	cbDirectoryChanged C.urnet_sidecar_directory_cb
 	userData           unsafe.Pointer
@@ -25938,6 +25948,20 @@ func urnet_sidecar_confirm_forwarding_setup(self C.uint64_t, networkId *C.char, 
 	self_.ConfirmForwardingSetup(goId(networkId, "urnet_sidecar_confirm_forwarding_setup"), callback_)
 }
 
+//export urnet_sidecar_connected_apps
+func urnet_sidecar_connected_apps(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_connected_apps")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_connected_apps")
+	if !ok {
+		return 0
+	}
+	r0 := self_.ConnectedApps()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_connections
 func urnet_sidecar_connections(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_connections")
@@ -26926,6 +26950,85 @@ func urnet_sidecar_compute_terms(self C.uint64_t, outError **C.char) *C.char {
 		return nil
 	}
 	r0, err := self_.Terms()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connected_apps_add_listener
+func urnet_sidecar_connected_apps_add_listener(self C.uint64_t, listener_on_connected_apps_changed C.urnet_sidecar_connected_apps_cb, listener_user_data unsafe.Pointer, release_user_data C.urnet_sidecar_connected_apps_cb) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_connected_apps_add_listener")
+	return cAddSidecarConnectedAppsListener(self, listener_on_connected_apps_changed, listener_user_data, release_user_data)
+}
+
+//export urnet_sidecar_connected_apps_forget
+func urnet_sidecar_connected_apps_forget(self C.uint64_t, origin *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_forget")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_forget")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Forget(goString(origin))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connected_apps_refresh
+func urnet_sidecar_connected_apps_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connected_apps_refresh")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_sidecar_connected_apps_revoke
+func urnet_sidecar_connected_apps_revoke(self C.uint64_t, grantId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_revoke")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_revoke")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Revoke(goString(grantId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connected_apps_set_api
+func urnet_sidecar_connected_apps_set_api(self C.uint64_t, api C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_connected_apps_set_api")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_set_api")
+	if !ok {
+		return
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_connected_apps_set_api")
+		if !ok {
+			return
+		}
+	}
+	self_.SetApi(api_)
+}
+
+//export urnet_sidecar_connected_apps_state
+func urnet_sidecar_connected_apps_state(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connected_apps_state")
+	self_, ok := resolveHandle[*sdk.SidecarConnectedApps](uint64(self), "urnet_sidecar_connected_apps_state")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.State()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

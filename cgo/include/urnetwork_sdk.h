@@ -1531,6 +1531,8 @@ typedef void (*urnet_sidecar_approval_cb)(void* user_data, const char* pending_j
 typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarBytesCallback */
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarConnectedAppsListener */
+typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);
 /* SidecarDirectoryListener */
 typedef void (*urnet_sidecar_directory_cb)(void* user_data, const char* page_json);
 /* SidecarDisclosuresListener */
@@ -3254,6 +3256,7 @@ void urnet_sidecar_close(uint64_t self);
 void urnet_sidecar_close_with_callback(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_compute(uint64_t self);
 void urnet_sidecar_confirm_forwarding_setup(uint64_t self, const char* network_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+uint64_t urnet_sidecar_connected_apps(uint64_t self);
 uint64_t urnet_sidecar_connections(uint64_t self);
 char* urnet_sidecar_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_enclaves(uint64_t self);
@@ -3332,6 +3335,18 @@ char* urnet_sidecar_compute_redeem(uint64_t self, const char* code, char** out_e
 char* urnet_sidecar_compute_spend(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_compute_store_purchase(uint64_t self, uint64_t api, const char* market, const char* purchase_json, char** out_error);
 char* urnet_sidecar_compute_terms(uint64_t self, char** out_error);
+
+/* ----- SidecarConnectedApps ----- */
+
+/* Passing release_user_data transfers ownership on entry, even if registration fails.
+ * It receives listener_user_data once after retirement and all admitted calls finish.
+ * Without it, the caller keeps the callback data alive through admitted calls. */
+uint64_t urnet_sidecar_connected_apps_add_listener(uint64_t self, urnet_sidecar_connected_apps_cb listener_on_connected_apps_changed, void* listener_user_data, urnet_sidecar_connected_apps_cb release_user_data);
+char* urnet_sidecar_connected_apps_forget(uint64_t self, const char* origin, char** out_error);
+void urnet_sidecar_connected_apps_refresh(uint64_t self);
+char* urnet_sidecar_connected_apps_revoke(uint64_t self, const char* grant_id, char** out_error);
+void urnet_sidecar_connected_apps_set_api(uint64_t self, uint64_t api);
+char* urnet_sidecar_connected_apps_state(uint64_t self, char** out_error);
 
 /* ----- SidecarDirectory ----- */
 

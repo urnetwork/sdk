@@ -197,6 +197,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_approval_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_burner_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_connected_apps_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_directory_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_disclosures_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_drop_preview_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -1645,6 +1646,7 @@ public interface Raw extends Library {
   void urnet_sidecar_close_with_callback(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   long urnet_sidecar_compute(long a0);
   void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  long urnet_sidecar_connected_apps(long a0);
   long urnet_sidecar_connections(long a0);
   Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
   long urnet_sidecar_enclaves(long a0);
@@ -1711,6 +1713,12 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_compute_spend(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_store_purchase(long a0, long a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
+  long urnet_sidecar_connected_apps_add_listener(long a0, urnet_sidecar_connected_apps_cb a1, Pointer a2, urnet_sidecar_connected_apps_cb a3);
+  Pointer urnet_sidecar_connected_apps_forget(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_connected_apps_refresh(long a0);
+  Pointer urnet_sidecar_connected_apps_revoke(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_connected_apps_set_api(long a0, long a1);
+  Pointer urnet_sidecar_connected_apps_state(long a0, PointerByReference a1);
   void urnet_sidecar_directory_announce_repo(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_directory_get(long a0, String a1);
   Pointer urnet_sidecar_directory_get_repo_id(long a0);
