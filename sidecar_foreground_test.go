@@ -35,10 +35,10 @@ func TestSdkSidecarForegroundUsesGenerationTokenRefresh(t *testing.T) {
 }
 
 // A clock for the app role. The local core will run no network calls in this unenrolled fixture.
-func openForegroundTestSdk(t *testing.T, hostClass string, initiallyPaused bool) (*Sidecar, *testSearchCellClock) {
+func openForegroundTestSdk(t *testing.T, hostClass string, initiallyPaused bool) (*Sidecar, *testingForwardClock) {
 	t.Helper()
 	world := newTestSidecarWorld(t)
-	clock := newTestSearchCellClock()
+	clock := newTestingForwardClock(time.Now())
 	settings := DefaultSidecarSettings()
 	settings.HostClass = hostClass
 	settings.InitiallyPaused = initiallyPaused
@@ -181,8 +181,7 @@ func TestSdkSidecarForegroundColdFillAndClose(t *testing.T) {
 // a fixture with no genesis cannot make Book release data even when the grant and wrappers are present.
 func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.T) {
 	world := newTestSidecarWorld(t)
-	clock := newTestSearchCellClock()
-	clock.now = time.Now()
+	clock := newTestingForwardClock(time.Now())
 	childId := sidecar.NewId()
 	child := testSidecarChildToken(t, credentialTestNetworkId, childId.String(), 0)
 	coreUrl := newTestTlsCoreServer(t, childId.String())
@@ -249,35 +248,48 @@ func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.
 	if mail == nil || cold.GetEvs() == nil || cold.GetPaused() {
 		t.Fatal("the open OS window did not expose its enrolled Mail and EVS wrappers")
 	}
-	result := make(chan error, 1)
-	go func() {
-		encoded, err := mail.Book().Codes(0)
-		if err != nil {
-			result <- err
-			return
-		}
-		var reply sidecarMailBookAnswer
-		if err := json.Unmarshal([]byte(encoded), &reply); err != nil {
-			result <- err
-			return
-		}
-		if reply.Ok || reply.Code != sidecarMailCodeUnavailable || len(reply.Codes) != 0 {
-			result <- errors.New("Book returned data without verified Mail")
-			return
-		}
-		result <- nil
-	}()
+	listed := newTestEvsCallback[*SidecarVaultEntries]()
+	mail.GetVaultEntries(listed)
+	readBook := func(read func() (string, error)) <-chan error {
+		result := make(chan error, 1)
+		go func() {
+			encoded, err := read()
+			if err != nil {
+				result <- err
+				return
+			}
+			var reply sidecarMailBookAnswer
+			if err := json.Unmarshal([]byte(encoded), &reply); err != nil {
+				result <- err
+				return
+			}
+			if reply.Ok || reply.Code != sidecarMailCodeUnavailable || len(reply.Codes) != 0 || reply.Entry != nil {
+				result <- errors.New("Book returned data without verified Mail")
+				return
+			}
+			result <- nil
+		}()
+		return result
+	}
+	book := mail.Book()
+	readEntry := readBook(func() (string, error) { return book.Entry(sidecar.NewId().String()) })
+	readCodes := readBook(func() (string, error) { return book.Codes(0) })
 	clock.Advance(budget * time.Millisecond)
 	if reply := awaitForegroundSdkResult(t, ended); !reply.Ok || !cold.GetPaused() {
 		t.Fatalf("the enrolled fill answered %+v, paused=%t", reply, cold.GetPaused())
 	}
-	select {
-	case err := <-result:
-		if err != nil {
-			t.Fatal(err)
+	if reply, err := listed.await(t); err != nil || reply == nil || reply.Ok || reply.Code != sidecarMailCodeUnavailable || reply.Entries != nil {
+		t.Fatalf("the native list did not withhold unverified Mail: %v", err)
+	}
+	for _, result := range []<-chan error{readEntry, readCodes} {
+		select {
+		case err := <-result:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-ctx.Done():
+			t.Fatal("an unverified Book read outlived its fill")
 		}
-	case <-ctx.Done():
-		t.Fatal("the unverified Book read outlived its fill")
 	}
 	world.close(t, cold)
 }

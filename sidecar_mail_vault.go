@@ -218,6 +218,11 @@ func (self *sidecarMailCoreBackend) vaultEntries(ctx context.Context) ([]*Sideca
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
+	ctx, finish, check, err := self.client.ForegroundFillReadContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	entries, err := self.client.VaultEntries(ctx)
 	if err != nil {
 		return nil, err
@@ -225,6 +230,9 @@ func (self *sidecarMailCoreBackend) vaultEntries(ctx context.Context) ([]*Sideca
 	bound := []*SidecarVaultEntry{}
 	for _, entry := range entries {
 		bound = append(bound, sidecarVaultEntryOf(entry))
+	}
+	if err := check(); err != nil {
+		return nil, err
 	}
 	return bound, nil
 }
@@ -234,11 +242,11 @@ func (self *sidecarMailCoreBackend) vaultEntry(ctx context.Context, entryId side
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	ctx, cancel, err := self.client.ForegroundFillReadContext(ctx)
+	ctx, finish, check, err := self.client.ForegroundFillReadContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer cancel()
+	defer finish()
 	entry, err := self.client.VaultEntry(ctx, entryId)
 	if err == nil {
 		err = ctx.Err()
@@ -246,7 +254,11 @@ func (self *sidecarMailCoreBackend) vaultEntry(ctx context.Context, entryId side
 	if err != nil {
 		return nil, err
 	}
-	return sidecarVaultEntryOf(entry), nil
+	bound := sidecarVaultEntryOf(entry)
+	if err := check(); err != nil {
+		return nil, err
+	}
+	return bound, nil
 }
 
 // See sidecarMailBackend: MailClient.UpdateVaultEntry.
