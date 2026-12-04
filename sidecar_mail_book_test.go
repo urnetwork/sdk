@@ -5,6 +5,8 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +99,20 @@ func testMailBookState(t *testing.T, book *SidecarMailBook) (*sidecarMailBookSta
 		t.Fatal(err)
 	}
 	return state, stateJson
+}
+
+// Runs one Book action and decodes its reply.
+func testMailBookAction(t *testing.T, call func(string) (string, error), request string) *sidecarMailBookAnswer {
+	t.Helper()
+	answerJson, err := call(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer := &sidecarMailBookAnswer{}
+	if err := json.Unmarshal([]byte(answerJson), answer); err != nil {
+		t.Fatal(err)
+	}
+	return answer
 }
 
 // State joins each site entry to its burner by label, keeps an id's entry apart, marks the person's own addresses and
@@ -379,36 +395,113 @@ func TestMailBookPutEntryAndEntry(t *testing.T) {
 // is ok only once every one is in.
 func TestMailBookGroupActions(t *testing.T) {
 	backend := newTestMailBookBackend()
-	refusedMember := sidecar.Id{0x09}
+	repoId, member, refusedMember := sidecar.Id{0x52}, sidecar.Id{0x02}, sidecar.Id{0x09}
+	backend.createdGroupRepoId = repoId
 	backend.memberErrs = map[[16]byte]error{[16]byte(refusedMember): sidecar.ErrMailConfigGroupFull}
 	book := newTestSidecarMail(t, backend).Book()
-	member := sidecar.Id{0x02}
-	answerJson, err := book.CreateGroup(`{"local_part":"cabin","display_name":"Cabin trip","member_ids":["` + member.String() + `","` + refusedMember.String() + `"]}`)
-	if err != nil {
-		t.Fatal(err)
+	created := testMailBookAction(t, book.CreateGroup, fmt.Sprintf(`{"local_part":"cabin","display_name":"Cabin trip","member_ids":[%q,%q]}`, member, refusedMember))
+	if !created.Ok || created.RepoId == nil || created.RepoId.id != [16]byte(repoId) ||
+		len(created.Added) != 1 || created.Added[0].id != [16]byte(member) || len(created.Failed) != 1 ||
+		created.Failed[0].MemberId.id != [16]byte(refusedMember) || created.Failed[0].Code != sidecarMailCodeRefused {
+		t.Fatalf("the new group %+v", created)
 	}
-	answer := &sidecarMailBookAnswer{}
-	if err := json.Unmarshal([]byte(answerJson), answer); err != nil {
-		t.Fatal(err)
+	if !slices.Equal(backend.createdGroups, []string{"cabin Cabin trip false"}) {
+		t.Fatalf("groups %v", backend.createdGroups)
 	}
-	if !answer.Ok || len(answer.Added) != 1 || answer.Added[0].id != [16]byte(member) || len(answer.Failed) != 1 ||
-		answer.Failed[0].MemberId.id != [16]byte(refusedMember) || answer.Failed[0].Code != sidecarMailCodeRefused {
-		t.Fatalf("the new group %s", answerJson)
+	if added := testMailBookAction(t, book.AddGroupMembers, fmt.Sprintf(`{"group":"cabin","member_ids":[%q]}`, refusedMember)); added.Ok || len(added.Failed) != 1 || added.Failed[0].MemberId.id != [16]byte(refusedMember) || added.Failed[0].Code != sidecarMailCodeRefused {
+		t.Fatalf("a member past the bound %+v", added)
 	}
-	if strings.Join(backend.createdGroups, ",") != "cabin Cabin trip false" || strings.Join(backend.addedMembers, ",") != "cabin "+member.String() {
-		t.Fatalf("groups %v, members %v", backend.createdGroups, backend.addedMembers)
+	if removed := testMailBookAction(t, book.RemoveGroupMember, fmt.Sprintf(`{"group":"cabin","member_id":%q}`, member)); !removed.Ok {
+		t.Fatalf("a removal %+v", removed)
 	}
-	addJson, err := book.AddGroupMembers(`{"group":"cabin","member_ids":["` + refusedMember.String() + `"]}`)
-	if err != nil || !strings.Contains(addJson, `"ok":false`) || !strings.Contains(addJson, refusedMember.String()) {
-		t.Fatalf("a member past the bound %s, %v", addJson, err)
+	if deleted := testMailBookAction(t, book.DeleteAddress, `{"local_part":"cabin"}`); !deleted.Ok {
+		t.Fatalf("the group's deletion %+v", deleted)
 	}
-	if removeJson, err := book.RemoveGroupMember(`{"group":"cabin","member_id":"` + member.String() + `"}`); err != nil || !strings.Contains(removeJson, `"ok":true`) ||
-		strings.Join(backend.removedMembers, ",") != "cabin "+member.String() {
-		t.Fatalf("a removal %s, %v", removeJson, err)
+	expected := []testMailGroupWrite{
+		{action: "add", group: "cabin", expectedRepoId: repoId, memberId: member},
+		{action: "add", group: "cabin", expectedRepoId: repoId, memberId: refusedMember},
+		{action: "add", group: "cabin", memberId: refusedMember},
+		{action: "remove", group: "cabin", memberId: member},
+		{action: "delete", group: "cabin"},
 	}
-	if deleteJson, err := book.DeleteAddress(`{"local_part":"cabin"}`); err != nil || !strings.Contains(deleteJson, `"ok":true`) ||
-		strings.Join(backend.deletedAliases, ",") != "cabin" {
-		t.Fatalf("the group's deletion %s, %v", deleteJson, err)
+	if !slices.Equal(backend.groupWrites, expected) {
+		t.Fatalf("group writes %+v, want %+v", backend.groupWrites, expected)
+	}
+}
+
+// A stale selection stays with the failed member for AddGroupMembers and is the action's refusal for remove and delete.
+func TestMailBookGroupWritesCarrySelectedRepo(t *testing.T) {
+	backend := newTestMailBookBackend()
+	repoId, addedMember, refusedMember := sidecar.Id{0x52}, sidecar.Id{0x01}, sidecar.Id{0x02}
+	stale := fmt.Errorf("%w: %w", sidecar.ErrMailConfigGroupChanged, sidecar.ErrEvsPathMoved)
+	backend.memberErrs = map[[16]byte]error{[16]byte(refusedMember): stale}
+	book := newTestSidecarMail(t, backend).Book()
+
+	added := testMailBookAction(t, book.AddGroupMembers, fmt.Sprintf(`{"group":"family","expected_repo_id":%q,"member_ids":[%q,%q]}`, repoId, addedMember, refusedMember))
+	if added.Ok || len(added.Added) != 1 || added.Added[0].id != [16]byte(addedMember) || len(added.Failed) != 1 ||
+		added.Failed[0].Code != "group_changed" || added.Failed[0].MemberId.id != [16]byte(refusedMember) || added.Failed[0].Message != stale.Error() {
+		t.Fatalf("a stale add %+v", added)
+	}
+	backend.set(func() { backend.actionErr = stale })
+	removed := testMailBookAction(t, book.RemoveGroupMember, fmt.Sprintf(`{"group":"family","expected_repo_id":%q,"member_id":%q}`, repoId, refusedMember))
+	deleted := testMailBookAction(t, book.DeleteAddress, fmt.Sprintf(`{"local_part":"family","expected_repo_id":%q}`, repoId))
+	for _, answer := range []*sidecarMailBookAnswer{removed, deleted} {
+		if answer.Ok || answer.Code != "group_changed" || answer.Message != stale.Error() || answer.ApprovalId != nil {
+			t.Errorf("a stale write %+v", answer)
+		}
+	}
+	expected := []testMailGroupWrite{
+		{action: "add", group: "family", expectedRepoId: repoId, memberId: addedMember},
+		{action: "add", group: "family", expectedRepoId: repoId, memberId: refusedMember},
+		{action: "remove", group: "family", expectedRepoId: repoId, memberId: refusedMember},
+		{action: "delete", group: "family", expectedRepoId: repoId},
+	}
+	if !slices.Equal(backend.groupWrites, expected) {
+		t.Fatalf("group writes %+v, want %+v", backend.groupWrites, expected)
+	}
+}
+
+// Every repo-scoped Book request refuses an unusable ID at decode, before dispatch.
+func TestMailBookGroupWritesRejectInvalidRepoIds(t *testing.T) {
+	backend := newTestMailBookBackend()
+	book := newTestSidecarMail(t, backend).Book()
+	repoId, memberId := sidecar.Id{0x52}, sidecar.Id{0x02}
+	for _, action := range []struct {
+		name   string
+		call   func(string) (string, error)
+		prefix string
+	}{
+		{"add", book.AddGroupMembers, fmt.Sprintf(`{"group":"family","member_ids":[%q]`, memberId)},
+		{"remove", book.RemoveGroupMember, fmt.Sprintf(`{"group":"family","member_id":%q`, memberId)},
+		{"delete", book.DeleteAddress, `{"local_part":"family"`},
+	} {
+		t.Run(action.name, func(t *testing.T) {
+			for _, scope := range []struct{ name, suffix string }{
+				{"null", `,"expected_repo_id":null}`},
+				{"zero", fmt.Sprintf(`,"expected_repo_id":%q}`, sidecar.Id{})},
+				{"not a string", `,"expected_repo_id":34}`},
+				{"wrong length", `,"expected_repo_id":"malformed"}`},
+				{"wrong separator", `,"expected_repo_id":"52000000_0000-0000-0000-000000000000"}`},
+				{"bad hex", `,"expected_repo_id":"5200000z-0000-0000-0000-000000000000"}`},
+				{"duplicate", fmt.Sprintf(`,"expected_repo_id":%q,"expected_repo_id":%q}`, repoId, repoId)},
+				{"case alias", fmt.Sprintf(`,"expected_repo_id":%q,"EXPECTED_REPO_ID":%q}`, repoId, repoId)},
+				{"trailing object", fmt.Sprintf(`} {"expected_repo_id":%q}`, repoId)},
+			} {
+				t.Run(scope.name, func(t *testing.T) {
+					if answer, err := action.call(action.prefix + scope.suffix); answer != "" || !errors.Is(err, errSidecarMailBookRequest) {
+						t.Fatalf("an invalid scope answered %s, %v", answer, err)
+					}
+				})
+			}
+		})
+	}
+	for _, create := range []func(string) (string, error){book.CreateAddress, book.CreateGroup} {
+		if answer, err := create(fmt.Sprintf(`{"local_part":"family","expected_repo_id":%q}`, repoId)); answer != "" || !errors.Is(err, errSidecarMailBookRequest) {
+			t.Fatalf("an unrelated create accepted a group repo scope: %s, %v", answer, err)
+		}
+	}
+	if len(backend.groupWrites)+len(backend.createdGroups)+len(backend.createdAliases) != 0 {
+		t.Fatal("a bad scope reached the backend")
 	}
 }
 
