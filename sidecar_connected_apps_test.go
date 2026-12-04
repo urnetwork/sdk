@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -368,11 +369,15 @@ func TestSidecarConnectedAppsFollowsLocalEnrollment(t *testing.T) {
 	sub := apps.AddListener(&testConnectedAppsListener{apps: apps, states: states})
 	defer sub.Close()
 
-	ctx, api := newTestApi(t, http.NotFoundHandler())
+	_, api := newTestApi(t, http.NotFoundHandler())
 	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
 	var reads, writes atomic.Int32
 	held, releaseHeld := make(chan struct{}), make(chan struct{})
 	replacement, releaseReplacement := make(chan struct{}), make(chan struct{})
+	resumeHeld := sync.OnceFunc(func() { close(releaseHeld) })
+	resumeReplacement := sync.OnceFunc(func() { close(releaseReplacement) })
+	t.Cleanup(resumeHeld)
+	t.Cleanup(resumeReplacement)
 	api.setHttpGetRaw(func(ctx context.Context, _, _ string) ([]byte, error) {
 		switch reads.Add(1) {
 		case 1:
@@ -409,8 +414,21 @@ func TestSidecarConnectedAppsFollowsLocalEnrollment(t *testing.T) {
 		t.Fatal("Connected apps sent a call before the local network was selected")
 	}
 
+	waitForRead := func(started <-chan struct{}, description string) {
+		t.Helper()
+		wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+		defer cancel()
+		select {
+		case <-started:
+		case <-wait.Done():
+			t.Fatalf("timed out waiting for %s", description)
+		}
+	}
+
 	enroll := func() {
 		t.Helper()
+		wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+		defer cancel()
 		callback, results := testSidecarResultCallback()
 		local.EnrollWithDevice(&testSidecarEnrollmentDevice{api: deviceApi}, callback)
 		select {
@@ -418,7 +436,7 @@ func TestSidecarConnectedAppsFollowsLocalEnrollment(t *testing.T) {
 			if !result.Ok {
 				t.Fatalf("local enrollment failed: %s", result.Message)
 			}
-		case <-ctx.Done():
+		case <-wait.Done():
 			t.Fatal("local enrollment did not finish")
 		}
 	}
@@ -429,27 +447,19 @@ func TestSidecarConnectedAppsFollowsLocalEnrollment(t *testing.T) {
 		t.Fatal("the local core did not install the first enrollment")
 	}
 	apps.Refresh()
-	select {
-	case <-held:
-	case <-ctx.Done():
-		t.Fatal("the first generation's second read did not reach its barrier")
-	}
+	waitForRead(held, "the first generation's second read")
 	enroll()
 	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsEmptyState })
 	next := local.Core().Identity()
 	if next == nil || next.NetworkId != first.NetworkId || next.SidecarId != first.SidecarId || next.Generation != 2 {
 		t.Fatal("the local core did not install the replacement generation")
 	}
-	close(releaseHeld)
-	select {
-	case <-replacement:
-	case <-ctx.Done():
-		t.Fatal("the replacement generation did not issue its read")
-	}
+	resumeHeld()
+	waitForRead(replacement, "the replacement generation's read")
 	if state, _ := apps.State(); state != sidecarConnectedAppsEmptyState {
 		t.Fatal("the held read came back after the generation changed")
 	}
-	close(releaseReplacement)
+	resumeReplacement()
 	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "next.example") })
 
 	var removals atomic.Int32
