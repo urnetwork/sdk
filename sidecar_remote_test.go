@@ -51,15 +51,16 @@ type testRemoteDaemon struct {
 	listener   net.Listener
 	serving    sync.WaitGroup
 
-	stateLock  sync.Mutex
-	networkId  sidecar.Id
-	sidecarId  sidecar.Id
-	state      string
-	reason     string
-	generation int64
-	requests   []testRemoteDaemonRequest
-	conns      []net.Conn
-	pairedJwts []string
+	stateLock      sync.Mutex
+	networkId      sidecar.Id
+	sidecarId      sidecar.Id
+	state          string
+	reason         string
+	generation     int64
+	parentClientId sidecar.Id
+	requests       []testRemoteDaemonRequest
+	conns          []net.Conn
+	pairedJwts     []string
 	// answers a request in place of the daemon's own, when it returns true
 	answer func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool)
 	// extra fields every status reply carries
@@ -220,9 +221,21 @@ func (self *testRemoteDaemon) handle(request testRemoteDaemonRequest) (any, *sid
 			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "pair takes the child's token"}
 		}
 		self.pairedJwts = append(self.pairedJwts, params.ChildJwt)
+		self.parentClientId = params.ParentClientId
 		self.generation += 1
 		self.state, self.reason = "online", ""
 		return &sidecar.DaemonPairReply{NetworkId: self.networkId, Generation: self.generation}, nil
+	case sidecar.DaemonMethodSidecarEnrollment:
+		params := &sidecarControlNetworkParams{}
+		if json.Unmarshal(request.Params, params) != nil || params.Network != "" && params.Network != self.networkId.String() {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "the enrollment network is unknown"}
+		}
+		var parent string
+		if self.parentClientId != (sidecar.Id{}) {
+			parent = self.parentClientId.String()
+		}
+		return &sidecar.SidecarEnrollment{Version: sidecar.SidecarEnrollmentVersion, Enrolled: 0 < self.generation,
+			ParentClientId: parent, Generation: self.generation}, nil
 	}
 	return nil, &sidecar.DaemonRpcError{Code: -32601, Message: "method not found"}
 }
@@ -549,6 +562,47 @@ func TestPairKeepsSidecarId(t *testing.T) {
 		if request.UrConfirmed {
 			t.Fatalf("%s went confirmed: a pairing is no person's act", request.Method)
 		}
+	}
+}
+
+func TestRemoteEnrollmentReadsThePairedNetwork(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.start()
+	device := newTestRemoteDeviceApi(t, testRemoteBothMarks)
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	requireTestSidecarEnrollment(t, remote, sidecar.SidecarEnrollment{})
+	callback, results := testSidecarResultCallback()
+	remote.EnrollWithDevice(&testSidecarEnrollmentDevice{api: device.api}, callback)
+	select {
+	case result := <-results:
+		if !result.Ok {
+			t.Fatalf("pair: %+v", result)
+		}
+	case <-device.ctx.Done():
+		t.Fatal("the pairing did not answer")
+	}
+	requireTestSidecarEnrollment(t, remote, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: credentialTestClientId, Generation: 1})
+	requests := daemon.seen()
+	last := requests[len(requests)-1]
+	parameters := &sidecarControlNetworkParams{}
+	if last.Method != sidecar.DaemonMethodSidecarEnrollment || last.UrConfirmed ||
+		json.Unmarshal(last.Params, parameters) != nil || parameters.Network != daemon.networkId.String() {
+		t.Fatal("the remote enrollment read did not scope a read-only request to the paired network")
+	}
+	for _, request := range requests {
+		if bytes.Contains(request.line, []byte(device.deviceToken)) {
+			t.Fatal("the device's token reached the daemon")
+		}
+	}
+	completed, closed := testSidecarResultCallback()
+	remote.CloseWithCallback(completed)
+	if result := awaitTestSidecarCloseValue(t, closed); !result.Ok {
+		t.Fatalf("remote close: %+v", result)
+	}
+	requireTestSidecarEnrollment(t, remote, sidecar.SidecarEnrollment{})
+	if len(daemon.seen()) != len(requests) {
+		t.Fatal("the closed remote handle sent another daemon request")
 	}
 }
 
@@ -915,6 +969,7 @@ func TestRemoteForwardingRelay(t *testing.T) {
 func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 	names := map[string]string{
 		sidecarControlMethodPair:              sidecar.DaemonMethodPair,
+		sidecarControlMethodEnrollment:        sidecar.DaemonMethodSidecarEnrollment,
 		sidecarControlMethodForwardingSetup:   sidecar.DaemonMethodForwardingSetup,
 		sidecarControlMethodForwardingWitness: sidecar.DaemonMethodForwardingWitness,
 		sidecarControlMethodEvents:            sidecar.DaemonMethodEvents,
@@ -955,6 +1010,7 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		back    any
 	}{
 		{"pair params", &sidecarControlPairParams{ChildJwt: "a-child"}, &sidecar.DaemonPairParams{}, &sidecarControlPairParams{}},
+		{"pair params with parent", &sidecarControlPairParams{ChildJwt: "a-child", ParentClientId: NewId()}, &sidecar.DaemonPairParams{}, &sidecarControlPairParams{}},
 		{"pair reply", &sidecarControlPairReply{NetworkId: NewId(), Generation: 7}, &sidecar.DaemonPairReply{}, &sidecarControlPairReply{}},
 		{"setup params", &sidecarControlForwardingSetupParams{Network: "a-network", Keys: []byte{1, 2}, ConfirmAfterRevocation: true}, &sidecar.DaemonForwardingSetupParams{}, &sidecarControlForwardingSetupParams{}},
 		{"setup reply", &sidecarControlForwardingSetupReply{HandOff: []byte{3}}, &sidecar.DaemonForwardingSetupReply{}, &sidecarControlForwardingSetupReply{}},

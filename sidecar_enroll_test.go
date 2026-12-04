@@ -182,3 +182,61 @@ func TestEnrollWithDeviceKeepsNothingFromARefusedMint(t *testing.T) {
 	}
 
 }
+
+type testSidecarEnrollmentDevice struct {
+	Device
+	api *Api
+}
+
+func (self *testSidecarEnrollmentDevice) GetApi() *Api {
+	return self.api
+}
+
+func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	_, coreUrl := newTestCoreServer(t)
+	local := openTestEnrollingSidecar(t, world, coreUrl)
+	deviceToken := dpopTestClientToken(t)
+	for _, test := range []struct {
+		refusal AuthNetworkClientError
+		code    string
+		message string
+	}{
+		{refusal: AuthNetworkClientError{Code: "not_preview", Message: "This network cannot hold sidecar clients yet."},
+			code: "not_preview", message: "This network cannot hold sidecar clients yet."},
+		{refusal: AuthNetworkClientError{Code: "upgrade_required", Message: "A plan upgrade is required."},
+			code: "upgrade_required", message: "A plan upgrade is required."},
+		{refusal: AuthNetworkClientError{Code: "client_limit_exceeded", Message: "This network holds too many clients."},
+			code: "client_limit_exceeded", message: "This network holds too many clients."},
+		{refusal: AuthNetworkClientError{Code: "future_refusal", Message: "A new API refusal.", UpgradeRequired: true},
+			code: "future_refusal", message: "A new API refusal."},
+		{refusal: AuthNetworkClientError{ClientLimitExceeded: true, UpgradeRequired: true, Message: "Upgrade to make room."},
+			code: "upgrade_required", message: "Upgrade to make room."},
+		{refusal: AuthNetworkClientError{ClientLimitExceeded: true},
+			code: "client_limit_exceeded", message: "the network has no room for another client"},
+		{refusal: AuthNetworkClientError{Message: "A refusal without a code."}, message: "A refusal without a code."},
+		{refusal: AuthNetworkClientError{Code: deviceToken, Message: deviceToken}, message: "api refused the sidecar's client"},
+	} {
+		deviceServer := newTestSessionServer(func(request testSessionRequest) (int, any) {
+			return http.StatusOK, &sidecarChildMintResult{Error: &test.refusal}
+		})
+		ctx, api := newTestApi(t, deviceServer)
+		api.SetByJwt(deviceToken)
+		callback, results := testSidecarResultCallback()
+		local.EnrollWithDevice(&testSidecarEnrollmentDevice{api: api}, callback)
+		select {
+		case result := <-results:
+			if result.Ok || result.Value != "" || result.Code != test.code || result.Message != test.message {
+				t.Errorf("wrong refusal for expected code %q", test.code)
+			}
+		case <-ctx.Done():
+			t.Fatalf("no callback for expected code %q", test.code)
+		}
+		if requests := deviceServer.seen(); len(requests) != 1 || requests[0].path != "/network/auth-client" {
+			t.Fatal("a refused mint attempted another API action")
+		}
+	}
+	if local.host.TokenSource() != nil || local.Core().Identity() != nil || len(local.instance.Networks()) != 0 {
+		t.Fatal("a refused enrollment left state")
+	}
+}

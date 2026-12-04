@@ -64,6 +64,7 @@ type sidecarBackend interface {
 const (
 	sidecarControlMethodStatus            = "status"
 	sidecarControlMethodPair              = "pair"
+	sidecarControlMethodEnrollment        = "sidecar.enrollment"
 	sidecarControlMethodForwardingSetup   = "bridge.forwarding.setup"
 	sidecarControlMethodForwardingWitness = "bridge.forwarding.witness"
 	sidecarControlMethodEvents            = "events"
@@ -105,9 +106,10 @@ type sidecarControlNetworkStatus struct {
 	Generation int64  `json:"generation"`
 }
 
-// pair's params: the child's token, which the app minted and gives up.
+// pair's params: the child's token, which the app minted and gives up, and the parent it minted under when known.
 type sidecarControlPairParams struct {
-	ChildJwt string `json:"child_jwt"`
+	ChildJwt       string `json:"child_jwt"`
+	ParentClientId *Id    `json:"parent_client_id,omitempty"`
 }
 
 // pair's reply: no token.
@@ -807,11 +809,16 @@ func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.
 // See sidecarBackend. The token is in the request alone: the reply names the binding, and a refusal that repeats the
 // token is replaced.
 func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
+	return self.pairWithParent(ctx, childJwt, nil)
+}
+
+func (self *sidecarRemoteBackend) pairWithParent(ctx context.Context, childJwt string, parentClientId *Id) (*sidecarControlPairReply, error) {
 	if childJwt == "" {
 		return nil, errors.New("a pairing needs the child's token")
 	}
 	reply := &sidecarControlPairReply{}
-	err := self.callBounded(ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, false, reply)
+	params := &sidecarControlPairParams{ChildJwt: childJwt, ParentClientId: parentClientId}
+	err := self.callBounded(ctx, self.settings.PairTimeout, sidecarControlMethodPair, params, false, reply)
 	if err != nil {
 		if strings.Contains(err.Error(), childJwt) {
 			return nil, errSidecarRemotePairRefused

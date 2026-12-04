@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -62,6 +63,8 @@ type sidecarLocalOptions struct {
 	searchFreeByteCount func(dir string) (uint64, error)
 	// The clock a background window's deadline is read on. Nil: time.Now.
 	searchNow func() time.Time
+	// When a reopen has found the previous owner and is about to wait, if set.
+	stateDirWaiting func()
 }
 
 // The factory of name: a test's in place of the registry's.
@@ -96,6 +99,12 @@ type Sidecar struct {
 	hostClass *sidecarHostClass
 	// closed once Close's teardown has finished
 	closeDone chan struct{}
+	// holds the local state directory through the end of teardown
+	stateDirOwner *sidecarStateDirOwner
+	// tracks local work admitted before Close that can still write to the state directory
+	localWork sync.WaitGroup
+	// keeps the host's token session changes in the order the SDK enrolls clients
+	enrollmentLock sync.Mutex
 	// held across one build of the waiting components, so a second waits for the first to finish: an
 	// EnrollWithDevice that returns finds them built, whichever started them. Taken before stateLock, never inside it.
 	deferredBuildLock sync.Mutex
@@ -193,6 +202,15 @@ func newSidecarLocal(
 	if keyStore == nil {
 		return nil, errors.New("a local sidecar needs the app's key store")
 	}
+	if settings != nil && settings.Instance == "" {
+		class, err := sidecarHostClassOf(settings.HostClass)
+		if err != nil {
+			return nil, err
+		}
+		if class.name == SidecarHostClassIos || class.name == SidecarHostClassAndroid {
+			return nil, errors.New("a local mobile sidecar needs an explicit instance name")
+		}
+	}
 	settings, err := checkedSidecarSettingsWith(settings, options.backend == nil, options.componentFactoryOf)
 	if err != nil {
 		return nil, err
@@ -215,12 +233,24 @@ func newSidecarLocal(
 		options.adjustCoreSettings(coreSettings)
 	}
 
+	closeDone := make(chan struct{})
+	var stateDirOwner *sidecarStateDirOwner
 	backend := options.backend
 	if backend == nil {
+		// The backend makes the directory if necessary. Reserve its identity before opening or sweeping any state.
 		backend, err = sidecar.NewSidecarOsBackend(settings.StateDir)
 		if err != nil {
 			return nil, err
 		}
+		stateDirOwner, err = claimSidecarStateDir(ctx, settings, closeDone, options.stateDirWaiting)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if stateDirOwner != nil {
+				stateDirOwner.finish()
+			}
+		}()
 	}
 	keyStoreAdapter := newSidecarKeyStoreAdapter(keyStore)
 	// §28.7's support log, which the core writes through (sidecar_support.go)
@@ -278,7 +308,8 @@ func newSidecarLocal(
 		host:               host,
 		hostClass:          hostClass,
 		searchHost:         searchHost,
-		closeDone:          make(chan struct{}),
+		closeDone:          closeDone,
+		stateDirOwner:      stateDirOwner,
 		local:              local,
 		instance:           instance,
 		components:         map[string]sidecar.SidecarComponent{},
@@ -287,6 +318,7 @@ func newSidecarLocal(
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
 	}
+	stateDirOwner = nil // Close now owns release, including after a failed component startup.
 	self.removeEventCallback = local.AddEventCallback(self.events.offer)
 	// whatever components the app names, the network's label table, which every zone the core's DnsClient fetches
 	// writes, and the zone's hints, from the core's first client generation on (the core's dns component, §12.5's
@@ -319,6 +351,7 @@ func newSidecarLocal(
 	// the key store's wrap of U, as ur daemon opens it at start. A store that is locked, failed or lost creates
 	// nothing and leaves the core Locked or Unenrolled(keystore_lost); the app calls Unlock("") once it can answer
 	local.Unlock(nil)
+	self.localWork.Add(1)
 	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
 	return self, nil
 }
@@ -328,11 +361,15 @@ func newSidecarLocal(
 // identity with no EnrollWithDevice to build them, and a component that needs the identity, tls among them, waits for
 // it (TLS-M8-01). A first enrollment builds them in EnrollWithDevice as well; whichever comes second finds none left.
 func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar, built func()) {
-	if _, err := awaitSidecarIdentity(self.ctx, local); err != nil {
-		return
-	}
-	self.addDeferredComponents(local)
-	if built != nil {
+	didBuild := func() bool {
+		defer self.localWork.Done()
+		if _, err := awaitSidecarIdentity(self.ctx, local); err != nil {
+			return false
+		}
+		self.addDeferredComponents(local)
+		return true
+	}()
+	if didBuild && built != nil {
 		built()
 	}
 }
@@ -415,12 +452,13 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 		return nil, errors.New("a local sidecar needs settings")
 	}
 	checked := &SidecarSettings{
-		Instance:              settings.Instance,
-		StateDir:              settings.StateDir,
-		Components:            NewStringList(),
-		MemoryBudgetByteCount: settings.MemoryBudgetByteCount,
-		HostClass:             settings.HostClass,
-		DaemonSocketDir:       settings.DaemonSocketDir,
+		Instance:                settings.Instance,
+		StateDir:                settings.StateDir,
+		StateDirCloseWaitMillis: settings.StateDirCloseWaitMillis,
+		Components:              NewStringList(),
+		MemoryBudgetByteCount:   settings.MemoryBudgetByteCount,
+		HostClass:               settings.HostClass,
+		DaemonSocketDir:         settings.DaemonSocketDir,
 	}
 	if _, err := sidecarHostClassOf(settings.HostClass); err != nil {
 		return nil, err
@@ -432,6 +470,12 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 	checked.Instance = instance
 	if needsStateDir && (settings.StateDir == "" || !filepath.IsAbs(settings.StateDir)) {
 		return nil, errors.New("a local sidecar's StateDir must be an absolute directory")
+	}
+	if checked.StateDirCloseWaitMillis < 0 || math.MaxInt64/int64(time.Millisecond) < checked.StateDirCloseWaitMillis {
+		return nil, errors.New("a sidecar's StateDir close wait is out of range")
+	}
+	if checked.StateDirCloseWaitMillis == 0 {
+		checked.StateDirCloseWaitMillis = DefaultSidecarSettings().StateDirCloseWaitMillis
 	}
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
@@ -581,9 +625,11 @@ func (self *Sidecar) Close() {
 		}
 		local.Close()
 		go func() {
-			defer close(self.closeDone)
+			defer self.finishClose()
 			// the instance outlives the run loop, which seals its last writes through it
 			local.CloseAndWait(context.Background())
+			self.cancel()
+			self.localWork.Wait()
 			instance.Close()
 			// the app's stop, recorded once the core can write nothing more (sidecar_support.go)
 			self.supportLog.close()
@@ -593,7 +639,6 @@ func (self *Sidecar) Close() {
 					session.close()
 				}
 			}
-			self.cancel()
 		}()
 	})
 }
