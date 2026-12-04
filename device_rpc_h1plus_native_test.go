@@ -50,11 +50,10 @@ func h1PlusRpcSettings() *deviceRpcSettings {
 	return s
 }
 
-func newH1PlusRpcFixture(t *testing.T, custom bool, rejectStatus int) *h1PlusRpcFixture {
+func newH1PlusRpcFixture(t *testing.T, s *deviceRpcSettings, custom bool, rejectStatus int) *h1PlusRpcFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	f := &h1PlusRpcFixture{accepted: make(chan *deviceRpcMux, 8)}
-	s := h1PlusRpcSettings()
 	upgrader := websocket.Upgrader{}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		observation := h1PlusRpcRequest{
@@ -142,7 +141,7 @@ func (f *h1PlusRpcFixture) requestSnapshot() []h1PlusRpcRequest {
 func TestDeviceRpcH1PlusNativeHeaderAuthAndOptIn(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
-			fixture := newH1PlusRpcFixture(t, true, 0)
+			fixture := newH1PlusRpcFixture(t, h1PlusRpcSettings(), true, 0)
 			s := h1PlusRpcSettings()
 			s.EnableH1Plus = enabled
 			client, server := fixture.dial(t, s)
@@ -174,7 +173,7 @@ func TestDeviceRpcH1PlusNativeHeaderAuthAndOptIn(t *testing.T) {
 }
 
 func TestDeviceRpcH1PlusOldProviderFreshFallbackAndReconnect(t *testing.T) {
-	fixture := newH1PlusRpcFixture(t, false, 0)
+	fixture := newH1PlusRpcFixture(t, h1PlusRpcSettings(), false, 0)
 	s := h1PlusRpcSettings()
 	for range 2 {
 		client, server := fixture.dial(t, s)
@@ -206,7 +205,7 @@ func TestDeviceRpcH1PlusOldProviderFreshFallbackAndReconnect(t *testing.T) {
 func TestDeviceRpcH1PlusAuthorizationDenialDoesNotFallback(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
-			fixture := newH1PlusRpcFixture(t, true, status)
+			fixture := newH1PlusRpcFixture(t, h1PlusRpcSettings(), true, status)
 			s := h1PlusRpcSettings()
 			ws, err := dialDeviceRpcWs(t.Context(), fixture.server.URL, h1PlusRpcTestBearer, s)
 			if ws != nil || err == nil || connect.HTTPUpgradeAllowsFallback(err) {
@@ -231,8 +230,15 @@ func (*h1PlusRpcEcho) Echo(args H1PlusRpcEchoArgs, reply *[]byte) error {
 }
 
 func TestDeviceRpcH1PlusRealForwardReverseRpc(t *testing.T) {
-	fixture := newH1PlusRpcFixture(t, true, 0)
-	clientMux, serverMux := fixture.dial(t, h1PlusRpcSettings())
+	clientSettings, serverSettings := h1PlusRpcSettings(), h1PlusRpcSettings()
+	// A request and a reply can arrive on different streams before either
+	// reader runs. Give both frames room in this test of the gob round trip.
+	// TestDeviceRpcH1PlusBenchmarkLargeDuplexAdmission covers the default cap.
+	queuedBytes := deviceRpcStreamCount * clientSettings.maxFrameBytes()
+	clientSettings.MuxMaxQueuedBytes = queuedBytes
+	serverSettings.MuxMaxQueuedBytes = queuedBytes
+	fixture := newH1PlusRpcFixture(t, serverSettings, true, 0)
+	clientMux, serverMux := fixture.dial(t, clientSettings)
 	forwardServer, reverseServer := rpc.NewServer(), rpc.NewServer()
 	for _, s := range []*rpc.Server{forwardServer, reverseServer} {
 		if err := s.RegisterName("Echo", &h1PlusRpcEcho{}); err != nil {
@@ -286,7 +292,7 @@ func TestDeviceRpcH1PlusRealForwardReverseRpc(t *testing.T) {
 }
 
 func TestDeviceRpcH1PlusExactThreeMiBEnvelopeAndReconnect(t *testing.T) {
-	fixture := newH1PlusRpcFixture(t, true, 0)
+	fixture := newH1PlusRpcFixture(t, h1PlusRpcSettings(), true, 0)
 	s := h1PlusRpcSettings()
 	for generation := range 2 {
 		client, server := fixture.dial(t, s)
@@ -555,7 +561,7 @@ func h1PlusRpcEventually(t *testing.T, description string, predicate func() bool
 // Native dial errors must not expose the synthetic authorization token even
 // though both the custom and ordinary paths authenticate with that header.
 func TestDeviceRpcH1PlusErrorsDoNotContainCredential(t *testing.T) {
-	fixture := newH1PlusRpcFixture(t, true, http.StatusForbidden)
+	fixture := newH1PlusRpcFixture(t, h1PlusRpcSettings(), true, http.StatusForbidden)
 	_, err := dialDeviceRpcWs(t.Context(), fixture.server.URL, h1PlusRpcTestBearer, h1PlusRpcSettings())
 	if err == nil || strings.Contains(err.Error(), h1PlusRpcTestBearer) {
 		t.Fatalf("unsafe or missing native dial error: %v", err)
