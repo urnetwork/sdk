@@ -868,6 +868,10 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 	if asyncLocalState != nil {
 		api.adoptStoredAccountSignInRequired(asyncLocalState.localState)
 	}
+	// the account's always use extenders setting is in force on the space's
+	// strategy from its start, for the app's own api calls as much as for a
+	// device's, and follows the account's writes and sign-out
+	networkSpace.followAlwaysUseExtenders()
 	return networkSpace
 }
 

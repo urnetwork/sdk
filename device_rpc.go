@@ -7989,6 +7989,10 @@ type ExtenderStatusRpc struct {
 	GatedUsableCount      int
 	GatedReleaseOutcome   string
 	GatedRecordExpireTime int64
+	// always use extenders (EXTENDER-ALWAYS.md); an older peer leaves them
+	// false, which reads as the setting off
+	AlwaysUseExtenders  bool
+	NoExtenderReachable bool
 }
 
 func newExtenderStatusRpc(status *ExtenderStatus) *ExtenderStatusRpc {
@@ -8017,6 +8021,9 @@ func newExtenderStatusRpc(status *ExtenderStatus) *ExtenderStatusRpc {
 		GatedUsableCount:      status.GatedUsableCount,
 		GatedReleaseOutcome:   status.GatedReleaseOutcome,
 		GatedRecordExpireTime: status.GatedRecordExpireTime,
+
+		AlwaysUseExtenders:  status.AlwaysUseExtenders,
+		NoExtenderReachable: status.NoExtenderReachable,
 	}
 	if status.Extenders != nil {
 		for _, extenderInfo := range status.Extenders.getAll() {
@@ -8059,6 +8066,9 @@ func (self *ExtenderStatusRpc) toExtenderStatus() *ExtenderStatus {
 		GatedUsableCount:      self.GatedUsableCount,
 		GatedReleaseOutcome:   self.GatedReleaseOutcome,
 		GatedRecordExpireTime: self.GatedRecordExpireTime,
+
+		AlwaysUseExtenders:  self.AlwaysUseExtenders,
+		NoExtenderReachable: self.NoExtenderReachable,
 	}
 	for _, extenderInfo := range self.Extenders {
 		if extenderInfo == nil {
@@ -8110,6 +8120,9 @@ type DeviceRemoteState struct {
 	// the router port mapping setting (connect EXTENDER.md S10), stored beside
 	// the provider extender setting and queued as it is
 	ProvideExtenderPortMapping deviceRemoteValue[bool]
+	// always use extenders (EXTENDER-ALWAYS.md), a device catalog preference
+	// queued and replayed as the ad blocker setting is
+	AlwaysUseExtenders deviceRemoteValue[bool]
 	// the owner's share limits (provide_share.go), queued as the provider
 	// extender setting is
 	ProvideShareLimits deviceRemoteValue[*ProvideShareLimits]
@@ -8206,6 +8219,7 @@ func (self *DeviceRemoteState) Merge(update *DeviceRemoteState) {
 	self.ProvideExtender.Merge(update.ProvideExtender)
 	self.MeasurementsEnabled.Merge(update.MeasurementsEnabled)
 	self.ProvideExtenderPortMapping.Merge(update.ProvideExtenderPortMapping)
+	self.AlwaysUseExtenders.Merge(update.AlwaysUseExtenders)
 	self.ProvideShareLimits.Merge(update.ProvideShareLimits)
 	self.HotspotProxyEnabled.Merge(update.HotspotProxyEnabled)
 	self.ExtenderReset.Merge(update.ExtenderReset)
@@ -8260,6 +8274,7 @@ func (self *DeviceRemoteState) hasPendingSyncState() bool {
 		self.ProvideExtender.IsSet ||
 		self.MeasurementsEnabled.IsSet ||
 		self.ProvideExtenderPortMapping.IsSet ||
+		self.AlwaysUseExtenders.IsSet ||
 		self.ProvideShareLimits.IsSet ||
 		self.HotspotProxyEnabled.IsSet ||
 		self.ExtenderReset.IsSet ||
@@ -11029,6 +11044,7 @@ func (self *DeviceLocalRpc) state() DeviceRemoteState {
 	state.ProvideExtender.Set(self.deviceLocal.GetProvideExtender())
 	state.MeasurementsEnabled.Set(self.deviceLocal.GetMeasurementsEnabled())
 	state.ProvideExtenderPortMapping.Set(self.deviceLocal.GetProvideExtenderPortMapping())
+	state.AlwaysUseExtenders.Set(self.deviceLocal.GetAlwaysUseExtenders())
 	state.ProvideShareLimits.Set(self.deviceLocal.GetProvideShareLimits())
 	state.ProvidePaused.Set(self.deviceLocal.GetProvidePaused())
 	state.Offline.Set(self.deviceLocal.GetOffline())
@@ -11203,6 +11219,11 @@ func (self *DeviceLocalRpc) Sync(
 	}
 	if state.BlockerEnabled.IsSet {
 		if err := applyPreference(self.deviceLocal.setLocalCatalogPreferenceDeferred("blocker-enabled", state.BlockerEnabled.Value)); err != nil {
+			return err
+		}
+	}
+	if state.AlwaysUseExtenders.IsSet && !hostedIncompatible {
+		if err := applyPreference(self.deviceLocal.setLocalCatalogPreferenceDeferred(alwaysUseExtendersPreference, state.AlwaysUseExtenders.Value)); err != nil {
 			return err
 		}
 	}
@@ -13749,6 +13770,20 @@ func (self *DeviceLocalRpc) SetMeasurementsEnabled(measurementsEnabled bool, _ R
 	}
 	self.deviceLocal.SetMeasurementsEnabled(measurementsEnabled)
 	return nil
+}
+
+func (self *DeviceLocalRpc) GetAlwaysUseExtenders(_ RpcNoArg, alwaysUseExtenders *bool) error {
+	*alwaysUseExtenders = self.deviceLocal.GetAlwaysUseExtenders()
+	return nil
+}
+
+// A hosted device refuses the setting (device_local_extender_always.go), and
+// answers success with no change, as the other guarded setters do.
+func (self *DeviceLocalRpc) SetAlwaysUseExtenders(alwaysUseExtenders bool, _ RpcVoid) error {
+	if self.hostedIncompatibleRpcGuarded("SetAlwaysUseExtenders") {
+		return nil
+	}
+	return self.deviceLocal.setLocalCatalogPreference(alwaysUseExtendersPreference, alwaysUseExtenders)
 }
 
 func (self *DeviceLocalRpc) GetProvideExtenderPortMapping(_ RpcNoArg, portMapping *bool) error {

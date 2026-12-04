@@ -904,6 +904,20 @@ type Device interface {
 	// rate limited to one callback per second
 	AddExtenderStatusChangeListener(listener ExtenderStatusChangeListener) Sub
 
+	// GetAlwaysUseExtenders is the user's always use extenders setting
+	// (EXTENDER-ALWAYS.md, connect EXTENDER.md E9): on, the device reaches the
+	// platform only through extenders, never directly, and keeps trying them
+	// while none is reachable. Off by default. The device saves it with its
+	// other settings and applies it at its start, so it holds with the app
+	// closed; a remote device reads the value queued for the device, else the
+	// device's, else the last value it knew, else off.
+	GetAlwaysUseExtenders() bool
+	// SetAlwaysUseExtenders sets the always use extenders setting and applies
+	// it at once: turning it on moves every live connection to the platform
+	// onto an extender. A remote device queues it while the device cannot be
+	// reached and replays it at the next sync, as the ad blocker setting.
+	SetAlwaysUseExtenders(alwaysUseExtenders bool)
+
 	// GetExtenderProvideStatus is the provider extender role of the process
 	// the DEVICE runs in (EXTENDER.md N2, F3): whether this build carries the
 	// role at all, the state and reason an app renders (N3), and the

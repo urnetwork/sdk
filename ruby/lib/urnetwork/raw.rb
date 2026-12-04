@@ -734,6 +734,7 @@ module URnetwork
       attach_function :urnet_device_diagnostic_manifest_json, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_flush_glog, [:uint64], :void, blocking: true
       attach_function :urnet_device_get_allow_foreground, [:uint64], :bool, blocking: true
+      attach_function :urnet_device_get_always_use_extenders, [:uint64], :bool, blocking: true
       attach_function :urnet_device_get_api, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_get_auth_logout_cause, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_get_block_action_overrides, [:uint64], :pointer, blocking: true
@@ -818,6 +819,7 @@ module URnetwork
       attach_function :urnet_device_retry_client_limit, [:uint64], :bool, blocking: true
       attach_function :urnet_device_retry_client_limit_after_change, [:uint64], :bool, blocking: true
       attach_function :urnet_device_set_allow_foreground, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_device_set_always_use_extenders, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_block_action_overrides, [:uint64, :string], :void, blocking: true
       attach_function :urnet_device_set_blocker_enabled, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_can_prompt_intro_funnel, [:uint64, :bool], :void, blocking: true
@@ -1176,6 +1178,7 @@ module URnetwork
       attach_function :urnet_local_state_add_favorite_location, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_close, [:uint64], :void, blocking: true
       attach_function :urnet_local_state_get_allow_foreground, [:uint64], :bool, blocking: true
+      attach_function :urnet_local_state_get_always_use_extenders, [:uint64], :bool, blocking: true
       attach_function :urnet_local_state_get_auth_state_snapshot, [:uint64, :pointer], :uint64, blocking: true
       attach_function :urnet_local_state_get_block_action_overrides, [:uint64], :pointer, blocking: true
       attach_function :urnet_local_state_get_blocker_enabled, [:uint64], :bool, blocking: true
@@ -1225,6 +1228,7 @@ module URnetwork
       attach_function :urnet_local_state_remove_favorite_location, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_select_client_jwt_for_instance, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_local_state_set_allow_foreground, [:uint64, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_local_state_set_always_use_extenders, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_block_action_overrides, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_blocker_enabled, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_by_client_jwt, [:uint64, :string, :pointer], :bool, blocking: true

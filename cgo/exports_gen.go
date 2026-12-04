@@ -11395,6 +11395,17 @@ func urnet_device_get_allow_foreground(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_device_get_always_use_extenders
+func urnet_device_get_always_use_extenders(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_get_always_use_extenders")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_always_use_extenders")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetAlwaysUseExtenders()
+	return C.bool(r0)
+}
+
 //export urnet_device_get_api
 func urnet_device_get_api(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_device_get_api")
@@ -12469,6 +12480,16 @@ func urnet_device_set_allow_foreground(self C.uint64_t, allowForeground C.bool) 
 		return
 	}
 	self_.SetAllowForeground(bool(allowForeground))
+}
+
+//export urnet_device_set_always_use_extenders
+func urnet_device_set_always_use_extenders(self C.uint64_t, alwaysUseExtenders C.bool) {
+	defer cgoGuard("urnet_device_set_always_use_extenders")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_set_always_use_extenders")
+	if !ok {
+		return
+	}
+	self_.SetAlwaysUseExtenders(bool(alwaysUseExtenders))
 }
 
 //export urnet_device_set_block_action_overrides
@@ -18027,6 +18048,17 @@ func urnet_local_state_get_allow_foreground(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_local_state_get_always_use_extenders
+func urnet_local_state_get_always_use_extenders(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_local_state_get_always_use_extenders")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_always_use_extenders")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetAlwaysUseExtenders()
+	return C.bool(r0)
+}
+
 //export urnet_local_state_get_auth_state_snapshot
 func urnet_local_state_get_auth_state_snapshot(self C.uint64_t, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_local_state_get_auth_state_snapshot")
@@ -18712,6 +18744,21 @@ func urnet_local_state_set_allow_foreground(self C.uint64_t, allowForeground C.b
 		return C.bool(false)
 	}
 	err := self_.SetAllowForeground(bool(allowForeground))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_set_always_use_extenders
+func urnet_local_state_set_always_use_extenders(self C.uint64_t, alwaysUseExtenders C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_set_always_use_extenders")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_set_always_use_extenders")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetAlwaysUseExtenders(bool(alwaysUseExtenders))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
