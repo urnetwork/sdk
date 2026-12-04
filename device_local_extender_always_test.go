@@ -207,3 +207,40 @@ func TestWindowTransportPolicyWithAlwaysUseExtenders(t *testing.T) {
 		}
 	}
 }
+
+// Through the device rpc, the setter and getter reach the device and its
+// strategy, and a sync applies the value a remote queued and reports the
+// device's own back.
+func TestDeviceLocalRpcCarriesAlwaysUseExtenders(t *testing.T) {
+	testingPreserveCatalogGlobals(t)
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	device := testingPreferenceDevice(t, fixture)
+	_, client := testingPreferenceRpc(t, device)
+
+	var void RpcVoid
+	if err := testingPreferenceRpcCall(t, client, "DeviceLocalRpc.SetAlwaysUseExtenders", true, &void); err != nil {
+		t.Fatal(err)
+	}
+	if !device.GetAlwaysUseExtenders() || !testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
+		t.Fatal("the rpc setter did not reach the device and its strategy")
+	}
+	var alwaysUseExtenders bool
+	if err := testingPreferenceRpcCall(t, client, "DeviceLocalRpc.GetAlwaysUseExtenders", RpcNoArg(0), &alwaysUseExtenders); err != nil || !alwaysUseExtenders {
+		t.Fatalf("the rpc getter read %t (%v), expected on", alwaysUseExtenders, err)
+	}
+
+	request := &DeviceRemoteSyncRequest{InstanceId: device.instanceId, RpcVersion: DeviceRpcVersion}
+	// queued as a remote queues it (DeviceRemote.SetAlwaysUseExtenders)
+	request.State.AlwaysUseExtenders.Set(false)
+	response := &DeviceRemoteSyncResponse{}
+	if err := testingPreferenceRpcCall(t, client, "DeviceLocalRpc.Sync", request, response); err != nil || response.Error != "" {
+		t.Fatalf("sync: %v %s", err, response.Error)
+	}
+	if device.GetAlwaysUseExtenders() || testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
+		t.Fatal("the sync did not apply the queued setting")
+	}
+	if !response.State.AlwaysUseExtenders.IsSet || response.State.AlwaysUseExtenders.Value {
+		t.Fatalf("the sync reported %+v, expected the device's off", response.State.AlwaysUseExtenders)
+	}
+}
