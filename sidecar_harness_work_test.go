@@ -239,6 +239,7 @@ func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 	testSidecarHarnessWorkReport(t, view, router, otherAgent, sidecar.AgentToolWorkPlan, `{"goal":"Other run"}`)
 	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"Next report"}`)
 	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":null}`)
+	agent.Close()
 	unblock()
 	previous := initial.Revision
 	for {
@@ -254,11 +255,40 @@ func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 		}
 		previous = state.Revision
 	}
+	testAwaitWorkClosed(t, states, agent, 3)
 	closeView()
 	if unexpected, err := work.Subscribe(sidecarHarnessWorkTestListener(func(string) {
 		t.Error("a new callback ran after Sidecar close")
 	})); !errors.Is(err, context.Canceled) || unexpected != nil {
 		t.Fatalf("a closed scope admitted a new listener: %v", err)
+	}
+}
+
+func testAwaitWorkClosed(t *testing.T, states <-chan string, agent sidecar.HarnessAgent, lastRevision uint64) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), sidecarHarnessTestTimeout)
+	defer cancel()
+	for {
+		select {
+		case state := <-states:
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(state), &fields); err != nil {
+				t.Fatal(err)
+			}
+			if string(fields["closed"]) == "true" {
+				var closed sidecarHarnessWorkClosed
+				if err := json.Unmarshal([]byte(state), &closed); err != nil || closed.Agent != agent.Id() ||
+					closed.Run != agent.Run().Id() || len(fields) != 4 || string(fields["final_state_available"]) != "false" {
+					t.Fatalf("the close notification supplied an unverified final state: %v", err)
+				}
+				return
+			}
+			if string(fields["revision"]) != strconv.FormatUint(lastRevision, 10) {
+				t.Fatal("the closing view changed its last known report revision")
+			}
+		case <-ctx.Done():
+			t.Fatal("the closed agent left its view open")
+		}
 	}
 }
 
@@ -287,24 +317,32 @@ func testAwaitWorkRevision(t *testing.T, states <-chan string, revision uint64) 
 // Holds one scripted request open after the model actually starts working.
 type sidecarHarnessWorkHeldRouter struct {
 	*sidecarHarnessTestRouter
-	holdAt  atomic.Int64
+	held chan sidecarHarnessWorkHeldCall
+}
+
+type sidecarHarnessWorkHeldCall struct {
 	started chan struct{}
 	release chan struct{}
+	events  []*sidecar.InferEvent
 }
 
 func (self *sidecarHarnessWorkHeldRouter) Infer(ctx context.Context, request *sidecar.InferRequest) (<-chan *sidecar.InferEvent, error) {
-	if self.holdAt.Load() != int64(self.callCount()+1) {
+	var call sidecarHarnessWorkHeldCall
+	select {
+	case call = <-self.held:
+	default:
 		return self.sidecarHarnessTestRouter.Infer(ctx, request)
 	}
-	self.holdAt.Store(0)
-	stream := make(chan *sidecar.InferEvent, 2)
+	stream := make(chan *sidecar.InferEvent, len(call.events)+1)
 	stream <- &sidecar.InferEvent{Kind: sidecar.InferEventStart}
-	close(self.started)
+	close(call.started)
 	go func() {
 		defer close(stream)
 		select {
-		case <-self.release:
-			stream <- &sidecar.InferEvent{Kind: sidecar.InferEventEnd}
+		case <-call.release:
+			for _, event := range call.events {
+				stream <- event
+			}
 		case <-ctx.Done():
 		}
 	}()
@@ -314,7 +352,7 @@ func (self *sidecarHarnessWorkHeldRouter) Infer(ctx context.Context, request *si
 func TestSidecarHarnessWorkSamplesQueuedProgressAtDelivery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		router := &sidecarHarnessWorkHeldRouter{sidecarHarnessTestRouter: newSidecarHarnessTestRouter(t),
-			started: make(chan struct{}), release: make(chan struct{})}
+			held: make(chan sidecarHarnessWorkHeldCall, 2)}
 		view, _ := newSidecarHarnessWorkTest(t, router, 0)
 		agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
 		testSidecarHarnessWorkReport(t, view, router.sidecarHarnessTestRouter, agent, sidecar.AgentToolWorkPlan,
@@ -334,27 +372,104 @@ func TestSidecarHarnessWorkSamplesQueuedProgressAtDelivery(t *testing.T) {
 		}
 		defer sub.Close()
 		testAwaitWorkRevision(t, states, 2)
-		router.script(sidecarHarnessTestToolCall("finish-one", sidecar.AgentToolWorkItems,
-			`{"step":"review","items":[{"id":"one","name":"One","state":"done"}]}`))
-		router.holdAt.Store(int64(router.callCount() + 2))
+		first := sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: make(chan struct{}),
+			events: sidecarHarnessTestToolCall("finish-one", sidecar.AgentToolWorkItems,
+				`{"step":"review","items":[{"id":"one","name":"One","state":"done"}]}`)[1:]}
+		second := sidecarHarnessWorkHeldCall{started: make(chan struct{}), release: make(chan struct{}),
+			events: sidecarHarnessTestText("Reported the work.")[1:]}
+		router.held <- first
+		router.held <- second
 		if err := view.Prompt(agent.Id().String(), "Continue the review."); err != nil {
 			t.Fatal(err)
 		}
-		<-router.started
-		time.Sleep(2 * view.settings.WorkUpdateMinInterval)
+		<-first.started
+		time.Sleep(45 * time.Second)
+		close(first.release)
+		<-second.started
+		beforeMinute := readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, work.State)
+		if beforeMinute.Revision != 3 || beforeMinute.Progress == nil || beforeMinute.Progress.TimeLeftS != nil {
+			t.Fatal("the fixture did not queue the report before its estimate became eligible")
+		}
+		time.Sleep(20 * time.Second)
 		synctest.Wait()
 		deliveryAt := time.Now()
 		unblock()
 		next := testAwaitWorkRevision(t, states, 3)
 		if next.Progress == nil || next.Progress.Ended != nil || next.Progress.Done != 1 || next.Progress.Total != 10 ||
-			next.Progress.SampledAt.Before(deliveryAt) || next.Activity == nil || next.Activity.Busy != sidecar.AgentStateWorking {
+			next.Progress.TimeLeftS == nil || next.Progress.SampledAt.Before(deliveryAt) ||
+			next.Activity == nil || next.Activity.Busy != sidecar.AgentStateWorking {
 			t.Fatalf("the held callback received an older sample of the active list: %+v", next.Progress)
 		}
-		close(router.release)
+		close(second.release)
 	})
 }
 
-func TestSidecarHarnessWorkRecoversAfterCoreSubscriberDrops(t *testing.T) {
+func TestSidecarHarnessWorkSharesDeliveryCadenceAcrossReadsAndEvents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		router := newSidecarHarnessTestRouter(t)
+		view, _ := newSidecarHarnessWorkTest(t, router, 0)
+		agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
+		states := make(chan string, 16)
+		nativeEvent := make(chan time.Time, 1)
+		sub, err := work.subscribe(sidecarHarnessWorkTestListener(func(state string) { states <- state }),
+			func(agentId, runId sidecar.Id, listener func(*sidecar.HarnessEvent)) (*sidecar.HarnessWorkUpdate, func(), error) {
+				return view.harness.SubscribeWork(agentId, runId, func(event *sidecar.HarnessEvent) {
+					listener(event)
+					if update := event.WorkUpdate(); update != nil && update.Revision == 3 {
+						select {
+						case nativeEvent <- time.Now():
+						default:
+						}
+					}
+				})
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		testAwaitWorkRevision(t, states, 0)
+		interval := view.settings.WorkUpdateMinInterval
+		time.Sleep(interval / 10)
+		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"First report"}`)
+		time.Sleep(4 * interval / 5)
+		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"Read before delivery"}`)
+		time.Sleep(interval / 10)
+		testAwaitWorkRevision(t, states, 2)
+		readAt := time.Now()
+		time.Sleep(interval / 20)
+		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"Native delivery"}`)
+		select {
+		case at := <-nativeEvent:
+			if !at.After(readAt) || !at.Before(readAt.Add(interval)) {
+				t.Fatal("the native wake did not land inside the read's delivery interval")
+			}
+		case <-time.After(interval):
+			t.Fatal("the native wake did not reach the SDK queue")
+		}
+		synctest.Wait()
+		select {
+		case <-states:
+			t.Fatal("a native wake published a second plan inside the delivery interval")
+		default:
+		}
+		testAwaitWorkRevision(t, states, 3)
+		if time.Now().Before(readAt.Add(interval)) {
+			t.Fatal("the latest report did not share the prior read's delivery interval")
+		}
+	})
+}
+
+func TestSidecarHarnessWorkHandlesDroppedCoreSubscription(t *testing.T) {
+	t.Run("live_clear", func(t *testing.T) {
+		testSidecarHarnessWorkDroppedCore(t, false)
+	})
+	t.Run("close_before_read", func(t *testing.T) {
+		testSidecarHarnessWorkDroppedCore(t, true)
+	})
+}
+
+func testSidecarHarnessWorkDroppedCore(t *testing.T, closeBeforeRead bool) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		router := newSidecarHarnessTestRouter(t)
 		view, _ := newSidecarHarnessWorkTest(t, router, 1)
@@ -402,18 +517,32 @@ func TestSidecarHarnessWorkRecoversAfterCoreSubscriberDrops(t *testing.T) {
 		}
 		unblock()
 		synctest.Wait()
+		clearingAt := time.Now()
 		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":null}`)
-		if cleared := testAwaitWorkRevision(t, states, 2); cleared.Work != nil || coreCalls.Load() != 1 {
-			t.Fatal("the retired core listener unexpectedly delivered the clear")
+		lastRevision := uint64(1)
+		if closeBeforeRead {
+			agent.Close()
+			if !time.Now().Equal(clearingAt) {
+				t.Fatal("the fixture advanced the resampling clock before agent close")
+			}
+		} else {
+			if cleared := testAwaitWorkRevision(t, states, 2); cleared.Work != nil {
+				t.Fatal("the live view missed the clear after the subscription was dropped")
+			}
+			lastRevision = 2
+			time.Sleep(2 * view.settings.WorkUpdateMinInterval)
+			synctest.Wait()
+			select {
+			case <-states:
+				t.Fatal("a newer sample time alone produced another no-goal callback")
+			default:
+			}
+			agent.Close()
 		}
-		time.Sleep(2 * view.settings.WorkUpdateMinInterval)
-		synctest.Wait()
-		select {
-		case <-states:
-			t.Fatal("a newer sample time alone produced another no-goal callback")
-		default:
+		testAwaitWorkClosed(t, states, agent, lastRevision)
+		if coreCalls.Load() != 1 {
+			t.Fatal("the retired core listener unexpectedly received another update")
 		}
-		agent.Close()
 		select {
 		case <-detached:
 		case <-time.After(4 * view.settings.WorkUpdateMinInterval):

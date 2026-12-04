@@ -30,7 +30,8 @@ type SidecarHarnessWork struct {
 }
 
 // SidecarHarnessWorkListener receives the initial state and later snapshots
-// in order on a Go thread. Reported text is for the person's plain-text view.
+// in order on a Go thread. A closed notification may follow the last snapshot.
+// Reported text is for the person's plain-text view.
 type SidecarHarnessWorkListener interface {
 	OnWorkState(stateJson string)
 }
@@ -71,6 +72,15 @@ type sidecarHarnessWorkState struct {
 	Work             *sidecar.AgentWorkSnapshot `json:"work"`
 	Progress         *sidecar.AgentWorkProgress `json:"progress,omitempty"`
 	Activity         *sidecar.AgentWorkActivity `json:"activity,omitempty"`
+}
+
+// The agent left the Harness's registry. The snapshots give the last observed
+// result, and the native work subscription does not certify the final revision.
+type sidecarHarnessWorkClosed struct {
+	Agent               sidecar.Id `json:"agent"`
+	Run                 sidecar.Id `json:"run"`
+	Closed              bool       `json:"closed"`
+	FinalStateAvailable bool       `json:"final_state_available"`
 }
 
 // State reads the current plan, its measured progress and the agent's activity.
@@ -139,22 +149,26 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 		// A callback panic can contain private report text.
 		_ = trace(func() {
 			if ctx.Err() == nil {
+				deliveredAt := self.clock.Now()
 				listener.OnWorkState(encoded)
-				self.follow(ctx, listener, updates, state, sidecarHarnessWorkCursorOf(initial))
+				self.follow(ctx, listener, updates, state, sidecarHarnessWorkCursorOf(initial), deliveredAt)
 			}
 		})
 	}()
 	return newSub(stop), nil
 }
 
-// Rereads on wakes to sample progress at delivery and on ticks to recover a
-// missed native event. A tick after the agent leaves the registry allows for
-// a final native event already offered to the Harness's own queue.
+// Rereads the latest work at delivery. Native wakes and periodic reads share
+// one delivery interval. A tick after the agent leaves the registry allows
+// for a final native event already offered to the Harness's own queue.
 func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarnessWorkListener,
-	updates *sidecarHarnessWorkUpdates, lastState *sidecarHarnessWorkState, lastCursor sidecarHarnessWorkCursor) {
+	updates *sidecarHarnessWorkUpdates, lastState *sidecarHarnessWorkState, lastCursor sidecarHarnessWorkCursor,
+	deliveredAt time.Time) {
 	interval := max(self.harness.Settings().WorkUpdateMinInterval, sidecar.DefaultHarnessSettings().WorkUpdateMinInterval)
-	tick := self.clock.After(interval)
+	nextDelivery := deliveredAt.Add(interval)
+	tick := sidecar.ClockAfterAt(self.clock, nextDelivery)
 	missingOnTick := false
+	retire := false
 	for ctx.Err() == nil {
 		timed := false
 		select {
@@ -165,19 +179,21 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 			timed = true
 			tick = self.clock.After(interval)
 		}
+		if self.clock.Now().Before(nextDelivery) {
+			continue
+		}
 		update := updates.take()
 		current, readErr := self.harness.WorkState(self.agentId, self.runId)
 		if readErr == nil && sidecarHarnessWorkCursorOf(current).compare(sidecarHarnessWorkCursorOf(update)) >= 0 {
 			update = current
 		}
-		retire := false
 		if timed {
 			missing := false
 			if readErr != nil {
 				agent, present := self.harness.Agent(self.agentId)
 				missing = !present || agent.Run().Id() != self.runId
 			}
-			retire = missing && missingOnTick
+			retire = retire || missing && missingOnTick
 			missingOnTick = missing
 		}
 		cursor := sidecarHarnessWorkCursorOf(update)
@@ -190,10 +206,16 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 					return
 				}
 				lastState = state
+				nextDelivery = self.clock.Now().Add(interval)
 				listener.OnWorkState(encoded)
+				continue
 			}
 		}
 		if retire {
+			state, err := self.json(&sidecarHarnessWorkClosed{Agent: self.agentId, Run: self.runId, Closed: true})
+			if err == nil && ctx.Err() == nil {
+				listener.OnWorkState(state)
+			}
 			return
 		}
 	}
