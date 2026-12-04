@@ -1697,6 +1697,7 @@ public interface Raw extends Library {
   void urnet_sidecar_approvals_revoke_device(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_calendar_check_link(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_calendar_links(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_calendar_links_for_member(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_calendar_links_to_replace(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_reconcile(long a0, String a1, long a2, byte a3, PointerByReference a4);
   byte urnet_sidecar_calendar_remove_link(long a0, String a1, PointerByReference a2);
