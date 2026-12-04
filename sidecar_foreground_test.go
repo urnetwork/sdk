@@ -97,6 +97,57 @@ func TestSdkSidecarForegroundReportsAndPickerGrace(t *testing.T) {
 	}
 }
 
+// Existing surface calls control visibility before the app's first report. Later stale reports cannot resume
+// native Harness work or advertise Search foreground while the app is paused.
+func TestSdkSidecarForegroundLegacyReportsRespectAppPause(t *testing.T) {
+	local, clock := openForegroundTestSdk(t, SidecarHostClassAndroid, false)
+	search := newSidecarSearch(local.ctx, &sidecarSearchCoreBackend{local: local.Core()}, defaultSidecarSearchSettings(), local.searchHost)
+	t.Cleanup(search.close)
+	harness := newSidecarHarnessTestWorld(t, nil, false)
+	local.foregroundHarness = harness.view
+	listener := newSidecarHarnessTestListener()
+	sub := harness.view.AddListener(listener)
+	defer sub.Close()
+	agentId, err := harness.view.NewAgent(`{"model":"` + sidecarHarnessTestModel + `"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitStop := func(want string) {
+		t.Helper()
+		events, _ := listener.until(t, sidecar.HarnessEventAgentSettled)
+		if reason := events[len(events)-1].StopReason; reason != want {
+			t.Fatalf("agent stopped %s, want %s", reason, want)
+		}
+	}
+	harness.router.script(sidecarHarnessTestText("First."), sidecarHarnessTestText("Second."))
+	if err := harness.view.Prompt(agentId, "first"); err != nil {
+		t.Fatal(err)
+	}
+	awaitStop(sidecar.HarnessStopBackgrounded)
+	search.SetForeground(true)
+	harness.view.SetForeground(true)
+	awaitStop(sidecar.HarnessStopEnded)
+	if visible, _ := local.Core().SearchForeground(); !visible || harness.router.callCount() != 1 {
+		t.Fatal("legacy calls lost their behavior before the app's first report")
+	}
+	local.SetForeground(false)
+	clock.Advance(time.Duration(local.settings.ForegroundPauseGraceMillis) * time.Millisecond)
+	if err := harness.view.Prompt(agentId, "second"); err != nil {
+		t.Fatal(err)
+	}
+	awaitStop(sidecar.HarnessStopBackgrounded)
+	search.SetForeground(true)
+	harness.view.SetForeground(true)
+	if visible, _ := local.Core().SearchForeground(); visible || harness.view.host.Foreground() || !local.GetPaused() || harness.router.callCount() != 1 {
+		t.Fatal("a stale surface reported or resumed foreground outside the app role")
+	}
+	local.SetForeground(true)
+	awaitStop(sidecar.HarnessStopEnded)
+	if visible, _ := local.Core().SearchForeground(); !visible || harness.router.callCount() != 2 {
+		t.Fatal("the app return did not resume its surfaces")
+	}
+}
+
 // The inline fill can begin without a foreground report, and the window's budget and handle close both end grants.
 func TestSdkSidecarForegroundColdFillAndClose(t *testing.T) {
 	local, clock := openForegroundTestSdk(t, SidecarHostClassIos, true)

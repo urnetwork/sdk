@@ -57,8 +57,10 @@ type sidecarSearchHost struct {
 	now func() time.Time
 
 	stateLock sync.Mutex
-	// the app's last report, false before one (§18.7: unreported counts as background)
+	// The latest effective search report. Unreported counts as background (§18.7).
 	foreground bool
+	// A Sidecar-wide background report takes precedence over a search screen's report.
+	appBackground bool
 	// OS windows in progress
 	windowCount int
 	// the cap the last read of free space gave, which the core took at start
@@ -125,11 +127,15 @@ func (self *sidecarSearchHost) lastAllCacheByteCount() int64 {
 	return self.allCacheByteCount
 }
 
-// Notes the app's foreground.
-func (self *sidecarSearchHost) setForeground(foreground bool) {
+// Publishes effective visibility in report order. The core cannot see a stale screen report over app background.
+func (self *sidecarSearchHost) reportForeground(foreground bool, appReport bool, publish func(bool)) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.foreground = foreground
+	if appReport {
+		self.appBackground = !foreground
+	}
+	self.foreground = foreground && !self.appBackground
+	publish(self.foreground)
 }
 
 // Whether the class lets the sidecar role run now, by the app's foreground and the windows in progress; wake says a

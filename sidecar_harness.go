@@ -129,6 +129,8 @@ type sidecarHarnessHost struct {
 
 	stateLock  sync.Mutex
 	foreground bool
+	// A Sidecar-wide background report takes precedence over a Harness screen's report.
+	appBackground bool
 }
 
 // The app's cache directory.
@@ -163,6 +165,7 @@ func newSidecarHarness(args *sidecarComputeArgs, settingsJson string) (*SidecarH
 	}
 	if args.foreground != nil {
 		host.foreground = *args.foreground
+		host.appBackground = !*args.foreground
 	}
 	switch {
 	case args.local != nil:
@@ -467,14 +470,17 @@ func (self *SidecarHarness) RespondUi(requestId string, responseJson string) err
 // up from where they left when it comes back.
 func (self *SidecarHarness) SetForeground(foreground bool) {
 	trace(func() {
-		self.setForeground(foreground)
+		self.setForeground(foreground, false)
 	})
 }
 
 // Supplies the app's report to the Harness, which finishes its current item before pausing.
-func (self *SidecarHarness) setForeground(foreground bool) {
+func (self *SidecarHarness) setForeground(foreground bool, appReport bool) {
 	self.host.stateLock.Lock()
-	self.host.foreground = foreground
+	if appReport {
+		self.host.appBackground = !foreground
+	}
+	self.host.foreground = foreground && !self.host.appBackground
 	self.host.stateLock.Unlock()
 	if self.harness != nil {
 		self.harness.HostForegroundChanged(self.ctx())

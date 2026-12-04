@@ -294,6 +294,10 @@ func newSidecarLocal(
 		return nil, err
 	}
 	searchHost.core = local
+	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
+	if hostClass.foregroundOnly {
+		local.SetForeground(!settings.InitiallyPaused)
+	}
 
 	eventSettings := options.eventSettings
 	if eventSettings == nil {

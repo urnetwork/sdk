@@ -52,11 +52,12 @@ func (self *Sidecar) SetForeground(on bool) {
 			local.SetForeground(true)
 		}
 		if self.searchHost != nil {
-			self.searchHost.setForeground(on)
+			self.searchHost.reportForeground(on, true, local.SetSearchForeground)
+		} else {
+			local.SetSearchForeground(on)
 		}
-		local.SetSearchForeground(on)
 		if self.foregroundHarness != nil {
-			self.foregroundHarness.setForeground(on)
+			self.foregroundHarness.setForeground(on, true)
 		}
 		if !on {
 			local.SetForeground(false)
