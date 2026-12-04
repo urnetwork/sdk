@@ -192,7 +192,7 @@ func (self *SidecarMail) Burn(address string, callback SidecarResultCallback) {
 // the codes the index took from mail (§15.9).
 func (self *SidecarMail) GetOneTimeCodes(sinceMillis int64, callback SidecarOneTimeCodesCallback) {
 	trace(func() {
-		sidecarMailAnswer(self, func(ctx context.Context) *SidecarOneTimeCodes {
+		sidecarMailFillAnswer(self, func(ctx context.Context) *SidecarOneTimeCodes {
 			refuse := func(err error) *SidecarOneTimeCodes {
 				return &SidecarOneTimeCodes{Code: sidecarMailCodeOf(err), Message: err.Error()}
 			}
@@ -324,13 +324,24 @@ func (self *sidecarMailCoreBackend) oneTimeCodes(ctx context.Context, since time
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
+	ctx, finish, check, err := self.client.ForegroundFillReadContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	codes, err := self.client.OneTimeCodes(ctx, since)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return nil, err
 	}
 	bound := []*SidecarOneTimeCode{}
 	for _, code := range codes {
 		bound = append(bound, sidecarOneTimeCodeOf(code))
+	}
+	if err := check(); err != nil {
+		return nil, err
 	}
 	return bound, nil
 }

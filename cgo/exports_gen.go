@@ -26120,6 +26120,17 @@ func urnet_sidecar_get_mail(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_get_paused
+func urnet_sidecar_get_paused(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_sidecar_get_paused")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_get_paused")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetPaused()
+	return C.bool(r0)
+}
+
 //export urnet_sidecar_get_search
 func urnet_sidecar_get_search(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_get_search")
@@ -26297,6 +26308,20 @@ func urnet_sidecar_remove_network_disclosure(self C.uint64_t, id *C.char, outErr
 	return C.bool(true)
 }
 
+//export urnet_sidecar_run_window
+func urnet_sidecar_run_window(self C.uint64_t, kind *C.char, budgetMillis C.int64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_run_window")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_run_window")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.RunWindow(goString(kind), int64(budgetMillis), callback_)
+}
+
 //export urnet_sidecar_set_disclosure_locale
 func urnet_sidecar_set_disclosure_locale(self C.uint64_t, locale *C.char) {
 	defer cgoGuard("urnet_sidecar_set_disclosure_locale")
@@ -26305,6 +26330,16 @@ func urnet_sidecar_set_disclosure_locale(self C.uint64_t, locale *C.char) {
 		return
 	}
 	self_.SetDisclosureLocale(goString(locale))
+}
+
+//export urnet_sidecar_set_foreground
+func urnet_sidecar_set_foreground(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_set_foreground")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_set_foreground")
+	if !ok {
+		return
+	}
+	self_.SetForeground(bool(on))
 }
 
 //export urnet_sidecar_set_forwarding_device

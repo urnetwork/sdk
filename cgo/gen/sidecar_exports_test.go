@@ -106,6 +106,25 @@ func TestSidecarHandlesCrossWithEveryMethod(t *testing.T) {
 	}
 }
 
+func TestSidecarRunWindowChecksHandleBeforeAllocatingCallback(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	window := testingPreferenceExport(t, g, "Sidecar", "RunWindow")
+
+	var output strings.Builder
+	g.hppCallable(&output, window, "Sidecar")
+	wrapper := output.String()
+	check := strings.Index(wrapper, "\tif (!handle()) {\n\t\treturn;\n\t}\n")
+	allocation := strings.Index(wrapper, "new SidecarResultCallback(")
+	dispatch := strings.Index(wrapper, "urnet_sidecar_run_window(handle()")
+	if check < 0 || allocation <= check || dispatch <= allocation {
+		t.Fatalf("RunWindow must check the handle before allocating and dispatching the callback:\n%s", wrapper)
+	}
+	if !strings.Contains(wrapper, "&detail::oneshot_sidecar_result") {
+		t.Error("RunWindow must retain its self-deleting callback trampoline")
+	}
+}
+
 // §18.5's data types cross as json, its lists as json arrays, and the constructors and the device revocation calls
 // are exported: NewSidecarLocal and NewSidecarRemote with their settings decoded over DefaultSidecarSettings.
 func TestSidecarDataCrossesAsJson(t *testing.T) {

@@ -30,6 +30,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"time"
 
@@ -48,14 +49,18 @@ var errSidecarSearchBudget = errors.New("a background window needs a positive bu
 type sidecarSearchHost struct {
 	hostClass *sidecarHostClass
 	stateDir  string
+	// Local app-role admission, including its OS grants. Set before publishing the host.
+	core *sidecar.Sidecar
 	// statfs's free bytes on a directory's volume: sidecarFreeByteCount, or a test's
 	freeByteCount func(dir string) (uint64, error)
 	// the clock a window's deadline is read on: time.Now, or a test's
 	now func() time.Time
 
 	stateLock sync.Mutex
-	// the app's last report, false before one (§18.7: unreported counts as background)
+	// The latest effective search report. Unreported counts as background (§18.7).
 	foreground bool
+	// A Sidecar-wide background report takes precedence over a search screen's report.
+	appBackground bool
 	// OS windows in progress
 	windowCount int
 	// the cap the last read of free space gave, which the core took at start
@@ -122,11 +127,15 @@ func (self *sidecarSearchHost) lastAllCacheByteCount() int64 {
 	return self.allCacheByteCount
 }
 
-// Notes the app's foreground.
-func (self *sidecarSearchHost) setForeground(foreground bool) {
+// Publishes effective visibility in report order. The core cannot see a stale screen report over app background.
+func (self *sidecarSearchHost) reportForeground(foreground bool, appReport bool, publish func(bool)) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.foreground = foreground
+	if appReport {
+		self.appBackground = !foreground
+	}
+	self.foreground = foreground && !self.appBackground
+	publish(self.foreground)
 }
 
 // Whether the class lets the sidecar role run now, by the app's foreground and the windows in progress; wake says a
@@ -134,7 +143,8 @@ func (self *sidecarSearchHost) setForeground(foreground bool) {
 func (self *sidecarSearchHost) mayRun(wake bool) bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.hostClass.mayRun(self.foreground, 0 < self.windowCount, wake, false)
+	return self.hostClass.mayRun(self.foreground, 0 < self.windowCount, wake, false) &&
+		(self.core == nil || !self.core.ForegroundPaused())
 }
 
 // Opens a window, answering what closes it.
@@ -189,12 +199,21 @@ func (self *SidecarSearch) RunBackgroundSync(budgetMillis int64, callback Sideca
 		if err != nil {
 			return sidecarSearchResultOf(err)
 		}
-		if budgetMillis <= 0 {
+		if budgetMillis <= 0 || math.MaxInt64/int64(time.Millisecond) < budgetMillis {
 			return sidecarSearchResultOf(errors.Join(errSidecarSearchQuery, errSidecarSearchBudget))
 		}
 		now := time.Now
 		if self.host != nil {
 			now = self.host.now
+			if self.host.core != nil {
+				_, release, err := self.host.core.OpenForegroundWindow(sidecar.SidecarWindowBackgroundSync, budgetMillis)
+				if err != nil {
+					return sidecarSearchResultOf(err)
+				}
+				if release != nil {
+					defer release()
+				}
+			}
 			closeWindow := self.host.openWindow()
 			defer closeWindow()
 		}

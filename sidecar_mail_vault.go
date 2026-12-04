@@ -113,7 +113,7 @@ type SidecarUsedAtCallback connect.ApiCallback[*SidecarUsedAtResult]
 // Every vault entry that stands, by creation time (§15.8), on an owner's consented device alone.
 func (self *SidecarMail) GetVaultEntries(callback SidecarVaultEntriesCallback) {
 	trace(func() {
-		sidecarMailAnswer(self, func(ctx context.Context) *SidecarVaultEntries {
+		sidecarMailFillAnswer(self, func(ctx context.Context) *SidecarVaultEntries {
 			refuse := func(err error) *SidecarVaultEntries {
 				return &SidecarVaultEntries{Code: sidecarMailCodeOf(err), Message: err.Error()}
 			}
@@ -218,6 +218,11 @@ func (self *sidecarMailCoreBackend) vaultEntries(ctx context.Context) ([]*Sideca
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
+	ctx, finish, check, err := self.client.ForegroundFillReadContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	entries, err := self.client.VaultEntries(ctx)
 	if err != nil {
 		return nil, err
@@ -225,6 +230,9 @@ func (self *sidecarMailCoreBackend) vaultEntries(ctx context.Context) ([]*Sideca
 	bound := []*SidecarVaultEntry{}
 	for _, entry := range entries {
 		bound = append(bound, sidecarVaultEntryOf(entry))
+	}
+	if err := check(); err != nil {
+		return nil, err
 	}
 	return bound, nil
 }
@@ -234,11 +242,23 @@ func (self *sidecarMailCoreBackend) vaultEntry(ctx context.Context, entryId side
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	entry, err := self.client.VaultEntry(ctx, entryId)
+	ctx, finish, check, err := self.client.ForegroundFillReadContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return sidecarVaultEntryOf(entry), nil
+	defer finish()
+	entry, err := self.client.VaultEntry(ctx, entryId)
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	bound := sidecarVaultEntryOf(entry)
+	if err := check(); err != nil {
+		return nil, err
+	}
+	return bound, nil
 }
 
 // See sidecarMailBackend: MailClient.UpdateVaultEntry.

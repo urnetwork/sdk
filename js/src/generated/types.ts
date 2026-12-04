@@ -1196,6 +1196,8 @@ export interface SidecarSettings {
   instance?: string;
   state_dir?: string;
   state_dir_close_wait_millis?: number;
+  foreground_pause_grace_millis?: number;
+  initially_paused?: boolean;
   components?: string[] | null;
   memory_budget_byte_count?: number;
   host_class?: string;

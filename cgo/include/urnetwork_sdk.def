@@ -1665,6 +1665,7 @@ EXPORTS
 	urnet_sidecar_get_enrollment
 	urnet_sidecar_get_evs
 	urnet_sidecar_get_mail
+	urnet_sidecar_get_paused
 	urnet_sidecar_get_search
 	urnet_sidecar_get_sidecar_id
 	urnet_sidecar_get_sockets
@@ -1750,6 +1751,7 @@ EXPORTS
 	urnet_sidecar_open_disclosure
 	urnet_sidecar_open_ssh
 	urnet_sidecar_remove_network_disclosure
+	urnet_sidecar_run_window
 	urnet_sidecar_search_acknowledge_indexer
 	urnet_sidecar_search_drop_cache
 	urnet_sidecar_search_get_indexers
@@ -1763,6 +1765,7 @@ EXPORTS
 	urnet_sidecar_search_set_policy
 	urnet_sidecar_search_set_remote
 	urnet_sidecar_set_disclosure_locale
+	urnet_sidecar_set_foreground
 	urnet_sidecar_set_forwarding_device
 	urnet_sidecar_set_push_token
 	urnet_sidecar_sign_edge_login
