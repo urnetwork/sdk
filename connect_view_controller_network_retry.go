@@ -275,7 +275,7 @@ func (self *connectNetworkRetry) due(connectViewController *ConnectViewControlle
 		self.retryTime = retryTime
 		retryCount = self.retryCount
 	}()
-	log.Infof("[cvc]network retry %d: connected again after a network change\n", retryCount)
+	log.Infof("[cvc]network retry %d: connecting again after a network change\n", retryCount)
 }
 
 // The user's own connect, or a connection that succeeded: the count starts
