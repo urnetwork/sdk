@@ -44,6 +44,7 @@ var sidecarHandleTypes = []string{
 	"SidecarModels",
 	"SidecarSshSession",
 	"SidecarSupport",
+	"SidecarConnectedApps",
 }
 
 // The Go-only members, each skipped by name with its reason.
@@ -122,6 +123,38 @@ func TestSidecarRunWindowChecksHandleBeforeAllocatingCallback(t *testing.T) {
 	}
 	if !strings.Contains(wrapper, "&detail::oneshot_sidecar_result") {
 		t.Error("RunWindow must retain its self-deleting callback trampoline")
+	}
+}
+
+// The accessor returns a handle and the listener transfers ownership only through its dedicated native entry.
+func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const controller = "SidecarConnectedApps"
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, controller))
+	open := testingPreferenceExport(t, g, "Sidecar", "ConnectedApps")
+	if want := "uint64_t urnet_sidecar_connected_apps(uint64_t self);"; open.cDecl != want {
+		t.Errorf("ConnectedApps declares %q, want %q", open.cDecl, want)
+	}
+	add := testingPreferenceExport(t, g, controller, "AddListener")
+	wantDeclaration := "uint64_t " + sidecarConnectedAppsAddListenerCName +
+		"(uint64_t self, urnet_sidecar_connected_apps_cb listener_on_connected_apps_changed, void* listener_user_data, urnet_sidecar_connected_apps_cb release_user_data);"
+	if add.cDecl != wantDeclaration {
+		t.Errorf("AddListener declares %q, want %q", add.cDecl, wantDeclaration)
+	}
+	if !strings.Contains(add.goCode, "cAddSidecarConnectedAppsListener(self, listener_on_connected_apps_changed, listener_user_data, release_user_data)") {
+		t.Error("AddListener does not pass the release hook to the native subscription")
+	}
+	var wrapper strings.Builder
+	g.hppCallable(&wrapper, add, controller)
+	for _, want := range []string{
+		"inline Sub SidecarConnectedApps::addListener(SidecarConnectedAppsListener listener) const",
+		"&detail::retained_sidecar_connected_apps, listener_fn.release()",
+		"delete static_cast<SidecarConnectedAppsListener*>(user_data)",
+	} {
+		if !strings.Contains(wrapper.String(), want) {
+			t.Errorf("AddListener C++ wrapper is missing %q", want)
+		}
 	}
 }
 
@@ -205,6 +238,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarSshListener", "SidecarSupportListener",
+		"SidecarConnectedAppsListener",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {

@@ -824,3 +824,52 @@ func TestSidecarConnectedAppsStopsCadenceAfterLastListener(t *testing.T) {
 		}
 	})
 }
+
+// A listener that observes retirement.
+type testConnectedAppsOwnedListener func()
+
+func (self testConnectedAppsOwnedListener) OnConnectedAppsChanged() {}
+
+func (self testConnectedAppsOwnedListener) ConnectedAppsListenerDetached() {
+	self()
+}
+
+// Each registration retires once, and its retirement callback can reenter the controller.
+func TestSidecarConnectedAppsRetiresEachSubscription(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		settings := defaultSidecarConnectedAppsSettings()
+		settings.RefreshInterval = 0
+		apps := newSidecarConnectedApps(t.Context(), nil, settings)
+		defer apps.close()
+		var detached atomic.Int32
+		listener := testConnectedAppsOwnedListener(func() {
+			if _, err := apps.State(); err != nil {
+				t.Errorf("reading state on retirement: %v", err)
+			}
+			detached.Add(1)
+		})
+		first, second := apps.AddListener(listener), apps.AddListener(listener)
+		first.Close()
+		first.Close()
+		if detached.Load() != 1 || !apps.listening() {
+			t.Fatalf("one subscription closed with %d retirements, listening=%t", detached.Load(), apps.listening())
+		}
+		reentrant := apps.AddListener(testConnectedAppsOwnedListener(func() {
+			apps.close()
+			detached.Add(1)
+		}))
+		apps.close()
+		second.Close()
+		reentrant.Close()
+		synctest.Wait()
+		if detached.Load() != 3 || apps.listening() {
+			t.Fatalf("controller closed with %d retirements, listening=%t", detached.Load(), apps.listening())
+		}
+
+		rejected := apps.AddListener(listener)
+		rejected.Close()
+		if detached.Load() != 4 || apps.listening() {
+			t.Errorf("rejected subscription left %d retirements, listening=%t", detached.Load(), apps.listening())
+		}
+	})
+}

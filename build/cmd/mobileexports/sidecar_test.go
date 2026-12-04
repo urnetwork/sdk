@@ -61,6 +61,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarMailInbox",
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4).
 	"SidecarTeam",
+	// The native Connected apps screen's view controller (DESIGN-UI A5).
+	"SidecarConnectedApps",
 }
 
 // The sdk's package functions that open a Sidecar.

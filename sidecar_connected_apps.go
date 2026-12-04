@@ -14,13 +14,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
-// Hears a changed Connected apps state on a Go thread.
+// Hears a changed Connected apps state on a Go thread. A listener may close its own subscription.
 type SidecarConnectedAppsListener interface {
 	OnConnectedAppsChanged()
 }
@@ -63,6 +64,17 @@ type SidecarConnectedApps struct {
 // One subscription. Two registrations of one listener close independently.
 type sidecarConnectedAppsListen struct {
 	listener SidecarConnectedAppsListener
+	retired  atomic.Bool
+}
+
+// Stops admission and lets an owning adapter begin releasing its resources.
+func (self *sidecarConnectedAppsListen) retire() {
+	if self.retired.Swap(true) {
+		return
+	}
+	if owner, ok := self.listener.(interface{ ConnectedAppsListenerDetached() }); ok {
+		connect.HandleError(owner.ConnectedAppsListenerDetached)
+	}
 }
 
 // Identifies the selected account and Sidecar network without retaining the credential in the view.
@@ -238,6 +250,7 @@ func newSidecarConnectedAppsWith(ctx context.Context, network func() (string, ui
 
 // Ends the view, its API requests and its listeners.
 func (self *SidecarConnectedApps) close() {
+	var listeners []*sidecarConnectedAppsListen
 	self.closeOnce.Do(func() {
 		self.cancel()
 		self.stateLock.Lock()
@@ -248,12 +261,18 @@ func (self *SidecarConnectedApps) close() {
 		self.network = nil
 		self.stateScope = sidecarConnectedAppsScope{}
 		self.stateJson = sidecarConnectedAppsEmptyState
+		for listen := range self.listeners {
+			listeners = append(listeners, listen)
+		}
 		clear(self.listeners)
 		self.stateLock.Unlock()
 		if removeLocalWatch != nil {
 			removeLocalWatch()
 		}
 	})
+	for _, listen := range listeners {
+		listen.retire()
+	}
 }
 
 // Uses the person's network sign-in from api and refreshes the state. Nil clears the sign-in.
@@ -354,12 +373,14 @@ func (self *SidecarConnectedApps) AddListener(listener SidecarConnectedAppsListe
 	self.stateLock.Lock()
 	if listener == nil || self.ctx.Err() != nil {
 		self.stateLock.Unlock()
+		listen.retire()
 		return newSub(func() {})
 	}
 	self.listeners[listen] = struct{}{}
 	self.stateLock.Unlock()
 	self.Refresh()
 	return newSub(func() {
+		listen.retire()
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		delete(self.listeners, listen)
@@ -582,7 +603,7 @@ func (self *SidecarConnectedApps) notify() {
 			_, present := self.listeners[listen]
 			current := self.currentWithLock(scope)
 			self.stateLock.Unlock()
-			if present && current {
+			if present && current && !listen.retired.Load() {
 				connect.HandleError(listen.listener.OnConnectedAppsChanged)
 			}
 		}

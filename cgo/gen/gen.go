@@ -45,8 +45,9 @@ import (
 const sdkPath = "github.com/urnetwork/sdk"
 
 const snTopStandingAddListenerCName = "urnet_sn_top_standing_view_controller_add_standing_listener"
+const sidecarConnectedAppsAddListenerCName = "urnet_sidecar_connected_apps_add_listener"
 
-const snTopStandingListenerHeaderDoc = `/* Passing release_user_data transfers ownership on entry, even if registration fails.
+const retainedListenerHeaderDoc = `/* Passing release_user_data transfers ownership on entry, even if registration fails.
  * It receives listener_user_data once after retirement and all admitted calls finish.
  * Without it, the caller keeps the callback data alive through admitted calls. */`
 
@@ -194,6 +195,8 @@ var behavioralTypes = map[string]bool{
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
+	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
+	"SidecarConnectedApps": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -1131,13 +1134,21 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 		body = append(body, g.resultReturn(*resultInfo, cName)...)
 	}
 
-	// The C Standing subscription owns its user data until admitted callbacks return.
-	if cName == snTopStandingAddListenerCName {
+	// These subscriptions own native user data until admitted callbacks return.
+	switch cName {
+	case snTopStandingAddListenerCName:
 		goParams = append(goParams, "release_user_data C.urnet_sn_top_standing_cb")
 		cParams = append(cParams, "urnet_sn_top_standing_cb release_user_data")
 		body = []string{
 			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
 			"\treturn cAddSnTopStandingListener(self, listener_standing_changed, listener_user_data, release_user_data)",
+		}
+	case sidecarConnectedAppsAddListenerCName:
+		goParams = append(goParams, "release_user_data C.urnet_sidecar_connected_apps_cb")
+		cParams = append(cParams, "urnet_sidecar_connected_apps_cb release_user_data")
+		body = []string{
+			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
+			"\treturn cAddSidecarConnectedAppsListener(self, listener_on_connected_apps_changed, listener_user_data, release_user_data)",
 		}
 	}
 
@@ -1968,8 +1979,8 @@ func (g *gen) write() error {
 					b.WriteString(errorIdHeaderDoc)
 					b.WriteString("\n")
 				}
-				if e.cName == snTopStandingAddListenerCName {
-					b.WriteString(snTopStandingListenerHeaderDoc)
+				if e.cName == snTopStandingAddListenerCName || e.cName == sidecarConnectedAppsAddListenerCName {
+					b.WriteString(retainedListenerHeaderDoc)
 					b.WriteString("\n")
 				}
 				b.WriteString(e.cDecl)
