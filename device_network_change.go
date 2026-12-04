@@ -13,11 +13,9 @@ package sdk
 //     validated, constrained, metered or expensive flipped, or a signal level
 //     crossed a bar.
 //
-// Each report becomes one networkChange for the listeners here. The connect
-// screen listens to retry a failed connect when the network changes
-// (connect_view_controller_network_retry.go). A DeviceRemote hears the changes
-// of its device process through the device rpc, so the app's connect screen
-// follows the network that the tunnel sees.
+// Each report becomes one networkChange for the listeners here, and for the
+// device's retry of a failed connect (device_local_network_retry.go), which runs
+// in the process that runs the tunnel, so it also runs with the app closed.
 //
 // The offline report also sets the transport delay's NoNetwork, which hides the
 // slow internet notice (transport_delay.go). Before the host's first report the
@@ -66,8 +64,12 @@ func (self *DeviceLocal) addNetworkChangeListener(listener networkChangeListener
 	})
 }
 
-// Tells the listeners, on the caller's goroutine.
+// Tells the device's retry of a failed connect and the listeners, on the
+// caller's goroutine.
 func (self *DeviceLocal) networkChangeReported(change networkChange) {
+	if self.networkRetry != nil {
+		self.networkRetry.changed(change)
+	}
 	if self.networkChangeListeners == nil {
 		return
 	}
@@ -98,82 +100,4 @@ func (self *DeviceLocal) networkAvailabilityChanged(offline bool) {
 	} else {
 		self.networkChangeReported(networkChangeBack)
 	}
-}
-
-// The device process's network changes, which the remote hears through the
-// device rpc. A device process that predates them answers no listener, and the
-// remote hears no change.
-func (self *DeviceRemote) addNetworkChangeListener(listener networkChangeListener) Sub {
-	return addCompatibleListener(
-		self,
-		listener,
-		self.networkChangeListeners,
-		"DeviceLocalRpc.AddNetworkChangeListener",
-		"DeviceLocalRpc.RemoveNetworkChangeListener",
-	)
-}
-
-// A network change the device process pushed.
-func (self *DeviceRemote) networkChangeReported(change networkChange) {
-	listeners := func() []networkChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return listenerList(self.networkChangeListeners)
-	}()
-	for _, listener := range listeners {
-		connect.HandleError(func() {
-			listener.networkChanged(change)
-		})
-	}
-}
-
-// AddNetworkChangeListener forwards the device's network changes to the remote
-// listener listenerId.
-func (self *DeviceLocalRpc) AddNetworkChangeListener(listenerId connect.Id, _ RpcVoid) error {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.addNetworkChangeListenerWithLock(listenerId)
-	return nil
-}
-
-// Subscribes to the device once, for the first remote listener.
-func (self *DeviceLocalRpc) addNetworkChangeListenerWithLock(listenerId connect.Id) {
-	self.networkChangeListenerIds[listenerId] = true
-	if self.networkChangeListenerSub == nil {
-		self.networkChangeListenerSub = self.deviceLocal.addNetworkChangeListener(self)
-	}
-}
-
-// Unsubscribes from the device with the last remote listener.
-func (self *DeviceLocalRpc) removeNetworkChangeListenerWithLock(listenerId connect.Id) {
-	delete(self.networkChangeListenerIds, listenerId)
-	if len(self.networkChangeListenerIds) == 0 && self.networkChangeListenerSub != nil {
-		self.networkChangeListenerSub.Close()
-		self.networkChangeListenerSub = nil
-	}
-}
-
-// RemoveNetworkChangeListener stops forwarding to the remote listener
-// listenerId.
-func (self *DeviceLocalRpc) RemoveNetworkChangeListener(listenerId connect.Id, _ RpcVoid) error {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.removeNetworkChangeListenerWithLock(listenerId)
-	return nil
-}
-
-// The device's networkChangeListener. The reverse notification coalesces with
-// one still queued, so a burst of changes reaches the remote as its last one.
-// That is enough: each change only says the network moved.
-func (self *DeviceLocalRpc) networkChanged(change networkChange) {
-	self.reverseNotify("DeviceRemoteRpc.NetworkChanged", string(change))
-}
-
-// NetworkChanged re-emits a network change the device process pushed.
-func (self *DeviceRemoteRpc) NetworkChanged(change string, _ RpcVoid) error {
-	self.deviceRemote.log.Infof("[drrpc]NetworkChanged %s", change)
-	self.dispatch(func() {
-		self.deviceRemote.networkChangeReported(networkChange(change))
-	})
-	return nil
 }

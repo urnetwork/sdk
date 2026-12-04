@@ -1517,6 +1517,12 @@ type DeviceLocal struct {
 	// the network changes the host reports, for the device's own components
 	// (device_network_change.go)
 	networkChangeListeners *connect.CallbackList[networkChangeListener]
+	// retries a failed connect when the network changes
+	// (device_local_network_retry.go). Set by the constructor
+	networkRetry *networkRetry
+	// the tests' stand-in for whether the window gave up; nil reads the
+	// window's status
+	testingNetworkRetryWindowFailed atomic.Pointer[func() bool]
 	// The provider extender setting on a space that keeps no local state
 	// (F3): set by SetProvideExtender and held for the life of the device,
 	// with settings.DefaultProvideExtender in force until it is set. A space
@@ -2377,6 +2383,7 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both
 	deviceLocal.transportConnect = newTransportConnectWindow(ctx, settings, deviceLocal.notifyTransportDelay)
+	deviceLocal.networkRetry = deviceLocal.newNetworkRetry()
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(
 		ctx,
 		deviceLocal,
@@ -6086,6 +6093,9 @@ func (self *DeviceLocal) applyDestination(
 				if current && changed {
 					self.windowStatusChanged(windowStatus)
 				}
+				if current && 0 < windowStatus.ProviderStateAdded {
+					self.networkRetryConnected()
+				}
 				// expand-only events (nil providerEvents) cannot change the
 				// connected provider set
 				if current && (reset || 0 < len(providerEvents)) {
@@ -6776,6 +6786,9 @@ func (self *DeviceLocal) CloseAndWait(ctx context.Context) error {
 }
 
 func (self *DeviceLocal) close() {
+	if self.networkRetry != nil {
+		self.networkRetry.close()
+	}
 	// before any device lock: the unbind may wait on a release answer being
 	// applied
 	if self.extenderReleaseUnbind != nil {

@@ -359,7 +359,6 @@ type DeviceRemote struct {
 	hotspotProxyStatusChangeListeners        map[connect.Id]HotspotProxyStatusChangeListener
 	postQuantumUnavailableChangeListeners    map[connect.Id]PostQuantumUnavailableChangeListener
 	transportDelayChangeListeners            map[connect.Id]TransportDelayChangeListener
-	networkChangeListeners                   map[connect.Id]networkChangeListener
 	blockActionWindowChangeListeners         map[connect.Id]BlockActionWindowChangeListener
 	dnsLookupWindowChangeListeners           map[connect.Id]DnsLookupWindowChangeListener
 	blockStatsChangeListeners                map[connect.Id]BlockStatsChangeListener
@@ -654,7 +653,6 @@ func newDeviceRemoteWithOverrides(
 		hotspotProxyStatusChangeListeners:        map[connect.Id]HotspotProxyStatusChangeListener{},
 		postQuantumUnavailableChangeListeners:    map[connect.Id]PostQuantumUnavailableChangeListener{},
 		transportDelayChangeListeners:            map[connect.Id]TransportDelayChangeListener{},
-		networkChangeListeners:                   map[connect.Id]networkChangeListener{},
 		blockActionWindowChangeListeners:         map[connect.Id]BlockActionWindowChangeListener{},
 		dnsLookupWindowChangeListeners:           map[connect.Id]DnsLookupWindowChangeListener{},
 		blockStatsChangeListeners:                map[connect.Id]BlockStatsChangeListener{},
@@ -860,7 +858,6 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		HotspotProxyStatusChangeListenerIds:       slices.Collect(maps.Keys(self.hotspotProxyStatusChangeListeners)),
 		PostQuantumUnavailableChangeListenerIds:   slices.Collect(maps.Keys(self.postQuantumUnavailableChangeListeners)),
 		TransportDelayChangeListenerIds:           slices.Collect(maps.Keys(self.transportDelayChangeListeners)),
-		NetworkChangeListenerIds:                  slices.Collect(maps.Keys(self.networkChangeListeners)),
 		BlockActionWindowChangeListenerIds:        slices.Collect(maps.Keys(self.blockActionWindowChangeListeners)),
 		DnsLookupWindowChangeListenerIds:          slices.Collect(maps.Keys(self.dnsLookupWindowChangeListeners)),
 		BlockStatsChangeListenerIds:               slices.Collect(maps.Keys(self.blockStatsChangeListeners)),
@@ -8449,7 +8446,6 @@ type DeviceRemoteSyncRequest struct {
 	// notice ignores them, and the remote reads no notice
 	PostQuantumUnavailableChangeListenerIds    []connect.Id
 	TransportDelayChangeListenerIds            []connect.Id
-	NetworkChangeListenerIds                   []connect.Id
 	BlockActionWindowChangeListenerIds         []connect.Id
 	DnsLookupWindowChangeListenerIds           []connect.Id
 	BlockStatsChangeListenerIds                []connect.Id
@@ -10379,7 +10375,6 @@ type DeviceLocalRpc struct {
 	hotspotProxyStatusChangeListenerIds        map[connect.Id]bool
 	postQuantumUnavailableChangeListenerIds    map[connect.Id]bool
 	transportDelayChangeListenerIds            map[connect.Id]bool
-	networkChangeListenerIds                   map[connect.Id]bool
 	blockActionWindowChangeListenerIds         map[connect.Id]bool
 	dnsLookupWindowChangeListenerIds           map[connect.Id]bool
 	blockStatsChangeListenerIds                map[connect.Id]bool
@@ -10438,7 +10433,6 @@ type DeviceLocalRpc struct {
 	hotspotProxyStatusChangeListenerSub        Sub
 	postQuantumUnavailableChangeListenerSub    Sub
 	transportDelayChangeListenerSub            Sub
-	networkChangeListenerSub                   Sub
 	blockActionWindowChangeListenerSub         Sub
 	dnsLookupWindowChangeListenerSub           Sub
 	blockStatsChangeListenerSub                Sub
@@ -10532,7 +10526,6 @@ func newDeviceLocalRpc(
 		hotspotProxyStatusChangeListenerIds:        map[connect.Id]bool{},
 		postQuantumUnavailableChangeListenerIds:    map[connect.Id]bool{},
 		transportDelayChangeListenerIds:            map[connect.Id]bool{},
-		networkChangeListenerIds:                   map[connect.Id]bool{},
 		blockActionWindowChangeListenerIds:         map[connect.Id]bool{},
 		dnsLookupWindowChangeListenerIds:           map[connect.Id]bool{},
 		blockStatsChangeListenerIds:                map[connect.Id]bool{},
@@ -10784,9 +10777,6 @@ func (self *DeviceLocalRpc) closeService() {
 	}
 	for transportDelayChangeListenerId := range self.transportDelayChangeListenerIds {
 		self.removeTransportDelayChangeListenerWithLock(transportDelayChangeListenerId)
-	}
-	for networkChangeListenerId := range self.networkChangeListenerIds {
-		self.removeNetworkChangeListenerWithLock(networkChangeListenerId)
 	}
 	for blockActionWindowChangeListenerId, _ := range self.blockActionWindowChangeListenerIds {
 		self.removeBlockActionWindowChangeListener(blockActionWindowChangeListenerId)
@@ -11495,9 +11485,6 @@ func (self *DeviceLocalRpc) Sync(
 	}
 	for _, transportDelayChangeListenerId := range syncRequest.TransportDelayChangeListenerIds {
 		self.addTransportDelayChangeListenerWithLock(transportDelayChangeListenerId)
-	}
-	for _, networkChangeListenerId := range syncRequest.NetworkChangeListenerIds {
-		self.addNetworkChangeListenerWithLock(networkChangeListenerId)
 	}
 	for _, blockActionWindowChangeListenerId := range syncRequest.BlockActionWindowChangeListenerIds {
 		self.addBlockActionWindowChangeListener(blockActionWindowChangeListenerId)

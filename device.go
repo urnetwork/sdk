@@ -1209,8 +1209,6 @@ type device interface {
 	egressSecurityPolicy() securityPolicy
 	ingressSecurityPolicy() securityPolicy
 	logger() connect.Logger
-	// the network changes the host reports (device_network_change.go)
-	addNetworkChangeListener(listener networkChangeListener) Sub
 }
 
 // deviceLog returns the device's logger, for view controllers and other

@@ -2,9 +2,8 @@ package sdk
 
 // device_network_change_test.go -- the network changes the host reports
 // (device_network_change.go): the events each report makes, NoNetwork on the
-// transport delay, which follows only the host's own report, the transport
-// quality starting over when the network comes back, and the events crossing
-// the device rpc, also to a device process that predates them.
+// transport delay, which follows only the host's own report, and the transport
+// quality starting over when the network comes back.
 
 import (
 	"context"
@@ -181,63 +180,4 @@ func TestTransportConnectWindowRestartStalls(t *testing.T) {
 	testTransportConnectLose(t, connectWindow, carriers[0], testTransportConnectAt(base, 70))
 	testTransportConnectLose(t, connectWindow, carriers[1], testTransportConnectAt(base, 70))
 	testTransportConnectExpectLevel(t, connectWindow, delayWindow, base, 90, 1)
-}
-
-// The device process's changes cross the device rpc, and so does NoNetwork.
-func TestDeviceRemoteNetworkChanges(t *testing.T) {
-	_, networkSpace := testExtenderStatusSpace(t)
-	deviceLocal, deviceRemote := testExtenderStatusSyncedDeviceLocalRemoteWithSettings(
-		t,
-		networkSpace,
-		testTransportDelayDeviceSettings,
-	)
-	listener := newTestingNetworkChangeListener()
-	sub := deviceRemote.addNetworkChangeListener(listener)
-	defer sub.Close()
-
-	deviceLocal.SetOffline(false)
-	connect.AssertEqual(t, listener.next(t, "the network's return reached no remote listener"), networkChangeBack)
-	if deviceRemote.GetTransportDelay().NoNetwork {
-		t.Fatal("the remote reads no network while there is one")
-	}
-
-	deviceLocal.SetOffline(true)
-	connect.AssertEqual(t, listener.next(t, "no network reached no remote listener"), networkChangeLost)
-	if !deviceRemote.GetTransportDelay().NoNetwork {
-		t.Fatal("the remote does not read no network")
-	}
-
-	deviceLocal.NetworkQualityChanged()
-	connect.AssertEqual(t, listener.next(t, "the quality change reached no remote listener"), networkChangeQuality)
-	deviceLocal.NetworkChanged()
-	connect.AssertEqual(t, listener.next(t, "the move reached no remote listener"), networkChangePath)
-
-	// a resync keeps the listener: the new sync carries it to the device
-	synced := deviceRemote.syncMonitor.NotifyChannel()
-	deviceRemote.Sync()
-	select {
-	case <-synced:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the device remote did not sync again")
-	}
-	deviceLocal.NetworkQualityChanged()
-	connect.AssertEqual(t, listener.next(t, "the resync lost the remote listener"), networkChangeQuality)
-}
-
-// An app updated ahead of the device process it is attached to keeps its rpc
-// session: the device process answers no network change listener.
-func TestDeviceRemoteNetworkChangesWithoutTheMethods(t *testing.T) {
-	deviceRemote := newTestDeviceRemoteWithNoService(t)
-	service := testExtenderProvideDeviceProcess(t, deviceRemote, &testingOptionalMethodRpc{})
-
-	sub := deviceRemote.addNetworkChangeListener(newTestingNetworkChangeListener())
-	defer sub.Close()
-
-	if !deviceRemote.GetRemoteConnected() {
-		t.Fatal("the missing network change methods tore the rpc session down")
-	}
-	var reply bool
-	if err := service.Call("DeviceLocalRpc.Ping", true, &reply); err != nil || !reply {
-		t.Fatalf("the rpc session did not survive: reply = %t err = %v", reply, err)
-	}
 }
