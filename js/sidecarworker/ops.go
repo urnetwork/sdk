@@ -112,14 +112,15 @@ type Request struct {
 	// search_more's and search_cancel's search, as search's reply named it.
 	SearchId string `json:"search_id,omitempty"`
 	// search_policy's mode for all: background, wifi_charging, on_demand or never; empty restores the default.
-	Policy           string `json:"policy,omitempty"`
-	ApprovalRevision string `json:"approval_revision,omitempty"`
-	ApprovalId       string `json:"approval_id,omitempty"`
-	Decision         string `json:"decision,omitempty"`
-	Confirmation     string `json:"confirmation,omitempty"`
-	SafetyNumber     string `json:"safety_number,omitempty"`
-	TargetSidecarId  string `json:"target_sidecar_id,omitempty"`
-	MemberDevice     *bool  `json:"member_device,omitempty"`
+	Policy           string   `json:"policy,omitempty"`
+	ApprovalRevision string   `json:"approval_revision,omitempty"`
+	ApprovalId       string   `json:"approval_id,omitempty"`
+	Decision         string   `json:"decision,omitempty"`
+	Selected         []uint32 `json:"selected,omitempty"`
+	Confirmation     string   `json:"confirmation,omitempty"`
+	SafetyNumber     string   `json:"safety_number,omitempty"`
+	TargetSidecarId  string   `json:"target_sidecar_id,omitempty"`
+	MemberDevice     *bool    `json:"member_device,omitempty"`
 }
 
 // A request from its JSON, refusing a field this package does not know.
@@ -252,7 +253,7 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		refuse(request.Scope != "" || request.SinceMs != "" || request.UntilMs != "" || request.Fuzzy || request.AllowMetered, self.searchQuery) ||
 		refuse(request.PageSize != "", self.searchPageSize) || refuse(request.SearchId != "", self.searchId) ||
 		refuse(request.Policy != "", self.searchPolicy) || refuse(request.ApprovalRevision != "", self.approvalRevision) ||
-		refuse(request.ApprovalId != "" || request.Decision != "", self.approvalDecision) ||
+		refuse(request.ApprovalId != "" || request.Decision != "" || request.Selected != nil, self.approvalDecision) ||
 		refuse(request.TargetSidecarId != "" || request.MemberDevice != nil, self.browserAdmission) ||
 		refuse(request.Confirmation != "" || request.SafetyNumber != "", self.confirmation) {
 		return nil, errors.New("a field this operation does not take")
@@ -515,7 +516,7 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 		reply.Approvals, err = channel.Pending(ctx, request.ApprovalRevision)
 	case OperationApprovalDecide:
 		err = channel.Decide(ctx, sidecar.PageApprovalDecision{ApprovalId: *fields.approvalId, Decision: request.Decision,
-			Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber})
+			Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: request.Selected})
 	case OperationBrowserAdmissionPreview:
 		reply.BrowserAdmission, err = channel.PreviewBrowserAdmission(ctx, *fields.targetSidecarId, *request.MemberDevice)
 	case OperationBrowserAdmissionConfirm:
@@ -533,7 +534,8 @@ func pageApprovalRefusal(id string, err error) *Reply {
 	switch {
 	case errors.Is(err, sidecar.ErrSidecarApprovalUnknown):
 		return refusalReply(id, CodeNotFound)
-	case errors.Is(err, sidecar.ErrSidecarApprovalDecision), errors.Is(err, sidecar.ErrBrowserAdmissionConfirmation):
+	case errors.Is(err, sidecar.ErrSidecarApprovalDecision), errors.Is(err, sidecar.ErrBrowserAdmissionConfirmation),
+		errors.Is(err, sidecar.ErrApprovalSelected):
 		return refusalReply(id, CodeInvalid)
 	case errors.Is(err, sidecar.ErrSidecarApprovalNotEligible), errors.Is(err, sidecar.ErrSidecarApprovalAuthority),
 		errors.Is(err, sidecar.ErrSidecarActPresence):
