@@ -9,7 +9,8 @@ package sdk
 // (device_remote_saved_settings.go). That is what carries the setting across a
 // restart of the windows service and the linux daemon, which build a new
 // device per session and load no preferences. A remote to a hosted device
-// neither writes nor queues it.
+// neither writes nor queues it. What the app sets through a remote reaches the
+// app process's own strategy too, for its own api calls.
 
 // SetAlwaysUseExtenders writes the setting through to the device, which saves
 // and applies it at once. A device process too old to have the setter drops
@@ -44,6 +45,11 @@ func (self *DeviceRemote) SetAlwaysUseExtenders(alwaysUseExtenders bool) {
 	}()
 	if save != nil {
 		save()
+	}
+	// the app process's own api calls follow it as well
+	// (NetworkSpace.followAlwaysUseExtenders)
+	if self.networkSpace != nil && self.networkSpace.clientStrategy != nil {
+		self.networkSpace.clientStrategy.SetAlwaysUseExtenders(alwaysUseExtenders)
 	}
 }
 

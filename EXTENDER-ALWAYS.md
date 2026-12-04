@@ -66,9 +66,16 @@ the first Connect. With no device, set and read it on the signed-in account's
 It is the same record the device saves. The device created next starts with
 it on, before its `Load`; a `DeviceRemote` created next reads it with the
 tunnel down and queues it for its device. Once a device exists, set it on the
-device: a value set on the device later wins, and the LocalState setter does
-not reach a running device. A write while signed out is dropped, and a sign-out
-removes it, so the next device after a logout starts off.
+device: a value set on the device later wins. The LocalState setter reaches a
+device running in the same process (android), but not one in another process
+(the ios and macos extension, the windows service, the linux daemon). A write
+while signed out is dropped, and a sign-out removes it, so the next device
+after a logout starts off.
+
+The app's own api calls (account screens and the rest) follow the setting too,
+on every app: the app process's space puts the account's saved value on its
+strategy when it starts, and follows the LocalState setter, a sign-out and
+whatever the app sets through its `DeviceRemote`. Nothing for the apps to do.
 
 ## Where it persists
 
@@ -157,8 +164,8 @@ direct again. (Owner question 1 below.)
 1. No extender reachable: keep trying and show the state, never go direct.
 2. A providing device keeps its provider transports and extender role direct,
    since the platform must see the provider's own address.
-3. The app process's own api calls follow the setting on every app (a
-   follow-up on this branch).
+3. The app process's own api calls follow the setting on every app (done on
+   this branch).
 4. One operator location today; a second site waits.
 5. VLESS is not used while the setting is on, and the path weight turns
    neutral once the client's location is older than 7 days.

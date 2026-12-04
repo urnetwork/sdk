@@ -362,3 +362,84 @@ func TestDeviceLocalRpcCarriesAlwaysUseExtenders(t *testing.T) {
 		t.Fatalf("the sync reported %+v, expected the device's off", response.State.AlwaysUseExtenders)
 	}
 }
+
+// The app process's own api calls follow the account's setting (owner,
+// 2026-12-04): the space's strategy takes the account's setter with no device
+// at all, and a sign-out turns it off; a write while signed out is dropped
+// and changes nothing.
+func TestAlwaysUseExtendersTheAppSpaceFollowsTheAccount(t *testing.T) {
+	networkSpace, _ := newSavedSettingsTestSpace(t)
+	localState := networkSpace.GetAsyncLocalState().GetLocalState()
+	if networkSpace.clientStrategy.AlwaysUseExtenders() {
+		t.Fatal("the app space's strategy is on with nothing saved")
+	}
+	if err := localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	if !networkSpace.clientStrategy.AlwaysUseExtenders() {
+		t.Fatal("the app space's strategy did not follow the account's setting")
+	}
+	if err := localState.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if networkSpace.clientStrategy.AlwaysUseExtenders() {
+		t.Fatal("the app space's strategy kept the setting past the sign-out")
+	}
+	if err := localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	if networkSpace.clientStrategy.AlwaysUseExtenders() {
+		t.Fatal("a write while signed out reached the app space's strategy")
+	}
+}
+
+// After an app restart -- a cold manager over the same directory, no device
+// yet -- the space's strategy starts with the account's saved setting.
+func TestAlwaysUseExtendersTheAppSpaceStartsWithTheSavedSetting(t *testing.T) {
+	directory := t.TempDir()
+	manager, fixture := testingPreferenceSpaceAt(t, directory)
+	fixture.seedDistinctLogin(t)
+	if err := fixture.localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	manager.Close()
+	_, fresh := testingPreferenceSpaceAt(t, directory)
+	if !testingAlwaysStrategy(fresh).AlwaysUseExtenders() {
+		t.Fatal("after a restart the app space's strategy did not start with the saved setting")
+	}
+}
+
+// What the app sets through a remote reaches the app process's own strategy
+// too, on and off.
+func TestAlwaysUseExtendersARemoteAppliesItToTheAppSpace(t *testing.T) {
+	networkSpace, byJwt := newSavedSettingsTestSpace(t)
+	deviceRemote := newTestDeviceRemoteWithNoServiceInSpace(t, networkSpace, byJwt)
+	deviceRemote.SetAlwaysUseExtenders(true)
+	if !networkSpace.clientStrategy.AlwaysUseExtenders() {
+		t.Fatal("the remote's setting did not reach the app space's strategy")
+	}
+	deviceRemote.SetAlwaysUseExtenders(false)
+	if networkSpace.clientStrategy.AlwaysUseExtenders() {
+		t.Fatal("the remote's off did not reach the app space's strategy")
+	}
+}
+
+// A device running in the app's process takes a write of the account's
+// setting, as its space's strategy does: the last write wins, the device's
+// own or the account's.
+func TestAlwaysUseExtendersARunningDeviceFollowsTheAccountsWrite(t *testing.T) {
+	testingPreserveCatalogGlobals(t)
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	device := testingPreferenceDevice(t, fixture)
+	if err := fixture.localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	if !device.GetAlwaysUseExtenders() || !testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
+		t.Fatal("the running device did not take the account's write")
+	}
+	device.SetAlwaysUseExtenders(false)
+	if device.GetAlwaysUseExtenders() || testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
+		t.Fatal("the device's later value did not win")
+	}
+}

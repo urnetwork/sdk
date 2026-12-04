@@ -59,6 +59,11 @@ type LocalState struct {
 	// Tests hold a non-mutating preparation before final API publication.
 	// Installed before constructors start; invoked without either auth lock.
 	testingAfterDeviceAuthPrepare func(*deviceAuthPublicationGate)
+	// Told the account's always use extenders setting, as saved now, each time
+	// a write in this process may have changed it -- its setter, a sign-out --
+	// with no lock held (device_local_extender_always.go). The space's strategy
+	// and a device running in this process follow it. Never nil once built.
+	alwaysUseExtendersListeners *connect.CallbackList[func(bool)]
 	// Test-only storage barriers, installed before concurrent work. They run
 	// under authStateLock; production never installs callbacks here.
 	testingAfterAuthSnapshotRead  func()
@@ -226,6 +231,8 @@ func newLocalState(ctx context.Context, localStorageHome string) *LocalState {
 		cancel:                  cancel,
 		localStorageDir:         localStorageDir,
 		providerPriorsRetention: providerPriorsStaleAfter,
+
+		alwaysUseExtendersListeners: connect.NewCallbackList[func(bool)](),
 	}
 	// Best-effort eager migration. Reads remain compatible with legacy state if
 	// the first write cannot complete (for example, a temporarily read-only
@@ -1742,9 +1749,14 @@ func (self *LocalState) GetAllowForeground() bool {
 // persisted routing memory along with everything else per-space -- no
 // separate deletion needed here.
 func (self *LocalState) Logout() error {
-	self.authStateLock.Lock()
-	defer self.authStateLock.Unlock()
-	return self.logoutWithLock()
+	err := func() error {
+		self.authStateLock.Lock()
+		defer self.authStateLock.Unlock()
+		return self.logoutWithLock()
+	}()
+	// the account's always use extenders setting went with the account
+	self.alwaysUseExtendersStored()
+	return err
 }
 
 // Preserves explicit logout's deliberately destructive whole-store semantics,
