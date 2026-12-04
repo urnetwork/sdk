@@ -186,7 +186,7 @@ func newTestingDeviceNetworkRetry(t *testing.T, device *DeviceLocal) *testingDev
 	}
 	device.testingNetworkRetryWindowFailed.Store(&windowFailed)
 	// every app host reports the network
-	device.SetOffline(false)
+	retry.setOffline(t, false)
 	return retry
 }
 
@@ -195,6 +195,45 @@ func newTestingDeviceNetworkRetryFixture(t *testing.T) *testingDeviceNetworkRetr
 	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
 	fixture.seedDistinctLogin(t)
 	return newTestingDeviceNetworkRetry(t, testingPreferenceDevice(t, fixture))
+}
+
+// Waits until the device's retry has decided on every change noted so far:
+// the host's report only notes a change, and the retry decides on its own
+// goroutine (networkRetry.Run).
+func (self *testingDeviceNetworkRetry) decided(t *testing.T) {
+	t.Helper()
+	retry := self.device.networkRetry
+	timeout := time.After(30 * time.Second)
+	for {
+		notify, done := func() (<-chan struct{}, bool) {
+			retry.stateLock.Lock()
+			defer retry.stateLock.Unlock()
+			return retry.decidedMonitor.NotifyChannel(), retry.noteSequence <= retry.decidedSequence
+		}()
+		if done {
+			return
+		}
+		select {
+		case <-notify:
+		case <-timeout:
+			t.Fatal("the retry never decided on the network change")
+		}
+	}
+}
+
+// The host reports a change of the network's quality, and the retry decides
+// on it.
+func (self *testingDeviceNetworkRetry) qualityChanged(t *testing.T) {
+	t.Helper()
+	self.device.NetworkQualityChanged()
+	self.decided(t)
+}
+
+// The host reports whether there is a network, and the retry decides on it.
+func (self *testingDeviceNetworkRetry) setOffline(t *testing.T, offline bool) {
+	t.Helper()
+	self.device.SetOffline(offline)
+	self.decided(t)
 }
 
 // The device's connection generation: each connect starts one.
@@ -255,11 +294,11 @@ func (self *testingDeviceNetworkRetry) requireNoRetry(t *testing.T, duration tim
 // and the network comes back. One retry runs 2 s after the last change.
 func TestDeviceNetworkRetryWhenTheNetworkComesBack(t *testing.T) {
 	retry := newTestingDeviceNetworkRetryFixture(t)
-	retry.device.SetOffline(true)
+	retry.setOffline(t, true)
 	retry.connectAndFail(t)
 
 	retry.requireNoRetry(t, time.Minute, "a retry ran with no network")
-	retry.device.SetOffline(false)
+	retry.setOffline(t, false)
 	retry.requireNoRetry(t, defaultNetworkRetrySettleTimeout-time.Millisecond, "a retry ran before the network settled")
 	retry.requireRetry(t, time.Millisecond, "the network came back")
 	retry.requireNoRetry(t, time.Hour, "one change ran more than one retry")
@@ -271,7 +310,7 @@ func TestDeviceNetworkRetryWhenTheNetworkMovesOrItsQualityChanges(t *testing.T) 
 	retry := newTestingDeviceNetworkRetryFixture(t)
 	retry.connectAndFail(t)
 
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireRetry(t, defaultNetworkRetrySettleTimeout, "the network's quality changed")
 
 	// the retry fails as well, and the device moves to another network, which
@@ -292,10 +331,10 @@ func TestDeviceNetworkRetryWaitsForTheNetworkToSettle(t *testing.T) {
 	retry := newTestingDeviceNetworkRetryFixture(t)
 	retry.connectAndFail(t)
 
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireNoRetry(t, 1500*time.Millisecond, "a retry ran inside the burst")
-	retry.device.SetOffline(true)
-	retry.device.SetOffline(false)
+	retry.setOffline(t, true)
+	retry.setOffline(t, false)
 	retry.requireNoRetry(t, defaultNetworkRetrySettleTimeout-time.Millisecond, "a retry ran before the network was quiet")
 	retry.requireRetry(t, time.Millisecond, "the burst ended")
 	retry.requireNoRetry(t, time.Hour, "the burst ran more than one retry")
@@ -304,10 +343,10 @@ func TestDeviceNetworkRetryWaitsForTheNetworkToSettle(t *testing.T) {
 	// decide
 	retry.connectAndFail(t)
 	for range 9 {
-		retry.device.NetworkQualityChanged()
+		retry.qualityChanged(t)
 		retry.requireNoRetry(t, time.Second, "a retry ran while the network kept changing")
 	}
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireNoRetry(t, time.Second-time.Millisecond, "a retry ran before the longest wait")
 	retry.requireRetry(t, time.Millisecond, "the network never went quiet")
 }
@@ -317,13 +356,13 @@ func TestDeviceNetworkRetryWaitsForTheNetworkToSettle(t *testing.T) {
 func TestDeviceNetworkRetryOnlyWhileTheConnectFailed(t *testing.T) {
 	retry := newTestingDeviceNetworkRetryFixture(t)
 
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	if retry.clock.armedCount() != 0 {
 		t.Fatal("a network change scheduled a retry while disconnected")
 	}
 
 	retry.device.Reconnect(retry.location)
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	if retry.clock.armedCount() != 0 {
 		t.Fatal("a network change scheduled a retry while connecting or connected")
 	}
@@ -331,15 +370,15 @@ func TestDeviceNetworkRetryOnlyWhileTheConnectFailed(t *testing.T) {
 	// the connect fails, the network changes, and the user disconnects before
 	// the retry runs
 	retry.fail()
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	if retry.clock.armedCount() != 1 {
 		t.Fatal("the failed connect scheduled no retry")
 	}
 	retry.device.SetConnectLocation(nil)
 	retry.requireNoRetry(t, time.Hour, "a retry ran after the user's disconnect")
-	retry.device.SetOffline(true)
-	retry.device.SetOffline(false)
-	retry.device.NetworkQualityChanged()
+	retry.setOffline(t, true)
+	retry.setOffline(t, false)
+	retry.qualityChanged(t)
 	retry.requireNoRetry(t, time.Hour, "a retry ran after the user's disconnect")
 	if retry.device.GetConnectLocation() != nil || testingPreferenceConsumer(retry.device) != nil {
 		t.Fatal("the user's disconnect did not stand")
@@ -352,12 +391,12 @@ func TestDeviceNetworkRetryWaitsForTheNetwork(t *testing.T) {
 	retry := newTestingDeviceNetworkRetryFixture(t)
 	retry.connectAndFail(t)
 
-	retry.device.SetOffline(true)
+	retry.setOffline(t, true)
 	retry.requireNoRetry(t, time.Minute, "a retry ran as the network went away")
 	// the cell signal changes in a dead zone
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireNoRetry(t, time.Minute, "a retry ran with no network")
-	retry.device.SetOffline(false)
+	retry.setOffline(t, false)
 	retry.requireRetry(t, defaultNetworkRetrySettleTimeout, "the network came back")
 }
 
@@ -382,7 +421,7 @@ func TestDeviceNetworkRetryBacksOff(t *testing.T) {
 			retry.fail()
 		}
 		// the change comes as the last retry runs, so the gap decides
-		retry.device.NetworkQualityChanged()
+		retry.qualityChanged(t)
 		timeout := max(defaultNetworkRetrySettleTimeout, gap)
 		retry.requireNoRetry(t, timeout-time.Millisecond, "a retry ran inside the gap")
 		retry.requireRetry(t, time.Millisecond, "the gap passed")
@@ -390,17 +429,17 @@ func TestDeviceNetworkRetryBacksOff(t *testing.T) {
 
 	// the user's own Retry starts the count over
 	retry.connectAndFail(t)
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireRetry(t, defaultNetworkRetrySettleTimeout, "the count after the user's connect")
 
 	// a connect that works starts it over too: what the window callback does
 	// when a provider of the current window is added
 	retry.fail()
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireRetry(t, defaultNetworkRetryMinInterval, "the second retry")
 	retry.device.networkRetryConnected()
 	retry.fail()
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireRetry(t, defaultNetworkRetrySettleTimeout, "the count after a connect that worked")
 }
 
@@ -411,11 +450,11 @@ func TestDeviceNetworkRetrySkipsOutOfBalance(t *testing.T) {
 	retry.connectAndFail(t)
 
 	retry.device.netContractStatus.Store(&ContractStatus{InsufficientBalance: true})
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireNoRetry(t, time.Hour, "a retry ran out of balance")
 
 	retry.device.netContractStatus.Store(&ContractStatus{})
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireRetry(t, defaultNetworkRetrySettleTimeout, "the balance is back")
 }
 
@@ -459,7 +498,7 @@ func TestDeviceNetworkRetryNothingAfterTheUsersDisconnectAcrossARestart(t *testi
 	}
 	retry := newTestingDeviceNetworkRetry(t, device)
 	retry.connectAndFail(t)
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.device.SetConnectLocation(nil)
 	retry.requireNoRetry(t, time.Hour, "a retry ran after the user's disconnect")
 	if stored, err := fixture.localState.LoadConnectLocation(); err != nil || stored != nil {
@@ -475,9 +514,9 @@ func TestDeviceNetworkRetryNothingAfterTheUsersDisconnectAcrossARestart(t *testi
 		t.Fatal(err)
 	}
 	restarted.fail()
-	restarted.device.SetOffline(true)
-	restarted.device.SetOffline(false)
-	restarted.device.NetworkQualityChanged()
+	restarted.setOffline(t, true)
+	restarted.setOffline(t, false)
+	restarted.qualityChanged(t)
 	restarted.clock.drainArmed()
 	restarted.device.NetworkChanged()
 	restarted.requireNoRetry(t, time.Hour, "a retry ran after a restart that followed the user's disconnect")
@@ -496,7 +535,7 @@ func TestDeviceNetworkRetryWithAutoSave(t *testing.T) {
 	}
 	retry.connectAndFail(t)
 	saved := retry.device.GetLastLocalStateSaveResult()
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireRetry(t, defaultNetworkRetrySettleTimeout, "the network's quality changed")
 	if retry.device.GetLastLocalStateSaveResult() != saved {
 		t.Fatal("the retry wrote the saved connect again")
@@ -528,7 +567,7 @@ func TestDeviceNetworkRetryTheScreenFollows(t *testing.T) {
 		t.Fatalf("the failed window shows %s", status)
 	}
 	// only the screen saw the failure: nothing retries
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	retry.requireNoRetry(t, time.Hour, "the screen retried on its own")
 	if status := controller.GetConnectionStatus(); status != ConnectFailed {
 		t.Fatalf("the screen shows %s, not the failure", status)
@@ -537,7 +576,7 @@ func TestDeviceNetworkRetryTheScreenFollows(t *testing.T) {
 	// the device's window gave up too: the device retries, and the screen
 	// shows the new connect, whose window has not failed
 	retry.fail()
-	retry.device.NetworkQualityChanged()
+	retry.qualityChanged(t)
 	setWindow(connect.WindowExpandEvent{TargetSize: 2}, false)
 	retry.requireRetry(t, defaultNetworkRetrySettleTimeout, "the network's quality changed")
 	if status := controller.GetConnectionStatus(); status != DestinationSet && status != Connecting {
@@ -578,4 +617,37 @@ func TestNetworkRetryInterval(t *testing.T) {
 	if interval := retry.intervalWithLock(); interval != 0 {
 		t.Errorf("a zero gap reads %s", interval)
 	}
+}
+
+// A host's network report never waits on the device's state, which a
+// destination change holds while it builds its window (DeviceLocal.SetOffline).
+// The retry only notes the change, and its own goroutine asks the device.
+// (A quality report is left out: connect's own quality listener can read a
+// client that a rebuild is still making, which the race detector reports.)
+func TestDeviceNetworkRetryReportsReturnWhileADestinationChangeHoldsStateLock(t *testing.T) {
+	held := newHeldDestinationDeviceWithProvider(t, true)
+	device := held.device
+	device.SetOffline(false)
+
+	release, reconnectDone := held.holdReconnect(t)
+	for _, c := range []struct {
+		name   string
+		report func()
+	}{
+		{"SetOffline(true)", func() { device.SetOffline(true) }},
+		{"SetOffline(false)", func() { device.SetOffline(false) }},
+	} {
+		returned := make(chan struct{})
+		go func() {
+			c.report()
+			close(returned)
+		}()
+		select {
+		case <-returned:
+		case <-time.After(hotGetterTestGuardTimeout):
+			t.Fatalf("%s waited on stateLock while a destination change held it", c.name)
+		}
+	}
+	release()
+	<-reconnectDone
 }

@@ -2552,6 +2552,13 @@ func newDeviceLocalWithOverridesForPlatform(
 		deviceLocal.deliverNetworkChanges()
 	})
 
+	// the retry of a failed connect decides off the host's thread too
+	deviceLocal.lifecycleWorkers.Add(1)
+	go connect.HandleError(func() {
+		defer deviceLocal.lifecycleWorkers.Done()
+		deviceLocal.networkRetry.Run(deviceLocal.ctx)
+	})
+
 	// the provider extender status, coalesced to one callback per second (F3).
 	// The wake is armed here, before the goroutine exists, so a provide or
 	// setting change made the instant the constructor returns wakes the watch

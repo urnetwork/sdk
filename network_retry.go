@@ -22,10 +22,16 @@ package sdk
 // up to MaxInterval. The user's own connect, Retry among them, or a connect
 // that succeeds starts the count over.
 //
+// The host reports a change from its own threads, often its ui thread, and a
+// report must never wait on the device's state (DeviceLocal.SetOffline). So a
+// report only notes the change. The retry's own goroutine (Run) then asks the
+// device whether its connect has failed, which can wait on the device's state.
+//
 // The retry's state has its own lock, which is never held while the owner is
 // called. The clock is injected, so the tests set the times.
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -121,13 +127,29 @@ type networkRetry struct {
 	// nothing
 	timerSequence uint64
 	stopTimer     func() bool
+
+	// the changes noted and not decided yet: the kind of the last one, and
+	// the times of the first and the last
+	noted         bool
+	noteChange    networkChange
+	firstNoteTime time.Time
+	lastNoteTime  time.Time
+	noteSequence  uint64
+	// the notes Run has decided on, up to this noteSequence
+	decidedSequence uint64
+	// wakes Run for new notes
+	noteWake chan struct{}
+	// fires after each decision, for the tests
+	decidedMonitor *connect.Monitor
 }
 
 func newNetworkRetry(settings *networkRetrySettings, clock networkRetryClock, owner networkRetryOwner) *networkRetry {
 	return &networkRetry{
-		settings: settings,
-		clock:    clock,
-		owner:    owner,
+		settings:       settings,
+		clock:          clock,
+		owner:          owner,
+		noteWake:       make(chan struct{}, 1),
+		decidedMonitor: connect.NewMonitor(),
 	}
 }
 
@@ -192,9 +214,74 @@ func (self *networkRetry) stopTimerWithLock() {
 	}
 }
 
-// A network change. While the connect has failed it schedules the retry, or
-// moves the scheduled one to SettleTimeout from now.
+// A network change, on the host's thread. It is only noted, under the retry's
+// own lock, and Run decides on it: the host never waits on the device.
 func (self *networkRetry) changed(change networkChange) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closed {
+			return
+		}
+		now := self.clock.now()
+		if !self.noted {
+			self.firstNoteTime = now
+		}
+		self.noted = true
+		self.noteChange = change
+		self.lastNoteTime = now
+		self.noteSequence += 1
+	}()
+	select {
+	case self.noteWake <- struct{}{}:
+	default:
+		// a wake is pending, and its decision takes every note made by then
+	}
+}
+
+// Run decides on the noted changes until ctx ends. The device starts it on
+// its own goroutine and joins it as it closes.
+func (self *networkRetry) Run(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-self.noteWake:
+		}
+		self.decide()
+	}
+}
+
+// Takes the changes noted so far. While the connect has failed they schedule
+// the retry, or move the scheduled one to SettleTimeout after the last of
+// them.
+func (self *networkRetry) decide() {
+	var change networkChange
+	var firstNoteTime time.Time
+	var lastNoteTime time.Time
+	var noteSequence uint64
+	noted := false
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		noted = self.noted
+		change = self.noteChange
+		firstNoteTime = self.firstNoteTime
+		lastNoteTime = self.lastNoteTime
+		noteSequence = self.noteSequence
+		self.noted = false
+	}()
+	defer func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.decidedSequence = max(self.decidedSequence, noteSequence)
+		self.decidedMonitor.NotifyAll()
+	}()
+	if !noted {
+		return
+	}
+
+	// can wait on the device's state, which is why it runs here
 	generation, failed := self.owner.failed()
 	if !failed {
 		return
@@ -207,13 +294,13 @@ func (self *networkRetry) changed(change networkChange) {
 		if self.closed {
 			return
 		}
-		now := self.clock.now()
 		if !self.pending || self.pendingGeneration != generation {
-			self.firstChangeTime = now
+			self.firstChangeTime = firstNoteTime
 		}
 		self.pending = true
 		self.pendingGeneration = generation
-		self.changeTime = now
+		self.changeTime = lastNoteTime
+		now := self.clock.now()
 		self.scheduleWithLock(now)
 		scheduled = true
 		timeout = max(self.dueTimeWithLock().Sub(now), 0)
