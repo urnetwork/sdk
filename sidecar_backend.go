@@ -403,8 +403,8 @@ type sidecarRemoteBackend struct {
 	generationFloor int64
 	// A status read that crosses a pairing or state event must not clear the resulting identity.
 	identityRevision uint64
-	// Poll and event refreshes can apply replies out of the order the control session read them.
-	appliedStatusSequence uint64
+	// The newest accepted control reply. A forced event refresh can use it when an ordinary read overtakes it.
+	acceptedStatus *sidecarControlStatus
 	// Events still queued at a reconnect can predate the logout already observed in status.
 	loggedOutSidecarId *Id
 	// the network the pairing bound, nil before one
@@ -936,12 +936,21 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 	emitted, next := func() (bool, sidecarRemoteStatus) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.closed || revision != self.identityRevision || (reply.sequence != 0 && reply.sequence <= self.appliedStatusSequence) {
+		if self.closed || revision != self.identityRevision {
 			return false, self.status
+		}
+		if accepted := self.acceptedStatus; accepted != nil && reply.sequence != 0 && reply.sequence <= accepted.sequence {
+			if !fromEvents || !always || reply.sequence == accepted.sequence {
+				return false, self.status
+			}
+			// A gap still needs its state emission. The newer ordinary read may have left the state to events.
+			reply = accepted
 		}
 		// A daemon with no running core cannot report which enrollments still exist.
 		if reply.NoSidecar != "" {
-			self.appliedStatusSequence = max(self.appliedStatusSequence, reply.sequence)
+			if reply.sequence != 0 {
+				self.acceptedStatus = reply
+			}
 			if self.status.state != sidecarRemoteStateOffline || self.status.reason != "" {
 				self.status.state, self.status.reason = sidecarRemoteStateOffline, ""
 				self.identityRevision++
@@ -985,7 +994,9 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 		if hosted && sameSidecar && generation < self.generationFloor {
 			return false, current
 		}
-		self.appliedStatusSequence = max(self.appliedStatusSequence, reply.sequence)
+		if reply.sequence != 0 {
+			self.acceptedStatus = reply
+		}
 		self.statusNetworkIds = nil
 		for i := range reply.Networks {
 			if networkId := reply.Networks[i].NetworkId; networkId != nil {

@@ -492,6 +492,60 @@ func TestSidecarComputeListenerUsesTheNewestAcceptedStatus(t *testing.T) {
 	}
 }
 
+func TestSidecarComputeListenerKeepsTheGapStateFromTheNewestStatus(t *testing.T) {
+	network := sidecarControlNetworkStatus{NetworkId: NewId(), SidecarId: NewId(), State: sidecarRemoteStateOnline, Generation: 5}
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodStatus:         &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{network}},
+		sidecarControlMethodComputeBalance: testComputeBalance(true, true),
+	})
+	ctx := t.Context()
+	var states []string
+	remote := newSidecarRemoteBackend(ctx, func(context.Context) (sidecarControlChannel, error) { return daemon, nil }, defaultSidecarRemoteSettings(),
+		func(_ int64, state string, _ string, _ bool) { states = append(states, state) }, nil)
+	compute := newTestComputeListenerSidecar(t, remote).Compute()
+	if err := remote.refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	states = nil
+	remote.setEventsCarry(true)
+	clock := &testComputeListenerClock{armed: make(chan chan time.Time, 4)}
+	compute.clock = clock
+	var callbacks atomic.Int64
+	sub := compute.AddListener(testComputeListenerFunc(func() { callbacks.Add(1) }))
+	defer sub.Close()
+	tick := clock.timer(t)
+	selection := remote.computeSelection()
+	readStatus := func(state string) *sidecarControlStatus {
+		t.Helper()
+		row := network
+		row.State = state
+		testComputeListenerSetReply(daemon, sidecarControlMethodStatus, &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{row}})
+		reply := &sidecarControlStatus{}
+		if err := remote.call(ctx, sidecarControlMethodStatus, nil, false, reply); err != nil {
+			t.Fatal(err)
+		}
+		return reply
+	}
+	gap := readStatus(sidecarRemoteStateLocked)
+	ordinary := readStatus(sidecarRemoteStateOffline)
+	remote.applyStatusAt(ordinary, false, false, selection.identityRevision)
+	if state, _ := remote.state(); state != sidecarRemoteStateOnline || len(states) != 0 {
+		t.Fatal("the ordinary status read replaced the state carried by events")
+	}
+	remote.applyStatusAt(gap, true, true, selection.identityRevision)
+	state, _ := remote.state()
+	current := remote.computeSelection()
+	if state != sidecarRemoteStateOffline || len(states) != 1 || states[0] != state ||
+		current.network != selection.network || current.statusFirstRevision != selection.statusFirstRevision {
+		t.Fatalf("the gap did not emit the newest state for the same network: %s, %v", state, states)
+	}
+	tick <- clock.Now()
+	clock.timer(t)
+	if count := callbacks.Load(); count != 1 {
+		t.Errorf("the next interval delivered %d compute callbacks, want 1", count)
+	}
+}
+
 func TestSidecarComputeListenerCloseCancelsInFlightRefresh(t *testing.T) {
 	daemon := &testComputeListenerBlockedRefresh{
 		testComputeDaemon: newTestComputeDaemon(map[string]any{
