@@ -9,19 +9,24 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/sidecar"
 )
 
-func newSidecarHarnessWorkTest(t *testing.T) (*SidecarHarness, *sidecarHarnessTestRouter, context.CancelFunc) {
+func newSidecarHarnessWorkTest(t *testing.T, router sidecar.InferRouter, eventBuffer int) (*SidecarHarness, context.CancelFunc) {
 	t.Helper()
-	router := newSidecarHarnessTestRouter(t)
 	settings := sidecar.DefaultHarnessSettings()
 	settings.Work = sidecar.DefaultAgentWorkSettings()
 	settings.Work.ItemPageCount = 2
 	settings.Work.EarlierGoalPageCount = 1
+	if eventBuffer != 0 {
+		settings.EventSubscriberBufferCount = eventBuffer
+	}
+	host := &sidecarHarnessHost{workspaceDirectory: t.TempDir(), foreground: true}
 	harness, err := sidecar.NewHarness(&sidecar.HarnessArgs{
 		Settings: settings, Router: router, Journal: &sidecarHarnessTestJournal{},
 		Skill: sidecarHarnessTestSkill{}, Runs: newSidecarHarnessTestRuns(),
@@ -33,8 +38,7 @@ func newSidecarHarnessWorkTest(t *testing.T) (*SidecarHarness, *sidecarHarnessTe
 	t.Cleanup(harness.Close)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	host := &sidecarHarnessHost{workspaceDirectory: t.TempDir(), foreground: true}
-	return newSidecarHarnessOver(&sidecarComputeArgs{ctx: ctx}, harness, host, nil), router, cancel
+	return newSidecarHarnessOver(&sidecarComputeArgs{ctx: ctx}, harness, host, nil), cancel
 }
 
 func testSidecarHarnessWorkAgent(t *testing.T, view *SidecarHarness, name string) (sidecar.HarnessAgent, *SidecarHarnessWork) {
@@ -80,7 +84,8 @@ func readSidecarHarnessWorkTest[T any](t *testing.T, read func() (string, error)
 }
 
 func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
-	view, router, cancel := newSidecarHarnessWorkTest(t)
+	router := newSidecarHarnessTestRouter(t)
+	view, cancel := newSidecarHarnessWorkTest(t, router, 0)
 	agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
 	otherAgent, otherWork := testSidecarHarnessWorkAgent(t, view, "different")
 	if wrong, err := view.Work(otherAgent.Id().String(), agent.Run().Id().String()); wrong != nil ||
@@ -169,6 +174,16 @@ func TestSidecarHarnessWorkReadsExactLocalRun(t *testing.T) {
 		t.Fatalf("the retained plan changed or leaked a goal from another run: %+v", oldest)
 	}
 
+	firstClear, err := view.harness.WorkState(agent.Id(), agent.Run().Id())
+	if err != nil {
+		t.Fatal(err)
+	}
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"A later report"}`)
+	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":null}`)
+	if older := work.snapshot(firstClear); older.Revision != 4 || older.Work != nil || older.Progress != nil {
+		t.Fatal("the later no-goal measurement was attached to the previous clear")
+	}
+
 	cancel()
 	if leaked, err := work.State(); !errors.Is(err, context.Canceled) || leaked != "" {
 		t.Fatalf("the closed Sidecar returned work: %v", err)
@@ -182,7 +197,8 @@ func (self sidecarHarnessWorkTestListener) OnWorkState(state string) {
 }
 
 func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
-	view, router, closeView := newSidecarHarnessWorkTest(t)
+	router := newSidecarHarnessTestRouter(t)
+	view, closeView := newSidecarHarnessWorkTest(t, router, 0)
 	agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
 	otherAgent, _ := testSidecarHarnessWorkAgent(t, view, "different")
 	testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan,
@@ -244,6 +260,166 @@ func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 	})); !errors.Is(err, context.Canceled) || unexpected != nil {
 		t.Fatalf("a closed scope admitted a new listener: %v", err)
 	}
+}
+
+func testAwaitWorkRevision(t *testing.T, states <-chan string, revision uint64) sidecarHarnessWorkState {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), sidecarHarnessTestTimeout)
+	defer cancel()
+	for {
+		snapshot := readSidecarHarnessWorkTest[sidecarHarnessWorkState](t, func() (string, error) {
+			select {
+			case state := <-states:
+				return state, nil
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		})
+		if snapshot.Revision == revision {
+			return snapshot
+		}
+		if snapshot.Revision > revision {
+			t.Fatalf("work passed revision %d before delivering it", revision)
+		}
+	}
+}
+
+// Holds one scripted request open after the model actually starts working.
+type sidecarHarnessWorkHeldRouter struct {
+	*sidecarHarnessTestRouter
+	holdAt  atomic.Int64
+	started chan struct{}
+	release chan struct{}
+}
+
+func (self *sidecarHarnessWorkHeldRouter) Infer(ctx context.Context, request *sidecar.InferRequest) (<-chan *sidecar.InferEvent, error) {
+	if self.holdAt.Load() != int64(self.callCount()+1) {
+		return self.sidecarHarnessTestRouter.Infer(ctx, request)
+	}
+	self.holdAt.Store(0)
+	stream := make(chan *sidecar.InferEvent, 2)
+	stream <- &sidecar.InferEvent{Kind: sidecar.InferEventStart}
+	close(self.started)
+	go func() {
+		defer close(stream)
+		select {
+		case <-self.release:
+			stream <- &sidecar.InferEvent{Kind: sidecar.InferEventEnd}
+		case <-ctx.Done():
+		}
+	}()
+	return stream, nil
+}
+
+func TestSidecarHarnessWorkSamplesQueuedProgressAtDelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		router := &sidecarHarnessWorkHeldRouter{sidecarHarnessTestRouter: newSidecarHarnessTestRouter(t),
+			started: make(chan struct{}), release: make(chan struct{})}
+		view, _ := newSidecarHarnessWorkTest(t, router, 0)
+		agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
+		testSidecarHarnessWorkReport(t, view, router.sidecarHarnessTestRouter, agent, sidecar.AgentToolWorkPlan,
+			`{"goal":"Review repos","steps":[{"id":"review","title":"Review","state":"doing"}]}`)
+		testSidecarHarnessWorkReport(t, view, router.sidecarHarnessTestRouter, agent, sidecar.AgentToolWorkItems,
+			`{"step":"review","total":10,"items":[{"id":"one","name":"One","state":"doing"}]}`)
+		states := make(chan string, 16)
+		releaseListener := make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(releaseListener) })
+		defer unblock()
+		sub, err := work.Subscribe(sidecarHarnessWorkTestListener(func(state string) {
+			states <- state
+			<-releaseListener
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		testAwaitWorkRevision(t, states, 2)
+		router.script(sidecarHarnessTestToolCall("finish-one", sidecar.AgentToolWorkItems,
+			`{"step":"review","items":[{"id":"one","name":"One","state":"done"}]}`))
+		router.holdAt.Store(int64(router.callCount() + 2))
+		if err := view.Prompt(agent.Id().String(), "Continue the review."); err != nil {
+			t.Fatal(err)
+		}
+		<-router.started
+		time.Sleep(2 * view.settings.WorkUpdateMinInterval)
+		synctest.Wait()
+		deliveryAt := time.Now()
+		unblock()
+		next := testAwaitWorkRevision(t, states, 3)
+		if next.Progress == nil || next.Progress.Ended != nil || next.Progress.Done != 1 || next.Progress.Total != 10 ||
+			next.Progress.SampledAt.Before(deliveryAt) || next.Activity == nil || next.Activity.Busy != sidecar.AgentStateWorking {
+			t.Fatalf("the held callback received an older sample of the active list: %+v", next.Progress)
+		}
+		close(router.release)
+	})
+}
+
+func TestSidecarHarnessWorkRecoversAfterCoreSubscriberDrops(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		router := newSidecarHarnessTestRouter(t)
+		view, _ := newSidecarHarnessWorkTest(t, router, 1)
+		agent, work := testSidecarHarnessWorkAgent(t, view, "planner")
+		other, _ := testSidecarHarnessWorkAgent(t, view, "different")
+		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":"Initial work"}`)
+		states := make(chan string, 16)
+		entered, releaseCore, detached := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(releaseCore) })
+		defer unblock()
+		var coreCalls atomic.Int32
+		sub, err := work.subscribe(sidecarHarnessWorkTestListener(func(state string) { states <- state }),
+			func(agentId, runId sidecar.Id, listener func(*sidecar.HarnessEvent)) (*sidecar.HarnessWorkUpdate, func(), error) {
+				initial, stop, err := view.harness.SubscribeWork(agentId, runId, func(event *sidecar.HarnessEvent) {
+					if coreCalls.Add(1) == 1 {
+						close(entered)
+						<-releaseCore
+					}
+					listener(event)
+				})
+				return initial, func() {
+					stop()
+					close(detached)
+				}, err
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		testAwaitWorkRevision(t, states, 1)
+		current, err := view.harness.WorkState(agent.Id(), agent.Run().Id())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := view.harness.Emit(agent.Id(), sidecar.NewHarnessWorkUpdateEvent(current)); err != nil {
+			t.Fatal(err)
+		}
+		<-entered
+		// The real Harness listener is blocked. A second unrelated event
+		// overflows its one-entry queue and makes the Harness retire it.
+		for range 2 {
+			if err := view.harness.Emit(other.Id(), sidecar.NewHarnessEvent(sidecar.HarnessEventTurnStart)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		unblock()
+		synctest.Wait()
+		testSidecarHarnessWorkReport(t, view, router, agent, sidecar.AgentToolWorkPlan, `{"goal":null}`)
+		if cleared := testAwaitWorkRevision(t, states, 2); cleared.Work != nil || coreCalls.Load() != 1 {
+			t.Fatal("the retired core listener unexpectedly delivered the clear")
+		}
+		time.Sleep(2 * view.settings.WorkUpdateMinInterval)
+		synctest.Wait()
+		select {
+		case <-states:
+			t.Fatal("a newer sample time alone produced another no-goal callback")
+		default:
+		}
+		agent.Close()
+		select {
+		case <-detached:
+		case <-time.After(4 * view.settings.WorkUpdateMinInterval):
+			t.Fatal("the SDK observer stayed subscribed after the exact agent closed")
+		}
+	})
 }
 
 func TestSidecarHarnessWorkKeepsNewestPendingSnapshot(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ var errSidecarHarnessWorkLocal = errors.New("harness: work views require an in-p
 type SidecarHarnessWork struct {
 	ctx     context.Context
 	harness *sidecar.Harness
+	clock   sidecar.Clock
 	agentId sidecar.Id
 	runId   sidecar.Id
 }
@@ -45,7 +47,7 @@ func (self *SidecarHarness) Work(agentId, runId string) (*SidecarHarnessWork, er
 		if agentErr != nil || runErr != nil || agent == (sidecar.Id{}) || run == (sidecar.Id{}) {
 			return nil, errSidecarHarnessRequest
 		}
-		work := &SidecarHarnessWork{ctx: self.ctx(), harness: self.harness, agentId: agent, runId: run}
+		work := &SidecarHarnessWork{ctx: self.ctx(), harness: self.harness, clock: self.clock, agentId: agent, runId: run}
 		if err := work.ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -88,75 +90,113 @@ func (self *SidecarHarnessWork) State() (string, error) {
 
 // Subscribe sends an initial state, then the latest accepted work updates.
 // The report revision lets the view distinguish a plan update from a progress
-// sample. Closing the subscription releases the Harness listener.
+// sample. The view also rereads the exact run at the Harness work cadence.
+// Closing the subscription releases the Harness listener.
 func (self *SidecarHarnessWork) Subscribe(listener SidecarHarnessWorkListener) (Sub, error) {
 	return traceWithReturnError(func() (Sub, error) {
-		if listener == nil {
-			return nil, errSidecarHarnessRequest
+		return self.subscribe(listener, self.harness.SubscribeWork)
+	})
+}
+
+// Starts an observation after registering for live reports, including ones
+// accepted while the initial snapshot is being read.
+func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
+	subscribeWork func(sidecar.Id, sidecar.Id, func(*sidecar.HarnessEvent)) (*sidecar.HarnessWorkUpdate, func(), error)) (Sub, error) {
+	if listener == nil {
+		return nil, errSidecarHarnessRequest
+	}
+	if err := self.check(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(self.ctx)
+	updates := &sidecarHarnessWorkUpdates{wake: make(chan struct{}, 1)}
+	initial, unsubscribe, err := subscribeWork(self.agentId, self.runId, func(event *sidecar.HarnessEvent) {
+		if ctx.Err() == nil && event.Enclave == "" {
+			updates.offer(event.WorkUpdate())
 		}
-		if err := self.check(); err != nil {
-			return nil, err
-		}
-		ctx, cancel := context.WithCancel(self.ctx)
-		updates := &sidecarHarnessWorkUpdates{wake: make(chan struct{}, 1)}
-		initial, unsubscribe, err := self.harness.SubscribeWork(self.agentId, self.runId, func(event *sidecar.HarnessEvent) {
-			if ctx.Err() == nil && event.Enclave == "" {
-				updates.offer(event.WorkUpdate())
+	})
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	release := sync.OnceFunc(func() {
+		cancel()
+		unsubscribe()
+	})
+	stopOnClose := context.AfterFunc(self.ctx, release)
+	stop := func() {
+		stopOnClose()
+		release()
+	}
+	state := self.snapshot(initial)
+	encoded, err := self.json(state)
+	if err != nil {
+		stop()
+		return nil, err
+	}
+	go func() {
+		defer stop()
+		// A callback panic can contain private report text.
+		_ = trace(func() {
+			if ctx.Err() == nil {
+				listener.OnWorkState(encoded)
+				self.follow(ctx, listener, updates, state, sidecarHarnessWorkCursorOf(initial))
 			}
 		})
-		if err != nil {
-			cancel()
-			return nil, err
+	}()
+	return newSub(stop), nil
+}
+
+// Rereads on wakes to sample progress at delivery and on ticks to recover a
+// missed native event. A tick after the agent leaves the registry allows for
+// a final native event already offered to the Harness's own queue.
+func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarnessWorkListener,
+	updates *sidecarHarnessWorkUpdates, lastState *sidecarHarnessWorkState, lastCursor sidecarHarnessWorkCursor) {
+	interval := max(self.harness.Settings().WorkUpdateMinInterval, sidecar.DefaultHarnessSettings().WorkUpdateMinInterval)
+	tick := self.clock.After(interval)
+	missingOnTick := false
+	for ctx.Err() == nil {
+		timed := false
+		select {
+		case <-ctx.Done():
+			return
+		case <-updates.wake:
+		case <-tick:
+			timed = true
+			tick = self.clock.After(interval)
 		}
-		release := sync.OnceFunc(func() {
-			cancel()
-			unsubscribe()
-		})
-		stopOnClose := context.AfterFunc(self.ctx, release)
-		stop := func() {
-			stopOnClose()
-			release()
+		update := updates.take()
+		current, readErr := self.harness.WorkState(self.agentId, self.runId)
+		if readErr == nil && sidecarHarnessWorkCursorOf(current).compare(sidecarHarnessWorkCursorOf(update)) >= 0 {
+			update = current
 		}
-		if err := ctx.Err(); err != nil {
-			stop()
-			return nil, err
+		retire := false
+		if timed {
+			missing := false
+			if readErr != nil {
+				agent, present := self.harness.Agent(self.agentId)
+				missing = !present || agent.Run().Id() != self.runId
+			}
+			retire = missing && missingOnTick
+			missingOnTick = missing
 		}
-		initialState, err := self.json(self.snapshot(initial))
-		if err != nil {
-			stop()
-			return nil, err
-		}
-		go func() {
-			defer stop()
-			// Do not log a callback panic. The listener may include private report text in it.
-			_ = trace(func() {
-				if ctx.Err() != nil {
+		cursor := sidecarHarnessWorkCursorOf(update)
+		if (readErr == nil || update != nil) && cursor.compare(lastCursor) >= 0 {
+			lastCursor = cursor
+			state := self.snapshot(update)
+			if !reflect.DeepEqual(lastState.withoutSampleTimes(), state.withoutSampleTimes()) {
+				encoded, err := self.json(state)
+				if err != nil || ctx.Err() != nil {
 					return
 				}
-				listener.OnWorkState(initialState)
-				last := sidecarHarnessWorkCursorOf(initial)
-				for ctx.Err() == nil {
-					select {
-					case <-ctx.Done():
-						return
-					case <-updates.wake:
-					}
-					update := updates.take()
-					cursor := sidecarHarnessWorkCursorOf(update)
-					if cursor.compare(last) <= 0 {
-						continue
-					}
-					state, err := self.json(self.snapshot(update))
-					if err != nil || ctx.Err() != nil {
-						return
-					}
-					last = cursor
-					listener.OnWorkState(state)
-				}
-			})
-		}()
-		return newSub(stop), nil
-	})
+				lastState = state
+				listener.OnWorkState(encoded)
+			}
+		}
+		if retire {
+			return
+		}
+	}
 }
 
 // EarlierGoals pages the run's prior goals, including their last reported
@@ -237,16 +277,35 @@ func (self *SidecarHarnessWork) snapshot(update *sidecar.HarnessWorkUpdate) *sid
 		}
 	}
 	if state.Work == nil {
-		// A later report may have arrived since the no-goal snapshot. Only
-		// use a measurement for the no-goal state described by this update.
+		// A later report and clear can leave no goal again. Confirm this
+		// is still the same report after sampling its no-goal progress.
 		if progress, err := self.harness.WorkProgress(self.agentId, self.runId); err == nil && progress.Kind == sidecar.AgentWorkProgressNone {
-			state.Progress = &progress
+			if current, err := self.harness.WorkState(self.agentId, self.runId); err == nil &&
+				sidecarHarnessWorkCursorOf(current).revision == state.Revision {
+				state.Progress = &progress
+			}
 		}
 	}
 	if activity, err := self.harness.WorkActivity(self.agentId, self.runId); err == nil {
 		state.Activity = &activity
 	}
 	return state
+}
+
+// A time sample alone does not change the visible progress. While Working,
+// a new last-active timestamp merely records that the same work is ongoing.
+func (self sidecarHarnessWorkState) withoutSampleTimes() sidecarHarnessWorkState {
+	if self.Progress != nil {
+		progress := *self.Progress
+		progress.SampledAt = time.Time{}
+		self.Progress = &progress
+	}
+	if self.Activity != nil && self.Activity.Busy == sidecar.AgentStateWorking {
+		activity := *self.Activity
+		activity.LastActive = time.Time{}
+		self.Activity = &activity
+	}
+	return self
 }
 
 func (self *SidecarHarnessWork) json(value any) (string, error) {
