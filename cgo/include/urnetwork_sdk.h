@@ -3545,7 +3545,10 @@ void urnet_sn_fleet_device_start(uint64_t self, urnet_sn_fleet_device_cb listene
 
 /* ----- SnTopStandingViewController ----- */
 
-uint64_t urnet_sn_top_standing_view_controller_add_standing_listener(uint64_t self, urnet_sn_top_standing_cb listener_standing_changed, void* listener_user_data);
+/* Passing release_user_data transfers ownership on entry, even if registration fails.
+ * It receives listener_user_data once after retirement and all admitted calls finish.
+ * Without it, the caller keeps the callback data alive through admitted calls. */
+uint64_t urnet_sn_top_standing_view_controller_add_standing_listener(uint64_t self, urnet_sn_top_standing_cb listener_standing_changed, void* listener_user_data, urnet_sn_top_standing_cb release_user_data);
 void urnet_sn_top_standing_view_controller_close(uint64_t self);
 char* urnet_sn_top_standing_view_controller_get_standing(uint64_t self);
 void urnet_sn_top_standing_view_controller_refresh(uint64_t self);

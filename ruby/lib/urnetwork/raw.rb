@@ -1869,7 +1869,7 @@ module URnetwork
       attach_function :urnet_sn_fleet_device_leave, [:uint64, :urnet_sn_fleet_device_leave_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_fleet_device_reset, [:uint64, :pointer], :bool, blocking: true
       attach_function :urnet_sn_fleet_device_start, [:uint64, :urnet_sn_fleet_device_cb, :pointer], :void, blocking: true
-      attach_function :urnet_sn_top_standing_view_controller_add_standing_listener, [:uint64, :urnet_sn_top_standing_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sn_top_standing_view_controller_add_standing_listener, [:uint64, :urnet_sn_top_standing_cb, :pointer, :urnet_sn_top_standing_cb], :uint64, blocking: true
       attach_function :urnet_sn_top_standing_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_sn_top_standing_view_controller_get_standing, [:uint64], :pointer, blocking: true
       attach_function :urnet_sn_top_standing_view_controller_refresh, [:uint64], :void, blocking: true

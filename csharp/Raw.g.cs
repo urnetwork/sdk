@@ -1870,7 +1870,7 @@ public static partial class Raw {
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern void urnet_sn_fleet_device_leave(ulong a0, urnet_sn_fleet_device_leave_cb a1, IntPtr a2);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern byte urnet_sn_fleet_device_reset(ulong a0, out IntPtr a1);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern void urnet_sn_fleet_device_start(ulong a0, urnet_sn_fleet_device_cb a1, IntPtr a2);
-  [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern ulong urnet_sn_top_standing_view_controller_add_standing_listener(ulong a0, urnet_sn_top_standing_cb a1, IntPtr a2);
+  [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern ulong urnet_sn_top_standing_view_controller_add_standing_listener(ulong a0, urnet_sn_top_standing_cb a1, IntPtr a2, urnet_sn_top_standing_cb a3);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern void urnet_sn_top_standing_view_controller_close(ulong a0);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr urnet_sn_top_standing_view_controller_get_standing(ulong a0);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern void urnet_sn_top_standing_view_controller_refresh(ulong a0);

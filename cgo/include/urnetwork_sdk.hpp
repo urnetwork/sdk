@@ -52002,15 +52002,12 @@ inline void SnFleetDevice::start(SnFleetDeviceListener listener) const {
 	urnet_sn_fleet_device_start(handle(), listener_fn ? &detail::retained_sn_fleet_device : nullptr, listener_fn.get());
 }
 inline Sub SnTopStandingViewController::addStandingListener(SnTopStandingListener listener) const {
-	std::shared_ptr<SnTopStandingListener> listener_fn;
-	if (listener) {
-		listener_fn = std::make_shared<SnTopStandingListener>(std::move(listener));
+	if (!listener) {
+		return Sub(urnet_sn_top_standing_view_controller_add_standing_listener(handle(), nullptr, nullptr, nullptr));
 	}
-	Sub r(urnet_sn_top_standing_view_controller_add_standing_listener(handle(), listener_fn ? &detail::retained_sn_top_standing : nullptr, listener_fn.get()));
-	if (listener_fn) {
-		r.retain(listener_fn);
-	}
-	return r;
+	auto listener_fn = std::make_unique<SnTopStandingListener>(std::move(listener));
+	return Sub(urnet_sn_top_standing_view_controller_add_standing_listener(handle(), &detail::retained_sn_top_standing, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SnTopStandingListener*>(user_data); }));
 }
 inline void SnTopStandingViewController::close() const {
 	urnet_sn_top_standing_view_controller_close(handle());

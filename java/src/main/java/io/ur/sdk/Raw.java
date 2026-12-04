@@ -1870,7 +1870,7 @@ public interface Raw extends Library {
   void urnet_sn_fleet_device_leave(long a0, urnet_sn_fleet_device_leave_cb a1, Pointer a2);
   byte urnet_sn_fleet_device_reset(long a0, PointerByReference a1);
   void urnet_sn_fleet_device_start(long a0, urnet_sn_fleet_device_cb a1, Pointer a2);
-  long urnet_sn_top_standing_view_controller_add_standing_listener(long a0, urnet_sn_top_standing_cb a1, Pointer a2);
+  long urnet_sn_top_standing_view_controller_add_standing_listener(long a0, urnet_sn_top_standing_cb a1, Pointer a2, urnet_sn_top_standing_cb a3);
   void urnet_sn_top_standing_view_controller_close(long a0);
   Pointer urnet_sn_top_standing_view_controller_get_standing(long a0);
   void urnet_sn_top_standing_view_controller_refresh(long a0);

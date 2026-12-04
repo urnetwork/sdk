@@ -3429,7 +3429,7 @@ def bind(lib):
     lib.urnet_sn_fleet_device_reset.restype = c_bool
     lib.urnet_sn_fleet_device_start.argtypes = [c_uint64, urnet_sn_fleet_device_cb, c_void_p]
     lib.urnet_sn_fleet_device_start.restype = None
-    lib.urnet_sn_top_standing_view_controller_add_standing_listener.argtypes = [c_uint64, urnet_sn_top_standing_cb, c_void_p]
+    lib.urnet_sn_top_standing_view_controller_add_standing_listener.argtypes = [c_uint64, urnet_sn_top_standing_cb, c_void_p, urnet_sn_top_standing_cb]
     lib.urnet_sn_top_standing_view_controller_add_standing_listener.restype = c_uint64
     lib.urnet_sn_top_standing_view_controller_close.argtypes = [c_uint64]
     lib.urnet_sn_top_standing_view_controller_close.restype = None

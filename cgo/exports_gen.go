@@ -29536,18 +29536,9 @@ func urnet_sn_testnet_chain_settings() *C.char {
 }
 
 //export urnet_sn_top_standing_view_controller_add_standing_listener
-func urnet_sn_top_standing_view_controller_add_standing_listener(self C.uint64_t, listener_standing_changed C.urnet_sn_top_standing_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+func urnet_sn_top_standing_view_controller_add_standing_listener(self C.uint64_t, listener_standing_changed C.urnet_sn_top_standing_cb, listener_user_data unsafe.Pointer, release_user_data C.urnet_sn_top_standing_cb) C.uint64_t {
 	defer cgoGuard("urnet_sn_top_standing_view_controller_add_standing_listener")
-	self_, ok := resolveHandle[*sdk.SnTopStandingViewController](uint64(self), "urnet_sn_top_standing_view_controller_add_standing_listener")
-	if !ok {
-		return 0
-	}
-	var listener_ sdk.SnTopStandingListener
-	if listener_standing_changed != nil {
-		listener_ = &cAdapterSnTopStandingListener{cbStandingChanged: listener_standing_changed, userData: listener_user_data}
-	}
-	r0 := self_.AddStandingListener(listener_)
-	return C.uint64_t(newHandle(r0))
+	return cAddSnTopStandingListener(self, listener_standing_changed, listener_user_data, release_user_data)
 }
 
 //export urnet_sn_top_standing_view_controller_close

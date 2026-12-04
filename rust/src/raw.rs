@@ -1870,7 +1870,7 @@ pub struct Raw {
     pub urnet_sn_fleet_device_leave: unsafe extern "C" fn(u64, urnet_sn_fleet_device_leave_cb, *mut c_void) -> (),
     pub urnet_sn_fleet_device_reset: unsafe extern "C" fn(u64, *mut *mut c_char) -> bool,
     pub urnet_sn_fleet_device_start: unsafe extern "C" fn(u64, urnet_sn_fleet_device_cb, *mut c_void) -> (),
-    pub urnet_sn_top_standing_view_controller_add_standing_listener: unsafe extern "C" fn(u64, urnet_sn_top_standing_cb, *mut c_void) -> u64,
+    pub urnet_sn_top_standing_view_controller_add_standing_listener: unsafe extern "C" fn(u64, urnet_sn_top_standing_cb, *mut c_void, urnet_sn_top_standing_cb) -> u64,
     pub urnet_sn_top_standing_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_sn_top_standing_view_controller_get_standing: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sn_top_standing_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
