@@ -398,3 +398,8 @@ urnet_sn_top_standing_view_controller_get_standing
 urnet_sn_top_standing_view_controller_refresh
 urnet_sn_top_standing_view_controller_start
 urnet_sn_top_standing_view_controller_stop
+
+# The app role's foreground and OS-granted window (AN-3).
+urnet_sidecar_get_paused
+urnet_sidecar_run_window
+urnet_sidecar_set_foreground
