@@ -181,6 +181,12 @@ type ConnectViewController struct {
 	performanceProfileChangedSub      Sub
 	postQuantumUnavailableChangedSub  Sub
 	postQuantumUnavailableListeners   *connect.CallbackList[PostQuantumUnavailableListener]
+
+	// the retry of a failed connect when the network changes
+	// (connect_view_controller_network_retry.go)
+	networkRetry          *connectNetworkRetry
+	networkChangeSub      Sub
+	networkRetryStatusSub Sub
 }
 
 func newConnectViewController(ctx context.Context, device Device) *ConnectViewController {
@@ -204,6 +210,8 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 		gridListeners: connect.NewCallbackList[GridListener](),
 
 		postQuantumUnavailableListeners: connect.NewCallbackList[PostQuantumUnavailableListener](),
+
+		networkRetry: newConnectNetworkRetry(defaultConnectNetworkRetrySettings(), defaultConnectNetworkRetryClock()),
 	}
 	// if location := device.GetConnectLocation(); location != nil {
 	// 	vc.setConnected(true)
@@ -211,6 +219,8 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 	// 	vc.setConnectionStatus(DestinationSet)
 	// 	vc.setGrid()
 	// }
+	// a failed connect retries when the network changes
+	vc.listenToNetworkChanges()
 	vc.connectLocationChangedSub = device.AddConnectLocationChangeListener(vc)
 	// the device's notice that the selection has no post-quantum exits
 	vc.listenToPostQuantumUnavailable()
@@ -288,6 +298,13 @@ func (self *ConnectViewController) Close() {
 		self.connectLocationChangedSub.Close()
 		self.performanceProfileChangedSub.Close()
 		self.postQuantumUnavailableChangedSub.Close()
+		if self.networkChangeSub != nil {
+			self.networkChangeSub.Close()
+		}
+		if self.networkRetryStatusSub != nil {
+			self.networkRetryStatusSub.Close()
+		}
+		self.networkRetry.close()
 		if grid != nil {
 			grid.close()
 		}
@@ -539,28 +556,40 @@ func (self *ConnectViewController) setConnectionForGeneration(
 }
 
 func (self *ConnectViewController) Connect(location *ConnectLocation) {
+	// the user's own connect, Retry among them, starts the automatic retries
+	// after a network change over (connect_view_controller_network_retry.go)
+	self.networkRetry.reset()
+	self.connect(location, nil)
+}
+
+// The connect of Connect. retry nil is the user's gesture. The automatic
+// retry after a network change passes the generation it saw fail, and
+// connects only while that generation is current and still failed, so a
+// gesture since then wins (beginConnectGeneration). Reports whether the
+// connect started.
+func (self *ConnectViewController) connect(location *ConnectLocation, retry *uint64) bool {
 	// the user's excluded exit locations as they stand now ride with the
 	// connection (exit_location_exclusion.go), and are saved with it
 	location = self.withExcludedExitLocations(location)
 
 	if local, ok := self.device.(*DeviceLocal); ok && local.GetAutoSave() {
-		generation, accepted := self.beginLocalPreferenceGesture()
+		generation, accepted := self.beginLocalPreferenceConnect(retry)
 		if !accepted {
-			return
+			return false
 		}
 		// The local owner commits current before a consumer is changed. Its
 		// existing destination path derives Auto providing without persisting
 		// a transient derived provide mode as an explicit user preference.
 		if err := local.ReconnectChecked(location); err != nil {
 			self.setGridForGeneration(&generation)
-			return
+			return true
 		}
 		if self.generationCurrent(generation) {
 			// Default failure is explicit partial success: current is already
 			// durably selected. Never roll it back or retry destructively.
 			_ = local.SetDefaultLocationChecked(location)
 		}
-		return
+		return true
 	}
 	// self.setConnected(true)
 
@@ -572,7 +601,9 @@ func (self *ConnectViewController) Connect(location *ConnectLocation) {
 
 	// D2: a new gesture starts a new generation, so any event still in flight
 	// from the previous session's monitor is dropped by the grid gate
-	self.beginGeneration(DestinationSet)
+	if !self.beginConnectGeneration(retry) {
+		return false
+	}
 
 	if self.device.GetProvideControlMode() == ProvideControlModeAuto {
 		// enable provider
@@ -594,6 +625,7 @@ func (self *ConnectViewController) Connect(location *ConnectLocation) {
 
 	// todo - is this needed?
 	self.device.SetDefaultLocation(location)
+	return true
 }
 
 func (self *ConnectViewController) ConnectBestAvailable() {
