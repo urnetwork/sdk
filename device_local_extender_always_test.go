@@ -21,8 +21,7 @@ func testingAlwaysStrategy(fixture *testingAuthClientShape) *connect.ClientStrat
 
 // Set with autosave, the setting is on in the device and on the space's
 // strategy, and saved. After a restart -- a cold manager over the same
-// directory -- the constructor leaves it off, as it leaves every catalog
-// preference, and Load turns it on again, in the device and the strategy.
+// directory -- the new device starts with it on, and Load keeps it on.
 func TestDeviceLocalAlwaysUseExtendersPersistsAcrossARestart(t *testing.T) {
 	testingPreserveCatalogGlobals(t)
 	directory := t.TempDir()
@@ -48,8 +47,8 @@ func TestDeviceLocalAlwaysUseExtendersPersistsAcrossARestart(t *testing.T) {
 	manager.Close()
 	_, fresh := testingPreferenceSpaceAt(t, directory)
 	restored := testingPreferenceDevice(t, fresh)
-	if restored.GetAlwaysUseExtenders() || testingAlwaysStrategy(fresh).AlwaysUseExtenders() {
-		t.Fatal("the constructor restored the setting, which is Load's to apply")
+	if !restored.GetAlwaysUseExtenders() || !testingAlwaysStrategy(fresh).AlwaysUseExtenders() {
+		t.Fatal("after a restart the new device did not start with the saved setting")
 	}
 	loaded, err := restored.Load()
 	if err != nil || loaded == nil || !loaded.GetHasPreference(alwaysUseExtendersPreference) {
@@ -73,8 +72,8 @@ func TestDeviceLocalAlwaysUseExtendersPersistsAcrossARestart(t *testing.T) {
 }
 
 // The space's strategy outlives a device. The next device built on the space
-// -- after a sign-out, whose wipe removes the record -- starts with the
-// setting off, and does not inherit the last device's on.
+// takes the account's saved setting, not the last device's: a device that
+// set it without saving it leaves the next one off.
 func TestDeviceLocalAlwaysUseExtendersDoesNotCarryOverToTheNextDevice(t *testing.T) {
 	testingPreserveCatalogGlobals(t)
 	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
@@ -89,6 +88,125 @@ func TestDeviceLocalAlwaysUseExtendersDoesNotCarryOverToTheNextDevice(t *testing
 	next := testingPreferenceDevice(t, fixture)
 	if next.GetAlwaysUseExtenders() || testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
 		t.Fatal("the next device on the space inherited the last device's setting")
+	}
+}
+
+// The switch before there is a device (owner, 2026-12-04, "Always
+// available"): set on the account's local state, it starts the next device
+// with it on -- before Load -- and a remote built next queues it for its
+// device and reads it with the tunnel down.
+func TestAlwaysUseExtendersSetBeforeTheDeviceStartsTheDeviceWithIt(t *testing.T) {
+	testingPreserveCatalogGlobals(t)
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	if fixture.localState.GetAlwaysUseExtenders() {
+		t.Fatal("on with nothing saved, expected off")
+	}
+	if err := fixture.localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	if !fixture.localState.GetAlwaysUseExtenders() {
+		t.Fatal("the saved setting does not read back")
+	}
+	device := testingPreferenceDevice(t, fixture)
+	if !device.GetAlwaysUseExtenders() || !testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
+		t.Fatal("the new device did not start with the setting saved before it")
+	}
+	if !device.GetExtenderStatus().AlwaysUseExtenders {
+		t.Fatal("the new device's status does not show the setting")
+	}
+
+	networkSpace, byJwt := newSavedSettingsTestSpace(t)
+	if err := networkSpace.GetAsyncLocalState().GetLocalState().SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	deviceRemote := newTestDeviceRemoteWithNoServiceInSpace(t, networkSpace, byJwt)
+	if !deviceRemote.GetAlwaysUseExtenders() {
+		t.Fatal("a new remote does not read the setting saved before it")
+	}
+	syncRequest := deviceRemote.takeSyncRequest()
+	if !syncRequest.State.AlwaysUseExtenders.IsSet || !syncRequest.State.AlwaysUseExtenders.Value {
+		t.Fatal("a new remote does not give its device the setting saved before it")
+	}
+}
+
+// A sign-out removes the setting with the account's other settings, a write
+// while signed out is dropped, and the next device, after the next sign-in,
+// starts off.
+func TestAlwaysUseExtendersLogoutClearsIt(t *testing.T) {
+	testingPreserveCatalogGlobals(t)
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	if err := fixture.localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.localState.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if fixture.localState.GetAlwaysUseExtenders() {
+		t.Fatal("the setting outlived the sign-out")
+	}
+	if _, err := os.Stat(filepath.Join(fixture.localState.localStorageDir, alwaysUseExtendersFileName)); !os.IsNotExist(err) {
+		t.Fatalf("the record outlived the sign-out (%v)", err)
+	}
+	if err := fixture.localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	if fixture.localState.GetAlwaysUseExtenders() {
+		t.Fatal("a write while signed out was kept")
+	}
+
+	fixture.seedDistinctLogin(t)
+	device := testingPreferenceDevice(t, fixture)
+	if device.GetAlwaysUseExtenders() || testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
+		t.Fatal("the first device after the sign-out did not start off")
+	}
+}
+
+// A value set on the device after the account's wins, as the last write does:
+// on the device, its strategy and the saved record, so the next device starts
+// with it too; and through a remote, in what the remote reads, queues and
+// keeps for the next remote.
+func TestAlwaysUseExtendersSetLaterOnTheDeviceWins(t *testing.T) {
+	testingPreserveCatalogGlobals(t)
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	if err := fixture.localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	device := testingPreferenceDevice(t, fixture)
+	if err := device.SetAutoSave(true); err != nil {
+		t.Fatal(err)
+	}
+	device.SetAlwaysUseExtenders(false)
+	if device.GetAlwaysUseExtenders() || testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
+		t.Fatal("the device's later value did not win on the device and its strategy")
+	}
+	if fixture.localState.GetAlwaysUseExtenders() {
+		t.Fatal("the device's later value was not saved over the account's")
+	}
+	testingJoinPreferenceDevice(t, device)
+	if next := testingPreferenceDevice(t, fixture); next.GetAlwaysUseExtenders() {
+		t.Fatal("the next device took the account's earlier value over the device's later one")
+	}
+
+	networkSpace, byJwt := newSavedSettingsTestSpace(t)
+	localState := networkSpace.GetAsyncLocalState().GetLocalState()
+	if err := localState.SetAlwaysUseExtenders(true); err != nil {
+		t.Fatal(err)
+	}
+	deviceRemote := newTestDeviceRemoteWithNoServiceInSpace(t, networkSpace, byJwt)
+	deviceRemote.SetAlwaysUseExtenders(false)
+	if deviceRemote.GetAlwaysUseExtenders() {
+		t.Fatal("the remote's later value does not read back")
+	}
+	syncRequest := deviceRemote.takeSyncRequest()
+	if !syncRequest.State.AlwaysUseExtenders.IsSet || syncRequest.State.AlwaysUseExtenders.Value {
+		t.Fatalf("the remote gives its device %+v, expected its later off", syncRequest.State.AlwaysUseExtenders)
+	}
+	waitForSavedSettingsTestSaves(t, networkSpace)
+	if localState.GetAlwaysUseExtenders() {
+		t.Fatal("the remote's later value was not kept over the account's")
 	}
 }
 

@@ -2382,9 +2382,9 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.currentProvider.Store(provider)
 	deviceLocal.offline.Store(settings.DefaultOffline)
 	deviceLocal.vpnInterfaceWhileOffline.Store(settings.DefaultVpnInterfaceWhileOffline)
-	// always use extenders starts at its default, off, whatever a device
-	// built before on this space set; Load applies this device's own
-	deviceLocal.applyDefaultAlwaysUseExtenders()
+	// always use extenders is the account's saved setting, else off, from
+	// before anything of this device dials (device_local_extender_always.go)
+	deviceLocal.applyStoredAlwaysUseExtenders(localState)
 	deviceLocal.tunnelStarted.Store(settings.DefaultTunnelStarted)
 	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both

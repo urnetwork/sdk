@@ -1049,6 +1049,7 @@ EXPORTS
 	urnet_local_state_add_favorite_location
 	urnet_local_state_close
 	urnet_local_state_get_allow_foreground
+	urnet_local_state_get_always_use_extenders
 	urnet_local_state_get_auth_state_snapshot
 	urnet_local_state_get_block_action_overrides
 	urnet_local_state_get_blocker_enabled
@@ -1102,6 +1103,7 @@ EXPORTS
 	urnet_local_state_reset_result_get_reset
 	urnet_local_state_select_client_jwt_for_instance
 	urnet_local_state_set_allow_foreground
+	urnet_local_state_set_always_use_extenders
 	urnet_local_state_set_block_action_overrides
 	urnet_local_state_set_blocker_enabled
 	urnet_local_state_set_by_client_jwt

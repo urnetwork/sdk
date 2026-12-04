@@ -27260,6 +27260,7 @@ public:
 	void addFavoriteLocation(const std::optional<ConnectLocation>& location) const;
 	void close() const;
 	bool getAllowForeground() const;
+	bool getAlwaysUseExtenders() const;
 	LocalAuthStateSnapshot getAuthStateSnapshot() const;
 	std::optional<BlockActionOverrideList> getBlockActionOverrides() const;
 	bool getBlockerEnabled() const;
@@ -27309,6 +27310,7 @@ public:
 	void removeFavoriteLocation(const std::optional<ConnectLocation>& location) const;
 	std::string selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const;
 	void setAllowForeground(bool allow_foreground) const;
+	void setAlwaysUseExtenders(bool always_use_extenders) const;
 	void setBlockActionOverrides(const std::optional<BlockActionOverrideList>& block_action_overrides) const;
 	void setBlockerEnabled(bool blocker_enabled) const;
 	void setByClientJwt(const std::string& by_client_jwt) const;
@@ -40893,6 +40895,10 @@ inline bool LocalState::getAllowForeground() const {
 	bool r = urnet_local_state_get_allow_foreground(handle());
 	return r;
 }
+inline bool LocalState::getAlwaysUseExtenders() const {
+	bool r = urnet_local_state_get_always_use_extenders(handle());
+	return r;
+}
 inline LocalAuthStateSnapshot LocalState::getAuthStateSnapshot() const {
 	char* err_c = nullptr;
 	LocalAuthStateSnapshot r(urnet_local_state_get_auth_state_snapshot(handle(), &err_c));
@@ -41243,6 +41249,16 @@ inline void LocalState::setAllowForeground(bool allow_foreground) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_set_allow_foreground failed");
+	}
+}
+inline void LocalState::setAlwaysUseExtenders(bool always_use_extenders) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_always_use_extenders(handle(), always_use_extenders, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_always_use_extenders failed");
 	}
 }
 inline void LocalState::setBlockActionOverrides(const std::optional<BlockActionOverrideList>& block_action_overrides) const {

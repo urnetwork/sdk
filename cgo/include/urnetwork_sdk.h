@@ -2492,6 +2492,7 @@ bool urnet_local_state_add_excluded_exit_location(uint64_t self, const char* loc
 bool urnet_local_state_add_favorite_location(uint64_t self, const char* location_json, char** out_error);
 void urnet_local_state_close(uint64_t self);
 bool urnet_local_state_get_allow_foreground(uint64_t self);
+bool urnet_local_state_get_always_use_extenders(uint64_t self);
 uint64_t urnet_local_state_get_auth_state_snapshot(uint64_t self, char** out_error);
 char* urnet_local_state_get_block_action_overrides(uint64_t self);
 bool urnet_local_state_get_blocker_enabled(uint64_t self);
@@ -2541,6 +2542,7 @@ bool urnet_local_state_remove_excluded_exit_location(uint64_t self, const char* 
 bool urnet_local_state_remove_favorite_location(uint64_t self, const char* location_json, char** out_error);
 char* urnet_local_state_select_client_jwt_for_instance(uint64_t self, const char* by_client_jwt, const char* instance_id, char** out_error);
 bool urnet_local_state_set_allow_foreground(uint64_t self, bool allow_foreground, char** out_error);
+bool urnet_local_state_set_always_use_extenders(uint64_t self, bool always_use_extenders, char** out_error);
 bool urnet_local_state_set_block_action_overrides(uint64_t self, const char* block_action_overrides_json, char** out_error);
 bool urnet_local_state_set_blocker_enabled(uint64_t self, bool blocker_enabled, char** out_error);
 bool urnet_local_state_set_by_client_jwt(uint64_t self, const char* by_client_jwt, char** out_error);

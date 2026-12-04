@@ -41,10 +41,40 @@ the sdk; an app only shows the toggle and the state below.
 The setter never blocks on the network: a `DeviceRemote` sends it over the rpc
 when the device is up and queues it otherwise, as `SetBlockerEnabled` does.
 
+### Before there is a device ("Always available", owner 2026-12-04)
+
+The switch is shown even before any extender is found, and can be set before
+the first Connect. With no device, set and read it on the signed-in account's
+`LocalState`, as the apps already do for the ad blocker:
+
+- Go: `LocalState.SetAlwaysUseExtenders(alwaysUseExtenders bool) error`,
+  `LocalState.GetAlwaysUseExtenders() bool`.
+- gomobile: Swift `try localState.setAlwaysUseExtenders(true)`,
+  `localState.getAlwaysUseExtenders()`; Kotlin
+  `localState.setAlwaysUseExtenders(true)` (throws), `localState.alwaysUseExtenders`.
+- C abi:
+
+  ```c
+  bool urnet_local_state_get_always_use_extenders(uint64_t self);
+  bool urnet_local_state_set_always_use_extenders(uint64_t self, bool always_use_extenders, char** out_error);
+  ```
+
+- C++: `localState->getAlwaysUseExtenders()`,
+  `localState->setAlwaysUseExtenders(bool always_use_extenders)` (throws
+  `urnet::Error`), on `urnet::LocalState`.
+
+It is the same record the device saves. The device created next starts with
+it on, before its `Load`; a `DeviceRemote` created next reads it with the
+tunnel down and queues it for its device. Once a device exists, set it on the
+device: a value set on the device later wins, and the LocalState setter does
+not reach a running device. A write while signed out is dropped, and a sign-out
+removes it, so the next device after a logout starts off.
+
 ## Where it persists
 
 - In the device: the preference catalog entry `always-use-extenders`, the file
-  `.always_use_extenders` (a JSON boolean) in the local state directory.
+  `.always_use_extenders` (a JSON boolean) in the signed-in account's local
+  state directory, which `LocalState.SetAlwaysUseExtenders` writes too.
   `SetAlwaysUseExtenders` saves it (the hosts already turn on
   `DeviceLocal.SetAutoSave`), and `DeviceLocal.Load` applies it at the device's
   start. So it holds across app and device restarts, and it is enforced in the
@@ -62,19 +92,20 @@ when the device is up and queues it otherwise, as `SetBlockerEnabled` does.
 In the connect drawer's extender section (android `ExtenderPanel`, and its
 apple, windows and linux counterparts):
 
-1. One toggle row: "Always use extenders". Its value is
+1. One toggle row: "Always use extenders", always shown. Its value is
    `device.getAlwaysUseExtenders()` when the section appears, then
-   `ExtenderStatus.AlwaysUseExtenders` from each extender status update. A tap
-   calls `device.setAlwaysUseExtenders(on)`.
+   `ExtenderStatus.AlwaysUseExtenders` from each extender status update; with
+   no device yet, `localState.getAlwaysUseExtenders()`. A tap calls
+   `device.setAlwaysUseExtenders(on)`, or `localState.setAlwaysUseExtenders(on)`
+   when there is no device yet.
 2. A short help line under the toggle, muted style: "Connect only through
    extenders, never directly."
 3. While `ExtenderStatus.NoExtenderReachable` is true, a status line in the
    section: "No extender reachable" (the warning color the panel uses for a
    disconnected gossip state). Nothing extra while it is false.
-4. Show the extender section, toggle included, whenever
-   `ExtenderStatus.AlwaysUseExtenders` is true, even with no extender known
-   (today the panel hides when nothing is present). Otherwise the user could
-   not see why nothing connects, or turn the setting off.
+4. Show the toggle always, even before any extender is found and before the
+   first Connect (owner, 2026-12-04, "Always available"); today the panel
+   hides when nothing is present.
 
 New `ExtenderStatus` fields (gomobile getters `getAlwaysUseExtenders()`,
 `getNoExtenderReachable()`; in the C/C++ status json the keys
@@ -112,25 +143,22 @@ direct again. (Owner question 1 below.)
   pinned to h3 or dns carries on h1 meanwhile), the extender hint is read
   through the extenders for the platform's location only, and live
   transports move to extender paths when the setting turns on.
-- The device builds with the setting off and its `Load` applies the saved
-  value, as for every catalog preference; so a sign-out's next device never
-  inherits it.
+- A device is built with the account's saved value, else off, and its `Load`
+  applies the same record; a sign-out removes it, so the next device after a
+  logout starts off.
 - Off: exactly today's strategy.
 - Extender choice everywhere uses the path weight toward the operator's
   platform location (EXTENDER.md E8): weight = d(client, platform) /
   (d(client, extender) + d(extender, platform)), the inverse of the detour
   ratio, as a weight in the weighted random selection, never as a filter.
 
-## Owner questions (recommendations)
+## Decisions (2026-12-04)
 
-1. No extender reachable: keep trying and show the state, never fall back to
-   direct (recommended), or fall back after some time?
-2. Providing: a device that provides keeps its provider transports and its
-   extender role direct, since the platform must see the provider's own
-   address. Recommended: yes, the setting covers this device's own connection
-   to the network, not providing.
-3. The app process's own api calls on ios, macos, windows and linux (account
-   screens) run in the app process, which keeps its own strategy. Recommended:
-   a follow-up that applies the same rule there once each app process is known
-   to feed its own extender directory; on android the app and the device share
-   one process, so it applies there already.
+1. No extender reachable: keep trying and show the state, never go direct.
+2. A providing device keeps its provider transports and extender role direct,
+   since the platform must see the provider's own address.
+3. The app process's own api calls follow the setting on every app (a
+   follow-up on this branch).
+4. One operator location today; a second site waits.
+5. VLESS is not used while the setting is on, and the path weight turns
+   neutral once the client's location is older than 7 days.

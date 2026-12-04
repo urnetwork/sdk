@@ -14,13 +14,18 @@ package sdk
 // has no extender path, so h1 stands in for it while the setting is on
 // (windowTransportPolicy).
 //
-// The space's strategy outlives a device: a sign-out builds the next device
-// on the same space. So a device puts the strategy at the default, off, when
-// it is built (applyDefaultAlwaysUseExtenders), and never inherits the last
-// device's setting; its Load then applies its own saved value, as it applies
-// every catalog preference, and a constructor restores none of them. The apps
-// call Load right after the constructor, before a destination is set. A
-// hosted device refuses the setting, since its strategy is its host's.
+// The switch is always available (owner, 2026-12-04): an app may set it before
+// there is a device, and before the first connect, through the account's
+// local state (LocalState.SetAlwaysUseExtenders), into the same record the
+// device saves. A device takes the account's record when it is built, else
+// off (applyStoredAlwaysUseExtenders), so it is in force before anything of the
+// device dials -- the one catalog preference a constructor applies, since it
+// only ever narrows where the device dials. Load applies the same record
+// again, and a value set on the device later wins, as the last write does. A
+// sign-out removes the record with the account's other settings, so the next
+// device starts off, and the space's strategy, which outlives a device, never
+// carries a signed-out account's value into it. A hosted device refuses the
+// setting, since its strategy is its host's.
 //
 // The device's value is an atomic, read with no lock; the strategy is applied
 // after every lock is released, from the value at that moment, so concurrent
@@ -57,20 +62,26 @@ func (self *DeviceLocal) applyAlwaysUseExtendersWithLock(alwaysUseExtenders bool
 	if self.hostedIncompatibleGuarded("SetAlwaysUseExtenders") {
 		return nil, nil
 	}
-	if self.alwaysUseExtenders.Swap(alwaysUseExtenders) == alwaysUseExtenders {
-		return nil, nil
-	}
+	// applied even when the device holds the value already: the space's
+	// strategy may have been set since, by the account's record
+	self.alwaysUseExtenders.Store(alwaysUseExtenders)
 	return self.applyAlwaysUseExtenders, nil
 }
 
-// Puts the space's strategy at the default, off, as the device is built, so
-// the setting of a device built before on the same space does not carry over.
-func (self *DeviceLocal) applyDefaultAlwaysUseExtenders() {
+// Puts the account's saved setting, else off, on the space's strategy as the
+// device is built. A read of the one record, as a remote reads it for its
+// device (queueSavedSettings): a sign-out removed it with the account, so
+// what is there is the signed-in account's.
+func (self *DeviceLocal) applyStoredAlwaysUseExtenders(localState *LocalState) {
 	if self.settings.HostedIncompatible || self.clientStrategy == nil {
 		return
 	}
-	self.alwaysUseExtenders.Store(false)
-	self.clientStrategy.SetAlwaysUseExtenders(false)
+	alwaysUseExtenders := false
+	if localState != nil {
+		alwaysUseExtenders, _ = localState.alwaysUseExtendersIfSet()
+	}
+	self.alwaysUseExtenders.Store(alwaysUseExtenders)
+	self.clientStrategy.SetAlwaysUseExtenders(alwaysUseExtenders)
 }
 
 // Hands the device's value at this moment to its strategy and its window
@@ -121,6 +132,27 @@ func windowTransportPolicy(
 		}
 	}
 	return connect.TransportModeH1, nil
+}
+
+// SetAlwaysUseExtenders saves the always use extenders setting with the
+// signed-in account's settings (EXTENDER-ALWAYS.md), for an app to set before
+// there is a device or before the first connect: the device built next starts
+// with it, and a remote built next queues it for its device. It is the record
+// the device itself saves, and a sign-out removes it with the rest of the
+// account. Dropped while the space is signed out, as the other account
+// settings are (local_state_sign_in.go). It does not reach a device that is
+// running: set that one on the device.
+func (self *LocalState) SetAlwaysUseExtenders(alwaysUseExtenders bool) error {
+	return self.writeSignedIn(func() error {
+		return self.saveCatalogPreferenceWithLock(alwaysUseExtendersPreference, alwaysUseExtenders)
+	})
+}
+
+// GetAlwaysUseExtenders is the setting saved with the account, off when none
+// is.
+func (self *LocalState) GetAlwaysUseExtenders() bool {
+	alwaysUseExtenders, _ := self.alwaysUseExtendersIfSet()
+	return alwaysUseExtenders
 }
 
 // The saved setting and whether there is one; an unreadable record is none.

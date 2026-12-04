@@ -1179,6 +1179,7 @@ public interface Raw extends Library {
   byte urnet_local_state_add_favorite_location(long a0, String a1, PointerByReference a2);
   void urnet_local_state_close(long a0);
   byte urnet_local_state_get_allow_foreground(long a0);
+  byte urnet_local_state_get_always_use_extenders(long a0);
   long urnet_local_state_get_auth_state_snapshot(long a0, PointerByReference a1);
   Pointer urnet_local_state_get_block_action_overrides(long a0);
   byte urnet_local_state_get_blocker_enabled(long a0);
@@ -1228,6 +1229,7 @@ public interface Raw extends Library {
   byte urnet_local_state_remove_favorite_location(long a0, String a1, PointerByReference a2);
   Pointer urnet_local_state_select_client_jwt_for_instance(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_local_state_set_allow_foreground(long a0, byte a1, PointerByReference a2);
+  byte urnet_local_state_set_always_use_extenders(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_block_action_overrides(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_blocker_enabled(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_by_client_jwt(long a0, String a1, PointerByReference a2);
