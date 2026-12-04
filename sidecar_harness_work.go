@@ -126,7 +126,7 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 	ctx, cancel := context.WithCancel(self.ctx)
 	updates := &sidecarHarnessWorkUpdates{wake: make(chan struct{}, 1)}
 	initial, unsubscribe, err := subscribeWork(self.agentId, self.runId, func(event *sidecar.HarnessEvent) {
-		if ctx.Err() == nil && event.Enclave == "" && self.check() == nil {
+		if event.Enclave == "" && self.check() == nil && ctx.Err() == nil {
 			updates.offer(event.WorkUpdate())
 		}
 	})
@@ -154,7 +154,7 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 		// A callback panic can contain private report text.
 		_ = trace(func() {
 			deliveredAt := self.clock.Now()
-			if ctx.Err() == nil && self.check() == nil {
+			if self.check() == nil && ctx.Err() == nil {
 				listener.OnWorkState(encoded)
 				self.follow(ctx, listener, updates, state, sidecarHarnessWorkCursorOf(initial), deliveredAt)
 			}
@@ -174,7 +174,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 	tick := sidecar.ClockAfterAt(self.clock, nextDelivery)
 	missingOnTick := false
 	retire := false
-	for ctx.Err() == nil && self.check() == nil {
+	for self.check() == nil && ctx.Err() == nil {
 		timed := false
 		select {
 		case <-ctx.Done():
@@ -184,7 +184,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 			timed = true
 			tick = self.clock.After(interval)
 		}
-		if err := self.check(); err != nil {
+		if self.check() != nil || ctx.Err() != nil {
 			return
 		}
 		if self.clock.Now().Before(nextDelivery) {
@@ -215,7 +215,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 				}
 				lastState = state
 				nextDelivery = self.clock.Now().Add(interval)
-				if ctx.Err() != nil || self.check() != nil {
+				if self.check() != nil || ctx.Err() != nil {
 					return
 				}
 				listener.OnWorkState(encoded)
@@ -224,7 +224,7 @@ func (self *SidecarHarnessWork) follow(ctx context.Context, listener SidecarHarn
 		}
 		if retire {
 			state, err := self.json(&sidecarHarnessWorkClosed{Agent: self.agentId, Run: self.runId, Closed: true})
-			if err == nil && ctx.Err() == nil && self.check() == nil {
+			if err == nil && self.check() == nil && ctx.Err() == nil {
 				listener.OnWorkState(state)
 			}
 			return

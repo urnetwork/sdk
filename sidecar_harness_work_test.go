@@ -418,6 +418,47 @@ func testSidecarHarnessWorkStopsAtPublicClose(t *testing.T, holdRemoval bool) {
 	})
 }
 
+func TestSidecarHarnessWorkSubCloseCancelsHeldAdmission(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		router := newSidecarHarnessTestRouter(t)
+		view, _ := newSidecarHarnessWorkTest(t, router, 0)
+		_, work := testSidecarHarnessWorkAgent(t, view, "planner")
+		entered, release := make(chan struct{}), make(chan struct{})
+		unblock := sync.OnceFunc(func() { close(release) })
+		defer unblock()
+		var checks atomic.Int32
+		work.ownerClosed = func() bool {
+			// Registration and initial JSON check the owner before the
+			// first callback attempts to enter.
+			if checks.Add(1) == 3 {
+				close(entered)
+				<-release
+			}
+			return false
+		}
+		delivered := make(chan struct{}, 1)
+		sub, err := work.Subscribe(sidecarHarnessWorkTestListener(func(string) { delivered <- struct{}{} }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sub.Close()
+		awaitTestSidecarCloseValue(t, entered)
+		closed := make(chan struct{})
+		go func() {
+			sub.Close()
+			close(closed)
+		}()
+		awaitTestSidecarCloseValue(t, closed)
+		unblock()
+		synctest.Wait()
+		select {
+		case <-delivered:
+			t.Fatal("the listener started after its subscription closed during the owner check")
+		default:
+		}
+	})
+}
+
 func testAwaitWorkClosed(t *testing.T, states <-chan string, agent sidecar.HarnessAgent, lastRevision uint64) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), sidecarHarnessTestTimeout)
