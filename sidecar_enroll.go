@@ -19,8 +19,10 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/urnetwork/connect"
 
@@ -53,8 +55,18 @@ type sidecarChildMintResult struct {
 	Error        *AuthNetworkClientError `json:"error,omitempty"`
 }
 
+// An API refusal, including the stable code an app uses to distinguish it.
+type sidecarChildMintRefusal struct {
+	code    string
+	message string
+}
+
+func (self *sidecarChildMintRefusal) Error() string {
+	return self.message
+}
+
 // Enrolls this sidecar as a child of device's client, and answers with its sidecar_id. A refusal's result carries
-// the core's message; nothing is kept.
+// the API's code and message when minting was refused.
 func (self *Sidecar) EnrollWithDevice(device Device, callback SidecarResultCallback) {
 	trace(func() {
 		go func() {
@@ -86,14 +98,34 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 		return self.pairWithDeviceApi(ctx, remote, deviceApi)
 	case local == nil || self.host == nil:
 		return "", sidecar.ErrSidecarClosed
-	case deviceApi == nil || deviceApi.GetByJwt() == "":
+	case deviceApi == nil:
 		return "", errors.New("the device holds no client token to mint the sidecar's client with")
 	}
+	if !self.beginLocalWork() {
+		return "", sidecar.ErrSidecarClosed
+	}
+	defer self.localWork.Done()
+	self.enrollmentLock.Lock()
+	defer self.enrollmentLock.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(self.ctx, cancel)
+	defer stop()
+	deviceJwt := deviceApi.GetByJwt()
+	if deviceJwt == "" {
+		return "", errors.New("the device holds no client token to mint the sidecar's client with")
+	}
+	parentClientId, err := sidecarDeviceParent(deviceJwt)
+	if err != nil {
+		return "", err
+	}
+	before := local.Enrollment()
 	session := newSidecarApiSession(deviceApi.newSession(self.ctx))
 	previous := self.host.swapSession(session)
-	err := local.Enroll(ctx, &sidecar.SidecarEnrollCredential{
+	err = local.Enroll(ctx, &sidecar.SidecarEnrollCredential{
+		ParentClientId: sidecar.Id(parentClientId),
 		MintChild: func(ctx context.Context, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
-			result, err := mintSidecarChild(ctx, deviceApi)
+			result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
 			if err != nil {
 				return nil, err
 			}
@@ -106,6 +138,11 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 		},
 	})
 	if err != nil {
+		if previous != nil && errors.Is(err, sidecar.ErrSidecarBindingPending) && local.Enrollment().Generation != before.Generation {
+			// Recovery committed another generation. Its own token refreshes from the core's keychain.
+			previous.close()
+			previous = nil
+		}
 		self.host.swapSession(previous)
 		session.close()
 		return "", err
@@ -149,16 +186,65 @@ func awaitSidecarIdentity(ctx context.Context, local *sidecar.Sidecar) (*sidecar
 // declaring no egress. Only the child's answer comes back; the device's token stays its Api's.
 func mintSidecarChild(ctx context.Context, deviceApi *Api) (*sidecar.SidecarAuthClientResult, error) {
 	deviceJwt := deviceApi.GetByJwt()
-	sourceClientId, err := parseByJwtClientId(deviceJwt)
-	if err != nil || sourceClientId == (connect.Id{}) {
-		return nil, errors.New("the device's token names no parent client")
+	parentClientId, err := sidecarDeviceParent(deviceJwt)
+	if err != nil {
+		return nil, err
+	}
+	return mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
+}
+
+func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
+	parentClientId, err := parseByJwtClientId(deviceJwt)
+	if err != nil || parentClientId == (connect.Id{}) {
+		return connect.Id{}, errors.New("the device's token names no parent client")
+	}
+	return parentClientId, nil
+}
+
+// Mints against the same device token that supplied the recorded parent, even if the device signs in again meanwhile.
+func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id) (*sidecar.SidecarAuthClientResult, error) {
+	rawPost := deviceApi.getHttpPostRaw()
+	withCodedError := func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
+		encoded, err := rawPost(ctx, url, body, byJwt)
+		var status *connect.HttpStatusError
+		if !errors.As(err, &status) || status == nil {
+			return encoded, err
+		}
+		// API results nest error fields. Session refusals can put the code next to a plain error string.
+		var envelope struct {
+			Code        string          `json:"code"`
+			Message     string          `json:"message"`
+			Error       json.RawMessage `json:"error"`
+			ByClientJwt string          `json:"by_client_jwt"`
+		}
+		if json.Unmarshal(status.Body, &envelope) != nil {
+			return encoded, err
+		}
+		var refusal *AuthNetworkClientError
+		if json.Unmarshal(envelope.Error, &refusal) != nil || refusal == nil {
+			if envelope.Code == "" && !status.PaymentRequired() {
+				return encoded, err
+			}
+			refusal = &AuthNetworkClientError{}
+			_ = json.Unmarshal(envelope.Error, &refusal.Message)
+		}
+		if refusal.Code == "" {
+			refusal.Code = envelope.Code
+		}
+		if refusal.Message == "" {
+			refusal.Message = envelope.Message
+		}
+		if status.PaymentRequired() && refusal.Code == "" && !refusal.ClientLimitExceeded {
+			refusal.UpgradeRequired = true
+		}
+		return json.Marshal(&sidecarChildMintResult{ByClientJwt: envelope.ByClientJwt, Error: refusal})
 	}
 	reply, err := connect.HttpPostWithRawFunction(
 		ctx,
-		deviceApi.getHttpPostRaw(),
+		withCodedError,
 		fmt.Sprintf("%s/network/auth-client", deviceApi.apiUrl),
 		&sidecarChildMintArgs{
-			SourceClientId:   sourceClientId,
+			SourceClientId:   parentClientId,
 			Description:      sidecarChildDescription,
 			DeviceSpec:       sidecarChildDeviceSpec,
 			AdminRefused:     true,
@@ -170,16 +256,37 @@ func mintSidecarChild(ctx context.Context, deviceApi *Api) (*sidecar.SidecarAuth
 		connect.NewNoopApiCallback[*sidecarChildMintResult](),
 	)
 	if err != nil {
-		return nil, err
+		var status *connect.HttpStatusError
+		if !errors.As(err, &status) || status == nil {
+			return nil, err
+		}
+		if !status.PaymentRequired() {
+			return nil, fmt.Errorf("api refused the sidecar's client (HTTP %d)", status.StatusCode)
+		}
+		// Some older servers return an unstructured 402. It still means an upgrade lifts the refusal.
+		reply = &sidecarChildMintResult{Error: &AuthNetworkClientError{UpgradeRequired: true}}
 	}
-	switch {
-	case reply.Error != nil && reply.Error.UpgradeRequired:
-		return nil, errors.New("the network is at its plan's client limit")
-	case reply.Error != nil && reply.Error.ClientLimitExceeded:
-		return nil, errors.New("the network has no room for another client")
-	case reply.Error != nil:
-		return nil, errors.New("api refused the sidecar's client")
-	case reply.ByClientJwt == "":
+	if reply != nil && reply.Error != nil {
+		code, message := reply.Error.Code, reply.Error.Message
+		fallbackCode, fallbackMessage := "", "api refused the sidecar's client"
+		switch {
+		case reply.Error.UpgradeRequired:
+			fallbackCode, fallbackMessage = "upgrade_required", "the network is at its plan's client limit"
+		case reply.Error.ClientLimitExceeded:
+			fallbackCode, fallbackMessage = "client_limit_exceeded", "the network has no room for another client"
+		}
+		holdsToken := func(value string) bool {
+			return strings.Contains(value, deviceJwt) || reply.ByClientJwt != "" && strings.Contains(value, reply.ByClientJwt)
+		}
+		if code == "" || holdsToken(code) {
+			code = fallbackCode
+		}
+		if message == "" || holdsToken(message) {
+			message = fallbackMessage
+		}
+		return nil, &sidecarChildMintRefusal{code: code, message: message}
+	}
+	if reply == nil || reply.ByClientJwt == "" {
 		return nil, errors.New("api answered no token for the sidecar's client")
 	}
 	result := &sidecar.SidecarAuthClientResult{

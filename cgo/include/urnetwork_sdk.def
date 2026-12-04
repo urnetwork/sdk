@@ -1614,6 +1614,7 @@ EXPORTS
 	urnet_sidecar_calendar_set_link
 	urnet_sidecar_check_clock
 	urnet_sidecar_close
+	urnet_sidecar_close_with_callback
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
 	urnet_sidecar_compute_auto_renew
@@ -1659,6 +1660,7 @@ EXPORTS
 	urnet_sidecar_get_carried_config_records
 	urnet_sidecar_get_directory
 	urnet_sidecar_get_discovery
+	urnet_sidecar_get_enrollment
 	urnet_sidecar_get_evs
 	urnet_sidecar_get_mail
 	urnet_sidecar_get_search
@@ -1685,6 +1687,7 @@ EXPORTS
 	urnet_sidecar_harness_set_foreground
 	urnet_sidecar_harness_set_model
 	urnet_sidecar_harness_steer
+	urnet_sidecar_instance_for_network
 	urnet_sidecar_listeners
 	urnet_sidecar_listeners_add_listener
 	urnet_sidecar_listeners_confirm
@@ -1709,6 +1712,7 @@ EXPORTS
 	urnet_sidecar_mail_book_pause_category
 	urnet_sidecar_mail_book_put_entry
 	urnet_sidecar_mail_book_remove_group_member
+	urnet_sidecar_mail_book_set_inbox_settings
 	urnet_sidecar_mail_book_state
 	urnet_sidecar_mail_book_used_at
 	urnet_sidecar_mail_burn
@@ -1791,7 +1795,9 @@ EXPORTS
 	urnet_sidecar_team_create_oauth_client
 	urnet_sidecar_team_create_team
 	urnet_sidecar_team_invite
+	urnet_sidecar_team_invite_for_member
 	urnet_sidecar_team_members
+	urnet_sidecar_team_members_for_member
 	urnet_sidecar_team_plan_remove_member
 	urnet_sidecar_team_refresh
 	urnet_sidecar_team_remove_audit_webhook

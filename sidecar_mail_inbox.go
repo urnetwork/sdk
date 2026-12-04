@@ -10,7 +10,7 @@
 //
 //	State()              the Inbox folder's unread counts (sidecar.MailInboxUnread): each address with unread mail
 //	                     but a burner's, by address with its kind; each burner's, by label, its category's (B1);
-//	                     inboxes, every inbox's and group's together but the categories', All inboxes' (Q-UI-7);
+//	                     inboxes, unread mail in the member's All inboxes selection (Q-UI-7, QD-1727);
 //	                     complete, false once the core's scan bound cut the count, each count then at least what it
 //	                     says; the newest message's id and time; and unavailable, the part that could not be read
 //	AddListener(l)       OnInboxChanged once an action through the inbox or MarkSeen changed something, at each new
@@ -19,7 +19,7 @@
 //	                     on a Go thread, so hop to the UI's
 //	List(json)           {"folder", "label", "addresses", "burner_labels", "inboxes", "cursor", "limit"}: one page,
 //	                     newest first, of a folder (inbox, sent, spam, trash, archive, all, or label with its label)
-//	                     of the messages the selection takes: All inboxes with "inboxes" (B3, each message tagged by
+//	                     of the messages the selection takes: the member's All inboxes with "inboxes" (B3, each message tagged by
 //	                     its address and kind, its receiver label, validated, opportunistic or member-signed, and its
 //	                     sign-in code as "code"), one inbox or group by its address (B3's chips, B4's folders), a
 //	                     category by its burner's label (B14: its current address, every name at the label), or the
@@ -48,7 +48,7 @@
 // QD-1477): a category's earlier addresses (B14, rotation waits for dr27-design-ui-fold); a spam message's model and
 // whether it was reported (B20, the mail tools' model and spam reports are unbuilt), and an unsure call's "maybe",
 // which no threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone;
-// B9's name in Burner; and the indexer's own status at B1's top (COMPUTE §7.6's enclave_status). Nothing here logs an
+// the indexer's own status at B1's top (COMPUTE §7.6's enclave_status). Nothing here logs an
 // address, a subject or a code (I-13). Safe for concurrent use.
 
 package sdk
