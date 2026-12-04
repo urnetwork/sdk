@@ -165,7 +165,7 @@ func (self *balanceFetchStub) awaitFetch(t *testing.T, message string) {
 	t.Helper()
 	select {
 	case <-self.fetched:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal(message)
 	}
 }
@@ -184,7 +184,7 @@ func (self *confirmationStateRecorder) PurchaseConfirmationStateChanged(state st
 
 func (self *confirmationStateRecorder) await(t *testing.T, expected string, message string) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		select {
 		case state := <-self.states:
@@ -248,7 +248,7 @@ func newTestSubscriptionBalanceVc(
 
 func awaitCondition(t *testing.T, message string, condition func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testingScaled(5 * time.Second))
 	for time.Now().Before(deadline) {
 		if condition() {
 			return
@@ -343,7 +343,7 @@ func TestJwtReconciliationUpgradeDirection(t *testing.T) {
 		if !serverIsPro {
 			t.Error("upgrade direction must report serverIsPro = true")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("jwt out-of-sync never fired for the upgrade direction")
 	}
 
@@ -387,7 +387,7 @@ func TestJwtReconciliationLapseDirection(t *testing.T) {
 		if serverIsPro {
 			t.Error("lapse direction must report serverIsPro = false")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("jwt out-of-sync never fired for the lapse direction")
 	}
 	// after the load, the server wins the pro derivation
@@ -417,7 +417,7 @@ func TestJwtReconciliationLapseDirection(t *testing.T) {
 		if serverIsPro {
 			t.Error("re-fired signal must report serverIsPro = false")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("out-of-sync did not fire for a new jwt that still disagrees")
 	}
 }

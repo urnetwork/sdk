@@ -22,10 +22,9 @@ import (
 // so each step is driven by the test and nothing waits on real time but the
 // safety timeouts of a step that never comes.
 
-const (
-	renewalTestApiUrl    = "https://api.renewal.test"
-	renewalTestStepLimit = 15 * time.Second
-)
+const renewalTestApiUrl = "https://api.renewal.test"
+
+var renewalTestStepLimit = testingScaled(15 * time.Second)
 
 var renewalTestBaseTime = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 

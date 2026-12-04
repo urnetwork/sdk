@@ -39,7 +39,7 @@ func readTestAccountEpochs(t *testing.T, response string) *AccountEpochsResult {
 			t.Fatalf("account epochs = %+v, %v", a.result, a.err)
 		}
 		return a.result
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("no account epochs answer")
 		return nil
 	}

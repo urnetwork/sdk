@@ -35,7 +35,7 @@ func testingDnsOwnerDevice(t *testing.T) *DeviceLocal {
 		t.Fatal("could not build actual DNS owner device")
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := device.CloseAndWait(ctx); err != nil {
 			t.Error("DNS owner device did not join")
@@ -167,7 +167,7 @@ func TestDeviceLocalActiveDnsOwnerAnswersAdvertisedMaskThroughPacketPath(t *test
 		if !correct {
 			t.Fatal("selected mux did not answer as the advertised DNS identity")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("actual interceptor produced no DNS response")
 	}
 }

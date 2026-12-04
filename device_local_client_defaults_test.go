@@ -111,7 +111,7 @@ func testDeviceLocalWindowProfileIndependentOfHost(t *testing.T, target ByteCoun
 		previous = generator
 		device.SetConnectLocation(nil)
 	}
-	joinCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	joinCtx, cancel := context.WithTimeout(context.Background(), testingScaled(10*time.Second))
 	defer cancel()
 	if err := device.CloseAndWait(joinCtx); err != nil {
 		t.Fatal(err)

@@ -35,7 +35,7 @@ func testingProviderKeySaveResult(t *testing.T, results <-chan error) error {
 	select {
 	case err := <-results:
 		return err
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("provider key operation did not complete")
 		return nil
 	}

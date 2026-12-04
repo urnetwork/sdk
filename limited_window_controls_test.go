@@ -21,7 +21,7 @@ func disconnectLimitedWindowTestDevice(t *testing.T, device *DeviceLocal, multi 
 	if err := device.SetConnectLocationChecked(nil); err != nil {
 		t.Fatal(err)
 	}
-	join, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	join, stop := context.WithTimeout(t.Context(), testingScaled(5*time.Second))
 	defer stop()
 	if err := multi.CloseAndWait(join); err != nil {
 		t.Fatal(err)

@@ -31,7 +31,7 @@ import (
 // Status: 401}: its HttpErrorResultBody marshaled, then a newline.
 const testingSessionRevokedBody = `{"code":"session_revoked","error":"Session request could not be completed."}` + "\n"
 
-const testingLogoutCauseStepLimit = 15 * time.Second
+var testingLogoutCauseStepLimit = testingScaled(15 * time.Second)
 
 func testingWriteSessionRevoked(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")

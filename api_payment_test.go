@@ -27,7 +27,7 @@ func awaitApiResult[R any](t *testing.T, c chan connect.ApiCallbackResult[R], me
 	select {
 	case r := <-c:
 		return r
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal(message)
 		panic("unreachable")
 	}

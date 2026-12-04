@@ -36,7 +36,7 @@ func (self *testSupportWakeCallback) await(t *testing.T) *SidecarResult {
 	select {
 	case result := <-self.answered:
 		return result
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the wake never answered")
 		return nil
 	}
@@ -65,7 +65,7 @@ func (self *testSupportNotificationListener) awaitCount(t *testing.T, count int)
 	for range count {
 		select {
 		case <-self.heard:
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatal("the listener heard too little")
 		}
 	}
@@ -177,7 +177,7 @@ func TestSidecarSupportRemoteNotificationsKeepSupportsRepliesAndMoves(t *testing
 	sub.Close()
 	select {
 	case <-daemon.sessionClosed:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the watch's session stayed open after its Sub closed")
 	}
 }

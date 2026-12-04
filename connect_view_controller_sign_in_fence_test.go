@@ -169,7 +169,7 @@ func testingHeldSignInFenceGesture(t *testing.T, session *testingSignInFenceSess
 	case <-session.device.entered:
 	case <-done:
 		t.Fatalf("the gesture returned without reaching %s", method)
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatalf("the gesture never reached %s", method)
 	}
 	return done
@@ -181,7 +181,7 @@ func testingReleaseSignInFenceGesture(t *testing.T, session *testingSignInFenceS
 	session.device.releaseHeld()
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the held gesture did not return")
 	}
 }
@@ -203,7 +203,7 @@ func testingSignInFenceLogout(t *testing.T, space *testingAuthClientShape) {
 		if !success {
 			t.Fatal("the logout did not commit")
 		}
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the logout did not complete")
 	}
 }
@@ -532,7 +532,7 @@ func TestConnectViewControllerAutoSaveMirrorHeldThroughLogoutSavesNoLocation(t *
 	}()
 	select {
 	case <-mirror.entered:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the connect never reached the app's mirror")
 	}
 	// android's logout: the synchronous local state logout
@@ -542,7 +542,7 @@ func TestConnectViewControllerAutoSaveMirrorHeldThroughLogoutSavesNoLocation(t *
 	releaseMirror()
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the held connect did not return")
 	}
 

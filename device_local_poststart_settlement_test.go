@@ -99,7 +99,7 @@ func testingPostStartupPreferenceSettlement(t *testing.T, reconnect bool) {
 		if jwt != refreshed || fixture.localState.GetByClientJwt() != refreshed || device.GetClientJwt() != refreshed {
 			t.Fatal("actual event preceded the accepted durable client publication")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("successful publication did not emit the subscribed progress event")
 	}
 	// This call consumes the real publication event, without another app/RPC or
@@ -130,7 +130,7 @@ func testingPostStartupPreferenceSettlement(t *testing.T, reconnect bool) {
 		if !accepted {
 			t.Fatal("the actual current-owner publication was rejected")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("the accepted publication callback did not finish")
 	}
 }

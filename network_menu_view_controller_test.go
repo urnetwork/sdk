@@ -131,7 +131,7 @@ func (self *testingNetworkMenuClock) armed(t *testing.T) chan time.Time {
 	select {
 	case wait := <-self.waits:
 		return wait
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the refresh loop armed no wait")
 		return nil
 	}
@@ -159,7 +159,7 @@ func (self *testingNetworkMenuListener) until(t *testing.T, message string, done
 			if done(snapshot) {
 				return snapshot
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatal(message)
 			return nil
 		}
@@ -184,7 +184,7 @@ func newTestingNetworkMenuApi(t *testing.T, thisClientId *Id, networkByJwt strin
 	t.Helper()
 	api := newApi(t.Context(), nil, "https://network-menu.example")
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := api.CloseAndWait(ctx); err != nil {
 			t.Errorf("close network menu API: %v", err)
@@ -253,7 +253,7 @@ func (self *testingNetworkMenu) read(t *testing.T) {
 	t.Helper()
 	select {
 	case <-self.reads:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("no read of the devices finished")
 	}
 }
@@ -264,7 +264,7 @@ func (self *testingNetworkMenu) asked(t *testing.T) []string {
 	select {
 	case sidecarIds := <-self.asks:
 		return sidecarIds
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("no opening's live asks finished")
 		return nil
 	}
@@ -433,7 +433,7 @@ func TestNetworkMenuOpeningWithoutACloseEnds(t *testing.T) {
 		}
 		select {
 		case <-notify:
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatal("the opening never ended")
 		}
 	}

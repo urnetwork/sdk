@@ -30,7 +30,7 @@ func testingAwaitAuthBoundary(t *testing.T, boundary <-chan struct{}) {
 	t.Helper()
 	select {
 	case <-boundary:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("auth ownership boundary did not complete")
 	}
 }

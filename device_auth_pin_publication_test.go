@@ -160,7 +160,7 @@ func testingLocalConstructorPinFailure(t *testing.T, replaceInstance bool, pinFa
 		proposedInstance, settings, connect.NewId(),
 	)
 	if device != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		_ = device.CloseAndWait(ctx)
 		t.Fatal("pin activation failure returned a replacement device")
@@ -271,7 +271,7 @@ func testingLocalConstructorPinCommit(t *testing.T, authenticated bool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := device.CloseAndWait(ctx); err != nil {
 			t.Error(err)
@@ -304,7 +304,7 @@ func testingLocalConstructorPinCommit(t *testing.T, authenticated bool) {
 	if err := servingStore.CommitPeerClientKeyPin(peer, pin); !errors.Is(err, errPeerPinStoreSuperseded) {
 		t.Error("published replacement did not retire the old pin writer")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 	defer cancel()
 	if err := fixture.localDevice.CloseAndWait(ctx); err != nil {
 		t.Fatal(err)
@@ -381,7 +381,7 @@ func TestLocalConstructorSupersededAuthDoesNotPublishPins(t *testing.T) {
 		fixture.instanceId, settings, connect.NewId(),
 	)
 	if device != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		_ = device.CloseAndWait(ctx)
 		t.Fatal("superseded constructor returned a replacement device")

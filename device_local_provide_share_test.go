@@ -33,7 +33,7 @@ func (self *provideShareStatusEvents) ProvideShareStatusChanged(status *ProvideS
 // Waits for a told status that matches, the wait only a liveness bound.
 func (self *provideShareStatusEvents) waitFor(t *testing.T, match func(status *ProvideShareStatus) bool) *ProvideShareStatus {
 	t.Helper()
-	timeout := time.After(10 * time.Second)
+	timeout := time.After(testingScaled(10 * time.Second))
 	for {
 		select {
 		case status := <-self.statuses:
@@ -128,7 +128,7 @@ func TestDeviceLocalProvideShareLimiterReachesTheProvider(t *testing.T) {
 		if limiter == nil || limiter != device.provideShare.limiter || limiter.ByteRate() != 250000 {
 			t.Fatalf("provider limiter = %p at %d B/s, want the device's at 250000", limiter, limiter.ByteRate())
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("providing built no provider")
 	}
 	device.SetProvideShareLimits(&ProvideShareLimits{MaxBytesPerSecond: 500000})

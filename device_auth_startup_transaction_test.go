@@ -44,7 +44,7 @@ func testingFailedConstructorProposedAuth(t *testing.T, replaceInstance bool) {
 		proposedInstance, settings, connect.NewId(),
 	)
 	if device != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		_ = device.CloseAndWait(ctx)
 		t.Fatal("allocation failure returned a replacement device")
@@ -135,18 +135,18 @@ func testingConstructorDuringPendingRefreshPersistence(t *testing.T, remote bool
 	var built testingAuthConstructorResult
 	select {
 	case built = <-constructorDone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		resume()
 		t.Error("constructor joined another device's parked callback")
 		select {
 		case built = <-constructorDone:
-		case <-time.After(5 * time.Second):
+		case <-time.After(testingScaled(5 * time.Second)):
 			t.Fatal("constructor did not finish after releasing the parked callback")
 		}
 	}
 	t.Cleanup(func() {
 		resume()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if built.local != nil {
 			if err := built.local.CloseAndWait(ctx); err != nil {

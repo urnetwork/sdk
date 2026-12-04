@@ -74,7 +74,7 @@ func (self *testExtenderStatusPassFixture) awaitPass(t *testing.T) {
 	t.Helper()
 	select {
 	case <-self.passReached:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the extender pass did not reach its controlled status boundary")
 	}
 }

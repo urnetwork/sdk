@@ -1025,7 +1025,7 @@ func (self *recordingLedgerClaimCallback) wait(t *testing.T) []testLedgerClaimEv
 	t.Helper()
 	select {
 	case <-self.done:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the claim did not finish")
 	}
 	self.mutex.Lock()

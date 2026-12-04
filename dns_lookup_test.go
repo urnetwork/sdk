@@ -455,6 +455,205 @@ func TestDnsLookupViewControllerKeepsTheBlockActionWindow(t *testing.T) {
 	}
 }
 
+// A window of lookups with their own ids, oldest first, all of them now.
+func testingDnsLookupWindow(names ...string) *DnsLookupWindow {
+	lookups := NewDnsLookupList()
+	for _, name := range names {
+		lookups.Add(&DnsLookup{DnsLookupId: NewId(), Name: name, Time: time.Now().UnixMilli()})
+	}
+	return &DnsLookupWindow{DnsLookups: lookups}
+}
+
+func testingDnsLookupListNames(lookups *DnsLookupList) []string {
+	return testingDnsLookupNames(&DnsLookupWindow{DnsLookups: lookups})
+}
+
+// Away from its top the list holds still under the reader: it keeps the
+// lookups it had, in their order, and counts the newer ones as pending. Back
+// at the top it shows them all, and leaving again holds at the new newest.
+func TestDnsLookupViewControllerHoldsStillAwayFromItsTop(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newDnsLookupViewController(ctx, newDnsLookupTestDevice())
+	defer vc.Close()
+
+	window := testingDnsLookupWindow("a", "b")
+	add := func(names ...string) {
+		window = &DnsLookupWindow{DnsLookups: &DnsLookupList{exportedList[*DnsLookup]{
+			values: append(slices.Clone(window.DnsLookups.values), testingDnsLookupWindow(names...).DnsLookups.values...),
+		}}}
+		vc.DnsLookupWindowChanged(window)
+	}
+	requireShown := func(pending int, names ...string) {
+		t.Helper()
+		if shown := testingDnsLookupListNames(vc.GetDnsLookups()); !slices.Equal(shown, names) {
+			t.Fatalf("shown = %v, expected %v", shown, names)
+		}
+		if vc.PendingCount() != pending {
+			t.Fatalf("pending = %d, expected %d", vc.PendingCount(), pending)
+		}
+	}
+
+	vc.DnsLookupWindowChanged(window)
+	requireShown(0, "a", "b")
+	// at the top a new lookup shows at once
+	add("c")
+	requireShown(0, "a", "b", "c")
+
+	vc.SetAtTop(false)
+	requireShown(0, "a", "b", "c")
+	add("d")
+	requireShown(1, "a", "b", "c")
+	add("e", "f")
+	requireShown(3, "a", "b", "c")
+	// the same report again changes nothing
+	vc.SetAtTop(false)
+	requireShown(3, "a", "b", "c")
+
+	vc.SetAtTop(true)
+	requireShown(0, "a", "b", "c", "d", "e", "f")
+	add("g")
+	requireShown(0, "a", "b", "c", "d", "e", "f", "g")
+
+	vc.SetAtTop(false)
+	add("h")
+	requireShown(1, "a", "b", "c", "d", "e", "f", "g")
+}
+
+// A list that held still keeps aging. Once every lookup it showed has aged
+// out it shows what came since, rather than stay empty behind the pill, and
+// holds there.
+func TestDnsLookupViewControllerHeldListAgesOut(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newDnsLookupViewController(ctx, newDnsLookupTestDevice())
+	defer vc.Close()
+
+	now := time.Now()
+	lookups := NewDnsLookupList()
+	lookups.Add(&DnsLookup{DnsLookupId: NewId(), Name: "a", Time: now.Add(-200 * time.Second).UnixMilli()})
+	lookups.Add(&DnsLookup{DnsLookupId: NewId(), Name: "b", Time: now.Add(-100 * time.Second).UnixMilli()})
+	vc.DnsLookupWindowChanged(&DnsLookupWindow{DnsLookups: lookups})
+	vc.SetAtTop(false)
+	lookups = &DnsLookupList{exportedList[*DnsLookup]{values: append(slices.Clone(lookups.values),
+		&DnsLookup{DnsLookupId: NewId(), Name: "c", Time: now.UnixMilli()})}}
+	vc.DnsLookupWindowChanged(&DnsLookupWindow{DnsLookups: lookups})
+
+	// a minute and a half later, as far as the window knows
+	vc.SetWindowDurationSeconds(150)
+	if shown := testingDnsLookupListNames(vc.GetDnsLookups()); !slices.Equal(shown, []string{"b"}) || vc.PendingCount() != 1 {
+		t.Fatalf("shown = %v pending %d, expected [b] pending 1", shown, vc.PendingCount())
+	}
+	vc.SetWindowDurationSeconds(50)
+	if shown := testingDnsLookupListNames(vc.GetDnsLookups()); !slices.Equal(shown, []string{"c"}) || vc.PendingCount() != 0 {
+		t.Fatalf("shown = %v pending %d, expected [c] pending 0", shown, vc.PendingCount())
+	}
+	lookups = &DnsLookupList{exportedList[*DnsLookup]{values: append(slices.Clone(lookups.values),
+		&DnsLookup{DnsLookupId: NewId(), Name: "d", Time: now.UnixMilli()})}}
+	vc.DnsLookupWindowChanged(&DnsLookupWindow{DnsLookups: lookups})
+	if shown := testingDnsLookupListNames(vc.GetDnsLookups()); !slices.Equal(shown, []string{"c"}) || vc.PendingCount() != 1 {
+		t.Fatalf("shown = %v pending %d, expected [c] pending 1", shown, vc.PendingCount())
+	}
+}
+
+// The count cap never takes a row from under the reader: it counts the rows
+// the list shows and the pending ones apart. Back at the top the newest stay.
+func TestDnsLookupViewControllerCapsHeldAndPendingApart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newDnsLookupViewController(ctx, newDnsLookupTestDevice())
+	defer vc.Close()
+	vc.SetMaxDnsLookups(3)
+
+	names := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	window := testingDnsLookupWindow(names...)
+	report := func(count int) {
+		vc.DnsLookupWindowChanged(&DnsLookupWindow{DnsLookups: &DnsLookupList{exportedList[*DnsLookup]{
+			values: slices.Clone(window.DnsLookups.values[:count]),
+		}}})
+	}
+	requireShown := func(pending int, names ...string) {
+		t.Helper()
+		if shown := testingDnsLookupListNames(vc.GetDnsLookups()); !slices.Equal(shown, names) || vc.PendingCount() != pending {
+			t.Fatalf("shown = %v pending %d, expected %v pending %d", shown, vc.PendingCount(), names, pending)
+		}
+	}
+
+	report(4)
+	requireShown(0, "b", "c", "d")
+	vc.SetAtTop(false)
+	report(6)
+	requireShown(2, "b", "c", "d")
+	report(8)
+	// at most the cap pends: no more than it would show
+	requireShown(3, "b", "c", "d")
+	vc.SetAtTop(true)
+	requireShown(0, "f", "g", "h")
+}
+
+// A list that was empty when it left its top shows the lookups that come, and
+// holds at the newest of them.
+func TestDnsLookupViewControllerHoldsAtTheFirstLookups(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newDnsLookupViewController(ctx, newDnsLookupTestDevice())
+	defer vc.Close()
+
+	vc.SetAtTop(false)
+	if vc.GetDnsLookups().Len() != 0 || vc.PendingCount() != 0 {
+		t.Fatalf("shown %d pending %d, expected none", vc.GetDnsLookups().Len(), vc.PendingCount())
+	}
+	window := testingDnsLookupWindow("a", "b", "c")
+	first := &DnsLookupWindow{DnsLookups: &DnsLookupList{exportedList[*DnsLookup]{values: slices.Clone(window.DnsLookups.values[:2])}}}
+	vc.DnsLookupWindowChanged(first)
+	if shown := testingDnsLookupListNames(vc.GetDnsLookups()); !slices.Equal(shown, []string{"a", "b"}) || vc.PendingCount() != 0 {
+		t.Fatalf("shown = %v pending %d, expected [a b] pending 0", shown, vc.PendingCount())
+	}
+	vc.DnsLookupWindowChanged(window)
+	if shown := testingDnsLookupListNames(vc.GetDnsLookups()); !slices.Equal(shown, []string{"a", "b"}) || vc.PendingCount() != 1 {
+		t.Fatalf("shown = %v pending %d, expected [a b] pending 1", shown, vc.PendingCount())
+	}
+}
+
+type testingDnsLookupsListener struct {
+	changed chan struct{}
+}
+
+func (self testingDnsLookupsListener) DnsLookupsChanged() {
+	select {
+	case self.changed <- struct{}{}:
+	default:
+	}
+}
+
+// The listeners hear when the list leaves its top and when it is back, and not
+// when a report repeats where it is.
+func TestDnsLookupViewControllerTellsWhenItsTopMoves(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newDnsLookupViewController(ctx, newDnsLookupTestDevice())
+	defer vc.Close()
+	vc.DnsLookupWindowChanged(testingDnsLookupWindow("a"))
+
+	listener := testingDnsLookupsListener{changed: make(chan struct{}, 1)}
+	sub := vc.AddDnsLookupsListener(listener)
+	defer sub.Close()
+	for _, atTop := range []bool{false, true} {
+		vc.SetAtTop(atTop)
+		select {
+		case <-listener.changed:
+		case <-t.Context().Done():
+			t.Fatal("the test ended first")
+		case <-time.After(30 * time.Second):
+			t.Fatalf("no change told for atTop=%t", atTop)
+		}
+		vc.SetAtTop(atTop)
+		if 0 < len(vc.atTopNotify) {
+			t.Fatalf("a repeated atTop=%t is told again", atTop)
+		}
+	}
+}
+
 // The remote device mirrors the window over the device rpc: a listener gets
 // each window the device pushes, field for field, and the getter reads
 // through.
