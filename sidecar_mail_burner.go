@@ -192,7 +192,7 @@ func (self *SidecarMail) Burn(address string, callback SidecarResultCallback) {
 // the codes the index took from mail (§15.9).
 func (self *SidecarMail) GetOneTimeCodes(sinceMillis int64, callback SidecarOneTimeCodesCallback) {
 	trace(func() {
-		sidecarMailAnswer(self, func(ctx context.Context) *SidecarOneTimeCodes {
+		sidecarMailFillAnswer(self, func(ctx context.Context) *SidecarOneTimeCodes {
 			refuse := func(err error) *SidecarOneTimeCodes {
 				return &SidecarOneTimeCodes{Code: sidecarMailCodeOf(err), Message: err.Error()}
 			}

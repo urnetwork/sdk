@@ -177,15 +177,34 @@ func TestSdkSidecarForegroundColdFillAndClose(t *testing.T) {
 	}
 }
 
-// A signed child can reopen the existing store for a fill. Attachment and verified mailbox access are separate, and
-// a fixture with no genesis cannot make Book release data even when the grant and wrappers are present.
+// Holds each native callback worker while it sets its call timeout, before it calls Mail.
+type testForegroundMailDispatchContext struct {
+	context.Context
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (self *testForegroundMailDispatchContext) Deadline() (time.Time, bool) {
+	select {
+	case self.started <- struct{}{}:
+	default:
+	}
+	select {
+	case <-self.resume:
+	case <-self.Context.Done():
+	}
+	return self.Context.Deadline()
+}
+
+// A signed child can reopen the existing store for a fill. Native callbacks keep their original grant through
+// dispatch, and an attached Mail without verified configuration cannot release vault data.
 func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.T) {
 	world := newTestSidecarWorld(t)
 	clock := newTestingForwardClock(time.Now())
 	childId := sidecar.NewId()
 	child := testSidecarChildToken(t, credentialTestNetworkId, childId.String(), 0)
 	coreUrl := newTestTlsCoreServer(t, childId.String())
-	ctx, device := newTestApi(t, newTestSessionServer(func(request testSessionRequest) (int, any) {
+	apiCtx, device := newTestApi(t, newTestSessionServer(func(request testSessionRequest) (int, any) {
 		switch request.path {
 		case "/network/auth-client":
 			if testSidecarMintHasDeviceParent(request) {
@@ -196,6 +215,8 @@ func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.
 		}
 		return http.StatusNotFound, nil
 	}))
+	ctx, cancel := context.WithTimeout(apiCtx, testSidecarTimeout)
+	defer cancel()
 	device.SetByJwt(dpopTestClientToken(t))
 	settings := DefaultSidecarSettings()
 	settings.HostClass = SidecarHostClassIos
@@ -248,8 +269,39 @@ func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.
 	if mail == nil || cold.GetEvs() == nil || cold.GetPaused() {
 		t.Fatal("the open OS window did not expose its enrolled Mail and EVS wrappers")
 	}
+	dispatch := &testForegroundMailDispatchContext{
+		Context: mail.ctx, started: make(chan struct{}, 2), resume: make(chan struct{}),
+	}
+	mailSettings := *mail.settings
+	// The fixture's answer wait ends before the worker timeout can stand in for the first grant's expiry.
+	mailSettings.CallTimeout = 2 * testSidecarTimeout
+	mail = newSidecarMail(dispatch, mail.backend, &mailSettings)
+	defer mail.close()
 	listed := newTestEvsCallback[*SidecarVaultEntries]()
+	coded := newTestEvsCallback[*SidecarOneTimeCodes]()
 	mail.GetVaultEntries(listed)
+	mail.GetOneTimeCodes(0, coded)
+	for range 2 {
+		select {
+		case <-dispatch.started:
+		case <-ctx.Done():
+			t.Fatal("a native callback worker did not reach its dispatch barrier")
+		}
+	}
+	overlap, overlapEnded := testSidecarResultCallback()
+	cold.RunWindow(sidecar.SidecarWindowFill, 2*budget, overlap)
+	clock.Advance(budget * time.Millisecond)
+	if reply := awaitForegroundSdkResult(t, ended); !reply.Ok || cold.GetPaused() {
+		t.Fatalf("the first fill answered %+v, paused=%t", reply, cold.GetPaused())
+	}
+	close(dispatch.resume)
+	if reply, err := listed.await(t); err != nil || reply == nil || reply.Ok || reply.Code != sidecarMailCodeUnavailable || reply.Entries != nil {
+		t.Fatalf("the native list did not stop with its own fill: %v", err)
+	}
+	if reply, err := coded.await(t); err != nil || reply == nil || reply.Ok || reply.Code != sidecarMailCodeUnavailable || reply.Codes != nil {
+		t.Fatalf("the native codes did not stop with their own fill: %v", err)
+	}
+
 	readBook := func(read func() (string, error)) <-chan error {
 		result := make(chan error, 1)
 		go func() {
@@ -275,11 +327,8 @@ func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.
 	readEntry := readBook(func() (string, error) { return book.Entry(sidecar.NewId().String()) })
 	readCodes := readBook(func() (string, error) { return book.Codes(0) })
 	clock.Advance(budget * time.Millisecond)
-	if reply := awaitForegroundSdkResult(t, ended); !reply.Ok || !cold.GetPaused() {
-		t.Fatalf("the enrolled fill answered %+v, paused=%t", reply, cold.GetPaused())
-	}
-	if reply, err := listed.await(t); err != nil || reply == nil || reply.Ok || reply.Code != sidecarMailCodeUnavailable || reply.Entries != nil {
-		t.Fatalf("the native list did not withhold unverified Mail: %v", err)
+	if reply := awaitForegroundSdkResult(t, overlapEnded); !reply.Ok || !cold.GetPaused() {
+		t.Fatalf("the later fill answered %+v, paused=%t", reply, cold.GetPaused())
 	}
 	for _, result := range []<-chan error{readEntry, readCodes} {
 		select {

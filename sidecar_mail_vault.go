@@ -113,7 +113,7 @@ type SidecarUsedAtCallback connect.ApiCallback[*SidecarUsedAtResult]
 // Every vault entry that stands, by creation time (§15.8), on an owner's consented device alone.
 func (self *SidecarMail) GetVaultEntries(callback SidecarVaultEntriesCallback) {
 	trace(func() {
-		sidecarMailAnswer(self, func(ctx context.Context) *SidecarVaultEntries {
+		sidecarMailFillAnswer(self, func(ctx context.Context) *SidecarVaultEntries {
 			refuse := func(err error) *SidecarVaultEntries {
 				return &SidecarVaultEntries{Code: sidecarMailCodeOf(err), Message: err.Error()}
 			}
