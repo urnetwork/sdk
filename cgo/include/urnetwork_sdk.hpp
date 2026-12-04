@@ -50526,6 +50526,9 @@ inline void Sidecar::removeNetworkDisclosure(const std::string& id) const {
 	}
 }
 inline void Sidecar::runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const {
+	if (!handle()) {
+		return;
+	}
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_run_window(handle(), kind.c_str(), budget_millis, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
