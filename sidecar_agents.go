@@ -12,8 +12,8 @@
 //	Send(requestJson)      {"to", "subject", "body", "thread", "close"}: the person's own message, reply or close
 //	                       (§20.7's kind (a), bound to no run), the person's act in the app's UI; a reply with no to
 //	                       answers the thread's last other sender; remote: agents.send, sent confirmed
-//	Broadcast(requestJson) {"subject", "body", "thread"}: a thread to every agent, or, with thread, the person's answer to
-//	                       all in it; remote: agents.send with broadcast, sent confirmed
+//	Broadcast(requestJson) {"subject", "body", "thread", "scope"}: a thread to the member's agents (mine) or the Team's
+//	                       agents (team), or, with thread, the person's answer to all in it; remote: agents.send, confirmed
 //	Inbox(requestJson)     {"thread"}: the person's threads (one the person wrote in, one to the person's me, one to
 //	                       every agent), every message with its verified sender and trust, newest thread first; or one
 //	                       thread; remote: agents.inbox with untrusted include
@@ -131,6 +131,7 @@ type sidecarControlAgentsSendParams struct {
 	Body      string `json:"body,omitempty"`
 	Thread    string `json:"thread,omitempty"`
 	Broadcast bool   `json:"broadcast,omitempty"`
+	Scope     string `json:"scope,omitempty"`
 	Close     bool   `json:"close,omitempty"`
 }
 
@@ -187,6 +188,7 @@ type sidecarAgentsSendRequest struct {
 type sidecarAgentsBroadcastRequest struct {
 	Subject string `json:"subject,omitempty"`
 	Body    string `json:"body"`
+	Scope   string `json:"scope,omitempty"`
 	// A thread to all to answer all in; empty opens one.
 	Thread string `json:"thread,omitempty"`
 }
@@ -288,7 +290,10 @@ func (self *SidecarAgents) Broadcast(requestJson string) (string, error) {
 		if err := sidecarAgentsDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		args := &sidecar.AgentPersonSendArgs{Subject: request.Subject, Body: request.Body, Broadcast: true}
+		if request.Scope != "" && (request.Thread != "" || (request.Scope != sidecar.AgentFindScopeMine && request.Scope != sidecar.AgentFindScopeTeam)) {
+			return "", errSidecarAgentsRequest
+		}
+		args := &sidecar.AgentPersonSendArgs{Subject: request.Subject, Body: request.Body, Broadcast: true, Scope: request.Scope}
 		if request.Thread != "" {
 			args.Thread, args.To, args.Broadcast = request.Thread, "*", false
 		}
@@ -306,7 +311,7 @@ func (self *SidecarAgents) send(args *sidecar.AgentPersonSendArgs) (string, erro
 		// the person confirmed it in the app's UI (D-CORE-13); the daemon writes it as theirs
 		return self.remoteJson(remote, sidecarControlMethodAgentsSend, &sidecarControlAgentsSendParams{
 			Network: sidecarSupportNetwork(remote), To: args.To, Subject: args.Subject, Body: args.Body, Thread: args.Thread,
-			Broadcast: args.Broadcast, Close: args.Close,
+			Broadcast: args.Broadcast, Scope: args.Scope, Close: args.Close,
 		}, true)
 	}
 	result, err := client.SendAsPerson(self.ctx(), args)
