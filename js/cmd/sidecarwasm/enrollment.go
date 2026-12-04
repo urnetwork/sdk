@@ -95,7 +95,7 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 			state := client.State()
 			if own := self.admittedMember(state); own != nil && !self.ephemeral {
 				view.State = "admitted"
-				if own.Row.GetCapabilities() == uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) {
+				if own.Row.GetCapabilities()&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) != 0 {
 					view.Mode = sidecar.BrowserAdmissionPage
 				} else {
 					view.Mode = sidecar.BrowserAdmissionMemberPage
