@@ -19484,6 +19484,28 @@ func urnet_login_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_low_data_warning_ended_for_balance
+func urnet_low_data_warning_ended_for_balance(localState C.uint64_t, result *C.char) C.bool {
+	defer cgoGuard("urnet_low_data_warning_ended_for_balance")
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_low_data_warning_ended_for_balance")
+		if !ok {
+			return C.bool(false)
+		}
+	}
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_low_data_warning_ended_for_balance") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.LowDataWarningEndedForBalance(localState_, result_)
+	return C.bool(r0)
+}
+
 //export urnet_low_data_warning_for_balance
 func urnet_low_data_warning_for_balance(localState C.uint64_t, result *C.char) *C.char {
 	defer cgoGuard("urnet_low_data_warning_for_balance")

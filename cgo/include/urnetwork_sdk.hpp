@@ -44704,6 +44704,16 @@ inline std::optional<LogTailList> logTails() {
 	}
 	return detail::parseJson<LogTailList>(r_s->c_str());
 }
+inline bool lowDataWarningEndedForBalance(const LocalState& local_state, const std::optional<SubscriptionBalanceResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	bool r = urnet_low_data_warning_ended_for_balance(local_state.handle(), result_c);
+	return r;
+}
 inline std::optional<LowDataWarning> lowDataWarningForBalance(const LocalState& local_state, const std::optional<SubscriptionBalanceResult>& result) {
 	std::string result_json;
 	const char* result_c = nullptr;

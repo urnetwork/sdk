@@ -3224,6 +3224,7 @@ void urnet_log_app_info(const char* tag, const char* message);
 void urnet_log_google_sign_in_failure(const char* source, const char* domain, int64_t code);
 char* urnet_log_inventory(void);
 char* urnet_log_tails(void);
+bool urnet_low_data_warning_ended_for_balance(uint64_t local_state, const char* result_json);
 char* urnet_low_data_warning_for_balance(uint64_t local_state, const char* result_json);
 char* urnet_memory_classes_json_for_diag(void);
 char* urnet_microsoft_sign_in_error_code_of(const char* error_message);

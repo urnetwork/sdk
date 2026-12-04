@@ -444,3 +444,143 @@ func TestLowDataWarningMalformedStateReadsAsArmed(t *testing.T) {
 		t.Fatalf("the next reading: warning %q, expected none", kind)
 	}
 }
+
+// A balance read as an app reads it: the warning to show, then whether the
+// one that showed is over (LowDataWarningEndedForBalance).
+type testingLowDataRead struct {
+	kind  string
+	ended bool
+}
+
+func testingLowDataReadBalance(localState *LocalState, result *SubscriptionBalanceResult) testingLowDataRead {
+	kind := testingLowDataWarningKind(LowDataWarningForBalance(localState, result))
+	return testingLowDataRead{kind: kind, ended: LowDataWarningEndedForBalance(localState, result)}
+}
+
+// A warning that shows is over as soon as new data arrives (owner,
+// 2026-12-04): the next day's grant ends it. Data coming back from pending
+// connections is not new data, and the warning stays over until the next one.
+func TestLowDataWarningEndsWhenNewDataArrives(t *testing.T) {
+	localState := testingLowDataLocalState(t)
+	networkId := NewId()
+	today := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	tomorrow := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	read := func(availableByteCount ByteCount, balances ...testingLowDataBalance) testingLowDataRead {
+		return testingLowDataReadBalance(localState, testingLowDataBalanceResult(networkId, 30*testingLowDataGib, availableByteCount, balances...))
+	}
+
+	if r := read(20*testingLowDataGib, today); r.kind != "" || r.ended {
+		t.Fatalf("plenty left: %+v, expected no warning and none over", r)
+	}
+	if r := read(2*testingLowDataGib, today); r.kind != LowDataWarningKindPercent || r.ended {
+		t.Fatalf("2 GiB left: %+v, expected the percent warning, not over", r)
+	}
+	if r := read(4*testingLowDataGib, today); r.kind != "" || r.ended {
+		t.Fatalf("data back from pending connections: %+v, expected the warning to stay", r)
+	}
+	if r := read(30*testingLowDataGib, today, tomorrow); r.kind != "" || !r.ended {
+		t.Fatalf("tomorrow's grant: %+v, expected the warning to be over", r)
+	}
+	if r := read(30*testingLowDataGib, tomorrow); !r.ended {
+		t.Fatalf("today's grant gone: %+v, expected the warning to stay over", r)
+	}
+	if r := read(2*testingLowDataGib, tomorrow); r.kind != LowDataWarningKindPercent || r.ended {
+		t.Fatalf("tomorrow at 2 GiB: %+v, expected a new warning, not over", r)
+	}
+}
+
+// However small: a Pro network low in its month is not warned again by a daily
+// grant, but the warning that shows is over with it, as the owner chose.
+func TestLowDataWarningEndsWithASmallGrant(t *testing.T) {
+	localState := testingLowDataLocalState(t)
+	networkId := NewId()
+	month := testingLowDataBalance{balanceId: NewId(), startByteCount: 10 * 1024 * testingLowDataGib}
+	day := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	nextDay := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	startByteCount := month.startByteCount + day.startByteCount
+	lowByteCount := startByteCount * 9 / 100
+	read := func(balances ...testingLowDataBalance) testingLowDataRead {
+		return testingLowDataReadBalance(localState, testingLowDataBalanceResult(networkId, startByteCount, lowByteCount, balances...))
+	}
+
+	if r := read(month, day); r.kind != LowDataWarningKindPercent || r.ended {
+		t.Fatalf("9%% left: %+v, expected the percent warning, not over", r)
+	}
+	if r := read(month, day, nextDay); r.kind != "" || !r.ended {
+		t.Fatalf("the next day's grant: %+v, expected no new warning and this one over", r)
+	}
+}
+
+// A purchase is new data.
+func TestLowDataWarningEndsWithAPurchase(t *testing.T) {
+	localState := testingLowDataLocalState(t)
+	networkId := NewId()
+	day := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	pack := testingLowDataBalance{balanceId: NewId(), startByteCount: 1024 * testingLowDataGib}
+
+	if r := testingLowDataReadBalance(localState, testingLowDataBalanceResult(networkId, 30*testingLowDataGib, testingLowDataGib/2, day)); r.kind != LowDataWarningKindByteCount || r.ended {
+		t.Fatalf("before the purchase: %+v, expected the byte count warning, not over", r)
+	}
+	withPack := day.startByteCount + pack.startByteCount
+	if r := testingLowDataReadBalance(localState, testingLowDataBalanceResult(networkId, withPack, withPack-30*testingLowDataGib, day, pack)); !r.ended {
+		t.Fatalf("after the purchase: %+v, expected the warning to be over", r)
+	}
+}
+
+// A new period read already low: the warning that reading returns is not over,
+// though its balance is new.
+func TestLowDataWarningReturnedByTheSameReadIsNotOver(t *testing.T) {
+	localState := testingLowDataLocalState(t)
+	networkId := NewId()
+	today := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	tomorrow := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+
+	if r := testingLowDataReadBalance(localState, testingLowDataBalanceResult(networkId, 30*testingLowDataGib, testingLowDataGib/2, today)); r.kind != LowDataWarningKindByteCount || r.ended {
+		t.Fatalf("today at 0.5 GiB: %+v, expected the byte count warning, not over", r)
+	}
+	if r := testingLowDataReadBalance(localState, testingLowDataBalanceResult(networkId, 30*testingLowDataGib, testingLowDataGib/2, tomorrow)); r.kind != LowDataWarningKindByteCount || r.ended {
+		t.Fatalf("tomorrow read at 0.5 GiB: %+v, expected a new warning, not over", r)
+	}
+}
+
+// Nothing to end before a warning, without a local state, or signed out; a
+// balance of another network is new data; and it holds across restarts.
+func TestLowDataWarningEndedNeedsAWarning(t *testing.T) {
+	home := t.TempDir()
+	networkId := NewId()
+	day := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	nextDay := testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib}
+	low := testingLowDataBalanceResult(networkId, 30*testingLowDataGib, testingLowDataGib/2, day)
+	refilled := testingLowDataBalanceResult(networkId, 30*testingLowDataGib, 30*testingLowDataGib, day, nextDay)
+
+	if LowDataWarningEndedForBalance(nil, refilled) {
+		t.Fatal("no local state: over")
+	}
+	first := newLocalState(context.Background(), home)
+	if LowDataWarningEndedForBalance(first, refilled) {
+		t.Fatal("no warning has shown: over")
+	}
+	if r := testingLowDataReadBalance(first, low); r.kind != LowDataWarningKindByteCount || r.ended {
+		t.Fatalf("0.5 GiB left: %+v, expected the byte count warning, not over", r)
+	}
+	if LowDataWarningEndedForBalance(first, nil) {
+		t.Fatal("no balance: over")
+	}
+	first.Close()
+
+	second := newLocalState(context.Background(), home)
+	if !LowDataWarningEndedForBalance(second, refilled) {
+		t.Fatal("after a restart, new data: not over")
+	}
+	other := testingLowDataBalanceResult(NewId(), 30*testingLowDataGib, 30*testingLowDataGib, testingLowDataBalance{balanceId: NewId(), startByteCount: 30 * testingLowDataGib})
+	if !LowDataWarningEndedForBalance(second, other) {
+		t.Fatal("another network's balance: not over")
+	}
+	if err := second.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if LowDataWarningEndedForBalance(second, refilled) {
+		t.Fatal("signed out: over")
+	}
+	second.Close()
+}
