@@ -167,7 +167,7 @@ func TestDeviceLocalActiveDnsOwnerAnswersAdvertisedMaskThroughPacketPath(t *test
 		if !correct {
 			t.Fatal("selected mux did not answer as the advertised DNS identity")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("actual interceptor produced no DNS response")
 	}
 }

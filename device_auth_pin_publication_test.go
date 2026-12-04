@@ -381,7 +381,7 @@ func TestLocalConstructorSupersededAuthDoesNotPublishPins(t *testing.T) {
 		fixture.instanceId, settings, connect.NewId(),
 	)
 	if device != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		_ = device.CloseAndWait(ctx)
 		t.Fatal("superseded constructor returned a replacement device")

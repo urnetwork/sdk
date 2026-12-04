@@ -286,7 +286,7 @@ func TestProFeaturesViewControllerRefreshesEveryInterval(t *testing.T) {
 	server.set(proxies, &NetworkProxiesPlan{ProFeaturesEnforced: true}, 0)
 	select {
 	case ticks <- time.Now():
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the refresh loop never waited on the interval")
 	}
 	listener.until(t, "the interval never read the list again", func(s *ProFeaturesSnapshot) bool {

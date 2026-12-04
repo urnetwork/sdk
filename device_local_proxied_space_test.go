@@ -200,7 +200,7 @@ func testProxiedSpaceStrategySettings(proxySettings *connect.ProxySettings) *con
 // standby of a public provider took a direct strategy that dropped the proxy
 // (J4) and dialed the platform from this host.
 func TestDeviceLocalProviderPublicStandbyDialsThroughTheSpaceProxy(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
 	defer cancel()
 
 	socks := newTestProxiedSpaceSocks(t)
@@ -300,7 +300,7 @@ func newTestProxiedSpaceExitDevice(t *testing.T, networkSpace *NetworkSpace) *De
 // Before, the exit nat took no proxy, since sn passes no
 // ProviderDialContextSettings, and sent both from this host.
 func TestDeviceLocalProxiedExitLeavesThroughTheSpaceProxy(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
 	defer cancel()
 
 	socks := newTestProxiedSpaceSocks(t)
@@ -381,7 +381,7 @@ func TestDeviceLocalProxiedExitLeavesThroughTheSpaceProxy(t *testing.T) {
 // The control: an exit in a space with no proxy leaves from this host, as
 // every app's does.
 func TestDeviceLocalUnproxiedExitLeavesFromThisHost(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(30*time.Second))
 	defer cancel()
 
 	tcpDestination := newTestProxiedSpaceTcpCanary(t)

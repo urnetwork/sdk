@@ -343,7 +343,7 @@ func TestJwtReconciliationUpgradeDirection(t *testing.T) {
 		if !serverIsPro {
 			t.Error("upgrade direction must report serverIsPro = true")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("jwt out-of-sync never fired for the upgrade direction")
 	}
 
@@ -387,7 +387,7 @@ func TestJwtReconciliationLapseDirection(t *testing.T) {
 		if serverIsPro {
 			t.Error("lapse direction must report serverIsPro = false")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("jwt out-of-sync never fired for the lapse direction")
 	}
 	// after the load, the server wins the pro derivation
@@ -417,7 +417,7 @@ func TestJwtReconciliationLapseDirection(t *testing.T) {
 		if serverIsPro {
 			t.Error("re-fired signal must report serverIsPro = false")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("out-of-sync did not fire for a new jwt that still disagrees")
 	}
 }

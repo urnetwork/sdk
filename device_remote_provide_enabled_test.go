@@ -166,7 +166,7 @@ func TestDeviceRemoteProvideEnabledReportAndWriteTellTheLatestLast(t *testing.T)
 	}
 	select {
 	case <-held.entered:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the device's report never reached the listener")
 	}
 	held.armed.Store(false)
@@ -179,7 +179,7 @@ func TestDeviceRemoteProvideEnabledReportAndWriteTellTheLatestLast(t *testing.T)
 	deviceRemoteRpc.dispatch(func() { close(handled) })
 	select {
 	case <-handled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the device's report was not handled")
 	}
 
@@ -249,7 +249,7 @@ func TestDeviceRemoteProvideEnabledViewOpenedDuringFollowUpSync(t *testing.T) {
 
 	select {
 	case <-firstSync.entered:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the first sync never started")
 	}
 	// the write, while the first sync is in flight
@@ -259,7 +259,7 @@ func TestDeviceRemoteProvideEnabledViewOpenedDuringFollowUpSync(t *testing.T) {
 
 	select {
 	case <-followUpSync.entered:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the follow-up sync never started")
 	}
 	// the follow-up sync took the write and is in flight; a view opens and
@@ -285,7 +285,7 @@ func TestDeviceRemoteProvideEnabledViewOpenedDuringFollowUpSync(t *testing.T) {
 	deviceLocal.SetDefaultLocation(testingConnectStateLocation("barrier"))
 	select {
 	case <-barrier.reached:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the remote never heard the device's later default location")
 	}
 

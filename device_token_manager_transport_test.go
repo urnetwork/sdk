@@ -75,7 +75,7 @@ func waitForPromptTokenManagerTransportSignal(t *testing.T, signal <-chan struct
 	t.Helper()
 	select {
 	case <-signal:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testingScaled(2 * time.Second)):
 		t.Fatal(message)
 	}
 }
@@ -623,7 +623,7 @@ func TestApiTokenManagerCloseJoinsRemoteTransportRetry(t *testing.T) {
 	waitForPromptTokenManagerTransportSignal(t, firstCanceled, "transport publication did not cancel the first close-test request")
 	waitForTokenManagerTransportSignal(t, secondStarted, "transport retry did not begin")
 
-	closeCtx, cancelClose := context.WithTimeout(context.Background(), 5*time.Second)
+	closeCtx, cancelClose := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 	defer cancelClose()
 	if err := api.CloseAndWait(closeCtx); err != nil {
 		t.Fatalf("CloseAndWait did not join transport retry: %v", err)

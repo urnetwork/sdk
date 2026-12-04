@@ -359,7 +359,7 @@ func TestDeviceLocalProviderPublicToStreamRebuildsWithoutProvideIntent(t *testin
 		if b.standbyStrategy != provider.clientStrategy {
 			t.Fatal("the rebuilt standby did not return to the shared strategy")
 		}
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("public -> stream did not rebuild the provider transports")
 	}
 	if !waitProviderCondition(15*time.Second, func() bool {

@@ -1124,7 +1124,7 @@ func TestExtenderReleaseHooksAreReadyBeforeTheFetchStarts(t *testing.T) {
 	unbind := space.bindExtenderRelease(func() string { return byJwt })
 	select {
 	case <-update:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the bind did not advance the account monitor")
 	}
 	if next := accountMonitor.Value(); next != generation+1 {
@@ -1135,7 +1135,7 @@ func TestExtenderReleaseHooksAreReadyBeforeTheFetchStarts(t *testing.T) {
 		if posted != byJwt {
 			t.Fatal("the release was asked for with another token")
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the bound identity's release was never asked for")
 	}
 	unbind()

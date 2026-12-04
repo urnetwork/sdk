@@ -433,7 +433,7 @@ func TestNetworkMenuOpeningWithoutACloseEnds(t *testing.T) {
 		}
 		select {
 		case <-notify:
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatal("the opening never ended")
 		}
 	}

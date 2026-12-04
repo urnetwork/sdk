@@ -275,7 +275,7 @@ func TestAuthLoginDiscoveryConcurrentRequestsKeepTheirOwnOutcomes(t *testing.T) 
 	for range 2 {
 		select {
 		case <-arrived:
-		case <-time.After(10 * time.Second):
+		case <-time.After(testingScaled(10 * time.Second)):
 			t.Fatal("request did not reach barrier")
 		}
 	}
@@ -283,7 +283,7 @@ func TestAuthLoginDiscoveryConcurrentRequestsKeepTheirOwnOutcomes(t *testing.T) 
 	var b, a answer
 	select {
 	case b = <-answers:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("second request callback missing")
 	}
 	if b.name != "b" || b.err != errB {
@@ -292,7 +292,7 @@ func TestAuthLoginDiscoveryConcurrentRequestsKeepTheirOwnOutcomes(t *testing.T) 
 	close(releaseA)
 	select {
 	case a = <-answers:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("first request callback missing")
 	}
 	if a.name != "a" || a.err != errA {

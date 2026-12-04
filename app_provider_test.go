@@ -615,7 +615,7 @@ func TestAppProviderHandsTheClientToTheTunnelAfterItsDeviceCloses(t *testing.T) 
 	fixture.waitStatus(AppProviderStatusRunning)
 
 	tunnel := fixture.tunnelLease(fixture.instanceId)
-	tunnelAcquired := testingAcquireAsync(tunnel, 10*time.Second)
+	tunnelAcquired := testingAcquireAsync(tunnel, testingScaled(10*time.Second))
 	testingAwait(t, device.closeRequest, "the device's close")
 	fixture.waitStatus(AppProviderStatusStopping)
 	// the app's client is still closing: the tunnel's must not start
@@ -714,9 +714,9 @@ func TestAppProviderReleaseRequestDuringStartStopsAfterTheStart(t *testing.T) {
 	fixture.waitStatus(AppProviderStatusStarting)
 
 	tunnel := fixture.tunnelLease(fixture.instanceId)
-	tunnelAcquired := testingAcquireAsync(tunnel, 10*time.Second)
+	tunnelAcquired := testingAcquireAsync(tunnel, testingScaled(10*time.Second))
 	// the request is answered while the build waits
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for !func() bool {
 		fixture.provider.stateLock.Lock()
 		defer fixture.provider.stateLock.Unlock()

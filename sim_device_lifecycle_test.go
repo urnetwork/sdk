@@ -119,7 +119,7 @@ func newBlockedSimProvider(t *testing.T) (*SimProvider, <-chan struct{}, func())
 		provider.Close()
 	})
 
-	testCtx, testCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	testCtx, testCancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 	t.Cleanup(testCancel)
 	select {
 	case <-testCtx.Done():
@@ -157,7 +157,7 @@ func TestSimProviderDisconnectJoinsPendingTransportDial(t *testing.T) {
 	}
 	release()
 	select {
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("disconnect did not finish after the dial returned")
 	case <-disconnected:
 	}
@@ -180,7 +180,7 @@ func TestSimProviderCloseJoinsPendingTransportDial(t *testing.T) {
 	}
 	release()
 	select {
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("provider close did not finish after the dial returned")
 	case <-closed:
 	}
@@ -264,7 +264,7 @@ func TestDeviceLocalCloseAndWaitJoinsOwnedApiRefresh(t *testing.T) {
 	}
 	release()
 	select {
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("device join did not finish after API request cleanup")
 	case err := <-closeResult:
 		if err != nil {
@@ -364,7 +364,7 @@ func TestDeviceLocalCloseAndWaitJoinsDestinationGeneration(t *testing.T) {
 	}
 	close(generatorRelease)
 	select {
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("device close did not finish after destination retirement")
 	case err := <-closeResult:
 		if err != nil {

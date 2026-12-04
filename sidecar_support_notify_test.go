@@ -177,7 +177,7 @@ func TestSidecarSupportRemoteNotificationsKeepSupportsRepliesAndMoves(t *testing
 	sub.Close()
 	select {
 	case <-daemon.sessionClosed:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the watch's session stayed open after its Sub closed")
 	}
 }

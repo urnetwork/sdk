@@ -298,7 +298,7 @@ func TestBrowserStateRemoteReadsProviderContracts(t *testing.T) {
 
 	// the controller's rows follow; the client is one row with one contract in
 	// each direction
-	timeout := time.After(60 * time.Second)
+	timeout := time.After(testingScaled(60 * time.Second))
 	for {
 		row := testing_rowForClient(vc.GetContractRows(), client.String())
 		if row != nil && row.ReceiveContracts.Len() == 1 && row.SendContracts.Len() == 1 {

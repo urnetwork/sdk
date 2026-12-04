@@ -179,7 +179,7 @@ func TestExtenderStatusListenerSurvivesASettingsRestart(t *testing.T) {
 	serial := 0
 	waitKnownCount := func(minimum int) {
 		t.Helper()
-		deadline := time.Now().Add(60 * time.Second)
+		deadline := time.Now().Add(testingScaled(60 * time.Second))
 		for {
 			select {
 			case status := <-statuses:
@@ -265,7 +265,7 @@ func TestExtenderViewControllerStartStopAndClose(t *testing.T) {
 		if status.KnownCount != 1 {
 			t.Fatalf("seeded status known = %d, expected the current directory", status.KnownCount)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("Start did not seed the ui with the current status")
 	}
 	if subscription() == nil {
@@ -285,7 +285,7 @@ func TestExtenderViewControllerStartStopAndClose(t *testing.T) {
 		netip.MustParseAddr("198.51.100.11"),
 		connect.ExtenderSourceDns,
 	)
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for reported := 0; reported < 2; {
 		select {
 		case status := <-statuses:

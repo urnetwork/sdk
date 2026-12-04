@@ -87,7 +87,7 @@ func TestDeviceLocalPreferenceRpcFirstSyncWaitsForDurableDestination(t *testing.
 	case <-entered:
 	case completed := <-call.Done:
 		t.Fatalf("first Sync returned before the controlled commit: %v", completed.Error)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("first Sync never reached the actual location commit")
 	}
 	if device.GetConnectLocation() != nil || testingPreferenceConsumer(device) != nil {
@@ -107,7 +107,7 @@ func TestDeviceLocalPreferenceRpcFirstSyncWaitsForDurableDestination(t *testing.
 		if completed.Error != nil {
 			t.Fatal("first Sync did not finish after commit was released")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("first Sync did not finish after its durable commit")
 	}
 	stored, err := fixture.localState.LoadConnectLocation()

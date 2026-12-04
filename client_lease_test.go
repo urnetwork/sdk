@@ -181,7 +181,7 @@ func TestClientLeaseAppHolderReleasesToTheTunnel(t *testing.T) {
 
 	select {
 	case <-requests.requests:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the app's holder was not asked")
 	}
 	// asked but not yet released: the tunnel does not hold it
@@ -192,7 +192,7 @@ func TestClientLeaseAppHolderReleasesToTheTunnel(t *testing.T) {
 	var result acquired
 	select {
 	case result = <-tunnelAcquired:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the tunnel did not take the client")
 	}
 	connect.AssertEqual(t, result.err, nil)

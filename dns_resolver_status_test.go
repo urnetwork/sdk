@@ -350,7 +350,7 @@ func TestDeviceLocalDnsResolverStatusFollowsHealthAndVerification(t *testing.T) 
 	select {
 	case name := <-probes:
 		connect.AssertEqual(t, name, "example.com")
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("no verification probe")
 	}
 	rejected := listener.next(t, "rejected", func(status *DnsResolverStatus) bool {

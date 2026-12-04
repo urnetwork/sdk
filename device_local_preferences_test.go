@@ -342,7 +342,7 @@ func TestDeviceLocalLoadRejectsResetAfterReadBeforeAdmission(t *testing.T) {
 		if err == nil || err.Error() != localAuthSnapshotSupersededMessage {
 			t.Fatal("old checked Load adopted after genuine owner replacement")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("held Load did not complete")
 	}
 	if testingPreferenceConsumer(device) != nil {
@@ -389,7 +389,7 @@ func TestDeviceLocalAutoSaveRejectsPausedOldMutationAfterReset(t *testing.T) {
 		if err == nil || err.Error() != localAuthSnapshotSupersededMessage {
 			t.Fatal("paused old callback reclaimed persistence after owner reset")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("old setter did not finish")
 	}
 	if stored, err := fixture.localState.LoadConnectLocation(); err != nil || stored != nil {
@@ -456,7 +456,7 @@ func TestDeviceLocalCloseJoinsHeldLoadWithoutSavingDisconnect(t *testing.T) {
 		if err == nil {
 			t.Fatal("closed device adopted the held Load")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("held Load failed to unwind")
 	}
 	testingJoinPreferenceDevice(t, device)

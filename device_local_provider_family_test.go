@@ -261,7 +261,7 @@ func TestDeviceLocalProviderMigrationBuildsGroupAndKeepsOldOnTimeout(t *testing.
 	var group *connect.FamilyPlatformTransportGroup
 	select {
 	case group = <-built:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("migration did not build a replacement group")
 	}
 	if group.Ipv4Transport() == nil || group.Ipv6Transport() == nil {
@@ -287,7 +287,7 @@ func TestDeviceLocalProviderMigrationBuildsGroupAndKeepsOldOnTimeout(t *testing.
 	}
 	select {
 	case <-group.Done():
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the abandoned replacement group was not joined")
 	}
 }
@@ -310,7 +310,7 @@ func TestDeviceLocalProviderSetByJwtAndCloseReachGroup(t *testing.T) {
 		t.Fatalf("auth version %d jwt %q after SetByJwt", authVersion, byJwt)
 	}
 	group := provider.platformTransport.(*connect.FamilyPlatformTransportGroup)
-	closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), testingScaled(10*time.Second))
 	defer closeCancel()
 	if err := provider.CloseAndWait(closeCtx); err != nil {
 		t.Fatal(err)
@@ -319,7 +319,7 @@ func TestDeviceLocalProviderSetByJwtAndCloseReachGroup(t *testing.T) {
 	// observed, so give it a moment rather than reading it synchronously
 	select {
 	case <-group.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("provider close did not join its transport group")
 	}
 	if status := provider.familyTransportStatus(); status.StandbyState != ProviderFamilyTransportStateUnknown {

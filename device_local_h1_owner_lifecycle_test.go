@@ -527,7 +527,7 @@ func TestH1OwnerFixtureCleanupRetiresEveryIdentity(t *testing.T) {
 			} else if args != nil && !constructionAttempted {
 				generator.RemoveClientArgs(args)
 			}
-			join, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			join, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 			defer cancel()
 			retirementErr := generator.CloseAndWait(join)
 			fixture.mu.Lock()

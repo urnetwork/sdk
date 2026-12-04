@@ -532,7 +532,7 @@ func TestConnectViewControllerAutoSaveMirrorHeldThroughLogoutSavesNoLocation(t *
 	}()
 	select {
 	case <-mirror.entered:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the connect never reached the app's mirror")
 	}
 	// android's logout: the synchronous local state logout
@@ -542,7 +542,7 @@ func TestConnectViewControllerAutoSaveMirrorHeldThroughLogoutSavesNoLocation(t *
 	releaseMirror()
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the held connect did not return")
 	}
 

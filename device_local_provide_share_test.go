@@ -128,7 +128,7 @@ func TestDeviceLocalProvideShareLimiterReachesTheProvider(t *testing.T) {
 		if limiter == nil || limiter != device.provideShare.limiter || limiter.ByteRate() != 250000 {
 			t.Fatalf("provider limiter = %p at %d B/s, want the device's at 250000", limiter, limiter.ByteRate())
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("providing built no provider")
 	}
 	device.SetProvideShareLimits(&ProvideShareLimits{MaxBytesPerSecond: 500000})

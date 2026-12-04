@@ -345,7 +345,7 @@ func TestManageDevicesRemoveRetriesTheHeldDevice(t *testing.T) {
 	vc.RemoveDevice(laptop)
 	select {
 	case <-device.retries:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the removal did not retry the held device")
 	}
 	snapshot := listener.until(t, "the list never reloaded", func(s *ManageDevicesSnapshot) bool {
@@ -404,7 +404,7 @@ func TestManageDevicesRemoveRetriesAgainAfterTheInterval(t *testing.T) {
 	interval <- time.Now()
 	select {
 	case <-device.retries:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the controller did not retry once the interval passed")
 	}
 
@@ -465,7 +465,7 @@ func TestManageDevicesRemoveRetriesUntilTheFloorPasses(t *testing.T) {
 		interval <- time.Now()
 		select {
 		case <-device.retries:
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatalf("no retry after interval %d", i+1)
 		}
 	}
@@ -530,7 +530,7 @@ func TestManageDevicesSignInRemoveRetriesTheSignIn(t *testing.T) {
 	vc.RemoveDevice(laptop)
 	select {
 	case <-retry.retries:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the removal did not retry the sign-in")
 	}
 	for _, credential := range server.sentCredentials() {

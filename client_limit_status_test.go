@@ -382,7 +382,7 @@ func TestDeviceLocalProviderProvideIntentFollowsThePublicFlag(t *testing.T) {
 		select {
 		case built := <-generations:
 			return built
-		case <-time.After(15 * time.Second):
+		case <-time.After(testingScaled(15 * time.Second)):
 			t.Fatal(message)
 			return generation{}
 		}
@@ -531,7 +531,7 @@ func TestDeviceLocalClientLimitCloseReachesTheConnectionTheDeviceKeeps(t *testin
 	// connection predates the current generation, so the device dropped it
 	select {
 	case <-first.done:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the device kept the first declared connection after replacing its generation")
 	}
 
@@ -876,7 +876,7 @@ func TestDeviceRemoteClientLimitSkipsRetiredPlatformConnection(t *testing.T) {
 	transport.Kick()
 	select {
 	case <-first.done:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the kicked platform connection did not retire")
 	}
 

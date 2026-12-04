@@ -258,7 +258,7 @@ func TestExtenderCamouflageReportFollowsTheCohortControl(t *testing.T) {
 	space.applyExtenderGatedPreference(false)
 	select {
 	case <-post.ctx.Done():
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the post was not canceled")
 	}
 	seams.requireIdle("off again")
@@ -313,7 +313,7 @@ func TestExtenderCamouflageReportDropsOnAccountChange(t *testing.T) {
 	space.extenderReleaseCredentialChanged()
 	select {
 	case <-post.ctx.Done():
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the post was not canceled")
 	}
 	wait = seams.requireParked("the new identity")
@@ -579,7 +579,7 @@ func TestExtenderCamouflageReportPostsOverTheSpacesApiTransport(t *testing.T) {
 		if !strings.HasPrefix(post.requestUrl, networkSpace.apiUrl) {
 			t.Errorf("url = %q, want under %q", post.requestUrl, networkSpace.apiUrl)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the report did not take the api transport")
 	}
 }
