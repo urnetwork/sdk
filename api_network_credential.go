@@ -160,6 +160,11 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// person's sign-in, as it does the two routes above (§7.8)
 	"POST /oauth/device_consent": apiRouteAccessNetwork,
 	"POST /oauth/device_approve": apiRouteAccessNetwork,
+	// Account › Connected apps: the person's own sign-ins at the TLS edge and
+	// its charge grants (server oauth/charge_grant.go), which tls-signin-sdk
+	// calls
+	"GET /oauth/charge-grants":        apiRouteAccessNetwork,
+	"POST /oauth/charge-grant-revoke": apiRouteAccessNetwork,
 
 	// §7.5-§7.11's team routes (§7.17), sent by a person signed in to the
 	// team through the Account and Team screens' SidecarTeam (sidecar_team.go,
