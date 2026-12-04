@@ -484,14 +484,14 @@ func TestDeviceLocalProviderExtenderReplacedWhenTheTcpPortIsLostBeforeItsFirstRe
 	})
 	select {
 	case <-activatorStarting:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the role did not start its activation")
 	}
 	holdBind := make(chan struct{})
 	t.Cleanup(func() { close(holdBind) })
 	binds.setHold(holdBind)
 	binds.current().fail()
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for {
 		// the provider has the role a moment after the role has started
 		role := fixture.extender()
@@ -510,7 +510,7 @@ func TestDeviceLocalProviderExtenderReplacedWhenTheTcpPortIsLostBeforeItsFirstRe
 		if wait < extenderProvideTcpLostTimeout {
 			t.Fatalf("the role would ask to be replaced after %s", wait)
 		}
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the role never armed its wait for the lost port")
 	}
 }
@@ -580,7 +580,7 @@ func TestDeviceLocalProviderExtenderPostsARecordMissingACarrierWhenItReturns(t *
 
 	holdingQuicBind.Store(true)
 	(*quicConn.Load()).Close()
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for slices.Contains(fixture.extender().currentServer().Carriers(), connect.ExtenderCarrierQuic) {
 		if deadline.Before(time.Now()) {
 			t.Fatal("the server did not lose its quic carrier")
@@ -649,7 +649,7 @@ func TestDeviceLocalProviderExtenderPanicIsPaced(t *testing.T) {
 		var wait time.Duration
 		select {
 		case wait = <-waits:
-		case <-time.After(60 * time.Second):
+		case <-time.After(testingScaled(60 * time.Second)):
 			t.Fatalf("role %d did not ask to be replaced", i)
 		}
 		if wait < extenderProvideRestartFloor || extenderProvideRestartFloor+jitter <= wait {
@@ -671,7 +671,7 @@ func TestDeviceLocalProviderExtenderPanicIsPaced(t *testing.T) {
 		}
 		select {
 		case fire <- time.Time{}:
-		case <-time.After(60 * time.Second):
+		case <-time.After(testingScaled(60 * time.Second)):
 			t.Fatalf("role %d did not wait on its wait", i)
 		}
 	}
@@ -679,7 +679,7 @@ func TestDeviceLocalProviderExtenderPanicIsPaced(t *testing.T) {
 	// reading the test's seams when its cleanup restores them
 	select {
 	case <-waits:
-	case <-time.After(60 * time.Second):
+	case <-time.After(testingScaled(60 * time.Second)):
 		t.Fatal("the last role did not ask to be replaced")
 	}
 	if fixture.extender() == nil && builds.Load() < 4 {
@@ -750,7 +750,7 @@ func TestDeviceLocalProviderExtenderRestartSpreadDoubles(t *testing.T) {
 
 func testExtenderRestartWaitUnder(t *testing.T, waits chan time.Duration, maxWait time.Duration) {
 	t.Helper()
-	deadline := time.After(60 * time.Second)
+	deadline := time.After(testingScaled(60 * time.Second))
 	// the wait for the lost port may be asked first, on the way to the server's end
 	for {
 		select {
@@ -767,7 +767,7 @@ func testExtenderRestartWaitUnder(t *testing.T, waits chan time.Duration, maxWai
 // Waits for the provider to be running another role than `role`.
 func testExtenderRoleReplaced(t *testing.T, fixture *testProvideExtenderFixture, role *deviceLocalExtender) {
 	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(testingScaled(60 * time.Second))
 	for {
 		if current := fixture.extender(); current != nil && current != role {
 			return

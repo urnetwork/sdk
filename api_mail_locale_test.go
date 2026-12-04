@@ -22,7 +22,7 @@ func newMailLocaleApi(t *testing.T) (*Api, func(route string) map[string]any) {
 	t.Helper()
 	api := newApi(t.Context(), nil, "https://mail-locale.example")
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), testingScaled(5*time.Second))
 		defer cancel()
 		if err := api.CloseAndWait(ctx); err != nil {
 			t.Errorf("close mail locale API: %v", err)
@@ -64,7 +64,7 @@ func awaitResult[R any](t *testing.T, call func(callback connect.ApiCallback[R])
 	}))
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("no callback")
 	}
 }

@@ -9,10 +9,12 @@
 //
 //	State()                  the book: the receiver coverage and its copy; the network's admin, id and agent
 //	                         addresses, each with whether it delivers to this member; the groups, each with its
-//	                         members and whether this device manages it; the categories, this member's burners each
+//	                         members and whether this device manages it; the member's preferences on addresses
+//	                         and groups; the categories, this member's burners each
 //	                         with its state and the vault entries under its label; the vault entries of no burner; the
 //	                         network's people; and the parts that could not be read, each with its MAIL_ code. It
-//	                         carries no password, note, TOTP secret or code: Entry and Codes answer those on request
+//	                         carries no password, note, TOTP secret or code: Entry and Codes answer those on request.
+//	                         A selection change during a remote read leaves the book unavailable
 //	AddListener(listener)    OnBookChanged once an action through the book changed something, and once a refresh,
 //	                         every BookRefreshInterval while a listener is held, reads a State other than the one last
 //	                         answered, a change another device made among them; on a Go thread, so hop to the UI's
@@ -20,6 +22,8 @@
 //	                         taken (B2's, B9's and B15's Available)
 //	CreateAddress(json)      {"local_part"}: an id into this member's mailbox (B2's Create your address, B9's Add
 //	                         inbox), an outward action
+//	SetInboxSettings(json)   {"address", "display_name", "in_all_inboxes", "notify"}: changes the given fields for
+//	                         one inbox (B9). An empty name uses its address. Omitted fields keep their values
 //	DeleteAddress(json)      {"local_part"}: an id's address removed, or a group's, which is B16's Delete group: its
 //	                         repo and the mail in it stay with its members; an outward action
 //	CreateGroup(json)        {"local_part", "display_name", "private", "member_ids"}: the group's address and repo,
@@ -42,13 +46,11 @@
 // An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, the code one
 // of SidecarMail's MAIL_ codes; or, for an outward action §5.4's gate holds for a person, {"ok": false,
 // "approval_id"}, which the app shows as waiting on another approval-capable device. An action's error is for a
-// request that does not parse alone, and State's for a mail that has closed. The vault's calls and the codes are the
-// owner's consented devices' alone (§15.8), and on the
-// remote backend Confirm methods the book sends confirmed, the bound call being the person's act in the app's UI.
+// request that does not parse alone, and State's for a mail that has closed. The vault's calls, the codes and inbox
+// preferences are the owner's consented devices' alone. The remote backend confirms each of these calls.
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
-// people's names and invitations (the server's member routes, sdk-team-surface); B9's name in Burner, its place in All
-// inboxes and its notifications, which the core holds nowhere; and DESIGN-UI.md's newer Burner rules, per-site cards
+// people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules, per-site cards
 // with passkeys, address rotation and the password generator, which wait for dr27-design-ui-fold: State's categories
 // and sites keep room for them. Nothing here logs an address, a password, a code or a secret (I-7, I-13). Safe for
 // concurrent use.
@@ -139,6 +141,7 @@ type sidecarMailBookAddress struct {
 	Known bool `json:"known"`
 	// It delivers to this device's member's mailbox, so it is one of the person's inboxes.
 	Mine bool `json:"mine"`
+	*sidecar.MailInboxPreference
 }
 
 // One group.
@@ -150,6 +153,7 @@ type sidecarMailBookGroup struct {
 	// This device may add and remove its members and delete it.
 	Manages bool                     `json:"manages"`
 	Members []*sidecarMailBookMember `json:"members"`
+	*sidecar.MailInboxPreference
 }
 
 // One member of a group, with the addresses the network's people list gives it.
@@ -340,13 +344,28 @@ func (self *SidecarMailBook) State() (string, error) {
 // Reads every part of the state, each part the backend refuses named in Unavailable rather than failing the rest.
 func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	backend := self.mail.backend
-	state := &sidecarMailBookState{
-		Addresses:  []*sidecarMailBookAddress{},
-		Groups:     []*sidecarMailBookGroup{},
-		Categories: []*sidecarMailBookCategory{},
-		Entries:    []*sidecarMailBookSite{},
-		People:     []*sidecarMailBookPerson{},
+	var pinned *sidecarMailRemoteBackend
+	var selectionErr error
+	if remote, ok := backend.(*sidecarMailRemoteBackend); ok {
+		selection, err := remote.inboxSettingsSelection(ctx)
+		selectionErr = err
+		if err == nil {
+			pinned = &sidecarMailRemoteBackend{remote: remote.remote, bookSelection: &selection}
+			backend = pinned
+		}
 	}
+	emptyState := func() *sidecarMailBookState {
+		return &sidecarMailBookState{
+			Coverage:     SidecarReceiverCoverageForegroundOnly,
+			CoverageCopy: sidecar.MailCoverageCopy(sidecar.MailCoverageForegroundOnly),
+			Addresses:    []*sidecarMailBookAddress{},
+			Groups:       []*sidecarMailBookGroup{},
+			Categories:   []*sidecarMailBookCategory{},
+			Entries:      []*sidecarMailBookSite{},
+			People:       []*sidecarMailBookPerson{},
+		}
+	}
+	state := emptyState()
 	unavailable := func(part string, err error) {
 		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error()})
 	}
@@ -446,6 +465,33 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 		if entry.Address != "" && !slices.Contains(category.Addresses, entry.Address) {
 			category.Addresses = append(category.Addresses, entry.Address)
 		}
+	}
+	if settings, ok := backend.(sidecarMailInboxSettingsBackend); ok {
+		var preferences map[string]*sidecar.MailInboxPreference
+		if selectionErr == nil {
+			preferences, selectionErr = settings.inboxSettings(ctx)
+		}
+		if selectionErr != nil {
+			unavailable("inbox_settings", selectionErr)
+		} else {
+			defaults := &sidecar.MailInboxPreference{InAllInboxes: true, Notify: true}
+			forAddress := func(address string) *sidecar.MailInboxPreference {
+				if preference := preferences[strings.ToLower(address)]; preference != nil {
+					return preference
+				}
+				return defaults
+			}
+			for _, address := range state.Addresses {
+				address.MailInboxPreference = forAddress(address.Address)
+			}
+			for _, group := range state.Groups {
+				group.MailInboxPreference = forAddress(group.Address)
+			}
+		}
+	}
+	if pinned != nil && pinned.networkSelection() != *pinned.bookSelection {
+		state = emptyState()
+		unavailable("book", errSidecarMailUnavailable)
 	}
 	return state
 }
@@ -662,6 +708,27 @@ func (self *SidecarMailBook) CreateAddress(requestJson string) (string, error) {
 				return sidecarMailBookAnswerOf(err)
 			}
 			return &sidecarMailBookAnswer{Ok: true, Address: alias.Address}
+		})
+	})
+}
+
+// Changes one inbox's personal preferences (B9), answering {"ok":true} or the usual mail refusal.
+func (self *SidecarMailBook) SetInboxSettings(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecar.MailInboxPreferenceUpdate{}
+		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Address == "" {
+			return "", errSidecarMailBookRequest
+		}
+		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+			backend, ok := self.mail.backend.(sidecarMailInboxSettingsBackend)
+			if !ok {
+				return sidecarMailBookAnswerOf(errSidecarMailNotLanded("change inbox settings"))
+			}
+			err := backend.setInboxSettings(ctx, request)
+			if err == nil && request.InAllInboxes != nil {
+				self.mail.Inbox().change()
+			}
+			return sidecarMailBookAnswerOf(err)
 		})
 	})
 }

@@ -847,6 +847,7 @@ inline constexpr const char* SidecarCodeRevokeRefused = "REVOKE_REFUSED";
 inline constexpr const char* SidecarCodeRevokeSelf = "REVOKE_SELF";
 inline constexpr const char* SidecarCodeRevokeSince = "REVOKE_SINCE";
 inline constexpr const char* SidecarCodeRevokeStale = "REVOKE_STALE";
+inline constexpr const char* SidecarCodeStateDirBusy = "state_dir_busy";
 inline constexpr const char* SidecarCodeUnavailable = "UNAVAILABLE";
 inline constexpr const char* SidecarComponentBridge = "bridge";
 inline constexpr const char* SidecarComponentEvs = "evs";
@@ -5618,6 +5619,7 @@ struct SidecarSendResult {
 struct SidecarSettings {
 	std::optional<std::string> instance;
 	std::optional<std::string> state_dir;
+	std::optional<int64_t> state_dir_close_wait_millis;
 	std::optional<StringList> components;
 	std::optional<int64_t> memory_budget_byte_count;
 	std::optional<std::string> host_class;
@@ -25575,6 +25577,9 @@ inline void to_json(nlohmann::json& j, const SidecarSettings& v) {
 	if (v.state_dir) {
 		j["state_dir"] = *v.state_dir;
 	}
+	if (v.state_dir_close_wait_millis) {
+		j["state_dir_close_wait_millis"] = *v.state_dir_close_wait_millis;
+	}
 	if (v.components) {
 		j["components"] = *v.components;
 	}
@@ -25601,6 +25606,11 @@ inline void from_json(const nlohmann::json& j, SidecarSettings& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.state_dir = std::move(tmp);
+	}
+	if (auto it = j.find("state_dir_close_wait_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.state_dir_close_wait_millis = std::move(tmp);
 	}
 	if (auto it = j.find("components"); it != j.end() && !it->is_null()) {
 		StringList tmp{};
@@ -33111,6 +33121,7 @@ public:
 	SidecarCalendar calendar() const;
 	void checkClock() const;
 	void close() const;
+	void closeWithCallback(SidecarResultCallback callback) const;
 	SidecarCompute compute() const;
 	void confirmForwardingSetup(const std::string& network_id, SidecarResultCallback callback) const;
 	SidecarConnections connections() const;
@@ -33122,6 +33133,7 @@ public:
 	std::optional<SidecarCarriedConfigRecordList> getCarriedConfigRecords() const;
 	SidecarDirectory getDirectory() const;
 	SidecarDiscovery getDiscovery() const;
+	std::string getEnrollment() const;
 	SidecarEvs getEvs() const;
 	SidecarMail getMail() const;
 	SidecarSearch getSearch() const;
@@ -33337,6 +33349,7 @@ public:
 	std::string pauseCategory(const std::string& request_json) const;
 	std::string putEntry(const std::string& request_json) const;
 	std::string removeGroupMember(const std::string& request_json) const;
+	std::string setInboxSettings(const std::string& request_json) const;
 	std::string state() const;
 	std::string usedAt(const std::string& entry_id) const;
 };
@@ -50234,6 +50247,10 @@ inline void Sidecar::checkClock() const {
 inline void Sidecar::close() const {
 	urnet_sidecar_close(handle());
 }
+inline void Sidecar::closeWithCallback(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_close_with_callback(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline SidecarCompute Sidecar::compute() const {
 	SidecarCompute r(urnet_sidecar_compute(handle()));
 	return r;
@@ -50297,6 +50314,10 @@ inline SidecarDirectory Sidecar::getDirectory() const {
 inline SidecarDiscovery Sidecar::getDiscovery() const {
 	SidecarDiscovery r(urnet_sidecar_get_discovery(handle()));
 	return r;
+}
+inline std::string Sidecar::getEnrollment() const {
+	char* r_c = urnet_sidecar_get_enrollment(handle());
+	return detail::takeString(r_c);
 }
 inline SidecarEvs Sidecar::getEvs() const {
 	SidecarEvs r(urnet_sidecar_get_evs(handle()));
@@ -51257,6 +51278,14 @@ inline std::string SidecarMailBook::putEntry(const std::string& request_json) co
 inline std::string SidecarMailBook::removeGroupMember(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_remove_group_member(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailBook::setInboxSettings(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_set_inbox_settings(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -54384,6 +54413,10 @@ inline bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 }
 inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string sidecarInstanceForNetwork(const std::string& network_id) {
+	char* r_c = urnet_sidecar_instance_for_network(network_id.c_str());
 	return detail::takeString(r_c);
 }
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {

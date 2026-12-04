@@ -227,7 +227,7 @@ func awaitSnConsent[R any](t *testing.T, start func(callback connect.ApiCallback
 	select {
 	case o := <-done:
 		return o.result, o.err
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the consent call did not complete")
 		var empty R
 		return empty, nil

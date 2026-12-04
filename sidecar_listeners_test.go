@@ -27,7 +27,7 @@ import (
 )
 
 // A bounded wait for an asynchronous callback; never a sleep.
-const testListenersWait = 30 * time.Second
+var testListenersWait = testingScaled(30 * time.Second)
 
 // The remote backend calls the daemon's methods with the paired network; Label, an unhide, a device's unhide and Confirm
 // go as the person's confirmed acts, a hide, a device's hide, List, Refresh and the request's read unconfirmed; ports go

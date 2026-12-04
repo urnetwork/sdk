@@ -222,7 +222,7 @@ func TestLocationInterruptedWriteChild(t *testing.T) {
 // Runs a test-only child with a hard deadlock bound and a required exit code.
 func testingLocationCrashChild(t *testing.T, testName string, variables ...string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testingScaled(15*time.Second))
 	defer cancel()
 	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+testName+"$", "-test.count=1")
 	command.Env = append(os.Environ(), variables...)

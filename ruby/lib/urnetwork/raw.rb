@@ -1638,6 +1638,7 @@ module URnetwork
       attach_function :urnet_sidecar_calendar, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_check_clock, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_close_with_callback, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_compute, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_confirm_forwarding_setup, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_connections, [:uint64], :uint64, blocking: true
@@ -1649,6 +1650,7 @@ module URnetwork
       attach_function :urnet_sidecar_get_carried_config_records, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_get_directory, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_discovery, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_get_enrollment, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_get_evs, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_mail, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_search, [:uint64], :uint64, blocking: true
@@ -1780,6 +1782,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_book_pause_category, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_put_entry, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_remove_group_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_book_set_inbox_settings, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_used_at, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_add_listener, [:uint64, :urnet_sidecar_mail_inbox_cb, :pointer], :uint64, blocking: true
@@ -2209,6 +2212,7 @@ module URnetwork
       attach_function :urnet_set_network_country_code, [:string], :void, blocking: true
       attach_function :urnet_set_transfer_diagnostic_snapshots_enabled, [:bool], :bool, blocking: true
       attach_function :urnet_short_ss58, [:string], :pointer, blocking: true
+      attach_function :urnet_sidecar_instance_for_network, [:string], :pointer, blocking: true
       attach_function :urnet_sn_claim_transactions_for, [:string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_claims_for, [:string, :string, :int64, :urnet_sn_claims_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_ctf_client_of, [:string], :pointer, blocking: true

@@ -30,7 +30,7 @@ func newTestProviderClient(t *testing.T) (*connect.Client, *connect.ClientStrate
 	client := connect.NewClient(ctx, connect.NewId(), control, settings)
 	t.Cleanup(func() {
 		cancel()
-		joinCtx, joinCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		joinCtx, joinCancel := context.WithTimeout(context.Background(), testingScaled(10*time.Second))
 		defer joinCancel()
 		_ = client.CloseAndWait(joinCtx)
 		_ = control.CloseAndWait(joinCtx)
@@ -68,7 +68,7 @@ func newTestFamilyProvider(t *testing.T, platformUrlV4 string, platformUrlV6 str
 
 func waitTransportDone(t *testing.T, transport migratablePlatformTransport) {
 	t.Helper()
-	joinCtx, joinCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	joinCtx, joinCancel := context.WithTimeout(context.Background(), testingScaled(10*time.Second))
 	defer joinCancel()
 	if joining, ok := transport.(interface {
 		CloseAndWait(context.Context) error
@@ -261,13 +261,13 @@ func TestDeviceLocalProviderMigrationBuildsGroupAndKeepsOldOnTimeout(t *testing.
 	var group *connect.FamilyPlatformTransportGroup
 	select {
 	case group = <-built:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("migration did not build a replacement group")
 	}
 	if group.Ipv4Transport() == nil || group.Ipv6Transport() == nil {
 		t.Fatal("replacement group is missing its pinned transports")
 	}
-	for deadline := time.Now().Add(10 * time.Second); provider.migrating.Load() && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(testingScaled(10 * time.Second)); provider.migrating.Load() && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if provider.migrating.Load() {
@@ -287,7 +287,7 @@ func TestDeviceLocalProviderMigrationBuildsGroupAndKeepsOldOnTimeout(t *testing.
 	}
 	select {
 	case <-group.Done():
-	case <-time.After(10 * time.Second):
+	case <-time.After(testingScaled(10 * time.Second)):
 		t.Fatal("the abandoned replacement group was not joined")
 	}
 }
@@ -310,7 +310,7 @@ func TestDeviceLocalProviderSetByJwtAndCloseReachGroup(t *testing.T) {
 		t.Fatalf("auth version %d jwt %q after SetByJwt", authVersion, byJwt)
 	}
 	group := provider.platformTransport.(*connect.FamilyPlatformTransportGroup)
-	closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), testingScaled(10*time.Second))
 	defer closeCancel()
 	if err := provider.CloseAndWait(closeCtx); err != nil {
 		t.Fatal(err)
@@ -319,7 +319,7 @@ func TestDeviceLocalProviderSetByJwtAndCloseReachGroup(t *testing.T) {
 	// observed, so give it a moment rather than reading it synchronously
 	select {
 	case <-group.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("provider close did not join its transport group")
 	}
 	if status := provider.familyTransportStatus(); status.StandbyState != ProviderFamilyTransportStateUnknown {

@@ -13,7 +13,7 @@ func receiveStringWithin(t *testing.T, values <-chan string, message string) str
 	select {
 	case value := <-values:
 		return value
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal(message)
 		return ""
 	}
@@ -107,7 +107,7 @@ func TestApiRefreshRequestSurvivesInFlightRefresh(t *testing.T) {
 
 	select {
 	case <-firstStarted:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("initial refresh did not start")
 	}
 	api.RequestJwtRefresh()
@@ -163,7 +163,7 @@ func TestApiDiscardsRejectionForReplacedJwt(t *testing.T) {
 	}()
 	select {
 	case <-requestStarted:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("refresh request did not start")
 	}
 	api.SetByJwt(newJwt)
@@ -174,7 +174,7 @@ func TestApiDiscardsRejectionForReplacedJwt(t *testing.T) {
 		if got.loggedOut || !got.stale || got.err != nil {
 			t.Fatalf("refresh outcome = %+v, want stale rejection", got)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("stale rejection did not finish")
 	}
 	if got := api.GetByJwt(); got != newJwt {

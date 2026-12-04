@@ -51,7 +51,7 @@ func (self *testingLocationMatchListener) received() []*LocationMatch {
 // waits until the listener has received count changes
 func (self *testingLocationMatchListener) waitForCount(t *testing.T, count int) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for len(self.received()) < count {
 		select {
 		case <-self.notify:
@@ -223,7 +223,7 @@ func (self *testingConnectionStatusListener) ConnectionStatusChanged() {
 // waits until a signal finds the view controller's status at want
 func (self *testingConnectionStatusListener) waitFor(t *testing.T, vc *ConnectViewController, want ConnectionStatus) {
 	t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(testingScaled(10 * time.Second))
 	for {
 		select {
 		case <-self.notify:

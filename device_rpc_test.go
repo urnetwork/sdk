@@ -3079,10 +3079,11 @@ func TestDeviceLocalRpcReverseTearsDownOnTransportError(t *testing.T) {
 	}
 }
 
-// testing_newSyncedDeviceLocalRemote builds a local+remote pair over the real rpc
-// transport and waits until the remote has synced (so the remote routes http
-// through the rpc, not the local fallback). Both are closed via t.Cleanup.
+// Builds a local and remote pair over the loopback rpc transport. The remote
+// must have a live service when the fixture returns. Both are closed via t.Cleanup.
 func testing_newSyncedDeviceLocalRemote(t *testing.T, ctx context.Context) (*DeviceLocal, *DeviceRemote) {
+	t.Helper()
+
 	networkSpace, byJwt, err := testing_newNetworkSpace(t, ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -3112,12 +3113,23 @@ func testing_newSyncedDeviceLocalRemote(t *testing.T, ctx context.Context) (*Dev
 		testingCloseAndJoin(t, "deviceLocal", deviceLocal)
 	})
 
-	deviceRemote.Sync()
-	if !deviceRemote.waitForSync(5 * time.Second) {
-		t.Fatal("device remote did not sync")
+	// The constructor starts the initial connection. A forced sync during
+	// startup can retire that service just after it becomes ready.
+	startupReconnect := deviceRemote.reconnectMonitor.NotifyChannel()
+	guard := max(0, testingWaitGuard(t, 5*time.Second))
+	if !deviceRemote.waitForSync(guard) {
+		if syncError := deviceRemote.GetSyncError(); syncError != "" {
+			t.Fatalf("device remote initial sync was rejected (%s)", deviceRpcSyncRejectionResult(syncError))
+		}
+		t.Fatalf("device remote did not complete its automatic sync within %v", guard)
+	}
+	select {
+	case <-startupReconnect:
+		t.Fatal("device remote requested a reconnect during fixture startup")
+	default:
 	}
 	if !deviceRemote.GetRemoteConnected() {
-		t.Fatal("device remote is not connected after sync (http would not route through rpc)")
+		t.Fatal("device remote lost its connection after automatic sync")
 	}
 	return deviceLocal, deviceRemote
 }

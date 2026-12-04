@@ -26,7 +26,7 @@ func awaitSessionLimitTestResult[R any](t *testing.T, results <-chan R) R {
 	select {
 	case result := <-results:
 		return result
-	case <-time.After(5 * time.Second):
+	case <-time.After(testingScaled(5 * time.Second)):
 		t.Fatal("the request did not answer")
 		var empty R
 		return empty

@@ -68,7 +68,7 @@ func testingCheckedLocationService(t *testing.T, ctx context.Context, server *te
 		serverConn.Close()
 		select {
 		case <-done:
-		case <-time.After(15 * time.Second):
+		case <-time.After(testingScaled(15 * time.Second)):
 			t.Error("location RPC server did not join")
 		}
 	})
@@ -111,7 +111,7 @@ func testingStartCheckedLocationCall(t *testing.T, device *DeviceRemote) *testin
 	t.Cleanup(func() {
 		select {
 		case <-call.done:
-		case <-time.After(15 * time.Second):
+		case <-time.After(testingScaled(15 * time.Second)):
 			t.Error("checked location caller did not join")
 		}
 	})
@@ -124,7 +124,7 @@ func testingAwaitCheckedLocation(t *testing.T, done <-chan struct{}) {
 	t.Helper()
 	select {
 	case <-done:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("checked location transition did not complete")
 	}
 }

@@ -296,7 +296,7 @@ func (self *testModelsPullListener) waitChunk(t *testing.T, done int) {
 			if heard == done {
 				return
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(testingScaled(30 * time.Second)):
 			t.Fatalf("chunk %d was never heard", done)
 		}
 	}
@@ -336,7 +336,7 @@ func (self *testModelsPullListener) heard(t *testing.T) []*sidecar.InferPullStat
 	t.Helper()
 	select {
 	case <-self.ended:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the pull never ended")
 	}
 	self.stateLock.Lock()

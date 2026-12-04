@@ -347,7 +347,7 @@ func testingReportSetting(t *testing.T, deviceRemote *DeviceRemote, setting *tes
 	})
 	select {
 	case <-handled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatalf("%s: the reverse report was not handled", setting.name)
 	}
 }
@@ -673,7 +673,7 @@ func TestDeviceRemoteSettingWriteNotifiesOnceDeviceApplies(t *testing.T) {
 			}()
 			select {
 			case <-device.entered:
-			case <-time.After(15 * time.Second):
+			case <-time.After(testingScaled(15 * time.Second)):
 				t.Fatalf("%s: the write never reached the device", setting.name)
 			}
 			if !testingSettingHeard(t, setting, recorder, setting.initial) {
@@ -685,7 +685,7 @@ func TestDeviceRemoteSettingWriteNotifiesOnceDeviceApplies(t *testing.T) {
 			device.releaseWrites()
 			select {
 			case <-writeDone:
-			case <-time.After(15 * time.Second):
+			case <-time.After(testingScaled(15 * time.Second)):
 				t.Fatalf("%s: the write did not return after the device applied it", setting.name)
 			}
 			// told by the write, before any report from the device
@@ -858,7 +858,7 @@ func TestDeviceRemoteSettingViewOpenedDuringFollowUpSync(t *testing.T) {
 
 			select {
 			case <-firstSync.entered:
-			case <-time.After(30 * time.Second):
+			case <-time.After(testingScaled(30 * time.Second)):
 				t.Fatalf("%s: the first sync never started", setting.name)
 			}
 			// the write, while the first sync is in flight
@@ -870,7 +870,7 @@ func TestDeviceRemoteSettingViewOpenedDuringFollowUpSync(t *testing.T) {
 
 			select {
 			case <-followUpSync.entered:
-			case <-time.After(30 * time.Second):
+			case <-time.After(testingScaled(30 * time.Second)):
 				t.Fatalf("%s: the follow-up sync never started", setting.name)
 			}
 			// the follow-up sync took the write and is in flight; a view opens
@@ -897,7 +897,7 @@ func TestDeviceRemoteSettingViewOpenedDuringFollowUpSync(t *testing.T) {
 			deviceLocal.SetDefaultLocation(testingConnectStateLocation("barrier"))
 			select {
 			case <-barrier.reached:
-			case <-time.After(30 * time.Second):
+			case <-time.After(testingScaled(30 * time.Second)):
 				t.Fatalf("%s: the remote never heard the device's later default location", setting.name)
 			}
 
@@ -947,7 +947,7 @@ func TestDeviceRemoteAutoConnectTapTellsPublicProvideMode(t *testing.T) {
 	deviceRemoteRpc.dispatch(func() { close(handled) })
 	select {
 	case <-handled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the reverse reports were not handled")
 	}
 	connect.AssertEqual(t, provideRecorder.get(), []string{"provideMode:network"})
@@ -1084,7 +1084,7 @@ func TestDeviceRemoteProvideModeChangesNeverChangeTheControlMode(t *testing.T) {
 				deviceRemoteRpc.dispatch(func() { close(handled) })
 				select {
 				case <-handled:
-				case <-time.After(15 * time.Second):
+				case <-time.After(testingScaled(15 * time.Second)):
 					t.Fatal("the reverse report was not handled")
 				}
 			}
@@ -1186,7 +1186,7 @@ func TestDeviceRemoteSettingListenerWritesFromCallback(t *testing.T) {
 	}()
 	select {
 	case <-written:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("a listener that writes from its callback deadlocked the delivery")
 	}
 
@@ -1226,7 +1226,7 @@ func TestDeviceRemoteSettingDeliveryResumesAfterListenerGoexit(t *testing.T) {
 	}()
 	select {
 	case <-written:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the write never returned")
 	}
 
@@ -1280,7 +1280,7 @@ func TestDeviceRemoteConcurrentSettingWritesTellTheLatestLast(t *testing.T) {
 	}()
 	select {
 	case <-held.entered:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the first write is stuck")
 	}
 	held.armed.Store(false)
@@ -1291,7 +1291,7 @@ func TestDeviceRemoteConcurrentSettingWritesTellTheLatestLast(t *testing.T) {
 	releaseHeld()
 	select {
 	case <-firstDone:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the first write did not return")
 	}
 

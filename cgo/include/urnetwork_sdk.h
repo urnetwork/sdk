@@ -800,6 +800,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_CODE_REVOKE_SELF "REVOKE_SELF"
 #define URNET_SIDECAR_CODE_REVOKE_SINCE "REVOKE_SINCE"
 #define URNET_SIDECAR_CODE_REVOKE_STALE "REVOKE_STALE"
+#define URNET_SIDECAR_CODE_STATE_DIR_BUSY "state_dir_busy"
 #define URNET_SIDECAR_CODE_UNAVAILABLE "UNAVAILABLE"
 #define URNET_SIDECAR_COMPONENT_BRIDGE "bridge"
 #define URNET_SIDECAR_COMPONENT_EVS "evs"
@@ -3246,6 +3247,7 @@ uint64_t urnet_sidecar_auto_approvals(uint64_t self);
 uint64_t urnet_sidecar_calendar(uint64_t self);
 void urnet_sidecar_check_clock(uint64_t self);
 void urnet_sidecar_close(uint64_t self);
+void urnet_sidecar_close_with_callback(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_compute(uint64_t self);
 void urnet_sidecar_confirm_forwarding_setup(uint64_t self, const char* network_id, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_connections(uint64_t self);
@@ -3257,6 +3259,7 @@ char* urnet_sidecar_get_auth_features(uint64_t self, char** out_error);
 char* urnet_sidecar_get_carried_config_records(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_get_directory(uint64_t self);
 uint64_t urnet_sidecar_get_discovery(uint64_t self);
+char* urnet_sidecar_get_enrollment(uint64_t self);
 uint64_t urnet_sidecar_get_evs(uint64_t self);
 uint64_t urnet_sidecar_get_mail(uint64_t self);
 uint64_t urnet_sidecar_get_search(uint64_t self);
@@ -3421,6 +3424,7 @@ char* urnet_sidecar_mail_book_entry(uint64_t self, const char* entry_id, char** 
 char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_set_inbox_settings(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_book_used_at(uint64_t self, const char* entry_id, char** out_error);
 
@@ -3907,6 +3911,7 @@ void urnet_set_message_pool_memory_targets(int64_t packet_pool_byte_count, int64
 void urnet_set_network_country_code(const char* country_code);
 bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_ss58(const char* address);
+char* urnet_sidecar_instance_for_network(const char* network_id);
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
 char* urnet_sn_ctf_client_of(const char* answer_json);
@@ -7910,6 +7915,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* SidecarSettings (json):
  *   instance?: string
  *   state_dir?: string
+ *   state_dir_close_wait_millis?: number
  *   components?: StringList | null
  *   memory_budget_byte_count?: number
  *   host_class?: string

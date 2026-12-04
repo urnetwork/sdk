@@ -117,7 +117,7 @@ func testingReportConnectState(t *testing.T, deviceRemote *DeviceRemote, locatio
 	})
 	select {
 	case <-handled:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("reverse reports were not handled")
 	}
 }
@@ -292,7 +292,7 @@ func testingInstallFakeDeviceService(t *testing.T, deviceRemote *DeviceRemote, r
 		serverConn.Close()
 		select {
 		case <-done:
-		case <-time.After(15 * time.Second):
+		case <-time.After(testingScaled(15 * time.Second)):
 			t.Error("the fake device rpc server did not join")
 		}
 	})
@@ -340,7 +340,7 @@ func TestDeviceRemoteConnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			// the device holds the write: its old window is still current
 			select {
 			case <-server.entered:
-			case <-time.After(15 * time.Second):
+			case <-time.After(testingScaled(15 * time.Second)):
 				t.Fatal("the write never reached the device")
 			}
 			connect.AssertEqual(t, len(recorder.get()), 0)
@@ -348,7 +348,7 @@ func TestDeviceRemoteConnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			server.releaseWrites()
 			select {
 			case <-writeDone:
-			case <-time.After(15 * time.Second):
+			case <-time.After(testingScaled(15 * time.Second)):
 				t.Fatal("the write did not return after the device applied it")
 			}
 			// announced by the write, before any report from the device
@@ -400,7 +400,7 @@ func TestDeviceRemoteDisconnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			}()
 			select {
 			case <-server.entered:
-			case <-time.After(15 * time.Second):
+			case <-time.After(testingScaled(15 * time.Second)):
 				t.Fatal("the write never reached the device")
 			}
 			connect.AssertEqual(t, recorder.get(), []string{"location:connected", "connect:true"})
@@ -408,7 +408,7 @@ func TestDeviceRemoteDisconnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			server.releaseWrites()
 			select {
 			case <-writeDone:
-			case <-time.After(15 * time.Second):
+			case <-time.After(testingScaled(15 * time.Second)):
 				t.Fatal("the write did not return after the device applied it")
 			}
 			// announced by the write, before any report from the device
@@ -539,7 +539,7 @@ func TestDeviceRemoteConnectTapDuringSyncReachesDevice(t *testing.T) {
 
 	select {
 	case <-held.entered:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the first sync never started")
 	}
 	location := testingConnectStateLocation("tapped")
@@ -563,7 +563,7 @@ func TestDeviceRemoteConnectTapDuringSyncReachesDevice(t *testing.T) {
 	deviceLocal.SetDefaultLocation(testingConnectStateLocation("barrier"))
 	select {
 	case <-barrier.reached:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the remote never heard the device's later default location")
 	}
 	connect.AssertEqual(t, deviceRemote.GetConnectEnabled(), true)
@@ -714,7 +714,7 @@ func TestDeviceRemoteConcurrentConnectWritesTellTheLatestLast(t *testing.T) {
 	select {
 	case <-held.entered:
 	case <-firstDone:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the first write is stuck")
 	}
 	held.armed.Store(false)
@@ -728,7 +728,7 @@ func TestDeviceRemoteConcurrentConnectWritesTellTheLatestLast(t *testing.T) {
 	releaseHeld()
 	select {
 	case <-firstDone:
-	case <-time.After(15 * time.Second):
+	case <-time.After(testingScaled(15 * time.Second)):
 		t.Fatal("the first write did not return")
 	}
 
@@ -905,7 +905,7 @@ func TestDeviceRemoteViewOpenedDuringFollowUpSyncEndsDisconnected(t *testing.T) 
 
 	select {
 	case <-firstSync.entered:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the first sync never started")
 	}
 	// the disconnect tap, while the first sync is in flight
@@ -914,7 +914,7 @@ func TestDeviceRemoteViewOpenedDuringFollowUpSyncEndsDisconnected(t *testing.T) 
 
 	select {
 	case <-followUpSync.entered:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the follow-up sync never started")
 	}
 	// the follow-up sync took the tap and is in flight
@@ -938,7 +938,7 @@ func TestDeviceRemoteViewOpenedDuringFollowUpSyncEndsDisconnected(t *testing.T) 
 	deviceLocal.SetDefaultLocation(testingConnectStateLocation("barrier"))
 	select {
 	case <-barrier.reached:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the remote never heard the device's later default location")
 	}
 	if controller.GetConnected() {
@@ -1009,7 +1009,7 @@ func TestDeviceRemoteConnectGridKeptAcrossRpcReconnect(t *testing.T) {
 	deviceLocal.SetDefaultLocation(testingConnectStateLocation("barrier"))
 	select {
 	case <-barrier.reached:
-	case <-time.After(30 * time.Second):
+	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the remote never heard the device's later default location")
 	}
 	connect.AssertEqual(t, recorder.get(), []string{"location:connected"})

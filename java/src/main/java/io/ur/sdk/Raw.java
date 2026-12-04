@@ -1639,6 +1639,7 @@ public interface Raw extends Library {
   long urnet_sidecar_calendar(long a0);
   void urnet_sidecar_check_clock(long a0);
   void urnet_sidecar_close(long a0);
+  void urnet_sidecar_close_with_callback(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   long urnet_sidecar_compute(long a0);
   void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_connections(long a0);
@@ -1650,6 +1651,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_get_carried_config_records(long a0, PointerByReference a1);
   long urnet_sidecar_get_directory(long a0);
   long urnet_sidecar_get_discovery(long a0);
+  Pointer urnet_sidecar_get_enrollment(long a0);
   long urnet_sidecar_get_evs(long a0);
   long urnet_sidecar_get_mail(long a0);
   long urnet_sidecar_get_search(long a0);
@@ -1781,6 +1783,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_book_pause_category(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_put_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_remove_group_member(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_set_inbox_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_book_used_at(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_mail_inbox_add_listener(long a0, urnet_sidecar_mail_inbox_cb a1, Pointer a2);
@@ -2210,6 +2213,7 @@ public interface Raw extends Library {
   void urnet_set_network_country_code(String a0);
   byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
   Pointer urnet_short_ss58(String a0);
+  Pointer urnet_sidecar_instance_for_network(String a0);
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
   Pointer urnet_sn_ctf_client_of(String a0);
