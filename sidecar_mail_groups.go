@@ -17,18 +17,36 @@
 //
 // The remote backend calls ur id's methods (cli's cmd_id.go) and mail.people (daemon_mail.go): id.create and id.rm
 // unconfirmed, since the daemon's gate holds them for I-8; id.group_create, id.group_add and id.group_rm, Confirm
-// methods, sent confirmed; id.groups and mail.people, plain reads. Addresses go only between the app and its core or
-// daemon, and nothing here logs one (I-13). Safe for concurrent use.
+// methods, sent confirmed; id.groups and mail.people, plain reads. A group write can name the repo it acts on. The
+// create reply names the new repo so its initial member writes can use that same scope. Addresses go only between the
+// app and its core or daemon, and nothing here logs one (I-13). Safe for concurrent use.
 
 package sdk
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
+
+// A group repo ID is optional in Book writes and older daemon create replies. Any supplied ID must be nonzero.
+type sidecarMailGroupRepoId sidecar.Id
+
+// Uses the daemon's ID format and detects duplicate fields before they can replace the selected repo.
+func (self *sidecarMailGroupRepoId) UnmarshalJSON(value []byte) error {
+	if *self != (sidecarMailGroupRepoId{}) {
+		return errors.New("the group repo is named twice")
+	}
+	var repoId sidecar.Id
+	if err := repoId.UnmarshalJSON(value); err != nil || repoId == (sidecar.Id{}) {
+		return errors.New("a valid group repo id is required")
+	}
+	*self = sidecarMailGroupRepoId(repoId)
+	return nil
+}
 
 // ur id's group methods and mail.people, as cli's cmd_id.go and daemon_mail.go name them (id.ls is sidecar_mail.go's).
 const (
@@ -93,38 +111,50 @@ func (self *sidecarMailCoreBackend) createAlias(ctx context.Context, localPart s
 	return &SidecarAlias{Address: lookup.Address, Kind: sidecarMailAliasKind(lookup.Kind), Known: lookup.Known}, nil
 }
 
-// See sidecarMailBackend: MailClient.DeleteAlias.
-func (self *sidecarMailCoreBackend) deleteAlias(ctx context.Context, localPart string) error {
+// See sidecarMailBackend: MailClient.DeleteAlias or DeleteGroupAddress.
+func (self *sidecarMailCoreBackend) deleteAddress(ctx context.Context, localPart string, expectedRepoId sidecar.Id) error {
 	if self.client == nil {
 		return sidecar.ErrMailUnbound
+	}
+	if expectedRepoId != (sidecar.Id{}) {
+		return self.client.DeleteGroupAddress(ctx, localPart, expectedRepoId, sidecar.MailConfigActionArgs{})
 	}
 	return self.client.DeleteAlias(ctx, localPart, sidecar.MailConfigActionArgs{})
 }
 
 // See sidecarMailBackend: MailClient.CreateGroup, confirmed, the call being the person's act in the app's UI.
-func (self *sidecarMailCoreBackend) createGroup(ctx context.Context, localPart string, displayName string, private bool) error {
+func (self *sidecarMailCoreBackend) createGroup(ctx context.Context, localPart string, displayName string, private bool) (sidecar.Id, error) {
 	if self.client == nil {
-		return sidecar.ErrMailUnbound
+		return sidecar.Id{}, sidecar.ErrMailUnbound
 	}
 	if displayName == "" {
 		displayName = localPart
 	}
-	_, err := self.client.CreateGroup(ctx, &sidecar.MailCreateGroupArgs{LocalPart: localPart, DisplayName: displayName, Private: private, Confirmed: true})
-	return err
+	repo, err := self.client.CreateGroup(ctx, &sidecar.MailCreateGroupArgs{LocalPart: localPart, DisplayName: displayName, Private: private, Confirmed: true})
+	if err != nil || repo == nil {
+		return sidecar.Id{}, err
+	}
+	return repo.RepoId(), nil
 }
 
-// See sidecarMailBackend: MailClient.AddGroupMember.
-func (self *sidecarMailCoreBackend) addGroupMember(ctx context.Context, group string, memberId sidecar.Id) error {
+// See sidecarMailBackend: MailClient.AddGroupMember or AddGroupMemberForRepo.
+func (self *sidecarMailCoreBackend) addGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
 	if self.client == nil {
 		return sidecar.ErrMailUnbound
+	}
+	if expectedRepoId != (sidecar.Id{}) {
+		return self.client.AddGroupMemberForRepo(ctx, group, expectedRepoId, memberId)
 	}
 	return self.client.AddGroupMember(ctx, group, memberId)
 }
 
-// See sidecarMailBackend: MailClient.RemoveGroupMember.
-func (self *sidecarMailCoreBackend) removeGroupMember(ctx context.Context, group string, memberId sidecar.Id) error {
+// See sidecarMailBackend: MailClient.RemoveGroupMember or RemoveGroupMemberForRepo.
+func (self *sidecarMailCoreBackend) removeGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
 	if self.client == nil {
 		return sidecar.ErrMailUnbound
+	}
+	if expectedRepoId != (sidecar.Id{}) {
+		return self.client.RemoveGroupMemberForRepo(ctx, group, expectedRepoId, memberId)
 	}
 	return self.client.RemoveGroupMember(ctx, group, memberId)
 }
@@ -180,8 +210,14 @@ type sidecarControlIdNameParams struct {
 	MemberId    *Id    `json:"member_id,omitempty"`
 }
 
+type sidecarControlIdGroupWriteParams struct {
+	sidecarControlIdNameParams
+	ExpectedRepoId sidecar.Id `json:"expected_repo_id,omitzero"`
+}
+
 type sidecarControlIdReply struct {
 	Address    *sidecarControlIdAddress `json:"address,omitempty"`
+	RepoId     sidecarMailGroupRepoId   `json:"repo_id,omitzero"`
 	ApprovalId *Id                      `json:"approval_id,omitempty"`
 }
 
@@ -217,8 +253,7 @@ func (self *sidecarControlIdReply) pending() error {
 }
 
 // One ur id call on the pairing's network, confirmed or not, and its reply's hold.
-func (self *sidecarMailRemoteBackend) idCall(ctx context.Context, method string, params *sidecarControlIdNameParams, confirmed bool, call string) (*sidecarControlIdReply, error) {
-	params.Network = self.network()
+func (self *sidecarMailRemoteBackend) idCall(ctx context.Context, method string, params any, confirmed bool, call string) (*sidecarControlIdReply, error) {
 	reply := &sidecarControlIdReply{}
 	if err := self.remote.call(ctx, method, params, confirmed, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, call)
@@ -228,7 +263,8 @@ func (self *sidecarMailRemoteBackend) idCall(ctx context.Context, method string,
 
 // See sidecarMailBackend: id.create, unconfirmed: the daemon's gate holds it for I-8.
 func (self *sidecarMailRemoteBackend) createAlias(ctx context.Context, localPart string) (*SidecarAlias, error) {
-	reply, err := self.idCall(ctx, sidecarControlMethodIdCreate, &sidecarControlIdNameParams{Name: localPart}, false, "make addresses through its daemon")
+	params := &sidecarControlIdNameParams{Network: self.network(), Name: localPart}
+	reply, err := self.idCall(ctx, sidecarControlMethodIdCreate, params, false, "make addresses through its daemon")
 	if err != nil {
 		return nil, err
 	}
@@ -239,28 +275,41 @@ func (self *sidecarMailRemoteBackend) createAlias(ctx context.Context, localPart
 }
 
 // See sidecarMailBackend: id.rm, unconfirmed: the daemon's gate holds it for I-8.
-func (self *sidecarMailRemoteBackend) deleteAlias(ctx context.Context, localPart string) error {
-	_, err := self.idCall(ctx, sidecarControlMethodIdRemove, &sidecarControlIdNameParams{Name: localPart}, false, "remove addresses through its daemon")
+func (self *sidecarMailRemoteBackend) deleteAddress(ctx context.Context, localPart string, expectedRepoId sidecar.Id) error {
+	params := &sidecarControlIdGroupWriteParams{
+		sidecarControlIdNameParams: sidecarControlIdNameParams{Network: self.network(), Name: localPart},
+		ExpectedRepoId:             expectedRepoId,
+	}
+	_, err := self.idCall(ctx, sidecarControlMethodIdRemove, params, false, "remove addresses through its daemon")
 	return err
 }
 
 // See sidecarMailBackend: id.group_create, a Confirm method, sent confirmed.
-func (self *sidecarMailRemoteBackend) createGroup(ctx context.Context, localPart string, displayName string, private bool) error {
-	params := &sidecarControlIdNameParams{Name: localPart, DisplayName: displayName, Private: private}
-	_, err := self.idCall(ctx, sidecarControlMethodIdGroupCreate, params, true, "make groups through its daemon")
-	return err
+func (self *sidecarMailRemoteBackend) createGroup(ctx context.Context, localPart string, displayName string, private bool) (sidecar.Id, error) {
+	params := &sidecarControlIdNameParams{Network: self.network(), Name: localPart, DisplayName: displayName, Private: private}
+	reply, err := self.idCall(ctx, sidecarControlMethodIdGroupCreate, params, true, "make groups through its daemon")
+	if err != nil {
+		return sidecar.Id{}, err
+	}
+	return sidecar.Id(reply.RepoId), nil
 }
 
 // See sidecarMailBackend: id.group_add, a Confirm method, sent confirmed.
-func (self *sidecarMailRemoteBackend) addGroupMember(ctx context.Context, group string, memberId sidecar.Id) error {
-	params := &sidecarControlIdNameParams{Name: group, MemberId: newId([16]byte(memberId))}
+func (self *sidecarMailRemoteBackend) addGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
+	params := &sidecarControlIdGroupWriteParams{
+		sidecarControlIdNameParams: sidecarControlIdNameParams{Network: self.network(), Name: group, MemberId: newId([16]byte(memberId))},
+		ExpectedRepoId:             expectedRepoId,
+	}
 	_, err := self.idCall(ctx, sidecarControlMethodIdGroupAdd, params, true, "add group members through its daemon")
 	return err
 }
 
 // See sidecarMailBackend: id.group_rm, a Confirm method, sent confirmed.
-func (self *sidecarMailRemoteBackend) removeGroupMember(ctx context.Context, group string, memberId sidecar.Id) error {
-	params := &sidecarControlIdNameParams{Name: group, MemberId: newId([16]byte(memberId))}
+func (self *sidecarMailRemoteBackend) removeGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
+	params := &sidecarControlIdGroupWriteParams{
+		sidecarControlIdNameParams: sidecarControlIdNameParams{Network: self.network(), Name: group, MemberId: newId([16]byte(memberId))},
+		ExpectedRepoId:             expectedRepoId,
+	}
 	_, err := self.idCall(ctx, sidecarControlMethodIdGroupRemove, params, true, "remove group members through its daemon")
 	return err
 }

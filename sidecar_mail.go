@@ -42,7 +42,7 @@
 //
 // Every call answers once, on a Go thread, through its callback, or for the synchronous GetAliases and
 // GetReceiverCoverage within ReadTimeout on the caller's: Ok when it did what it asked, else a refusal whose Code is
-// one of the file's MAIL_ codes and whose Message is for a person. An outward action the core's gate holds comes back
+// one of the file's codes and whose Message is for a person. An outward action the core's gate holds comes back
 // approval_pending:<id> (sidecarResultOf). A panic in the core reaches the callback as its error, never the app.
 //
 // Addresses, labels and sites are the person's own and go only between the app and its core or daemon: nothing here
@@ -112,6 +112,8 @@ const (
 	sidecarMailCodeNoMailbox = "MAIL_NO_MAILBOX"
 	// The address is another's already, or a burner's use made and burned its burner since.
 	sidecarMailCodeTaken = "MAIL_TAKEN"
+	// The selected group no longer stands at the address.
+	sidecarMailCodeGroupChanged = "group_changed"
 )
 
 // GetReceiverCoverage's values (§18.5's Coverage). A format value: apps read them.
@@ -229,12 +231,12 @@ type sidecarMailBackend interface {
 	deleteVaultEntry(ctx context.Context, entryId sidecar.Id) error
 	usedAt(ctx context.Context, entryId sidecar.Id) ([]*SidecarUsedAt, error)
 	// sidecar_mail_groups.go's calls: an id made or removed, a group made, its members added and removed, the groups,
-	// and the network's people.
+	// and the network's people. A zero expected repo selects the existing address-only call.
 	createAlias(ctx context.Context, localPart string) (*SidecarAlias, error)
-	deleteAlias(ctx context.Context, localPart string) error
-	createGroup(ctx context.Context, localPart string, displayName string, private bool) error
-	addGroupMember(ctx context.Context, group string, memberId sidecar.Id) error
-	removeGroupMember(ctx context.Context, group string, memberId sidecar.Id) error
+	deleteAddress(ctx context.Context, localPart string, expectedRepoId sidecar.Id) error
+	createGroup(ctx context.Context, localPart string, displayName string, private bool) (sidecar.Id, error)
+	addGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error
+	removeGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error
 	groups(ctx context.Context) ([]*sidecarMailGroup, error)
 	people(ctx context.Context) ([]*sidecarMailPerson, error)
 	// sidecar_mail_send.go's calls: the core's check of the message Send would make of draft, and the outcomes of
@@ -362,6 +364,8 @@ func sidecarMailCodeOf(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
+		return sidecarMailCodeGroupChanged
 	case errors.Is(err, errSidecarMailUnavailable), errors.Is(err, sidecar.ErrSidecarClosed),
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
@@ -408,6 +412,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
