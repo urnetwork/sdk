@@ -51,10 +51,18 @@ type testMailBackend struct {
 	updates        []*sidecar.MailVaultEntryUpdate
 	deletedEntries []sidecar.Id
 	createdAliases []string
-	deletedAliases []string
-	createdGroups  []string
-	addedMembers   []string
-	removedMembers []string
+
+	createdGroupRepoId sidecar.Id
+	createdGroups      []string
+	groupWrites        []testMailGroupWrite
+}
+
+// A group write the Book asked of its backend, including attempts the backend refused.
+type testMailGroupWrite struct {
+	action         string
+	group          string
+	expectedRepoId sidecar.Id
+	memberId       sidecar.Id
 }
 
 func (self *testMailBackend) aliases(ctx context.Context) ([]*SidecarAlias, error) {
@@ -199,44 +207,35 @@ func (self *testMailBackend) createAlias(ctx context.Context, localPart string) 
 	return &SidecarAlias{Address: localPart + "@net.example", Kind: "id", Known: true}, nil
 }
 
-func (self *testMailBackend) deleteAlias(ctx context.Context, localPart string) error {
+func (self *testMailBackend) deleteAddress(ctx context.Context, localPart string, expectedRepoId sidecar.Id) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.actionErr != nil {
-		return self.actionErr
-	}
-	self.deletedAliases = append(self.deletedAliases, localPart)
-	return nil
+	self.groupWrites = append(self.groupWrites, testMailGroupWrite{action: "delete", group: localPart, expectedRepoId: expectedRepoId})
+	return self.actionErr
 }
 
-func (self *testMailBackend) createGroup(ctx context.Context, localPart string, displayName string, private bool) error {
+func (self *testMailBackend) createGroup(ctx context.Context, localPart string, displayName string, private bool) (sidecar.Id, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.actionErr != nil {
-		return self.actionErr
+		return sidecar.Id{}, self.actionErr
 	}
 	self.createdGroups = append(self.createdGroups, localPart+" "+displayName+" "+strconv.FormatBool(private))
-	return nil
+	return self.createdGroupRepoId, nil
 }
 
-func (self *testMailBackend) addGroupMember(ctx context.Context, group string, memberId sidecar.Id) error {
+func (self *testMailBackend) addGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if err := self.memberErrs[[16]byte(memberId)]; err != nil {
-		return err
-	}
-	self.addedMembers = append(self.addedMembers, group+" "+memberId.String())
-	return nil
+	self.groupWrites = append(self.groupWrites, testMailGroupWrite{action: "add", group: group, expectedRepoId: expectedRepoId, memberId: memberId})
+	return self.memberErrs[[16]byte(memberId)]
 }
 
-func (self *testMailBackend) removeGroupMember(ctx context.Context, group string, memberId sidecar.Id) error {
+func (self *testMailBackend) removeGroupMember(ctx context.Context, group string, expectedRepoId sidecar.Id, memberId sidecar.Id) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.actionErr != nil {
-		return self.actionErr
-	}
-	self.removedMembers = append(self.removedMembers, group+" "+memberId.String())
-	return nil
+	self.groupWrites = append(self.groupWrites, testMailGroupWrite{action: "remove", group: group, expectedRepoId: expectedRepoId, memberId: memberId})
+	return self.actionErr
 }
 
 func (self *testMailBackend) groups(ctx context.Context) ([]*sidecarMailGroup, error) {
@@ -634,6 +633,7 @@ func TestMailBurnerControlWireMatchesUr(t *testing.T) {
 		cliName string
 	}{
 		{own: sidecarControlIdNameParams{}, cliName: "urIdParams"},
+		{own: sidecarControlIdGroupWriteParams{}, cliName: "urIdGroupWriteParams"},
 		{own: sidecarControlIdReply{}, cliName: "urIdReply"},
 		{own: sidecarControlIdGroup{}, cliName: "urIdGroup"},
 		{own: sidecarControlIdGroupsReply{}, cliName: "urIdGroupsReply"},
