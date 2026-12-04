@@ -414,6 +414,16 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.RotateProxyExitSync(&RotateProxyExitArgs{})
 			return err
 		}},
+		// so does giving a WireGuard proxy a new config
+		{"CreateProxyWgConfig", "POST /network/proxy/wg-config", "/network/proxy/wg-config", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*CreateProxyWgConfigResult]) {
+				api.CreateProxyWgConfig(&CreateProxyWgConfigArgs{}, cb)
+			})
+		}},
+		{"CreateProxyWgConfigSync", "POST /network/proxy/wg-config", "/network/proxy/wg-config", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.CreateProxyWgConfigSync(&CreateProxyWgConfigArgs{})
+			return err
+		}},
 
 		// own-client payout routes: a provider client's subnet wallet. The
 		// server refuses a client token here only for an Embed network, whose

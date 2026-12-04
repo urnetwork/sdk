@@ -1066,6 +1066,10 @@ type AuthNetworkClientError struct {
 	// does not already hold in the location; nothing was created and neither
 	// the cap nor the creation rate was spent
 	NoUniqueSupply bool `json:"no_unique_supply,omitempty"`
+	// a WireGuard config with a shared secret (ProxyConfig.WgPresharedKey) was
+	// asked for and none can be set right now; nothing was created and neither
+	// the cap nor the creation rate was spent
+	WgPresharedKeyUnavailable bool `json:"wg_preshared_key_unavailable,omitempty"`
 	// SessionErrorCodeLimitReached: the network holds its cap of active
 	// sessions and the new client's session would go over it
 	// (api_session_limit.go); else empty
@@ -1251,8 +1255,19 @@ type WgConfig struct {
 	ClientPublicKey  string `json:"client_public_key"`
 	ProxyPublicKey   string `json:"proxy_public_key"`
 	ClientIpv4       string `json:"client_ipv4"`
-	// Config is the complete client-side wg-quick configuration
+	// Config is the complete client-side wg-quick configuration. It is empty in
+	// the /network/proxies listing for a config with a shared secret, which is
+	// shown only in the answer that makes it (Api.CreateProxyWgConfig, or a
+	// create with ProxyConfig.WgPresharedKey).
 	Config string `json:"config"`
+	// PresharedKey is the shared secret Config also holds, in the answer that
+	// makes it; empty everywhere else
+	PresharedKey string `json:"preshared_key,omitempty"`
+	// HasPresharedKey is whether the config has a shared secret
+	HasPresharedKey bool `json:"has_preshared_key,omitempty"`
+	// PreviousExpireTime is when the config before this one stops working, in
+	// the /network/proxies listing; nil when there is none
+	PreviousExpireTime *Time `json:"previous_expire_time,omitempty"`
 }
 
 type NetworkClientConnection struct {
@@ -4330,6 +4345,75 @@ func (self *Api) RotateProxyExitSync(args *RotateProxyExitArgs) (*RotateProxyExi
 		self.GetByJwt(),
 		&RotateProxyExitResult{},
 		connect.NewNoopApiCallback[*RotateProxyExitResult](),
+	)
+}
+
+/**
+ * Make a WireGuard proxy a new config
+ */
+
+type CreateProxyWgConfigArgs struct {
+	// ClientId is the WireGuard proxy's client
+	ClientId *Id `json:"client_id"`
+	// RevokePrevious ends the config used until now at once, instead of after
+	// 30 days: for a lost device or a leaked file
+	RevokePrevious bool `json:"revoke_previous,omitempty"`
+}
+
+type CreateProxyWgConfigResult struct {
+	// WgConfig is the new config, with its private key and shared secret. Only
+	// this answer holds it: save it now.
+	WgConfig *WgConfig `json:"wg_config,omitempty"`
+	// PreviousExpireTime is when the config used until now stops working; nil
+	// when it already did
+	PreviousExpireTime *Time                     `json:"previous_expire_time,omitempty"`
+	Error              *CreateProxyWgConfigError `json:"error,omitempty"`
+}
+
+// A refused new config: the one in use keeps working
+type CreateProxyWgConfigError struct {
+	// the proxy got a new config in the last minute, or 20 today
+	RateLimited bool `json:"rate_limited,omitempty"`
+	// WireGuard is not in the network's plan
+	UpgradeRequired bool `json:"upgrade_required,omitempty"`
+	// a shared secret cannot be set for this proxy right now
+	Unavailable bool   `json:"unavailable,omitempty"`
+	Message     string `json:"message"`
+}
+
+type CreateProxyWgConfigCallback connect.ApiCallback[*CreateProxyWgConfigResult]
+
+// Makes a WireGuard proxy a new config: a new key pair, a new tunnel address and
+// a shared secret (WireGuard's preshared key). The config used until now keeps
+// working for 30 days, or until the next new config. It administers the
+// network's proxies, so it is sent with the network credential
+// (apiAdminRouteAccess).
+func (self *Api) CreateProxyWgConfig(args *CreateProxyWgConfigArgs, callback CreateProxyWgConfigCallback) {
+	go connect.HandleError(func() {
+		connect.HttpPostWithRawFunction(
+			self.ctx,
+			self.getHttpPostRaw(),
+			fmt.Sprintf("%s/network/proxy/wg-config", self.apiUrl),
+			args,
+			self.GetByJwt(),
+			&CreateProxyWgConfigResult{},
+			callback,
+		)
+	})
+}
+
+// Uses the API lifetime as its bound.
+//
+//gomobile:noexport
+func (self *Api) CreateProxyWgConfigSync(args *CreateProxyWgConfigArgs) (*CreateProxyWgConfigResult, error) {
+	return connect.HttpPostWithRawFunction(
+		self.ctx,
+		self.getHttpPostRaw(),
+		fmt.Sprintf("%s/network/proxy/wg-config", self.apiUrl),
+		args,
+		self.GetByJwt(),
+		&CreateProxyWgConfigResult{},
+		connect.NewNoopApiCallback[*CreateProxyWgConfigResult](),
 	)
 }
 

@@ -127,6 +127,8 @@ typedef void (*urnet_create_account_wallet_cb)(void* user_data, const char* resu
 void urnet_invoke_create_account_wallet(urnet_create_account_wallet_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_create_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_create_api_key(urnet_create_api_key_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_create_proxy_wg_config_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_create_proxy_wg_config(urnet_create_proxy_wg_config_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_crypto_invoice_cb)(void* user_data);
 void urnet_invoke_crypto_invoice(urnet_crypto_invoice_cb cb, void* user_data);
 typedef void (*urnet_crypto_payment_assets_cb)(void* user_data, const char* result_json, const char* err_param);

@@ -1112,6 +1112,8 @@ typedef void (*urnet_contract_status_change_cb)(void* user_data, const char* con
 typedef void (*urnet_create_account_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CreateApiKeyCallback */
 typedef void (*urnet_create_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
+/* CreateProxyWgConfigCallback */
+typedef void (*urnet_create_proxy_wg_config_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CryptoInvoiceListener */
 typedef void (*urnet_crypto_invoice_cb)(void* user_data);
 /* CryptoPaymentAssetsCallback */
@@ -1552,6 +1554,8 @@ void urnet_api_create_account_wallet(uint64_t self, const char* create_account_w
 void urnet_api_create_api_key(uint64_t self, const char* args_json, urnet_create_api_key_cb callback_result, void* callback_user_data);
 void urnet_api_create_crypto_payment_intent(uint64_t self, const char* args_json, urnet_crypto_payment_intent_cb callback_result, void* callback_user_data);
 void urnet_api_create_data_crypto_payment_intent(uint64_t self, const char* args_json, urnet_crypto_payment_intent_cb callback_result, void* callback_user_data);
+void urnet_api_create_proxy_wg_config(uint64_t self, const char* args_json, urnet_create_proxy_wg_config_cb callback_result, void* callback_user_data);
+char* urnet_api_create_proxy_wg_config_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_create_solana_payment_intent(uint64_t self, const char* args_json, urnet_solana_payment_intent_cb callback_result, void* callback_user_data);
 void urnet_api_create_stripe_checkout_session(uint64_t self, const char* args_json, urnet_stripe_create_checkout_session_cb callback_result, void* callback_user_data);
 void urnet_api_create_stripe_payment_intent(uint64_t self, const char* args_json, urnet_stripe_payment_intent_cb callback_result, void* callback_user_data);
@@ -3701,6 +3705,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   client_limit_exceeded: boolean
  *   upgrade_required?: boolean
  *   no_unique_supply?: boolean
+ *   wg_preshared_key_unavailable?: boolean
  *   code?: string
  *   message: string
  *   client_limit_prompt?: string
@@ -4281,6 +4286,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   item_id: string
  *   network_name: string
  *   email: string
+ */
+
+/* CreateProxyWgConfigArgs (json):
+ *   client_id: string (uuid) | null
+ *   revoke_previous?: boolean
+ */
+
+/* CreateProxyWgConfigError (json):
+ *   rate_limited?: boolean
+ *   upgrade_required?: boolean
+ *   unavailable?: boolean
+ *   message: string
+ */
+
+/* CreateProxyWgConfigResult (json):
+ *   wg_config?: WgConfig | null
+ *   previous_expire_time?: string (rfc3339) | null
+ *   error?: CreateProxyWgConfigError | null
  */
 
 /* CryptoAssetLines (json):
@@ -6230,6 +6253,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   http_require_auth: boolean
  *   https_require_auth: boolean
  *   enable_wg: boolean
+ *   wg_preshared_key?: boolean
  *   unique_exit?: boolean
  *   unique_exit_replace?: string
  *   initial_device_state: ProxyDeviceState | null
@@ -7877,6 +7901,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   proxy_public_key: string
  *   client_ipv4: string
  *   config: string
+ *   preshared_key?: string
+ *   has_preshared_key?: boolean
+ *   previous_expire_time?: string (rfc3339) | null
  */
 
 /* WidgetUnpaidDataProvided (json):

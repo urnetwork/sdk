@@ -47,6 +47,8 @@ EXPORTS
 	urnet_api_create_api_key
 	urnet_api_create_crypto_payment_intent
 	urnet_api_create_data_crypto_payment_intent
+	urnet_api_create_proxy_wg_config
+	urnet_api_create_proxy_wg_config_sync
 	urnet_api_create_solana_payment_intent
 	urnet_api_create_stripe_checkout_session
 	urnet_api_create_stripe_payment_intent

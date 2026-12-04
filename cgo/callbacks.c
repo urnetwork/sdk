@@ -245,6 +245,10 @@ void urnet_invoke_create_api_key(urnet_create_api_key_cb cb, void* user_data, co
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_create_proxy_wg_config(urnet_create_proxy_wg_config_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_crypto_invoice(urnet_crypto_invoice_cb cb, void* user_data) {
 	cb(user_data);
 }
