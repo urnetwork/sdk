@@ -7,7 +7,9 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -35,14 +37,14 @@ type apiChargeGrantSite struct {
 
 // The current or historical charge grant the server included for an origin.
 type apiChargeGrant struct {
-	GrantId        *Id       `json:"grant_id"`
-	VisitorPays    string    `json:"visitor_pays"`
-	IssueTime      time.Time `json:"issue_time"`
-	RenewTime      time.Time `json:"renew_time"`
-	ExpireTime     time.Time `json:"expire_time"`
-	Revoked        *bool     `json:"revoked"`
-	MonthStart     string    `json:"month_start"`
-	MonthByteCount *int64    `json:"month_byte_count"`
+	GrantId        *apiChargeGrantWireId `json:"grant_id"`
+	VisitorPays    string                `json:"visitor_pays"`
+	IssueTime      time.Time             `json:"issue_time"`
+	RenewTime      time.Time             `json:"renew_time"`
+	ExpireTime     time.Time             `json:"expire_time"`
+	Revoked        *bool                 `json:"revoked"`
+	MonthStart     string                `json:"month_start"`
+	MonthByteCount *int64                `json:"month_byte_count"`
 }
 
 // Verifies required fields before any site enters the view.
@@ -52,7 +54,7 @@ func (self *apiChargeGrantsResult) valid() bool {
 			return true
 		}
 		charge := site.Charge
-		return charge != nil && (!apiChargeGrantIdValid(charge.GrantId) || charge.VisitorPays == "" ||
+		return charge != nil && (charge.GrantId == nil || charge.VisitorPays == "" ||
 			charge.IssueTime.IsZero() || charge.RenewTime.IsZero() || charge.ExpireTime.IsZero() ||
 			charge.Revoked == nil || charge.MonthStart == "" || charge.MonthByteCount == nil)
 	})
@@ -66,8 +68,8 @@ type apiChargeGrantRevokeArgs struct {
 
 // The revoke/forget receipt and its typed refusal, where present.
 type apiChargeGrantRevokeResult struct {
-	GrantIds  []*Id `json:"grant_ids"`
-	Forgotten *bool `json:"forgotten"`
+	GrantIds  []*apiChargeGrantWireId `json:"grant_ids"`
+	Forgotten *bool                   `json:"forgotten"`
 	Error     *struct {
 		Code string `json:"code"`
 	} `json:"error"`
@@ -75,14 +77,40 @@ type apiChargeGrantRevokeResult struct {
 
 // Requires the receipt's list and forgotten flag, also on typed refusals.
 func (self *apiChargeGrantRevokeResult) valid() bool {
-	return self.GrantIds != nil && self.Forgotten != nil && !slices.ContainsFunc(self.GrantIds, func(id *Id) bool {
-		return !apiChargeGrantIdValid(id)
+	return self.GrantIds != nil && self.Forgotten != nil && !slices.ContainsFunc(self.GrantIds, func(id *apiChargeGrantWireId) bool {
+		return id == nil
 	})
 }
 
-// Whether the reply or action names a real, nonzero grant ID.
-func apiChargeGrantIdValid(id *Id) bool {
-	return id != nil && id.id != [16]byte{}
+// A grant ID checked before the generic UUID decoder can normalize its separators.
+type apiChargeGrantWireId struct {
+	id *Id
+}
+
+func (self *apiChargeGrantWireId) UnmarshalJSON(encoded []byte) error {
+	var text string
+	if err := json.Unmarshal(encoded, &text); err != nil {
+		return err
+	}
+	id := parseApiChargeGrantId(text)
+	if id == nil {
+		return errors.New("invalid charge grant id")
+	}
+	self.id = id
+	return nil
+}
+
+// Takes a nonzero grant ID spelled with canonical separators or as 32 hexadecimal digits.
+func parseApiChargeGrantId(text string) *Id {
+	id, err := ParseId(text)
+	if err != nil || id.id == [16]byte{} {
+		return nil
+	}
+	canonical := id.String()
+	if !strings.EqualFold(text, canonical) && !strings.EqualFold(text, strings.ReplaceAll(canonical, "-", "")) {
+		return nil
+	}
+	return id
 }
 
 // Lists this sign-in's sites or sends its revoke/forget request on the captured transport.

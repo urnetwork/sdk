@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -82,7 +83,7 @@ func (self *sidecarConnectedAppsApiListen) changed() {
 	scope := self.apps.scopeWithLock()
 	if scope != self.apps.stateScope {
 		self.apps.setStateWithLock(scope, sidecarConnectedAppsEmptyState)
-		self.apps.Refresh()
+		self.apps.queueRefresh()
 	}
 }
 
@@ -127,6 +128,8 @@ type sidecarConnectedAppsSite struct {
 	ClientId      *Id                         `json:"client_id,omitempty"`
 	AcceptCharge  bool                        `json:"accept_charge"`
 	Charge        *sidecarConnectedAppsCharge `json:"charge,omitempty"`
+	// A revoke stopped the displayed grant. The remembered renewal decision and usage are being read again.
+	ChargeRefreshing bool `json:"charge_refreshing,omitempty"`
 }
 
 // The grant and the account's usage for the month containing month_start.
@@ -141,10 +144,7 @@ type sidecarConnectedAppsCharge struct {
 	MonthByteCount int64  `json:"month_byte_count"`
 }
 
-const (
-	sidecarConnectedAppsEmptyState      = `{"signed_in":false,"sites":[]}`
-	sidecarConnectedAppsRefreshingSites = `{"signed_in":true,"sites":[]}`
-)
+const sidecarConnectedAppsEmptyState = `{"signed_in":false,"sites":[]}`
 
 // Starts the view's workers. network reads the selected network and revision without making an RPC.
 func newSidecarConnectedApps(ctx context.Context, network func() (string, uint64), settings sidecarConnectedAppsSettings) *SidecarConnectedApps {
@@ -222,8 +222,20 @@ func (self *SidecarConnectedApps) State() (string, error) {
 	return self.stateJson, nil
 }
 
-// Reads the sites again on the view's worker.
+// Reconciles the selected Sidecar network, then asks the worker for a fresh list.
 func (self *SidecarConnectedApps) Refresh() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.ctx.Err() == nil {
+		if scope := self.scopeWithLock(); scope != self.stateScope {
+			self.setStateWithLock(scope, sidecarConnectedAppsEmptyState)
+		}
+		self.queueRefresh()
+	}
+}
+
+// Wakes the read worker without waiting for its current request.
+func (self *SidecarConnectedApps) queueRefresh() {
 	select {
 	case self.wake <- struct{}{}:
 	default:
@@ -483,7 +495,7 @@ func sidecarConnectedAppsSiteOf(site *apiChargeGrantSite) sidecarConnectedAppsSi
 	}
 	if charge := site.Charge; charge != nil {
 		bound.Charge = &sidecarConnectedAppsCharge{
-			GrantId: charge.GrantId, VisitorPays: charge.VisitorPays, IssueMs: charge.IssueTime.UnixMilli(),
+			GrantId: charge.GrantId.id, VisitorPays: charge.VisitorPays, IssueMs: charge.IssueTime.UnixMilli(),
 			RenewMs: charge.RenewTime.UnixMilli(), ExpireMs: charge.ExpireTime.UnixMilli(),
 			Revoked: *charge.Revoked, MonthStart: charge.MonthStart, MonthByteCount: *charge.MonthByteCount,
 		}
@@ -493,9 +505,8 @@ func sidecarConnectedAppsSiteOf(site *apiChargeGrantSite) sidecarConnectedAppsSi
 
 // Stops this charge grant and refreshes the site's state.
 func (self *SidecarConnectedApps) Revoke(grantId string) (string, error) {
-	id, err := ParseId(grantId)
-	if err != nil || !apiChargeGrantIdValid(id) ||
-		(!strings.EqualFold(grantId, id.String()) && !strings.EqualFold(grantId, strings.ReplaceAll(id.String(), "-", ""))) {
+	id := parseApiChargeGrantId(grantId)
+	if id == nil {
 		return sidecarConnectedAppsJson(&SidecarResult{Code: "request", Message: "Name a charge grant to revoke."})
 	}
 	return self.revoke(&apiChargeGrantRevokeArgs{GrantId: id})
@@ -537,10 +548,39 @@ func (self *SidecarConnectedApps) revoke(args *apiChargeGrantRevokeArgs) (string
 		return sidecarConnectedAppsJson(self.staleCall(call.scope))
 	}
 	self.readRevision++
-	self.setStateWithLock(call.scope, sidecarConnectedAppsRefreshingSites)
+	self.applyChargeChangeWithLock(call.scope, args)
 	self.stateLock.Unlock()
 	self.Refresh()
 	return sidecarConnectedAppsJson(&SidecarResult{Ok: true})
+}
+
+// Updates just the affected site while the replacement list is read. A revoke receipt establishes that the
+// targeted grant stopped. It does not say whether a later sign-in supplied another renewal consent.
+func (self *SidecarConnectedApps) applyChargeChangeWithLock(scope sidecarConnectedAppsScope, args *apiChargeGrantRevokeArgs) {
+	if self.stateScope != scope {
+		return
+	}
+	var state sidecarConnectedAppsState
+	if json.Unmarshal([]byte(self.stateJson), &state) != nil {
+		return
+	}
+	if args.GrantId == nil {
+		state.Sites = slices.DeleteFunc(state.Sites, func(site sidecarConnectedAppsSite) bool {
+			return site.Origin == args.Origin
+		})
+	} else {
+		for i := range state.Sites {
+			site := &state.Sites[i]
+			if site.Charge != nil && site.Charge.GrantId.Cmp(args.GrantId) == 0 {
+				site.Charge.Revoked = true
+				site.ChargeRefreshing = true
+				break
+			}
+		}
+	}
+	if encoded, err := json.Marshal(state); err == nil {
+		self.setStateWithLock(scope, string(encoded))
+	}
 }
 
 // The server reply did not describe the state or action the wire promises.

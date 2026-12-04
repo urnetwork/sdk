@@ -22,6 +22,8 @@ type testConnectedAppsListener struct {
 	states chan string
 }
 
+const testConnectedAppsEmptyList = `{"signed_in":true,"sites":[]}`
+
 func (self *testConnectedAppsListener) OnConnectedAppsChanged() {
 	state, _ := self.apps.State()
 	self.states <- state
@@ -29,9 +31,14 @@ func (self *testConnectedAppsListener) OnConnectedAppsChanged() {
 
 func testConnectedApps(t *testing.T, ctx context.Context, networkId string) (*SidecarConnectedApps, <-chan string) {
 	t.Helper()
+	return testConnectedAppsWithNetwork(t, ctx, func() (string, uint64) { return networkId, 1 })
+}
+
+func testConnectedAppsWithNetwork(t *testing.T, ctx context.Context, network func() (string, uint64)) (*SidecarConnectedApps, <-chan string) {
+	t.Helper()
 	settings := defaultSidecarConnectedAppsSettings()
 	settings.RefreshInterval = 0
-	apps := newSidecarConnectedApps(ctx, func() (string, uint64) { return networkId, 1 }, settings)
+	apps := newSidecarConnectedApps(ctx, network, settings)
 	t.Cleanup(apps.close)
 	listener := &testConnectedAppsListener{apps: apps, states: make(chan string, 16)}
 	sub := apps.AddListener(listener)
@@ -198,6 +205,55 @@ func TestSidecarConnectedAppsDiscardsAFormerAccountsRead(t *testing.T) {
 	})
 }
 
+// The selected Sidecar network can change before the API follows it. Refresh clears the former selection as soon
+// as the host reports the switch, even while the worker is waiting for a reply of that selection.
+func TestSidecarConnectedAppsRefreshClearsAFormerNetwork(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
+	const original = `{"sites":[{"origin":"https://old-network.example","host":"old-network.example","port":443,"accept_charge":false}]}`
+	started, release := make(chan struct{}), make(chan struct{})
+	var reads atomic.Int32
+	api.setHttpGetRaw(func(ctx context.Context, _, _ string) ([]byte, error) {
+		if reads.Add(1) == 2 {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return []byte(original), nil
+	})
+	nextNetworkId := NewId().String()
+	var changed atomic.Bool
+	apps, states := testConnectedAppsWithNetwork(t, ctx, func() (string, uint64) {
+		if changed.Load() {
+			return nextNetworkId, 2
+		}
+		return credentialTestNetworkId, 1
+	})
+	apps.SetApi(api)
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "old-network.example") })
+	apps.Refresh()
+	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	select {
+	case <-started:
+	case <-wait.Done():
+		t.Fatal("the former network did not reach its read barrier")
+	}
+	changed.Store(true)
+	apps.Refresh()
+	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsEmptyState })
+	close(release)
+	testAwaitConnectedApps(t, states, func(state string) bool {
+		if strings.Contains(state, "old-network.example") {
+			t.Fatal("the former network's sites returned after its selection was cleared")
+		}
+		return strings.Contains(state, `"code":"wrong_network"`)
+	})
+}
+
 // An API key or a sign-in of another network cannot send the person's action. A typed server refusal is safe to
 // return and an action after close answers closed.
 func TestSidecarConnectedAppsRefusesWrongNetworkAndClosedActions(t *testing.T) {
@@ -247,9 +303,34 @@ func TestSidecarConnectedAppsRefusesWrongNetworkAndClosedActions(t *testing.T) {
 
 // A response read before a forget cannot put the removed site back, even when the replacement read is still held.
 func TestSidecarConnectedAppsFencesReadsBeforeForget(t *testing.T) {
+	testConnectedAppsMutationWhileReading(t, true)
+}
+
+// A revoke preserves the remembered sign-in and the other site's state while the charge refresh is held.
+func TestSidecarConnectedAppsKeepsSignInsAfterRevoke(t *testing.T) {
+	testConnectedAppsMutationWhileReading(t, false)
+}
+
+// Holds both generations of the sites read around a real controller action.
+func testConnectedAppsMutationWhileReading(t *testing.T, forget bool) {
+	t.Helper()
 	ctx, api := newTestApi(t, http.NotFoundHandler())
 	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
-	const original = `{"sites":[{"origin":"https://forgotten.example","host":"forgotten.example","port":443,"accept_charge":false}]}`
+	grantId := NewId()
+	original := fmt.Sprintf(`{"sites":[
+		{"origin":"https://target.example","host":"target.example","port":443,"accept_charge":true,
+		"first_sign_in_time":"2026-12-01T02:03:04Z","last_sign_in_time":"2026-12-01T02:03:04Z",
+		"charge":{"grant_id":"%s","visitor_pays":"ask","issue_time":"2026-12-01T02:03:04Z",
+		"renew_time":"2026-12-01T02:03:04Z","expire_time":"2027-01-01T02:03:04Z","revoked":false,
+		"month_start":"2026-12-01","month_byte_count":42}},
+		{"origin":"https://other.example","host":"other.example","port":443,"accept_charge":false}]}`, grantId.String())
+	const otherOnly = `{"sites":[{"origin":"https://other.example","host":"other.example","port":443,"accept_charge":false}]}`
+	fresh := otherOnly
+	reply := `{"grant_ids":[],"forgotten":true}`
+	if !forget {
+		fresh = strings.ReplaceAll(strings.ReplaceAll(original, `"revoked":false`, `"revoked":true`), `"accept_charge":true`, `"accept_charge":false`)
+		reply = fmt.Sprintf(`{"grant_ids":["%s"],"forgotten":false}`, grantId.String())
+	}
 	oldStarted, releaseOld := make(chan struct{}), make(chan struct{})
 	freshStarted, releaseFresh := make(chan struct{}), make(chan struct{})
 	var reads atomic.Int32
@@ -269,20 +350,20 @@ func TestSidecarConnectedAppsFencesReadsBeforeForget(t *testing.T) {
 			close(freshStarted)
 			select {
 			case <-releaseFresh:
-				return []byte(`{"sites":[]}`), nil
+				return []byte(fresh), nil
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
 		default:
-			return []byte(`{"sites":[]}`), nil
+			return []byte(fresh), nil
 		}
 	})
 	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
-		return []byte(`{"grant_ids":[],"forgotten":true}`), nil
+		return []byte(reply), nil
 	})
 	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
 	apps.SetApi(api)
-	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "forgotten.example") })
+	testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, "target.example") })
 	apps.Refresh()
 	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
 	defer cancel()
@@ -291,15 +372,38 @@ func TestSidecarConnectedAppsFencesReadsBeforeForget(t *testing.T) {
 	case <-wait.Done():
 		t.Fatal("the pre-mutation read did not reach its barrier")
 	}
-	testConnectedAppsAction(t, func() (string, error) { return apps.Forget("https://forgotten.example") }, true, "")
-	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsRefreshingSites })
+	testConnectedAppsAction(t, func() (string, error) {
+		if forget {
+			return apps.Forget("https://target.example")
+		}
+		return apps.Revoke(grantId.String())
+	}, true, "")
+	preview := testAwaitConnectedApps(t, states, func(state string) bool {
+		return strings.Contains(state, "other.example") && (!strings.Contains(state, "target.example") ||
+			strings.Contains(state, `"charge_refreshing":true`))
+	})
+	var state sidecarConnectedAppsState
+	if json.Unmarshal([]byte(preview), &state) != nil || !state.SignedIn {
+		t.Fatal("the mutation made an invalid view")
+	}
+	switch {
+	case forget:
+		if len(state.Sites) != 1 || state.Sites[0].Host != "other.example" {
+			t.Fatal("the forget did not retain the unaffected site")
+		}
+	default:
+		if len(state.Sites) != 2 || state.Sites[1].Host != "other.example" || state.Sites[0].FirstSignInMs == nil ||
+			state.Sites[0].Charge == nil || !state.Sites[0].Charge.Revoked || !state.Sites[0].ChargeRefreshing {
+			t.Fatal("the revoke did not retain both sign-ins and mark the affected charge")
+		}
+	}
 	close(releaseOld)
 	select {
 	case <-freshStarted:
 	case <-wait.Done():
-		t.Fatal("the forget did not start a replacement read")
+		t.Fatal("the action did not start a replacement read")
 	}
-	if state, err := apps.State(); err != nil || state != sidecarConnectedAppsRefreshingSites {
+	if current, err := apps.State(); err != nil || current != preview {
 		t.Fatal("the old sites were published while the replacement read was held")
 	}
 	close(releaseFresh)
@@ -319,7 +423,7 @@ func TestSidecarConnectedAppsHonorsApiOnlyClose(t *testing.T) {
 	})
 	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
 	apps.SetApi(api)
-	testAwaitConnectedApps(t, states, func(state string) bool { return state == sidecarConnectedAppsRefreshingSites })
+	testAwaitConnectedApps(t, states, func(state string) bool { return state == testConnectedAppsEmptyList })
 	var answer string
 	var err error
 	finished := make(chan struct{})
@@ -360,15 +464,39 @@ func TestSidecarConnectedAppsRedactsTheCredentialRefusal(t *testing.T) {
 	ctx, api := newTestApi(t, http.NotFoundHandler())
 	token := credentialTestNetworkJwt(t, credentialTestNetworkId)
 	api.SetByJwt(token)
-	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
-		return nil, &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(token)}
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	api.setHttpGetRaw(func(ctx context.Context, _, _ string) ([]byte, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+			return nil, &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(token)}
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	})
 	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
 		return nil, &connect.HttpStatusError{StatusCode: http.StatusServiceUnavailable, Body: []byte(token)}
 	})
-	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
+	settings := defaultSidecarConnectedAppsSettings()
+	settings.RefreshInterval = 0
+	apps := newSidecarConnectedApps(ctx, func() (string, uint64) { return credentialTestNetworkId, 1 }, settings)
+	defer apps.close()
 	apps.SetApi(api)
-	encoded := testAwaitConnectedApps(t, states, func(state string) bool { return strings.Contains(state, `"code":"credential"`) })
+	listener := &testConnectedAppsListener{apps: apps, states: make(chan string, 8)}
+	sub := apps.AddListener(listener)
+	defer sub.Close()
+	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	select {
+	case <-started:
+	case <-wait.Done():
+		t.Fatal("the refused listing did not reach the server")
+	}
+	close(release)
+	encoded := testAwaitConnectedApps(t, listener.states, func(state string) bool { return strings.Contains(state, `"code":"credential"`) })
 	var state sidecarConnectedAppsState
 	if json.Unmarshal([]byte(encoded), &state) != nil || state.SignedIn || strings.Contains(encoded, token) || api.GetByJwt() != token {
 		t.Fatal("the credential refusal exposed an invalid view or changed the API's sign-in")
@@ -384,10 +512,15 @@ func TestSidecarConnectedAppsRedactsTheCredentialRefusal(t *testing.T) {
 
 // The required reply fields distinguish a real empty answer from malformed sites or mutation receipts.
 func TestSidecarConnectedAppsRefusesMalformedReplies(t *testing.T) {
+	malformedId := strings.ReplaceAll(NewId().String(), "-", "x")
+	badGrant := fmt.Sprintf(`{"sites":[{"origin":"https://site.example","host":"site.example","port":443,"accept_charge":true,
+		"charge":{"grant_id":"%s","visitor_pays":"ask","issue_time":"2026-12-01T02:03:04Z","renew_time":"2026-12-01T02:03:04Z",
+		"expire_time":"2027-01-01T02:03:04Z","revoked":false,"month_start":"2026-12-01","month_byte_count":1}}]}`, malformedId)
 	for _, encoded := range []string{
 		`{}`, `{"sites":[null]}`,
 		`{"sites":[{"origin":"https://site.example","host":"site.example","port":443}]}`,
 		`{"sites":[{"origin":"https://site.example","host":"site.example","port":443,"accept_charge":true,"charge":{}}]}`,
+		badGrant,
 	} {
 		var result apiChargeGrantsResult
 		if err := json.Unmarshal([]byte(encoded), &result); err == nil && result.valid() {
@@ -396,13 +529,16 @@ func TestSidecarConnectedAppsRefusesMalformedReplies(t *testing.T) {
 	}
 	ctx, api := newTestApi(t, http.NotFoundHandler())
 	api.SetByJwt(credentialTestNetworkJwt(t, credentialTestNetworkId))
-	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return []byte(`{"sites":[null]}`), nil })
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return []byte(badGrant), nil })
 	apps, states := testConnectedApps(t, ctx, credentialTestNetworkId)
 	apps.SetApi(api)
 	testAwaitConnectedApps(t, states, func(state string) bool {
 		return strings.Contains(state, `"sites":[],"unavailable":[{"part":"sites","code":"unavailable"`)
 	})
-	for _, encoded := range []string{`{"grant_ids":[]}`, `{"grant_ids":[null],"forgotten":true}`} {
+	for _, encoded := range []string{
+		`{"grant_ids":[]}`, `{"grant_ids":[null],"forgotten":true}`,
+		fmt.Sprintf(`{"grant_ids":["%s"],"forgotten":true}`, malformedId),
+	} {
 		api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) { return []byte(encoded), nil })
 		testConnectedAppsAction(t, func() (string, error) { return apps.Forget("https://site.example") }, false, "unavailable")
 	}
