@@ -1664,7 +1664,7 @@ urnet_widget_unpaid_data_provided_for_provider_status <- WidgetUnpaidDataProvide
 urnet_write_heap_profile <- WriteHeapProfile
 urnet_write_heap_profile_for_diag <- WriteHeapProfileForDiag
 
-== skipped (1522) ==
+== skipped (1524) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountEpoch: data: crosses as json
@@ -2737,6 +2737,7 @@ NewTransferPathList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewTransportModePriorityList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewTransportPacketStatsList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewTransportShareList: skipped: pattern ^New[A-Za-z0-9]*List$
+NewTunnelConnectOnce: skipped: apple VPN status notifications (gomobile only)
 NewUploadLogsFileList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewValidateAddressCallback: unmappable: result: unexported type validateAddressCallbackImpl
 NewVerifyServerKeyList: skipped: pattern ^New[A-Za-z0-9]*List$
@@ -3119,6 +3120,7 @@ TrialReminder: data: crosses as json
 TrialReminderPlan: data: crosses as json
 TrialStatus: data: crosses as json
 TunnelChangeListener: callback interface: crosses as c function pointer
+TunnelConnectOnce: skipped: apple VPN status notifications (gomobile only)
 TunnelDnsSetting: data: crosses as json
 UnlinkReferralNetworkCallback: callback interface: crosses as c function pointer
 UnlinkReferralNetworkResult: data: crosses as json
