@@ -196,6 +196,15 @@ func (self sidecarHarnessWorkTestListener) OnWorkState(state string) {
 	self(state)
 }
 
+type sidecarHarnessWorkTestObserver struct {
+	sidecarHarnessWorkTestListener
+	detached func()
+}
+
+func (self sidecarHarnessWorkTestObserver) HarnessWorkListenerDetached() {
+	self.detached()
+}
+
 func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 	router := newSidecarHarnessTestRouter(t)
 	view, closeView := newSidecarHarnessWorkTest(t, router, 0)
@@ -205,13 +214,17 @@ func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 		`{"goal":"Review initial","steps":[{"id":"review","title":"Review source","state":"doing"}]}`)
 	states := make(chan string, 8)
 	release := make(chan struct{})
+	retired := make(chan struct{}, 2)
 	unblock := sync.OnceFunc(func() { close(release) })
 	t.Cleanup(unblock)
 	var first sync.Once
-	sub, err := work.Subscribe(sidecarHarnessWorkTestListener(func(state string) {
-		states <- state
-		first.Do(func() { <-release })
-	}))
+	sub, err := work.Subscribe(sidecarHarnessWorkTestObserver{
+		sidecarHarnessWorkTestListener: func(state string) {
+			states <- state
+			first.Do(func() { <-release })
+		},
+		detached: func() { retired <- struct{}{} },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,6 +269,7 @@ func TestSidecarHarnessWorkStartsWithInitialThenLiveClear(t *testing.T) {
 		previous = state.Revision
 	}
 	testAwaitWorkClosed(t, states, agent, 3)
+	awaitTestSidecarCloseValue(t, retired)
 	closeView()
 	if unexpected, err := work.Subscribe(sidecarHarnessWorkTestListener(func(string) {
 		t.Error("a new callback ran after Sidecar close")
@@ -317,11 +331,22 @@ func testSidecarHarnessWorkStopsAtPublicClose(t *testing.T, holdRemoval bool) {
 		unblock := sync.OnceFunc(func() { close(releaseListener) })
 		defer unblock()
 		queued, detached := make(chan struct{}), make(chan struct{})
+		retired := make(chan struct{}, 2)
 		reportQueued := sync.OnceFunc(func() { close(queued) })
-		sub, err := work.subscribe(sidecarHarnessWorkTestListener(func(state string) {
-			states <- state
-			<-releaseListener
-		}), func(agentId, runId sidecar.Id, listener func(*sidecar.HarnessEvent)) (*sidecar.HarnessWorkUpdate, func(), error) {
+		sub, err := work.subscribe(sidecarHarnessWorkTestObserver{
+			sidecarHarnessWorkTestListener: func(state string) {
+				states <- state
+				<-releaseListener
+			},
+			detached: func() {
+				select {
+				case <-detached:
+				default:
+					t.Error("the observer retired before the core subscription was removed")
+				}
+				retired <- struct{}{}
+			},
+		}, func(agentId, runId sidecar.Id, listener func(*sidecar.HarnessEvent)) (*sidecar.HarnessWorkUpdate, func(), error) {
 			initial, unsubscribe, err := view.harness.SubscribeWork(agentId, runId, func(event *sidecar.HarnessEvent) {
 				listener(event)
 				if update := event.WorkUpdate(); update != nil && update.Revision == 2 {
@@ -392,7 +417,13 @@ func testSidecarHarnessWorkStopsAtPublicClose(t *testing.T, holdRemoval bool) {
 		} else {
 			awaitTestSidecarCloseValue(t, detached)
 		}
+		select {
+		case <-retired:
+			t.Fatal("owner close retired the observer while its admitted callback was held")
+		default:
+		}
 		unblock()
+		awaitTestSidecarCloseValue(t, retired)
 		synctest.Wait()
 		select {
 		case <-states:
@@ -437,7 +468,11 @@ func TestSidecarHarnessWorkSubCloseCancelsHeldAdmission(t *testing.T) {
 			return false
 		}
 		delivered := make(chan struct{}, 1)
-		sub, err := work.Subscribe(sidecarHarnessWorkTestListener(func(string) { delivered <- struct{}{} }))
+		retired := make(chan struct{}, 2)
+		sub, err := work.Subscribe(sidecarHarnessWorkTestObserver{
+			sidecarHarnessWorkTestListener: func(string) { delivered <- struct{}{} },
+			detached:                       func() { retired <- struct{}{} },
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -450,6 +485,7 @@ func TestSidecarHarnessWorkSubCloseCancelsHeldAdmission(t *testing.T) {
 		}()
 		awaitTestSidecarCloseValue(t, closed)
 		unblock()
+		awaitTestSidecarCloseValue(t, retired)
 		synctest.Wait()
 		select {
 		case <-delivered:
@@ -457,6 +493,66 @@ func TestSidecarHarnessWorkSubCloseCancelsHeldAdmission(t *testing.T) {
 		default:
 		}
 	})
+}
+
+func TestSidecarHarnessWorkRetiresAfterAdmittedCallback(t *testing.T) {
+	tests := []struct {
+		name          string
+		callbackPanic bool
+	}{
+		{name: "subscription_close"},
+		{name: "callback_panic", callbackPanic: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				router := newSidecarHarnessTestRouter(t)
+				view, _ := newSidecarHarnessWorkTest(t, router, 0)
+				_, work := testSidecarHarnessWorkAgent(t, view, "planner")
+				entered, release := make(chan struct{}), make(chan struct{})
+				unblock := sync.OnceFunc(func() { close(release) })
+				defer unblock()
+				retired := make(chan struct{}, 2)
+				sub, err := work.Subscribe(sidecarHarnessWorkTestObserver{
+					sidecarHarnessWorkTestListener: func(string) {
+						close(entered)
+						<-release
+						if test.callbackPanic {
+							panic("private work report in callback panic")
+						}
+					},
+					detached: func() { retired <- struct{}{} },
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer sub.Close()
+				awaitTestSidecarCloseValue(t, entered)
+				if !test.callbackPanic {
+					closed := make(chan struct{})
+					go func() {
+						sub.Close()
+						close(closed)
+					}()
+					awaitTestSidecarCloseValue(t, closed)
+				}
+				select {
+				case <-retired:
+					t.Fatal("the observer retired while an admitted callback was held")
+				default:
+				}
+				unblock()
+				awaitTestSidecarCloseValue(t, retired)
+				sub.Close()
+				synctest.Wait()
+				select {
+				case <-retired:
+					t.Fatal("the observer retired twice")
+				default:
+				}
+			})
+		})
+	}
 }
 
 func testAwaitWorkClosed(t *testing.T, states <-chan string, agent sidecar.HarnessAgent, lastRevision uint64) {

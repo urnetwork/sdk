@@ -150,6 +150,11 @@ func (self *SidecarHarnessWork) subscribe(listener SidecarHarnessWorkListener,
 		return nil, err
 	}
 	go func() {
+		// The native bridge can release its capture after the worker stops.
+		// This hook runs after subscription cleanup and the last admitted call.
+		if observer, ok := listener.(interface{ HarnessWorkListenerDetached() }); ok {
+			defer func() { _ = trace(observer.HarnessWorkListenerDetached) }()
+		}
 		defer stop()
 		// A callback panic can contain private report text.
 		_ = trace(func() {
