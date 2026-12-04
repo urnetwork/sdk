@@ -28,17 +28,20 @@ type SnTopStandingListener interface {
 	StandingChanged()
 }
 
-// The interval between request starts and the deadline of one request.
+// The read cadence, deadline, and request slots. A second slot lets a
+// replacement account read while the canceled transport is draining.
 type snTopStandingSettings struct {
-	snapshotTempo time.Duration
-	readTimeout   time.Duration
+	snapshotTempo      time.Duration
+	readTimeout        time.Duration
+	maxConcurrentReads int
 }
 
 // The board publishes every 360 blocks, nominally 72 minutes (LEADERTOP §8).
 func defaultSnTopStandingSettings() snTopStandingSettings {
 	return snTopStandingSettings{
-		snapshotTempo: 72 * time.Minute,
-		readTimeout:   30 * time.Second,
+		snapshotTempo:      72 * time.Minute,
+		readTimeout:        30 * time.Second,
+		maxConcurrentReads: 2,
 	}
 }
 
@@ -70,7 +73,9 @@ type SnTopStandingViewController struct {
 	paused         bool
 	refreshPending bool
 	nextReadAt     time.Time
-	readCancel     context.CancelFunc
+	activeRead     *snTopStandingRead
+	// Counts transport work until it returns, including canceled older reads.
+	readCount int
 }
 
 // Returns the device-owned controller. Its screens share this instance and
@@ -186,7 +191,7 @@ func (self *SnTopStandingViewController) Refresh() {
 	self.stateLock.Lock()
 	self.updateAccountWithLock()
 	if self.ctx.Err() == nil && !self.paused && self.account.networkId != (connect.Id{}) &&
-		self.readCancel == nil && !time.Now().Before(self.nextReadAt) {
+		self.activeRead == nil && !time.Now().Before(self.nextReadAt) {
 		self.refreshPending = true
 	}
 	self.stateLock.Unlock()
@@ -227,9 +232,7 @@ func (self *SnTopStandingViewController) Stop() {
 	self.stateLock.Lock()
 	self.paused = true
 	self.refreshPending = false
-	if self.readCancel != nil {
-		self.readCancel()
-	}
+	self.cancelReadWithLock()
 	self.stateLock.Unlock()
 	self.signal()
 }
@@ -275,12 +278,19 @@ func (self *SnTopStandingViewController) updateAccountWithLock() (string, uint64
 		self.standing = nil
 		self.refreshPending = false
 		self.nextReadAt = time.Time{}
-		if self.readCancel != nil {
-			self.readCancel()
-		}
+		self.cancelReadWithLock()
 		self.signal()
 	}
 	return byJwt, credentialGeneration
+}
+
+// Revokes an active read's right to publish. Its slot remains occupied until
+// the transport returns.
+func (self *SnTopStandingViewController) cancelReadWithLock() {
+	if self.activeRead != nil {
+		self.activeRead.cancel()
+		self.activeRead = nil
+	}
 }
 
 // Captures the credential used by one HTTP request. The controller cancels
@@ -290,10 +300,11 @@ type snTopStandingRead struct {
 	cancel               context.CancelFunc
 	byJwt                string
 	credentialGeneration uint64
+	networkGeneration    uint64
 }
 
-// Delivers changes and starts eligible reads serially. Nil timer channels
-// leave the worker dormant when there is neither a listener nor a refresh.
+// Delivers changes independently of transport work. Nil timer channels leave
+// the worker dormant when there is neither a listener nor a refresh.
 func (self *SnTopStandingViewController) run() {
 	for self.ctx.Err() == nil {
 		listeners, read, delay := self.step()
@@ -310,7 +321,7 @@ func (self *SnTopStandingViewController) run() {
 			continue
 		}
 		if read != nil {
-			self.readStanding(read)
+			go self.readStanding(read)
 			continue
 		}
 		var due <-chan time.Time
@@ -343,46 +354,66 @@ func (self *SnTopStandingViewController) step() ([]SnTopStandingListener, *snTop
 			return listeners, nil, 0
 		}
 	}
-	if self.paused || self.account.networkId == (connect.Id{}) || (len(listeners) == 0 && !self.refreshPending) {
+	if self.paused || self.account.networkId == (connect.Id{}) || (len(listeners) == 0 && !self.refreshPending) ||
+		self.activeRead != nil || self.settings.maxConcurrentReads <= self.readCount {
 		return nil, nil, 0
 	}
-	now := time.Now()
-	if delay := self.nextReadAt.Sub(now); delay > 0 {
+	if delay := time.Until(self.nextReadAt); delay > 0 {
 		return nil, nil, delay
 	}
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.readTimeout)
-	self.readCancel = cancel
-	self.refreshPending = false
-	self.nextReadAt = now.Add(self.settings.snapshotTempo)
-	return nil, &snTopStandingRead{
+	read := &snTopStandingRead{
 		ctx:                  ctx,
 		cancel:               cancel,
 		byJwt:                byJwt,
 		credentialGeneration: credentialGeneration,
-	}, 0
+		networkGeneration:    self.account.loginGeneration,
+	}
+	self.activeRead = read
+	self.readCount++
+	return nil, read, 0
+}
+
+// Charges the interval at dispatch. If a token rotated after the slot was
+// claimed, the worker can try the new token immediately.
+func (self *SnTopStandingViewController) dispatchRead(read *snTopStandingRead) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	_, generation := self.updateAccountWithLock()
+	if self.activeRead != read || read.ctx.Err() != nil || generation != read.credentialGeneration ||
+		(!self.refreshPending && len(self.listeners.Get()) == 0) {
+		return false
+	}
+	self.refreshPending = false
+	self.nextReadAt = time.Now().Add(self.settings.snapshotTempo)
+	return true
 }
 
 // Reads the same endpoint and uses the same authenticated transport as
 // Api.SnTopMe, with this request's own deadline and captured credential.
 func (self *SnTopStandingViewController) readStanding(read *snTopStandingRead) {
 	defer read.cancel()
+	defer self.signal()
 	var result *SnTopMeResult
 	runApiRequest(connect.NewApiCallback(func(value *SnTopMeResult, err error) {
 		if err == nil {
 			result = value
 		}
 	}), func(callback connect.ApiCallback[*SnTopMeResult]) {
-		httpGet := self.api.getHttpGetRaw()
-		_, generation := self.api.authCredentialSnapshot()
-		if read.ctx.Err() == nil && generation == read.credentialGeneration {
+		httpGet := self.api.getHttpGetRaw(read.networkGeneration)
+		if self.dispatchRead(read) {
 			connect.HttpGetWithRawFunction(read.ctx, httpGet, self.api.apiUrl+"/sn/top/me", read.byJwt, &SnTopMeResult{}, callback)
 		}
 	})
 
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	self.readCount--
 	self.updateAccountWithLock()
-	self.readCancel = nil
+	if self.activeRead != read {
+		return
+	}
+	self.activeRead = nil
 	if read.ctx.Err() != nil || result == nil || result.Error != nil || result.Me == nil || result.Me.Row == nil {
 		return
 	}

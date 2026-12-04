@@ -8,9 +8,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 // These methods are promoted on both of the SDK's device types.
@@ -22,6 +25,14 @@ var (
 	_ snTopStandingOpener = (*DeviceLocal)(nil)
 	_ snTopStandingOpener = (*DeviceRemote)(nil)
 )
+
+// Keeps the production read limit and uses short virtual times in the tests.
+func snTopStandingTestSettings() snTopStandingSettings {
+	settings := defaultSnTopStandingSettings()
+	settings.snapshotTempo = time.Minute
+	settings.readTimeout = 10 * time.Second
+	return settings
+}
 
 // Supplies the device methods a controller uses without starting a tunnel.
 type snTopStandingTestDevice struct {
@@ -89,8 +100,12 @@ func newSnTopStandingTestDevice(t *testing.T, holdCanceledReply bool) (*snTopSta
 		request := snTopStandingTestRequest{ctx: ctx, byJwt: byJwt, reply: make(chan snTopStandingTestReply, 1)}
 		requests <- request
 		if holdCanceledReply {
-			reply := <-request.reply
-			return reply.body, reply.err
+			select {
+			case reply := <-request.reply:
+				return reply.body, reply.err
+			case <-t.Context().Done():
+				return nil, t.Context().Err()
+			}
 		}
 		select {
 		case reply := <-request.reply:
@@ -176,7 +191,7 @@ func TestSnTopStandingViewControllerSharesReads(t *testing.T) {
 func TestSnTopStandingViewControllerDeliversChangedStanding(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		device, requests := newSnTopStandingTestDevice(t, false)
-		settings := snTopStandingSettings{snapshotTempo: time.Minute, readTimeout: 10 * time.Second}
+		settings := snTopStandingTestSettings()
 		controller := newSnTopStandingViewController(t.Context(), device, settings)
 		defer controller.Close()
 		listener := make(snTopStandingTestListener, 4)
@@ -199,12 +214,13 @@ func TestSnTopStandingViewControllerDeliversChangedStanding(t *testing.T) {
 	})
 }
 
-// A replacement login clears a cached result and cancels old work. A late
-// answer from that work cannot restore the old account's standing.
+// A replacement login delivers the clear and starts its read while the
+// canceled transport is still held. Its late answer cannot overwrite the
+// replacement account's standing.
 func TestSnTopStandingViewControllerDropsPreviousAccount(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		device, requests := newSnTopStandingTestDevice(t, true)
-		settings := snTopStandingSettings{snapshotTempo: time.Minute, readTimeout: 10 * time.Second}
+		settings := snTopStandingTestSettings()
 		controller := newSnTopStandingViewController(t.Context(), device, settings)
 		defer controller.Close()
 		listener := make(snTopStandingTestListener, 4)
@@ -218,23 +234,145 @@ func TestSnTopStandingViewControllerDropsPreviousAccount(t *testing.T) {
 		if controller.GetStanding() != nil || oldRequest.ctx.Err() == nil {
 			t.Error("the account change left its standing or read active")
 		}
-		oldRequest.answer(t, 80, 8)
+		synctest.Wait()
+		if len(listener) != 2 {
+			t.Error("readers did not hear the clear while the canceled transport was still held")
+		}
 		currentRequest := takeSnTopStandingTestRequest(t, requests)
-		if currentRequest.byJwt != newJwt || controller.GetStanding() != nil || len(listener) != 2 {
-			t.Error("the previous account's answer was published after its removal")
+		if currentRequest.byJwt != newJwt || controller.GetStanding() != nil {
+			t.Error("the replacement read used the previous account")
 		}
 		currentRequest.answer(t, 21, 8)
+		oldRequest.answer(t, 80, 9)
 		if standing := controller.GetStanding(); standing == nil || standing.Position != 21 || len(listener) != 3 {
-			t.Fatal("standing from the current account was not delivered")
+			t.Fatal("the late answer disturbed the replacement account's standing")
 		}
 	})
+}
+
+// Account churn cannot grow transport work without bound. When a canceled one
+// returns, the current account can use its slot.
+func TestSnTopStandingViewControllerBoundsCanceledReads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		device, requests := newSnTopStandingTestDevice(t, true)
+		controller := newSnTopStandingViewController(t.Context(), device, snTopStandingTestSettings())
+		defer controller.Close()
+		listener := make(snTopStandingTestListener, 4)
+		defer controller.AddStandingListener(listener).Close()
+
+		first := takeSnTopStandingTestRequest(t, requests)
+		device.api.SetByJwt(credentialTestClientJwt(t, NewId().String(), "second account"))
+		second := takeSnTopStandingTestRequest(t, requests)
+		currentJwt := credentialTestClientJwt(t, NewId().String(), "third account")
+		device.api.SetByJwt(currentJwt)
+		synctest.Wait()
+		if len(requests) != 0 || first.ctx.Err() == nil || second.ctx.Err() == nil {
+			t.Fatal("account churn exceeded the read limit or left a retired context live")
+		}
+		first.answer(t, 11, 8)
+		current := takeSnTopStandingTestRequest(t, requests)
+		if current.byJwt != currentJwt || controller.GetStanding() != nil {
+			t.Error("the released read slot did not go to the current account")
+		}
+		current.answer(t, 33, 8)
+		second.answer(t, 22, 9)
+		if standing := controller.GetStanding(); standing == nil || standing.Position != 33 || len(listener) != 1 {
+			t.Fatal("a retired read published a standing")
+		}
+		controller.Close()
+		synctest.Wait()
+		if len(device.api.networkSessionsListeners.Get()) != 0 || len(device.api.jwtRefreshListeners.Get()) != 0 ||
+			len(device.api.authLogoutListeners.Get()) != 0 {
+			t.Fatal("closing the controller left credential observers attached")
+		}
+	})
+}
+
+// A rotation between reservation and dispatch leaves an unsent refresh due.
+// Once a read actually dispatches, the next one waits for the full interval.
+func TestSnTopStandingViewControllerRetriesUnsentReadAfterTokenRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		device, _ := newSnTopStandingTestDevice(t, false)
+		var sent []string
+		device.api.setHttpGetRaw(func(_ context.Context, _ string, byJwt string) ([]byte, error) {
+			sent = append(sent, byJwt)
+			return []byte(snTopTestMeJson), nil
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		settings := defaultSnTopStandingSettings()
+		controller := &SnTopStandingViewController{
+			ctx:       ctx,
+			cancel:    cancel,
+			api:       device.api,
+			settings:  settings,
+			wake:      make(chan struct{}, 1),
+			listeners: connect.NewCallbackList[SnTopStandingListener](),
+		}
+		controller.Refresh()
+		_, stale, _ := controller.step()
+		if stale == nil {
+			t.Fatal("refresh did not reserve a read")
+		}
+		refreshed := credentialTestClientJwt(t, credentialTestNetworkId, "rotated before dispatch")
+		if !device.api.setRefreshedByJwt(device.api.GetByJwt(), refreshed) {
+			t.Fatal("fixture refresh was rejected")
+		}
+		controller.readStanding(stale)
+		if len(sent) != 0 {
+			t.Fatal("the superseded credential was sent")
+		}
+		_, current, _ := controller.step()
+		if current == nil {
+			t.Fatal("skipping an unsent read consumed the refresh")
+		}
+		controller.readStanding(current)
+		if standing := controller.GetStanding(); len(sent) != 1 || sent[0] != refreshed || standing == nil || standing.Position != 230 {
+			t.Fatal("the refreshed credential did not receive a standing")
+		}
+		defer controller.AddStandingListener(make(snTopStandingTestListener, 1)).Close()
+		controller.step() // take the standing change before inspecting the cadence
+		controller.Refresh()
+		_, next, delay := controller.step()
+		if next != nil || delay != settings.snapshotTempo {
+			t.Fatalf("after dispatch the next read waited %v, want %v", delay, settings.snapshotTempo)
+		}
+	})
+}
+
+// An old invocation's GET refuses its request without ending a replacement
+// login with identical token bytes. A current invocation still processes 401.
+func TestSnTopStandingViewControllerBoundGetRejectsOnlyItsLogin(t *testing.T) {
+	api := newApi(t.Context(), nil, "https://api.example")
+	t.Cleanup(api.Close)
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
+	})
+	byJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(byJwt)
+	oldRead := api.getHttpGetRaw(api.sessionCredentialGeneration())
+	api.SetByJwt(byJwt)
+	requestUrl := "https://api.example/sn/top/me"
+	if _, err := oldRead(t.Context(), requestUrl, byJwt); !ConfirmedClientRefreshRejection(err) {
+		t.Fatal("the previous account's request did not receive the fixture refusal")
+	}
+	if api.GetByJwt() != byJwt {
+		t.Fatal("a delayed refusal ended the replacement login")
+	}
+	currentRead := api.getHttpGetRaw(api.sessionCredentialGeneration())
+	if _, err := currentRead(t.Context(), requestUrl, byJwt); !ConfirmedClientRefreshRejection(err) {
+		t.Fatal("the current account's request did not receive the fixture refusal")
+	}
+	if api.GetByJwt() != "" {
+		t.Fatal("a refusal of the current credential was ignored")
+	}
 }
 
 // Transport errors and deadlines keep the last good result and the cadence.
 func TestSnTopStandingViewControllerFailedReadPreservesStanding(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		device, requests := newSnTopStandingTestDevice(t, false)
-		settings := snTopStandingSettings{snapshotTempo: time.Minute, readTimeout: 10 * time.Second}
+		settings := snTopStandingTestSettings()
 		controller := newSnTopStandingViewController(t.Context(), device, settings)
 		defer controller.Close()
 		listener := make(snTopStandingTestListener, 4)
@@ -266,7 +404,7 @@ func TestSnTopStandingViewControllerFailedReadPreservesStanding(t *testing.T) {
 func TestSnTopStandingViewControllerKeepsAccountOnTokenRefresh(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		device, requests := newSnTopStandingTestDevice(t, false)
-		settings := snTopStandingSettings{snapshotTempo: time.Minute, readTimeout: 10 * time.Second}
+		settings := snTopStandingTestSettings()
 		controller := newSnTopStandingViewController(t.Context(), device, settings)
 		defer controller.Close()
 		listener := make(snTopStandingTestListener, 4)
