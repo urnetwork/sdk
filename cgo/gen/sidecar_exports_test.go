@@ -12,6 +12,8 @@ package main
 import (
 	"encoding/json"
 	"go/types"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -228,12 +230,21 @@ func TestSidecarHarnessWorkCallbackHasOnlyItsPrivateAdapter(t *testing.T) {
 		}
 	}
 
-	t.Chdir(t.TempDir())
+	directory := t.TempDir()
+	t.Chdir(directory)
 	if err := g.write(); err != nil {
 		t.Fatal(err)
 	}
+	readOutput := func(path string) string {
+		t.Helper()
+		contents, err := os.ReadFile(filepath.Join(directory, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(contents)
+	}
 	for _, path := range []string{"callbacks.h", "include/urnetwork_sdk.h"} {
-		header := testingGeneratedFile(t, path)
+		header := readOutput(path)
 		for _, signature := range []string{
 			"typedef void (*urnet_sidecar_harness_work_cb)(void* user_data, const char* state_json);",
 			"typedef void (*urnet_sidecar_harness_work_release_cb)(void* user_data);",
@@ -243,8 +254,8 @@ func TestSidecarHarnessWorkCallbackHasOnlyItsPrivateAdapter(t *testing.T) {
 			}
 		}
 	}
-	if strings.Contains(testingGeneratedFile(t, "callbacks.c"), "urnet_invoke_sidecar_harness_work(") ||
-		strings.Contains(testingGeneratedFile(t, "exports_gen.go"), "cAdapterSidecarHarnessWorkListener") {
+	if strings.Contains(readOutput("callbacks.c"), "urnet_invoke_sidecar_harness_work(") ||
+		strings.Contains(readOutput("exports_gen.go"), "cAdapterSidecarHarnessWorkListener") {
 		t.Error("Work must use its dedicated native callback adapter")
 	}
 }
