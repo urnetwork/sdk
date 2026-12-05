@@ -174,6 +174,10 @@ func codeOf(err error) string {
 		errors.Is(err, sidecar.ErrEvsReadStale):
 		return CodeUnavailable
 	}
+	// The Record transport reports a denied read scope by its EVS refusal code.
+	if code, ok := sidecar.RecordStreamRefusalCode(err); ok && code == protocol.EvsRefusalCode_EVS_REFUSAL_SCOPE {
+		return CodeRefused
+	}
 	// evs's answer by its status: its code and paths stay behind
 	var evsError *sidecar.EvsError
 	if errors.As(err, &evsError) {

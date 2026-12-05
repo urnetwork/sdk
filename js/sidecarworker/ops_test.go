@@ -210,6 +210,8 @@ func TestErrorsAnswerTheirCodeAlone(t *testing.T) {
 		{err: fmt.Errorf("private path: %w", sidecar.ErrEvsErased), code: CodeErased},
 		{err: sidecar.ErrEvsUnauthorized, code: CodeRefused},
 		{err: sidecar.ErrRecordNotReader, code: CodeRefused},
+		{err: &sidecar.RecordStreamRefusal{Code: protocol.EvsRefusalCode_EVS_REFUSAL_SCOPE}, code: CodeRefused},
+		{err: &sidecar.RecordStreamRefusal{Code: protocol.EvsRefusalCode_EVS_REFUSAL_INVALID}, code: CodeFailed},
 		{err: sidecar.ErrEvsPinFork, code: CodeUnverified},
 		{err: sidecar.ErrEvsChainBroken, code: CodeUnverified},
 		{err: sidecar.ErrEvsFormatUnsupported, code: CodeUnsupported},

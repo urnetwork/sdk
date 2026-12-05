@@ -2711,9 +2711,11 @@ char* urnet_sidecar_get_state(uint64_t self);
 char* urnet_sidecar_get_state_reason(uint64_t self);
 uint64_t urnet_sidecar_listeners(uint64_t self);
 uint64_t urnet_sidecar_models(uint64_t self);
+char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
+bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
 void urnet_sidecar_set_disclosure_locale(uint64_t self, const char* locale);
 void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
 void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const char* token, urnet_sidecar_result_cb callback_result, void* callback_user_data);
@@ -2734,11 +2736,16 @@ char* urnet_sidecar_agents_send(uint64_t self, const char* request_json, char** 
 /* ----- SidecarApprovals ----- */
 
 uint64_t urnet_sidecar_approvals_add_pending_listener(uint64_t self, urnet_sidecar_approval_cb listener_approvals_changed, void* listener_user_data);
+void urnet_sidecar_approvals_create_recovery_code(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_approvals_decide(uint64_t self, const char* approval_id, const char* decision, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 char* urnet_sidecar_approvals_get_devices(uint64_t self);
 char* urnet_sidecar_approvals_get_pending(uint64_t self);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
 void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, const char* revoke_keys_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarCalendar ----- */
+
+char* urnet_sidecar_calendar_links(uint64_t self, char** out_error);
 
 /* ----- SidecarCompute ----- */
 
@@ -3762,6 +3769,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   link_open_count?: number
  *   link_building_count?: number
  *   name_count?: number
+ *   default_egress_required?: boolean
  *   networks?: BridgeNetworkStatusList | null
  */
 
@@ -6242,6 +6250,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ct_alarm?: string
  *   mail_receiver_alarm?: string
  *   auth_features?: string
+ *   disclosure_id?: string
  */
 
 /* SidecarForwardSecret (json):
@@ -6286,6 +6295,25 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarIndexerList (json):
  *   = SidecarIndexer | null[]
+ */
+
+/* SidecarNetworkDisclosure (json):
+ *   id: string
+ *   version?: number
+ *   current_version?: number
+ *   locale?: string
+ *   member_id?: string (uuid) | null
+ *   sidecar_id?: string (uuid) | null
+ *   signed_at_millis?: number
+ *   taken?: boolean
+ *   refusal?: string
+ *   stands?: boolean
+ *   in_grace?: boolean
+ *   grace_end_millis?: number
+ */
+
+/* SidecarNetworkDisclosureList (json):
+ *   = SidecarNetworkDisclosure | null[]
  */
 
 /* SidecarOneTimeCode (json):

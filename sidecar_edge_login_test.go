@@ -380,7 +380,7 @@ func TestSignEdgeLoginRemoteCompletesOverTheDaemon(t *testing.T) {
 	signer := newTestEdgeLoginDaemonSigner(t, daemon.sidecarId)
 	daemon.answer = signer.answer
 	daemon.start()
-	device := newTestRemoteDeviceApi(t, testRemoteBothMarks)
+	device := newTestBoundRemoteDeviceApi(t, daemon)
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); err != nil {
 		t.Fatal(err)

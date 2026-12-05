@@ -11,6 +11,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"go/ast"
@@ -64,6 +66,7 @@ type testRemoteDaemon struct {
 	answer func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool)
 	// extra fields every status reply carries
 	statusExtra map[string]any
+	onConnect   func()
 }
 
 // A short directory of its own, since a test's own directory can pass sun_path's 104 bytes on macOS.
@@ -104,6 +107,9 @@ func (self *testRemoteDaemon) start() {
 			conn, err := listener.Accept()
 			if err != nil {
 				return
+			}
+			if self.onConnect != nil {
+				self.onConnect()
 			}
 			func() {
 				self.stateLock.Lock()
@@ -302,13 +308,22 @@ type testRemoteDeviceApi struct {
 	api         *Api
 	deviceToken string
 
-	stateLock sync.Mutex
-	children  []string
+	stateLock  sync.Mutex
+	children   []string
+	getBinding func(sidecar.Id) *sidecar.SidecarIdentityBinding
 }
 
 func newTestRemoteDeviceApi(t *testing.T, marks map[string]bool) *testRemoteDeviceApi {
 	t.Helper()
 	self := &testRemoteDeviceApi{}
+	identitySeed := make([]byte, ed25519.SeedSize)
+	clientSeed := make([]byte, ed25519.SeedSize)
+	if _, err := rand.Read(identitySeed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rand.Read(clientSeed); err != nil {
+		t.Fatal(err)
+	}
 	self.server = newTestSessionServer(func(request testSessionRequest) (int, any) {
 		switch request.path {
 		case "/network/auth-client":
@@ -325,6 +340,28 @@ func newTestRemoteDeviceApi(t *testing.T, marks map[string]bool) *testRemoteDevi
 				reply[name] = value
 			}
 			return http.StatusOK, reply
+		case "/sidecar/identity":
+			if request.method != http.MethodGet || request.authorization != "Bearer "+self.deviceToken || self.getBinding == nil {
+				return http.StatusNotFound, map[string]string{"error": "no fixture binding"}
+			}
+			rawClientId, ok := strings.CutPrefix(request.query, "client_id=")
+			clientId, err := sidecar.ParseId(rawClientId)
+			if !ok || err != nil {
+				return http.StatusBadRequest, map[string]string{"error": "expected the minted client ID"}
+			}
+			binding := self.getBinding(clientId)
+			if binding == nil {
+				return http.StatusNotFound, map[string]string{"error": "no fixture binding for this client"}
+			}
+			signed, err := sidecar.NewSidecarIdentityBinding(binding, identitySeed, clientSeed)
+			if err != nil {
+				t.Error(err)
+				return http.StatusInternalServerError, map[string]string{"error": "could not sign fixture binding"}
+			}
+			return http.StatusOK, &sidecarPairedIdentityTestReply{
+				SidecarId: binding.SidecarId, Status: "active", Binding: signed,
+				IdentityPublicKey: ed25519.NewKeyFromSeed(identitySeed).Public().(ed25519.PublicKey),
+			}
 		case "/network/remove-client":
 			return http.StatusOK, map[string]any{}
 		}
@@ -334,6 +371,38 @@ func newTestRemoteDeviceApi(t *testing.T, marks map[string]bool) *testRemoteDevi
 	self.deviceToken = dpopTestClientToken(t)
 	self.api.SetByJwt(self.deviceToken)
 	return self
+}
+
+type sidecarPairedIdentityTestReply struct {
+	SidecarId         sidecar.Id `json:"sidecar_id"`
+	IdentityPublicKey []byte     `json:"identity_public_key"`
+	Status            string     `json:"status"`
+	Binding           []byte     `json:"binding"`
+}
+
+func newTestBoundRemoteDeviceApi(t *testing.T, daemon *testRemoteDaemon) *testRemoteDeviceApi {
+	t.Helper()
+	device := newTestRemoteDeviceApi(t, testRemoteBothMarks)
+	device.getBinding = daemon.bindingOfChild
+	return device
+}
+
+// The fixture signs only the binding of a child the daemon actually accepted.
+func (self *testRemoteDaemon) bindingOfChild(clientId sidecar.Id) *sidecar.SidecarIdentityBinding {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if len(self.pairedJwts) == 0 {
+		return nil
+	}
+	last := self.pairedJwts[len(self.pairedJwts)-1]
+	pairedChild, err := parseByJwtClientId(last)
+	if err != nil || sidecar.Id(pairedChild) != clientId {
+		return nil
+	}
+	return &sidecar.SidecarIdentityBinding{
+		NetworkId: self.networkId, SidecarId: self.sidecarId, ClientId: clientId,
+		Generation: self.generation, IssuedAt: time.Now(),
+	}
 }
 
 func (self *testRemoteDeviceApi) minted() []string {
@@ -398,7 +467,7 @@ func TestRemoteRepliesHoldNoSecret(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.start()
-	device := newTestRemoteDeviceApi(t, testRemoteBothMarks)
+	device := newTestBoundRemoteDeviceApi(t, daemon)
 	remote, _, events := openTestRemoteSidecar(t, socketPath)
 
 	// a broken daemon that repeats the token in its refusal: the app sees a fixed message
@@ -426,6 +495,11 @@ func TestRemoteRepliesHoldNoSecret(t *testing.T) {
 		if request.Method != sidecar.DaemonMethodPair {
 			return nil, nil, false
 		}
+		params := &sidecar.DaemonPairParams{}
+		if json.Unmarshal(request.Params, params) != nil || params.ChildJwt == "" {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "missing fixture child"}, true
+		}
+		daemon.pairedJwts = append(daemon.pairedJwts, params.ChildJwt)
 		daemon.generation += 1
 		daemon.state = "online"
 		return map[string]any{"network_id": daemon.networkId, "generation": daemon.generation, "child_jwt": leaked, "recovery_code": leaked}, nil, true
@@ -494,9 +568,18 @@ func TestPairKeepsSidecarId(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, socketPath)
 	// an enrolled daemon whose parent was lost: its identity stands
 	daemon.set("unenrolled", "parent_lost", 1)
+	omitted := false
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method == sidecarControlMethodStatus && daemon.generation == 2 && !omitted {
+			omitted = true
+			return &sidecarControlStatus{}, nil, true
+		}
+		return nil, nil, false
+	}
 	daemon.start()
-	device := newTestRemoteDeviceApi(t, testRemoteBothMarks)
+	device := newTestBoundRemoteDeviceApi(t, daemon)
 	remote, backend, events := openTestRemoteSidecar(t, socketPath)
+	backend.settings.StatusPollInterval = time.Millisecond
 	if err := backend.refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -536,19 +619,288 @@ func TestPairKeepsSidecarId(t *testing.T) {
 	if paired := daemon.paired(); len(minted) != 2 || len(paired) != 2 || paired[0] != minted[0] || paired[1] != minted[1] {
 		t.Fatalf("minted %d, paired %d", len(minted), len(daemon.paired()))
 	}
+	checkTestRemoteBoundChild(t, device, 2)
 	for _, request := range device.server.seen() {
-		if request.path != "/network/auth-client" || request.authorization != "Bearer "+device.deviceToken {
-			t.Fatalf("the device's api saw %s on %q", request.path, request.authorization)
-		}
-		args := &sidecarChildMintArgs{}
-		if err := json.Unmarshal(request.body, args); err != nil || !args.AdminRefused || !args.StrictExp {
-			t.Fatalf("the mint's marks: %s", request.body)
+		if request.path == "/network/auth-client" {
+			args := &sidecarChildMintArgs{}
+			if err := json.Unmarshal(request.body, args); err != nil || !args.AdminRefused || !args.StrictExp {
+				t.Fatal("the device did not request both mint marks")
+			}
 		}
 	}
 	for _, request := range daemon.seen() {
 		if request.UrConfirmed {
 			t.Fatalf("%s went confirmed: a pairing is no person's act", request.Method)
 		}
+	}
+}
+
+// A pair can commit before status publishes the selected network's new client generation and identity.
+func TestRemotePairWaitsForPublishedIdentity(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.set("online", "", 1)
+	pairedNetworkId, err := sidecar.ParseId(credentialTestNetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairedSidecarId := sidecar.NewId()
+	previous := sidecarControlNetworkStatus{
+		NetworkId: newId([16]byte(daemon.networkId)), SidecarId: newId([16]byte(daemon.sidecarId)),
+		State: "online", Generation: 2,
+	}
+	paired := sidecarControlNetworkStatus{
+		NetworkId: newId([16]byte(pairedNetworkId)), SidecarId: newId([16]byte(pairedSidecarId)),
+		State: "online", Generation: 2,
+	}
+	statusReadCount := 0
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecar.DaemonMethodPair:
+			params := &sidecar.DaemonPairParams{}
+			if json.Unmarshal(request.Params, params) != nil || params.ChildJwt == "" {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "missing fixture child"}, true
+			}
+			daemon.pairedJwts = append(daemon.pairedJwts, params.ChildJwt)
+			daemon.networkId, daemon.sidecarId, daemon.generation = pairedNetworkId, pairedSidecarId, paired.Generation
+			return &sidecar.DaemonPairReply{NetworkId: pairedNetworkId, Generation: paired.Generation}, nil, true
+		case sidecarControlMethodStatus:
+			if len(daemon.pairedJwts) == 0 {
+				return nil, nil, false
+			}
+			statusReadCount++
+			row := paired
+			switch statusReadCount {
+			case 1:
+				row.Generation = 1
+			case 2:
+				return &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{previous}}, nil, true
+			case 3:
+				row.SidecarId = nil
+			case 4:
+				row.SidecarId = previous.SidecarId
+			}
+			return &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{previous, row}}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	backend.settings.StatusPollInterval = time.Millisecond
+
+	value, err := remote.enrollWithDeviceApi(device.ctx, device.api)
+	if err != nil || value != pairedSidecarId.String() {
+		t.Fatalf("pairing did not wait for the selected identity: %v", err)
+	}
+	if got := remote.GetSidecarId(); got == nil || got.Cmp(paired.SidecarId) != 0 || backend.generation() != paired.Generation {
+		t.Fatal("the returned pairing is not the adopted status of the selected network")
+	}
+	daemon.stateLock.Lock()
+	reads := statusReadCount
+	daemon.stateLock.Unlock()
+	if reads != 5 {
+		t.Fatalf("read %d post-pair statuses, want the five scripted readiness states", reads)
+	}
+	if minted, passed := device.minted(), daemon.paired(); len(minted) != 1 || len(passed) != 1 || minted[0] != passed[0] {
+		t.Fatal("the SDK minted or paired another child while waiting for status")
+	}
+	checkTestRemoteBoundChild(t, device, 1)
+}
+
+// Checks one exact authenticated binding read for each mint, without retries or removals.
+func checkTestRemoteBoundChild(t *testing.T, device *testRemoteDeviceApi, count int) {
+	t.Helper()
+	minted := device.minted()
+	requests := device.server.seen()
+	if len(minted) != count || len(requests) != 2*count {
+		t.Fatalf("got %d mints and %d API calls, want %d mints followed by their binding reads", len(minted), len(requests), count)
+	}
+	for i, child := range minted {
+		childId, err := parseByJwtClientId(child)
+		if err != nil {
+			t.Fatal("the fixture minted no client ID")
+		}
+		mint, lookup := requests[2*i], requests[2*i+1]
+		if mint.path != "/network/auth-client" || mint.method != http.MethodPost ||
+			lookup.path != "/sidecar/identity" || lookup.method != http.MethodGet ||
+			lookup.query != "client_id="+childId.String() ||
+			mint.authorization != "Bearer "+device.deviceToken || lookup.authorization != mint.authorization {
+			t.Fatal("expected a mint and an exact binding read with the same parent device credential")
+		}
+	}
+}
+
+// A local control call can hold the shared session after Pair. Readiness can still be canceled and recovered.
+func TestRemotePairReadinessCancellationKeepsCommittedChild(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	controlHeld := make(chan struct{})
+	connected := make(chan struct{}, 2)
+	daemon.onConnect = func() { connected <- struct{}{} }
+	releaseControl := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseControl) }) }
+	defer release()
+	const ordinaryControl = "fixture.control"
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method == ordinaryControl {
+			close(controlHeld)
+			<-releaseControl
+			return struct{}{}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	observeCtx, stopObserving := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer stopObserving()
+	bindingRequested := make(chan struct{})
+	allowBindingReply := make(chan struct{})
+	device.getBinding = func(clientId sidecar.Id) *sidecar.SidecarIdentityBinding {
+		binding := daemon.bindingOfChild(clientId)
+		close(bindingRequested)
+		select {
+		case <-allowBindingReply:
+			return binding
+		case <-observeCtx.Done():
+			return nil
+		}
+	}
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	ctx, cancel := context.WithCancel(device.ctx)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := remote.enrollWithDeviceApi(ctx, device.api)
+		result <- err
+	}()
+	select {
+	case <-bindingRequested:
+	case <-observeCtx.Done():
+		t.Fatal("the accepted pairing did not request its signed binding")
+	}
+	<-connected // the original session made the accepted Pair
+	controlResult := make(chan error, 1)
+	go func() {
+		controlResult <- backend.call(observeCtx, ordinaryControl, nil, false, &struct{}{})
+	}()
+	select {
+	case <-controlHeld:
+		close(allowBindingReply)
+	case <-observeCtx.Done():
+		t.Fatal("the unrelated control call never held the original channel")
+	}
+	select {
+	case <-connected:
+		// The fixture accepted the second session but cannot reply to hello while it holds the first.
+		cancel()
+	case <-observeCtx.Done():
+		t.Fatal("readiness waited for the unrelated control call to release the original channel")
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected a canceled readiness wait: %v", err)
+		}
+	case <-observeCtx.Done():
+		t.Fatal("readiness did not return after cancellation with the original channel still held")
+	}
+	release()
+	select {
+	case err := <-controlResult:
+		if err != nil {
+			t.Fatalf("the unrelated control call failed: %v", err)
+		}
+	case <-observeCtx.Done():
+		t.Fatal("the unrelated control call did not return after release")
+	}
+	if err := backend.refresh(observeCtx); err != nil {
+		t.Fatalf("read the committed binding on the same remote after cancellation: %v", err)
+	}
+	if got := remote.GetSidecarId(); got == nil || got.String() != daemon.sidecarId.String() ||
+		backend.network() != daemon.networkId.String() || backend.generation() != 1 {
+		t.Fatal("read-only recovery did not observe the same committed binding")
+	}
+	checkTestRemoteBoundChild(t, device, 1)
+	if len(daemon.paired()) != 1 {
+		t.Fatal("canceling readiness paired another child")
+	}
+}
+
+// A superseded pairing must leave the current network's adopted state intact.
+func TestRemotePairReadinessPreservesNewerSelection(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	firstNetwork, firstIdentity := daemon.networkId, daemon.sidecarId
+	secondNetwork, secondIdentity := sidecar.NewId(), sidecar.NewId()
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecar.DaemonMethodPair || len(daemon.pairedJwts) == 0 {
+			return nil, nil, false
+		}
+		daemon.networkId, daemon.sidecarId, daemon.generation = secondNetwork, secondIdentity, 0
+		return nil, nil, false
+	}
+	daemon.start()
+	firstDevice := newTestBoundRemoteDeviceApi(t, daemon)
+	secondDevice := newTestBoundRemoteDeviceApi(t, daemon)
+	firstBindingRead := make(chan struct{})
+	replyToFirst := make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	firstDevice.getBinding = func(clientId sidecar.Id) *sidecar.SidecarIdentityBinding {
+		binding := daemon.bindingOfChild(clientId)
+		close(firstBindingRead)
+		select {
+		case <-replyToFirst:
+			return binding
+		case <-ctx.Done():
+			return nil
+		}
+	}
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	firstResult := make(chan error, 1)
+	go func() {
+		_, err := remote.enrollWithDeviceApi(ctx, firstDevice.api)
+		firstResult <- err
+	}()
+	select {
+	case <-firstBindingRead:
+	case <-ctx.Done():
+		t.Fatal("the first pairing did not start its authenticated binding read")
+	}
+	value, err := remote.enrollWithDeviceApi(ctx, secondDevice.api)
+	if err != nil || value != secondIdentity.String() {
+		t.Fatalf("the second pairing did not adopt its committed identity: %v", err)
+	}
+	daemon.stateLock.Lock()
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecarControlMethodStatus {
+			return nil, nil, false
+		}
+		return &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{{
+			NetworkId: newId([16]byte(firstNetwork)), SidecarId: newId([16]byte(firstIdentity)),
+			State: "online", Generation: 1,
+		}}}, nil, true
+	}
+	daemon.stateLock.Unlock()
+	close(replyToFirst)
+	select {
+	case err := <-firstResult:
+		if !errors.Is(err, errSidecarRemotePairSuperseded) {
+			t.Fatalf("the superseded pairing should report its changed selection: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the superseded pairing did not return")
+	}
+	if got := remote.GetSidecarId(); got == nil || got.String() != secondIdentity.String() ||
+		backend.network() != secondNetwork.String() || backend.generation() != 1 {
+		t.Fatal("the superseded pairing changed the current network's status")
+	}
+	checkTestRemoteBoundChild(t, firstDevice, 1)
+	checkTestRemoteBoundChild(t, secondDevice, 1)
+	if len(daemon.paired()) != 2 {
+		t.Fatal("readiness retried an already accepted Pair")
 	}
 }
 
@@ -690,7 +1042,7 @@ func TestStaleEventDroppedAcrossRepair(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.set("online", "", 1)
 	daemon.start()
-	device := newTestRemoteDeviceApi(t, testRemoteBothMarks)
+	device := newTestBoundRemoteDeviceApi(t, daemon)
 	remote, backend, events := openTestRemoteSidecar(t, socketPath)
 	if err := backend.refresh(context.Background()); err != nil {
 		t.Fatal(err)
@@ -802,7 +1154,7 @@ func TestRemoteForwardingRelay(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.start()
-	device := newTestRemoteDeviceApi(t, testRemoteBothMarks)
+	device := newTestBoundRemoteDeviceApi(t, daemon)
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	if _, err := remote.enrollWithDeviceApi(device.ctx, device.api); err != nil {
 		t.Fatal(err)

@@ -2654,12 +2654,16 @@ def bind(lib):
     lib.urnet_sidecar_listeners.restype = c_uint64
     lib.urnet_sidecar_models.argtypes = [c_uint64]
     lib.urnet_sidecar_models.restype = c_uint64
+    lib.urnet_sidecar_network_disclosures.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_network_disclosures.restype = c_void_p
     lib.urnet_sidecar_new_harness.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_new_harness.restype = c_uint64
     lib.urnet_sidecar_open_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_open_disclosure.restype = c_bool
     lib.urnet_sidecar_open_ssh.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, c_int64, urnet_sidecar_ssh_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_open_ssh.restype = c_uint64
+    lib.urnet_sidecar_remove_network_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_remove_network_disclosure.restype = c_bool
     lib.urnet_sidecar_set_disclosure_locale.argtypes = [c_uint64, c_char_p]
     lib.urnet_sidecar_set_disclosure_locale.restype = None
     lib.urnet_sidecar_set_forwarding_device.argtypes = [c_uint64, c_uint64]
@@ -2688,6 +2692,8 @@ def bind(lib):
     lib.urnet_sidecar_agents_send.restype = c_void_p
     lib.urnet_sidecar_approvals_add_pending_listener.argtypes = [c_uint64, urnet_sidecar_approval_cb, c_void_p]
     lib.urnet_sidecar_approvals_add_pending_listener.restype = c_uint64
+    lib.urnet_sidecar_approvals_create_recovery_code.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_approvals_create_recovery_code.restype = None
     lib.urnet_sidecar_approvals_decide.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_approvals_decide.restype = None
     lib.urnet_sidecar_approvals_get_devices.argtypes = [c_uint64]
@@ -2698,6 +2704,8 @@ def bind(lib):
     lib.urnet_sidecar_approvals_preview_revoke_device.restype = None
     lib.urnet_sidecar_approvals_revoke_device.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_approvals_revoke_device.restype = None
+    lib.urnet_sidecar_calendar_links.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_calendar_links.restype = c_void_p
     lib.urnet_sidecar_compute_auto_renew.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_auto_renew.restype = c_bool
     lib.urnet_sidecar_compute_balance.argtypes = [c_uint64, POINTER(c_void_p)]

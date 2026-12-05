@@ -178,7 +178,9 @@ func (self *testConsoleWriter) announce(item *protocol.Announcement) {
 		AuthPin:         pin,
 		SlotRows:        []*sidecar.RecordSlotRow{sealed.SlotRow(0)},
 	}
-	push.Entries = []*sidecar.RecordStreamEntry{{Path: path, Entry: sealed.EntryBytes(&push.SlotId, 0)}}
+	entry := sidecar.BlobOf(sealed.EntryBytes(&push.SlotId, 0))
+	defer entry.Close()
+	push.Entries = []*sidecar.RecordStreamEntry{{Path: path, Entry: entry}}
 	if _, err := self.world.streams.For(self.sidecarId).Append(t.Context(), self.world.directoryId, push); err != nil {
 		t.Fatal(err)
 	}

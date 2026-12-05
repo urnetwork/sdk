@@ -151,6 +151,12 @@ func TestSidecarComputeJsonShapes(t *testing.T) {
 	if err := nothing.AutoRenew(`{"mode":"threshold","on":false}`); !errors.Is(err, errSidecarComputeNoCore) {
 		t.Errorf("AutoRenew on no core: %v", err)
 	}
+	if _, err := nothing.Terms(); !errors.Is(err, errSidecarComputeNoCore) {
+		t.Errorf("Terms on no core: %v", err)
+	}
+	if err := nothing.AcceptTerms("1"); !errors.Is(err, errSidecarComputeNoCore) {
+		t.Errorf("AcceptTerms on no core: %v", err)
+	}
 	// a malformed request is refused before any backend
 	if _, err := compute.Charges(`{"cursor":"a","card":"4242"}`); !errors.Is(err, errSidecarComputeRequest) {
 		t.Errorf("a request with an unknown field: %v", err)
@@ -426,6 +432,82 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		}
 		if w.field != "" && params[w.field] != w.value {
 			t.Errorf("call %d's %s is %v", i, w.field, params[w.field])
+		}
+	}
+}
+
+// A read returns the full text. The explicit human action sends exactly the shown int64 version, with confirmation,
+// to the same network. Choose a version that cannot round-trip through a float64.
+func TestSidecarComputeTermsKeepTheShownVersion(t *testing.T) {
+	const version = 9_007_199_254_740_993
+	clause := &sidecar.ComputeTermsClause{Version: version, Text: "A synthetic clause.\nIts whole second line.\n"}
+	memberId := sidecar.Id{1}
+	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeTerms: &sidecar.ComputeTerms{
+			TermsVersion: 1, WebSearchClause: clause, Accepted: []*sidecar.ComputeTermsAcceptance{}, MayAccept: true,
+		},
+		sidecarControlMethodComputeTermsAccept: &sidecar.ComputeTerms{
+			TermsVersion: 1, WebSearchClause: clause, MayAccept: true, SearchAccepted: true, SearchCurrent: true,
+			Accepted: []*sidecar.ComputeTermsAcceptance{{
+				Clause: sidecar.ComputeTermsClauseWebSearch, Version: version, MemberId: memberId, AcceptTime: at,
+			}},
+		},
+	})
+	app := &Sidecar{remote: daemon}
+	compute := app.Compute()
+	raw, err := compute.Terms()
+	view := &sidecar.ComputeTerms{}
+	if err != nil || json.Unmarshal([]byte(raw), view) != nil || view.WebSearchClause == nil || *view.WebSearchClause != *clause ||
+		!view.MayAccept || view.SearchAccepted || view.SearchCurrent || len(view.Accepted) != 0 {
+		t.Fatalf("read the complete unaccepted clause: %s, %v", raw, err)
+	}
+	if err := compute.AcceptTerms("9007199254740993"); err != nil {
+		t.Fatalf("accept the shown version: %v", err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].method != sidecarControlMethodComputeTerms || calls[0].confirmed ||
+		calls[1].method != sidecarControlMethodComputeTermsAccept || !calls[1].confirmed {
+		t.Fatalf("expected exactly an unconfirmed read then a confirmed write: %+v", calls)
+	}
+	var readParams sidecarControlComputeParams
+	var acceptParams sidecarControlComputeTermsAcceptParams
+	if json.Unmarshal(calls[0].params, &readParams) != nil || json.Unmarshal(calls[1].params, &acceptParams) != nil ||
+		readParams.Network != "the paired network" || acceptParams.Network != readParams.Network || acceptParams.Version != version {
+		t.Fatalf("the read and write did not name the same network and exact shown version: %+v, %+v", readParams, acceptParams)
+	}
+}
+
+// Invalid input never reaches the control session, and the SDK keeps declines or missing receipts distinct from success.
+func TestSidecarComputeTermsRejectRefusalsAndMissingReceipts(t *testing.T) {
+	daemon := newTestComputeDaemon(nil)
+	compute := (&Sidecar{remote: daemon}).Compute()
+	for _, invalid := range []string{"", "0", "-1", "+1", "01", "2.5", "1e2", "9223372036854775808"} {
+		if err := compute.AcceptTerms(invalid); !errors.Is(err, errSidecarComputeRequest) {
+			t.Errorf("malformed version %q returned %v", invalid, err)
+		}
+	}
+	if len(daemon.taken()) != 0 {
+		t.Fatal("an invalid version reached the daemon")
+	}
+	for _, code := range []string{sidecar.ComputeRefusalTermsChanged, sidecar.ComputeRefusalTermsUnpublished, sidecar.ComputeRefusalRoleRequired} {
+		reply := &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: code}}
+		daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeTermsAccept: reply})
+		compute := (&Sidecar{remote: daemon}).Compute()
+		var refusal *sidecarComputeRefusalError
+		if err := compute.AcceptTerms("2"); !errors.As(err, &refusal) || refusal.code != code {
+			t.Errorf("refusal %q returned %v", code, err)
+		}
+	}
+	oldReceipt := &sidecar.ComputeTermsAcceptance{
+		Clause: sidecar.ComputeTermsClauseWebSearch, Version: 1, MemberId: sidecar.Id{1},
+		AcceptTime: time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC),
+	}
+	for _, terms := range []*sidecar.ComputeTerms{nil, {Accepted: []*sidecar.ComputeTermsAcceptance{nil, oldReceipt}}} {
+		daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeTermsAccept: terms})
+		compute := (&Sidecar{remote: daemon}).Compute()
+		if err := compute.AcceptTerms("2"); !errors.Is(err, sidecar.ErrSidecarApiReply) {
+			t.Errorf("a missing new receipt returned %v", err)
 		}
 	}
 }

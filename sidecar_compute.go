@@ -25,11 +25,14 @@
 //	                        kind 21 filed for the person to approve (§16.3): done, or approval_pending with the
 //	                        approval's id; remote: compute.budget.raise
 //	Spend(requestJson)      §9.13's spend view, its ids named on this device; remote: compute.spend
+//	Terms()                 the published web search clause, whole, and each accepted clause, by whom and when;
+//	                        remote: compute.terms
+//	AcceptTerms(version)    the Owner's or Admin's act in the app after reading that version;
+//	                        remote: the Confirm method compute.terms.accept, sent confirmed
 //
 // A refusal api answered with a code reads, for the methods that answer JSON, as {"refusal": {"code",
 // "retry_after_ms"}}, the daemon's own shape, with no error, so an app shows the code's fix whichever backend it runs
-// on; Checkout and AutoRenew, which answer no JSON, answer it as an error that names the code alone. Terms and
-// AcceptTerms are BAL-M13-03's.
+// on; Checkout, AutoRenew and AcceptTerms answer it as an error that names the code alone.
 //
 // The store purchase's contract (sdk/purchase_report.go): the app persists the proof before it reports, reports it
 // again after the answer's retry_after_ms while the status is not terminal, and only then finalizes: finish() on the
@@ -47,13 +50,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
 
-// The network's compute balance for the apps: its credits, purchases, auto-renew, budgets and where credits went. Made
-// once per Sidecar, at Compute()'s first call; safe for concurrent use.
+// The apps' compute balance, credits, purchases, budgets, spend and terms. Made once per Sidecar at Compute()'s
+// first call. Safe for concurrent use.
 type SidecarCompute struct {
 	// the Sidecar's ctx and backends, which its methods call
 	args *sidecarComputeArgs
@@ -64,8 +68,7 @@ func newSidecarCompute(args *sidecarComputeArgs) *SidecarCompute {
 	return &SidecarCompute{args: args}
 }
 
-// The daemon's compute methods, as compute_daemon.go names them; TestComputeControlWireMatchesTheDaemon holds them to
-// that source on the legs that build it.
+// The daemon's compute methods. TestComputeControlWireMatchesTheDaemon holds them to the source on the desktop legs.
 const (
 	sidecarControlMethodComputeBalance      = "compute.balance"
 	sidecarControlMethodComputePacks        = "compute.packs"
@@ -75,6 +78,8 @@ const (
 	sidecarControlMethodComputeCharges      = "compute.charges"
 	sidecarControlMethodComputeSpend        = "compute.spend"
 	sidecarControlMethodComputeBudgetRaise  = "compute.budget.raise"
+	sidecarControlMethodComputeTerms        = "compute.terms"
+	sidecarControlMethodComputeTermsAccept  = "compute.terms.accept"
 )
 
 // The stores StorePurchase reports to, as §9.4 names their markets.
@@ -144,6 +149,12 @@ type sidecarControlComputeChargesParams struct {
 type sidecarControlComputeSpendParams struct {
 	Network string `json:"network,omitempty"`
 	By      string `json:"by,omitempty"`
+}
+
+// The network and the precise clause version shown before the person confirmed.
+type sidecarControlComputeTermsAcceptParams struct {
+	Network string `json:"network,omitempty"`
+	Version int64  `json:"version"`
 }
 
 // The local core's compute client, or the remote backend to call; one of them.
@@ -487,6 +498,61 @@ func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 			return self.remoteJson(remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
 		}
 		return sidecarComputeJson(client.Spend(self.ctx(), by))
+	})
+}
+
+// The network's compute terms as JSON, including the entire published web search clause, receipts, and whether this
+// person may accept the clause. A read never accepts it.
+func (self *SidecarCompute) Terms() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		client, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			return self.remoteJson(remote, sidecarControlMethodComputeTerms, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+		}
+		return sidecarComputeJson(client.Terms(self.ctx()))
+	})
+}
+
+// Accepts the shown version as canonical positive decimal text. Call only after an Owner or Admin reads the whole
+// clause and confirms in the app. A stale or unpublished version is refused without substituting the latest version.
+func (self *SidecarCompute) AcceptTerms(version string) error {
+	return traceWithError(func() error {
+		termsVersion, err := strconv.ParseInt(version, 10, 64)
+		if err != nil || termsVersion <= 0 || strconv.FormatInt(termsVersion, 10) != version {
+			return errSidecarComputeRequest
+		}
+		client, remote, err := self.backend()
+		if err != nil {
+			return err
+		}
+		if remote == nil {
+			_, err := client.AcceptTerms(self.ctx(), termsVersion)
+			if refusal := sidecarComputeRefusalOf(err); refusal != nil {
+				return &sidecarComputeRefusalError{code: refusal.Refusal.Code}
+			}
+			return err
+		}
+		params := &sidecarControlComputeTermsAcceptParams{Network: sidecarSupportNetwork(remote), Version: termsVersion}
+		reply := &struct {
+			sidecar.ComputeTerms
+			sidecarComputeRefusalReply
+		}{}
+		if err := remote.call(self.ctx(), sidecarControlMethodComputeTermsAccept, params, true, reply); err != nil {
+			return err
+		}
+		if reply.Refusal != nil {
+			return &sidecarComputeRefusalError{code: reply.Refusal.Code}
+		}
+		for _, receipt := range reply.Accepted {
+			if receipt != nil && receipt.Clause == sidecar.ComputeTermsClauseWebSearch && receipt.Version >= termsVersion &&
+				receipt.MemberId != (sidecar.Id{}) && !receipt.AcceptTime.IsZero() {
+				return nil
+			}
+		}
+		return fmt.Errorf("%w: no receipt for the submitted web search clause version", sidecar.ErrSidecarApiReply)
 	})
 }
 
