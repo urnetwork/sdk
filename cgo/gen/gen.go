@@ -46,6 +46,10 @@ const sdkPath = "github.com/urnetwork/sdk"
 
 const snTopStandingAddListenerCName = "urnet_sn_top_standing_view_controller_add_standing_listener"
 const sidecarConnectedAppsAddListenerCName = "urnet_sidecar_connected_apps_add_listener"
+const sidecarHarnessWorkSubscribeCName = "urnet_sidecar_harness_work_subscribe"
+const sidecarHarnessWorkListenerName = "SidecarHarnessWorkListener"
+const sidecarHarnessWorkReleaseCallback = "urnet_sidecar_harness_work_release_cb"
+const sidecarHarnessWorkReleaseTypedef = "typedef void (*" + sidecarHarnessWorkReleaseCallback + ")(void* user_data);"
 
 const retainedListenerHeaderDoc = `/* Passing release_user_data transfers ownership on entry, even if registration fails.
  * It receives listener_user_data once after retirement and all admitted calls finish.
@@ -184,6 +188,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarConnections":   true,
 	"SidecarEnclaves":      true,
 	"SidecarHarness":       true,
+	"SidecarHarnessWork":   true,
 	"SidecarListeners":     true,
 	"SidecarModels":        true,
 	"SidecarSshSession":    true,
@@ -1150,6 +1155,13 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
 			"\treturn cAddSidecarConnectedAppsListener(self, listener_on_connected_apps_changed, listener_user_data, release_user_data)",
 		}
+	case sidecarHarnessWorkSubscribeCName:
+		goParams = slices.Insert(goParams, len(goParams)-1, "release_user_data C."+sidecarHarnessWorkReleaseCallback)
+		cParams = slices.Insert(cParams, len(cParams)-1, sidecarHarnessWorkReleaseCallback+" release_user_data")
+		body = []string{
+			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
+			"\treturn cSubscribeSidecarHarnessWork(self, listener_on_work_state, listener_user_data, release_user_data, outError)",
+		}
 	}
 
 	goCode := fmt.Sprintf("//export %s\nfunc %s(%s)%s {\n%s\n}\n",
@@ -1819,7 +1831,8 @@ func (g *gen) write() error {
 		// callback adapters
 		for _, name := range sortedCallbacks {
 			info := callbackCache[name]
-			if info.unixOnly != unix {
+			// The Work subscription has its own lifetime-aware adapter.
+			if info.unixOnly != unix || name == sidecarHarnessWorkListenerName {
 				continue
 			}
 			var fields []string
@@ -1871,10 +1884,16 @@ func (g *gen) write() error {
 			for _, m := range info.methods {
 				h.WriteString(m.typedef)
 				h.WriteString("\n")
+				if name == sidecarHarnessWorkListenerName {
+					continue
+				}
 				h.WriteString(m.shimDecl)
 				h.WriteString("\n")
 				c.WriteString(m.shimDef)
 				c.WriteString("\n\n")
+			}
+			if name == sidecarHarnessWorkListenerName {
+				h.WriteString(sidecarHarnessWorkReleaseTypedef + "\n")
 			}
 		}
 		h.WriteString("\n#endif\n")
@@ -1955,6 +1974,9 @@ func (g *gen) write() error {
 					b.WriteString(m.typedef)
 					b.WriteString("\n")
 				}
+				if name == sidecarHarnessWorkListenerName {
+					b.WriteString(sidecarHarnessWorkReleaseTypedef + "\n")
+				}
 			}
 			b.WriteString("\n")
 		}
@@ -1979,7 +2001,8 @@ func (g *gen) write() error {
 					b.WriteString(errorIdHeaderDoc)
 					b.WriteString("\n")
 				}
-				if e.cName == snTopStandingAddListenerCName || e.cName == sidecarConnectedAppsAddListenerCName {
+				switch e.cName {
+				case snTopStandingAddListenerCName, sidecarConnectedAppsAddListenerCName, sidecarHarnessWorkSubscribeCName:
 					b.WriteString(retainedListenerHeaderDoc)
 					b.WriteString("\n")
 				}
