@@ -185,91 +185,93 @@ func testingLateRead(t *testing.T, remote *DeviceRemote, backend *lateReadDevice
 	}
 }
 
-func TestDeviceRemoteLateReadDoesNotReplaceANewerWrite(t *testing.T) {
-	t.Run("split rules", func(t *testing.T) {
-		networkSpace, byJwt := newSavedSettingsTestSpace(t)
-		localState := networkSpace.GetAsyncLocalState().GetLocalState()
-		remote, backend, release := newLateReadRemote(t, networkSpace)
-		backend.overrides = newBlockActionOverridesRpc(
-			newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("old.example", true)),
-		)
+// The user replaces the split rules while a read of the old rules is in
+// flight.
+func TestDeviceRemoteLateReadDoesNotReplaceANewerSplitRulesWrite(t *testing.T) {
+	networkSpace, byJwt := newSavedSettingsTestSpace(t)
+	localState := networkSpace.GetAsyncLocalState().GetLocalState()
+	remote, backend, release := newLateReadRemote(t, networkSpace)
+	backend.overrides = newBlockActionOverridesRpc(
+		newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("old.example", true)),
+	)
 
-		// the user replaces the rules while a read is in flight
-		written := newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("new.example", true))
-		want := savedSettingsTestRuleKeys(written)
-		testingLateRead(t, remote, backend, release, func() {
-			remote.GetBlockActionOverrides()
-		}, func() {
-			remote.SetBlockActionOverrides(written)
-		})
-		waitForSavedSettingsTestSaves(t, networkSpace)
-
-		remote.stateLock.Lock()
-		known := savedSettingsTestRuleRpcKeys(remote.lastKnownState.BlockActionOverrides.Get(nil))
-		remote.stateLock.Unlock()
-		if !slices.Equal(known, want) {
-			t.Errorf("the read's answer from before the write replaced it: %v known, want %v", known, want)
-		}
-		if saved := savedSettingsTestRuleKeys(localState.GetBlockActionOverrides()); !slices.Equal(saved, want) {
-			t.Errorf("the read's answer from before the write was saved over it: %v saved, want %v", saved, want)
-		}
-		// what the next session gives its device
-		syncRequest := newTestDeviceRemoteWithNoServiceInSpace(t, networkSpace, byJwt).takeSyncRequest()
-		if next := savedSettingsTestRuleRpcKeys(syncRequest.State.BlockActionOverrides.Get(nil)); !slices.Equal(next, want) {
-			t.Errorf("the next device is given %v, want the write's %v", next, want)
-		}
+	// the user replaces the rules while a read is in flight
+	written := newSavedSettingsTestSplitRules(newSavedSettingsTestSplitRule("new.example", true))
+	want := savedSettingsTestRuleKeys(written)
+	testingLateRead(t, remote, backend, release, func() {
+		remote.GetBlockActionOverrides()
+	}, func() {
+		remote.SetBlockActionOverrides(written)
 	})
+	waitForSavedSettingsTestSaves(t, networkSpace)
 
-	t.Run("blocker", func(t *testing.T) {
-		networkSpace, _ := newSavedSettingsTestSpace(t)
-		localState := networkSpace.GetAsyncLocalState().GetLocalState()
-		remote, backend, release := newLateReadRemote(t, networkSpace)
-		backend.blockerEnabled = false
+	remote.stateLock.Lock()
+	known := savedSettingsTestRuleRpcKeys(remote.lastKnownState.BlockActionOverrides.Get(nil))
+	remote.stateLock.Unlock()
+	if !slices.Equal(known, want) {
+		t.Errorf("the read's answer from before the write replaced it: %v known, want %v", known, want)
+	}
+	if saved := savedSettingsTestRuleKeys(localState.GetBlockActionOverrides()); !slices.Equal(saved, want) {
+		t.Errorf("the read's answer from before the write was saved over it: %v saved, want %v", saved, want)
+	}
+	// what the next session gives its device
+	syncRequest := newTestDeviceRemoteWithNoServiceInSpace(t, networkSpace, byJwt).takeSyncRequest()
+	if next := savedSettingsTestRuleRpcKeys(syncRequest.State.BlockActionOverrides.Get(nil)); !slices.Equal(next, want) {
+		t.Errorf("the next device is given %v, want the write's %v", next, want)
+	}
+}
 
-		testingLateRead(t, remote, backend, release, func() {
-			remote.GetBlockerEnabled()
-		}, func() {
-			remote.SetBlockerEnabled(true)
-		})
-		waitForSavedSettingsTestSaves(t, networkSpace)
+// The user turns the blocker on while a read of it, off, is in flight.
+func TestDeviceRemoteLateReadDoesNotReplaceANewerBlockerWrite(t *testing.T) {
+	networkSpace, _ := newSavedSettingsTestSpace(t)
+	localState := networkSpace.GetAsyncLocalState().GetLocalState()
+	remote, backend, release := newLateReadRemote(t, networkSpace)
+	backend.blockerEnabled = false
 
-		remote.stateLock.Lock()
-		known := remote.lastKnownState.BlockerEnabled.Get(false)
-		remote.stateLock.Unlock()
-		if !known {
-			t.Error("the read's answer from before the write replaced it: the blocker is known off, want on")
-		}
-		if !savedSettingsTestBlockerSaved(localState) || !localState.GetBlockerEnabled() {
-			t.Error("the read's answer from before the write was saved over it: the blocker is saved off, want on")
-		}
+	testingLateRead(t, remote, backend, release, func() {
+		remote.GetBlockerEnabled()
+	}, func() {
+		remote.SetBlockerEnabled(true)
 	})
+	waitForSavedSettingsTestSaves(t, networkSpace)
 
-	t.Run("dns settings", func(t *testing.T) {
-		testingWithDnsPresetCatalog(t)
-		networkSpace, _ := newSavedSettingsTestSpace(t)
-		localState := networkSpace.GetAsyncLocalState().GetLocalState()
-		remote, backend, release := newLateReadRemote(t, networkSpace)
-		backend.dns = newDnsResolverSettingsRpc(&DnsResolverSettings{})
+	remote.stateLock.Lock()
+	known := remote.lastKnownState.BlockerEnabled.Get(false)
+	remote.stateLock.Unlock()
+	if !known {
+		t.Error("the read's answer from before the write replaced it: the blocker is known off, want on")
+	}
+	if !savedSettingsTestBlockerSaved(localState) || !localState.GetBlockerEnabled() {
+		t.Error("the read's answer from before the write was saved over it: the blocker is saved off, want on")
+	}
+}
 
-		written := newSavedSettingsTestPresetDnsSettings(t)
-		testingLateRead(t, remote, backend, release, func() {
-			remote.GetDnsResolverSettings()
-		}, func() {
-			remote.SetDnsResolverSettings(written)
-		})
-		waitForSavedSettingsTestSaves(t, networkSpace)
+// The user picks a dns preset while a read of the old settings is in flight.
+func TestDeviceRemoteLateReadDoesNotReplaceANewerDnsSettingsWrite(t *testing.T) {
+	testingWithDnsPresetCatalog(t)
+	networkSpace, _ := newSavedSettingsTestSpace(t)
+	localState := networkSpace.GetAsyncLocalState().GetLocalState()
+	remote, backend, release := newLateReadRemote(t, networkSpace)
+	backend.dns = newDnsResolverSettingsRpc(&DnsResolverSettings{})
 
-		// the settings carry a personal id: compared, never printed
-		remote.stateLock.Lock()
-		known := remote.lastKnownState.DnsResolverSettings.Get(nil)
-		remote.stateLock.Unlock()
-		if known == nil || known.toDnsResolverSettings().PresetId != written.PresetId {
-			t.Error("the read's answer from before the write replaced it in what the remote knows")
-		}
-		if saved := localState.GetDnsResolverSettings(); saved == nil || saved.PresetId != written.PresetId {
-			t.Error("the read's answer from before the write was saved over it")
-		}
+	written := newSavedSettingsTestPresetDnsSettings(t)
+	testingLateRead(t, remote, backend, release, func() {
+		remote.GetDnsResolverSettings()
+	}, func() {
+		remote.SetDnsResolverSettings(written)
 	})
+	waitForSavedSettingsTestSaves(t, networkSpace)
+
+	// the settings carry a personal id: compared, never printed
+	remote.stateLock.Lock()
+	known := remote.lastKnownState.DnsResolverSettings.Get(nil)
+	remote.stateLock.Unlock()
+	if known == nil || known.toDnsResolverSettings().PresetId != written.PresetId {
+		t.Error("the read's answer from before the write replaced it in what the remote knows")
+	}
+	if saved := localState.GetDnsResolverSettings(); saved == nil || saved.PresetId != written.PresetId {
+		t.Error("the read's answer from before the write was saved over it")
+	}
 }
 
 // The device's report of a change, made while a read of the older value is in
