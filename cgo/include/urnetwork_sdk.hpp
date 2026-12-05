@@ -539,6 +539,11 @@ inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
 inline constexpr const char* GoogleSignInFailureSourceAndroidCredential = "android_credential";
 inline constexpr const char* GoogleSignInFailureSourceApple = "apple";
+inline constexpr const char* HotspotProxyDeviceEventJoined = "joined";
+inline constexpr const char* HotspotProxyDeviceEventLeft = "left";
+inline constexpr const char* HotspotProxyDeviceLeftDisconnected = "disconnected";
+inline constexpr const char* HotspotProxyDeviceLeftIdle = "idle";
+inline constexpr const char* HotspotProxyDeviceLeftStopped = "stopped";
 inline constexpr const char* HotspotProxyErrorClosed = "hotspot_proxy_error_closed";
 inline constexpr const char* HotspotProxyErrorListenFailed = "hotspot_proxy_error_listen_failed";
 inline constexpr const char* HotspotProxyErrorNoHotspot = "hotspot_proxy_error_no_hotspot";
@@ -1105,6 +1110,7 @@ class ProvideViewController;
 class ProviderLocationsViewController;
 class ProviderStatusViewController;
 class ProxyDevice;
+class ProxyViewController;
 class PurchaseAttempt;
 class ReengageInApp;
 class ReferralCodeViewController;
@@ -1332,6 +1338,12 @@ struct GetProviderStatusResult;
 struct GetReferralNetworkError;
 struct ReferralNetwork;
 struct GetReferralNetworkResult;
+struct HotspotProxyBlockedDevice;
+struct HotspotProxyDevice;
+struct HotspotProxyDeviceEvent;
+struct HotspotProxyDeviceLabel;
+struct HotspotProxyDevicePreferences;
+struct HotspotProxyDevices;
 struct HotspotProxyEndpoint;
 struct HotspotProxyPreferences;
 struct HotspotProxyStatus;
@@ -1644,6 +1656,9 @@ using ExperimentAssignmentList = std::vector<ExperimentAssignment>;
 using ExtenderInfoList = std::vector<ExtenderInfo>;
 using FindProvidersProviderList = std::vector<FindProvidersProvider>;
 using Float64List = std::vector<double>;
+using HotspotProxyBlockedDeviceList = std::vector<HotspotProxyBlockedDevice>;
+using HotspotProxyDeviceLabelList = std::vector<HotspotProxyDeviceLabel>;
+using HotspotProxyDeviceList = std::vector<HotspotProxyDevice>;
 using HotspotProxyEndpointList = std::vector<HotspotProxyEndpoint>;
 using IdList = std::vector<std::string>;
 using Int64List = std::vector<int64_t>;
@@ -3565,6 +3580,61 @@ struct ReferralNetwork {
 struct GetReferralNetworkResult {
 	std::optional<ReferralNetwork> network;
 	std::optional<GetReferralNetworkError> error;
+};
+
+struct HotspotProxyBlockedDevice {
+	std::string device_id{};
+	std::string display_name{};
+	std::string label{};
+	std::string host_name{};
+	std::string address{};
+	int64_t block_time{};
+};
+
+struct HotspotProxyDevice {
+	std::string device_id{};
+	std::string display_name{};
+	std::string label{};
+	std::string host_name{};
+	std::string address{};
+	int64_t first_seen_time{};
+	int64_t last_active_time{};
+	int64_t bytes_up{};
+	int64_t bytes_down{};
+	int64_t rate_up{};
+	int64_t rate_down{};
+	int64_t connection_count{};
+};
+
+struct HotspotProxyDeviceEvent {
+	std::string event_type{};
+	std::string reason{};
+	std::optional<HotspotProxyDevice> device;
+	bool notify{};
+	int64_t time{};
+};
+
+struct HotspotProxyDeviceLabel {
+	std::string address{};
+	std::string label{};
+	int64_t update_time{};
+};
+
+struct HotspotProxyDevicePreferences {
+	bool notify_on_join{};
+	std::optional<HotspotProxyDeviceLabelList> labels;
+	std::optional<HotspotProxyBlockedDeviceList> blocked;
+};
+
+struct HotspotProxyDevices {
+	std::optional<HotspotProxyDeviceList> connected;
+	std::optional<HotspotProxyBlockedDeviceList> blocked;
+	int64_t total_bytes_up{};
+	int64_t total_bytes_down{};
+	int64_t total_rate_up{};
+	int64_t total_rate_down{};
+	int64_t max_device_count{};
+	bool notify_on_join{};
 };
 
 struct HotspotProxyEndpoint {
@@ -6284,6 +6354,18 @@ inline void to_json(nlohmann::json& j, const ReferralNetwork& v);
 inline void from_json(const nlohmann::json& j, ReferralNetwork& v);
 inline void to_json(nlohmann::json& j, const GetReferralNetworkResult& v);
 inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyBlockedDevice& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyBlockedDevice& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevice& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevice& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceEvent& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceEvent& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceLabel& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceLabel& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicePreferences& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicePreferences& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevices& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevices& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyEndpoint& v);
 inline void from_json(const nlohmann::json& j, HotspotProxyEndpoint& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyPreferences& v);
@@ -15413,6 +15495,228 @@ inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v) {
 		GetReferralNetworkError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyBlockedDevice& v) {
+	j = nlohmann::json::object();
+	j["device_id"] = v.device_id;
+	j["display_name"] = v.display_name;
+	j["label"] = v.label;
+	j["host_name"] = v.host_name;
+	j["address"] = v.address;
+	j["block_time"] = v.block_time;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyBlockedDevice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("device_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_id);
+	}
+	if (auto it = j.find("display_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.display_name);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("host_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.host_name);
+	}
+	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address);
+	}
+	if (auto it = j.find("block_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.block_time);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevice& v) {
+	j = nlohmann::json::object();
+	j["device_id"] = v.device_id;
+	j["display_name"] = v.display_name;
+	j["label"] = v.label;
+	j["host_name"] = v.host_name;
+	j["address"] = v.address;
+	j["first_seen_time"] = v.first_seen_time;
+	j["last_active_time"] = v.last_active_time;
+	j["bytes_up"] = v.bytes_up;
+	j["bytes_down"] = v.bytes_down;
+	j["rate_up"] = v.rate_up;
+	j["rate_down"] = v.rate_down;
+	j["connection_count"] = v.connection_count;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("device_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_id);
+	}
+	if (auto it = j.find("display_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.display_name);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("host_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.host_name);
+	}
+	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address);
+	}
+	if (auto it = j.find("first_seen_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.first_seen_time);
+	}
+	if (auto it = j.find("last_active_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.last_active_time);
+	}
+	if (auto it = j.find("bytes_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bytes_up);
+	}
+	if (auto it = j.find("bytes_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bytes_down);
+	}
+	if (auto it = j.find("rate_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.rate_up);
+	}
+	if (auto it = j.find("rate_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.rate_down);
+	}
+	if (auto it = j.find("connection_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.connection_count);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceEvent& v) {
+	j = nlohmann::json::object();
+	j["event_type"] = v.event_type;
+	j["reason"] = v.reason;
+	if (v.device) {
+		j["device"] = *v.device;
+	}
+	j["notify"] = v.notify;
+	j["time"] = v.time;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceEvent& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("event_type"); it != j.end() && !it->is_null()) {
+		it->get_to(v.event_type);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("device"); it != j.end() && !it->is_null()) {
+		HotspotProxyDevice tmp{};
+		it->get_to(tmp);
+		v.device = std::move(tmp);
+	}
+	if (auto it = j.find("notify"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notify);
+	}
+	if (auto it = j.find("time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.time);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceLabel& v) {
+	j = nlohmann::json::object();
+	j["address"] = v.address;
+	j["label"] = v.label;
+	j["update_time"] = v.update_time;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceLabel& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("update_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.update_time);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicePreferences& v) {
+	j = nlohmann::json::object();
+	j["notify_on_join"] = v.notify_on_join;
+	if (v.labels) {
+		j["labels"] = *v.labels;
+	}
+	if (v.blocked) {
+		j["blocked"] = *v.blocked;
+	}
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicePreferences& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("notify_on_join"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notify_on_join);
+	}
+	if (auto it = j.find("labels"); it != j.end() && !it->is_null()) {
+		HotspotProxyDeviceLabelList tmp{};
+		it->get_to(tmp);
+		v.labels = std::move(tmp);
+	}
+	if (auto it = j.find("blocked"); it != j.end() && !it->is_null()) {
+		HotspotProxyBlockedDeviceList tmp{};
+		it->get_to(tmp);
+		v.blocked = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevices& v) {
+	j = nlohmann::json::object();
+	if (v.connected) {
+		j["connected"] = *v.connected;
+	}
+	if (v.blocked) {
+		j["blocked"] = *v.blocked;
+	}
+	j["total_bytes_up"] = v.total_bytes_up;
+	j["total_bytes_down"] = v.total_bytes_down;
+	j["total_rate_up"] = v.total_rate_up;
+	j["total_rate_down"] = v.total_rate_down;
+	j["max_device_count"] = v.max_device_count;
+	j["notify_on_join"] = v.notify_on_join;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevices& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("connected"); it != j.end() && !it->is_null()) {
+		HotspotProxyDeviceList tmp{};
+		it->get_to(tmp);
+		v.connected = std::move(tmp);
+	}
+	if (auto it = j.find("blocked"); it != j.end() && !it->is_null()) {
+		HotspotProxyBlockedDeviceList tmp{};
+		it->get_to(tmp);
+		v.blocked = std::move(tmp);
+	}
+	if (auto it = j.find("total_bytes_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_bytes_up);
+	}
+	if (auto it = j.find("total_bytes_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_bytes_down);
+	}
+	if (auto it = j.find("total_rate_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_rate_up);
+	}
+	if (auto it = j.find("total_rate_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_rate_down);
+	}
+	if (auto it = j.find("max_device_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.max_device_count);
+	}
+	if (auto it = j.find("notify_on_join"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notify_on_join);
 	}
 }
 
@@ -26151,6 +26455,8 @@ using GetProviderStatusCallback = std::function<void(std::optional<GetProviderSt
 using GetReferralNetworkCallback = std::function<void(std::optional<GetReferralNetworkResult> result, std::optional<std::string> err_param)>;
 using GetTransferStatsCallback = std::function<void(std::optional<TransferStatsResult> result, std::optional<std::string> err_param)>;
 using GridListener = std::function<void()>;
+using HotspotProxyDeviceEventListener = std::function<void(std::optional<HotspotProxyDeviceEvent> event)>;
+using HotspotProxyDevicesChangeListener = std::function<void(std::optional<HotspotProxyDevices> devices)>;
 using HotspotProxyStatusChangeListener = std::function<void()>;
 using IsNetworkUserLoadingListener = std::function<void(bool p0)>;
 using IsNetworkUserUpdatingListener = std::function<void(bool p0)>;
@@ -26203,6 +26509,8 @@ using ProviderIdentityChangeListener = std::function<void()>;
 using ProviderStatusListener = std::function<void()>;
 using ProviderTransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
 using ProviderTransportStatusChangeListener = std::function<void(std::optional<TransportStatus> transport_status)>;
+using ProxyDeviceEventListener = std::function<void(std::optional<HotspotProxyDeviceEvent> event)>;
+using ProxyDevicesListener = std::function<void()>;
 using PurchaseConfirmationListener = std::function<void(std::string state)>;
 using ReceivePacket = std::function<void(int64_t ip_version, int64_t ip_protocol, const uint8_t* packet, int32_t packet_len)>;
 using ReceivePacketBatch = std::function<void(const uint8_t* packet_batch_bytes, int32_t packet_batch_bytes_len)>;
@@ -26368,6 +26676,8 @@ public:
 	Sub addEgressContractStatsChangeListener(ContractStatsChangeListener listener) const;
 	Sub addExtenderProvideStatusChangeListener(ExtenderProvideStatusChangeListener listener) const;
 	Sub addExtenderStatusChangeListener(ExtenderStatusChangeListener listener) const;
+	Sub addHotspotProxyDeviceEventListener(HotspotProxyDeviceEventListener listener) const;
+	Sub addHotspotProxyDevicesChangeListener(HotspotProxyDevicesChangeListener listener) const;
 	Sub addHotspotProxyStatusChangeListener(HotspotProxyStatusChangeListener listener) const;
 	Sub addIngressContractDetailsChangeListener(ContractDetailsChangeListener listener) const;
 	Sub addIngressContractStatsChangeListener(ContractStatsChangeListener listener) const;
@@ -26399,9 +26709,11 @@ public:
 	Sub addTunnelChangeListener(TunnelChangeListener listener) const;
 	Sub addVpnInterfaceWhileOfflineChangeListener(VpnInterfaceWhileOfflineChangeListener listener) const;
 	Sub addWindowStatusChangeListener(WindowStatusChangeListener listener) const;
+	void allowHotspotProxyDevice(const std::string& device_id) const;
 	void cancel() const;
 	void close() const;
 	std::string diagnosticManifestJson() const;
+	void disconnectHotspotProxyDevice(const std::string& device_id) const;
 	void flushGlog() const;
 	bool getAllowForeground() const;
 	bool getAlwaysUseExtenders() const;
@@ -26433,6 +26745,7 @@ public:
 	std::optional<ExtenderProvideStatus> getExtenderProvideStatus() const;
 	std::optional<ExtenderStats> getExtenderStats() const;
 	std::optional<ExtenderStatus> getExtenderStatus() const;
+	std::optional<HotspotProxyDevices> getHotspotProxyDevices() const;
 	std::optional<HotspotProxyStatus> getHotspotProxyStatus() const;
 	std::optional<ContractDetailsList> getIngressContractDetails() const;
 	std::optional<ContractStats> getIngressContractStats() const;
@@ -26500,7 +26813,9 @@ public:
 	void setDefaultLocation(const std::optional<ConnectLocation>& location) const;
 	void setDestination(const std::optional<ConnectLocation>& location, const std::optional<ProviderSpecList>& specs) const;
 	void setDnsResolverSettings(const std::optional<DnsResolverSettings>& dns_resolver_settings) const;
+	void setHotspotProxyDeviceLabel(const std::string& device_id, const std::string& label) const;
 	void setHotspotProxyEnabled(bool enabled) const;
+	void setHotspotProxyNotifyOnJoin(bool notify_on_join) const;
 	void setLogVerbosity(int64_t level) const;
 	void setMeasurementsEnabled(bool measurements_enabled) const;
 	void setOffline(bool offline) const;
@@ -27060,6 +27375,7 @@ public:
 	void closePostQuantumIdentityViewController(const PostQuantumIdentityViewController& vc) const;
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
+	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeRpcServer() const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
@@ -27119,6 +27435,7 @@ public:
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
+	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
@@ -27260,6 +27577,7 @@ public:
 	void closePostQuantumIdentityViewController(const PostQuantumIdentityViewController& vc) const;
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
+	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
 	bool dropExit(const std::string& exit_client_id) const;
@@ -27301,6 +27619,7 @@ public:
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
+	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
@@ -27487,6 +27806,7 @@ public:
 	std::optional<ConnectLocationList> getExcludedExitLocations() const;
 	std::string getExtenderGossipMode() const;
 	std::optional<ConnectLocationList> getFavoriteLocations() const;
+	std::optional<HotspotProxyDevicePreferences> getHotspotProxyDevicePreferences() const;
 	std::optional<HotspotProxyPreferences> getHotspotProxyPreferences() const;
 	std::string getInstanceId() const;
 	int64_t getLogVerbosity() const;
@@ -27535,6 +27855,7 @@ public:
 	void setDeviceLocalKeyMaterial(const DeviceLocalKeyMaterial& key_material) const;
 	void setDnsResolverSettings(const std::optional<DnsResolverSettings>& dns_resolver_settings) const;
 	void setExtenderGossipMode(const std::string& mode) const;
+	void setHotspotProxyDevicePreferences(const std::optional<HotspotProxyDevicePreferences>& preferences) const;
 	void setHotspotProxyPreferences(const std::optional<HotspotProxyPreferences>& preferences) const;
 	void setInstanceId(const std::string& instance_id) const;
 	void setIntroFunnelLastPrompted() const;
@@ -27953,6 +28274,33 @@ public:
 	Device getDevice() const;
 	bool getDone() const;
 	std::optional<ProxyConfigResult> getProxyConfigResult() const;
+};
+
+class ProxyViewController final : public detail::Handle {
+public:
+	ProxyViewController() = default;
+	explicit ProxyViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addProxyDeviceEventListener(ProxyDeviceEventListener listener) const;
+	Sub addProxyDevicesListener(ProxyDevicesListener listener) const;
+	void allowDevice(const std::string& device_id) const;
+	void close() const;
+	void disconnectDevice(const std::string& device_id) const;
+	std::optional<HotspotProxyBlockedDeviceList> getBlockedDevices() const;
+	int64_t getDeviceCount() const;
+	std::optional<HotspotProxyDeviceList> getDevices() const;
+	int64_t getMaxDeviceCount() const;
+	bool getNotifyOnJoin() const;
+	std::optional<HotspotProxyStatus> getStatus() const;
+	int64_t getTotalBytesDown() const;
+	int64_t getTotalBytesUp() const;
+	int64_t getTotalRateDown() const;
+	int64_t getTotalRateUp() const;
+	void regenerateCredentials() const;
+	void setDeviceLabel(const std::string& device_id, const std::string& label) const;
+	void setEnabled(bool enabled) const;
+	void setNotifyOnJoin(bool notify_on_join) const;
+	void start() const;
+	void stop() const;
 };
 
 class PurchaseAttempt final : public detail::Handle {
@@ -31239,6 +31587,62 @@ inline void oneshot_grid(void* user_data) {
 	delete f;
 }
 
+inline void retained_hotspot_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<HotspotProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_hotspot_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<HotspotProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_hotspot_proxy_devices_change(void* user_data, const char* devices_json) {
+	auto* f = static_cast<HotspotProxyDevicesChangeListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDevices> devices_v;
+		if (devices_json) {
+			devices_v = parseJson<HotspotProxyDevices>(devices_json);
+		}
+		(*f)(std::move(devices_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_hotspot_proxy_devices_change(void* user_data, const char* devices_json) {
+	auto* f = static_cast<HotspotProxyDevicesChangeListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDevices> devices_v;
+		if (devices_json) {
+			devices_v = parseJson<HotspotProxyDevices>(devices_json);
+		}
+		(*f)(std::move(devices_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_hotspot_proxy_status_change(void* user_data) {
 	auto* f = static_cast<HotspotProxyStatusChangeListener*>(user_data);
 	try {
@@ -32578,6 +32982,54 @@ inline void oneshot_provider_transport_status_change(void* user_data, const char
 			transport_status_v = parseJson<TransportStatus>(transport_status_json);
 		}
 		(*f)(std::move(transport_status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<ProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<ProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_proxy_devices(void* user_data) {
+	auto* f = static_cast<ProxyDevicesListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_proxy_devices(void* user_data) {
+	auto* f = static_cast<ProxyDevicesListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -35786,6 +36238,28 @@ inline Sub Device::addExtenderStatusChangeListener(ExtenderStatusChangeListener 
 	}
 	return r;
 }
+inline Sub Device::addHotspotProxyDeviceEventListener(HotspotProxyDeviceEventListener listener) const {
+	std::shared_ptr<HotspotProxyDeviceEventListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<HotspotProxyDeviceEventListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_hotspot_proxy_device_event_listener(handle(), listener_fn ? &detail::retained_hotspot_proxy_device_event : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub Device::addHotspotProxyDevicesChangeListener(HotspotProxyDevicesChangeListener listener) const {
+	std::shared_ptr<HotspotProxyDevicesChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<HotspotProxyDevicesChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_hotspot_proxy_devices_change_listener(handle(), listener_fn ? &detail::retained_hotspot_proxy_devices_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addHotspotProxyStatusChangeListener(HotspotProxyStatusChangeListener listener) const {
 	std::shared_ptr<HotspotProxyStatusChangeListener> listener_fn;
 	if (listener) {
@@ -36127,6 +36601,9 @@ inline Sub Device::addWindowStatusChangeListener(WindowStatusChangeListener list
 	}
 	return r;
 }
+inline void Device::allowHotspotProxyDevice(const std::string& device_id) const {
+	urnet_device_allow_hotspot_proxy_device(handle(), device_id.c_str());
+}
 inline void Device::cancel() const {
 	urnet_device_cancel(handle());
 }
@@ -36136,6 +36613,9 @@ inline void Device::close() const {
 inline std::string Device::diagnosticManifestJson() const {
 	char* r_c = urnet_device_diagnostic_manifest_json(handle());
 	return detail::takeString(r_c);
+}
+inline void Device::disconnectHotspotProxyDevice(const std::string& device_id) const {
+	urnet_device_disconnect_hotspot_proxy_device(handle(), device_id.c_str());
 }
 inline void Device::flushGlog() const {
 	urnet_device_flush_glog(handle());
@@ -36323,6 +36803,14 @@ inline std::optional<ExtenderStatus> Device::getExtenderStatus() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<ExtenderStatus>(r_s->c_str());
+}
+inline std::optional<HotspotProxyDevices> Device::getHotspotProxyDevices() const {
+	char* r_c = urnet_device_get_hotspot_proxy_devices(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevices>(r_s->c_str());
 }
 inline std::optional<HotspotProxyStatus> Device::getHotspotProxyStatus() const {
 	char* r_c = urnet_device_get_hotspot_proxy_status(handle());
@@ -36732,8 +37220,14 @@ inline void Device::setDnsResolverSettings(const std::optional<DnsResolverSettin
 	}
 	urnet_device_set_dns_resolver_settings(handle(), dns_resolver_settings_c);
 }
+inline void Device::setHotspotProxyDeviceLabel(const std::string& device_id, const std::string& label) const {
+	urnet_device_set_hotspot_proxy_device_label(handle(), device_id.c_str(), label.c_str());
+}
 inline void Device::setHotspotProxyEnabled(bool enabled) const {
 	urnet_device_set_hotspot_proxy_enabled(handle(), enabled);
+}
+inline void Device::setHotspotProxyNotifyOnJoin(bool notify_on_join) const {
+	urnet_device_set_hotspot_proxy_notify_on_join(handle(), notify_on_join);
 }
 inline void Device::setLogVerbosity(int64_t level) const {
 	urnet_device_set_log_verbosity(handle(), level);
@@ -39396,6 +39890,9 @@ inline void DeviceLocal::closeProviderLocationsViewController(const ProviderLoca
 inline void DeviceLocal::closeProviderStatusViewController(const ProviderStatusViewController& vc) const {
 	urnet_device_local_close_provider_status_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closeProxyViewController(const ProxyViewController& vc) const {
+	urnet_device_local_close_proxy_view_controller(handle(), vc.handle());
+}
 inline void DeviceLocal::closeRpcServer() const {
 	urnet_device_local_close_rpc_server(handle());
 }
@@ -39698,6 +40195,10 @@ inline ProviderLocationsViewController DeviceLocal::openProviderLocationsViewCon
 }
 inline ProviderStatusViewController DeviceLocal::openProviderStatusViewController() const {
 	ProviderStatusViewController r(urnet_device_local_open_provider_status_view_controller(handle()));
+	return r;
+}
+inline ProxyViewController DeviceLocal::openProxyViewController() const {
+	ProxyViewController r(urnet_device_local_open_proxy_view_controller(handle()));
 	return r;
 }
 inline ReferralCodeViewController DeviceLocal::openReferralCodeViewController() const {
@@ -40295,6 +40796,9 @@ inline void DeviceRemote::closeProviderLocationsViewController(const ProviderLoc
 inline void DeviceRemote::closeProviderStatusViewController(const ProviderStatusViewController& vc) const {
 	urnet_device_remote_close_provider_status_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeProxyViewController(const ProxyViewController& vc) const {
+	urnet_device_remote_close_proxy_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeViewController(ViewController vc) const {
 	std::shared_ptr<ViewController> vc_fn;
 	if ((static_cast<bool>(vc.close) || static_cast<bool>(vc.start) || static_cast<bool>(vc.stop))) {
@@ -40503,6 +41007,10 @@ inline ProviderLocationsViewController DeviceRemote::openProviderLocationsViewCo
 }
 inline ProviderStatusViewController DeviceRemote::openProviderStatusViewController() const {
 	ProviderStatusViewController r(urnet_device_remote_open_provider_status_view_controller(handle()));
+	return r;
+}
+inline ProxyViewController DeviceRemote::openProxyViewController() const {
+	ProxyViewController r(urnet_device_remote_open_proxy_view_controller(handle()));
 	return r;
 }
 inline ReferralCodeViewController DeviceRemote::openReferralCodeViewController() const {
@@ -41265,6 +41773,14 @@ inline std::optional<ConnectLocationList> LocalState::getFavoriteLocations() con
 	}
 	return detail::parseJson<ConnectLocationList>(r_s->c_str());
 }
+inline std::optional<HotspotProxyDevicePreferences> LocalState::getHotspotProxyDevicePreferences() const {
+	char* r_c = urnet_local_state_get_hotspot_proxy_device_preferences(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevicePreferences>(r_s->c_str());
+}
 inline std::optional<HotspotProxyPreferences> LocalState::getHotspotProxyPreferences() const {
 	char* r_c = urnet_local_state_get_hotspot_proxy_preferences(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -41697,6 +42213,22 @@ inline void LocalState::setExtenderGossipMode(const std::string& mode) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_set_extender_gossip_mode failed");
+	}
+}
+inline void LocalState::setHotspotProxyDevicePreferences(const std::optional<HotspotProxyDevicePreferences>& preferences) const {
+	std::string preferences_json;
+	const char* preferences_c = nullptr;
+	if (preferences) {
+		preferences_json = nlohmann::json(*preferences).dump();
+		preferences_c = preferences_json.c_str();
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_hotspot_proxy_device_preferences(handle(), preferences_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_hotspot_proxy_device_preferences failed");
 	}
 }
 inline void LocalState::setHotspotProxyPreferences(const std::optional<HotspotProxyPreferences>& preferences) const {
@@ -43166,6 +43698,107 @@ inline std::optional<ProxyConfigResult> ProxyDevice::getProxyConfigResult() cons
 		return std::nullopt;
 	}
 	return detail::parseJson<ProxyConfigResult>(r_s->c_str());
+}
+inline Sub ProxyViewController::addProxyDeviceEventListener(ProxyDeviceEventListener listener) const {
+	std::shared_ptr<ProxyDeviceEventListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ProxyDeviceEventListener>(std::move(listener));
+	}
+	Sub r(urnet_proxy_view_controller_add_proxy_device_event_listener(handle(), listener_fn ? &detail::retained_proxy_device_event : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub ProxyViewController::addProxyDevicesListener(ProxyDevicesListener listener) const {
+	std::shared_ptr<ProxyDevicesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ProxyDevicesListener>(std::move(listener));
+	}
+	Sub r(urnet_proxy_view_controller_add_proxy_devices_listener(handle(), listener_fn ? &detail::retained_proxy_devices : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void ProxyViewController::allowDevice(const std::string& device_id) const {
+	urnet_proxy_view_controller_allow_device(handle(), device_id.c_str());
+}
+inline void ProxyViewController::close() const {
+	urnet_proxy_view_controller_close(handle());
+}
+inline void ProxyViewController::disconnectDevice(const std::string& device_id) const {
+	urnet_proxy_view_controller_disconnect_device(handle(), device_id.c_str());
+}
+inline std::optional<HotspotProxyBlockedDeviceList> ProxyViewController::getBlockedDevices() const {
+	char* r_c = urnet_proxy_view_controller_get_blocked_devices(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyBlockedDeviceList>(r_s->c_str());
+}
+inline int64_t ProxyViewController::getDeviceCount() const {
+	int64_t r = urnet_proxy_view_controller_get_device_count(handle());
+	return r;
+}
+inline std::optional<HotspotProxyDeviceList> ProxyViewController::getDevices() const {
+	char* r_c = urnet_proxy_view_controller_get_devices(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDeviceList>(r_s->c_str());
+}
+inline int64_t ProxyViewController::getMaxDeviceCount() const {
+	int64_t r = urnet_proxy_view_controller_get_max_device_count(handle());
+	return r;
+}
+inline bool ProxyViewController::getNotifyOnJoin() const {
+	bool r = urnet_proxy_view_controller_get_notify_on_join(handle());
+	return r;
+}
+inline std::optional<HotspotProxyStatus> ProxyViewController::getStatus() const {
+	char* r_c = urnet_proxy_view_controller_get_status(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyStatus>(r_s->c_str());
+}
+inline int64_t ProxyViewController::getTotalBytesDown() const {
+	int64_t r = urnet_proxy_view_controller_get_total_bytes_down(handle());
+	return r;
+}
+inline int64_t ProxyViewController::getTotalBytesUp() const {
+	int64_t r = urnet_proxy_view_controller_get_total_bytes_up(handle());
+	return r;
+}
+inline int64_t ProxyViewController::getTotalRateDown() const {
+	int64_t r = urnet_proxy_view_controller_get_total_rate_down(handle());
+	return r;
+}
+inline int64_t ProxyViewController::getTotalRateUp() const {
+	int64_t r = urnet_proxy_view_controller_get_total_rate_up(handle());
+	return r;
+}
+inline void ProxyViewController::regenerateCredentials() const {
+	urnet_proxy_view_controller_regenerate_credentials(handle());
+}
+inline void ProxyViewController::setDeviceLabel(const std::string& device_id, const std::string& label) const {
+	urnet_proxy_view_controller_set_device_label(handle(), device_id.c_str(), label.c_str());
+}
+inline void ProxyViewController::setEnabled(bool enabled) const {
+	urnet_proxy_view_controller_set_enabled(handle(), enabled);
+}
+inline void ProxyViewController::setNotifyOnJoin(bool notify_on_join) const {
+	urnet_proxy_view_controller_set_notify_on_join(handle(), notify_on_join);
+}
+inline void ProxyViewController::start() const {
+	urnet_proxy_view_controller_start(handle());
+}
+inline void ProxyViewController::stop() const {
+	urnet_proxy_view_controller_stop(handle());
 }
 inline std::optional<ClientEvent> PurchaseAttempt::abandon() const {
 	char* r_c = urnet_purchase_attempt_abandon(handle());
@@ -45267,6 +45900,14 @@ inline std::optional<ClientEvent> newFeedbackSubmittedEvent(int64_t rating, cons
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<HotspotProxyDevicePreferences> newHotspotProxyDevicePreferences() {
+	char* r_c = urnet_new_hotspot_proxy_device_preferences();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevicePreferences>(r_s->c_str());
 }
 inline std::string newId() {
 	char* r_c = urnet_new_id();

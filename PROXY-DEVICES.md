@@ -33,7 +33,9 @@ is no connect change: the proxy accepts and counts connections in
 - **Leaves.** A joined device leaves when it has had no open connection to the
   proxy for 5 minutes (the proxy also closes a connection left idle for 5
   minutes), when the owner disconnects it, or when the proxy stops: turned off,
-  or closed with its device.
+  or closed with its device. New credentials close every connection, so every
+  device leaves then too (reason `stopped`) and joins again at its first
+  request with the new ones.
 - **Display name.** The owner's label for the device; else its host name, when
   the hotspot's DHCP leases name it cheaply (linux: NetworkManager's dnsmasq
   leases; macOS: Internet Sharing's bootpd leases, where the process can read
@@ -256,10 +258,12 @@ SetHotspotProxyNotifyOnJoin(notifyOnJoin bool)
   `urnet::HotspotProxyDevices` and the other structs. The csharp, java,
   python, ruby and rust raw bindings are regenerated from the header.
 
-Every call returns at once:
+Every call returns without a network wait:
 
-- `DeviceLocal` calls the proxy its process attached; without one, the getter
-  answers no devices and the actions are dropped.
+- `DeviceLocal` calls the proxy its process attached, which applies an action
+  before the call returns (a disconnect closes the connections and writes the
+  block to local state); without a proxy, the getter answers no devices and
+  the actions are dropped.
 - `DeviceRemote` answers the last devices the device process pushed or
   answered, and delivers the actions in the background, in call order
   (`device_remote_write_queue.go`). While the device process cannot be reached
@@ -268,11 +272,11 @@ Every call returns at once:
   replayed at the next sync, and Disconnect, Allow and a label are dropped,
   since only a running proxy can apply them. The screen shows that state with
   `HotspotProxyErrorNotRunning` from `GetHotspotProxyStatus`.
-- Listeners are called outside the sdk's locks, on the goroutine of the change
-  in the device process, and on the remote's report dispatcher in an app. They
-  must not block. Across the rpc the events arrive in order; while the app is
-  slow at most the 32 newest wait, and events from while the app was away are
-  not replayed.
+- Listeners are called outside the sdk's locks: in the device process on the
+  proxy's own goroutine, the events before the devices of the same change; in
+  an app on the remote's report dispatcher. They must not block. Across the
+  rpc the events arrive in order; while the app is slow at most the 32 newest
+  wait, and events from while the app was away are not replayed.
 
 ## The screen's controller: `ProxyViewController`
 
@@ -280,7 +284,13 @@ Every call returns at once:
 `device.openProxyViewController()` (c abi
 `urnet_device_local_open_proxy_view_controller` and
 `urnet_device_remote_open_proxy_view_controller`), closed with
-`closeProxyViewController(vc)`.
+`closeProxyViewController(vc)` (`urnet_device_local_close_proxy_view_controller`,
+`urnet_device_remote_close_proxy_view_controller`). In the c abi its methods
+are `urnet_proxy_view_controller_<name>` (`..._get_devices` answers the
+`HotspotProxyDeviceList` json, `..._disconnect_device(self, device_id)`), with
+the listener types `urnet_proxy_devices_cb(void* user_data)` and
+`urnet_proxy_device_event_cb(void* user_data, const char* event_json)`; in C++
+`urnet::ProxyViewController`.
 
 ```go
 type ProxyDevicesListener interface {

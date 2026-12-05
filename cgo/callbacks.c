@@ -425,6 +425,14 @@ void urnet_invoke_grid(urnet_grid_cb cb, void* user_data) {
 	cb(user_data);
 }
 
+void urnet_invoke_hotspot_proxy_device_event(urnet_hotspot_proxy_device_event_cb cb, void* user_data, const char* event_json) {
+	cb(user_data, event_json);
+}
+
+void urnet_invoke_hotspot_proxy_devices_change(urnet_hotspot_proxy_devices_change_cb cb, void* user_data, const char* devices_json) {
+	cb(user_data, devices_json);
+}
+
 void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data) {
 	cb(user_data);
 }
@@ -635,6 +643,14 @@ void urnet_invoke_provider_transport_settings_change(urnet_provider_transport_se
 
 void urnet_invoke_provider_transport_status_change(urnet_provider_transport_status_change_cb cb, void* user_data, const char* transport_status_json) {
 	cb(user_data, transport_status_json);
+}
+
+void urnet_invoke_proxy_device_event(urnet_proxy_device_event_cb cb, void* user_data, const char* event_json) {
+	cb(user_data, event_json);
+}
+
+void urnet_invoke_proxy_devices(urnet_proxy_devices_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_purchase_confirmation(urnet_purchase_confirmation_cb cb, void* user_data, const char* state) {
