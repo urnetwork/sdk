@@ -458,10 +458,10 @@ func TestBrowserStateRemoteReadsProviderConnected(t *testing.T) {
 	}
 }
 
-// A native remote reads the provider's connected state through to the device,
-// and never asks for or holds the pushed provider state: its provider getters
-// read through as they always did.
-func TestDeviceRemoteReadsProviderConnectedThrough(t *testing.T) {
+// A native remote learns the provider's connected state from the device, by
+// its getters' reads in the background (device_remote_getter_read.go), and
+// never asks for or holds the pushed provider state.
+func TestDeviceRemoteLearnsProviderConnectedFromTheDevice(t *testing.T) {
 	platform, networkSpace := testingProviderStateNetworkSpace(t)
 	deviceLocal, deviceRemote := testExtenderStatusSyncedDeviceLocalRemoteWithSettings(
 		t,
@@ -473,7 +473,7 @@ func TestDeviceRemoteReadsProviderConnectedThrough(t *testing.T) {
 	deviceLocal.SetProvideMode(ProvideModePublic)
 	platform.nextConnectionDeclaring(t, connect.ProvideIntentDeclared)
 	waitProviderSettled(t, deviceLocal)
-	connect.AssertEqual(t, deviceRemote.GetProviderConnected(), true)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderConnected), true)
 
 	deviceRemote.stateLock.Lock()
 	lastProviderState := deviceRemote.lastProviderState
@@ -481,9 +481,9 @@ func TestDeviceRemoteReadsProviderConnectedThrough(t *testing.T) {
 	if lastProviderState != nil {
 		t.Fatalf("the native remote holds a pushed provider state: %+v", lastProviderState)
 	}
-	packetStats := deviceRemote.GetProviderPacketStats()
+	packetStats := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderPacketStats)
 	if packetStats == nil {
-		t.Fatal("the native remote read no provider packet stats through")
+		t.Fatal("the native remote read no provider packet stats from the device")
 	}
 
 	deviceLocal.Close()

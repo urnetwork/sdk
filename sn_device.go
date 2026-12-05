@@ -233,15 +233,8 @@ func (self *DeviceRemote) SnCtfClient(callback SnCtfClientCallback) {
 func (self *DeviceRemote) GetSnClientKey() string {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.service == nil {
-		return ""
-	}
-	key, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (string, error) {
-		return rpcCallNoArg[string](rpcService, "DeviceLocalRpc.GetSnClientKey", rpcCleanup)
-	})
-	if err != nil {
-		return ""
-	}
+
+	key, _ := deviceRemoteNoArgGetterAnswerWithLock[string](self, "DeviceLocalRpc.GetSnClientKey", nil, nil)
 	return key
 }
 

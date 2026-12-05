@@ -92,6 +92,10 @@ func newHeldDeviceRpcRemote(t *testing.T) (*DeviceRemote, *heldDeviceRpc, func()
 		remoteConnected:      true,
 		httpResponseChannels: map[connect.Id]chan *DeviceRemoteHttpResponse{},
 	}
+	// what the remote knows of the device, as from its sync: the getters
+	// answer it (device_remote_getter_read.go)
+	remote.lastKnownState.ConnectEnabled.Set(true)
+	remote.lastKnownState.ProvidePaused.Set(true)
 	release := sync.OnceFunc(func() {
 		close(backend.release)
 	})
@@ -100,6 +104,8 @@ func newHeldDeviceRpcRemote(t *testing.T) (*DeviceRemote, *heldDeviceRpc, func()
 		cancel()
 		service.Close()
 		serverConn.Close()
+		// the getters' reads end with the service
+		remote.backgroundWorkers.Wait()
 	})
 	return remote, backend, release
 }
@@ -264,13 +270,25 @@ func TestDeviceRemoteGettersAnswerWhileTheRunLoopWaitsToReconnect(t *testing.T) 
 // The live service's rpc is made by deviceRemoteRpc, which releases stateLock.
 // An rpc on self.service, with closeService as its cleanup, is made under
 // stateLock, and every getter waits for it: the first conversion missed five,
-// in three files it did not look in.
+// in three files it did not look in, and this check then missed the window
+// monitor's, whose type argument holds brackets of its own
+// (rpcCall[map[connect.Id]bool]): a getter waited for it while a connect view
+// opened its grid.
 func TestDeviceRemoteMakesNoRpcUnderStateLock(t *testing.T) {
 	paths, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lockedRpc := regexp.MustCompile(`rpcCall\w*(?:\[[^\]]*\])?\(\s*self\.service\b`)
+	lockedRpc := regexp.MustCompile(`rpcCall\w*(?:\[[^()]*?\])?\(\s*self\.service\b`)
+	for _, call := range []string{
+		"rpcCall[map[connect.Id]bool](self.service, ",
+		"rpcCallNoArg[*DeviceRemoteContractStatus](\n\t\tself.service, ",
+		"rpcCallVoid(self.service, ",
+	} {
+		if !lockedRpc.MatchString(call) {
+			t.Fatalf("the check misses %q", call)
+		}
+	}
 	checked := 0
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
