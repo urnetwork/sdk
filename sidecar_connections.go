@@ -34,13 +34,28 @@ func (self *SidecarConnections) List() (string, error) {
 	})
 }
 
-// Reads through the captured owner and checks it again before returning a reply or a read error.
+// The service names and feature consent words available to the member's local device, as a JSON array.
+func (self *SidecarConnections) Services() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if self.args == nil || self.args.local == nil {
+			return "", ErrSidecarComputeNotBuilt
+		}
+		return readSidecarConnectionMetadata(self, self.args.local.ConnectionServices)
+	})
+}
+
+// Reads the member's connection statuses under the local owner's lifetime guard.
 func (self *SidecarConnections) listWithRead(read func(context.Context) ([]sidecar.ConnectionStatus, error)) (string, error) {
-	owner := self.owner
+	return readSidecarConnectionMetadata(self, read)
+}
+
+// Reads through the captured owner and checks it again before returning a reply or a read error.
+func readSidecarConnectionMetadata[T any](connections *SidecarConnections, read func(context.Context) ([]T, error)) (string, error) {
+	owner := connections.owner
 	if owner == nil {
 		return "", sidecar.ErrSidecarClosed
 	}
-	ctx := self.args.ctx
+	ctx := connections.args.ctx
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -55,10 +70,10 @@ func (self *SidecarConnections) listWithRead(read func(context.Context) ([]sidec
 		if err := checkOwner(); err != nil {
 			return "", err
 		}
-		connections, readErr := read(ctx)
+		metadata, readErr := read(ctx)
 		var reply string
 		if readErr == nil {
-			data, err := json.Marshal(connections)
+			data, err := json.Marshal(metadata)
 			reply, readErr = string(data), err
 		}
 		if owner.stateLock.TryLock() {
