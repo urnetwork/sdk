@@ -11,6 +11,7 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"net/rpc"
@@ -31,16 +32,42 @@ const deviceRemoteGetterTestBound = 5 * time.Second
 
 // Holds the device process's answers on their way to the remote while held.
 // An answer already being read when the gate closes is kept too, until the
-// release, so no answer slips through.
+// release, so no answer slips through. It also tells when the remote has
+// written a call's request, the barrier for a call the device then holds.
 type deviceRpcAnswerGate struct {
 	stateLock sync.Mutex
 	held      bool
 	release   chan struct{}
+	// the service methods watched for, each closed once its request is written
+	serviceMethodWrittens map[string]chan struct{}
 }
 
 func newDeviceRpcAnswerGate() *deviceRpcAnswerGate {
 	return &deviceRpcAnswerGate{
-		release: make(chan struct{}),
+		release:               make(chan struct{}),
+		serviceMethodWrittens: map[string]chan struct{}{},
+	}
+}
+
+// Closed once the remote has written a request for `serviceMethod`. The
+// device rpc writes a request's header, which names its service method, and
+// its body in one write.
+func (self *deviceRpcAnswerGate) requestWritten(serviceMethod string) <-chan struct{} {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	written := make(chan struct{})
+	self.serviceMethodWrittens[serviceMethod] = written
+	return written
+}
+
+func (self *deviceRpcAnswerGate) wrote(b []byte) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	for serviceMethod, written := range self.serviceMethodWrittens {
+		if bytes.Contains(b, []byte(serviceMethod)) {
+			close(written)
+			delete(self.serviceMethodWrittens, serviceMethod)
+		}
 	}
 }
 
@@ -81,6 +108,12 @@ func (self *gatedDeviceRpcConn) Read(b []byte) (int, error) {
 	self.gate.wait()
 	n, err := self.Conn.Read(b)
 	self.gate.wait()
+	return n, err
+}
+
+func (self *gatedDeviceRpcConn) Write(b []byte) (int, error) {
+	n, err := self.Conn.Write(b)
+	self.gate.wrote(b[:n])
 	return n, err
 }
 
@@ -170,17 +203,13 @@ func callDeviceRemoteGetter(remote *DeviceRemote, name string) {
 	method.Call(args)
 }
 
-func TestDeviceRemoteGettersAnswerWhileTheDeviceProcessHoldsEveryRpc(t *testing.T) {
-	_, deviceRemote, gate := newGatedDeviceRemote(t)
+// Calls every read of `remote` at once, and returns the reads that have not
+// answered once the bound ends a broken run: each waits on something the
+// device process holds. A read that answers from the remote's own state
+// returns in microseconds; a waiting one is still waiting when the test opens
+// the gate.
+func deviceRemoteGettersWaiting(remote *DeviceRemote) []string {
 	names := deviceRemoteGetterNames()
-	for _, name := range []string{"GetConnectEnabled", "GetTunnelStarted", "GetContractStatus", "ProbeSuiteRunning"} {
-		if !slices.Contains(names, name) {
-			t.Fatalf("the getters found do not include %s: the enumeration is broken", name)
-		}
-	}
-
-	gate.hold()
-
 	var stateLock sync.Mutex
 	nameAnswered := map[string]bool{}
 	var answers sync.WaitGroup
@@ -188,7 +217,7 @@ func TestDeviceRemoteGettersAnswerWhileTheDeviceProcessHoldsEveryRpc(t *testing.
 		answers.Add(1)
 		go func() {
 			defer answers.Done()
-			callDeviceRemoteGetter(deviceRemote, name)
+			callDeviceRemoteGetter(remote, name)
 			stateLock.Lock()
 			defer stateLock.Unlock()
 			nameAnswered[name] = true
@@ -205,16 +234,83 @@ func TestDeviceRemoteGettersAnswerWhileTheDeviceProcessHoldsEveryRpc(t *testing.
 	}
 
 	stateLock.Lock()
+	defer stateLock.Unlock()
 	var waiting []string
 	for _, name := range names {
 		if !nameAnswered[name] {
 			waiting = append(waiting, name)
 		}
 	}
-	stateLock.Unlock()
-	if 0 < len(waiting) {
+	return waiting
+}
+
+func TestDeviceRemoteGettersAnswerWhileTheDeviceProcessHoldsEveryRpc(t *testing.T) {
+	_, deviceRemote, gate := newGatedDeviceRemote(t)
+	names := deviceRemoteGetterNames()
+	for _, name := range []string{"GetConnectEnabled", "GetTunnelStarted", "GetContractStatus", "ProbeSuiteRunning"} {
+		if !slices.Contains(names, name) {
+			t.Fatalf("the getters found do not include %s: the enumeration is broken", name)
+		}
+	}
+
+	gate.hold()
+
+	if waiting := deviceRemoteGettersWaiting(deviceRemote); 0 < len(waiting) {
 		t.Fatalf("%d of %d getters waited for the device process's answer: %s",
 			len(waiting), len(names), strings.Join(waiting, ", "))
+	}
+}
+
+// A connect view that opens its grid adds a listener to the remote's window
+// monitor (ConnectViewController.setGridForGeneration), an rpc to the
+// device process. The add held stateLock across that rpc, so every getter
+// waited while the device process took to answer it; the source check for an
+// rpc under stateLock missed it, since its type argument has brackets of its
+// own. Here the device process holds the add's answer, and every getter must
+// answer meanwhile, those that read nothing from the device process too.
+func TestDeviceRemoteGettersAnswerWhileTheDeviceProcessHoldsAWindowMonitorAdd(t *testing.T) {
+	_, deviceRemote, gate := newGatedDeviceRemote(t)
+	names := deviceRemoteGetterNames()
+	for _, name := range []string{"GetClientJwt", "GetAuthLogoutCause", "GetConnectEnabled"} {
+		if !slices.Contains(names, name) {
+			t.Fatalf("the getters found do not include %s: the enumeration is broken", name)
+		}
+	}
+
+	addWritten := gate.requestWritten("DeviceLocalRpc.AddWindowMonitorEventListener")
+	gate.hold()
+	addReturned := make(chan func())
+	go func() {
+		addReturned <- deviceRemote.windowMonitor().AddMonitorEventCallback(func(
+			windowExpandEvent *connect.WindowExpandEvent,
+			providerEvents map[connect.Id]*connect.ProviderEvent,
+			reset bool,
+		) {
+		})
+	}()
+	select {
+	case <-addWritten:
+	case <-time.After(deviceRemoteGetterTestBound):
+		t.Fatal("the window monitor's add never reached the device process")
+	}
+
+	waiting := deviceRemoteGettersWaiting(deviceRemote)
+	select {
+	case <-addReturned:
+		t.Fatal("the window monitor's add returned before the device process answered it")
+	default:
+	}
+	if 0 < len(waiting) {
+		t.Fatalf("%d of %d getters waited while the device process held the window monitor's add: %s",
+			len(waiting), len(names), strings.Join(waiting, ", "))
+	}
+
+	gate.open()
+	select {
+	case unsub := <-addReturned:
+		unsub()
+	case <-time.After(deviceRemoteGetterTestBound):
+		t.Fatal("the window monitor's add did not return once the device process answered it")
 	}
 }
 
