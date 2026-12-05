@@ -82,6 +82,7 @@ type SidecarCompute struct {
 	args     *sidecarComputeArgs
 	settings *sidecarComputeSettings
 	clock    sidecar.Clock
+	owner    *Sidecar
 
 	stateLock   sync.Mutex
 	closed      bool
@@ -119,7 +120,7 @@ func (self *SidecarCompute) AddListener(listener SidecarComputeListener) Sub {
 	sub, err := traceWithReturn(func() Sub {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if listener == nil || self.closed || self.ctx().Err() != nil || (self.args.local == nil && self.args.remote == nil) {
+		if listener == nil || (self.args.local == nil && self.args.remote == nil) || !self.listenerOpenWithLock(self.ctx()) {
 			return newSub(func() {})
 		}
 		listen := &sidecarComputeListen{listener: listener}
@@ -144,6 +145,23 @@ func (self *SidecarCompute) AddListener(listener SidecarComputeListener) Sub {
 		return newSub(func() {})
 	}
 	return sub
+}
+
+// Fences listener admission at the owner's public close flag. Compute takes its own lock first. Sidecar.Close
+// releases the owner lock before closing the wrapper, and Compute releases both locks before calling a listener.
+func (self *SidecarCompute) listenerOpenWithLock(ctx context.Context) bool {
+	if self.closed || ctx.Err() != nil {
+		return false
+	}
+	if owner := self.owner; owner != nil {
+		owner.stateLock.Lock()
+		closed := owner.closed
+		owner.stateLock.Unlock()
+		if closed {
+			return false
+		}
+	}
+	return ctx.Err() == nil
 }
 
 // Ends listener delivery, including when a callback closes its own Sidecar.
@@ -369,7 +387,7 @@ func (self *SidecarCompute) tell(watch *sidecarComputeWatch) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 				_, held := self.listeners[listen]
-				return held && self.watch == watch && watch.ctx.Err() == nil
+				return held && self.watch == watch && self.listenerOpenWithLock(watch.ctx)
 			}()
 			if active {
 				listen.listener.OnComputeChanged()

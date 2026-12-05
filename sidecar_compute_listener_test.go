@@ -637,6 +637,74 @@ func TestSidecarComputeListenerEndsOnCloseFromCallback(t *testing.T) {
 	}
 }
 
+// The first public Close can still be removing the owner's callback after a second Close has returned.
+func TestSidecarComputeListenerStopsAtConcurrentPublicClose(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeBalance: testComputeBalance(true, true)})
+	held := newTestComputeListenerSidecar(t, daemon)
+	compute := held.Compute()
+	clock := &testComputeListenerClock{armed: make(chan chan time.Time, 4)}
+	compute.clock = clock
+	var calls atomic.Int64
+	sub := compute.AddListener(testComputeListenerFunc(func() { calls.Add(1) }))
+	defer sub.Close()
+	tick := clock.timer(t)
+	compute.stateLock.Lock()
+	watchDone := compute.watch.done
+	compute.stateLock.Unlock()
+
+	removing, releaseRemoval := make(chan struct{}), make(chan struct{})
+	held.stateLock.Lock()
+	remove := held.removeEventCallback
+	held.removeEventCallback = func() {
+		close(removing)
+		<-releaseRemoval
+		if remove != nil {
+			remove()
+		}
+	}
+	held.stateLock.Unlock()
+	firstClosed := make(chan struct{})
+	go func() {
+		defer close(firstClosed)
+		held.Close()
+	}()
+	t.Cleanup(func() {
+		close(releaseRemoval)
+		select {
+		case <-firstClosed:
+		case <-time.After(testSidecarTimeout):
+			t.Error("the first Close did not finish after event removal resumed")
+		}
+	})
+	awaitTestSidecarCloseValue(t, removing)
+	secondClosed := make(chan struct{})
+	go func() {
+		defer close(secondClosed)
+		held.Close()
+	}()
+	awaitTestSidecarCloseValue(t, secondClosed)
+	var lateCalls atomic.Int64
+	lateSub := compute.AddListener(testComputeListenerFunc(func() { lateCalls.Add(1) }))
+	defer lateSub.Close()
+	compute.stateLock.Lock()
+	listeners := len(compute.listeners)
+	compute.stateLock.Unlock()
+	if listeners != 1 {
+		t.Errorf("the held wrapper has %d listeners after the second Close, want only the original", listeners)
+	}
+
+	tick <- clock.Now()
+	select {
+	case <-clock.armed:
+	case <-watchDone:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the refresh did not finish after the second Close")
+	}
+	if existing, late := calls.Load(), lateCalls.Load(); existing != 0 || late != 0 {
+		t.Errorf("a refresh after the second Close delivered %d existing and %d late notifications", existing, late)
+	}
+}
+
 type testComputeListenerClosingDaemon struct {
 	*testComputeDaemon
 	closing chan struct{}

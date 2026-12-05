@@ -776,7 +776,7 @@ func (self *Sidecar) Compute() *SidecarCompute {
 	compute, _ := traceWithReturn(func() *SidecarCompute {
 		return sidecarComputeWrapperOf(self, &self.compute, func(args *sidecarComputeArgs) *SidecarCompute {
 			compute := newSidecarCompute(args)
-			compute.closed = self.closed
+			compute.owner = self
 			return compute
 		})
 	})
