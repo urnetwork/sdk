@@ -246,7 +246,7 @@ func (self *hotspotProxyDevices) setEnabled(enabled bool) {
 		self.enabled = enabled
 		now := self.settings.now()
 		if enabled {
-			self.openRejoinWindowWithLock(slices.Collect(maps.Keys(self.joinedAddresses)), now)
+			self.openRejoinWindowWithLock(now)
 		} else {
 			for _, device := range self.sortedDevicesWithLock() {
 				self.leaveWithLock(device, sdk.HotspotProxyDeviceLeftStopped, now)
@@ -259,17 +259,37 @@ func (self *hotspotProxyDevices) setEnabled(enabled bool) {
 	self.wakeRun()
 }
 
-// The next join of each address, within the rejoin window from now, is a
-// rejoin. Must be called with stateLock.
-func (self *hotspotProxyDevices) openRejoinWindowWithLock(addresses []netip.Addr, now time.Time) {
-	if now.After(self.rejoinUntil) {
-		// the last window is over
-		clear(self.rejoinAddresses)
+// The next join of each joined address, within the rejoin window from now, is
+// a rejoin. Must be called with stateLock.
+func (self *hotspotProxyDevices) openRejoinWindowWithLock(now time.Time) {
+	self.expireRejoinWindowWithLock(now)
+	if self.settings.rejoinWindow <= 0 {
+		return
 	}
-	for _, address := range addresses {
+	for address := range self.joinedAddresses {
 		self.rejoinAddresses[address] = true
 	}
 	self.rejoinUntil = now.Add(self.settings.rejoinWindow)
+}
+
+// Ends a rejoin window that is over. Its addresses that did not join again in
+// it are no longer joined, so their next join is new, and so is a new device's
+// that gets one of their addresses. Must be called with stateLock.
+func (self *hotspotProxyDevices) expireRejoinWindowWithLock(now time.Time) {
+	if self.rejoinUntil.IsZero() || !now.After(self.rejoinUntil) {
+		return
+	}
+	for address := range self.rejoinAddresses {
+		if device, ok := self.devices[address]; ok && device.joined {
+			continue
+		}
+		if self.joinedAddresses[address] {
+			delete(self.joinedAddresses, address)
+			self.joinedAddressesChanged = true
+		}
+	}
+	clear(self.rejoinAddresses)
+	self.rejoinUntil = time.Time{}
 }
 
 // Every joined device leaves with HotspotProxyDeviceLeftStopped, as new
@@ -284,7 +304,7 @@ func (self *hotspotProxyDevices) leaveAll() {
 		for _, device := range self.sortedDevicesWithLock() {
 			self.leaveWithLock(device, sdk.HotspotProxyDeviceLeftStopped, now)
 		}
-		self.openRejoinWindowWithLock(slices.Collect(maps.Keys(self.joinedAddresses)), now)
+		self.openRejoinWindowWithLock(now)
 	}()
 	self.wakeRun()
 }
@@ -390,7 +410,8 @@ func (self *hotspotProxyDevices) signedIn(address netip.Addr) {
 		device.hostName = hostName
 		// joined when the proxy last stopped or made new credentials, and
 		// back within the window
-		rejoin := self.rejoinAddresses[address] && !now.After(self.rejoinUntil)
+		self.expireRejoinWindowWithLock(now)
+		rejoin := self.rejoinAddresses[address]
 		delete(self.rejoinAddresses, address)
 		if !self.joinedAddresses[address] {
 			self.joinedAddresses[address] = true
@@ -824,12 +845,14 @@ func (self *hotspotProxyDevices) hasDevices() bool {
 }
 
 // Reads each device's counters for its rate and activity, forgets a device
-// that never signed in once its connections closed, and lets a joined device
-// with no open connection leave once it has been idle for the idle timeout.
+// that never signed in once its connections closed, lets a joined device with
+// no open connection leave once it has been idle for the idle timeout, and
+// ends a rejoin window that is over.
 func (self *hotspotProxyDevices) sample() {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	now := self.settings.now()
+	self.expireRejoinWindowWithLock(now)
 	elapsed := now.Sub(self.lastSampleTime)
 	// a sample with no time since the last one measures no rate; its bytes
 	// count in the next

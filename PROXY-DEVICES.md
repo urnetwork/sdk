@@ -44,7 +44,9 @@ is no connect change: the proxy accepts and counts connections in
   rejoin: `Rejoin` is true and `Notify` is false, so a restart notifies no one.
   A device that was not joined then (a new device, or one that had left on its
   own or was disconnected before the restart) notifies as usual, and so does a
-  device that comes back after the 5 minutes.
+  device that comes back after the 5 minutes. A device that does not come back
+  within the 5 minutes is forgotten as they end, so a later join at its
+  address, which may be another device's, notifies too.
 - **Display name.** The owner's label for the device; else its host name, when
   the hotspot's DHCP leases name it cheaply (linux: NetworkManager's dnsmasq
   leases; macOS: Internet Sharing's bootpd leases, where the process can read

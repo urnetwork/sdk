@@ -1182,3 +1182,63 @@ func TestHotspotProxyDeviceLabelLimits(t *testing.T) {
 		t.Fatalf("an id that is no ipv4 address was blocked: %s", testDevicesString(devices))
 	}
 }
+
+// A device joined at a restart that does not come back within the rejoin
+// window is forgotten as the window ends: after the next restart, a join at
+// its address, which may be a new device's, notifies. The devices that came
+// back are rejoins again.
+func TestHotspotProxyRejoinWindowForgetsDevicesThatNeverCameBack(t *testing.T) {
+	clock := &testClock{time: time.UnixMilli(1_700_000_000_000)}
+	store := &memoryHotspotProxyStore{}
+	proxy := newTestDevicesProxy(t, store, func(settings *hotspotProxySettings) {
+		settings.now = clock.now
+	})
+	proxy.hotspotProxy.SetNotifyOnJoin(true)
+	proxy.connect(t, testDeviceA)
+	proxy.connect(t, testDeviceB)
+	proxy.events.next(t)
+	proxy.events.next(t)
+	waitForStoredJoinedAddresses(t, store, testDeviceA, testDeviceB)
+
+	restart := func() {
+		t.Helper()
+		proxy.hotspotProxy.SetEnabled(false)
+		proxy.hotspotProxy.SetEnabled(true)
+		proxy.httpAddress = proxy.listen.actualAddress(t, "192.168.43.1:8080")
+	}
+	restart()
+	for range 2 {
+		if left := proxy.events.next(t); left.Reason != sdk.HotspotProxyDeviceLeftStopped {
+			t.Fatalf("leave at the restart = %+v", left)
+		}
+	}
+	// a comes back within the window; b never does
+	proxy.connect(t, testDeviceA)
+	if rejoined := proxy.events.next(t); !rejoined.Rejoin || rejoined.Notify {
+		t.Fatalf("a's join after the restart = %+v %+v", rejoined, rejoined.Device)
+	}
+	clock.advance(defaultHotspotProxySettings().rejoinWindow + time.Second)
+	// the window is over as c joins: c is new, and b is forgotten
+	proxy.connect(t, testDeviceC)
+	if joined := proxy.events.next(t); joined.Rejoin || !joined.Notify {
+		t.Fatalf("c's join after the window = %+v %+v", joined, joined.Device)
+	}
+	waitForStoredJoinedAddresses(t, store, testDeviceA, testDeviceC)
+
+	restart()
+	for range 2 {
+		if left := proxy.events.next(t); left.Reason != sdk.HotspotProxyDeviceLeftStopped {
+			t.Fatalf("leave at the second restart = %+v", left)
+		}
+	}
+	proxy.connect(t, testDeviceB)
+	if joined := proxy.events.next(t); joined.Rejoin || !joined.Notify {
+		t.Fatalf("a join at the address that never came back = %+v %+v", joined, joined.Device)
+	}
+	for _, address := range []netip.Addr{testDeviceA, testDeviceC} {
+		proxy.connect(t, address)
+		if rejoined := proxy.events.next(t); !rejoined.Rejoin || rejoined.Notify || rejoined.Device.Address != address.String() {
+			t.Fatalf("join after the second restart = %+v %+v", rejoined, rejoined.Device)
+		}
+	}
+}
