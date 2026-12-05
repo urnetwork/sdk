@@ -508,7 +508,7 @@ func checkMobileHarnessWorkSignatures(t *testing.T, javaDirectory, header string
 			"public native Sub subscribe(SidecarHarnessWorkListener listener) throws Exception;",
 		}},
 		{"SidecarHarnessWorkListener.java", []string{
-			"public interface SidecarHarnessWorkListener {",
+			"public interface SidecarHarnessWorkListener extends DeviceRpcDialer {",
 			"public void onWorkState(String stateJson);",
 		}},
 	} {
