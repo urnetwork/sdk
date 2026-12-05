@@ -14,6 +14,23 @@ package sdk
 // lives in the memory of the process that runs the proxy and is cleared when
 // the proxy stops; the blocks, the labels and the setting are the space's local
 // state (local_state_hotspot_proxy.go).
+//
+// A join notification opens the devices screen through HotspotProxyDevicesLink,
+// with the device it names (HotspotProxyDeviceLink, which the join event
+// carries); every app routes the link to the screen it opens with
+// ParseHotspotProxyDevicesLink.
+
+import (
+	"net/url"
+)
+
+// The link that opens the hotspot proxy's devices screen in every app. A join
+// notification opens it with the device it names.
+const HotspotProxyDevicesLink = "urnetwork://hotspot-proxy/devices"
+
+// The prefix of a device's notification tag: a device's notification
+// replaces the one before it rather than stacking.
+const hotspotProxyDeviceNotificationTagPrefix = "hotspot-proxy-device:"
 
 // The event types of a HotspotProxyDeviceEvent.
 const (
@@ -158,10 +175,65 @@ type HotspotProxyDeviceEvent struct {
 	Reason string `json:"reason"`
 	// the device as it joined, or as it left with its final usage
 	Device *HotspotProxyDevice `json:"device"`
-	// a join while the notify on join setting is on: post the notification
+	// post the notification: a join while the notify on join setting is on,
+	// and not a rejoin
 	Notify bool `json:"notify"`
+	// a join of a device that was joined when the proxy last stopped, or made
+	// new credentials, within the rejoin window after it started again: no
+	// notification
+	Rejoin bool `json:"rejoin"`
+	// what tapping the notification opens: the devices screen, showing the
+	// device (HotspotProxyDeviceLink)
+	Link string `json:"link"`
+	// the notification's tag, the same for every event of the device, so a
+	// later notification of the device replaces the earlier one
+	NotificationTag string `json:"notification_tag"`
 	// unix milliseconds
 	Time int64 `json:"time"`
+}
+
+// The link of a device's notification: the devices screen, showing the
+// device. With no device, the devices screen.
+func HotspotProxyDeviceLink(deviceId string) string {
+	if deviceId == "" {
+		return HotspotProxyDevicesLink
+	}
+	query := url.Values{}
+	query.Set("device_id", deviceId)
+	return HotspotProxyDevicesLink + "?" + query.Encode()
+}
+
+// The tag of a device's notifications.
+func HotspotProxyDeviceNotificationTag(deviceId string) string {
+	return hotspotProxyDeviceNotificationTagPrefix + deviceId
+}
+
+// What a link to the devices screen opens. The json names are the c abi's
+// (sdk/cgo).
+type HotspotProxyDevicesLinkTarget struct {
+	// the device to show first, "" for none
+	DeviceId string `json:"device_id"`
+}
+
+// The devices screen a link opens, or nil when the link is not the devices
+// screen's. A link can come from any app, so it only opens the screen and
+// names a device to show; it never acts on a device.
+func ParseHotspotProxyDevicesLink(link string) *HotspotProxyDevicesLinkTarget {
+	linkUrl, err := url.Parse(link)
+	if err != nil {
+		return nil
+	}
+	devicesUrl, err := url.Parse(HotspotProxyDevicesLink)
+	if err != nil {
+		return nil
+	}
+	if linkUrl.Scheme != devicesUrl.Scheme || linkUrl.Host != devicesUrl.Host ||
+		(linkUrl.Path != devicesUrl.Path && linkUrl.Path != devicesUrl.Path+"/") {
+		return nil
+	}
+	return &HotspotProxyDevicesLinkTarget{
+		DeviceId: linkUrl.Query().Get("device_id"),
+	}
 }
 
 func copyHotspotProxyDeviceEvent(event *HotspotProxyDeviceEvent) *HotspotProxyDeviceEvent {

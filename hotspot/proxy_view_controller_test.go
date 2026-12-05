@@ -137,6 +137,13 @@ func TestProxyViewControllerShowsTheHotspotDevices(t *testing.T) {
 	if joined.EventType != sdk.HotspotProxyDeviceEventJoined || joined.Device.Address != "192.168.43.20" || joined.Notify {
 		t.Fatalf("controller join = %+v %+v", joined, joined.Device)
 	}
+	// the notification's link opens the screen on the device
+	if !vc.OpenLink(joined.Link) || vc.GetFocusDeviceId() != joined.Device.DeviceId {
+		t.Fatalf("the join's link %q opened focus %q", joined.Link, vc.GetFocusDeviceId())
+	}
+	if vc.OpenLink("urnetwork://top200/sign") || vc.GetFocusDeviceId() != joined.Device.DeviceId {
+		t.Fatal("another screen's link changed the focus")
+	}
 	pingPong(t, conn, reader)
 	listener.waitFor(t, "the device with its usage", func() bool {
 		devices := vc.GetDevices()

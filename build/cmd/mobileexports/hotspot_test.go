@@ -99,6 +99,7 @@ func TestHotspotProxyBindsForAndroidWithoutOmissions(t *testing.T) {
 		"ProxyViewController",
 		"ProxyDevicesListener",
 		"ProxyDeviceEventListener",
+		"HotspotProxyDevicesLinkTarget",
 	} {
 		contents, err := os.ReadFile(filepath.Join(sdkDirectory, className+".java"))
 		if err != nil {

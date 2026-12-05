@@ -846,10 +846,16 @@ func TestHotspotProxyDeviceSettingsPersist(t *testing.T) {
 	refused.Write([]byte("CONNECT origin.example:443 HTTP/1.1\r\n\r\n"))
 	expectClosedWithoutAnswer(t, refused, "the blocked address on the next proxy")
 
+	// a was joined when the first proxy stopped: a rejoin, with its label
 	second.connect(t, testDeviceA)
 	joined := second.events.next(t)
-	if !joined.Notify || joined.Device.Label != "Laptop on the couch" || joined.Device.DisplayName != "Laptop on the couch" {
+	if joined.Notify || !joined.Rejoin || joined.Device.Label != "Laptop on the couch" || joined.Device.DisplayName != "Laptop on the couch" {
 		t.Fatalf("join on the next proxy = %+v %+v", joined, joined.Device)
+	}
+	// a device the first proxy never had notifies
+	second.connect(t, testDeviceC)
+	if joinedC := second.events.next(t); !joinedC.Notify || joinedC.Rejoin {
+		t.Fatalf("join of a new device on the next proxy = %+v %+v", joinedC, joinedC.Device)
 	}
 
 	second.hotspotProxy.SetDeviceLabel(joined.Device.DeviceId, "")
@@ -857,6 +863,128 @@ func TestHotspotProxyDeviceSettingsPersist(t *testing.T) {
 	stored := localState.GetHotspotProxyDevicePreferences()
 	if stored.NotifyOnJoin || stored.Labels.Len() != 0 || stored.Blocked.Len() != 1 {
 		t.Fatalf("stored after removing the label and the setting = %+v", stored)
+	}
+}
+
+// The joined addresses in the store, the wait only a liveness bound: the
+// devices' goroutine stores them after a join.
+func waitForStoredJoinedAddresses(t *testing.T, store hotspotProxyStore, want ...netip.Addr) {
+	t.Helper()
+	deadline := time.Now().Add(testIoTimeout)
+	for {
+		stored := store.GetHotspotProxyDevicePreferences().JoinedAddresses
+		matches := stored.Len() == len(want)
+		for _, address := range want {
+			matches = matches && stored.Contains(address.String())
+		}
+		if matches {
+			return
+		}
+		if deadline.Before(time.Now()) {
+			t.Fatalf("the store's joined addresses %v, want %v", stored, want)
+		}
+		runtime.Gosched()
+	}
+}
+
+// New credentials make every device leave and join again: within the rejoin
+// window each comes back as a rejoin with no notification, while a device
+// that was not joined then still notifies, and so does one that comes back
+// after the window. A rejoin's link and tag are its device's.
+func TestHotspotProxyRejoinAfterNewCredentialsDoesNotNotify(t *testing.T) {
+	clock := &testClock{time: time.UnixMilli(1_700_000_000_000)}
+	proxy := newTestDevicesProxy(t, &memoryHotspotProxyStore{}, func(settings *hotspotProxySettings) {
+		settings.now = clock.now
+	})
+	proxy.hotspotProxy.SetNotifyOnJoin(true)
+	proxy.connect(t, testDeviceA)
+	proxy.connect(t, testDeviceB)
+	for _, address := range []netip.Addr{testDeviceA, testDeviceB} {
+		if joined := proxy.events.next(t); !joined.Notify || joined.Rejoin || joined.Device.Address != address.String() {
+			t.Fatalf("first join = %+v %+v", joined, joined.Device)
+		}
+	}
+
+	proxy.hotspotProxy.RegenerateCredentials()
+	for range 2 {
+		if left := proxy.events.next(t); left.EventType != sdk.HotspotProxyDeviceEventLeft || left.Reason != sdk.HotspotProxyDeviceLeftStopped {
+			t.Fatalf("leave at the new credentials = %+v", left)
+		}
+	}
+	// the listeners restarted with the new credentials
+	proxy.status = proxy.hotspotProxy.GetStatus()
+	proxy.httpAddress = proxy.listen.actualAddress(t, "192.168.43.1:8080")
+
+	proxy.connect(t, testDeviceA)
+	rejoined := proxy.events.next(t)
+	if rejoined.EventType != sdk.HotspotProxyDeviceEventJoined || !rejoined.Rejoin || rejoined.Notify ||
+		rejoined.Link != sdk.HotspotProxyDeviceLink(rejoined.Device.DeviceId) ||
+		rejoined.NotificationTag != sdk.HotspotProxyDeviceNotificationTag(rejoined.Device.DeviceId) {
+		t.Fatalf("rejoin after new credentials = %+v %+v", rejoined, rejoined.Device)
+	}
+	proxy.connect(t, testDeviceC)
+	if joined := proxy.events.next(t); joined.Rejoin || !joined.Notify || joined.Device.Address != "192.168.43.22" {
+		t.Fatalf("join of a new device after new credentials = %+v %+v", joined, joined.Device)
+	}
+
+	// past the window, b's join is new
+	clock.advance(defaultHotspotProxySettings().rejoinWindow + time.Second)
+	proxy.connect(t, testDeviceB)
+	if joined := proxy.events.next(t); joined.Rejoin || !joined.Notify || joined.Device.Address != "192.168.43.21" {
+		t.Fatalf("join after the rejoin window = %+v %+v", joined, joined.Device)
+	}
+}
+
+// A proxy that restarts, in the same process or a new one after the last was
+// killed, tells the devices that were joined as rejoins with no notification:
+// the store has their addresses as soon as they join. A device that left on
+// its own before the restart, and a new one, notify.
+func TestHotspotProxyRejoinAfterRestartDoesNotNotify(t *testing.T) {
+	store := &memoryHotspotProxyStore{}
+	first := newTestDevicesProxy(t, store, nil)
+	first.hotspotProxy.SetNotifyOnJoin(true)
+	first.connect(t, testDeviceA)
+	joinedA := first.events.next(t)
+	first.connect(t, testDeviceB)
+	joinedB := first.events.next(t)
+	// kept as they join, so a killed process loses none
+	waitForStoredJoinedAddresses(t, store, testDeviceA, testDeviceB)
+	// b is disconnected and allowed again: it left before the restart
+	first.hotspotProxy.DisconnectDevice(joinedB.Device.DeviceId)
+	first.events.next(t)
+	first.hotspotProxy.AllowDevice(joinedB.Device.DeviceId)
+	waitForStoredJoinedAddresses(t, store, testDeviceA)
+	first.hotspotProxy.Close()
+
+	second := newTestDevicesProxy(t, store, nil)
+	second.connect(t, testDeviceA)
+	if rejoined := second.events.next(t); !rejoined.Rejoin || rejoined.Notify || rejoined.Device.DeviceId != joinedA.Device.DeviceId {
+		t.Fatalf("join of a device joined at the restart = %+v %+v", rejoined, rejoined.Device)
+	}
+	second.connect(t, testDeviceB)
+	if joined := second.events.next(t); joined.Rejoin || !joined.Notify {
+		t.Fatalf("join of a device that left before the restart = %+v %+v", joined, joined.Device)
+	}
+	second.connect(t, testDeviceC)
+	if joined := second.events.next(t); joined.Rejoin || !joined.Notify {
+		t.Fatalf("join of a new device after the restart = %+v %+v", joined, joined.Device)
+	}
+
+	// off and on: the same, in one process
+	second.hotspotProxy.SetEnabled(false)
+	for range 3 {
+		if left := second.events.next(t); left.Reason != sdk.HotspotProxyDeviceLeftStopped {
+			t.Fatalf("leave as the proxy stopped = %+v", left)
+		}
+	}
+	second.hotspotProxy.SetEnabled(true)
+	// the listeners started again
+	second.httpAddress = second.listen.actualAddress(t, "192.168.43.1:8080")
+	for _, address := range []netip.Addr{testDeviceA, testDeviceB, testDeviceC} {
+		second.connect(t, address)
+		if rejoined := second.events.next(t); !rejoined.Rejoin || rejoined.Notify || rejoined.Device.Address != address.String() {
+			t.Fatalf("join after off and on = %+v %+v", rejoined, rejoined.Device)
+		}
 	}
 }
 

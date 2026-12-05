@@ -3,8 +3,11 @@ package sdk
 // local_state_hotspot_proxy.go — what the hotspot proxy (sdk/hotspot)
 // keeps of a network space: whether its owner turned the proxy on, and the
 // credentials the shared devices sign in with; and of its devices
-// (PROXY-DEVICES.md), the notify on join setting, the owner's labels and the
-// blocked addresses. Never a device's usage, which lives in memory only. It is
+// (PROXY-DEVICES.md), the notify on join setting, the owner's labels, the
+// blocked addresses, and the addresses of the devices joined now, so that the
+// next proxy after a restart tells their joins as rejoins and does not notify
+// for them again. Never a device's usage, a time it was seen, or anything it
+// sent, which live in memory only or nowhere. It is
 // account state, so a sign-out removes it with the rest (keptAcrossSignOut
 // does not keep it) and the proxy is off for the next account; a write while
 // the space is signed out is dropped by the sign-in fence
@@ -80,18 +83,23 @@ func NewHotspotProxyDeviceLabelList() *HotspotProxyDeviceLabelList {
 }
 
 // What the hotspot proxy keeps of its devices. The proxy reads it as it
-// starts and writes it whole at each change the owner makes.
+// starts and writes it whole at each change the owner makes, and as the
+// joined devices change.
 type HotspotProxyDevicePreferences struct {
 	// default off
 	NotifyOnJoin bool                           `json:"notify_on_join"`
 	Labels       *HotspotProxyDeviceLabelList   `json:"labels"`
 	Blocked      *HotspotProxyBlockedDeviceList `json:"blocked"`
+	// the addresses of the devices joined now, or when the proxy last
+	// stopped: addresses only
+	JoinedAddresses *StringList `json:"joined_addresses"`
 }
 
 func NewHotspotProxyDevicePreferences() *HotspotProxyDevicePreferences {
 	return &HotspotProxyDevicePreferences{
-		Labels:  NewHotspotProxyDeviceLabelList(),
-		Blocked: NewHotspotProxyBlockedDeviceList(),
+		Labels:          NewHotspotProxyDeviceLabelList(),
+		Blocked:         NewHotspotProxyBlockedDeviceList(),
+		JoinedAddresses: NewStringList(),
 	}
 }
 
@@ -112,6 +120,9 @@ func (self *LocalState) GetHotspotProxyDevicePreferences() *HotspotProxyDevicePr
 	}
 	if preferences.Blocked == nil {
 		preferences.Blocked = NewHotspotProxyBlockedDeviceList()
+	}
+	if preferences.JoinedAddresses == nil {
+		preferences.JoinedAddresses = NewStringList()
 	}
 	return preferences
 }

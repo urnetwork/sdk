@@ -271,10 +271,13 @@ func TestDeviceRemoteHotspotProxyDevicesThroughTheDeviceRpc(t *testing.T) {
 	events := []*HotspotProxyDeviceEvent{}
 	for i, eventType := range []string{HotspotProxyDeviceEventJoined, HotspotProxyDeviceEventLeft, HotspotProxyDeviceEventJoined} {
 		event := &HotspotProxyDeviceEvent{
-			EventType: eventType,
-			Device:    &HotspotProxyDevice{DeviceId: testingProxyDeviceIdA, Address: testingProxyDeviceIdA},
-			Notify:    eventType == HotspotProxyDeviceEventJoined,
-			Time:      int64(1_700_000_030_000 + i),
+			EventType:       eventType,
+			Device:          &HotspotProxyDevice{DeviceId: testingProxyDeviceIdA, Address: testingProxyDeviceIdA},
+			Notify:          i == 0,
+			Rejoin:          i == 2,
+			Link:            HotspotProxyDeviceLink(testingProxyDeviceIdA),
+			NotificationTag: HotspotProxyDeviceNotificationTag(testingProxyDeviceIdA),
+			Time:            int64(1_700_000_030_000 + i),
 		}
 		if eventType == HotspotProxyDeviceEventLeft {
 			event.Reason = HotspotProxyDeviceLeftIdle
@@ -412,6 +415,7 @@ func TestLocalStateHotspotProxyDevicePreferencesAreAccountState(t *testing.T) {
 	stored.NotifyOnJoin = true
 	stored.Labels.Add(&HotspotProxyDeviceLabel{Address: testingProxyDeviceIdA, Label: "Laptop", UpdateTime: 1_700_000_000_000})
 	stored.Blocked.Add(&HotspotProxyBlockedDevice{DeviceId: testingProxyDeviceIdB, Address: testingProxyDeviceIdB, BlockTime: 1_700_000_001_000})
+	stored.JoinedAddresses.Add(testingProxyDeviceIdA)
 	if err := localState.SetHotspotProxyDevicePreferences(stored); err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +442,8 @@ func TestLocalStateHotspotProxyDevicePreferencesAreAccountState(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(localState.localStorageDir, hotspotProxyDevicesFileName), []byte(contents), LocalStorageFilePermissions); err != nil {
 			t.Fatal(err)
 		}
-		if preferences := localState.GetHotspotProxyDevicePreferences(); preferences.NotifyOnJoin || preferences.Labels == nil || preferences.Blocked == nil {
+		if preferences := localState.GetHotspotProxyDevicePreferences(); preferences.NotifyOnJoin || preferences.Labels == nil ||
+			preferences.Blocked == nil || preferences.JoinedAddresses == nil {
 			t.Errorf("file %q reads as %+v, want the default", contents, preferences)
 		}
 	}
@@ -532,4 +537,112 @@ type testingProxyDevicesListener func()
 
 func (self testingProxyDevicesListener) ProxyDevicesChanged() {
 	self()
+}
+
+// A device's notification opens the devices screen on the device: its link
+// parses back to the device, the screen's own link to no device, and no other
+// link is the screen's.
+func TestHotspotProxyDevicesLink(t *testing.T) {
+	link := HotspotProxyDeviceLink(testingProxyDeviceIdA)
+	if link != "urnetwork://hotspot-proxy/devices?device_id=192.0.2.20" {
+		t.Fatalf("device link = %q", link)
+	}
+	if target := ParseHotspotProxyDevicesLink(link); target == nil || target.DeviceId != testingProxyDeviceIdA {
+		t.Fatalf("device link parsed = %+v", target)
+	}
+	for _, screenLink := range []string{HotspotProxyDevicesLink, HotspotProxyDevicesLink + "/", HotspotProxyDeviceLink("")} {
+		if target := ParseHotspotProxyDevicesLink(screenLink); target == nil || target.DeviceId != "" {
+			t.Errorf("screen link %q parsed = %+v", screenLink, target)
+		}
+	}
+	for _, other := range []string{
+		"urnetwork://top200/sign",
+		"urnetwork://hotspot-proxy/devices/192.0.2.20",
+		"https://hotspot-proxy/devices?device_id=192.0.2.20",
+		"urnetwork://checkout",
+		"%",
+		"",
+	} {
+		if target := ParseHotspotProxyDevicesLink(other); target != nil {
+			t.Errorf("link %q parsed as the devices screen's: %+v", other, target)
+		}
+	}
+	if tag := HotspotProxyDeviceNotificationTag(testingProxyDeviceIdA); tag != "hotspot-proxy-device:192.0.2.20" {
+		t.Fatalf("notification tag = %q", tag)
+	}
+}
+
+// The screen opened from a notification shows its device first, and warns
+// while the setting is on and the system blocks notifications; each change
+// tells the listeners.
+func TestProxyViewControllerLinkFocusAndBlockedNotifications(t *testing.T) {
+	settings := DefaultDeviceLocalSettings()
+	settings.Verbose = false
+	device := newHotspotProxyTestDevice(t, settings)
+	hotspotProxy := newTestingHotspotProxy(testingListeningHotspotProxyStatus())
+	hotspotProxy.devices = testingHotspotProxyDevices()
+	device.SetHotspotProxy(hotspotProxy)
+
+	vc := device.OpenProxyViewController()
+	defer device.CloseProxyViewController(vc)
+	changes := make(chan struct{}, 1)
+	sub := vc.AddProxyDevicesListener(testingProxyDevicesListener(func() {
+		select {
+		case changes <- struct{}{}:
+		default:
+		}
+	}))
+	defer sub.Close()
+	waitForChange := func(what string) {
+		t.Helper()
+		select {
+		case <-changes:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no change was told for %s", what)
+		}
+	}
+	vc.Start()
+	for vc.GetDeviceCount() != 1 {
+		waitForChange("the devices")
+	}
+	// drain what the seed told
+	select {
+	case <-changes:
+	default:
+	}
+
+	if vc.GetFocusDeviceId() != "" || vc.GetNotificationsBlocked() {
+		t.Fatalf("a new controller: focus %q, blocked %t", vc.GetFocusDeviceId(), vc.GetNotificationsBlocked())
+	}
+	if !vc.OpenLink(HotspotProxyDeviceLink(testingProxyDeviceIdA)) {
+		t.Fatal("the device link is not the screen's")
+	}
+	waitForChange("the focus")
+	if vc.GetFocusDeviceId() != testingProxyDeviceIdA {
+		t.Fatalf("focus = %q", vc.GetFocusDeviceId())
+	}
+	if vc.OpenLink("urnetwork://top200/sign") || vc.GetFocusDeviceId() != testingProxyDeviceIdA {
+		t.Fatal("another screen's link changed the focus")
+	}
+	vc.SetFocusDeviceId("")
+	waitForChange("the focus cleared")
+
+	// blocked only while the setting is on
+	vc.SetSystemNotificationsAllowed(false)
+	waitForChange("notifications blocked")
+	if vc.GetNotificationsBlocked() {
+		t.Fatal("blocked with the setting off")
+	}
+	vc.SetNotifyOnJoin(true)
+	for !vc.GetNotifyOnJoin() {
+		waitForChange("the setting")
+	}
+	if !vc.GetNotificationsBlocked() {
+		t.Fatal("not blocked with the setting on and the system blocking")
+	}
+	vc.SetSystemNotificationsAllowed(true)
+	waitForChange("notifications allowed")
+	if vc.GetNotificationsBlocked() {
+		t.Fatal("blocked once the system allows notifications")
+	}
 }

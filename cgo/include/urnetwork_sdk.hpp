@@ -544,6 +544,7 @@ inline constexpr const char* HotspotProxyDeviceEventLeft = "left";
 inline constexpr const char* HotspotProxyDeviceLeftDisconnected = "disconnected";
 inline constexpr const char* HotspotProxyDeviceLeftIdle = "idle";
 inline constexpr const char* HotspotProxyDeviceLeftStopped = "stopped";
+inline constexpr const char* HotspotProxyDevicesLink = "urnetwork://hotspot-proxy/devices";
 inline constexpr const char* HotspotProxyErrorClosed = "hotspot_proxy_error_closed";
 inline constexpr const char* HotspotProxyErrorListenFailed = "hotspot_proxy_error_listen_failed";
 inline constexpr const char* HotspotProxyErrorNoHotspot = "hotspot_proxy_error_no_hotspot";
@@ -1344,6 +1345,7 @@ struct HotspotProxyDeviceEvent;
 struct HotspotProxyDeviceLabel;
 struct HotspotProxyDevicePreferences;
 struct HotspotProxyDevices;
+struct HotspotProxyDevicesLinkTarget;
 struct HotspotProxyEndpoint;
 struct HotspotProxyPreferences;
 struct HotspotProxyStatus;
@@ -3611,6 +3613,9 @@ struct HotspotProxyDeviceEvent {
 	std::string reason{};
 	std::optional<HotspotProxyDevice> device;
 	bool notify{};
+	bool rejoin{};
+	std::string link{};
+	std::string notification_tag{};
 	int64_t time{};
 };
 
@@ -3624,6 +3629,7 @@ struct HotspotProxyDevicePreferences {
 	bool notify_on_join{};
 	std::optional<HotspotProxyDeviceLabelList> labels;
 	std::optional<HotspotProxyBlockedDeviceList> blocked;
+	std::optional<StringList> joined_addresses;
 };
 
 struct HotspotProxyDevices {
@@ -3635,6 +3641,10 @@ struct HotspotProxyDevices {
 	int64_t total_rate_down{};
 	int64_t max_device_count{};
 	bool notify_on_join{};
+};
+
+struct HotspotProxyDevicesLinkTarget {
+	std::string device_id{};
 };
 
 struct HotspotProxyEndpoint {
@@ -6366,6 +6376,8 @@ inline void to_json(nlohmann::json& j, const HotspotProxyDevicePreferences& v);
 inline void from_json(const nlohmann::json& j, HotspotProxyDevicePreferences& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyDevices& v);
 inline void from_json(const nlohmann::json& j, HotspotProxyDevices& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicesLinkTarget& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicesLinkTarget& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyEndpoint& v);
 inline void from_json(const nlohmann::json& j, HotspotProxyEndpoint& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyPreferences& v);
@@ -15596,6 +15608,9 @@ inline void to_json(nlohmann::json& j, const HotspotProxyDeviceEvent& v) {
 		j["device"] = *v.device;
 	}
 	j["notify"] = v.notify;
+	j["rejoin"] = v.rejoin;
+	j["link"] = v.link;
+	j["notification_tag"] = v.notification_tag;
 	j["time"] = v.time;
 }
 inline void from_json(const nlohmann::json& j, HotspotProxyDeviceEvent& v) {
@@ -15615,6 +15630,15 @@ inline void from_json(const nlohmann::json& j, HotspotProxyDeviceEvent& v) {
 	}
 	if (auto it = j.find("notify"); it != j.end() && !it->is_null()) {
 		it->get_to(v.notify);
+	}
+	if (auto it = j.find("rejoin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.rejoin);
+	}
+	if (auto it = j.find("link"); it != j.end() && !it->is_null()) {
+		it->get_to(v.link);
+	}
+	if (auto it = j.find("notification_tag"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notification_tag);
 	}
 	if (auto it = j.find("time"); it != j.end() && !it->is_null()) {
 		it->get_to(v.time);
@@ -15651,6 +15675,9 @@ inline void to_json(nlohmann::json& j, const HotspotProxyDevicePreferences& v) {
 	if (v.blocked) {
 		j["blocked"] = *v.blocked;
 	}
+	if (v.joined_addresses) {
+		j["joined_addresses"] = *v.joined_addresses;
+	}
 }
 inline void from_json(const nlohmann::json& j, HotspotProxyDevicePreferences& v) {
 	if (!j.is_object()) {
@@ -15668,6 +15695,11 @@ inline void from_json(const nlohmann::json& j, HotspotProxyDevicePreferences& v)
 		HotspotProxyBlockedDeviceList tmp{};
 		it->get_to(tmp);
 		v.blocked = std::move(tmp);
+	}
+	if (auto it = j.find("joined_addresses"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.joined_addresses = std::move(tmp);
 	}
 }
 
@@ -15717,6 +15749,19 @@ inline void from_json(const nlohmann::json& j, HotspotProxyDevices& v) {
 	}
 	if (auto it = j.find("notify_on_join"); it != j.end() && !it->is_null()) {
 		it->get_to(v.notify_on_join);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicesLinkTarget& v) {
+	j = nlohmann::json::object();
+	j["device_id"] = v.device_id;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicesLinkTarget& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("device_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_id);
 	}
 }
 
@@ -28288,17 +28333,22 @@ public:
 	std::optional<HotspotProxyBlockedDeviceList> getBlockedDevices() const;
 	int64_t getDeviceCount() const;
 	std::optional<HotspotProxyDeviceList> getDevices() const;
+	std::string getFocusDeviceId() const;
 	int64_t getMaxDeviceCount() const;
+	bool getNotificationsBlocked() const;
 	bool getNotifyOnJoin() const;
 	std::optional<HotspotProxyStatus> getStatus() const;
 	int64_t getTotalBytesDown() const;
 	int64_t getTotalBytesUp() const;
 	int64_t getTotalRateDown() const;
 	int64_t getTotalRateUp() const;
+	bool openLink(const std::string& link) const;
 	void regenerateCredentials() const;
 	void setDeviceLabel(const std::string& device_id, const std::string& label) const;
 	void setEnabled(bool enabled) const;
+	void setFocusDeviceId(const std::string& device_id) const;
 	void setNotifyOnJoin(bool notify_on_join) const;
+	void setSystemNotificationsAllowed(bool allowed) const;
 	void start() const;
 	void stop() const;
 };
@@ -43750,8 +43800,16 @@ inline std::optional<HotspotProxyDeviceList> ProxyViewController::getDevices() c
 	}
 	return detail::parseJson<HotspotProxyDeviceList>(r_s->c_str());
 }
+inline std::string ProxyViewController::getFocusDeviceId() const {
+	char* r_c = urnet_proxy_view_controller_get_focus_device_id(handle());
+	return detail::takeString(r_c);
+}
 inline int64_t ProxyViewController::getMaxDeviceCount() const {
 	int64_t r = urnet_proxy_view_controller_get_max_device_count(handle());
+	return r;
+}
+inline bool ProxyViewController::getNotificationsBlocked() const {
+	bool r = urnet_proxy_view_controller_get_notifications_blocked(handle());
 	return r;
 }
 inline bool ProxyViewController::getNotifyOnJoin() const {
@@ -43782,6 +43840,10 @@ inline int64_t ProxyViewController::getTotalRateUp() const {
 	int64_t r = urnet_proxy_view_controller_get_total_rate_up(handle());
 	return r;
 }
+inline bool ProxyViewController::openLink(const std::string& link) const {
+	bool r = urnet_proxy_view_controller_open_link(handle(), link.c_str());
+	return r;
+}
 inline void ProxyViewController::regenerateCredentials() const {
 	urnet_proxy_view_controller_regenerate_credentials(handle());
 }
@@ -43791,8 +43853,14 @@ inline void ProxyViewController::setDeviceLabel(const std::string& device_id, co
 inline void ProxyViewController::setEnabled(bool enabled) const {
 	urnet_proxy_view_controller_set_enabled(handle(), enabled);
 }
+inline void ProxyViewController::setFocusDeviceId(const std::string& device_id) const {
+	urnet_proxy_view_controller_set_focus_device_id(handle(), device_id.c_str());
+}
 inline void ProxyViewController::setNotifyOnJoin(bool notify_on_join) const {
 	urnet_proxy_view_controller_set_notify_on_join(handle(), notify_on_join);
+}
+inline void ProxyViewController::setSystemNotificationsAllowed(bool allowed) const {
+	urnet_proxy_view_controller_set_system_notifications_allowed(handle(), allowed);
 }
 inline void ProxyViewController::start() const {
 	urnet_proxy_view_controller_start(handle());
@@ -45601,6 +45669,14 @@ inline std::string hostBaseName(const std::string& host) {
 	char* r_c = urnet_host_base_name(host.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string hotspotProxyDeviceLink(const std::string& device_id) {
+	char* r_c = urnet_hotspot_proxy_device_link(device_id.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string hotspotProxyDeviceNotificationTag(const std::string& device_id) {
+	char* r_c = urnet_hotspot_proxy_device_notification_tag(device_id.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string idFromBytes(const uint8_t* id_bytes, int32_t id_bytes_len) {
 	char* err_c = nullptr;
 	char* r_c = urnet_id_from_bytes(id_bytes, id_bytes_len, &err_c);
@@ -46322,6 +46398,14 @@ inline std::optional<ClientEventList> parseClientEventsJson(const std::string& e
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEventList>(r_s->c_str());
+}
+inline std::optional<HotspotProxyDevicesLinkTarget> parseHotspotProxyDevicesLink(const std::string& link) {
+	char* r_c = urnet_parse_hotspot_proxy_devices_link(link.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevicesLinkTarget>(r_s->c_str());
 }
 inline std::string parseId(const std::string& src) {
 	char* err_c = nullptr;

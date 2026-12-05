@@ -493,6 +493,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_ANDROID "android"
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_ANDROID_CREDENTIAL "android_credential"
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_APPLE "apple"
+#define URNET_HOTSPOT_PROXY_DEVICES_LINK "urnetwork://hotspot-proxy/devices"
 #define URNET_HOTSPOT_PROXY_DEVICE_EVENT_JOINED "joined"
 #define URNET_HOTSPOT_PROXY_DEVICE_EVENT_LEFT "left"
 #define URNET_HOTSPOT_PROXY_DEVICE_LEFT_DISCONNECTED "disconnected"
@@ -2936,17 +2937,22 @@ void urnet_proxy_view_controller_disconnect_device(uint64_t self, const char* de
 char* urnet_proxy_view_controller_get_blocked_devices(uint64_t self);
 int64_t urnet_proxy_view_controller_get_device_count(uint64_t self);
 char* urnet_proxy_view_controller_get_devices(uint64_t self);
+char* urnet_proxy_view_controller_get_focus_device_id(uint64_t self);
 int64_t urnet_proxy_view_controller_get_max_device_count(uint64_t self);
+bool urnet_proxy_view_controller_get_notifications_blocked(uint64_t self);
 bool urnet_proxy_view_controller_get_notify_on_join(uint64_t self);
 char* urnet_proxy_view_controller_get_status(uint64_t self);
 int64_t urnet_proxy_view_controller_get_total_bytes_down(uint64_t self);
 int64_t urnet_proxy_view_controller_get_total_bytes_up(uint64_t self);
 int64_t urnet_proxy_view_controller_get_total_rate_down(uint64_t self);
 int64_t urnet_proxy_view_controller_get_total_rate_up(uint64_t self);
+bool urnet_proxy_view_controller_open_link(uint64_t self, const char* link);
 void urnet_proxy_view_controller_regenerate_credentials(uint64_t self);
 void urnet_proxy_view_controller_set_device_label(uint64_t self, const char* device_id, const char* label);
 void urnet_proxy_view_controller_set_enabled(uint64_t self, bool enabled);
+void urnet_proxy_view_controller_set_focus_device_id(uint64_t self, const char* device_id);
 void urnet_proxy_view_controller_set_notify_on_join(uint64_t self, bool notify_on_join);
+void urnet_proxy_view_controller_set_system_notifications_allowed(uint64_t self, bool allowed);
 void urnet_proxy_view_controller_start(uint64_t self);
 void urnet_proxy_view_controller_stop(uint64_t self);
 
@@ -3273,6 +3279,8 @@ char* urnet_google_sign_in_failure_message(const char* source, const char* domai
 char* urnet_gossip_url(const char* key_json, const char* values_json);
 bool urnet_has_regional_dns_recommendation(const char* country_code);
 char* urnet_host_base_name(const char* host);
+char* urnet_hotspot_proxy_device_link(const char* device_id);
+char* urnet_hotspot_proxy_device_notification_tag(const char* device_id);
 char* urnet_id_from_bytes(const uint8_t* id_bytes, int32_t id_bytes_len, char** out_error);
 char* urnet_ingress_country_codes(void);
 char* urnet_ingress_doh_urls(const char* country_code);
@@ -3375,6 +3383,7 @@ char* urnet_parse_bittensor_challenge_message(const char* message, char** out_er
 char* urnet_parse_bittensor_wallet_return(const char* uri, const char* redirect_link, char** out_error);
 char* urnet_parse_checkout_redirect(const char* uri, char** out_error);
 char* urnet_parse_client_events_json(const char* events_json, char** out_error);
+char* urnet_parse_hotspot_proxy_devices_link(const char* link);
 char* urnet_parse_id(const char* src, char** out_error);
 char* urnet_parse_play_install_referrer(const char* referrer);
 char* urnet_parse_vless_link(const char* link);
@@ -5315,6 +5324,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   reason: string
  *   device: HotspotProxyDevice | null
  *   notify: boolean
+ *   rejoin: boolean
+ *   link: string
+ *   notification_tag: string
  *   time: number
  */
 
@@ -5336,6 +5348,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   notify_on_join: boolean
  *   labels: HotspotProxyDeviceLabelList | null
  *   blocked: HotspotProxyBlockedDeviceList | null
+ *   joined_addresses: StringList | null
  */
 
 /* HotspotProxyDevices (json):
@@ -5347,6 +5360,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   total_rate_down: number
  *   max_device_count: number
  *   notify_on_join: boolean
+ */
+
+/* HotspotProxyDevicesLinkTarget (json):
+ *   device_id: string
  */
 
 /* HotspotProxyEndpoint (json):

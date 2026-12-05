@@ -17962,6 +17962,20 @@ func urnet_host_base_name(host *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_hotspot_proxy_device_link
+func urnet_hotspot_proxy_device_link(deviceId *C.char) *C.char {
+	defer cgoGuard("urnet_hotspot_proxy_device_link")
+	r0 := sdk.HotspotProxyDeviceLink(goString(deviceId))
+	return cString(string(r0))
+}
+
+//export urnet_hotspot_proxy_device_notification_tag
+func urnet_hotspot_proxy_device_notification_tag(deviceId *C.char) *C.char {
+	defer cgoGuard("urnet_hotspot_proxy_device_notification_tag")
+	r0 := sdk.HotspotProxyDeviceNotificationTag(goString(deviceId))
+	return cString(string(r0))
+}
+
 //export urnet_id_from_bytes
 func urnet_id_from_bytes(idBytes *C.uint8_t, idBytes_len C.int32_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_id_from_bytes")
@@ -22744,6 +22758,16 @@ func urnet_parse_client_events_json(eventsJson *C.char, outError **C.char) *C.ch
 	return cJson(r0, "urnet_parse_client_events_json")
 }
 
+//export urnet_parse_hotspot_proxy_devices_link
+func urnet_parse_hotspot_proxy_devices_link(link *C.char) *C.char {
+	defer cgoGuard("urnet_parse_hotspot_proxy_devices_link")
+	r0 := sdk.ParseHotspotProxyDevicesLink(goString(link))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_parse_hotspot_proxy_devices_link")
+}
+
 //export urnet_parse_id
 func urnet_parse_id(src *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_parse_id")
@@ -24031,6 +24055,17 @@ func urnet_proxy_view_controller_get_devices(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_proxy_view_controller_get_devices")
 }
 
+//export urnet_proxy_view_controller_get_focus_device_id
+func urnet_proxy_view_controller_get_focus_device_id(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_proxy_view_controller_get_focus_device_id")
+	self_, ok := resolveHandle[*sdk.ProxyViewController](uint64(self), "urnet_proxy_view_controller_get_focus_device_id")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetFocusDeviceId()
+	return cString(string(r0))
+}
+
 //export urnet_proxy_view_controller_get_max_device_count
 func urnet_proxy_view_controller_get_max_device_count(self C.uint64_t) C.int64_t {
 	defer cgoGuard("urnet_proxy_view_controller_get_max_device_count")
@@ -24040,6 +24075,17 @@ func urnet_proxy_view_controller_get_max_device_count(self C.uint64_t) C.int64_t
 	}
 	r0 := self_.GetMaxDeviceCount()
 	return C.int64_t(r0)
+}
+
+//export urnet_proxy_view_controller_get_notifications_blocked
+func urnet_proxy_view_controller_get_notifications_blocked(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_proxy_view_controller_get_notifications_blocked")
+	self_, ok := resolveHandle[*sdk.ProxyViewController](uint64(self), "urnet_proxy_view_controller_get_notifications_blocked")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetNotificationsBlocked()
+	return C.bool(r0)
 }
 
 //export urnet_proxy_view_controller_get_notify_on_join
@@ -24111,6 +24157,17 @@ func urnet_proxy_view_controller_get_total_rate_up(self C.uint64_t) C.int64_t {
 	return C.int64_t(r0)
 }
 
+//export urnet_proxy_view_controller_open_link
+func urnet_proxy_view_controller_open_link(self C.uint64_t, link *C.char) C.bool {
+	defer cgoGuard("urnet_proxy_view_controller_open_link")
+	self_, ok := resolveHandle[*sdk.ProxyViewController](uint64(self), "urnet_proxy_view_controller_open_link")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.OpenLink(goString(link))
+	return C.bool(r0)
+}
+
 //export urnet_proxy_view_controller_regenerate_credentials
 func urnet_proxy_view_controller_regenerate_credentials(self C.uint64_t) {
 	defer cgoGuard("urnet_proxy_view_controller_regenerate_credentials")
@@ -24141,6 +24198,16 @@ func urnet_proxy_view_controller_set_enabled(self C.uint64_t, enabled C.bool) {
 	self_.SetEnabled(bool(enabled))
 }
 
+//export urnet_proxy_view_controller_set_focus_device_id
+func urnet_proxy_view_controller_set_focus_device_id(self C.uint64_t, deviceId *C.char) {
+	defer cgoGuard("urnet_proxy_view_controller_set_focus_device_id")
+	self_, ok := resolveHandle[*sdk.ProxyViewController](uint64(self), "urnet_proxy_view_controller_set_focus_device_id")
+	if !ok {
+		return
+	}
+	self_.SetFocusDeviceId(goString(deviceId))
+}
+
 //export urnet_proxy_view_controller_set_notify_on_join
 func urnet_proxy_view_controller_set_notify_on_join(self C.uint64_t, notifyOnJoin C.bool) {
 	defer cgoGuard("urnet_proxy_view_controller_set_notify_on_join")
@@ -24149,6 +24216,16 @@ func urnet_proxy_view_controller_set_notify_on_join(self C.uint64_t, notifyOnJoi
 		return
 	}
 	self_.SetNotifyOnJoin(bool(notifyOnJoin))
+}
+
+//export urnet_proxy_view_controller_set_system_notifications_allowed
+func urnet_proxy_view_controller_set_system_notifications_allowed(self C.uint64_t, allowed C.bool) {
+	defer cgoGuard("urnet_proxy_view_controller_set_system_notifications_allowed")
+	self_, ok := resolveHandle[*sdk.ProxyViewController](uint64(self), "urnet_proxy_view_controller_set_system_notifications_allowed")
+	if !ok {
+		return
+	}
+	self_.SetSystemNotificationsAllowed(bool(allowed))
 }
 
 //export urnet_proxy_view_controller_start

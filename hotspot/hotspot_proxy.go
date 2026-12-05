@@ -155,6 +155,11 @@ type hotspotProxySettings struct {
 	// The most events waiting for the listeners, which must not block; past
 	// it the oldest are dropped. Non-positive is no limit.
 	maxPendingDeviceEventCount int
+	// How long after the proxy starts, or makes new credentials, a device that
+	// was joined when it last stopped joins again as a rejoin, which notifies
+	// no one: the devices of a hotspot reconnect within seconds of a restart,
+	// and a slow one within a few minutes. Non-positive makes every join new.
+	rejoinWindow time.Duration
 	// The host names the hotspot's dhcp leases give, by address
 	// (hostnames.go), read as a device joins. Nil knows none.
 	hostNames func() map[netip.Addr]string
@@ -186,6 +191,7 @@ func defaultHotspotProxySettings() *hotspotProxySettings {
 		maxDeviceLabelCount:         64,
 		maxDeviceLabelLength:        64,
 		maxPendingDeviceEventCount:  256,
+		rejoinWindow:                5 * time.Minute,
 		hostNames:                   nil,
 		now:                         time.Now,
 		deviceSampleAfter:           time.After,

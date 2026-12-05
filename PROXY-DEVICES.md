@@ -35,7 +35,16 @@ is no connect change: the proxy accepts and counts connections in
   minutes), when the owner disconnects it, or when the proxy stops: turned off,
   or closed with its device. New credentials close every connection, so every
   device leaves then too (reason `stopped`) and joins again at its first
-  request with the new ones.
+  request with the new ones, as a rejoin (below).
+- **Rejoins.** A restart of the proxy (turned off and on, or a new proxy after
+  its process restarted, even after the last one was killed) and new
+  credentials end every connection, and the devices reconnect at once. A
+  device that was joined when the proxy stopped or made new credentials, and
+  joins again within 5 minutes of the proxy starting again, joins as a
+  rejoin: `Rejoin` is true and `Notify` is false, so a restart notifies no one.
+  A device that was not joined then (a new device, or one that had left on its
+  own or was disconnected before the restart) notifies as usual, and so does a
+  device that comes back after the 5 minutes.
 - **Display name.** The owner's label for the device; else its host name, when
   the hotspot's DHCP leases name it cheaply (linux: NetworkManager's dnsmasq
   leases; macOS: Internet Sharing's bootpd leases, where the process can read
@@ -51,7 +60,10 @@ is no connect change: the proxy accepts and counts connections in
 Counts only: bytes up (from the device), bytes down (to the device) and the
 rate. Never a destination, a name the device looked up, or any other record of
 what it visited. The counts live in the memory of the process that runs the
-proxy and are cleared when the proxy stops (turned off or closed).
+proxy and are cleared when the proxy stops (turned off or closed). For the
+rejoins, the addresses of the devices joined now (addresses only: no usage, no
+time, nothing a device sent) are kept in local state as they change, beside
+the blocks and labels.
 
 - Per device: since it joined. A device that leaves and comes back starts
   again from zero.
@@ -85,19 +97,75 @@ proxy and are cleared when the proxy stops (turned off or closed).
 
 - Name: notify when a device joins. Type: bool. Default: **off**.
 - Kept in the space's local state with the blocks and labels (below).
-- The sdk only emits the join event; it carries `Notify`, which is the setting
-  at the moment of the join. Each platform posts the notification for a join
-  event whose `Notify` is true, from exactly one process:
+- The sdk only emits the join event; it carries `Notify`: the setting at the
+  moment of the join, and false for a rejoin. Post the notification exactly for
+  a join event whose `Notify` is true (never decide from `Rejoin` or the
+  setting yourself), from exactly one process:
   - android: the app process, which runs the device (a listener on the
     `DeviceLocal`, e.g. in `DeviceManager`);
-  - apple (ios and macOS): the packet tunnel extension, which runs the device
-    and the proxy and keeps running while the app is suspended (a listener on
-    its `DeviceLocal`); the app process must not post a second one;
+  - ios: the packet tunnel extension, which runs the device and the proxy and
+    keeps running while the app is suspended (a listener on its
+    `DeviceLocal`); the app process must not post a second one;
+  - macOS: the app, not the tunnel: its `DeviceRemote` event listener, which
+    the app keeps while its window is closed (the menu bar app). The tunnel
+    (the packet tunnel or the system extension of the direct download) never
+    posts; a system extension has no user session to post into;
   - windows and linux: the app, through its `DeviceRemote` (the service and
-    the daemon have no screen). A join while the app is not running is not
-    notified.
-- Tag the notification with the `DeviceId`, so a device that leaves and joins
-  again replaces its notification rather than stacking a second one.
+    the daemon have no screen).
+
+  On macOS, windows and linux a join while the app is not running is not
+  notified.
+- Tag the notification with the event's `NotificationTag` (one per device), so
+  a device that joins again replaces its notification rather than stacking a
+  second one.
+
+## Tapping a join notification
+
+Tapping a join notification opens the hotspot devices screen on every
+platform, on the device it names.
+
+- The event carries the link: `Link`,
+  `urnetwork://hotspot-proxy/devices?device_id=<id>`
+  (`HotspotProxyDeviceLink(deviceId)`; the screen alone is
+  `HotspotProxyDevicesLink`, `urnetwork://hotspot-proxy/devices`). Attach it to
+  the notification:
+  - android: a `PendingIntent` for the app's activity with an `ACTION_VIEW`
+    intent whose data is the link;
+  - ios: the extension puts the link in the notification's `userInfo["link"]`;
+    the app's `UNUserNotificationCenterDelegate` opens it on the tap;
+  - macOS: the app posts with `userInfo["link"]` and opens it on the tap;
+  - windows: the toast's launch argument is the link (protocol activation, as
+    `urnetwork://top200/sign` is handled);
+  - linux: the notification's default action opens the link.
+- Every app routes the link the same way: `ParseHotspotProxyDevicesLink(link)`
+  answers nil for any other link, else the target with its `DeviceId`; open
+  the devices screen and call `vc.OpenLink(link)`, which sets
+  `GetFocusDeviceId()`: show that device first and mark it, then clear it with
+  `SetFocusDeviceId("")` once seen. A link can come from any app, so it only
+  opens the screen and names a device; it never acts on one.
+- c abi: `urnet_hotspot_proxy_device_link(device_id)`,
+  `urnet_parse_hotspot_proxy_devices_link(link)` (the target's json or null),
+  `URNET_HOTSPOT_PROXY_DEVICES_LINK`,
+  `urnet_hotspot_proxy_device_notification_tag(device_id)`,
+  `urnet_proxy_view_controller_open_link(self, link)`.
+
+## When the system blocks notifications
+
+- The app reports whether the system lets it post notifications to the
+  controller, `vc.SetSystemNotificationsAllowed(allowed)`, as the screen opens,
+  as it comes back to the front, and after asking for the permission: android
+  `NotificationManagerCompat.areNotificationsEnabled()`, apple
+  `UNUserNotificationCenter` authorization (on ios the app asks; the
+  extension's notifications follow the app's permission), windows the toast
+  setting, linux whether a notification server answers.
+- `vc.GetNotificationsBlocked()` is true while the notify setting is on and the
+  system blocks them; `ProxyDevicesChanged` tells each change. Show
+  `hotspot_proxy_notifications_blocked` under the switch, with
+  `hotspot_proxy_open_notification_settings` opening the system's settings for
+  the app.
+- When the user turns the setting on, ask for the permission first where the
+  system has one (android 13 and up `POST_NOTIFICATIONS`, apple
+  `requestAuthorization`), then report the answer.
 
 ## Labels
 
@@ -111,12 +179,13 @@ proxy and are cleared when the proxy stops (turned off or closed).
 
 - The proxy's choice and credentials stay where they are (`.hotspot_proxy`).
 - New: `.hotspot_proxy_devices` in the signed-in account's local state
-  directory, a json document: the notify setting, the labels and the blocked
-  addresses (`LocalState.GetHotspotProxyDevicePreferences` and
+  directory, a json document: the notify setting, the labels, the blocked
+  addresses and the joined addresses for the rejoins
+  (`LocalState.GetHotspotProxyDevicePreferences` and
   `SetHotspotProxyDevicePreferences`; the proxy reads and writes it, an app
   never needs to). Account state: a write while signed out is dropped and a
   sign-out removes it, like the rest of the proxy's state.
-- Usage and the device list are never written anywhere.
+- Usage is never written anywhere.
 
 ## Data types (sdk package)
 
@@ -197,9 +266,15 @@ type HotspotProxyDeviceEvent struct {
 	Reason string `json:"reason"`
 	// the device as it joined, or as it left with its final usage
 	Device *HotspotProxyDevice `json:"device"`
-	// a join with the notify setting on: post the notification
-	Notify bool  `json:"notify"`
-	Time   int64 `json:"time"`
+	// post the notification: a join with the notify setting on, not a rejoin
+	Notify bool `json:"notify"`
+	// a rejoin after a restart or new credentials: no notification
+	Rejoin bool `json:"rejoin"`
+	// what tapping the notification opens
+	Link string `json:"link"`
+	// the notification's tag, one per device
+	NotificationTag string `json:"notification_tag"`
+	Time            int64  `json:"time"`
 }
 
 type HotspotProxyDevicesChangeListener interface {
@@ -322,6 +397,16 @@ GetTotalRateUp() int64
 GetTotalRateDown() int64
 GetNotifyOnJoin() bool
 
+// a join notification's link opened the screen (true for its link): its
+// device comes first
+OpenLink(link string) bool
+GetFocusDeviceId() string
+SetFocusDeviceId(deviceId string)
+
+// the app's report of the system's notification permission, and the warning
+SetSystemNotificationsAllowed(allowed bool)
+GetNotificationsBlocked() bool
+
 // actions: queued, run in call order on the controller's goroutine
 SetEnabled(enabled bool)
 RegenerateCredentials()
@@ -354,9 +439,11 @@ SetNotifyOnJoin(notifyOnJoin bool)
    Allow button. A muted note under the section: "A blocked device that gets a
    new address can connect again."
 6. A switch: "Notify when a device joins", off by default, with the help line
-   "Get a notification when a device starts using your proxy."
+   "Get a notification when a device starts using your proxy." While
+   `GetNotificationsBlocked()`, a warning line under it with an "Open
+   Settings" button.
 7. The notification: title "Device joined your proxy", body "{name} is using
-   your hotspot proxy."
+   your hotspot proxy." Tapping it opens this screen on the device.
 
 ## New strings (28 languages)
 
@@ -376,15 +463,23 @@ SetNotifyOnJoin(notifyOnJoin bool)
 | `hotspot_proxy_notify_on_join_help` | Get a notification when a device starts using your proxy. |
 | `hotspot_proxy_device_joined_title` | Device joined your proxy |
 | `hotspot_proxy_device_joined_body` | %1$s is using your hotspot proxy. |
+| `hotspot_proxy_notifications_blocked` | Notifications are off for URnetwork. Turn them on in Settings to be told when a device joins. |
+| `hotspot_proxy_open_notification_settings` | Open Settings |
 
 ## Decisions (2026-12-05)
 
 1. Identity: the source address; the one shared sign-in names no device.
 2. A device joins at its first signed-in request, and leaves after 5 minutes
-   with no open connection, at a disconnect, or when the proxy stops.
+   with no open connection, at a disconnect, or when the proxy stops or makes
+   new credentials.
 3. Disconnect closes the device's connections and blocks its address, kept
    until Allow; a new address is not blocked (stated on the screen).
 4. Notify on join: default off; the event carries it; one process per platform
-   posts.
-5. 64 devices at once; no plan limit applies to hotspot devices.
-6. Labels and blocks by address, in local state; usage in memory only.
+   posts (on macOS the app, not the tunnel). A rejoin within 5 minutes of a
+   restart or new credentials never notifies; a new device always does (owner,
+   2026-12-05, "Next nightly, polished").
+5. Tapping a join notification opens the devices screen on its device, on every
+   platform; the screen warns while the system blocks notifications.
+6. 64 devices at once; no plan limit applies to hotspot devices.
+7. Labels, blocks and the joined addresses by address, in local state; usage
+   in memory only.

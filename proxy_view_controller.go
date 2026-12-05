@@ -15,6 +15,12 @@
 // open to Close; the usage only between Start and Stop, so a hidden screen
 // costs no pushes across the device rpc.
 //
+// A join notification opens the screen through its link (OpenLink), which
+// names the device to show first (GetFocusDeviceId). The app reports whether
+// the system lets it post notifications (SetSystemNotificationsAllowed), and
+// the screen warns while the setting is on and they are blocked
+// (GetNotificationsBlocked).
+//
 // Safe for concurrent use. Listeners are called outside the controller's lock,
 // on the device's goroutine or the controller's; they may call the getters.
 package sdk
@@ -28,7 +34,8 @@ import (
 )
 
 // Called when what any getter answers changed: the status, the devices, their
-// usage, the blocked addresses or the setting. Re-read the getters.
+// usage, the blocked addresses, the setting, the device in focus or whether
+// notifications are blocked. Re-read the getters.
 type ProxyDevicesListener interface {
 	ProxyDevicesChanged()
 }
@@ -49,6 +56,11 @@ type ProxyViewController struct {
 	started bool
 	status  *HotspotProxyStatus
 	devices *HotspotProxyDevices
+	// the device a link named, which the screen shows first; "" for none
+	focusDeviceId string
+	// the system lets the app post notifications, as the app last reported;
+	// allowed until it reports otherwise
+	systemNotificationsAllowed bool
 	// the actions not yet run, oldest first
 	actions []func()
 
@@ -62,14 +74,15 @@ type ProxyViewController struct {
 func newProxyViewController(ctx context.Context, device Device) *ProxyViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	vc := &ProxyViewController{
-		ctx:                  cancelCtx,
-		cancel:               cancel,
-		device:               device,
-		status:               newUnavailableHotspotProxyStatus(),
-		devices:              newEmptyHotspotProxyDevices(),
-		wake:                 make(chan struct{}, 1),
-		devicesListeners:     connect.NewCallbackList[ProxyDevicesListener](),
-		deviceEventListeners: connect.NewCallbackList[ProxyDeviceEventListener](),
+		ctx:                        cancelCtx,
+		cancel:                     cancel,
+		device:                     device,
+		status:                     newUnavailableHotspotProxyStatus(),
+		devices:                    newEmptyHotspotProxyDevices(),
+		systemNotificationsAllowed: true,
+		wake:                       make(chan struct{}, 1),
+		devicesListeners:           connect.NewCallbackList[ProxyDevicesListener](),
+		deviceEventListeners:       connect.NewCallbackList[ProxyDeviceEventListener](),
 	}
 	go connect.HandleError(vc.run, cancel)
 	return vc
@@ -301,6 +314,74 @@ func (self *ProxyViewController) GetNotifyOnJoin() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.devices.NotifyOnJoin
+}
+
+// Opens what a link opens: the devices screen's link (a join notification's,
+// HotspotProxyDeviceLink) makes the device it names the focus. Answers whether
+// the link is the devices screen's, so the app can route other links
+// elsewhere. A link only shows a device; it never acts on one.
+func (self *ProxyViewController) OpenLink(link string) bool {
+	target := ParseHotspotProxyDevicesLink(link)
+	if target == nil {
+		return false
+	}
+	self.SetFocusDeviceId(target.DeviceId)
+	return true
+}
+
+// The device the screen shows first and marks, as a link named it: one of
+// GetDevices or GetBlockedDevices, or none of them once it has left. "" for
+// none.
+func (self *ProxyViewController) GetFocusDeviceId() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.focusDeviceId
+}
+
+// Sets the device in focus; "" clears it, as the screen does once the user
+// has seen it.
+func (self *ProxyViewController) SetFocusDeviceId(deviceId string) {
+	changed := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.focusDeviceId == deviceId {
+			return false
+		}
+		self.focusDeviceId = deviceId
+		return true
+	}()
+	if changed {
+		self.devicesChanged()
+	}
+}
+
+// The app's report of whether the system lets it post notifications: android
+// NotificationManagerCompat.areNotificationsEnabled, apple the
+// UNUserNotificationCenter authorization, windows the toast setting, linux
+// whether a notification server answers. Report it as the screen opens and
+// comes back to the front, and after asking for the permission.
+func (self *ProxyViewController) SetSystemNotificationsAllowed(allowed bool) {
+	changed := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.systemNotificationsAllowed == allowed {
+			return false
+		}
+		self.systemNotificationsAllowed = allowed
+		return true
+	}()
+	if changed {
+		self.devicesChanged()
+	}
+}
+
+// The notify on join setting is on and the system blocks the app's
+// notifications: the screen shows hotspot_proxy_notifications_blocked with a
+// way to the system's settings.
+func (self *ProxyViewController) GetNotificationsBlocked() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.devices.NotifyOnJoin && !self.systemNotificationsAllowed
 }
 
 // Turns the proxy on or off (Device.SetHotspotProxyEnabled).
