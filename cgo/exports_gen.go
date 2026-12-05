@@ -17606,6 +17606,46 @@ func urnet_get_regional_dns_servers() *C.char {
 	return cJson(r0, "urnet_get_regional_dns_servers")
 }
 
+//export urnet_get_tunnel_capture_routes_ipv4
+func urnet_get_tunnel_capture_routes_ipv4() *C.char {
+	defer cgoGuard("urnet_get_tunnel_capture_routes_ipv4")
+	r0 := sdk.GetTunnelCaptureRoutesIpv4()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_tunnel_capture_routes_ipv4")
+}
+
+//export urnet_get_tunnel_capture_routes_ipv6
+func urnet_get_tunnel_capture_routes_ipv6() *C.char {
+	defer cgoGuard("urnet_get_tunnel_capture_routes_ipv6")
+	r0 := sdk.GetTunnelCaptureRoutesIpv6()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_tunnel_capture_routes_ipv6")
+}
+
+//export urnet_get_tunnel_excluded_routes_ipv4
+func urnet_get_tunnel_excluded_routes_ipv4() *C.char {
+	defer cgoGuard("urnet_get_tunnel_excluded_routes_ipv4")
+	r0 := sdk.GetTunnelExcludedRoutesIpv4()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_tunnel_excluded_routes_ipv4")
+}
+
+//export urnet_get_tunnel_excluded_routes_ipv6
+func urnet_get_tunnel_excluded_routes_ipv6() *C.char {
+	defer cgoGuard("urnet_get_tunnel_excluded_routes_ipv6")
+	r0 := sdk.GetTunnelExcludedRoutesIpv6()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_get_tunnel_excluded_routes_ipv6")
+}
+
 //export urnet_get_tunnel_local_prefix_length_ipv6
 func urnet_get_tunnel_local_prefix_length_ipv6() C.int64_t {
 	defer cgoGuard("urnet_get_tunnel_local_prefix_length_ipv6")
