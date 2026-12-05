@@ -181,13 +181,11 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarEnclaves.List", "SidecarEnclaves.Create", "SidecarEnclaves.Stop", "SidecarEnclaves.Start",
 	"SidecarEnclaves.Delete", "SidecarEnclaves.Egress", "SidecarEnclaves.Keeper", "SidecarEnclaves.GrantMailbox",
 	"SidecarEnclaves.Held", "SidecarEnclaves.Release", "SidecarEnclaves.SetAgentsRead",
-	"SidecarCalendar.Links", "SidecarCalendar.SetLink", "SidecarCalendar.Connect", "SidecarCalendar.RemoveLink",
-	"SidecarCalendar.List", "SidecarCalendar.Undo", "SidecarCalendar.Reconcile",
+	"SidecarCalendar.Connect", "SidecarCalendar.List", "SidecarCalendar.Undo",
 	"SidecarConnections.Services", "SidecarConnections.List", "SidecarConnections.Connect",
 	"SidecarConnections.AddFeature", "SidecarConnections.Disconnect", "SidecarConnections.Answer",
 	"SidecarConnections.UseHere",
-	"SidecarListeners.List", "SidecarListeners.Refresh", "SidecarListeners.Label", "SidecarListeners.Hide",
-	"SidecarListeners.HideDevice", "SidecarListeners.Map", "SidecarListeners.AddListener", "SidecarListeners.Confirm",
+	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
 }
 
