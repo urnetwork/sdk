@@ -178,7 +178,6 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarHarness.Watch", "SidecarHarness.Unmanage",
 	"Sidecar.RemoteHarnesses", "SidecarRemoteHarnesses.List", "SidecarRemoteHarnesses.AddListener",
 	"SidecarRemoteHarnesses.Attach", "SidecarRemoteHarnesses.Manage",
-	"SidecarCompute.Terms", "SidecarCompute.AcceptTerms",
 	"SidecarEnclaves.List", "SidecarEnclaves.Create", "SidecarEnclaves.Stop", "SidecarEnclaves.Start",
 	"SidecarEnclaves.Delete", "SidecarEnclaves.Egress", "SidecarEnclaves.Keeper", "SidecarEnclaves.GrantMailbox",
 	"SidecarEnclaves.Held", "SidecarEnclaves.Release", "SidecarEnclaves.SetAgentsRead",
