@@ -24314,6 +24314,13 @@ func urnet_post_quantum_identity_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_presence_evidence_from_web_authn_assertion
+func urnet_presence_evidence_from_web_authn_assertion(keyIdBase64 *C.char, authenticatorDataBase64 *C.char, clientDataJsonBase64 *C.char, signatureBase64 *C.char) *C.char {
+	defer cgoGuard("urnet_presence_evidence_from_web_authn_assertion")
+	r0 := sdk.PresenceEvidenceFromWebAuthnAssertion(goString(keyIdBase64), goString(authenticatorDataBase64), goString(clientDataJsonBase64), goString(signatureBase64))
+	return cString(string(r0))
+}
+
 //export urnet_pro_features_notice_tracker_dismiss
 func urnet_pro_features_notice_tracker_dismiss(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_pro_features_notice_tracker_dismiss")
@@ -27085,6 +27092,21 @@ func urnet_sidecar_connections_list(self C.uint64_t, outError **C.char) *C.char 
 		return nil
 	}
 	r0, err := self_.List()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_connections_services
+func urnet_sidecar_connections_services(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_services")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_services")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Services()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

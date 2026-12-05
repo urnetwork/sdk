@@ -3135,6 +3135,8 @@ def bind(lib):
     lib.urnet_sidecar_connected_apps_state.restype = c_void_p
     lib.urnet_sidecar_connections_list.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_list.restype = c_void_p
+    lib.urnet_sidecar_connections_services.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_services.restype = c_void_p
     lib.urnet_sidecar_directory_announce_repo.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_directory_announce_repo.restype = None
     lib.urnet_sidecar_directory_get.argtypes = [c_uint64, c_char_p]
@@ -4127,6 +4129,8 @@ def bind(lib):
     lib.urnet_points_leaderboard_scroll_label.restype = c_void_p
     lib.urnet_points_to_nano_points.argtypes = [c_double]
     lib.urnet_points_to_nano_points.restype = c_int64
+    lib.urnet_presence_evidence_from_web_authn_assertion.argtypes = [c_char_p, c_char_p, c_char_p, c_char_p]
+    lib.urnet_presence_evidence_from_web_authn_assertion.restype = c_void_p
     lib.urnet_pro_features_status_for.argtypes = [c_char_p]
     lib.urnet_pro_features_status_for.restype = c_void_p
     lib.urnet_public_identity_key_hash.argtypes = [POINTER(c_uint8), c_int32]

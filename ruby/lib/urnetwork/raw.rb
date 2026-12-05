@@ -1724,6 +1724,7 @@ module URnetwork
       attach_function :urnet_sidecar_connected_apps_set_api, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_connected_apps_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_services, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_directory_announce_repo, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_directory_get, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_sidecar_directory_get_repo_id, [:uint64], :pointer, blocking: true
@@ -2220,6 +2221,7 @@ module URnetwork
       attach_function :urnet_points_leaderboard_key_of, [:string], :pointer, blocking: true
       attach_function :urnet_points_leaderboard_scroll_label, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_points_to_nano_points, [:double], :int64, blocking: true
+      attach_function :urnet_presence_evidence_from_web_authn_assertion, [:string, :string, :string, :string], :pointer, blocking: true
       attach_function :urnet_pro_features_status_for, [:string], :pointer, blocking: true
       attach_function :urnet_public_identity_key_hash, [:pointer, :int32], :pointer, blocking: true
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true

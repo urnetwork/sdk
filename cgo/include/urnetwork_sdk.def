@@ -1451,6 +1451,7 @@ EXPORTS
 	urnet_post_quantum_identity_view_controller_provider_identities_changed
 	urnet_post_quantum_identity_view_controller_start
 	urnet_post_quantum_identity_view_controller_stop
+	urnet_presence_evidence_from_web_authn_assertion
 	urnet_pro_features_notice_tracker_dismiss
 	urnet_pro_features_notice_tracker_get_shown_prompt
 	urnet_pro_features_notice_tracker_reset
@@ -1640,6 +1641,7 @@ EXPORTS
 	urnet_sidecar_connected_apps_state
 	urnet_sidecar_connections
 	urnet_sidecar_connections_list
+	urnet_sidecar_connections_services
 	urnet_sidecar_directory_announce_repo
 	urnet_sidecar_directory_get
 	urnet_sidecar_directory_get_repo_id

@@ -3358,6 +3358,7 @@ char* urnet_sidecar_connected_apps_state(uint64_t self, char** out_error);
 /* ----- SidecarConnections ----- */
 
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
+char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
 
 /* ----- SidecarDirectory ----- */
 
@@ -3947,6 +3948,7 @@ char* urnet_plan_account_name(const char* network_name, bool guest);
 char* urnet_points_leaderboard_key_of(const char* row_json);
 char* urnet_points_leaderboard_scroll_label(int64_t rank, int64_t total);
 int64_t urnet_points_to_nano_points(double points);
+char* urnet_presence_evidence_from_web_authn_assertion(const char* key_id_base64, const char* authenticator_data_base64, const char* client_data_json_base64, const char* signature_base64);
 char* urnet_pro_features_status_for(const char* result_json);
 char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_key_len);
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);

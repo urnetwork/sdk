@@ -1725,6 +1725,7 @@ public interface Raw extends Library {
   void urnet_sidecar_connected_apps_set_api(long a0, long a1);
   Pointer urnet_sidecar_connected_apps_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1);
   void urnet_sidecar_directory_announce_repo(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_directory_get(long a0, String a1);
   Pointer urnet_sidecar_directory_get_repo_id(long a0);
@@ -2221,6 +2222,7 @@ public interface Raw extends Library {
   Pointer urnet_points_leaderboard_key_of(String a0);
   Pointer urnet_points_leaderboard_scroll_label(long a0, long a1);
   long urnet_points_to_nano_points(double a0);
+  Pointer urnet_presence_evidence_from_web_authn_assertion(String a0, String a1, String a2, String a3);
   Pointer urnet_pro_features_status_for(String a0);
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);

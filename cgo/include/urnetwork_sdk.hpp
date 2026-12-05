@@ -33314,6 +33314,7 @@ public:
 	SidecarConnections() = default;
 	explicit SidecarConnections(uint64_t h) : detail::Handle(h) {}
 	std::string list() const;
+	std::string services() const;
 };
 
 class SidecarDirectory final : public detail::Handle {
@@ -50996,6 +50997,14 @@ inline std::string SidecarConnections::list() const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarConnections::services() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_services(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarDirectory::announceRepo(const std::string& repo_id, const std::optional<SidecarRepoAnnouncement>& announcement, SidecarResultCallback callback) const {
 	std::string announcement_json;
 	const char* announcement_c = nullptr;
@@ -54640,6 +54649,10 @@ inline std::optional<PointsLeaderboardScrollLabelParts> pointsLeaderboardScrollL
 inline int64_t pointsToNanoPoints(double points) {
 	int64_t r = urnet_points_to_nano_points(points);
 	return r;
+}
+inline std::string presenceEvidenceFromWebAuthnAssertion(const std::string& key_id_base64, const std::string& authenticator_data_base64, const std::string& client_data_json_base64, const std::string& signature_base64) {
+	char* r_c = urnet_presence_evidence_from_web_authn_assertion(key_id_base64.c_str(), authenticator_data_base64.c_str(), client_data_json_base64.c_str(), signature_base64.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<ProFeaturesStatus> proFeaturesStatusFor(const std::optional<NetworkClientsResult>& result) {
 	std::string result_json;
