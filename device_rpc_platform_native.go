@@ -47,7 +47,8 @@ func dialDeviceRpcWs(ctx context.Context, proxyUrl string, signedProxyId string,
 	}
 	if u.Scheme == "wss" {
 		dialer.TLSClientConfig = &tls.Config{
-			MinVersion: tls.VersionTLS12,
+			// the platform's proxy api, as every dial to its own servers
+			MinVersion: tls.VersionTLS13,
 		}
 	}
 
