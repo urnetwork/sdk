@@ -3274,6 +3274,14 @@ def bind(lib):
     lib.urnet_get_recommended_dns_resolver_settings.restype = c_void_p
     lib.urnet_get_regional_dns_servers.argtypes = []
     lib.urnet_get_regional_dns_servers.restype = c_void_p
+    lib.urnet_get_tunnel_capture_routes_ipv4.argtypes = []
+    lib.urnet_get_tunnel_capture_routes_ipv4.restype = c_void_p
+    lib.urnet_get_tunnel_capture_routes_ipv6.argtypes = []
+    lib.urnet_get_tunnel_capture_routes_ipv6.restype = c_void_p
+    lib.urnet_get_tunnel_excluded_routes_ipv4.argtypes = []
+    lib.urnet_get_tunnel_excluded_routes_ipv4.restype = c_void_p
+    lib.urnet_get_tunnel_excluded_routes_ipv6.argtypes = []
+    lib.urnet_get_tunnel_excluded_routes_ipv6.restype = c_void_p
     lib.urnet_get_tunnel_local_prefix_length_ipv6.argtypes = []
     lib.urnet_get_tunnel_local_prefix_length_ipv6.restype = c_int64
     lib.urnet_google_sign_in_failure_message.argtypes = [c_char_p, c_char_p, c_int64, c_char_p]

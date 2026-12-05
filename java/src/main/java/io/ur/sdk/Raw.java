@@ -1769,6 +1769,10 @@ public interface Raw extends Library {
   Pointer urnet_get_memory_stats();
   Pointer urnet_get_recommended_dns_resolver_settings(String a0);
   Pointer urnet_get_regional_dns_servers();
+  Pointer urnet_get_tunnel_capture_routes_ipv4();
+  Pointer urnet_get_tunnel_capture_routes_ipv6();
+  Pointer urnet_get_tunnel_excluded_routes_ipv4();
+  Pointer urnet_get_tunnel_excluded_routes_ipv6();
   long urnet_get_tunnel_local_prefix_length_ipv6();
   Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3);
   Pointer urnet_gossip_url(String a0, String a1);

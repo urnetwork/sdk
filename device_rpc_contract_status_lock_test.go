@@ -325,58 +325,59 @@ func TestDeviceRemoteContractStatusKeepsNewerNotification(t *testing.T) {
 	})
 }
 
+// The old generation's status read answers late, with a status or an error,
+// after a replacement generation took the service.
 func TestDeviceRemoteContractStatusOldGenerationCannotCloseReplacement(t *testing.T) {
 	for _, fail := range []bool{false, true} {
-		t.Run(map[bool]string{false: "late success", true: "late error"}[fail], func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				remote, backend, release := newPickerStatusRpc(t)
-				ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
-				if fail {
-					backend.err = errors.New("synthetic old status error")
-				}
-				remote.GetContractStatus()
-				<-backend.entered
-				requirePickerStatusUnlocked(t, remote)
-				replaced := make(chan struct{})
-				latest := &ContractStatus{InsufficientBalance: true}
-				// the replacement generation's device, which a read that asks
-				// again after the old answer reaches, and which answers the
-				// status the replacement brought
-				replacementBackend := &pickerBlockedStatusRpc{parked: true, status: latest}
-				replacementServer := rpc.NewServer()
-				if err := replacementServer.RegisterName("DeviceLocalRpc", replacementBackend); err != nil {
-					t.Fatal(err)
-				}
-				replacementClientConn, replacementServerConn := net.Pipe()
-				go replacementServer.ServeConn(replacementServerConn)
-				replacement := &rpcClientWithTimeout{ctx: t.Context(), log: connect.NewNoopLogger(), timeout: time.Minute,
-					closeClient: replacementClientConn.Close, client: newDeviceRpcClient(replacementClientConn)}
-				defer func() {
-					replacement.Close()
-					replacementServerConn.Close()
-				}()
-				go func() {
-					remote.stateLock.Lock()
-					remote.service = replacement
-					remote.lastKnownState.ContractStatus.Set(latest)
-					remote.stateLock.Unlock()
-					close(replaced)
-				}()
-				synctest.Wait()
-				select {
-				case <-replaced:
-				default:
-					t.Fatal("service replacement waited behind status RPC")
-				}
-				release()
-				<-ended
-				if got := pickerKnownContractStatus(remote); got == nil || !got.InsufficientBalance || got.Premium {
-					t.Fatalf("stale generation published status: %+v", got)
-				}
-				if remote.getService() != replacement || !remote.GetRemoteConnected() {
-					t.Fatal("old status error closed replacement")
-				}
-			})
+		lateAnswer := map[bool]string{false: "late success", true: "late error"}[fail]
+		synctest.Test(t, func(t *testing.T) {
+			remote, backend, release := newPickerStatusRpc(t)
+			ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
+			if fail {
+				backend.err = errors.New("synthetic old status error")
+			}
+			remote.GetContractStatus()
+			<-backend.entered
+			requirePickerStatusUnlocked(t, remote)
+			replaced := make(chan struct{})
+			latest := &ContractStatus{InsufficientBalance: true}
+			// the replacement generation's device, which a read that asks
+			// again after the old answer reaches, and which answers the
+			// status the replacement brought
+			replacementBackend := &pickerBlockedStatusRpc{parked: true, status: latest}
+			replacementServer := rpc.NewServer()
+			if err := replacementServer.RegisterName("DeviceLocalRpc", replacementBackend); err != nil {
+				t.Fatalf("%s: %v", lateAnswer, err)
+			}
+			replacementClientConn, replacementServerConn := net.Pipe()
+			go replacementServer.ServeConn(replacementServerConn)
+			replacement := &rpcClientWithTimeout{ctx: t.Context(), log: connect.NewNoopLogger(), timeout: time.Minute,
+				closeClient: replacementClientConn.Close, client: newDeviceRpcClient(replacementClientConn)}
+			defer func() {
+				replacement.Close()
+				replacementServerConn.Close()
+			}()
+			go func() {
+				remote.stateLock.Lock()
+				remote.service = replacement
+				remote.lastKnownState.ContractStatus.Set(latest)
+				remote.stateLock.Unlock()
+				close(replaced)
+			}()
+			synctest.Wait()
+			select {
+			case <-replaced:
+			default:
+				t.Fatalf("%s: service replacement waited behind status RPC", lateAnswer)
+			}
+			release()
+			<-ended
+			if got := pickerKnownContractStatus(remote); got == nil || !got.InsufficientBalance || got.Premium {
+				t.Fatalf("%s: stale generation published status: %+v", lateAnswer, got)
+			}
+			if remote.getService() != replacement || !remote.GetRemoteConnected() {
+				t.Fatalf("%s: old status error closed replacement", lateAnswer)
+			}
 		})
 	}
 }
@@ -418,36 +419,37 @@ func TestDeviceRemoteContractStatusReadsDoNotOverlap(t *testing.T) {
 	})
 }
 
+// The status read fails, by an error from the device or by its call timeout,
+// while the remote holds a cached status.
 func TestDeviceRemoteContractStatusFailureRetainsCache(t *testing.T) {
 	for _, timeout := range []bool{false, true} {
-		t.Run(map[bool]string{false: "server_error", true: "rpc_timeout"}[timeout], func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				remote, backend, release := newPickerStatusRpc(t)
-				cached := &ContractStatus{InsufficientBalance: true}
-				remote.lastKnownState.ContractStatus.Set(cached)
-				if timeout {
-					remote.service.timeout = 50 * time.Millisecond
-				} else {
-					backend.err = errors.New("synthetic current status error")
-				}
-				ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
-				if got := remote.GetContractStatus(); got != cached {
-					t.Fatalf("the getter did not answer the cache: %+v", got)
-				}
-				<-backend.entered
-				requirePickerStatusUnlocked(t, remote)
-				if !timeout {
-					release()
-				}
-				// the read fails: an error from the device, or its call timeout
-				<-ended
-				if got := pickerKnownContractStatus(remote); got != cached {
-					t.Fatalf("status failure discarded cache: %+v", got)
-				}
-				if remote.getService() != nil || remote.GetRemoteConnected() {
-					t.Fatal("failed current service stayed connected")
-				}
-			})
+		failure := map[bool]string{false: "server error", true: "rpc timeout"}[timeout]
+		synctest.Test(t, func(t *testing.T) {
+			remote, backend, release := newPickerStatusRpc(t)
+			cached := &ContractStatus{InsufficientBalance: true}
+			remote.lastKnownState.ContractStatus.Set(cached)
+			if timeout {
+				remote.service.timeout = 50 * time.Millisecond
+			} else {
+				backend.err = errors.New("synthetic current status error")
+			}
+			ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
+			if got := remote.GetContractStatus(); got != cached {
+				t.Fatalf("%s: the getter did not answer the cache: %+v", failure, got)
+			}
+			<-backend.entered
+			requirePickerStatusUnlocked(t, remote)
+			if !timeout {
+				release()
+			}
+			// the read fails: an error from the device, or its call timeout
+			<-ended
+			if got := pickerKnownContractStatus(remote); got != cached {
+				t.Fatalf("%s: status failure discarded cache: %+v", failure, got)
+			}
+			if remote.getService() != nil || remote.GetRemoteConnected() {
+				t.Fatalf("%s: failed current service stayed connected", failure)
+			}
 		})
 	}
 }

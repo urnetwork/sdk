@@ -1768,6 +1768,10 @@ module URnetwork
       attach_function :urnet_get_memory_stats, [], :pointer, blocking: true
       attach_function :urnet_get_recommended_dns_resolver_settings, [:string], :pointer, blocking: true
       attach_function :urnet_get_regional_dns_servers, [], :pointer, blocking: true
+      attach_function :urnet_get_tunnel_capture_routes_ipv4, [], :pointer, blocking: true
+      attach_function :urnet_get_tunnel_capture_routes_ipv6, [], :pointer, blocking: true
+      attach_function :urnet_get_tunnel_excluded_routes_ipv4, [], :pointer, blocking: true
+      attach_function :urnet_get_tunnel_excluded_routes_ipv6, [], :pointer, blocking: true
       attach_function :urnet_get_tunnel_local_prefix_length_ipv6, [], :int64, blocking: true
       attach_function :urnet_google_sign_in_failure_message, [:string, :string, :int64, :string], :pointer, blocking: true
       attach_function :urnet_gossip_url, [:string, :string], :pointer, blocking: true
