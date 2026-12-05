@@ -10116,8 +10116,14 @@ func newDeviceRemoteHttpResponseWithLimit(requestId connect.Id, bodyBytes []byte
 		httpResponse.Error = &DeviceRemoteHttpResponseError{
 			Error: fmt.Sprintf("%v", err),
 		}
-		// the server's answer itself, not a failure to get one
-		if status, ok := err.(*connect.HttpStatusError); ok && len(status.Body) <= maxBodyBytes {
+		// the server's answer itself, not a failure to get one. A request the
+		// rate limit refused before sending carries the server's refusal that
+		// holds it, and crosses as that refusal (connect.HttpRateLimitedError).
+		status, ok := err.(*connect.HttpStatusError)
+		if limited, limitedOk := err.(*connect.HttpRateLimitedError); limitedOk && limited.Refusal != nil {
+			status, ok = limited.Refusal, true
+		}
+		if ok && len(status.Body) <= maxBodyBytes {
 			httpResponse.Error.StatusCode = status.StatusCode
 			httpResponse.Error.Status = status.Status
 			httpResponse.Error.Body = status.Body
