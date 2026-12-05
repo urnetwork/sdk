@@ -90,6 +90,9 @@ type Api struct {
 	networkRenewer                  *apiNetworkCredentialRenewer
 	// SignOut's budgets; tests change them before signing out
 	signOutSettings *apiSignOutSettings
+	// the versioned registrations this API completed or has out
+	// (api_client_registration.go)
+	clientRegistrations *apiClientRegistrations
 	// an account sign-in notice (AccountSignInRequired) still to be
 	// dismissed, and the LocalState that keeps it across restarts (nil keeps
 	// it in memory only); guarded by mutex
@@ -177,6 +180,7 @@ func newApi(
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
 		signOutSettings:                 defaultApiSignOutSettings(),
+		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
