@@ -411,6 +411,7 @@ func TestDeviceRemoteResetExtendersReachesTheDeviceProcess(t *testing.T) {
 	testExtenderResetLearn(t, appSpace)
 	testExtenderResetLearn(t, tunnelSpace)
 	deviceRemote.ResetExtenders()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	testExtenderResetRequireFresh(t, "the app space", appSpace)
 	queued := queuedReset()
 	if !queued.IsSet || queued.Value != appSpace.GetExtenderResetId() {
@@ -428,9 +429,11 @@ func TestDeviceRemoteResetExtendersReachesTheDeviceProcess(t *testing.T) {
 		t.Fatalf("queued = %+v after the sync, expected nothing left to replay", queued)
 	}
 
-	// reachable: the device process applies it inside the call
+	// reachable: the device process applies it as the remote's writer delivers
+	// it (device_remote_write_queue.go)
 	testExtenderResetLearn(t, tunnelSpace)
 	deviceRemote.ResetExtenders()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	testExtenderResetRequireFresh(t, "the tunnel space after a connected reset", tunnelSpace)
 	connect.AssertEqual(t, tunnelSpace.GetExtenderResetId(), appSpace.GetExtenderResetId())
 	if queued := queuedReset(); queued.IsSet {

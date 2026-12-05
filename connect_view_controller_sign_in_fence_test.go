@@ -177,7 +177,10 @@ func testingStartSignInFenceSession(t *testing.T, space *testingAuthClientShape,
 }
 
 // Runs a gesture on its own goroutine, as the apps' command queues do, and
-// returns once the device holds it in the rpc it was armed for.
+// returns once the device holds its write in the rpc it was armed for. The
+// remote delivers the gesture's device writes in the background
+// (device_remote_write_queue.go), so the gesture itself returns without
+// waiting on the held rpc, and the writes after it stay queued behind it.
 func testingHeldSignInFenceGesture(t *testing.T, session *testingSignInFenceSession, method string, gesture func()) chan struct{} {
 	t.Helper()
 	session.device.hold(method)
@@ -187,16 +190,20 @@ func testingHeldSignInFenceGesture(t *testing.T, session *testingSignInFenceSess
 		gesture()
 	}()
 	select {
-	case <-session.device.entered:
 	case <-done:
-		t.Fatalf("the gesture returned without reaching %s", method)
 	case <-time.After(15 * time.Second):
-		t.Fatalf("the gesture never reached %s", method)
+		t.Fatalf("the gesture waited on the device's %s", method)
+	}
+	select {
+	case <-session.device.entered:
+	case <-time.After(15 * time.Second):
+		t.Fatalf("the gesture's writes never reached %s", method)
 	}
 	return done
 }
 
-// Releases the held rpc and joins the gesture.
+// Releases the held rpc, and returns once the gesture has returned and the
+// remote has delivered the writes queued behind the held one.
 func testingReleaseSignInFenceGesture(t *testing.T, session *testingSignInFenceSession, done chan struct{}) {
 	t.Helper()
 	session.device.releaseHeld()
@@ -205,6 +212,7 @@ func testingReleaseSignInFenceGesture(t *testing.T, session *testingSignInFenceS
 	case <-time.After(15 * time.Second):
 		t.Fatal("the held gesture did not return")
 	}
+	testingDeviceRemoteWritesDelivered(t, session.deviceRemote)
 }
 
 type testingSignInFenceCommit chan bool
@@ -302,6 +310,9 @@ func TestConnectViewControllerConnectDoesNotWaitOnTheControlModeRead(t *testing.
 		defaultLocation == nil || defaultLocation.Name != "signed in" {
 		t.Fatalf("the connect did not save its locations: connect=%v default=%v", connectLocation, defaultLocation)
 	}
+	// the connect's device writes, delivered in the background
+	// (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, session.deviceRemote)
 	connect.AssertEqual(t, session.device.getGestureCalls(), []string{
 		"Reconnect", "SetDefaultLocation",
 	})

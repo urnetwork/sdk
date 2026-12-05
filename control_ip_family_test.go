@@ -422,6 +422,7 @@ func TestDeviceRemoteControlIpFamilyPolicyCrossesToTheDeviceProcess(t *testing.T
 	_, deviceRemote, localSpaceState, _ := testing_newSyncedDeviceLocalRemoteSeparateSpaces(t, ctx)
 
 	deviceRemote.SetControlIpFamilyPolicy(IpFamilyPolicyForce6)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	// delivered now, over the live connection, not left for a later sync
 	deviceRemote.stateLock.Lock()

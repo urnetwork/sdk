@@ -22,8 +22,11 @@ import (
 //     reports: a write reaches the device before or after a sync takes the
 //     pending state, never between its rpc and its pending state, and a report
 //     the device makes during a write's rpc lands after the write's own state.
-//     Reads, listener changes and api requests never take commandLock, so none
-//     of them waits for a write's rpc.
+//     A setter, and any write that answers nothing, makes its rpc on the
+//     remote's writer and returns at once (device_remote_write_queue.go); a
+//     command with an answer makes it on its caller. Reads, most listener
+//     changes and api requests never take commandLock, so none of them waits
+//     for a write's rpc.
 //   - A read records its answer only when nothing it could contradict landed
 //     during its rpc (deviceRemoteReadRpc): a write, a report and a sync each
 //     bump stateRevision as they end. An answer they overtook may predate them,

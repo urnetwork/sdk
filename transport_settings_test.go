@@ -505,13 +505,15 @@ func TestDeviceRemoteTransportSettingsOfflineSyncAndConnectedRpc(t *testing.T) {
 	assertTransportSettings(t, deviceRemote.GetTransportSettings(), clientSettings, false)
 	assertTransportSettings(t, deviceRemote.GetProviderTransportSettings(), providerSettings, true)
 
-	// Once connected, setters take the direct RPC path and getters read the
-	// authoritative local value rather than a stale queued copy.
+	// Once connected, setters take the direct RPC path, in the background
+	// (device_remote_write_queue.go), and getters read the authoritative local
+	// value rather than a stale queued copy.
 	connectedClientSettings := testingTransportSettings(
 		TransportModeH1,
 		&TransportModePriority{Mode: TransportModeDns, Priority: 4},
 	)
 	deviceRemote.SetTransportSettings(connectedClientSettings)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	assertTransportSettings(t, deviceLocal.GetTransportSettings(), connectedClientSettings, false)
 	assertTransportSettings(t, deviceRemote.GetTransportSettings(), connectedClientSettings, false)
 

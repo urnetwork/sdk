@@ -261,6 +261,7 @@ func TestDeviceRemoteProvideExtenderSetting(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), true)
 
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	// the device process persisted it, which is what makes it survive a
 	// restart of the app process
 	connect.AssertEqual(t, deviceLocal.GetProvideExtender(), false)
@@ -319,6 +320,7 @@ func TestDeviceRemoteProvideExtenderLastKnownWhileUnreachable(t *testing.T) {
 	}
 
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceLocal.GetProvideExtender(), false)
 	if queued := testQueuedProvideExtender(deviceRemote); queued.IsSet {
 		t.Fatalf("queued = %+v, expected a write the device took to leave nothing queued", queued)
@@ -520,6 +522,7 @@ func TestDeviceRemoteExtenderProvideWithoutTheMethods(t *testing.T) {
 	// the setter is a write to a method that is not there, and is dropped
 	// rather than queued, or it would replay on every reconnect
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if queued := testQueuedProvideExtender(deviceRemote); queued.IsSet {
 		t.Fatalf("queued = %+v, expected a write the device process cannot take to be dropped", queued)
 	}
@@ -601,6 +604,7 @@ func TestDeviceRemoteExtenderProvideStatusCrossesUnchanged(t *testing.T) {
 
 	// and the setting round trips to the device process
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceProcess.sets(), 1)
 	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), false)
 }

@@ -83,28 +83,32 @@ func (self *DeviceRemote) SetProvideShareLimits(limits *ProvideShareLimits) {
 		return
 	}
 	normal := normalProvideShareLimits(limits)
-	defer self.lockCommand()()
-
-	// a queued value is kept as last known too, as SetProvideExtender keeps it
-	if self.service == nil {
-		self.state.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-		self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-		return
-	}
-	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
-		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetProvideShareLimits", &normal, rpcCleanup)
-	})
-	switch {
-	case err == nil:
-		self.state.ProvideShareLimits.Unset()
-		self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-	case rpcMissingMethodError(err):
-		self.state.ProvideShareLimits.Unset()
-		self.log.Infof("[dr]provide share limits dropped: the device process has no setter")
-	default:
-		self.state.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-		self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-	}
+	// delivered in the background (device_remote_write_queue.go)
+	deviceRemoteWrite(
+		self,
+		"ProvideShareLimits",
+		func() bool {
+			self.state.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
+			return true
+		},
+		func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetProvideShareLimits", &normal, rpcCleanup)
+		},
+		func(err error) func() {
+			switch {
+			case err == nil:
+				self.state.ProvideShareLimits.Unset()
+				self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
+			case rpcMissingMethodError(err):
+				self.state.ProvideShareLimits.Unset()
+				self.log.Infof("[dr]provide share limits dropped: the device process has no setter")
+			default:
+				// a queued value is kept as last known too, as SetProvideExtender keeps it
+				self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
+			}
+			return nil
+		},
+	)
 }
 
 // GetProvideShareStatus answers the last status the local device answered or
