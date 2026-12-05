@@ -365,10 +365,16 @@ func TestPacksHiddenWhenSalesClosedOrMayNotBuy(t *testing.T) {
 // sent confirmed; a refusal reaches the app as the daemon's answer, or for Checkout and AutoRenew as an error naming
 // its code alone.
 func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
+	legacySpend := &sidecar.ComputeSpendView{
+		By:          sidecar.ComputeSpendByModel,
+		Days:        []string{"2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24"},
+		WindowStart: time.Date(2026, time.November, 18, 0, 0, 0, 0, time.UTC),
+		WindowEnd:   time.Date(2026, time.November, 25, 0, 0, 0, 0, time.UTC),
+	}
 	daemon := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodComputeBalance:      testComputeBalance(true, true),
 		sidecarControlMethodComputeCharges:      &sidecar.ComputeChargesView{Charges: []*sidecar.ComputeChargeViewRow{}, NextCursor: "next"},
-		sidecarControlMethodComputeSpend:        &sidecar.ComputeSpendView{By: sidecar.ComputeSpendByModel},
+		sidecarControlMethodComputeSpend:        legacySpend,
 		sidecarControlMethodComputeCheckout:     &sidecar.ComputeCheckout{Url: "https://checkout.example/c/test"},
 		sidecarControlMethodComputeRedeem:       &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "code_unknown"}},
 		sidecarControlMethodComputeAutoRenewSet: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "card_required"}},
@@ -381,8 +387,11 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	if answer, err := compute.Charges(`{"cursor":"page-2"}`); err != nil || !json.Valid([]byte(answer)) {
 		t.Fatalf("Charges: %s, %v", answer, err)
 	}
-	if answer, err := compute.Spend(`{"by":"model"}`); err != nil || !json.Valid([]byte(answer)) {
-		t.Fatalf("Spend: %s, %v", answer, err)
+	spendJson, err := compute.Spend(`{"by":"model"}`)
+	var spend sidecar.ComputeSpendView
+	if err != nil || json.Unmarshal([]byte(spendJson), &spend) != nil || spend.By != legacySpend.By ||
+		!slices.Equal(spend.Days, legacySpend.Days) || !spend.WindowStart.Equal(legacySpend.WindowStart) || !spend.WindowEnd.Equal(legacySpend.WindowEnd) {
+		t.Fatalf("Spend changed the old daemon's window: %s, %v", spendJson, err)
 	}
 	if url, err := compute.Checkout(`{"pack_credits":25,"auto_renew":"threshold"}`); err != nil || url != "https://checkout.example/c/test" {
 		t.Fatalf("Checkout: %s, %v", url, err)
@@ -390,7 +399,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	if answer, err := compute.Redeem("TESTCODE0001"); err != nil || answer != `{"refusal":{"code":"code_unknown"}}` {
 		t.Fatalf("Redeem: %s, %v", answer, err)
 	}
-	err := compute.AutoRenew(`{"mode":"threshold","on":true}`)
+	err = compute.AutoRenew(`{"mode":"threshold","on":true}`)
 	if err == nil || err.Error() != "compute refused: card_required" {
 		t.Fatalf("AutoRenew: %v", err)
 	}
@@ -427,13 +436,16 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		if w.field != "" && params[w.field] != w.value {
 			t.Errorf("call %d's %s is %v", i, w.field, params[w.field])
 		}
+		if w.method == sidecarControlMethodComputeSpend && len(params) != 2 {
+			t.Errorf("the spend command added fields to the old daemon's network and by parameters: %v", params)
+		}
 	}
 }
 
 // Every exported signature the file adds is one gomobile binds (sidecar_accessors_compute_test.go's check), the app's
 // Api among them.
 func TestSidecarComputeSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go"}, map[string]string{"Sidecar": "struct", "Api": "struct"})
+	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go"}, map[string]string{"Sidecar": "struct", "Api": "struct", "Sub": "interface"})
 	for _, finding := range findings {
 		t.Error(finding)
 	}
