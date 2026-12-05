@@ -27668,6 +27668,75 @@ func urnet_sidecar_harness_steer(self C.uint64_t, agentId *C.char, text *C.char,
 	return C.bool(true)
 }
 
+//export urnet_sidecar_harness_work
+func urnet_sidecar_harness_work(self C.uint64_t, agentId *C.char, runId *C.char, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_harness_work")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_work")
+	if !ok {
+		return 0
+	}
+	r0, err := self_.Work(goString(agentId), goString(runId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_harness_work_earlier_goals
+func urnet_sidecar_harness_work_earlier_goals(self C.uint64_t, before *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_work_earlier_goals")
+	self_, ok := resolveHandle[*sdk.SidecarHarnessWork](uint64(self), "urnet_sidecar_harness_work_earlier_goals")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.EarlierGoals(goString(before))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_work_items
+func urnet_sidecar_harness_work_items(self C.uint64_t, queryJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_work_items")
+	self_, ok := resolveHandle[*sdk.SidecarHarnessWork](uint64(self), "urnet_sidecar_harness_work_items")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Items(goString(queryJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_work_state
+func urnet_sidecar_harness_work_state(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_work_state")
+	self_, ok := resolveHandle[*sdk.SidecarHarnessWork](uint64(self), "urnet_sidecar_harness_work_state")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.State()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_harness_work_subscribe
+func urnet_sidecar_harness_work_subscribe(self C.uint64_t, listener_on_work_state C.urnet_sidecar_harness_work_cb, listener_user_data unsafe.Pointer, release_user_data C.urnet_sidecar_harness_work_release_cb, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_harness_work_subscribe")
+	return cSubscribeSidecarHarnessWork(self, listener_on_work_state, listener_user_data, release_user_data, outError)
+}
+
 //export urnet_sidecar_instance_for_network
 func urnet_sidecar_instance_for_network(networkId *C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_instance_for_network")

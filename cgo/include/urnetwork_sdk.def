@@ -1698,6 +1698,11 @@ EXPORTS
 	urnet_sidecar_harness_set_foreground
 	urnet_sidecar_harness_set_model
 	urnet_sidecar_harness_steer
+	urnet_sidecar_harness_work
+	urnet_sidecar_harness_work_earlier_goals
+	urnet_sidecar_harness_work_items
+	urnet_sidecar_harness_work_state
+	urnet_sidecar_harness_work_subscribe
 	urnet_sidecar_instance_for_network
 	urnet_sidecar_listeners
 	urnet_sidecar_listeners_add_listener

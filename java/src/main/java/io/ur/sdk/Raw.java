@@ -208,6 +208,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_forward_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
   interface urnet_sidecar_forward_key_store_put_secret_cb extends Callback { long invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_harness_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_harness_work_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_harness_work_release_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_history_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_key_store_delete_secret_cb extends Callback { long invoke(Pointer a0, String a1); }
   interface urnet_sidecar_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
@@ -1762,6 +1764,11 @@ public interface Raw extends Library {
   void urnet_sidecar_harness_set_foreground(long a0, byte a1);
   byte urnet_sidecar_harness_set_model(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_steer(long a0, String a1, String a2, PointerByReference a3);
+  long urnet_sidecar_harness_work(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_harness_work_earlier_goals(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_work_items(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_work_state(long a0, PointerByReference a1);
+  long urnet_sidecar_harness_work_subscribe(long a0, urnet_sidecar_harness_work_cb a1, Pointer a2, urnet_sidecar_harness_work_release_cb a3, PointerByReference a4);
   long urnet_sidecar_listeners_add_listener(long a0, urnet_sidecar_listeners_on_listeners_changed_cb a1, urnet_sidecar_listeners_on_ui_request_cb a2, Pointer a3, PointerByReference a4);
   byte urnet_sidecar_listeners_confirm(long a0, PointerByReference a1);
   byte urnet_sidecar_listeners_hide(long a0, long a1, String a2, byte a3, PointerByReference a4);

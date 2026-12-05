@@ -1281,6 +1281,7 @@ class SidecarDiscovery;
 class SidecarEnclaves;
 class SidecarEvs;
 class SidecarHarness;
+class SidecarHarnessWork;
 class SidecarListeners;
 class SidecarMail;
 class SidecarMailBook;
@@ -31300,6 +31301,7 @@ struct SidecarForwardKeyStore {
 	std::function<int64_t(std::string name, std::string value_base64)> put_secret;
 };
 using SidecarHarnessListener = std::function<void(std::string event_json)>;
+using SidecarHarnessWorkListener = std::function<void(std::string state_json)>;
 using SidecarHistoryCallback = std::function<void(std::optional<SidecarHistory> result, std::optional<std::string> err_param)>;
 struct SidecarKeyStore {
 	std::function<int64_t(std::string name)> delete_secret;
@@ -33380,6 +33382,17 @@ public:
 	void setForeground(bool foreground) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
 	void steer(const std::string& agent_id, const std::string& text) const;
+	SidecarHarnessWork work(const std::string& agent_id, const std::string& run_id) const;
+};
+
+class SidecarHarnessWork final : public detail::Handle {
+public:
+	SidecarHarnessWork() = default;
+	explicit SidecarHarnessWork(uint64_t h) : detail::Handle(h) {}
+	std::string earlierGoals(const std::string& before) const;
+	std::string items(const std::string& query_json) const;
+	std::string state() const;
+	Sub subscribe(SidecarHarnessWorkListener listener) const;
 };
 
 class SidecarListeners final : public detail::Handle {
@@ -39352,6 +39365,18 @@ inline void oneshot_sidecar_harness(void* user_data, const char* event_json) {
 	} catch (...) {
 	}
 	delete f;
+}
+
+inline void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept {
+	try {
+		auto* listener = static_cast<SidecarHarnessWorkListener*>(user_data);
+		(*listener)(std::string(state_json ? state_json : ""));
+	} catch (...) {
+		// A callback exception can contain private Work text.
+	}
+}
+inline void release_sidecar_harness_work(void* user_data) noexcept {
+	delete static_cast<SidecarHarnessWorkListener*>(user_data);
 }
 
 inline void retained_sidecar_history(void* user_data, const char* result_json, const char* err_param) {
@@ -51217,6 +51242,55 @@ inline void SidecarHarness::steer(const std::string& agent_id, const std::string
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_steer failed");
 	}
+}
+inline SidecarHarnessWork SidecarHarness::work(const std::string& agent_id, const std::string& run_id) const {
+	char* err_c = nullptr;
+	SidecarHarnessWork r(urnet_sidecar_harness_work(handle(), agent_id.c_str(), run_id.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
+inline std::string SidecarHarnessWork::earlierGoals(const std::string& before) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_work_earlier_goals(handle(), before.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarnessWork::items(const std::string& query_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_work_items(handle(), query_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarnessWork::state() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_work_state(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline Sub SidecarHarnessWork::subscribe(SidecarHarnessWorkListener listener) const {
+	if (!handle()) {
+		return Sub{};
+	}
+	std::unique_ptr<SidecarHarnessWorkListener> capture;
+	if (listener) {
+		capture = std::make_unique<SidecarHarnessWorkListener>(std::move(listener));
+	}
+	const auto callback = capture ? &detail::owned_sidecar_harness_work : nullptr;
+	const auto release = capture ? &detail::release_sidecar_harness_work : nullptr;
+	char* err_c = nullptr;
+	const auto sub = urnet_sidecar_harness_work_subscribe(handle(), callback, capture.release(), release, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return Sub(sub);
 }
 inline Sub SidecarListeners::addListener(SidecarListenersListener listener) const {
 	std::shared_ptr<SidecarListenersListener> listener_fn;

@@ -1551,6 +1551,9 @@ typedef char* (*urnet_sidecar_forward_key_store_get_secret_cb)(void* user_data, 
 typedef int64_t (*urnet_sidecar_forward_key_store_put_secret_cb)(void* user_data, const char* name, const char* value_base64);
 /* SidecarHarnessListener */
 typedef void (*urnet_sidecar_harness_cb)(void* user_data, const char* event_json);
+/* SidecarHarnessWorkListener */
+typedef void (*urnet_sidecar_harness_work_cb)(void* user_data, const char* state_json);
+typedef void (*urnet_sidecar_harness_work_release_cb)(void* user_data);
 /* SidecarHistoryCallback */
 typedef void (*urnet_sidecar_history_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarKeyStore */
@@ -3402,6 +3405,17 @@ bool urnet_sidecar_harness_set_auto_expire(uint64_t self, bool on, char** out_er
 void urnet_sidecar_harness_set_foreground(uint64_t self, bool foreground);
 bool urnet_sidecar_harness_set_model(uint64_t self, const char* agent_id, const char* model, char** out_error);
 bool urnet_sidecar_harness_steer(uint64_t self, const char* agent_id, const char* text, char** out_error);
+uint64_t urnet_sidecar_harness_work(uint64_t self, const char* agent_id, const char* run_id, char** out_error);
+
+/* ----- SidecarHarnessWork ----- */
+
+char* urnet_sidecar_harness_work_earlier_goals(uint64_t self, const char* before, char** out_error);
+char* urnet_sidecar_harness_work_items(uint64_t self, const char* query_json, char** out_error);
+char* urnet_sidecar_harness_work_state(uint64_t self, char** out_error);
+/* Passing release_user_data transfers ownership on entry, even if registration fails.
+ * It receives listener_user_data once after retirement and all admitted calls finish.
+ * Without it, the caller keeps the callback data alive through admitted calls. */
+uint64_t urnet_sidecar_harness_work_subscribe(uint64_t self, urnet_sidecar_harness_work_cb listener_on_work_state, void* listener_user_data, urnet_sidecar_harness_work_release_cb release_user_data, char** out_error);
 
 /* ----- SidecarListeners ----- */
 

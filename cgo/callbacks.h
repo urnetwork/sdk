@@ -417,6 +417,8 @@ typedef int64_t (*urnet_sidecar_forward_key_store_put_secret_cb)(void* user_data
 int64_t urnet_invoke_sidecar_forward_key_store_put_secret(urnet_sidecar_forward_key_store_put_secret_cb cb, void* user_data, const char* name, const char* value_base64);
 typedef void (*urnet_sidecar_harness_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_harness(urnet_sidecar_harness_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_sidecar_harness_work_cb)(void* user_data, const char* state_json);
+typedef void (*urnet_sidecar_harness_work_release_cb)(void* user_data);
 typedef void (*urnet_sidecar_history_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_history(urnet_sidecar_history_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef int64_t (*urnet_sidecar_key_store_delete_secret_cb)(void* user_data, const char* name);
