@@ -1,9 +1,11 @@
 package sdk
 
 // tunnel_local_routes_contract_test.go — the cross-platform contract for the
-// one list of local destinations (tunnel_local_routes.go). Android and Apple
-// read the list from the sdk at run time and keep copies only as test
-// fixtures; Windows and Linux compile a copy into the app. Each platform's
+// one list of local destinations (tunnel_local_routes.go). Apple reads the
+// list from the sdk at run time and keeps copies only as test fixtures.
+// Android reads it at run time too, and compiles a copy for its Always-on
+// guard, which runs before first unlock, where the sdk cannot load. Windows
+// and Linux compile a copy into the app. Each platform's
 // own tests hold its copy to this package's source; these tests hold the
 // source to the exported getters, and every copy in the app checkouts beside
 // this repository to the exported getters, in order, so no platform can drift
@@ -130,10 +132,10 @@ var tunnelLocalRoutesPlatformCopies = []struct {
 		platform: "android",
 		marker:   "app/app/src/main/java/com/bringyour/network/MainService.kt",
 		copies: []tunnelLocalRoutesCopy{
-			{path: "app/app/src/test/java/com/bringyour/network/VpnRouteFixtures.kt", name: "excludedRoutesIpv4", extract: tunnelLocalRoutesQuotedBlock("val excludedRoutesIpv4 = listOf(", ")"), want: GetTunnelExcludedRoutesIpv4},
-			{path: "app/app/src/test/java/com/bringyour/network/VpnRouteFixtures.kt", name: "excludedRoutesIpv6", extract: tunnelLocalRoutesQuotedBlock("val excludedRoutesIpv6 = listOf(", ")"), want: GetTunnelExcludedRoutesIpv6},
-			{path: "app/app/src/test/java/com/bringyour/network/VpnRouteFixtures.kt", name: "captureRoutesIpv4", extract: tunnelLocalRoutesQuotedBlock("val captureRoutesIpv4 = listOf(", ")"), want: GetTunnelCaptureRoutesIpv4},
-			{path: "app/app/src/test/java/com/bringyour/network/VpnRouteFixtures.kt", name: "captureRoutesIpv6", extract: tunnelLocalRoutesQuotedBlock("val captureRoutesIpv6 = listOf(", ")"), want: GetTunnelCaptureRoutesIpv6},
+			{path: "app/app/src/main/java/com/bringyour/network/VpnLocalRoutes.kt", name: "excludedRoutesIpv4", extract: tunnelLocalRoutesQuotedBlock("val excludedRoutesIpv4 = listOf(", ")"), want: GetTunnelExcludedRoutesIpv4},
+			{path: "app/app/src/main/java/com/bringyour/network/VpnLocalRoutes.kt", name: "excludedRoutesIpv6", extract: tunnelLocalRoutesQuotedBlock("val excludedRoutesIpv6 = listOf(", ")"), want: GetTunnelExcludedRoutesIpv6},
+			{path: "app/app/src/main/java/com/bringyour/network/VpnLocalRoutes.kt", name: "captureRoutesIpv4", extract: tunnelLocalRoutesQuotedBlock("val captureRoutesIpv4 = listOf(", ")"), want: GetTunnelCaptureRoutesIpv4},
+			{path: "app/app/src/main/java/com/bringyour/network/VpnLocalRoutes.kt", name: "captureRoutesIpv6", extract: tunnelLocalRoutesQuotedBlock("val captureRoutesIpv6 = listOf(", ")"), want: GetTunnelCaptureRoutesIpv6},
 		},
 	},
 	{
@@ -202,8 +204,9 @@ func TestTunnelLocalRoutesSourceListsAreTheExportedLists(t *testing.T) {
 // Every platform's copy of the list, and of its complement where the platform
 // keeps one, equals the exported list in the sdk's order: the route tables
 // and firewall permits Windows and Linux compile in, Windows' selftest
-// capture set, and the fixtures Android's and Apple's route tests feed the
-// real route builders (those apps read the sdk at run time).
+// capture set, the copy Android's Always-on guard installs before first
+// unlock (its fixtures read that copy), and the fixtures Apple's route tests
+// feed the real route builder.
 func TestTunnelLocalRoutesPlatformCopiesAreTheExportedLists(t *testing.T) {
 	root := os.Getenv("URNETWORK_SOURCE_ROOT")
 	if root == "" {
