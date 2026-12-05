@@ -331,11 +331,9 @@ func TestDeviceRemoteConnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			testingInstallConnectTapService(t, deviceRemote, server)
 
 			location := testingConnectStateLocation("tapped")
-			writeDone := make(chan struct{})
-			go func() {
-				defer close(writeDone)
-				testCase.write(deviceRemote, location)
-			}()
+			// the write returns at once, and the remote's writer makes its rpc
+			// (device_remote_write_queue.go)
+			testCase.write(deviceRemote, location)
 
 			// the device holds the write: its old window is still current
 			select {
@@ -346,11 +344,7 @@ func TestDeviceRemoteConnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			connect.AssertEqual(t, len(recorder.get()), 0)
 
 			server.releaseWrites()
-			select {
-			case <-writeDone:
-			case <-time.After(15 * time.Second):
-				t.Fatal("the write did not return after the device applied it")
-			}
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 			// announced by the write, before any report from the device
 			connect.AssertEqual(t, recorder.get(), []string{"location:tapped", "connect:true"})
 			server.stateLock.Lock()
@@ -393,11 +387,9 @@ func TestDeviceRemoteDisconnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			}
 			testingInstallConnectTapService(t, deviceRemote, server)
 
-			writeDone := make(chan struct{})
-			go func() {
-				defer close(writeDone)
-				testCase.write(deviceRemote)
-			}()
+			// the write returns at once, and the remote's writer makes its rpc
+			// (device_remote_write_queue.go)
+			testCase.write(deviceRemote)
 			select {
 			case <-server.entered:
 			case <-time.After(15 * time.Second):
@@ -406,11 +398,7 @@ func TestDeviceRemoteDisconnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			connect.AssertEqual(t, recorder.get(), []string{"location:connected", "connect:true"})
 
 			server.releaseWrites()
-			select {
-			case <-writeDone:
-			case <-time.After(15 * time.Second):
-				t.Fatal("the write did not return after the device applied it")
-			}
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 			// announced by the write, before any report from the device
 			connect.AssertEqual(t, recorder.get(), []string{
 				"location:connected", "connect:true",
@@ -671,6 +659,9 @@ func TestDeviceRemoteDeviceDisconnectAfterCoalescedEchoIsTold(t *testing.T) {
 	deviceRemote.Reconnect(location)
 	deviceRemote.SetConnectLocation(nil)
 	deviceRemote.Reconnect(location)
+	// the device has the three taps, delivered in the background
+	// (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	// the coalesced push of the final state
 	testingReportConnectState(t, deviceRemote, location, true)
@@ -754,6 +745,9 @@ func TestDeviceRemoteConcurrentConnectWritesTellTheLatestLast(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("the first write did not return")
 	}
+	// the writes are delivered, and told, in the background
+	// (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	events := recorder.get()
 	if len(events) == 0 || events[len(events)-1] != "connect:false" {
@@ -841,6 +835,8 @@ func TestDeviceRemoteConnectListenerGapThenDeviceDisconnectIsTold(t *testing.T) 
 	firstConnectSub := deviceRemote.AddConnectChangeListener(first)
 	deviceRemote.Reconnect(location)
 	deviceRemote.SetConnectLocation(nil)
+	// delivered in the background (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	// the device's report of the disconnect
 	testingReportConnectState(t, deviceRemote, nil, false)
 	testingAssertConnectStateLastHeard(t, deviceRemote, first, "nil", false)
@@ -1027,6 +1023,9 @@ func TestDeviceRemoteConnectGridKeptAcrossRpcReconnect(t *testing.T) {
 
 	location := testingConnectStateLocation("connected")
 	controller.Connect(location)
+	// the connect's writes, delivered in the background
+	// (device_remote_write_queue.go), before the device's own later change
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	grid := controller.GetGrid()
 	if grid == nil {
 		t.Fatal("the connect built no grid")

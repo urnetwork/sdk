@@ -51,8 +51,8 @@ import (
 // not an app listens, so their getters answer the device's last report, not
 // a value from before a change nothing reported.
 //
-// A write still waits for its own rpc (device_remote_rpc_unlocked.go), and so
-// does a listener add.
+// A write returns at once too: its rpc is made on the remote's writer
+// (device_remote_write_queue.go). A listener add still waits for its rpc.
 
 // The answer a read with no value of the remote's own last got, and the
 // connection it came from.

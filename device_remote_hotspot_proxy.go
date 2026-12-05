@@ -18,6 +18,7 @@ package sdk
 // The listeners also hear the device process come and go (remoteChanged).
 
 import (
+	"errors"
 	"reflect"
 
 	"github.com/urnetwork/connect"
@@ -115,33 +116,33 @@ func (self *DeviceRemote) SetHotspotProxyEnabled(enabled bool) {
 	if self.hostedIncompatibleGuarded("SetHotspotProxyEnabled") {
 		return
 	}
-	queued := func() bool {
-		defer self.lockCommand()()
-
-		if self.service == nil {
+	// delivered in the background (device_remote_write_queue.go)
+	deviceRemoteWrite(
+		self,
+		"HotspotProxyEnabled",
+		func() bool {
 			self.state.HotspotProxyEnabled.Set(enabled)
 			return true
-		}
-		err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
+		},
+		func(rpcService *rpcClient, rpcCleanup func()) error {
 			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetHotspotProxyEnabled", enabled, rpcCleanup)
-		})
-		switch {
-		case err == nil:
-			// the device process pushes the status it changed to
-			self.state.HotspotProxyEnabled.Unset()
-			return false
-		case rpcMissingMethodError(err):
-			self.state.HotspotProxyEnabled.Unset()
-			self.log.Infof("[dr]hotspot proxy choice dropped: the device process has no setter")
-			return false
-		default:
-			self.state.HotspotProxyEnabled.Set(enabled)
-			return true
-		}
-	}()
-	if queued {
-		self.notifyHotspotProxyStatusChanged()
-	}
+		},
+		func(err error) func() {
+			switch {
+			case err == nil:
+				// the device process pushes the status it changed to
+				self.state.HotspotProxyEnabled.Unset()
+				return nil
+			case rpcMissingMethodError(err):
+				self.state.HotspotProxyEnabled.Unset()
+				self.log.Infof("[dr]hotspot proxy choice dropped: the device process has no setter")
+				return nil
+			default:
+				// queued: the listeners hear the queued choice
+				return self.notifyHotspotProxyStatusChanged
+			}
+		},
+	)
 }
 
 // RegenerateHotspotProxyCredentials asks the device process for new
@@ -152,19 +153,26 @@ func (self *DeviceRemote) RegenerateHotspotProxyCredentials() {
 	if self.hostedIncompatibleGuarded("RegenerateHotspotProxyCredentials") {
 		return
 	}
-	defer self.lockCommand()()
-
-	if self.service == nil {
-		self.log.Infof("[dr]hotspot proxy credentials not renewed: the device process cannot be reached")
-		return
-	}
-	var noArg RpcNoArg
-	err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
-		return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.RegenerateHotspotProxyCredentials", noArg, rpcCleanup)
-	})
-	if err != nil && rpcMissingMethodError(err) {
-		self.log.Infof("[dr]hotspot proxy credentials not renewed: the device process has no proxy")
-	}
+	// delivered in the background, and dropped while the rpc is down
+	// (device_remote_write_queue.go)
+	deviceRemoteWrite(
+		self,
+		"",
+		nil,
+		func(rpcService *rpcClient, rpcCleanup func()) error {
+			var noArg RpcNoArg
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.RegenerateHotspotProxyCredentials", noArg, rpcCleanup)
+		},
+		func(err error) func() {
+			switch {
+			case errors.Is(err, errDeviceRemoteNoService):
+				self.log.Infof("[dr]hotspot proxy credentials not renewed: the device process cannot be reached")
+			case err != nil && rpcMissingMethodError(err):
+				self.log.Infof("[dr]hotspot proxy credentials not renewed: the device process has no proxy")
+			}
+			return nil
+		},
+	)
 }
 
 // The status mirrors as the share status does: the device's callback is

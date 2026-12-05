@@ -140,6 +140,7 @@ func TestDeviceRemoteDnsPresetOverTheRpc(t *testing.T) {
 
 	selected := testingPresetSettings(t, "alpha-ads", "")
 	deviceRemote.SetDnsResolverSettings(selected)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceLocal.GetDnsResolverSettings().PresetId, "alpha-ads")
 	connect.AssertEqual(t, testingDnsResolverSettingsValue(deviceRemote.GetDnsResolverSettings()), testingDnsResolverSettingsValue(selected))
 	listener.next(t, "of the selection over the rpc", func(status *DnsResolverStatus) bool { return status.PresetId == "alpha-ads" })

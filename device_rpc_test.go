@@ -227,6 +227,7 @@ func TestDeviceRemoteSimple(t *testing.T) {
 	connect.AssertEqual(t, true, deviceLocal.GetOffline())
 
 	deviceRemote.SetOffline(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, false, deviceRemote.GetOffline())
 	connect.AssertEqual(t, false, deviceLocal.GetOffline())
 
@@ -239,6 +240,7 @@ func TestDeviceRemoteSimple(t *testing.T) {
 	listener := &testing_offlineChangeListener{}
 	sub := deviceRemote.AddOfflineChangeListener(listener)
 	deviceRemote.SetOffline(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	// the write tells the listener itself once the device applied it, before
 	// the device's report (device_remote_setting_state.go)
 	listener.with(func() {
@@ -903,6 +905,7 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 	overrides := NewBlockActionOverrideList()
 	overrides.Add(override)
 	deviceRemote.SetBlockActionOverrides(overrides)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	localOverrides := deviceLocal.GetBlockActionOverrides()
 	connect.AssertEqual(t, localOverrides.Len(), 1)
@@ -941,21 +944,31 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 		Hosts:         hosts2,
 		BlockOverride: &BlockOverride{Block: false},
 	}
+	remoteOverridesListener.clear()
 	deviceRemote.AddBlockActionOverride(override2)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	connect.AssertEqual(t, deviceLocal.GetBlockActionOverrides().Len(), 2)
+	// the device's report of the list before the add can land after the add,
+	// as it could land after a setter's rpc before. The device reports in
+	// order: once the remote heard the list with the add, none from before it
+	// can land after
+	testingRemoteHeardBlockActionOverrides(t, remoteOverridesListener, 2)
 	remoteOverrides = deviceRemote.GetBlockActionOverrides()
 	connect.AssertEqual(t, remoteOverrides.Len(), 2)
 	connect.AssertEqual(t, remoteOverrides, deviceLocal.GetBlockActionOverrides())
 	connect.AssertEqual(t, remoteOverrides.Get(1).OverrideId, override2.OverrideId)
 	connect.AssertEqual(t, remoteOverrides.Get(1).BlockOverride, &BlockOverride{Block: false})
 
+	remoteOverridesListener.clear()
 	deviceRemote.RemoveBlockActionOverride(override2.OverrideId)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	connect.AssertEqual(t, deviceLocal.GetBlockActionOverrides().Len(), 1)
-	// the device's report of the add can land after the remove, as it could
-	// before; the read the getter starts brings the remote back to the device
-	remoteOverrides = testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetBlockActionOverrides)
+	// as for the add: once the remote heard the list with the remove, no
+	// report from before it can land after
+	testingRemoteHeardBlockActionOverrides(t, remoteOverridesListener, 1)
+	remoteOverrides = deviceRemote.GetBlockActionOverrides()
 	connect.AssertEqual(t, remoteOverrides.Len(), 1)
 	connect.AssertEqual(t, remoteOverrides.Get(0).OverrideId, override.OverrideId)
 
@@ -984,6 +997,7 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 	// and the local listener fires when changed via the remote
 	localOverridesListener.clear()
 	deviceRemote.RemoveBlockActionOverride(override3.OverrideId)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, testing_waitFor(10*time.Second, func() bool {
 		found := false
 		localOverridesListener.with(func() {
@@ -1009,6 +1023,7 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 		EnableFallback:        true,
 	}
 	deviceRemote.SetDnsResolverSettings(dnsResolverSettings)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	localDns := deviceLocal.GetDnsResolverSettings()
 	connect.AssertNotEqual(t, localDns, nil)
@@ -1776,6 +1791,7 @@ func TestDeviceRemoteSelfSignedCert(t *testing.T) {
 
 	// state propagates over the tls connection in both directions
 	deviceRemote.SetOffline(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceRemote.GetOffline(), false)
 	connect.AssertEqual(t, deviceLocal.GetOffline(), false)
 
@@ -1931,6 +1947,7 @@ func TestDeviceRemoteSetRpcServerReset(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.waitForSync(5*time.Second), true)
 
 	deviceRemote.SetOffline(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceRemote.GetOffline(), false)
 	connect.AssertEqual(t, deviceLocal.GetOffline(), false)
 }
@@ -2001,6 +2018,7 @@ func TestDeviceLocalSetRpcServerRebind(t *testing.T) {
 
 	connect.AssertEqual(t, deviceRemote.waitForSync(5*time.Second), true)
 	deviceRemote.SetOffline(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceLocal.GetOffline(), false)
 }
 
@@ -2293,6 +2311,7 @@ func TestDeviceRpcKeyMaterialStrings(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.waitForSync(5*time.Second), true)
 
 	deviceRemote.SetOffline(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceRemote.GetOffline(), false)
 	connect.AssertEqual(t, deviceLocal.GetOffline(), false)
 }
@@ -2472,6 +2491,24 @@ func (self *testing_blockActionOverridesChangeListener) BlockActionOverridesChan
 
 	self.event = true
 	self.blockActionOverrides = blockActionOverrides
+}
+
+// Returns once the remote's listener, since it was cleared, has heard the
+// device's report of a list of `count` overrides. The bound ends a broken run.
+func testingRemoteHeardBlockActionOverrides(t *testing.T, listener *testing_blockActionOverridesChangeListener, count int) {
+	t.Helper()
+	heard := testing_waitFor(10*time.Second, func() bool {
+		heard := false
+		listener.with(func() {
+			heard = listener.event &&
+				listener.blockActionOverrides != nil &&
+				listener.blockActionOverrides.Len() == count
+		})
+		return heard
+	})
+	if !heard {
+		t.Fatalf("the remote never heard the device's report of its %d overrides", count)
+	}
 }
 
 type testing_dnsResolverSettingsChangeListener struct {

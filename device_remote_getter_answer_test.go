@@ -40,6 +40,9 @@ type deviceRpcAnswerGate struct {
 	release   chan struct{}
 	// the service methods watched for, each closed once its request is written
 	serviceMethodWrittens map[string]chan struct{}
+	// the service methods whose next request breaks the stream instead of
+	// reaching the device process
+	failServiceMethods map[string]bool
 }
 
 func newDeviceRpcAnswerGate() *deviceRpcAnswerGate {
@@ -112,6 +115,11 @@ func (self *gatedDeviceRpcConn) Read(b []byte) (int, error) {
 }
 
 func (self *gatedDeviceRpcConn) Write(b []byte) (int, error) {
+	if self.gate.failsWrite(b) {
+		// the device process goes away as the request is sent: it never has it
+		self.Conn.Close()
+		return 0, net.ErrClosed
+	}
 	n, err := self.Conn.Write(b)
 	self.gate.wrote(b[:n])
 	return n, err
