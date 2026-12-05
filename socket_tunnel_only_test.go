@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -229,5 +230,101 @@ func TestDeviceLocalTunnelOnlyDialRefusesTheLocalRoute(t *testing.T) {
 	device.tunnelOnlySockets.mu.Unlock()
 	if tun != nil {
 		t.Fatal("a refused tunnel-only dial created its tun")
+	}
+}
+
+// A remote route that answers every SYN of the first tcp flow to port with a
+// reset, as an exit leaving the window answers the dial it carried, and
+// carries everything else to the test network's peer.
+type tunnelOnlyExitResetNat struct {
+	*socketTestNAT
+	device *DeviceLocal
+	port   uint16
+
+	stateLock sync.Mutex
+	// the source port of the first flow, zero until its SYN
+	resetSourcePort uint16
+	resetCount      int
+	forwardSynCount int
+}
+
+func (self *tunnelOnlyExitResetNat) SendPacket(source connect.TransferPath, provideMode protocol.ProvideMode, packet []byte, timeout time.Duration) bool {
+	ipPacket := gopacket.NewPacket(packet, layers.LayerTypeIPv4, gopacket.Default)
+	ip, _ := ipPacket.Layer(layers.LayerTypeIPv4).(*layers.IPv4)
+	tcp, _ := ipPacket.Layer(layers.LayerTypeTCP).(*layers.TCP)
+	if ip == nil || tcp == nil || uint16(tcp.DstPort) != self.port || !tcp.SYN || tcp.ACK {
+		return self.socketTestNAT.SendPacket(source, provideMode, packet, timeout)
+	}
+	reset := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.resetSourcePort == 0 {
+			self.resetSourcePort = uint16(tcp.SrcPort)
+		}
+		if self.resetSourcePort == uint16(tcp.SrcPort) {
+			self.resetCount += 1
+			return true
+		}
+		self.forwardSynCount += 1
+		return false
+	}()
+	if !reset {
+		return self.socketTestNAT.SendPacket(source, provideMode, packet, timeout)
+	}
+	replyIp := &layers.IPv4{
+		Version: 4, TTL: 64, Protocol: layers.IPProtocolTCP,
+		SrcIP: ip.DstIP, DstIP: ip.SrcIP,
+	}
+	replyTcp := &layers.TCP{
+		SrcPort: tcp.DstPort, DstPort: tcp.SrcPort,
+		Ack: tcp.Seq + 1, RST: true, ACK: true,
+	}
+	connect.MessagePoolReturn(packet)
+	if err := replyTcp.SetNetworkLayerForChecksum(replyIp); err != nil {
+		return true
+	}
+	buffer := gopacket.NewSerializeBuffer()
+	if err := gopacket.SerializeLayers(buffer, gopacket.SerializeOptions{FixLengths: true, ComputeChecksums: true}, replyIp, replyTcp); err != nil {
+		return true
+	}
+	reply := buffer.Bytes()
+	path, _ := connect.ParseIpPath(reply)
+	// delivered off the tun's pump, as a reply from the network is
+	go self.device.receive(connect.TransferPath{}, protocol.ProvideMode_Network, path, reply)
+	return true
+}
+
+func (self *tunnelOnlyExitResetNat) counts() (resetCount int, forwardSynCount int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.resetCount, self.forwardSynCount
+}
+
+// A hotspot dial whose first attempt an exit leaving the window resets fails
+// over within the one dial: the tunnel-only tun replaces the reset attempt
+// with a fresh flow at once, which reaches the origin, where a single attempt
+// returned the reset to the proxy.
+func TestDeviceLocalTunnelOnlyDialFailsOverFromAnExitReset(t *testing.T) {
+	network := newSocketTestNetwork(t)
+	t.Cleanup(network.device.tunnelOnlySockets.closeAndWait)
+	echo := network.echo(t, "tcp4", 7021)
+	nat := &tunnelOnlyExitResetNat{
+		socketTestNAT: network.nat,
+		device:        network.device,
+		port:          7021,
+	}
+	network.device.sendRoute.Store(&deviceLocalSendRoute{remoteUserNatClient: nat})
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := network.device.DialTunnelOnlyContext(ctx, "tcp4", echo)
+	if err != nil {
+		resetCount, forwardSynCount := nat.counts()
+		t.Fatalf("the tunnel-only dial returned %v after %d resets and %d forwarded SYNs, want a fresh attempt to reach the origin", err, resetCount, forwardSynCount)
+	}
+	defer conn.Close()
+	socketRoundTrip(t, conn, []byte("after the exit left"), false)
+	if resetCount, forwardSynCount := nat.counts(); resetCount < 1 || forwardSynCount < 1 {
+		t.Fatalf("%d resets and %d forwarded SYNs, want the first flow reset and a fresh one carried", resetCount, forwardSynCount)
 	}
 }
