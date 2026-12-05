@@ -14,24 +14,114 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// Stands in for the hotspot package's proxy: it answers the status it is
-// given and records the calls that reach it.
+// Stands in for the hotspot package's proxy: it answers the status and the
+// devices it is given and records the calls that reach it.
 type testingHotspotProxy struct {
 	stateLock             sync.Mutex
 	status                *HotspotProxyStatus
+	devices               *HotspotProxyDevices
 	enabledCalls          []bool
 	regenerateCount       int
 	closed                bool
 	statusChangeListeners *connect.CallbackList[HotspotProxyStatusChangeListener]
 	// told each SetEnabled, for a wait across the rpc
 	enabledCalled chan bool
+
+	devicesChangeListeners *connect.CallbackList[HotspotProxyDevicesChangeListener]
+	deviceEventListeners   *connect.CallbackList[HotspotProxyDeviceEventListener]
+	// each device action as "disconnect <id>", "allow <id>", "label <id> <label>"
+	// or "notify <bool>", told as it reaches the proxy
+	deviceCalls chan string
+	// while not nil, a disconnect waits here: an action the device holds
+	disconnectGate chan struct{}
 }
 
 func newTestingHotspotProxy(status *HotspotProxyStatus) *testingHotspotProxy {
 	return &testingHotspotProxy{
-		status:                status,
-		statusChangeListeners: connect.NewCallbackList[HotspotProxyStatusChangeListener](),
-		enabledCalled:         make(chan bool, 16),
+		status:                 status,
+		devices:                newEmptyHotspotProxyDevices(),
+		statusChangeListeners:  connect.NewCallbackList[HotspotProxyStatusChangeListener](),
+		enabledCalled:          make(chan bool, 16),
+		devicesChangeListeners: connect.NewCallbackList[HotspotProxyDevicesChangeListener](),
+		deviceEventListeners:   connect.NewCallbackList[HotspotProxyDeviceEventListener](),
+		deviceCalls:            make(chan string, 64),
+	}
+}
+
+func (self *testingHotspotProxy) GetDevices() *HotspotProxyDevices {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return copyHotspotProxyDevices(self.devices)
+}
+
+func (self *testingHotspotProxy) AddDevicesChangeListener(listener HotspotProxyDevicesChangeListener) Sub {
+	callbackId := self.devicesChangeListeners.Add(listener)
+	return newSub(func() {
+		self.devicesChangeListeners.Remove(callbackId)
+	})
+}
+
+func (self *testingHotspotProxy) AddDeviceEventListener(listener HotspotProxyDeviceEventListener) Sub {
+	callbackId := self.deviceEventListeners.Add(listener)
+	return newSub(func() {
+		self.deviceEventListeners.Remove(callbackId)
+	})
+}
+
+func (self *testingHotspotProxy) DisconnectDevice(deviceId string) {
+	gate := func() chan struct{} {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.disconnectGate
+	}()
+	if gate != nil {
+		<-gate
+	}
+	self.deviceCalls <- "disconnect " + deviceId
+}
+
+func (self *testingHotspotProxy) AllowDevice(deviceId string) {
+	self.deviceCalls <- "allow " + deviceId
+}
+
+func (self *testingHotspotProxy) SetDeviceLabel(deviceId string, label string) {
+	self.deviceCalls <- "label " + deviceId + " " + label
+}
+
+func (self *testingHotspotProxy) SetNotifyOnJoin(notifyOnJoin bool) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.devices.NotifyOnJoin = notifyOnJoin
+	}()
+	if notifyOnJoin {
+		self.deviceCalls <- "notify true"
+	} else {
+		self.deviceCalls <- "notify false"
+	}
+	self.devicesChanged()
+}
+
+// Changes the devices as the real proxy does, and tells.
+func (self *testingHotspotProxy) setDevices(update func(devices *HotspotProxyDevices)) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		update(self.devices)
+	}()
+	self.devicesChanged()
+}
+
+func (self *testingHotspotProxy) devicesChanged() {
+	for _, listener := range self.devicesChangeListeners.Get() {
+		listener.HotspotProxyDevicesChanged(self.GetDevices())
+	}
+}
+
+// Tells an event as the real proxy does.
+func (self *testingHotspotProxy) event(event *HotspotProxyDeviceEvent) {
+	for _, listener := range self.deviceEventListeners.Get() {
+		listener.HotspotProxyDeviceEvent(copyHotspotProxyDeviceEvent(event))
 	}
 }
 

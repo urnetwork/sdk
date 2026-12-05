@@ -61,6 +61,7 @@ package hotspot
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -70,6 +71,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -124,6 +126,47 @@ type hotspotProxySettings struct {
 	// the proxy reads none. Non-positive reads them only when the proxy is
 	// turned on.
 	systemInterfacePollInterval time.Duration
+
+	// The devices (devices.go, sdk PROXY-DEVICES.md).
+
+	// The most devices tracked at once. A connection from another address is
+	// closed as it is accepted, as one over maxConnectionCount is. A device
+	// holds a connection while it is new, so the connection cap bounds the
+	// devices with open connections, and this bounds the ones waiting out the
+	// idle timeout; a phone's hotspot serves 5 to 10 devices. Non-positive is
+	// no limit.
+	maxDeviceCount int
+	// How long a joined device with no open connection stays before it
+	// leaves: the proxy's read timeout, which also closes a connection a
+	// device leaves idle, so a device that only paused is not told as leaving
+	// and joining again. Non-positive leaves at the next sample.
+	deviceIdleTimeout time.Duration
+	// How often the devices' counters are read for their rate and activity,
+	// and idle devices leave, while there are devices: the rate's window.
+	deviceSampleInterval time.Duration
+	// The most blocked addresses kept; a block past it drops the oldest.
+	// Non-positive is no limit.
+	maxBlockedDeviceCount int
+	// The most labels kept; a label past it drops the least recently set.
+	// Non-positive is no limit.
+	maxDeviceLabelCount int
+	// The most characters of a label. Non-positive is no limit.
+	maxDeviceLabelLength int
+	// The most events waiting for the listeners, which must not block; past
+	// it the oldest are dropped. Non-positive is no limit.
+	maxPendingDeviceEventCount int
+	// How long after the proxy starts, or makes new credentials, a device that
+	// was joined when it last stopped joins again as a rejoin, which notifies
+	// no one: the devices of a hotspot reconnect within seconds of a restart,
+	// and a slow one within a few minutes. Non-positive makes every join new.
+	rejoinWindow time.Duration
+	// The host names the hotspot's dhcp leases give, by address
+	// (hostnames.go), read as a device joins. Nil knows none.
+	hostNames func() map[netip.Addr]string
+	// The devices' clock and their wait for the next sample. Tests drive
+	// both.
+	now               func() time.Time
+	deviceSampleAfter func(delay time.Duration) <-chan time.Time
 }
 
 func defaultHotspotProxySettings() *hotspotProxySettings {
@@ -141,6 +184,17 @@ func defaultHotspotProxySettings() *hotspotProxySettings {
 		socksProxySettings:          proxy.DefaultSocksProxySettings(),
 		systemInterfaces:            nil,
 		systemInterfacePollInterval: 5 * time.Second,
+		maxDeviceCount:              64,
+		deviceIdleTimeout:           5 * time.Minute,
+		deviceSampleInterval:        time.Second,
+		maxBlockedDeviceCount:       64,
+		maxDeviceLabelCount:         64,
+		maxDeviceLabelLength:        64,
+		maxPendingDeviceEventCount:  256,
+		rejoinWindow:                5 * time.Minute,
+		hostNames:                   nil,
+		now:                         time.Now,
+		deviceSampleAfter:           time.After,
 	}
 }
 
@@ -193,16 +247,21 @@ func (self *hotspotProxyWindowStatusListener) WindowStatusChanged(windowStatus *
 	self.changed()
 }
 
-// Where the proxy keeps the owner's choice and the credentials.
+// Where the proxy keeps the owner's choice and the credentials, and of its
+// devices the notify on join setting, the labels and the blocked addresses.
 type hotspotProxyStore interface {
 	GetHotspotProxyPreferences() *sdk.HotspotProxyPreferences
 	SetHotspotProxyPreferences(preferences *sdk.HotspotProxyPreferences) error
+	GetHotspotProxyDevicePreferences() *sdk.HotspotProxyDevicePreferences
+	SetHotspotProxyDevicePreferences(preferences *sdk.HotspotProxyDevicePreferences) error
 }
 
 // The store of a device without local state: the choice lasts for the device.
 type memoryHotspotProxyStore struct {
 	stateLock   sync.Mutex
 	preferences sdk.HotspotProxyPreferences
+	// as json, so a read never shares the lists of a write
+	devicePreferencesJson []byte
 }
 
 func (self *memoryHotspotProxyStore) GetHotspotProxyPreferences() *sdk.HotspotProxyPreferences {
@@ -216,6 +275,29 @@ func (self *memoryHotspotProxyStore) SetHotspotProxyPreferences(preferences *sdk
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.preferences = *preferences
+	return nil
+}
+
+func (self *memoryHotspotProxyStore) GetHotspotProxyDevicePreferences() *sdk.HotspotProxyDevicePreferences {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	preferences := sdk.NewHotspotProxyDevicePreferences()
+	if self.devicePreferencesJson != nil {
+		if err := json.Unmarshal(self.devicePreferencesJson, preferences); err != nil {
+			return sdk.NewHotspotProxyDevicePreferences()
+		}
+	}
+	return preferences
+}
+
+func (self *memoryHotspotProxyStore) SetHotspotProxyDevicePreferences(preferences *sdk.HotspotProxyDevicePreferences) error {
+	preferencesJson, err := json.Marshal(preferences)
+	if err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.devicePreferencesJson = preferencesJson
 	return nil
 }
 
@@ -252,6 +334,8 @@ type HotspotProxy struct {
 	connections *hotspotProxyConnectionBudget
 	// connections the screen closed
 	refusedCount atomic.Int64
+	// the devices on the proxy and their usage (devices.go)
+	devices *hotspotProxyDevices
 
 	// Serializes every change: the store write, then the listeners. bindings
 	// change only under it. A listen and a binding's teardown run under it,
@@ -291,6 +375,7 @@ func NewHotspotProxyWithDefaults(device *sdk.DeviceLocal) *HotspotProxy {
 func StartHotspotProxy(device *sdk.DeviceLocal) *HotspotProxy {
 	settings := defaultHotspotProxySettingsForPlatform(runtime.GOOS)
 	settings.systemInterfaces = systemHotspotInterfaces
+	settings.hostNames = systemHotspotHostNames
 	return newDeviceHotspotProxy(device, settings)
 }
 
@@ -351,6 +436,8 @@ func newHotspotProxy(
 	if preferences := store.GetHotspotProxyPreferences(); preferences != nil {
 		self.preferences = *preferences
 	}
+	self.devices = newHotspotProxyDevices(cancelCtx, settings, store, log)
+	self.devices.setEnabled(self.preferences.Enabled)
 
 	httpSettings := *settings.httpProxySettings
 	httpSettings.Log = log
@@ -373,7 +460,8 @@ func newHotspotProxy(
 	return self
 }
 
-// Closes every listener when the device or Close ends the context.
+// Closes every listener when the device or Close ends the context, and waits
+// for the devices to tell that every device left.
 func (self *HotspotProxy) run() {
 	defer close(self.runDone)
 	<-self.ctx.Done()
@@ -389,11 +477,13 @@ func (self *HotspotProxy) run() {
 		self.publishStatus()
 	}()
 	self.notifyStatusChanged()
+	<-self.devices.runDone
 }
 
 // Turns the proxy on or off and stores the choice. The first time it is turned
 // on it generates the credentials, which stay for later sessions. Off closes
-// every listener and every connection.
+// every listener and every connection, every device leaves, and the usage is
+// cleared.
 func (self *HotspotProxy) SetEnabled(enabled bool) {
 	changed := func() bool {
 		self.operationLock.Lock()
@@ -422,7 +512,15 @@ func (self *HotspotProxy) SetEnabled(enabled bool) {
 			return false
 		}
 		self.storePreferencesWithLock(next)
+		if next.Enabled {
+			// admitting before the listeners start
+			self.devices.setEnabled(true)
+		}
 		self.reconcileWithLock(false)
+		if !next.Enabled {
+			// once the listeners and their connections are closed
+			self.devices.setEnabled(false)
+		}
 		return true
 	}()
 	if changed {
@@ -439,7 +537,8 @@ func (self *HotspotProxy) GetEnabled() bool {
 
 // Replaces the credentials with new ones. Every connection signed in with the
 // old ones is closed: the listeners restart, and only the new credentials
-// sign in.
+// sign in. Every device leaves, and joins again at its first request with the
+// new ones; the usage since the proxy was turned on stays.
 func (self *HotspotProxy) RegenerateCredentials() {
 	changed := func() bool {
 		self.operationLock.Lock()
@@ -462,6 +561,7 @@ func (self *HotspotProxy) RegenerateCredentials() {
 		next.Username, next.Password = username, password
 		self.storePreferencesWithLock(next)
 		self.reconcileWithLock(true)
+		self.devices.leaveAll()
 		return true
 	}()
 	if changed {
@@ -510,6 +610,52 @@ func (self *HotspotProxy) AddStatusChangeListener(listener sdk.HotspotProxyStatu
 			self.statusChangeListeners.Remove(callbackId)
 		},
 	}
+}
+
+// The devices on the proxy: the connected ones with their usage since they
+// joined, the usage since the proxy was turned on, the blocked addresses and
+// the notify on join setting. A new copy, read without waiting on the data
+// path.
+func (self *HotspotProxy) GetDevices() *sdk.HotspotProxyDevices {
+	return self.devices.getDevices()
+}
+
+// Called on each change of the devices, with the listener's own copy: a
+// join, a leave, a block, a label, the setting, and the usage about once a
+// second while a device moves data. Called on the devices' goroutine, after
+// the events of the same change.
+func (self *HotspotProxy) AddDevicesChangeListener(listener sdk.HotspotProxyDevicesChangeListener) sdk.Sub {
+	return self.devices.addDevicesChangeListener(listener)
+}
+
+// Called for each join and leave, in order, on the devices' goroutine. A join
+// carries the notify on join setting as it was then.
+func (self *HotspotProxy) AddDeviceEventListener(listener sdk.HotspotProxyDeviceEventListener) sdk.Sub {
+	return self.devices.addDeviceEventListener(listener)
+}
+
+// Closes every connection of the device at once and blocks its address,
+// kept in the store, until AllowDevice: a later connection from the address is
+// closed as it is accepted. A device that comes back from another address is
+// not blocked.
+func (self *HotspotProxy) DisconnectDevice(deviceId string) {
+	self.devices.disconnect(deviceId)
+}
+
+// Lets a blocked address connect again.
+func (self *HotspotProxy) AllowDevice(deviceId string) {
+	self.devices.allow(deviceId)
+}
+
+// Names the device at the address, kept in the store; an empty label removes
+// the name.
+func (self *HotspotProxy) SetDeviceLabel(deviceId string, label string) {
+	self.devices.setLabel(deviceId, label)
+}
+
+// Turns the notify on join setting on or off, kept in the store. Default off.
+func (self *HotspotProxy) SetNotifyOnJoin(notifyOnJoin bool) {
+	self.devices.setNotifyOnJoin(notifyOnJoin)
 }
 
 // Closes every listener and connection and waits for them. The stored choice
@@ -656,6 +802,7 @@ func (self *HotspotProxy) startBinding(bindAddress hotspotProxyBindAddress) (*ho
 			Listener:     listener,
 			sourcePrefix: sourcePrefix,
 			budget:       self.connections,
+			devices:      self.devices,
 			refusedCount: &self.refusedCount,
 		}
 		binding.workers.Add(1)
@@ -799,11 +946,15 @@ func (self *HotspotProxy) credentialsMatch(username string, password string) boo
 // The http proxy's dial: a request without the credentials is refused with
 // 407, before anything is dialed, and a device that is not connected refuses
 // with 502 rather than retrying. A device whose window holds no provider is
-// waited on (dialRouted).
+// waited on (dialRouted). A request with the credentials signs its device in,
+// which joins it.
 func (self *HotspotProxy) dialHttp(ctx context.Context, r *http.Request, network string, address string) (net.Conn, error) {
 	username, password, _ := httpProxyRequestCredentials(r)
 	if !self.credentialsMatch(username, password) {
 		return nil, proxy.NewConnectRefusal(proxy.ConnectRefusalUnauthenticated, errHotspotProxyUnauthenticated)
+	}
+	if source, ok := parseHotspotProxySourceAddress(r.RemoteAddr); ok {
+		self.devices.signedIn(source)
 	}
 	conn, err := self.dialRouted(ctx, network, address)
 	if errors.Is(err, sdk.ErrTunnelNotConnected) {
@@ -813,18 +964,31 @@ func (self *HotspotProxy) dialHttp(ctx context.Context, r *http.Request, network
 }
 
 // The socks proxy's credential check. The proxy offers only the user/password
-// method, so a client without credentials is refused at negotiation.
+// method, so a client without credentials is refused at negotiation. A sign-in
+// with the credentials joins the device.
 func (self *HotspotProxy) validSocksUser(username string, password string, userAddr string) bool {
-	return self.credentialsMatch(username, password)
+	if !self.credentialsMatch(username, password) {
+		return false
+	}
+	if source, ok := parseHotspotProxySourceAddress(userAddr); ok {
+		self.devices.signedIn(source)
+	}
+	return true
 }
 
 // The socks proxy's dial, for CONNECT and every UDP ASSOCIATE flow. A device
 // that is not connected, or whose window gets no provider within the dial's
-// budget, answers network unreachable.
+// budget, answers network unreachable. A UDP flow counts into its device; a
+// CONNECT is counted on the device's connection to the proxy.
 func (self *HotspotProxy) dialSocks(ctx context.Context, r proxy.SocksRequest, network string, address string) (net.Conn, error) {
 	conn, err := self.dialRouted(ctx, network, address)
 	if errors.Is(err, sdk.ErrTunnelNotConnected) || errors.Is(err, errHotspotProxyNoRoute) {
 		return nil, fmt.Errorf("%w: %w", err, syscall.ENETUNREACH)
+	}
+	if err == nil && strings.HasPrefix(network, "udp") && r != nil && r.RemoteAddr != nil {
+		if source, ok := parseHotspotProxySourceAddress(r.RemoteAddr.String()); ok {
+			conn = self.devices.countFlow(source, conn)
+		}
 	}
 	return conn, err
 }
