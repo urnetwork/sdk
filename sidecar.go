@@ -847,7 +847,9 @@ func (self *Sidecar) Calendar() *SidecarCalendar {
 // The member's connected services (§15.3, §25; sidecar_connections.go).
 func (self *Sidecar) Connections() *SidecarConnections {
 	connections, _ := traceWithReturn(func() *SidecarConnections {
-		return sidecarComputeWrapperOf(self, &self.connections, newSidecarConnections)
+		return sidecarComputeWrapperOf(self, &self.connections, func(args *sidecarComputeArgs) *SidecarConnections {
+			return newSidecarConnections(args, self)
+		})
 	})
 	return connections
 }
