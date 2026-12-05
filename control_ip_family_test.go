@@ -742,6 +742,14 @@ func TestDeviceRemoteControlIpFamilyStatusIsTheDeviceProcessAnswer(t *testing.T)
 		deviceRemote.remoteConnected = true
 	}()
 
+	// the getter answers at once and reads the device process's status in the
+	// background (device_remote_getter_read.go): the next call answers it
+	ended := deviceRemoteBackgroundRuns(deviceRemote, "DeviceLocalRpc.GetControlIpFamilyStatus")
+	deviceRemote.GetControlIpFamilyStatus()
+	waitDeviceRemoteBackgroundRun(t, ended, "the status read never landed")
+	if calls := deviceProcess.callCount(); calls != 1 {
+		t.Fatalf("the device process's handler ran %d times for one read, want exactly 1", calls)
+	}
 	status := deviceRemote.GetControlIpFamilyStatus()
 
 	if status != deviceProcess.answer {
@@ -751,18 +759,14 @@ func TestDeviceRemoteControlIpFamilyStatusIsTheDeviceProcessAnswer(t *testing.T)
 				"whole time the tunnel is up and the extension is the one dialing",
 			status, deviceProcess.answer)
 	}
-	if calls := deviceProcess.callCount(); calls != 1 {
-		t.Fatalf("the device process's handler ran %d times, want exactly 1", calls)
-	}
 	if !deviceRemote.GetRemoteConnected() {
 		t.Fatal("the status call tore the rpc session down, so the device's ledger is " +
 			"unreachable and every later call falls back to the app process's own")
 	}
 
-	// fetched per call, not cached: the second call reaches the handler too
-	if status := deviceRemote.GetControlIpFamilyStatus(); status != deviceProcess.answer {
-		t.Fatalf("second status is %q, want %q", status, deviceProcess.answer)
-	}
+	// read again on every call, not kept forever: the second call's read
+	// reaches the handler too
+	waitDeviceRemoteBackgroundRun(t, ended, "the second status read never landed")
 	if calls := deviceProcess.callCount(); calls != 2 {
 		t.Fatalf("the device process's handler ran %d times over two calls, want 2 -- "+
 			"a cached status goes stale when a demotion expires", calls)

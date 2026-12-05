@@ -9,7 +9,8 @@ import (
 // stateLock across that i/o. The apps call the remote's getters on their main
 // thread; a getter that waited for stateLock while another call's rpc held it
 // (a write, another read, an api request) waited as long as the device process
-// took to answer, up to the call timeout.
+// took to answer, up to the call timeout. The getters' own reads run in the
+// background (device_remote_getter_read.go).
 //
 // A call takes stateLock to read the current service and its state, releases
 // it for the rpc (deviceRemoteRpc), and takes it again to record the answer.
@@ -37,8 +38,7 @@ import (
 var errDeviceRemoteNoService = errors.New("rpc service is down")
 
 // How often an overtaken read asks, and how long it may have taken to ask again
-// (deviceRemoteReadRpc): an app calls reads on its main thread, so a slow
-// device process is asked once.
+// (deviceRemoteReadRpc): a slow device process is asked once.
 const deviceRemoteReadAttemptCount = 3
 const deviceRemoteReadRetryTimeout = 250 * time.Millisecond
 

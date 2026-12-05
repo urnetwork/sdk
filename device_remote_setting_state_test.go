@@ -775,13 +775,19 @@ func TestDeviceRemoteSettingListenerGapThenDeviceChangeIsTold(t *testing.T) {
 			// pushes nothing
 			device.set(setting.name, setting.tapped)
 
-			// a new consumer registers and seeds itself from the getter
+			// a new consumer registers and seeds itself from the getter, which
+			// answers what the remote knew, from before the gap; the read the
+			// seed starts tells the listener the device's value once it lands
+			// (device_remote_getter_read.go)
 			second := &testingSettingRecorder{}
 			secondSub := setting.addListener(deviceRemote, second)
 			defer secondSub.Close()
 			second.add(setting.event(setting.get(deviceRemote)))
+			testingDeviceRemoteGetAfterRead(t, deviceRemote, func() string {
+				return setting.event(setting.get(deviceRemote))
+			})
 			if last := second.last(); last != setting.event(setting.tapped) {
-				t.Errorf("%s: the new consumer seeded %q", setting.name, last)
+				t.Errorf("%s: the new consumer last heard %q of %v after its seed's read", setting.name, last, second.get())
 				return
 			}
 

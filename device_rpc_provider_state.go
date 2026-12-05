@@ -36,8 +36,8 @@ package sdk
 //
 // A device that predates the push ignores the request and answers no state.
 // The remote then drops any state it held, and its provider getters read nil,
-// as they did before the push existed. A native remote never asks: it reads
-// through to the device.
+// as they did before the push existed. A native remote never asks: its
+// getters' reads refresh the values (device_remote_getter_read.go).
 
 import (
 	"reflect"
@@ -358,26 +358,24 @@ func (self *DeviceRemote) providerStateChanged(providerState *DeviceRemoteProvid
 }
 
 // Reports whether the provider of the device process has a platform transport
-// with a registered route (DeviceLocal.GetProviderConnected). It reads through
-// to the device process. Without a service it reads the last value the device
-// process answered or pushed -- which is how a browser-state remote reads it,
-// from the provider state the device pushes -- and false before the first. A
-// device process too old to answer keeps its rpc session and reads the last
-// value.
+// with a registered route (DeviceLocal.GetProviderConnected). It answers the
+// last value the device process answered or pushed -- which is how a
+// browser-state remote reads it, from the provider state the device pushes --
+// and false before the first; a read in the background refreshes it
+// (device_remote_getter_read.go). A device process too old to answer keeps its
+// rpc session and reads the last value.
 func (self *DeviceRemote) GetProviderConnected() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	if self.service != nil {
-		providerConnected, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
-			return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.GetProviderConnected", rpcCleanup)
-		})
-		if err == nil {
-			if current {
-				self.lastProviderConnected = providerConnected
-			}
-			return providerConnected
-		}
-	}
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetProviderConnected",
+		func(providerConnected bool) func() {
+			self.lastProviderConnected = providerConnected
+			return nil
+		},
+		nil,
+	)
 	return self.lastProviderConnected
 }

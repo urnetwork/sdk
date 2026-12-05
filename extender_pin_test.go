@@ -125,7 +125,9 @@ func TestDeviceRemoteExtenderPinSupport(t *testing.T) {
 		t.Fatal("a remote that never reached a device process offered the pin")
 	}
 	testExtenderProvideDeviceProcess(t, deviceRemote, &testingExtenderPinRpc{supports: true})
-	if !deviceRemote.GetSupportsExtenderPin() {
+	// once the getter's read in the background lands
+	// (device_remote_getter_read.go)
+	if !testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetSupportsExtenderPin) {
 		t.Fatal("a device process that keeps the pin was not offered it")
 	}
 }
@@ -135,12 +137,12 @@ func TestDeviceRemoteExtenderPinSupport(t *testing.T) {
 func TestDeviceRemoteExtenderPinMissingMethodKeepsTheSession(t *testing.T) {
 	deviceRemote := newTestDeviceRemoteWithNoService(t)
 	testExtenderProvideDeviceProcess(t, deviceRemote, &testingExtenderPinRpc{supports: true})
-	if !deviceRemote.GetSupportsExtenderPin() {
+	if !testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetSupportsExtenderPin) {
 		t.Fatal("the newer device process was not offered the pin")
 	}
 
 	testExtenderProvideDeviceProcess(t, deviceRemote, &testingOptionalMethodRpc{})
-	if deviceRemote.GetSupportsExtenderPin() {
+	if testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetSupportsExtenderPin) {
 		t.Fatal("an older device process was offered the pin")
 	}
 	if !deviceRemote.GetRemoteConnected() {
