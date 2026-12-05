@@ -45,6 +45,7 @@ func testSessionHeldByJwt(session *sidecarApiSession) string {
 type testSessionRequest struct {
 	method        string
 	path          string
+	query         string
 	authorization string
 	proof         string
 	body          []byte
@@ -68,6 +69,7 @@ func (self *testSessionServer) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	request := testSessionRequest{
 		method:        r.Method,
 		path:          r.URL.Path,
+		query:         r.URL.RawQuery,
 		authorization: r.Header.Get("Authorization"),
 		proof:         r.Header.Get("DPoP"),
 		body:          body,

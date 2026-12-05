@@ -399,6 +399,9 @@ type BridgeStatus struct {
 	LinkBuildingCount int32 `json:"link_building_count,omitempty"`
 	// §12.9's private names in force.
 	NameCount int32 `json:"name_count,omitempty"`
+	// The device bridge is enforcing the network requirement to keep default egress on.
+	// False if the role is not enforcing the egress spec. This reports status, not permission to change it.
+	DefaultEgressRequired bool `json:"default_egress_required,omitempty"`
 	// Each forwarding role, in the order the networks joined.
 	Networks *BridgeNetworkStatusList `json:"networks,omitempty"`
 	// The device client's network's maps in force, one a port range (DESIGN-COMPUTE §26.5).
@@ -422,21 +425,22 @@ type BridgeStatusChangeListener interface {
 // The bound status of a bridge's and the forwarding roles'.
 func bridgeStatusOf(status sidecardevice.BridgeStatus, roles []deviceForwardingStatus) *BridgeStatus {
 	bound := &BridgeStatus{
-		State:             status.State.String(),
-		HasDocument:       status.HasDocument,
-		PinN:              int64(min(status.PinN, uint64(1<<63-1))),
-		Addresses:         NewStringList(),
-		EntryCount:        int32(status.EntryCount),
-		MapCount:          int32(status.MapCount),
-		ServedCount:       int32(status.ServedCount),
-		SubjectCount:      int32(status.SubjectCount),
-		LinkOpenCount:     int32(status.LinkOpenCount),
-		LinkBuildingCount: int32(status.LinkBuildingCount),
-		NameCount:         int32(status.NameCount),
-		Networks:          NewBridgeNetworkStatusList(),
-		Maps:              NewBridgeMapStatusList(),
-		Forwards:          NewBridgeForwardStatusList(),
-		listedGeneration:  status.ListedGeneration,
+		State:                 status.State.String(),
+		HasDocument:           status.HasDocument,
+		PinN:                  int64(min(status.PinN, uint64(1<<63-1))),
+		Addresses:             NewStringList(),
+		EntryCount:            int32(status.EntryCount),
+		MapCount:              int32(status.MapCount),
+		ServedCount:           int32(status.ServedCount),
+		SubjectCount:          int32(status.SubjectCount),
+		LinkOpenCount:         int32(status.LinkOpenCount),
+		LinkBuildingCount:     int32(status.LinkBuildingCount),
+		NameCount:             int32(status.NameCount),
+		DefaultEgressRequired: status.DefaultEgressRequired,
+		Networks:              NewBridgeNetworkStatusList(),
+		Maps:                  NewBridgeMapStatusList(),
+		Forwards:              NewBridgeForwardStatusList(),
+		listedGeneration:      status.ListedGeneration,
 	}
 	if status.Block.IsValid() {
 		bound.Block = status.Block.String()
@@ -560,19 +564,20 @@ func (self *DeviceLocal) notifyBridgeStatus() {
 //
 //gomobile:noexport
 type DeviceRemoteBridgeStatus struct {
-	State             string
-	HasDocument       bool
-	PinN              int64
-	Block             string
-	Addresses         []string
-	EntryCount        int32
-	MapCount          int32
-	ServedCount       int32
-	SubjectCount      int32
-	LinkOpenCount     int32
-	LinkBuildingCount int32
-	NameCount         int32
-	Networks          []*DeviceRemoteBridgeNetworkStatus
+	State                 string
+	HasDocument           bool
+	PinN                  int64
+	Block                 string
+	Addresses             []string
+	EntryCount            int32
+	MapCount              int32
+	ServedCount           int32
+	SubjectCount          int32
+	LinkOpenCount         int32
+	LinkBuildingCount     int32
+	NameCount             int32
+	DefaultEgressRequired bool
+	Networks              []*DeviceRemoteBridgeNetworkStatus
 	// Added after DeviceRpcVersion 3: gob leaves them empty from an older component.
 	Maps             []*DeviceRemoteBridgeMapStatus
 	Forwards         []*DeviceRemoteBridgeForwardStatus
@@ -630,18 +635,19 @@ func newDeviceRemoteBridgeStatus(status *BridgeStatus) *DeviceRemoteBridgeStatus
 		return nil
 	}
 	mirrored := &DeviceRemoteBridgeStatus{
-		State:             status.State,
-		HasDocument:       status.HasDocument,
-		PinN:              status.PinN,
-		Block:             status.Block,
-		EntryCount:        status.EntryCount,
-		MapCount:          status.MapCount,
-		ServedCount:       status.ServedCount,
-		SubjectCount:      status.SubjectCount,
-		LinkOpenCount:     status.LinkOpenCount,
-		LinkBuildingCount: status.LinkBuildingCount,
-		NameCount:         status.NameCount,
-		ListedGeneration:  status.listedGeneration,
+		State:                 status.State,
+		HasDocument:           status.HasDocument,
+		PinN:                  status.PinN,
+		Block:                 status.Block,
+		EntryCount:            status.EntryCount,
+		MapCount:              status.MapCount,
+		ServedCount:           status.ServedCount,
+		SubjectCount:          status.SubjectCount,
+		LinkOpenCount:         status.LinkOpenCount,
+		LinkBuildingCount:     status.LinkBuildingCount,
+		NameCount:             status.NameCount,
+		DefaultEgressRequired: status.DefaultEgressRequired,
+		ListedGeneration:      status.listedGeneration,
 	}
 	if status.Addresses != nil {
 		mirrored.Addresses = status.Addresses.getAll()
@@ -717,22 +723,23 @@ func (self *DeviceRemoteBridgeStatus) toBridgeStatus() *BridgeStatus {
 		return bridgeStatusOf(sidecardevice.BridgeStatus{State: sidecardevice.PostureLegacy}, nil)
 	}
 	status := &BridgeStatus{
-		State:             self.State,
-		HasDocument:       self.HasDocument,
-		PinN:              self.PinN,
-		Block:             self.Block,
-		Addresses:         stringListFromStrings(self.Addresses),
-		EntryCount:        self.EntryCount,
-		MapCount:          self.MapCount,
-		ServedCount:       self.ServedCount,
-		SubjectCount:      self.SubjectCount,
-		LinkOpenCount:     self.LinkOpenCount,
-		LinkBuildingCount: self.LinkBuildingCount,
-		NameCount:         self.NameCount,
-		Networks:          NewBridgeNetworkStatusList(),
-		Maps:              NewBridgeMapStatusList(),
-		Forwards:          NewBridgeForwardStatusList(),
-		listedGeneration:  self.ListedGeneration,
+		State:                 self.State,
+		HasDocument:           self.HasDocument,
+		PinN:                  self.PinN,
+		Block:                 self.Block,
+		Addresses:             stringListFromStrings(self.Addresses),
+		EntryCount:            self.EntryCount,
+		MapCount:              self.MapCount,
+		ServedCount:           self.ServedCount,
+		SubjectCount:          self.SubjectCount,
+		LinkOpenCount:         self.LinkOpenCount,
+		LinkBuildingCount:     self.LinkBuildingCount,
+		NameCount:             self.NameCount,
+		DefaultEgressRequired: self.DefaultEgressRequired,
+		Networks:              NewBridgeNetworkStatusList(),
+		Maps:                  NewBridgeMapStatusList(),
+		Forwards:              NewBridgeForwardStatusList(),
+		listedGeneration:      self.ListedGeneration,
 	}
 	for _, bridgeMap := range self.Maps {
 		if bridgeMap == nil {

@@ -1,0 +1,79 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"strings"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+// CreateRecoveryCode binds a fresh code after the person confirms in a local
+// app. It signs a first binding or a routine rebind under the core's consent
+// and presence checks. The result's Value is the 12 words for the app to show
+// once. Treat Value as a secret and do not log or keep it. A signed binding
+// awaiting a post or cosigns still answers the words with its status in
+// Message. A remote app cannot create a code over the daemon's control socket.
+// A nil callback creates nothing.
+func (self *SidecarApprovals) CreateRecoveryCode(callback SidecarResultCallback) {
+	if callback == nil {
+		return
+	}
+	trace(func() {
+		// A UI callback can panic with its own result text. Keep that text
+		// out of the application's panic diagnostics on this secret path.
+		delivery := connect.NewApiCallback[*SidecarResult](func(result *SidecarResult, err error) {
+			trace(func() { callback.Result(result, err) })
+		})
+		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+			if err := self.callErr(); err != nil {
+				return sidecarApprovalsResultOf("", err)
+			}
+			local, ok := self.backend.(*sidecarApprovalsCoreBackend)
+			if !ok {
+				return &SidecarResult{
+					Code:    SidecarCodeFailedPrecondition,
+					Message: "recovery codes must be created in a local app or on the terminal",
+				}
+			}
+			rotation, err := local.local.RotateRecovery(ctx, false, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.signer))
+			return sidecarRecoveryCodeResultOf(rotation, err)
+		}, delivery)
+	})
+}
+
+func sidecarRecoveryCodeResultOf(rotation *sidecar.RecoveryRotation, err error) *SidecarResult {
+	if rotation != nil {
+		defer clear(rotation.Words)
+	}
+	switch {
+	case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrRecoveryBindingGated):
+		return &SidecarResult{Code: SidecarCodeFailedPrecondition, Message: err.Error()}
+	case errors.Is(err, sidecar.ErrRecoveryBindingNotEligible):
+		return &SidecarResult{Code: SidecarCodeApprovalNotEligible, Message: err.Error()}
+	case err != nil && !errors.Is(err, sidecar.ErrSidecarActPending):
+		return sidecarApprovalsResultOf("", err)
+	}
+	if rotation == nil || len(rotation.Words) != 12 {
+		return &SidecarResult{Code: SidecarCodeUnavailable, Message: "the recovery code was not returned"}
+	}
+	result := sidecarApprovalsResultOf(strings.Join(rotation.Words, " "), err)
+	var notes []string
+	if result.Message != "" {
+		notes = append(notes, result.Message)
+	}
+	if len(rotation.ProposalId) != 0 {
+		notes = append(notes, "Other admins must approve recovery binding "+hex.EncodeToString(rotation.ProposalId)+" before this code can be used.")
+	} else if !rotation.Pending && rotation.RewrapPending {
+		notes = append(notes, "Recovery wraps are not ready yet.")
+	}
+	if len(rotation.PreviousKeySha256) != 0 {
+		notes = append(notes, sidecar.RecoveryBackupRule)
+	}
+	result.Message = strings.Join(notes, " ")
+	return result
+}

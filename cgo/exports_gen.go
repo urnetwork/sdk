@@ -25864,6 +25864,20 @@ func urnet_sidecar_approvals_add_pending_listener(self C.uint64_t, listener_appr
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_approvals_create_recovery_code
+func urnet_sidecar_approvals_create_recovery_code(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_approvals_create_recovery_code")
+	self_, ok := resolveHandle[*sdk.SidecarApprovals](uint64(self), "urnet_sidecar_approvals_create_recovery_code")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CreateRecoveryCode(callback_)
+}
+
 //export urnet_sidecar_approvals_decide
 func urnet_sidecar_approvals_decide(self C.uint64_t, approvalId *C.char, decision *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_approvals_decide")

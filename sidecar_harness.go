@@ -29,7 +29,8 @@
 //
 // A listener is never called with a lock held, each on a goroutine of its own, so a slow or panicking listener holds no
 // loop and no other listener: past EventSubscriberBufferCount waiting, its text deltas are dropped, never message_end,
-// which carries the whole message. keep: false details are held in memory only: nothing here writes an event to the
+// which carries the whole message. An irreducible Work overflow ends only its delivery generation after any owned
+// poll channel is closed. keep: false details are held in memory only: nothing here writes an event to the
 // app's storage. Attach, Harnesses, Manage, Launch, Watch, Unmanage, Runs and Continue are HARN-M14's and CTXH's.
 //
 // Nothing here runs in the VPN extension or on the js leg. Safe for concurrent use.
@@ -86,13 +87,16 @@ type SidecarHarness struct {
 	host     *sidecarHarnessHost
 	// in process: the Sidecar's Harness, nil on the remote backend
 	harness *sidecar.Harness
-	// the batcher every agent's events pass through to the listeners
-	batcher *sidecar.HarnessEventBatcher
 	// the runs' history, continue and storage (sidecar_harness_history.go, sidecar_harness_runs.go): nil takes the
 	// Sidecar's in process or the daemon's methods remotely; a test's where it sets one
 	history sidecarHarnessHistory
 
+	// Serializes first/last listening, overflow, and remote agent removal.
+	// Never holds stateLock through a poll or batcher close.
+	listenLock sync.Mutex
+
 	stateLock sync.Mutex
+	listening *sidecarHarnessListening
 	listeners map[int]*sidecarHarnessListenerQueue
 	nextId    int
 	// removes the Harness subscription the listeners take, nil while none is added
@@ -100,10 +104,20 @@ type SidecarHarness struct {
 	// each agent's detach from its run's attachment, while a listener is added
 	agentIdDetaches map[sidecar.Id]func()
 	// the agents this view made or reached on the remote backend, and each one's poll
-	remoteAgents      map[string]*sidecarControlHarnessAgentReply
-	remoteAgentCancel map[string]context.CancelFunc
+	remoteAgents     map[string]*sidecarControlHarnessAgentReply
+	remoteAgentStops map[string]func()
+	// Remote calls that can publish an agent but have not yet published their reply.
+	remoteAgentPublications map[*sidecarHarnessAgentPublication]struct{}
 	// each pending ui request's agent, for the remote backend's respond_ui
 	requestIdAgents map[string]string
+}
+
+// One listener generation, captured by both ends of its event pipeline.
+type sidecarHarnessListening struct {
+	batcher *sidecar.HarnessEventBatcher
+	// Added only while this generation is active. Cancellation is nonblocking,
+	// including for a daemon call that returns after the generation retires.
+	remotePolls sync.WaitGroup
 }
 
 // A Harness's events, each one of §7.6's typed events as JSON.
@@ -185,18 +199,17 @@ func newSidecarHarnessOver(args *sidecarComputeArgs, harness *sidecar.Harness, h
 		clock = sidecar.RealClock{}
 	}
 	self := &SidecarHarness{
-		args:              args,
-		settings:          settings,
-		clock:             clock,
-		host:              host,
-		harness:           harness,
-		listeners:         map[int]*sidecarHarnessListenerQueue{},
-		agentIdDetaches:   map[sidecar.Id]func(){},
-		remoteAgents:      map[string]*sidecarControlHarnessAgentReply{},
-		remoteAgentCancel: map[string]context.CancelFunc{},
-		requestIdAgents:   map[string]string{},
+		args:             args,
+		settings:         settings,
+		clock:            clock,
+		host:             host,
+		harness:          harness,
+		listeners:        map[int]*sidecarHarnessListenerQueue{},
+		agentIdDetaches:  map[sidecar.Id]func(){},
+		remoteAgents:     map[string]*sidecarControlHarnessAgentReply{},
+		remoteAgentStops: map[string]func(){},
+		requestIdAgents:  map[string]string{},
 	}
-	self.batcher = sidecar.NewHarnessEventBatcher(settings, clock, self.deliver)
 	return self
 }
 
@@ -250,12 +263,16 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			return "", errSidecarHarnessRequest
 		}
 		if self.harness == nil {
+			publication := self.beginRemoteAgentPublication()
+			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
 			params := &sidecarControlHarnessAgentParams{Network: self.network(), Name: spec.Name, Model: spec.Model}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
-			self.addRemoteAgent(reply)
+			if !self.addRemoteAgent(reply, publication) {
+				return "", errSidecarHarnessAgent
+			}
 			return reply.Agent, nil
 		}
 		agentSpec := &sidecar.HarnessAgentSpec{Name: spec.Name, Model: spec.Model, Tools: spec.Tools, Instructions: spec.Instructions}
@@ -331,12 +348,16 @@ func (self *SidecarHarness) Abort(agentId string) {
 func (self *SidecarHarness) SetModel(agentId string, model string) error {
 	return traceWithError(func() error {
 		if self.harness == nil {
+			publication := self.beginRemoteAgentPublication()
+			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
 			params := &sidecarControlHarnessAgentParams{Network: self.network(), Agent: agentId, Model: model}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return err
 			}
-			self.addRemoteAgent(reply)
+			if !self.addRemoteAgent(reply, publication) {
+				return errSidecarHarnessAgent
+			}
 			return nil
 		}
 		agent, err := self.agent(agentId)
@@ -552,37 +573,96 @@ func (self *sidecarHarnessListenerQueue) close() {
 // runs, so a run may ask them.
 func (self *SidecarHarness) AddListener(listener SidecarHarnessListener) Sub {
 	sub, _ := traceWithReturn(func() Sub {
+		self.listenLock.Lock()
+		defer self.listenLock.Unlock()
 		queue := newSidecarHarnessListenerQueue(listener, self.settings.EventSubscriberBufferCount)
-		id, first := func() (int, bool) {
+		id, start := func() (int, *sidecarHarnessListening) {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			id := self.nextId
-			self.nextId += 1
+			self.nextId++
 			self.listeners[id] = queue
-			return id, len(self.listeners) == 1
+			if self.listening != nil {
+				return id, nil
+			}
+			generation := &sidecarHarnessListening{}
+			generation.batcher = sidecar.NewHarnessEventBatcher(self.settings, self.clock, func(event *sidecar.HarnessEvent) {
+				self.deliver(generation, event)
+			})
+			self.listening = generation
+			return id, generation
 		}()
-		if first {
-			self.listen()
+		if start != nil {
+			self.listen(start)
 		}
 		return newSub(func() {
-			last := func() bool {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				delete(self.listeners, id)
-				return len(self.listeners) == 0
-			}()
-			queue.close()
-			if last {
-				self.unlisten()
-			}
+			self.removeListener(id)
 		})
 	})
 	return sub
 }
 
-// Starts listening for the listeners: the Harness's events through the batcher, every agent's run attached; or the
-// remote backend's polls.
-func (self *SidecarHarness) listen() {
+// Retires the generation atomically with removal of its last listener.
+func (self *SidecarHarness) removeListener(id int) {
+	self.listenLock.Lock()
+	defer self.listenLock.Unlock()
+	queue, end := func() (*sidecarHarnessListenerQueue, *sidecarHarnessListening) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		queue, present := self.listeners[id]
+		if !present {
+			return nil, nil
+		}
+		delete(self.listeners, id)
+		if len(self.listeners) != 0 {
+			return queue, nil
+		}
+		end := self.listening
+		self.listening = nil
+		return queue, end
+	}()
+	if queue != nil {
+		queue.close()
+	}
+	if end != nil {
+		self.unlisten(end)
+	}
+}
+
+// A native feed can retire synchronously. An owned remote poll must signal
+// its end before entering the teardown which may join that same poll.
+func (self *SidecarHarness) acceptEvent(generation *sidecarHarnessListening, event *sidecar.HarnessEvent) {
+	if err := generation.batcher.AddChecked(event); err != nil {
+		self.overflowed(generation, err)
+	}
+}
+
+// Closes only the generation whose batcher overran its bound.
+func (self *SidecarHarness) overflowed(generation *sidecarHarnessListening, err error) {
+	self.listenLock.Lock()
+	defer self.listenLock.Unlock()
+	queues := func() map[int]*sidecarHarnessListenerQueue {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.listening != generation {
+			return nil
+		}
+		queues := self.listeners
+		self.listeners = map[int]*sidecarHarnessListenerQueue{}
+		self.listening = nil
+		return queues
+	}()
+	if queues != nil {
+		connect.DefaultLogger().Warningf("[sdk harness] %v", err)
+		for _, queue := range queues {
+			queue.close()
+		}
+		self.unlisten(generation)
+	}
+}
+
+// Starts the new feed under listenLock, holding the source handles for that generation.
+func (self *SidecarHarness) listen(generation *sidecarHarnessListening) {
 	if self.harness == nil {
 		self.stateLock.Lock()
 		agentIds := []string{}
@@ -596,7 +676,7 @@ func (self *SidecarHarness) listen() {
 		return
 	}
 	unsubscribe := self.harness.Subscribe(func(event *sidecar.HarnessEvent) {
-		self.batcher.Add(event)
+		self.acceptEvent(generation, event)
 	})
 	func() {
 		self.stateLock.Lock()
@@ -608,9 +688,9 @@ func (self *SidecarHarness) listen() {
 	}
 }
 
-// Stops listening once the last listener is gone: the subscription removed, every attachment detached, every poll ended.
-func (self *SidecarHarness) unlisten() {
-	unsubscribe, detaches, cancels := func() (func(), []func(), []context.CancelFunc) {
+// Ends a retired feed under listenLock, outside stateLock. A late input or timer can only reach its old batcher.
+func (self *SidecarHarness) unlisten(generation *sidecarHarnessListening) {
+	unsubscribe, detaches, stops := func() (func(), []func(), []func()) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		unsubscribe := self.unsubscribe
@@ -620,12 +700,12 @@ func (self *SidecarHarness) unlisten() {
 			detaches = append(detaches, detach)
 			delete(self.agentIdDetaches, id)
 		}
-		cancels := []context.CancelFunc{}
-		for agentId, cancel := range self.remoteAgentCancel {
-			cancels = append(cancels, cancel)
-			delete(self.remoteAgentCancel, agentId)
+		stops := []func(){}
+		for agentId, stop := range self.remoteAgentStops {
+			stops = append(stops, stop)
+			delete(self.remoteAgentStops, agentId)
 		}
-		return unsubscribe, detaches, cancels
+		return unsubscribe, detaches, stops
 	}()
 	if unsubscribe != nil {
 		unsubscribe()
@@ -633,17 +713,22 @@ func (self *SidecarHarness) unlisten() {
 	for _, detach := range detaches {
 		detach()
 	}
-	for _, cancel := range cancels {
-		cancel()
+	for _, stop := range stops {
+		stop()
 	}
-	self.batcher.Flush()
+	generation.batcher.Close()
 }
 
 // Marks the person attached to agent's run while a listener is added.
 func (self *SidecarHarness) attachWhileListened(agent sidecar.HarnessAgent) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if len(self.listeners) == 0 {
+	self.attachWhileListenedWithLock(agent)
+}
+
+// Checks the active feed and attaches with the same stateLock as delivery.
+func (self *SidecarHarness) attachWhileListenedWithLock(agent sidecar.HarnessAgent) {
+	if self.listening == nil {
 		return
 	}
 	if _, attached := self.agentIdDetaches[agent.Id()]; attached {
@@ -666,35 +751,39 @@ func (self *SidecarHarness) detach(agentId sidecar.Id) {
 	}
 }
 
-// Hands one batched event to every listener as JSON, never waiting on one; called by the batcher with no lock held.
-func (self *SidecarHarness) deliver(event *sidecar.HarnessEvent) {
+// Hands a batched event to its current listener generation, never waiting on an app callback.
+func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *sidecar.HarnessEvent) {
 	encoded, err := event.Json()
 	if err != nil {
 		return
 	}
+	var requestId string
 	if event.Type == sidecar.HarnessEventUiRequest && self.harness == nil {
 		if request := event.UiRequest(); request != nil {
-			func() {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				self.requestIdAgents[request.Id] = event.Agent
-			}()
+			requestId = request.Id
 		}
 	}
+	var spawned sidecar.HarnessAgent
 	if self.harness != nil && event.Type == sidecar.HarnessEventAgentSpawned {
-		// a child's run is attached as its parent's is
 		childId := ""
 		event.Decode("child", &childId)
 		if id, err := sidecar.ParseId(childId); err == nil {
-			if child, ok := self.harness.Agent(id); ok {
-				self.attachWhileListened(child)
-			}
+			spawned, _ = self.harness.Agent(id)
 		}
 	}
 	delta := event.Type == sidecar.HarnessEventMessageUpdate
 	queues := func() []*sidecarHarnessListenerQueue {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if self.listening != generation {
+			return nil
+		}
+		if requestId != "" {
+			self.requestIdAgents[requestId] = event.Agent
+		}
+		if spawned != nil {
+			self.attachWhileListenedWithLock(spawned)
+		}
 		queues := make([]*sidecarHarnessListenerQueue, 0, len(self.listeners))
 		for _, queue := range self.listeners {
 			queues = append(queues, queue)
@@ -722,53 +811,129 @@ func (self *SidecarHarness) network() string {
 	return sidecarSupportNetwork(self.args.remote)
 }
 
-// Keeps a remote agent this view made or reached, and polls its events while a listener is added.
-func (self *SidecarHarness) addRemoteAgent(reply *sidecarControlHarnessAgentReply) {
-	listened := func() bool {
+// Only an operation already in flight needs to remember the agents closed before it publishes.
+// stateLock guards the set as well as the view's list of agents.
+type sidecarHarnessAgentPublication struct {
+	closedAgents map[string]bool
+}
+
+func (self *SidecarHarness) beginRemoteAgentPublication() *sidecarHarnessAgentPublication {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.remoteAgentPublications == nil {
+		self.remoteAgentPublications = map[*sidecarHarnessAgentPublication]struct{}{}
+	}
+	publication := &sidecarHarnessAgentPublication{}
+	self.remoteAgentPublications[publication] = struct{}{}
+	return publication
+}
+
+func (self *SidecarHarness) endRemoteAgentPublication(publication *sidecarHarnessAgentPublication) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	delete(self.remoteAgentPublications, publication)
+}
+
+// Keeps a remote agent this view made or reached, unless Close already removed it while the call was in flight.
+func (self *SidecarHarness) addRemoteAgent(reply *sidecarControlHarnessAgentReply, publication *sidecarHarnessAgentPublication) bool {
+	accepted, listened := func() (bool, bool) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if publication.closedAgents[reply.Agent] {
+			return false, false
+		}
 		self.remoteAgents[reply.Agent] = reply
-		return 0 < len(self.listeners)
+		return true, 0 < len(self.listeners)
 	}()
 	if listened {
 		self.pollRemote(reply.Agent)
 	}
+	return accepted
 }
 
 // Forgets a closed remote agent and ends its poll.
 func (self *SidecarHarness) removeRemoteAgent(agentId string) {
-	cancel := func() context.CancelFunc {
+	// The daemon accepts both id spellings but always replies with the canonical spelling.
+	if id, err := sidecar.ParseId(agentId); err == nil {
+		agentId = id.String()
+	}
+	self.listenLock.Lock()
+	defer self.listenLock.Unlock()
+	stop := func() func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		for publication := range self.remoteAgentPublications {
+			if publication.closedAgents == nil {
+				publication.closedAgents = map[string]bool{}
+			}
+			publication.closedAgents[agentId] = true
+		}
 		delete(self.remoteAgents, agentId)
-		cancel := self.remoteAgentCancel[agentId]
-		delete(self.remoteAgentCancel, agentId)
-		return cancel
+		stop := self.remoteAgentStops[agentId]
+		delete(self.remoteAgentStops, agentId)
+		return stop
 	}()
-	if cancel != nil {
-		cancel()
+	if stop != nil {
+		stop()
 	}
 }
 
 // Long-polls harness.events for agentId until its poll is cancelled, handing each event to the batcher in order; once
 // the agent closed the poll ends, and after a failure it calls again once its wait passes.
 func (self *SidecarHarness) pollRemote(agentId string) {
+	remote := self.remote()
+	dialer, ownSession := remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
 	ctx, cancel := context.WithCancel(self.ctx())
-	started := func() bool {
+	done := make(chan struct{})
+	generation := func() *sidecarHarnessListening {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if _, polling := self.remoteAgentCancel[agentId]; polling {
-			return false
+		if ctx.Err() != nil || self.listening == nil || self.remoteAgents[agentId] == nil ||
+			self.remoteAgentStops[agentId] != nil {
+			return nil
 		}
-		self.remoteAgentCancel[agentId] = cancel
-		return true
+		self.remoteAgentStops[agentId] = func() {
+			cancel()
+			// The owned session can be closed without waiting for the foreground channel.
+			// A backend without dialOwn keeps its former cancel-only fallback.
+			if ownSession {
+				<-done
+			}
+		}
+		generation := self.listening
+		generation.remotePolls.Add(1)
+		return generation
 	}()
-	if !started {
+	if generation == nil {
 		cancel()
 		return
 	}
 	go connect.HandleError(func() {
+		var overflow error
+		defer func() {
+			// The owned channel's close and cancel ran first. Release
+			// joiners before possibly retiring this poll's own listener.
+			close(done)
+			defer generation.remotePolls.Done()
+			if overflow != nil {
+				self.overflowed(generation, overflow)
+			}
+		}()
 		defer cancel()
+		var channel sidecarControlChannel
+		defer func() {
+			if channel != nil {
+				channel.close()
+			}
+		}()
+		callTimeout := defaultSidecarRemoteSettings().CallTimeout
+		if backend, ok := remote.(*sidecarRemoteBackend); ok {
+			callTimeout = backend.settings.CallTimeout
+			stop := context.AfterFunc(backend.ctx, cancel)
+			defer stop()
+		}
 		after := uint64(0)
 		failures := 0
 		waitMs := self.settings.DaemonViewWait.Milliseconds()
@@ -786,7 +951,33 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			}
 			reply := &sidecarControlHarnessEventsReply{}
 			params := &sidecarControlHarnessEventsParams{Network: self.network(), Agent: agentId, After: after, WaitMs: waitMs}
-			if err := self.remote().call(ctx, sidecarControlMethodHarnessEvents, params, true, reply); err != nil {
+			var err error
+			if !ownSession {
+				err = remote.call(ctx, sidecarControlMethodHarnessEvents, params, true, reply)
+			} else {
+				callCtx, finish := context.WithTimeout(ctx, callTimeout)
+				if channel == nil {
+					channel, err = dialer.dialOwn(callCtx)
+				}
+				if err == nil && channel != nil {
+					err = callCtx.Err()
+					if err == nil {
+						err = channel.call(callCtx, sidecarControlMethodHarnessEvents, params, true, reply)
+					}
+				} else if err == nil {
+					err = errSidecarRemoteOffline
+				}
+				finish()
+				var refusal *sidecarControlError
+				if err != nil && channel != nil && !errors.As(err, &refusal) {
+					channel.close()
+					channel = nil
+				}
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
 				failures += 1
 				continue
 			}
@@ -794,7 +985,9 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			for _, raw := range reply.Events {
 				event := &sidecar.HarnessEvent{}
 				if err := json.Unmarshal(raw, event); err == nil {
-					self.batcher.Add(event)
+					if overflow = generation.batcher.AddChecked(event); overflow != nil {
+						return
+					}
 				}
 			}
 			after = reply.Next

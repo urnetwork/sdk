@@ -55,7 +55,9 @@ func TestSidecarComputeTermsReadsTheDaemons(t *testing.T) {
 // AcceptTerms sends compute.terms.accept confirmed, with the version shown; the daemon's refusal answers as an error
 // naming its code; a version that is no positive decimal sends nothing.
 func TestSidecarComputeAcceptTermsSendsTheVersionShown(t *testing.T) {
-	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeTermsAccept: testComputeTerms()})
+	terms := testComputeTerms()
+	terms.Accepted[0].Version = terms.WebSearchClause.Version
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeTermsAccept: terms})
 	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
 	if err := compute.AcceptTerms("3"); err != nil {
 		t.Fatal(err)

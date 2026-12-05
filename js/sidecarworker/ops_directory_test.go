@@ -178,7 +178,9 @@ func (self *testConsoleWriter) announce(item *protocol.Announcement) {
 		AuthPin:         pin,
 		SlotRows:        []*sidecar.RecordSlotRow{sealed.SlotRow(0)},
 	}
-	push.Entries = []*sidecar.RecordStreamEntry{{Path: path, Entry: sidecar.BlobOf(sealed.EntryBytes(&push.SlotId, 0))}}
+	entry := sidecar.BlobOf(sealed.EntryBytes(&push.SlotId, 0))
+	defer entry.Close()
+	push.Entries = []*sidecar.RecordStreamEntry{{Path: path, Entry: entry}}
 	if _, err := self.world.streams.For(self.sidecarId).Append(t.Context(), self.world.directoryId, push); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +204,7 @@ func (self *testConsoleWriter) runItem(announcementId sidecar.Id, version uint64
 			MemberId:   self.memberId.Bytes(),
 			AgentId:    sidecar.NewId().Bytes(),
 			AgentLabel: agentLabel,
-			Harness:    "claude",
+			Harness:    "claude-code",
 		},
 		What:  &protocol.AnnounceWhat{Title: title, RunId: sidecar.NewId().Bytes()},
 		Where: &protocol.AnnounceWhere{Project: "example.org/team/app", Branch: branch},
@@ -394,7 +396,7 @@ func TestDirectoryViewShowsVerifiedItems(t *testing.T) {
 		runView.PushTimeMillis == 0 {
 		t.Errorf("the run's attested fields: %+v", runView)
 	}
-	if runView.IdentifierTrust != "member" || runView.Identifiers["who.agent_label"] != "builder" || runView.Identifiers["who.harness"] != "claude" ||
+	if runView.IdentifierTrust != "member" || runView.Identifiers["who.agent_label"] != "builder" || runView.Identifiers["who.harness"] != "claude-code" ||
 		runView.Identifiers["where.branch"] != "main" || runView.Identifiers["where.project"] != "example.org/team/app" {
 		t.Errorf("the run's identifiers: %s %v", runView.IdentifierTrust, runView.Identifiers)
 	}

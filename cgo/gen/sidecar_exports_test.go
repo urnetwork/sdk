@@ -287,6 +287,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 	for _, identifier := range []string{
 		"NewSidecarLocal", "NewSidecarRemote", "Sidecar.GetApprovals", "Sidecar.ConfirmForwardingSetup", "Sidecar.SetForwardingDevice",
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
+		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
@@ -344,5 +345,23 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		if !strings.Contains(report, "\n"+name+": skipped: ") {
 			t.Errorf("the report does not skip %s by name", name)
 		}
+	}
+}
+
+// A local recovery callback can hand the consumer a secret. Unlike the
+// shared result callbacks, its generated trampoline must not echo exceptions.
+func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
+	hpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
+	_, trampoline, found := strings.Cut(hpp, "inline void private_oneshot_sidecar_result(")
+	trampoline, _, closed := strings.Cut(trampoline, "\n}\n")
+	if !found || !closed || !strings.Contains(trampoline, "delete f;") ||
+		!strings.Contains(trampoline, "urnet callback failed") || strings.Contains(trampoline, "e.what()") {
+		t.Fatal("the private one-shot trampoline must release the callback without echoing the exception")
+	}
+	_, method, found := strings.Cut(hpp, "inline void SidecarApprovals::createRecoveryCode(")
+	method, _, closed = strings.Cut(method, "\n}\n")
+	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
+		!strings.Contains(method, "nullptr") {
+		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
 	}
 }

@@ -2632,6 +2632,7 @@ struct BridgeStatus {
 	std::optional<int32_t> link_open_count;
 	std::optional<int32_t> link_building_count;
 	std::optional<int32_t> name_count;
+	std::optional<bool> default_egress_required;
 	std::optional<BridgeNetworkStatusList> networks;
 	std::optional<BridgeMapStatusList> maps;
 	std::optional<BridgeForwardStatusList> forwards;
@@ -11301,6 +11302,9 @@ inline void to_json(nlohmann::json& j, const BridgeStatus& v) {
 	if (v.name_count) {
 		j["name_count"] = *v.name_count;
 	}
+	if (v.default_egress_required) {
+		j["default_egress_required"] = *v.default_egress_required;
+	}
 	if (v.networks) {
 		j["networks"] = *v.networks;
 	}
@@ -11372,6 +11376,11 @@ inline void from_json(const nlohmann::json& j, BridgeStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.name_count = std::move(tmp);
+	}
+	if (auto it = j.find("default_egress_required"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.default_egress_required = std::move(tmp);
 	}
 	if (auto it = j.find("networks"); it != j.end() && !it->is_null()) {
 		BridgeNetworkStatusList tmp{};
@@ -32432,6 +32441,7 @@ public:
 	SidecarApprovals() = default;
 	explicit SidecarApprovals(uint64_t h) : detail::Handle(h) {}
 	Sub addPendingListener(SidecarApprovalListener listener) const;
+	void createRecoveryCode(SidecarResultCallback callback) const;
 	void decide(const std::string& approval_id, const std::string& decision, SidecarResultCallback callback) const;
 	void decideEvents(const std::string& approval_id, const std::optional<Int64List>& events, SidecarResultCallback callback) const;
 	std::optional<SidecarDeviceList> getDevices() const;
@@ -38701,6 +38711,23 @@ inline void oneshot_sidecar_result(void* user_data, const char* result_json, con
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
+	}
+	delete f;
+}
+inline void private_oneshot_sidecar_result(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarResultCallback*>(user_data);
+	try {
+		std::optional<SidecarResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (...) {
+		std::fputs("urnet callback failed\n", stderr);
 	}
 	delete f;
 }
@@ -49463,6 +49490,10 @@ inline Sub SidecarApprovals::addPendingListener(SidecarApprovalListener listener
 		r.retain(listener_fn);
 	}
 	return r;
+}
+inline void SidecarApprovals::createRecoveryCode(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_approvals_create_recovery_code(handle(), callback_fn ? &detail::private_oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline void SidecarApprovals::decide(const std::string& approval_id, const std::string& decision, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

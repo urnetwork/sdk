@@ -86,6 +86,8 @@ func (self *sidecarHarnessRemoteHistory) ContinuePlan(ctx context.Context, spec 
 }
 
 func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sidecar.SessionContinueSpec) (*sidecar.SessionContinued, error) {
+	publication := self.harness.beginRemoteAgentPublication()
+	defer self.harness.endRemoteAgentPublication(publication)
 	continued := &sidecar.SessionContinued{}
 	params := &sidecarControlHarnessContinueParams{Network: self.harness.network(), SessionContinueSpec: *spec}
 	// the app calls it from the person's Switch: their confirmed act (D-CORE-13)
@@ -96,8 +98,10 @@ func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sid
 	if continued.Plan != nil {
 		model = continued.Plan.Model
 	}
-	self.harness.addRemoteAgent(&sidecarControlHarnessAgentReply{Agent: continued.AgentId.String(), Name: continued.Name,
-		Run: continued.NewRunId.String(), Model: model, Created: true})
+	if !self.harness.addRemoteAgent(&sidecarControlHarnessAgentReply{Agent: continued.AgentId.String(), Name: continued.Name,
+		Run: continued.NewRunId.String(), Model: model, Created: true}, publication) {
+		return nil, errSidecarHarnessAgent
+	}
 	return continued, nil
 }
 
