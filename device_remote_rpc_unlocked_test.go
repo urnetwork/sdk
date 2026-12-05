@@ -143,6 +143,8 @@ func requireDeviceRemoteGettersAnswer(t *testing.T, remote *DeviceRemote, held s
 	}
 }
 
+// The write returns at once, its rpc made on the remote's writer
+// (device_remote_write_queue.go), pending until the device service answers it.
 func TestDeviceRemoteGettersAnswerWhileAWriteRpcIsInFlight(t *testing.T) {
 	remote, backend, release := newHeldDeviceRpcRemote(t)
 
@@ -152,16 +154,19 @@ func TestDeviceRemoteGettersAnswerWhileAWriteRpcIsInFlight(t *testing.T) {
 		remote.SetTunnelStarted(true)
 	}()
 	waitDeviceRemoteUnlocked(t, backend.entered, "the write never reached the device service")
+	waitDeviceRemoteUnlocked(t, written, "the write waited for the device service's answer")
 
 	requireDeviceRemoteGettersAnswer(t, remote, "a write's rpc")
-	select {
-	case <-written:
-		t.Fatal("the write returned before the device service answered it")
-	default:
-	}
+	func() {
+		remote.stateLock.Lock()
+		defer remote.stateLock.Unlock()
+		if !remote.state.TunnelStarted.Get(false) {
+			t.Fatal("the write the device service holds is not pending, so the getter does not answer it")
+		}
+	}()
 
 	release()
-	waitDeviceRemoteUnlocked(t, written, "the write did not return once the device service answered")
+	testingDeviceRemoteWritesDelivered(t, remote)
 	remote.stateLock.Lock()
 	defer remote.stateLock.Unlock()
 	if remote.state.TunnelStarted.IsSet || !remote.lastKnownState.TunnelStarted.Get(false) {
