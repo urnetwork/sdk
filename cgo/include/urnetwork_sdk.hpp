@@ -44670,6 +44670,38 @@ inline std::optional<RegionalDnsServerList> getRegionalDnsServers() {
 	}
 	return detail::parseJson<RegionalDnsServerList>(r_s->c_str());
 }
+inline std::optional<StringList> getTunnelCaptureRoutesIpv4() {
+	char* r_c = urnet_get_tunnel_capture_routes_ipv4();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<StringList> getTunnelCaptureRoutesIpv6() {
+	char* r_c = urnet_get_tunnel_capture_routes_ipv6();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<StringList> getTunnelExcludedRoutesIpv4() {
+	char* r_c = urnet_get_tunnel_excluded_routes_ipv4();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<StringList> getTunnelExcludedRoutesIpv6() {
+	char* r_c = urnet_get_tunnel_excluded_routes_ipv6();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
 inline int64_t getTunnelLocalPrefixLengthIpv6() {
 	int64_t r = urnet_get_tunnel_local_prefix_length_ipv6();
 	return r;
