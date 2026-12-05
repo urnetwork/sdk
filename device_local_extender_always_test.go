@@ -1,8 +1,10 @@
 package sdk
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -441,5 +443,72 @@ func TestAlwaysUseExtendersARunningDeviceFollowsTheAccountsWrite(t *testing.T) {
 	device.SetAlwaysUseExtenders(false)
 	if device.GetAlwaysUseExtenders() || testingAlwaysStrategy(fixture).AlwaysUseExtenders() {
 		t.Fatal("the device's later value did not win")
+	}
+}
+
+// A destination with no provider yet: discovery answers nothing until its
+// request ends, so the window is built and mints no client.
+type alwaysUseExtendersHeldDiscovery struct{}
+
+func (*alwaysUseExtendersHeldDiscovery) FindProviders2(ctx context.Context, _ string, _ *connect.FindProviders2Args) (*connect.FindProviders2Result, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// The mode the connected device's real window generator gives its transports.
+// connect keeps a generator's policy to itself, so the mode is read by
+// reflection, as TestDeviceLocalNetworkChangedRebasesMultiAndKicksExactlyOnce
+// reads the multi client's liveness. Every write of it here runs on the
+// test's goroutine before the read.
+func testingWindowTransportMode(t *testing.T, device *DeviceLocal) connect.TransportMode {
+	t.Helper()
+	device.stateLock.Lock()
+	generator := device.apiMultiClientGenerator
+	device.stateLock.Unlock()
+	if generator == nil {
+		t.Fatal("the device built no api generator for its window")
+	}
+	mode := reflect.ValueOf(generator).Elem().FieldByName("platformTransportMode")
+	if !mode.IsValid() || mode.Kind() != reflect.String {
+		t.Fatal("the window generator no longer keeps platformTransportMode")
+	}
+	return connect.TransportMode(mode.String())
+}
+
+// With h3 pinned, the live window carries on h1 while every dial goes through
+// an extender, since an h3 mode waits then (connect
+// PlatformTransport.waitH3ExtenderPath): a destination built with the setting
+// on gives its window h1, and turning the setting off and on again on the
+// connected device moves the window to h3 and back to h1. Without the hand-off
+// to the window (applyDestination, applyAlwaysUseExtenders) the window keeps
+// h3, and its transports wait for good.
+func TestAlwaysUseExtendersCarriesTheLiveWindowOnH1(t *testing.T) {
+	testingPreserveCatalogGlobals(t)
+	fixture := testingAuthClientShapeSpace(t)
+	settings := DefaultDeviceLocalSettings()
+	settings.AllowProvider = false
+	settings.DisableLogging = true
+	settings.ProviderDiscovery = &alwaysUseExtendersHeldDiscovery{}
+	device := newSettingsOwnershipDevice(t, fixture, settings, false)
+	upgradeMuxSettings := connect.DefaultUpgradeMuxSettings()
+	upgradeMuxSettings.Dns = nil
+	device.SetUpgradeMuxSettings(upgradeMuxSettings)
+	device.SetTransportSettings(&TransportSettings{Mode: TransportModeH3})
+	device.SetAlwaysUseExtenders(true)
+
+	location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
+	if err := device.SetConnectLocationChecked(location); err != nil {
+		t.Fatal(err)
+	}
+	if mode := testingWindowTransportMode(t, device); mode != connect.TransportModeH1 {
+		t.Fatalf("a window built with the setting on dials %s, expected h1 in place of the pinned h3", mode)
+	}
+	device.SetAlwaysUseExtenders(false)
+	if mode := testingWindowTransportMode(t, device); mode != connect.TransportModeH3 {
+		t.Fatalf("off: the live window dials %s, expected the pinned h3 again", mode)
+	}
+	device.SetAlwaysUseExtenders(true)
+	if mode := testingWindowTransportMode(t, device); mode != connect.TransportModeH1 {
+		t.Fatalf("on: the live window dials %s, expected h1 in place of the pinned h3", mode)
 	}
 }
