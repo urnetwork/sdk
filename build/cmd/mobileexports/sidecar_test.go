@@ -55,6 +55,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book and the inbox.
@@ -463,6 +464,7 @@ func TestMobileSidecarIsBound(t *testing.T) {
 	const standingObjcOpener = "- (SdkSnTopStandingViewController* _Nullable)openSnTopStandingViewController;"
 	javaDirectory := filepath.Join(outputDirectory, "java", "com", "bringyour", "sdk")
 	checkMobileHarnessWorkSignatures(t, javaDirectory, string(header))
+	checkMobileRemoteHarnessesSignatures(t, javaDirectory, string(header))
 	for _, device := range []string{"DeviceLocal", "DeviceRemote"} {
 		javaSource, err := os.ReadFile(filepath.Join(javaDirectory, device+".java"))
 		if err != nil {
@@ -556,6 +558,69 @@ func checkMobileHarnessWorkSignatures(t *testing.T, javaDirectory, header string
 		}
 		if strings.Contains(body, "harnessWorkListenerDetached") {
 			t.Errorf("%s exposes the private Work retirement hook", owner.declaration)
+		}
+	}
+}
+
+// The remote controller and its listener bind with the native result and error forms.
+func checkMobileRemoteHarnessesSignatures(t *testing.T, javaDirectory, header string) {
+	t.Helper()
+	for _, file := range []struct {
+		name         string
+		declarations []string
+	}{
+		{name: "Sidecar.java", declarations: []string{
+			"public native SidecarRemoteHarnesses remoteHarnesses();",
+		}},
+		{name: "SidecarRemoteHarnesses.java", declarations: []string{
+			"public native String list() throws Exception;",
+			"public native Sub addListener(SidecarRemoteHarnessesListener listener);",
+			"public native String attach(String harness, String sessionId) throws Exception;",
+			"public native void manage(String harness) throws Exception;",
+		}},
+		{name: "SidecarRemoteHarnessesListener.java", declarations: []string{
+			"public interface SidecarRemoteHarnessesListener",
+			"public void onChange(String changeJson);",
+		}},
+	} {
+		source, err := os.ReadFile(filepath.Join(javaDirectory, file.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, declaration := range file.declarations {
+			if !strings.Contains(string(source), declaration) {
+				t.Errorf("%s does not bind %s", file.name, declaration)
+			}
+		}
+	}
+
+	for _, owner := range []struct {
+		declaration string
+		methods     []string
+	}{
+		{declaration: "@interface SdkSidecar :", methods: []string{
+			"- (SdkSidecarRemoteHarnesses* _Nullable)remoteHarnesses;",
+		}},
+		{declaration: "@interface SdkSidecarRemoteHarnesses :", methods: []string{
+			"- (NSString* _Nonnull)list:(NSError* _Nullable* _Nullable)error;",
+			"- (id<SdkSub> _Nullable)addListener:(id<SdkSidecarRemoteHarnessesListener> _Nullable)listener;",
+			"- (NSString* _Nonnull)attach:(NSString* _Nullable)harness sessionId:(NSString* _Nullable)sessionId error:(NSError* _Nullable* _Nullable)error;",
+			"- (BOOL)manage:(NSString* _Nullable)harness error:(NSError* _Nullable* _Nullable)error;",
+		}},
+		{declaration: "@protocol SdkSidecarRemoteHarnessesListener <NSObject>", methods: []string{
+			"- (void)onChange:(NSString* _Nullable)changeJson;",
+		}},
+	} {
+		_, start, found := strings.Cut(header, owner.declaration)
+		body, _, ended := strings.Cut(start, "\n@end")
+		if !found || !ended {
+			t.Errorf("Objective-C is missing %s", owner.declaration)
+			continue
+		}
+		for _, method := range owner.methods {
+			if !strings.Contains(body, method) {
+				t.Errorf("%s does not bind %s", owner.declaration, method)
+			}
 		}
 	}
 }

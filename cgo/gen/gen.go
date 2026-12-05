@@ -193,6 +193,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarModels":        true,
 	"SidecarSshSession":    true,
 	"SidecarSupport":       true,
+	// The remote harness controller keeps its identity even while discovery is unavailable.
+	"SidecarRemoteHarnesses": true,
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book (sdk-mail-wiring) and the inbox
 	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
 	"SidecarMailBook":  true,

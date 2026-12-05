@@ -1576,6 +1576,8 @@ typedef void (*urnet_sidecar_one_time_codes_cb)(void* user_data, const char* res
 /* SidecarPresenceSigner */
 typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);
+/* SidecarRemoteHarnessesListener */
+typedef void (*urnet_sidecar_remote_harnesses_cb)(void* user_data, const char* change_json);
 /* SidecarRepoChangeListener */
 typedef void (*urnet_sidecar_repo_change_cb)(void* user_data, const char* change_json);
 /* SidecarResultCallback */
@@ -3284,6 +3286,7 @@ char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
+uint64_t urnet_sidecar_remote_harnesses(uint64_t self);
 bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
 void urnet_sidecar_run_window(uint64_t self, const char* kind, int64_t budget_millis, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_set_disclosure_locale(uint64_t self, const char* locale);
@@ -3484,6 +3487,13 @@ char* urnet_sidecar_models_recommended(uint64_t self, char** out_error);
 bool urnet_sidecar_models_remove(uint64_t self, const char* name, char** out_error);
 bool urnet_sidecar_models_set_settings(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
+
+/* ----- SidecarRemoteHarnesses ----- */
+
+uint64_t urnet_sidecar_remote_harnesses_add_listener(uint64_t self, urnet_sidecar_remote_harnesses_cb listener_on_change, void* listener_user_data);
+char* urnet_sidecar_remote_harnesses_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);
+char* urnet_sidecar_remote_harnesses_list(uint64_t self, char** out_error);
+bool urnet_sidecar_remote_harnesses_manage(uint64_t self, const char* harness, char** out_error);
 
 /* ----- SidecarSearch ----- */
 

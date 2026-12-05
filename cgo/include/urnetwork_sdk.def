@@ -1763,6 +1763,11 @@ EXPORTS
 	urnet_sidecar_new_harness
 	urnet_sidecar_open_disclosure
 	urnet_sidecar_open_ssh
+	urnet_sidecar_remote_harnesses
+	urnet_sidecar_remote_harnesses_add_listener
+	urnet_sidecar_remote_harnesses_attach
+	urnet_sidecar_remote_harnesses_list
+	urnet_sidecar_remote_harnesses_manage
 	urnet_sidecar_remove_network_disclosure
 	urnet_sidecar_run_window
 	urnet_sidecar_search_acknowledge_indexer

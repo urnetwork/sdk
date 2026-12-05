@@ -45,6 +45,7 @@ var sidecarHandleTypes = []string{
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
 	"SidecarConnectedApps",
@@ -158,6 +159,40 @@ func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
 		if !strings.Contains(wrapper.String(), want) {
 			t.Errorf("AddListener C++ wrapper is missing %q", want)
 		}
+	}
+}
+
+// The native generator holds the shell's handle, listener and error result forms.
+func TestSidecarRemoteHarnessesShellBindings(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const controller = "SidecarRemoteHarnesses"
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, controller))
+	for _, expected := range []struct {
+		receiver    string
+		method      string
+		declaration string
+		errorResult string
+	}{
+		{receiver: "Sidecar", method: "RemoteHarnesses", declaration: "uint64_t urnet_sidecar_remote_harnesses(uint64_t self);"},
+		{receiver: controller, method: "List", declaration: "char* urnet_sidecar_remote_harnesses_list(uint64_t self, char** out_error);", errorResult: "nil"},
+		{receiver: controller, method: "AddListener", declaration: "uint64_t urnet_sidecar_remote_harnesses_add_listener(uint64_t self, urnet_sidecar_remote_harnesses_cb listener_on_change, void* listener_user_data);"},
+		{receiver: controller, method: "Attach", declaration: "char* urnet_sidecar_remote_harnesses_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);", errorResult: "nil"},
+		{receiver: controller, method: "Manage", declaration: "bool urnet_sidecar_remote_harnesses_manage(uint64_t self, const char* harness, char** out_error);", errorResult: "C.bool(false)"},
+	} {
+		call := testingPreferenceExport(t, g, expected.receiver, expected.method)
+		if call.unixOnly || call.cDecl != expected.declaration {
+			t.Errorf("%s.%s declares %q (Unix-only=%t), want %q on every native target",
+				expected.receiver, expected.method, call.cDecl, call.unixOnly, expected.declaration)
+		}
+		if expected.errorResult != "" && !strings.Contains(call.goCode, "setErrorOut(outError, err)\n\t\treturn "+expected.errorResult+"\n") {
+			t.Errorf("%s.%s does not return %s and set out_error on failure", expected.receiver, expected.method, expected.errorResult)
+		}
+	}
+	callback := callbackCache["SidecarRemoteHarnessesListener"]
+	const declaration = "typedef void (*urnet_sidecar_remote_harnesses_cb)(void* user_data, const char* change_json);"
+	if callback == nil || len(callback.methods) != 1 || callback.methods[0].name != "OnChange" || callback.methods[0].typedef != declaration {
+		t.Errorf("remote harness listener does not bind %s", declaration)
 	}
 }
 
@@ -340,7 +375,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
-		"SidecarConnectedAppsListener",
+		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {

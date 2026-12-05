@@ -1287,6 +1287,7 @@ class SidecarMail;
 class SidecarMailBook;
 class SidecarMailInbox;
 class SidecarModels;
+class SidecarRemoteHarnesses;
 class SidecarSearch;
 class SidecarSearchHandle;
 class SidecarSocketListener;
@@ -31321,6 +31322,7 @@ struct SidecarPresenceSigner {
 	std::function<std::string()> get_attestation;
 	std::function<std::string(std::string message_base64)> sign_with_presence;
 };
+using SidecarRemoteHarnessesListener = std::function<void(std::string change_json)>;
 using SidecarRepoChangeListener = std::function<void(std::optional<SidecarRepoChange> change)>;
 using SidecarResultCallback = std::function<void(std::optional<SidecarResult> result, std::optional<std::string> err_param)>;
 using SidecarRevokePlanCallback = std::function<void(std::optional<SidecarRevokePlan> result, std::optional<std::string> err_param)>;
@@ -33219,6 +33221,7 @@ public:
 	SidecarHarness newHarness(const std::string& settings_json) const;
 	void openDisclosure(const std::string& id) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
+	SidecarRemoteHarnesses remoteHarnesses() const;
 	void removeNetworkDisclosure(const std::string& id) const;
 	void runWindow(const std::string& kind, int64_t budget_millis, SidecarResultCallback callback) const;
 	void setDisclosureLocale(const std::string& locale) const;
@@ -33476,6 +33479,16 @@ public:
 	void remove(const std::string& name) const;
 	void setSettings(const std::string& change_json) const;
 	std::string settings() const;
+};
+
+class SidecarRemoteHarnesses final : public detail::Handle {
+public:
+	SidecarRemoteHarnesses() = default;
+	explicit SidecarRemoteHarnesses(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarRemoteHarnessesListener listener) const;
+	std::string attach(const std::string& harness, const std::string& session_id) const;
+	std::string list() const;
+	void manage(const std::string& harness) const;
 };
 
 class SidecarSearch final : public detail::Handle {
@@ -39623,6 +39636,26 @@ inline char* retained_sidecar_presence_signer_sign_with_presence(void* user_data
 	} catch (...) {
 	}
 	return dupCString(r);
+}
+
+inline void retained_sidecar_remote_harnesses(void* user_data, const char* change_json) {
+	auto* f = static_cast<SidecarRemoteHarnessesListener*>(user_data);
+	try {
+		(*f)(std::string(change_json ? change_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_remote_harnesses(void* user_data, const char* change_json) {
+	auto* f = static_cast<SidecarRemoteHarnessesListener*>(user_data);
+	try {
+		(*f)(std::string(change_json ? change_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
 }
 
 inline void retained_sidecar_repo_change(void* user_data, const char* change_json) {
@@ -50580,6 +50613,10 @@ inline SidecarSshSession Sidecar::openSsh(const std::string& host, const std::st
 	}
 	return r;
 }
+inline SidecarRemoteHarnesses Sidecar::remoteHarnesses() const {
+	SidecarRemoteHarnesses r(urnet_sidecar_remote_harnesses(handle()));
+	return r;
+}
 inline void Sidecar::removeNetworkDisclosure(const std::string& id) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_remove_network_disclosure(handle(), id.c_str(), &err_c);
@@ -51718,6 +51755,43 @@ inline std::string SidecarModels::settings() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline Sub SidecarRemoteHarnesses::addListener(SidecarRemoteHarnessesListener listener) const {
+	std::shared_ptr<SidecarRemoteHarnessesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarRemoteHarnessesListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_remote_harnesses_add_listener(handle(), listener_fn ? &detail::retained_sidecar_remote_harnesses : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline std::string SidecarRemoteHarnesses::attach(const std::string& harness, const std::string& session_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_remote_harnesses_attach(handle(), harness.c_str(), session_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRemoteHarnesses::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_remote_harnesses_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarRemoteHarnesses::manage(const std::string& harness) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_remote_harnesses_manage(handle(), harness.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_remote_harnesses_manage failed");
+	}
 }
 inline void SidecarSearch::acknowledgeIndexer(const std::string& member_id, bool allow, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

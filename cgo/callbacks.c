@@ -1534,6 +1534,13 @@ char* urnet_invoke_sidecar_presence_signer_sign_with_presence(urnet_sidecar_pres
 	return cb(user_data, message_base64);
 }
 
+void urnet_invoke_sidecar_remote_harnesses(urnet_sidecar_remote_harnesses_cb cb, void* user_data, const char* change_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, change_json);
+}
+
 void urnet_invoke_sidecar_repo_change(urnet_sidecar_repo_change_cb cb, void* user_data, const char* change_json) {
 	if (cb == 0) {
 		return;

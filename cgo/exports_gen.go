@@ -3377,6 +3377,18 @@ func (self *cAdapterSidecarPresenceSigner) SignWithPresence(messageBase64 string
 	return r0
 }
 
+type cAdapterSidecarRemoteHarnessesListener struct {
+	cbOnChange C.urnet_sidecar_remote_harnesses_cb
+	userData   unsafe.Pointer
+}
+
+func (self *cAdapterSidecarRemoteHarnessesListener) OnChange(changeJson string) {
+	defer cgoGuard("urnet_sidecar_remote_harnesses_cb")
+	changeJson_ := cString(string(changeJson))
+	C.urnet_invoke_sidecar_remote_harnesses(self.cbOnChange, self.userData, changeJson_)
+	cStringFree(changeJson_)
+}
+
 type cAdapterSidecarRepoChangeListener struct {
 	cbRepoChanged C.urnet_sidecar_repo_change_cb
 	userData      unsafe.Pointer
@@ -26317,6 +26329,20 @@ func urnet_sidecar_open_ssh(self C.uint64_t, host *C.char, user *C.char, cols C.
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_remote_harnesses
+func urnet_sidecar_remote_harnesses(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_remote_harnesses")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_remote_harnesses")
+	if !ok {
+		return 0
+	}
+	r0 := self_.RemoteHarnesses()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_remove_network_disclosure
 func urnet_sidecar_remove_network_disclosure(self C.uint64_t, id *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_remove_network_disclosure")
@@ -28545,6 +28571,66 @@ func urnet_sidecar_models_settings(self C.uint64_t, outError **C.char) *C.char {
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_remote_harnesses_add_listener
+func urnet_sidecar_remote_harnesses_add_listener(self C.uint64_t, listener_on_change C.urnet_sidecar_remote_harnesses_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_remote_harnesses_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarRemoteHarnesses](uint64(self), "urnet_sidecar_remote_harnesses_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarRemoteHarnessesListener
+	if listener_on_change != nil {
+		listener_ = &cAdapterSidecarRemoteHarnessesListener{cbOnChange: listener_on_change, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_remote_harnesses_attach
+func urnet_sidecar_remote_harnesses_attach(self C.uint64_t, harness *C.char, sessionId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_remote_harnesses_attach")
+	self_, ok := resolveHandle[*sdk.SidecarRemoteHarnesses](uint64(self), "urnet_sidecar_remote_harnesses_attach")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Attach(goString(harness), goString(sessionId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_remote_harnesses_list
+func urnet_sidecar_remote_harnesses_list(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_remote_harnesses_list")
+	self_, ok := resolveHandle[*sdk.SidecarRemoteHarnesses](uint64(self), "urnet_sidecar_remote_harnesses_list")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.List()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_remote_harnesses_manage
+func urnet_sidecar_remote_harnesses_manage(self C.uint64_t, harness *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_remote_harnesses_manage")
+	self_, ok := resolveHandle[*sdk.SidecarRemoteHarnesses](uint64(self), "urnet_sidecar_remote_harnesses_manage")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Manage(goString(harness))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_search_acknowledge_indexer

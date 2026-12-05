@@ -171,6 +171,10 @@ type Sidecar struct {
 	connections   *SidecarConnections
 	listeners     *SidecarListeners
 	autoApprovals *SidecarAutoApprovals
+
+	// The remote harness controller, made at the first RemoteHarnesses call.
+	remoteHarnesses *SidecarRemoteHarnesses
+
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
 	// the Account and Team screens' view controller (sidecar_team.go), made at the first Team and closed with the Sidecar
@@ -741,6 +745,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.connections, self.connections != nil)
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
+	add(self.remoteHarnesses, self.remoteHarnesses != nil)
 	return wrappers
 }
 
@@ -781,6 +786,14 @@ func (self *Sidecar) NewHarness(settingsJson string) (*SidecarHarness, error) {
 		}
 		return harness, err
 	})
+}
+
+// The member's remote harnesses (§7.10 and §15.3, sidecar_remote_harnesses.go).
+func (self *Sidecar) RemoteHarnesses() *SidecarRemoteHarnesses {
+	remoteHarnesses, _ := traceWithReturn(func() *SidecarRemoteHarnesses {
+		return sidecarComputeWrapperOf(self, &self.remoteHarnesses, newSidecarRemoteHarnesses)
+	})
+	return remoteHarnesses
 }
 
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
