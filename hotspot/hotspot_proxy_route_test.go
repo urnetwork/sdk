@@ -454,3 +454,94 @@ func TestHotspotProxyRefusesAtOnceWhileNotConnected(t *testing.T) {
 		t.Fatalf("the tunnel was asked %d times, want once for each request", dialCount)
 	}
 }
+
+// A provider discovery that answers nothing until its request ends: the
+// device's window is built and expands, and never finds a provider, as a
+// window that lost every provider waits for its refill.
+type testHeldProviderDiscovery struct{}
+
+func (*testHeldProviderDiscovery) FindProviders2(ctx context.Context, _ string, _ *connect.FindProviders2Args) (*connect.FindProviders2Result, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// The proxy on its device (newDeviceHotspotProxy), as the apps run it: the
+// device's own window is the route a dial waits on, and its tunnel the dial.
+// Before it connects, the device has no remote route and refuses at once: 502
+// and network unreachable. Connected to a window that holds no provider, a
+// SOCKS CONNECT waits for the window's first provider within its budget and
+// answers network unreachable when none joined, and an http CONNECT answers
+// 504. Before the route wait the SOCKS CONNECT was dialed into the empty
+// window and had no answer until the tun's 30 s dial timeout; a proxy built
+// without its device as the route dials the same way.
+func TestHotspotProxyOnItsDeviceWaitsOutAnEmptyWindowWithinItsBudget(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	strategySettings := connect.DefaultClientStrategySettings()
+	strategySettings.Log = connect.NewNoopLogger()
+	networkSpace := sdk.NewNetworkSpaceWithUrls(
+		ctx,
+		"https://api.hotspot.example",
+		"wss://platform.hotspot.example",
+		strategySettings,
+	)
+	defer networkSpace.Close()
+	deviceSettings := sdk.DefaultDeviceLocalSettings()
+	deviceSettings.AllowProvider = false
+	deviceSettings.DisableLogging = true
+	deviceSettings.ProviderDiscovery = &testHeldProviderDiscovery{}
+	device, err := sdk.NewDeviceLocal(networkSpace, testClientJwt(t), "test", "test", "test", sdk.NewId(), deviceSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	// no resolver mux: a SOCKS CONNECT to an address resolves nothing
+	upgradeMuxSettings := connect.DefaultUpgradeMuxSettings()
+	upgradeMuxSettings.Dns = nil
+	device.SetUpgradeMuxSettings(upgradeMuxSettings)
+
+	recorder := &testListenRecorder{source: testHotspotSource}
+	settings := defaultHotspotProxySettings()
+	settings.listen = recorder.listen
+	settings.httpProxySettings.StatsLogInterval = 0
+	settings.socksProxySettings.StatsLogInterval = 0
+	// the window never refills here, so each wait ends with its budget
+	settings.httpProxySettings.ProxyConnectBudget = time.Second
+	settings.connectBudget = time.Second
+	hotspotProxy := newDeviceHotspotProxy(device, settings)
+	defer hotspotProxy.Close()
+	hotspotProxy.SetInterfaces(testHotspotInterfaces())
+	hotspotProxy.SetEnabled(true)
+	status := hotspotProxy.GetStatus()
+	httpAddress := recorder.actualAddress(t, "192.168.43.1:8080")
+	socksAddress := recorder.actualAddress(t, "192.168.43.1:1080")
+	authorization := basicProxyAuthorization(status.Username, status.Password)
+	// a documentation address that nothing here reaches
+	target := "203.0.113.10:443"
+
+	if device.GetConnectEnabled() {
+		t.Fatal("the device has a remote route before it connected")
+	}
+	if response, _, _ := httpProxyConnect(t, httpAddress, target, authorization); response.StatusCode != http.StatusBadGateway {
+		t.Fatalf("CONNECT on a device that is not connected = %d, want 502", response.StatusCode)
+	}
+	if reply := readSocksConnectReply(t, writeSocksConnect(t, socksAddress, target, status)); reply != 0x03 {
+		t.Fatalf("socks connect on a device that is not connected: reply %#x, want 0x03 (network unreachable)", reply)
+	}
+
+	device.SetConnectLocation(&sdk.ConnectLocation{
+		ConnectLocationId: &sdk.ConnectLocationId{BestAvailable: true},
+	})
+	if !device.GetConnectEnabled() {
+		t.Fatal("the device has no remote route after it connected")
+	}
+	if windowStatus := device.GetWindowStatus(); windowStatus.MinSatisfied || windowStatus.ProviderStateAdded != 0 {
+		t.Fatalf("the window holds a provider (%+v), want none", windowStatus)
+	}
+	if reply := readSocksConnectReply(t, writeSocksConnect(t, socksAddress, target, status)); reply != 0x03 {
+		t.Fatalf("socks connect into a window with no provider: reply %#x, want 0x03 (network unreachable) at the end of its budget", reply)
+	}
+	if response, _, _ := httpProxyConnect(t, httpAddress, target, authorization); response.StatusCode != http.StatusGatewayTimeout {
+		t.Fatalf("CONNECT into a window with no provider = %d, want 504", response.StatusCode)
+	}
+}
