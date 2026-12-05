@@ -15,8 +15,12 @@ package sdk
 // DNS is unaffected: the tunnel's resolver stand-ins (connect's
 // DefaultDnsUpgradeMaskAddress and DefaultTunnelDnsAddressIpv6) are public
 // addresses inside the capture routes, so DNS still goes to the tunnel's
-// resolver. The shared address space 100.64.0.0/10 (RFC 6598) is not in the
-// list, so it is captured like any public destination.
+// resolver.
+//
+// The shared address space 100.64.0.0/10 (RFC 6598) is in the list (owner
+// decision, 2026-12-05, on a finding of the Cure53 audit): it is the space of a
+// carrier's nat and of the other overlay vpns on a device, never a public
+// destination, so the tunnel leaves it to the device's own routes.
 
 import (
 	"net/netip"
@@ -29,6 +33,9 @@ var tunnelExcludedRoutesIpv4 = []netip.Prefix{
 	netip.MustParsePrefix("10.0.0.0/8"),
 	netip.MustParsePrefix("172.16.0.0/12"),
 	netip.MustParsePrefix("192.168.0.0/16"),
+	// the shared address space (RFC 6598): a carrier's nat and the other
+	// overlay vpns on the device
+	netip.MustParsePrefix("100.64.0.0/10"),
 	// link-local (RFC 3927): self-assigned addresses and direct links
 	netip.MustParsePrefix("169.254.0.0/16"),
 	// multicast (RFC 5771): mdns, ssdp and the other local discovery
