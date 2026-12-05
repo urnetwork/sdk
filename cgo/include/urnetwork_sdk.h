@@ -3355,6 +3355,10 @@ char* urnet_sidecar_connected_apps_revoke(uint64_t self, const char* grant_id, c
 void urnet_sidecar_connected_apps_set_api(uint64_t self, uint64_t api);
 char* urnet_sidecar_connected_apps_state(uint64_t self, char** out_error);
 
+/* ----- SidecarConnections ----- */
+
+char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
+
 /* ----- SidecarDirectory ----- */
 
 void urnet_sidecar_directory_announce_repo(uint64_t self, const char* repo_id, const char* announcement_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);

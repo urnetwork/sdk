@@ -33313,6 +33313,7 @@ class SidecarConnections final : public detail::Handle {
 public:
 	SidecarConnections() = default;
 	explicit SidecarConnections(uint64_t h) : detail::Handle(h) {}
+	std::string list() const;
 };
 
 class SidecarDirectory final : public detail::Handle {
@@ -50982,6 +50983,14 @@ inline void SidecarConnectedApps::setApi(const Api& api) const {
 inline std::string SidecarConnectedApps::state() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connected_apps_state(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnections::list() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_list(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
