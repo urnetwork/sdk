@@ -451,3 +451,111 @@ func (self *DeviceRemote) blockerEnabledReported(blockerEnabled bool) {
 		self.deliverBlockerEnabled()
 	}
 }
+
+// Takes the device's answer to a getter's read (device_remote_getter_read.go)
+// and returns whether a delivery is due. Unlike a report it is told only when
+// it changed what the remote knew: the read is the remote's own, not a change
+// the device made, and a listener that registered seeded itself from what the
+// remote knew. Dropped while a write of the value is pending. Must be called
+// with stateLock.
+func (self *deviceRemoteToldValue[T]) answerWithLock(value T, pending bool, lastKnown *deviceRemoteValue[T]) bool {
+	if pending {
+		return false
+	}
+	if lastKnown.IsSet && lastKnown.Value == value {
+		return false
+	}
+	lastKnown.Set(value)
+	return self.tellWithLock(value)
+}
+
+// The device's answer of its provide mode to a getter's read, as
+// answerWithLock takes it; returns the delivery, or nil. Must be called with
+// stateLock.
+func (self *DeviceRemote) provideModeAnsweredWithLock(provideMode ProvideMode) func() {
+	if self.settingsTold.provideMode.answerWithLock(provideMode, self.provideQueuedWithLock(), &self.lastKnownState.ProvideMode) {
+		return self.deliverProvideMode
+	}
+	return nil
+}
+
+// The device's answer of provide enabled to a getter's read. Every value of a
+// change is told, as a report of it is. Must be called with stateLock.
+func (self *DeviceRemote) provideEnabledAnsweredWithLock(provideEnabled bool) func() {
+	if self.provideQueuedWithLock() {
+		return nil
+	}
+	if self.lastKnownState.ProvideEnabled.IsSet && self.lastKnownState.ProvideEnabled.Value == provideEnabled {
+		return nil
+	}
+	self.lastKnownState.ProvideEnabled.Set(provideEnabled)
+	if self.settingsTold.provideEnabled.tellAgainWithLock(provideEnabled) {
+		return self.deliverProvideEnabled
+	}
+	return nil
+}
+
+// Must be called with stateLock.
+func (self *DeviceRemote) provideControlModeAnsweredWithLock(provideControlMode ProvideControlMode) func() {
+	if self.settingsTold.provideControlMode.answerWithLock(provideControlMode, self.state.ProvideControlMode.IsSet, &self.lastKnownState.ProvideControlMode) {
+		return self.deliverProvideControlMode
+	}
+	return nil
+}
+
+// Must be called with stateLock.
+func (self *DeviceRemote) providePausedAnsweredWithLock(providePaused bool) func() {
+	if self.settingsTold.providePaused.answerWithLock(providePaused, self.state.ProvidePaused.IsSet, &self.lastKnownState.ProvidePaused) {
+		return self.deliverProvidePaused
+	}
+	return nil
+}
+
+// The device's answer of offline to a getter's read; the offline listeners
+// hear it with the vpn interface while offline the getters answer. Must be
+// called with stateLock.
+func (self *DeviceRemote) offlineAnsweredWithLock(offline bool) func() {
+	if self.state.Offline.IsSet {
+		return nil
+	}
+	if self.lastKnownState.Offline.IsSet && self.lastKnownState.Offline.Value == offline {
+		return nil
+	}
+	self.lastKnownState.Offline.Set(offline)
+	if self.settingsTold.offline.tellWithLock(self.offlineWithLock()) {
+		return self.deliverOffline
+	}
+	return nil
+}
+
+// Must be called with stateLock.
+func (self *DeviceRemote) vpnInterfaceWhileOfflineAnsweredWithLock(vpnInterfaceWhileOffline bool) func() {
+	if self.settingsTold.vpnInterfaceWhileOffline.answerWithLock(vpnInterfaceWhileOffline, self.state.VpnInterfaceWhileOffline.IsSet, &self.lastKnownState.VpnInterfaceWhileOffline) {
+		return self.deliverVpnInterfaceWhileOffline
+	}
+	return nil
+}
+
+// Must be called with stateLock.
+func (self *DeviceRemote) routeLocalAnsweredWithLock(routeLocal bool) func() {
+	if self.settingsTold.routeLocal.answerWithLock(routeLocal, self.state.RouteLocal.IsSet, &self.lastKnownState.RouteLocal) {
+		return self.deliverRouteLocal
+	}
+	return nil
+}
+
+// The device's answer of the blocker to a getter's read. An answer kept as
+// last known is also saved for the next remote, as a report is
+// (device_remote_saved_settings.go). Must be called with stateLock.
+func (self *DeviceRemote) blockerEnabledAnsweredWithLock(blockerEnabled bool) func() {
+	// an answer made while a write is pending is neither kept nor saved
+	save := self.learnBlockerEnabledWithLock(blockerEnabled, deviceRemoteSettingReported)
+	var deliver func()
+	if self.settingsTold.blockerEnabled.answerWithLock(blockerEnabled, self.state.BlockerEnabled.IsSet, &self.lastKnownState.BlockerEnabled) {
+		deliver = self.deliverBlockerEnabled
+	}
+	if save == nil && deliver == nil {
+		return nil
+	}
+	return deviceRemoteAfter(save, deliver)
+}

@@ -519,8 +519,10 @@ func TestDeviceRemoteTransportSettingsOfflineSyncAndConnectedRpc(t *testing.T) {
 		TransportModeH3,
 		&TransportModePriority{Mode: TransportModeH3, Priority: 1},
 	)
+	// a change the device makes reaches the getter once its read in the
+	// background lands (device_remote_getter_read.go)
 	deviceLocal.SetProviderTransportSettings(localProviderSettings)
-	assertTransportSettings(t, deviceRemote.GetProviderTransportSettings(), localProviderSettings, true)
+	assertTransportSettings(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderTransportSettings), localProviderSettings, true)
 }
 
 func TestDeviceRemoteTransportSettingsChangeListenersOfflineAndRpc(t *testing.T) {

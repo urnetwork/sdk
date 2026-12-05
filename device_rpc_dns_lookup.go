@@ -1,7 +1,8 @@
 // The dns lookup window over the device rpc (dns_lookup.go). It mirrors like
 // the block action window: the local device's window callback is forwarded
 // over the reverse rpc as the full window, coalesced to the last value, and
-// re-emitted to the remote listeners, and the getter reads through. Compatible
+// re-emitted to the remote listeners, and the getter answers the last window,
+// which a read in the background refreshes (device_remote_getter_read.go). Compatible
 // both ways, like the dns resolver status: an app attached to a device process
 // too old to know the window keeps its rpc session and reads an empty window.
 // The window crosses only this local rpc, between the app and its own device
@@ -9,37 +10,49 @@
 package sdk
 
 import (
+	"reflect"
+
 	"github.com/urnetwork/connect"
 )
 
-// GetDnsLookups reads through to the local device, which holds the window. With
-// no service it answers the last window read or pushed, else an empty one.
+// GetDnsLookups answers the last window the local device, which holds it,
+// answered or pushed, else an empty one.
 func (self *DeviceRemote) GetDnsLookups() *DnsLookupWindow {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	window, success := func() (*DnsLookupWindow, bool) {
-		if self.service == nil {
-			return nil, false
-		}
-		event, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (*DeviceRemoteDnsLookupWindow, error) {
-			return rpcCallNoArgAllowMissingMethod[*DeviceRemoteDnsLookupWindow](rpcService, "DeviceLocalRpc.GetDnsLookups", rpcCleanup)
-		})
-		if err != nil || event == nil {
-			return nil, false
-		}
-		window := event.DnsLookupWindow.toDnsLookupWindow()
-		if window == nil {
-			return nil, false
-		}
-		if current {
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetDnsLookups",
+		func(event *DeviceRemoteDnsLookupWindow) func() {
+			if event == nil {
+				return nil
+			}
+			window := event.DnsLookupWindow.toDnsLookupWindow()
+			if window == nil {
+				return nil
+			}
+			changed := !reflect.DeepEqual(self.lastDnsLookupWindow, window)
 			self.lastDnsLookupWindow = window
-		}
-		return window, true
-	}()
-	if success {
-		return window
-	}
+			if !changed {
+				return nil
+			}
+			return deviceRemoteTellWithLock(
+				self,
+				self.dnsLookupWindowChangeListeners,
+				self.dnsLookupsWithLock,
+				DnsLookupWindowChangeListener.DnsLookupWindowChanged,
+			)
+		},
+		nil,
+	)
+	return self.dnsLookupsWithLock()
+}
+
+// What GetDnsLookups answers: the last window read or pushed, else an empty
+// one. A window and its lookups are never changed, so it is shared. Must be
+// called with stateLock.
+func (self *DeviceRemote) dnsLookupsWithLock() *DnsLookupWindow {
 	if self.lastDnsLookupWindow != nil {
 		return self.lastDnsLookupWindow
 	}

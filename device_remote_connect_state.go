@@ -234,3 +234,44 @@ func (self *DeviceRemote) connectEnabledReported(connectEnabled bool) {
 		self.deliverConnectState()
 	}
 }
+
+// The device's answer of its connect location to a getter's read
+// (device_remote_getter_read.go); returns the delivery, or nil. Told only when
+// it changed what the remote knew, as answerWithLock tells a setting: a view
+// that registered seeded itself from the getters, and builds a new grid for
+// each location it is told. Must be called with stateLock.
+func (self *DeviceRemote) connectLocationAnsweredWithLock(deviceRemoteLocation *DeviceRemoteConnectLocation) func() {
+	if self.hasPendingConnectStateWithLock() {
+		return nil
+	}
+	if deviceRemoteLocation == nil {
+		deviceRemoteLocation = newDeviceRemoteConnectLocation(nil)
+	}
+	location := deviceRemoteLocation.toConnectLocation()
+	if lastKnownLocation, known := deviceRemoteStateConnectLocation(&self.lastKnownState); known && connectLocationValuesEqual(lastKnownLocation, location) {
+		return nil
+	}
+	self.lastKnownState.Location.Set(deviceRemoteLocation)
+	self.lastKnownState.Destination.Unset()
+	self.lastKnownState.RemoveDestination.Unset()
+	if self.tellConnectLocationWithLock(location, false) {
+		return self.deliverConnectState
+	}
+	return nil
+}
+
+// The device's answer of whether connect is enabled to a getter's read; told
+// only when it changed what the remote knew. Must be called with stateLock.
+func (self *DeviceRemote) connectEnabledAnsweredWithLock(connectEnabled bool) func() {
+	if self.hasPendingConnectStateWithLock() {
+		return nil
+	}
+	if self.lastKnownState.ConnectEnabled.IsSet && self.lastKnownState.ConnectEnabled.Value == connectEnabled {
+		return nil
+	}
+	self.lastKnownState.ConnectEnabled.Set(connectEnabled)
+	if self.tellConnectEnabledWithLock(connectEnabled) {
+		return self.deliverConnectState
+	}
+	return nil
+}

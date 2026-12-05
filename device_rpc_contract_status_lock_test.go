@@ -17,10 +17,15 @@ import (
 
 // The real net/rpc stream accepts HTTP methods while one status method is
 // parked. No production endpoint, device identity, or network credential is used.
+// The getter's read runs in the background (device_remote_getter_read.go): the
+// first status call parks until released, and a later one, a read that asks
+// again after a change overtook the parked one, answers the status at once.
 type pickerBlockedStatusRpc struct {
 	entered    chan struct{}
 	release    chan struct{}
 	requests   chan *DeviceRemoteHttpRequest
+	stateLock  sync.Mutex
+	parked     bool
 	status     *ContractStatus
 	err        error
 	statusCall func() (*ContractStatus, error)
@@ -32,10 +37,35 @@ func (s *pickerBlockedStatusRpc) GetContractStatus(_ RpcNoArg, result **DeviceRe
 		*result = &DeviceRemoteContractStatus{ContractStatus: status}
 		return err
 	}
-	close(s.entered)
-	<-s.release
+	park := func() bool {
+		s.stateLock.Lock()
+		defer s.stateLock.Unlock()
+		park := !s.parked
+		s.parked = true
+		return park
+	}()
+	if park {
+		close(s.entered)
+		<-s.release
+	}
+	s.stateLock.Lock()
+	defer s.stateLock.Unlock()
 	*result = &DeviceRemoteContractStatus{ContractStatus: s.status}
 	return s.err
+}
+
+// What the device answers from now on.
+func (s *pickerBlockedStatusRpc) setStatus(status *ContractStatus) {
+	s.stateLock.Lock()
+	defer s.stateLock.Unlock()
+	s.status = status
+}
+
+// What GetContractStatus answers now, without starting a read.
+func pickerKnownContractStatus(remote *DeviceRemote) *ContractStatus {
+	remote.stateLock.Lock()
+	defer remote.stateLock.Unlock()
+	return remote.contractStatusWithLock()
 }
 
 func (s *pickerBlockedStatusRpc) HttpGetRaw(request *DeviceRemoteHttpRequest, _ RpcVoid) error {
@@ -87,8 +117,12 @@ func requirePickerStatusUnlocked(t *testing.T, remote *DeviceRemote) {
 func TestDeviceRemotePickerHttpDoesNotWaitForContractStatus(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		remote, backend, release := newPickerStatusRpc(t)
-		statusResult := make(chan *ContractStatus, 1)
-		go func() { statusResult <- remote.GetContractStatus() }()
+		ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
+		// the getter answers at once, what the remote knew; its read in the
+		// background is the status call the device parks
+		if got := remote.GetContractStatus(); got != nil {
+			t.Fatalf("the getter answered %+v before any status landed", got)
+		}
 		<-backend.entered
 		requirePickerStatusUnlocked(t, remote)
 		type result struct {
@@ -124,14 +158,10 @@ func TestDeviceRemotePickerHttpDoesNotWaitForContractStatus(t *testing.T) {
 				t.Fatalf("response pairing: %+v", got)
 			}
 		}
-		select {
-		case <-statusResult:
-			t.Fatal("status unexpectedly completed")
-		default:
-		}
 		release()
-		if got := <-statusResult; got == nil || !got.Premium {
-			t.Fatalf("status result=%+v", got)
+		<-ended
+		if got := pickerKnownContractStatus(remote); got == nil || !got.Premium {
+			t.Fatalf("status after its read landed=%+v", got)
 		}
 		remote.stateLock.Lock()
 		defer remote.stateLock.Unlock()
@@ -268,12 +298,15 @@ func TestDeviceRemoteHttpKeepsResponseReceivedBeforeWait(t *testing.T) {
 func TestDeviceRemoteContractStatusKeepsNewerNotification(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		remote, backend, release := newPickerStatusRpc(t)
-		result := make(chan *ContractStatus, 1)
-		go func() { result <- remote.GetContractStatus() }()
+		ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
+		remote.GetContractStatus()
 		<-backend.entered
 		requirePickerStatusUnlocked(t, remote)
 		notified := make(chan struct{})
 		latest := &ContractStatus{NoPermission: true}
+		// the device changed its status and reports it; the parked answer
+		// predates the change
+		backend.setStatus(latest)
 		go func() { remote.contractStatusChanged(latest); close(notified) }()
 		synctest.Wait()
 		select {
@@ -281,8 +314,12 @@ func TestDeviceRemoteContractStatusKeepsNewerNotification(t *testing.T) {
 		default:
 			t.Fatal("status notification waited behind status RPC")
 		}
+		if got := pickerKnownContractStatus(remote); got != latest {
+			t.Fatalf("the getter does not answer the newer notification: %+v", got)
+		}
 		release()
-		if got := <-result; got != latest {
+		<-ended
+		if got := pickerKnownContractStatus(remote); got == nil || !got.NoPermission || got.Premium {
 			t.Fatalf("old RPC replaced newer notification: %+v", got)
 		}
 	})
@@ -293,16 +330,31 @@ func TestDeviceRemoteContractStatusOldGenerationCannotCloseReplacement(t *testin
 		t.Run(map[bool]string{false: "late success", true: "late error"}[fail], func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				remote, backend, release := newPickerStatusRpc(t)
+				ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
 				if fail {
 					backend.err = errors.New("synthetic old status error")
 				}
-				result := make(chan *ContractStatus, 1)
-				go func() { result <- remote.GetContractStatus() }()
+				remote.GetContractStatus()
 				<-backend.entered
 				requirePickerStatusUnlocked(t, remote)
 				replaced := make(chan struct{})
-				replacement := &rpcClientWithTimeout{}
 				latest := &ContractStatus{InsufficientBalance: true}
+				// the replacement generation's device, which a read that asks
+				// again after the old answer reaches, and which answers the
+				// status the replacement brought
+				replacementBackend := &pickerBlockedStatusRpc{parked: true, status: latest}
+				replacementServer := rpc.NewServer()
+				if err := replacementServer.RegisterName("DeviceLocalRpc", replacementBackend); err != nil {
+					t.Fatal(err)
+				}
+				replacementClientConn, replacementServerConn := net.Pipe()
+				go replacementServer.ServeConn(replacementServerConn)
+				replacement := &rpcClientWithTimeout{ctx: t.Context(), log: connect.NewNoopLogger(), timeout: time.Minute,
+					closeClient: replacementClientConn.Close, client: newDeviceRpcClient(replacementClientConn)}
+				defer func() {
+					replacement.Close()
+					replacementServerConn.Close()
+				}()
 				go func() {
 					remote.stateLock.Lock()
 					remote.service = replacement
@@ -317,7 +369,8 @@ func TestDeviceRemoteContractStatusOldGenerationCannotCloseReplacement(t *testin
 					t.Fatal("service replacement waited behind status RPC")
 				}
 				release()
-				if got := <-result; got != latest {
+				<-ended
+				if got := pickerKnownContractStatus(remote); got == nil || !got.InsufficientBalance || got.Premium {
 					t.Fatalf("stale generation published status: %+v", got)
 				}
 				if remote.getService() != replacement || !remote.GetRemoteConnected() {
@@ -328,9 +381,13 @@ func TestDeviceRemoteContractStatusOldGenerationCannotCloseReplacement(t *testin
 	}
 }
 
-func TestDeviceRemoteContractStatusKeepsCompletedConcurrentRead(t *testing.T) {
+// A getter called while its read is out answers at once and starts no
+// concurrent read: it shares the read out and the one that follows it, which
+// starts after the call, so an older answer never lands after a newer one.
+func TestDeviceRemoteContractStatusReadsDoNotOverlap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		remote, backend, release := newPickerStatusRpc(t)
+		ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
 		var calls atomic.Int32
 		backend.statusCall = func() (*ContractStatus, error) {
 			if calls.Add(1) == 1 {
@@ -340,17 +397,23 @@ func TestDeviceRemoteContractStatusKeepsCompletedConcurrentRead(t *testing.T) {
 			}
 			return &ContractStatus{NoPermission: true}, nil
 		}
-		first := make(chan *ContractStatus, 1)
-		go func() { first <- remote.GetContractStatus() }()
+		remote.GetContractStatus()
 		<-backend.entered
 		requirePickerStatusUnlocked(t, remote)
-		latest := remote.GetContractStatus()
-		if latest == nil || !latest.NoPermission {
-			t.Fatalf("concurrent read result=%+v", latest)
+		if got := remote.GetContractStatus(); got != nil {
+			t.Fatalf("the call made while the read was out answered %+v, want what the remote knew", got)
+		}
+		synctest.Wait()
+		if n := calls.Load(); n != 1 {
+			t.Fatalf("%d status calls while the first was out, want 1", n)
 		}
 		release()
-		if got := <-first; got != latest {
-			t.Fatalf("late RPC replaced completed concurrent read: %+v", got)
+		<-ended
+		if n := calls.Load(); n != 2 {
+			t.Fatalf("%d status calls, want the first and the one after it", n)
+		}
+		if got := pickerKnownContractStatus(remote); got == nil || !got.NoPermission || got.Premium {
+			t.Fatalf("the read after the call did not stand: %+v", got)
 		}
 	})
 }
@@ -367,14 +430,18 @@ func TestDeviceRemoteContractStatusFailureRetainsCache(t *testing.T) {
 				} else {
 					backend.err = errors.New("synthetic current status error")
 				}
-				result := make(chan *ContractStatus, 1)
-				go func() { result <- remote.GetContractStatus() }()
+				ended := deviceRemoteBackgroundRuns(remote, "DeviceLocalRpc.GetContractStatus")
+				if got := remote.GetContractStatus(); got != cached {
+					t.Fatalf("the getter did not answer the cache: %+v", got)
+				}
 				<-backend.entered
 				requirePickerStatusUnlocked(t, remote)
 				if !timeout {
 					release()
 				}
-				if got := <-result; got != cached {
+				// the read fails: an error from the device, or its call timeout
+				<-ended
+				if got := pickerKnownContractStatus(remote); got != cached {
 					t.Fatalf("status failure discarded cache: %+v", got)
 				}
 				if remote.getService() != nil || remote.GetRemoteConnected() {

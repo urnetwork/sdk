@@ -589,9 +589,11 @@ func TestDeviceRemoteProbeSuiteBridge(t *testing.T) {
 		return !deviceRemote.ProbeSuiteRunning()
 	})
 
-	// results after a run cross the bridge as the same list the local holds
+	// results after a run cross the bridge as the same list the local holds,
+	// once the getter's read in the background lands
+	// (device_remote_getter_read.go)
 	localResults := deviceLocal.GetProbeResults()
-	remoteResults := deviceRemote.GetProbeResults()
+	remoteResults := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProbeResults)
 	connect.AssertNotEqual(t, remoteResults, nil)
 	connect.AssertEqual(t, remoteResults.Len(), localResults.Len())
 	// and the run left something behind. This guards the config above: turn

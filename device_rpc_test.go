@@ -230,8 +230,10 @@ func TestDeviceRemoteSimple(t *testing.T) {
 	connect.AssertEqual(t, false, deviceRemote.GetOffline())
 	connect.AssertEqual(t, false, deviceLocal.GetOffline())
 
+	// a change the device makes reaches the getter once its read lands
+	// (device_remote_getter_read.go)
 	deviceLocal.SetOffline(true)
-	connect.AssertEqual(t, true, deviceRemote.GetOffline())
+	connect.AssertEqual(t, true, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetOffline))
 	connect.AssertEqual(t, true, deviceLocal.GetOffline())
 
 	listener := &testing_offlineChangeListener{}
@@ -303,7 +305,7 @@ func TestDeviceRemotePostQuantumIdentity(t *testing.T) {
 	// identity key is available on both ends and hashes consistently
 	localPublicKey := deviceLocal.GetPublicIdentityKey()
 	connect.AssertEqual(t, len(localPublicKey), 32)
-	remotePublicKey := deviceRemote.GetPublicIdentityKey()
+	remotePublicKey := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetPublicIdentityKey)
 	connect.AssertEqual(t, true, bytes.Equal(localPublicKey, remotePublicKey))
 	connect.AssertEqual(t, deviceLocal.GetPublicIdentityKeyHash(), PublicIdentityKeyHash(localPublicKey))
 	connect.AssertEqual(t, deviceRemote.GetPublicIdentityKeyHash(), deviceLocal.GetPublicIdentityKeyHash())
@@ -460,6 +462,9 @@ func TestDeviceRemoteFull(t *testing.T) {
 			deviceRemote.SetDestination(location, NewProviderSpecList())
 			deviceRemote.Shuffle()
 
+			// the device's reports of the burst of writes above can land after
+			// them, each told and kept as it lands, the last one last
+			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
 			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
 			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
 			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
@@ -485,6 +490,9 @@ func TestDeviceRemoteFull(t *testing.T) {
 			connect.AssertEqual(t, deviceLocal.GetVpnInterfaceWhileOffline(), true)
 			connect.AssertEqual(t, deviceLocal.GetConnectLocation(), location)
 
+			// the device's reports of the burst of writes above can land after
+			// them, each told and kept as it lands, the last one last
+			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
 			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
 			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
 			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
@@ -641,6 +649,9 @@ func TestDeviceRemoteFullSync(t *testing.T) {
 			deviceRemote.SetDestination(location, NewProviderSpecList())
 			deviceRemote.Shuffle()
 
+			// the device's reports of the burst of writes above can land after
+			// them, each told and kept as it lands, the last one last
+			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
 			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
 			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
 			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
@@ -689,6 +700,9 @@ func TestDeviceRemoteFullSync(t *testing.T) {
 			connect.AssertEqual(t, deviceLocal.GetVpnInterfaceWhileOffline(), true)
 			connect.AssertEqual(t, deviceLocal.GetConnectLocation(), location)
 
+			// the device's reports of the burst of writes above can land after
+			// them, each told and kept as it lands, the last one last
+			testingDeviceRemoteConverges(deviceRemote.GetConnectLocation, location)
 			connect.AssertEqual(t, deviceRemote.GetCanShowRatingDialog(), true)
 			connect.AssertEqual(t, deviceRemote.GetCanRefer(), true)
 			connect.AssertEqual(t, deviceRemote.GetRouteLocal(), !settings.DefaultRouteLocal)
@@ -912,7 +926,7 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 
 	// (f) the local override app ids are derived from the synced overrides
 	localAppIds := deviceLocal.GetLocalOverrideAppIds()
-	remoteAppIds := deviceRemote.GetLocalOverrideAppIds()
+	remoteAppIds := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetLocalOverrideAppIds)
 	connect.AssertNotEqual(t, remoteAppIds, nil)
 	connect.AssertEqual(t, remoteAppIds, localAppIds)
 	connect.AssertEqual(t, remoteAppIds.Included.Contains("com.example.app"), true)
@@ -939,7 +953,9 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 	deviceRemote.RemoveBlockActionOverride(override2.OverrideId)
 
 	connect.AssertEqual(t, deviceLocal.GetBlockActionOverrides().Len(), 1)
-	remoteOverrides = deviceRemote.GetBlockActionOverrides()
+	// the device's report of the add can land after the remove, as it could
+	// before; the read the getter starts brings the remote back to the device
+	remoteOverrides = testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetBlockActionOverrides)
 	connect.AssertEqual(t, remoteOverrides.Len(), 1)
 	connect.AssertEqual(t, remoteOverrides.Get(0).OverrideId, override.OverrideId)
 
@@ -1023,13 +1039,14 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 
 	// (e) the stats getters return non-nil while connected
 
-	connect.AssertNotEqual(t, deviceRemote.GetPacketStats(), nil)
-	connect.AssertNotEqual(t, deviceRemote.GetBlockStats(), nil)
-	connect.AssertNotEqual(t, deviceRemote.GetEgressContractStats(), nil)
-	connect.AssertNotEqual(t, deviceRemote.GetIngressContractStats(), nil)
-	connect.AssertNotEqual(t, deviceRemote.GetBlockActions(), nil)
-	connect.AssertNotEqual(t, deviceRemote.GetEgressContractDetails(), nil)
-	connect.AssertNotEqual(t, deviceRemote.GetIngressContractDetails(), nil)
+	// each once its first read lands (device_remote_getter_read.go)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetPacketStats), nil)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetBlockStats), nil)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetEgressContractStats), nil)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetIngressContractStats), nil)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetBlockActions), nil)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetEgressContractDetails), nil)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetIngressContractDetails), nil)
 
 	// (g) block actions round trip with the deciding override id
 
@@ -1045,7 +1062,7 @@ func TestDeviceRemoteBlockAndDns(t *testing.T) {
 			ByteCount:       10,
 		},
 	})
-	remoteWindow := deviceRemote.GetBlockActions()
+	remoteWindow := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetBlockActions)
 	connect.AssertEqual(t, remoteWindow.BlockActions.Len(), 1)
 	remoteAction := remoteWindow.BlockActions.Get(0)
 	connect.AssertEqual(t, remoteAction.Block, true)
@@ -1118,15 +1135,16 @@ func TestDeviceRemotePacketAndProviderStats(t *testing.T) {
 
 	// (a) the getters return non-nil (zero) values while connected
 
-	providerPacketStats := deviceRemote.GetProviderPacketStats()
+	// each once its first read lands (device_remote_getter_read.go)
+	providerPacketStats := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderPacketStats)
 	connect.AssertNotEqual(t, providerPacketStats, nil)
 	connect.AssertEqual(t, providerPacketStats.RemoteEgressPacketCount, int64(0))
-	connect.AssertNotEqual(t, deviceRemote.GetProviderEgressContractStats(), nil)
-	connect.AssertNotEqual(t, deviceRemote.GetProviderIngressContractStats(), nil)
-	providerEgressDetails := deviceRemote.GetProviderEgressContractDetails()
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderEgressContractStats), nil)
+	connect.AssertNotEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderIngressContractStats), nil)
+	providerEgressDetails := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderEgressContractDetails)
 	connect.AssertNotEqual(t, providerEgressDetails, nil)
 	connect.AssertEqual(t, providerEgressDetails.Len(), 0)
-	providerIngressDetails := deviceRemote.GetProviderIngressContractDetails()
+	providerIngressDetails := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderIngressContractDetails)
 	connect.AssertNotEqual(t, providerIngressDetails, nil)
 	connect.AssertEqual(t, providerIngressDetails.Len(), 0)
 
@@ -1234,10 +1252,12 @@ func TestDeviceRemotePacketAndProviderStats(t *testing.T) {
 
 	// (e) the getters over rpc reflect the local state
 
-	remoteIngressStats := deviceRemote.GetProviderIngressContractStats()
+	// once the getters' reads in the background land
+	// (device_remote_getter_read.go)
+	remoteIngressStats := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderIngressContractStats)
 	connect.AssertEqual(t, remoteIngressStats, deviceLocal.GetProviderIngressContractStats())
 	connect.AssertEqual(t, remoteIngressStats.ContractUsedByteCount, ByteCount(1000))
-	remoteIngressDetails := deviceRemote.GetProviderIngressContractDetails()
+	remoteIngressDetails := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderIngressContractDetails)
 	connect.AssertEqual(t, remoteIngressDetails.Len(), 1)
 	connect.AssertEqual(t, remoteIngressDetails.Get(0).ContractUsedByteCount, ByteCount(1000))
 	connect.AssertEqual(t, remoteIngressDetails.Get(0).Status, ContractStatusOpen)
@@ -1759,8 +1779,9 @@ func TestDeviceRemoteSelfSignedCert(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.GetOffline(), false)
 	connect.AssertEqual(t, deviceLocal.GetOffline(), false)
 
+	// a change the device makes reaches the getter once its read lands
 	deviceLocal.SetOffline(true)
-	connect.AssertEqual(t, deviceRemote.GetOffline(), true)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetOffline), true)
 	connect.AssertEqual(t, deviceLocal.GetOffline(), true)
 }
 
@@ -3051,7 +3072,11 @@ func testing_newSyncedDeviceLocalRemote(t *testing.T, ctx context.Context) (*Dev
 		deviceLocal.Close()
 	})
 
-	deviceRemote.Sync()
+	// the run loop syncs on its own once it reaches the device. No Sync()
+	// here: one made after that first sync asks for a second, which can land
+	// while the test runs, and the device replays the connection state the
+	// remote follows after each sync (device_remote_getter_read.go), which a
+	// listener added meanwhile hears
 	if !deviceRemote.waitForSync(5 * time.Second) {
 		t.Fatal("device remote did not sync")
 	}

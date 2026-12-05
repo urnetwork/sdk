@@ -150,8 +150,10 @@ func TestDeviceRemoteDnsPresetOverTheRpc(t *testing.T) {
 	})
 	connect.AssertEqual(t, confirmed.PresetId, "alpha-ads")
 	counter.set(9)
-	connect.AssertEqual(t, deviceRemote.GetDnsBlockedCount(), int64(9))
-	remoteStatus := deviceRemote.GetDnsResolverStatus()
+	// the getters answer the device once their reads in the background land
+	// (device_remote_getter_read.go)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetDnsBlockedCount), int64(9))
+	remoteStatus := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetDnsResolverStatus)
 	connect.AssertEqual(t, []any{remoteStatus.State, remoteStatus.Verification, remoteStatus.BlockedCount},
 		[]any{DnsResolverStateOk, DnsResolverVerificationConfirmed, int64(9)})
 
