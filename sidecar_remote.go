@@ -106,6 +106,8 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 
 	cancelCtx, cancel := context.WithCancel(ctx)
 	events := newSidecarEventDispatch(cancelCtx, eventSettings)
+	disclosures := newSidecarDisclosureMemory()
+	disclosures.remoteWake = make(chan struct{}, 1)
 	offer := func(event sidecar.SidecarEvent, fresh bool) {
 		if fresh {
 			events.offerFresh(event)
@@ -114,6 +116,7 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		}
 	}
 	backend := newSidecarRemoteBackend(cancelCtx, dial, remoteSettings, func(generation int64, state string, reason string, fresh bool) {
+		disclosures.wakeRemotePolicy(nil)
 		offer(sidecar.SidecarEvent{
 			Kind:       sidecar.SidecarEventState,
 			Generation: generation,
@@ -121,6 +124,12 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 			Reason:     sidecar.SidecarStateReason(reason),
 		}, fresh)
 	}, func(event *sidecarControlEvent, fresh bool) {
+		switch event.Kind {
+		case string(sidecar.SidecarEventComputePolicyChanged):
+			disclosures.wakeRemotePolicy(event)
+		case sidecarControlEventKindState:
+			disclosures.wakeRemotePolicy(nil)
+		}
 		offer(sidecarCoreEventOf(event), fresh)
 	})
 	self := &Sidecar{
@@ -133,7 +142,9 @@ func newSidecarRemote(ctx context.Context, presenceSigner SidecarPresenceSigner,
 		remote:             backend,
 		components:         map[string]sidecar.SidecarComponent{},
 		componentFactoryOf: noFactory,
+		disclosures:        disclosures,
 	}
+	go disclosures.followRemotePolicyWakes(cancelCtx)
 	if !options.noStatusPoll {
 		go backend.run()
 	}

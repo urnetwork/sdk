@@ -12,7 +12,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -22,6 +25,7 @@ import (
 func TestDisclosureControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
 		sidecarControlMethodDisclosureList:          sidecar.DaemonMethodComputeDisclosureList,
+		sidecarControlMethodDisclosurePolicyVersion: sidecar.DaemonMethodComputeDisclosurePolicyVersion,
 		sidecarControlMethodDisclosureAck:           sidecar.DaemonMethodComputeDisclosureAck,
 		sidecarControlMethodDisclosureOpen:          sidecar.DaemonMethodComputeDisclosureOpen,
 		sidecarControlMethodDisclosureAckNetwork:    sidecar.DaemonMethodComputeDisclosureAckNetwork,
@@ -137,5 +141,173 @@ func TestDisclosureShownControlWireMatchesTheDaemon(t *testing.T) {
 				t.Errorf("%s returned an unreadable refusal: %+v, %v", own, reply, err)
 			}
 		}
+	}
+}
+
+// Registration returns while the first control reply is held, and a policy accepted before that reply still wakes it.
+func TestRemoteDisclosureRegistrationDoesNotWaitForPolicy(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	source := newTestEventsSource()
+	daemon := startTestEventsDaemon(t, socketPath, source, 1, nil)
+	firstRead := make(chan struct{})
+	releaseRead := make(chan struct{})
+	release := sync.OnceFunc(func() { close(releaseRead) })
+	defer release()
+	var reads atomic.Uint64
+	var version atomic.Uint64
+	version.Store(3)
+	if err := daemon.daemon.RegisterMethod(&sidecar.DaemonMethod{
+		Name: sidecar.DaemonMethodComputeDisclosurePolicyVersion,
+		Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
+			var params sidecarControlNetworkParams
+			if err := json.Unmarshal(call.Params, &params); err != nil || params.Network != source.networkId.String() || call.Confirmed {
+				return nil, errors.New("policy read did not use the followed network on control")
+			}
+			if reads.Add(1) == 1 {
+				close(firstRead)
+				select {
+				case <-releaseRead:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return &sidecar.ComputeDisclosurePolicySnapshot{
+				NetworkId: source.networkId, SidecarId: source.sidecarId, Generation: 1, PolicyVersion: version.Load(),
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dial := newTestEventsDial(sidecarDaemonSocketDial(socketPath, testRemoteDaemonVersion))
+	remote, _, events := openTestEventsSidecar(t, dial.dial, func(settings *sidecarRemoteSettings) {
+		settings.CallTimeout = 8 * testSidecarTimeout
+		settings.EventWaitTimeout = 8 * testSidecarTimeout
+	})
+	close(dial.ready)
+	if first := events.next(t); first.Kind != "state" || first.State != "online" {
+		t.Fatalf("the first event: %+v", first)
+	}
+	noticed := make(chan struct{}, 2)
+	registered := make(chan Sub, 1)
+	go func() {
+		registered <- remote.AddDisclosuresListener(testDisclosuresPolicyListener(func() { noticed <- struct{}{} }))
+	}()
+	awaitTestEventsChannel(t, firstRead, "the initial policy read")
+	select {
+	case sub := <-registered:
+		defer sub.Close()
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("registration waited for the held control reply")
+	}
+
+	version.Store(8)
+	source.raise(sidecar.SidecarEvent{Kind: sidecar.SidecarEventComputePolicyChanged, Generation: 1})
+	if event := events.next(t); event.Kind != string(sidecar.SidecarEventComputePolicyChanged) {
+		t.Fatalf("the accepted policy event: %+v", event)
+	}
+	// The first reply sees version 8. The already received acceptance must not become a silent baseline.
+	release()
+	awaitTestEventsChannel(t, noticed, "the accepted policy callback")
+	if count := reads.Load(); count < 2 {
+		t.Fatalf("the accepted policy was not read after the event: %d reads", count)
+	}
+}
+
+func TestRemotePolicyAcceptanceReachesDisclosuresListener(t *testing.T) {
+	for _, name := range []string{"full SDK queue", "daemon ring gap"} {
+		t.Run(name, func(t *testing.T) {
+			socketPath := testRemoteSocketPath(t)
+			source := newTestEventsSource()
+			daemon := startTestEventsDaemon(t, socketPath, source, 1, func(local *sidecar.SidecarLocalSettings) {
+				local.EventRingEventCount = 2
+			})
+			version := atomic.Uint64{}
+			version.Store(3)
+			reads := make(chan uint64, 8)
+			if err := daemon.daemon.RegisterMethod(&sidecar.DaemonMethod{
+				Name: sidecar.DaemonMethodComputeDisclosurePolicyVersion,
+				Handler: func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
+					var params sidecarControlNetworkParams
+					if err := json.Unmarshal(call.Params, &params); err != nil || params.Network != source.networkId.String() || call.Confirmed {
+						return nil, errors.New("policy read did not use the followed network on control")
+					}
+					current := version.Load()
+					reads <- current
+					return &sidecar.ComputeDisclosurePolicySnapshot{NetworkId: source.networkId, SidecarId: source.sidecarId,
+						Generation: 1, PolicyVersion: current}, nil
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			dial := newTestEventsDial(sidecarDaemonSocketDial(socketPath, testRemoteDaemonVersion))
+			var ringHeld chan struct{}
+			var releaseRing func()
+			if name == "daemon ring gap" {
+				held, release := dial.holdNext()
+				ringHeld = held
+				releaseRing = sync.OnceFunc(func() { close(release) })
+				defer releaseRing()
+			}
+			remote, _, events := openTestEventsSidecar(t, dial.dial, func(settings *sidecarRemoteSettings) {
+				// The test depends on the raw event or gap wake, before the periodic recovery read can run.
+				settings.EventWaitTimeout = 8 * testSidecarTimeout
+			})
+			close(dial.ready)
+			if first := events.next(t); first.Kind != "state" || first.State != "online" {
+				t.Fatalf("the first event: %+v", first)
+			}
+			noticed := make(chan struct{}, 4)
+			sub := remote.AddDisclosuresListener(testDisclosuresPolicyListener(func() { noticed <- struct{}{} }))
+			defer sub.Close()
+			awaitRead := func(want uint64) {
+				t.Helper()
+				select {
+				case got := <-reads:
+					if got != want {
+						t.Fatalf("the policy read saw %d, want %d", got, want)
+					}
+				case <-time.After(testSidecarTimeout):
+					t.Fatal("the subscription did not read the policy")
+				}
+			}
+			awaitRead(3)
+			if ringHeld != nil {
+				awaitTestEventsChannel(t, ringHeld, "the events ring reader")
+			} else {
+				held := &testHeldListener{entered: make(chan struct{}), release: make(chan struct{})}
+				release := sync.OnceFunc(func() { close(held.release) })
+				defer release()
+				remove := remote.AddEventListener(held)
+				defer remove.Close()
+				remote.events.offer(sidecar.SidecarEvent{Kind: "test_held", Generation: 1})
+				awaitTestEventsChannel(t, held.entered, "the app event listener")
+				if event := events.next(t); event.Kind != "test_held" {
+					t.Fatalf("before filling the SDK queue: %+v", event)
+				}
+				for range cap(remote.events.events) {
+					remote.events.offer(sidecar.SidecarEvent{Kind: "test_queued", Generation: 1})
+				}
+			}
+			version.Store(8)
+			source.raise(sidecar.SidecarEvent{Kind: sidecar.SidecarEventComputePolicyChanged, Generation: 1})
+			if ringHeld != nil {
+				// Two unrelated events evict the sole policy event before the held poll can read it.
+				for range 2 {
+					source.raise(sidecar.SidecarEvent{Kind: sidecar.SidecarEventDisclosureChanged, Generation: 1})
+				}
+				releaseRing()
+				if gap := events.next(t); gap.Kind != "state" || gap.State != "online" {
+					t.Fatalf("status at the gap: %+v", gap)
+				}
+			}
+			select {
+			case <-noticed:
+			case <-time.After(testSidecarTimeout):
+				t.Fatal("the solely accepted policy did not reach the disclosure listener")
+			}
+			if ringHeld == nil && len(remote.events.events) != cap(remote.events.events) {
+				t.Fatal("the general event queue drained before the disclosure callback")
+			}
+		})
 	}
 }
