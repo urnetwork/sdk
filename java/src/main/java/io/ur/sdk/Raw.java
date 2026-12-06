@@ -1717,6 +1717,7 @@ public interface Raw extends Library {
   Pointer urnet_bittensor_wallet_injected_name(String a0);
   Pointer urnet_bittensor_wallet_transport_for(String a0, String a1);
   Pointer urnet_browser_sign_in_error_code_of(String a0);
+  Pointer urnet_browser_sign_in_refusal_text(String a0);
   Pointer urnet_build_checkout_bridge_url(String a0);
   Pointer urnet_build_checkout_bridge_url_with_redirect(String a0, String a1);
   Pointer urnet_build_inline_checkout_bridge_url(String a0);
@@ -1978,6 +1979,7 @@ public interface Raw extends Library {
   void urnet_set_network_country_code(String a0);
   byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
   Pointer urnet_short_ss58(String a0);
+  Pointer urnet_sign_in_refusal_text(String a0);
   Pointer urnet_sign_in_stack(String a0, String a1);
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);

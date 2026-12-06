@@ -44928,6 +44928,10 @@ inline std::string browserSignInErrorCodeOf(const std::string& error_message) {
 	char* r_c = urnet_browser_sign_in_error_code_of(error_message.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string browserSignInRefusalText(const std::string& error_message) {
+	char* r_c = urnet_browser_sign_in_refusal_text(error_message.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string buildCheckoutBridgeUrl(const std::string& client_secret) {
 	char* r_c = urnet_build_checkout_bridge_url(client_secret.c_str());
 	return detail::takeString(r_c);
@@ -46867,6 +46871,10 @@ inline bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 }
 inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string signInRefusalText(const std::string& message) {
+	char* r_c = urnet_sign_in_refusal_text(message.c_str());
 	return detail::takeString(r_c);
 }
 inline std::optional<StringList> signInStack(const std::optional<StringList>& api_methods, const std::optional<StringList>& build_methods) {

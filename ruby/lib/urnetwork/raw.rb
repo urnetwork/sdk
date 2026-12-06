@@ -1716,6 +1716,7 @@ module URnetwork
       attach_function :urnet_bittensor_wallet_injected_name, [:string], :pointer, blocking: true
       attach_function :urnet_bittensor_wallet_transport_for, [:string, :string], :pointer, blocking: true
       attach_function :urnet_browser_sign_in_error_code_of, [:string], :pointer, blocking: true
+      attach_function :urnet_browser_sign_in_refusal_text, [:string], :pointer, blocking: true
       attach_function :urnet_build_checkout_bridge_url, [:string], :pointer, blocking: true
       attach_function :urnet_build_checkout_bridge_url_with_redirect, [:string, :string], :pointer, blocking: true
       attach_function :urnet_build_inline_checkout_bridge_url, [:string], :pointer, blocking: true
@@ -1977,6 +1978,7 @@ module URnetwork
       attach_function :urnet_set_network_country_code, [:string], :void, blocking: true
       attach_function :urnet_set_transfer_diagnostic_snapshots_enabled, [:bool], :bool, blocking: true
       attach_function :urnet_short_ss58, [:string], :pointer, blocking: true
+      attach_function :urnet_sign_in_refusal_text, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_stack, [:string, :string], :pointer, blocking: true
       attach_function :urnet_sn_claim_transactions_for, [:string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_claims_for, [:string, :string, :int64, :urnet_sn_claims_cb, :pointer], :void, blocking: true

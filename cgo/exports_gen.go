@@ -8438,6 +8438,13 @@ func urnet_browser_sign_in_error_code_of(errorMessage *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_browser_sign_in_refusal_text
+func urnet_browser_sign_in_refusal_text(errorMessage *C.char) *C.char {
+	defer cgoGuard("urnet_browser_sign_in_refusal_text")
+	r0 := sdk.BrowserSignInRefusalText(goString(errorMessage))
+	return cString(string(r0))
+}
+
 //export urnet_build_checkout_bridge_url
 func urnet_build_checkout_bridge_url(clientSecret *C.char) *C.char {
 	defer cgoGuard("urnet_build_checkout_bridge_url")
@@ -25208,6 +25215,13 @@ func urnet_set_transfer_diagnostic_snapshots_enabled(enabled C.bool) C.bool {
 func urnet_short_ss58(address *C.char) *C.char {
 	defer cgoGuard("urnet_short_ss58")
 	r0 := sdk.ShortSs58(goString(address))
+	return cString(string(r0))
+}
+
+//export urnet_sign_in_refusal_text
+func urnet_sign_in_refusal_text(message *C.char) *C.char {
+	defer cgoGuard("urnet_sign_in_refusal_text")
+	r0 := sdk.SignInRefusalText(goString(message))
 	return cString(string(r0))
 }
 

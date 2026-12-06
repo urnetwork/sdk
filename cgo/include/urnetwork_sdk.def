@@ -269,6 +269,7 @@ EXPORTS
 	urnet_block_action_view_controller_start
 	urnet_block_action_view_controller_stop
 	urnet_browser_sign_in_error_code_of
+	urnet_browser_sign_in_refusal_text
 	urnet_build_checkout_bridge_url
 	urnet_build_checkout_bridge_url_with_redirect
 	urnet_build_inline_checkout_bridge_url
@@ -1610,6 +1611,7 @@ EXPORTS
 	urnet_set_network_country_code
 	urnet_set_transfer_diagnostic_snapshots_enabled
 	urnet_short_ss58
+	urnet_sign_in_refusal_text
 	urnet_sign_in_stack
 	urnet_sn_claim_transactions_for
 	urnet_sn_claims_for
