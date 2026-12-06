@@ -44,7 +44,7 @@ type fixedWindowMonitor struct {
 	clientIds []connect.Id
 	// createTime approximates connected-since for the fixed destination: the
 	// monitor is created when the fixed client connects (see
-	// cachedWindowMonitor, one instance per remoteUserNatClient value)
+	// cachedWindowMonitorWithLock, one instance per remoteUserNatClient value)
 	createTime time.Time
 }
 
@@ -1377,8 +1377,8 @@ type DeviceLocal struct {
 	transportConnect *transportConnectWindow
 
 	// a stable windowMonitor instance per remoteUserNatClient for the
-	// fixed/empty monitor types (see cachedWindowMonitor). Guarded by its own
-	// leaf lock so windowMonitor() adds no lock-order edges.
+	// fixed/empty monitor types (see cachedWindowMonitorWithLock). Guarded by
+	// its own leaf lock, which windowMonitor() takes inside stateLock.
 	windowMonitorCacheLock   sync.Mutex
 	windowMonitorCacheClient connect.UserNatClient
 	windowMonitorCache       windowMonitor
@@ -4272,10 +4272,20 @@ func (self *DeviceLocal) GetBlockerEnabled() bool {
 	return self.blocker.Enabled()
 }
 
+// The monitor of the current destination's window. Its callers hold no lock
+// of this device (the provider locations, the connect view's grid, the
+// device's rpc under its own lock), and a destination change replaces
+// remoteUserNatClient under stateLock, closing the old client first, so the
+// client is read under stateLock: a caller sees the client before a change or
+// after it, never a torn interface value or the nil in between. The monitor
+// getters it calls under the lock are plain reads.
 func (self *DeviceLocal) windowMonitor() windowMonitor {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+
 	switch v := self.remoteUserNatClient.(type) {
 	case *connect.RemoteUserNatClient:
-		return self.cachedWindowMonitor(self.remoteUserNatClient, func() windowMonitor {
+		return self.cachedWindowMonitorWithLock(self.remoteUserNatClient, func() windowMonitor {
 			return newFixedWindowMonitor(v.DestinationIds())
 		})
 	case *connect.RemoteUserNatMultiClient:
@@ -4283,17 +4293,18 @@ func (self *DeviceLocal) windowMonitor() windowMonitor {
 		return v.Monitor()
 	default:
 		// an empty window monitor to be consistent with the device remote behavior
-		return self.cachedWindowMonitor(self.remoteUserNatClient, func() windowMonitor {
+		return self.cachedWindowMonitorWithLock(self.remoteUserNatClient, func() windowMonitor {
 			return &emptyWindowMonitor{}
 		})
 	}
 }
 
-// cachedWindowMonitor returns a stable windowMonitor instance per
-// remoteUserNatClient value, so callers that detect monitor changes by identity
-// (DeviceLocalRpc.updateWindowMonitor) do not see a spurious change on every
-// call for the fixed/empty monitor types.
-func (self *DeviceLocal) cachedWindowMonitor(client connect.UserNatClient, create func() windowMonitor) windowMonitor {
+// A stable windowMonitor instance per remoteUserNatClient value, so callers
+// that detect monitor changes by identity (DeviceLocalRpc.updateWindowMonitor)
+// do not see a spurious change on every call for the fixed/empty monitor types.
+// Called with stateLock, which also keeps two callers from caching monitors of
+// different clients in turn.
+func (self *DeviceLocal) cachedWindowMonitorWithLock(client connect.UserNatClient, create func() windowMonitor) windowMonitor {
 	self.windowMonitorCacheLock.Lock()
 	defer self.windowMonitorCacheLock.Unlock()
 	if self.windowMonitorCacheClient != client || self.windowMonitorCache == nil {
