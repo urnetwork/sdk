@@ -3250,6 +3250,7 @@ bool urnet_session_sign_out_result_get_revocation_confirmed(uint64_t self);
 /* ----- Sidecar ----- */
 
 bool urnet_sidecar_ack_disclosure(uint64_t self, const char* id, char** out_error);
+bool urnet_sidecar_ack_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 bool urnet_sidecar_ack_network_disclosure(uint64_t self, const char* id, char** out_error);
 uint64_t urnet_sidecar_add_disclosures_listener(uint64_t self, urnet_sidecar_disclosures_cb listener_disclosures_changed, void* listener_user_data);
 uint64_t urnet_sidecar_add_event_listener(uint64_t self, urnet_sidecar_event_cb listener_sidecar_event_received, void* listener_user_data);
@@ -3285,6 +3286,7 @@ uint64_t urnet_sidecar_models(uint64_t self);
 char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
+bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_remote_harnesses(uint64_t self);
 bool urnet_sidecar_remove_network_disclosure(uint64_t self, const char* id, char** out_error);
@@ -3317,6 +3319,11 @@ char* urnet_sidecar_approvals_get_devices(uint64_t self);
 char* urnet_sidecar_approvals_get_pending(uint64_t self);
 void urnet_sidecar_approvals_preview_revoke_device(uint64_t self, const char* sidecar_id, const char* reason, int64_t lost_at_millis, int64_t since_n, urnet_sidecar_revoke_plan_cb callback_result, void* callback_user_data);
 void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, const char* revoke_keys_json, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarAutoApprovals ----- */
+
+bool urnet_sidecar_auto_approvals_set_settings(uint64_t self, const char* settings_json, char** out_error);
+char* urnet_sidecar_auto_approvals_settings(uint64_t self, char** out_error);
 
 /* ----- SidecarCalendar ----- */
 
@@ -3541,6 +3548,7 @@ char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char**
 char* urnet_sidecar_support_send(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
+char* urnet_sidecar_support_state(uint64_t self, char** out_error);
 int64_t urnet_sidecar_support_unread(uint64_t self, char** out_error);
 void urnet_sidecar_support_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 

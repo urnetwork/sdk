@@ -25818,6 +25818,21 @@ func urnet_sidecar_ack_disclosure(self C.uint64_t, id *C.char, outError **C.char
 	return C.bool(true)
 }
 
+//export urnet_sidecar_ack_disclosure_shown
+func urnet_sidecar_ack_disclosure_shown(self C.uint64_t, id *C.char, version C.int64_t, revision C.int64_t, locale *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_ack_disclosure_shown")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_ack_disclosure_shown")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.AckDisclosureShown(goString(id), int64(version), int64(revision), goString(locale))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_ack_network_disclosure
 func urnet_sidecar_ack_network_disclosure(self C.uint64_t, id *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_ack_network_disclosure")
@@ -26314,6 +26329,21 @@ func urnet_sidecar_open_disclosure(self C.uint64_t, id *C.char, outError **C.cha
 	return C.bool(true)
 }
 
+//export urnet_sidecar_open_disclosure_shown
+func urnet_sidecar_open_disclosure_shown(self C.uint64_t, id *C.char, version C.int64_t, revision C.int64_t, locale *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_open_disclosure_shown")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_disclosure_shown")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.OpenDisclosureShown(goString(id), int64(version), int64(revision), goString(locale))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_open_ssh
 func urnet_sidecar_open_ssh(self C.uint64_t, host *C.char, user *C.char, cols C.int64_t, rows C.int64_t, listener_on_event C.urnet_sidecar_ssh_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_ssh")
@@ -26710,6 +26740,36 @@ func urnet_sidecar_approvals_revoke_device(self C.uint64_t, planId *C.char, revo
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.RevokeDevice(goId(planId, "urnet_sidecar_approvals_revoke_device"), revokeKeys_, callback_)
+}
+
+//export urnet_sidecar_auto_approvals_set_settings
+func urnet_sidecar_auto_approvals_set_settings(self C.uint64_t, settingsJson *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_auto_approvals_set_settings")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovals](uint64(self), "urnet_sidecar_auto_approvals_set_settings")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetSettings(goString(settingsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_auto_approvals_settings
+func urnet_sidecar_auto_approvals_settings(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_auto_approvals_settings")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovals](uint64(self), "urnet_sidecar_auto_approvals_settings")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Settings()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_calendar_check_link
@@ -29063,6 +29123,21 @@ func urnet_sidecar_support_settings(self C.uint64_t, outError **C.char) *C.char 
 		return nil
 	}
 	r0, err := self_.Settings()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_support_state
+func urnet_sidecar_support_state(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_support_state")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_state")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.State()
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

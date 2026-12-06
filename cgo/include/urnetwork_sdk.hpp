@@ -33185,6 +33185,7 @@ public:
 	Sidecar() = default;
 	explicit Sidecar(uint64_t h) : detail::Handle(h) {}
 	void ackDisclosure(const std::string& id) const;
+	void ackDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	void ackNetworkDisclosure(const std::string& id) const;
 	Sub addDisclosuresListener(SidecarDisclosuresListener listener) const;
 	Sub addEventListener(SidecarEventListener listener) const;
@@ -33220,6 +33221,7 @@ public:
 	std::optional<SidecarNetworkDisclosureList> networkDisclosures() const;
 	SidecarHarness newHarness(const std::string& settings_json) const;
 	void openDisclosure(const std::string& id) const;
+	void openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
 	SidecarRemoteHarnesses remoteHarnesses() const;
 	void removeNetworkDisclosure(const std::string& id) const;
@@ -33264,6 +33266,8 @@ class SidecarAutoApprovals final : public detail::Handle {
 public:
 	SidecarAutoApprovals() = default;
 	explicit SidecarAutoApprovals(uint64_t h) : detail::Handle(h) {}
+	void setSettings(const std::string& settings_json) const;
+	std::string settings() const;
 };
 
 class SidecarCalendar final : public detail::Handle {
@@ -33554,6 +33558,7 @@ public:
 	std::string send(const std::string& request_json) const;
 	void setSettings(const std::string& settings_json) const;
 	std::string settings() const;
+	std::string state() const;
 	int64_t unread() const;
 	void wake(SidecarResultCallback callback) const;
 };
@@ -50404,6 +50409,16 @@ inline void Sidecar::ackDisclosure(const std::string& id) const {
 		throw Error("urnet: urnet_sidecar_ack_disclosure failed");
 	}
 }
+inline void Sidecar::ackDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_ack_disclosure_shown(handle(), id.c_str(), version, revision, locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_ack_disclosure_shown failed");
+	}
+}
 inline void Sidecar::ackNetworkDisclosure(const std::string& id) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_ack_network_disclosure(handle(), id.c_str(), &err_c);
@@ -50600,6 +50615,16 @@ inline void Sidecar::openDisclosure(const std::string& id) const {
 		throw Error("urnet: urnet_sidecar_open_disclosure failed");
 	}
 }
+inline void Sidecar::openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_open_disclosure_shown(handle(), id.c_str(), version, revision, locale.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_open_disclosure_shown failed");
+	}
+}
 inline SidecarSshSession Sidecar::openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const {
 	std::shared_ptr<SidecarSshListener> listener_fn;
 	if (listener) {
@@ -50786,6 +50811,24 @@ inline void SidecarApprovals::revokeDevice(const std::string& plan_id, const std
 	}
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_approvals_revoke_device(handle(), plan_id.c_str(), revoke_keys_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarAutoApprovals::setSettings(const std::string& settings_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_auto_approvals_set_settings(handle(), settings_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_auto_approvals_set_settings failed");
+	}
+}
+inline std::string SidecarAutoApprovals::settings() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_auto_approvals_settings(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarCalendar::checkLink(const std::string& request_json) const {
 	char* err_c = nullptr;
@@ -52003,6 +52046,14 @@ inline void SidecarSupport::setSettings(const std::string& settings_json) const 
 inline std::string SidecarSupport::settings() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_support_settings(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarSupport::state() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_support_state(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

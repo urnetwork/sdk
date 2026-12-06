@@ -1589,6 +1589,7 @@ EXPORTS
 	urnet_set_transfer_diagnostic_snapshots_enabled
 	urnet_short_ss58
 	urnet_sidecar_ack_disclosure
+	urnet_sidecar_ack_disclosure_shown
 	urnet_sidecar_ack_network_disclosure
 	urnet_sidecar_add_disclosures_listener
 	urnet_sidecar_add_event_listener
@@ -1607,6 +1608,8 @@ EXPORTS
 	urnet_sidecar_approvals_preview_revoke_device
 	urnet_sidecar_approvals_revoke_device
 	urnet_sidecar_auto_approvals
+	urnet_sidecar_auto_approvals_set_settings
+	urnet_sidecar_auto_approvals_settings
 	urnet_sidecar_calendar
 	urnet_sidecar_calendar_check_link
 	urnet_sidecar_calendar_links
@@ -1765,6 +1768,7 @@ EXPORTS
 	urnet_sidecar_network_disclosures
 	urnet_sidecar_new_harness
 	urnet_sidecar_open_disclosure
+	urnet_sidecar_open_disclosure_shown
 	urnet_sidecar_open_ssh
 	urnet_sidecar_remote_harnesses
 	urnet_sidecar_remote_harnesses_add_listener
@@ -1806,6 +1810,7 @@ EXPORTS
 	urnet_sidecar_support_send
 	urnet_sidecar_support_set_settings
 	urnet_sidecar_support_settings
+	urnet_sidecar_support_state
 	urnet_sidecar_support_unread
 	urnet_sidecar_support_wake
 	urnet_sidecar_team
