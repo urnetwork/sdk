@@ -3165,6 +3165,8 @@ def bind(lib):
     lib.urnet_bittensor_wallet_transport_for.restype = c_void_p
     lib.urnet_browser_sign_in_error_code_of.argtypes = [c_char_p]
     lib.urnet_browser_sign_in_error_code_of.restype = c_void_p
+    lib.urnet_browser_sign_in_refusal_text.argtypes = [c_char_p]
+    lib.urnet_browser_sign_in_refusal_text.restype = c_void_p
     lib.urnet_build_checkout_bridge_url.argtypes = [c_char_p]
     lib.urnet_build_checkout_bridge_url.restype = c_void_p
     lib.urnet_build_checkout_bridge_url_with_redirect.argtypes = [c_char_p, c_char_p]
@@ -3687,6 +3689,8 @@ def bind(lib):
     lib.urnet_set_transfer_diagnostic_snapshots_enabled.restype = c_bool
     lib.urnet_short_ss58.argtypes = [c_char_p]
     lib.urnet_short_ss58.restype = c_void_p
+    lib.urnet_sign_in_refusal_text.argtypes = [c_char_p]
+    lib.urnet_sign_in_refusal_text.restype = c_void_p
     lib.urnet_sign_in_stack.argtypes = [c_char_p, c_char_p]
     lib.urnet_sign_in_stack.restype = c_void_p
     lib.urnet_sn_claim_transactions_for.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]

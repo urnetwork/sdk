@@ -3191,6 +3191,7 @@ char* urnet_bittensor_wallet_id_list(void);
 char* urnet_bittensor_wallet_injected_name(const char* wallet_id);
 char* urnet_bittensor_wallet_transport_for(const char* wallet_id, const char* platform);
 char* urnet_browser_sign_in_error_code_of(const char* error_message);
+char* urnet_browser_sign_in_refusal_text(const char* error_message);
 char* urnet_build_checkout_bridge_url(const char* client_secret);
 char* urnet_build_checkout_bridge_url_with_redirect(const char* client_secret, const char* redirect_link);
 char* urnet_build_inline_checkout_bridge_url(const char* client_secret);
@@ -3452,6 +3453,7 @@ void urnet_set_message_pool_memory_targets(int64_t packet_pool_byte_count, int64
 void urnet_set_network_country_code(const char* country_code);
 bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_ss58(const char* address);
+char* urnet_sign_in_refusal_text(const char* message);
 char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
