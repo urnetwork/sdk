@@ -12,6 +12,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -80,9 +82,77 @@ func (self *testSidecarSupportNetwork) SupportNetwork() (*sidecar.SupportNetwork
 	return (*sidecar.SupportNetworkSettings)(self), nil
 }
 
+// The in-process enrollment API for a Sidecar whose client stays offline.
+type testSupportEnrollmentPlatform struct {
+	api http.Handler
+}
+
+// Keeps the enrolled client offline.
+func (self testSupportEnrollmentPlatform) OpenClient(context.Context, *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
+	return nil, errors.New("the test platform has no live client")
+}
+
+// Supplies the transport to the Core's API client.
+func (self testSupportEnrollmentPlatform) ApiTransport() http.RoundTripper {
+	return self
+}
+
+// Serves the request directly through the fixture's handler.
+func (self testSupportEnrollmentPlatform) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.Body != nil {
+		defer request.Body.Close()
+	}
+	reply := httptest.NewRecorder()
+	self.api.ServeHTTP(reply, request)
+	return reply.Result(), nil
+}
+
+// Enrolls a local Sidecar through its signed identity binding so settings use the network's sealed keychain.
+func newTestSupportEnrolledSidecar(t *testing.T) *Sidecar {
+	t.Helper()
+	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	api := http.NewServeMux()
+	api.Handle("POST /sidecar/bind", newTestSessionServer(func(request testSessionRequest) (int, any) {
+		if request.authorization != "Bearer "+childToken {
+			return http.StatusUnauthorized, nil
+		}
+		var args struct {
+			Binding []byte `json:"binding"`
+		}
+		if err := json.Unmarshal(request.body, &args); err != nil {
+			return http.StatusBadRequest, nil
+		}
+		binding, err := sidecar.VerifySidecarIdentityBinding(args.Binding)
+		if err != nil || binding == nil || binding.NetworkId != networkId || binding.ClientId != childId {
+			return http.StatusBadRequest, nil
+		}
+		return http.StatusOK, map[string]int64{"generation": binding.Generation}
+	}))
+	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			settings.Connect.Platform = testSupportEnrollmentPlatform{api: api}
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+	})
+	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
+	if err := local.Core().Enroll(t.Context(), &sidecar.SidecarEnrollCredential{
+		ParentClientId: parentId,
+		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
+			return &sidecar.SidecarAuthClientResult{
+				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: parentId.String(), Generation: 1})
+	return local
+}
+
 // The local SDK reports network restrictions alongside the person's own switches.
 func TestSidecarSupportLocalSettingsIncludeNetworkRestrictions(t *testing.T) {
-	local := newTestSidecarWorld(t).open(t)
+	local := newTestSupportEnrolledSidecar(t)
 	client, err := local.Core().Support()
 	if err != nil {
 		t.Fatal(err)
