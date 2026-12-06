@@ -119,13 +119,14 @@ func TestForwardHandOffNamingOtherKeysRefused(t *testing.T) {
 	device := forward.device(t, nil)
 	networkId := forward.role.vectors.networkId()
 	_, otherKey, _ := ed25519.GenerateKey(rand.Reader)
+	otherSigner := bridge.TestSigningKey("another forward identity")
 	otherReader := make([]byte, 1216)
 	for name, change := range map[string]*testingForwardHandOffChange{
-		"another forwarding key": {forwardPublicKey: otherKey.Public().(ed25519.PublicKey)},
+		"another forwarding key": {forwardPublicKey: otherSigner.PublicKey()},
 		"another reader key":     {readerXwingPublicKey: otherReader},
 		"forward names another":  {forwardSidecarId: connect.NewId().Bytes()},
 		"another host client":    {hostClientId: connect.NewId().Bytes(), hostClientPublicKey: otherKey.Public().(ed25519.PublicKey)},
-		"signed by another key":  {signer: otherKey},
+		"signed by another key":  {signer: otherSigner},
 		"signed by another id":   {signerId: connect.NewId().Bytes()},
 	} {
 		if err := forward.setUp(t, device, forward.pending(), change); !errors.Is(err, errDeviceForwardHandOffRefused) {

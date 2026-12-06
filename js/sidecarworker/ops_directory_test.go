@@ -12,7 +12,6 @@ package sidecarworker
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +52,7 @@ type testConsoleWriter struct {
 	world     *testConsoleWorld
 	sidecarId sidecar.Id
 	memberId  sidecar.Id
-	key       ed25519.PrivateKey
+	key       *bridge.SigningSeamKey
 	env       *sidecar.RecordSealEnv
 	counter   uint64
 }
@@ -112,11 +111,10 @@ func (self *testConsoleWorld) publish() {
 // before it announces.
 func (self *testConsoleWorld) memberWriter(memberId sidecar.Id) *testConsoleWriter {
 	self.t.Helper()
-	publicKey, key, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		self.t.Fatal(err)
-	}
-	writer := &testConsoleWriter{world: self, sidecarId: sidecar.NewId(), memberId: memberId, key: key}
+	sidecarId := sidecar.NewId()
+	key := bridge.TestSigningKey("console writer " + sidecarId.String())
+	publicKey := key.PublicKey()
+	writer := &testConsoleWriter{world: self, sidecarId: sidecarId, memberId: memberId, key: key}
 	store, err := sidecartest.NewFakeStore().Root().Directory("writer", "record")
 	if err != nil {
 		self.t.Fatal(err)
@@ -145,7 +143,7 @@ func (self *testConsoleWriter) sign(purpose string, signedType bridge.SignedType
 	return &bridge.Signed{
 		Body:      bytes.Clone(body),
 		SignerId:  self.sidecarId.Bytes(),
-		Signature: ed25519.Sign(self.key, bridge.SignedBytes(purpose, signedType, body)),
+		Signature: self.key.Sign(purpose, signedType, body),
 		Type:      uint32(signedType),
 	}, nil
 }

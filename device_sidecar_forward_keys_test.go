@@ -5,7 +5,6 @@ package sdk
 import (
 	"bytes"
 	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -125,16 +124,13 @@ func (self *testingForwardKeyStore) names() []string {
 // A sidecar's identity, which signs its forwarding Delegations in these tests.
 type testingForwardIdentity struct {
 	sidecarId  connect.Id
-	privateKey ed25519.PrivateKey
+	privateKey *bridge.SigningSeamKey
 }
 
 func newTestingForwardIdentity(t *testing.T) *testingForwardIdentity {
 	t.Helper()
-	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &testingForwardIdentity{sidecarId: connect.NewId(), privateKey: privateKey}
+	sidecarId := connect.NewId()
+	return &testingForwardIdentity{sidecarId: sidecarId, privateKey: bridge.TestSigningKey("forward identity " + sidecarId.String())}
 }
 
 // A Pending for networkId and genesis naming this identity (QD-211's fields).
@@ -143,7 +139,7 @@ func (self *testingForwardIdentity) pending(networkId connect.Id, genesisSha256 
 		NetworkId:         networkId.Bytes(),
 		GenesisSha256:     bytes.Clone(genesisSha256),
 		SidecarId:         self.sidecarId.Bytes(),
-		IdentityPublicKey: self.privateKey.Public().(ed25519.PublicKey),
+		IdentityPublicKey: self.privateKey.PublicKey(),
 	}
 }
 
@@ -154,7 +150,7 @@ type testingForwardHandOffChange struct {
 	forwardSidecarId     []byte
 	hostClientId         []byte
 	hostClientPublicKey  []byte
-	signer               ed25519.PrivateKey
+	signer               *bridge.SigningSeamKey
 	signerId             []byte
 }
 
@@ -194,7 +190,7 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 		Type:      uint32(bridge.SignedType_SIGNED_DELEGATION),
 		Body:      body,
 		SignerId:  pick(change.signerId, self.sidecarId.Bytes()),
-		Signature: ed25519.Sign(signer, bridge.SignedBytes(purpose, bridge.SignedType_SIGNED_DELEGATION, body)),
+		Signature: signer.Sign(purpose, bridge.SignedType_SIGNED_DELEGATION, body),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +230,7 @@ func TestForwardKeysNeverCross(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(public.GetForwardPublicKey()) != ed25519.PublicKeySize || len(public.GetReaderXwingPublicKey()) != 1216 ||
+	if len(public.GetForwardPublicKey()) != bridge.SigningPublicKeyByteCount || len(public.GetReaderXwingPublicKey()) != 1216 ||
 		len(public.GetClientPublicKey()) != ed25519.PublicKeySize || len(public.GetKeySetId()) != 16 {
 		t.Fatalf("public halves %d, %d, %d, %d bytes", len(public.GetForwardPublicKey()), len(public.GetReaderXwingPublicKey()),
 			len(public.GetClientPublicKey()), len(public.GetKeySetId()))
@@ -363,7 +359,7 @@ func TestForwardPromotionSurvivesAKill(t *testing.T) {
 	store.DeleteSecret(keys.slotName(deviceForwardSlotCurrent, "id"))
 	store.PutSecret(keys.slotName(deviceForwardSlotCurrent, "sign"), base64.StdEncoding.EncodeToString(set.signSeed))
 	delegation, publicKey, ok := keys.Delegation()
-	if !ok || delegation != delegationId || !bytes.Equal(publicKey, set.signKey().Public().(ed25519.PublicKey)) {
+	if !ok || delegation != delegationId || !bytes.Equal(publicKey, testForwardSignKey(t, set).PublicKey()) {
 		t.Fatal("the interrupted promotion was not finished at the next look")
 	}
 	if _, status := keys.loadSet(deviceForwardSlotNext); status != deviceForwardSecretAbsent {
@@ -373,7 +369,7 @@ func TestForwardPromotionSurvivesAKill(t *testing.T) {
 		t.Error("the promoting marker stayed")
 	}
 	signature, err := keys.Sign([]byte("message"))
-	if err != nil || !ed25519.Verify(publicKey, []byte("message"), signature) {
+	if err != nil || !bridge.VerifySigningMessage(publicKey, []byte("message"), signature) {
 		t.Errorf("current does not sign: %v", err)
 	}
 	readerKeys, err := keys.ReaderKeys()
@@ -401,4 +397,14 @@ func TestForwardFloorRoundTrips(t *testing.T) {
 	if _, _, err := floor.Load(); err == nil {
 		t.Error("a locked store read a floor")
 	}
+}
+
+// set's forwarding signing key.
+func testForwardSignKey(t *testing.T, set *deviceForwardKeySet) *bridge.SigningSeamKey {
+	t.Helper()
+	key, err := set.signKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }
