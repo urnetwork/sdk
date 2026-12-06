@@ -2,7 +2,10 @@ module github.com/urnetwork/sdk/build
 
 go 1.27.4
 
-require golang.org/x/tools v0.53.1-0.20261126161324-9b1bd87ef490
+require (
+	github.com/urnetwork/sdk/v2026 v2026.12.6-1117559940
+	golang.org/x/tools v0.53.1-0.20261126161324-9b1bd87ef490
+)
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -79,13 +82,12 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/theodorsm/covert-dtls v1.5.1 // indirect
-	github.com/urnetwork/connect/v2026 v2026.12.6-1117559940
-	github.com/urnetwork/glog/v2026 v2026.12.6-1117559940
-	github.com/urnetwork/goidenticons/v2026 v2026.12.6-1117559940
-	github.com/urnetwork/proxy/v2026 v2026.12.6-1117559940
-	github.com/urnetwork/quic-go/v2026 v2026.12.6-1117559940
-	github.com/urnetwork/sdk/v2026 v2026.12.6-1117559940
-	github.com/urnetwork/userwireguard/v2026 v2026.12.6-1117559940
+	github.com/urnetwork/connect/v2026 v2026.12.6-1117559940 // indirect
+	github.com/urnetwork/glog/v2026 v2026.12.6-1117559940 // indirect
+	github.com/urnetwork/goidenticons/v2026 v2026.12.6-1117559940 // indirect
+	github.com/urnetwork/proxy/v2026 v2026.12.6-1117559940 // indirect
+	github.com/urnetwork/quic-go/v2026 v2026.12.6-1117559940 // indirect
+	github.com/urnetwork/userwireguard/v2026 v2026.12.6-1117559940 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
