@@ -466,9 +466,9 @@ type sidecarComputeSpendRequest struct {
 	By string `json:"by,omitempty"`
 }
 
-// §9.13's spend view, JSON: each service's total since the network's first charge and its last 7 UTC days, with the
-// window's bounds, net of refunds, broken down by the request's dimension, every id named on this device from its
-// signed sources, an unresolved one as unknown.
+// §9.13's spend view, JSON: each service's total since the network's first charge and its recent UTC days, with the
+// window's bounds, net of refunds, and broken down by the request's dimension. The local app requests 30 days and
+// names each id from this device's signed sources. The paired daemon supplies its own view.
 func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarComputeSpendRequest{}
@@ -486,7 +486,7 @@ func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 		if remote != nil {
 			return self.remoteJson(remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
 		}
-		return sidecarComputeJson(client.Spend(self.ctx(), by))
+		return sidecarComputeJson(client.SpendRecent(self.ctx(), by))
 	})
 }
 
