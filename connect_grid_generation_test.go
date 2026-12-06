@@ -233,7 +233,7 @@ func TestDeviceLocalRpcSameLocationGenerationResetsRetainedRemoteGrid(t *testing
 	rpc.stateLock.Unlock()
 
 	// Model the same logical location receiving a new local transport
-	// generation: cachedWindowMonitor now returns an explicitly distinct,
+	// generation: cachedWindowMonitorWithLock now returns an explicitly distinct,
 	// non-zero-sized monitor. (Distinct pointers to Go zero-sized fixtures are
 	// permitted to compare equal, so an emptyWindowMonitor is not an identity
 	// proof.)
