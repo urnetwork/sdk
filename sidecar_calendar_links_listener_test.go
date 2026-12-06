@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,6 +49,7 @@ func TestSidecarCalendarLinksListenerDeliversLocalCommit(t *testing.T) {
 	listener := newTestCalendarLinksListener()
 	addTestCalendarLinksListener(t, calendar, sidecar.NewId(), observation, listener)
 	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	awaitTestCalendarLinks(t, listener.changes)
 	tick := awaitTestCalendarLinks(t, clock)
 	tick <- time.Time{}
 	overlap := awaitTestCalendarLinks(t, observation.reads)
@@ -122,8 +124,13 @@ func TestSidecarCalendarLinksListenerSharesRefreshUntilLastRemoval(t *testing.T)
 	member := sidecar.NewId()
 	firstSub := addTestCalendarLinksListener(t, calendar, member, observation, first)
 	awaitTestCalendarLinks(t, observation.reads).answer(1)
-	tick := awaitTestCalendarLinks(t, clock)
+	awaitTestCalendarLinks(t, first.changes)
+	awaitTestCalendarLinks(t, clock)
 	lastSub := addTestCalendarLinksListener(t, calendar, member, observation, last)
+	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	awaitTestCalendarLinks(t, last.changes)
+	tick := awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, first)
 
 	tick <- time.Time{}
 	awaitTestCalendarLinks(t, observation.reads).answer(2)
@@ -161,6 +168,7 @@ func TestSidecarCalendarLinksListenerFencesReturningMember(t *testing.T) {
 	member := sidecar.NewId()
 	addTestCalendarLinksListener(t, calendar, member, original, formerListener)
 	awaitTestCalendarLinks(t, original.reads).answer(1)
+	awaitTestCalendarLinks(t, formerListener.changes)
 	awaitTestCalendarLinks(t, clock)
 
 	err := calendar.linkListeners.mutate(func() error {
@@ -172,6 +180,7 @@ func TestSidecarCalendarLinksListenerFencesReturningMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitTestCalendarLinks(t, replacement.reads).answer(1)
+	awaitTestCalendarLinks(t, currentListener.changes)
 	tick := awaitTestCalendarLinks(t, clock)
 	assertNoCalendarLinksChange(t, formerListener)
 	assertNoCalendarLinksChange(t, currentListener)
@@ -222,11 +231,184 @@ func TestSidecarCalendarLinksListenerStopsOnAuthorityRefusal(t *testing.T) {
 	watch := calendar.linkListeners.watch
 	calendar.linkListeners.stateLock.Unlock()
 	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	awaitTestCalendarLinks(t, listener.changes)
 	tick := awaitTestCalendarLinks(t, clock)
 	tick <- time.Time{}
 	awaitTestCalendarLinks(t, observation.reads).reply <- testCalendarLinksReadResult{err: sidecar.ErrCalendarLinkRefused}
 	awaitTestCalendarLinks(t, watch.ctx.Done())
 	assertNoCalendarLinksChange(t, listener)
+}
+
+// The screen can read old rows while attachment's first sample is pending. A later verified sample still
+// invalidates those rows after a temporary failure. A listener removed during that read receives nothing.
+func TestSidecarCalendarLinksListenerCatchesUpAfterTransientRead(t *testing.T) {
+	calendar, clock := newTestCalendarLinksRefresh(t)
+	observation := newTestCalendarLinksObservation()
+	listener, retired := newTestCalendarLinksListener(), newTestCalendarLinksListener()
+	member := sidecar.NewId()
+	addTestCalendarLinksListener(t, calendar, member, observation, listener)
+	initial := awaitTestCalendarLinks(t, observation.reads)
+
+	screenRows := make(chan testCalendarLinksReadResult, 1)
+	go func() {
+		snapshot, err := observation.Read(t.Context())
+		screenRows <- testCalendarLinksReadResult{snapshot: snapshot, err: err}
+	}()
+	awaitTestCalendarLinks(t, observation.reads).reply <- testCalendarLinksReadResult{snapshot: &sidecar.CalendarLinksSnapshot{
+		Links: []*sidecar.CalendarLinkView{{Label: "old"}}, Revision: [32]byte{1},
+	}}
+	old := awaitTestCalendarLinks(t, screenRows)
+	if old.err != nil || old.snapshot == nil || len(old.snapshot.Links) != 1 || old.snapshot.Links[0].Label != "old" {
+		t.Fatal("the screen did not read the old rows")
+	}
+	initial.reply <- testCalendarLinksReadResult{err: sidecar.ErrCalendarLinksReadUnavailable}
+	awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, listener)
+
+	retiredSub := addTestCalendarLinksListener(t, calendar, member, observation, retired)
+	retry := awaitTestCalendarLinks(t, observation.reads)
+	retiredSub.Close()
+	retry.reply <- testCalendarLinksReadResult{snapshot: &sidecar.CalendarLinksSnapshot{
+		Links: []*sidecar.CalendarLinkView{{Label: "updated by peer"}}, Revision: [32]byte{2},
+	}}
+	awaitTestCalendarLinks(t, listener.changes)
+	tick := awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, retired)
+	tick <- time.Time{}
+	awaitTestCalendarLinks(t, observation.reads).answer(2)
+	awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, listener)
+}
+
+// A newcomer can use the same sample and callback as a pending local change.
+func TestSidecarCalendarLinksListenerCoalescesCatchUpWithLocalCommit(t *testing.T) {
+	calendar, clock := newTestCalendarLinksRefresh(t)
+	observation := newTestCalendarLinksObservation()
+	first, newcomer := newTestCalendarLinksListener(), newTestCalendarLinksListener()
+	member := sidecar.NewId()
+	addTestCalendarLinksListener(t, calendar, member, observation, first)
+	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	awaitTestCalendarLinks(t, first.changes)
+	awaitTestCalendarLinks(t, clock)
+	if err := calendar.linkListeners.mutate(func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	committed := awaitTestCalendarLinks(t, observation.reads)
+	addTestCalendarLinksListener(t, calendar, member, observation, newcomer)
+	committed.answer(2)
+	awaitTestCalendarLinks(t, first.changes)
+	awaitTestCalendarLinks(t, newcomer.changes)
+	awaitTestCalendarLinks(t, clock)
+	awaitTestCalendarLinks(t, observation.reads).answer(2)
+	awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, first)
+	assertNoCalendarLinksChange(t, newcomer)
+}
+
+// A native mutation already in flight when the listener attaches can still wake a verified read on completion.
+func TestSidecarCalendarLinksListenerCatchesCommitAfterAttachment(t *testing.T) {
+	calendar, clock := newTestCalendarLinksRefresh(t)
+	observation := newTestCalendarLinksObservation()
+	listener := newTestCalendarLinksListener()
+	err := calendar.linkListeners.mutate(func() error {
+		addTestCalendarLinksListener(t, calendar, sidecar.NewId(), observation, listener)
+		awaitTestCalendarLinks(t, observation.reads).answer(1)
+		awaitTestCalendarLinks(t, listener.changes)
+		awaitTestCalendarLinks(t, clock)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitTestCalendarLinks(t, observation.reads).answer(2)
+	awaitTestCalendarLinks(t, listener.changes)
+	awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, listener)
+}
+
+// A completion admitted without an observer can prompt a successor's authorized sample. It can only tell the
+// successor of changes the successor's own sample establishes.
+func TestSidecarCalendarLinksListenerUnboundCommitRequiresVerifiedChange(t *testing.T) {
+	calendar, clock := newTestCalendarLinksRefresh(t)
+	original, replacement := newTestCalendarLinksObservation(), newTestCalendarLinksObservation()
+	former, current := newTestCalendarLinksListener(), newTestCalendarLinksListener()
+	member := sidecar.NewId()
+	err := calendar.linkListeners.mutate(func() error {
+		addTestCalendarLinksListener(t, calendar, member, original, former)
+		awaitTestCalendarLinks(t, original.reads).answer(1)
+		awaitTestCalendarLinks(t, former.changes)
+		awaitTestCalendarLinks(t, clock)
+		close(original.generation)
+		addTestCalendarLinksListener(t, calendar, member, replacement, current)
+		awaitTestCalendarLinks(t, replacement.reads).answer(2)
+		awaitTestCalendarLinks(t, current.changes)
+		awaitTestCalendarLinks(t, clock)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitTestCalendarLinks(t, replacement.reads).answer(2)
+	awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, former)
+	assertNoCalendarLinksChange(t, current)
+}
+
+// The first listener can finish after it enters. Withdrawal of consent stops the rest of a local completion's
+// callbacks even when the original client stays up.
+func TestSidecarCalendarLinksListenerRechecksConsentBetweenCallbacks(t *testing.T) {
+	calendar, clock := newTestCalendarLinksRefresh(t)
+	observation := newTestCalendarLinksObservation()
+	member := sidecar.NewId()
+	release := make(chan struct{})
+	calls := make(chan struct{}, 2)
+	var held atomic.Bool
+	listener := testCalendarLinksListenerFunc(func() {
+		calls <- struct{}{}
+		if held.Load() {
+			select {
+			case <-release:
+			case <-t.Context().Done():
+			}
+		}
+	})
+	addTestCalendarLinksListener(t, calendar, member, observation, listener)
+	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	awaitTestCalendarLinks(t, calls)
+	awaitTestCalendarLinks(t, clock)
+	addTestCalendarLinksListener(t, calendar, member, observation, listener)
+	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	awaitTestCalendarLinks(t, calls)
+	awaitTestCalendarLinks(t, clock)
+	calendar.linkListeners.stateLock.Lock()
+	watch := calendar.linkListeners.watch
+	calendar.linkListeners.stateLock.Unlock()
+
+	held.Store(true)
+	if err := calendar.linkListeners.mutate(func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	awaitTestCalendarLinks(t, observation.reads).answer(2)
+	awaitTestCalendarLinks(t, calls)
+	observation.refused.Store(true)
+	close(release)
+
+	timer := time.NewTimer(testSidecarTimeout)
+	defer timer.Stop()
+	select {
+	case <-calls:
+		t.Fatal("the deferred callback ran after the observation lost consent")
+	case <-watch.ctx.Done():
+	case <-timer.C:
+		t.Fatal("the watch did not retire after the observation lost consent")
+	}
+	select {
+	case <-calls:
+		t.Fatal("a callback ran while the observation was retired")
+	case <-observation.generation:
+		t.Fatal("the authority fixture closed the whole client generation")
+	default:
+	}
 }
 
 // Controlled refresh and no production Core activity.
@@ -247,9 +429,9 @@ func newTestCalendarLinksRefresh(t *testing.T) (*SidecarCalendar, chan chan time
 }
 
 // Registers a source in the same shared worker the native AddListener uses.
-func addTestCalendarLinksListener(t *testing.T, calendar *SidecarCalendar, member sidecar.Id, observation *testCalendarLinksObservation, listener *testCalendarLinksListener) Sub {
+func addTestCalendarLinksListener(t *testing.T, calendar *SidecarCalendar, member sidecar.Id, observation *testCalendarLinksObservation, listener SidecarCalendarListener) Sub {
 	t.Helper()
-	sub, err := calendar.linkListeners.add(calendar.ctx(), member, observation, listener)
+	sub, err := calendar.linkListeners.add(calendar.ctx(), member, observation.open, listener)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,6 +454,14 @@ func (self *testCalendarLinksListener) OnLinksChanged() {
 	self.changes <- struct{}{}
 }
 
+// A callback with a test-controlled body.
+type testCalendarLinksListenerFunc func()
+
+// Calls the fixture body.
+func (self testCalendarLinksListenerFunc) OnLinksChanged() {
+	self()
+}
+
 // Checks for a callback after the worker reached the next wait.
 func assertNoCalendarLinksChange(t *testing.T, listener *testCalendarLinksListener) {
 	t.Helper()
@@ -286,6 +476,7 @@ func assertNoCalendarLinksChange(t *testing.T, listener *testCalendarLinksListen
 type testCalendarLinksObservation struct {
 	generation chan struct{}
 	reads      chan *testCalendarLinksRead
+	refused    atomic.Bool
 }
 
 // Makes a source for one generation.
@@ -296,6 +487,14 @@ func newTestCalendarLinksObservation() *testCalendarLinksObservation {
 // The generation's cancellation signal.
 func (self *testCalendarLinksObservation) Done() <-chan struct{} {
 	return self.generation
+}
+
+// The source's current authority, independent of whether its client has stopped.
+func (self *testCalendarLinksObservation) open() (sidecarCalendarLinksObservation, error) {
+	if self.refused.Load() {
+		return nil, sidecar.ErrCalendarLinkRefused
+	}
+	return self, nil
 }
 
 // Waits for the test's answer or cancellation.

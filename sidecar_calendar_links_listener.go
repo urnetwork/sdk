@@ -2,7 +2,8 @@
 
 // AN-7's native Calendar listener. A single refresh follows the original verified member and client generation
 // while a listener is held. The local Calendar methods wake it after their successful mutations. A bounded refresh
-// also reads changes that have reached this device from elsewhere. Callbacks carry no link fields.
+// also reads changes that have reached this device from elsewhere. Each listener gets an invalidation on its first
+// authorized read so the screen can catch up with changes during registration. Callbacks carry no link fields.
 
 package sdk
 
@@ -15,7 +16,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Receives a link change on a Go thread. The screen can reread LinksForMember for its current member.
+// Receives a link change or its initial catch-up on a Go thread. The screen can reread LinksForMember for its
+// current member. A call already admitted can finish during Close.
 type SidecarCalendarListener interface {
 	OnLinksChanged()
 }
@@ -42,6 +44,9 @@ type sidecarCalendarLinksObservation interface {
 	Read(ctx context.Context) (*sidecar.CalendarLinksSnapshot, error)
 }
 
+// Checks current native authority without scanning the store.
+type sidecarCalendarLinksOpen func() (sidecarCalendarLinksObservation, error)
+
 // The listener lifecycle owned by a single Calendar.
 type sidecarCalendarLinksListeners struct {
 	settings  *sidecarCalendarLinksSettings
@@ -55,7 +60,8 @@ type sidecarCalendarLinksListeners struct {
 
 // One attachment, which can be removed even after the watch is replaced.
 type sidecarCalendarLinksListen struct {
-	listener SidecarCalendarListener
+	listener       SidecarCalendarListener
+	pendingCatchUp bool
 }
 
 // The expected member and the Core's unique signal for its live client.
@@ -69,6 +75,7 @@ type sidecarCalendarLinksWatch struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	scope       sidecarCalendarLinksScope
+	open        sidecarCalendarLinksOpen
 	observation sidecarCalendarLinksObservation
 	wake        chan struct{}
 	// Checked under the Calendar's state lock.
@@ -88,8 +95,8 @@ func newSidecarCalendarLinksListeners() *sidecarCalendarLinksListeners {
 	}
 }
 
-// Adds a native listener for the verified member and running generation. The Sub removes the listener, and the
-// last removal ends the refresh. Reattach after a generation change.
+// Adds a native listener for the verified member and running generation. Its first verified read lets the listener
+// catch up. The Sub removes the listener, and the last removal ends the refresh. Reattach after a generation change.
 func (self *SidecarCalendar) AddListener(expectedMemberId string, listener SidecarCalendarListener) (Sub, error) {
 	return traceWithReturnError(func() (Sub, error) {
 		memberId, err := sidecar.ParseId(expectedMemberId)
@@ -106,11 +113,9 @@ func (self *SidecarCalendar) AddListener(expectedMemberId string, listener Sidec
 		if remote != nil {
 			return nil, ErrSidecarComputeNotBuilt
 		}
-		observation, err := local.OpenCalendarLinksObservation(memberId)
-		if err != nil {
-			return nil, err
-		}
-		return self.linkListeners.add(self.ctx(), memberId, observation, listener)
+		return self.linkListeners.add(self.ctx(), memberId, func() (sidecarCalendarLinksObservation, error) {
+			return local.OpenCalendarLinksObservation(memberId)
+		}, listener)
 	})
 }
 
@@ -126,7 +131,11 @@ func (self *SidecarCalendar) close() {
 
 // Shares a worker with listeners for the same authorized scope. The Core gives each client generation its own
 // cancellation signal, even where the committed binding number does not change.
-func (self *sidecarCalendarLinksListeners) add(ctx context.Context, memberId sidecar.Id, observation sidecarCalendarLinksObservation, listener SidecarCalendarListener) (Sub, error) {
+func (self *sidecarCalendarLinksListeners) add(ctx context.Context, memberId sidecar.Id, open sidecarCalendarLinksOpen, listener SidecarCalendarListener) (Sub, error) {
+	observation, err := open()
+	if err != nil {
+		return nil, err
+	}
 	scope := sidecarCalendarLinksScope{memberId: memberId, generation: observation.Done()}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -146,15 +155,17 @@ func (self *sidecarCalendarLinksListeners) add(ctx context.Context, memberId sid
 		self.retireWithLock(watch)
 		watch = nil
 	}
-	listen := &sidecarCalendarLinksListen{listener: listener}
+	listen := &sidecarCalendarLinksListen{listener: listener, pendingCatchUp: true}
 	if watch == nil {
 		watchCtx, cancel := context.WithCancel(ctx)
 		watch = &sidecarCalendarLinksWatch{
-			ctx: watchCtx, cancel: cancel, scope: scope, observation: observation,
+			ctx: watchCtx, cancel: cancel, scope: scope, observation: observation, open: open,
 			wake: make(chan struct{}, 1), listeners: map[*sidecarCalendarLinksListen]struct{}{},
 		}
 		self.watch = watch
 		go func() { _ = trace(func() { self.run(watch) }) }()
+	} else {
+		watch.requestRefresh()
 	}
 	watch.listeners[listen] = struct{}{}
 	return newSub(func() {
@@ -189,7 +200,25 @@ func (self *sidecarCalendarLinksWatch) live() bool {
 	}
 }
 
-// Surrounds a local link mutation. Only a successful call offers a prompt read to the scope that held the action.
+// Rechecks consent and the committed original client before each deferred callback can begin.
+func (self *sidecarCalendarLinksWatch) authorized() bool {
+	if !self.live() {
+		return false
+	}
+	observation, err := self.open()
+	return err == nil && observation.Done() == self.scope.generation && self.live()
+}
+
+// Asks the refresh worker for another read without blocking its caller.
+func (self *sidecarCalendarLinksWatch) requestRefresh() {
+	select {
+	case self.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Surrounds a local link mutation. An action without a listener at admission can wake a new listener's verified
+// read. A known local completion stays with the scope it started in.
 func (self *sidecarCalendarLinksListeners) mutate(call func() error) error {
 	self.stateLock.Lock()
 	original := self.watch
@@ -198,27 +227,28 @@ func (self *sidecarCalendarLinksListeners) mutate(call func() error) error {
 		original.writeSequence++
 	}
 	self.stateLock.Unlock()
-	if original == nil {
-		return call()
-	}
 	succeeded := false
 	defer func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if writes := self.localWrites[original.scope] - 1; writes > 0 {
-			self.localWrites[original.scope] = writes
-		} else {
-			delete(self.localWrites, original.scope)
+		if original != nil {
+			if writes := self.localWrites[original.scope] - 1; writes > 0 {
+				self.localWrites[original.scope] = writes
+			} else {
+				delete(self.localWrites, original.scope)
+			}
 		}
 		watch := self.watch
-		if !succeeded || watch == nil || watch.scope != original.scope || !watch.live() {
+		if !succeeded || watch == nil || !watch.live() {
 			return
 		}
-		watch.completed++
-		select {
-		case watch.wake <- struct{}{}:
-		default:
+		if original != nil {
+			if watch.scope != original.scope {
+				return
+			}
+			watch.completed++
 		}
+		watch.requestRefresh()
 	}()
 	err := call()
 	succeeded = err == nil
@@ -288,18 +318,20 @@ func (self *sidecarCalendarLinksListeners) refresh(watch *sidecarCalendarLinksWa
 	}
 	watch.revision, watch.haveRevision = snapshot.Revision, true
 	watch.completed -= completed
-	if changes == 0 {
-		self.stateLock.Unlock()
-		return true
-	}
-	listeners := make([]*sidecarCalendarLinksListen, 0, len(watch.listeners))
+	var listeners []*sidecarCalendarLinksListen
 	for listen := range watch.listeners {
-		listeners = append(listeners, listen)
+		if changes > 0 || listen.pendingCatchUp {
+			listen.pendingCatchUp = false
+			listeners = append(listeners, listen)
+		}
 	}
 	self.stateLock.Unlock()
 
-	for range changes {
+	for range max(changes, 1) {
 		for _, listen := range listeners {
+			if !watch.authorized() {
+				return false
+			}
 			self.stateLock.Lock()
 			_, attached := watch.listeners[listen]
 			self.stateLock.Unlock()
