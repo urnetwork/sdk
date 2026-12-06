@@ -28,6 +28,7 @@ import (
 // Settings, an in-process listener and unused native transports need no port.
 func TestDeviceRpcDefaultAddressSettingsStaySocketFree(t *testing.T) {
 	requests := testDeviceRpcDefaultAddressRequests.Load()
+	allocations := testDeviceRpcDefaultAddressAllocations.Load()
 	settings := defaultDeviceRpcSettings()
 	if settings.Address != nil {
 		t.Fatal("the settings captured a native endpoint before transport use")
@@ -46,6 +47,15 @@ func TestDeviceRpcDefaultAddressSettingsStaySocketFree(t *testing.T) {
 	dialer := NewWebsocketDeviceRpcDialer(settings.Address, "", "", settings)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
+	if forward, reverse, err := listener.Accept(ctx); forward != nil || reverse != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled first accept returned (%v, %v, %v)", forward, reverse, err)
+	}
+	listener.stateLock.Lock()
+	listenerChanged := listener.started || listener.closed || listener.httpServer != nil
+	listener.stateLock.Unlock()
+	if listenerChanged {
+		t.Fatal("canceled first accept changed the listener's startup state")
+	}
 	if _, _, err := dialer.Dial(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled default dial returned %v", err)
 	}
@@ -58,8 +68,8 @@ func TestDeviceRpcDefaultAddressSettingsStaySocketFree(t *testing.T) {
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("in-memory default dial returned %v", err)
 	}
-	if testDeviceRpcDefaultAddressRequests.Load() != requests {
-		t.Fatal("settings or an unused transport resolved the native endpoint")
+	if testDeviceRpcDefaultAddressRequests.Load() != requests || testDeviceRpcDefaultAddressAllocations.Load() != allocations {
+		t.Fatal("settings or an unused transport requested or allocated the native endpoint")
 	}
 }
 

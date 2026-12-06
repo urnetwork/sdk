@@ -946,6 +946,11 @@ func NewWebsocketDeviceRpcListener(address *DeviceRemoteAddress, serverPem strin
 }
 
 func (self *WebsocketDeviceRpcListener) ensureStarted() error {
+	return self.ensureStartedFor(self.ctx)
+}
+
+// Admits startup only while the accept caller still needs the listener.
+func (self *WebsocketDeviceRpcListener) ensureStartedFor(ctx context.Context) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
@@ -954,6 +959,9 @@ func (self *WebsocketDeviceRpcListener) ensureStarted() error {
 	}
 	if self.started {
 		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	// drop any serve error left by a previous listener generation so a fresh
@@ -1072,7 +1080,7 @@ func (self *WebsocketDeviceRpcListener) handle(w http.ResponseWriter, r *http.Re
 }
 
 func (self *WebsocketDeviceRpcListener) Accept(ctx context.Context) (net.Conn, net.Conn, error) {
-	if err := self.ensureStarted(); err != nil {
+	if err := self.ensureStartedFor(ctx); err != nil {
 		return nil, nil, err
 	}
 	select {
