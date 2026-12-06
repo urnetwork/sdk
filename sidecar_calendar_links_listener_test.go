@@ -305,16 +305,30 @@ func TestSidecarCalendarLinksListenerCoalescesCatchUpWithLocalCommit(t *testing.
 	assertNoCalendarLinksChange(t, newcomer)
 }
 
-// A native mutation already in flight when the listener attaches can still wake a verified read on completion.
+// A SetDefault-shaped mutation can write two records. The screen starts at R0, the listener skips R1, and the
+// completion wakes a verified R2 exactly once even though no listener existed when the action began.
 func TestSidecarCalendarLinksListenerCatchesCommitAfterAttachment(t *testing.T) {
 	calendar, clock := newTestCalendarLinksRefresh(t)
 	observation := newTestCalendarLinksObservation()
 	listener := newTestCalendarLinksListener()
 	err := calendar.linkListeners.mutate(func() error {
 		addTestCalendarLinksListener(t, calendar, sidecar.NewId(), observation, listener)
-		awaitTestCalendarLinks(t, observation.reads).answer(1)
-		awaitTestCalendarLinks(t, listener.changes)
-		awaitTestCalendarLinks(t, clock)
+		tick := awaitCalendarLinksWaitWithoutRead(t, clock, observation)
+
+		screenRows := make(chan testCalendarLinksReadResult, 1)
+		go func() {
+			snapshot, err := observation.Read(t.Context())
+			screenRows <- testCalendarLinksReadResult{snapshot: snapshot, err: err}
+		}()
+		awaitTestCalendarLinks(t, observation.reads).answer(0)
+		old := awaitTestCalendarLinks(t, screenRows)
+		if old.err != nil || old.snapshot == nil || old.snapshot.Revision != ([32]byte{}) {
+			t.Fatal("the screen did not establish its R0 read")
+		}
+
+		tick <- time.Time{}
+		awaitCalendarLinksWaitWithoutRead(t, clock, observation)
+		assertNoCalendarLinksChange(t, listener)
 		return nil
 	})
 	if err != nil {
@@ -322,6 +336,9 @@ func TestSidecarCalendarLinksListenerCatchesCommitAfterAttachment(t *testing.T) 
 	}
 	awaitTestCalendarLinks(t, observation.reads).answer(2)
 	awaitTestCalendarLinks(t, listener.changes)
+	tick := awaitTestCalendarLinks(t, clock)
+	tick <- time.Time{}
+	awaitTestCalendarLinks(t, observation.reads).answer(2)
 	awaitTestCalendarLinks(t, clock)
 	assertNoCalendarLinksChange(t, listener)
 }
@@ -335,23 +352,112 @@ func TestSidecarCalendarLinksListenerUnboundCommitRequiresVerifiedChange(t *test
 	member := sidecar.NewId()
 	err := calendar.linkListeners.mutate(func() error {
 		addTestCalendarLinksListener(t, calendar, member, original, former)
-		awaitTestCalendarLinks(t, original.reads).answer(1)
-		awaitTestCalendarLinks(t, former.changes)
-		awaitTestCalendarLinks(t, clock)
+		awaitCalendarLinksWaitWithoutRead(t, clock, original)
 		close(original.generation)
 		addTestCalendarLinksListener(t, calendar, member, replacement, current)
-		awaitTestCalendarLinks(t, replacement.reads).answer(2)
-		awaitTestCalendarLinks(t, current.changes)
-		awaitTestCalendarLinks(t, clock)
+		awaitCalendarLinksWaitWithoutRead(t, clock, replacement)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	read := awaitTestCalendarLinks(t, replacement.reads)
+	calendar.linkListeners.stateLock.Lock()
+	completed := calendar.linkListeners.watch.completed
+	calendar.linkListeners.stateLock.Unlock()
+	if completed != 0 {
+		t.Fatal("a completion without an attributed recipient was assigned to the replacement")
+	}
+	read.answer(2)
+	awaitTestCalendarLinks(t, current.changes)
+	tick := awaitTestCalendarLinks(t, clock)
+	tick <- time.Time{}
 	awaitTestCalendarLinks(t, replacement.reads).answer(2)
 	awaitTestCalendarLinks(t, clock)
 	assertNoCalendarLinksChange(t, former)
 	assertNoCalendarLinksChange(t, current)
+}
+
+// A refresh and a subsequent callback can both lose an enrollment lock race. The first catch-up survives either.
+func TestSidecarCalendarLinksListenerRetriesBusyCatchUp(t *testing.T) {
+	calendar, clock := newTestCalendarLinksRefresh(t)
+	calendar.linkListeners.settings.RefreshInterval = 0
+	observation := newTestCalendarLinksObservation()
+	listener := newTestCalendarLinksListener()
+	addTestCalendarLinksListener(t, calendar, sidecar.NewId(), observation, listener)
+	awaitTestCalendarLinks(t, observation.reads).reply <- testCalendarLinksReadResult{err: sidecar.ErrCalendarLinksAuthorityBusy}
+	tick := awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, listener)
+	tick <- time.Time{}
+	retry := awaitTestCalendarLinks(t, observation.reads)
+	observation.busy.Store(true)
+	retry.answer(1)
+	tick = awaitTestCalendarLinks(t, clock)
+	assertNoCalendarLinksChange(t, listener)
+	observation.busy.Store(false)
+	tick <- time.Time{}
+	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	awaitTestCalendarLinks(t, listener.changes)
+}
+
+// Enrollment contention after one admitted callback preserves the other local delivery without replaying the first.
+func TestSidecarCalendarLinksListenerRetriesOnlyUndeliveredCallbacks(t *testing.T) {
+	calendar, clock := newTestCalendarLinksRefresh(t)
+	observation := newTestCalendarLinksObservation()
+	member := sidecar.NewId()
+	calls := make(chan string, 4)
+	settled := make(chan struct{})
+	var hold atomic.Bool
+	listener := func(name string) testCalendarLinksListenerFunc {
+		return func() {
+			calls <- name
+			if hold.Load() {
+				select {
+				case <-settled:
+				case <-t.Context().Done():
+				}
+			}
+		}
+	}
+	addTestCalendarLinksListener(t, calendar, member, observation, listener("first"))
+	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	if got := awaitTestCalendarLinks(t, calls); got != "first" {
+		t.Fatalf("unexpected first attachment catch-up: %s", got)
+	}
+	awaitTestCalendarLinks(t, clock)
+	addTestCalendarLinksListener(t, calendar, member, observation, listener("second"))
+	awaitTestCalendarLinks(t, observation.reads).answer(1)
+	if got := awaitTestCalendarLinks(t, calls); got != "second" {
+		t.Fatalf("unexpected second attachment catch-up: %s", got)
+	}
+	awaitTestCalendarLinks(t, clock)
+
+	hold.Store(true)
+	if err := calendar.linkListeners.mutate(func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	awaitTestCalendarLinks(t, observation.reads).answer(2)
+	delivered := awaitTestCalendarLinks(t, calls)
+	observation.busy.Store(true)
+	close(settled)
+	tick := awaitTestCalendarLinks(t, clock)
+	select {
+	case got := <-calls:
+		t.Fatalf("a deferred callback ran without authority: %s", got)
+	default:
+	}
+	observation.busy.Store(false)
+	tick <- time.Time{}
+	awaitTestCalendarLinks(t, observation.reads).answer(2)
+	if retried := awaitTestCalendarLinks(t, calls); retried == delivered {
+		t.Fatalf("the admitted callback was replayed: %s", retried)
+	}
+	awaitTestCalendarLinks(t, clock)
+	select {
+	case got := <-calls:
+		t.Fatalf("the retry delivered an extra callback: %s", got)
+	default:
+	}
 }
 
 // The first listener can finish after it enters. Withdrawal of consent stops the rest of a local completion's
@@ -477,6 +583,7 @@ type testCalendarLinksObservation struct {
 	generation chan struct{}
 	reads      chan *testCalendarLinksRead
 	refused    atomic.Bool
+	busy       atomic.Bool
 }
 
 // Makes a source for one generation.
@@ -493,6 +600,9 @@ func (self *testCalendarLinksObservation) Done() <-chan struct{} {
 func (self *testCalendarLinksObservation) open() (sidecarCalendarLinksObservation, error) {
 	if self.refused.Load() {
 		return nil, sidecar.ErrCalendarLinkRefused
+	}
+	if self.busy.Load() {
+		return nil, sidecar.ErrCalendarLinksAuthorityBusy
 	}
 	return self, nil
 }
@@ -529,6 +639,23 @@ type testCalendarLinksReadResult struct {
 // Provides a verified revision without retaining any link details.
 func (self *testCalendarLinksRead) answer(revision byte) {
 	self.reply <- testCalendarLinksReadResult{snapshot: &sidecar.CalendarLinksSnapshot{Revision: [32]byte{revision}}}
+}
+
+// Expects the watch to wait for an unobserved action instead of reading its intermediate revision.
+func awaitCalendarLinksWaitWithoutRead(t *testing.T, clock <-chan chan time.Time, observation *testCalendarLinksObservation) chan time.Time {
+	t.Helper()
+	timer := time.NewTimer(testSidecarTimeout)
+	defer timer.Stop()
+	select {
+	case read := <-observation.reads:
+		read.answer(1)
+		t.Fatal("the watch read an intermediate revision before the mutation settled")
+	case tick := <-clock:
+		return tick
+	case <-timer.C:
+		t.Fatal("the watch did not wait for the mutation to settle")
+	}
+	return nil
 }
 
 // Bounds an expected event without depending on scheduling or sleeping.

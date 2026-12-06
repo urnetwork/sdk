@@ -26,15 +26,18 @@ type SidecarCalendarListener interface {
 type sidecarCalendarLinksSettings struct {
 	// The bound of each read of the native store, including verification.
 	ReadTimeout time.Duration
-	// How often the store is read for changes from another device. Non-positive uses local mutation wakes alone.
+	// How often the store is read for changes from another device. Non-positive disables periodic reads.
 	RefreshInterval time.Duration
+	// How soon to retry when Core's enrollment lock blocked proof of authority.
+	AdmissionRetryInterval time.Duration
 }
 
 // The same cadence and read budget as the address book's refresh.
 func defaultSidecarCalendarLinksSettings() *sidecarCalendarLinksSettings {
 	return &sidecarCalendarLinksSettings{
-		ReadTimeout:     30 * time.Second,
-		RefreshInterval: 30 * time.Second,
+		ReadTimeout:            30 * time.Second,
+		RefreshInterval:        30 * time.Second,
+		AdmissionRetryInterval: 250 * time.Millisecond,
 	}
 }
 
@@ -56,12 +59,15 @@ type sidecarCalendarLinksListeners struct {
 	watch     *sidecarCalendarLinksWatch
 	// A periodic read skips in-flight local writes of its own scope.
 	localWrites map[sidecarCalendarLinksScope]int
+	// A write that started before any listener has no proved recipient.
+	unobservedWrites int
 }
 
-// One attachment, which can be removed even after the watch is replaced.
+// One attachment, which can be removed even after the watch is replaced. Pending delivery is guarded by stateLock.
 type sidecarCalendarLinksListen struct {
 	listener       SidecarCalendarListener
 	pendingCatchUp bool
+	pendingChanges uint64
 }
 
 // The expected member and the Core's unique signal for its live client.
@@ -201,12 +207,21 @@ func (self *sidecarCalendarLinksWatch) live() bool {
 }
 
 // Rechecks consent and the committed original client before each deferred callback can begin.
-func (self *sidecarCalendarLinksWatch) authorized() bool {
+func (self *sidecarCalendarLinksWatch) authorize() error {
 	if !self.live() {
-		return false
+		return sidecar.ErrCalendarLinkRefused
 	}
 	observation, err := self.open()
-	return err == nil && observation.Done() == self.scope.generation && self.live()
+	if !self.live() {
+		return sidecar.ErrCalendarLinkRefused
+	}
+	if err != nil {
+		return err
+	}
+	if observation.Done() != self.scope.generation {
+		return sidecar.ErrCalendarLinkRefused
+	}
+	return nil
 }
 
 // Asks the refresh worker for another read without blocking its caller.
@@ -217,12 +232,15 @@ func (self *sidecarCalendarLinksWatch) requestRefresh() {
 	}
 }
 
-// Surrounds a local link mutation. An action without a listener at admission can wake a new listener's verified
-// read. A known local completion stays with the scope it started in.
+// Surrounds a local link mutation. An observation that attaches during an unattributed action reads once it settles.
+// A completion with a proved recipient stays with the scope it started in.
 func (self *sidecarCalendarLinksListeners) mutate(call func() error) error {
 	self.stateLock.Lock()
 	original := self.watch
-	if original != nil {
+	if original == nil || !original.live() {
+		original = nil
+		self.unobservedWrites++
+	} else {
 		self.localWrites[original.scope]++
 		original.writeSequence++
 	}
@@ -231,29 +249,38 @@ func (self *sidecarCalendarLinksListeners) mutate(call func() error) error {
 	defer func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if original != nil {
-			if writes := self.localWrites[original.scope] - 1; writes > 0 {
-				self.localWrites[original.scope] = writes
-			} else {
-				delete(self.localWrites, original.scope)
-			}
-		}
 		watch := self.watch
-		if !succeeded || watch == nil || !watch.live() {
+		if original == nil {
+			self.unobservedWrites--
+			if self.unobservedWrites == 0 && watch != nil && watch.live() {
+				watch.requestRefresh()
+			}
 			return
 		}
-		if original != nil {
-			if watch.scope != original.scope {
-				return
-			}
-			watch.completed++
+		if writes := self.localWrites[original.scope] - 1; writes > 0 {
+			self.localWrites[original.scope] = writes
+		} else {
+			delete(self.localWrites, original.scope)
 		}
+		if !succeeded || watch == nil || watch.scope != original.scope || !watch.live() {
+			return
+		}
+		watch.completed++
 		watch.requestRefresh()
 	}()
 	err := call()
 	succeeded = err == nil
 	return err
 }
+
+// How the shared worker proceeds after one refresh or delivery attempt.
+type sidecarCalendarLinksRefreshResult uint8
+
+const (
+	calendarLinksRefreshEnded sidecarCalendarLinksRefreshResult = iota
+	calendarLinksRefreshWaiting
+	calendarLinksRefreshBusy
+)
 
 // Establishes a baseline and rereads it after a local completion or at the configured cadence.
 func (self *sidecarCalendarLinksListeners) run(watch *sidecarCalendarLinksWatch) {
@@ -262,9 +289,17 @@ func (self *sidecarCalendarLinksListeners) run(watch *sidecarCalendarLinksWatch)
 		defer self.stateLock.Unlock()
 		self.retireWithLock(watch)
 	}()
-	for self.refresh(watch) {
+	for {
+		result := self.refresh(watch)
+		if result == calendarLinksRefreshEnded {
+			return
+		}
+		interval := self.settings.RefreshInterval
+		if result == calendarLinksRefreshBusy {
+			interval = self.settings.AdmissionRetryInterval
+		}
 		var wait <-chan time.Time
-		if interval := self.settings.RefreshInterval; interval > 0 {
+		if interval > 0 {
 			wait = self.after(interval)
 		}
 		select {
@@ -280,37 +315,40 @@ func (self *sidecarCalendarLinksListeners) run(watch *sidecarCalendarLinksWatch)
 
 // Reads and validates the revision before dispatch. A periodic read overlapping an app write is discarded so it
 // cannot tell an intermediate state and then tell the same act again on completion.
-func (self *sidecarCalendarLinksListeners) refresh(watch *sidecarCalendarLinksWatch) bool {
+func (self *sidecarCalendarLinksListeners) refresh(watch *sidecarCalendarLinksWatch) sidecarCalendarLinksRefreshResult {
 	self.stateLock.Lock()
 	if self.watch != watch || !watch.live() {
 		self.stateLock.Unlock()
-		return false
+		return calendarLinksRefreshEnded
 	}
 	completed, sequence := watch.completed, watch.writeSequence
-	if completed == 0 && self.localWrites[watch.scope] > 0 {
+	if self.unobservedWrites > 0 || (completed == 0 && self.localWrites[watch.scope] > 0) {
 		self.stateLock.Unlock()
-		return true
+		return calendarLinksRefreshWaiting
 	}
 	self.stateLock.Unlock()
 
 	ctx, cancel := context.WithTimeout(watch.ctx, self.settings.ReadTimeout)
 	snapshot, err := watch.observation.Read(ctx)
 	cancel()
-	if errors.Is(err, sidecar.ErrCalendarLinkRefused) {
-		return false
+	if !watch.live() || errors.Is(err, sidecar.ErrCalendarLinkRefused) {
+		return calendarLinksRefreshEnded
+	}
+	if errors.Is(err, sidecar.ErrCalendarLinksAuthorityBusy) {
+		return calendarLinksRefreshBusy
 	}
 	if err != nil || snapshot == nil {
-		return watch.live()
+		return calendarLinksRefreshWaiting
 	}
 
 	self.stateLock.Lock()
 	if self.watch != watch || !watch.live() {
 		self.stateLock.Unlock()
-		return false
+		return calendarLinksRefreshEnded
 	}
 	if completed == 0 && watch.writeSequence != sequence {
 		self.stateLock.Unlock()
-		return true
+		return calendarLinksRefreshWaiting
 	}
 	changes := completed
 	if completed == 0 && watch.haveRevision && watch.revision != snapshot.Revision {
@@ -320,28 +358,54 @@ func (self *sidecarCalendarLinksListeners) refresh(watch *sidecarCalendarLinksWa
 	watch.completed -= completed
 	var listeners []*sidecarCalendarLinksListen
 	for listen := range watch.listeners {
-		if changes > 0 || listen.pendingCatchUp {
-			listen.pendingCatchUp = false
+		listen.pendingChanges += changes
+		if listen.pendingChanges > 0 || listen.pendingCatchUp {
 			listeners = append(listeners, listen)
 		}
 	}
 	self.stateLock.Unlock()
 
-	for range max(changes, 1) {
+	return self.deliver(watch, listeners)
+}
+
+// One round through the listeners for each pending change. Admission consumes only its own callback, so contention
+// leaves the other deliveries pending and a catch-up can share the next actual change.
+func (self *sidecarCalendarLinksListeners) deliver(watch *sidecarCalendarLinksWatch, listeners []*sidecarCalendarLinksListen) sidecarCalendarLinksRefreshResult {
+	for {
+		delivered := false
 		for _, listen := range listeners {
-			if !watch.authorized() {
-				return false
-			}
 			self.stateLock.Lock()
 			_, attached := watch.listeners[listen]
+			pending := attached && (listen.pendingChanges > 0 || listen.pendingCatchUp)
+			self.stateLock.Unlock()
+			if !pending {
+				continue
+			}
+			if err := watch.authorize(); err != nil {
+				if errors.Is(err, sidecar.ErrCalendarLinksAuthorityBusy) {
+					return calendarLinksRefreshBusy
+				}
+				return calendarLinksRefreshEnded
+			}
+			self.stateLock.Lock()
+			_, attached = watch.listeners[listen]
+			if attached {
+				listen.pendingCatchUp = false
+				if listen.pendingChanges > 0 {
+					listen.pendingChanges--
+				}
+			}
 			self.stateLock.Unlock()
 			if !watch.live() {
-				return false
+				return calendarLinksRefreshEnded
 			}
 			if attached {
+				delivered = true
 				_ = trace(listen.listener.OnLinksChanged)
 			}
 		}
+		if !delivered {
+			return calendarLinksRefreshWaiting
+		}
 	}
-	return true
 }
