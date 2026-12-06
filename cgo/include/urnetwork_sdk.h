@@ -125,6 +125,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_AUTH_EMAIL_CHANGE_ERROR_CODE_SEND_FAILED "send_failed"
 #define URNET_AUTH_EMAIL_CHANGE_ERROR_CODE_TOO_MANY_TRIES "too_many_tries"
 #define URNET_AUTH_JWT_TYPE_MICROSOFT "microsoft"
+#define URNET_AUTH_JWT_TYPE_X "x"
 #define URNET_AUTH_LOGOUT_CAUSE_SESSION_REVOKED "session_revoked"
 #define URNET_AUTH_VERIFY_SEND_ERROR_CODE_RATE_LIMITED "verify_rate_limited"
 #define URNET_AUTH_VERIFY_SEND_ERROR_CODE_SEND_FAILED "verify_send_failed"
@@ -262,6 +263,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_BLOCK_ACTION_REASON_SECURITY_IP "security-ip"
 #define URNET_BLOCK_ACTION_REASON_SECURITY_PORT "security-port"
 #define URNET_BLOCK_ACTION_REASON_SECURITY_SMTP "security-smtp"
+#define URNET_BROWSER_SIGN_IN_ERROR_CODE_CANCELLED "cancelled"
+#define URNET_BROWSER_SIGN_IN_ERROR_CODE_EXPIRED "expired"
+#define URNET_BROWSER_SIGN_IN_ERROR_CODE_FAILED "failed"
+#define URNET_BROWSER_SIGN_IN_ERROR_CODE_NONCE_MISMATCH "nonce_mismatch"
+#define URNET_BROWSER_SIGN_IN_ERROR_CODE_NOT_CONFIGURED "not_configured"
+#define URNET_BROWSER_SIGN_IN_ERROR_CODE_NOT_THIS_ATTEMPT "not_this_attempt"
+#define URNET_BROWSER_SIGN_IN_ERROR_CODE_NO_TOKEN "no_token"
 #define URNET_CHECKOUT_BRIDGE_ERROR_CHECKOUT "checkout_error"
 #define URNET_CHECKOUT_BRIDGE_ERROR_INVALID_REQUEST "invalid_request"
 #define URNET_CHECKOUT_BRIDGE_ERROR_STRIPE_UNAVAILABLE "stripe_unavailable"
@@ -755,6 +763,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SHOWN_PLAN_FREE "free"
 #define URNET_SHOWN_PLAN_PRO "pro"
 #define URNET_SHOWN_PLAN_UNKNOWN "unknown"
+#define URNET_SIGN_IN_METHOD_APPLE "apple"
+#define URNET_SIGN_IN_METHOD_GOOGLE "google"
+#define URNET_SIGN_IN_METHOD_MICROSOFT "microsoft"
+#define URNET_SIGN_IN_METHOD_X "x"
 #define URNET_SN_ALPHA_SYMBOL "SN25α"
 #define URNET_SN_CHAIN_ID_MAINNET 964
 #define URNET_SN_CHAIN_ID_TESTNET 945
@@ -1204,6 +1216,8 @@ typedef void (*urnet_get_points_leaderboard_cb)(void* user_data, const char* res
 typedef void (*urnet_get_provider_status_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GetReferralNetworkCallback */
 typedef void (*urnet_get_referral_network_cb)(void* user_data, const char* result_json, const char* err_param);
+/* GetSignInMethodsCallback */
+typedef void (*urnet_get_sign_in_methods_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GetTransferStatsCallback */
 typedef void (*urnet_get_transfer_stats_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GridListener */
@@ -1607,6 +1621,7 @@ void urnet_api_get_points_leaderboard(uint64_t self, const char* args_json, urne
 void urnet_api_get_provider_locations(uint64_t self, urnet_find_locations_cb callback_result, void* callback_user_data);
 void urnet_api_get_provider_status(uint64_t self, urnet_get_provider_status_cb callback_result, void* callback_user_data);
 void urnet_api_get_referral_network(uint64_t self, urnet_get_referral_network_cb callback_result, void* callback_user_data);
+void urnet_api_get_sign_in_methods(uint64_t self, urnet_get_sign_in_methods_cb callback_result, void* callback_user_data);
 void urnet_api_get_transfer_stats(uint64_t self, urnet_get_transfer_stats_cb callback_result, void* callback_user_data);
 bool urnet_api_has_account_sign_in_notice(uint64_t self);
 bool urnet_api_has_network_credential(uint64_t self);
@@ -3150,6 +3165,15 @@ void urnet_wallet_view_controller_validate_address(uint64_t self, const char* ad
 
 bool urnet_websocket_device_rpc_listener_close(uint64_t self, char** out_error);
 
+/* ----- XSignInAttempt ----- */
+
+char* urnet_x_sign_in_attempt_encode(uint64_t self);
+char* urnet_x_sign_in_attempt_finish(uint64_t self, const char* return_url, char** out_error);
+char* urnet_x_sign_in_attempt_get_nonce(uint64_t self);
+char* urnet_x_sign_in_attempt_get_return_scheme(uint64_t self);
+char* urnet_x_sign_in_attempt_get_state(uint64_t self);
+char* urnet_x_sign_in_attempt_start_url(uint64_t self, const char* api_url);
+
 /* ----- functions ----- */
 
 double urnet_alpha_from_rao(int64_t rao);
@@ -3166,6 +3190,7 @@ char* urnet_bittensor_wallet_display_name(const char* wallet_id);
 char* urnet_bittensor_wallet_id_list(void);
 char* urnet_bittensor_wallet_injected_name(const char* wallet_id);
 char* urnet_bittensor_wallet_transport_for(const char* wallet_id, const char* platform);
+char* urnet_browser_sign_in_error_code_of(const char* error_message);
 char* urnet_build_checkout_bridge_url(const char* client_secret);
 char* urnet_build_checkout_bridge_url_with_redirect(const char* client_secret, const char* redirect_link);
 char* urnet_build_inline_checkout_bridge_url(const char* client_secret);
@@ -3211,12 +3236,14 @@ bool urnet_crypto_term_notice_due(const char* term_json);
 char* urnet_crypto_wallet_suggestions(const char* asset);
 uint64_t urnet_decode_microsoft_sign_in_attempt(const char* encoded, char** out_error);
 char* urnet_decode_network_acquisition(const char* encoded);
+uint64_t urnet_decode_x_sign_in_attempt(const char* encoded, char** out_error);
 char* urnet_default_device_local_settings(void);
 char* urnet_default_low_memory_device_local_settings(void);
 char* urnet_default_performance_profile(void);
 char* urnet_default_provider_transport_settings(void);
 char* urnet_default_proxy_config(void);
 char* urnet_default_proxy_device_settings(void);
+char* urnet_default_sign_in_methods(void);
 char* urnet_default_sn_chain_settings(void);
 int64_t urnet_default_transport_mode_priority(const char* mode);
 char* urnet_default_transport_settings(void);
@@ -3296,6 +3323,7 @@ bool urnet_is_purchase_report_terminal(const char* status);
 bool urnet_is_sandbox_purchase_refusal(const char* result_json);
 bool urnet_is_valid_payment_reference(const char* s);
 bool urnet_is_valid_user_auth_phone(const char* user_auth);
+bool urnet_is_x_sign_in_return_url(const char* return_url);
 void urnet_log_app_info(const char* tag, const char* message);
 void urnet_log_google_sign_in_failure(const char* source, const char* domain, int64_t code);
 char* urnet_log_inventory(void);
@@ -3373,6 +3401,7 @@ uint64_t urnet_new_urls_network_space(const char* api_url, const char* platform_
 char* urnet_new_vless_settings(void);
 char* urnet_new_wallet_circle_transfer_out_args(const char* to_address, int64_t amount_usdc_nano_cents, bool terms);
 char* urnet_new_widget_added_event(const char* kind);
+uint64_t urnet_new_x_sign_in_attempt(const char* platform, char** out_error);
 char* urnet_normal_env_name(const char* env_name);
 char* urnet_normal_extender_gossip_mode(const char* mode);
 char* urnet_normalize_bittensor_signature(const char* signature);
@@ -3423,6 +3452,7 @@ void urnet_set_message_pool_memory_targets(int64_t packet_pool_byte_count, int64
 void urnet_set_network_country_code(const char* country_code);
 bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_ss58(const char* address);
+char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
 char* urnet_sn_ctf_client_of(const char* answer_json);
@@ -3711,6 +3741,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* AuthLoginResult (json):
  *   user_name?: string
+ *   network_name?: string
  *   user_auth?: string
  *   auth_allowed?: StringList | null
  *   error?: AuthLoginResultError | null
@@ -6783,6 +6814,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: SetPointsLeaderboardPublicError | null
  */
 
+/* SignInMethodsResult (json):
+ *   methods: StringList | null
+ */
+
 /* SnChainSettings (json):
  *   chain_id: number
  *   vault_address: string
@@ -8095,6 +8130,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LimitedWindowSize: number
  *   StallReason: string
  *   Failed: boolean
+ */
+
+/* XSignInResult (json):
+ *   IdToken: string
  */
 
 #ifdef __cplusplus

@@ -106,6 +106,7 @@ module URnetwork
       callback :urnet_get_points_leaderboard_cb, [:pointer, :string, :string], :void
       callback :urnet_get_provider_status_cb, [:pointer, :string, :string], :void
       callback :urnet_get_referral_network_cb, [:pointer, :string, :string], :void
+      callback :urnet_get_sign_in_methods_cb, [:pointer, :string, :string], :void
       callback :urnet_get_transfer_stats_cb, [:pointer, :string, :string], :void
       callback :urnet_grid_cb, [:pointer], :void
       callback :urnet_hotspot_proxy_device_event_cb, [:pointer, :string], :void
@@ -384,6 +385,7 @@ module URnetwork
       attach_function :urnet_api_get_provider_locations, [:uint64, :urnet_find_locations_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_provider_status, [:uint64, :urnet_get_provider_status_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_referral_network, [:uint64, :urnet_get_referral_network_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_get_sign_in_methods, [:uint64, :urnet_get_sign_in_methods_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_transfer_stats, [:uint64, :urnet_get_transfer_stats_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_has_account_sign_in_notice, [:uint64], :bool, blocking: true
       attach_function :urnet_api_has_network_credential, [:uint64], :bool, blocking: true
@@ -1693,6 +1695,12 @@ module URnetwork
       attach_function :urnet_wallet_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_wallet_view_controller_validate_address, [:uint64, :string, :string, :urnet_validate_address_cb, :pointer], :void, blocking: true
       attach_function :urnet_websocket_device_rpc_listener_close, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_x_sign_in_attempt_encode, [:uint64], :pointer, blocking: true
+      attach_function :urnet_x_sign_in_attempt_finish, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_x_sign_in_attempt_get_nonce, [:uint64], :pointer, blocking: true
+      attach_function :urnet_x_sign_in_attempt_get_return_scheme, [:uint64], :pointer, blocking: true
+      attach_function :urnet_x_sign_in_attempt_get_state, [:uint64], :pointer, blocking: true
+      attach_function :urnet_x_sign_in_attempt_start_url, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_alpha_from_rao, [:int64], :double, blocking: true
       attach_function :urnet_auth_email_change_error_ends_request, [:string], :bool, blocking: true
       attach_function :urnet_bittensor_convert_estimate, [:string, :string, :int64, :urnet_bittensor_convert_estimate_cb, :pointer], :void, blocking: true
@@ -1707,6 +1715,7 @@ module URnetwork
       attach_function :urnet_bittensor_wallet_id_list, [], :pointer, blocking: true
       attach_function :urnet_bittensor_wallet_injected_name, [:string], :pointer, blocking: true
       attach_function :urnet_bittensor_wallet_transport_for, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_browser_sign_in_error_code_of, [:string], :pointer, blocking: true
       attach_function :urnet_build_checkout_bridge_url, [:string], :pointer, blocking: true
       attach_function :urnet_build_checkout_bridge_url_with_redirect, [:string, :string], :pointer, blocking: true
       attach_function :urnet_build_inline_checkout_bridge_url, [:string], :pointer, blocking: true
@@ -1752,12 +1761,14 @@ module URnetwork
       attach_function :urnet_crypto_wallet_suggestions, [:string], :pointer, blocking: true
       attach_function :urnet_decode_microsoft_sign_in_attempt, [:string, :pointer], :uint64, blocking: true
       attach_function :urnet_decode_network_acquisition, [:string], :pointer, blocking: true
+      attach_function :urnet_decode_x_sign_in_attempt, [:string, :pointer], :uint64, blocking: true
       attach_function :urnet_default_device_local_settings, [], :pointer, blocking: true
       attach_function :urnet_default_low_memory_device_local_settings, [], :pointer, blocking: true
       attach_function :urnet_default_performance_profile, [], :pointer, blocking: true
       attach_function :urnet_default_provider_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_config, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_device_settings, [], :pointer, blocking: true
+      attach_function :urnet_default_sign_in_methods, [], :pointer, blocking: true
       attach_function :urnet_default_sn_chain_settings, [], :pointer, blocking: true
       attach_function :urnet_default_transport_mode_priority, [:string], :int64, blocking: true
       attach_function :urnet_default_transport_settings, [], :pointer, blocking: true
@@ -1837,6 +1848,7 @@ module URnetwork
       attach_function :urnet_is_sandbox_purchase_refusal, [:string], :bool, blocking: true
       attach_function :urnet_is_valid_payment_reference, [:string], :bool, blocking: true
       attach_function :urnet_is_valid_user_auth_phone, [:string], :bool, blocking: true
+      attach_function :urnet_is_x_sign_in_return_url, [:string], :bool, blocking: true
       attach_function :urnet_log_app_info, [:string, :string], :void, blocking: true
       attach_function :urnet_log_google_sign_in_failure, [:string, :string, :int64], :void, blocking: true
       attach_function :urnet_log_inventory, [], :pointer, blocking: true
@@ -1914,6 +1926,7 @@ module URnetwork
       attach_function :urnet_new_vless_settings, [], :pointer, blocking: true
       attach_function :urnet_new_wallet_circle_transfer_out_args, [:string, :int64, :bool], :pointer, blocking: true
       attach_function :urnet_new_widget_added_event, [:string], :pointer, blocking: true
+      attach_function :urnet_new_x_sign_in_attempt, [:string, :pointer], :uint64, blocking: true
       attach_function :urnet_normal_env_name, [:string], :pointer, blocking: true
       attach_function :urnet_normal_extender_gossip_mode, [:string], :pointer, blocking: true
       attach_function :urnet_normalize_bittensor_signature, [:string], :pointer, blocking: true
@@ -1964,6 +1977,7 @@ module URnetwork
       attach_function :urnet_set_network_country_code, [:string], :void, blocking: true
       attach_function :urnet_set_transfer_diagnostic_snapshots_enabled, [:bool], :bool, blocking: true
       attach_function :urnet_short_ss58, [:string], :pointer, blocking: true
+      attach_function :urnet_sign_in_stack, [:string, :string], :pointer, blocking: true
       attach_function :urnet_sn_claim_transactions_for, [:string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_claims_for, [:string, :string, :int64, :urnet_sn_claims_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_ctf_client_of, [:string], :pointer, blocking: true

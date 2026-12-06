@@ -1727,6 +1727,27 @@ func (self *cAdapterGetReferralNetworkCallback) Result(result *sdk.GetReferralNe
 	}
 }
 
+type cAdapterGetSignInMethodsCallback struct {
+	cbResult C.urnet_get_sign_in_methods_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterGetSignInMethodsCallback) Result(result *sdk.SignInMethodsResult, errParam error) {
+	defer cgoGuard("urnet_get_sign_in_methods_cb")
+	result_ := cJson(result, "urnet_get_sign_in_methods_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_get_sign_in_methods(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterGetTransferStatsCallback struct {
 	cbResult C.urnet_get_transfer_stats_cb
 	userData unsafe.Pointer
@@ -5645,6 +5666,20 @@ func urnet_api_get_referral_network(self C.uint64_t, callback_result C.urnet_get
 	self_.GetReferralNetwork(callback_)
 }
 
+//export urnet_api_get_sign_in_methods
+func urnet_api_get_sign_in_methods(self C.uint64_t, callback_result C.urnet_get_sign_in_methods_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_get_sign_in_methods")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_sign_in_methods")
+	if !ok {
+		return
+	}
+	var callback_ sdk.GetSignInMethodsCallback
+	if callback_result != nil {
+		callback_ = &cAdapterGetSignInMethodsCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetSignInMethods(callback_)
+}
+
 //export urnet_api_get_transfer_stats
 func urnet_api_get_transfer_stats(self C.uint64_t, callback_result C.urnet_get_transfer_stats_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_get_transfer_stats")
@@ -8396,6 +8431,13 @@ func urnet_block_action_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_browser_sign_in_error_code_of
+func urnet_browser_sign_in_error_code_of(errorMessage *C.char) *C.char {
+	defer cgoGuard("urnet_browser_sign_in_error_code_of")
+	r0 := sdk.BrowserSignInErrorCodeOf(goString(errorMessage))
+	return cString(string(r0))
+}
+
 //export urnet_build_checkout_bridge_url
 func urnet_build_checkout_bridge_url(clientSecret *C.char) *C.char {
 	defer cgoGuard("urnet_build_checkout_bridge_url")
@@ -10509,6 +10551,20 @@ func urnet_decode_network_acquisition(encoded *C.char) *C.char {
 	return cJson(r0, "urnet_decode_network_acquisition")
 }
 
+//export urnet_decode_x_sign_in_attempt
+func urnet_decode_x_sign_in_attempt(encoded *C.char, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_decode_x_sign_in_attempt")
+	r0, err := sdk.DecodeXSignInAttempt(goString(encoded))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_default_device_local_settings
 func urnet_default_device_local_settings() *C.char {
 	defer cgoGuard("urnet_default_device_local_settings")
@@ -10567,6 +10623,16 @@ func urnet_default_proxy_device_settings() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_default_proxy_device_settings")
+}
+
+//export urnet_default_sign_in_methods
+func urnet_default_sign_in_methods() *C.char {
+	defer cgoGuard("urnet_default_sign_in_methods")
+	r0 := sdk.DefaultSignInMethods()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_sign_in_methods")
 }
 
 //export urnet_default_sn_chain_settings
@@ -18129,6 +18195,13 @@ func urnet_is_valid_user_auth_phone(userAuth *C.char) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_is_x_sign_in_return_url
+func urnet_is_x_sign_in_return_url(returnUrl *C.char) C.bool {
+	defer cgoGuard("urnet_is_x_sign_in_return_url")
+	r0 := sdk.IsXSignInReturnUrl(goString(returnUrl))
+	return C.bool(r0)
+}
+
 //export urnet_local_auth_state_snapshot_get_account_sign_in_required
 func urnet_local_auth_state_snapshot_get_account_sign_in_required(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_local_auth_state_snapshot_get_account_sign_in_required")
@@ -22617,6 +22690,20 @@ func urnet_new_widget_added_event(kind *C.char) *C.char {
 	return cJson(r0, "urnet_new_widget_added_event")
 }
 
+//export urnet_new_x_sign_in_attempt
+func urnet_new_x_sign_in_attempt(platform *C.char, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_new_x_sign_in_attempt")
+	r0, err := sdk.NewXSignInAttempt(goString(platform))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_normal_env_name
 func urnet_normal_env_name(envName *C.char) *C.char {
 	defer cgoGuard("urnet_normal_env_name")
@@ -25124,6 +25211,30 @@ func urnet_short_ss58(address *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sign_in_stack
+func urnet_sign_in_stack(apiMethods *C.char, buildMethods *C.char) *C.char {
+	defer cgoGuard("urnet_sign_in_stack")
+	var apiMethods_ *sdk.StringList
+	if apiMethods != nil {
+		apiMethods_ = &sdk.StringList{}
+		if !goJson(apiMethods, apiMethods_, "urnet_sign_in_stack") {
+			return nil
+		}
+	}
+	var buildMethods_ *sdk.StringList
+	if buildMethods != nil {
+		buildMethods_ = &sdk.StringList{}
+		if !goJson(buildMethods, buildMethods_, "urnet_sign_in_stack") {
+			return nil
+		}
+	}
+	r0 := sdk.SignInStack(apiMethods_, buildMethods_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sign_in_stack")
+}
+
 //export urnet_sn_claim_transactions_for
 func urnet_sn_claim_transactions_for(settings *C.char, coldkeySs58 *C.char, epochs *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sn_claim_transactions_for")
@@ -26887,5 +26998,78 @@ func urnet_write_heap_profile_for_diag(path *C.char, outError **C.char) *C.char 
 		setErrorOut(outError, err)
 		return nil
 	}
+	return cString(string(r0))
+}
+
+//export urnet_x_sign_in_attempt_encode
+func urnet_x_sign_in_attempt_encode(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_x_sign_in_attempt_encode")
+	self_, ok := resolveHandle[*sdk.XSignInAttempt](uint64(self), "urnet_x_sign_in_attempt_encode")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Encode()
+	return cString(string(r0))
+}
+
+//export urnet_x_sign_in_attempt_finish
+func urnet_x_sign_in_attempt_finish(self C.uint64_t, returnUrl *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_x_sign_in_attempt_finish")
+	self_, ok := resolveHandle[*sdk.XSignInAttempt](uint64(self), "urnet_x_sign_in_attempt_finish")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Finish(goString(returnUrl))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_x_sign_in_attempt_finish")
+}
+
+//export urnet_x_sign_in_attempt_get_nonce
+func urnet_x_sign_in_attempt_get_nonce(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_x_sign_in_attempt_get_nonce")
+	self_, ok := resolveHandle[*sdk.XSignInAttempt](uint64(self), "urnet_x_sign_in_attempt_get_nonce")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetNonce()
+	return cString(string(r0))
+}
+
+//export urnet_x_sign_in_attempt_get_return_scheme
+func urnet_x_sign_in_attempt_get_return_scheme(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_x_sign_in_attempt_get_return_scheme")
+	self_, ok := resolveHandle[*sdk.XSignInAttempt](uint64(self), "urnet_x_sign_in_attempt_get_return_scheme")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetReturnScheme()
+	return cString(string(r0))
+}
+
+//export urnet_x_sign_in_attempt_get_state
+func urnet_x_sign_in_attempt_get_state(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_x_sign_in_attempt_get_state")
+	self_, ok := resolveHandle[*sdk.XSignInAttempt](uint64(self), "urnet_x_sign_in_attempt_get_state")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetState()
+	return cString(string(r0))
+}
+
+//export urnet_x_sign_in_attempt_start_url
+func urnet_x_sign_in_attempt_start_url(self C.uint64_t, apiUrl *C.char) *C.char {
+	defer cgoGuard("urnet_x_sign_in_attempt_start_url")
+	self_, ok := resolveHandle[*sdk.XSignInAttempt](uint64(self), "urnet_x_sign_in_attempt_start_url")
+	if !ok {
+		return nil
+	}
+	r0 := self_.StartUrl(goString(apiUrl))
 	return cString(string(r0))
 }

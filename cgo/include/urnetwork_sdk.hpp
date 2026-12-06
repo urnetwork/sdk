@@ -171,6 +171,7 @@ inline constexpr const char* AuthEmailChangeErrorCodeSameEmail = "same_email";
 inline constexpr const char* AuthEmailChangeErrorCodeSendFailed = "send_failed";
 inline constexpr const char* AuthEmailChangeErrorCodeTooManyTries = "too_many_tries";
 inline constexpr const char* AuthJwtTypeMicrosoft = "microsoft";
+inline constexpr const char* AuthJwtTypeX = "x";
 inline constexpr const char* AuthLogoutCauseSessionRevoked = "session_revoked";
 inline constexpr const char* AuthVerifySendErrorCodeRateLimited = "verify_rate_limited";
 inline constexpr const char* AuthVerifySendErrorCodeSendFailed = "verify_send_failed";
@@ -308,6 +309,13 @@ inline constexpr const char* BlockActionReasonSecurityEncrypted = "security-encr
 inline constexpr const char* BlockActionReasonSecurityIp = "security-ip";
 inline constexpr const char* BlockActionReasonSecurityPort = "security-port";
 inline constexpr const char* BlockActionReasonSecuritySmtp = "security-smtp";
+inline constexpr const char* BrowserSignInErrorCodeCancelled = "cancelled";
+inline constexpr const char* BrowserSignInErrorCodeExpired = "expired";
+inline constexpr const char* BrowserSignInErrorCodeFailed = "failed";
+inline constexpr const char* BrowserSignInErrorCodeNoToken = "no_token";
+inline constexpr const char* BrowserSignInErrorCodeNonceMismatch = "nonce_mismatch";
+inline constexpr const char* BrowserSignInErrorCodeNotConfigured = "not_configured";
+inline constexpr const char* BrowserSignInErrorCodeNotThisAttempt = "not_this_attempt";
 inline constexpr const char* CheckoutBridgeErrorCheckout = "checkout_error";
 inline constexpr const char* CheckoutBridgeErrorInvalidRequest = "invalid_request";
 inline constexpr const char* CheckoutBridgeErrorStripeUnavailable = "stripe_unavailable";
@@ -802,6 +810,10 @@ inline constexpr const char* SessionErrorCodeLimitReached = "session_limit_reach
 inline constexpr const char* ShownPlanFree = "free";
 inline constexpr const char* ShownPlanPro = "pro";
 inline constexpr const char* ShownPlanUnknown = "unknown";
+inline constexpr const char* SignInMethodApple = "apple";
+inline constexpr const char* SignInMethodGoogle = "google";
+inline constexpr const char* SignInMethodMicrosoft = "microsoft";
+inline constexpr const char* SignInMethodX = "x";
 inline constexpr const char* SnAlphaSymbol = "SN25α";
 inline constexpr int64_t SnChainIdMainnet = 964;
 inline constexpr int64_t SnChainIdTestnet = 945;
@@ -1128,6 +1140,7 @@ class Tunnel;
 class WalletViewController;
 class WebsocketDeviceRpcDialer;
 class WebsocketDeviceRpcListener;
+class XSignInAttempt;
 #if !defined(_WIN32)
 class IoLoop;
 #endif
@@ -1488,6 +1501,7 @@ struct SetNetworkReferralResult;
 struct SetPointsLeaderboardPublicArgs;
 struct SetPointsLeaderboardPublicError;
 struct SetPointsLeaderboardPublicResult;
+struct SignInMethodsResult;
 struct SnClaimNowResult;
 struct SnClaimRelayAccount;
 struct SnClaimRelayClaimNowArgs;
@@ -1627,6 +1641,7 @@ struct WalletValidateAddressArgs;
 struct WalletValidateAddressResult;
 struct WidgetUnpaidDataProvided;
 struct WindowStatus;
+struct XSignInResult;
 
 using AccountEpochList = std::vector<AccountEpoch>;
 using AccountPaymentsList = std::vector<AccountPayment>;
@@ -1953,6 +1968,7 @@ struct AuthLoginResultNetwork {
 
 struct AuthLoginResult {
 	std::optional<std::string> user_name;
+	std::optional<std::string> network_name;
 	std::optional<std::string> user_auth;
 	std::optional<StringList> auth_allowed;
 	std::optional<AuthLoginResultError> error;
@@ -4822,6 +4838,10 @@ struct SetPointsLeaderboardPublicResult {
 	std::optional<SetPointsLeaderboardPublicError> error;
 };
 
+struct SignInMethodsResult {
+	std::optional<StringList> methods;
+};
+
 struct SnClaimNowResult {
 	bool requested{};
 	std::optional<std::string> reason;
@@ -5954,6 +5974,10 @@ struct WindowStatus {
 	bool Failed{};
 };
 
+struct XSignInResult {
+	std::string IdToken{};
+};
+
 inline void to_json(nlohmann::json& j, const AccountCurrentBlock& v);
 inline void from_json(const nlohmann::json& j, AccountCurrentBlock& v);
 inline void to_json(nlohmann::json& j, const AccountCurrentEpoch& v);
@@ -6662,6 +6686,8 @@ inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicError& v)
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicError& v);
 inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicResult& v);
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult& v);
+inline void to_json(nlohmann::json& j, const SignInMethodsResult& v);
+inline void from_json(const nlohmann::json& j, SignInMethodsResult& v);
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v);
 inline void from_json(const nlohmann::json& j, SnClaimNowResult& v);
 inline void to_json(nlohmann::json& j, const SnClaimRelayAccount& v);
@@ -6940,6 +6966,8 @@ inline void to_json(nlohmann::json& j, const WidgetUnpaidDataProvided& v);
 inline void from_json(const nlohmann::json& j, WidgetUnpaidDataProvided& v);
 inline void to_json(nlohmann::json& j, const WindowStatus& v);
 inline void from_json(const nlohmann::json& j, WindowStatus& v);
+inline void to_json(nlohmann::json& j, const XSignInResult& v);
+inline void from_json(const nlohmann::json& j, XSignInResult& v);
 
 inline void to_json(nlohmann::json& j, const AccountCurrentBlock& v) {
 	j = nlohmann::json::object();
@@ -8110,6 +8138,9 @@ inline void to_json(nlohmann::json& j, const AuthLoginResult& v) {
 	if (v.user_name) {
 		j["user_name"] = *v.user_name;
 	}
+	if (v.network_name) {
+		j["network_name"] = *v.network_name;
+	}
 	if (v.user_auth) {
 		j["user_auth"] = *v.user_auth;
 	}
@@ -8134,6 +8165,11 @@ inline void from_json(const nlohmann::json& j, AuthLoginResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.user_name = std::move(tmp);
+	}
+	if (auto it = j.find("network_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.network_name = std::move(tmp);
 	}
 	if (auto it = j.find("user_auth"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -21187,6 +21223,23 @@ inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult&
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SignInMethodsResult& v) {
+	j = nlohmann::json::object();
+	if (v.methods) {
+		j["methods"] = *v.methods;
+	}
+}
+inline void from_json(const nlohmann::json& j, SignInMethodsResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("methods"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.methods = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v) {
 	j = nlohmann::json::object();
 	j["requested"] = v.requested;
@@ -26390,6 +26443,19 @@ inline void from_json(const nlohmann::json& j, WindowStatus& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const XSignInResult& v) {
+	j = nlohmann::json::object();
+	j["IdToken"] = v.IdToken;
+}
+inline void from_json(const nlohmann::json& j, XSignInResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("IdToken"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IdToken);
+	}
+}
+
 /* ----- callbacks (fire on arbitrary threads) ----- */
 
 using AccountEpochsCallback = std::function<void(std::optional<AccountEpochsResult> result, std::optional<std::string> err_param)>;
@@ -26498,6 +26564,7 @@ using GetNetworkUserCallback = std::function<void(std::optional<GetNetworkUserRe
 using GetPointsLeaderboardCallback = std::function<void(std::optional<PointsLeaderboardResult> result, std::optional<std::string> err_param)>;
 using GetProviderStatusCallback = std::function<void(std::optional<GetProviderStatusResult> result, std::optional<std::string> err_param)>;
 using GetReferralNetworkCallback = std::function<void(std::optional<GetReferralNetworkResult> result, std::optional<std::string> err_param)>;
+using GetSignInMethodsCallback = std::function<void(std::optional<SignInMethodsResult> result, std::optional<std::string> err_param)>;
 using GetTransferStatsCallback = std::function<void(std::optional<TransferStatsResult> result, std::optional<std::string> err_param)>;
 using GridListener = std::function<void()>;
 using HotspotProxyDeviceEventListener = std::function<void(std::optional<HotspotProxyDeviceEvent> event)>;
@@ -26980,6 +27047,7 @@ public:
 	void getProviderLocations(FindLocationsCallback callback) const;
 	void getProviderStatus(GetProviderStatusCallback callback) const;
 	void getReferralNetwork(GetReferralNetworkCallback callback) const;
+	void getSignInMethods(GetSignInMethodsCallback callback) const;
 	void getTransferStats(GetTransferStatsCallback callback) const;
 	bool hasAccountSignInNotice() const;
 	bool hasNetworkCredential() const;
@@ -28592,6 +28660,18 @@ public:
 	WebsocketDeviceRpcListener() = default;
 	explicit WebsocketDeviceRpcListener(uint64_t h) : detail::Handle(h) {}
 	void close() const;
+};
+
+class XSignInAttempt final : public detail::Handle {
+public:
+	XSignInAttempt() = default;
+	explicit XSignInAttempt(uint64_t h) : detail::Handle(h) {}
+	std::string encode() const;
+	std::optional<XSignInResult> finish(const std::string& return_url) const;
+	std::string getNonce() const;
+	std::string getReturnScheme() const;
+	std::string getState() const;
+	std::string startUrl(const std::string& api_url) const;
 };
 
 namespace detail {
@@ -31568,6 +31648,42 @@ inline void oneshot_get_referral_network(void* user_data, const char* result_jso
 		std::optional<GetReferralNetworkResult> result_v;
 		if (result_json) {
 			result_v = parseJson<GetReferralNetworkResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_get_sign_in_methods(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetSignInMethodsCallback*>(user_data);
+	try {
+		std::optional<SignInMethodsResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SignInMethodsResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_get_sign_in_methods(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetSignInMethodsCallback*>(user_data);
+	try {
+		std::optional<SignInMethodsResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SignInMethodsResult>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -38002,6 +38118,10 @@ inline void Api::getProviderStatus(GetProviderStatusCallback callback) const {
 inline void Api::getReferralNetwork(GetReferralNetworkCallback callback) const {
 	auto* callback_fn = callback ? new GetReferralNetworkCallback(std::move(callback)) : nullptr;
 	urnet_api_get_referral_network(handle(), callback_fn ? &detail::oneshot_get_referral_network : nullptr, callback_fn);
+}
+inline void Api::getSignInMethods(GetSignInMethodsCallback callback) const {
+	auto* callback_fn = callback ? new GetSignInMethodsCallback(std::move(callback)) : nullptr;
+	urnet_api_get_sign_in_methods(handle(), callback_fn ? &detail::oneshot_get_sign_in_methods : nullptr, callback_fn);
 }
 inline void Api::getTransferStats(GetTransferStatsCallback callback) const {
 	auto* callback_fn = callback ? new GetTransferStatsCallback(std::move(callback)) : nullptr;
@@ -44647,6 +44767,38 @@ inline void WebsocketDeviceRpcListener::close() const {
 		throw Error("urnet: urnet_websocket_device_rpc_listener_close failed");
 	}
 }
+inline std::string XSignInAttempt::encode() const {
+	char* r_c = urnet_x_sign_in_attempt_encode(handle());
+	return detail::takeString(r_c);
+}
+inline std::optional<XSignInResult> XSignInAttempt::finish(const std::string& return_url) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_x_sign_in_attempt_finish(handle(), return_url.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<XSignInResult>(r_s->c_str());
+}
+inline std::string XSignInAttempt::getNonce() const {
+	char* r_c = urnet_x_sign_in_attempt_get_nonce(handle());
+	return detail::takeString(r_c);
+}
+inline std::string XSignInAttempt::getReturnScheme() const {
+	char* r_c = urnet_x_sign_in_attempt_get_return_scheme(handle());
+	return detail::takeString(r_c);
+}
+inline std::string XSignInAttempt::getState() const {
+	char* r_c = urnet_x_sign_in_attempt_get_state(handle());
+	return detail::takeString(r_c);
+}
+inline std::string XSignInAttempt::startUrl(const std::string& api_url) const {
+	char* r_c = urnet_x_sign_in_attempt_start_url(handle(), api_url.c_str());
+	return detail::takeString(r_c);
+}
 /* ----- functions ----- */
 
 /* the sdk version this library was built from */
@@ -44770,6 +44922,10 @@ inline std::string bittensorWalletInjectedName(const std::string& wallet_id) {
 }
 inline std::string bittensorWalletTransportFor(const std::string& wallet_id, const std::string& platform) {
 	char* r_c = urnet_bittensor_wallet_transport_for(wallet_id.c_str(), platform.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string browserSignInErrorCodeOf(const std::string& error_message) {
+	char* r_c = urnet_browser_sign_in_error_code_of(error_message.c_str());
 	return detail::takeString(r_c);
 }
 inline std::string buildCheckoutBridgeUrl(const std::string& client_secret) {
@@ -45141,6 +45297,14 @@ inline std::optional<NetworkAcquisition> decodeNetworkAcquisition(const std::str
 	}
 	return detail::parseJson<NetworkAcquisition>(r_s->c_str());
 }
+inline XSignInAttempt decodeXSignInAttempt(const std::string& encoded) {
+	char* err_c = nullptr;
+	XSignInAttempt r(urnet_decode_x_sign_in_attempt(encoded.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline std::optional<DeviceLocalSettings> defaultDeviceLocalSettings() {
 	char* r_c = urnet_default_device_local_settings();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -45188,6 +45352,14 @@ inline std::optional<ProxyDeviceSettings> defaultProxyDeviceSettings() {
 		return std::nullopt;
 	}
 	return detail::parseJson<ProxyDeviceSettings>(r_s->c_str());
+}
+inline std::optional<StringList> defaultSignInMethods() {
+	char* r_c = urnet_default_sign_in_methods();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
 }
 inline std::optional<SnChainSettings> defaultSnChainSettings() {
 	char* r_c = urnet_default_sn_chain_settings();
@@ -45765,6 +45937,10 @@ inline bool isValidUserAuthPhone(const std::string& user_auth) {
 	bool r = urnet_is_valid_user_auth_phone(user_auth.c_str());
 	return r;
 }
+inline bool isXSignInReturnUrl(const std::string& return_url) {
+	bool r = urnet_is_x_sign_in_return_url(return_url.c_str());
+	return r;
+}
 inline void logAppInfo(const std::string& tag, const std::string& message) {
 	urnet_log_app_info(tag.c_str(), message.c_str());
 }
@@ -46317,6 +46493,14 @@ inline std::optional<ClientEvent> newWidgetAddedEvent(const std::string& kind) {
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
+inline XSignInAttempt newXSignInAttempt(const std::string& platform) {
+	char* err_c = nullptr;
+	XSignInAttempt r(urnet_new_x_sign_in_attempt(platform.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline std::string normalEnvName(const std::string& env_name) {
 	char* r_c = urnet_normal_env_name(env_name.c_str());
 	return detail::takeString(r_c);
@@ -46684,6 +46868,26 @@ inline bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
 	return detail::takeString(r_c);
+}
+inline std::optional<StringList> signInStack(const std::optional<StringList>& api_methods, const std::optional<StringList>& build_methods) {
+	std::string api_methods_json;
+	const char* api_methods_c = nullptr;
+	if (api_methods) {
+		api_methods_json = nlohmann::json(*api_methods).dump();
+		api_methods_c = api_methods_json.c_str();
+	}
+	std::string build_methods_json;
+	const char* build_methods_c = nullptr;
+	if (build_methods) {
+		build_methods_json = nlohmann::json(*build_methods).dump();
+		build_methods_c = build_methods_json.c_str();
+	}
+	char* r_c = urnet_sign_in_stack(api_methods_c, build_methods_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
 }
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {
 	std::string settings_json;

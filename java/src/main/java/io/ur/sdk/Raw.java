@@ -107,6 +107,7 @@ public interface Raw extends Library {
   interface urnet_get_points_leaderboard_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_provider_status_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_referral_network_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_get_sign_in_methods_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_transfer_stats_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_grid_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_hotspot_proxy_device_event_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -385,6 +386,7 @@ public interface Raw extends Library {
   void urnet_api_get_provider_locations(long a0, urnet_find_locations_cb a1, Pointer a2);
   void urnet_api_get_provider_status(long a0, urnet_get_provider_status_cb a1, Pointer a2);
   void urnet_api_get_referral_network(long a0, urnet_get_referral_network_cb a1, Pointer a2);
+  void urnet_api_get_sign_in_methods(long a0, urnet_get_sign_in_methods_cb a1, Pointer a2);
   void urnet_api_get_transfer_stats(long a0, urnet_get_transfer_stats_cb a1, Pointer a2);
   byte urnet_api_has_account_sign_in_notice(long a0);
   byte urnet_api_has_network_credential(long a0);
@@ -1694,6 +1696,12 @@ public interface Raw extends Library {
   void urnet_wallet_view_controller_stop(long a0);
   void urnet_wallet_view_controller_validate_address(long a0, String a1, String a2, urnet_validate_address_cb a3, Pointer a4);
   byte urnet_websocket_device_rpc_listener_close(long a0, PointerByReference a1);
+  Pointer urnet_x_sign_in_attempt_encode(long a0);
+  Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2);
+  Pointer urnet_x_sign_in_attempt_get_nonce(long a0);
+  Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0);
+  Pointer urnet_x_sign_in_attempt_get_state(long a0);
+  Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1);
   double urnet_alpha_from_rao(long a0);
   byte urnet_auth_email_change_error_ends_request(String a0);
   void urnet_bittensor_convert_estimate(String a0, String a1, long a2, urnet_bittensor_convert_estimate_cb a3, Pointer a4);
@@ -1708,6 +1716,7 @@ public interface Raw extends Library {
   Pointer urnet_bittensor_wallet_id_list();
   Pointer urnet_bittensor_wallet_injected_name(String a0);
   Pointer urnet_bittensor_wallet_transport_for(String a0, String a1);
+  Pointer urnet_browser_sign_in_error_code_of(String a0);
   Pointer urnet_build_checkout_bridge_url(String a0);
   Pointer urnet_build_checkout_bridge_url_with_redirect(String a0, String a1);
   Pointer urnet_build_inline_checkout_bridge_url(String a0);
@@ -1753,12 +1762,14 @@ public interface Raw extends Library {
   Pointer urnet_crypto_wallet_suggestions(String a0);
   long urnet_decode_microsoft_sign_in_attempt(String a0, PointerByReference a1);
   Pointer urnet_decode_network_acquisition(String a0);
+  long urnet_decode_x_sign_in_attempt(String a0, PointerByReference a1);
   Pointer urnet_default_device_local_settings();
   Pointer urnet_default_low_memory_device_local_settings();
   Pointer urnet_default_performance_profile();
   Pointer urnet_default_provider_transport_settings();
   Pointer urnet_default_proxy_config();
   Pointer urnet_default_proxy_device_settings();
+  Pointer urnet_default_sign_in_methods();
   Pointer urnet_default_sn_chain_settings();
   long urnet_default_transport_mode_priority(String a0);
   Pointer urnet_default_transport_settings();
@@ -1838,6 +1849,7 @@ public interface Raw extends Library {
   byte urnet_is_sandbox_purchase_refusal(String a0);
   byte urnet_is_valid_payment_reference(String a0);
   byte urnet_is_valid_user_auth_phone(String a0);
+  byte urnet_is_x_sign_in_return_url(String a0);
   void urnet_log_app_info(String a0, String a1);
   void urnet_log_google_sign_in_failure(String a0, String a1, long a2);
   Pointer urnet_log_inventory();
@@ -1915,6 +1927,7 @@ public interface Raw extends Library {
   Pointer urnet_new_vless_settings();
   Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);
   Pointer urnet_new_widget_added_event(String a0);
+  long urnet_new_x_sign_in_attempt(String a0, PointerByReference a1);
   Pointer urnet_normal_env_name(String a0);
   Pointer urnet_normal_extender_gossip_mode(String a0);
   Pointer urnet_normalize_bittensor_signature(String a0);
@@ -1965,6 +1978,7 @@ public interface Raw extends Library {
   void urnet_set_network_country_code(String a0);
   byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
   Pointer urnet_short_ss58(String a0);
+  Pointer urnet_sign_in_stack(String a0, String a1);
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
   Pointer urnet_sn_ctf_client_of(String a0);
