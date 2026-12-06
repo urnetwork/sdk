@@ -466,7 +466,7 @@ func collectGo() ([]*entry, error) {
 
 	var entries []*entry
 	for _, m := range modules {
-		text, err := readLicenseFiles(m.dir)
+		text, err := readModuleLicenseFiles(m.dir, m.path)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", m.path, err)
 		}
@@ -1146,16 +1146,64 @@ func npmRepositoryUrl(dir string) string {
 
 // license text
 
+const (
+	licenseFileSeparator = "\n\n----------------------------------------\n\n"
+	sidecarModuleName    = "github.com/urnetwork/sidecar"
+	sidecarUnicodeAsset  = "testdata/rg/unicode17.bin"
+)
+
+type unicodeLicense struct {
+	spdx     string
+	filename string
+	digest   string
+	markers  *regexp.Regexp
+}
+
+// The headings and data grants distinguish the Unicode notices from MIT even
+// if a notice is incomplete. Policy requires each reviewed full text.
+var sidecarUnicodeLicenses = []unicodeLicense{
+	{
+		spdx:     "Unicode-3.0",
+		filename: "LICENSE-UNICODE",
+		digest:   "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
+		markers:  regexp.MustCompile(`(?im)^[\t ]*UNICODE LICENSE V3[\t \r]*$|copy\s+of\s+data\s+files\s+and\s+any\s+associated\s+documentation`),
+	},
+	{
+		spdx:     "Unicode-DFS-2016",
+		filename: "LICENSE-UNICODE-DFS-2016",
+		digest:   "74db5baf44a41b1000312c673544b3374e4198af5605c7f9080a402cec42cfa3",
+		markers:  regexp.MustCompile(`(?im)^[\t ]*UNICODE, INC\. LICENSE AGREEMENT - DATA FILES AND SOFTWARE[\t \r]*$|copy\s+of\s+the\s+Unicode\s+data\s+files\s+and\s+any\s+associated\s+documentation`),
+	},
+}
+
+func (license unicodeLicense) matchesDigest(text []byte) bool {
+	return fmt.Sprintf("%x", sha256.Sum256(text)) == license.digest
+}
+
 var licenseFileRe = regexp.MustCompile(`(?i)^(licen[cs]e|copying|notice|unlicense)([-._].*)?$`)
 
 // readLicenseFiles reads the license and notice files at the top of dir, in
 // name order, joined. Apache NOTICE files must be reproduced with the license.
 func readLicenseFiles(dir string) (string, error) {
+	return readModuleLicenseFiles(dir, "")
+}
+
+func readModuleLicenseFiles(dir, moduleName string) (string, error) {
 	des, err := os.ReadDir(dir)
 	if err != nil {
 		return "", err
 	}
+	isSidecar := moduleName == sidecarModuleName
+	var hasUnicodeAsset bool
+	if isSidecar {
+		_, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(sidecarUnicodeAsset)))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		hasUnicodeAsset = err == nil
+	}
 	var texts []string
+	var verifiedUnicodeFiles []string
 	for _, de := range des {
 		if de.IsDir() || !licenseFileRe.MatchString(de.Name()) {
 			continue
@@ -1170,14 +1218,80 @@ func readLicenseFiles(dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if isSidecar {
+			// Check the file names and bytes before rendering the catalog's
+			// separators and trimming the files for display.
+			for _, license := range sidecarUnicodeLicenses {
+				switch {
+				case de.Name() == license.filename:
+					if !license.matchesDigest(b) {
+						return "", fmt.Errorf("%s does not match the reviewed %s notice", de.Name(), license.spdx)
+					}
+					verifiedUnicodeFiles = append(verifiedUnicodeFiles, de.Name())
+				case license.markers.Match(b):
+					return "", fmt.Errorf("the %s notice must be in %s", license.spdx, license.filename)
+				}
+			}
+		}
 		if t := strings.TrimSpace(string(b)); t != "" {
 			texts = append(texts, t)
 		}
 	}
-	return strings.Join(texts, "\n\n----------------------------------------\n\n"), nil
+	if hasUnicodeAsset {
+		// The embedded asset includes both UCD 17 data and regex-syntax's
+		// historical aliases, even if every reference to its terms disappears.
+		for _, license := range sidecarUnicodeLicenses {
+			if !slices.Contains(verifiedUnicodeFiles, license.filename) {
+				return "", fmt.Errorf("%s requires the reviewed %s notice", sidecarUnicodeAsset, license.filename)
+			}
+		}
+	}
+	return strings.Join(texts, licenseFileSeparator), nil
+}
+
+func splitUnicodeLicenses(documents []string) (string, map[string][]string) {
+	var other []string
+	unicode := map[string][]string{}
+	documentSpdx := func(text string) string {
+		for _, license := range sidecarUnicodeLicenses {
+			if license.markers.MatchString(text) {
+				return license.spdx
+			}
+		}
+		return ""
+	}
+	for _, document := range documents {
+		if spdx := documentSpdx(document); spdx != "" {
+			unicode[spdx] = append(unicode[spdx], document)
+		} else {
+			other = append(other, document)
+		}
+	}
+	return strings.Join(other, licenseFileSeparator), unicode
 }
 
 func detectSpdx(text string) string {
+	other, unicode := splitUnicodeLicenses(strings.Split(text, licenseFileSeparator))
+	spdx := detectOtherSpdx(other)
+	if len(unicode) == 0 {
+		return spdx
+	}
+	if strings.Contains(spdx, " OR ") {
+		spdx = "(" + spdx + ")"
+	}
+	var terms []string
+	if spdx != "" {
+		terms = append(terms, spdx)
+	}
+	for _, license := range sidecarUnicodeLicenses {
+		if len(unicode[license.spdx]) > 0 {
+			terms = append(terms, license.spdx)
+		}
+	}
+	return strings.Join(terms, " AND ")
+}
+
+func detectOtherSpdx(text string) string {
 	t := strings.Join(strings.Fields(text), " ")
 	// whole-text forms that name their own expression
 	switch {
@@ -1514,7 +1628,9 @@ func sortedApps(apps map[string]bool) []string {
 //     system or its AppImage (an extra.yml entry for linux alone), which keeps
 //     the LGPL's relinking terms satisfied;
 //   - a reviewed proprietary term (policyAcceptedRefs), with the reason it is
-//     acceptable.
+//     acceptable;
+//   - the reviewed Unicode data notices in the Sidecar Go module entry
+//     (policyEntrySpdx), for UCD 17.0.0 and the regex-syntax aliases.
 //
 // Anything else fails closed: GPL, AGPL, SSPL, non-commercial or share-alike
 // terms, an unrecognized license, or an entry with no identified license. Each
@@ -1569,6 +1685,42 @@ var policyForbiddenTitles = []string{
 
 var gplNoticeRe = regexp.MustCompile(`(?i)under the terms of the GNU (Affero )?General Public License as published`)
 
+// Once the Sidecar's Unicode documents and required SPDX terms are verified,
+// the ordinary policy still checks every other term in the entry.
+func policyEntrySpdx(e *entry, documents []string) (string, error) {
+	other, unicode := splitUnicodeLicenses(documents)
+	isSidecar := e.Name == sidecarModuleName
+	hasUnicode := len(unicode) > 0 || isSidecar && strings.Contains(other, sidecarUnicodeAsset)
+	for _, license := range sidecarUnicodeLicenses {
+		hasUnicode = hasUnicode || strings.Contains(e.Spdx, license.spdx) ||
+			isSidecar && strings.Contains(other, license.filename)
+	}
+	if !hasUnicode {
+		return e.Spdx, nil
+	}
+	if !isSidecar || e.Origin != "go" || e.Kind != "software" || e.Version != "" ||
+		e.Url != goModuleUrl(sidecarModuleName) || !slices.Equal(e.Apps, allApps) {
+		return "", errors.New("Unicode notices are allowed only for the reviewed Sidecar Go module entry")
+	}
+	// The reviewed asset uses both sources. Any Unicode terms, documents or
+	// attribution in the stored entry require the complete pair.
+	var terms []string
+	for _, license := range sidecarUnicodeLicenses {
+		texts := unicode[license.spdx]
+		// Check the whole section in the catalog's normalized text form.
+		if len(texts) != 1 || !license.matchesDigest([]byte(normalizeText(texts[0]))) {
+			return "", fmt.Errorf("%s requires the exact %s document", license.spdx, license.filename)
+		}
+		terms = append(terms, license.spdx)
+	}
+	spdx := detectOtherSpdx(other)
+	if strings.Contains(spdx, " OR ") || !slices.Contains(strings.Split(spdx, " AND "), "MPL-2.0") ||
+		e.Spdx != spdx+" AND "+strings.Join(terms, " AND ") {
+		return "", errors.New("Unicode notices require the matching Sidecar license terms joined by AND, including MPL-2.0")
+	}
+	return spdx, nil
+}
+
 func checkPolicy(entries []*entry, textOf func(*entry) string) error {
 	var problems []string
 	for _, e := range entries {
@@ -1577,21 +1729,31 @@ func checkPolicy(entries []*entry, textOf func(*entry) string) error {
 			problems = append(problems, label+": no license identified; read the text, then set spdx for it in extra.yml or teach detectSpdx")
 			continue
 		}
+		rawText := textOf(e)
+		documents := strings.Split(rawText, licenseFileSeparator)
 		linuxDynamic := e.Origin == "extra" && slices.Equal(e.Apps, []string{"linux"})
-		if ok, bad := policyExpressionAllowed(e.Spdx, linuxDynamic); !ok {
+		spdx, err := policyEntrySpdx(e, documents)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", label, err))
+		} else if ok, bad := policyExpressionAllowed(spdx, linuxDynamic); !ok {
 			problems = append(problems, fmt.Sprintf("%s: %s is not allowed (%s)", label, e.Spdx, strings.Join(bad, ", ")))
 		}
-		text := strings.Join(strings.Fields(textOf(e)), " ")
-		// the license's own title opens the text
-		head := strings.ToUpper(text[:min(len(text), 80)])
-		for _, title := range policyForbiddenTitles {
-			if strings.HasPrefix(head, strings.ToUpper(title)) {
-				problems = append(problems, fmt.Sprintf("%s: the license text is %s", label, title))
+		if e.Name != sidecarModuleName {
+			documents = []string{rawText}
+		}
+		for _, document := range documents {
+			// the license's own title opens its document
+			text := strings.Join(strings.Fields(document), " ")
+			head := strings.ToUpper(text[:min(len(text), 80)])
+			for _, title := range policyForbiddenTitles {
+				if strings.HasPrefix(head, strings.ToUpper(title)) {
+					problems = append(problems, fmt.Sprintf("%s: the license text is %s", label, title))
+				}
 			}
 		}
 		// or a GPL notice ("... under the terms of the GNU General Public
 		// License as published by ...") heads a file that has no title
-		if m := gplNoticeRe.FindString(text); m != "" {
+		if m := gplNoticeRe.FindString(strings.Join(strings.Fields(rawText), " ")); m != "" {
 			problems = append(problems, fmt.Sprintf("%s: the license text carries a GPL notice (%q)", label, m))
 		}
 	}
