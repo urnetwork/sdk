@@ -86,7 +86,9 @@ type deviceRpcSettings struct {
 	KeepAliveTimeout    time.Duration
 	// max number of keep alive pings after first. Must be at least 1
 	KeepAliveRetryCount int
-	Address             *DeviceRemoteAddress
+	// Optional endpoint for the native transport. An unset address is
+	// resolved when the transport dials or starts listening.
+	Address *DeviceRemoteAddress
 	// BrowserStateOnly keeps the live rpc client private to the lifecycle
 	// goroutine. Browser JavaScript callbacks cannot synchronously wait for a
 	// websocket response: doing so prevents the event loop from delivering the
@@ -167,11 +169,27 @@ var deviceRpcH1PlusDisabled atomic.Bool
 // for all sessions.
 func SetDeviceRpcH1PlusEnabled(enabled bool) { deviceRpcH1PlusDisabled.Store(!enabled) }
 
-// deviceRpcDefaultAddress is the default localhost rpc address, used by both
-// the DeviceLocal listener and the DeviceRemote dialer when no explicit
-// transport is set. A var so the test harness can point an entire test process
-// at a per-process ephemeral port (see TestMain).
-var deviceRpcDefaultAddress = "127.0.0.1:12025"
+// The shared localhost endpoint of the native listener and dialer.
+const deviceRpcDefaultAddress = "127.0.0.1:12025"
+
+// TestMain installs a lazy process-specific endpoint before the suite runs.
+var deviceRpcDefaultAddressOverride atomic.Pointer[func() string]
+
+// Resolves the shared default only when the transport needs its endpoint.
+func deviceRpcHostPort(address *DeviceRemoteAddress) string {
+	if address != nil {
+		return address.HostPort()
+	}
+	return resolveDeviceRpcDefaultAddress()
+}
+
+// Resolves the process-specific endpoint if the test allocator is installed.
+func resolveDeviceRpcDefaultAddress() string {
+	if resolve := deviceRpcDefaultAddressOverride.Load(); resolve != nil {
+		return (*resolve)()
+	}
+	return deviceRpcDefaultAddress
+}
 
 func (self *deviceRpcSettings) maxFrameBytes() int64 {
 	if self.MuxMaxFrameBytes <= 0 {
@@ -216,7 +234,6 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 		// while a genuinely dead connection is still reaped.
 		KeepAliveTimeout:     5 * time.Second,
 		KeepAliveRetryCount:  5,
-		Address:              requireRemoteAddress(deviceRpcDefaultAddress),
 		CallbackBufferSize:   64,
 		MuxSendBufferSize:    32,
 		MuxReceiveBufferSize: 32,

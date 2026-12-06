@@ -494,7 +494,7 @@ func TestDeviceRemoteQueuedPolicyCrossesWhenTheTunnelComesUp(t *testing.T) {
 	if err := deviceLocal.SetAutoSave(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := deviceLocal.SetRpcServer("", "", settings.Address.HostPort()); err != nil {
+	if err := deviceLocal.SetRpcServer("", "", deviceRpcHostPort(settings.Address)); err != nil {
 		t.Fatal(err)
 	}
 

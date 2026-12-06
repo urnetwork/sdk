@@ -560,7 +560,8 @@ func TestDeviceRemoteRpcPublicationWakesOnlyOutstandingRefresh(t *testing.T) {
 
 	api.SetByJwt(initialJwt)
 	waitForTokenManagerTransportSignal(t, firstStarted, "RPC publication test refresh did not begin")
-	if err := deviceRemote.SetRpcServer("", "", settings.Address.HostPort()); err != nil {
+	hostPort := deviceRpcHostPort(settings.Address)
+	if err := deviceRemote.SetRpcServer("", "", hostPort); err != nil {
 		t.Fatal(err)
 	}
 	waitForTokenManagerTransportSignal(t, remoteListener.connected, "SetRpcServer transport did not publish")
@@ -572,7 +573,7 @@ func TestDeviceRemoteRpcPublicationWakesOnlyOutstandingRefresh(t *testing.T) {
 	waitForTokenManagerTransportSignal(t, log.scheduled, "RPC publication retry did not return to the refresh schedule")
 
 	for range 8 {
-		if err := deviceRemote.SetRpcServer("", "", settings.Address.HostPort()); err != nil {
+		if err := deviceRemote.SetRpcServer("", "", hostPort); err != nil {
 			t.Fatal(err)
 		}
 	}
