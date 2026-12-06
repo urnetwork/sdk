@@ -22,8 +22,8 @@
 //	Logs(requestJson)          the support log's bundle rendered whole, the next message's or a sent one's: the app
 //	                           process's ring locally, the daemon's (support.logs) remotely, as a remote Sidecar writes
 //	                           through its daemon's
-//	Settings(), SetSettings    the person's support key, their own act in the app's UI; remote: support.settings, and
-//	                           the Confirm method support.set
+//	Settings()                 the person's switches and the network's restrictions; remote: support.settings
+//	SetSettings(settingsJson)  sets the person's switches from the app's UI; remote: the Confirm method support.set
 //	AddListener(listener)      support_update's enumerated fields, which taint nothing (§28.9); remote: support.watch
 //	                           long-polled on a session of its own, so the backend's call session stays free, until the
 //	                           Sub or the Sidecar closes
@@ -119,6 +119,13 @@ type sidecarControlSupportParams struct {
 	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
 	Agents          string                       `json:"agents,omitempty"`
 	AgentLogs       string                       `json:"agent_logs,omitempty"`
+}
+
+// The daemon's settings reply. Older daemons supplied just the personal switches.
+type sidecarControlSupportSettingsView struct {
+	sidecar.SupportPersonKey
+	NetworkAgents *bool `json:"network_agents,omitempty"`
+	NetworkLogs   *bool `json:"network_logs,omitempty"`
 }
 
 // One file of a message, as urSupportFile names it.
@@ -413,23 +420,27 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 	})
 }
 
-// The person's support key as JSON.
+// The person's support switches and the network's restrictions as JSON.
 func (self *SidecarSupport) Settings() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		client, remote, err := self.backend()
 		if err != nil {
 			return "", err
 		}
-		key := &sidecar.SupportPersonKey{}
 		if remote != nil {
+			view := &sidecarControlSupportSettingsView{}
 			params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
-			if err := remote.call(self.ctx(), sidecarControlMethodSupportSettings, params, false, key); err != nil {
+			if err := remote.call(self.ctx(), sidecarControlMethodSupportSettings, params, false, view); err != nil {
 				return "", err
 			}
-		} else if key, err = client.PersonKey(); err != nil {
+			encoded, err := json.Marshal(view)
+			return string(encoded), err
+		}
+		view, err := client.PersonSettings()
+		if err != nil {
 			return "", err
 		}
-		encoded, err := json.Marshal(key)
+		encoded, err := json.Marshal(view)
 		return string(encoded), err
 	})
 }

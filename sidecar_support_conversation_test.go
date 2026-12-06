@@ -72,6 +72,34 @@ func TestSidecarSupportLocalStateReadsTheReleaseGate(t *testing.T) {
 	}
 }
 
+// The installed network policy for a local settings fixture.
+type testSidecarSupportNetwork sidecar.SupportNetworkSettings
+
+// Reads the fixture's policy.
+func (self *testSidecarSupportNetwork) SupportNetwork() (*sidecar.SupportNetworkSettings, error) {
+	return (*sidecar.SupportNetworkSettings)(self), nil
+}
+
+// The local SDK reports network restrictions alongside the person's own switches.
+func TestSidecarSupportLocalSettingsIncludeNetworkRestrictions(t *testing.T) {
+	local := newTestSidecarWorld(t).open(t)
+	client, err := local.Core().Support()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.SetSources(&sidecar.SupportSources{
+		Network: &testSidecarSupportNetwork{Egress: sidecar.SupportEgressOn, Agents: true},
+	})
+	support := local.Support()
+	if err := support.SetSettings(`{"agents":false,"agent_logs":true}`); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"agents":false,"agent_logs":true,"network_agents":true,"network_logs":false}`
+	if got, err := support.Settings(); err != nil || got != want {
+		t.Fatalf("Settings = %q, %v, want %s", got, err, want)
+	}
+}
+
 // One call the daemon took.
 type testSupportDaemonCall struct {
 	method    string
@@ -236,6 +264,40 @@ func TestSidecarSupportRemoteStateReadsThePairedNetwork(t *testing.T) {
 	call := daemon.last(t)
 	if call.method != sidecarControlMethodSupportState || call.confirmed || testSupportParamsOf(t, call).Network != daemon.network() {
 		t.Fatalf("support.state call: %+v", call)
+	}
+}
+
+// The paired daemon supplies the same settings as the local core. An older daemon's reply retains its original fields.
+func TestSidecarSupportRemoteSettingsPreserveDaemonFields(t *testing.T) {
+	person := sidecar.SupportPersonKey{AgentLogs: true}
+	for _, test := range []struct {
+		name  string
+		reply any
+		want  string
+	}{
+		{
+			name:  "current daemon",
+			reply: &sidecar.SupportSettingsView{SupportPersonKey: person, NetworkAgents: true},
+			want:  `{"agents":false,"agent_logs":true,"network_agents":true,"network_logs":false}`,
+		},
+		{
+			name:  "older daemon",
+			reply: &person,
+			want:  `{"agents":false,"agent_logs":true}`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			daemon := newTestSupportDaemon(map[string]any{sidecarControlMethodSupportSettings: test.reply})
+			support := (&Sidecar{remote: daemon}).Support()
+			if got, err := support.Settings(); err != nil || got != test.want {
+				t.Fatalf("Settings = %q, %v, want %s", got, err, test.want)
+			}
+			calls := daemon.taken()
+			if len(calls) != 1 || calls[0].method != sidecarControlMethodSupportSettings || calls[0].confirmed ||
+				testSupportParamsOf(t, calls[0]).Network != daemon.network() {
+				t.Fatalf("support.settings calls = %+v", calls)
+			}
+		})
 	}
 }
 
