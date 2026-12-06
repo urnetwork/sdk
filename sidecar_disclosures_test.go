@@ -716,7 +716,7 @@ func TestSidecarDisclosuresListenerOnPolicyAcceptance(t *testing.T) {
 	}
 }
 
-// A listener present before enrollment retains the first policy event until it can read that enrollment's policy.
+// A listener's first acceptance prompts a read even if the in-flight read began before enrollment and failed.
 func TestLocalDisclosureListenerSeesFirstPolicyAfterEnrollment(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -727,7 +727,7 @@ func TestLocalDisclosureListenerSeesFirstPolicyAfterEnrollment(t *testing.T) {
 	noticed := make(chan struct{}, 2)
 	done := make(chan struct{})
 	var events sidecarLocalDisclosureEvents
-	settings := &sidecarDisclosureSettings{PolicyReadRetryDelay: time.Millisecond}
+	settings := &sidecarDisclosureSettings{PolicyReadRetryDelay: 8 * testSidecarTimeout}
 	sub := &sidecarDisclosuresSubscription{ctx: ctx, wake: make(chan struct{}, 1),
 		listener: testDisclosuresPolicyListener(func() { noticed <- struct{}{} })}
 	var initialRead bool
@@ -769,7 +769,7 @@ func TestLocalDisclosureListenerSeesFirstPolicyAfterEnrollment(t *testing.T) {
 	select {
 	case <-noticed:
 	case <-time.After(testSidecarTimeout):
-		t.Fatal("the subscription missed the first policy after enrollment")
+		t.Fatal("the subscription did not read the first accepted policy before the retry timer")
 	}
 	cancel()
 	select {

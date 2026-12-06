@@ -238,11 +238,20 @@ func (self *sidecarDisclosuresSubscription) followPolicy(
 			return
 		}
 		if err != nil || snapshot == nil || !current(snapshot) {
-			// A failed read leaves the wake pending even where no periodic poll runs.
+			// A failed read stays pending. A newer acceptance can prompt a read before the retry timer.
 			retry := time.NewTimer(retryDelay)
-			select {
-			case <-self.ctx.Done():
-			case <-retry.C:
+		waitForRetry:
+			for {
+				select {
+				case <-self.ctx.Done():
+					break waitForRetry
+				case <-retry.C:
+					break waitForRetry
+				case <-self.wake:
+					if latest := currentAcceptance(); latest != nil && latest != acceptance {
+						break waitForRetry
+					}
+				}
 			}
 			retry.Stop()
 			continue
