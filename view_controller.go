@@ -54,6 +54,10 @@ type ViewControllerManager interface {
 
 	OpenExtenderViewController() *ExtenderViewController
 
+	// the hotspot proxy screen: its devices, their usage and the blocked
+	// addresses (proxy_view_controller.go)
+	OpenProxyViewController() *ProxyViewController
+
 	OpenContractViewController() *ContractViewController
 
 	OpenSubscriptionBalanceViewController() *SubscriptionBalanceViewController
@@ -212,6 +216,14 @@ func (self *viewControllerManager) OpenPostQuantumIdentityViewController() *Post
 
 func (self *viewControllerManager) OpenExtenderViewController() *ExtenderViewController {
 	vc := newExtenderViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+// Opens the hotspot proxy screen's controller, owned by this manager until
+// closed.
+func (self *viewControllerManager) OpenProxyViewController() *ProxyViewController {
+	vc := newProxyViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }

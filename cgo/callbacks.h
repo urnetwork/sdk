@@ -217,6 +217,10 @@ typedef void (*urnet_get_transfer_stats_cb)(void* user_data, const char* result_
 void urnet_invoke_get_transfer_stats(urnet_get_transfer_stats_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_grid_cb)(void* user_data);
 void urnet_invoke_grid(urnet_grid_cb cb, void* user_data);
+typedef void (*urnet_hotspot_proxy_device_event_cb)(void* user_data, const char* event_json);
+void urnet_invoke_hotspot_proxy_device_event(urnet_hotspot_proxy_device_event_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_hotspot_proxy_devices_change_cb)(void* user_data, const char* devices_json);
+void urnet_invoke_hotspot_proxy_devices_change(urnet_hotspot_proxy_devices_change_cb cb, void* user_data, const char* devices_json);
 typedef void (*urnet_hotspot_proxy_status_change_cb)(void* user_data);
 void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data);
 typedef void (*urnet_io_loop_done_cb)(void* user_data);
@@ -323,6 +327,10 @@ typedef void (*urnet_provider_transport_settings_change_cb)(void* user_data, con
 void urnet_invoke_provider_transport_settings_change(urnet_provider_transport_settings_change_cb cb, void* user_data, const char* transport_settings_json);
 typedef void (*urnet_provider_transport_status_change_cb)(void* user_data, const char* transport_status_json);
 void urnet_invoke_provider_transport_status_change(urnet_provider_transport_status_change_cb cb, void* user_data, const char* transport_status_json);
+typedef void (*urnet_proxy_device_event_cb)(void* user_data, const char* event_json);
+void urnet_invoke_proxy_device_event(urnet_proxy_device_event_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_proxy_devices_cb)(void* user_data);
+void urnet_invoke_proxy_devices(urnet_proxy_devices_cb cb, void* user_data);
 typedef void (*urnet_purchase_confirmation_cb)(void* user_data, const char* state);
 void urnet_invoke_purchase_confirmation(urnet_purchase_confirmation_cb cb, void* user_data, const char* state);
 typedef void (*urnet_receive_packet_cb)(void* user_data, int64_t ip_version, int64_t ip_protocol, const uint8_t* packet, int32_t packet_len);

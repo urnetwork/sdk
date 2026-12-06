@@ -147,6 +147,7 @@ var behavioralTypes = map[string]bool{
 	"PointsLeaderboardViewController":     true,
 	"ProviderStatusViewController":        true,
 	"ProFeaturesViewController":           true,
+	"ProxyViewController":                 true,
 	"WalletViewController":                true,
 }
 

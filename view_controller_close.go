@@ -96,6 +96,13 @@ func (self *viewControllerManager) CloseClientSessionViewController(vc *ClientSe
 	}
 }
 
+// Closes a hotspot proxy controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) CloseProxyViewController(vc *ProxyViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}
+
 // Closes a crypto invoice controller this manager opened; nil is a no-op.
 func (self *viewControllerManager) CloseCryptoInvoiceViewController(vc *CryptoInvoiceViewController) {
 	if vc != nil {
