@@ -589,6 +589,7 @@ export interface StringList {
 
 export interface AuthLoginResult {
   user_name?: string;
+  network_name?: string;
   user_auth?: string;
   auth_allowed?: string[] | null;
   error?: AuthLoginResultError | null;

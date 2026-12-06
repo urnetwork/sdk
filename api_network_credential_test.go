@@ -120,6 +120,9 @@ func apiCredentialCases() []apiCredentialCase {
 				api.AuthVerifySend(&AuthVerifySendArgs{}, cb)
 			})
 		}},
+		{"GetSignInMethods", "GET /auth/sign-in-methods", "/auth/sign-in-methods", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SignInMethodsResult]) { api.GetSignInMethods(cb) })
+		}},
 		{"NetworkCheck", "POST /auth/network-check", "/auth/network-check", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkCheckResult]) { api.NetworkCheck(&NetworkCheckArgs{}, cb) })
 		}},

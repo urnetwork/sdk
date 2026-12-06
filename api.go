@@ -549,7 +549,11 @@ type WalletAuthArgs struct {
 
 // `model.AuthLoginResult`
 type AuthLoginResult struct {
-	UserName    string                  `json:"user_name,omitempty"`
+	UserName string `json:"user_name,omitempty"`
+	// For a new account signing in with X: the network name the sign-up's
+	// name field starts with, the X handle or the closest free name to it
+	// (server model). "" otherwise, and from an api before 2026-12-06.
+	NetworkName string                  `json:"network_name,omitempty"`
 	UserAuth    string                  `json:"user_auth,omitempty"`
 	AuthAllowed *StringList             `json:"auth_allowed,omitempty"`
 	Error       *AuthLoginResultError   `json:"error,omitempty"`

@@ -417,6 +417,10 @@ void urnet_invoke_get_referral_network(urnet_get_referral_network_cb cb, void* u
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_get_sign_in_methods(urnet_get_sign_in_methods_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_get_transfer_stats(urnet_get_transfer_stats_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
