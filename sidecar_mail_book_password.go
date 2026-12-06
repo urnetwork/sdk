@@ -5,6 +5,7 @@
 package sdk
 
 import (
+	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
 
@@ -40,21 +41,36 @@ func (self *SidecarMailBook) GeneratePassword(requestJson string) (string, error
 		defer cancel()
 
 		if backend, local := self.mail.backend.(*sidecarMailCoreBackend); !local || backend == nil {
-			return sidecarMailBookJson(&sidecarMailBookAnswer{
+			return sidecarMailBookPasswordJson(ctx, &sidecarMailBookAnswer{
 				Code:    sidecarMailCodeUnavailable,
 				Message: "password generation requires a local mail book",
 			})
 		}
-		password, err := sidecar.GenerateMailPassword(ctx, *request.Policy.Length, request.Policy.Classes)
-		if err != nil {
-			if errors.Is(err, sidecar.ErrMailClientInvalid) || ctx.Err() != nil {
-				return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
-			}
-			return sidecarMailBookJson(&sidecarMailBookAnswer{
+		password, drawErr := sidecar.GenerateMailPassword(ctx, *request.Policy.Length, request.Policy.Classes)
+		var answer any
+		switch {
+		case drawErr == nil:
+			answer = sidecarMailBookPasswordAnswer{Password: password}
+		case errors.Is(drawErr, sidecar.ErrMailClientInvalid):
+			answer = sidecarMailBookAnswerOf(drawErr)
+		default:
+			answer = &sidecarMailBookAnswer{
 				Code:    sidecarMailCodeUnavailable,
 				Message: "password generation is unavailable",
-			})
+			}
 		}
-		return sidecarMailBookJson(sidecarMailBookPasswordAnswer{Password: password})
+		return sidecarMailBookPasswordJson(ctx, answer)
 	})
+}
+
+// Uses the call's current context error in place of any reply when the call expires or closes.
+func sidecarMailBookPasswordJson(ctx context.Context, answer any) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
+	}
+	answerJson, err := sidecarMailBookJson(answer)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return sidecarMailBookJson(sidecarMailBookAnswerOf(ctxErr))
+	}
+	return answerJson, err
 }

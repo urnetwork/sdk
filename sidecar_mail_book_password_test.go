@@ -5,6 +5,7 @@
 package sdk
 
 import (
+	"context"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"regexp"
@@ -94,7 +95,8 @@ func TestMailBookRefusesInvalidPasswordPolicy(t *testing.T) {
 		{"unknown class", `{"policy":{"length":16,"classes":["request-marker"]}}`},
 		{"repeated class", `{"policy":{"length":16,"classes":["digits","digits"]}}`},
 	} {
-		testMailBookPasswordRefusal(t, test.name, book, test.requestJson, sidecarMailCodeInvalid)
+		answerJson, err := book.GeneratePassword(test.requestJson)
+		testMailBookPasswordRefusal(t, test.name, answerJson, err, sidecarMailCodeInvalid)
 	}
 }
 
@@ -109,15 +111,68 @@ func TestMailBookPasswordRequiresLiveLocalContext(t *testing.T) {
 	expired := expiredMail.Book()
 
 	request := `{"policy":{"length":16,"classes":["lowercase"]}}`
-	testMailBookPasswordRefusal(t, "remote", remote, request, sidecarMailCodeUnavailable)
-	testMailBookPasswordRefusal(t, "closed", closed, request, sidecarMailCodeUnavailable)
-	testMailBookPasswordRefusal(t, "expired", expired, request, sidecarMailCodeUnavailable)
+	for _, test := range []struct {
+		name string
+		book *SidecarMailBook
+	}{
+		{"remote", remote},
+		{"closed", closed},
+		{"expired", expired},
+	} {
+		answerJson, err := test.book.GeneratePassword(request)
+		testMailBookPasswordRefusal(t, test.name, answerJson, err, sidecarMailCodeUnavailable)
+	}
 }
 
-// A refusal carries just the usual Book fields and no caller-supplied text.
-func testMailBookPasswordRefusal(t *testing.T, name string, book *SidecarMailBook, requestJson string, wantCode string) {
+// A close after a generator failure takes precedence over the earlier refusal.
+func TestMailBookPasswordCancellationOverridesDrawError(t *testing.T) {
+	mail := newTestSidecarMail(t, &sidecarMailCoreBackend{})
+	ctx, cancel, err := mail.Book().callCtx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+
+	drawAnswer := sidecarMailBookAnswerOf(errors.New("synthetic entropy failure"))
+	mail.close()
+	answerJson, err := sidecarMailBookPasswordJson(ctx, drawAnswer)
+	message := testMailBookPasswordRefusal(t, "close after draw", answerJson, err, sidecarMailCodeUnavailable)
+	if message != context.Canceled.Error() {
+		t.Fatal("expected the call's current context error")
+	}
+}
+
+// Runs a fixture during JSON encoding.
+type testMailBookPasswordMarshaler func() ([]byte, error)
+
+// Executes the fixture when the Book marshals its reply.
+func (self testMailBookPasswordMarshaler) MarshalJSON() ([]byte, error) {
+	return self()
+}
+
+// A close during JSON encoding withholds the serialized password.
+func TestMailBookPasswordCancellationDuringMarshal(t *testing.T) {
+	mail := newTestSidecarMail(t, &sidecarMailCoreBackend{})
+	ctx, cancel, err := mail.Book().callCtx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+
+	answer := testMailBookPasswordMarshaler(func() ([]byte, error) {
+		mail.close()
+		return jsonv2.Marshal(sidecarMailBookPasswordAnswer{Password: "synthetic password"})
+	})
+	answerJson, err := sidecarMailBookPasswordJson(ctx, answer)
+	message := testMailBookPasswordRefusal(t, "close during marshal", answerJson, err, sidecarMailCodeUnavailable)
+	if message != context.Canceled.Error() {
+		t.Fatal("expected the call's current context error")
+	}
+}
+
+// Checks the usual Book refusal fields and returns its message.
+func testMailBookPasswordRefusal(t *testing.T, name string, answerJson string, err error, wantCode string) string {
 	t.Helper()
-	answerJson, err := book.GeneratePassword(requestJson)
 	if err != nil {
 		t.Fatalf("%s: expected a Book refusal: %v", name, err)
 	}
@@ -128,6 +183,7 @@ func testMailBookPasswordRefusal(t *testing.T, name string, book *SidecarMailBoo
 	}
 	if jsonv2.Unmarshal([]byte(answerJson), &answer, jsonv2.RejectUnknownMembers(true)) != nil ||
 		answer.Ok || answer.Code != wantCode || answer.Message == "" || strings.Contains(answerJson, "request-marker") {
-		t.Errorf("%s: expected a generic %s refusal", name, wantCode)
+		t.Fatalf("%s: expected a generic %s refusal", name, wantCode)
 	}
+	return answer.Message
 }
