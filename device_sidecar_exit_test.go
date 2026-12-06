@@ -824,7 +824,7 @@ func TestProxyDeviceBuildsNoBridge(t *testing.T) {
 	settings := DefaultLowMemoryDeviceLocalSettings()
 	settings.DisableLogging = true
 	settings.HostedIncompatible = true
-	settings.EnableBridge = true
+	settings.setBridgeReleaseGates(true, false, false)
 	// a hosted device provides nothing, and this keeps the test in the process
 	settings.AllowProvider = false
 	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator {
@@ -875,7 +875,7 @@ func TestDeviceBridgeRefusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		settings := DefaultDeviceLocalSettings()
-		settings.EnableBridge = c.enable
+		settings.setBridgeReleaseGates(c.enable, false, false)
 		settings.HostedIncompatible = c.hosted
 		if got := deviceBridgeRefusal(settings, c.goos); got != c.want {
 			t.Errorf("enable=%v hosted=%v on %s: %v, want %v", c.enable, c.hosted, c.goos, got, c.want)

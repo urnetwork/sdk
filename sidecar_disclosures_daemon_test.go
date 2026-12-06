@@ -9,7 +9,9 @@ package sdk
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -70,6 +72,70 @@ func TestDisclosureControlWireMatchesTheDaemon(t *testing.T) {
 		own := &sidecarControlDisclosureActReply{}
 		if err := strict(data, own); err != nil || own.Id != reply.Id || own.Version != reply.Version || own.Refusal != reply.Refusal {
 			t.Errorf("the reply %s: %+v, %v", data, own, err)
+		}
+	}
+}
+
+func TestDisclosureShownControlWireMatchesTheDaemon(t *testing.T) {
+	underHarness := false
+	methods := map[string]*sidecar.DaemonMethod{}
+	for _, method := range sidecar.DaemonComputeDisclosureMethods(&sidecar.DaemonComputeDisclosureBackends{
+		UnderHarness: func(context.Context, *sidecar.DaemonCall) bool { return underHarness },
+	}) {
+		methods[method.Name] = method
+	}
+	params, err := json.Marshal(&sidecarControlDisclosureNetworkActParams{
+		Network: "acme", Id: "inference:engy", Version: 2, Locale: "de", Revision: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded sidecar.DaemonComputeDisclosureShownParams
+	decoder := json.NewDecoder(bytes.NewReader(params))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&decoded); err != nil || decoded.Network != "acme" || decoded.Id != "inference:engy" ||
+		decoded.Version != 2 || decoded.Locale != "de" || decoded.Revision == nil || *decoded.Revision != 0 {
+		t.Fatalf("shown act parameters: %+v, %v", decoded, err)
+	}
+	for own, daemon := range map[string]string{
+		sidecarControlMethodDisclosureAckShown:  sidecar.DaemonMethodComputeDisclosureAckShown,
+		sidecarControlMethodDisclosureOpenShown: sidecar.DaemonMethodComputeDisclosureOpenShown,
+	} {
+		method := methods[own]
+		if own != daemon || method == nil || !method.Confirm || !method.Network {
+			t.Fatalf("shown act %s must be a Confirm method on the network", own)
+		}
+		call := &sidecar.DaemonCall{Sidecar: &sidecar.Sidecar{}, Params: params}
+		if _, err := method.Handler(t.Context(), call); !errors.Is(err, sidecar.ErrDisclosureAckRefused) {
+			t.Errorf("%s accepted an unconfirmed call: %v", own, err)
+		}
+		call.Confirmed = true
+		underHarness = true
+		if _, err := method.Handler(t.Context(), call); !errors.Is(err, sidecar.ErrDisclosureAckRefused) {
+			t.Errorf("%s accepted a harness call: %v", own, err)
+		}
+		underHarness = false
+		if _, err := method.Handler(t.Context(), call); !errors.Is(err, sidecar.ErrComputeComponentUnavailable) {
+			t.Errorf("%s did not reach the closed core: %v", own, err)
+		}
+		for _, missing := range []string{
+			`{"id":"inference:unverified-wire-marker","version":2,"locale":"fr-XZ"}`,
+			`{"id":"inference:unverified-wire-marker","version":2,"locale":"fr-XZ","revision":null}`,
+		} {
+			call.Params = json.RawMessage(missing)
+			answer, err := method.Handler(t.Context(), call)
+			if err != nil {
+				t.Errorf("%s accepted a missing revision: %+v, %v", own, answer, err)
+				continue
+			}
+			data, err := json.Marshal(answer)
+			var reply sidecarControlDisclosureActReply
+			if err != nil || string(data) != `{"refusal":"disclosure_changed"}` {
+				t.Fatalf("%s returned unsafe refusal %s, %v", own, data, err)
+			}
+			if err := json.Unmarshal(data, &reply); err != nil || !errors.Is(sidecarDisclosureRefusal(&reply), sidecar.ErrDisclosureChanged) {
+				t.Errorf("%s returned an unreadable refusal: %+v, %v", own, reply, err)
+			}
 		}
 	}
 }

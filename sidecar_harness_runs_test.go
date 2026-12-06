@@ -1,5 +1,7 @@
 //go:build !ios_extension && !js
 
+// The SDK run list and its on-device query on the local and daemon backends.
+
 package sdk
 
 import (
@@ -16,6 +18,11 @@ func (self *sidecarHarnessTestHistory) Runs(ctx context.Context, filter *sidecar
 	defer self.stateLock.Unlock()
 	self.filters = append(self.filters, filter)
 	return self.sizes, nil
+}
+
+// The list fixture has no search data.
+func (self *sidecarHarnessTestHistory) SearchRuns(context.Context, *sidecar.SessionSearchFilter) (*sidecar.SessionSearchResult, error) {
+	return nil, errSidecarHarnessRemoteUnbuilt
 }
 
 func (self *sidecarHarnessTestHistory) ExpireOldestBlobs(ctx context.Context, capName string) (*sidecar.SessionExpired, error) {
@@ -112,5 +119,82 @@ func TestSidecarHarnessRunsSizesAndTrees(t *testing.T) {
 	plan, err := world.view.PrunePlan(`{"run":"` + runId.String() + `","scope":"blobs"}`)
 	if err != nil || len(history.prunes) != 1 || history.prunes[0].Scope != sidecar.RecordEraseRunBlobs || !json.Valid([]byte(plan)) {
 		t.Fatalf("the prune's plan: %s, %v", plan, err)
+	}
+}
+
+// Records the search and list wire on a bound daemon without opening a transport.
+type testHarnessRunsSearchDaemon struct {
+	sidecarBackend
+	t           *testing.T
+	run         sidecar.Id
+	unsupported bool
+}
+
+// The synthetic network from the daemon binding.
+func (self *testHarnessRunsSearchDaemon) network() string {
+	return "device-network"
+}
+
+// Checks selected params, confirmation and the reply supported by this fake daemon.
+func (self *testHarnessRunsSearchDaemon) call(_ context.Context, method string, params any, confirmed bool, reply any) error {
+	self.t.Helper()
+	encoded, err := json.Marshal(params)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	switch method {
+	case "harness.runs_search":
+		want := `{"network":"device-network","agent_label":"worker","query":"owned text"}`
+		if !confirmed || string(encoded) != want {
+			self.t.Fatalf("search called confirmed=%v with %s", confirmed, encoded)
+		}
+		if !self.unsupported {
+			*reply.(*sidecar.SessionSearchResult) = sidecar.SessionSearchResult{Runs: []*sidecar.SessionRunSize{},
+				Incomplete: &sidecar.SessionSearchIncomplete{NotSearched: []sidecar.Id{self.run}, StoppedEarly: true}}
+		}
+	case "harness.runs":
+		if confirmed || string(encoded) != `{"network":"device-network","agent_label":"worker"}` {
+			self.t.Fatalf("list called confirmed=%v with %s", confirmed, encoded)
+		}
+		*reply.(*sidecar.SessionSizes) = sidecar.SessionSizes{Runs: []*sidecar.SessionRunSize{{RunId: self.run}}}
+	default:
+		self.t.Fatalf("unexpected daemon method %q", method)
+	}
+	return nil
+}
+
+// Optional queries use the confirmed daemon method, while a blank request takes the established list wire.
+func TestSidecarHarnessRunsQueryUsesConfirmedLocalDaemon(t *testing.T) {
+	daemon := &testHarnessRunsSearchDaemon{t: t, run: sidecar.NewId()}
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: daemon}}
+
+	answer, err := view.Runs(`{"query":"owned text","agent_label":"worker"}`)
+	found := &sidecar.SessionSearchResult{}
+	if err != nil || json.Unmarshal([]byte(answer), found) != nil || len(found.Runs) != 0 ||
+		found.Incomplete == nil || !found.Incomplete.StoppedEarly || len(found.Incomplete.NotSearched) != 1 ||
+		found.Incomplete.NotSearched[0] != daemon.run {
+		t.Fatalf("the search result: %s, %v", answer, err)
+	}
+
+	// The old wire still carries no query or confirmation. Explicitly blank input lists as before.
+	answer, err = view.Runs(`{"query":"  ","agent_label":"worker"}`)
+	listed := &sidecar.SessionSizes{}
+	if err != nil || json.Unmarshal([]byte(answer), listed) != nil || len(listed.Runs) != 1 || listed.Runs[0].RunId != daemon.run {
+		t.Fatalf("the no-query result: %s, %v", answer, err)
+	}
+	if _, err := view.Runs(`{"query":"owned text","network":"another-network"}`); !errors.Is(err, errSidecarHarnessRequest) {
+		t.Fatalf("a query cannot override the bound network: %v", err)
+	}
+	daemon.unsupported = true
+	if _, err := view.Runs(`{"query":"owned text","agent_label":"worker"}`); !errors.Is(err, errSidecarHarnessRemoteUnbuilt) {
+		t.Fatalf("an unsupported daemon must report its error: %v", err)
+	}
+}
+
+// The SDK propagates local record availability from the in-process core.
+func TestSidecarHarnessRunsQueryUsesLocalCore(t *testing.T) {
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), local: &sidecar.Sidecar{}}}
+	if _, err := view.Runs(`{"query":"owned text"}`); !errors.Is(err, sidecar.ErrSidecarStoreLocked) {
+		t.Fatalf("the unpublished local history must report its availability: %v", err)
 	}
 }

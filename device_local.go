@@ -1166,10 +1166,8 @@ type DeviceLocalSettings struct {
 	// before its first packet, and past legacy routes each packet through the
 	// role's bridge before the mux. Off by default, which keeps today's
 	// behavior at one nil check per send. A hosted device runs no role whatever
-	// this says (D-SDK-12). Go-only while the role is dark: the bindings carry
-	// it when SDK-M8-07's channel can move a posture.
-	//gomobile:noexport Go-only while the device role is dark.
-	EnableBridge bool `json:"-"`
+	// this says (D-SDK-12). The SDK controls this release gate.
+	enableBridge bool
 	// Hosts in the device client's network once the VPN component's forwarding
 	// is set up there (sidecar §17.10, D-BRIDGE-5, §18.6's host row;
 	// BRIDGE-M8-01): the provider client runs C16, the sticky Required latch
@@ -1177,22 +1175,19 @@ type DeviceLocalSettings struct {
 	// the exit NAT takes device's sdk host table, which admits a Network flow
 	// only from a verified WindowDelegation over a sealed session and runs
 	// maps, hosted addresses and served prefixes into this device, while the
-	// provider's public role is unchanged. Needs EnableBridge, and runs on no
+	// provider's public role is unchanged. Needs enableBridge, and runs on no
 	// device that runs no role. Off by default: it stays off until the
 	// plaintext an Opportunistic peer has in flight at C16's latch is measured
-	// (owner decision 224). Go-only while hosting is dark.
-	//gomobile:noexport Go-only while hosting is dark.
-	EnableBridgeHosting bool `json:"-"`
+	// (owner decision 224).
+	enableBridgeHosting bool
 	// Applies §17.9's egress spec to the device's own route (sidecar §17.9,
 	// D-BRIDGE-13, §18.17; BRIDGE-M8-02): a subject's default route goes to an
 	// approved exit over its forwarding role's link, or under none nowhere.
 	// Off by default, which keeps the device's own route whatever the spec
 	// says, since the VPN component runs the device's IP and port forwarding
 	// alone (owner decision 197) and app devices take the egress spec after
-	// M8 (device_sidecar_egress.go). Needs EnableBridge. Go-only while it is
-	// dark.
-	//gomobile:noexport Go-only while app egress is dark.
-	EnableBridgeEgress bool `json:"-"`
+	// M8 (device_sidecar_egress.go). Needs enableBridge.
+	enableBridgeEgress bool
 	// Builds the device role's bridge in place of device.NewBridge. Nil builds
 	// the real one.
 	testingNewDeviceBridge deviceBridgeConstructor
@@ -1228,6 +1223,13 @@ type DeviceLocalSettings struct {
 	// field promoted from it) is absent on android/apple. Apps configure the
 	// client through the constructors and the setters on DeviceLocal instead.
 	connect.ClientSettings `json:"-"`
+}
+
+// setBridgeReleaseGates configures the SDK's Go-only bridge switches before construction.
+func (self *DeviceLocalSettings) setBridgeReleaseGates(forwarding, hosting, egress bool) {
+	self.enableBridge = forwarding
+	self.enableBridgeHosting = hosting
+	self.enableBridgeEgress = egress
 }
 
 // compile check that DeviceLocal conforms to Device, device, and ViewControllerManager
@@ -1939,7 +1941,7 @@ func NewDeviceLocal(
 //
 // forwardKeyStore is the device's store whatever settings held: nil is no store, and a device with no store, or
 // with no absolute settings.ForwardStateDir, sets no forwarding up (newDeviceLocalForwardingHost). Nor does any
-// device while the device role is off (settings.EnableBridge, its release gate), which calls no store. The
+// device while the SDK's release gate is closed, which calls no store. The
 // caller's settings are left as they were.
 func NewDeviceLocalWithForwardKeyStore(
 	networkSpace *NetworkSpace,
@@ -2348,6 +2350,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		tunnelLocalAddress, ok = takeLocalAddress()
 		if !ok {
 			cancel()
+			bridgeOwner.close()
 			if ownsApi {
 				_ = api.CloseAndWait(context.Background())
 			}

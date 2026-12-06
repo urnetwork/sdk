@@ -99,6 +99,8 @@ var (
 	errDeviceForwardingNone = errors.New("this device runs no forwarding role")
 	// The VPN component's process is too old to know the call, or the RPC is down.
 	errDeviceForwardingUnreachable = errors.New("the VPN component does not answer forwarding's setup")
+	// A previous device still owns the forwarding directory, or its replacement is restoring.
+	errDeviceForwardingDirectoryBusy = errors.New("forward_state_dir_busy")
 )
 
 // The forwarding host, or why the device has none.
@@ -225,6 +227,9 @@ func deviceRemoteForwardingCall[T any](self *DeviceRemote, name string, arg any)
 		if !errors.As(err, &serverError) {
 			self.closeServiceInstance(service)
 			return reply, errDeviceForwardingUnreachable
+		}
+		if serverError.Error() == errDeviceForwardingDirectoryBusy.Error() {
+			return reply, errDeviceForwardingDirectoryBusy
 		}
 	}
 	return reply, err

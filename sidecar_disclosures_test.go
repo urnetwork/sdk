@@ -75,7 +75,8 @@ type testDisclosureDaemon struct {
 	opened       map[string]uint32
 	networks     map[string]*sidecarControlDisclosureNetworkActParams
 	// what ack_network answers in place of recording, an error for a device that may not make the act
-	networkRefusal error
+	networkRefusal   error
+	shownUnsupported bool
 }
 
 func newTestDisclosureDaemon(t *testing.T, source *testSdkDisclosureSource) *testDisclosureDaemon {
@@ -177,22 +178,34 @@ func (self *testDisclosureDaemon) call(ctx context.Context, method string, param
 			}
 			self.networks[act.Id] = act
 			return &sidecarControlDisclosureActReply{Id: act.Id, Version: act.Version}, nil
-		case sidecarControlMethodDisclosureAck, sidecarControlMethodDisclosureOpen:
+		case sidecarControlMethodDisclosureAck, sidecarControlMethodDisclosureOpen,
+			sidecarControlMethodDisclosureAckShown, sidecarControlMethodDisclosureOpenShown:
+			shown := method == sidecarControlMethodDisclosureAckShown || method == sidecarControlMethodDisclosureOpenShown
+			if shown && self.shownUnsupported {
+				return nil, &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
+			}
 			if !confirmed {
 				return nil, &sidecarControlError{Code: -32000, Message: "the call is not the person's confirmed act"}
 			}
-			act := &sidecarControlDisclosureActParams{}
+			act := &sidecarControlDisclosureNetworkActParams{}
 			if err := json.Unmarshal(paramsJson, act); err != nil {
 				return nil, err
 			}
 			disclosure, err := self.registry.Disclosure(act.Id)
 			if err != nil {
+				if shown {
+					return &sidecarControlDisclosureActReply{Refusal: sidecar.ComputeDisclosureCodeChanged}, nil
+				}
 				return &sidecarControlDisclosureActReply{Id: act.Id, Refusal: sidecar.ComputeDisclosureCodeRequired}, nil
 			}
-			if disclosure.Version() != act.Version {
-				return &sidecarControlDisclosureActReply{Id: act.Id, Refusal: sidecar.ComputeDisclosureCodeChanged}, nil
+			if disclosure.Version() != act.Version || shown && (disclosure.Revision() != act.Revision || disclosure.Text(act.Locale).Locale != act.Locale) {
+				reply := &sidecarControlDisclosureActReply{Refusal: sidecar.ComputeDisclosureCodeChanged}
+				if !shown {
+					reply.Id = act.Id
+				}
+				return reply, nil
 			}
-			if method == sidecarControlMethodDisclosureAck {
+			if method == sidecarControlMethodDisclosureAck || method == sidecarControlMethodDisclosureAckShown {
 				self.acknowledged[act.Id] = act.Version
 			} else {
 				self.opened[act.Id] = act.Version
@@ -514,11 +527,83 @@ func TestAckDisclosureRemoteUnconfirmedRecordsNothing(t *testing.T) {
 	}
 }
 
+func TestSidecarDisclosureShownRemote(t *testing.T) {
+	policy := testSdkDisclosurePolicy()
+	policy.Disclosures[0].Version, policy.Disclosures[0].Revision = 2, 1
+	daemon := newTestDisclosureDaemon(t, &testSdkDisclosureSource{policy: policy})
+	app := newTestDisclosureSidecar(daemon)
+	listener := &testDisclosuresListener{}
+	sub := app.AddDisclosuresListener(listener)
+	defer sub.Close()
+	const id = "inference:engy"
+
+	for _, act := range []func(string, int64, int64, string) error{app.AckDisclosureShown, app.OpenDisclosureShown} {
+		for _, stale := range []struct {
+			version, revision int64
+			locale            string
+		}{
+			{1, 1, "de"},
+			{2, 0, "de"},
+			{2, 1, "de-AT"},
+		} {
+			if err := act(id, stale.version, stale.revision, stale.locale); !errors.Is(err, sidecar.ErrDisclosureChanged) {
+				t.Errorf("a stale act on %+v: %v", stale, err)
+			}
+		}
+	}
+	calls := daemon.taken()
+	if acknowledged, opened := daemon.recorded(); len(acknowledged) != 0 || len(opened) != 0 || listener.told() != 0 {
+		t.Fatalf("a stale act recorded %v %v, with %d notices", acknowledged, opened, listener.told())
+	}
+	if len(calls) != 6 {
+		t.Fatalf("the exact acts made %d calls before any list", len(calls))
+	}
+	for _, call := range calls {
+		if !call.confirmed || call.method != sidecarControlMethodDisclosureAckShown && call.method != sidecarControlMethodDisclosureOpenShown {
+			t.Errorf("a shown act took the wrong path: %+v", call)
+		}
+	}
+
+	// Another screen used English for its list. The original screen can still act on the current German text.
+	if _, err := app.Disclosures(); err != nil {
+		t.Fatal(err)
+	}
+	if shown := app.disclosureMemoryOf().shown(id); shown == nil || shown.locale != "en" {
+		t.Fatalf("expected the legacy list to remember English, got %+v", shown)
+	}
+	if err := app.OpenDisclosureShown(id, 2, 1, "de"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.AckDisclosureShown(id, 2, 1, "de"); err != nil {
+		t.Fatal(err)
+	}
+	calls = daemon.taken()
+	if last := calls[len(calls)-1]; last.method != sidecarControlMethodDisclosureAckShown || !last.confirmed ||
+		string(last.params) != `{"network":"the paired network","id":"inference:engy","version":2,"locale":"de","revision":1}` {
+		t.Fatalf("the acknowledgment call: %+v %s", last, last.params)
+	}
+	if acknowledged, opened := daemon.recorded(); acknowledged[id] != 2 || opened[id] != 2 || listener.told() != 2 {
+		t.Fatalf("recorded %v %v, with %d notices", acknowledged, opened, listener.told())
+	}
+
+	daemon.shownUnsupported = true
+	before := len(calls)
+	if err := app.AckDisclosureShown(id, 2, 1, "de"); err == nil {
+		t.Fatal("an older daemon accepted a shown act")
+	}
+	calls = daemon.taken()[before:]
+	if len(calls) != 1 || calls[0].method != sidecarControlMethodDisclosureAckShown || listener.told() != 2 {
+		t.Fatalf("an older daemon caused fallback or a notice: %+v", calls)
+	}
+}
+
 // Every exported signature this file adds is one gomobile binds: strings, errors, a listener interface, Sub and a
 // typed list.
 func TestSidecarDisclosuresBindable(t *testing.T) {
 	var _ func(string) = (&Sidecar{}).SetDisclosureLocale
 	var _ func(string) error = (&Sidecar{}).OpenDisclosure
+	var _ func(string, int64, int64, string) error = (&Sidecar{}).AckDisclosureShown
+	var _ func(string, int64, int64, string) error = (&Sidecar{}).OpenDisclosureShown
 	var _ func(SidecarDisclosuresListener) Sub = (&Sidecar{}).AddDisclosuresListener
 	var _ func(string) error = (&Sidecar{}).RemoveNetworkDisclosure
 	var _ func() (*SidecarNetworkDisclosureList, error) = (&Sidecar{}).NetworkDisclosures

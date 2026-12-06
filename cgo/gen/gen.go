@@ -268,6 +268,8 @@ var skipFuncs = map[string]string{
 	"DecodeBase58":               "byte buffer result; manual export in exports_manual.go",
 	"DecryptData":                "byte buffer result; manual export in exports_manual.go",
 	"GenerateSharedSecret":       "byte buffer result; manual export in exports_manual.go",
+	// The result must keep the client settings derived from the memory target.
+	"DefaultDeviceLocalSettingsWithMemoryTarget": "gomobile only because settings JSON omits the derived client profile",
 	// a list whose name lacks the List suffix the pattern below matches
 	"NewSidecarAuthFeatures": "list constructor: lists cross the abi as json arrays",
 	// the apple apps' MetricKit payloads (exit_diagnostics_metrickit.go)

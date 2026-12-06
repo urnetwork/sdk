@@ -108,8 +108,8 @@ func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEve
 	}
 }
 
-// Hands handOff to device, keeping it for the next witness when the component cannot be reached; a refusal of the
-// component's own drops it, since the same bytes would be refused again.
+// Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
+// is busy. A permanent refusal drops it.
 func (self *sidecarForwarding) deliver(device deviceForwardingChannel, handOff *bridge.ForwardingHandOff) error {
 	err := device.forwardingHandOff(handOff)
 	self.stateLock.Lock()
@@ -120,7 +120,7 @@ func (self *sidecarForwarding) deliver(device deviceForwardingChannel, handOff *
 	switch {
 	case err == nil:
 		self.pendingHandOff = nil
-	case errors.Is(err, errDeviceForwardingUnreachable):
+	case errors.Is(err, errDeviceForwardingUnreachable), errors.Is(err, errDeviceForwardingDirectoryBusy):
 		self.pendingHandOff = handOff
 	default:
 		self.pendingHandOff = nil

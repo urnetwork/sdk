@@ -989,20 +989,22 @@ func TestMobileSidecarNamesAvoidTheBroadRules(t *testing.T) {
 // (QD-844; sidecar §18.6's Setup, owner decision 197): the app's interface and
 // its answer, the setter on DeviceLocalSettings, and
 // NewDeviceLocalWithForwardKeyStore on the package facade, in Java and in
-// Objective-C, and the generated source passes the check the android build
-// runs on it.
+// Objective-C. Apps can set a memory target through the settings constructor.
+// The SDK's bridge release gates stay private.
 func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 	outputDirectory := mobileSidecarGenerate(t, "java", "objc")
 	javaPath := func(name string) string {
 		return filepath.Join(outputDirectory, "java", "com", "bringyour", "sdk", name)
 	}
 	files := []struct {
-		path  string
-		texts []string
+		path      string
+		texts     []string
+		forbidden []string
 	}{
 		{
 			path: javaPath("Sdk.java"),
 			texts: []string{
+				"public static native DeviceLocalSettings defaultDeviceLocalSettingsWithMemoryTarget(long memoryTargetByteCount);",
 				"public static native DeviceLocal newDeviceLocalWithForwardKeyStore(NetworkSpace networkSpace, String byJwt, String deviceDescription, String deviceSpec, String appVersion, Id instanceId, DeviceLocalSettings settings, SidecarForwardKeyStore forwardKeyStore) throws Exception;",
 			},
 		},
@@ -1012,6 +1014,12 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 				"public native void setForwardKeyStore(SidecarForwardKeyStore keyStore);",
 				"public final native String getForwardStateDir();",
 				"public final native void setForwardStateDir(String v);",
+			},
+			forbidden: []string{
+				"getEnableBridge(", "setEnableBridge(",
+				"getEnableBridgeHosting(", "setEnableBridgeHosting(",
+				"getEnableBridgeEgress(", "setEnableBridgeEgress(",
+				"setBridgeReleaseGates(",
 			},
 		},
 		{
@@ -1034,9 +1042,16 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 		{
 			path: filepath.Join(outputDirectory, "src", "gobind", "Sdk.objc.h"),
 			texts: []string{
+				"FOUNDATION_EXPORT SdkDeviceLocalSettings* _Nullable SdkDefaultDeviceLocalSettingsWithMemoryTarget(int64_t memoryTargetByteCount);",
 				"FOUNDATION_EXPORT SdkDeviceLocal* _Nullable SdkNewDeviceLocalWithForwardKeyStore(SdkNetworkSpace* _Nullable networkSpace, NSString* _Nullable byJwt, NSString* _Nullable deviceDescription, NSString* _Nullable deviceSpec, NSString* _Nullable appVersion, SdkId* _Nullable instanceId, SdkDeviceLocalSettings* _Nullable settings, id<SdkSidecarForwardKeyStore> _Nullable forwardKeyStore, NSError* _Nullable* _Nullable error);",
 				"- (void)setForwardKeyStore:(id<SdkSidecarForwardKeyStore> _Nullable)keyStore;",
 				"@protocol SdkSidecarForwardKeyStore <NSObject>",
+			},
+			forbidden: []string{
+				"BOOL enableBridge;", "setEnableBridge:",
+				"BOOL enableBridgeHosting;", "setEnableBridgeHosting:",
+				"BOOL enableBridgeEgress;", "setEnableBridgeEgress:",
+				"setBridgeReleaseGates:",
 			},
 		},
 	}
@@ -1048,6 +1063,11 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 		for _, text := range file.texts {
 			if !strings.Contains(string(contents), text) {
 				t.Errorf("%s does not bind %s", filepath.Base(file.path), text)
+			}
+		}
+		for _, text := range file.forbidden {
+			if strings.Contains(string(contents), text) {
+				t.Errorf("%s exposes the SDK release gate through %s", filepath.Base(file.path), text)
 			}
 		}
 	}

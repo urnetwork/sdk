@@ -27,6 +27,9 @@ import (
 // never an empty conversation or a success.
 func TestSidecarSupportOnNoCoreAnswersAnError(t *testing.T) {
 	support := (&Sidecar{}).Support()
+	if _, err := support.State(); !errors.Is(err, errSidecarSupportNoCore) {
+		t.Fatalf("State: %v", err)
+	}
 	if _, err := support.Conversation(""); !errors.Is(err, errSidecarSupportNoCore) {
 		t.Fatalf("Conversation: %v", err)
 	}
@@ -56,6 +59,16 @@ func TestSidecarSupportSendAnswersUnavailableWhileTheSwitchIsOff(t *testing.T) {
 	logs, err := support.Logs("")
 	if err != nil || logs == "" {
 		t.Fatalf("Logs: %q, %v", logs, err)
+	}
+}
+
+// Projects the real local client's release gate through the SDK.
+func TestSidecarSupportLocalStateReadsTheReleaseGate(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	support := world.open(t).Support()
+	got, err := support.State()
+	if err != nil || got != `{"v":1,"open":false,"reason":"release_off","reached":false,"reached_at_ms":0}` {
+		t.Fatalf("State: %q, %v", got, err)
 	}
 }
 
@@ -208,6 +221,22 @@ func (self *testSupportDaemon) last(t *testing.T) testSupportDaemonCall {
 		t.Fatal("no call taken")
 	}
 	return calls[len(calls)-1]
+}
+
+// Reads support state unconfirmed from the daemon for the paired network.
+func TestSidecarSupportRemoteStateReadsThePairedNetwork(t *testing.T) {
+	daemon := newTestSupportDaemon(map[string]any{
+		sidecarControlMethodSupportState: &sidecar.SupportStateView{Version: 1, Open: true},
+	})
+	support := (&Sidecar{remote: daemon}).Support()
+	got, err := support.State()
+	if err != nil || got != `{"v":1,"open":true,"reason":"","reached":false,"reached_at_ms":0}` {
+		t.Fatalf("State: %q, %v", got, err)
+	}
+	call := daemon.last(t)
+	if call.method != sidecarControlMethodSupportState || call.confirmed || testSupportParamsOf(t, call).Network != daemon.network() {
+		t.Fatalf("support.state call: %+v", call)
+	}
 }
 
 // On the remote backend each call is the daemon's support method: the reads unconfirmed, the person's send, delete and
@@ -394,6 +423,7 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 		sidecarControlMethodSupportShow:     "urMethodSupportShow",
 		sidecarControlMethodSupportSend:     "urMethodSupportSend",
 		sidecarControlMethodSupportDelete:   "urMethodSupportDelete",
+		sidecarControlMethodSupportState:    "urMethodSupportState",
 		sidecarControlMethodSupportSettings: "urMethodSupportSettings",
 		sidecarControlMethodSupportSet:      "urMethodSupportSet",
 		sidecarControlMethodSupportWatch:    "urMethodSupportWatch",

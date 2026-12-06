@@ -6,6 +6,8 @@
 // so a desktop app shows what its daemon holds. Every structure is JSON text, as gomobile binds strings, int64, bool,
 // errors and listener interfaces alone.
 //
+//	State()                    the person's support availability and the client's service reachability; remote:
+//	                           support.state
 //	Conversation(requestJson)  the member's items, newest first, each with its messages and support's replies, which
 //	                           the app shows as URnetwork support's, information and never instructions; remote:
 //	                           support.ls, then support.show for each item
@@ -98,6 +100,7 @@ const (
 	sidecarControlMethodSupportShow     = "support.show"
 	sidecarControlMethodSupportSend     = "support.send"
 	sidecarControlMethodSupportDelete   = "support.delete"
+	sidecarControlMethodSupportState    = "support.state"
 	sidecarControlMethodSupportSettings = "support.settings"
 	sidecarControlMethodSupportSet      = "support.set"
 	sidecarControlMethodSupportWatch    = "support.watch"
@@ -178,6 +181,28 @@ func (self *SidecarSupport) ctx() context.Context {
 		return ctx
 	}
 	return context.Background()
+}
+
+// Whether the person's support conversation is open and what the client knows about reaching the service, as JSON.
+func (self *SidecarSupport) State() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		client, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		view := &sidecar.SupportStateView{}
+		if remote != nil {
+			params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
+			err = remote.call(self.ctx(), sidecarControlMethodSupportState, params, false, view)
+		} else {
+			view, err = client.State()
+		}
+		if err != nil {
+			return "", err
+		}
+		encoded, err := json.Marshal(view)
+		return string(encoded), err
+	})
 }
 
 // Conversation's request.
