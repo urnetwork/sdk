@@ -4,6 +4,6 @@ package main
 // everything they build. The hotspot proxy is bound for android and for the
 // apple packet tunnel extension.
 import (
-	_ "github.com/urnetwork/sdk"
-	_ "github.com/urnetwork/sdk/hotspot"
+	_ "github.com/urnetwork/sdk/v2026"
+	_ "github.com/urnetwork/sdk/v2026/hotspot"
 )
