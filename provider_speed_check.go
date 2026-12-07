@@ -42,6 +42,9 @@ package sdk
 //     place of the rows and disable the test; a test asked for while not
 //     connected does not start, and one running when the device disconnects
 //     ends. The listener fires when the connection comes or goes.
+//   - Connected with no provider yet (no rows): nothing to test either. The
+//     apps show conn_finding_providers in place of the rows and disable the
+//     test; a test asked for does not start and leaves the list untested.
 //   - RemoveProvider removes one provider from the connection, as the provider
 //     list's remove does, and its row goes at once; during a test the device
 //     skips the rest of its test. RemoveSlowProviders removes the slow ones,
@@ -348,11 +351,15 @@ func (self *ProviderSpeedCheckViewController) GetHasSlowProviders() bool {
 	})
 }
 
-// Starts a test, unless one runs or the device is not connected: the "Test
-// connected providers" button. Connected with no provider yet, it completes at
-// once.
+// Starts a test, unless one runs, the device is not connected, or it has no
+// connected provider to test: the "Test connected providers" button. A test
+// that does not start leaves the list as it was, untested if it was.
 func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 	if self.device == nil || !self.GetConnected() {
+		return
+	}
+	locations := self.device.GetConnectedProviderLocations().getAll()
+	if !self.hasProviderToTest(locations) {
 		return
 	}
 	// the device's passes as they read before this one: its own reads after
@@ -364,7 +371,6 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 			baselineTestedMillis = max(baselineTestedMillis, exit.TestedMillis)
 		}
 	}
-	locations := self.device.GetConnectedProviderLocations().getAll()
 	var generation uint64
 	started := func() bool {
 		self.stateLock.Lock()
@@ -392,8 +398,8 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 	}
 	self.changed()
 	if self.device.TestConnectedProviders() == 0 {
-		// nothing to measure: a completed test
-		self.complete(generation, nil)
+		// the device has no exit to measure after all: no test
+		self.abandon(generation)
 		return
 	}
 	go connect.HandleError(func() {
@@ -401,6 +407,33 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 	}, func() {
 		self.complete(generation, nil)
 	})
+}
+
+// Whether the provider list has a provider to test: one not removed here.
+func (self *ProviderSpeedCheckViewController) hasProviderToTest(locations []*ConnectedProviderLocation) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.ContainsFunc(locations, func(location *ConnectedProviderLocation) bool {
+		return location != nil && location.ClientId != nil && !self.removed[location.ClientId.toConnectId()]
+	})
+}
+
+// Ends the test of generation as one that never ran: the list is not marked
+// tested.
+func (self *ProviderSpeedCheckViewController) abandon(generation uint64) {
+	abandoned := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if !self.running || self.testGeneration != generation {
+			return false
+		}
+		self.running = false
+		self.testClientIds = nil
+		return true
+	}()
+	if abandoned {
+		self.changed()
+	}
 }
 
 // Whether the test of generation runs.

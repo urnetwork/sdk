@@ -561,16 +561,48 @@ func TestProviderSpeedCheckRemovesAProviderMidTest(t *testing.T) {
 	waitForRows(a, c, b)
 }
 
-// Connected with no provider yet, a test completes at once.
-func TestProviderSpeedCheckWithNoConnection(t *testing.T) {
+// Connected with no provider yet, there is nothing to test either: a test does
+// not start and the list is not marked tested, while GetConnected stays true
+// (the apps show conn_finding_providers). Before, the test completed at once
+// with empty rows. Once a provider joins, a test runs.
+func TestProviderSpeedCheckWithNoProvidersStartsNoTest(t *testing.T) {
 	device := newTestingSpeedCheckDevice()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
 	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
 	vc.TestConnectedProviders()
-	if vc.GetRunning() || !vc.GetTested() || vc.GetResults().Len() != 0 {
-		t.Fatal("a test with no connection did not complete empty")
+	device.stateLock.Lock()
+	testStarts := device.testStarts
+	device.stateLock.Unlock()
+	if !vc.GetConnected() || vc.GetRunning() || vc.GetTested() || testStarts != 0 || vc.GetResults().Len() != 0 {
+		t.Fatalf("a test with no providers: connected %t running %t tested %t device tests %d rows %d",
+			vc.GetConnected(), vc.GetRunning(), vc.GetTested(), testStarts, vc.GetResults().Len())
+	}
+
+	a := NewId()
+	func() {
+		device.stateLock.Lock()
+		defer device.stateLock.Unlock()
+		device.testCount = 1
+		device.steps = [][]*Exit{{testingProgressExit(a, 200, ProviderSpeedStateTestingLatency, 0, 0)}}
+	}()
+	device.setLocations(a)
+	deadline := time.After(10 * time.Second)
+	for vc.GetResults().Len() != 1 {
+		select {
+		case <-listener.changes:
+		case <-deadline:
+			t.Fatal("the provider did not join the rows")
+		}
+	}
+	vc.TestConnectedProviders()
+	if !vc.GetRunning() {
+		t.Fatal("a test with a provider did not start")
 	}
 }
 
