@@ -486,7 +486,7 @@ func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 		if remote != nil {
 			return self.remoteJson(remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
 		}
-		return sidecarComputeJson(client.SpendRecent(self.ctx(), by))
+		return client.SpendRecentJSON(self.ctx(), by)
 	})
 }
 

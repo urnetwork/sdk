@@ -392,8 +392,10 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 		}
 		token, hasBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		child, parseErr := parseByJwtClientId(token)
+		memberSpend := r.URL.RawQuery == "by=member&days=30"
+		agentSpend := r.URL.RawQuery == "by=agent&days=30"
 		exact := hasBearer && parseErr == nil && child.String() == role.childClientId.String() &&
-			r.Method == http.MethodGet && r.URL.RawQuery == "by=member&days=30"
+			r.Method == http.MethodGet && (memberSpend || agentSpend)
 		select {
 		case received <- exact:
 		default:
@@ -404,6 +406,11 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if agentSpend {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"code":"consent_required","retry_after_ms":0}`)
+			return
+		}
 		_, _ = w.Write(answer)
 	}))
 	t.Cleanup(server.Close)
@@ -443,6 +450,10 @@ func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
 		!view.WindowEnd.Equal(first.AddDate(0, 0, 30)) || view.FirstChargeDay != "2025-12-10" || view.HeldNanoUsd != 11 ||
 		view.AllTotal == nil || view.AllTotal.AmountNanoUsd != 90 || len(view.AllDays) != 30 || view.AllDays[0].AmountNanoUsd != 15 {
 		t.Fatal("the native view lost its UTC bounds, lifetime total, holds, or first day's spend")
+	}
+	refusal, err := local.Compute().Spend(`{"by":"agent"}`)
+	if err != nil || refusal != `{"refusal":{"code":"consent_required"}}` || len(received) != 1 || !<-received {
+		t.Fatalf("the native call did not keep its scoped refusal: %v", err)
 	}
 }
 
