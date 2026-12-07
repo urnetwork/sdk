@@ -41,6 +41,11 @@ type RegisterNetworkClientArgs struct {
 	ScopeSha256       string `json:"scope_sha256"`
 	DeviceDescription string `json:"description"`
 	DeviceSpec        string `json:"device_spec"`
+	// a provider's registration: the server makes the client a provider
+	// install, exempt from the device limits at creation and judged as a
+	// provider at connection. Only true is encoded, so a request without it
+	// keeps the bytes, and the hash, it had before the field.
+	ProvideIntent bool `json:"provide_intent,omitempty"`
 }
 
 // Only these server-issued identities may be installed by the credential owner.
