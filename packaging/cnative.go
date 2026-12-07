@@ -41,7 +41,8 @@ func packageCNative() {
 		for _, name := range []string{"urnetwork_sdk.h", "urnetwork_sdk.hpp", "urnetwork_sdk.def"} {
 			copyFile(path("cgo/include", name), filepath.Join(dir, "include", name))
 		}
-		copyFile(path("LICENSE"), filepath.Join(dir, "share/urnetwork-sdk/copyright"))
+		// the copyright notice (NOTICE), then the license text (LICENSE)
+		textFile(filepath.Join(dir, "share/urnetwork-sdk/copyright"), string(read(path("NOTICE")))+"\n"+string(read(path("LICENSE"))))
 		if system == "windows" {
 			machine := map[string]string{"amd64": "i386:x86-64", "arm64": "arm64"}[arch]
 			require(machine != "", "unsupported Windows machine")

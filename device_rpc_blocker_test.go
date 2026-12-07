@@ -127,6 +127,7 @@ func TestDeviceRemoteBlockerEnabled(t *testing.T) {
 
 	// remote set applies to the local device
 	deviceRemote.SetBlockerEnabled(true)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, true, deviceRemote.GetBlockerEnabled())
 	connect.AssertEqual(t, true, deviceLocal.GetBlockerEnabled())
 

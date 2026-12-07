@@ -177,6 +177,10 @@ func (self *NetworkSpace) ResetLocalStateIfCurrent(snapshot *LocalAuthStateSnaps
 	if authCleared {
 		api.networkRenewer.credentialChanged()
 	}
+	if result != nil && result.reset {
+		// the account's always use extenders setting went with the account
+		localState.alwaysUseExtendersStored()
+	}
 	return result, err
 }
 

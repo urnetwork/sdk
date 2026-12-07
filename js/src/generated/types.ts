@@ -117,6 +117,9 @@ export interface WgConfig {
   proxy_public_key: string;
   client_ipv4: string;
   config: string;
+  preshared_key?: string;
+  has_preshared_key?: boolean;
+  previous_expire_time?: string | null;
 }
 
 export interface ApiError {
@@ -396,6 +399,18 @@ export interface NetworkCreateArgs {
   result_errors?: boolean;
   time_zone?: string;
   locales?: string[] | null;
+  acquisition?: NetworkAcquisition | null;
+}
+
+export interface NetworkAcquisition {
+  channel?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+  referrer_host?: string;
+  landing_path?: string;
 }
 
 export interface NetworkCreateResult {
@@ -574,6 +589,7 @@ export interface StringList {
 
 export interface AuthLoginResult {
   user_name?: string;
+  network_name?: string;
   user_auth?: string;
   auth_allowed?: string[] | null;
   error?: AuthLoginResultError | null;
@@ -641,6 +657,7 @@ export interface AuthNetworkClientError {
   client_limit_exceeded: boolean;
   upgrade_required?: boolean;
   no_unique_supply?: boolean;
+  wg_preshared_key_unavailable?: boolean;
   code?: string;
   message: string;
   client_limit_prompt?: string;
@@ -668,6 +685,7 @@ export interface ProxyConfig {
   http_require_auth: boolean;
   https_require_auth: boolean;
   enable_wg: boolean;
+  wg_preshared_key?: boolean;
   unique_exit?: boolean;
   unique_exit_replace?: string;
   initial_device_state: ProxyDeviceState | null;

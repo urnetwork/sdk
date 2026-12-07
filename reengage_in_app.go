@@ -185,6 +185,13 @@ type LocalNotification struct {
 	// a reminder: the change it names (ReengageHighlight*), "" for the
 	// neutral line
 	Highlight string `json:"highlight"`
+	// a trial reminder (LocalNotificationKindTrialReminder,
+	// subscription_state.go): the trial it reminds of, for the date and the
+	// price, and the localizations keys of its title ({date}) and body
+	// ({price} when it names one); nil and "" for every other kind
+	Trial    *TrialStatus `json:"trial,omitempty"`
+	TitleKey string       `json:"title_key,omitempty"`
+	BodyKey  string       `json:"body_key,omitempty"`
 }
 
 type LocalNotificationList struct {

@@ -174,7 +174,10 @@ func TestConnectViewControllerLifecycleIsCycleBounded(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	_, device := testing_newSyncedDeviceLocalRemote(t, ctx)
+	deviceLocal, device := testing_newSyncedDeviceLocalRemote(t, ctx)
+	// the controller opens after the sync's replays, which would otherwise tell
+	// its fresh listener the device's own location mid-cycle
+	testingDeviceRemoteAfterSyncReplays(t, deviceLocal, device)
 	baselineLocationListeners, baselineMonitors, baselineActiveListeners := deviceRemoteLifecycleCounts(device)
 
 	controller := device.OpenConnectViewController()

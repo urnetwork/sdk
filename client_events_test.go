@@ -70,14 +70,16 @@ func TestClientEventConstructors(t *testing.T) {
 		NewPurchaseStartedEvent("apple", "p", "yearly", true, 1, "USD"), NewPurchaseCompletedEvent("apple", "p", "yearly", true, 1, "USD"),
 		NewPurchaseCancelledEvent("apple", "p", "yearly", true, 1, "USD"), NewPurchaseFailedEvent("apple", "p", "yearly", true, 1, "USD", "x"),
 		NewConnectFirstEvent(), NewWidgetAddedEvent("k"), NewFeedbackSubmittedEvent(3, "r", "t"), NewSignupOptoutChangedEvent(true),
+		NewPaywallShownEvent(PaywallEntryPointFeatureGate, PaywallFeatureClientLimit, true),
 	} {
 		connect.AssertEqual(t, nil, checkClientEvent(event))
 	}
 
 	names := ClientEventNames()
-	// 15 + the 10 in-app re-engagement events + the 3 product-updates prompt
-	// events
-	connect.AssertEqual(t, 28, names.Len())
+	// the 15 onboarding events, the 10 in-app re-engagement events, the
+	// welcome offer decision, the paywall impression and the 3
+	// product-updates prompt events
+	connect.AssertEqual(t, 30, names.Len())
 	sorted := names.getAll()
 	connect.AssertEqual(t, true, sort.StringsAreSorted(sorted))
 }

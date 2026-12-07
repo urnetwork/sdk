@@ -31,6 +31,7 @@ var localPreferenceCatalog = []struct {
 	{name: "control-ip-family-policy", file: controlIpFamilyPolicyFileName},
 	{name: "transport-settings", file: ".transport_settings"},
 	{name: "provider-transport-settings", file: ".provider_transport_settings"},
+	{name: alwaysUseExtendersPreference, file: alwaysUseExtendersFileName},
 	{name: "performance-profile", file: ".performance_profile"},
 	{name: "route-local", file: ".route_local-2"},
 	{name: "blocker-enabled", file: ".blocker_enabled"},
@@ -243,7 +244,7 @@ func decodeLocalPreference(name string, data []byte) (any, error) {
 		default:
 			return nil, errors.New("invalid saved boolean preference")
 		}
-	case "can-show-rating-dialog", "can-refer", "vpn-interface-while-offline", "allow-foreground":
+	case "can-show-rating-dialog", "can-refer", "vpn-interface-while-offline", "allow-foreground", alwaysUseExtendersPreference:
 		var value bool
 		err := json.Unmarshal(data, &value)
 		return value, err
@@ -467,6 +468,8 @@ func (self *DeviceLocal) applyLocalCatalogPreferenceWithLock(name string, value 
 		return self.applyVpnInterfaceWhileOfflineWithLock(value.(bool))
 	case "allow-foreground":
 		return self.applyAllowForegroundWithLock(value.(bool))
+	case alwaysUseExtendersPreference:
+		return self.applyAlwaysUseExtendersWithLock(value.(bool))
 	case "can-show-rating-dialog":
 		return self.applyCanShowRatingDialogWithLock(value.(bool))
 	case "can-prompt-intro-funnel":

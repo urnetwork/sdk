@@ -331,11 +331,9 @@ func TestDeviceRemoteConnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			testingInstallConnectTapService(t, deviceRemote, server)
 
 			location := testingConnectStateLocation("tapped")
-			writeDone := make(chan struct{})
-			go func() {
-				defer close(writeDone)
-				testCase.write(deviceRemote, location)
-			}()
+			// the write returns at once, and the remote's writer makes its rpc
+			// (device_remote_write_queue.go)
+			testCase.write(deviceRemote, location)
 
 			// the device holds the write: its old window is still current
 			select {
@@ -346,11 +344,7 @@ func TestDeviceRemoteConnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			connect.AssertEqual(t, len(recorder.get()), 0)
 
 			server.releaseWrites()
-			select {
-			case <-writeDone:
-			case <-time.After(15 * time.Second):
-				t.Fatal("the write did not return after the device applied it")
-			}
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 			// announced by the write, before any report from the device
 			connect.AssertEqual(t, recorder.get(), []string{"location:tapped", "connect:true"})
 			server.stateLock.Lock()
@@ -393,11 +387,9 @@ func TestDeviceRemoteDisconnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			}
 			testingInstallConnectTapService(t, deviceRemote, server)
 
-			writeDone := make(chan struct{})
-			go func() {
-				defer close(writeDone)
-				testCase.write(deviceRemote)
-			}()
+			// the write returns at once, and the remote's writer makes its rpc
+			// (device_remote_write_queue.go)
+			testCase.write(deviceRemote)
 			select {
 			case <-server.entered:
 			case <-time.After(15 * time.Second):
@@ -406,11 +398,7 @@ func TestDeviceRemoteDisconnectTapNotifiesOnceDeviceApplies(t *testing.T) {
 			connect.AssertEqual(t, recorder.get(), []string{"location:connected", "connect:true"})
 
 			server.releaseWrites()
-			select {
-			case <-writeDone:
-			case <-time.After(15 * time.Second):
-				t.Fatal("the write did not return after the device applied it")
-			}
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 			// announced by the write, before any report from the device
 			connect.AssertEqual(t, recorder.get(), []string{
 				"location:connected", "connect:true",
@@ -478,11 +466,36 @@ func (self *testingHeldSyncDialer) Dial(ctx context.Context) (net.Conn, net.Conn
 type testingDefaultLocationBarrier struct {
 	once    sync.Once
 	reached chan struct{}
+	// the default location it waits for, "barrier" when empty
+	name string
 }
 
 func (self *testingDefaultLocationBarrier) DefaultLocationChanged(location *ConnectLocation) {
-	if location != nil && location.Name == "barrier" {
+	name := self.name
+	if name == "" {
+		name = "barrier"
+	}
+	if location != nil && location.Name == name {
 		self.once.Do(func() { close(self.reached) })
+	}
+}
+
+// Returns once the reports a sync made the device replay have landed on the
+// remote. The remote follows its connection state (followConnectionState,
+// device_remote_getter_read.go), so after every sync the device replays the
+// level of each of those values, and a listener that registers before the
+// replays land hears them once. The device sends its reports in order, so a
+// later report, a default location the device sets here, lands after them.
+func testingDeviceRemoteAfterSyncReplays(t *testing.T, deviceLocal *DeviceLocal, deviceRemote *DeviceRemote) {
+	t.Helper()
+	replayed := &testingDefaultLocationBarrier{reached: make(chan struct{}), name: "after the sync's replays"}
+	sub := deviceRemote.AddDefaultLocationChangeListener(replayed)
+	defer sub.Close()
+	deviceLocal.SetDefaultLocation(testingConnectStateLocation("after the sync's replays"))
+	select {
+	case <-replayed.reached:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the remote never heard the device's report after the sync's replays")
 	}
 }
 
@@ -646,6 +659,9 @@ func TestDeviceRemoteDeviceDisconnectAfterCoalescedEchoIsTold(t *testing.T) {
 	deviceRemote.Reconnect(location)
 	deviceRemote.SetConnectLocation(nil)
 	deviceRemote.Reconnect(location)
+	// the device has the three taps, delivered in the background
+	// (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	// the coalesced push of the final state
 	testingReportConnectState(t, deviceRemote, location, true)
@@ -729,6 +745,9 @@ func TestDeviceRemoteConcurrentConnectWritesTellTheLatestLast(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("the first write did not return")
 	}
+	// the writes are delivered, and told, in the background
+	// (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	events := recorder.get()
 	if len(events) == 0 || events[len(events)-1] != "connect:false" {
@@ -801,7 +820,8 @@ func (self *testingConnectStateFakeDevice) RemoveConnectChangeListener(listenerI
 // While the remote has no connect listener the device pushes nothing, so what
 // the remote last told can go stale. A consumer that registers later and seeds
 // itself from the getters, as the ConnectViewController and the apps' view
-// models do, must still hear the device's next change.
+// models do, hears the device's state once the reads its seed starts land, and
+// must still hear the device's next change.
 func TestDeviceRemoteConnectListenerGapThenDeviceDisconnectIsTold(t *testing.T) {
 	deviceRemote := testingConnectStateRemoteWithoutListeners(t)
 	device := &testingConnectStateFakeDevice{}
@@ -815,6 +835,8 @@ func TestDeviceRemoteConnectListenerGapThenDeviceDisconnectIsTold(t *testing.T) 
 	firstConnectSub := deviceRemote.AddConnectChangeListener(first)
 	deviceRemote.Reconnect(location)
 	deviceRemote.SetConnectLocation(nil)
+	// delivered in the background (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	// the device's report of the disconnect
 	testingReportConnectState(t, deviceRemote, nil, false)
 	testingAssertConnectStateLastHeard(t, deviceRemote, first, "nil", false)
@@ -833,8 +855,12 @@ func TestDeviceRemoteConnectListenerGapThenDeviceDisconnectIsTold(t *testing.T) 
 	defer secondLocationSub.Close()
 	secondConnectSub := deviceRemote.AddConnectChangeListener(second)
 	defer secondConnectSub.Close()
+	// the getters answer what the remote knew, from before the gap; the reads
+	// the seed starts tell the listeners the device's state once they land
+	// (device_remote_getter_read.go)
 	second.ConnectLocationChanged(deviceRemote.GetConnectLocation())
 	second.ConnectChanged(deviceRemote.GetConnectEnabled())
+	testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetConnectEnabled)
 	testingAssertConnectStateLastHeard(t, deviceRemote, second, "tapped", true)
 
 	// the device disconnects on its own and reports it
@@ -984,6 +1010,8 @@ func TestDeviceRemoteConnectGridKeptAcrossRpcReconnect(t *testing.T) {
 	defer cancel()
 
 	deviceLocal, deviceRemote := testing_newSyncedDeviceLocalRemote(t, ctx)
+	// the recorder registers after the sync's replays: it hears the connect
+	testingDeviceRemoteAfterSyncReplays(t, deviceLocal, deviceRemote)
 	recorder := &testingConnectStateRecorder{}
 	connectLocationSub := deviceRemote.AddConnectLocationChangeListener(recorder)
 	defer connectLocationSub.Close()
@@ -995,6 +1023,9 @@ func TestDeviceRemoteConnectGridKeptAcrossRpcReconnect(t *testing.T) {
 
 	location := testingConnectStateLocation("connected")
 	controller.Connect(location)
+	// the connect's writes, delivered in the background
+	// (device_remote_write_queue.go), before the device's own later change
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	grid := controller.GetGrid()
 	if grid == nil {
 		t.Fatal("the connect built no grid")

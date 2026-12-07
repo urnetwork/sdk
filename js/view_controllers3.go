@@ -305,6 +305,11 @@ func jsFeedbackViewController(vc *sdk.FeedbackViewController, closeController fu
 		vc.SendFeedback(stringArg(args, 0), int(int64Arg(args, 1)))
 		return js.Null()
 	})
+	// setEmailReason(why): the email link's answer the next feedback carries
+	m["setEmailReason"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.SetEmailReason(stringArg(args, 0))
+		return js.Null()
+	})
 	m["addIsSendingFeedbackListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		cb, ok := funcArg(args)
 		if !ok {

@@ -10,13 +10,13 @@ sources:
     commit: 427807c2e41463d8d2866e8f82da9610ebc839c0
   - origin: swiftpm
     repo: apple
-    commit: d012a1f497683f11554aa95ed2d92872885b6e09
+    commit: 5bcda0136e2f8891f19dd44c49ab3b7c7e30442a
   - origin: npm-web
     repo: mmm
-    commit: 44f72cd1315e377d3cd49041619f29d0ce841d6c
+    commit: f6a9c5cddf58b863f743a7616e876735bd79804a
   - origin: npm-extension
     repo: extension
-    commit: 16c86d6c35b0e6abba4403be48e2ab285c247ae2
+    commit: fc42ee649e524b8b6662f4f963da23caa6928e23
 entries:
   - name: GeoLite2 by MaxMind
     kind: data
@@ -85,7 +85,7 @@ entries:
     copyright: Copyright 2013-2019 Michael Bostock
     text: 945a2f51f2b6
   - name: '@astrojs/react'
-    version: 6.0.4
+    version: 7.1.0
     kind: software
     origin: npm-web
     apps: [web]
@@ -97,7 +97,7 @@ entries:
       Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors
     text: 4aa72be797aa
   - name: '@lit-labs/ssr-dom-shim'
-    version: 1.5.1
+    version: 1.6.0
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -152,7 +152,7 @@ entries:
     copyright: Copyright (c) 2022 Paul Miller (https://paulmillr.com)
     text: 3239e134eb6e
   - name: '@stripe/stripe-js'
-    version: 9.9.0
+    version: 10.4.0
     kind: software
     origin: npm-web
     apps: [web]
@@ -1840,7 +1840,7 @@ entries:
     copyright: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
     text: 48da2f39e100
   - name: app-check
-    version: 11.2.0
+    version: 12.1.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -1848,7 +1848,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: appauth-ios
-    version: 1.7.6
+    version: 3.0.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -1856,7 +1856,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: astro
-    version: 7.2.9
+    version: 7.4.1
     kind: software
     origin: npm-web
     apps: [web]
@@ -2525,137 +2525,137 @@ entries:
       Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
     text: fe9538ec27e7
   - name: d3
-    version: 7.9.0
+    version: 7.9.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3
     spdx: ISC
-    copyright: Copyright 2010-2023 Mike Bostock
-    text: 3e6849627f74
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-array
-    version: 3.2.4
+    version: 3.2.5
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-array
     spdx: ISC
-    copyright: Copyright 2010-2023 Mike Bostock
-    text: 3e6849627f74
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-axis
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-axis
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-brush
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-brush
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-chord
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-chord
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-color
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-color
     spdx: ISC
-    copyright: Copyright 2010-2022 Mike Bostock
-    text: faa682e3e430
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-contour
-    version: 4.0.2
+    version: 4.0.3
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-contour
     spdx: ISC
-    copyright: Copyright 2012-2023 Mike Bostock
-    text: e51cba0e4fa1
+    copyright: Copyright 2012-2026 Mike Bostock
+    text: 12e8f2deb66d
   - name: d3-delaunay
-    version: 6.0.4
+    version: 6.0.6
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-delaunay
     spdx: ISC
     copyright: |-
-      Copyright 2018-2021 Observable, Inc.
+      Copyright 2018-2026 Observable, Inc.
       Copyright 2021 Mapbox
-    text: 582c3022bd01
+    text: f7e8b7069fb7
   - name: d3-dispatch
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-dispatch
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-drag
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-drag
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-dsv
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-dsv
     spdx: ISC
-    copyright: Copyright 2013-2021 Mike Bostock
-    text: 7842a8201262
+    copyright: Copyright 2013-2026 Mike Bostock
+    text: 86dfa68e0bbd
   - name: d3-ease
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-ease
     spdx: BSD-3-Clause
     copyright: |-
-      Copyright 2010-2021 Mike Bostock
+      Copyright 2010-2026 Mike Bostock
       Copyright 2001 Robert Penner
-    text: b989d9085148
+    text: 82f2a38e51f9
   - name: d3-fetch
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-fetch
     spdx: ISC
-    copyright: Copyright 2016-2021 Mike Bostock
-    text: ffdc17dc9040
+    copyright: Copyright 2016-2026 Mike Bostock
+    text: 055e5433e596
   - name: d3-force
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-force
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-format
-    version: 3.1.2
+    version: 3.1.3
     kind: software
     origin: npm-web
     apps: [web]
@@ -2664,153 +2664,153 @@ entries:
     copyright: Copyright 2010-2026 Mike Bostock
     text: 2a6d2d5f32ba
   - name: d3-geo
-    version: 3.1.1
+    version: 3.1.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-geo
     spdx: ISC
     copyright: |-
-      Copyright 2010-2024 Mike Bostock
+      Copyright 2010-2026 Mike Bostock
       Copyright 2008-2012 Charles Karney
-    text: 3e3edc1224ee
+    text: 3ded44a2c793
   - name: d3-hierarchy
-    version: 3.1.2
+    version: 3.1.3
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-hierarchy
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-interpolate
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-interpolate
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-path
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-path
     spdx: ISC
-    copyright: Copyright 2015-2022 Mike Bostock
-    text: a09b0d6d76e7
+    copyright: Copyright 2015-2026 Mike Bostock
+    text: f5dff44740d5
   - name: d3-polygon
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-polygon
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-quadtree
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-quadtree
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-random
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-random
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-scale
-    version: 4.0.2
+    version: 4.0.3
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-scale
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-scale-chromatic
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-scale-chromatic
     spdx: ISC
     copyright: |-
-      Copyright 2010-2024 Mike Bostock
+      Copyright 2010-2026 Mike Bostock
       Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University
-    text: 0986d9394490
+    text: 667e7fd523c8
   - name: d3-selection
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-selection
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-shape
-    version: 3.2.0
+    version: 3.2.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-shape
     spdx: ISC
-    copyright: Copyright 2010-2022 Mike Bostock
-    text: faa682e3e430
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-time
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-time
     spdx: ISC
-    copyright: Copyright 2010-2022 Mike Bostock
-    text: faa682e3e430
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-time-format
-    version: 4.1.0
+    version: 4.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-time-format
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-timer
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-timer
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-transition
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-transition
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-zoom
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-zoom
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: decamelize
     version: 1.2.0
     kind: software
@@ -3006,7 +3006,7 @@ entries:
     copyright: Copyright (c) 2015 Prime Directive, Inc. All rights reserved.
     text: 42d4cb1b0c67
   - name: github.com/golang-jwt/jwt/v5
-    version: v5.3.1
+    version: v5.4.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3236,7 +3236,7 @@ entries:
     spdx: Apache-2.0
     text: 143368af9701
   - name: github.com/mr-tron/base58
-    version: v1.3.0
+    version: v1.3.1
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3365,7 +3365,7 @@ entries:
     copyright: Copyright (c) 2017, Jeremy Jay
     text: f0e4a9d181cb
   - name: github.com/pion/datachannel
-    version: v1.6.2
+    version: v1.6.4
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3373,7 +3373,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/dtls/v3
-    version: v3.1.8
+    version: v3.1.16
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3381,7 +3381,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/ice/v4
-    version: v4.4.2
+    version: v4.4.10
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3389,7 +3389,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/interceptor
-    version: v0.1.48
+    version: v0.1.51
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3405,7 +3405,7 @@ entries:
     spdx: MIT
     text: 87272dba8c4f
   - name: github.com/pion/mdns/v2
-    version: v2.2.0
+    version: v2.2.2
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3423,7 +3423,7 @@ entries:
     copyright: Copyright (c) 2020 Pion
     text: badaf9bc72e7
   - name: github.com/pion/rtcp
-    version: v1.2.17
+    version: v1.2.20
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3431,7 +3431,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/rtp
-    version: v1.10.5
+    version: v1.10.6
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3439,7 +3439,7 @@ entries:
     spdx: MIT
     text: b85dcd3e453d
   - name: github.com/pion/sctp
-    version: v1.11.1
+    version: v1.12.2
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3447,7 +3447,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/sdp/v3
-    version: v3.0.19
+    version: v3.0.20
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3455,7 +3455,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/srtp/v3
-    version: v3.0.13
+    version: v3.1.3
     kind: software
     origin: go
     apps: [android, apple, windows, linux]
@@ -3463,15 +3463,15 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/stun/v4
-    version: v4.0.0
+    version: v4.0.1
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
     url: https://github.com/pion/stun
     spdx: MIT
     text: 6483daf6c8aa
-  - name: github.com/pion/transport/v4
-    version: v4.1.0
+  - name: github.com/pion/transport/v5
+    version: v5.1.6
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3479,7 +3479,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/turn/v5
-    version: v5.1.0
+    version: v5.1.4
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3487,7 +3487,7 @@ entries:
     spdx: MIT
     text: 6483daf6c8aa
   - name: github.com/pion/webrtc/v4
-    version: v4.2.20
+    version: v4.2.29
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3585,7 +3585,7 @@ entries:
     url: https://github.com/urnetwork/connect
     spdx: MPL-2.0
     copyright: Copyright (c) 2023 BringYour, Inc.
-    text: f7a9b2f7dcb0
+    text: cc5756f5aae6
   - name: github.com/urnetwork/glog
     kind: software
     origin: go
@@ -3600,15 +3600,15 @@ entries:
     url: https://github.com/urnetwork/goidenticons
     spdx: MPL-2.0
     copyright: Copyright (c) 2026 BringYour, Inc.
-    text: 344678387be8
+    text: 85bc9a373884
   - name: github.com/urnetwork/proxy
     kind: software
     origin: go
-    apps: [android]
+    apps: [android, apple, windows, linux]
     url: https://github.com/urnetwork/proxy
     spdx: MPL-2.0
     copyright: Copyright (c) 2023 BringYour, Inc.
-    text: f7a9b2f7dcb0
+    text: cc5756f5aae6
   - name: github.com/urnetwork/quic-go
     kind: software
     origin: go
@@ -3624,11 +3624,11 @@ entries:
     url: https://github.com/urnetwork/sdk
     spdx: MPL-2.0
     copyright: Copyright (c) 2024 BringYour, Inc.
-    text: cda0debc4921
+    text: cf913a1870c2
   - name: github.com/urnetwork/userwireguard
     kind: software
     origin: go
-    apps: [android]
+    apps: [android, apple, windows, linux]
     url: https://github.com/urnetwork/userwireguard
     spdx: MPL-2.0
     copyright: Copyright (c) 2023 BringYour, Inc.
@@ -3668,7 +3668,7 @@ entries:
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
   - name: golang.org/x/crypto/x509roots/fallback
-    version: v0.0.0-20260908180501-3f62bf119e84
+    version: v0.0.0-20261123192653-4dc4fb521066
     kind: software
     origin: go
     apps: [web, extension]
@@ -3677,7 +3677,7 @@ entries:
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
   - name: golang.org/x/exp
-    version: v0.0.0-20261121134650-e1094eeca1b5
+    version: v0.0.0-20261201173642-769317750722
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3752,7 +3752,7 @@ entries:
     version: v0.0.0-20241231184526-a9ab2273dd10
     kind: software
     origin: go
-    apps: [android]
+    apps: [android, apple, windows, linux]
     url: https://pkg.go.dev/golang.zx2c4.com/wireguard/wgctrl
     spdx: MIT
     copyright: Copyright (C) 2018-2022 Matt Layher
@@ -3767,7 +3767,7 @@ entries:
     copyright: Copyright (c) 2018 The Go Authors. All rights reserved.
     text: 4835612df009
   - name: googlesignin-ios
-    version: 8.0.0
+    version: 10.1.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3775,7 +3775,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: googleutilities
-    version: 8.1.0
+    version: 8.1.5
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3800,7 +3800,7 @@ entries:
     copyright: Copyright (C) The gtkmm Development Team
     text: 5749785c8bde
   - name: gtm-session-fetcher
-    version: 3.5.0
+    version: 5.3.1
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3808,7 +3808,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: gtmappauth
-    version: 4.1.1
+    version: 6.0.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3841,6 +3841,14 @@ entries:
     spdx: ISC
     copyright: Copyright 2021 Mike Bostock
     text: 9ea8903938da
+  - name: interop-ios-for-google-sdks
+    version: 101.0.0
+    kind: software
+    origin: swiftpm
+    apps: [apple]
+    url: https://github.com/google/interop-ios-for-google-sdks
+    spdx: Apache-2.0
+    text: 50e6751797c5
   - name: io.github.funkatronics:kborsh
     version: 0.1.3
     kind: software
@@ -3931,7 +3939,7 @@ entries:
     copyright: Copyright (C) The libsecret authors
     text: 5749785c8bde
   - name: lit
-    version: 3.3.2
+    version: 3.3.3
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -3949,7 +3957,7 @@ entries:
     copyright: Copyright (c) 2017 Google LLC. All rights reserved.
     text: 2b66f9390afd
   - name: lit-html
-    version: 3.3.2
+    version: 3.3.3
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -4283,14 +4291,6 @@ entries:
     url: https://github.com/lukeapage/pngjs
     spdx: MIT
     text: 176b07a18c0b
-  - name: promises
-    version: 2.4.0
-    kind: software
-    origin: swiftpm
-    apps: [apple]
-    url: https://github.com/google/promises
-    spdx: Apache-2.0
-    text: 50e6751797c5
   - name: QR Code generator library (C++)
     version: 1.8.0
     kind: software
@@ -4310,43 +4310,43 @@ entries:
     copyright: Copyright (c) 2012 Ryan Day
     text: a060a98ea206
   - name: react
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-extension
     apps: [extension]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-web
     apps: [web]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react-dom
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-extension
     apps: [extension]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react-dom
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-web
     apps: [web]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react-router
-    version: 7.13.0
+    version: 7.18.7
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -4358,7 +4358,7 @@ entries:
       Copyright (c) Shopify Inc. 2022-2023
     text: 77c9ee6a9c5d
   - name: react-router
-    version: 7.18.2
+    version: 7.18.7
     kind: software
     origin: npm-web
     apps: [web]
@@ -4370,7 +4370,7 @@ entries:
       Copyright (c) Shopify Inc. 2022-2023
     text: 77c9ee6a9c5d
   - name: react-router-dom
-    version: 7.13.0
+    version: 7.18.7
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -4382,7 +4382,7 @@ entries:
       Copyright (c) Shopify Inc. 2022-2023
     text: 77c9ee6a9c5d
   - name: react-router-dom
-    version: 7.18.2
+    version: 7.18.7
     kind: software
     origin: npm-web
     apps: [web]
@@ -4438,20 +4438,20 @@ entries:
     copyright: Copyright (c) 2018 Nikita Skovoroda <chalkerx@gmail.com>
     text: 4bc935e71be1
   - name: scheduler
-    version: 0.27.0
+    version: 0.28.0
     kind: software
     origin: npm-extension
     apps: [extension]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: scheduler
-    version: 0.27.0
+    version: 0.28.0
     kind: software
     origin: npm-web
     apps: [web]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
@@ -4465,7 +4465,7 @@ entries:
     copyright: Copyright (c) 2016, Contributors
     text: 365496ca1f56
   - name: set-cookie-parser
-    version: 2.7.2
+    version: 2.7.3
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -4474,7 +4474,7 @@ entries:
     copyright: Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)
     text: c5c6c5183a78
   - name: set-cookie-parser
-    version: 2.7.2
+    version: 2.7.3
     kind: software
     origin: npm-web
     apps: [web]
@@ -4509,7 +4509,7 @@ entries:
     copyright: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
     text: 48da2f39e100
   - name: tailwindcss
-    version: 4.1.18
+    version: 4.3.5
     kind: software
     origin: npm-extension
     apps: [extension]
@@ -5311,8 +5311,8 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
-  3e3edc1224ee: |
-    Copyright 2010-2024 Mike Bostock
+  3ded44a2c793: |
+    Copyright 2010-2026 Mike Bostock
 
     Permission to use, copy, modify, and/or distribute this software for any purpose
     with or without fee is hereby granted, provided that the above copyright notice
@@ -5346,20 +5346,6 @@ texts:
     COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
     IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
     CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  3e6849627f74: |
-    Copyright 2010-2023 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   4a45268602cb: |
     The MIT License (MIT)
 
@@ -6331,6 +6317,20 @@ texts:
     OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
     TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
+  12e8f2deb66d: |
+    Copyright 2012-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   19bf6375dd79: |
     The MIT License (MIT)
 
@@ -6890,6 +6890,20 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  055e5433e596: |
+    Copyright 2016-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   57efbd615689: |
     MIT License
 
@@ -7279,6 +7293,35 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  82f2a38e51f9: |
+    Copyright 2010-2026 Mike Bostock
+    Copyright 2001 Robert Penner
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without modification,
+    are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice, this
+      list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+    * Neither the name of the author nor the names of contributors may be used to
+      endorse or promote products derived from this software without specific prior
+      written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+    WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+    ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+    (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+    LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+    ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   83db4f05b33a: |
     MIT License
 
@@ -7331,6 +7374,400 @@ texts:
     THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  85bc9a373884: |
+    Mozilla Public License Version 2.0
+    ==================================
+
+    1. Definitions
+    --------------
+
+    1.1. "Contributor"
+        means each individual or legal entity that creates, contributes to
+        the creation of, or owns Covered Software.
+
+    1.2. "Contributor Version"
+        means the combination of the Contributions of others (if any) used
+        by a Contributor and that particular Contributor's Contribution.
+
+    1.3. "Contribution"
+        means Covered Software of a particular Contributor.
+
+    1.4. "Covered Software"
+        means Source Code Form to which the initial Contributor has attached
+        the notice in Exhibit A, the Executable Form of such Source Code
+        Form, and Modifications of such Source Code Form, in each case
+        including portions thereof.
+
+    1.5. "Incompatible With Secondary Licenses"
+        means
+
+        (a) that the initial Contributor has attached the notice described
+            in Exhibit B to the Covered Software; or
+
+        (b) that the Covered Software was made available under the terms of
+            version 1.1 or earlier of the License, but not also under the
+            terms of a Secondary License.
+
+    1.6. "Executable Form"
+        means any form of the work other than Source Code Form.
+
+    1.7. "Larger Work"
+        means a work that combines Covered Software with other material, in
+        a separate file or files, that is not Covered Software.
+
+    1.8. "License"
+        means this document.
+
+    1.9. "Licensable"
+        means having the right to grant, to the maximum extent possible,
+        whether at the time of the initial grant or subsequently, any and
+        all of the rights conveyed by this License.
+
+    1.10. "Modifications"
+        means any of the following:
+
+        (a) any file in Source Code Form that results from an addition to,
+            deletion from, or modification of the contents of Covered
+            Software; or
+
+        (b) any new file in Source Code Form that contains any Covered
+            Software.
+
+    1.11. "Patent Claims" of a Contributor
+        means any patent claim(s), including without limitation, method,
+        process, and apparatus claims, in any patent Licensable by such
+        Contributor that would be infringed, but for the grant of the
+        License, by the making, using, selling, offering for sale, having
+        made, import, or transfer of either its Contributions or its
+        Contributor Version.
+
+    1.12. "Secondary License"
+        means either the GNU General Public License, Version 2.0, the GNU
+        Lesser General Public License, Version 2.1, the GNU Affero General
+        Public License, Version 3.0, or any later versions of those
+        licenses.
+
+    1.13. "Source Code Form"
+        means the form of the work preferred for making modifications.
+
+    1.14. "You" (or "Your")
+        means an individual or a legal entity exercising rights under this
+        License. For legal entities, "You" includes any entity that
+        controls, is controlled by, or is under common control with You. For
+        purposes of this definition, "control" means (a) the power, direct
+        or indirect, to cause the direction or management of such entity,
+        whether by contract or otherwise, or (b) ownership of more than
+        fifty percent (50%) of the outstanding shares or beneficial
+        ownership of such entity.
+
+    2. License Grants and Conditions
+    --------------------------------
+
+    2.1. Grants
+
+    Each Contributor hereby grants You a world-wide, royalty-free,
+    non-exclusive license:
+
+    (a) under intellectual property rights (other than patent or trademark)
+        Licensable by such Contributor to use, reproduce, make available,
+        modify, display, perform, distribute, and otherwise exploit its
+        Contributions, either on an unmodified basis, with Modifications, or
+        as part of a Larger Work; and
+
+    (b) under Patent Claims of such Contributor to make, use, sell, offer
+        for sale, have made, import, and otherwise transfer either its
+        Contributions or its Contributor Version.
+
+    2.2. Effective Date
+
+    The licenses granted in Section 2.1 with respect to any Contribution
+    become effective for each Contribution on the date the Contributor first
+    distributes such Contribution.
+
+    2.3. Limitations on Grant Scope
+
+    The licenses granted in this Section 2 are the only rights granted under
+    this License. No additional rights or licenses will be implied from the
+    distribution or licensing of Covered Software under this License.
+    Notwithstanding Section 2.1(b) above, no patent license is granted by a
+    Contributor:
+
+    (a) for any code that a Contributor has removed from Covered Software;
+        or
+
+    (b) for infringements caused by: (i) Your and any other third party's
+        modifications of Covered Software, or (ii) the combination of its
+        Contributions with other software (except as part of its Contributor
+        Version); or
+
+    (c) under Patent Claims infringed by Covered Software in the absence of
+        its Contributions.
+
+    This License does not grant any rights in the trademarks, service marks,
+    or logos of any Contributor (except as may be necessary to comply with
+    the notice requirements in Section 3.4).
+
+    2.4. Subsequent Licenses
+
+    No Contributor makes additional grants as a result of Your choice to
+    distribute the Covered Software under a subsequent version of this
+    License (see Section 10.2) or under the terms of a Secondary License (if
+    permitted under the terms of Section 3.3).
+
+    2.5. Representation
+
+    Each Contributor represents that the Contributor believes its
+    Contributions are its original creation(s) or it has sufficient rights
+    to grant the rights to its Contributions conveyed by this License.
+
+    2.6. Fair Use
+
+    This License is not intended to limit any rights You have under
+    applicable copyright doctrines of fair use, fair dealing, or other
+    equivalents.
+
+    2.7. Conditions
+
+    Sections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted
+    in Section 2.1.
+
+    3. Responsibilities
+    -------------------
+
+    3.1. Distribution of Source Form
+
+    All distribution of Covered Software in Source Code Form, including any
+    Modifications that You create or to which You contribute, must be under
+    the terms of this License. You must inform recipients that the Source
+    Code Form of the Covered Software is governed by the terms of this
+    License, and how they can obtain a copy of this License. You may not
+    attempt to alter or restrict the recipients' rights in the Source Code
+    Form.
+
+    3.2. Distribution of Executable Form
+
+    If You distribute Covered Software in Executable Form then:
+
+    (a) such Covered Software must also be made available in Source Code
+        Form, as described in Section 3.1, and You must inform recipients of
+        the Executable Form how they can obtain a copy of such Source Code
+        Form by reasonable means in a timely manner, at a charge no more
+        than the cost of distribution to the recipient; and
+
+    (b) You may distribute such Executable Form under the terms of this
+        License, or sublicense it under different terms, provided that the
+        license for the Executable Form does not attempt to limit or alter
+        the recipients' rights in the Source Code Form under this License.
+
+    3.3. Distribution of a Larger Work
+
+    You may create and distribute a Larger Work under terms of Your choice,
+    provided that You also comply with the requirements of this License for
+    the Covered Software. If the Larger Work is a combination of Covered
+    Software with a work governed by one or more Secondary Licenses, and the
+    Covered Software is not Incompatible With Secondary Licenses, this
+    License permits You to additionally distribute such Covered Software
+    under the terms of such Secondary License(s), so that the recipient of
+    the Larger Work may, at their option, further distribute the Covered
+    Software under the terms of either this License or such Secondary
+    License(s).
+
+    3.4. Notices
+
+    You may not remove or alter the substance of any license notices
+    (including copyright notices, patent notices, disclaimers of warranty,
+    or limitations of liability) contained within the Source Code Form of
+    the Covered Software, except that You may alter any license notices to
+    the extent required to remedy known factual inaccuracies.
+
+    3.5. Application of Additional Terms
+
+    You may choose to offer, and to charge a fee for, warranty, support,
+    indemnity or liability obligations to one or more recipients of Covered
+    Software. However, You may do so only on Your own behalf, and not on
+    behalf of any Contributor. You must make it absolutely clear that any
+    such warranty, support, indemnity, or liability obligation is offered by
+    You alone, and You hereby agree to indemnify every Contributor for any
+    liability incurred by such Contributor as a result of warranty, support,
+    indemnity or liability terms You offer. You may include additional
+    disclaimers of warranty and limitations of liability specific to any
+    jurisdiction.
+
+    4. Inability to Comply Due to Statute or Regulation
+    ---------------------------------------------------
+
+    If it is impossible for You to comply with any of the terms of this
+    License with respect to some or all of the Covered Software due to
+    statute, judicial order, or regulation then You must: (a) comply with
+    the terms of this License to the maximum extent possible; and (b)
+    describe the limitations and the code they affect. Such description must
+    be placed in a text file included with all distributions of the Covered
+    Software under this License. Except to the extent prohibited by statute
+    or regulation, such description must be sufficiently detailed for a
+    recipient of ordinary skill to be able to understand it.
+
+    5. Termination
+    --------------
+
+    5.1. The rights granted under this License will terminate automatically
+    if You fail to comply with any of its terms. However, if You become
+    compliant, then the rights granted under this License from a particular
+    Contributor are reinstated (a) provisionally, unless and until such
+    Contributor explicitly and finally terminates Your grants, and (b) on an
+    ongoing basis, if such Contributor fails to notify You of the
+    non-compliance by some reasonable means prior to 60 days after You have
+    come back into compliance. Moreover, Your grants from a particular
+    Contributor are reinstated on an ongoing basis if such Contributor
+    notifies You of the non-compliance by some reasonable means, this is the
+    first time You have received notice of non-compliance with this License
+    from such Contributor, and You become compliant prior to 30 days after
+    Your receipt of the notice.
+
+    5.2. If You initiate litigation against any entity by asserting a patent
+    infringement claim (excluding declaratory judgment actions,
+    counter-claims, and cross-claims) alleging that a Contributor Version
+    directly or indirectly infringes any patent, then the rights granted to
+    You by any and all Contributors for the Covered Software under Section
+    2.1 of this License shall terminate.
+
+    5.3. In the event of termination under Sections 5.1 or 5.2 above, all
+    end user license agreements (excluding distributors and resellers) which
+    have been validly granted by You or Your distributors under this License
+    prior to termination shall survive termination.
+
+    ************************************************************************
+    *                                                                      *
+    *  6. Disclaimer of Warranty                                           *
+    *  -------------------------                                           *
+    *                                                                      *
+    *  Covered Software is provided under this License on an "as is"       *
+    *  basis, without warranty of any kind, either expressed, implied, or  *
+    *  statutory, including, without limitation, warranties that the       *
+    *  Covered Software is free of defects, merchantable, fit for a        *
+    *  particular purpose or non-infringing. The entire risk as to the     *
+    *  quality and performance of the Covered Software is with You.        *
+    *  Should any Covered Software prove defective in any respect, You     *
+    *  (not any Contributor) assume the cost of any necessary servicing,   *
+    *  repair, or correction. This disclaimer of warranty constitutes an   *
+    *  essential part of this License. No use of any Covered Software is   *
+    *  authorized under this License except under this disclaimer.         *
+    *                                                                      *
+    ************************************************************************
+
+    ************************************************************************
+    *                                                                      *
+    *  7. Limitation of Liability                                          *
+    *  --------------------------                                          *
+    *                                                                      *
+    *  Under no circumstances and under no legal theory, whether tort      *
+    *  (including negligence), contract, or otherwise, shall any           *
+    *  Contributor, or anyone who distributes Covered Software as          *
+    *  permitted above, be liable to You for any direct, indirect,         *
+    *  special, incidental, or consequential damages of any character      *
+    *  including, without limitation, damages for lost profits, loss of    *
+    *  goodwill, work stoppage, computer failure or malfunction, or any    *
+    *  and all other commercial damages or losses, even if such party      *
+    *  shall have been informed of the possibility of such damages. This   *
+    *  limitation of liability shall not apply to liability for death or   *
+    *  personal injury resulting from such party's negligence to the       *
+    *  extent applicable law prohibits such limitation. Some               *
+    *  jurisdictions do not allow the exclusion or limitation of           *
+    *  incidental or consequential damages, so this exclusion and          *
+    *  limitation may not apply to You.                                    *
+    *                                                                      *
+    ************************************************************************
+
+    8. Litigation
+    -------------
+
+    Any litigation relating to this License may be brought only in the
+    courts of a jurisdiction where the defendant maintains its principal
+    place of business and such litigation shall be governed by laws of that
+    jurisdiction, without reference to its conflict-of-law provisions.
+    Nothing in this Section shall prevent a party's ability to bring
+    cross-claims or counter-claims.
+
+    9. Miscellaneous
+    ----------------
+
+    This License represents the complete agreement concerning the subject
+    matter hereof. If any provision of this License is held to be
+    unenforceable, such provision shall be reformed only to the extent
+    necessary to make it enforceable. Any law or regulation which provides
+    that the language of a contract shall be construed against the drafter
+    shall not be used to construe this License against a Contributor.
+
+    10. Versions of the License
+    ---------------------------
+
+    10.1. New Versions
+
+    Mozilla Foundation is the license steward. Except as provided in Section
+    10.3, no one other than the license steward has the right to modify or
+    publish new versions of this License. Each version will be given a
+    distinguishing version number.
+
+    10.2. Effect of New Versions
+
+    You may distribute the Covered Software under the terms of the version
+    of the License under which You originally received the Covered Software,
+    or under the terms of any subsequent version published by the license
+    steward.
+
+    10.3. Modified Versions
+
+    If you create software not governed by this License, and you want to
+    create a new license for such software, you may create and use a
+    modified version of this License if you rename the license and remove
+    any references to the name of the license steward (except to note that
+    such modified license differs from this License).
+
+    10.4. Distributing Source Code Form that is Incompatible With Secondary
+    Licenses
+
+    If You choose to distribute Source Code Form that is Incompatible With
+    Secondary Licenses under the terms of this version of the License, the
+    notice described in Exhibit B of this License must be attached.
+
+    Exhibit A - Source Code Form License Notice
+    -------------------------------------------
+
+      This Source Code Form is subject to the terms of the Mozilla Public
+      License, v. 2.0. If a copy of the MPL was not distributed with this
+      file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+    If it is not possible or desirable to put the notice in a particular
+    file, then You may include the notice in a location (such as a LICENSE
+    file in a relevant directory) where a recipient would be likely to look
+    for such a notice.
+
+    You may add additional accurate notices of copyright ownership.
+
+    Exhibit B - "Incompatible With Secondary Licenses" Notice
+    ---------------------------------------------------------
+
+      This Source Code Form is "Incompatible With Secondary Licenses", as
+      defined by the Mozilla Public License, v. 2.0.
+
+    ----------------------------------------
+
+    Copyright (c) 2026 BringYour, Inc.
+
+    This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  86dfa68e0bbd: |
+    Copyright 2013-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   88d9b4eb6057: |
     This is free and unencumbered software released into the public domain.
 
@@ -7437,21 +7874,6 @@ texts:
     LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  582c3022bd01: |
-    Copyright 2018-2021 Observable, Inc.
-    Copyright 2021 Mapbox
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   626ae7655337: |
     Apache License
                                Version 2.0, January 2004
@@ -7662,6 +8084,35 @@ texts:
 
     This product includes software developed at
     SoundCloud Ltd. (http://soundcloud.com/).
+  667e7fd523c8: |
+    Copyright 2010-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+    this file except in compliance with the License. You may obtain a copy of the
+    License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
   671c220b1fc1: |
     Copyright (c) 2016 David Lazar <lazard@mit.edu>
 
@@ -7738,35 +8189,6 @@ texts:
     Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
 
     THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-  0986d9394490: |
-    Copyright 2010-2024 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
-
-    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
-
-    Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University
-
-    Licensed under the Apache License, Version 2.0 (the "License"); you may not use
-    this file except in compliance with the License. You may obtain a copy of the
-    License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-    Unless required by applicable law or agreed to in writing, software distributed
-    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
-    CONDITIONS OF ANY KIND, either express or implied. See the License for the
-    specific language governing permissions and limitations under the License.
   2034cce3b6fa: |
     Copyright (c) 2015, Contributors
 
@@ -8251,20 +8673,6 @@ texts:
     The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  7842a8201262: |
-    Copyright 2013-2021 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   8148e83203ed: |
     Licensed under the Play Integrity API Terms of Service:
     https://developer.android.com/google/play/integrity/overview#tos
@@ -9037,52 +9445,6 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
-  344678387be8: |
-    Copyright (c) 2026 BringYour, Inc.
-
-    This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-
-    ************************************************************************
-    *                                                                      *
-    *  6. Disclaimer of Warranty                                           *
-    *  -------------------------                                           *
-    *                                                                      *
-    *  Covered Software is provided under this License on an "as is"       *
-    *  basis, without warranty of any kind, either expressed, implied, or  *
-    *  statutory, including, without limitation, warranties that the       *
-    *  Covered Software is free of defects, merchantable, fit for a        *
-    *  particular purpose or non-infringing. The entire risk as to the     *
-    *  quality and performance of the Covered Software is with You.        *
-    *  Should any Covered Software prove defective in any respect, You     *
-    *  (not any Contributor) assume the cost of any necessary servicing,   *
-    *  repair, or correction. This disclaimer of warranty constitutes an   *
-    *  essential part of this License. No use of any Covered Software is   *
-    *  authorized under this License except under this disclaimer.         *
-    *                                                                      *
-    ************************************************************************
-
-    ************************************************************************
-    *                                                                      *
-    *  7. Limitation of Liability                                          *
-    *  --------------------------                                          *
-    *                                                                      *
-    *  Under no circumstances and under no legal theory, whether tort      *
-    *  (including negligence), contract, or otherwise, shall any           *
-    *  Contributor, or anyone who distributes Covered Software as          *
-    *  permitted above, be liable to You for any direct, indirect,         *
-    *  special, incidental, or consequential damages of any character      *
-    *  including, without limitation, damages for lost profits, loss of    *
-    *  goodwill, work stoppage, computer failure or malfunction, or any    *
-    *  and all other commercial damages or losses, even if such party      *
-    *  shall have been informed of the possibility of such damages. This   *
-    *  limitation of liability shall not apply to liability for death or   *
-    *  personal injury resulting from such party's negligence to the       *
-    *  extent applicable law prohibits such limitation. Some               *
-    *  jurisdictions do not allow the exclusion or limitation of           *
-    *  incidental or consequential damages, so this exclusion and          *
-    *  limitation may not apply to You.                                    *
-    *                                                                      *
-    ************************************************************************
   440688406aeb: |
     Copyright (c) 2013, John Beisley <johnbeisleyuk@gmail.com>
     All rights reserved.
@@ -9397,20 +9759,6 @@ texts:
        WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
        See the License for the specific language governing permissions and
        limitations under the License.
-  a09b0d6d76e7: |
-    Copyright 2015-2022 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   a060a98ea206: |
     The MIT License (MIT)
 
@@ -9721,35 +10069,6 @@ texts:
     The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  b989d9085148: |
-    Copyright 2010-2021 Mike Bostock
-    Copyright 2001 Robert Penner
-    All rights reserved.
-
-    Redistribution and use in source and binary forms, with or without modification,
-    are permitted provided that the following conditions are met:
-
-    * Redistributions of source code must retain the above copyright notice, this
-      list of conditions and the following disclaimer.
-
-    * Redistributions in binary form must reproduce the above copyright notice,
-      this list of conditions and the following disclaimer in the documentation
-      and/or other materials provided with the distribution.
-
-    * Neither the name of the author nor the names of contributors may be used to
-      endorse or promote products derived from this software without specific prior
-      written permission.
-
-    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-    WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
-    ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-    (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-    LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-    ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   b5192d528f8b: |
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -9963,32 +10282,266 @@ texts:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
     ```
-  cc2838265743: |
-    MIT License
+  cc5756f5aae6: |
+    Mozilla Public License Version 2.0
+    ==================================
 
-    Copyright (c) 2026 BigDargon
+    1. Definitions
+    --------------
 
-    Permission is hereby granted, free of charge, to any person obtaining a copy
-    of this software and associated documentation files (the "Software"), to deal
-    in the Software without restriction, including without limitation the rights
-    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-    copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
+    1.1. "Contributor"
+        means each individual or legal entity that creates, contributes to
+        the creation of, or owns Covered Software.
 
-    The above copyright notice and this permission notice shall be included in all
-    copies or substantial portions of the Software.
+    1.2. "Contributor Version"
+        means the combination of the Contributions of others (if any) used
+        by a Contributor and that particular Contributor's Contribution.
 
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-    SOFTWARE.
-  cda0debc4921: |
-    Copyright (c) 2024 BringYour, Inc.
+    1.3. "Contribution"
+        means Covered Software of a particular Contributor.
 
-    This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+    1.4. "Covered Software"
+        means Source Code Form to which the initial Contributor has attached
+        the notice in Exhibit A, the Executable Form of such Source Code
+        Form, and Modifications of such Source Code Form, in each case
+        including portions thereof.
+
+    1.5. "Incompatible With Secondary Licenses"
+        means
+
+        (a) that the initial Contributor has attached the notice described
+            in Exhibit B to the Covered Software; or
+
+        (b) that the Covered Software was made available under the terms of
+            version 1.1 or earlier of the License, but not also under the
+            terms of a Secondary License.
+
+    1.6. "Executable Form"
+        means any form of the work other than Source Code Form.
+
+    1.7. "Larger Work"
+        means a work that combines Covered Software with other material, in
+        a separate file or files, that is not Covered Software.
+
+    1.8. "License"
+        means this document.
+
+    1.9. "Licensable"
+        means having the right to grant, to the maximum extent possible,
+        whether at the time of the initial grant or subsequently, any and
+        all of the rights conveyed by this License.
+
+    1.10. "Modifications"
+        means any of the following:
+
+        (a) any file in Source Code Form that results from an addition to,
+            deletion from, or modification of the contents of Covered
+            Software; or
+
+        (b) any new file in Source Code Form that contains any Covered
+            Software.
+
+    1.11. "Patent Claims" of a Contributor
+        means any patent claim(s), including without limitation, method,
+        process, and apparatus claims, in any patent Licensable by such
+        Contributor that would be infringed, but for the grant of the
+        License, by the making, using, selling, offering for sale, having
+        made, import, or transfer of either its Contributions or its
+        Contributor Version.
+
+    1.12. "Secondary License"
+        means either the GNU General Public License, Version 2.0, the GNU
+        Lesser General Public License, Version 2.1, the GNU Affero General
+        Public License, Version 3.0, or any later versions of those
+        licenses.
+
+    1.13. "Source Code Form"
+        means the form of the work preferred for making modifications.
+
+    1.14. "You" (or "Your")
+        means an individual or a legal entity exercising rights under this
+        License. For legal entities, "You" includes any entity that
+        controls, is controlled by, or is under common control with You. For
+        purposes of this definition, "control" means (a) the power, direct
+        or indirect, to cause the direction or management of such entity,
+        whether by contract or otherwise, or (b) ownership of more than
+        fifty percent (50%) of the outstanding shares or beneficial
+        ownership of such entity.
+
+    2. License Grants and Conditions
+    --------------------------------
+
+    2.1. Grants
+
+    Each Contributor hereby grants You a world-wide, royalty-free,
+    non-exclusive license:
+
+    (a) under intellectual property rights (other than patent or trademark)
+        Licensable by such Contributor to use, reproduce, make available,
+        modify, display, perform, distribute, and otherwise exploit its
+        Contributions, either on an unmodified basis, with Modifications, or
+        as part of a Larger Work; and
+
+    (b) under Patent Claims of such Contributor to make, use, sell, offer
+        for sale, have made, import, and otherwise transfer either its
+        Contributions or its Contributor Version.
+
+    2.2. Effective Date
+
+    The licenses granted in Section 2.1 with respect to any Contribution
+    become effective for each Contribution on the date the Contributor first
+    distributes such Contribution.
+
+    2.3. Limitations on Grant Scope
+
+    The licenses granted in this Section 2 are the only rights granted under
+    this License. No additional rights or licenses will be implied from the
+    distribution or licensing of Covered Software under this License.
+    Notwithstanding Section 2.1(b) above, no patent license is granted by a
+    Contributor:
+
+    (a) for any code that a Contributor has removed from Covered Software;
+        or
+
+    (b) for infringements caused by: (i) Your and any other third party's
+        modifications of Covered Software, or (ii) the combination of its
+        Contributions with other software (except as part of its Contributor
+        Version); or
+
+    (c) under Patent Claims infringed by Covered Software in the absence of
+        its Contributions.
+
+    This License does not grant any rights in the trademarks, service marks,
+    or logos of any Contributor (except as may be necessary to comply with
+    the notice requirements in Section 3.4).
+
+    2.4. Subsequent Licenses
+
+    No Contributor makes additional grants as a result of Your choice to
+    distribute the Covered Software under a subsequent version of this
+    License (see Section 10.2) or under the terms of a Secondary License (if
+    permitted under the terms of Section 3.3).
+
+    2.5. Representation
+
+    Each Contributor represents that the Contributor believes its
+    Contributions are its original creation(s) or it has sufficient rights
+    to grant the rights to its Contributions conveyed by this License.
+
+    2.6. Fair Use
+
+    This License is not intended to limit any rights You have under
+    applicable copyright doctrines of fair use, fair dealing, or other
+    equivalents.
+
+    2.7. Conditions
+
+    Sections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted
+    in Section 2.1.
+
+    3. Responsibilities
+    -------------------
+
+    3.1. Distribution of Source Form
+
+    All distribution of Covered Software in Source Code Form, including any
+    Modifications that You create or to which You contribute, must be under
+    the terms of this License. You must inform recipients that the Source
+    Code Form of the Covered Software is governed by the terms of this
+    License, and how they can obtain a copy of this License. You may not
+    attempt to alter or restrict the recipients' rights in the Source Code
+    Form.
+
+    3.2. Distribution of Executable Form
+
+    If You distribute Covered Software in Executable Form then:
+
+    (a) such Covered Software must also be made available in Source Code
+        Form, as described in Section 3.1, and You must inform recipients of
+        the Executable Form how they can obtain a copy of such Source Code
+        Form by reasonable means in a timely manner, at a charge no more
+        than the cost of distribution to the recipient; and
+
+    (b) You may distribute such Executable Form under the terms of this
+        License, or sublicense it under different terms, provided that the
+        license for the Executable Form does not attempt to limit or alter
+        the recipients' rights in the Source Code Form under this License.
+
+    3.3. Distribution of a Larger Work
+
+    You may create and distribute a Larger Work under terms of Your choice,
+    provided that You also comply with the requirements of this License for
+    the Covered Software. If the Larger Work is a combination of Covered
+    Software with a work governed by one or more Secondary Licenses, and the
+    Covered Software is not Incompatible With Secondary Licenses, this
+    License permits You to additionally distribute such Covered Software
+    under the terms of such Secondary License(s), so that the recipient of
+    the Larger Work may, at their option, further distribute the Covered
+    Software under the terms of either this License or such Secondary
+    License(s).
+
+    3.4. Notices
+
+    You may not remove or alter the substance of any license notices
+    (including copyright notices, patent notices, disclaimers of warranty,
+    or limitations of liability) contained within the Source Code Form of
+    the Covered Software, except that You may alter any license notices to
+    the extent required to remedy known factual inaccuracies.
+
+    3.5. Application of Additional Terms
+
+    You may choose to offer, and to charge a fee for, warranty, support,
+    indemnity or liability obligations to one or more recipients of Covered
+    Software. However, You may do so only on Your own behalf, and not on
+    behalf of any Contributor. You must make it absolutely clear that any
+    such warranty, support, indemnity, or liability obligation is offered by
+    You alone, and You hereby agree to indemnify every Contributor for any
+    liability incurred by such Contributor as a result of warranty, support,
+    indemnity or liability terms You offer. You may include additional
+    disclaimers of warranty and limitations of liability specific to any
+    jurisdiction.
+
+    4. Inability to Comply Due to Statute or Regulation
+    ---------------------------------------------------
+
+    If it is impossible for You to comply with any of the terms of this
+    License with respect to some or all of the Covered Software due to
+    statute, judicial order, or regulation then You must: (a) comply with
+    the terms of this License to the maximum extent possible; and (b)
+    describe the limitations and the code they affect. Such description must
+    be placed in a text file included with all distributions of the Covered
+    Software under this License. Except to the extent prohibited by statute
+    or regulation, such description must be sufficiently detailed for a
+    recipient of ordinary skill to be able to understand it.
+
+    5. Termination
+    --------------
+
+    5.1. The rights granted under this License will terminate automatically
+    if You fail to comply with any of its terms. However, if You become
+    compliant, then the rights granted under this License from a particular
+    Contributor are reinstated (a) provisionally, unless and until such
+    Contributor explicitly and finally terminates Your grants, and (b) on an
+    ongoing basis, if such Contributor fails to notify You of the
+    non-compliance by some reasonable means prior to 60 days after You have
+    come back into compliance. Moreover, Your grants from a particular
+    Contributor are reinstated on an ongoing basis if such Contributor
+    notifies You of the non-compliance by some reasonable means, this is the
+    first time You have received notice of non-compliance with this License
+    from such Contributor, and You become compliant prior to 30 days after
+    Your receipt of the notice.
+
+    5.2. If You initiate litigation against any entity by asserting a patent
+    infringement claim (excluding declaratory judgment actions,
+    counter-claims, and cross-claims) alleging that a Contributor Version
+    directly or indirectly infringes any patent, then the rights granted to
+    You by any and all Contributors for the Covered Software under Section
+    2.1 of this License shall terminate.
+
+    5.3. In the event of termination under Sections 5.1 or 5.2 above, all
+    end user license agreements (excluding distributors and resellers) which
+    have been validly granted by You or Your distributors under this License
+    prior to termination shall survive termination.
 
     ************************************************************************
     *                                                                      *
@@ -10031,6 +10584,486 @@ texts:
     *  limitation may not apply to You.                                    *
     *                                                                      *
     ************************************************************************
+
+    8. Litigation
+    -------------
+
+    Any litigation relating to this License may be brought only in the
+    courts of a jurisdiction where the defendant maintains its principal
+    place of business and such litigation shall be governed by laws of that
+    jurisdiction, without reference to its conflict-of-law provisions.
+    Nothing in this Section shall prevent a party's ability to bring
+    cross-claims or counter-claims.
+
+    9. Miscellaneous
+    ----------------
+
+    This License represents the complete agreement concerning the subject
+    matter hereof. If any provision of this License is held to be
+    unenforceable, such provision shall be reformed only to the extent
+    necessary to make it enforceable. Any law or regulation which provides
+    that the language of a contract shall be construed against the drafter
+    shall not be used to construe this License against a Contributor.
+
+    10. Versions of the License
+    ---------------------------
+
+    10.1. New Versions
+
+    Mozilla Foundation is the license steward. Except as provided in Section
+    10.3, no one other than the license steward has the right to modify or
+    publish new versions of this License. Each version will be given a
+    distinguishing version number.
+
+    10.2. Effect of New Versions
+
+    You may distribute the Covered Software under the terms of the version
+    of the License under which You originally received the Covered Software,
+    or under the terms of any subsequent version published by the license
+    steward.
+
+    10.3. Modified Versions
+
+    If you create software not governed by this License, and you want to
+    create a new license for such software, you may create and use a
+    modified version of this License if you rename the license and remove
+    any references to the name of the license steward (except to note that
+    such modified license differs from this License).
+
+    10.4. Distributing Source Code Form that is Incompatible With Secondary
+    Licenses
+
+    If You choose to distribute Source Code Form that is Incompatible With
+    Secondary Licenses under the terms of this version of the License, the
+    notice described in Exhibit B of this License must be attached.
+
+    Exhibit A - Source Code Form License Notice
+    -------------------------------------------
+
+      This Source Code Form is subject to the terms of the Mozilla Public
+      License, v. 2.0. If a copy of the MPL was not distributed with this
+      file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+    If it is not possible or desirable to put the notice in a particular
+    file, then You may include the notice in a location (such as a LICENSE
+    file in a relevant directory) where a recipient would be likely to look
+    for such a notice.
+
+    You may add additional accurate notices of copyright ownership.
+
+    Exhibit B - "Incompatible With Secondary Licenses" Notice
+    ---------------------------------------------------------
+
+      This Source Code Form is "Incompatible With Secondary Licenses", as
+      defined by the Mozilla Public License, v. 2.0.
+
+    ----------------------------------------
+
+    Copyright (c) 2023 BringYour, Inc.
+
+    This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  cc2838265743: |
+    MIT License
+
+    Copyright (c) 2026 BigDargon
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+  cf913a1870c2: |
+    Mozilla Public License Version 2.0
+    ==================================
+
+    1. Definitions
+    --------------
+
+    1.1. "Contributor"
+        means each individual or legal entity that creates, contributes to
+        the creation of, or owns Covered Software.
+
+    1.2. "Contributor Version"
+        means the combination of the Contributions of others (if any) used
+        by a Contributor and that particular Contributor's Contribution.
+
+    1.3. "Contribution"
+        means Covered Software of a particular Contributor.
+
+    1.4. "Covered Software"
+        means Source Code Form to which the initial Contributor has attached
+        the notice in Exhibit A, the Executable Form of such Source Code
+        Form, and Modifications of such Source Code Form, in each case
+        including portions thereof.
+
+    1.5. "Incompatible With Secondary Licenses"
+        means
+
+        (a) that the initial Contributor has attached the notice described
+            in Exhibit B to the Covered Software; or
+
+        (b) that the Covered Software was made available under the terms of
+            version 1.1 or earlier of the License, but not also under the
+            terms of a Secondary License.
+
+    1.6. "Executable Form"
+        means any form of the work other than Source Code Form.
+
+    1.7. "Larger Work"
+        means a work that combines Covered Software with other material, in
+        a separate file or files, that is not Covered Software.
+
+    1.8. "License"
+        means this document.
+
+    1.9. "Licensable"
+        means having the right to grant, to the maximum extent possible,
+        whether at the time of the initial grant or subsequently, any and
+        all of the rights conveyed by this License.
+
+    1.10. "Modifications"
+        means any of the following:
+
+        (a) any file in Source Code Form that results from an addition to,
+            deletion from, or modification of the contents of Covered
+            Software; or
+
+        (b) any new file in Source Code Form that contains any Covered
+            Software.
+
+    1.11. "Patent Claims" of a Contributor
+        means any patent claim(s), including without limitation, method,
+        process, and apparatus claims, in any patent Licensable by such
+        Contributor that would be infringed, but for the grant of the
+        License, by the making, using, selling, offering for sale, having
+        made, import, or transfer of either its Contributions or its
+        Contributor Version.
+
+    1.12. "Secondary License"
+        means either the GNU General Public License, Version 2.0, the GNU
+        Lesser General Public License, Version 2.1, the GNU Affero General
+        Public License, Version 3.0, or any later versions of those
+        licenses.
+
+    1.13. "Source Code Form"
+        means the form of the work preferred for making modifications.
+
+    1.14. "You" (or "Your")
+        means an individual or a legal entity exercising rights under this
+        License. For legal entities, "You" includes any entity that
+        controls, is controlled by, or is under common control with You. For
+        purposes of this definition, "control" means (a) the power, direct
+        or indirect, to cause the direction or management of such entity,
+        whether by contract or otherwise, or (b) ownership of more than
+        fifty percent (50%) of the outstanding shares or beneficial
+        ownership of such entity.
+
+    2. License Grants and Conditions
+    --------------------------------
+
+    2.1. Grants
+
+    Each Contributor hereby grants You a world-wide, royalty-free,
+    non-exclusive license:
+
+    (a) under intellectual property rights (other than patent or trademark)
+        Licensable by such Contributor to use, reproduce, make available,
+        modify, display, perform, distribute, and otherwise exploit its
+        Contributions, either on an unmodified basis, with Modifications, or
+        as part of a Larger Work; and
+
+    (b) under Patent Claims of such Contributor to make, use, sell, offer
+        for sale, have made, import, and otherwise transfer either its
+        Contributions or its Contributor Version.
+
+    2.2. Effective Date
+
+    The licenses granted in Section 2.1 with respect to any Contribution
+    become effective for each Contribution on the date the Contributor first
+    distributes such Contribution.
+
+    2.3. Limitations on Grant Scope
+
+    The licenses granted in this Section 2 are the only rights granted under
+    this License. No additional rights or licenses will be implied from the
+    distribution or licensing of Covered Software under this License.
+    Notwithstanding Section 2.1(b) above, no patent license is granted by a
+    Contributor:
+
+    (a) for any code that a Contributor has removed from Covered Software;
+        or
+
+    (b) for infringements caused by: (i) Your and any other third party's
+        modifications of Covered Software, or (ii) the combination of its
+        Contributions with other software (except as part of its Contributor
+        Version); or
+
+    (c) under Patent Claims infringed by Covered Software in the absence of
+        its Contributions.
+
+    This License does not grant any rights in the trademarks, service marks,
+    or logos of any Contributor (except as may be necessary to comply with
+    the notice requirements in Section 3.4).
+
+    2.4. Subsequent Licenses
+
+    No Contributor makes additional grants as a result of Your choice to
+    distribute the Covered Software under a subsequent version of this
+    License (see Section 10.2) or under the terms of a Secondary License (if
+    permitted under the terms of Section 3.3).
+
+    2.5. Representation
+
+    Each Contributor represents that the Contributor believes its
+    Contributions are its original creation(s) or it has sufficient rights
+    to grant the rights to its Contributions conveyed by this License.
+
+    2.6. Fair Use
+
+    This License is not intended to limit any rights You have under
+    applicable copyright doctrines of fair use, fair dealing, or other
+    equivalents.
+
+    2.7. Conditions
+
+    Sections 3.1, 3.2, 3.3, and 3.4 are conditions of the licenses granted
+    in Section 2.1.
+
+    3. Responsibilities
+    -------------------
+
+    3.1. Distribution of Source Form
+
+    All distribution of Covered Software in Source Code Form, including any
+    Modifications that You create or to which You contribute, must be under
+    the terms of this License. You must inform recipients that the Source
+    Code Form of the Covered Software is governed by the terms of this
+    License, and how they can obtain a copy of this License. You may not
+    attempt to alter or restrict the recipients' rights in the Source Code
+    Form.
+
+    3.2. Distribution of Executable Form
+
+    If You distribute Covered Software in Executable Form then:
+
+    (a) such Covered Software must also be made available in Source Code
+        Form, as described in Section 3.1, and You must inform recipients of
+        the Executable Form how they can obtain a copy of such Source Code
+        Form by reasonable means in a timely manner, at a charge no more
+        than the cost of distribution to the recipient; and
+
+    (b) You may distribute such Executable Form under the terms of this
+        License, or sublicense it under different terms, provided that the
+        license for the Executable Form does not attempt to limit or alter
+        the recipients' rights in the Source Code Form under this License.
+
+    3.3. Distribution of a Larger Work
+
+    You may create and distribute a Larger Work under terms of Your choice,
+    provided that You also comply with the requirements of this License for
+    the Covered Software. If the Larger Work is a combination of Covered
+    Software with a work governed by one or more Secondary Licenses, and the
+    Covered Software is not Incompatible With Secondary Licenses, this
+    License permits You to additionally distribute such Covered Software
+    under the terms of such Secondary License(s), so that the recipient of
+    the Larger Work may, at their option, further distribute the Covered
+    Software under the terms of either this License or such Secondary
+    License(s).
+
+    3.4. Notices
+
+    You may not remove or alter the substance of any license notices
+    (including copyright notices, patent notices, disclaimers of warranty,
+    or limitations of liability) contained within the Source Code Form of
+    the Covered Software, except that You may alter any license notices to
+    the extent required to remedy known factual inaccuracies.
+
+    3.5. Application of Additional Terms
+
+    You may choose to offer, and to charge a fee for, warranty, support,
+    indemnity or liability obligations to one or more recipients of Covered
+    Software. However, You may do so only on Your own behalf, and not on
+    behalf of any Contributor. You must make it absolutely clear that any
+    such warranty, support, indemnity, or liability obligation is offered by
+    You alone, and You hereby agree to indemnify every Contributor for any
+    liability incurred by such Contributor as a result of warranty, support,
+    indemnity or liability terms You offer. You may include additional
+    disclaimers of warranty and limitations of liability specific to any
+    jurisdiction.
+
+    4. Inability to Comply Due to Statute or Regulation
+    ---------------------------------------------------
+
+    If it is impossible for You to comply with any of the terms of this
+    License with respect to some or all of the Covered Software due to
+    statute, judicial order, or regulation then You must: (a) comply with
+    the terms of this License to the maximum extent possible; and (b)
+    describe the limitations and the code they affect. Such description must
+    be placed in a text file included with all distributions of the Covered
+    Software under this License. Except to the extent prohibited by statute
+    or regulation, such description must be sufficiently detailed for a
+    recipient of ordinary skill to be able to understand it.
+
+    5. Termination
+    --------------
+
+    5.1. The rights granted under this License will terminate automatically
+    if You fail to comply with any of its terms. However, if You become
+    compliant, then the rights granted under this License from a particular
+    Contributor are reinstated (a) provisionally, unless and until such
+    Contributor explicitly and finally terminates Your grants, and (b) on an
+    ongoing basis, if such Contributor fails to notify You of the
+    non-compliance by some reasonable means prior to 60 days after You have
+    come back into compliance. Moreover, Your grants from a particular
+    Contributor are reinstated on an ongoing basis if such Contributor
+    notifies You of the non-compliance by some reasonable means, this is the
+    first time You have received notice of non-compliance with this License
+    from such Contributor, and You become compliant prior to 30 days after
+    Your receipt of the notice.
+
+    5.2. If You initiate litigation against any entity by asserting a patent
+    infringement claim (excluding declaratory judgment actions,
+    counter-claims, and cross-claims) alleging that a Contributor Version
+    directly or indirectly infringes any patent, then the rights granted to
+    You by any and all Contributors for the Covered Software under Section
+    2.1 of this License shall terminate.
+
+    5.3. In the event of termination under Sections 5.1 or 5.2 above, all
+    end user license agreements (excluding distributors and resellers) which
+    have been validly granted by You or Your distributors under this License
+    prior to termination shall survive termination.
+
+    ************************************************************************
+    *                                                                      *
+    *  6. Disclaimer of Warranty                                           *
+    *  -------------------------                                           *
+    *                                                                      *
+    *  Covered Software is provided under this License on an "as is"       *
+    *  basis, without warranty of any kind, either expressed, implied, or  *
+    *  statutory, including, without limitation, warranties that the       *
+    *  Covered Software is free of defects, merchantable, fit for a        *
+    *  particular purpose or non-infringing. The entire risk as to the     *
+    *  quality and performance of the Covered Software is with You.        *
+    *  Should any Covered Software prove defective in any respect, You     *
+    *  (not any Contributor) assume the cost of any necessary servicing,   *
+    *  repair, or correction. This disclaimer of warranty constitutes an   *
+    *  essential part of this License. No use of any Covered Software is   *
+    *  authorized under this License except under this disclaimer.         *
+    *                                                                      *
+    ************************************************************************
+
+    ************************************************************************
+    *                                                                      *
+    *  7. Limitation of Liability                                          *
+    *  --------------------------                                          *
+    *                                                                      *
+    *  Under no circumstances and under no legal theory, whether tort      *
+    *  (including negligence), contract, or otherwise, shall any           *
+    *  Contributor, or anyone who distributes Covered Software as          *
+    *  permitted above, be liable to You for any direct, indirect,         *
+    *  special, incidental, or consequential damages of any character      *
+    *  including, without limitation, damages for lost profits, loss of    *
+    *  goodwill, work stoppage, computer failure or malfunction, or any    *
+    *  and all other commercial damages or losses, even if such party      *
+    *  shall have been informed of the possibility of such damages. This   *
+    *  limitation of liability shall not apply to liability for death or   *
+    *  personal injury resulting from such party's negligence to the       *
+    *  extent applicable law prohibits such limitation. Some               *
+    *  jurisdictions do not allow the exclusion or limitation of           *
+    *  incidental or consequential damages, so this exclusion and          *
+    *  limitation may not apply to You.                                    *
+    *                                                                      *
+    ************************************************************************
+
+    8. Litigation
+    -------------
+
+    Any litigation relating to this License may be brought only in the
+    courts of a jurisdiction where the defendant maintains its principal
+    place of business and such litigation shall be governed by laws of that
+    jurisdiction, without reference to its conflict-of-law provisions.
+    Nothing in this Section shall prevent a party's ability to bring
+    cross-claims or counter-claims.
+
+    9. Miscellaneous
+    ----------------
+
+    This License represents the complete agreement concerning the subject
+    matter hereof. If any provision of this License is held to be
+    unenforceable, such provision shall be reformed only to the extent
+    necessary to make it enforceable. Any law or regulation which provides
+    that the language of a contract shall be construed against the drafter
+    shall not be used to construe this License against a Contributor.
+
+    10. Versions of the License
+    ---------------------------
+
+    10.1. New Versions
+
+    Mozilla Foundation is the license steward. Except as provided in Section
+    10.3, no one other than the license steward has the right to modify or
+    publish new versions of this License. Each version will be given a
+    distinguishing version number.
+
+    10.2. Effect of New Versions
+
+    You may distribute the Covered Software under the terms of the version
+    of the License under which You originally received the Covered Software,
+    or under the terms of any subsequent version published by the license
+    steward.
+
+    10.3. Modified Versions
+
+    If you create software not governed by this License, and you want to
+    create a new license for such software, you may create and use a
+    modified version of this License if you rename the license and remove
+    any references to the name of the license steward (except to note that
+    such modified license differs from this License).
+
+    10.4. Distributing Source Code Form that is Incompatible With Secondary
+    Licenses
+
+    If You choose to distribute Source Code Form that is Incompatible With
+    Secondary Licenses under the terms of this version of the License, the
+    notice described in Exhibit B of this License must be attached.
+
+    Exhibit A - Source Code Form License Notice
+    -------------------------------------------
+
+      This Source Code Form is subject to the terms of the Mozilla Public
+      License, v. 2.0. If a copy of the MPL was not distributed with this
+      file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+    If it is not possible or desirable to put the notice in a particular
+    file, then You may include the notice in a location (such as a LICENSE
+    file in a relevant directory) where a recipient would be likely to look
+    for such a notice.
+
+    You may add additional accurate notices of copyright ownership.
+
+    Exhibit B - "Incompatible With Secondary Licenses" Notice
+    ---------------------------------------------------------
+
+      This Source Code Form is "Incompatible With Secondary Licenses", as
+      defined by the Mozilla Public License, v. 2.0.
+
+    ----------------------------------------
+
+    Copyright (c) 2024 BringYour, Inc.
+
+    This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
   d1ccc4ca3d0d: |
     This library is provided by Google under the Android Software Development Kit
     License Agreement:
@@ -10438,34 +11471,6 @@ texts:
     COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
     IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
     CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  e008c5e25a6b: |
-    Copyright 2010-2021 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
-  e51cba0e4fa1: |
-    Copyright 2012-2023 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   e386a66ee99a: |
     # MIT License
 
@@ -10604,6 +11609,20 @@ texts:
     CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
     OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  f5dff44740d5: |
+    Copyright 2015-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   f5ecc63f26b1: |
     MIT License
 
@@ -10672,6 +11691,21 @@ texts:
     *  limitation may not apply to You.                                    *
     *                                                                      *
     ************************************************************************
+  f7e8b7069fb7: |
+    Copyright 2018-2026 Observable, Inc.
+    Copyright 2021 Mapbox
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   f9c6da891840: |
     Copyright (c) 2011 Alexander Shtuchkin
 
@@ -10730,20 +11764,6 @@ texts:
     LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  faa682e3e430: |
-    Copyright 2010-2022 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   fe9538ec27e7: |
     (The MIT License)
 
@@ -10768,17 +11788,3 @@ texts:
     CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  ffdc17dc9040: |
-    Copyright 2016-2021 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.

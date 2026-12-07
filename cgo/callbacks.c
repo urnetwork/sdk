@@ -245,6 +245,10 @@ void urnet_invoke_create_api_key(urnet_create_api_key_cb cb, void* user_data, co
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_create_proxy_wg_config(urnet_create_proxy_wg_config_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_crypto_invoice(urnet_crypto_invoice_cb cb, void* user_data) {
 	cb(user_data);
 }
@@ -279,6 +283,14 @@ void urnet_invoke_device_recreated(urnet_device_recreated_cb cb, void* user_data
 
 void urnet_invoke_device_set_name(urnet_device_set_name_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_dns_lookup_window_change(urnet_dns_lookup_window_change_cb cb, void* user_data, const char* dns_lookup_window_json) {
+	cb(user_data, dns_lookup_window_json);
+}
+
+void urnet_invoke_dns_lookups(urnet_dns_lookups_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_change_cb cb, void* user_data, const char* dns_resolver_settings_json) {
@@ -405,11 +417,27 @@ void urnet_invoke_get_referral_network(urnet_get_referral_network_cb cb, void* u
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_get_sign_in_methods(urnet_get_sign_in_methods_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_get_transfer_stats(urnet_get_transfer_stats_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
 
 void urnet_invoke_grid(urnet_grid_cb cb, void* user_data) {
+	cb(user_data);
+}
+
+void urnet_invoke_hotspot_proxy_device_event(urnet_hotspot_proxy_device_event_cb cb, void* user_data, const char* event_json) {
+	cb(user_data, event_json);
+}
+
+void urnet_invoke_hotspot_proxy_devices_change(urnet_hotspot_proxy_devices_change_cb cb, void* user_data, const char* devices_json) {
+	cb(user_data, devices_json);
+}
+
+void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data) {
 	cb(user_data);
 }
 
@@ -479,6 +507,10 @@ void urnet_invoke_network_create(urnet_network_create_cb cb, void* user_data, co
 
 void urnet_invoke_network_delete(urnet_network_delete_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_network_menu_change(urnet_network_menu_change_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_network_peers_change(urnet_network_peers_change_cb cb, void* user_data, const char* network_peers_json) {
@@ -619,6 +651,14 @@ void urnet_invoke_provider_transport_settings_change(urnet_provider_transport_se
 
 void urnet_invoke_provider_transport_status_change(urnet_provider_transport_status_change_cb cb, void* user_data, const char* transport_status_json) {
 	cb(user_data, transport_status_json);
+}
+
+void urnet_invoke_proxy_device_event(urnet_proxy_device_event_cb cb, void* user_data, const char* event_json) {
+	cb(user_data, event_json);
+}
+
+void urnet_invoke_proxy_devices(urnet_proxy_devices_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_purchase_confirmation(urnet_purchase_confirmation_cb cb, void* user_data, const char* state) {
@@ -921,8 +961,16 @@ void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payme
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_subscription_details(urnet_subscription_details_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_subscription_jwt_out_of_sync(urnet_subscription_jwt_out_of_sync_cb cb, void* user_data, bool server_is_pro) {
 	cb(user_data, server_is_pro);
+}
+
+void urnet_invoke_subscription_state(urnet_subscription_state_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_throughput(urnet_throughput_cb cb, void* user_data) {

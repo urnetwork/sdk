@@ -1223,6 +1223,12 @@ export interface FeedbackViewController {
   stop(): void;
 
   sendFeedback(message: string, starCount: number): void;
+  /**
+   * The why= of the campaign email's feedback link that opened the form. The
+   * next feedback sends it as its email reason (only the emails' reason ids,
+   * never free text); a sent feedback clears it, a failed one keeps it.
+   */
+  setEmailReason(why: string): void;
   addIsSendingFeedbackListener(cb: (sending: boolean) => void): Unsubscribe;
   /** One result per send, delivered before the sending state returns to false. */
   addFeedbackSendErrorListener(cb: (message: string) => void): Unsubscribe;
@@ -1231,7 +1237,12 @@ export interface FeedbackViewController {
 
 /** AccountHost.redeemBalanceCodeOutcome result through its json tags */
 export interface BalanceCodeRedeemOutcome {
-  outcome: "redeemed" | "already_redeemed" | "invalid" | "unknown";
+  /**
+   * own_gift and welcome_offer: a discounted gift pack's year the server
+   * refused on the buyer's account or on a welcome-offer account; nothing was
+   * used up (owner, 2026-11-30)
+   */
+  outcome: "redeemed" | "already_redeemed" | "invalid" | "unknown" | "own_gift" | "welcome_offer";
   transfer_balance?: {
     transfer_balance_id: string;
     start_time: string;
@@ -1245,8 +1256,8 @@ export interface BalanceCodeRedeemOutcome {
    * start_time, instead of now.
    */
   pro?: { start_time: string; end_time: string; queued: boolean };
-  /** the server's rejection, when it answered */
-  error?: { message: string };
+  /** the server's rejection, when it answered; code names a refusal the apps word themselves (gift_own_gift, gift_welcome_offer) */
+  error?: { message: string; code?: string };
   /** the redeem call's own failure, when it got no answer */
   transport_error?: { message: string; kind: "http" | "network" | "timeout" | "parse"; is_timeout: boolean };
 }

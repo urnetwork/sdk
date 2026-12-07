@@ -3,9 +3,9 @@ package sdk
 // device_remote_post_quantum.go -- the device's post-quantum notice
 // (post_quantum_unavailable.go) across the device rpc. The device process
 // decides it (device_local_post_quantum.go); a DeviceRemote mirrors it the
-// way it mirrors the client limit status: a getter that reads through, the
-// device's listener forwarded over the reverse rpc and re-emitted, and the
-// last value kept for while the device process cannot be reached.
+// way it mirrors the client limit status: a getter that answers the last
+// value, which the reads in the background (device_remote_getter_read.go) and
+// the device's listener, forwarded over the reverse rpc and re-emitted, keep.
 //
 // Compatible with every device process of the current rpc version. The
 // listener is added as a compatible listener and the getter allows a missing
@@ -16,6 +16,8 @@ package sdk
 // the listener, so the device process never pushes it one.
 
 import (
+	"reflect"
+
 	"github.com/urnetwork/connect"
 )
 
@@ -48,24 +50,37 @@ func (self *DeviceRemotePostQuantumUnavailable) toPostQuantumUnavailable() *Post
 	}
 }
 
-// GetPostQuantumUnavailable reads through to the local device, which decides
-// the notice (on ios, the packet tunnel extension). With no service it
-// answers the last notice the device answered or pushed. A device process too
-// old to answer keeps its rpc session and reads no notice.
+// GetPostQuantumUnavailable answers the last notice the local device, which
+// decides it (on ios, the packet tunnel extension), answered or pushed. A
+// device process too old to answer keeps its rpc session and reads no notice.
 func (self *DeviceRemote) GetPostQuantumUnavailable() *PostQuantumUnavailable {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	if self.service != nil {
-		postQuantumUnavailable, err := rpcCallNoArgAllowMissingMethod[*DeviceRemotePostQuantumUnavailable](
-			self.service,
-			"DeviceLocalRpc.GetPostQuantumUnavailable",
-			self.closeService,
-		)
-		if err == nil {
-			self.lastPostQuantumUnavailable = postQuantumUnavailable.toPostQuantumUnavailable()
-		}
-	}
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetPostQuantumUnavailable",
+		func(postQuantumUnavailable *DeviceRemotePostQuantumUnavailable) func() {
+			if postQuantumUnavailable == nil {
+				return nil
+			}
+			answer := postQuantumUnavailable.toPostQuantumUnavailable()
+			changed := !reflect.DeepEqual(self.lastPostQuantumUnavailable, answer)
+			self.lastPostQuantumUnavailable = answer
+			if !changed {
+				return nil
+			}
+			return deviceRemoteTellWithLock(
+				self,
+				self.postQuantumUnavailableChangeListeners,
+				func() *PostQuantumUnavailable {
+					return self.lastPostQuantumUnavailable
+				},
+				PostQuantumUnavailableChangeListener.PostQuantumUnavailableChanged,
+			)
+		},
+		nil,
+	)
 	return self.lastPostQuantumUnavailable
 }
 
@@ -87,8 +102,7 @@ func (self *DeviceRemote) AddPostQuantumUnavailableChangeListener(listener PostQ
 // a disconnect answers the notice the device last published.
 func (self *DeviceRemote) postQuantumUnavailableChanged(postQuantumUnavailable *PostQuantumUnavailable) {
 	listenerList := func() []PostQuantumUnavailableChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		self.lastPostQuantumUnavailable = postQuantumUnavailable
 		return listenerList(self.postQuantumUnavailableChangeListeners)
 	}()

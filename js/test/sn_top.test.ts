@@ -4,9 +4,8 @@
 // fields stay nullable in the types.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
 import { registerTsResolve } from "./ts-resolve.ts";
+import { typeErrors } from "./type-errors.ts";
 
 registerTsResolve();
 const { createURNetworkApiClient } = await import("../src/client.ts");
@@ -87,7 +86,6 @@ test("snTopMe sends the bearer to the caller's detail", async () => {
 });
 
 test("the Protocol leaderboard types keep nulls, enums and lists", () => {
-  const filename = fileURLToPath(new URL("sn_top.fixture.ts", import.meta.url));
   const source = `
     import type { URNetworkApiClient } from "../src/client";
     import type {
@@ -125,18 +123,5 @@ test("the Protocol leaderboard types keep nulls, enums and lists", () => {
     // @ts-expect-error the cutoff can be null
     const notNull: number = snapshot.claimed_cutoff;
   `;
-  const options: ts.CompilerOptions = {
-    strict: true, noEmit: true, skipLibCheck: true,
-    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    noUnusedLocals: false,
-  };
-  const host = ts.createCompilerHost(options);
-  const read = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, languageVersion, onError, shouldCreateNewSourceFile) =>
-    name === filename ? ts.createSourceFile(name, source, languageVersion) :
-      read(name, languageVersion, onError, shouldCreateNewSourceFile);
-  const program = ts.createProgram([filename], options, host);
-  const diagnostics = ts.getPreEmitDiagnostics(program);
-  assert.deepEqual(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, "\n")), []);
+  assert.deepEqual(typeErrors(source, "ESNext"), []);
 });

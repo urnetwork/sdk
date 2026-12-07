@@ -116,6 +116,8 @@ const (
 // clientEventPropKeys is the closed prop set per event name, mirrored from the
 // server schema (server/model/onboarding_event_schema.go). ParseClientEventsJson
 // checks incoming json against it; the constructors cannot stray from it.
+// A purchase event's purchase_id is its attempt's, and a terminal one that can
+// name the store's record carries store_ref (purchase_attempt.go).
 var clientEventPropKeys = map[string][]string{
 	EventOnboardingStepShown:     {"step", "index", "elapsed_ms"},
 	EventOnboardingStepCompleted: {"step", "index", "elapsed_ms"},
@@ -124,14 +126,20 @@ var clientEventPropKeys = map[string][]string{
 	EventOfferCardTapped:         {"plan"},
 	EventOfferCtaTapped:          {"plan", "store"},
 	EventOfferDeclined:           {"control", "elapsed_ms"},
-	EventPurchaseStarted:         {"store", "product", "plan", "trial", "price", "currency", "error_class"},
-	EventPurchaseCompleted:       {"store", "product", "plan", "trial", "price", "currency", "error_class"},
-	EventPurchaseCancelled:       {"store", "product", "plan", "trial", "price", "currency", "error_class"},
-	EventPurchaseFailed:          {"store", "product", "plan", "trial", "price", "currency", "error_class"},
+	EventPurchaseStarted:         {"store", "product", "plan", "trial", "price", "currency", "error_class", "purchase_id"},
+	EventPurchaseCompleted:       {"store", "product", "plan", "trial", "price", "currency", "error_class", "purchase_id", "store_ref"},
+	EventPurchaseCancelled:       {"store", "product", "plan", "trial", "price", "currency", "error_class", "purchase_id"},
+	EventPurchaseFailed:          {"store", "product", "plan", "trial", "price", "currency", "error_class", "purchase_id", "store_ref"},
 	EventConnectFirst:            {},
 	EventWidgetAdded:             {"kind"},
 	EventFeedbackSubmitted:       {"rating", "reason", "has_text", "text"},
 	EventSignupOptoutChanged:     {"product_updates"},
+
+	// the paywall impression (client_events_paywall.go)
+	EventPaywallShown: {"entry_point", "feature", "offer"},
+
+	// the welcome offer decision (client_events_exposure.go)
+	EventOfferScreenEligible: {"surface", "shows", "experiment", "variant"},
 
 	EventReengageReminderScheduled:      {"experiment", "variant", "day", "fire_in_s", "permission", "enabled", "highlight"},
 	EventReengageReminderOpened:         {"day", "highlight"},

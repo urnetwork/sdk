@@ -168,6 +168,7 @@ func stagedProject(language, out string) string {
 	}
 	copyTree(path(language), stage, skip)
 	copyFile(path("LICENSE"), filepath.Join(stage, "LICENSE"))
+	copyFile(path("NOTICE"), filepath.Join(stage, "NOTICE"))
 	for _, name := range []string{"pyproject.toml", "pom.xml", "Cargo.toml", "urnetwork-sdk.gemspec", "URnetwork.SDK.csproj"} {
 		p := filepath.Join(stage, name)
 		if !exists(p) {

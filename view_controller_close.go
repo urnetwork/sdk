@@ -33,6 +33,12 @@ func (self *viewControllerManager) CloseBlockActionViewController(vc *BlockActio
 	}
 }
 
+func (self *viewControllerManager) CloseDnsLookupViewController(vc *DnsLookupViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}
+
 func (self *viewControllerManager) CloseLocationsViewController(vc *LocationsViewController) {
 	if vc != nil {
 		self.CloseViewController(vc)
@@ -85,6 +91,13 @@ func (self *viewControllerManager) CloseProviderStatusViewController(vc *Provide
 }
 
 func (self *viewControllerManager) CloseClientSessionViewController(vc *ClientSessionViewController) {
+	if vc != nil {
+		self.CloseViewController(vc)
+	}
+}
+
+// Closes a hotspot proxy controller this manager opened; nil is a no-op.
+func (self *viewControllerManager) CloseProxyViewController(vc *ProxyViewController) {
 	if vc != nil {
 		self.CloseViewController(vc)
 	}
