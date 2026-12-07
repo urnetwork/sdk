@@ -399,7 +399,11 @@ func TestSidecarTeamMemberReadChecksBeforeTheAuthStoreLoader(t *testing.T) {
 	store.authStateLock.Lock()
 	unlock := sync.OnceFunc(store.authStateLock.Unlock)
 	defer unlock()
-	finished := runTestTeamPageRead(read, t.Context())
+	finished := make(chan testTeamPageReply, 1)
+	go func() {
+		data, err := read.page(t.Context(), "")
+		finished <- testTeamPageReply{data: data, err: err}
+	}()
 	awaitTestTeamPageLock(t, "(*LocalState).rejectNetworkCredential", finished)
 	fixture.api.Close()
 	unlock()
