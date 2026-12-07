@@ -44,7 +44,7 @@ type fixedWindowMonitor struct {
 	clientIds []connect.Id
 	// createTime approximates connected-since for the fixed destination: the
 	// monitor is created when the fixed client connects (see
-	// cachedWindowMonitor, one instance per remoteUserNatClient value)
+	// cachedWindowMonitorWithLock, one instance per remoteUserNatClient value)
 	createTime time.Time
 }
 
@@ -497,6 +497,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		TransportDelayGoodConnectStall:     defaultTransportDelayGoodConnectStall,
 		TransportDelayBadConnectStall:      defaultTransportDelayBadConnectStall,
 		TransportDelayPromptConnectTimeout: defaultTransportDelayPromptConnectTimeout,
+		transportDelaySuspendTimeout:       defaultTransportDelaySuspendTimeout,
 
 		// a user's retry after acting on the client limit prompt dials at most
 		// this often (DeviceLocal.RetryClientLimit)
@@ -973,6 +974,12 @@ type DeviceLocalSettings struct {
 	//
 	//gomobile:noexport time.Duration — bound as GetTransportDelayPromptConnectTimeoutMillis/SetTransportDelayPromptConnectTimeoutMillis
 	TransportDelayPromptConnectTimeout time.Duration
+	// How long a gap between two readings of a stall is a pause of the process,
+	// as the device slept, which is no time spent connecting
+	// (transport_connect.go). During a stall they are a second apart. Non-positive
+	// counts every gap. Unexported, so the bound settings and the c abi json do
+	// not change.
+	transportDelaySuspendTimeout time.Duration
 	// the least time between two client limit holds RetryClientLimit ends.
 	// Each retry is one dial the platform judges again, and a refusal starts a
 	// new hold of at least 15 minutes, so this bounds the dials an app or a
@@ -1277,6 +1284,9 @@ type DeviceLocal struct {
 	apiMultiClientGenerator   *connect.ApiMultiClientGenerator
 	ownedMultiClientGenerator deviceMultiClientGenerator
 	provider                  *deviceLocalProvider
+	// provider, for a reader that must not wait on stateLock (SetProvidePaused):
+	// set at construction and cleared by close, with it
+	currentProvider atomic.Pointer[deviceLocalProvider]
 	// the enabled subprotocols and their listeners (device_local_subprotocol.go)
 	subprotocols *deviceLocalSubprotocols
 
@@ -1367,8 +1377,8 @@ type DeviceLocal struct {
 	transportConnect *transportConnectWindow
 
 	// a stable windowMonitor instance per remoteUserNatClient for the
-	// fixed/empty monitor types (see cachedWindowMonitor). Guarded by its own
-	// leaf lock so windowMonitor() adds no lock-order edges.
+	// fixed/empty monitor types (see cachedWindowMonitorWithLock). Guarded by
+	// its own leaf lock, which windowMonitor() takes inside stateLock.
 	windowMonitorCacheLock   sync.Mutex
 	windowMonitorCacheClient connect.UserNatClient
 	windowMonitorCache       windowMonitor
@@ -1419,6 +1429,13 @@ type DeviceLocal struct {
 	// forwarded live so the liveness probe timings ease on a slow device.
 	performanceDegraded atomic.Bool
 
+	// The network changes NetworkChanged admits, at most one pending. The
+	// device delivers each on its own goroutine (deliverNetworkChanges): a
+	// host reports them from its ui thread, and a delivery takes stateLock
+	// and closes pooled connections. A change admitted while one is pending
+	// rides on it, since a delivery acts on the state it finds.
+	networkChangeRequests chan struct{}
+
 	// the app and network state the apps report, which declines the
 	// platform's advisory moves (device_local_move.go). Shared with the
 	// provider and every window transport.
@@ -1437,11 +1454,16 @@ type DeviceLocal struct {
 	// it is rebuilt under `stateLock` (via `updateSendRouteWithLock`) whenever
 	// any of those change, and read lock-free by `sendPacket`, so the hot path
 	// does not take `stateLock` once per packet just to read rarely-changing
-	// configuration.
+	// configuration. GetConnectEnabled reads it too: it is published once at
+	// the end of a destination change, so a reader never sees the gap between
+	// the window that closes and the one that replaces it.
 	sendRoute atomic.Pointer[deviceLocalSendRoute]
 
 	remoteUserNatProviderLocalUserNat *connect.LocalUserNat
 	remoteUserNatProvider             *connect.RemoteUserNatProvider
+	// Whether remoteUserNatProvider is set, written beside it under stateLock
+	// and read by GetProvideEnabled without it.
+	provideEnabled atomic.Bool
 	// A saturation rotation detaches its provider before joining it. Keep the
 	// retiring pointer in packet-stat snapshots until its final cumulative
 	// value is folded into the base, and block replacement until both old NAT
@@ -1480,12 +1502,30 @@ type DeviceLocal struct {
 	canRefer             bool
 	allowForeground      bool
 
-	provideMode              ProvideMode
-	provideControlMode       ProvideControlMode // auto, always, network, never
-	provideNetworkMode       ProvideNetworkMode // wifi, cellular
-	offline                  bool
-	vpnInterfaceWhileOffline bool
-	tunnelStarted            bool
+	provideMode        ProvideMode
+	provideControlMode ProvideControlMode // auto, always, network, never
+	provideNetworkMode ProvideNetworkMode // wifi, cellular
+	// The host's own state, reported from its ui thread, which must not wait on
+	// stateLock: a destination change holds it while it builds its window.
+	// Read and written without it.
+	offline                  atomic.Bool
+	vpnInterfaceWhileOffline atomic.Bool
+	tunnelStarted            atomic.Bool
+	// always use extenders (device_local_extender_always.go): the value this
+	// device last applied to its strategy, read with no lock
+	alwaysUseExtenders atomic.Bool
+	// whether the host ever called SetOffline. Before that, offline is only
+	// DefaultOffline and says nothing about the network (noNetwork)
+	offlineReported atomic.Bool
+	// the network changes the host reports, for the device's own components
+	// (device_network_change.go)
+	networkChangeListeners *connect.CallbackList[networkChangeListener]
+	// retries a failed connect when the network changes
+	// (device_local_network_retry.go). Set by the constructor
+	networkRetry *networkRetry
+	// the tests' stand-in for whether the window gave up; nil reads the
+	// window's status
+	testingNetworkRetryWindowFailed atomic.Pointer[func() bool]
 	// The provider extender setting on a space that keeps no local state
 	// (F3): set by SetProvideExtender and held for the life of the device,
 	// with settings.DefaultProvideExtender in force until it is set. A space
@@ -1506,7 +1546,9 @@ type DeviceLocal struct {
 	provideExtenderPortMapping    bool
 
 	orderedContractStatusUpdates []*contractStatusUpdate
-	netContractStatus            *ContractStatus
+	// Never nil once the device is built. Replaced, never changed in place,
+	// under stateLock, and read by GetContractStatus without it.
+	netContractStatus atomic.Pointer[ContractStatus]
 	// rate-limit the `[contract]error` lines, one throttle per kind
 	insufficientBalanceLogThrottle contractErrorLogThrottle
 	noPermissionLogThrottle        contractErrorLogThrottle
@@ -1573,7 +1615,8 @@ type DeviceLocal struct {
 	// the pause the platform asked for (SetProvidePaused): the battery and
 	// power policy. The provider is paused while this or the share budget
 	// holds (applyProvidePaused).
-	platformProvidePaused bool
+	// Read and written without stateLock, as offline.
+	platformProvidePaused atomic.Bool
 	// contracts of the provider client, which lives as long as the device
 	providerContracts *deviceContractTracker
 	// shared by both trackers: signaled when an update leaves something for
@@ -2267,11 +2310,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		provideMode:                              ProvideModeNone,
 		provideControlMode:                       defaultProvideControlMode,
 		provideNetworkMode:                       settings.DefaultProvideNetworkMode,
-		offline:                                  settings.DefaultOffline,
-		vpnInterfaceWhileOffline:                 settings.DefaultVpnInterfaceWhileOffline,
-		tunnelStarted:                            settings.DefaultTunnelStarted,
 		orderedContractStatusUpdates:             []*contractStatusUpdate{},
-		netContractStatus:                        &ContractStatus{},
+		networkChangeRequests:                    make(chan struct{}, 1),
 		contracts:                                newDeviceContractTracker(),
 		providerContracts:                        newDeviceContractTracker(),
 		contractStatsFlushWake:                   make(chan struct{}, 1),
@@ -2293,6 +2333,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		providePausedChangeListeners:             connect.NewCallbackList[ProvidePausedChangeListener](),
 		provideNetworkModeChangeListeners:        connect.NewCallbackList[ProvideNetworkModeChangeListener](),
 		offlineChangeListeners:                   connect.NewCallbackList[OfflineChangeListener](),
+		networkChangeListeners:                   connect.NewCallbackList[networkChangeListener](),
 		vpnInterfaceWhileOfflineChangeListeners:  connect.NewCallbackList[VpnInterfaceWhileOfflineChangeListener](),
 		connectChangeListeners:                   connect.NewCallbackList[ConnectChangeListener](),
 		routeLocalChangeListeners:                connect.NewCallbackList[RouteLocalChangeListener](),
@@ -2338,8 +2379,17 @@ func newDeviceLocalWithOverridesForPlatform(
 		providerIngressContractStatsChangeListeners:   connect.NewCallbackList[ContractStatsChangeListener](),
 		providerIngressContractDetailsChangeListeners: connect.NewCallbackList[ContractDetailsChangeListener](),
 	}
+	deviceLocal.currentProvider.Store(provider)
+	deviceLocal.offline.Store(settings.DefaultOffline)
+	deviceLocal.vpnInterfaceWhileOffline.Store(settings.DefaultVpnInterfaceWhileOffline)
+	// always use extenders is the account's saved setting, else off, from
+	// before anything of this device dials (device_local_extender_always.go)
+	deviceLocal.applyStoredAlwaysUseExtenders(localState)
+	deviceLocal.tunnelStarted.Store(settings.DefaultTunnelStarted)
+	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both
 	deviceLocal.transportConnect = newTransportConnectWindow(ctx, settings, deviceLocal.notifyTransportDelay)
+	deviceLocal.networkRetry = deviceLocal.newNetworkRetry()
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(
 		ctx,
 		deviceLocal,
@@ -2500,6 +2550,20 @@ func newDeviceLocalWithOverridesForPlatform(
 			deviceLocal.watchProviderConnected(provider)
 		})
 	}
+
+	// the network changes the host reports, delivered off its thread
+	deviceLocal.lifecycleWorkers.Add(1)
+	go connect.HandleError(func() {
+		defer deviceLocal.lifecycleWorkers.Done()
+		deviceLocal.deliverNetworkChanges()
+	})
+
+	// the retry of a failed connect decides off the host's thread too
+	deviceLocal.lifecycleWorkers.Add(1)
+	go connect.HandleError(func() {
+		defer deviceLocal.lifecycleWorkers.Done()
+		deviceLocal.networkRetry.Run(deviceLocal.ctx)
+	})
 
 	// the provider extender status, coalesced to one callback per second (F3).
 	// The wake is armed here, before the goroutine exists, so a provide or
@@ -3561,6 +3625,15 @@ func (self *DeviceLocal) providerClient() *connect.Client {
 	return self.provider.Client()
 }
 
+// The provider's client, without waiting on stateLock; nil without a provider.
+func (self *DeviceLocal) currentProviderClient() *connect.Client {
+	provider := self.currentProvider.Load()
+	if provider == nil {
+		return nil
+	}
+	return provider.Client()
+}
+
 func (self *DeviceLocal) providerClientSnapshot() *connect.Client {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -3781,12 +3854,13 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 		// the window is still the last word on the balance when such a result
 		// pushes it out: clearing it there withdrew the app's out of balance alert,
 		// and reads to a desktop tunnel's failsafe as the balance having come back
+		previousNetContractStatus := self.netContractStatus.Load()
 		if contractStatus.Error != nil &&
 			*contractStatus.Error != protocol.ContractError_InsufficientBalance &&
 			*contractStatus.Error != protocol.ContractError_NoPermission &&
-			self.netContractStatus != nil {
-			netContractStatus.InsufficientBalance = self.netContractStatus.InsufficientBalance
-			netContractStatus.NoPermission = self.netContractStatus.NoPermission
+			previousNetContractStatus != nil {
+			netContractStatus.InsufficientBalance = previousNetContractStatus.InsufficientBalance
+			netContractStatus.NoPermission = previousNetContractStatus.NoPermission
 		}
 
 		// only the new update's error is logged. The summary above visits
@@ -3795,8 +3869,8 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 		// update tells a repeat from a new error
 		if contractStatus.Error != nil {
 			priorContractStatus := ContractStatus{}
-			if self.netContractStatus != nil {
-				priorContractStatus = *self.netContractStatus
+			if previousNetContractStatus != nil {
+				priorContractStatus = *previousNetContractStatus
 			}
 			allowLog := func(throttle *contractErrorLogThrottle, repeat bool, line string) {
 				if allowed, suppressedCount := throttle.allow(now, self.settings.contractErrorLogInterval, repeat); allowed {
@@ -3812,8 +3886,8 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 			}
 		}
 
-		if self.netContractStatus == nil || *self.netContractStatus != *netContractStatus {
-			self.netContractStatus = netContractStatus
+		if previousNetContractStatus == nil || *previousNetContractStatus != *netContractStatus {
+			self.netContractStatus.Store(netContractStatus)
 			event = true
 		}
 	}()
@@ -3830,37 +3904,26 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 	}
 }
 
+// Never waits on stateLock, as SetOffline.
 func (self *DeviceLocal) SetTunnelStarted(tunnelStarted bool) {
 	if self.hostedIncompatibleGuarded("SetTunnelStarted") {
 		return
 	}
-	event := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-
-		if self.tunnelStarted != tunnelStarted {
-			self.tunnelStarted = tunnelStarted
-			event = true
-		}
-	}()
-	if event {
+	if self.tunnelStarted.Swap(tunnelStarted) != tunnelStarted {
 		self.tunnelChanged(self.GetTunnelStarted())
 	}
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a destination change.
 func (self *DeviceLocal) GetTunnelStarted() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.tunnelStarted
+	return self.tunnelStarted.Load()
 }
 
+// Never waits on stateLock, as GetTunnelStarted. A new status replaces the old
+// one; none is changed after it is published.
 func (self *DeviceLocal) GetContractStatus() *ContractStatus {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.netContractStatus
+	return self.netContractStatus.Load()
 }
 
 func (self *DeviceLocal) GetClientId() *Id {
@@ -4209,10 +4272,20 @@ func (self *DeviceLocal) GetBlockerEnabled() bool {
 	return self.blocker.Enabled()
 }
 
+// The monitor of the current destination's window. Its callers hold no lock
+// of this device (the provider locations, the connect view's grid, the
+// device's rpc under its own lock), and a destination change replaces
+// remoteUserNatClient under stateLock, closing the old client first, so the
+// client is read under stateLock: a caller sees the client before a change or
+// after it, never a torn interface value or the nil in between. The monitor
+// getters it calls under the lock are plain reads.
 func (self *DeviceLocal) windowMonitor() windowMonitor {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+
 	switch v := self.remoteUserNatClient.(type) {
 	case *connect.RemoteUserNatClient:
-		return self.cachedWindowMonitor(self.remoteUserNatClient, func() windowMonitor {
+		return self.cachedWindowMonitorWithLock(self.remoteUserNatClient, func() windowMonitor {
 			return newFixedWindowMonitor(v.DestinationIds())
 		})
 	case *connect.RemoteUserNatMultiClient:
@@ -4220,17 +4293,18 @@ func (self *DeviceLocal) windowMonitor() windowMonitor {
 		return v.Monitor()
 	default:
 		// an empty window monitor to be consistent with the device remote behavior
-		return self.cachedWindowMonitor(self.remoteUserNatClient, func() windowMonitor {
+		return self.cachedWindowMonitorWithLock(self.remoteUserNatClient, func() windowMonitor {
 			return &emptyWindowMonitor{}
 		})
 	}
 }
 
-// cachedWindowMonitor returns a stable windowMonitor instance per
-// remoteUserNatClient value, so callers that detect monitor changes by identity
-// (DeviceLocalRpc.updateWindowMonitor) do not see a spurious change on every
-// call for the fixed/empty monitor types.
-func (self *DeviceLocal) cachedWindowMonitor(client connect.UserNatClient, create func() windowMonitor) windowMonitor {
+// A stable windowMonitor instance per remoteUserNatClient value, so callers
+// that detect monitor changes by identity (DeviceLocalRpc.updateWindowMonitor)
+// do not see a spurious change on every call for the fixed/empty monitor types.
+// Called with stateLock, which also keeps two callers from caching monitors of
+// different clients in turn.
+func (self *DeviceLocal) cachedWindowMonitorWithLock(client connect.UserNatClient, create func() windowMonitor) windowMonitor {
 	self.windowMonitorCacheLock.Lock()
 	defer self.windowMonitorCacheLock.Unlock()
 	if self.windowMonitorCacheClient != client || self.windowMonitorCache == nil {
@@ -5082,11 +5156,10 @@ func (self *DeviceLocal) SetKeyMaterial(keyMaterial *DeviceLocalKeyMaterial) {
 	self.provideSecretKeysChanged(self.GetProvideSecretKeys())
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a provider rebuild.
 func (self *DeviceLocal) GetProvideEnabled() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.remoteUserNatProvider != nil
+	return self.provideEnabled.Load()
 }
 
 // Reports whether the provider's current platform carrier has a registered
@@ -5137,11 +5210,12 @@ func (self *DeviceLocal) AddExtenderStatusChangeListener(
 	return self.networkSpace.AddExtenderStatusChangeListener(listener)
 }
 
+// Never waits on stateLock: a host reads it from its ui thread, and stateLock
+// is held across a destination change. It reads the send route a destination
+// change publishes as it ends, so a rebuilt connection never reads as off.
 func (self *DeviceLocal) GetConnectEnabled() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	return self.remoteUserNatClient != nil
+	sendRoute := self.sendRoute.Load()
+	return sendRoute != nil && sendRoute.remoteUserNatClient != nil
 }
 
 // applyProvideMemorySharesWithLock reallocates the transfer budget
@@ -5385,22 +5459,16 @@ func (self *DeviceLocal) GetProvideMode() ProvideMode {
 // (device_local_provide_share.go); the two compose (applyProvidePaused), and
 // this setter and its getter and listeners carry the platform's value alone,
 // so a round trip of the platform's value never carries the budget.
+//
+// Never waits on stateLock, as SetOffline.
 func (self *DeviceLocal) SetProvidePaused(providePaused bool) {
 	if self.hostedIncompatibleGuarded("SetProvidePaused") {
 		return
 	}
-	if self.providerClientSnapshot() == nil {
+	if self.currentProviderClient() == nil {
 		return
 	}
-	changed := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.platformProvidePaused == providePaused {
-			return false
-		}
-		self.platformProvidePaused = providePaused
-		return true
-	}()
+	changed := self.platformProvidePaused.Swap(providePaused) != providePaused
 	self.applyProvidePaused()
 	if changed {
 		self.log.Infof("[device]provide paused = %t\n", providePaused)
@@ -5411,31 +5479,29 @@ func (self *DeviceLocal) SetProvidePaused(providePaused bool) {
 // The platform's pause (SetProvidePaused), false without a provider. Whether
 // the share budget pauses providing too is GetProvideShareStatus().BudgetReached.
 func (self *DeviceLocal) GetProvidePaused() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.providerClient() != nil && self.platformProvidePaused
+	return self.currentProviderClient() != nil && self.platformProvidePaused.Load()
 }
 
+// Never waits on stateLock: a host reports it from its ui thread, in its
+// network callbacks, and stateLock is held across a destination change.
+//
+// offline true says the OS has no network for the device: airplane mode, no
+// signal. From the host's first report on, the transport delay's NoNetwork and
+// the connect screen's retry follow it (device_network_change.go).
 func (self *DeviceLocal) SetOffline(offline bool) {
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.offline != offline {
-			self.offline = offline
-			changed = true
-		}
-	}()
-	if changed {
+	firstReport := !self.offlineReported.Swap(true)
+	if self.offline.Swap(offline) != offline {
 		self.log.Infof("[device]offline = %t\n", offline)
 		self.offlineChanged(self.GetOffline(), self.GetVpnInterfaceWhileOffline())
+		self.networkAvailabilityChanged(offline)
+	} else if firstReport {
+		// the default was already this value; NoNetwork follows it from now
+		self.notifyTransportDelay()
 	}
 }
 
 func (self *DeviceLocal) GetOffline() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.offline
+	return self.offline.Load()
 }
 
 func (self *DeviceLocal) SetVpnInterfaceWhileOffline(vpnInterfaceWhileOffline bool) {
@@ -5447,15 +5513,7 @@ func (self *DeviceLocal) applyVpnInterfaceWhileOfflineWithLock(vpnInterfaceWhile
 	if self.hostedIncompatibleGuarded("SetVpnInterfaceWhileOffline") {
 		return nil, nil
 	}
-	changed := false
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.vpnInterfaceWhileOffline != vpnInterfaceWhileOffline {
-			self.vpnInterfaceWhileOffline = vpnInterfaceWhileOffline
-			changed = true
-		}
-	}()
+	changed := self.vpnInterfaceWhileOffline.Swap(vpnInterfaceWhileOffline) != vpnInterfaceWhileOffline
 	return func() {
 		if changed {
 			self.vpnInterfaceWhileOfflineChanged(vpnInterfaceWhileOffline)
@@ -5465,9 +5523,7 @@ func (self *DeviceLocal) applyVpnInterfaceWhileOfflineWithLock(vpnInterfaceWhile
 }
 
 func (self *DeviceLocal) GetVpnInterfaceWhileOffline() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	return self.vpnInterfaceWhileOffline
+	return self.vpnInterfaceWhileOffline.Load()
 }
 
 func (self *DeviceLocal) RemoveDestination() {
@@ -5492,14 +5548,6 @@ func (self *DeviceLocal) saveDohServerScoresWithLock(upgradeMux *connect.Upgrade
 	}
 }
 
-// NetworkChanged reacts to a host network path change (wifi<->cell, interface
-// change): every platform transport closes its live connection and re-dials
-// over the new path immediately — instead of discovering the dead socket via
-// ping timeouts seconds later — and the mux drops its pooled DoH connections,
-// treats the tunnel-DoH as unproven (short local fallback until it re-proves),
-// and re-warms in the background. Apps call this from the OS path-update
-// signal (NWPathMonitor / ConnectivityManager); it is cheap and safe to call
-// on every update.
 // SetPerformanceDegraded reports the host's degraded-performance state: low
 // power mode, thermal throttling, or a weak/constrained network. While set,
 // the window clients' liveness probe timings are scaled up (default 3x) so a
@@ -5520,7 +5568,45 @@ func (self *DeviceLocal) SetPerformanceDegraded(degraded bool) {
 	}
 }
 
+// NetworkChanged reacts to a host network path change (wifi<->cell, interface
+// change): every platform transport closes its live connection and re-dials
+// over the new path immediately — instead of discovering the dead socket via
+// ping timeouts seconds later — and the mux drops its pooled DoH connections,
+// treats the tunnel-DoH as unproven (short local fallback until it re-proves),
+// and re-warms in the background. Apps call this from the OS path-update
+// signal (NWPathMonitor / ConnectivityManager), often on their ui thread; it
+// is cheap and safe to call on every update.
+//
+// It only admits the change and returns: the device delivers it on its own
+// goroutine (deliverNetworkChanges), since the delivery waits on stateLock,
+// which a destination change holds while it builds its window, and closes
+// pooled connections, which can wait on a dead path. Play Android vitals (28
+// days to 12-01) had the Android main thread inside this call when the system
+// declared it not responding. Changes reported while one is pending are
+// delivered together.
 func (self *DeviceLocal) NetworkChanged() {
+	select {
+	case self.networkChangeRequests <- struct{}{}:
+	default:
+		// one is pending, and its delivery reads the state as it is then
+	}
+}
+
+// Delivers the network changes NetworkChanged admits, one at a time, until
+// the device closes.
+func (self *DeviceLocal) deliverNetworkChanges() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.networkChangeRequests:
+			self.applyNetworkChanged()
+		}
+	}
+}
+
+// What a network change does, on the caller's goroutine.
+func (self *DeviceLocal) applyNetworkChanged() {
 	// The multi-client owns the liveness epoch as well as the process-wide
 	// transport kick. Routing through it avoids carrying stale pre-suspend
 	// uplink clocks onto the recovered path. Provider-only/disconnected devices
@@ -5531,6 +5617,7 @@ func (self *DeviceLocal) NetworkChanged() {
 		connect.NetworkChanged()
 	}
 	self.networkChangedUpgradeMux()
+	self.networkChangeReported(networkChangePath)
 }
 
 // NetworkQualityChanged reports a radio or path-quality change that does not
@@ -5538,6 +5625,7 @@ func (self *DeviceLocal) NetworkChanged() {
 // their adaptive pacing and notify active peers, including provider clients.
 func (self *DeviceLocal) NetworkQualityChanged() {
 	connect.NetworkQualityChanged()
+	self.networkChangeReported(networkChangeQuality)
 }
 
 func (self *DeviceLocal) networkChangedUpgradeMux() {
@@ -5645,8 +5733,8 @@ func (self *DeviceLocal) applyDestination(
 		// while disconnected no new contract result can ever clear it, so the
 		// UI keeps asking to subscribe after the balance has been refreshed
 		self.orderedContractStatusUpdates = []*contractStatusUpdate{}
-		if self.netContractStatus == nil || *self.netContractStatus != (ContractStatus{}) {
-			self.netContractStatus = &ContractStatus{}
+		if netContractStatus := self.netContractStatus.Load(); netContractStatus == nil || *netContractStatus != (ContractStatus{}) {
+			self.netContractStatus.Store(&ContractStatus{})
 			contractStatusChanged = true
 		}
 		if self.windowMonitorSub != nil {
@@ -5769,7 +5857,9 @@ func (self *DeviceLocal) applyDestination(
 					self.networkSpace.apiUrl,
 				)
 				apiGeneratorSettings.PlatformTransportSettingsGenerator = self.windowPlatformTransportSettings
-				transportMode, modePreferences := toConnectTransportPolicy(self.transportSettings, false)
+				// with always use extenders on, h1 stands in for a pinned h3
+				// mode (device_local_extender_always.go)
+				transportMode, modePreferences := windowTransportPolicy(self.transportSettings, self.alwaysUseExtenders.Load())
 				apiGeneratorSettings.PlatformTransportMode = transportMode
 				apiGeneratorSettings.PlatformTransportModePreferences = modePreferences
 				// every window client's transports measure, and report how
@@ -6028,6 +6118,9 @@ func (self *DeviceLocal) applyDestination(
 				}()
 				if current && changed {
 					self.windowStatusChanged(windowStatus)
+				}
+				if current && 0 < windowStatus.ProviderStateAdded {
+					self.networkRetryConnected()
 				}
 				// expand-only events (nil providerEvents) cannot change the
 				// connected provider set
@@ -6719,6 +6812,9 @@ func (self *DeviceLocal) CloseAndWait(ctx context.Context) error {
 }
 
 func (self *DeviceLocal) close() {
+	if self.networkRetry != nil {
+		self.networkRetry.close()
+	}
 	// before any device lock: the unbind may wait on a release answer being
 	// applied
 	if self.extenderReleaseUnbind != nil {
@@ -6763,6 +6859,7 @@ func (self *DeviceLocal) close() {
 		// reporter
 		provider.Close()
 		self.provider = nil
+		self.currentProvider.Store(nil)
 		self.startLifecycleWorkerWithLock(func() {
 			_ = provider.CloseAndWait(context.Background())
 		})
@@ -7165,6 +7262,7 @@ func (self *DeviceLocal) ensureRemoteUserNatProviderWithLock() error {
 		return err
 	}
 	self.remoteUserNatProvider = provider
+	self.provideEnabled.Store(true)
 	self.providerPacketStatsSub = packetStatsSub
 	return nil
 }
@@ -7225,6 +7323,7 @@ func (self *DeviceLocal) remoteUserNatProviderSourceLifecycleSaturated(
 	provider := self.remoteUserNatProvider
 	localUserNat := self.remoteUserNatProviderLocalUserNat
 	self.remoteUserNatProvider = nil
+	self.provideEnabled.Store(false)
 	self.remoteUserNatProviderLocalUserNat = nil
 	if self.providerPacketStatsSub != nil {
 		self.providerPacketStatsSub()
@@ -7276,6 +7375,7 @@ func (self *DeviceLocal) closeRemoteUserNatProviderWithLock() {
 	self.remoteUserNatProviderLocalUserNat = nil
 	provider := self.remoteUserNatProvider
 	self.remoteUserNatProvider = nil
+	self.provideEnabled.Store(false)
 	if self.providerPacketStatsSub != nil {
 		self.providerPacketStatsSub()
 		self.providerPacketStatsSub = nil
@@ -7409,7 +7509,7 @@ func (self *DeviceLocal) applyTransportSettingsWithLock(transportSettings *Trans
 		multiClient.SetWindowSizeLimit(windowSizeLimit)
 	}
 	if apiGenerator != nil {
-		mode, preferences := toConnectTransportPolicy(transportSettings, false)
+		mode, preferences := windowTransportPolicy(transportSettings, self.alwaysUseExtenders.Load())
 		apiGenerator.SetPlatformTransportPolicy(mode, preferences)
 	}
 	return func() {

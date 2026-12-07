@@ -5,10 +5,11 @@
 // RemoveDestination) is told to the listeners from the written value, without
 // waiting for the device to report it back. While the rpc is live the write is
 // told once the device applied it, so a grid the view builds for it binds to
-// the device's new window, never the outgoing one. While the rpc is down, or a
-// sync is still in flight, the write is pending and told at once; the device
-// hears it from the next sync. So a connect tap shows the connecting state
-// immediately.
+// the device's new window, never the outgoing one; the write returns at once,
+// and the getters answer it from the call on (device_remote_write_queue.go).
+// While the rpc is down, or a sync is still in flight, the write is pending and
+// told at once; the device hears it from the next sync. So a connect tap shows
+// the connecting state immediately.
 //
 // The device then reports its state. A report equal to what the listeners were
 // last told changes nothing and is not told again; any other report is the
@@ -200,8 +201,7 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 		deviceRemoteLocation = newDeviceRemoteConnectLocation(nil)
 	}
 	deliver := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.hasPendingConnectStateWithLock() {
 			// made before the device had the pending write, which the next
@@ -221,8 +221,7 @@ func (self *DeviceRemote) connectLocationReported(deviceRemoteLocation *DeviceRe
 // The device's report of whether connect is enabled (reverse rpc).
 func (self *DeviceRemote) connectEnabledReported(connectEnabled bool) {
 	deliver := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 
 		if self.hasPendingConnectStateWithLock() {
 			// made before the device had the pending write, which the next
@@ -235,4 +234,70 @@ func (self *DeviceRemote) connectEnabledReported(connectEnabled bool) {
 	if deliver {
 		self.deliverConnectState()
 	}
+}
+
+// The device's answer of its connect location to a getter's read
+// (device_remote_getter_read.go); returns the delivery, or nil. Told only when
+// it changed what the remote knew, as answerWithLock tells a setting: a view
+// that registered seeded itself from the getters, and builds a new grid for
+// each location it is told. Must be called with stateLock.
+func (self *DeviceRemote) connectLocationAnsweredWithLock(deviceRemoteLocation *DeviceRemoteConnectLocation) func() {
+	if self.hasPendingConnectStateWithLock() {
+		return nil
+	}
+	if deviceRemoteLocation == nil {
+		deviceRemoteLocation = newDeviceRemoteConnectLocation(nil)
+	}
+	location := deviceRemoteLocation.toConnectLocation()
+	if lastKnownLocation, known := deviceRemoteStateConnectLocation(&self.lastKnownState); known && connectLocationValuesEqual(lastKnownLocation, location) {
+		return nil
+	}
+	self.lastKnownState.Location.Set(deviceRemoteLocation)
+	self.lastKnownState.Destination.Unset()
+	self.lastKnownState.RemoveDestination.Unset()
+	if self.tellConnectLocationWithLock(location, false) {
+		return self.deliverConnectState
+	}
+	return nil
+}
+
+// The device's answer of whether connect is enabled to a getter's read; told
+// only when it changed what the remote knew. Must be called with stateLock.
+func (self *DeviceRemote) connectEnabledAnsweredWithLock(connectEnabled bool) func() {
+	if self.hasPendingConnectStateWithLock() {
+		return nil
+	}
+	if self.lastKnownState.ConnectEnabled.IsSet && self.lastKnownState.ConnectEnabled.Value == connectEnabled {
+		return nil
+	}
+	self.lastKnownState.ConnectEnabled.Set(connectEnabled)
+	if self.tellConnectEnabledWithLock(connectEnabled) {
+		return self.deliverConnectState
+	}
+	return nil
+}
+
+// The tells of a connect write as it ends (setConnectLocation, SetDestination,
+// RemoveDestination; device_remote_write_queue.go): the write, the provide
+// mode the getters derive while a write it follows is pending, and the provide
+// enabled state while this write is pending. `delivered` is whether the device
+// has the write. Returns them to run once stateLock is released, or nil. Must
+// be called with stateLock.
+func (self *DeviceRemote) tellConnectWriteSettledWithLock(write *DeviceRemoteState, rebuild bool, delivered bool) func() {
+	var deliver func()
+	if self.tellConnectWriteWithLock(write, rebuild) {
+		deliver = self.deliverConnectState
+	}
+	var provideModeDeliver func()
+	if self.tellPendingProvideModeWithLock() {
+		provideModeDeliver = self.deliverProvideMode
+	}
+	var provideEnabledDeliver func()
+	if !delivered && self.tellPendingProvideEnabledWithLock() {
+		provideEnabledDeliver = self.deliverProvideEnabled
+	}
+	if deliver == nil && provideModeDeliver == nil && provideEnabledDeliver == nil {
+		return nil
+	}
+	return deviceRemoteAfter(deliver, provideModeDeliver, provideEnabledDeliver)
 }

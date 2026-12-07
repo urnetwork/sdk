@@ -9,6 +9,7 @@ export * from "./api_client";
 export * from "./client_info";
 export * from "./session_limit";
 export * from "./sign_in_code";
+export * from "./insufficient_balance_notice";
 export {
   URNetworkApiClient,
   createURNetworkApiClient,

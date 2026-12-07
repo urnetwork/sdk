@@ -6,7 +6,10 @@
 // defaults (defaultBlockActionWindowDuration, defaultMaxBlockActions) and the
 // same eviction interval (blockActionEvictInterval), shared rather than
 // copied, so the two lists always age alike. A screen may narrow either bound
-// as it may the block action one. Also what a lookup row shows
+// as it may the block action one. While the app's list is scrolled away from
+// the top of its lookups (SetAtTop) it holds still under the reader, and the
+// newer lookups are counted for its "N new" pill (PendingCount), as the
+// contract details list does. Also what a lookup row shows
 // (DescribeDnsLookup), as localization key ids the apps render. All methods
 // are safe for concurrent use.
 package sdk
@@ -49,8 +52,17 @@ type DnsLookupViewController struct {
 	windowDuration time.Duration
 	// keep at most this many of the most recent lookups
 	maxDnsLookups int
-	// oldest first
+	// oldest first: the ones the list shows, then the pending ones
 	dnsLookups []*DnsLookup
+
+	// the app's list is at the top of its lookups
+	atTop bool
+	// away from the top, the newest lookup the list shows: the ones after it
+	// are pending. Empty when the list had none to hold.
+	heldDnsLookupId string
+
+	// the list's top moved: the run loop tells the listeners
+	atTopNotify chan struct{}
 
 	dnsLookupsListeners *connect.CallbackList[DnsLookupsListener]
 }
@@ -67,6 +79,9 @@ func newDnsLookupViewController(ctx context.Context, device Device) *DnsLookupVi
 		maxDnsLookups:  defaultMaxBlockActions,
 		dnsLookups:     []*DnsLookup{},
 
+		atTop:       true,
+		atTopNotify: make(chan struct{}, 1),
+
 		dnsLookupsListeners: connect.NewCallbackList[DnsLookupsListener](),
 	}
 	vc.dnsLookupWindowChangedSub = device.AddDnsLookupWindowChangeListener(vc)
@@ -80,15 +95,21 @@ func newDnsLookupViewController(ctx context.Context, device Device) *DnsLookupVi
 }
 
 // run evicts expired lookups on the block action view controller's interval,
-// so the window advances even while no lookup arrives.
+// so the window advances even while no lookup arrives, and tells the listeners
+// when the list's top moved (SetAtTop), never in the app's own call.
 func (self *DnsLookupViewController) run() {
 	defer self.cancel()
 
+	evictTicker := time.NewTicker(blockActionEvictInterval)
+	defer evictTicker.Stop()
 	for {
 		select {
 		case <-self.ctx.Done():
 			return
-		case <-time.After(blockActionEvictInterval):
+		case <-self.atTopNotify:
+			self.dnsLookupsChanged()
+			continue
+		case <-evictTicker.C:
 		}
 
 		evicted := false
@@ -109,7 +130,9 @@ func (self *DnsLookupViewController) run() {
 
 // must be called with `stateLock`.
 // The lookups inside the window, capped to the most recent maxDnsLookups, in
-// order (oldest first), in a fresh slice.
+// order (oldest first), in a fresh slice. While the list is away from its top
+// the cap counts the lookups it shows and the pending ones apart, so that a
+// newer lookup never takes a row from under the reader; only age does.
 func (self *DnsLookupViewController) trimDnsLookupsWithLock(dnsLookups []*DnsLookup) []*DnsLookup {
 	windowStartTime := time.Now().Add(-self.windowDuration).UnixMilli()
 	windowDnsLookups := make([]*DnsLookup, 0, len(dnsLookups))
@@ -118,10 +141,56 @@ func (self *DnsLookupViewController) trimDnsLookupsWithLock(dnsLookups []*DnsLoo
 			windowDnsLookups = append(windowDnsLookups, dnsLookup)
 		}
 	}
-	if 0 < self.maxDnsLookups && self.maxDnsLookups < len(windowDnsLookups) {
-		windowDnsLookups = append([]*DnsLookup{}, windowDnsLookups[len(windowDnsLookups)-self.maxDnsLookups:]...)
+	shownCount := self.shownCountWithLock(windowDnsLookups)
+	shown := self.capDnsLookupsWithLock(windowDnsLookups[:shownCount])
+	pending := self.capDnsLookupsWithLock(windowDnsLookups[shownCount:])
+	return append(append([]*DnsLookup{}, shown...), pending...)
+}
+
+// must be called with `stateLock`.
+// The most recent maxDnsLookups of dnsLookups.
+func (self *DnsLookupViewController) capDnsLookupsWithLock(dnsLookups []*DnsLookup) []*DnsLookup {
+	if 0 < self.maxDnsLookups && self.maxDnsLookups < len(dnsLookups) {
+		return dnsLookups[len(dnsLookups)-self.maxDnsLookups:]
 	}
-	return windowDnsLookups
+	return dnsLookups
+}
+
+// must be called with `stateLock`.
+// How many of dnsLookups, from the oldest, the list shows; the rest are
+// pending. At the top it shows them all. Away from it, it shows up to the
+// newest it held; once that one has aged out, so has every lookup it showed,
+// and it holds at the newest there is, so that the list never stays empty
+// behind the pill.
+func (self *DnsLookupViewController) shownCountWithLock(dnsLookups []*DnsLookup) int {
+	if self.atTop {
+		return len(dnsLookups)
+	}
+	if self.heldDnsLookupId != "" {
+		for i := len(dnsLookups) - 1; 0 <= i; i -= 1 {
+			if dnsLookupIdString(dnsLookups[i]) == self.heldDnsLookupId {
+				return i + 1
+			}
+		}
+	}
+	self.holdDnsLookupsWithLock(dnsLookups)
+	return len(dnsLookups)
+}
+
+// must be called with `stateLock`.
+// Holds the list at the newest of dnsLookups.
+func (self *DnsLookupViewController) holdDnsLookupsWithLock(dnsLookups []*DnsLookup) {
+	self.heldDnsLookupId = ""
+	if 0 < len(dnsLookups) {
+		self.heldDnsLookupId = dnsLookupIdString(dnsLookups[len(dnsLookups)-1])
+	}
+}
+
+func dnsLookupIdString(dnsLookup *DnsLookup) string {
+	if dnsLookup == nil || dnsLookup.DnsLookupId == nil {
+		return ""
+	}
+	return dnsLookup.DnsLookupId.String()
 }
 
 // DnsLookupWindowChangeListener
@@ -138,13 +207,54 @@ func (self *DnsLookupViewController) DnsLookupWindowChanged(dnsLookupWindow *Dns
 	self.dnsLookupsChanged()
 }
 
-// A snapshot of the lookups inside the window, oldest first.
+// A snapshot of the lookups the list shows, oldest first: all of those inside
+// the window at the list's top, and without the pending ones away from it
+// (SetAtTop).
 func (self *DnsLookupViewController) GetDnsLookups() *DnsLookupList {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	windowDnsLookups := self.trimDnsLookupsWithLock(self.dnsLookups)
 	dnsLookups := NewDnsLookupList()
-	dnsLookups.values = self.trimDnsLookupsWithLock(self.dnsLookups)
+	dnsLookups.values = windowDnsLookups[:self.shownCountWithLock(windowDnsLookups)]
 	return dnsLookups
+}
+
+// Reports whether the app's list is at the top of its lookups, where it
+// starts. Away from the top the list holds still, so that the rows under the
+// reader do not move: GetDnsLookups keeps the lookups the list had, less the
+// ones that age out, and PendingCount counts the newer ones. Back at the top
+// it shows them all. The listeners hear of a change.
+func (self *DnsLookupViewController) SetAtTop(atTop bool) {
+	changed := false
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.atTop == atTop {
+			return
+		}
+		changed = true
+		if !atTop {
+			// what the list shows now, at the top
+			self.holdDnsLookupsWithLock(self.trimDnsLookupsWithLock(self.dnsLookups))
+		}
+		self.atTop = atTop
+		self.dnsLookups = self.trimDnsLookupsWithLock(self.dnsLookups)
+	}()
+	if changed {
+		select {
+		case self.atTopNotify <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// The lookups that came while the list is away from its top and that it does
+// not show yet (SetAtTop): the count of the "N new" pill, 0 at the top.
+func (self *DnsLookupViewController) PendingCount() int {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	windowDnsLookups := self.trimDnsLookupsWithLock(self.dnsLookups)
+	return len(windowDnsLookups) - self.shownCountWithLock(windowDnsLookups)
 }
 
 func (self *DnsLookupViewController) SetWindowDurationSeconds(seconds int) {

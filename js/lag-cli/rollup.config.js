@@ -1,4 +1,3 @@
-import ts from "typescript";
 import { typescript } from "../rollup-typescript.js";
 
 // One program, dist/cli.js, with the SDK's lag client (../src/lag) compiled in
@@ -12,5 +11,5 @@ export default {
     banner: "#!/usr/bin/env node",
   },
   external: [/^node:/, "undici", /^@modelcontextprotocol\/sdk/, "zod"],
-  plugins: [typescript(ts, "./tsconfig.json")],
+  plugins: [typescript("./tsconfig.json")],
 };

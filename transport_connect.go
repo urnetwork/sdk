@@ -31,6 +31,13 @@ package sdk
 // lost connection's re-dial over ReconnectJitter, but on a working network
 // the dials it lets through keep connecting, one at least every pacing step.
 //
+// A stall counts the time the device tried. During a stall the reader evaluates
+// once a second, so a longer gap between two calls is one in which the process
+// did not run, as the device slept or the host suspended it: it is taken out of
+// the stall. Go's monotonic clock stops while a phone sleeps, but not while a
+// Windows computer does, and nowhere while the process alone is suspended, so a
+// stall open at such a pause would read all of it as it ends.
+//
 // The reading scores like a standing queue: 0 at or below the good stall, 1 at
 // or above the bad stall, linear between. The transport delay window folds it
 // into both directions, where the level's quantization and hysteresis apply,
@@ -43,6 +50,10 @@ package sdk
 // when at least one transport is connected and DNS carries every connected
 // one (D10).
 //
+// The window also reads whether the device is on the fallback: DNS carries most
+// of its connected transports, by the mode each transport elected. The delay
+// window reads the samples of DNS-carried transports by it.
+//
 // Safe for concurrent use. The state is behind the window's own lock, under
 // which only the transports' own state is read, so neither the generator's
 // setup path nor a transport watcher ever waits on the device. The readings
@@ -51,6 +62,7 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -72,6 +84,10 @@ const (
 	// ModeInitialDelay: Auto's head start for its preferred carrier, inside
 	// which a healthy connect lands.
 	defaultTransportDelayPromptConnectTimeout = 2 * time.Second
+	// The good stall: a pause shorter than it adds less than a level to a stall,
+	// and five evaluations (transportDelayEvaluateInterval) are far past one that
+	// is late on a busy device.
+	defaultTransportDelaySuspendTimeout = defaultTransportDelayGoodConnectStall
 )
 
 // The view of a window platform transport the window reads.
@@ -114,6 +130,9 @@ type transportConnectScore struct {
 	// the stall that set the quality was the fallback's. false while the
 	// quality is 0
 	fallback bool
+	// DNS carries most of the connected transports, as last read with any
+	// connected: the device is on the fallback
+	dnsCarried bool
 }
 
 // transportConnectWindow is the connect state of one multi client generation's
@@ -123,6 +142,9 @@ type transportConnectWindow struct {
 	goodStall            time.Duration
 	badStall             time.Duration
 	promptConnectTimeout time.Duration
+	// a gap this long between two calls during a stall is a pause of the
+	// process. Zero or less takes out none
+	suspendTimeout time.Duration
 	// how long an ended stall stays evidence: the delay window's timeout
 	timeout time.Duration
 	// wakes the reader (DeviceLocal.notifyTransportDelay). Called outside the
@@ -142,6 +164,11 @@ type transportConnectWindow struct {
 	stalled           bool
 	stallProgressTime time.Time
 	stallLongest      time.Duration
+	// the last call that moved the window on, for its pauses
+	resumeTime time.Time
+	// whether DNS carries most of the connected transports, held while none is
+	// connected
+	dnsCarried bool
 	// the ended stalls longer than the good stall, oldest first
 	endedStalls []transportConnectStall
 
@@ -166,6 +193,7 @@ func newTransportConnectWindow(ctx context.Context, settings *DeviceLocalSetting
 		goodStall:            settings.TransportDelayGoodConnectStall,
 		badStall:             settings.TransportDelayBadConnectStall,
 		promptConnectTimeout: settings.TransportDelayPromptConnectTimeout,
+		suspendTimeout:       settings.transportDelaySuspendTimeout,
 		timeout:              timeout,
 		changed:              changed,
 		carrierStates:        map[transportConnectCarrier]*transportConnectCarrierState{},
@@ -194,7 +222,27 @@ func (self *transportConnectWindow) reset(generation int64) {
 	self.carrierStates = map[transportConnectCarrier]*transportConnectCarrierState{}
 	self.stalled = false
 	self.stallLongest = 0
+	self.dnsCarried = false
 	self.endedStalls = nil
+}
+
+// Starts the stalls over at now and keeps the transports. The device's network
+// came back, and the time the transports tried without one says nothing about
+// it (DeviceLocal.SetOffline). A transport still trying starts its attempt now,
+// so a stall from here on belongs to the new network.
+func (self *transportConnectWindow) restartStalls(now time.Time) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.resumeWithLock(now)
+	self.stalled = false
+	self.stallLongest = 0
+	self.endedStalls = nil
+	for _, carrierState := range self.carrierStates {
+		if !carrierState.connected {
+			carrierState.attemptStartTime = now
+		}
+	}
+	self.updateWithLock(now)
 }
 
 // Ends the window with the device: no transport is taken from here on and
@@ -283,6 +331,7 @@ func (self *transportConnectWindow) addWithLock(generation int64, carrier transp
 	if _, ok := self.carrierStates[carrier]; ok {
 		return false
 	}
+	self.resumeWithLock(now)
 	carrierState := &transportConnectCarrierState{
 		attemptStartTime: now,
 	}
@@ -303,8 +352,20 @@ func (self *transportConnectWindow) observe(generation int64, carrier transportC
 	if !ok {
 		return false
 	}
+	self.resumeWithLock(now)
 	self.observeWithLock(carrier, carrierState, now)
 	return true
+}
+
+// Takes the time since the last call out of the current stall when the process
+// did not run in it, before anything reads the stall at now. The caller is the
+// first to run after the pause, whichever it is. Must be called with stateLock.
+func (self *transportConnectWindow) resumeWithLock(now time.Time) {
+	gap := transportConnectElapsed(self.resumeTime, now)
+	self.resumeTime = now
+	if self.stalled && 0 < self.suspendTimeout && self.suspendTimeout <= gap {
+		self.stallProgressTime = self.stallProgressTime.Add(gap)
+	}
 }
 
 // A connect is progress of the current stall, and when its attempt started
@@ -347,6 +408,7 @@ func (self *transportConnectWindow) remove(generation int64, carrier transportCo
 	if _, ok := self.carrierStates[carrier]; !ok {
 		return false
 	}
+	self.resumeWithLock(now)
 	delete(self.carrierStates, carrier)
 	self.updateWithLock(now)
 	return true
@@ -360,11 +422,14 @@ func (self *transportConnectWindow) evaluate(now time.Time) (transportConnectSco
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
+	self.resumeWithLock(now)
 	self.updateWithLock(now)
 	self.endedStalls = slices.DeleteFunc(self.endedStalls, func(stall transportConnectStall) bool {
 		return !self.liveWithLock(stall.endTime, now)
 	})
-	var score transportConnectScore
+	score := transportConnectScore{
+		dnsCarried: self.dnsCarried,
+	}
 	take := func(stall time.Duration, fallback bool) {
 		switch {
 		case score.stall < stall:
@@ -391,13 +456,14 @@ func (self *transportConnectWindow) evaluate(now time.Time) (transportConnectSco
 	return score, self.stalled || 0 < len(self.endedStalls)
 }
 
-// Counts the trying and connected transports at now and moves the stall: one
-// starts when at least one transport is trying and no more are connected than
-// trying, and ends when that no longer holds. An ended stall longer than the
-// good stall stays evidence. Must be called with stateLock.
+// Counts the trying and connected transports at now, and those DNS carries, and
+// moves the stall: one starts when at least one transport is trying and no more
+// are connected than trying, and ends when that no longer holds. An ended stall
+// longer than the good stall stays evidence. Must be called with stateLock.
 func (self *transportConnectWindow) updateWithLock(now time.Time) {
 	tryingCount := 0
 	connectedCount := 0
+	dnsCarriedCount := 0
 	for carrier := range self.carrierStates {
 		switch carrier.State() {
 		case connect.PlatformTransportStateConnecting:
@@ -408,7 +474,13 @@ func (self *transportConnectWindow) updateWithLock(now time.Time) {
 			}
 		case connect.PlatformTransportStateConnected:
 			connectedCount += 1
+			if transportModeDnsCarried(carrier.ActiveMode()) {
+				dnsCarriedCount += 1
+			}
 		}
+	}
+	if 0 < connectedCount {
+		self.dnsCarried = connectedCount < 2*dnsCarriedCount
 	}
 	stalled := 0 < tryingCount && connectedCount <= tryingCount
 	switch {
@@ -439,13 +511,46 @@ func (self *transportConnectWindow) fallbackWithLock() bool {
 			continue
 		}
 		connectedCount += 1
-		switch carrier.ActiveMode() {
-		case connect.TransportModeH3Dns, connect.TransportModeH3DnsPump:
-		default:
+		if !transportModeDnsCarried(carrier.ActiveMode()) {
 			return false
 		}
 	}
 	return 0 < connectedCount
+}
+
+// Whether a transport elected the fallback (D10).
+func transportModeDnsCarried(mode connect.TransportMode) bool {
+	return mode == connect.TransportModeH3Dns || mode == connect.TransportModeH3DnsPump
+}
+
+// The window's transports as a log line names them: the connected ones by the
+// mode each elected, as "h1=7 h3=0 h3dns=1 h3dnspump=0", and the rest as trying
+// or held.
+func (self *transportConnectWindow) logText() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	modeCounts := map[connect.TransportMode]int{}
+	tryingCount := 0
+	heldCount := 0
+	for carrier := range self.carrierStates {
+		switch carrier.State() {
+		case connect.PlatformTransportStateConnected:
+			modeCounts[carrier.ActiveMode()] += 1
+		case connect.PlatformTransportStateConnecting:
+			tryingCount += 1
+		default:
+			heldCount += 1
+		}
+	}
+	return fmt.Sprintf(
+		"h1=%d h3=%d h3dns=%d h3dnspump=%d trying=%d held=%d",
+		modeCounts[connect.TransportModeH1],
+		modeCounts[connect.TransportModeH3],
+		modeCounts[connect.TransportModeH3Dns],
+		modeCounts[connect.TransportModeH3DnsPump],
+		tryingCount,
+		heldCount,
+	)
 }
 
 // An ended stall is evidence while it ended less than the timeout ago on both
@@ -457,8 +562,8 @@ func (self *transportConnectWindow) liveWithLock(endTime time.Time, now time.Tim
 		now.Round(0).Sub(endTime.Round(0)) < self.timeout
 }
 
-// The time from start to now, on the monotonic clock when both carry it, so a
-// sleep is not time spent trying. Never negative.
+// The time from start to now, on the monotonic clock when both carry it, which
+// a phone's sleep stops (resumeWithLock has the rest). Never negative.
 func transportConnectElapsed(start time.Time, now time.Time) time.Duration {
 	return max(now.Sub(start), 0)
 }

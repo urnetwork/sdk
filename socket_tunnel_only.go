@@ -47,9 +47,14 @@ func (self *DeviceLocal) tunnelRouteConnected() bool {
 	return route != nil && (route.upgradeMux != nil || route.remoteUserNatClient != nil)
 }
 
-// The private TUN of the tunnel-only sockets.
+// The private TUN of the tunnel-only sockets. It keeps the tun's dial race,
+// as the hosted proxies' tuns do: an attempt that fails, such as one reset by
+// an exit leaving the window, is replaced by a fresh flow at once, and one that
+// has not connected within the race's stagger is joined by a second, which the
+// window places afresh. A hotspot dial then fails over within one dial, where
+// a single attempt failed it.
 func (self *DeviceLocal) tunnelOnlySocketTun() (*connect.Tun, error) {
-	return self.privateSocketTun(&self.tunnelOnlySockets, self.sendPacketsTunnelOnly)
+	return self.privateSocketTun(&self.tunnelOnlySockets, self.sendPacketsTunnelOnly, connect.DefaultTunSettings)
 }
 
 // Takes every pooled packet. The pump sends like the developer sockets' pump
