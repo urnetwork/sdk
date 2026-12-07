@@ -1800,6 +1800,7 @@ module URnetwork
       attach_function :urnet_extender_dns_name, [:string, :string], :pointer, blocking: true
       attach_function :urnet_extender_hosts, [:string], :pointer, blocking: true
       attach_function :urnet_extender_root_public_keys, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_fetch_approval_page_descriptor, [:string, :string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_flush_glog, [], :void, blocking: true
       attach_function :urnet_format_alpha, [:int64], :pointer, blocking: true
       attach_function :urnet_format_alpha_amount, [:int64], :pointer, blocking: true

@@ -17731,6 +17731,16 @@ func urnet_feedback_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_fetch_approval_page_descriptor
+func urnet_fetch_approval_page_descriptor(descriptorUrl *C.char, userAgent *C.char, timeoutMillis C.int64_t, maxBodyBytes C.int64_t) *C.char {
+	defer cgoGuard("urnet_fetch_approval_page_descriptor")
+	r0 := sdk.FetchApprovalPageDescriptor(goString(descriptorUrl), goString(userAgent), int64(timeoutMillis), int64(maxBodyBytes))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_fetch_approval_page_descriptor")
+}
+
 //export urnet_flush_glog
 func urnet_flush_glog() {
 	defer cgoGuard("urnet_flush_glog")

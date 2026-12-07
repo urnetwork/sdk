@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
 	"net/url"
 
@@ -31,6 +32,13 @@ type PlatformDeviceRpcDialer struct {
 
 // compile check that PlatformDeviceRpcDialer conforms to deviceRpcDialer
 var _ deviceRpcDialer = (*PlatformDeviceRpcDialer)(nil)
+
+// The tls of a hosted device's rpc dial to the proxy host: TLS 1.3 at least for
+// a host of the platform's own (platformOwnHost), whose proxies speak it, and
+// Go's floor, TLS 1.2, for another operator's, which may not.
+func deviceRpcWsTlsConfig(proxyHost string) *tls.Config {
+	return platformHostTlsConfig(proxyHost)
+}
 
 // NewPlatformDeviceRpcDialer dials the proxy host. proxyUrl may be a bare host
 // (proxy host name), host:port, or ws/wss url; a bare host defaults to wss.

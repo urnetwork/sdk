@@ -4,7 +4,6 @@ package sdk
 
 import (
 	"context"
-	"crypto/tls"
 	"net"
 	"net/http"
 	"net/url"
@@ -46,9 +45,7 @@ func dialDeviceRpcWs(ctx context.Context, proxyUrl string, signedProxyId string,
 		NetDialContext:   netDialer.DialContext,
 	}
 	if u.Scheme == "wss" {
-		dialer.TLSClientConfig = &tls.Config{
-			MinVersion: tls.VersionTLS12,
-		}
+		dialer.TLSClientConfig = deviceRpcWsTlsConfig(u.Hostname())
 	}
 
 	carrier, err := connect.DialH1Messages(ctx, u.String(), header, dialer, connect.H1FramerXlProtocol, int(settings.maxFrameBytes()), settings.EnableH1Plus, settings.H1PlusStats)

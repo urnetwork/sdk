@@ -100,6 +100,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 /* ----- constants ----- */
 
+#define URNET_APPROVAL_PAGE_FETCH_BAD_STATUS "bad-status"
+#define URNET_APPROVAL_PAGE_FETCH_BAD_URL "bad-url"
+#define URNET_APPROVAL_PAGE_FETCH_FETCHED "fetched"
+#define URNET_APPROVAL_PAGE_FETCH_NO_CONNECTION "no-connection"
+#define URNET_APPROVAL_PAGE_FETCH_TOO_SLOW "too-slow"
+#define URNET_APPROVAL_PAGE_FETCH_UNREADABLE "unreadable"
 #define URNET_APP_PROVIDER_STATUS_OFF "off"
 #define URNET_APP_PROVIDER_STATUS_RUNNING "running"
 #define URNET_APP_PROVIDER_STATUS_STARTING "starting"
@@ -710,10 +716,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROVIDE_MODE_STREAM 4
 #define URNET_PROVIDE_NETWORK_MODE_ALL "all"
 #define URNET_PROVIDE_NETWORK_MODE_WI_FI "wifi"
+#define URNET_PROXY_EXIT_CLASS_RESIDENTIAL "residential"
 #define URNET_PROXY_EXIT_STATE_ASSIGNED "assigned"
 #define URNET_PROXY_EXIT_STATE_NO_SUPPLY "no_supply"
+#define URNET_PROXY_EXIT_STATE_PENDING "pending"
 #define URNET_PROXY_EXIT_STATE_REASON_CAP "cap"
 #define URNET_PROXY_EXIT_STATE_REASON_COLLISION "collision"
+#define URNET_PROXY_EXIT_STATE_REASON_EXIT_CLASS "exit_class"
+#define URNET_PROXY_EXIT_STATE_REASON_IP_CHANGED "ip_changed"
 #define URNET_PROXY_EXIT_STATE_REASON_MANUAL "manual"
 #define URNET_PROXY_EXIT_STATE_REASON_NO_SUPPLY "no_supply"
 #define URNET_PROXY_EXIT_STATE_REASON_OFFLINE "offline"
@@ -722,6 +732,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROXY_EXIT_STATE_REPLACING "replacing"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_AUTO "auto"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_MANUAL "manual"
+#define URNET_PROXY_UNIQUE_EXIT_REPLACE_STRICT "strict"
 #define URNET_PRO_FEATURES_ERROR_LOAD_FAILED "load_failed"
 #define URNET_PRO_FEATURES_ERROR_NONE ""
 #define URNET_PRO_FEATURES_ERROR_SIGN_IN_REQUIRED "sign_in_required"
@@ -3287,6 +3298,7 @@ char* urnet_export_upload_logs(const char* dest_path, char** out_error);
 char* urnet_extender_dns_name(const char* key_json, const char* values_json);
 char* urnet_extender_hosts(const char* values_json);
 char* urnet_extender_root_public_keys(const char* key_json, const char* values_json);
+char* urnet_fetch_approval_page_descriptor(const char* descriptor_url, const char* user_agent, int64_t timeout_millis, int64_t max_body_bytes);
 void urnet_flush_glog(void);
 char* urnet_format_alpha(int64_t rao);
 char* urnet_format_alpha_amount(int64_t rao);
@@ -3695,6 +3707,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   message: string
  */
 
+/* ApprovalPageFetch (json):
+ *   Outcome: string
+ *   ContentType: string
+ *   Body: string
+ */
+
 /* AuthCodeCreateArgs (json):
  *   duration_minutes?: number
  *   uses?: number
@@ -3842,6 +3860,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   client_limit_exceeded: boolean
  *   upgrade_required?: boolean
  *   no_unique_supply?: boolean
+ *   no_residential_supply?: boolean
  *   wg_preshared_key_unavailable?: boolean
  *   code?: string
  *   message: string
@@ -5223,10 +5242,17 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ip_family?: string
  *   strict?: boolean
  *   require_modern_provider?: boolean
+ *   exit_class?: string
+ */
+
+/* FindProviders2Error (json):
+ *   upgrade_required?: boolean
+ *   message: string
  */
 
 /* FindProviders2Result (json):
  *   providers: FindProvidersProviderList | null
+ *   error?: FindProviders2Error | null
  */
 
 /* FindProvidersArgs (json):
@@ -6493,6 +6519,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   wg_preshared_key?: boolean
  *   unique_exit?: boolean
  *   unique_exit_replace?: string
+ *   exit_class?: string
+ *   exit_location_ids?: IdList | null
  *   initial_device_state: ProxyDeviceState | null
  */
 
@@ -6541,6 +6569,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   state: string
  *   state_reason?: string
  *   replace_mode: string
+ *   exit_class?: string
  */
 
 /* PublicAccountApiKey (json):

@@ -29,11 +29,18 @@ type testingAuthClientShape struct {
 
 func testingAuthClientShapeSpace(t *testing.T) *testingAuthClientShape {
 	t.Helper()
+	return testingAuthClientShapeSpaceWithApiUrl(t, "http://127.0.0.1:1")
+}
+
+// The same space with its api at apiUrl, for a test that answers the api
+// requests a device makes.
+func testingAuthClientShapeSpaceWithApiUrl(t *testing.T, apiUrl string) *testingAuthClientShape {
+	t.Helper()
 	networkSpace := newNetworkSpace(
 		context.Background(),
 		*NewNetworkSpaceKey("client-shapes.test", "test"),
 		NetworkSpaceValues{
-			ApiUrl:                   "http://127.0.0.1:1",
+			ApiUrl:                   apiUrl,
 			PlatformUrl:              "ws://127.0.0.1:1",
 			NetExposeServerIps:       true,
 			NetExposeServerHostNames: true,

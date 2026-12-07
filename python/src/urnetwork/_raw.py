@@ -3332,6 +3332,8 @@ def bind(lib):
     lib.urnet_extender_hosts.restype = c_void_p
     lib.urnet_extender_root_public_keys.argtypes = [c_char_p, c_char_p]
     lib.urnet_extender_root_public_keys.restype = c_void_p
+    lib.urnet_fetch_approval_page_descriptor.argtypes = [c_char_p, c_char_p, c_int64, c_int64]
+    lib.urnet_fetch_approval_page_descriptor.restype = c_void_p
     lib.urnet_flush_glog.argtypes = []
     lib.urnet_flush_glog.restype = None
     lib.urnet_format_alpha.argtypes = [c_int64]
