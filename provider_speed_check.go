@@ -37,6 +37,11 @@ package sdk
 //     measured is never slow. Once any provider has a download, only downloads
 //     compare: goodput measures what an exit carried, not what it can, so a
 //     provider whose download did not measure is judged by its latency alone.
+//   - Not connected (GetConnected false, the device's Device.GetConnectEnabled):
+//     there is nothing to test. The apps show advanced_speed_connect_first in
+//     place of the rows and disable the test; a test asked for while not
+//     connected does not start, and one running when the device disconnects
+//     ends. The listener fires when the connection comes or goes.
 //   - RemoveProvider removes one provider from the connection, as the provider
 //     list's remove does, and its row goes at once; during a test the device
 //     skips the rest of its test. RemoveSlowProviders removes the slow ones,
@@ -131,6 +136,8 @@ type providerSpeedCheckDevice interface {
 	GetExits() *ExitList
 	GetConnectedProviderLocations() *ConnectedProviderLocationList
 	AddConnectedProviderLocationChangeListener(listener ConnectedProviderLocationChangeListener) Sub
+	GetConnectEnabled() bool
+	AddConnectChangeListener(listener ConnectChangeListener) Sub
 	GetPerformanceProfile() *PerformanceProfile
 	RemoveConnectedProvider(clientId *Id)
 }
@@ -146,7 +153,11 @@ type ProviderSpeedCheckViewController struct {
 	refreshLock sync.Mutex
 
 	stateLock sync.Mutex
+	// whether the device is connected (GetConnected)
+	connected bool
 	running   bool
+	// each test's own, so a test's reads end with it
+	testGeneration uint64
 	// whether a test has completed
 	tested bool
 	// the running test: the device's latest pass start and completion before
@@ -162,8 +173,9 @@ type ProviderSpeedCheckViewController struct {
 	removed map[connect.Id]bool
 
 	listeners *connect.CallbackList[ProviderSpeedCheckListener]
-	// the device's provider list listener
+	// the device's provider list and connection listeners
 	locationsSub Sub
+	connectSub   Sub
 }
 
 func newProviderSpeedCheckViewController(
@@ -193,10 +205,45 @@ func newProviderSpeedCheckViewControllerWithDevice(
 		listeners: connect.NewCallbackList[ProviderSpeedCheckListener](),
 	}
 	if device != nil {
+		self.connected = device.GetConnectEnabled()
 		self.refresh(false)
 		self.locationsSub = device.AddConnectedProviderLocationChangeListener(providerSpeedCheckLocationsListener{self})
+		self.connectSub = device.AddConnectChangeListener(providerSpeedCheckConnectListener{self})
 	}
 	return self
+}
+
+// The device's connection coming and going, taken off the device's call.
+type providerSpeedCheckConnectListener struct {
+	speedCheck *ProviderSpeedCheckViewController
+}
+
+func (self providerSpeedCheckConnectListener) ConnectChanged(connectEnabled bool) {
+	speedCheck := self.speedCheck
+	if speedCheck.ctx.Err() != nil {
+		return
+	}
+	go connect.HandleError(speedCheck.connectChanged)
+}
+
+// Takes the device's connection as it stands: a disconnect ends a running
+// test; the rows follow the provider list.
+func (self *ProviderSpeedCheckViewController) connectChanged() {
+	connected := self.device.GetConnectEnabled()
+	connectedChanged, endTest, generation := func() (bool, bool, uint64) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		changed := self.connected != connected
+		self.connected = connected
+		return changed, !connected && self.running, self.testGeneration
+	}()
+	if endTest {
+		self.complete(generation, nil)
+	}
+	rowsChanged := self.refresh(false)
+	if connectedChanged || rowsChanged {
+		self.changed()
+	}
 }
 
 // The provider list's changes, refreshed off the device's call.
@@ -225,6 +272,9 @@ func (self *ProviderSpeedCheckViewController) Close() {
 	if self.locationsSub != nil {
 		self.locationsSub.Close()
 	}
+	if self.connectSub != nil {
+		self.connectSub.Close()
+	}
 }
 
 func (self *ProviderSpeedCheckViewController) AddListener(listener ProviderSpeedCheckListener) Sub {
@@ -238,6 +288,15 @@ func (self *ProviderSpeedCheckViewController) changed() {
 	for _, listener := range self.listeners.Get() {
 		connect.HandleError(listener.ProviderSpeedCheckChanged)
 	}
+}
+
+// Whether the device is connected. While it is not there is nothing to test:
+// the apps show advanced_speed_connect_first in place of the rows and disable
+// the test (see the file comment).
+func (self *ProviderSpeedCheckViewController) GetConnected() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.connected
 }
 
 // Whether a test is running, from its start to its pass's end: the button
@@ -289,10 +348,11 @@ func (self *ProviderSpeedCheckViewController) GetHasSlowProviders() bool {
 	})
 }
 
-// Starts a test, unless one runs: the "Test connected providers" button. With
-// no connection it completes at once.
+// Starts a test, unless one runs or the device is not connected: the "Test
+// connected providers" button. Connected with no provider yet, it completes at
+// once.
 func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
-	if self.device == nil {
+	if self.device == nil || !self.GetConnected() {
 		return
 	}
 	// the device's passes as they read before this one: its own reads after
@@ -305,6 +365,7 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 		}
 	}
 	locations := self.device.GetConnectedProviderLocations().getAll()
+	var generation uint64
 	started := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -312,6 +373,8 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 			return false
 		}
 		self.running = true
+		self.testGeneration += 1
+		generation = self.testGeneration
 		self.baselineStartedMillis = baselineStartedMillis
 		self.baselineTestedMillis = baselineTestedMillis
 		// a test starts in the provider list's order, every row waiting
@@ -330,17 +393,27 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 	self.changed()
 	if self.device.TestConnectedProviders() == 0 {
 		// nothing to measure: a completed test
-		self.complete(nil)
+		self.complete(generation, nil)
 		return
 	}
-	go connect.HandleError(self.poll, func() {
-		self.complete(nil)
+	go connect.HandleError(func() {
+		self.poll(generation)
+	}, func() {
+		self.complete(generation, nil)
 	})
 }
 
-// Reads the device until its pass completes, the test times out or the view
-// controller closes, refreshing the rows on each read.
-func (self *ProviderSpeedCheckViewController) poll() {
+// Whether the test of generation runs.
+func (self *ProviderSpeedCheckViewController) testRunning(generation uint64) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.running && self.testGeneration == generation
+}
+
+// Reads the device until the pass of the test of generation completes, the
+// test times out, ends, or the view controller closes, refreshing the rows on
+// each read.
+func (self *ProviderSpeedCheckViewController) poll(generation uint64) {
 	pollInterval := self.settings.PollInterval
 	if pollInterval <= 0 {
 		pollInterval = 100 * time.Millisecond
@@ -352,12 +425,16 @@ func (self *ProviderSpeedCheckViewController) poll() {
 	for {
 		select {
 		case <-self.ctx.Done():
-			self.complete(nil)
+			self.complete(generation, nil)
 			return
 		case <-timeout:
-			self.complete(self.device.GetExits().getAll())
+			self.complete(generation, self.device.GetExits().getAll())
 			return
 		case <-time.After(pollInterval):
+		}
+		if !self.testRunning(generation) {
+			// ended, as by a disconnect
+			return
 		}
 		exits := self.device.GetExits().getAll()
 		self.stateLock.Lock()
@@ -366,7 +443,7 @@ func (self *ProviderSpeedCheckViewController) poll() {
 		if slices.ContainsFunc(exits, func(exit *Exit) bool {
 			return exit != nil && baselineTestedMillis < exit.TestedMillis
 		}) {
-			self.complete(exits)
+			self.complete(generation, exits)
 			return
 		}
 		if self.refreshExits(exits, false) {
@@ -375,15 +452,21 @@ func (self *ProviderSpeedCheckViewController) poll() {
 	}
 }
 
-// Ends the test: with the exits of its completed pass, the final rows; with
-// none, the rows as they stand.
-func (self *ProviderSpeedCheckViewController) complete(exits []*Exit) {
+// Ends the test of generation, unless it has ended: with the exits of its
+// completed pass, the final rows; with none, the rows as they stand.
+func (self *ProviderSpeedCheckViewController) complete(generation uint64, exits []*Exit) {
+	if !self.testRunning(generation) {
+		return
+	}
 	if exits != nil {
 		self.refreshExits(exits, true)
 	}
-	func() {
+	completed := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.running || self.testGeneration != generation {
+			return false
+		}
 		self.running = false
 		self.tested = true
 		self.testClientIds = nil
@@ -399,8 +482,11 @@ func (self *ProviderSpeedCheckViewController) complete(exits []*Exit) {
 			}
 		}
 		self.judgeWithLock()
+		return true
 	}()
-	self.changed()
+	if completed {
+		self.changed()
+	}
 }
 
 // Reads the device's provider list, and while a test runs its exits, into the

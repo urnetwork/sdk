@@ -3008,6 +3008,7 @@ void urnet_provider_locations_view_controller_stop(uint64_t self);
 
 uint64_t urnet_provider_speed_check_view_controller_add_listener(uint64_t self, urnet_provider_speed_check_cb listener_provider_speed_check_changed, void* listener_user_data);
 void urnet_provider_speed_check_view_controller_close(uint64_t self);
+bool urnet_provider_speed_check_view_controller_get_connected(uint64_t self);
 bool urnet_provider_speed_check_view_controller_get_has_slow_providers(uint64_t self);
 char* urnet_provider_speed_check_view_controller_get_results(uint64_t self);
 bool urnet_provider_speed_check_view_controller_get_running(uint64_t self);

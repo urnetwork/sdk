@@ -140,14 +140,21 @@ type testingSpeedCheckDevice struct {
 	locations []*ConnectedProviderLocation
 	removed   []*Id
 	testCount int32
-	profile   *PerformanceProfile
-	listeners *connect.CallbackList[ConnectedProviderLocationChangeListener]
+	// how many tests the device was asked to start
+	testStarts       int
+	connected        bool
+	profile          *PerformanceProfile
+	listeners        *connect.CallbackList[ConnectedProviderLocationChangeListener]
+	connectListeners *connect.CallbackList[ConnectChangeListener]
 }
 
+// A connected device with the providers.
 func newTestingSpeedCheckDevice(providerIds ...*Id) *testingSpeedCheckDevice {
 	device := &testingSpeedCheckDevice{
-		testCount: int32(len(providerIds)),
-		listeners: connect.NewCallbackList[ConnectedProviderLocationChangeListener](),
+		testCount:        int32(len(providerIds)),
+		connected:        true,
+		listeners:        connect.NewCallbackList[ConnectedProviderLocationChangeListener](),
+		connectListeners: connect.NewCallbackList[ConnectChangeListener](),
 	}
 	for _, providerId := range providerIds {
 		device.locations = append(device.locations, &ConnectedProviderLocation{ClientId: providerId, Country: "Somewhere"})
@@ -158,9 +165,38 @@ func newTestingSpeedCheckDevice(providerIds ...*Id) *testingSpeedCheckDevice {
 func (self *testingSpeedCheckDevice) TestConnectedProviders() int32 {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	self.testStarts += 1
 	self.testing = true
 	self.stepIndex = 0
 	return self.testCount
+}
+
+func (self *testingSpeedCheckDevice) GetConnectEnabled() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.connected
+}
+
+func (self *testingSpeedCheckDevice) AddConnectChangeListener(listener ConnectChangeListener) Sub {
+	callbackId := self.connectListeners.Add(listener)
+	return newSub(func() {
+		self.connectListeners.Remove(callbackId)
+	})
+}
+
+// Connects or disconnects, with the provider list a connection has, and tells
+// the listeners.
+func (self *testingSpeedCheckDevice) setConnected(connected bool, providerIds ...*Id) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.connected = connected
+		self.testCount = int32(len(providerIds))
+	}()
+	for _, listener := range self.connectListeners.Get() {
+		listener.ConnectChanged(connected)
+	}
+	self.setLocations(providerIds...)
 }
 
 func (self *testingSpeedCheckDevice) GetExits() *ExitList {
@@ -525,7 +561,7 @@ func TestProviderSpeedCheckRemovesAProviderMidTest(t *testing.T) {
 	waitForRows(a, c, b)
 }
 
-// With no connection a test completes at once.
+// Connected with no provider yet, a test completes at once.
 func TestProviderSpeedCheckWithNoConnection(t *testing.T) {
 	device := newTestingSpeedCheckDevice()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -535,6 +571,74 @@ func TestProviderSpeedCheckWithNoConnection(t *testing.T) {
 	vc.TestConnectedProviders()
 	if vc.GetRunning() || !vc.GetTested() || vc.GetResults().Len() != 0 {
 		t.Fatal("a test with no connection did not complete empty")
+	}
+}
+
+// Not connected, there is nothing to test: GetConnected says so, a test does
+// not start, and the rows are empty. Before, the test completed at once with
+// no rows, which read as broken. The connection's coming and going is heard,
+// and a disconnect ends a running test.
+func TestProviderSpeedCheckNotConnected(t *testing.T) {
+	device := newTestingSpeedCheckDevice()
+	device.connected = false
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	if vc.GetConnected() {
+		t.Fatal("connected without a connection")
+	}
+	vc.TestConnectedProviders()
+	device.stateLock.Lock()
+	testStarts := device.testStarts
+	device.stateLock.Unlock()
+	if vc.GetRunning() || vc.GetTested() || testStarts != 0 || vc.GetResults().Len() != 0 {
+		t.Fatalf("a test while not connected: running %t tested %t device tests %d rows %d",
+			vc.GetRunning(), vc.GetTested(), testStarts, vc.GetResults().Len())
+	}
+
+	// connected: heard, with the connection's providers
+	a, b := NewId(), NewId()
+	func() {
+		device.stateLock.Lock()
+		defer device.stateLock.Unlock()
+		device.steps = [][]*Exit{{
+			testingProgressExit(a, 200, ProviderSpeedStateTestingLatency, 0, 0),
+			testingProgressExit(b, 200, ProviderSpeedStateTestingLatency, 0, 0),
+		}}
+	}()
+	device.setConnected(true, a, b)
+	deadline := time.After(10 * time.Second)
+	for !vc.GetConnected() || vc.GetResults().Len() != 2 {
+		select {
+		case <-listener.changes:
+		case <-deadline:
+			t.Fatalf("connected %t rows %d", vc.GetConnected(), vc.GetResults().Len())
+		}
+	}
+	vc.TestConnectedProviders()
+	for !slices.ContainsFunc(vc.GetResults().getAll(), func(row *ProviderSpeedResult) bool {
+		return row.State == ProviderSpeedStateTestingLatency
+	}) {
+		select {
+		case <-listener.changes:
+		case <-deadline:
+			t.Fatal("the test did not start")
+		}
+	}
+
+	// disconnected mid-test: the test ends, heard
+	device.setConnected(false)
+	for vc.GetConnected() || vc.GetRunning() || vc.GetResults().Len() != 0 {
+		select {
+		case <-listener.changes:
+		case <-deadline:
+			t.Fatalf("after the disconnect: connected %t running %t rows %d", vc.GetConnected(), vc.GetRunning(), vc.GetResults().Len())
+		}
 	}
 }
 
