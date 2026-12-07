@@ -33,7 +33,7 @@ func verifiedFiles(dir, version string, needReceipt bool) (inventory, []string) 
 }
 
 func rubyFFIInstallArgs(system, arch string) []string {
-	args := []string{"install", "ffi", "-v", "1.17.2", "--no-document"}
+	args := []string{"install", "ffi", "-v", "1.17.4", "--no-document"}
 	if system == "darwin" {
 		// Apple's universal RubyGems platform accepts both arm64 and x86_64
 		// gems. Restrict native FFI to the same CPU as this host's SDK library.

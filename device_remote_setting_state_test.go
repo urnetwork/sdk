@@ -666,11 +666,9 @@ func TestDeviceRemoteSettingWriteNotifiesOnceDeviceApplies(t *testing.T) {
 			device.arm()
 			testingInstallSettingFakeDevice(t, deviceRemote, device)
 
-			writeDone := make(chan struct{})
-			go func() {
-				defer close(writeDone)
-				setting.write(deviceRemote, setting.tapped)
-			}()
+			// the write returns at once, and the remote's writer makes its rpc
+			// (device_remote_write_queue.go)
+			setting.write(deviceRemote, setting.tapped)
 			select {
 			case <-device.entered:
 			case <-time.After(15 * time.Second):
@@ -678,16 +676,12 @@ func TestDeviceRemoteSettingWriteNotifiesOnceDeviceApplies(t *testing.T) {
 			}
 			if !testingSettingHeard(t, setting, recorder, setting.initial) {
 				device.releaseWrites()
-				<-writeDone
+				testingDeviceRemoteWritesDelivered(t, deviceRemote)
 				return
 			}
 
 			device.releaseWrites()
-			select {
-			case <-writeDone:
-			case <-time.After(15 * time.Second):
-				t.Fatalf("%s: the write did not return after the device applied it", setting.name)
-			}
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 			// told by the write, before any report from the device
 			if !testingSettingHeard(t, setting, recorder, setting.initial, setting.tapped) {
 				return
@@ -760,6 +754,8 @@ func TestDeviceRemoteSettingListenerGapThenDeviceChangeIsTold(t *testing.T) {
 			firstSub := setting.addListener(deviceRemote, first)
 			setting.write(deviceRemote, setting.tapped)
 			setting.write(deviceRemote, setting.initial)
+			// delivered in the background (device_remote_write_queue.go)
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 			// the device's echo
 			testingReportSetting(t, deviceRemote, setting, setting.initial)
 			if last := first.last(); last != setting.event(setting.initial) {
@@ -775,13 +771,19 @@ func TestDeviceRemoteSettingListenerGapThenDeviceChangeIsTold(t *testing.T) {
 			// pushes nothing
 			device.set(setting.name, setting.tapped)
 
-			// a new consumer registers and seeds itself from the getter
+			// a new consumer registers and seeds itself from the getter, which
+			// answers what the remote knew, from before the gap; the read the
+			// seed starts tells the listener the device's value once it lands
+			// (device_remote_getter_read.go)
 			second := &testingSettingRecorder{}
 			secondSub := setting.addListener(deviceRemote, second)
 			defer secondSub.Close()
 			second.add(setting.event(setting.get(deviceRemote)))
+			testingDeviceRemoteGetAfterRead(t, deviceRemote, func() string {
+				return setting.event(setting.get(deviceRemote))
+			})
 			if last := second.last(); last != setting.event(setting.tapped) {
-				t.Errorf("%s: the new consumer seeded %q", setting.name, last)
+				t.Errorf("%s: the new consumer last heard %q of %v after its seed's read", setting.name, last, second.get())
 				return
 			}
 
@@ -1131,6 +1133,8 @@ func TestDeviceRemoteProvideModeChangesNeverChangeTheControlMode(t *testing.T) {
 			testingInstallSettingFakeDevice(t, deviceRemote, device)
 			deviceRemote.SetProvideMode(ProvideModePublic)
 			deviceRemote.SetProvideMode(ProvideModeNetwork)
+			// delivered in the background (device_remote_write_queue.go)
+			testingDeviceRemoteWritesDelivered(t, deviceRemote)
 			report(func() error { return deviceRemoteRpc.ProvideModeChanged(ProvideModePublic, nil) })
 			if !assertControlMode("with the rpc live") {
 				return

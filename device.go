@@ -681,6 +681,58 @@ type Device interface {
 	// the limits, the month or the budget state change
 	AddProvideShareStatusChangeListener(listener ProvideShareStatusChangeListener) Sub
 
+	// GetHotspotProxyStatus is the hotspot proxy the device's process runs
+	// (hotspot_proxy.go): whether there is one, whether its owner turned it
+	// on, where it listens and its credentials. Never nil. A remote whose
+	// device process cannot be reached answers the last status it read, not
+	// listening, with HotspotProxyErrorNotRunning while the choice is on.
+	GetHotspotProxyStatus() *HotspotProxyStatus
+
+	// kept in the space's local state; queued while the device process
+	// cannot be reached and replayed at the next sync, as the share limits
+	// are, and dropped by a device process that has no proxy
+	SetHotspotProxyEnabled(enabled bool)
+
+	// new credentials, which disconnect the devices signed in with the old
+	// ones; dropped while the device process cannot be reached
+	RegenerateHotspotProxyCredentials()
+
+	// on each change of the status, including a remote's device process
+	// coming and going
+	AddHotspotProxyStatusChangeListener(listener HotspotProxyStatusChangeListener) Sub
+
+	// GetHotspotProxyDevices is the devices on the hotspot proxy
+	// (hotspot_proxy_devices.go): the connected ones with their usage, the
+	// blocked addresses and the notify on join setting. Never nil. A device
+	// whose process attached no proxy answers none; a remote whose device
+	// process cannot be reached answers no connected device and no usage,
+	// with the blocked addresses and the setting it last knew.
+	GetHotspotProxyDevices() *HotspotProxyDevices
+
+	// on each change of the devices, and the usage about once a second while
+	// a device moves data
+	AddHotspotProxyDevicesChangeListener(listener HotspotProxyDevicesChangeListener) Sub
+
+	// each join and leave, in order
+	AddHotspotProxyDeviceEventListener(listener HotspotProxyDeviceEventListener) Sub
+
+	// closes the device's connections and blocks its address until
+	// AllowHotspotProxyDevice; dropped while the device process cannot be
+	// reached
+	DisconnectHotspotProxyDevice(deviceId string)
+
+	// lets a blocked address connect again; dropped while the device process
+	// cannot be reached
+	AllowHotspotProxyDevice(deviceId string)
+
+	// names the device at the address; an empty label removes the name.
+	// Dropped while the device process cannot be reached
+	SetHotspotProxyDeviceLabel(deviceId string, label string)
+
+	// kept in the space's local state; queued while the device process
+	// cannot be reached and replayed at the next sync
+	SetHotspotProxyNotifyOnJoin(notifyOnJoin bool)
+
 	SetOffline(offline bool)
 
 	GetOffline() bool
@@ -884,6 +936,20 @@ type Device interface {
 	// rate limited to one callback per second
 	AddExtenderStatusChangeListener(listener ExtenderStatusChangeListener) Sub
 
+	// GetAlwaysUseExtenders is the user's always use extenders setting
+	// (EXTENDER-ALWAYS.md, connect EXTENDER.md E9): on, the device reaches the
+	// platform only through extenders, never directly, and keeps trying them
+	// while none is reachable. Off by default. The device saves it with its
+	// other settings and applies it at its start, so it holds with the app
+	// closed; a remote device reads the value queued for the device, else the
+	// device's, else the last value it knew, else off.
+	GetAlwaysUseExtenders() bool
+	// SetAlwaysUseExtenders sets the always use extenders setting and applies
+	// it at once: turning it on moves every live connection to the platform
+	// onto an extender. A remote device queues it while the device cannot be
+	// reached and replays it at the next sync, as the ad blocker setting.
+	SetAlwaysUseExtenders(alwaysUseExtenders bool)
+
 	// GetExtenderProvideStatus is the provider extender role of the process
 	// the DEVICE runs in (EXTENDER.md N2, F3): whether this build carries the
 	// role at all, the state and reason an app renders (N3), and the
@@ -1036,6 +1102,15 @@ type Device interface {
 	// logged, saved or sent anywhere. A remote device reads it through the
 	// device rpc, and reads zero while the device cannot be reached.
 	GetDnsBlockedCount() int64
+
+	// GetDnsLookups is the device's recent dns lookups and their results,
+	// oldest first, inside the block action window's bounds (dns_lookup.go).
+	// They stay on the device. A remote device reads through to the device
+	// process, with the last window cached while it cannot be reached.
+	GetDnsLookups() *DnsLookupWindow
+
+	// once per epoch while lookups arrive, like the block action window
+	AddDnsLookupWindowChangeListener(listener DnsLookupWindowChangeListener) Sub
 
 	GetNetworkPeers() *NetworkPeers
 

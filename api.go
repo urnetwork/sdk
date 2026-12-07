@@ -90,6 +90,9 @@ type Api struct {
 	networkRenewer                  *apiNetworkCredentialRenewer
 	// SignOut's budgets; tests change them before signing out
 	signOutSettings *apiSignOutSettings
+	// the versioned registrations this API completed or has out
+	// (api_client_registration.go)
+	clientRegistrations *apiClientRegistrations
 	// an account sign-in notice (AccountSignInRequired) still to be
 	// dismissed, and the LocalState that keeps it across restarts (nil keeps
 	// it in memory only); guarded by mutex
@@ -177,6 +180,7 @@ func newApi(
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
 		signOutSettings:                 defaultApiSignOutSettings(),
+		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
@@ -545,7 +549,11 @@ type WalletAuthArgs struct {
 
 // `model.AuthLoginResult`
 type AuthLoginResult struct {
-	UserName    string                  `json:"user_name,omitempty"`
+	UserName string `json:"user_name,omitempty"`
+	// For a new account signing in with X: the network name the sign-up's
+	// name field starts with, the X handle or the closest free name to it
+	// (server model). "" otherwise, and from an api before 2026-12-06.
+	NetworkName string                  `json:"network_name,omitempty"`
 	UserAuth    string                  `json:"user_auth,omitempty"`
 	AuthAllowed *StringList             `json:"auth_allowed,omitempty"`
 	Error       *AuthLoginResultError   `json:"error,omitempty"`
@@ -892,6 +900,10 @@ type NetworkCreateArgs struct {
 	// from SetMailLocale.
 	TimeZone string      `json:"time_zone,omitempty"`
 	Locales  *StringList `json:"locales,omitempty"`
+	// where the sign-up came from (acquisition.go): on Android, the Play
+	// install referrer's campaign labels (ParsePlayInstallReferrer). Sent
+	// normalized to the allowlist; nil, or nothing allowlisted, sends none.
+	Acquisition *NetworkAcquisition `json:"acquisition,omitempty"`
 }
 
 type NetworkCreateResult struct {
@@ -928,7 +940,7 @@ type NetworkCreateResultError struct {
 }
 
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
-	networkCreate = self.networkCreateArgsWithMailLocale(networkCreate)
+	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
 		httpPostRaw := sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw())
 		if networkCreate != nil && networkCreate.ResultErrors {
@@ -1062,6 +1074,10 @@ type AuthNetworkClientError struct {
 	// does not already hold in the location; nothing was created and neither
 	// the cap nor the creation rate was spent
 	NoUniqueSupply bool `json:"no_unique_supply,omitempty"`
+	// a WireGuard config with a shared secret (ProxyConfig.WgPresharedKey) was
+	// asked for and none can be set right now; nothing was created and neither
+	// the cap nor the creation rate was spent
+	WgPresharedKeyUnavailable bool `json:"wg_preshared_key_unavailable,omitempty"`
 	// SessionErrorCodeLimitReached: the network holds its cap of active
 	// sessions and the new client's session would go over it
 	// (api_session_limit.go); else empty
@@ -1247,8 +1263,19 @@ type WgConfig struct {
 	ClientPublicKey  string `json:"client_public_key"`
 	ProxyPublicKey   string `json:"proxy_public_key"`
 	ClientIpv4       string `json:"client_ipv4"`
-	// Config is the complete client-side wg-quick configuration
+	// Config is the complete client-side wg-quick configuration. It is empty in
+	// the /network/proxies listing for a config with a shared secret, which is
+	// shown only in the answer that makes it (Api.CreateProxyWgConfig, or a
+	// create with ProxyConfig.WgPresharedKey).
 	Config string `json:"config"`
+	// PresharedKey is the shared secret Config also holds, in the answer that
+	// makes it; empty everywhere else
+	PresharedKey string `json:"preshared_key,omitempty"`
+	// HasPresharedKey is whether the config has a shared secret
+	HasPresharedKey bool `json:"has_preshared_key,omitempty"`
+	// PreviousExpireTime is when the config before this one stops working, in
+	// the /network/proxies listing; nil when there is none
+	PreviousExpireTime *Time `json:"previous_expire_time,omitempty"`
 }
 
 type NetworkClientConnection struct {
@@ -2448,6 +2475,10 @@ type FeedbackSendArgs struct {
 	Uses      *FeedbackSendUses  `json:"uses,omitempty"`
 	Needs     *FeedbackSendNeeds `json:"needs"`
 	StarCount int                `json:"star_count"`
+	// the why= of the campaign email's feedback link that opened the form, ""
+	// when none did. SendFeedback sends it only as one of the emails' reason
+	// ids (feedback_email_reason.go), never as free text.
+	EmailReason string `json:"email_reason,omitempty"`
 }
 
 // FeedbackSendUses is how the user uses URnetwork (the feedback form's
@@ -2487,6 +2518,12 @@ func (self *Api) SendFeedback(
 	sendFeedback *FeedbackSendArgs,
 	callback SendFeedbackCallback,
 ) {
+	// whatever the caller set, only an email's reason id goes out
+	if sendFeedback != nil {
+		args := *sendFeedback
+		args.EmailReason = feedbackEmailReason(args.EmailReason)
+		sendFeedback = &args
+	}
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -4065,6 +4102,12 @@ type VerifyStorePurchaseResult struct {
 	// for an app that has no line of its own for the code. Nil on every other
 	// answer, and from an older server.
 	Error *OnboardingError `json:"error,omitempty"`
+	// The invoice a card purchase stands on (in_...), on a card payment
+	// report's credited, already_credited or pending answer: the id the
+	// server's invoice ledger and renewals key the credit on. A card
+	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
+	// other answer, from the other verify endpoints, and from an older server.
+	InvoiceId string `json:"invoice_id,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0
@@ -4310,6 +4353,75 @@ func (self *Api) RotateProxyExitSync(args *RotateProxyExitArgs) (*RotateProxyExi
 		self.GetByJwt(),
 		&RotateProxyExitResult{},
 		connect.NewNoopApiCallback[*RotateProxyExitResult](),
+	)
+}
+
+/**
+ * Make a WireGuard proxy a new config
+ */
+
+type CreateProxyWgConfigArgs struct {
+	// ClientId is the WireGuard proxy's client
+	ClientId *Id `json:"client_id"`
+	// RevokePrevious ends the config used until now at once, instead of after
+	// 30 days: for a lost device or a leaked file
+	RevokePrevious bool `json:"revoke_previous,omitempty"`
+}
+
+type CreateProxyWgConfigResult struct {
+	// WgConfig is the new config, with its private key and shared secret. Only
+	// this answer holds it: save it now.
+	WgConfig *WgConfig `json:"wg_config,omitempty"`
+	// PreviousExpireTime is when the config used until now stops working; nil
+	// when it already did
+	PreviousExpireTime *Time                     `json:"previous_expire_time,omitempty"`
+	Error              *CreateProxyWgConfigError `json:"error,omitempty"`
+}
+
+// A refused new config: the one in use keeps working
+type CreateProxyWgConfigError struct {
+	// the proxy got a new config in the last minute, or 20 today
+	RateLimited bool `json:"rate_limited,omitempty"`
+	// WireGuard is not in the network's plan
+	UpgradeRequired bool `json:"upgrade_required,omitempty"`
+	// a shared secret cannot be set for this proxy right now
+	Unavailable bool   `json:"unavailable,omitempty"`
+	Message     string `json:"message"`
+}
+
+type CreateProxyWgConfigCallback connect.ApiCallback[*CreateProxyWgConfigResult]
+
+// Makes a WireGuard proxy a new config: a new key pair, a new tunnel address and
+// a shared secret (WireGuard's preshared key). The config used until now keeps
+// working for 30 days, or until the next new config. It administers the
+// network's proxies, so it is sent with the network credential
+// (apiAdminRouteAccess).
+func (self *Api) CreateProxyWgConfig(args *CreateProxyWgConfigArgs, callback CreateProxyWgConfigCallback) {
+	go connect.HandleError(func() {
+		connect.HttpPostWithRawFunction(
+			self.ctx,
+			self.getHttpPostRaw(),
+			fmt.Sprintf("%s/network/proxy/wg-config", self.apiUrl),
+			args,
+			self.GetByJwt(),
+			&CreateProxyWgConfigResult{},
+			callback,
+		)
+	})
+}
+
+// Uses the API lifetime as its bound.
+//
+//gomobile:noexport
+func (self *Api) CreateProxyWgConfigSync(args *CreateProxyWgConfigArgs) (*CreateProxyWgConfigResult, error) {
+	return connect.HttpPostWithRawFunction(
+		self.ctx,
+		self.getHttpPostRaw(),
+		fmt.Sprintf("%s/network/proxy/wg-config", self.apiUrl),
+		args,
+		self.GetByJwt(),
+		&CreateProxyWgConfigResult{},
+		connect.NewNoopApiCallback[*CreateProxyWgConfigResult](),
 	)
 }
 

@@ -91,14 +91,23 @@ func (s *deviceSockets) close() {
 }
 
 func (d *DeviceLocal) socketTun() (*connect.Tun, error) {
-	return d.privateSocketTun(&d.sockets, d.sendPacketsNoCopy)
+	return d.privateSocketTun(&d.sockets, d.sendPacketsNoCopy, func() *connect.TunSettings {
+		settings := connect.DefaultTunSettings()
+		settings.DialRace = 1 // address-family racing already happens inside the TUN
+		return settings
+	})
 }
 
-// One private TUN per socket owner, created on first use. Its outbound pump
-// hands each burst to send, which takes the pooled packets. The developer
-// sockets send with the device's route; the tunnel-only sockets
-// (socket_tunnel_only.go) send through the remote route alone.
-func (d *DeviceLocal) privateSocketTun(s *deviceSockets, send func(packets [][]byte) int) (*connect.Tun, error) {
+// One private TUN per socket owner, created on first use with the owner's
+// tunSettings. Its outbound pump hands each burst to send, which takes the
+// pooled packets. The developer sockets send with the device's route; the
+// tunnel-only sockets (socket_tunnel_only.go) send through the remote route
+// alone.
+func (d *DeviceLocal) privateSocketTun(
+	s *deviceSockets,
+	send func(packets [][]byte) int,
+	tunSettings func() *connect.TunSettings,
+) (*connect.Tun, error) {
 	// Use the same lock order as live resolver updates: device, then sockets.
 	d.stateLock.Lock()
 	defer d.stateLock.Unlock()
@@ -110,8 +119,7 @@ func (d *DeviceLocal) privateSocketTun(s *deviceSockets, send func(packets [][]b
 	if s.tun != nil {
 		return s.tun, nil
 	}
-	settings := connect.DefaultTunSettings()
-	settings.DialRace = 1 // address-family racing already happens inside the TUN
+	settings := tunSettings()
 	settings.Log = d.logger()
 	// All resolver traffic uses this same device. In particular, never use
 	// the host resolver fallback while a provider is unavailable.

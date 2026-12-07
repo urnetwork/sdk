@@ -47,9 +47,16 @@ type ViewControllerManager interface {
 
 	OpenBlockActionViewController() *BlockActionViewController
 
+	// the dns screen's live lookup list (dns_lookup_view_controller.go)
+	OpenDnsLookupViewController() *DnsLookupViewController
+
 	OpenPostQuantumIdentityViewController() *PostQuantumIdentityViewController
 
 	OpenExtenderViewController() *ExtenderViewController
+
+	// the hotspot proxy screen: its devices, their usage and the blocked
+	// addresses (proxy_view_controller.go)
+	OpenProxyViewController() *ProxyViewController
 
 	OpenContractViewController() *ContractViewController
 
@@ -195,6 +202,12 @@ func (self *viewControllerManager) OpenBlockActionViewController() *BlockActionV
 	return vc
 }
 
+func (self *viewControllerManager) OpenDnsLookupViewController() *DnsLookupViewController {
+	vc := newDnsLookupViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
 func (self *viewControllerManager) OpenPostQuantumIdentityViewController() *PostQuantumIdentityViewController {
 	vc := newPostQuantumIdentityViewController(self.ctx, self.device)
 	self.openViewController(vc)
@@ -203,6 +216,14 @@ func (self *viewControllerManager) OpenPostQuantumIdentityViewController() *Post
 
 func (self *viewControllerManager) OpenExtenderViewController() *ExtenderViewController {
 	vc := newExtenderViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+// Opens the hotspot proxy screen's controller, owned by this manager until
+// closed.
+func (self *viewControllerManager) OpenProxyViewController() *ProxyViewController {
+	vc := newProxyViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }

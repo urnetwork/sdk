@@ -54,6 +54,9 @@ var hppExtraClassDecls = map[string]string{
 	std::vector<uint8_t> getExtenderKeySeed() const;
 	/* the raw public identity key (post quantum identity) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
+	/* starts the device's hotspot proxy, which lives as long as the device:
+	 * once, right after the device is made and before setRpcServer */
+	void startHotspotProxy() const;
 `,
 	"DeviceRemote": `	/* the raw public identity key (post quantum identity) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
@@ -119,6 +122,10 @@ inline std::vector<uint8_t> DeviceRemote::getPublicIdentityKey() const {
 }
 inline std::vector<uint8_t> PacketBatch::get(int64_t index) const {
 	return detail::bufferOut([h = handle(), index](uint8_t* out, int32_t* len) { return urnet_packet_batch_get(h, index, out, len); });
+}
+
+inline void DeviceLocal::startHotspotProxy() const {
+	urnet_device_local_start_hotspot_proxy(handle());
 }
 
 /* the canonical identicon png for arbitrary input bytes (identity keys):

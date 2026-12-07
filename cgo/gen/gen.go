@@ -97,8 +97,9 @@ var behavioralTypes = map[string]bool{
 	// one wallet-connect proof: lock-guarded session state and methods
 	"BittensorWalletSession": true,
 	"BittensorLocalKeyFlow":  true,
-	// one Microsoft browser sign-in: its private state, nonce and clock
+	// one Microsoft or X browser sign-in: its private state, nonce and clock
 	"MicrosoftSignInAttempt": true,
+	"XSignInAttempt":         true,
 	// the Top 200 claim, both halves: lock-guarded, with their stores behind them
 	"SnFleetClaim":  true,
 	"SnFleetDevice": true,
@@ -106,6 +107,8 @@ var behavioralTypes = map[string]bool{
 	"ClientLimitNoticeTracker": true,
 	// the Pro features notice's episode state: private fields and methods
 	"ProFeaturesNoticeTracker": true,
+	// the out of data notice's quiet time: lock-guarded private state and methods
+	"InsufficientBalanceNoticeQuietTime": true,
 	// the balance's Pro and jwt refresh decision: lock-guarded private state
 	"SubscriptionProTracker": true,
 	// the subscription notices and the trial reminder: lock-guarded private
@@ -114,10 +117,14 @@ var behavioralTypes = map[string]bool{
 	// the in-app re-engagement rules: lock-guarded state persisted in the
 	// space's local state dir, with methods
 	"ReengageInApp": true,
+	// one purchase attempt's events: lock-guarded state (started, ended) and
+	// methods that build each event once
+	"PurchaseAttempt": true,
 
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,
 	"BlockActionViewController":           true,
+	"DnsLookupViewController":             true,
 	"ConnectViewController":               true,
 	"ContractViewController":              true,
 	"CryptoInvoiceViewController":         true,
@@ -126,6 +133,7 @@ var behavioralTypes = map[string]bool{
 	"ClientSessionViewController":         true,
 	"DevicesViewController":               true,
 	"ManageDevicesViewController":         true,
+	"NetworkMenuViewController":           true,
 	"ExtenderViewController":              true,
 	"FeedbackViewController":              true,
 	"LocationsViewController":             true,
@@ -140,6 +148,7 @@ var behavioralTypes = map[string]bool{
 	"PointsLeaderboardViewController":     true,
 	"ProviderStatusViewController":        true,
 	"ProFeaturesViewController":           true,
+	"ProxyViewController":                 true,
 	"WalletViewController":                true,
 }
 
@@ -166,6 +175,10 @@ var skipTypes = map[string]string{
 	"ClientLease":                             "macOS app provider handoff (gomobile only)",
 	"ClientLeaseHold":                         "macOS app provider handoff (gomobile only)",
 	"ClientLeaseReleaseRequestListener":       "macOS app provider handoff (gomobile only)",
+	// the apple apps' once per connect decision over the system's VPN status
+	// notifications (tunnel_connect_once.go): windows and linux read the
+	// tunnel state from their own service
+	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -207,6 +220,8 @@ var skipFuncs = map[string]string{
 	"AppProviderShouldRegisterLoginItem": "macOS app provider handoff (gomobile only)",
 	"ImportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
+	// the apple apps' once per connect decision, see skipTypes
+	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{
@@ -247,6 +262,11 @@ var skipMethods = map[string]string{
 	"RenderIdenticonPng":                                     "manual export urnet_render_identicon_png",
 	"Device.GetPublicIdentityKey":                            "manual export urnet_device_get_public_identity_key",
 	"PostQuantumIdentityViewController.GetPublicIdentityKey": "device-level key; manual export urnet_device_get_public_identity_key",
+
+	// the hotspot package attaches its proxy in go; a desktop device process
+	// starts one with the manual export
+	"DeviceLocal.SetHotspotProxy":    "the hotspot package attaches its proxy; manual export urnet_device_local_start_hotspot_proxy",
+	"DeviceLocal.RemoveHotspotProxy": "the hotspot package detaches its proxy as it closes",
 }
 
 // symbols that only exist on unix-like targets (see device_local_ioloop.go)
@@ -2015,6 +2035,11 @@ bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* 
 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);
+
+/* the device's hotspot proxy (sdk/hotspot StartHotspotProxy), which lives as
+ * long as the device. Call once, right after the device is made and before
+ * its rpc server; the apps reach it through urnet_device_*_hotspot_proxy_*. */
+void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 `
 

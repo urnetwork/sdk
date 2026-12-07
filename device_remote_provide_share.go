@@ -8,11 +8,13 @@ package sdk
 // the device process cannot be reached is queued and replayed at the next
 // sync, and a device process too old to have the setter drops the write
 // rather than replaying it on every reconnect. The status follows the client
-// limit status: the getter reads through and keeps the last value, and the
-// listener is compatible, so an app attached to an older device process keeps
-// its session and reads the getter.
+// limit status: the getter answers the last value, which the reads in the
+// background (device_remote_getter_read.go) keep, and the listener is
+// compatible, so an app attached to an older device process keeps its session
+// and reads the getter.
 
 import (
+	"reflect"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -44,9 +46,8 @@ func noneProvideShareStatus(now time.Time) *ProvideShareStatus {
 	}
 }
 
-// GetProvideShareLimits reads the limits through to the local device. A device
-// that cannot be reached, or one too old to answer, reads the value queued
-// for it, else the last value read, else none.
+// GetProvideShareLimits answers the limits of the local device: the value
+// queued for it, else the last value read, else none.
 func (self *DeviceRemote) GetProvideShareLimits() *ProvideShareLimits {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -55,17 +56,17 @@ func (self *DeviceRemote) GetProvideShareLimits() *ProvideShareLimits {
 	if self.state.ProvideShareLimits.IsSet {
 		return cloneProvideShareLimits(self.state.ProvideShareLimits.Value)
 	}
-	if self.service != nil {
-		limits, err := rpcCallNoArgAllowMissingMethod[*ProvideShareLimits](
-			self.service,
-			"DeviceLocalRpc.GetProvideShareLimits",
-			self.closeService,
-		)
-		if err == nil && limits != nil {
-			self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(limits))
-			return limits
-		}
-	}
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetProvideShareLimits",
+		func(limits *ProvideShareLimits) func() {
+			if limits != nil {
+				self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(limits))
+			}
+			return nil
+		},
+		nil,
+	)
 	if limits := self.lastKnownState.ProvideShareLimits.Get(nil); limits != nil {
 		return cloneProvideShareLimits(limits)
 	}
@@ -82,51 +83,66 @@ func (self *DeviceRemote) SetProvideShareLimits(limits *ProvideShareLimits) {
 		return
 	}
 	normal := normalProvideShareLimits(limits)
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-
-	// a queued value is kept as last known too, as SetProvideExtender keeps it
-	if self.service == nil {
-		self.state.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-		self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-		return
-	}
-	err := rpcCallVoidAllowMissingMethod(
-		self.service,
-		"DeviceLocalRpc.SetProvideShareLimits",
-		&normal,
-		self.closeService,
+	// delivered in the background (device_remote_write_queue.go)
+	deviceRemoteWrite(
+		self,
+		"ProvideShareLimits",
+		func() bool {
+			self.state.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
+			return true
+		},
+		func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetProvideShareLimits", &normal, rpcCleanup)
+		},
+		func(err error) func() {
+			switch {
+			case err == nil:
+				self.state.ProvideShareLimits.Unset()
+				self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
+			case rpcMissingMethodError(err):
+				self.state.ProvideShareLimits.Unset()
+				self.log.Infof("[dr]provide share limits dropped: the device process has no setter")
+			default:
+				// a queued value is kept as last known too, as SetProvideExtender keeps it
+				self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
+			}
+			return nil
+		},
 	)
-	switch {
-	case err == nil:
-		self.state.ProvideShareLimits.Unset()
-		self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-	case rpcMissingMethodError(err):
-		self.state.ProvideShareLimits.Unset()
-		self.log.Infof("[dr]provide share limits dropped: the device process has no setter")
-	default:
-		self.state.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-		self.lastKnownState.ProvideShareLimits.Set(cloneProvideShareLimits(&normal))
-	}
 }
 
-// GetProvideShareStatus reads the status through to the local device. With no
-// service it answers the last status read or pushed, else none.
+// GetProvideShareStatus answers the last status the local device answered or
+// pushed, else none.
 func (self *DeviceRemote) GetProvideShareStatus() *ProvideShareStatus {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	if self.service != nil {
-		status, err := rpcCallNoArgAllowMissingMethod[*ProvideShareStatus](
-			self.service,
-			"DeviceLocalRpc.GetProvideShareStatus",
-			self.closeService,
-		)
-		if err == nil && status != nil {
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetProvideShareStatus",
+		func(status *ProvideShareStatus) func() {
+			if status == nil {
+				return nil
+			}
+			changed := !reflect.DeepEqual(self.lastProvideShareStatus, status)
 			self.lastProvideShareStatus = cloneProvideShareStatus(status)
-			return status
-		}
-	}
+			if !changed {
+				return nil
+			}
+			return deviceRemoteTellWithLock(
+				self,
+				self.provideShareStatusChangeListeners,
+				self.provideShareStatusWithLock,
+				ProvideShareStatusChangeListener.ProvideShareStatusChanged,
+			)
+		},
+		nil,
+	)
+	return self.provideShareStatusWithLock()
+}
+
+// What GetProvideShareStatus answers. Must be called with stateLock.
+func (self *DeviceRemote) provideShareStatusWithLock() *ProvideShareStatus {
 	if self.lastProvideShareStatus != nil {
 		return cloneProvideShareStatus(self.lastProvideShareStatus)
 	}
@@ -151,8 +167,7 @@ func (self *DeviceRemote) AddProvideShareStatusChangeListener(listener ProvideSh
 // after a disconnect answers what the device last published.
 func (self *DeviceRemote) provideShareStatusChanged(status *ProvideShareStatus) {
 	listenerList := func() []ProvideShareStatusChangeListener {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+		defer self.lockCommand()()
 		if status != nil {
 			self.lastProvideShareStatus = cloneProvideShareStatus(status)
 		}

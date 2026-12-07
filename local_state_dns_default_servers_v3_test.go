@@ -350,6 +350,7 @@ func TestVersion2DefaultSelectionSeedsAsTheSelection(t *testing.T) {
 	defer cancel()
 	deviceLocal, deviceRemote := testing_newSyncedDeviceLocalRemote(t, ctx)
 	deviceRemote.SetDnsResolverSettings(copyOfDefault)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, testingDnsResolverSettingsValue(deviceLocal.GetDnsResolverSettings()), today)
 	connect.AssertEqual(t, testingDnsResolverSettingsValue(deviceRemote.GetDnsResolverSettings()), today)
 }

@@ -574,18 +574,21 @@ func (self *syntheticMemoryEnvironment) runWorkloadCycle(cycle int) error {
 		)
 	}
 
-	// Exercise forward RPC reads every cycle. Reverse RPC is exercised by the
-	// registered packet listener and asserted after the soak.
+	// Exercise forward RPC reads every cycle: each getter call starts its read
+	// in the background, and answers what the reads learned
+	// (device_remote_getter_read.go), so the stats are there once the first
+	// cycle's reads land. Reverse RPC is exercised by the registered packet
+	// listener and asserted after the soak.
 	if !self.remote.GetRemoteConnected() {
 		return fmt.Errorf("DeviceRemote disconnected")
 	}
 	if status := self.remote.GetWindowStatus(); status == nil || status.ProviderStateAdded == 0 {
 		return fmt.Errorf("DeviceRemote window lost provider: %+v", status)
 	}
-	if stats := self.remote.GetPacketStats(); stats == nil {
+	if !testing_waitFor(10*time.Second, func() bool { return self.remote.GetPacketStats() != nil }) {
 		return fmt.Errorf("DeviceRemote packet stats unavailable")
 	}
-	if stats := self.remote.GetProviderPacketStats(); stats == nil {
+	if !testing_waitFor(10*time.Second, func() bool { return self.remote.GetProviderPacketStats() != nil }) {
 		return fmt.Errorf("DeviceRemote provider packet stats unavailable")
 	}
 	_ = self.remote.GetBlockStats()

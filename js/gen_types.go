@@ -101,6 +101,7 @@ func generateTypes() ([]byte, error) {
 		sdk.NetworkCheckArgs{},
 		sdk.NetworkCheckResult{},
 		sdk.NetworkCreateArgs{},
+		sdk.NetworkAcquisition{},
 		sdk.NetworkCreateResult{},
 		// onboarding program
 		sdk.PriceTier{},

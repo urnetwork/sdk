@@ -4,8 +4,9 @@ package sdk
 // device_local_transport_delay.go, connect/DELAY.md §10 as calibrated by the
 // thresholds report): the quality scores and the level boundaries, the
 // per-second reading of the link, the second-worst window statistic, the
-// release hysteresis, the DNS fallback by byte share, expiry, the generation
-// fence, and the readout on a local device and across the device rpc.
+// release hysteresis, the DNS fallback by byte share, DNS beside the usual
+// transports, expiry, the generation fence, and the readout on a local device
+// and across the device rpc.
 //
 // The window tests place samples in whole wall-clock seconds of their choosing.
 // The device tests feed a multi client generation through the entry its
@@ -128,6 +129,27 @@ func testTransportDelayNear(t *testing.T, name string, got float64, expected flo
 	t.Helper()
 	if math.Abs(got-expected) > 1e-9 {
 		t.Fatalf("%s = %v, expected %v", name, got, expected)
+	}
+}
+
+// The log names a reading that leaves or returns to normal operation, and a
+// fallback that comes or goes, but not a move between levels.
+func TestTransportDelayLogged(t *testing.T) {
+	for _, c := range []struct {
+		a      TransportDelay
+		b      TransportDelay
+		logged bool
+	}{
+		{TransportDelay{}, TransportDelay{}, false},
+		{TransportDelay{}, TransportDelay{UpQuality: 0.25}, true},
+		{TransportDelay{DownQuality: 0.25}, TransportDelay{}, true},
+		{TransportDelay{DownQuality: 0.25}, TransportDelay{UpQuality: 1}, false},
+		{TransportDelay{DownQuality: 0.25}, TransportDelay{DownQuality: 0.25, Fallback: true}, true},
+		{TransportDelay{DownQuality: 1, Fallback: true}, TransportDelay{DownQuality: 1}, true},
+	} {
+		if logged := transportDelayLogged(&c.a, &c.b); logged != c.logged {
+			t.Errorf("%+v to %+v logged %t", c.a, c.b, logged)
+		}
 	}
 }
 
@@ -543,6 +565,130 @@ func TestTransportDelayWindowFallbackByByteShare(t *testing.T) {
 	if delay, _ := window.evaluate(testTransportDelayAt(base, 1)); delay.Fallback {
 		t.Fatalf("a healthy fallback read %+v", delay)
 	}
+}
+
+// The device is on its usual transports, which carried 1 MB in each of eight
+// seconds, held back by nothing, and one window client is left on a DNS-carried
+// transport. In two seconds with little other traffic that transport was held
+// to 60 kbit/s. That is how fast DNS goes, not the user's link or the device's
+// connection, so it neither raises the level nor is the fallback.
+func TestTransportDelayWindowDnsBesideTheUsualTransports(t *testing.T) {
+	base := testTransportDelayBase()
+	dns := connect.NewId()
+	usuals := []connect.Id{}
+	for range 7 {
+		usuals = append(usuals, connect.NewId())
+	}
+	// evaluated with the connect window's reading of the device's transports
+	read := func(dnsTransportType connect.TransportType, connectScore transportConnectScore) *TransportDelay {
+		t.Helper()
+		window, multi := testTransportDelayWindow()
+		for second := range 10 {
+			endTime := testTransportDelayAt(base, second)
+			usualByteCount := ByteCount(1_000_000 / len(usuals))
+			if second == 4 || second == 7 {
+				// the pings alone
+				usualByteCount = 40
+				testTransportDelayAdd(t, window, multi, testTransportDelayLimited(dns, dnsTransportType, endTime, 60_000, 60_000))
+			}
+			for _, usual := range usuals {
+				stats := testTransportDelayStats(usual, connect.TransportTypeH1, endTime)
+				stats.SendByteCount = usualByteCount
+				stats.ReceiveByteCount = usualByteCount
+				testTransportDelayAdd(t, window, multi, stats)
+			}
+		}
+		delay, _ := window.evaluateWithConnect(testTransportDelayAt(base, 9), connectScore)
+		return delay
+	}
+	for _, dnsTransportType := range []connect.TransportType{connect.TransportTypeH3Dns, connect.TransportTypeH3DnsPump} {
+		connect.AssertEqual(t, read(dnsTransportType, transportConnectScore{}), noneTransportDelay())
+
+		// the same seconds are the device's connection once DNS carries most of
+		// its transports, whatever the usual ones carried before
+		delay := read(dnsTransportType, transportConnectScore{dnsCarried: true})
+		if delay.UpQuality != 1 || delay.DownQuality != 1 || !delay.Fallback {
+			t.Errorf("a device on the fallback read %+v", delay)
+		}
+	}
+
+	// a usual transport held back as much is the user's network
+	delay := read(connect.TransportTypeH1, transportConnectScore{})
+	if delay.UpQuality != 1 || delay.DownQuality != 1 || delay.Fallback {
+		t.Errorf("a held usual transport read %+v", delay)
+	}
+}
+
+// Most of the window's bytes over DNS is the device's connection too, however
+// many usual transports stand beside it with nothing to carry, and each
+// direction has its own.
+func TestTransportDelayWindowDnsCarriesTheTraffic(t *testing.T) {
+	window, multi := testTransportDelayWindow()
+	base := testTransportDelayBase()
+	dns := connect.NewId()
+	usuals := []connect.Id{connect.NewId(), connect.NewId(), connect.NewId()}
+	for second := range 4 {
+		endTime := testTransportDelayAt(base, second)
+		// held to 100 kbit/s up and 300 kbit/s down
+		testTransportDelayAdd(t, window, multi, testTransportDelayLimited(dns, connect.TransportTypeH3Dns, endTime, 100_000, 300_000))
+		for _, usual := range usuals {
+			stats := testTransportDelayStats(usual, connect.TransportTypeH1, endTime)
+			// up, the usual transports carry more than DNS does
+			stats.SendByteCount = 100_000
+			stats.ReceiveByteCount = 100
+			testTransportDelayAdd(t, window, multi, stats)
+		}
+	}
+	delay, _ := window.evaluate(testTransportDelayAt(base, 3))
+	if delay.DownQuality != 1 || delay.UpQuality != 0 || !delay.Fallback {
+		t.Errorf("a download over DNS read %+v, expected the fallback down and nothing up", delay)
+	}
+}
+
+// What DNS carries beside the usual transports still crossed the user's link:
+// its bytes count toward the link's rate as those of any transport the link
+// does not hold back.
+func TestTransportDelayWindowDnsBytesCountTowardTheLink(t *testing.T) {
+	window, multi := testTransportDelayWindow()
+	base := testTransportDelayBase()
+	dns := connect.NewId()
+	usual := connect.NewId()
+	for second := range 2 {
+		endTime := testTransportDelayAt(base, second)
+		// 1.2 Mbit/s alone would read 0.25, and with 75 kB a second over DNS,
+		// held back as it is, the link carries 1.8 Mbit/s
+		testTransportDelayAdd(t, window, multi, testTransportDelayLimited(usual, connect.TransportTypeH1, endTime, 0, 1_200_000))
+		dnsStats := testTransportDelayLimited(dns, connect.TransportTypeH3Dns, endTime, 0, 600_000)
+		testTransportDelayAdd(t, window, multi, dnsStats)
+	}
+	delay, _ := window.evaluate(testTransportDelayAt(base, 1))
+	connect.AssertEqual(t, delay, &TransportDelay{
+		DownBitsPerSecond: 1_800_000,
+	})
+}
+
+// Two window clients left on DNS queue deep, beside usual transports that do
+// not: the queues of DNS are not the link's, so they are not its second-highest
+// either, and no more the user's slow internet than the fallback.
+func TestTransportDelayWindowDnsQueuesBesideTheUsualTransports(t *testing.T) {
+	base := testTransportDelayBase()
+	read := func(connectScore transportConnectScore) *TransportDelay {
+		t.Helper()
+		window, multi := testTransportDelayWindow()
+		for second := range 3 {
+			endTime := testTransportDelayAt(base, second)
+			for range 2 {
+				testTransportDelayAdd(t, window, multi, testTransportDelayQueue(connect.NewId(), connect.TransportTypeH3Dns, endTime, testTransportDelayNoQueueDelay, 2500*time.Millisecond))
+			}
+			for range 5 {
+				testTransportDelayAdd(t, window, multi, testTransportDelayQueue(connect.NewId(), connect.TransportTypeH1, endTime, testTransportDelayNoQueueDelay, 100*time.Millisecond))
+			}
+		}
+		delay, _ := window.evaluateWithConnect(testTransportDelayAt(base, 2), connectScore)
+		return delay
+	}
+	connect.AssertEqual(t, read(transportConnectScore{}), &TransportDelay{DownQueueDelayMillis: 100})
+	connect.AssertEqual(t, read(transportConnectScore{dnsCarried: true}).DownQuality, 1.0)
 }
 
 // A connection counts once in a second: an interval that closes early can
@@ -984,7 +1130,9 @@ func TestDeviceRemoteTransportDelay(t *testing.T) {
 	if !deviceRemote.waitForSync(30 * time.Second) {
 		t.Fatal("the device remote did not sync again")
 	}
-	connect.AssertEqual(t, deviceRemote.GetTransportDelay(), testTransportDelayBad)
+	// with the getter's reads landed, so none reads the device as it closes
+	// (device_remote_getter_read.go)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetTransportDelay), testTransportDelayBad)
 
 	// the cache survives the device process going away
 	deviceLocal.Close()

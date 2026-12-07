@@ -77,6 +77,19 @@ func (self *testingSignInFenceDevice) getCalls() []string {
 	return append([]string{}, self.calls...)
 }
 
+// The gesture's own calls, in order: the control mode reads are the getter's
+// reads in the background (device_remote_getter_read.go), which no gesture
+// waits on, at any point of the order.
+func (self *testingSignInFenceDevice) getGestureCalls() []string {
+	gestureCalls := []string{}
+	for _, call := range self.getCalls() {
+		if call != "GetProvideControlMode" {
+			gestureCalls = append(gestureCalls, call)
+		}
+	}
+	return gestureCalls
+}
+
 func (self *testingSignInFenceDevice) GetProvideControlMode(_ RpcNoArg, provideControlMode *ProvideControlMode) error {
 	self.call("GetProvideControlMode")
 	*provideControlMode = self.provideControlMode
@@ -146,6 +159,14 @@ func testingStartSignInFenceSession(t *testing.T, space *testingAuthClientShape,
 	t.Cleanup(controller.Close)
 	device := testingNewSignInFenceDevice(provideControlMode)
 	testingInstallFakeDeviceService(t, deviceRemote, device)
+	// what the device's sync reply tells a remote: its getters answer it, and
+	// a connect decides on the control mode at once
+	// (device_remote_getter_read.go)
+	func() {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		deviceRemote.lastKnownState.ProvideControlMode.Set(provideControlMode)
+	}()
 	// before the fake server joins, so a held call cannot pin it
 	t.Cleanup(device.releaseHeld)
 	return &testingSignInFenceSession{
@@ -156,7 +177,10 @@ func testingStartSignInFenceSession(t *testing.T, space *testingAuthClientShape,
 }
 
 // Runs a gesture on its own goroutine, as the apps' command queues do, and
-// returns once the device holds it in the rpc it was armed for.
+// returns once the device holds its write in the rpc it was armed for. The
+// remote delivers the gesture's device writes in the background
+// (device_remote_write_queue.go), so the gesture itself returns without
+// waiting on the held rpc, and the writes after it stay queued behind it.
 func testingHeldSignInFenceGesture(t *testing.T, session *testingSignInFenceSession, method string, gesture func()) chan struct{} {
 	t.Helper()
 	session.device.hold(method)
@@ -166,16 +190,20 @@ func testingHeldSignInFenceGesture(t *testing.T, session *testingSignInFenceSess
 		gesture()
 	}()
 	select {
-	case <-session.device.entered:
 	case <-done:
-		t.Fatalf("the gesture returned without reaching %s", method)
 	case <-time.After(15 * time.Second):
-		t.Fatalf("the gesture never reached %s", method)
+		t.Fatalf("the gesture waited on the device's %s", method)
+	}
+	select {
+	case <-session.device.entered:
+	case <-time.After(15 * time.Second):
+		t.Fatalf("the gesture's writes never reached %s", method)
 	}
 	return done
 }
 
-// Releases the held rpc and joins the gesture.
+// Releases the held rpc, and returns once the gesture has returned and the
+// remote has delivered the writes queued behind the held one.
 func testingReleaseSignInFenceGesture(t *testing.T, session *testingSignInFenceSession, done chan struct{}) {
 	t.Helper()
 	session.device.releaseHeld()
@@ -184,6 +212,7 @@ func testingReleaseSignInFenceGesture(t *testing.T, session *testingSignInFenceS
 	case <-time.After(15 * time.Second):
 		t.Fatal("the held gesture did not return")
 	}
+	testingDeviceRemoteWritesDelivered(t, session.deviceRemote)
 }
 
 type testingSignInFenceCommit chan bool
@@ -255,24 +284,37 @@ func testingRequireSignInFenceFresh(t *testing.T, localState *LocalState) {
 	}
 }
 
-// Never mode, held before any local-state write: the connect location and the
-// default location are the signed-out account's late writes.
-func TestConnectViewControllerConnectHeldThroughLogoutSavesNoLocation(t *testing.T) {
+// The connect decides on the control mode the remote knows, and never waits
+// on the device's answer to the control mode read, which the getter makes in
+// the background (device_remote_getter_read.go): a connect made while the
+// device holds that read completes, and saves as a signed-in connect does.
+// Before, the read held the gesture, ahead of any local-state write.
+func TestConnectViewControllerConnectDoesNotWaitOnTheControlModeRead(t *testing.T) {
 	space := testingNewSignInFenceSpace(t)
 	session := testingStartSignInFenceSession(t, space, ProvideControlModeNever)
+	session.device.hold("GetProvideControlMode")
 
-	location := testingConnectStateLocation("signed out")
-	done := testingHeldSignInFenceGesture(t, session, "GetProvideControlMode", func() {
+	location := testingConnectStateLocation("signed in")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
 		session.controller.Connect(location)
-	})
-	testingSignInFenceLogout(t, space)
-	testingReleaseSignInFenceGesture(t, session, done)
-
-	testingSignInFenceSignInNext(t, space)
-	testingRequireSignInFenceFresh(t, space.localState)
-	// only the local-state writes are fenced: the device still got the connect
-	connect.AssertEqual(t, session.device.getCalls(), []string{
-		"GetProvideControlMode", "Reconnect", "SetDefaultLocation",
+	}()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the connect waited on the device's control mode read")
+	}
+	connectLocation, defaultLocation, _ := testingSignInFenceSaved(t, space.localState)
+	if connectLocation == nil || connectLocation.Name != "signed in" ||
+		defaultLocation == nil || defaultLocation.Name != "signed in" {
+		t.Fatalf("the connect did not save its locations: connect=%v default=%v", connectLocation, defaultLocation)
+	}
+	// the connect's device writes, delivered in the background
+	// (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, session.deviceRemote)
+	connect.AssertEqual(t, session.device.getGestureCalls(), []string{
+		"Reconnect", "SetDefaultLocation",
 	})
 }
 
@@ -293,14 +335,16 @@ func TestConnectViewControllerDefaultLocationHeldThroughLogoutIsNotSaved(t *test
 	testingRequireSignInFenceFresh(t, space.localState)
 }
 
-// Auto mode, held before any local-state write: the public provide mode joins
-// the locations as a late write.
+// Auto mode, held in the device's first call, the public provide mode: the
+// mode saved before it goes with the logout, and the locations are the late
+// writes. The control mode read never holds the gesture
+// (TestConnectViewControllerConnectDoesNotWaitOnTheControlModeRead).
 func TestConnectViewControllerAutoProvideModeHeldThroughLogoutIsNotSaved(t *testing.T) {
 	space := testingNewSignInFenceSpace(t)
 	session := testingStartSignInFenceSession(t, space, ProvideControlModeAuto)
 
 	location := testingConnectStateLocation("signed out")
-	done := testingHeldSignInFenceGesture(t, session, "GetProvideControlMode", func() {
+	done := testingHeldSignInFenceGesture(t, session, "SetProvideMode", func() {
 		session.controller.Connect(location)
 	})
 	testingSignInFenceLogout(t, space)
@@ -308,8 +352,9 @@ func TestConnectViewControllerAutoProvideModeHeldThroughLogoutIsNotSaved(t *test
 
 	testingSignInFenceSignInNext(t, space)
 	testingRequireSignInFenceFresh(t, space.localState)
-	connect.AssertEqual(t, session.device.getCalls(), []string{
-		"GetProvideControlMode", "SetProvideMode", "Reconnect", "SetDefaultLocation",
+	// only the local-state writes are fenced: the device still got the connect
+	connect.AssertEqual(t, session.device.getGestureCalls(), []string{
+		"SetProvideMode", "Reconnect", "SetDefaultLocation",
 	})
 }
 
@@ -323,7 +368,7 @@ func TestConnectViewControllerConnectHeldThroughServerSignOutSavesNoLocation(t *
 	instanceId := space.localState.GetInstanceId()
 
 	location := testingConnectStateLocation("signed out")
-	done := testingHeldSignInFenceGesture(t, session, "GetProvideControlMode", func() {
+	done := testingHeldSignInFenceGesture(t, session, "SetProvideMode", func() {
 		session.controller.Connect(location)
 	})
 	accepted, err := space.localState.logoutRejectedClient(clientJwt, instanceId, session.deviceRemote.authPublication)
@@ -375,7 +420,7 @@ func TestConnectViewControllerHeldDisconnectCannotClearNextSignIn(t *testing.T) 
 	session := testingStartSignInFenceSession(t, space, ProvideControlModeAuto)
 	session.controller.Connect(testingConnectStateLocation("signed out"))
 
-	done := testingHeldSignInFenceGesture(t, session, "GetProvideControlMode", func() {
+	done := testingHeldSignInFenceGesture(t, session, "SetProvideMode", func() {
 		session.controller.Disconnect()
 	})
 	testingSignInFenceLogout(t, space)
@@ -404,7 +449,7 @@ func TestConnectViewControllerConnectHeldThroughRenewalIsSaved(t *testing.T) {
 	instanceId := space.localState.GetInstanceId()
 
 	location := testingConnectStateLocation("renewed")
-	done := testingHeldSignInFenceGesture(t, session, "GetProvideControlMode", func() {
+	done := testingHeldSignInFenceGesture(t, session, "SetProvideMode", func() {
 		session.controller.Connect(location)
 	})
 	renewedAdminJwt := testingJwt(map[string]any{
