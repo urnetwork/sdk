@@ -548,6 +548,9 @@ type Exit struct {
 	TestLostCount     int32
 	TestLatencyMillis float64
 	TestJitterMillis  float64
+	// The download through the exit in the same check, in bytes per second;
+	// 0 when it did not measure (device_local_speed_download.go).
+	TestSpeedBytesPerSecond int64
 }
 
 type ExitList struct {

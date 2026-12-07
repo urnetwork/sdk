@@ -12,12 +12,17 @@ package sdk
 //     median round trip is the provider's latency. The view controller starts
 //     it and reads the device's exits until the pass's results arrive
 //     (Exit.Test*), so a remote device needs no more than the exits it reads.
-//   - A provider's speed is what connect measured it carrying lately
-//     (Exit.GoodputBytesPerSecond): the pings are too small to measure speed,
-//     and a provider that carried nothing has no speed to show.
+//   - A provider's speed is the test's download through its exit
+//     (Exit.TestSpeedBytesPerSecond, device_local_speed_download.go); when
+//     the download did not measure, what connect measured it carrying lately
+//     (Exit.GoodputBytesPerSecond), and a provider that carried nothing has
+//     no speed to show.
 //   - Slow is relative to the set: a latency over SlowLatencyFactor (2) times
 //     the median latency, or a speed under SlowSpeedFactor (0.5) times the
-//     median speed. A provider with neither measured is never slow.
+//     median speed. A provider with neither measured is never slow. Once any
+//     provider has a download, only downloads compare: goodput measures what
+//     an exit carried, not what it can, so a provider whose download did not
+//     measure is judged by its latency alone.
 //   - Removing keeps at least the connection's fewest providers: Web and
 //     Streaming's minimum window, else the default fewest (2). The slowest go
 //     first: the furthest above the latency median, then the furthest under
@@ -57,6 +62,9 @@ type ProviderSpeedResult struct {
 	SpeedBytesPerSecond int64
 	// slow compared with the rest: RemoveSlowProviders removes it
 	Slow bool
+
+	// whether the speed is the test's download rather than goodput
+	testedSpeed bool
 }
 
 type ProviderSpeedResultList struct {
@@ -74,9 +82,10 @@ type providerSpeedCheckSettings struct {
 	// a second shows the rows promptly at a small cost. Non-positive reads
 	// every 100 ms.
 	PollInterval time.Duration
-	// The longest a test waits for the device's pass, past the device's own
-	// pass bound (deviceSpeedCheckSettings.PassTimeout). Non-positive waits
-	// until the view controller closes.
+	// The longest a test waits for the device's pass: past the device's own
+	// bound on a pass (deviceSpeedCheckSettings.PassTimeout, two minutes), so
+	// the device ends a pass before the view controller gives up on it.
+	// Non-positive waits until the view controller closes.
 	Timeout time.Duration
 	// Slow: a latency over this many times the median latency.
 	SlowLatencyFactor float64
@@ -87,7 +96,7 @@ type providerSpeedCheckSettings struct {
 func defaultProviderSpeedCheckSettings() *providerSpeedCheckSettings {
 	return &providerSpeedCheckSettings{
 		PollInterval:      500 * time.Millisecond,
-		Timeout:           75 * time.Second,
+		Timeout:           135 * time.Second,
 		SlowLatencyFactor: 2,
 		SlowSpeedFactor:   0.5,
 	}
@@ -353,7 +362,15 @@ func providerSpeedResults(
 			result.HasLatency = true
 			result.LatencyMillis = exit.TestLatencyMillis
 		}
-		if 0 < exit.GoodputBytesPerSecond {
+		if baselineMillis < exit.TestedMillis && 0 < exit.TestSpeedBytesPerSecond {
+			// the test's download, over any goodput
+			if !result.testedSpeed {
+				result.SpeedBytesPerSecond = 0
+			}
+			result.testedSpeed = true
+			result.HasSpeed = true
+			result.SpeedBytesPerSecond = max(result.SpeedBytesPerSecond, exit.TestSpeedBytesPerSecond)
+		} else if !result.testedSpeed && 0 < exit.GoodputBytesPerSecond {
 			result.HasSpeed = true
 			result.SpeedBytesPerSecond += exit.GoodputBytesPerSecond
 		}
@@ -390,46 +407,52 @@ func providerSpeedResults(
 	})
 
 	results := make([]*ProviderSpeedResult, 0, len(order))
+	for _, providerId := range order {
+		results = append(results, byProvider[providerId])
+	}
+	medianLatency, medianSpeed, anyTested := providerSpeedMedians(results)
+	for _, result := range results {
+		result.Slow = (result.HasLatency && settings.SlowLatencyFactor*medianLatency < result.LatencyMillis) ||
+			(speedJudged(result, anyTested) && float64(result.SpeedBytesPerSecond) < settings.SlowSpeedFactor*medianSpeed)
+	}
+	return results
+}
+
+// The median latency and the median speed of the rows, and whether any row
+// has the test's download, which decides whose speeds compare (speedJudged).
+func providerSpeedMedians(results []*ProviderSpeedResult) (medianLatency float64, medianSpeed float64, anyTested bool) {
+	anyTested = slices.ContainsFunc(results, func(result *ProviderSpeedResult) bool {
+		return result.testedSpeed
+	})
 	latencies := []float64{}
 	speeds := []float64{}
-	for _, providerId := range order {
-		result := byProvider[providerId]
-		results = append(results, result)
+	for _, result := range results {
 		if result.HasLatency {
 			latencies = append(latencies, result.LatencyMillis)
 		}
-		if result.HasSpeed {
+		if speedJudged(result, anyTested) {
 			speeds = append(speeds, float64(result.SpeedBytesPerSecond))
 		}
 	}
-	medianLatency := median(latencies)
-	medianSpeed := median(speeds)
-	for _, result := range results {
-		result.Slow = (result.HasLatency && settings.SlowLatencyFactor*medianLatency < result.LatencyMillis) ||
-			(result.HasSpeed && float64(result.SpeedBytesPerSecond) < settings.SlowSpeedFactor*medianSpeed)
-	}
-	return results
+	return median(latencies), median(speeds), anyTested
+}
+
+// Whether the row's speed compares with the rest: once any row has the test's
+// download, only downloads do.
+func speedJudged(result *ProviderSpeedResult, anyTested bool) bool {
+	return result.HasSpeed && (result.testedSpeed || !anyTested)
 }
 
 // The slow providers to remove, the slowest first, leaving at least minKeep of
 // the rows.
 func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings *providerSpeedCheckSettings) []*Id {
-	latencies := []float64{}
-	speeds := []float64{}
 	slow := []*ProviderSpeedResult{}
 	for _, result := range results {
-		if result.HasLatency {
-			latencies = append(latencies, result.LatencyMillis)
-		}
-		if result.HasSpeed {
-			speeds = append(speeds, float64(result.SpeedBytesPerSecond))
-		}
 		if result.Slow {
 			slow = append(slow, result)
 		}
 	}
-	medianLatency := median(latencies)
-	medianSpeed := median(speeds)
+	medianLatency, medianSpeed, anyTested := providerSpeedMedians(results)
 	// how far past the rule a row is: the latency over its median, else the
 	// speed under its median
 	slowness := func(result *ProviderSpeedResult) float64 {
@@ -437,7 +460,7 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 		if result.HasLatency && 0 < medianLatency {
 			value = max(value, result.LatencyMillis/medianLatency)
 		}
-		if result.HasSpeed && 0 < result.SpeedBytesPerSecond {
+		if speedJudged(result, anyTested) && 0 < result.SpeedBytesPerSecond {
 			value = max(value, medianSpeed/float64(result.SpeedBytesPerSecond))
 		}
 		return value

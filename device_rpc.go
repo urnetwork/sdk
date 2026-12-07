@@ -9727,17 +9727,18 @@ type ExitRpc struct {
 	ProviderBlockEgressByteCount     int64
 	ProviderDiagnosticsSequence      int64
 	// the zero id for none
-	ProviderClientId      connect.Id
-	RttMillis             float64
-	HasRtt                bool
-	JitterMillis          float64
-	HasJitter             bool
-	GoodputBytesPerSecond int64
-	TestedMillis          int64
-	TestSampleCount       int32
-	TestLostCount         int32
-	TestLatencyMillis     float64
-	TestJitterMillis      float64
+	ProviderClientId        connect.Id
+	RttMillis               float64
+	HasRtt                  bool
+	JitterMillis            float64
+	HasJitter               bool
+	GoodputBytesPerSecond   int64
+	TestedMillis            int64
+	TestSampleCount         int32
+	TestLostCount           int32
+	TestLatencyMillis       float64
+	TestJitterMillis        float64
+	TestSpeedBytesPerSecond int64
 }
 
 func newExitRpc(exit *Exit) *ExitRpc {
@@ -9779,6 +9780,7 @@ func newExitRpc(exit *Exit) *ExitRpc {
 		TestLostCount:                    exit.TestLostCount,
 		TestLatencyMillis:                exit.TestLatencyMillis,
 		TestJitterMillis:                 exit.TestJitterMillis,
+		TestSpeedBytesPerSecond:          exit.TestSpeedBytesPerSecond,
 	}
 	if exit.ClientId != nil {
 		exitRpc.ClientId = exit.ClientId.toConnectId()
@@ -9830,6 +9832,7 @@ func (self *ExitRpc) toExit() *Exit {
 		TestLostCount:                    self.TestLostCount,
 		TestLatencyMillis:                self.TestLatencyMillis,
 		TestJitterMillis:                 self.TestJitterMillis,
+		TestSpeedBytesPerSecond:          self.TestSpeedBytesPerSecond,
 	}
 }
 
