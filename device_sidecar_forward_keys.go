@@ -5,7 +5,7 @@
 // implements (the extension's own keychain items on Apple, its own AndroidKeyStore alias on Android, the service's
 // sealed store on Windows and Linux), and the key sets kept in it, one network at a time.
 //
-//	fwd.<net8>.<slot>.sign     the forwarding key's Ed25519 seed, 32 B           slot = current | next
+//	fwd.<net8>.<slot>.sign     the forwarding key's signing seed, 32 B           slot = current | next
 //	fwd.<net8>.<slot>.reader   the X-Wing seed, 32 B, whose public half the forwarding Delegation names
 //	fwd.<net8>.<slot>.client   F's ClientKey seed, 32 B
 //	fwd.<net8>.<slot>.id       key_set_id, 16 B, then once handed off the delegation_id, 32 B
@@ -172,9 +172,10 @@ type deviceForwardKeySet struct {
 	delegationId []byte
 }
 
-// The forwarding signing key, a signing key of decision 821, through the seam.
-func (self *deviceForwardKeySet) signKey() (*bridge.SigningSeamKey, error) {
-	return bridge.SigningKeyFromSeed(self.signSeed)
+// The forwarding signing key, a double signing key (§6.9; owner decision 821): Ed25519 and ML-DSA-65 from the one seed,
+// its public key 1,984 bytes.
+func (self *deviceForwardKeySet) signKey() (*bridge.SigningKey, error) {
+	return bridge.NewSigningKey(self.signSeed)
 }
 
 // The set's public halves (C0's ForwardingKeys), with the host client where this network is the device client's.
@@ -410,7 +411,7 @@ func (self *deviceForwardKeys) clientSet() (*deviceForwardKeySet, error) {
 }
 
 // sidecar.ForwarderKeys: current's Delegation and key, false while no set is current.
-func (self *deviceForwardKeys) Delegation() ([sha256.Size]byte, ed25519.PublicKey, bool) {
+func (self *deviceForwardKeys) Delegation() ([sha256.Size]byte, []byte, bool) {
 	current, status := self.loadSet(deviceForwardSlotCurrent)
 	if status != deviceForwardSecretPresent || len(current.delegationId) != sha256.Size {
 		return [sha256.Size]byte{}, nil, false
@@ -419,11 +420,11 @@ func (self *deviceForwardKeys) Delegation() ([sha256.Size]byte, ed25519.PublicKe
 	if err != nil {
 		return [sha256.Size]byte{}, nil, false
 	}
-	return [sha256.Size]byte(current.delegationId), ed25519.PublicKey(signKey.PublicKey()), true
+	return [sha256.Size]byte(current.delegationId), signKey.PublicKey(), true
 }
 
-// sidecar.ForwarderKeys: signs message with current's forwarding key.
-func (self *deviceForwardKeys) Sign(message []byte) ([]byte, error) {
+// sidecar.ForwarderKeys: current's forwarding key's double signature over body under purpose and type.
+func (self *deviceForwardKeys) Sign(purpose string, signedType bridge.SignedType, body []byte) ([]byte, error) {
 	current, status := self.loadSet(deviceForwardSlotCurrent)
 	if status != deviceForwardSecretPresent || len(current.delegationId) != sha256.Size {
 		return nil, errors.New("no forwarding key set is current")
@@ -432,7 +433,7 @@ func (self *deviceForwardKeys) Sign(message []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return signKey.SignMessage(message), nil
+	return signKey.Sign(purpose, signedType, body)
 }
 
 // sidecar.ForwarderKeys: the reader keys handed off, current's first and then next's.

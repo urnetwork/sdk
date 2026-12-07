@@ -238,7 +238,7 @@ func TestForwardKeysNeverCross(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(public.GetForwardPublicKey()) != bridge.SigningPublicKeyByteCount || len(public.GetReaderXwingPublicKey()) != 1216 ||
+	if len(public.GetForwardPublicKey()) != bridge.SigningPublicKeySize || len(public.GetReaderXwingPublicKey()) != 1216 ||
 		len(public.GetClientPublicKey()) != ed25519.PublicKeySize || len(public.GetKeySetId()) != 16 {
 		t.Fatalf("public halves %d, %d, %d, %d bytes", len(public.GetForwardPublicKey()), len(public.GetReaderXwingPublicKey()),
 			len(public.GetClientPublicKey()), len(public.GetKeySetId()))
@@ -376,9 +376,15 @@ func TestForwardPromotionSurvivesAKill(t *testing.T) {
 	if store.value(t, keys.name("promoting")) != nil {
 		t.Error("the promoting marker stayed")
 	}
-	signature, err := keys.Sign([]byte("message"))
-	if err != nil || !bridge.VerifySigningMessage(publicKey, []byte("message"), signature) {
+	// a double signature (owner decision 821), which verifies under the key Delegation answers and under nothing else
+	body := []byte("a window delegation's body")
+	signature, err := keys.Sign(bridge.SignedPurposeWindowDelegation, bridge.SignedType_SIGNED_WINDOW_DELEGATION, body)
+	if err != nil || len(signature) != bridge.SigningSignatureSize ||
+		bridge.Verify(publicKey, bridge.SignedPurposeWindowDelegation, bridge.SignedType_SIGNED_WINDOW_DELEGATION, body, signature) != nil {
 		t.Errorf("current does not sign: %v", err)
+	}
+	if bridge.Verify(publicKey, bridge.SignedPurposeWindowDelegation, bridge.SignedType_SIGNED_SHARE_CERT, body, signature) == nil {
+		t.Error("the signature verifies as another type")
 	}
 	readerKeys, err := keys.ReaderKeys()
 	if err != nil || len(readerKeys) != 1 || readerKeys[0].DelegationId != delegationId {
@@ -407,8 +413,8 @@ func TestForwardFloorRoundTrips(t *testing.T) {
 	}
 }
 
-// set's forwarding signing key.
-func testForwardSignKey(t *testing.T, set *deviceForwardKeySet) *bridge.SigningSeamKey {
+// set's forwarding signing key, a double signing key.
+func testForwardSignKey(t *testing.T, set *deviceForwardKeySet) *bridge.SigningKey {
 	t.Helper()
 	key, err := set.signKey()
 	if err != nil {

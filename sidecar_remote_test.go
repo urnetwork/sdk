@@ -906,7 +906,7 @@ func TestRemoteForwardingRelay(t *testing.T) {
 
 	keys := &bridge.ForwardingKeys{
 		KeySetId:             bytes.Repeat([]byte{1}, 16),
-		ForwardPublicKey:     bytes.Repeat([]byte{2}, 32),
+		ForwardPublicKey:     bytes.Repeat([]byte{2}, bridge.SigningPublicKeySize),
 		ReaderXwingPublicKey: bytes.Repeat([]byte{3}, 1216),
 		ClientPublicKey:      bytes.Repeat([]byte{4}, 32),
 		HostClientId:         bytes.Repeat([]byte{5}, 16),
