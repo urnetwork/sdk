@@ -7,6 +7,7 @@ package sdk
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/urnetwork/connect"
 )
@@ -17,6 +18,19 @@ import (
 var keyExchangeSpaceHosts = []string{
 	"bringyour.com",
 	"ur.network",
+}
+
+// Whether host is one of the platform's own names: a space host of
+// keyExchangeSpaceHosts or a name under one. Every server of the platform
+// speaks TLS 1.3; another operator's or company's may not.
+func platformOwnHost(host string) bool {
+	host = connect.NormalizeExtenderNetworkHost(host)
+	for _, spaceHost := range keyExchangeSpaceHosts {
+		if host == spaceHost || strings.HasSuffix(host, "."+spaceHost) {
+			return true
+		}
+	}
+	return false
 }
 
 // The space's policy, nil for a space of another operator. It holds the api and
@@ -48,10 +62,11 @@ func logKeyExchangeStats(clientStrategy *connect.ClientStrategy, log connect.Log
 	}
 	stats := clientStrategy.KeyExchangePolicy().Stats()
 	log.Infof(
-		"[net]key exchange: hybrid=%d plain refused=%d allowed=%d refused by the platform=%d; hellos whole answered=%d unanswered=%d, in pieces answered=%d unanswered=%d",
+		"[net]key exchange: hybrid=%d plain refused=%d allowed=%d older tls refused=%d refused by the platform=%d; hellos whole answered=%d unanswered=%d, in pieces answered=%d unanswered=%d",
 		stats.HybridCount,
 		stats.PlainRefusedCount,
 		stats.PlainAllowedCount,
+		stats.OldVersionRefusedCount,
 		stats.PlatformRefusedCount,
 		stats.DirectAnsweredCount,
 		stats.DirectUnansweredCount,
