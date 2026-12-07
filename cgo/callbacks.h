@@ -159,6 +159,8 @@ typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const cha
 void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_change_cb cb, void* user_data, const char* dns_resolver_settings_json);
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
 void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb cb, void* user_data, const char* dns_resolver_status_json);
+typedef void (*urnet_exit_filter_status_change_cb)(void* user_data, const char* exit_filter_status);
+void urnet_invoke_exit_filter_status_change(urnet_exit_filter_status_change_cb cb, void* user_data, const char* exit_filter_status);
 typedef void (*urnet_extender_provide_status_change_cb)(void* user_data, const char* status_json);
 void urnet_invoke_extender_provide_status_change(urnet_extender_provide_status_change_cb cb, void* user_data, const char* status_json);
 typedef void (*urnet_extender_status_change_cb)(void* user_data, const char* status_json);
@@ -173,6 +175,8 @@ typedef void (*urnet_filtered_locations_cb)(void* user_data, const char* locatio
 void urnet_invoke_filtered_locations(urnet_filtered_locations_cb cb, void* user_data, const char* locations_json, const char* state);
 typedef void (*urnet_find_locations_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_find_locations(urnet_find_locations_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_find_provider_carriers_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_find_provider_carriers(urnet_find_provider_carriers_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_find_providers2_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_find_providers2(urnet_find_providers2_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_find_providers_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -331,6 +335,8 @@ typedef void (*urnet_provide_share_status_change_cb)(void* user_data, const char
 void urnet_invoke_provide_share_status_change(urnet_provide_share_status_change_cb cb, void* user_data, const char* status_json);
 typedef void (*urnet_provider_identity_change_cb)(void* user_data);
 void urnet_invoke_provider_identity_change(urnet_provider_identity_change_cb cb, void* user_data);
+typedef void (*urnet_provider_speed_check_cb)(void* user_data);
+void urnet_invoke_provider_speed_check(urnet_provider_speed_check_cb cb, void* user_data);
 typedef void (*urnet_provider_status_cb)(void* user_data);
 void urnet_invoke_provider_status(urnet_provider_status_cb cb, void* user_data);
 typedef void (*urnet_provider_transport_settings_change_cb)(void* user_data, const char* transport_settings_json);

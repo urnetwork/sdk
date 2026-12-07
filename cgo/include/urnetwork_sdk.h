@@ -457,6 +457,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EVENT_STORE_STRIPE "stripe"
 #define URNET_EVENT_STORE_ZCASH "zcash"
 #define URNET_EVENT_WIDGET_ADDED "widget.added"
+#define URNET_EXIT_FILTER_STATUS_CARRIER_UNSUPPORTED "carrier_unsupported"
+#define URNET_EXIT_FILTER_STATUS_NONE ""
+#define URNET_EXIT_FILTER_STATUS_NO_RESIDENTIAL_SUPPLY "no_residential_supply"
+#define URNET_EXIT_FILTER_STATUS_UPGRADE_REQUIRED "upgrade_required"
 #define URNET_EXIT_WINDOW_TYPE_LIMITED "limited"
 #define URNET_EXPERIMENT_SURFACE_EMAIL_SEQUENCE "email.sequence"
 #define URNET_EXPERIMENT_SURFACE_OFFER_ACCOUNT "offer.account"
@@ -1193,6 +1197,8 @@ typedef void (*urnet_dns_lookups_cb)(void* user_data);
 typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const char* dns_resolver_settings_json);
 /* DnsResolverStatusChangeListener */
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
+/* ExitFilterStatusChangeListener */
+typedef void (*urnet_exit_filter_status_change_cb)(void* user_data, const char* exit_filter_status);
 /* ExtenderProvideStatusChangeListener */
 typedef void (*urnet_extender_provide_status_change_cb)(void* user_data, const char* status_json);
 /* ExtenderStatusChangeListener */
@@ -1207,6 +1213,8 @@ typedef void (*urnet_feedback_send_success_cb)(void* user_data);
 typedef void (*urnet_filtered_locations_cb)(void* user_data, const char* locations_json, const char* state);
 /* FindLocationsCallback */
 typedef void (*urnet_find_locations_cb)(void* user_data, const char* result_json, const char* err_param);
+/* FindProviderCarriersCallback */
+typedef void (*urnet_find_provider_carriers_cb)(void* user_data, const char* result_json, const char* err_param);
 /* FindProviders2Callback */
 typedef void (*urnet_find_providers2_cb)(void* user_data, const char* result_json, const char* err_param);
 /* FindProvidersCallback */
@@ -1363,6 +1371,8 @@ typedef void (*urnet_provide_secret_keys_cb)(void* user_data, const char* provid
 typedef void (*urnet_provide_share_status_change_cb)(void* user_data, const char* status_json);
 /* ProviderIdentityChangeListener */
 typedef void (*urnet_provider_identity_change_cb)(void* user_data);
+/* ProviderSpeedCheckListener */
+typedef void (*urnet_provider_speed_check_cb)(void* user_data);
 /* ProviderStatusListener */
 typedef void (*urnet_provider_status_cb)(void* user_data);
 /* ProviderTransportSettingsChangeListener */
@@ -1636,6 +1646,7 @@ void urnet_api_delete_api_key(uint64_t self, const char* args_json, urnet_delete
 void urnet_api_device_set_name(uint64_t self, const char* device_set_name_json, urnet_device_set_name_cb callback_result, void* callback_user_data);
 void urnet_api_dismiss_account_sign_in_notice(uint64_t self);
 void urnet_api_find_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
+void urnet_api_find_provider_carriers(uint64_t self, const char* args_json, urnet_find_provider_carriers_cb callback_result, void* callback_user_data);
 void urnet_api_find_provider_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
 void urnet_api_find_providers(uint64_t self, const char* find_providers_json, urnet_find_providers_cb callback_result, void* callback_user_data);
 void urnet_api_find_providers2(uint64_t self, const char* find_providers2_json, urnet_find_providers2_cb callback_result, void* callback_user_data);
@@ -2048,6 +2059,7 @@ uint64_t urnet_device_add_dns_resolver_settings_change_listener(uint64_t self, u
 uint64_t urnet_device_add_dns_resolver_status_change_listener(uint64_t self, urnet_dns_resolver_status_change_cb listener_dns_resolver_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_egress_contract_details_change_listener(uint64_t self, urnet_contract_details_change_cb listener_contract_details_changed, void* listener_user_data);
 uint64_t urnet_device_add_egress_contract_stats_change_listener(uint64_t self, urnet_contract_stats_change_cb listener_contract_stats_changed, void* listener_user_data);
+uint64_t urnet_device_add_exit_filter_status_change_listener(uint64_t self, urnet_exit_filter_status_change_cb listener_exit_filter_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_extender_provide_status_change_listener(uint64_t self, urnet_extender_provide_status_change_cb listener_extender_provide_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_extender_status_change_listener(uint64_t self, urnet_extender_status_change_cb listener_extender_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_hotspot_proxy_device_event_listener(uint64_t self, urnet_hotspot_proxy_device_event_cb listener_hotspot_proxy_device_event, void* listener_user_data);
@@ -2116,6 +2128,7 @@ char* urnet_device_get_dns_resolver_status(uint64_t self);
 bool urnet_device_get_done(uint64_t self);
 char* urnet_device_get_egress_contract_details(uint64_t self);
 char* urnet_device_get_egress_contract_stats(uint64_t self);
+char* urnet_device_get_exit_filter_status(uint64_t self);
 char* urnet_device_get_extender_provide_status(uint64_t self);
 char* urnet_device_get_extender_stats(uint64_t self);
 char* urnet_device_get_extender_status(uint64_t self);
@@ -2207,6 +2220,7 @@ void urnet_device_set_transport_settings(uint64_t self, const char* transport_se
 void urnet_device_set_tunnel_started(uint64_t self, bool tunnel_started);
 void urnet_device_set_vpn_interface_while_offline(uint64_t self, bool vpn_interface_while_offline);
 void urnet_device_shuffle(uint64_t self);
+int64_t urnet_device_test_connected_providers(uint64_t self);
 bool urnet_device_upload_logs(uint64_t self, const char* feedback_id, urnet_upload_logs_cb callback_result, void* callback_user_data, char** out_error);
 
 /* ----- DeviceLocal ----- */
@@ -2292,6 +2306,7 @@ uint64_t urnet_device_local_open_post_quantum_identity_view_controller(uint64_t 
 uint64_t urnet_device_local_open_provide_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_provider_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_provider_locations_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_provider_speed_check_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_provider_status_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_proxy_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_referral_code_view_controller(uint64_t self);
@@ -2450,6 +2465,7 @@ uint64_t urnet_device_remote_open_post_quantum_identity_view_controller(uint64_t
 uint64_t urnet_device_remote_open_provide_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_provider_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_provider_locations_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_provider_speed_check_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_provider_status_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_proxy_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_referral_code_view_controller(uint64_t self);
@@ -2980,6 +2996,19 @@ void urnet_provider_locations_view_controller_start(uint64_t self);
 void urnet_provider_locations_view_controller_step_selection(uint64_t self, int64_t steps);
 void urnet_provider_locations_view_controller_stop(uint64_t self);
 
+/* ----- ProviderSpeedCheckViewController ----- */
+
+uint64_t urnet_provider_speed_check_view_controller_add_listener(uint64_t self, urnet_provider_speed_check_cb listener_provider_speed_check_changed, void* listener_user_data);
+void urnet_provider_speed_check_view_controller_close(uint64_t self);
+bool urnet_provider_speed_check_view_controller_get_has_slow_providers(uint64_t self);
+char* urnet_provider_speed_check_view_controller_get_results(uint64_t self);
+bool urnet_provider_speed_check_view_controller_get_running(uint64_t self);
+bool urnet_provider_speed_check_view_controller_get_tested(uint64_t self);
+int64_t urnet_provider_speed_check_view_controller_remove_slow_providers(uint64_t self);
+void urnet_provider_speed_check_view_controller_start(uint64_t self);
+void urnet_provider_speed_check_view_controller_stop(uint64_t self);
+void urnet_provider_speed_check_view_controller_test_connected_providers(uint64_t self);
+
 /* ----- ProviderStatusViewController ----- */
 
 uint64_t urnet_provider_status_view_controller_add_provider_status_listener(uint64_t self, urnet_provider_status_cb listener_provider_status_changed, void* listener_user_data);
@@ -3341,6 +3370,7 @@ char* urnet_extender_dns_name(const char* key_json, const char* values_json);
 char* urnet_extender_hosts(const char* values_json);
 char* urnet_extender_root_public_keys(const char* key_json, const char* values_json);
 char* urnet_fetch_approval_page_descriptor(const char* descriptor_url, const char* user_agent, int64_t timeout_millis, int64_t max_body_bytes);
+char* urnet_find_provider_carriers_args_for_location(const char* location_json);
 void urnet_flush_glog(void);
 char* urnet_format_alpha(int64_t rao);
 char* urnet_format_alpha_amount(int64_t rao);
@@ -5040,6 +5070,17 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ProviderBlockEgressPacketCount: number
  *   ProviderBlockEgressByteCount: number
  *   ProviderDiagnosticsSequence: number
+ *   ProviderClientId: string (uuid) | null
+ *   RttMillis: number
+ *   HasRtt: boolean
+ *   JitterMillis: number
+ *   HasJitter: boolean
+ *   GoodputBytesPerSecond: number
+ *   TestedMillis: number
+ *   TestSampleCount: number
+ *   TestLostCount: number
+ *   TestLatencyMillis: number
+ *   TestJitterMillis: number
  */
 
 /* ExitList (json):
@@ -5289,6 +5330,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   strong_privacy_count: number
  */
 
+/* FindProviderCarriersArgs (json):
+ *   location_id?: string (uuid) | null
+ *   location_group_id?: string (uuid) | null
+ */
+
+/* FindProviderCarriersResult (json):
+ *   carriers: ProviderCarrierList | null
+ */
+
 /* FindProviders2Args (json):
  *   specs: ProviderSpecList | null
  *   count: number
@@ -5339,6 +5389,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* FindProvidersResult (json):
  *   client_ids?: IdList | null
+ */
+
+/* FixedIpBackupSpec (json):
+ *   client_id?: string
+ *   location_id?: string
+ *   location_group_id?: string
  */
 
 /* Float64List (json):
@@ -6211,6 +6267,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   window_size: WindowSizeSettings | null
  *   allow_direct: boolean
  *   post_quantum_encryption: boolean
+ *   auto_window_size_limit?: number
+ *   residential_only?: boolean
+ *   carrier_id?: string
+ *   fixed_ip_backup?: FixedIpBackupSpec | null
  */
 
 /* PointsLeaderboardError (json):
@@ -6415,6 +6475,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   appearances_per_minute: Int64List | null
  */
 
+/* ProviderCarrier (json):
+ *   carrier_id: string
+ *   name: string
+ *   provider_count: number
+ */
+
+/* ProviderCarrierList (json):
+ *   = ProviderCarrier | null[]
+ */
+
 /* ProviderFamilyTransportStatus (json):
  *   HasIpv4: boolean
  *   Ipv4State: string
@@ -6493,6 +6563,23 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* ProviderSpecList (json):
  *   = ProviderSpec | null[]
+ */
+
+/* ProviderSpeedResult (json):
+ *   ClientId: string (uuid) | null
+ *   Country: string
+ *   CountryCode: string
+ *   Region: string
+ *   City: string
+ *   HasLatency: boolean
+ *   LatencyMillis: number
+ *   HasSpeed: boolean
+ *   SpeedBytesPerSecond: number
+ *   Slow: boolean
+ */
+
+/* ProviderSpeedResultList (json):
+ *   = ProviderSpeedResult | null[]
  */
 
 /* ProviderStatus (json):

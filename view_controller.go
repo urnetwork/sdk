@@ -19,6 +19,9 @@ type ViewControllerManager interface {
 
 	OpenProviderLocationsViewController() *ProviderLocationsViewController
 
+	// the Advanced editor's speed check (provider_speed_check.go)
+	OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController
+
 	OpenConnectViewController() *ConnectViewController
 
 	OpenWalletViewController() *WalletViewController
@@ -120,6 +123,12 @@ func (self *viewControllerManager) OpenLocationsViewController() *LocationsViewC
 
 func (self *viewControllerManager) OpenProviderLocationsViewController() *ProviderLocationsViewController {
 	vc := newProviderLocationsViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController {
+	vc := newProviderSpeedCheckViewController(self.ctx, self.device, defaultProviderSpeedCheckSettings())
 	self.openViewController(vc)
 	return vc
 }

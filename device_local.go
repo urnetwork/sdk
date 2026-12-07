@@ -1696,6 +1696,16 @@ type DeviceLocal struct {
 	// its listeners (device_local_post_quantum.go). Always set; its checks run
 	// only on a device that is not hosted
 	postQuantumNotice *deviceLocalPostQuantumNotice
+	// what the server said about the profile's exit filter, with its listeners
+	// (device_local_advanced.go). Always set by the constructor
+	exitFilterStatus *deviceLocalExitFilterStatus
+	// the providers the user removed, left out of the connected provider
+	// locations until the window reports them gone (device_provider_locations.go).
+	// Always set by the constructor
+	removedProviders *removedProviderHold
+	// the speed check's passes and the last one's results
+	// (device_local_speed_check.go). Always set by the constructor
+	speedCheck *deviceSpeedCheck
 
 	// fed by updateDnsLookups once per epoch while lookups arrive
 	dnsLookupWindowChangeListeners *connect.CallbackList[DnsLookupWindowChangeListener]
@@ -2330,6 +2340,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		performanceProfileChangeListeners:        connect.NewCallbackList[PerformanceProfileChangeListener](),
 		providerIdentityChangeListeners:          connect.NewCallbackList[ProviderIdentityChangeListener](),
 		connectedProviderLocationChangeListeners: connect.NewCallbackList[ConnectedProviderLocationChangeListener](),
+		removedProviders:                         newRemovedProviderHold(defaultRemovedProviderHoldSettings()),
+		speedCheck:                               newDeviceSpeedCheck(defaultDeviceSpeedCheckSettings()),
 		providePausedChangeListeners:             connect.NewCallbackList[ProvidePausedChangeListener](),
 		provideNetworkModeChangeListeners:        connect.NewCallbackList[ProvideNetworkModeChangeListener](),
 		offlineChangeListeners:                   connect.NewCallbackList[OfflineChangeListener](),
@@ -2347,6 +2359,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		extenderProvideStatusChangeListeners:     connect.NewCallbackList[ExtenderProvideStatusChangeListener](),
 		extenderProvideMonitor:                   connect.NewMonitor(),
 		clientLimitStatusChangeListeners:         connect.NewCallbackList[ClientLimitStatusChangeListener](),
+		exitFilterStatus:                         newDeviceLocalExitFilterStatus(),
 		hotspotProxy:                             newDeviceLocalHotspotProxy(),
 		clientLimitPlanValue:                     connect.NewMonitorValue(clientLimitPlanClaims(byJwt)),
 		transportDelayChangeListeners:            connect.NewCallbackList[TransportDelayChangeListener](),
@@ -3245,6 +3258,8 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 	// callbacks, or a corresponding multi-client update.
 	performanceProfile = clonePerformanceProfile(performanceProfile)
 	var remoteUserNatClient connect.UserNatClient
+	var multiClient *connect.RemoteUserNatMultiClient
+	var apiGenerator *connect.ApiMultiClientGenerator
 	storedChanged := false
 	behaviorChanged := false
 	func() {
@@ -3258,6 +3273,8 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 			if behaviorChanged {
 				remoteUserNatClient = self.remoteUserNatClient
 			}
+			multiClient, _ = self.remoteUserNatClient.(*connect.RemoteUserNatMultiClient)
+			apiGenerator = self.apiMultiClientGenerator
 		}
 	}()
 	if !storedChanged {
@@ -3265,6 +3282,13 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 		// An exactly equal value changes neither public state nor behavior.
 		return nil, nil
 	}
+	if multiClient != nil {
+		// Auto's limit (device_local_advanced.go); a limit that did not
+		// change changes nothing
+		multiClient.SetWindowSizeLimit(self.windowSizeLimitWithLock())
+	}
+	// the exit filter of the live connection, when it changed
+	self.applyExitFilter(apiGenerator, multiClient, deviceExitFilter(performanceProfile))
 	if remoteUserNatClient != nil {
 		switch v := remoteUserNatClient.(type) {
 		case *connect.RemoteUserNatClient:
@@ -3363,7 +3387,11 @@ func (self *DeviceLocal) GetConnectedProviderLocations() *ConnectedProviderLocat
 		return NewConnectedProviderLocationList()
 	}
 	_, providerEvents := monitor.Events()
-	return deriveConnectedProviderLocations(providerEvents)
+	if self.removedProviders == nil {
+		return deriveConnectedProviderLocations(providerEvents)
+	}
+	// a provider the user removed stays out until the window reports it gone
+	return self.removedProviders.connectedProviderLocations(providerEvents, time.Now())
 }
 
 func performanceProfilesEqual(a *PerformanceProfile, b *PerformanceProfile) bool {
@@ -3399,7 +3427,8 @@ func performanceProfilesEqual(a *PerformanceProfile, b *PerformanceProfile) bool
 		// the same transport behavior.
 		return true
 	}
-	return windowSizeSettingsEqual(a.WindowSize, b.WindowSize)
+	return windowSizeSettingsEqual(a.WindowSize, b.WindowSize) &&
+		fixedIpBackupSpecsEqual(a.FixedIpBackup, b.FixedIpBackup)
 }
 
 // performanceProfileValuesEqual compares the exact public value rather than
@@ -3411,13 +3440,24 @@ func performanceProfileValuesEqual(a *PerformanceProfile, b *PerformanceProfile)
 	}
 	if a.WindowType != b.WindowType ||
 		a.AllowDirect != b.AllowDirect ||
-		a.PostQuantumEncryption != b.PostQuantumEncryption {
+		a.PostQuantumEncryption != b.PostQuantumEncryption ||
+		a.AutoWindowSizeLimit != b.AutoWindowSizeLimit ||
+		a.ResidentialOnly != b.ResidentialOnly ||
+		a.CarrierId != b.CarrierId ||
+		!fixedIpBackupSpecsEqual(a.FixedIpBackup, b.FixedIpBackup) {
 		return false
 	}
 	if a.WindowSize == nil || b.WindowSize == nil {
 		return a.WindowSize == nil && b.WindowSize == nil
 	}
 	return *a.WindowSize == *b.WindowSize
+}
+
+func fixedIpBackupSpecsEqual(a *FixedIpBackupSpec, b *FixedIpBackupSpec) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func clonePerformanceProfile(performanceProfile *PerformanceProfile) *PerformanceProfile {
@@ -3428,6 +3468,10 @@ func clonePerformanceProfile(performanceProfile *PerformanceProfile) *Performanc
 	if performanceProfile.WindowSize != nil {
 		windowSize := *performanceProfile.WindowSize
 		cloned.WindowSize = &windowSize
+	}
+	if performanceProfile.FixedIpBackup != nil {
+		fixedIpBackup := *performanceProfile.FixedIpBackup
+		cloned.FixedIpBackup = &fixedIpBackup
 	}
 	return &cloned
 }
@@ -5700,6 +5744,9 @@ func (self *DeviceLocal) applyDestination(
 	locationChanged := false
 	closed := false
 	contractStatusChanged := false
+	// the exit filter status of the new connection starts over
+	// (applyExitFilterToGeneratorWithLock)
+	var exitFilterNotify func()
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -5722,6 +5769,14 @@ func (self *DeviceLocal) applyDestination(
 		self.destinationInitialized = true
 		self.destinationSpecsFingerprint = specsFingerprint
 		self.connectLocation = location
+		// the removed providers were the old connection's, and so was what
+		// the server said about its exit filter (device_local_advanced.go)
+		if self.removedProviders != nil {
+			self.removedProviders.releaseAll()
+		}
+		if self.exitFilterStatus != nil {
+			_, exitFilterNotify = self.exitFilterStatus.reset(connect.ExitFilter{})
+		}
 
 		if self.contractStatusSub != nil {
 			self.contractStatusSub()
@@ -5946,6 +6001,11 @@ func (self *DeviceLocal) applyDestination(
 						self.windowIdentityStoreGenerations.Next(identityStore),
 					)
 				}
+				// the profile's exit filter rides every request of the new
+				// connection (device_local_advanced.go)
+				if notify := self.applyExitFilterToGeneratorWithLock(apiGenerator); notify != nil {
+					exitFilterNotify = notify
+				}
 				self.apiMultiClientGenerator = apiGenerator
 				generator = apiGenerator
 			}
@@ -5970,7 +6030,9 @@ func (self *DeviceLocal) applyDestination(
 			if self.limitedWindowSizeFraction != nil {
 				settings.LimitedWindowSizeFraction = *self.limitedWindowSizeFraction
 			}
-			settings.WindowSizeLimit = windowSizeLimit
+			// Auto's limit from the profile, under the carrier capacity
+			// (device_local_advanced.go)
+			settings.WindowSizeLimit = deviceWindowSizeLimit(windowSizeLimit, self.performanceProfile)
 			settings.Log = self.log
 			settings.LocalDialContextSettings = self.settings.LocalDialContextSettings
 			settings.DefaultPerformanceProfile = self.installedPerformanceProfile(self.performanceProfile)
@@ -6191,6 +6253,9 @@ func (self *DeviceLocal) applyDestination(
 			}
 			return
 		}
+		if exitFilterNotify != nil {
+			exitFilterNotify()
+		}
 		self.connectLocationChanged(self.GetConnectLocation())
 		connectEnabled := self.GetConnectEnabled()
 		self.stats.UpdateConnect(connectEnabled)
@@ -6371,10 +6436,19 @@ func (self *DeviceLocal) RemoveConnectedProvider(clientId *Id) {
 	}()
 
 	if multi, ok := remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
+		// held out of the connected provider locations before the window
+		// starts to drop it, so a read between now and its Removed event does
+		// not bring the row back (support inbox 10222)
+		if self.removedProviders != nil {
+			self.removedProviders.hold(clientId.toConnectId(), time.Now())
+		}
 		if multi.RemoveProvider(clientId.toConnectId()) {
 			// the window reaps the canceled client asynchronously; fire now so
 			// the ui drops the row immediately rather than on the next event
 			self.connectedProviderLocationsChanged()
+		} else if self.removedProviders != nil {
+			// not in the window: nothing to hide
+			self.removedProviders.release(clientId.toConnectId())
 		}
 	}
 }
@@ -7504,7 +7578,7 @@ func (self *DeviceLocal) applyTransportSettingsWithLock(transportSettings *Trans
 	if !changed {
 		return nil, nil
 	}
-	windowSizeLimit := self.publicH3WindowSizeLimitWithLock()
+	windowSizeLimit := self.windowSizeLimitWithLock()
 	if multiClient != nil {
 		multiClient.SetWindowSizeLimit(windowSizeLimit)
 	}
@@ -7617,7 +7691,7 @@ func (self *DeviceLocal) applyProviderTransportSettingsWithLock(transportSetting
 	if !changed {
 		return nil, nil
 	}
-	windowSizeLimit := self.publicH3WindowSizeLimitWithLock()
+	windowSizeLimit := self.windowSizeLimitWithLock()
 	if multiClient != nil {
 		multiClient.SetWindowSizeLimit(windowSizeLimit)
 	}
@@ -9653,8 +9727,42 @@ func toConnectPerformanceProfile(performanceProfile *PerformanceProfile) *connec
 		WindowSize:            toConnectWindowSize(performanceProfile.WindowSize),
 		AllowDirect:           performanceProfile.AllowDirect,
 		PostQuantumEncryption: performanceProfile.PostQuantumEncryption,
+		FixedIpBackup:         toConnectFixedIpBackup(performanceProfile.FixedIpBackup),
 	}
 	return p
+}
+
+// Fixed IP's backup as connect's spec: its exit, else its place, else its
+// collection. nil for none and for an id that does not parse.
+func toConnectFixedIpBackup(backup *FixedIpBackupSpec) *connect.ProviderSpec {
+	if backup == nil {
+		return nil
+	}
+	parse := func(idStr string) *connect.Id {
+		if idStr == "" {
+			return nil
+		}
+		id, err := connect.ParseId(idStr)
+		if err != nil {
+			return nil
+		}
+		return &id
+	}
+	switch {
+	case backup.ClientId != "":
+		if clientId := parse(backup.ClientId); clientId != nil {
+			return &connect.ProviderSpec{ClientId: clientId}
+		}
+	case backup.LocationId != "":
+		if locationId := parse(backup.LocationId); locationId != nil {
+			return &connect.ProviderSpec{LocationId: locationId}
+		}
+	case backup.LocationGroupId != "":
+		if locationGroupId := parse(backup.LocationGroupId); locationGroupId != nil {
+			return &connect.ProviderSpec{LocationGroupId: locationGroupId}
+		}
+	}
+	return nil
 }
 
 // The connect profile the device installs for a profile: its Web or
