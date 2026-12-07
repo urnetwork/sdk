@@ -3270,6 +3270,7 @@ struct Exit {
 	int32_t TestLostCount{};
 	double TestLatencyMillis{};
 	double TestJitterMillis{};
+	int64_t TestSpeedBytesPerSecond{};
 };
 
 struct ExperimentAssignment {
@@ -13985,6 +13986,7 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["TestLostCount"] = v.TestLostCount;
 	j["TestLatencyMillis"] = v.TestLatencyMillis;
 	j["TestJitterMillis"] = v.TestJitterMillis;
+	j["TestSpeedBytesPerSecond"] = v.TestSpeedBytesPerSecond;
 }
 inline void from_json(const nlohmann::json& j, Exit& v) {
 	if (!j.is_object()) {
@@ -14101,6 +14103,9 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("TestJitterMillis"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestJitterMillis);
+	}
+	if (auto it = j.find("TestSpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedBytesPerSecond);
 	}
 }
 

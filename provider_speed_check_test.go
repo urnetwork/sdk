@@ -271,7 +271,7 @@ func TestDeviceSpeedCheckAnnotatesTheExits(t *testing.T) {
 	measuredTime := time.UnixMilli(1_700_000_000_000)
 	speedCheck.finish([]*connect.ExitMeasurement{
 		{ProviderClientId: provider, SampleCount: 4, LostCount: 1, LatencyMillis: 33, JitterMillis: 2},
-	}, measuredTime)
+	}, map[connect.Id]float64{provider: 2_500_000.5}, measuredTime)
 	exits := NewExitList()
 	exits.Add(&Exit{ProviderClientId: newId(provider)})
 	exits.Add(&Exit{ProviderClientId: newId(other)})
@@ -279,7 +279,8 @@ func TestDeviceSpeedCheckAnnotatesTheExits(t *testing.T) {
 	speedCheck.annotate(exits)
 	measured := exits.Get(0)
 	if measured.TestedMillis != measuredTime.UnixMilli() || measured.TestSampleCount != 4 ||
-		measured.TestLostCount != 1 || measured.TestLatencyMillis != 33 || measured.TestJitterMillis != 2 {
+		measured.TestLostCount != 1 || measured.TestLatencyMillis != 33 || measured.TestJitterMillis != 2 ||
+		measured.TestSpeedBytesPerSecond != 2_500_000 {
 		t.Fatalf("measured exit %+v", measured)
 	}
 	if exits.Get(1).TestedMillis != 0 || exits.Get(2).TestedMillis != 0 {
@@ -307,5 +308,61 @@ func TestExitRpcCarriesTheSpeedFields(t *testing.T) {
 	}
 	if bare := (&Exit{}); newExitRpc(bare).toExit().ProviderClientId != nil {
 		t.Fatal("no provider crossed as the zero id")
+	}
+}
+
+// The test's download is a provider's speed, over the goodput connect
+// measured from its traffic; without one the goodput stands.
+func TestProviderSpeedPrefersTheTestDownload(t *testing.T) {
+	settings := defaultProviderSpeedCheckSettings()
+	downloaded, idle := NewId(), NewId()
+	exits := []*Exit{
+		{ProviderClientId: downloaded, TestedMillis: 2000, TestSampleCount: 5, TestLatencyMillis: 30,
+			TestSpeedBytesPerSecond: 9_000_000, GoodputBytesPerSecond: 1_000},
+		{ProviderClientId: idle, TestedMillis: 2000, TestSampleCount: 5, TestLatencyMillis: 30,
+			GoodputBytesPerSecond: 3_000_000},
+	}
+	results := providerSpeedResults(exits, 1000, nil, settings)
+	if results[0].SpeedBytesPerSecond != 9_000_000 || !results[0].HasSpeed {
+		t.Fatalf("the download did not stand: %+v", results[0])
+	}
+	if results[1].SpeedBytesPerSecond != 3_000_000 || !results[1].HasSpeed {
+		t.Fatalf("the goodput did not stand without a download: %+v", results[1])
+	}
+	// a download from before the test is not this test's
+	stale := []*Exit{{ProviderClientId: downloaded, TestedMillis: 900, TestSpeedBytesPerSecond: 9_000_000}}
+	if result := providerSpeedResults(stale, 1000, nil, settings)[0]; result.HasSpeed {
+		t.Fatalf("an earlier test's download was taken: %+v", result)
+	}
+}
+
+// Once any provider has a download, only downloads compare: a provider whose
+// download did not measure is not slow for the little it carried, and is
+// still slow for its latency.
+func TestProviderSpeedComparesDownloadsOnly(t *testing.T) {
+	settings := defaultProviderSpeedCheckSettings()
+	a, b, c, d := NewId(), NewId(), NewId(), NewId()
+	exits := []*Exit{
+		{ProviderClientId: a, TestedMillis: 2000, TestSampleCount: 5, TestLatencyMillis: 30, TestSpeedBytesPerSecond: 5_000_000},
+		{ProviderClientId: b, TestedMillis: 2000, TestSampleCount: 5, TestLatencyMillis: 32, TestSpeedBytesPerSecond: 6_000_000},
+		// carried little, never downloaded
+		{ProviderClientId: c, TestedMillis: 2000, TestSampleCount: 5, TestLatencyMillis: 31, GoodputBytesPerSecond: 50_000},
+		// never downloaded, far away
+		{ProviderClientId: d, TestedMillis: 2000, TestSampleCount: 5, TestLatencyMillis: 400, GoodputBytesPerSecond: 50_000},
+	}
+	results := providerSpeedResults(exits, 1000, nil, settings)
+	slow := map[connect.Id]bool{}
+	for _, result := range results {
+		slow[result.ClientId.toConnectId()] = result.Slow
+	}
+	if slow[a.toConnectId()] || slow[b.toConnectId()] || slow[c.toConnectId()] || !slow[d.toConnectId()] {
+		t.Fatalf("slow %v", slow)
+	}
+	if !results[2].HasSpeed || results[2].SpeedBytesPerSecond != 50_000 {
+		t.Fatalf("the goodput is not shown: %+v", results[2])
+	}
+	removed := slowProvidersToRemove(results, 1, settings)
+	if len(removed) != 1 || removed[0].toConnectId() != d.toConnectId() {
+		t.Fatalf("removed %v", removed)
 	}
 }
