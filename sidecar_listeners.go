@@ -33,6 +33,18 @@
 //	Confirm()               this desktop's first list, the person's act in the app's UI alone (§26.6); remote: the
 //	                        Confirm method listeners.confirm, sent confirmed
 //
+// On a Community island (D-LSTN-14; DESIGN-COMPUTE §26.8's Community island row) List's lists is "own": this device's
+// store holds only its own island's files, so a device paired with this one, and a device of another island, shows only
+// while the viewer holds its live answer, never stored, its address, private name and badges the asker_view the host
+// gave, its address only where it checks as the host's derivation (the root's listeners_view.go). Refresh(sidecarId)
+// asks such a device by its sidecar id, a paired one over the pairing and another island's over the listeners-only
+// session any two islands of a network hold (DESIGN §8's D-ACL-28); remote: listeners.refresh, whose device takes the
+// sidecar id, or the private name an answer gave. The section's opening asks each paired device too, and the desktop
+// menu, reading lists own, asks each online device it lists at its opening within its bounds
+// (network_menu_view_controller.go's sidecarsToAskWithLock); asking each online client api lists, which no answer has
+// shown yet, waits for a source of their sidecar ids (sidecar.ListenersViewer.SetIslandPeers), which this wrapper does
+// not wire yet.
+//
 // The app host, on the local backend: SetForwardingDevice hands this wrapper the app's device (bindDevice), and once the
 // core holds its identity its listeners component is bound to it (sidecar.BindListenersApp): the VPN component's maps,
 // forwards and addresses from its status, kept from the device's listener so a build never waits on the device RPC;
