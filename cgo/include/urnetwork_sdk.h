@@ -699,10 +699,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROVIDE_MODE_STREAM 4
 #define URNET_PROVIDE_NETWORK_MODE_ALL "all"
 #define URNET_PROVIDE_NETWORK_MODE_WI_FI "wifi"
+#define URNET_PROXY_EXIT_CLASS_RESIDENTIAL "residential"
 #define URNET_PROXY_EXIT_STATE_ASSIGNED "assigned"
 #define URNET_PROXY_EXIT_STATE_NO_SUPPLY "no_supply"
+#define URNET_PROXY_EXIT_STATE_PENDING "pending"
 #define URNET_PROXY_EXIT_STATE_REASON_CAP "cap"
 #define URNET_PROXY_EXIT_STATE_REASON_COLLISION "collision"
+#define URNET_PROXY_EXIT_STATE_REASON_EXIT_CLASS "exit_class"
+#define URNET_PROXY_EXIT_STATE_REASON_IP_CHANGED "ip_changed"
 #define URNET_PROXY_EXIT_STATE_REASON_MANUAL "manual"
 #define URNET_PROXY_EXIT_STATE_REASON_NO_SUPPLY "no_supply"
 #define URNET_PROXY_EXIT_STATE_REASON_OFFLINE "offline"
@@ -711,6 +715,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROXY_EXIT_STATE_REPLACING "replacing"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_AUTO "auto"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_MANUAL "manual"
+#define URNET_PROXY_UNIQUE_EXIT_REPLACE_STRICT "strict"
 #define URNET_PRO_FEATURES_ERROR_LOAD_FAILED "load_failed"
 #define URNET_PRO_FEATURES_ERROR_NONE ""
 #define URNET_PRO_FEATURES_ERROR_SIGN_IN_REQUIRED "sign_in_required"
@@ -3803,6 +3808,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   client_limit_exceeded: boolean
  *   upgrade_required?: boolean
  *   no_unique_supply?: boolean
+ *   no_residential_supply?: boolean
  *   wg_preshared_key_unavailable?: boolean
  *   code?: string
  *   message: string
@@ -5184,10 +5190,17 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ip_family?: string
  *   strict?: boolean
  *   require_modern_provider?: boolean
+ *   exit_class?: string
+ */
+
+/* FindProviders2Error (json):
+ *   upgrade_required?: boolean
+ *   message: string
  */
 
 /* FindProviders2Result (json):
  *   providers: FindProvidersProviderList | null
+ *   error?: FindProviders2Error | null
  */
 
 /* FindProvidersArgs (json):
@@ -6429,6 +6442,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   wg_preshared_key?: boolean
  *   unique_exit?: boolean
  *   unique_exit_replace?: string
+ *   exit_class?: string
+ *   exit_location_ids?: IdList | null
  *   initial_device_state: ProxyDeviceState | null
  */
 
@@ -6477,6 +6492,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   state: string
  *   state_reason?: string
  *   replace_mode: string
+ *   exit_class?: string
  */
 
 /* PublicAccountApiKey (json):
