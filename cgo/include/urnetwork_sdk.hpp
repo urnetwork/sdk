@@ -29172,6 +29172,7 @@ public:
 	explicit ProviderSpeedCheckViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(ProviderSpeedCheckListener listener) const;
 	void close() const;
+	bool getConnected() const;
 	bool getHasSlowProviders() const;
 	std::optional<ProviderSpeedResultList> getResults() const;
 	bool getRunning() const;
@@ -45007,6 +45008,10 @@ inline Sub ProviderSpeedCheckViewController::addListener(ProviderSpeedCheckListe
 }
 inline void ProviderSpeedCheckViewController::close() const {
 	urnet_provider_speed_check_view_controller_close(handle());
+}
+inline bool ProviderSpeedCheckViewController::getConnected() const {
+	bool r = urnet_provider_speed_check_view_controller_get_connected(handle());
+	return r;
 }
 inline bool ProviderSpeedCheckViewController::getHasSlowProviders() const {
 	bool r = urnet_provider_speed_check_view_controller_get_has_slow_providers(handle());

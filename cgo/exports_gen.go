@@ -24477,6 +24477,17 @@ func urnet_provider_speed_check_view_controller_close(self C.uint64_t) {
 	self_.Close()
 }
 
+//export urnet_provider_speed_check_view_controller_get_connected
+func urnet_provider_speed_check_view_controller_get_connected(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_provider_speed_check_view_controller_get_connected")
+	self_, ok := resolveHandle[*sdk.ProviderSpeedCheckViewController](uint64(self), "urnet_provider_speed_check_view_controller_get_connected")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetConnected()
+	return C.bool(r0)
+}
+
 //export urnet_provider_speed_check_view_controller_get_has_slow_providers
 func urnet_provider_speed_check_view_controller_get_has_slow_providers(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_provider_speed_check_view_controller_get_has_slow_providers")
