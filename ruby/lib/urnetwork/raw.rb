@@ -1548,6 +1548,7 @@ module URnetwork
       attach_function :urnet_provider_speed_check_view_controller_get_results, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_running, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_tested, [:uint64], :bool, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_remove_provider, [:uint64, :string], :void, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_remove_slow_providers, [:uint64], :int64, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_stop, [:uint64], :void, blocking: true

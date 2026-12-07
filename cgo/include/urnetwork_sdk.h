@@ -685,6 +685,11 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROVIDER_EGRESS_PASS "pass"
 #define URNET_PROVIDER_EGRESS_UNPROBED "unprobed"
 #define URNET_PROVIDER_FAMILY_TRANSPORT_STATE_UNKNOWN "unknown"
+#define URNET_PROVIDER_SPEED_STATE_DONE "done"
+#define URNET_PROVIDER_SPEED_STATE_NO_ANSWER "no_answer"
+#define URNET_PROVIDER_SPEED_STATE_TESTING_LATENCY "testing_latency"
+#define URNET_PROVIDER_SPEED_STATE_TESTING_SPEED "testing_speed"
+#define URNET_PROVIDER_SPEED_STATE_WAITING "waiting"
 #define URNET_PROVIDER_STATE_ADDED "Added"
 #define URNET_PROVIDER_STATE_EVALUATION_FAILED "EvaluationFailed"
 #define URNET_PROVIDER_STATE_IN_EVALUATION "InEvaluation"
@@ -3007,6 +3012,7 @@ bool urnet_provider_speed_check_view_controller_get_has_slow_providers(uint64_t 
 char* urnet_provider_speed_check_view_controller_get_results(uint64_t self);
 bool urnet_provider_speed_check_view_controller_get_running(uint64_t self);
 bool urnet_provider_speed_check_view_controller_get_tested(uint64_t self);
+void urnet_provider_speed_check_view_controller_remove_provider(uint64_t self, const char* client_id);
 int64_t urnet_provider_speed_check_view_controller_remove_slow_providers(uint64_t self);
 void urnet_provider_speed_check_view_controller_start(uint64_t self);
 void urnet_provider_speed_check_view_controller_stop(uint64_t self);
@@ -5085,6 +5091,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   TestLatencyMillis: number
  *   TestJitterMillis: number
  *   TestSpeedBytesPerSecond: number
+ *   TestState: string
+ *   TestStartedMillis: number
  */
 
 /* ExitList (json):
@@ -6576,6 +6584,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   CountryCode: string
  *   Region: string
  *   City: string
+ *   State: string
  *   HasLatency: boolean
  *   LatencyMillis: number
  *   HasSpeed: boolean

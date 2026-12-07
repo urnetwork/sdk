@@ -1549,6 +1549,7 @@ public interface Raw extends Library {
   Pointer urnet_provider_speed_check_view_controller_get_results(long a0);
   byte urnet_provider_speed_check_view_controller_get_running(long a0);
   byte urnet_provider_speed_check_view_controller_get_tested(long a0);
+  void urnet_provider_speed_check_view_controller_remove_provider(long a0, String a1);
   long urnet_provider_speed_check_view_controller_remove_slow_providers(long a0);
   void urnet_provider_speed_check_view_controller_start(long a0);
   void urnet_provider_speed_check_view_controller_stop(long a0);

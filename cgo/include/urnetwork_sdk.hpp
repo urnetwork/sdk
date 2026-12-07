@@ -755,6 +755,11 @@ inline constexpr const char* ProviderEgressFail = "fail";
 inline constexpr const char* ProviderEgressPass = "pass";
 inline constexpr const char* ProviderEgressUnprobed = "unprobed";
 inline constexpr const char* ProviderFamilyTransportStateUnknown = "unknown";
+inline constexpr const char* ProviderSpeedStateDone = "done";
+inline constexpr const char* ProviderSpeedStateNoAnswer = "no_answer";
+inline constexpr const char* ProviderSpeedStateTestingLatency = "testing_latency";
+inline constexpr const char* ProviderSpeedStateTestingSpeed = "testing_speed";
+inline constexpr const char* ProviderSpeedStateWaiting = "waiting";
 inline constexpr const char* ProviderStateAdded = "Added";
 inline constexpr const char* ProviderStateEvaluationFailed = "EvaluationFailed";
 inline constexpr const char* ProviderStateInEvaluation = "InEvaluation";
@@ -3274,6 +3279,8 @@ struct Exit {
 	double TestLatencyMillis{};
 	double TestJitterMillis{};
 	int64_t TestSpeedBytesPerSecond{};
+	std::string TestState{};
+	int64_t TestStartedMillis{};
 };
 
 struct ExperimentAssignment {
@@ -4669,6 +4676,7 @@ struct ProviderSpeedResult {
 	std::string CountryCode{};
 	std::string Region{};
 	std::string City{};
+	std::string State{};
 	bool HasLatency{};
 	double LatencyMillis{};
 	bool HasSpeed{};
@@ -13998,6 +14006,8 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["TestLatencyMillis"] = v.TestLatencyMillis;
 	j["TestJitterMillis"] = v.TestJitterMillis;
 	j["TestSpeedBytesPerSecond"] = v.TestSpeedBytesPerSecond;
+	j["TestState"] = v.TestState;
+	j["TestStartedMillis"] = v.TestStartedMillis;
 }
 inline void from_json(const nlohmann::json& j, Exit& v) {
 	if (!j.is_object()) {
@@ -14117,6 +14127,12 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("TestSpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestSpeedBytesPerSecond);
+	}
+	if (auto it = j.find("TestState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestState);
+	}
+	if (auto it = j.find("TestStartedMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestStartedMillis);
 	}
 }
 
@@ -20565,6 +20581,7 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["CountryCode"] = v.CountryCode;
 	j["Region"] = v.Region;
 	j["City"] = v.City;
+	j["State"] = v.State;
 	j["HasLatency"] = v.HasLatency;
 	j["LatencyMillis"] = v.LatencyMillis;
 	j["HasSpeed"] = v.HasSpeed;
@@ -20591,6 +20608,9 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("City"); it != j.end() && !it->is_null()) {
 		it->get_to(v.City);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
 	}
 	if (auto it = j.find("HasLatency"); it != j.end() && !it->is_null()) {
 		it->get_to(v.HasLatency);
@@ -29156,6 +29176,7 @@ public:
 	std::optional<ProviderSpeedResultList> getResults() const;
 	bool getRunning() const;
 	bool getTested() const;
+	void removeProvider(const std::string& client_id) const;
 	int64_t removeSlowProviders() const;
 	void start() const;
 	void stop() const;
@@ -45006,6 +45027,9 @@ inline bool ProviderSpeedCheckViewController::getRunning() const {
 inline bool ProviderSpeedCheckViewController::getTested() const {
 	bool r = urnet_provider_speed_check_view_controller_get_tested(handle());
 	return r;
+}
+inline void ProviderSpeedCheckViewController::removeProvider(const std::string& client_id) const {
+	urnet_provider_speed_check_view_controller_remove_provider(handle(), client_id.c_str());
 }
 inline int64_t ProviderSpeedCheckViewController::removeSlowProviders() const {
 	int64_t r = urnet_provider_speed_check_view_controller_remove_slow_providers(handle());
