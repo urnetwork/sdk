@@ -207,3 +207,68 @@ func TestSpeedDownloadExits(t *testing.T) {
 		t.Fatalf("a done pass downloaded: %v %v", speeds, pins)
 	}
 }
+
+// The pass's sockets download through the remote route, and closing them
+// closes their TUN and releases them from the device's end.
+func TestSpeedDownloadSocketsDownloadThroughTheRemoteRoute(t *testing.T) {
+	network := newSocketTestNetwork(t)
+	settings := defaultSpeedDownloadSettings()
+	settings.ByteCount = 256 * 1024
+	settings.MinByteCount = 1
+
+	// the synthetic speed server's answer, on the test network's peer
+	listener, err := network.peer.ListenTCP(&net.TCPAddr{IP: network.ip(false), Port: settings.Port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	requests := make(chan string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		buffer := make([]byte, 1024)
+		n, _ := conn.Read(buffer)
+		requests <- string(buffer[:n])
+		_, _ = fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", settings.ByteCount)
+		_, _ = conn.Write(make([]byte, settings.ByteCount))
+	}()
+
+	sockets := network.device.newSpeedDownloadSockets()
+	t.Cleanup(sockets.close)
+	pinCount := 0
+	pin := func(netip.Addr) func() {
+		pinCount += 1
+		return func() { pinCount -= 1 }
+	}
+	address, _ := netip.AddrFromSlice(network.ip(false))
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	sentBefore := network.nat.packets.Load()
+	speed, err := speedDownload(ctx, pin, sockets.dial, address, settings, time.Now)
+	if err != nil || speed <= 0 {
+		t.Fatalf("speed %v: %v", speed, err)
+	}
+	if request := <-requests; !strings.HasPrefix(request, fmt.Sprintf("GET /download/%d HTTP/1.1\r\n", settings.ByteCount)) {
+		t.Fatalf("asked %q", request)
+	}
+	if pinCount != 0 {
+		t.Fatalf("%d pins outlived the download", pinCount)
+	}
+	if network.nat.packets.Load() == sentBefore {
+		t.Fatal("the remote route carried nothing")
+	}
+
+	sockets.close()
+	sockets.sockets.mu.Lock()
+	closed, tun, stop := sockets.sockets.closed, sockets.sockets.tun, sockets.sockets.stopCloseWithDevice
+	sockets.sockets.mu.Unlock()
+	if !closed || tun == nil || stop != nil {
+		t.Fatalf("closed %t tun %v kept for the device's end %t", closed, tun, stop != nil)
+	}
+	if _, err := sockets.dial(ctx, net.JoinHostPort(address.String(), "8080")); err == nil {
+		t.Fatal("dialed after the close")
+	}
+}
