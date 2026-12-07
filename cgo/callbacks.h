@@ -237,6 +237,8 @@ typedef void (*urnet_is_sending_feedback_cb)(void* user_data, bool p0);
 void urnet_invoke_is_sending_feedback(urnet_is_sending_feedback_cb cb, void* user_data, bool p0);
 typedef void (*urnet_jwt_refresh_cb)(void* user_data, const char* jwt);
 void urnet_invoke_jwt_refresh(urnet_jwt_refresh_cb cb, void* user_data, const char* jwt);
+typedef void (*urnet_kill_switch_notice_cb)(void* user_data);
+void urnet_invoke_kill_switch_notice(urnet_kill_switch_notice_cb cb, void* user_data);
 typedef void (*urnet_list_api_keys_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_list_api_keys(urnet_list_api_keys_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_local_override_app_ids_cb)(void* user_data);

@@ -1260,6 +1260,8 @@ typedef void (*urnet_is_removing_wallet_cb)(void* user_data, bool p0);
 typedef void (*urnet_is_sending_feedback_cb)(void* user_data, bool p0);
 /* JwtRefreshListener */
 typedef void (*urnet_jwt_refresh_cb)(void* user_data, const char* jwt);
+/* KillSwitchNoticeListener */
+typedef void (*urnet_kill_switch_notice_cb)(void* user_data);
 /* ListApiKeysCallback */
 typedef void (*urnet_list_api_keys_cb)(void* user_data, const char* result_json, const char* err_param);
 /* LocalOverrideAppIdsListener */
@@ -1946,6 +1948,7 @@ int64_t urnet_connect_grid_get_window_target_size(uint64_t self);
 
 uint64_t urnet_connect_view_controller_add_connection_status_listener(uint64_t self, urnet_connection_status_cb listener_connection_status_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_grid_listener(uint64_t self, urnet_grid_cb listener_grid_changed, void* listener_user_data);
+uint64_t urnet_connect_view_controller_add_kill_switch_notice_listener(uint64_t self, urnet_kill_switch_notice_cb listener_kill_switch_notice_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_location_match_listener(uint64_t self, urnet_location_match_cb listener_location_match_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_post_quantum_unavailable_listener(uint64_t self, urnet_post_quantum_unavailable_cb listener_post_quantum_unavailable_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_selected_location_listener(uint64_t self, urnet_selected_location_cb listener_selected_location_changed, void* listener_user_data);
@@ -1958,6 +1961,7 @@ void urnet_connect_view_controller_excluded_exit_locations_changed(uint64_t self
 bool urnet_connect_view_controller_get_connected(uint64_t self);
 char* urnet_connect_view_controller_get_connection_status(uint64_t self);
 uint64_t urnet_connect_view_controller_get_grid(uint64_t self);
+bool urnet_connect_view_controller_get_kill_switch_notice_visible(uint64_t self);
 char* urnet_connect_view_controller_get_location_match(uint64_t self);
 char* urnet_connect_view_controller_get_post_quantum_unavailable(uint64_t self);
 char* urnet_connect_view_controller_get_selected_location(uint64_t self);
@@ -3361,6 +3365,7 @@ bool urnet_is_sandbox_purchase_refusal(const char* result_json);
 bool urnet_is_valid_payment_reference(const char* s);
 bool urnet_is_valid_user_auth_phone(const char* user_auth);
 bool urnet_is_x_sign_in_return_url(const char* return_url);
+bool urnet_kill_switch_notice_visible(bool kill_switch, const char* connection_status);
 void urnet_log_app_info(const char* tag, const char* message);
 void urnet_log_google_sign_in_failure(const char* source, const char* domain, int64_t code);
 char* urnet_log_inventory(void);

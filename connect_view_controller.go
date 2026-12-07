@@ -181,6 +181,16 @@ type ConnectViewController struct {
 	performanceProfileChangedSub      Sub
 	postQuantumUnavailableChangedSub  Sub
 	postQuantumUnavailableListeners   *connect.CallbackList[PostQuantumUnavailableListener]
+
+	// The device's route local, mirrored for the kill switch notice
+	// (connect_view_controller_kill_switch.go): the last value the device gave
+	// (on, the kill switch off, until it gives one), whether a listener call
+	// has given one yet, and the notice the listeners last heard.
+	routeLocal                      bool
+	routeLocalHeard                 bool
+	notifiedKillSwitchNoticeVisible bool
+	routeLocalChangedSub            Sub
+	killSwitchNoticeListeners       *connect.CallbackList[KillSwitchNoticeListener]
 }
 
 func newConnectViewController(ctx context.Context, device Device) *ConnectViewController {
@@ -204,6 +214,9 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 		gridListeners: connect.NewCallbackList[GridListener](),
 
 		postQuantumUnavailableListeners: connect.NewCallbackList[PostQuantumUnavailableListener](),
+
+		routeLocal:                true,
+		killSwitchNoticeListeners: connect.NewCallbackList[KillSwitchNoticeListener](),
 	}
 	// if location := device.GetConnectLocation(); location != nil {
 	// 	vc.setConnected(true)
@@ -221,6 +234,8 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 	if connectedLocation == nil {
 		vc.setSelectedLocation(device.GetDefaultLocation())
 	}
+	// the kill switch notice, once the status above describes the device
+	vc.listenToKillSwitch()
 
 	return vc
 }
@@ -288,6 +303,7 @@ func (self *ConnectViewController) Close() {
 		self.connectLocationChangedSub.Close()
 		self.performanceProfileChangedSub.Close()
 		self.postQuantumUnavailableChangedSub.Close()
+		self.routeLocalChangedSub.Close()
 		if grid != nil {
 			grid.close()
 		}
@@ -322,12 +338,15 @@ func (self *ConnectViewController) setConnectionStatus(status ConnectionStatus) 
 	}
 }
 
+// Every change of connectionStatus calls this once the change is made, so the
+// kill switch notice follows each one.
 func (self *ConnectViewController) connectionStatusChanged() {
 	for _, listener := range self.connectionStatusListeners.Get() {
 		connect.HandleError(func() {
 			listener.ConnectionStatusChanged()
 		})
 	}
+	self.killSwitchNoticeUpdated()
 }
 
 func (self *ConnectViewController) AddConnectionStatusListener(listener ConnectionStatusListener) Sub {

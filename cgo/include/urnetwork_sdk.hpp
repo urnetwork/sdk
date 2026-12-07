@@ -26925,6 +26925,7 @@ using IsNetworkUserUpdatingListener = std::function<void(bool p0)>;
 using IsRemovingWalletListener = std::function<void(bool p0)>;
 using IsSendingFeedbackListener = std::function<void(bool p0)>;
 using JwtRefreshListener = std::function<void(std::string jwt)>;
+using KillSwitchNoticeListener = std::function<void()>;
 using ListApiKeysCallback = std::function<void(std::optional<ListApiKeysResult> result, std::optional<std::string> err_param)>;
 using LocalOverrideAppIdsListener = std::function<void()>;
 using LocalStateSaveListener = std::function<void(DeviceLocalSaveResult result)>;
@@ -27747,6 +27748,7 @@ public:
 	explicit ConnectViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addConnectionStatusListener(ConnectionStatusListener listener) const;
 	Sub addGridListener(GridListener listener) const;
+	Sub addKillSwitchNoticeListener(KillSwitchNoticeListener listener) const;
 	Sub addLocationMatchListener(LocationMatchListener listener) const;
 	Sub addPostQuantumUnavailableListener(PostQuantumUnavailableListener listener) const;
 	Sub addSelectedLocationListener(SelectedLocationListener listener) const;
@@ -27759,6 +27761,7 @@ public:
 	bool getConnected() const;
 	std::string getConnectionStatus() const;
 	ConnectGrid getGrid() const;
+	bool getKillSwitchNoticeVisible() const;
 	std::optional<LocationMatch> getLocationMatch() const;
 	std::optional<PostQuantumUnavailable> getPostQuantumUnavailable() const;
 	std::optional<ConnectLocation> getSelectedLocation() const;
@@ -32306,6 +32309,26 @@ inline void oneshot_jwt_refresh(void* user_data, const char* jwt) {
 	auto* f = static_cast<JwtRefreshListener*>(user_data);
 	try {
 		(*f)(std::string(jwt ? jwt : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_kill_switch_notice(void* user_data) {
+	auto* f = static_cast<KillSwitchNoticeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_kill_switch_notice(void* user_data) {
+	auto* f = static_cast<KillSwitchNoticeListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -40063,6 +40086,17 @@ inline Sub ConnectViewController::addGridListener(GridListener listener) const {
 	}
 	return r;
 }
+inline Sub ConnectViewController::addKillSwitchNoticeListener(KillSwitchNoticeListener listener) const {
+	std::shared_ptr<KillSwitchNoticeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<KillSwitchNoticeListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_view_controller_add_kill_switch_notice_listener(handle(), listener_fn ? &detail::retained_kill_switch_notice : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub ConnectViewController::addLocationMatchListener(LocationMatchListener listener) const {
 	std::shared_ptr<LocationMatchListener> listener_fn;
 	if (listener) {
@@ -40136,6 +40170,10 @@ inline std::string ConnectViewController::getConnectionStatus() const {
 }
 inline ConnectGrid ConnectViewController::getGrid() const {
 	ConnectGrid r(urnet_connect_view_controller_get_grid(handle()));
+	return r;
+}
+inline bool ConnectViewController::getKillSwitchNoticeVisible() const {
+	bool r = urnet_connect_view_controller_get_kill_switch_notice_visible(handle());
 	return r;
 }
 inline std::optional<LocationMatch> ConnectViewController::getLocationMatch() const {
@@ -46390,6 +46428,10 @@ inline bool isValidUserAuthPhone(const std::string& user_auth) {
 }
 inline bool isXSignInReturnUrl(const std::string& return_url) {
 	bool r = urnet_is_x_sign_in_return_url(return_url.c_str());
+	return r;
+}
+inline bool killSwitchNoticeVisible(bool kill_switch, const std::string& connection_status) {
+	bool r = urnet_kill_switch_notice_visible(kill_switch, connection_status.c_str());
 	return r;
 }
 inline void logAppInfo(const std::string& tag, const std::string& message) {

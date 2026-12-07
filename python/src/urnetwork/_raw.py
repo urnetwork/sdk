@@ -117,6 +117,7 @@ urnet_is_network_user_updating_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_is_removing_wallet_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_is_sending_feedback_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_jwt_refresh_cb = CFUNCTYPE(None, c_void_p, c_char_p)
+urnet_kill_switch_notice_cb = CFUNCTYPE(None, c_void_p)
 urnet_list_api_keys_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_local_override_app_ids_cb = CFUNCTYPE(None, c_void_p)
 urnet_local_state_save_cb = CFUNCTYPE(None, c_void_p, c_uint64)
@@ -1010,6 +1011,8 @@ def bind(lib):
     lib.urnet_connect_view_controller_add_connection_status_listener.restype = c_uint64
     lib.urnet_connect_view_controller_add_grid_listener.argtypes = [c_uint64, urnet_grid_cb, c_void_p]
     lib.urnet_connect_view_controller_add_grid_listener.restype = c_uint64
+    lib.urnet_connect_view_controller_add_kill_switch_notice_listener.argtypes = [c_uint64, urnet_kill_switch_notice_cb, c_void_p]
+    lib.urnet_connect_view_controller_add_kill_switch_notice_listener.restype = c_uint64
     lib.urnet_connect_view_controller_add_location_match_listener.argtypes = [c_uint64, urnet_location_match_cb, c_void_p]
     lib.urnet_connect_view_controller_add_location_match_listener.restype = c_uint64
     lib.urnet_connect_view_controller_add_post_quantum_unavailable_listener.argtypes = [c_uint64, urnet_post_quantum_unavailable_cb, c_void_p]
@@ -1034,6 +1037,8 @@ def bind(lib):
     lib.urnet_connect_view_controller_get_connection_status.restype = c_void_p
     lib.urnet_connect_view_controller_get_grid.argtypes = [c_uint64]
     lib.urnet_connect_view_controller_get_grid.restype = c_uint64
+    lib.urnet_connect_view_controller_get_kill_switch_notice_visible.argtypes = [c_uint64]
+    lib.urnet_connect_view_controller_get_kill_switch_notice_visible.restype = c_bool
     lib.urnet_connect_view_controller_get_location_match.argtypes = [c_uint64]
     lib.urnet_connect_view_controller_get_location_match.restype = c_void_p
     lib.urnet_connect_view_controller_get_post_quantum_unavailable.argtypes = [c_uint64]
@@ -3458,6 +3463,8 @@ def bind(lib):
     lib.urnet_is_valid_user_auth_phone.restype = c_bool
     lib.urnet_is_x_sign_in_return_url.argtypes = [c_char_p]
     lib.urnet_is_x_sign_in_return_url.restype = c_bool
+    lib.urnet_kill_switch_notice_visible.argtypes = [c_bool, c_char_p]
+    lib.urnet_kill_switch_notice_visible.restype = c_bool
     lib.urnet_log_app_info.argtypes = [c_char_p, c_char_p]
     lib.urnet_log_app_info.restype = None
     lib.urnet_log_google_sign_in_failure.argtypes = [c_char_p, c_char_p, c_int64]

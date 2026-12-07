@@ -117,6 +117,7 @@ module URnetwork
       callback :urnet_is_removing_wallet_cb, [:pointer, :bool], :void
       callback :urnet_is_sending_feedback_cb, [:pointer, :bool], :void
       callback :urnet_jwt_refresh_cb, [:pointer, :string], :void
+      callback :urnet_kill_switch_notice_cb, [:pointer], :void
       callback :urnet_list_api_keys_cb, [:pointer, :string, :string], :void
       callback :urnet_local_override_app_ids_cb, [:pointer], :void
       callback :urnet_local_state_save_cb, [:pointer, :uint64], :void
@@ -639,6 +640,7 @@ module URnetwork
       attach_function :urnet_connect_grid_get_window_target_size, [:uint64], :int64, blocking: true
       attach_function :urnet_connect_view_controller_add_connection_status_listener, [:uint64, :urnet_connection_status_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_grid_listener, [:uint64, :urnet_grid_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_connect_view_controller_add_kill_switch_notice_listener, [:uint64, :urnet_kill_switch_notice_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_location_match_listener, [:uint64, :urnet_location_match_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_post_quantum_unavailable_listener, [:uint64, :urnet_post_quantum_unavailable_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_selected_location_listener, [:uint64, :urnet_selected_location_cb, :pointer], :uint64, blocking: true
@@ -651,6 +653,7 @@ module URnetwork
       attach_function :urnet_connect_view_controller_get_connected, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_view_controller_get_connection_status, [:uint64], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_get_grid, [:uint64], :uint64, blocking: true
+      attach_function :urnet_connect_view_controller_get_kill_switch_notice_visible, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_view_controller_get_location_match, [:uint64], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_get_post_quantum_unavailable, [:uint64], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_get_selected_location, [:uint64], :pointer, blocking: true
@@ -1863,6 +1866,7 @@ module URnetwork
       attach_function :urnet_is_valid_payment_reference, [:string], :bool, blocking: true
       attach_function :urnet_is_valid_user_auth_phone, [:string], :bool, blocking: true
       attach_function :urnet_is_x_sign_in_return_url, [:string], :bool, blocking: true
+      attach_function :urnet_kill_switch_notice_visible, [:bool, :string], :bool, blocking: true
       attach_function :urnet_log_app_info, [:string, :string], :void, blocking: true
       attach_function :urnet_log_google_sign_in_failure, [:string, :string, :int64], :void, blocking: true
       attach_function :urnet_log_inventory, [], :pointer, blocking: true

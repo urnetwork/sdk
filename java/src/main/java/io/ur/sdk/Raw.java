@@ -118,6 +118,7 @@ public interface Raw extends Library {
   interface urnet_is_removing_wallet_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_is_sending_feedback_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_jwt_refresh_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_kill_switch_notice_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_list_api_keys_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_local_override_app_ids_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_local_state_save_cb extends Callback { void invoke(Pointer a0, long a1); }
@@ -640,6 +641,7 @@ public interface Raw extends Library {
   long urnet_connect_grid_get_window_target_size(long a0);
   long urnet_connect_view_controller_add_connection_status_listener(long a0, urnet_connection_status_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_grid_listener(long a0, urnet_grid_cb a1, Pointer a2);
+  long urnet_connect_view_controller_add_kill_switch_notice_listener(long a0, urnet_kill_switch_notice_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_location_match_listener(long a0, urnet_location_match_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_post_quantum_unavailable_listener(long a0, urnet_post_quantum_unavailable_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_selected_location_listener(long a0, urnet_selected_location_cb a1, Pointer a2);
@@ -652,6 +654,7 @@ public interface Raw extends Library {
   byte urnet_connect_view_controller_get_connected(long a0);
   Pointer urnet_connect_view_controller_get_connection_status(long a0);
   long urnet_connect_view_controller_get_grid(long a0);
+  byte urnet_connect_view_controller_get_kill_switch_notice_visible(long a0);
   Pointer urnet_connect_view_controller_get_location_match(long a0);
   Pointer urnet_connect_view_controller_get_post_quantum_unavailable(long a0);
   Pointer urnet_connect_view_controller_get_selected_location(long a0);
@@ -1864,6 +1867,7 @@ public interface Raw extends Library {
   byte urnet_is_valid_payment_reference(String a0);
   byte urnet_is_valid_user_auth_phone(String a0);
   byte urnet_is_x_sign_in_return_url(String a0);
+  byte urnet_kill_switch_notice_visible(byte a0, String a1);
   void urnet_log_app_info(String a0, String a1);
   void urnet_log_google_sign_in_failure(String a0, String a1, long a2);
   Pointer urnet_log_inventory();

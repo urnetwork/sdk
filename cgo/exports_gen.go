@@ -1869,6 +1869,16 @@ func (self *cAdapterJwtRefreshListener) JwtRefreshed(jwt string) {
 	cStringFree(jwt_)
 }
 
+type cAdapterKillSwitchNoticeListener struct {
+	cbKillSwitchNoticeChanged C.urnet_kill_switch_notice_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterKillSwitchNoticeListener) KillSwitchNoticeChanged() {
+	defer cgoGuard("urnet_kill_switch_notice_cb")
+	C.urnet_invoke_kill_switch_notice(self.cbKillSwitchNoticeChanged, self.userData)
+}
+
 type cAdapterListApiKeysCallback struct {
 	cbResult C.urnet_list_api_keys_cb
 	userData unsafe.Pointer
@@ -9754,6 +9764,21 @@ func urnet_connect_view_controller_add_grid_listener(self C.uint64_t, listener_g
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_connect_view_controller_add_kill_switch_notice_listener
+func urnet_connect_view_controller_add_kill_switch_notice_listener(self C.uint64_t, listener_kill_switch_notice_changed C.urnet_kill_switch_notice_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_connect_view_controller_add_kill_switch_notice_listener")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_add_kill_switch_notice_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.KillSwitchNoticeListener
+	if listener_kill_switch_notice_changed != nil {
+		listener_ = &cAdapterKillSwitchNoticeListener{cbKillSwitchNoticeChanged: listener_kill_switch_notice_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddKillSwitchNoticeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_connect_view_controller_add_location_match_listener
 func urnet_connect_view_controller_add_location_match_listener(self C.uint64_t, listener_location_match_changed C.urnet_location_match_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_connect_view_controller_add_location_match_listener")
@@ -9907,6 +9932,17 @@ func urnet_connect_view_controller_get_grid(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_connect_view_controller_get_kill_switch_notice_visible
+func urnet_connect_view_controller_get_kill_switch_notice_visible(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_connect_view_controller_get_kill_switch_notice_visible")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_get_kill_switch_notice_visible")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetKillSwitchNoticeVisible()
+	return C.bool(r0)
 }
 
 //export urnet_connect_view_controller_get_location_match
@@ -18302,6 +18338,13 @@ func urnet_is_valid_user_auth_phone(userAuth *C.char) C.bool {
 func urnet_is_x_sign_in_return_url(returnUrl *C.char) C.bool {
 	defer cgoGuard("urnet_is_x_sign_in_return_url")
 	r0 := sdk.IsXSignInReturnUrl(goString(returnUrl))
+	return C.bool(r0)
+}
+
+//export urnet_kill_switch_notice_visible
+func urnet_kill_switch_notice_visible(killSwitch C.bool, connectionStatus *C.char) C.bool {
+	defer cgoGuard("urnet_kill_switch_notice_visible")
+	r0 := sdk.KillSwitchNoticeVisible(bool(killSwitch), goString(connectionStatus))
 	return C.bool(r0)
 }
 
