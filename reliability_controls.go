@@ -525,6 +525,29 @@ type Exit struct {
 	ProviderBlockEgressPacketCount  int64
 	ProviderBlockEgressByteCount    int64
 	ProviderDiagnosticsSequence     int64
+
+	// The exit's provider: its egress client id, the id the provider list
+	// shows and Device.RemoveConnectedProvider takes.
+	ProviderClientId *Id
+	// What connect's scorer measured from the exit's traffic: the smoothed
+	// round trip of its sends and its deviation, in milliseconds, and the
+	// bytes per second it carried lately. HasRtt and HasJitter are false while
+	// unmeasured; 0 goodput is an exit that carried nothing.
+	RttMillis             float64
+	HasRtt                bool
+	JitterMillis          float64
+	HasJitter             bool
+	GoodputBytesPerSecond int64
+	// The last speed check of the exit's provider
+	// (Device.TestConnectedProviders): when it completed, in unix epoch
+	// milliseconds, 0 for none; how many of its timed pings came back and how
+	// many did not; and their median round trip and the mean distance from it,
+	// in milliseconds, meaningful only with a ping back.
+	TestedMillis      int64
+	TestSampleCount   int32
+	TestLostCount     int32
+	TestLatencyMillis float64
+	TestJitterMillis  float64
 }
 
 type ExitList struct {
@@ -744,7 +767,21 @@ func exitFromConnect(exit *connect.ExitInfo) *Exit {
 		ProviderBlockEgressPacketCount:   exit.ProviderBlockEgressPackets,
 		ProviderBlockEgressByteCount:     exit.ProviderBlockEgressBytes,
 		ProviderDiagnosticsSequence:      exit.ProviderDiagnosticsSequence,
+		ProviderClientId:                 providerClientIdFromConnect(exit.ProviderClientId),
+		RttMillis:                        exit.RttMillis,
+		HasRtt:                           exit.RttOk,
+		JitterMillis:                     exit.JitterMillis,
+		HasJitter:                        exit.JitterOk,
+		GoodputBytesPerSecond:            int64(exit.GoodputBytesPerSecond),
 	}
+}
+
+// nil for the zero id: a bare exit with no destination.
+func providerClientIdFromConnect(clientId connect.Id) *Id {
+	if clientId == (connect.Id{}) {
+		return nil
+	}
+	return newId(clientId)
 }
 
 // Lists the current provider channels with the flow count pinned to each.
@@ -755,6 +792,11 @@ func (self *DeviceLocal) GetExits() *ExitList {
 		for _, exit := range multi.Exits() {
 			exits.Add(exitFromConnect(exit))
 		}
+	}
+	if self.speedCheck != nil {
+		// the last speed check of each exit's provider
+		// (device_local_speed_check.go)
+		self.speedCheck.annotate(exits)
 	}
 	return exits
 }

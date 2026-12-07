@@ -151,6 +151,8 @@ func TestExitFromConnectCarriesEveryExitInfoField(t *testing.T) {
 				value.SetUint(1)
 			case reflect.String:
 				value.SetString("v")
+			case reflect.Float32, reflect.Float64:
+				value.SetFloat(1)
 			default:
 				t.Fatalf("ExitInfo.%s: no non-zero value for %s here, add one", field.Name, field.Type)
 			}

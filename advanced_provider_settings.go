@@ -400,9 +400,12 @@ func (self *LocalState) advancedProviderSettingsChanged() {
 // its own, and builds again when the settings change:
 //
 //   - Auto (or an unknown window type): no fixed window. Fixed IP needs Web or
-//     Streaming, so it is ignored here, as the drawer disables it.
+//     Streaming, so it is ignored here, as the drawer disables it. A chosen
+//     most is Auto's window size limit (AutoWindowSizeLimit).
 //   - Web (WindowTypeQuality) and Streaming (WindowTypeSpeed): a window of the
-//     fewest to the most providers, or of exactly one exit with Fixed IP.
+//     fewest to the most providers, or of exactly one exit with Fixed IP, which
+//     carries its backup (FixedIpBackup).
+//   - Residential exits only and the carrier, in every mode.
 //
 // Allow direct and post-quantum encryption apply in every mode. With no
 // advanced settings chosen this is exactly the profile the apps built before.
@@ -425,6 +428,8 @@ func buildPerformanceProfile(
 		WindowType:            WindowTypeAuto,
 		AllowDirect:           allowDirect,
 		PostQuantumEncryption: postQuantumEncryption,
+		ResidentialOnly:       advanced.ResidentialOnly,
+		CarrierId:             advanced.CarrierId,
 	}
 	switch windowType {
 	case WindowTypeQuality, WindowTypeSpeed:
@@ -434,14 +439,37 @@ func buildPerformanceProfile(
 				WindowSizeMin: fixedIpWindowSize,
 				WindowSizeMax: fixedIpWindowSize,
 			}
+			performanceProfile.FixedIpBackup = fixedIpBackupSpec(advanced.FixedIpBackup)
 		} else {
 			performanceProfile.WindowSize = &WindowSizeSettings{
 				WindowSizeMin: advanced.minProviders(settings),
 				WindowSizeMax: advanced.maxProviders(settings),
 			}
 		}
+	default:
+		// only a most the user chose limits Auto
+		performanceProfile.AutoWindowSizeLimit = advanced.MaxProviders
 	}
 	return performanceProfile
+}
+
+// The backup as the profile carries it: its exit, else its place, else its
+// collection. nil for none.
+func fixedIpBackupSpec(location *ConnectLocation) *FixedIpBackupSpec {
+	if location == nil || location.ConnectLocationId == nil {
+		return nil
+	}
+	id := location.ConnectLocationId
+	switch {
+	case id.ClientId != nil:
+		return &FixedIpBackupSpec{ClientId: id.ClientId.String()}
+	case id.LocationId != nil:
+		return &FixedIpBackupSpec{LocationId: id.LocationId.String()}
+	case id.LocationGroupId != nil:
+		return &FixedIpBackupSpec{LocationGroupId: id.LocationGroupId.String()}
+	default:
+		return nil
+	}
 }
 
 // IsFixedIpPerformanceProfile reports whether a profile is the drawer's Fixed

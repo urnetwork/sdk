@@ -887,6 +887,27 @@ type Device interface {
 	// remote device once more each time it syncs with the device process
 	AddPostQuantumUnavailableChangeListener(listener PostQuantumUnavailableChangeListener) Sub
 
+	// GetExitFilterStatus is what the server said about the exit filter of the
+	// connection, the advanced settings' residential exits only and carrier
+	// (device_local_advanced.go), for the apps to show:
+	// ExitFilterStatusUpgradeRequired (offer UR Pro),
+	// ExitFilterStatusNoResidentialSupply (no residential exit for the
+	// destination right now; there is no fallback), or
+	// ExitFilterStatusCarrierUnsupported (the server does not filter by carrier
+	// yet). ExitFilterStatusNone otherwise. A remote device reads through to
+	// the device process, with the last value it answered or pushed while it
+	// cannot be reached, and none from a device process too old to have it.
+	GetExitFilterStatus() string
+
+	// fires on every change of the exit filter status, with the new value
+	AddExitFilterStatusChangeListener(listener ExitFilterStatusChangeListener) Sub
+
+	// TestConnectedProviders starts one speed check pass over the connection's
+	// exits in the background and returns how many exits it measures, 0 while
+	// disconnected (device_local_speed_check.go). The Advanced editor uses it
+	// through ProviderSpeedCheckViewController, which reads the results.
+	TestConnectedProviders() int32
+
 	// RetryClientLimit ends the device's client limit hold so its platform
 	// connection dials again at once, for an app whose user acted on the
 	// status's prompt: a confirmed upgrade, or a slot freed on another
