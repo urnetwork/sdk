@@ -232,7 +232,9 @@ func TestDeviceRemoteExtenderProvideStatus(t *testing.T) {
 		t.Fatal("the local device reported no provider extender state")
 	}
 	connect.AssertEqual(t, local.Supported, extenderProvideSupported)
-	connect.AssertEqual(t, deviceRemote.GetExtenderProvideStatus(), local)
+	// once the getter's read in the background lands
+	// (device_remote_getter_read.go)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetExtenderProvideStatus), local)
 
 	// the setting is the half of N3 the user owns, and it crosses as the
 	// derived state, not as the raw fields: off whatever else is true
@@ -244,7 +246,7 @@ func TestDeviceRemoteExtenderProvideStatus(t *testing.T) {
 	)
 	connect.AssertEqual(
 		t,
-		deviceRemote.GetExtenderProvideStatus().State,
+		testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetExtenderProvideStatus).State,
 		ExtenderProvideStateOff,
 	)
 	connect.AssertEqual(t, deviceRemote.GetExtenderProvideStatus(), deviceLocal.GetExtenderProvideStatus())
@@ -259,14 +261,16 @@ func TestDeviceRemoteProvideExtenderSetting(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), true)
 
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	// the device process persisted it, which is what makes it survive a
 	// restart of the app process
 	connect.AssertEqual(t, deviceLocal.GetProvideExtender(), false)
 	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), false)
 
-	// and a change made on the device is what the remote reads back
+	// and a change made on the device is what the remote reads back, once
+	// the getter's read in the background lands (device_remote_getter_read.go)
 	deviceLocal.SetProvideExtender(true)
-	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), true)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProvideExtender), true)
 }
 
 // Turned off while the daemon is down, the setting reads back off at once and
@@ -316,6 +320,7 @@ func TestDeviceRemoteProvideExtenderLastKnownWhileUnreachable(t *testing.T) {
 	}
 
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceLocal.GetProvideExtender(), false)
 	if queued := testQueuedProvideExtender(deviceRemote); queued.IsSet {
 		t.Fatalf("queued = %+v, expected a write the device took to leave nothing queued", queued)
@@ -442,9 +447,9 @@ func TestDeviceRemoteExtenderProvideStatusReadCacheSurvivesServiceLoss(t *testin
 	deviceLocal.SetProvideMode(ProvideModePublic)
 	testWaitExtenderProvideState(t, deviceLocal, ExtenderProvideStateSettingUp)
 
-	// no listener is registered, so nothing is pushed: the read is the only
-	// writer of the cache here
-	read := deviceRemote.GetExtenderProvideStatus()
+	// no listener is registered, so nothing is pushed: the getter's read in
+	// the background is the only writer of the cache here
+	read := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetExtenderProvideStatus)
 	connect.AssertEqual(t, read.State, ExtenderProvideStateSettingUp)
 
 	deviceLocal.Close()
@@ -517,6 +522,7 @@ func TestDeviceRemoteExtenderProvideWithoutTheMethods(t *testing.T) {
 	// the setter is a write to a method that is not there, and is dropped
 	// rather than queued, or it would replay on every reconnect
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if queued := testQueuedProvideExtender(deviceRemote); queued.IsSet {
 		t.Fatalf("queued = %+v, expected a write the device process cannot take to be dropped", queued)
 	}
@@ -559,7 +565,7 @@ func TestDeviceRemoteExtenderProvideStatusMissingMethodDropsTheCache(t *testing.
 
 	testExtenderProvideDeviceProcess(t, deviceRemote, &testingOptionalMethodRpc{})
 
-	connect.AssertEqual(t, deviceRemote.GetExtenderProvideStatus(), unsupportedExtenderProvideStatus())
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetExtenderProvideStatus), unsupportedExtenderProvideStatus())
 	deviceRemote.stateLock.Lock()
 	cached := deviceRemote.lastExtenderProvideStatus
 	deviceRemote.stateLock.Unlock()
@@ -573,8 +579,10 @@ func TestDeviceRemoteExtenderProvideStatusMissingMethodDropsTheCache(t *testing.
 
 // The status crosses whole, with the state the device derived (N2). A device
 // process that reports a state the app cannot compute for itself -- an
-// activated family, a bind failure -- must arrive with it intact.
-func TestDeviceRemoteExtenderProvideStatusReadsThroughUnchanged(t *testing.T) {
+// activated family, a bind failure -- must arrive with it intact, which the
+// getter answers once its read in the background lands
+// (device_remote_getter_read.go).
+func TestDeviceRemoteExtenderProvideStatusCrossesUnchanged(t *testing.T) {
 	deviceRemote := newTestDeviceRemoteWithNoService(t)
 	deviceProcess := &testingExtenderProvideRpc{
 		provideExtender: true,
@@ -592,10 +600,11 @@ func TestDeviceRemoteExtenderProvideStatusReadsThroughUnchanged(t *testing.T) {
 	}
 	testExtenderProvideDeviceProcess(t, deviceRemote, deviceProcess)
 
-	connect.AssertEqual(t, deviceRemote.GetExtenderProvideStatus(), deviceProcess.status)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetExtenderProvideStatus), deviceProcess.status)
 
 	// and the setting round trips to the device process
 	deviceRemote.SetProvideExtender(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceProcess.sets(), 1)
 	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), false)
 }
@@ -681,14 +690,16 @@ func TestDeviceRemoteExtenderStats(t *testing.T) {
 		},
 	}
 	testExtenderProvideDeviceProcess(t, remote, deviceProcess)
-	connect.AssertEqual(t, remote.GetExtenderStats(), &ExtenderStats{
+	// once the getter's read in the background lands
+	// (device_remote_getter_read.go)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, remote, remote.GetExtenderStats), &ExtenderStats{
 		IngressByteCount: 1,
 		IngressReadCount: 2,
 		EgressByteCount:  3,
 		EgressReadCount:  4,
 	})
 	deviceProcess.setStats(nil)
-	if stats := remote.GetExtenderStats(); stats != nil {
+	if stats := testingDeviceRemoteGetAfterRead(t, remote, remote.GetExtenderStats); stats != nil {
 		t.Fatalf("stats = %+v after the role stopped, expected nil", stats)
 	}
 }
@@ -728,7 +739,7 @@ func TestDeviceRemoteExtenderStatsIsNilWhenUnreachable(t *testing.T) {
 			EgressReadCount:  1,
 		},
 	})
-	if stats := deviceRemote.GetExtenderStats(); stats == nil {
+	if stats := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetExtenderStats); stats == nil {
 		t.Fatal("the device process's stats did not cross")
 	}
 

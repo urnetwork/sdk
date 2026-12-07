@@ -839,6 +839,12 @@ func TestDeviceRemoteHttpStatusCrossesTheRpcWire(t *testing.T) {
 	if err := newDeviceRemoteHttpResponseWithLimit(connect.NewId(), nil, context.DeadlineExceeded, 1024).toError(); errors.As(err, &status) {
 		t.Fatalf("a failed request arrived typed: %#v", err)
 	}
+	// a request the rate limit held back arrives as the refusal that holds it
+	refusal := &connect.HttpStatusError{StatusCode: http.StatusTooManyRequests, Status: "429 Too Many Requests", Body: []byte("Too Many Requests\n"), RetryAfter: 3 * time.Second}
+	limited := &connect.HttpRateLimitedError{RetryAfter: 2 * time.Second, Refusal: refusal}
+	if err := gobRoundTrip(t, newDeviceRemoteHttpResponseWithLimit(connect.NewId(), nil, limited, 1024)).toError(); !errors.As(err, &status) || status.StatusCode != http.StatusTooManyRequests || err.Error() != refusal.Error() {
+		t.Fatalf("a request the rate limit held back arrived as %#v", err)
+	}
 
 	type legacyHttpResponseError struct{ Error string }
 	type legacyHttpResponse struct {

@@ -171,6 +171,7 @@ inline constexpr const char* AuthEmailChangeErrorCodeSameEmail = "same_email";
 inline constexpr const char* AuthEmailChangeErrorCodeSendFailed = "send_failed";
 inline constexpr const char* AuthEmailChangeErrorCodeTooManyTries = "too_many_tries";
 inline constexpr const char* AuthJwtTypeMicrosoft = "microsoft";
+inline constexpr const char* AuthJwtTypeX = "x";
 inline constexpr const char* AuthLogoutCauseSessionRevoked = "session_revoked";
 inline constexpr const char* AuthVerifySendErrorCodeRateLimited = "verify_rate_limited";
 inline constexpr const char* AuthVerifySendErrorCodeSendFailed = "verify_send_failed";
@@ -308,6 +309,13 @@ inline constexpr const char* BlockActionReasonSecurityEncrypted = "security-encr
 inline constexpr const char* BlockActionReasonSecurityIp = "security-ip";
 inline constexpr const char* BlockActionReasonSecurityPort = "security-port";
 inline constexpr const char* BlockActionReasonSecuritySmtp = "security-smtp";
+inline constexpr const char* BrowserSignInErrorCodeCancelled = "cancelled";
+inline constexpr const char* BrowserSignInErrorCodeExpired = "expired";
+inline constexpr const char* BrowserSignInErrorCodeFailed = "failed";
+inline constexpr const char* BrowserSignInErrorCodeNoToken = "no_token";
+inline constexpr const char* BrowserSignInErrorCodeNonceMismatch = "nonce_mismatch";
+inline constexpr const char* BrowserSignInErrorCodeNotConfigured = "not_configured";
+inline constexpr const char* BrowserSignInErrorCodeNotThisAttempt = "not_this_attempt";
 inline constexpr const char* CheckoutBridgeErrorCheckout = "checkout_error";
 inline constexpr const char* CheckoutBridgeErrorInvalidRequest = "invalid_request";
 inline constexpr const char* CheckoutBridgeErrorStripeUnavailable = "stripe_unavailable";
@@ -539,6 +547,12 @@ inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
 inline constexpr const char* GoogleSignInFailureSourceAndroidCredential = "android_credential";
 inline constexpr const char* GoogleSignInFailureSourceApple = "apple";
+inline constexpr const char* HotspotProxyDeviceEventJoined = "joined";
+inline constexpr const char* HotspotProxyDeviceEventLeft = "left";
+inline constexpr const char* HotspotProxyDeviceLeftDisconnected = "disconnected";
+inline constexpr const char* HotspotProxyDeviceLeftIdle = "idle";
+inline constexpr const char* HotspotProxyDeviceLeftStopped = "stopped";
+inline constexpr const char* HotspotProxyDevicesLink = "urnetwork://hotspot-proxy/devices";
 inline constexpr const char* HotspotProxyErrorClosed = "hotspot_proxy_error_closed";
 inline constexpr const char* HotspotProxyErrorListenFailed = "hotspot_proxy_error_listen_failed";
 inline constexpr const char* HotspotProxyErrorNoHotspot = "hotspot_proxy_error_no_hotspot";
@@ -796,6 +810,10 @@ inline constexpr const char* SessionErrorCodeLimitReached = "session_limit_reach
 inline constexpr const char* ShownPlanFree = "free";
 inline constexpr const char* ShownPlanPro = "pro";
 inline constexpr const char* ShownPlanUnknown = "unknown";
+inline constexpr const char* SignInMethodApple = "apple";
+inline constexpr const char* SignInMethodGoogle = "google";
+inline constexpr const char* SignInMethodMicrosoft = "microsoft";
+inline constexpr const char* SignInMethodX = "x";
 inline constexpr const char* SnAlphaSymbol = "SN25α";
 inline constexpr int64_t SnChainIdMainnet = 964;
 inline constexpr int64_t SnChainIdTestnet = 945;
@@ -1105,6 +1123,7 @@ class ProvideViewController;
 class ProviderLocationsViewController;
 class ProviderStatusViewController;
 class ProxyDevice;
+class ProxyViewController;
 class PurchaseAttempt;
 class ReengageInApp;
 class ReferralCodeViewController;
@@ -1121,6 +1140,7 @@ class Tunnel;
 class WalletViewController;
 class WebsocketDeviceRpcDialer;
 class WebsocketDeviceRpcListener;
+class XSignInAttempt;
 #if !defined(_WIN32)
 class IoLoop;
 #endif
@@ -1242,6 +1262,9 @@ struct CreateApiKeyArgs;
 struct CreateApiKeyResult;
 struct CreateCryptoPaymentIntentArgs;
 struct CreateDataCryptoPaymentIntentArgs;
+struct CreateProxyWgConfigArgs;
+struct CreateProxyWgConfigError;
+struct CreateProxyWgConfigResult;
 struct CryptoAssetLines;
 struct CryptoInvoiceState;
 struct CryptoPaymentAsset;
@@ -1329,6 +1352,13 @@ struct GetProviderStatusResult;
 struct GetReferralNetworkError;
 struct ReferralNetwork;
 struct GetReferralNetworkResult;
+struct HotspotProxyBlockedDevice;
+struct HotspotProxyDevice;
+struct HotspotProxyDeviceEvent;
+struct HotspotProxyDeviceLabel;
+struct HotspotProxyDevicePreferences;
+struct HotspotProxyDevices;
+struct HotspotProxyDevicesLinkTarget;
 struct HotspotProxyEndpoint;
 struct HotspotProxyPreferences;
 struct HotspotProxyStatus;
@@ -1471,6 +1501,7 @@ struct SetNetworkReferralResult;
 struct SetPointsLeaderboardPublicArgs;
 struct SetPointsLeaderboardPublicError;
 struct SetPointsLeaderboardPublicResult;
+struct SignInMethodsResult;
 struct SnClaimNowResult;
 struct SnClaimRelayAccount;
 struct SnClaimRelayClaimNowArgs;
@@ -1610,6 +1641,7 @@ struct WalletValidateAddressArgs;
 struct WalletValidateAddressResult;
 struct WidgetUnpaidDataProvided;
 struct WindowStatus;
+struct XSignInResult;
 
 using AccountEpochList = std::vector<AccountEpoch>;
 using AccountPaymentsList = std::vector<AccountPayment>;
@@ -1641,6 +1673,9 @@ using ExperimentAssignmentList = std::vector<ExperimentAssignment>;
 using ExtenderInfoList = std::vector<ExtenderInfo>;
 using FindProvidersProviderList = std::vector<FindProvidersProvider>;
 using Float64List = std::vector<double>;
+using HotspotProxyBlockedDeviceList = std::vector<HotspotProxyBlockedDevice>;
+using HotspotProxyDeviceLabelList = std::vector<HotspotProxyDeviceLabel>;
+using HotspotProxyDeviceList = std::vector<HotspotProxyDevice>;
 using HotspotProxyEndpointList = std::vector<HotspotProxyEndpoint>;
 using IdList = std::vector<std::string>;
 using Int64List = std::vector<int64_t>;
@@ -1933,6 +1968,7 @@ struct AuthLoginResultNetwork {
 
 struct AuthLoginResult {
 	std::optional<std::string> user_name;
+	std::optional<std::string> network_name;
 	std::optional<std::string> user_auth;
 	std::optional<StringList> auth_allowed;
 	std::optional<AuthLoginResultError> error;
@@ -2029,6 +2065,7 @@ struct ProxyConfig {
 	bool http_require_auth{};
 	bool https_require_auth{};
 	bool enable_wg{};
+	std::optional<bool> wg_preshared_key;
 	std::optional<bool> unique_exit;
 	std::optional<std::string> unique_exit_replace;
 	std::optional<ProxyDeviceState> initial_device_state;
@@ -2052,6 +2089,7 @@ struct AuthNetworkClientError {
 	bool client_limit_exceeded{};
 	std::optional<bool> upgrade_required;
 	std::optional<bool> no_unique_supply;
+	std::optional<bool> wg_preshared_key_unavailable;
 	std::optional<std::string> code;
 	std::string message{};
 	std::optional<std::string> client_limit_prompt;
@@ -2080,6 +2118,9 @@ struct WgConfig {
 	std::string proxy_public_key{};
 	std::string client_ipv4{};
 	std::string config{};
+	std::optional<std::string> preshared_key;
+	std::optional<bool> has_preshared_key;
+	std::optional<std::string> previous_expire_time;
 };
 
 struct ProxyConfigResult {
@@ -2611,6 +2652,24 @@ struct CreateDataCryptoPaymentIntentArgs {
 	std::string item_id{};
 	std::string network_name{};
 	std::string email{};
+};
+
+struct CreateProxyWgConfigArgs {
+	std::optional<std::string> client_id;
+	std::optional<bool> revoke_previous;
+};
+
+struct CreateProxyWgConfigError {
+	std::optional<bool> rate_limited;
+	std::optional<bool> upgrade_required;
+	std::optional<bool> unavailable;
+	std::string message{};
+};
+
+struct CreateProxyWgConfigResult {
+	std::optional<WgConfig> wg_config;
+	std::optional<std::string> previous_expire_time;
+	std::optional<CreateProxyWgConfigError> error;
 };
 
 struct CryptoAssetLines {
@@ -3539,6 +3598,69 @@ struct ReferralNetwork {
 struct GetReferralNetworkResult {
 	std::optional<ReferralNetwork> network;
 	std::optional<GetReferralNetworkError> error;
+};
+
+struct HotspotProxyBlockedDevice {
+	std::string device_id{};
+	std::string display_name{};
+	std::string label{};
+	std::string host_name{};
+	std::string address{};
+	int64_t block_time{};
+};
+
+struct HotspotProxyDevice {
+	std::string device_id{};
+	std::string display_name{};
+	std::string label{};
+	std::string host_name{};
+	std::string address{};
+	int64_t first_seen_time{};
+	int64_t last_active_time{};
+	int64_t bytes_up{};
+	int64_t bytes_down{};
+	int64_t rate_up{};
+	int64_t rate_down{};
+	int64_t connection_count{};
+};
+
+struct HotspotProxyDeviceEvent {
+	std::string event_type{};
+	std::string reason{};
+	std::optional<HotspotProxyDevice> device;
+	bool notify{};
+	bool rejoin{};
+	std::string link{};
+	std::string notification_tag{};
+	int64_t time{};
+};
+
+struct HotspotProxyDeviceLabel {
+	std::string address{};
+	std::string label{};
+	int64_t update_time{};
+};
+
+struct HotspotProxyDevicePreferences {
+	bool notify_on_join{};
+	std::optional<HotspotProxyDeviceLabelList> labels;
+	std::optional<HotspotProxyBlockedDeviceList> blocked;
+	std::optional<StringList> joined_addresses;
+};
+
+struct HotspotProxyDevices {
+	std::optional<HotspotProxyDeviceList> connected;
+	std::optional<HotspotProxyBlockedDeviceList> blocked;
+	int64_t total_bytes_up{};
+	int64_t total_bytes_down{};
+	int64_t total_rate_up{};
+	int64_t total_rate_down{};
+	int64_t max_device_count{};
+	bool notify_on_join{};
+};
+
+struct HotspotProxyDevicesLinkTarget {
+	std::string device_id{};
 };
 
 struct HotspotProxyEndpoint {
@@ -4716,6 +4838,10 @@ struct SetPointsLeaderboardPublicResult {
 	std::optional<SetPointsLeaderboardPublicError> error;
 };
 
+struct SignInMethodsResult {
+	std::optional<StringList> methods;
+};
+
 struct SnClaimNowResult {
 	bool requested{};
 	std::optional<std::string> reason;
@@ -5848,6 +5974,10 @@ struct WindowStatus {
 	bool Failed{};
 };
 
+struct XSignInResult {
+	std::string IdToken{};
+};
+
 inline void to_json(nlohmann::json& j, const AccountCurrentBlock& v);
 inline void from_json(const nlohmann::json& j, AccountCurrentBlock& v);
 inline void to_json(nlohmann::json& j, const AccountCurrentEpoch& v);
@@ -6078,6 +6208,12 @@ inline void to_json(nlohmann::json& j, const CreateCryptoPaymentIntentArgs& v);
 inline void from_json(const nlohmann::json& j, CreateCryptoPaymentIntentArgs& v);
 inline void to_json(nlohmann::json& j, const CreateDataCryptoPaymentIntentArgs& v);
 inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs& v);
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigArgs& v);
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigArgs& v);
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigError& v);
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigError& v);
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigResult& v);
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigResult& v);
 inline void to_json(nlohmann::json& j, const CryptoAssetLines& v);
 inline void from_json(const nlohmann::json& j, CryptoAssetLines& v);
 inline void to_json(nlohmann::json& j, const CryptoInvoiceState& v);
@@ -6252,6 +6388,20 @@ inline void to_json(nlohmann::json& j, const ReferralNetwork& v);
 inline void from_json(const nlohmann::json& j, ReferralNetwork& v);
 inline void to_json(nlohmann::json& j, const GetReferralNetworkResult& v);
 inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyBlockedDevice& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyBlockedDevice& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevice& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevice& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceEvent& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceEvent& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceLabel& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceLabel& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicePreferences& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicePreferences& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevices& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevices& v);
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicesLinkTarget& v);
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicesLinkTarget& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyEndpoint& v);
 inline void from_json(const nlohmann::json& j, HotspotProxyEndpoint& v);
 inline void to_json(nlohmann::json& j, const HotspotProxyPreferences& v);
@@ -6536,6 +6686,8 @@ inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicError& v)
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicError& v);
 inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicResult& v);
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult& v);
+inline void to_json(nlohmann::json& j, const SignInMethodsResult& v);
+inline void from_json(const nlohmann::json& j, SignInMethodsResult& v);
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v);
 inline void from_json(const nlohmann::json& j, SnClaimNowResult& v);
 inline void to_json(nlohmann::json& j, const SnClaimRelayAccount& v);
@@ -6814,6 +6966,8 @@ inline void to_json(nlohmann::json& j, const WidgetUnpaidDataProvided& v);
 inline void from_json(const nlohmann::json& j, WidgetUnpaidDataProvided& v);
 inline void to_json(nlohmann::json& j, const WindowStatus& v);
 inline void from_json(const nlohmann::json& j, WindowStatus& v);
+inline void to_json(nlohmann::json& j, const XSignInResult& v);
+inline void from_json(const nlohmann::json& j, XSignInResult& v);
 
 inline void to_json(nlohmann::json& j, const AccountCurrentBlock& v) {
 	j = nlohmann::json::object();
@@ -7984,6 +8138,9 @@ inline void to_json(nlohmann::json& j, const AuthLoginResult& v) {
 	if (v.user_name) {
 		j["user_name"] = *v.user_name;
 	}
+	if (v.network_name) {
+		j["network_name"] = *v.network_name;
+	}
 	if (v.user_auth) {
 		j["user_auth"] = *v.user_auth;
 	}
@@ -8008,6 +8165,11 @@ inline void from_json(const nlohmann::json& j, AuthLoginResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.user_name = std::move(tmp);
+	}
+	if (auto it = j.find("network_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.network_name = std::move(tmp);
 	}
 	if (auto it = j.find("user_auth"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -8475,6 +8637,9 @@ inline void to_json(nlohmann::json& j, const ProxyConfig& v) {
 	j["http_require_auth"] = v.http_require_auth;
 	j["https_require_auth"] = v.https_require_auth;
 	j["enable_wg"] = v.enable_wg;
+	if (v.wg_preshared_key) {
+		j["wg_preshared_key"] = *v.wg_preshared_key;
+	}
 	if (v.unique_exit) {
 		j["unique_exit"] = *v.unique_exit;
 	}
@@ -8509,6 +8674,11 @@ inline void from_json(const nlohmann::json& j, ProxyConfig& v) {
 	}
 	if (auto it = j.find("enable_wg"); it != j.end() && !it->is_null()) {
 		it->get_to(v.enable_wg);
+	}
+	if (auto it = j.find("wg_preshared_key"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.wg_preshared_key = std::move(tmp);
 	}
 	if (auto it = j.find("unique_exit"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -8625,6 +8795,9 @@ inline void to_json(nlohmann::json& j, const AuthNetworkClientError& v) {
 	if (v.no_unique_supply) {
 		j["no_unique_supply"] = *v.no_unique_supply;
 	}
+	if (v.wg_preshared_key_unavailable) {
+		j["wg_preshared_key_unavailable"] = *v.wg_preshared_key_unavailable;
+	}
 	if (v.code) {
 		j["code"] = *v.code;
 	}
@@ -8649,6 +8822,11 @@ inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.no_unique_supply = std::move(tmp);
+	}
+	if (auto it = j.find("wg_preshared_key_unavailable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.wg_preshared_key_unavailable = std::move(tmp);
 	}
 	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -8755,6 +8933,15 @@ inline void to_json(nlohmann::json& j, const WgConfig& v) {
 	j["proxy_public_key"] = v.proxy_public_key;
 	j["client_ipv4"] = v.client_ipv4;
 	j["config"] = v.config;
+	if (v.preshared_key) {
+		j["preshared_key"] = *v.preshared_key;
+	}
+	if (v.has_preshared_key) {
+		j["has_preshared_key"] = *v.has_preshared_key;
+	}
+	if (v.previous_expire_time) {
+		j["previous_expire_time"] = *v.previous_expire_time;
+	}
 }
 inline void from_json(const nlohmann::json& j, WgConfig& v) {
 	if (!j.is_object()) {
@@ -8777,6 +8964,21 @@ inline void from_json(const nlohmann::json& j, WgConfig& v) {
 	}
 	if (auto it = j.find("config"); it != j.end() && !it->is_null()) {
 		it->get_to(v.config);
+	}
+	if (auto it = j.find("preshared_key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.preshared_key = std::move(tmp);
+	}
+	if (auto it = j.find("has_preshared_key"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.has_preshared_key = std::move(tmp);
+	}
+	if (auto it = j.find("previous_expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.previous_expire_time = std::move(tmp);
 	}
 }
 
@@ -11151,6 +11353,101 @@ inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs
 	}
 	if (auto it = j.find("email"); it != j.end() && !it->is_null()) {
 		it->get_to(v.email);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigArgs& v) {
+	j = nlohmann::json::object();
+	if (v.client_id) {
+		j["client_id"] = *v.client_id;
+	}
+	if (v.revoke_previous) {
+		j["revoke_previous"] = *v.revoke_previous;
+	}
+}
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("client_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_id = std::move(tmp);
+	}
+	if (auto it = j.find("revoke_previous"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.revoke_previous = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigError& v) {
+	j = nlohmann::json::object();
+	if (v.rate_limited) {
+		j["rate_limited"] = *v.rate_limited;
+	}
+	if (v.upgrade_required) {
+		j["upgrade_required"] = *v.upgrade_required;
+	}
+	if (v.unavailable) {
+		j["unavailable"] = *v.unavailable;
+	}
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("rate_limited"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.rate_limited = std::move(tmp);
+	}
+	if (auto it = j.find("upgrade_required"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.upgrade_required = std::move(tmp);
+	}
+	if (auto it = j.find("unavailable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.unavailable = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyWgConfigResult& v) {
+	j = nlohmann::json::object();
+	if (v.wg_config) {
+		j["wg_config"] = *v.wg_config;
+	}
+	if (v.previous_expire_time) {
+		j["previous_expire_time"] = *v.previous_expire_time;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, CreateProxyWgConfigResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("wg_config"); it != j.end() && !it->is_null()) {
+		WgConfig tmp{};
+		it->get_to(tmp);
+		v.wg_config = std::move(tmp);
+	}
+	if (auto it = j.find("previous_expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.previous_expire_time = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		CreateProxyWgConfigError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
@@ -15246,6 +15543,261 @@ inline void from_json(const nlohmann::json& j, GetReferralNetworkResult& v) {
 		GetReferralNetworkError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyBlockedDevice& v) {
+	j = nlohmann::json::object();
+	j["device_id"] = v.device_id;
+	j["display_name"] = v.display_name;
+	j["label"] = v.label;
+	j["host_name"] = v.host_name;
+	j["address"] = v.address;
+	j["block_time"] = v.block_time;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyBlockedDevice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("device_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_id);
+	}
+	if (auto it = j.find("display_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.display_name);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("host_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.host_name);
+	}
+	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address);
+	}
+	if (auto it = j.find("block_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.block_time);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevice& v) {
+	j = nlohmann::json::object();
+	j["device_id"] = v.device_id;
+	j["display_name"] = v.display_name;
+	j["label"] = v.label;
+	j["host_name"] = v.host_name;
+	j["address"] = v.address;
+	j["first_seen_time"] = v.first_seen_time;
+	j["last_active_time"] = v.last_active_time;
+	j["bytes_up"] = v.bytes_up;
+	j["bytes_down"] = v.bytes_down;
+	j["rate_up"] = v.rate_up;
+	j["rate_down"] = v.rate_down;
+	j["connection_count"] = v.connection_count;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevice& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("device_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_id);
+	}
+	if (auto it = j.find("display_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.display_name);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("host_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.host_name);
+	}
+	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address);
+	}
+	if (auto it = j.find("first_seen_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.first_seen_time);
+	}
+	if (auto it = j.find("last_active_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.last_active_time);
+	}
+	if (auto it = j.find("bytes_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bytes_up);
+	}
+	if (auto it = j.find("bytes_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bytes_down);
+	}
+	if (auto it = j.find("rate_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.rate_up);
+	}
+	if (auto it = j.find("rate_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.rate_down);
+	}
+	if (auto it = j.find("connection_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.connection_count);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceEvent& v) {
+	j = nlohmann::json::object();
+	j["event_type"] = v.event_type;
+	j["reason"] = v.reason;
+	if (v.device) {
+		j["device"] = *v.device;
+	}
+	j["notify"] = v.notify;
+	j["rejoin"] = v.rejoin;
+	j["link"] = v.link;
+	j["notification_tag"] = v.notification_tag;
+	j["time"] = v.time;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceEvent& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("event_type"); it != j.end() && !it->is_null()) {
+		it->get_to(v.event_type);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("device"); it != j.end() && !it->is_null()) {
+		HotspotProxyDevice tmp{};
+		it->get_to(tmp);
+		v.device = std::move(tmp);
+	}
+	if (auto it = j.find("notify"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notify);
+	}
+	if (auto it = j.find("rejoin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.rejoin);
+	}
+	if (auto it = j.find("link"); it != j.end() && !it->is_null()) {
+		it->get_to(v.link);
+	}
+	if (auto it = j.find("notification_tag"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notification_tag);
+	}
+	if (auto it = j.find("time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.time);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDeviceLabel& v) {
+	j = nlohmann::json::object();
+	j["address"] = v.address;
+	j["label"] = v.label;
+	j["update_time"] = v.update_time;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDeviceLabel& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("address"); it != j.end() && !it->is_null()) {
+		it->get_to(v.address);
+	}
+	if (auto it = j.find("label"); it != j.end() && !it->is_null()) {
+		it->get_to(v.label);
+	}
+	if (auto it = j.find("update_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.update_time);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicePreferences& v) {
+	j = nlohmann::json::object();
+	j["notify_on_join"] = v.notify_on_join;
+	if (v.labels) {
+		j["labels"] = *v.labels;
+	}
+	if (v.blocked) {
+		j["blocked"] = *v.blocked;
+	}
+	if (v.joined_addresses) {
+		j["joined_addresses"] = *v.joined_addresses;
+	}
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicePreferences& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("notify_on_join"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notify_on_join);
+	}
+	if (auto it = j.find("labels"); it != j.end() && !it->is_null()) {
+		HotspotProxyDeviceLabelList tmp{};
+		it->get_to(tmp);
+		v.labels = std::move(tmp);
+	}
+	if (auto it = j.find("blocked"); it != j.end() && !it->is_null()) {
+		HotspotProxyBlockedDeviceList tmp{};
+		it->get_to(tmp);
+		v.blocked = std::move(tmp);
+	}
+	if (auto it = j.find("joined_addresses"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.joined_addresses = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevices& v) {
+	j = nlohmann::json::object();
+	if (v.connected) {
+		j["connected"] = *v.connected;
+	}
+	if (v.blocked) {
+		j["blocked"] = *v.blocked;
+	}
+	j["total_bytes_up"] = v.total_bytes_up;
+	j["total_bytes_down"] = v.total_bytes_down;
+	j["total_rate_up"] = v.total_rate_up;
+	j["total_rate_down"] = v.total_rate_down;
+	j["max_device_count"] = v.max_device_count;
+	j["notify_on_join"] = v.notify_on_join;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevices& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("connected"); it != j.end() && !it->is_null()) {
+		HotspotProxyDeviceList tmp{};
+		it->get_to(tmp);
+		v.connected = std::move(tmp);
+	}
+	if (auto it = j.find("blocked"); it != j.end() && !it->is_null()) {
+		HotspotProxyBlockedDeviceList tmp{};
+		it->get_to(tmp);
+		v.blocked = std::move(tmp);
+	}
+	if (auto it = j.find("total_bytes_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_bytes_up);
+	}
+	if (auto it = j.find("total_bytes_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_bytes_down);
+	}
+	if (auto it = j.find("total_rate_up"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_rate_up);
+	}
+	if (auto it = j.find("total_rate_down"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_rate_down);
+	}
+	if (auto it = j.find("max_device_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.max_device_count);
+	}
+	if (auto it = j.find("notify_on_join"); it != j.end() && !it->is_null()) {
+		it->get_to(v.notify_on_join);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const HotspotProxyDevicesLinkTarget& v) {
+	j = nlohmann::json::object();
+	j["device_id"] = v.device_id;
+}
+inline void from_json(const nlohmann::json& j, HotspotProxyDevicesLinkTarget& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("device_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.device_id);
 	}
 }
 
@@ -20671,6 +21223,23 @@ inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult&
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SignInMethodsResult& v) {
+	j = nlohmann::json::object();
+	if (v.methods) {
+		j["methods"] = *v.methods;
+	}
+}
+inline void from_json(const nlohmann::json& j, SignInMethodsResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("methods"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.methods = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v) {
 	j = nlohmann::json::object();
 	j["requested"] = v.requested;
@@ -25874,6 +26443,19 @@ inline void from_json(const nlohmann::json& j, WindowStatus& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const XSignInResult& v) {
+	j = nlohmann::json::object();
+	j["IdToken"] = v.IdToken;
+}
+inline void from_json(const nlohmann::json& j, XSignInResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("IdToken"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IdToken);
+	}
+}
+
 /* ----- callbacks (fire on arbitrary threads) ----- */
 
 using AccountEpochsCallback = std::function<void(std::optional<AccountEpochsResult> result, std::optional<std::string> err_param)>;
@@ -25939,6 +26521,7 @@ using ContractStatsChangeListener = std::function<void(std::optional<ContractSta
 using ContractStatusChangeListener = std::function<void(std::optional<ContractStatus> contract_status)>;
 using CreateAccountWalletCallback = std::function<void(std::optional<CreateAccountWalletResult> result, std::optional<std::string> err_param)>;
 using CreateApiKeyCallback = std::function<void(std::optional<CreateApiKeyResult> result, std::optional<std::string> err_param)>;
+using CreateProxyWgConfigCallback = std::function<void(std::optional<CreateProxyWgConfigResult> result, std::optional<std::string> err_param)>;
 using CryptoInvoiceListener = std::function<void()>;
 using CryptoPaymentAssetsCallback = std::function<void(std::optional<CryptoPaymentAssetsResult> result, std::optional<std::string> err_param)>;
 using CryptoPaymentIntentCallback = std::function<void(std::optional<CryptoPaymentIntentResult> result, std::optional<std::string> err_param)>;
@@ -25981,8 +26564,11 @@ using GetNetworkUserCallback = std::function<void(std::optional<GetNetworkUserRe
 using GetPointsLeaderboardCallback = std::function<void(std::optional<PointsLeaderboardResult> result, std::optional<std::string> err_param)>;
 using GetProviderStatusCallback = std::function<void(std::optional<GetProviderStatusResult> result, std::optional<std::string> err_param)>;
 using GetReferralNetworkCallback = std::function<void(std::optional<GetReferralNetworkResult> result, std::optional<std::string> err_param)>;
+using GetSignInMethodsCallback = std::function<void(std::optional<SignInMethodsResult> result, std::optional<std::string> err_param)>;
 using GetTransferStatsCallback = std::function<void(std::optional<TransferStatsResult> result, std::optional<std::string> err_param)>;
 using GridListener = std::function<void()>;
+using HotspotProxyDeviceEventListener = std::function<void(std::optional<HotspotProxyDeviceEvent> event)>;
+using HotspotProxyDevicesChangeListener = std::function<void(std::optional<HotspotProxyDevices> devices)>;
 using HotspotProxyStatusChangeListener = std::function<void()>;
 using IsNetworkUserLoadingListener = std::function<void(bool p0)>;
 using IsNetworkUserUpdatingListener = std::function<void(bool p0)>;
@@ -26035,6 +26621,8 @@ using ProviderIdentityChangeListener = std::function<void()>;
 using ProviderStatusListener = std::function<void()>;
 using ProviderTransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
 using ProviderTransportStatusChangeListener = std::function<void(std::optional<TransportStatus> transport_status)>;
+using ProxyDeviceEventListener = std::function<void(std::optional<HotspotProxyDeviceEvent> event)>;
+using ProxyDevicesListener = std::function<void()>;
 using PurchaseConfirmationListener = std::function<void(std::string state)>;
 using ReceivePacket = std::function<void(int64_t ip_version, int64_t ip_protocol, const uint8_t* packet, int32_t packet_len)>;
 using ReceivePacketBatch = std::function<void(const uint8_t* packet_batch_bytes, int32_t packet_batch_bytes_len)>;
@@ -26200,6 +26788,8 @@ public:
 	Sub addEgressContractStatsChangeListener(ContractStatsChangeListener listener) const;
 	Sub addExtenderProvideStatusChangeListener(ExtenderProvideStatusChangeListener listener) const;
 	Sub addExtenderStatusChangeListener(ExtenderStatusChangeListener listener) const;
+	Sub addHotspotProxyDeviceEventListener(HotspotProxyDeviceEventListener listener) const;
+	Sub addHotspotProxyDevicesChangeListener(HotspotProxyDevicesChangeListener listener) const;
 	Sub addHotspotProxyStatusChangeListener(HotspotProxyStatusChangeListener listener) const;
 	Sub addIngressContractDetailsChangeListener(ContractDetailsChangeListener listener) const;
 	Sub addIngressContractStatsChangeListener(ContractStatsChangeListener listener) const;
@@ -26231,9 +26821,11 @@ public:
 	Sub addTunnelChangeListener(TunnelChangeListener listener) const;
 	Sub addVpnInterfaceWhileOfflineChangeListener(VpnInterfaceWhileOfflineChangeListener listener) const;
 	Sub addWindowStatusChangeListener(WindowStatusChangeListener listener) const;
+	void allowHotspotProxyDevice(const std::string& device_id) const;
 	void cancel() const;
 	void close() const;
 	std::string diagnosticManifestJson() const;
+	void disconnectHotspotProxyDevice(const std::string& device_id) const;
 	void flushGlog() const;
 	bool getAllowForeground() const;
 	bool getAlwaysUseExtenders() const;
@@ -26265,6 +26857,7 @@ public:
 	std::optional<ExtenderProvideStatus> getExtenderProvideStatus() const;
 	std::optional<ExtenderStats> getExtenderStats() const;
 	std::optional<ExtenderStatus> getExtenderStatus() const;
+	std::optional<HotspotProxyDevices> getHotspotProxyDevices() const;
 	std::optional<HotspotProxyStatus> getHotspotProxyStatus() const;
 	std::optional<ContractDetailsList> getIngressContractDetails() const;
 	std::optional<ContractStats> getIngressContractStats() const;
@@ -26332,7 +26925,9 @@ public:
 	void setDefaultLocation(const std::optional<ConnectLocation>& location) const;
 	void setDestination(const std::optional<ConnectLocation>& location, const std::optional<ProviderSpecList>& specs) const;
 	void setDnsResolverSettings(const std::optional<DnsResolverSettings>& dns_resolver_settings) const;
+	void setHotspotProxyDeviceLabel(const std::string& device_id, const std::string& label) const;
 	void setHotspotProxyEnabled(bool enabled) const;
+	void setHotspotProxyNotifyOnJoin(bool notify_on_join) const;
 	void setLogVerbosity(int64_t level) const;
 	void setMeasurementsEnabled(bool measurements_enabled) const;
 	void setOffline(bool offline) const;
@@ -26413,6 +27008,8 @@ public:
 	void createApiKey(const std::optional<CreateApiKeyArgs>& args, CreateApiKeyCallback callback) const;
 	void createCryptoPaymentIntent(const std::optional<CreateCryptoPaymentIntentArgs>& args, CryptoPaymentIntentCallback callback) const;
 	void createDataCryptoPaymentIntent(const std::optional<CreateDataCryptoPaymentIntentArgs>& args, CryptoPaymentIntentCallback callback) const;
+	void createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const;
+	std::optional<CreateProxyWgConfigResult> createProxyWgConfigSync(const std::optional<CreateProxyWgConfigArgs>& args) const;
 	void createSolanaPaymentIntent(const std::optional<SolanaPaymentIntentArgs>& args, SolanaPaymentIntentCallback callback) const;
 	void createStripeCheckoutSession(const std::optional<StripeCreateCheckoutSessionArgs>& args, StripeCreateCheckoutSessionCallback callback) const;
 	void createStripePaymentIntent(const std::optional<StripeCreatePaymentIntentArgs>& args, StripePaymentIntentCallback callback) const;
@@ -26450,6 +27047,7 @@ public:
 	void getProviderLocations(FindLocationsCallback callback) const;
 	void getProviderStatus(GetProviderStatusCallback callback) const;
 	void getReferralNetwork(GetReferralNetworkCallback callback) const;
+	void getSignInMethods(GetSignInMethodsCallback callback) const;
 	void getTransferStats(GetTransferStatsCallback callback) const;
 	bool hasAccountSignInNotice() const;
 	bool hasNetworkCredential() const;
@@ -26890,6 +27488,7 @@ public:
 	void closePostQuantumIdentityViewController(const PostQuantumIdentityViewController& vc) const;
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
+	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeRpcServer() const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
@@ -26949,6 +27548,7 @@ public:
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
+	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
@@ -27090,6 +27690,7 @@ public:
 	void closePostQuantumIdentityViewController(const PostQuantumIdentityViewController& vc) const;
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
+	void closeProxyViewController(const ProxyViewController& vc) const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
 	bool dropExit(const std::string& exit_client_id) const;
@@ -27131,6 +27732,7 @@ public:
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
+	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
 	SubscriptionBalanceViewController openSubscriptionBalanceViewController() const;
 	WalletViewController openWalletViewController() const;
@@ -27317,6 +27919,7 @@ public:
 	std::optional<ConnectLocationList> getExcludedExitLocations() const;
 	std::string getExtenderGossipMode() const;
 	std::optional<ConnectLocationList> getFavoriteLocations() const;
+	std::optional<HotspotProxyDevicePreferences> getHotspotProxyDevicePreferences() const;
 	std::optional<HotspotProxyPreferences> getHotspotProxyPreferences() const;
 	std::string getInstanceId() const;
 	int64_t getLogVerbosity() const;
@@ -27365,6 +27968,7 @@ public:
 	void setDeviceLocalKeyMaterial(const DeviceLocalKeyMaterial& key_material) const;
 	void setDnsResolverSettings(const std::optional<DnsResolverSettings>& dns_resolver_settings) const;
 	void setExtenderGossipMode(const std::string& mode) const;
+	void setHotspotProxyDevicePreferences(const std::optional<HotspotProxyDevicePreferences>& preferences) const;
 	void setHotspotProxyPreferences(const std::optional<HotspotProxyPreferences>& preferences) const;
 	void setInstanceId(const std::string& instance_id) const;
 	void setIntroFunnelLastPrompted() const;
@@ -27785,6 +28389,38 @@ public:
 	std::optional<ProxyConfigResult> getProxyConfigResult() const;
 };
 
+class ProxyViewController final : public detail::Handle {
+public:
+	ProxyViewController() = default;
+	explicit ProxyViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addProxyDeviceEventListener(ProxyDeviceEventListener listener) const;
+	Sub addProxyDevicesListener(ProxyDevicesListener listener) const;
+	void allowDevice(const std::string& device_id) const;
+	void close() const;
+	void disconnectDevice(const std::string& device_id) const;
+	std::optional<HotspotProxyBlockedDeviceList> getBlockedDevices() const;
+	int64_t getDeviceCount() const;
+	std::optional<HotspotProxyDeviceList> getDevices() const;
+	std::string getFocusDeviceId() const;
+	int64_t getMaxDeviceCount() const;
+	bool getNotificationsBlocked() const;
+	bool getNotifyOnJoin() const;
+	std::optional<HotspotProxyStatus> getStatus() const;
+	int64_t getTotalBytesDown() const;
+	int64_t getTotalBytesUp() const;
+	int64_t getTotalRateDown() const;
+	int64_t getTotalRateUp() const;
+	bool openLink(const std::string& link) const;
+	void regenerateCredentials() const;
+	void setDeviceLabel(const std::string& device_id, const std::string& label) const;
+	void setEnabled(bool enabled) const;
+	void setFocusDeviceId(const std::string& device_id) const;
+	void setNotifyOnJoin(bool notify_on_join) const;
+	void setSystemNotificationsAllowed(bool allowed) const;
+	void start() const;
+	void stop() const;
+};
+
 class PurchaseAttempt final : public detail::Handle {
 public:
 	PurchaseAttempt() = default;
@@ -28024,6 +28660,18 @@ public:
 	WebsocketDeviceRpcListener() = default;
 	explicit WebsocketDeviceRpcListener(uint64_t h) : detail::Handle(h) {}
 	void close() const;
+};
+
+class XSignInAttempt final : public detail::Handle {
+public:
+	XSignInAttempt() = default;
+	explicit XSignInAttempt(uint64_t h) : detail::Handle(h) {}
+	std::string encode() const;
+	std::optional<XSignInResult> finish(const std::string& return_url) const;
+	std::string getNonce() const;
+	std::string getReturnScheme() const;
+	std::string getState() const;
+	std::string startUrl(const std::string& api_url) const;
 };
 
 namespace detail {
@@ -29691,6 +30339,42 @@ inline void oneshot_create_api_key(void* user_data, const char* result_json, con
 	delete f;
 }
 
+inline void retained_create_proxy_wg_config(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<CreateProxyWgConfigCallback*>(user_data);
+	try {
+		std::optional<CreateProxyWgConfigResult> result_v;
+		if (result_json) {
+			result_v = parseJson<CreateProxyWgConfigResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_create_proxy_wg_config(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<CreateProxyWgConfigCallback*>(user_data);
+	try {
+		std::optional<CreateProxyWgConfigResult> result_v;
+		if (result_json) {
+			result_v = parseJson<CreateProxyWgConfigResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_crypto_invoice(void* user_data) {
 	auto* f = static_cast<CryptoInvoiceListener*>(user_data);
 	try {
@@ -30977,6 +31661,42 @@ inline void oneshot_get_referral_network(void* user_data, const char* result_jso
 	delete f;
 }
 
+inline void retained_get_sign_in_methods(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetSignInMethodsCallback*>(user_data);
+	try {
+		std::optional<SignInMethodsResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SignInMethodsResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_get_sign_in_methods(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetSignInMethodsCallback*>(user_data);
+	try {
+		std::optional<SignInMethodsResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SignInMethodsResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_get_transfer_stats(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetTransferStatsCallback*>(user_data);
 	try {
@@ -31026,6 +31746,62 @@ inline void oneshot_grid(void* user_data) {
 	auto* f = static_cast<GridListener*>(user_data);
 	try {
 		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_hotspot_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<HotspotProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_hotspot_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<HotspotProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_hotspot_proxy_devices_change(void* user_data, const char* devices_json) {
+	auto* f = static_cast<HotspotProxyDevicesChangeListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDevices> devices_v;
+		if (devices_json) {
+			devices_v = parseJson<HotspotProxyDevices>(devices_json);
+		}
+		(*f)(std::move(devices_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_hotspot_proxy_devices_change(void* user_data, const char* devices_json) {
+	auto* f = static_cast<HotspotProxyDevicesChangeListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDevices> devices_v;
+		if (devices_json) {
+			devices_v = parseJson<HotspotProxyDevices>(devices_json);
+		}
+		(*f)(std::move(devices_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -32372,6 +33148,54 @@ inline void oneshot_provider_transport_status_change(void* user_data, const char
 			transport_status_v = parseJson<TransportStatus>(transport_status_json);
 		}
 		(*f)(std::move(transport_status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<ProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_proxy_device_event(void* user_data, const char* event_json) {
+	auto* f = static_cast<ProxyDeviceEventListener*>(user_data);
+	try {
+		std::optional<HotspotProxyDeviceEvent> event_v;
+		if (event_json) {
+			event_v = parseJson<HotspotProxyDeviceEvent>(event_json);
+		}
+		(*f)(std::move(event_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_proxy_devices(void* user_data) {
+	auto* f = static_cast<ProxyDevicesListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_proxy_devices(void* user_data) {
+	auto* f = static_cast<ProxyDevicesListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -35580,6 +36404,28 @@ inline Sub Device::addExtenderStatusChangeListener(ExtenderStatusChangeListener 
 	}
 	return r;
 }
+inline Sub Device::addHotspotProxyDeviceEventListener(HotspotProxyDeviceEventListener listener) const {
+	std::shared_ptr<HotspotProxyDeviceEventListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<HotspotProxyDeviceEventListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_hotspot_proxy_device_event_listener(handle(), listener_fn ? &detail::retained_hotspot_proxy_device_event : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub Device::addHotspotProxyDevicesChangeListener(HotspotProxyDevicesChangeListener listener) const {
+	std::shared_ptr<HotspotProxyDevicesChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<HotspotProxyDevicesChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_hotspot_proxy_devices_change_listener(handle(), listener_fn ? &detail::retained_hotspot_proxy_devices_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addHotspotProxyStatusChangeListener(HotspotProxyStatusChangeListener listener) const {
 	std::shared_ptr<HotspotProxyStatusChangeListener> listener_fn;
 	if (listener) {
@@ -35921,6 +36767,9 @@ inline Sub Device::addWindowStatusChangeListener(WindowStatusChangeListener list
 	}
 	return r;
 }
+inline void Device::allowHotspotProxyDevice(const std::string& device_id) const {
+	urnet_device_allow_hotspot_proxy_device(handle(), device_id.c_str());
+}
 inline void Device::cancel() const {
 	urnet_device_cancel(handle());
 }
@@ -35930,6 +36779,9 @@ inline void Device::close() const {
 inline std::string Device::diagnosticManifestJson() const {
 	char* r_c = urnet_device_diagnostic_manifest_json(handle());
 	return detail::takeString(r_c);
+}
+inline void Device::disconnectHotspotProxyDevice(const std::string& device_id) const {
+	urnet_device_disconnect_hotspot_proxy_device(handle(), device_id.c_str());
 }
 inline void Device::flushGlog() const {
 	urnet_device_flush_glog(handle());
@@ -36117,6 +36969,14 @@ inline std::optional<ExtenderStatus> Device::getExtenderStatus() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<ExtenderStatus>(r_s->c_str());
+}
+inline std::optional<HotspotProxyDevices> Device::getHotspotProxyDevices() const {
+	char* r_c = urnet_device_get_hotspot_proxy_devices(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevices>(r_s->c_str());
 }
 inline std::optional<HotspotProxyStatus> Device::getHotspotProxyStatus() const {
 	char* r_c = urnet_device_get_hotspot_proxy_status(handle());
@@ -36526,8 +37386,14 @@ inline void Device::setDnsResolverSettings(const std::optional<DnsResolverSettin
 	}
 	urnet_device_set_dns_resolver_settings(handle(), dns_resolver_settings_c);
 }
+inline void Device::setHotspotProxyDeviceLabel(const std::string& device_id, const std::string& label) const {
+	urnet_device_set_hotspot_proxy_device_label(handle(), device_id.c_str(), label.c_str());
+}
 inline void Device::setHotspotProxyEnabled(bool enabled) const {
 	urnet_device_set_hotspot_proxy_enabled(handle(), enabled);
+}
+inline void Device::setHotspotProxyNotifyOnJoin(bool notify_on_join) const {
+	urnet_device_set_hotspot_proxy_notify_on_join(handle(), notify_on_join);
 }
 inline void Device::setLogVerbosity(int64_t level) const {
 	urnet_device_set_log_verbosity(handle(), level);
@@ -36986,6 +37852,34 @@ inline void Api::createDataCryptoPaymentIntent(const std::optional<CreateDataCry
 	auto* callback_fn = callback ? new CryptoPaymentIntentCallback(std::move(callback)) : nullptr;
 	urnet_api_create_data_crypto_payment_intent(handle(), args_c, callback_fn ? &detail::oneshot_crypto_payment_intent : nullptr, callback_fn);
 }
+inline void Api::createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new CreateProxyWgConfigCallback(std::move(callback)) : nullptr;
+	urnet_api_create_proxy_wg_config(handle(), args_c, callback_fn ? &detail::oneshot_create_proxy_wg_config : nullptr, callback_fn);
+}
+inline std::optional<CreateProxyWgConfigResult> Api::createProxyWgConfigSync(const std::optional<CreateProxyWgConfigArgs>& args) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	char* err_c = nullptr;
+	char* r_c = urnet_api_create_proxy_wg_config_sync(handle(), args_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<CreateProxyWgConfigResult>(r_s->c_str());
+}
 inline void Api::createSolanaPaymentIntent(const std::optional<SolanaPaymentIntentArgs>& args, SolanaPaymentIntentCallback callback) const {
 	std::string args_json;
 	const char* args_c = nullptr;
@@ -37224,6 +38118,10 @@ inline void Api::getProviderStatus(GetProviderStatusCallback callback) const {
 inline void Api::getReferralNetwork(GetReferralNetworkCallback callback) const {
 	auto* callback_fn = callback ? new GetReferralNetworkCallback(std::move(callback)) : nullptr;
 	urnet_api_get_referral_network(handle(), callback_fn ? &detail::oneshot_get_referral_network : nullptr, callback_fn);
+}
+inline void Api::getSignInMethods(GetSignInMethodsCallback callback) const {
+	auto* callback_fn = callback ? new GetSignInMethodsCallback(std::move(callback)) : nullptr;
+	urnet_api_get_sign_in_methods(handle(), callback_fn ? &detail::oneshot_get_sign_in_methods : nullptr, callback_fn);
 }
 inline void Api::getTransferStats(GetTransferStatsCallback callback) const {
 	auto* callback_fn = callback ? new GetTransferStatsCallback(std::move(callback)) : nullptr;
@@ -39162,6 +40060,9 @@ inline void DeviceLocal::closeProviderLocationsViewController(const ProviderLoca
 inline void DeviceLocal::closeProviderStatusViewController(const ProviderStatusViewController& vc) const {
 	urnet_device_local_close_provider_status_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closeProxyViewController(const ProxyViewController& vc) const {
+	urnet_device_local_close_proxy_view_controller(handle(), vc.handle());
+}
 inline void DeviceLocal::closeRpcServer() const {
 	urnet_device_local_close_rpc_server(handle());
 }
@@ -39464,6 +40365,10 @@ inline ProviderLocationsViewController DeviceLocal::openProviderLocationsViewCon
 }
 inline ProviderStatusViewController DeviceLocal::openProviderStatusViewController() const {
 	ProviderStatusViewController r(urnet_device_local_open_provider_status_view_controller(handle()));
+	return r;
+}
+inline ProxyViewController DeviceLocal::openProxyViewController() const {
+	ProxyViewController r(urnet_device_local_open_proxy_view_controller(handle()));
 	return r;
 }
 inline ReferralCodeViewController DeviceLocal::openReferralCodeViewController() const {
@@ -40061,6 +40966,9 @@ inline void DeviceRemote::closeProviderLocationsViewController(const ProviderLoc
 inline void DeviceRemote::closeProviderStatusViewController(const ProviderStatusViewController& vc) const {
 	urnet_device_remote_close_provider_status_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeProxyViewController(const ProxyViewController& vc) const {
+	urnet_device_remote_close_proxy_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeViewController(ViewController vc) const {
 	std::shared_ptr<ViewController> vc_fn;
 	if ((static_cast<bool>(vc.close) || static_cast<bool>(vc.start) || static_cast<bool>(vc.stop))) {
@@ -40269,6 +41177,10 @@ inline ProviderLocationsViewController DeviceRemote::openProviderLocationsViewCo
 }
 inline ProviderStatusViewController DeviceRemote::openProviderStatusViewController() const {
 	ProviderStatusViewController r(urnet_device_remote_open_provider_status_view_controller(handle()));
+	return r;
+}
+inline ProxyViewController DeviceRemote::openProxyViewController() const {
+	ProxyViewController r(urnet_device_remote_open_proxy_view_controller(handle()));
 	return r;
 }
 inline ReferralCodeViewController DeviceRemote::openReferralCodeViewController() const {
@@ -41031,6 +41943,14 @@ inline std::optional<ConnectLocationList> LocalState::getFavoriteLocations() con
 	}
 	return detail::parseJson<ConnectLocationList>(r_s->c_str());
 }
+inline std::optional<HotspotProxyDevicePreferences> LocalState::getHotspotProxyDevicePreferences() const {
+	char* r_c = urnet_local_state_get_hotspot_proxy_device_preferences(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevicePreferences>(r_s->c_str());
+}
 inline std::optional<HotspotProxyPreferences> LocalState::getHotspotProxyPreferences() const {
 	char* r_c = urnet_local_state_get_hotspot_proxy_preferences(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -41463,6 +42383,22 @@ inline void LocalState::setExtenderGossipMode(const std::string& mode) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_set_extender_gossip_mode failed");
+	}
+}
+inline void LocalState::setHotspotProxyDevicePreferences(const std::optional<HotspotProxyDevicePreferences>& preferences) const {
+	std::string preferences_json;
+	const char* preferences_c = nullptr;
+	if (preferences) {
+		preferences_json = nlohmann::json(*preferences).dump();
+		preferences_c = preferences_json.c_str();
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_hotspot_proxy_device_preferences(handle(), preferences_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_hotspot_proxy_device_preferences failed");
 	}
 }
 inline void LocalState::setHotspotProxyPreferences(const std::optional<HotspotProxyPreferences>& preferences) const {
@@ -42933,6 +43869,125 @@ inline std::optional<ProxyConfigResult> ProxyDevice::getProxyConfigResult() cons
 	}
 	return detail::parseJson<ProxyConfigResult>(r_s->c_str());
 }
+inline Sub ProxyViewController::addProxyDeviceEventListener(ProxyDeviceEventListener listener) const {
+	std::shared_ptr<ProxyDeviceEventListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ProxyDeviceEventListener>(std::move(listener));
+	}
+	Sub r(urnet_proxy_view_controller_add_proxy_device_event_listener(handle(), listener_fn ? &detail::retained_proxy_device_event : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub ProxyViewController::addProxyDevicesListener(ProxyDevicesListener listener) const {
+	std::shared_ptr<ProxyDevicesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ProxyDevicesListener>(std::move(listener));
+	}
+	Sub r(urnet_proxy_view_controller_add_proxy_devices_listener(handle(), listener_fn ? &detail::retained_proxy_devices : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void ProxyViewController::allowDevice(const std::string& device_id) const {
+	urnet_proxy_view_controller_allow_device(handle(), device_id.c_str());
+}
+inline void ProxyViewController::close() const {
+	urnet_proxy_view_controller_close(handle());
+}
+inline void ProxyViewController::disconnectDevice(const std::string& device_id) const {
+	urnet_proxy_view_controller_disconnect_device(handle(), device_id.c_str());
+}
+inline std::optional<HotspotProxyBlockedDeviceList> ProxyViewController::getBlockedDevices() const {
+	char* r_c = urnet_proxy_view_controller_get_blocked_devices(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyBlockedDeviceList>(r_s->c_str());
+}
+inline int64_t ProxyViewController::getDeviceCount() const {
+	int64_t r = urnet_proxy_view_controller_get_device_count(handle());
+	return r;
+}
+inline std::optional<HotspotProxyDeviceList> ProxyViewController::getDevices() const {
+	char* r_c = urnet_proxy_view_controller_get_devices(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDeviceList>(r_s->c_str());
+}
+inline std::string ProxyViewController::getFocusDeviceId() const {
+	char* r_c = urnet_proxy_view_controller_get_focus_device_id(handle());
+	return detail::takeString(r_c);
+}
+inline int64_t ProxyViewController::getMaxDeviceCount() const {
+	int64_t r = urnet_proxy_view_controller_get_max_device_count(handle());
+	return r;
+}
+inline bool ProxyViewController::getNotificationsBlocked() const {
+	bool r = urnet_proxy_view_controller_get_notifications_blocked(handle());
+	return r;
+}
+inline bool ProxyViewController::getNotifyOnJoin() const {
+	bool r = urnet_proxy_view_controller_get_notify_on_join(handle());
+	return r;
+}
+inline std::optional<HotspotProxyStatus> ProxyViewController::getStatus() const {
+	char* r_c = urnet_proxy_view_controller_get_status(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyStatus>(r_s->c_str());
+}
+inline int64_t ProxyViewController::getTotalBytesDown() const {
+	int64_t r = urnet_proxy_view_controller_get_total_bytes_down(handle());
+	return r;
+}
+inline int64_t ProxyViewController::getTotalBytesUp() const {
+	int64_t r = urnet_proxy_view_controller_get_total_bytes_up(handle());
+	return r;
+}
+inline int64_t ProxyViewController::getTotalRateDown() const {
+	int64_t r = urnet_proxy_view_controller_get_total_rate_down(handle());
+	return r;
+}
+inline int64_t ProxyViewController::getTotalRateUp() const {
+	int64_t r = urnet_proxy_view_controller_get_total_rate_up(handle());
+	return r;
+}
+inline bool ProxyViewController::openLink(const std::string& link) const {
+	bool r = urnet_proxy_view_controller_open_link(handle(), link.c_str());
+	return r;
+}
+inline void ProxyViewController::regenerateCredentials() const {
+	urnet_proxy_view_controller_regenerate_credentials(handle());
+}
+inline void ProxyViewController::setDeviceLabel(const std::string& device_id, const std::string& label) const {
+	urnet_proxy_view_controller_set_device_label(handle(), device_id.c_str(), label.c_str());
+}
+inline void ProxyViewController::setEnabled(bool enabled) const {
+	urnet_proxy_view_controller_set_enabled(handle(), enabled);
+}
+inline void ProxyViewController::setFocusDeviceId(const std::string& device_id) const {
+	urnet_proxy_view_controller_set_focus_device_id(handle(), device_id.c_str());
+}
+inline void ProxyViewController::setNotifyOnJoin(bool notify_on_join) const {
+	urnet_proxy_view_controller_set_notify_on_join(handle(), notify_on_join);
+}
+inline void ProxyViewController::setSystemNotificationsAllowed(bool allowed) const {
+	urnet_proxy_view_controller_set_system_notifications_allowed(handle(), allowed);
+}
+inline void ProxyViewController::start() const {
+	urnet_proxy_view_controller_start(handle());
+}
+inline void ProxyViewController::stop() const {
+	urnet_proxy_view_controller_stop(handle());
+}
 inline std::optional<ClientEvent> PurchaseAttempt::abandon() const {
 	char* r_c = urnet_purchase_attempt_abandon(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -43712,6 +44767,38 @@ inline void WebsocketDeviceRpcListener::close() const {
 		throw Error("urnet: urnet_websocket_device_rpc_listener_close failed");
 	}
 }
+inline std::string XSignInAttempt::encode() const {
+	char* r_c = urnet_x_sign_in_attempt_encode(handle());
+	return detail::takeString(r_c);
+}
+inline std::optional<XSignInResult> XSignInAttempt::finish(const std::string& return_url) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_x_sign_in_attempt_finish(handle(), return_url.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<XSignInResult>(r_s->c_str());
+}
+inline std::string XSignInAttempt::getNonce() const {
+	char* r_c = urnet_x_sign_in_attempt_get_nonce(handle());
+	return detail::takeString(r_c);
+}
+inline std::string XSignInAttempt::getReturnScheme() const {
+	char* r_c = urnet_x_sign_in_attempt_get_return_scheme(handle());
+	return detail::takeString(r_c);
+}
+inline std::string XSignInAttempt::getState() const {
+	char* r_c = urnet_x_sign_in_attempt_get_state(handle());
+	return detail::takeString(r_c);
+}
+inline std::string XSignInAttempt::startUrl(const std::string& api_url) const {
+	char* r_c = urnet_x_sign_in_attempt_start_url(handle(), api_url.c_str());
+	return detail::takeString(r_c);
+}
 /* ----- functions ----- */
 
 /* the sdk version this library was built from */
@@ -43835,6 +44922,14 @@ inline std::string bittensorWalletInjectedName(const std::string& wallet_id) {
 }
 inline std::string bittensorWalletTransportFor(const std::string& wallet_id, const std::string& platform) {
 	char* r_c = urnet_bittensor_wallet_transport_for(wallet_id.c_str(), platform.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string browserSignInErrorCodeOf(const std::string& error_message) {
+	char* r_c = urnet_browser_sign_in_error_code_of(error_message.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string browserSignInRefusalText(const std::string& error_message) {
+	char* r_c = urnet_browser_sign_in_refusal_text(error_message.c_str());
 	return detail::takeString(r_c);
 }
 inline std::string buildCheckoutBridgeUrl(const std::string& client_secret) {
@@ -44206,6 +45301,14 @@ inline std::optional<NetworkAcquisition> decodeNetworkAcquisition(const std::str
 	}
 	return detail::parseJson<NetworkAcquisition>(r_s->c_str());
 }
+inline XSignInAttempt decodeXSignInAttempt(const std::string& encoded) {
+	char* err_c = nullptr;
+	XSignInAttempt r(urnet_decode_x_sign_in_attempt(encoded.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline std::optional<DeviceLocalSettings> defaultDeviceLocalSettings() {
 	char* r_c = urnet_default_device_local_settings();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44253,6 +45356,14 @@ inline std::optional<ProxyDeviceSettings> defaultProxyDeviceSettings() {
 		return std::nullopt;
 	}
 	return detail::parseJson<ProxyDeviceSettings>(r_s->c_str());
+}
+inline std::optional<StringList> defaultSignInMethods() {
+	char* r_c = urnet_default_sign_in_methods();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
 }
 inline std::optional<SnChainSettings> defaultSnChainSettings() {
 	char* r_c = urnet_default_sn_chain_settings();
@@ -44670,6 +45781,38 @@ inline std::optional<RegionalDnsServerList> getRegionalDnsServers() {
 	}
 	return detail::parseJson<RegionalDnsServerList>(r_s->c_str());
 }
+inline std::optional<StringList> getTunnelCaptureRoutesIpv4() {
+	char* r_c = urnet_get_tunnel_capture_routes_ipv4();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<StringList> getTunnelCaptureRoutesIpv6() {
+	char* r_c = urnet_get_tunnel_capture_routes_ipv6();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<StringList> getTunnelExcludedRoutesIpv4() {
+	char* r_c = urnet_get_tunnel_excluded_routes_ipv4();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<StringList> getTunnelExcludedRoutesIpv6() {
+	char* r_c = urnet_get_tunnel_excluded_routes_ipv6();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
 inline int64_t getTunnelLocalPrefixLengthIpv6() {
 	int64_t r = urnet_get_tunnel_local_prefix_length_ipv6();
 	return r;
@@ -44700,6 +45843,14 @@ inline bool hasRegionalDnsRecommendation(const std::string& country_code) {
 }
 inline std::string hostBaseName(const std::string& host) {
 	char* r_c = urnet_host_base_name(host.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string hotspotProxyDeviceLink(const std::string& device_id) {
+	char* r_c = urnet_hotspot_proxy_device_link(device_id.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string hotspotProxyDeviceNotificationTag(const std::string& device_id) {
+	char* r_c = urnet_hotspot_proxy_device_notification_tag(device_id.c_str());
 	return detail::takeString(r_c);
 }
 inline std::string idFromBytes(const uint8_t* id_bytes, int32_t id_bytes_len) {
@@ -44788,6 +45939,10 @@ inline bool isValidPaymentReference(const std::string& s) {
 }
 inline bool isValidUserAuthPhone(const std::string& user_auth) {
 	bool r = urnet_is_valid_user_auth_phone(user_auth.c_str());
+	return r;
+}
+inline bool isXSignInReturnUrl(const std::string& return_url) {
+	bool r = urnet_is_x_sign_in_return_url(return_url.c_str());
 	return r;
 }
 inline void logAppInfo(const std::string& tag, const std::string& message) {
@@ -45001,6 +46156,14 @@ inline std::optional<ClientEvent> newFeedbackSubmittedEvent(int64_t rating, cons
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<HotspotProxyDevicePreferences> newHotspotProxyDevicePreferences() {
+	char* r_c = urnet_new_hotspot_proxy_device_preferences();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevicePreferences>(r_s->c_str());
 }
 inline std::string newId() {
 	char* r_c = urnet_new_id();
@@ -45334,6 +46497,14 @@ inline std::optional<ClientEvent> newWidgetAddedEvent(const std::string& kind) {
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
+inline XSignInAttempt newXSignInAttempt(const std::string& platform) {
+	char* err_c = nullptr;
+	XSignInAttempt r(urnet_new_x_sign_in_attempt(platform.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline std::string normalEnvName(const std::string& env_name) {
 	char* r_c = urnet_normal_env_name(env_name.c_str());
 	return detail::takeString(r_c);
@@ -45415,6 +46586,14 @@ inline std::optional<ClientEventList> parseClientEventsJson(const std::string& e
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEventList>(r_s->c_str());
+}
+inline std::optional<HotspotProxyDevicesLinkTarget> parseHotspotProxyDevicesLink(const std::string& link) {
+	char* r_c = urnet_parse_hotspot_proxy_devices_link(link.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<HotspotProxyDevicesLinkTarget>(r_s->c_str());
 }
 inline std::string parseId(const std::string& src) {
 	char* err_c = nullptr;
@@ -45693,6 +46872,30 @@ inline bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
 	return detail::takeString(r_c);
+}
+inline std::string signInRefusalText(const std::string& message) {
+	char* r_c = urnet_sign_in_refusal_text(message.c_str());
+	return detail::takeString(r_c);
+}
+inline std::optional<StringList> signInStack(const std::optional<StringList>& api_methods, const std::optional<StringList>& build_methods) {
+	std::string api_methods_json;
+	const char* api_methods_c = nullptr;
+	if (api_methods) {
+		api_methods_json = nlohmann::json(*api_methods).dump();
+		api_methods_c = api_methods_json.c_str();
+	}
+	std::string build_methods_json;
+	const char* build_methods_c = nullptr;
+	if (build_methods) {
+		build_methods_json = nlohmann::json(*build_methods).dump();
+		build_methods_c = build_methods_json.c_str();
+	}
+	char* r_c = urnet_sign_in_stack(api_methods_c, build_methods_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
 }
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {
 	std::string settings_json;

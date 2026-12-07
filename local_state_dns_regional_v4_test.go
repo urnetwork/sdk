@@ -231,6 +231,7 @@ func TestEarlierRegionalDerivationSeedsAsThePick(t *testing.T) {
 		}
 
 		deviceRemote.SetDnsResolverSettings(copyOfPick)
+		testingDeviceRemoteWritesDelivered(t, deviceRemote)
 		if got := testingDnsResolverSettingsValue(deviceLocal.GetDnsResolverSettings()); !testingDnsResolverSettingsComparableEqual(got, today) {
 			t.Errorf("%s: the rpc's device holds %+v, want %+v", recommendation.name, got, today)
 		}

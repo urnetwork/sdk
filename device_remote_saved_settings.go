@@ -166,6 +166,12 @@ func (self *DeviceRemote) learnSavedSettingWithLock(
 			return nil, 0, false
 		}
 	}
+	if self.closed {
+		// a remote closed, as by a sign-out, saves nothing more: a write its
+		// writer ends after the close (device_remote_write_queue.go) would
+		// save into whichever sign-in is current by then
+		return nil, 0, false
+	}
 	asyncLocalState := self.savedSettingsLocalState()
 	if asyncLocalState == nil {
 		return nil, 0, false

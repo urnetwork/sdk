@@ -92,6 +92,10 @@ func newHeldDeviceRpcRemote(t *testing.T) (*DeviceRemote, *heldDeviceRpc, func()
 		remoteConnected:      true,
 		httpResponseChannels: map[connect.Id]chan *DeviceRemoteHttpResponse{},
 	}
+	// what the remote knows of the device, as from its sync: the getters
+	// answer it (device_remote_getter_read.go)
+	remote.lastKnownState.ConnectEnabled.Set(true)
+	remote.lastKnownState.ProvidePaused.Set(true)
 	release := sync.OnceFunc(func() {
 		close(backend.release)
 	})
@@ -100,6 +104,8 @@ func newHeldDeviceRpcRemote(t *testing.T) (*DeviceRemote, *heldDeviceRpc, func()
 		cancel()
 		service.Close()
 		serverConn.Close()
+		// the getters' reads end with the service
+		remote.backgroundWorkers.Wait()
 	})
 	return remote, backend, release
 }
@@ -137,6 +143,8 @@ func requireDeviceRemoteGettersAnswer(t *testing.T, remote *DeviceRemote, held s
 	}
 }
 
+// The write returns at once, its rpc made on the remote's writer
+// (device_remote_write_queue.go), pending until the device service answers it.
 func TestDeviceRemoteGettersAnswerWhileAWriteRpcIsInFlight(t *testing.T) {
 	remote, backend, release := newHeldDeviceRpcRemote(t)
 
@@ -146,16 +154,19 @@ func TestDeviceRemoteGettersAnswerWhileAWriteRpcIsInFlight(t *testing.T) {
 		remote.SetTunnelStarted(true)
 	}()
 	waitDeviceRemoteUnlocked(t, backend.entered, "the write never reached the device service")
+	waitDeviceRemoteUnlocked(t, written, "the write waited for the device service's answer")
 
 	requireDeviceRemoteGettersAnswer(t, remote, "a write's rpc")
-	select {
-	case <-written:
-		t.Fatal("the write returned before the device service answered it")
-	default:
-	}
+	func() {
+		remote.stateLock.Lock()
+		defer remote.stateLock.Unlock()
+		if !remote.state.TunnelStarted.Get(false) {
+			t.Fatal("the write the device service holds is not pending, so the getter does not answer it")
+		}
+	}()
 
 	release()
-	waitDeviceRemoteUnlocked(t, written, "the write did not return once the device service answered")
+	testingDeviceRemoteWritesDelivered(t, remote)
 	remote.stateLock.Lock()
 	defer remote.stateLock.Unlock()
 	if remote.state.TunnelStarted.IsSet || !remote.lastKnownState.TunnelStarted.Get(false) {
@@ -264,13 +275,25 @@ func TestDeviceRemoteGettersAnswerWhileTheRunLoopWaitsToReconnect(t *testing.T) 
 // The live service's rpc is made by deviceRemoteRpc, which releases stateLock.
 // An rpc on self.service, with closeService as its cleanup, is made under
 // stateLock, and every getter waits for it: the first conversion missed five,
-// in three files it did not look in.
+// in three files it did not look in, and this check then missed the window
+// monitor's, whose type argument holds brackets of its own
+// (rpcCall[map[connect.Id]bool]): a getter waited for it while a connect view
+// opened its grid.
 func TestDeviceRemoteMakesNoRpcUnderStateLock(t *testing.T) {
 	paths, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lockedRpc := regexp.MustCompile(`rpcCall\w*(?:\[[^\]]*\])?\(\s*self\.service\b`)
+	lockedRpc := regexp.MustCompile(`rpcCall\w*(?:\[[^()]*?\])?\(\s*self\.service\b`)
+	for _, call := range []string{
+		"rpcCall[map[connect.Id]bool](self.service, ",
+		"rpcCallNoArg[*DeviceRemoteContractStatus](\n\t\tself.service, ",
+		"rpcCallVoid(self.service, ",
+	} {
+		if !lockedRpc.MatchString(call) {
+			t.Fatalf("the check misses %q", call)
+		}
+	}
 	checked := 0
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {

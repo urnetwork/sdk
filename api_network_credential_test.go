@@ -120,6 +120,9 @@ func apiCredentialCases() []apiCredentialCase {
 				api.AuthVerifySend(&AuthVerifySendArgs{}, cb)
 			})
 		}},
+		{"GetSignInMethods", "GET /auth/sign-in-methods", "/auth/sign-in-methods", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SignInMethodsResult]) { api.GetSignInMethods(cb) })
+		}},
 		{"NetworkCheck", "POST /auth/network-check", "/auth/network-check", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkCheckResult]) { api.NetworkCheck(&NetworkCheckArgs{}, cb) })
 		}},
@@ -412,6 +415,16 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"RotateProxyExitSync", "POST /network/proxy/rotate-exit", "/network/proxy/rotate-exit", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.RotateProxyExitSync(&RotateProxyExitArgs{})
+			return err
+		}},
+		// so does giving a WireGuard proxy a new config
+		{"CreateProxyWgConfig", "POST /network/proxy/wg-config", "/network/proxy/wg-config", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*CreateProxyWgConfigResult]) {
+				api.CreateProxyWgConfig(&CreateProxyWgConfigArgs{}, cb)
+			})
+		}},
+		{"CreateProxyWgConfigSync", "POST /network/proxy/wg-config", "/network/proxy/wg-config", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.CreateProxyWgConfigSync(&CreateProxyWgConfigArgs{})
 			return err
 		}},
 

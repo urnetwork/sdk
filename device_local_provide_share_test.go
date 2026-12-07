@@ -168,6 +168,7 @@ func TestDeviceRemoteProvideShareLimitsAndStatus(t *testing.T) {
 	defer sub.Close()
 
 	deviceRemote.SetProvideShareLimits(&ProvideShareLimits{MaxBytesPerSecond: 125000, MonthlyByteCount: 3000})
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if limits := deviceLocal.GetProvideShareLimits(); *limits != (ProvideShareLimits{MaxBytesPerSecond: 125000, MonthlyByteCount: 3000}) {
 		t.Fatalf("device limits = %+v", limits)
 	}

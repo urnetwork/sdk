@@ -20,29 +20,34 @@ func (self *DeviceRemote) SetAlwaysUseExtenders(alwaysUseExtenders bool) {
 	if self.hostedIncompatibleGuarded("SetAlwaysUseExtenders") {
 		return
 	}
+	// the app's record, saved at the call as the setter saved it before the
+	// remote that follows this one reads it (device_remote_saved_settings.go)
 	var save func()
-	func() {
-		defer self.lockCommand()()
-
-		if self.service == nil {
+	// delivered in the background (device_remote_write_queue.go)
+	deviceRemoteWrite(
+		self,
+		"AlwaysUseExtenders",
+		func() bool {
 			self.state.AlwaysUseExtenders.Set(alwaysUseExtenders)
-		} else {
-			err := deviceRemoteRpcVoid(self, func(rpcService *rpcClient, rpcCleanup func()) error {
-				return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetAlwaysUseExtenders", alwaysUseExtenders, rpcCleanup)
-			})
+			self.lastKnownState.AlwaysUseExtenders.Set(alwaysUseExtenders)
+			save = self.learnAlwaysUseExtendersWithLock(alwaysUseExtenders, deviceRemoteSettingSet)
+			return true
+		},
+		func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetAlwaysUseExtenders", alwaysUseExtenders, rpcCleanup)
+		},
+		func(err error) func() {
 			switch {
 			case err == nil:
 				self.state.AlwaysUseExtenders.Unset()
 			case rpcMissingMethodError(err):
 				self.state.AlwaysUseExtenders.Unset()
 				self.log.Infof("[dr]always use extenders dropped: the device process has no setter")
-			default:
-				self.state.AlwaysUseExtenders.Set(alwaysUseExtenders)
 			}
-		}
-		self.lastKnownState.AlwaysUseExtenders.Set(alwaysUseExtenders)
-		save = self.learnAlwaysUseExtendersWithLock(alwaysUseExtenders, deviceRemoteSettingSet)
-	}()
+			self.lastKnownState.AlwaysUseExtenders.Set(alwaysUseExtenders)
+			return nil
+		},
+	)
 	if save != nil {
 		save()
 	}
@@ -53,36 +58,26 @@ func (self *DeviceRemote) SetAlwaysUseExtenders(alwaysUseExtenders bool) {
 	}
 }
 
-// GetAlwaysUseExtenders reads the setting through to the device. A write
-// queued for the device is its value once delivered; a device that cannot be
-// reached reads the last value known, else off.
+// GetAlwaysUseExtenders answers the setting of the device: a write queued for
+// the device is its value once delivered, else the last value known, which a
+// read in the background refreshes (device_remote_getter_read.go), else off.
 func (self *DeviceRemote) GetAlwaysUseExtenders() bool {
-	var save func()
-	alwaysUseExtenders := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
 
-		if self.state.AlwaysUseExtenders.IsSet {
-			return self.state.AlwaysUseExtenders.Value
-		}
-		if self.service != nil {
-			alwaysUseExtenders, current, err := deviceRemoteReadRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
-				return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.GetAlwaysUseExtenders", rpcCleanup)
-			})
-			if err == nil {
-				if current {
-					self.lastKnownState.AlwaysUseExtenders.Set(alwaysUseExtenders)
-					save = self.learnAlwaysUseExtendersWithLock(alwaysUseExtenders, deviceRemoteSettingReported)
-				}
-				return alwaysUseExtenders
-			}
-		}
-		return self.lastKnownState.AlwaysUseExtenders.Get(false)
-	}()
-	if save != nil {
-		save()
+	if self.state.AlwaysUseExtenders.IsSet {
+		return self.state.AlwaysUseExtenders.Value
 	}
-	return alwaysUseExtenders
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetAlwaysUseExtenders",
+		func(alwaysUseExtenders bool) func() {
+			self.lastKnownState.AlwaysUseExtenders.Set(alwaysUseExtenders)
+			return self.learnAlwaysUseExtendersWithLock(alwaysUseExtenders, deviceRemoteSettingReported)
+		},
+		nil,
+	)
+	return self.lastKnownState.AlwaysUseExtenders.Get(false)
 }
 
 // Returns the save of a setting the remote learned, to run once stateLock is

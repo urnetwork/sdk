@@ -36,10 +36,20 @@ import (
 var callbackExceptionC string
 
 // The Go side of it, which writes the exception to the sdk's log. Added to the
-// generated package, whose c code calls it.
+// generated package, whose c code calls it, with its glog import set to the
+// glog the bound packages link (glogImportPlaceholder, linkedGlogImportPath).
 //
 //go:embed callback_exception_android.go.txt
 var callbackExceptionGo string
+
+// Where callbackExceptionGo's glog import path goes.
+const glogImportPlaceholder = "GLOG_IMPORT_PATH"
+
+// The glog module's path without a major version. Written in two parts so that
+// the release's rewrite of urnetwork import paths in Go sources (build
+// all/run.sh, go_edit_require), which matches the whole quoted path, leaves it
+// as it is: the path names the module under either layout.
+const glogModulePath = "github.com/urnetwork/" + "glog"
 
 // The places of the generated c code that end a call into Java. Each must be
 // there exactly once, so a gobind that changes them fails the build rather than
@@ -111,7 +121,121 @@ func run(args []string) error {
 	if outDir == "" {
 		return errors.New("a java binding without -outdir cannot be fixed")
 	}
-	return fixAndroidBinding(outDir)
+	glogImportPath, err := linkedGlogImportPath(flagValue(args, "tags"), packageArgs(args))
+	if err != nil {
+		return err
+	}
+	return fixAndroidBinding(outDir, glogImportPath)
+}
+
+// The packages to bind: the arguments that are not flags. gomobile passes every
+// flag as -name=value.
+func packageArgs(args []string) []string {
+	packages := []string{}
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			packages = append(packages, arg)
+		}
+	}
+	return packages
+}
+
+// The import path of the glog the bound packages link, which the binding's
+// callback log must import too. A release build moves every urnetwork module to
+// a major version path (/vNNNN) and rewrites the imports of its Go sources, but
+// not of callbackExceptionGo, so a path written here would be the unversioned
+// one in a release: the binding then linked two glogs, each registering the same
+// flags as it loads, and the library panicked before any app code ran ("flag
+// redefined: log_dir"; every android build from 2026.12.5). Two glogs in the
+// bound packages fail the build for the same reason. Without one there, the
+// glog of the build's module graph. Runs go list in gobind's environment and
+// directory, which gomobile sets for the binding.
+func linkedGlogImportPath(tags string, packages []string) (string, error) {
+	listArgs := []string{"list", "-deps", "-f", "{{.ImportPath}}"}
+	if tags != "" {
+		listArgs = append(listArgs, "-tags="+tags)
+	}
+	listArgs = append(listArgs, packages...)
+	importPaths, err := goList(listArgs...)
+	if err != nil {
+		return "", fmt.Errorf("list the bound packages' dependencies: %w", err)
+	}
+	glogImportPath, found, err := oneGlog(importPaths, "the bound packages link")
+	if err != nil || found {
+		return glogImportPath, err
+	}
+	modulePaths, err := goList("list", "-m", "-f", "{{.Path}}", "all")
+	if err != nil {
+		return "", fmt.Errorf("list the build's modules: %w", err)
+	}
+	glogImportPath, found, err = oneGlog(modulePaths, "the build's module graph has")
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", errors.New("neither the bound packages nor the build's module graph have a glog for the binding's callback log")
+	}
+	return glogImportPath, nil
+}
+
+// Runs the go command and returns the lines it printed.
+func goList(args ...string) ([]string, error) {
+	command := exec.Command("go", args...)
+	command.Stderr = os.Stderr
+	output, err := command.Output()
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(output)), nil
+}
+
+// The one glog package or module among paths, and whether there is one; an
+// error when there are more.
+func oneGlog(paths []string, where string) (string, bool, error) {
+	glogs := []string{}
+	for _, path := range paths {
+		if isGlogPath(path) {
+			glogs = append(glogs, path)
+		}
+	}
+	switch len(glogs) {
+	case 0:
+		return "", false, nil
+	case 1:
+		return glogs[0], true, nil
+	default:
+		return "", false, fmt.Errorf("%s %d glogs (%s): a binary with more than one panics as it loads (flag redefined: log_dir)", where, len(glogs), strings.Join(glogs, ", "))
+	}
+}
+
+// Whether path is the glog module's root package, under its path without a
+// major version or with one (/vN).
+func isGlogPath(path string) bool {
+	rest, ok := strings.CutPrefix(path, glogModulePath)
+	if !ok {
+		return false
+	}
+	if rest == "" {
+		return true
+	}
+	digits, ok := strings.CutPrefix(rest, "/v")
+	if !ok || digits == "" {
+		return false
+	}
+	for _, digit := range digits {
+		if digit < '0' || '9' < digit {
+			return false
+		}
+	}
+	return true
+}
+
+// callbackExceptionGo with its glog import set to glogImportPath.
+func callbackExceptionGoFor(glogImportPath string) (string, error) {
+	if count := strings.Count(callbackExceptionGo, glogImportPlaceholder); count != 1 {
+		return "", fmt.Errorf("callback_exception_android.go.txt: %d glog import placeholders, want 1", count)
+	}
+	return strings.Replace(callbackExceptionGo, glogImportPlaceholder, glogImportPath, 1), nil
 }
 
 // The first gobind on PATH that is not this program.
@@ -150,8 +274,13 @@ func flagValue(args []string, name string) string {
 	return ""
 }
 
-// Fixes the binding gobind wrote to outDir.
-func fixAndroidBinding(outDir string) error {
+// Fixes the binding gobind wrote to outDir. Its callback log imports
+// glogImportPath (linkedGlogImportPath).
+func fixAndroidBinding(outDir string, glogImportPath string) error {
+	callbackGo, err := callbackExceptionGoFor(glogImportPath)
+	if err != nil {
+		return err
+	}
 	bindingDir := filepath.Join(outDir, "src", "gobind")
 	path := filepath.Join(bindingDir, "seq_android.c")
 	sourceBytes, err := os.ReadFile(path)
@@ -168,5 +297,5 @@ func fixAndroidBinding(outDir string) error {
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(bindingDir, "callback_exception_android.go"), []byte(callbackExceptionGo), 0o644)
+	return os.WriteFile(filepath.Join(bindingDir, "callback_exception_android.go"), []byte(callbackGo), 0o644)
 }

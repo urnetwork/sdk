@@ -245,6 +245,10 @@ void urnet_invoke_create_api_key(urnet_create_api_key_cb cb, void* user_data, co
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_create_proxy_wg_config(urnet_create_proxy_wg_config_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_crypto_invoice(urnet_crypto_invoice_cb cb, void* user_data) {
 	cb(user_data);
 }
@@ -413,12 +417,24 @@ void urnet_invoke_get_referral_network(urnet_get_referral_network_cb cb, void* u
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_get_sign_in_methods(urnet_get_sign_in_methods_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_get_transfer_stats(urnet_get_transfer_stats_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
 
 void urnet_invoke_grid(urnet_grid_cb cb, void* user_data) {
 	cb(user_data);
+}
+
+void urnet_invoke_hotspot_proxy_device_event(urnet_hotspot_proxy_device_event_cb cb, void* user_data, const char* event_json) {
+	cb(user_data, event_json);
+}
+
+void urnet_invoke_hotspot_proxy_devices_change(urnet_hotspot_proxy_devices_change_cb cb, void* user_data, const char* devices_json) {
+	cb(user_data, devices_json);
 }
 
 void urnet_invoke_hotspot_proxy_status_change(urnet_hotspot_proxy_status_change_cb cb, void* user_data) {
@@ -631,6 +647,14 @@ void urnet_invoke_provider_transport_settings_change(urnet_provider_transport_se
 
 void urnet_invoke_provider_transport_status_change(urnet_provider_transport_status_change_cb cb, void* user_data, const char* transport_status_json) {
 	cb(user_data, transport_status_json);
+}
+
+void urnet_invoke_proxy_device_event(urnet_proxy_device_event_cb cb, void* user_data, const char* event_json) {
+	cb(user_data, event_json);
+}
+
+void urnet_invoke_proxy_devices(urnet_proxy_devices_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_purchase_confirmation(urnet_purchase_confirmation_cb cb, void* user_data, const char* state) {

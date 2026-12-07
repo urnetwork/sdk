@@ -793,6 +793,9 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 		asyncLocalState,
 		clientStrategySettings.Log,
 	)
+	// the dials to the platform's own names use a post-quantum key exchange
+	// (key_exchange.go)
+	clientStrategySettings.KeyExchangePolicy = newSpaceKeyExchangePolicy(&key, &values, apiUrl, platformUrl)
 
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 

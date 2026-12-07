@@ -701,6 +701,38 @@ type Device interface {
 	// coming and going
 	AddHotspotProxyStatusChangeListener(listener HotspotProxyStatusChangeListener) Sub
 
+	// GetHotspotProxyDevices is the devices on the hotspot proxy
+	// (hotspot_proxy_devices.go): the connected ones with their usage, the
+	// blocked addresses and the notify on join setting. Never nil. A device
+	// whose process attached no proxy answers none; a remote whose device
+	// process cannot be reached answers no connected device and no usage,
+	// with the blocked addresses and the setting it last knew.
+	GetHotspotProxyDevices() *HotspotProxyDevices
+
+	// on each change of the devices, and the usage about once a second while
+	// a device moves data
+	AddHotspotProxyDevicesChangeListener(listener HotspotProxyDevicesChangeListener) Sub
+
+	// each join and leave, in order
+	AddHotspotProxyDeviceEventListener(listener HotspotProxyDeviceEventListener) Sub
+
+	// closes the device's connections and blocks its address until
+	// AllowHotspotProxyDevice; dropped while the device process cannot be
+	// reached
+	DisconnectHotspotProxyDevice(deviceId string)
+
+	// lets a blocked address connect again; dropped while the device process
+	// cannot be reached
+	AllowHotspotProxyDevice(deviceId string)
+
+	// names the device at the address; an empty label removes the name.
+	// Dropped while the device process cannot be reached
+	SetHotspotProxyDeviceLabel(deviceId string, label string)
+
+	// kept in the space's local state; queued while the device process
+	// cannot be reached and replayed at the next sync
+	SetHotspotProxyNotifyOnJoin(notifyOnJoin bool)
+
 	SetOffline(offline bool)
 
 	GetOffline() bool

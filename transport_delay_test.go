@@ -1130,7 +1130,9 @@ func TestDeviceRemoteTransportDelay(t *testing.T) {
 	if !deviceRemote.waitForSync(30 * time.Second) {
 		t.Fatal("the device remote did not sync again")
 	}
-	connect.AssertEqual(t, deviceRemote.GetTransportDelay(), testTransportDelayBad)
+	// with the getter's reads landed, so none reads the device as it closes
+	// (device_remote_getter_read.go)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetTransportDelay), testTransportDelayBad)
 
 	// the cache survives the device process going away
 	deviceLocal.Close()
