@@ -28,11 +28,14 @@ import (
 
 type Appearance = string
 
+// The constants spell string, not Appearance: gobind skips a constant whose
+// type is an alias, and the android build's export check then fails
+// (build/cmd/mobileexports, TestMobileApiAvoidsAliasesGobindMishandles).
 const (
 	// follows the device's light or dark setting; the default
-	AppearanceAuto  Appearance = "auto"
-	AppearanceDark  Appearance = "dark"
-	AppearanceLight Appearance = "light"
+	AppearanceAuto  string = "auto"
+	AppearanceDark  string = "dark"
+	AppearanceLight string = "light"
 )
 
 const appearanceFileName = ".appearance"
