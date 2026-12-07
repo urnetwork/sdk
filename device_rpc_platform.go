@@ -37,10 +37,7 @@ var _ deviceRpcDialer = (*PlatformDeviceRpcDialer)(nil)
 // a host of the platform's own (platformOwnHost), whose proxies speak it, and
 // Go's floor, TLS 1.2, for another operator's, which may not.
 func deviceRpcWsTlsConfig(proxyHost string) *tls.Config {
-	if platformOwnHost(proxyHost) {
-		return &tls.Config{MinVersion: tls.VersionTLS13}
-	}
-	return &tls.Config{MinVersion: tls.VersionTLS12}
+	return platformHostTlsConfig(proxyHost)
 }
 
 // NewPlatformDeviceRpcDialer dials the proxy host. proxyUrl may be a bare host

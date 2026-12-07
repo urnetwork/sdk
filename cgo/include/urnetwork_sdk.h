@@ -100,6 +100,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 /* ----- constants ----- */
 
+#define URNET_APPROVAL_PAGE_FETCH_BAD_STATUS "bad-status"
+#define URNET_APPROVAL_PAGE_FETCH_BAD_URL "bad-url"
+#define URNET_APPROVAL_PAGE_FETCH_FETCHED "fetched"
+#define URNET_APPROVAL_PAGE_FETCH_NO_CONNECTION "no-connection"
+#define URNET_APPROVAL_PAGE_FETCH_TOO_SLOW "too-slow"
+#define URNET_APPROVAL_PAGE_FETCH_UNREADABLE "unreadable"
 #define URNET_APP_PROVIDER_STATUS_OFF "off"
 #define URNET_APP_PROVIDER_STATUS_RUNNING "running"
 #define URNET_APP_PROVIDER_STATUS_STARTING "starting"
@@ -3268,6 +3274,7 @@ char* urnet_export_upload_logs(const char* dest_path, char** out_error);
 char* urnet_extender_dns_name(const char* key_json, const char* values_json);
 char* urnet_extender_hosts(const char* values_json);
 char* urnet_extender_root_public_keys(const char* key_json, const char* values_json);
+char* urnet_fetch_approval_page_descriptor(const char* descriptor_url, const char* user_agent, int64_t timeout_millis, int64_t max_body_bytes);
 void urnet_flush_glog(void);
 char* urnet_format_alpha(int64_t rao);
 char* urnet_format_alpha_amount(int64_t rao);
@@ -3659,6 +3666,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ApiError (json):
  *   code?: string
  *   message: string
+ */
+
+/* ApprovalPageFetch (json):
+ *   Outcome: string
+ *   ContentType: string
+ *   Body: string
  */
 
 /* AuthCodeCreateArgs (json):

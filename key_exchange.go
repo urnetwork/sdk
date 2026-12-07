@@ -6,6 +6,7 @@ package sdk
 // on them.
 
 import (
+	"crypto/tls"
 	"slices"
 	"strings"
 
@@ -31,6 +32,16 @@ func platformOwnHost(host string) bool {
 		}
 	}
 	return false
+}
+
+// A tls config for a dial to host that holds a name of the platform's own
+// (platformOwnHost) to TLS 1.3, and keeps Go's floor, TLS 1.2, for any other.
+// A new config on every call.
+func platformHostTlsConfig(host string) *tls.Config {
+	if platformOwnHost(host) {
+		return &tls.Config{MinVersion: tls.VersionTLS13}
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12}
 }
 
 // The space's policy, nil for a space of another operator. It holds the api and

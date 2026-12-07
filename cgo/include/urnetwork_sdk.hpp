@@ -158,6 +158,12 @@ inline constexpr const char* AppProviderTunnelStatusDisconnecting = "disconnecti
 inline constexpr const char* AppProviderTunnelStatusInvalid = "invalid";
 inline constexpr const char* AppProviderTunnelStatusReasserting = "reasserting";
 inline constexpr const char* AppProviderTunnelStatusUnknown = "unknown";
+inline constexpr const char* ApprovalPageFetchBadStatus = "bad-status";
+inline constexpr const char* ApprovalPageFetchBadUrl = "bad-url";
+inline constexpr const char* ApprovalPageFetchFetched = "fetched";
+inline constexpr const char* ApprovalPageFetchNoConnection = "no-connection";
+inline constexpr const char* ApprovalPageFetchTooSlow = "too-slow";
+inline constexpr const char* ApprovalPageFetchUnreadable = "unreadable";
 inline constexpr int64_t AsyncQueueSize = 32;
 inline constexpr const char* AuthEmailChangeErrorCodeCodeInvalid = "code_invalid";
 inline constexpr const char* AuthEmailChangeErrorCodeEmailInUse = "email_in_use";
@@ -1169,6 +1175,7 @@ struct AddAuthArgs;
 struct AddAuthError;
 struct AddAuthResult;
 struct ApiError;
+struct ApprovalPageFetch;
 struct AuthCodeCreateArgs;
 struct AuthCodeCreateError;
 struct AuthCodeCreateResult;
@@ -1875,6 +1882,12 @@ struct AddAuthResult {
 struct ApiError {
 	std::optional<std::string> code;
 	std::string message{};
+};
+
+struct ApprovalPageFetch {
+	std::string Outcome{};
+	std::string ContentType{};
+	std::string Body{};
 };
 
 struct AuthCodeCreateArgs {
@@ -6029,6 +6042,8 @@ inline void to_json(nlohmann::json& j, const AddAuthResult& v);
 inline void from_json(const nlohmann::json& j, AddAuthResult& v);
 inline void to_json(nlohmann::json& j, const ApiError& v);
 inline void from_json(const nlohmann::json& j, ApiError& v);
+inline void to_json(nlohmann::json& j, const ApprovalPageFetch& v);
+inline void from_json(const nlohmann::json& j, ApprovalPageFetch& v);
 inline void to_json(nlohmann::json& j, const AuthCodeCreateArgs& v);
 inline void from_json(const nlohmann::json& j, AuthCodeCreateArgs& v);
 inline void to_json(nlohmann::json& j, const AuthCodeCreateError& v);
@@ -7658,6 +7673,27 @@ inline void from_json(const nlohmann::json& j, ApiError& v) {
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ApprovalPageFetch& v) {
+	j = nlohmann::json::object();
+	j["Outcome"] = v.Outcome;
+	j["ContentType"] = v.ContentType;
+	j["Body"] = v.Body;
+}
+inline void from_json(const nlohmann::json& j, ApprovalPageFetch& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Outcome"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Outcome);
+	}
+	if (auto it = j.find("ContentType"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ContentType);
+	}
+	if (auto it = j.find("Body"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Body);
 	}
 }
 
@@ -45666,6 +45702,14 @@ inline std::vector<std::string> extenderRootPublicKeys(const std::optional<Netwo
 		return std::vector<std::string>{};
 	}
 	return detail::parseJson<std::vector<std::string>>(r_s->c_str());
+}
+inline std::optional<ApprovalPageFetch> fetchApprovalPageDescriptor(const std::string& descriptor_url, const std::string& user_agent, int64_t timeout_millis, int64_t max_body_bytes) {
+	char* r_c = urnet_fetch_approval_page_descriptor(descriptor_url.c_str(), user_agent.c_str(), timeout_millis, max_body_bytes);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ApprovalPageFetch>(r_s->c_str());
 }
 inline void flushGlog() {
 	urnet_flush_glog();

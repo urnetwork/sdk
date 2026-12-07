@@ -992,6 +992,7 @@ EXPORTS
 	urnet_feedback_view_controller_set_email_reason
 	urnet_feedback_view_controller_start
 	urnet_feedback_view_controller_stop
+	urnet_fetch_approval_page_descriptor
 	urnet_flush_glog
 	urnet_format_alpha
 	urnet_format_alpha_amount
