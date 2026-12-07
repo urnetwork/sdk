@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -28,17 +29,24 @@ func TestAppSupportStateGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read Support state with the release gate off: %v", err)
 	}
-	var formatted bytes.Buffer
-	if err := json.Indent(&formatted, []byte(state), "", "  "); err != nil {
-		t.Fatalf("decode the Support state answer: %v", err)
-	}
-	formatted.WriteByte('\n')
-
 	answer, err := (&Sidecar{}).Support().State()
 	if answer != "" || !errors.Is(err, errSidecarSupportNoCore) {
 		t.Fatalf("Support state without a backend answered %q and %v", answer, err)
 	}
+	checkAppGolden(t, "Support state", file, state)
+}
+
+func checkAppGolden(t *testing.T, name string, file string, answer string) {
+	t.Helper()
+	var formatted bytes.Buffer
+	if err := json.Indent(&formatted, []byte(answer), "", "  "); err != nil {
+		t.Fatalf("decode the %s answer: %v", name, err)
+	}
+	formatted.WriteByte('\n')
 	if *updateAppGoldens {
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(file, formatted.Bytes(), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -49,6 +57,6 @@ func TestAppSupportStateGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(formatted.Bytes(), want) {
-		t.Errorf("Support state differs from %s\ngot\n%s\nwant\n%s", file, formatted.Bytes(), want)
+		t.Errorf("%s differs from %s\ngot\n%s\nwant\n%s", name, file, formatted.Bytes(), want)
 	}
 }
