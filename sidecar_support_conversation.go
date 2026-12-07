@@ -364,7 +364,13 @@ type sidecarSupportLogsRequest struct {
 	Sent string `json:"sent,omitempty"`
 }
 
-// The support log's bundle rendered whole: the next message's, or a sent one's.
+// The bundle document and its manifest when available, at the same JSON level.
+type sidecarSupportLogsAnswer struct {
+	*sidecar.SupportLogBundleDocument
+	Manifest *sidecar.SupportLogManifest `json:"manifest,omitempty"`
+}
+
+// Renders the log bundle for the next message or a retained sent message, with its manifest when available.
 func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarSupportLogsRequest{}
@@ -377,7 +383,7 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		var document *sidecar.SupportLogBundleDocument
+		answer := &sidecarSupportLogsAnswer{}
 		switch {
 		case remote != nil:
 			reply := &sidecarControlSupportLogsReply{}
@@ -388,13 +394,14 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 			if reply.Document == nil {
 				return "", errors.New("the daemon answered no bundle")
 			}
-			document = reply.Document
+			answer.SupportLogBundleDocument = reply.Document
+			answer.Manifest = reply.Manifest
 		case request.Sent != "":
 			compressed, err := client.SentBundle(request.Sent)
 			if err != nil {
 				return "", err
 			}
-			if document, err = sidecar.SupportLogBundleOpen(compressed, sidecar.DefaultSupportSettings().BundleMaxByteCount*16); err != nil {
+			if answer.SupportLogBundleDocument, err = sidecar.SupportLogBundleOpen(compressed, sidecar.DefaultSupportSettings().BundleMaxByteCount*16); err != nil {
 				return "", err
 			}
 		default:
@@ -406,9 +413,10 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			document = bundle.Document
+			answer.SupportLogBundleDocument = bundle.Document
+			answer.Manifest = bundle.Manifest
 		}
-		encoded, err := json.Marshal(document)
+		encoded, err := json.Marshal(answer)
 		return string(encoded), err
 	})
 }
