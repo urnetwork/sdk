@@ -406,6 +406,8 @@ func (self *LocalState) advancedProviderSettingsChanged() {
 //     fewest to the most providers, or of exactly one exit with Fixed IP, which
 //     carries its backup (FixedIpBackup).
 //   - Residential exits only and the carrier, in every mode.
+//   - Unique IP, in every mode (PerformanceProfile.UniqueIp): the device
+//     exits through its unique exit, and Fixed IP's backup does not apply.
 //
 // Allow direct and post-quantum encryption apply in every mode. With no
 // advanced settings chosen this is exactly the profile the apps built before.
@@ -430,6 +432,7 @@ func buildPerformanceProfile(
 		PostQuantumEncryption: postQuantumEncryption,
 		ResidentialOnly:       advanced.ResidentialOnly,
 		CarrierId:             advanced.CarrierId,
+		UniqueIp:              advanced.UniqueIp,
 	}
 	switch windowType {
 	case WindowTypeQuality, WindowTypeSpeed:

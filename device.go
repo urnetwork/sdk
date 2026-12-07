@@ -908,6 +908,13 @@ type Device interface {
 	// through ProviderSpeedCheckViewController, which reads the results.
 	TestConnectedProviders() int32
 
+	// RotateUniqueIp moves the device's unique exit to a new one in its
+	// destination, once a minute and 60 times a day
+	// (device_local_unique_exit.go). The new exit arrives as a new connection,
+	// a refusal as the exit filter status. Returns false, doing nothing, while
+	// Unique IP is not on.
+	RotateUniqueIp() bool
+
 	// RetryClientLimit ends the device's client limit hold so its platform
 	// connection dials again at once, for an app whose user acted on the
 	// status's prompt: a confirmed upgrade, or a slot freed on another

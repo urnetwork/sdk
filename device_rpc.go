@@ -7256,6 +7256,24 @@ func (self *DeviceRemote) MigrateExit(exitClientId string) int32 {
 // (DeviceLocal.TestConnectedProviders) and returns how many exits it measures;
 // 0 while the rpc is down or for a device process too old to measure, whose
 // rpc session stays up. The results arrive on GetExits.
+// RotateUniqueIp asks the device process to move its unique exit
+// (DeviceLocal.RotateUniqueIp). False while disconnected from the device
+// process, or from one that predates Unique IP.
+func (self *DeviceRemote) RotateUniqueIp() bool {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return false
+	}
+	rotated, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.RotateUniqueIp", rpcCleanup)
+	})
+	if err != nil {
+		return false
+	}
+	return rotated
+}
+
 func (self *DeviceRemote) TestConnectedProviders() int32 {
 	defer self.lockCommandAfterWrites()()
 
@@ -13546,6 +13564,11 @@ func (self *DeviceLocalRpc) ProbeAllExits(_ RpcNoArg, probeCount *int32) error {
 
 func (self *DeviceLocalRpc) TestConnectedProviders(_ RpcNoArg, exitCount *int32) error {
 	*exitCount = self.deviceLocal.TestConnectedProviders()
+	return nil
+}
+
+func (self *DeviceLocalRpc) RotateUniqueIp(_ RpcNoArg, rotated *bool) error {
+	*rotated = self.deviceLocal.RotateUniqueIp()
 	return nil
 }
 
