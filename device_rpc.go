@@ -9757,6 +9757,8 @@ type ExitRpc struct {
 	TestLatencyMillis       float64
 	TestJitterMillis        float64
 	TestSpeedBytesPerSecond int64
+	TestState               string
+	TestStartedMillis       int64
 }
 
 func newExitRpc(exit *Exit) *ExitRpc {
@@ -9799,6 +9801,8 @@ func newExitRpc(exit *Exit) *ExitRpc {
 		TestLatencyMillis:                exit.TestLatencyMillis,
 		TestJitterMillis:                 exit.TestJitterMillis,
 		TestSpeedBytesPerSecond:          exit.TestSpeedBytesPerSecond,
+		TestState:                        exit.TestState,
+		TestStartedMillis:                exit.TestStartedMillis,
 	}
 	if exit.ClientId != nil {
 		exitRpc.ClientId = exit.ClientId.toConnectId()
@@ -9851,6 +9855,8 @@ func (self *ExitRpc) toExit() *Exit {
 		TestLatencyMillis:                self.TestLatencyMillis,
 		TestJitterMillis:                 self.TestJitterMillis,
 		TestSpeedBytesPerSecond:          self.TestSpeedBytesPerSecond,
+		TestState:                        self.TestState,
+		TestStartedMillis:                self.TestStartedMillis,
 	}
 }
 

@@ -127,40 +127,83 @@ func TestSpeedCheckMinKeep(t *testing.T) {
 	}
 }
 
-// A device whose pass completes on the n-th read of its exits.
+// A device whose exits read through steps: each read of its exits after a
+// test starts is the next step, the last one repeating. Its provider list is
+// set by the test, which tells its listeners.
 type testingSpeedCheckDevice struct {
-	stateLock     sync.Mutex
-	exits         []*Exit
-	tested        []*Exit
-	readsToFinish int
-	reads         int
-	removed       []*Id
-	testCount     int32
-	profile       *PerformanceProfile
+	stateLock sync.Mutex
+	// the exits before a test, and each read's after it starts
+	exits     []*Exit
+	steps     [][]*Exit
+	stepIndex int
+	testing   bool
+	locations []*ConnectedProviderLocation
+	removed   []*Id
+	testCount int32
+	profile   *PerformanceProfile
+	listeners *connect.CallbackList[ConnectedProviderLocationChangeListener]
+}
+
+func newTestingSpeedCheckDevice(providerIds ...*Id) *testingSpeedCheckDevice {
+	device := &testingSpeedCheckDevice{
+		testCount: int32(len(providerIds)),
+		listeners: connect.NewCallbackList[ConnectedProviderLocationChangeListener](),
+	}
+	for _, providerId := range providerIds {
+		device.locations = append(device.locations, &ConnectedProviderLocation{ClientId: providerId, Country: "Somewhere"})
+	}
+	return device
 }
 
 func (self *testingSpeedCheckDevice) TestConnectedProviders() int32 {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.reads = 0
+	self.testing = true
+	self.stepIndex = 0
 	return self.testCount
 }
 
 func (self *testingSpeedCheckDevice) GetExits() *ExitList {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.reads += 1
 	exits := NewExitList()
-	if self.readsToFinish <= self.reads && self.tested != nil {
-		exits.addAll(self.tested...)
-	} else {
+	if !self.testing || len(self.steps) == 0 {
 		exits.addAll(self.exits...)
+		return exits
 	}
+	exits.addAll(self.steps[min(self.stepIndex, len(self.steps)-1)]...)
+	self.stepIndex += 1
 	return exits
 }
 
 func (self *testingSpeedCheckDevice) GetConnectedProviderLocations() *ConnectedProviderLocationList {
-	return NewConnectedProviderLocationList()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	locations := NewConnectedProviderLocationList()
+	locations.addAll(self.locations...)
+	return locations
+}
+
+func (self *testingSpeedCheckDevice) AddConnectedProviderLocationChangeListener(listener ConnectedProviderLocationChangeListener) Sub {
+	callbackId := self.listeners.Add(listener)
+	return newSub(func() {
+		self.listeners.Remove(callbackId)
+	})
+}
+
+// Sets the provider list and tells the listeners.
+func (self *testingSpeedCheckDevice) setLocations(providerIds ...*Id) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.locations = nil
+		for _, providerId := range providerIds {
+			self.locations = append(self.locations, &ConnectedProviderLocation{ClientId: providerId, Country: "Somewhere"})
+		}
+	}()
+	for _, listener := range self.listeners.Get() {
+		listener.ConnectedProviderLocationsChanged()
+	}
 }
 
 func (self *testingSpeedCheckDevice) GetPerformanceProfile() *PerformanceProfile {
@@ -173,52 +216,52 @@ func (self *testingSpeedCheckDevice) RemoveConnectedProvider(clientId *Id) {
 	self.removed = append(self.removed, clientId)
 }
 
+// A listener that keeps each state of the rows it hears of.
 type testingSpeedCheckListener struct {
+	vc      *ProviderSpeedCheckViewController
 	changes chan struct{}
+
+	stateLock sync.Mutex
+	heard     [][]*ProviderSpeedResult
+}
+
+func newTestingSpeedCheckListener(vc *ProviderSpeedCheckViewController) *testingSpeedCheckListener {
+	return &testingSpeedCheckListener{vc: vc, changes: make(chan struct{}, 1024)}
 }
 
 func (self *testingSpeedCheckListener) ProviderSpeedCheckChanged() {
+	rows := self.vc.GetResults().getAll()
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.heard = append(self.heard, rows)
+	}()
 	select {
 	case self.changes <- struct{}{}:
 	default:
 	}
 }
 
-// A test runs until the device's pass reports newer results, then shows the
-// rows; removing the slow providers asks the device to remove them.
-func TestProviderSpeedCheckViewControllerRunsATest(t *testing.T) {
-	a, b, c := NewId(), NewId(), NewId()
-	device := &testingSpeedCheckDevice{
-		exits: []*Exit{
-			testingSpeedExit(a, 500, 10, 0),
-			testingSpeedExit(b, 500, 10, 0),
-			testingSpeedExit(c, 500, 10, 0),
-		},
-		tested: []*Exit{
-			testingSpeedExit(a, 2000, 40, 0),
-			testingSpeedExit(b, 2000, 50, 0),
-			testingSpeedExit(c, 2000, 400, 0),
-		},
-		readsToFinish: 3,
-		testCount:     3,
-		profile:       &PerformanceProfile{WindowType: WindowTypeQuality, WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4}},
+// The states of one provider's row in each change heard, a missing row as "".
+func (self *testingSpeedCheckListener) states(providerId *Id) []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	states := []string{}
+	for _, rows := range self.heard {
+		state := ""
+		for _, row := range rows {
+			if row.ClientId.Cmp(providerId) == 0 {
+				state = row.State
+			}
+		}
+		states = append(states, state)
 	}
-	settings := defaultProviderSpeedCheckSettings()
-	settings.PollInterval = time.Millisecond
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	vc := &ProviderSpeedCheckViewController{
-		ctx:       ctx,
-		cancel:    cancel,
-		device:    device,
-		settings:  settings,
-		listeners: connect.NewCallbackList[ProviderSpeedCheckListener](),
-	}
-	listener := &testingSpeedCheckListener{changes: make(chan struct{}, 1)}
-	sub := vc.AddListener(listener)
-	defer sub.Close()
+	return states
+}
 
-	vc.TestConnectedProviders()
+// Waits until the test completes.
+func testingSpeedCheckCompletes(t *testing.T, vc *ProviderSpeedCheckViewController, listener *testingSpeedCheckListener) {
+	t.Helper()
 	deadline := time.After(10 * time.Second)
 	for vc.GetRunning() || !vc.GetTested() {
 		select {
@@ -227,66 +270,346 @@ func TestProviderSpeedCheckViewControllerRunsATest(t *testing.T) {
 			t.Fatal("the test did not complete")
 		}
 	}
-	results := vc.GetResults().getAll()
-	if len(results) != 3 || !vc.GetHasSlowProviders() {
-		t.Fatalf("rows %v", testingResultIds(results))
+}
+
+// The progress of a provider's exit in the pass that started at startedMillis.
+func testingProgressExit(providerId *Id, startedMillis int64, state string, latencyMillis float64, speed int64) *Exit {
+	exit := &Exit{ProviderClientId: providerId, TestStartedMillis: startedMillis, TestState: state}
+	if 0 < latencyMillis {
+		exit.TestSampleCount = 5
+		exit.TestLatencyMillis = latencyMillis
 	}
-	if removed := vc.RemoveSlowProviders(); removed != 1 {
-		t.Fatalf("removed %d", removed)
+	if state == ProviderSpeedStateNoAnswer {
+		exit.TestLostCount = 5
 	}
-	device.stateLock.Lock()
-	defer device.stateLock.Unlock()
-	if len(device.removed) != 1 || device.removed[0].Cmp(c) != 0 {
-		t.Fatalf("the device was asked to remove %v", device.removed)
+	exit.TestSpeedBytesPerSecond = speed
+	return exit
+}
+
+func testingCompleted(exits []*Exit, testedMillis int64) []*Exit {
+	completed := []*Exit{}
+	for _, exit := range exits {
+		copied := *exit
+		copied.TestedMillis = testedMillis
+		completed = append(completed, &copied)
 	}
-	if vc.GetHasSlowProviders() || vc.GetResults().Len() != 2 {
-		t.Fatal("the removed row stayed")
+	return completed
+}
+
+func testingSpeedCheckSettings() *providerSpeedCheckSettings {
+	settings := defaultProviderSpeedCheckSettings()
+	settings.PollInterval = time.Millisecond
+	return settings
+}
+
+// Every connected provider has a row at once, waiting, in the provider
+// list's order, before any test; a provider that joins gets a row at the end
+// and one that leaves loses its row, each heard by the listener. Before, the
+// rows came only with a completed test.
+func TestProviderSpeedCheckListsEveryProviderAtOnce(t *testing.T) {
+	a, b, c := NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(b, a)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	rows := vc.GetResults().getAll()
+	if got := testingResultIds(rows); !slices.Equal(got, []string{b.String(), a.String()}) {
+		t.Fatalf("rows %v", got)
+	}
+	for _, row := range rows {
+		if row.State != ProviderSpeedStateWaiting || row.HasLatency || row.HasSpeed || row.Country != "Somewhere" {
+			t.Fatalf("row %+v", row)
+		}
+	}
+
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+	device.setLocations(a, c, b)
+	waitFor := func(want []string) {
+		t.Helper()
+		deadline := time.After(10 * time.Second)
+		for !slices.Equal(testingResultIds(vc.GetResults().getAll()), want) {
+			select {
+			case <-listener.changes:
+			case <-deadline:
+				t.Fatalf("rows %v, want %v", testingResultIds(vc.GetResults().getAll()), want)
+			}
+		}
+	}
+	// the rows keep their order; the new provider goes to the end
+	waitFor([]string{b.String(), a.String(), c.String()})
+	device.setLocations(c, b)
+	waitFor([]string{b.String(), c.String()})
+}
+
+// A test shows each provider's progress as the device reports it, one change
+// heard per step: waiting, testing its latency, waiting with its latency,
+// testing its speed, done; a provider that answers no ping has no answer.
+// The rows keep their order, and the slow rule applies once the test is done.
+func TestProviderSpeedCheckShowsEachChange(t *testing.T) {
+	a, b := NewId(), NewId()
+	device := newTestingSpeedCheckDevice(a, b)
+	// an earlier pass, done
+	device.exits = testingCompleted([]*Exit{
+		testingProgressExit(a, 100, ProviderSpeedStateDone, 20, 1_000_000),
+		testingProgressExit(b, 100, ProviderSpeedStateDone, 20, 1_000_000),
+	}, 150)
+	step := func(exits ...*Exit) []*Exit {
+		return exits
+	}
+	device.steps = [][]*Exit{
+		step(testingProgressExit(a, 200, ProviderSpeedStateWaiting, 0, 0), testingProgressExit(b, 200, ProviderSpeedStateWaiting, 0, 0)),
+		step(testingProgressExit(a, 200, ProviderSpeedStateTestingLatency, 0, 0), testingProgressExit(b, 200, ProviderSpeedStateTestingLatency, 0, 0)),
+		step(testingProgressExit(a, 200, ProviderSpeedStateWaiting, 30, 0), testingProgressExit(b, 200, ProviderSpeedStateTestingLatency, 0, 0)),
+		step(testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0), testingProgressExit(b, 200, ProviderSpeedStateNoAnswer, 0, 0)),
+		step(testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000), testingProgressExit(b, 200, ProviderSpeedStateNoAnswer, 0, 0)),
+		testingCompleted(step(testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000), testingProgressExit(b, 200, ProviderSpeedStateNoAnswer, 0, 0)), 300),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	vc.TestConnectedProviders()
+	testingSpeedCheckCompletes(t, vc, listener)
+
+	// the start, then one change per step that changed a row, then the end
+	if got := listener.states(a); !slices.Equal(got, []string{
+		ProviderSpeedStateWaiting,
+		ProviderSpeedStateTestingLatency,
+		ProviderSpeedStateWaiting,
+		ProviderSpeedStateTestingSpeed,
+		ProviderSpeedStateDone,
+		ProviderSpeedStateDone,
+	}) {
+		t.Fatalf("a: %v", got)
+	}
+	if got := listener.states(b); !slices.Equal(got, []string{
+		ProviderSpeedStateWaiting,
+		ProviderSpeedStateTestingLatency,
+		ProviderSpeedStateTestingLatency,
+		ProviderSpeedStateNoAnswer,
+		ProviderSpeedStateNoAnswer,
+		ProviderSpeedStateNoAnswer,
+	}) {
+		t.Fatalf("b: %v", got)
+	}
+	listener.stateLock.Lock()
+	heard := listener.heard
+	listener.stateLock.Unlock()
+	for _, rows := range heard {
+		if got := testingResultIds(rows); !slices.Equal(got, []string{a.String(), b.String()}) {
+			t.Fatalf("the order moved: %v", got)
+		}
+	}
+	// the latency once measured, the speed once downloaded
+	if row := heard[2][0]; !row.HasLatency || row.LatencyMillis != 30 || row.HasSpeed {
+		t.Fatalf("waiting with its latency: %+v", row)
+	}
+	rows := vc.GetResults().getAll()
+	if row := rows[0]; row.State != ProviderSpeedStateDone || !row.HasSpeed || row.SpeedBytesPerSecond != 5_000_000 || row.Slow {
+		t.Fatalf("done: %+v", row)
+	}
+	if row := rows[1]; row.State != ProviderSpeedStateNoAnswer || row.HasLatency || row.Slow {
+		t.Fatalf("no answer: %+v", row)
 	}
 }
 
-// With no connection a test completes at once with no rows.
-func TestProviderSpeedCheckWithNoConnection(t *testing.T) {
-	device := &testingSpeedCheckDevice{testCount: 0}
+// Removing a provider during a test drops its row at once, asks the device to
+// remove it, and keeps the row off while the device still lists it; the slow
+// providers of a done test go the same way, keeping the fewest; and a
+// provider that comes back once the list let it go has a row again.
+func TestProviderSpeedCheckRemovesAProviderMidTest(t *testing.T) {
+	a, b, c, d := NewId(), NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(a, b, c, d)
+	device.profile = &PerformanceProfile{WindowType: WindowTypeQuality, WindowSize: &WindowSizeSettings{WindowSizeMin: 1, WindowSizeMax: 4}}
+	device.steps = [][]*Exit{{
+		testingProgressExit(a, 200, ProviderSpeedStateTestingLatency, 0, 0),
+		testingProgressExit(b, 200, ProviderSpeedStateTestingLatency, 0, 0),
+		testingProgressExit(c, 200, ProviderSpeedStateTestingLatency, 0, 0),
+		testingProgressExit(d, 200, ProviderSpeedStateTestingLatency, 0, 0),
+	}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	vc := &ProviderSpeedCheckViewController{
-		ctx: ctx, cancel: cancel, device: device,
-		settings: defaultProviderSpeedCheckSettings(), listeners: connect.NewCallbackList[ProviderSpeedCheckListener](),
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+	waitForRows := func(want ...*Id) {
+		t.Helper()
+		wantIds := testingResultIds(nil)
+		for _, providerId := range want {
+			wantIds = append(wantIds, providerId.String())
+		}
+		deadline := time.After(10 * time.Second)
+		for !slices.Equal(testingResultIds(vc.GetResults().getAll()), wantIds) {
+			select {
+			case <-listener.changes:
+			case <-deadline:
+				t.Fatalf("rows %v, want %v", testingResultIds(vc.GetResults().getAll()), wantIds)
+			}
+		}
 	}
+
+	vc.TestConnectedProviders()
+	deadline := time.After(10 * time.Second)
+	for !slices.ContainsFunc(vc.GetResults().getAll(), func(row *ProviderSpeedResult) bool {
+		return row.State == ProviderSpeedStateTestingLatency
+	}) {
+		select {
+		case <-listener.changes:
+		case <-deadline:
+			t.Fatal("the test did not reach the latencies")
+		}
+	}
+
+	vc.RemoveProvider(b.String())
+	if got := testingResultIds(vc.GetResults().getAll()); !slices.Equal(got, []string{a.String(), c.String(), d.String()}) {
+		t.Fatalf("rows right after the remove %v", got)
+	}
+	device.stateLock.Lock()
+	removed := slices.Clone(device.removed)
+	device.stateLock.Unlock()
+	if len(removed) != 1 || removed[0].Cmp(b) != 0 {
+		t.Fatalf("the device was asked to remove %v", removed)
+	}
+	// the device still lists it and reports it while the window drops it,
+	// and the pass completes
+	device.setLocations(a, b, c, d)
+	func() {
+		device.stateLock.Lock()
+		defer device.stateLock.Unlock()
+		device.steps = [][]*Exit{testingCompleted([]*Exit{
+			testingProgressExit(a, 200, ProviderSpeedStateDone, 40, 0),
+			testingProgressExit(b, 200, ProviderSpeedStateDone, 50, 0),
+			testingProgressExit(c, 200, ProviderSpeedStateDone, 50, 0),
+			testingProgressExit(d, 200, ProviderSpeedStateDone, 400, 0),
+		}, 300)}
+		device.stepIndex = 0
+	}()
+	testingSpeedCheckCompletes(t, vc, listener)
+	if got := testingResultIds(vc.GetResults().getAll()); !slices.Equal(got, []string{a.String(), c.String(), d.String()}) {
+		t.Fatalf("rows after the test %v", got)
+	}
+	if !vc.GetHasSlowProviders() {
+		t.Fatal("no slow row")
+	}
+	if removedCount := vc.RemoveSlowProviders(); removedCount != 1 {
+		t.Fatalf("removed %d", removedCount)
+	}
+	if got := testingResultIds(vc.GetResults().getAll()); !slices.Equal(got, []string{a.String(), c.String()}) {
+		t.Fatalf("rows after removing the slow %v", got)
+	}
+
+	// let go of by the list, a provider that comes back has a row again
+	device.setLocations(a, c)
+	for i := 0; ; i += 1 {
+		vc.stateLock.Lock()
+		held := vc.removed[b.toConnectId()]
+		vc.stateLock.Unlock()
+		if !held {
+			break
+		}
+		if 10000 <= i {
+			t.Fatal("the list let go of the provider, and the rows did not")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	device.setLocations(a, c, b)
+	waitForRows(a, c, b)
+}
+
+// With no connection a test completes at once.
+func TestProviderSpeedCheckWithNoConnection(t *testing.T) {
+	device := newTestingSpeedCheckDevice()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
 	vc.TestConnectedProviders()
 	if vc.GetRunning() || !vc.GetTested() || vc.GetResults().Len() != 0 {
 		t.Fatal("a test with no connection did not complete empty")
 	}
 }
 
-// The device keeps one pass at a time and puts its results on each exit of
-// the measured provider.
-func TestDeviceSpeedCheckAnnotatesTheExits(t *testing.T) {
+// The device keeps one pass at a time and reports each provider's progress on
+// its exits as it goes: waiting, testing its latency, waiting with its
+// latency, testing its speed, done with it; no answer without a ping back;
+// and at the end, what the pass did not finish.
+func TestDeviceSpeedCheckReportsEachProviderAsItGoes(t *testing.T) {
 	speedCheck := newDeviceSpeedCheck(defaultDeviceSpeedCheckSettings())
-	if !speedCheck.start() || speedCheck.start() {
+	measured, silent, unreached, other := connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId()
+	startedTime := time.UnixMilli(1_700_000_000_000)
+	if !speedCheck.begin([]connect.Id{measured, silent, unreached}, startedTime) || speedCheck.begin(nil, startedTime) {
 		t.Fatal("a second pass started while one runs")
 	}
-	provider := connect.NewId()
-	other := connect.NewId()
-	measuredTime := time.UnixMilli(1_700_000_000_000)
-	speedCheck.finish([]*connect.ExitMeasurement{
-		{ProviderClientId: provider, SampleCount: 4, LostCount: 1, LatencyMillis: 33, JitterMillis: 2},
-	}, map[connect.Id]float64{provider: 2_500_000.5}, measuredTime)
-	exits := NewExitList()
-	exits.Add(&Exit{ProviderClientId: newId(provider)})
-	exits.Add(&Exit{ProviderClientId: newId(other)})
-	exits.Add(&Exit{})
-	speedCheck.annotate(exits)
-	measured := exits.Get(0)
-	if measured.TestedMillis != measuredTime.UnixMilli() || measured.TestSampleCount != 4 ||
-		measured.TestLostCount != 1 || measured.TestLatencyMillis != 33 || measured.TestJitterMillis != 2 ||
-		measured.TestSpeedBytesPerSecond != 2_500_000 {
-		t.Fatalf("measured exit %+v", measured)
+	read := func() map[connect.Id]*Exit {
+		exits := NewExitList()
+		for _, providerId := range []connect.Id{measured, silent, unreached, other} {
+			exits.Add(&Exit{ProviderClientId: newId(providerId)})
+		}
+		exits.Add(&Exit{})
+		speedCheck.annotate(exits)
+		byProvider := map[connect.Id]*Exit{}
+		for _, exit := range exits.getAll() {
+			if exit.ProviderClientId != nil {
+				byProvider[exit.ProviderClientId.toConnectId()] = exit
+			}
+		}
+		return byProvider
 	}
-	if exits.Get(1).TestedMillis != 0 || exits.Get(2).TestedMillis != 0 {
-		t.Fatal("an exit of another provider took the measurement")
+	expect := func(providerId connect.Id, state string) *Exit {
+		t.Helper()
+		exit := read()[providerId]
+		if exit.TestState != state || exit.TestStartedMillis != startedTime.UnixMilli() {
+			t.Fatalf("state %q started %d, want %q", exit.TestState, exit.TestStartedMillis, state)
+		}
+		return exit
 	}
-	if !speedCheck.start() {
+
+	expect(measured, ProviderSpeedStateWaiting)
+	speedCheck.latencyStarted(measured)
+	expect(measured, ProviderSpeedStateTestingLatency)
+	speedCheck.latencyMeasured(&connect.ExitMeasurement{ProviderClientId: measured, SampleCount: 4, LostCount: 1, LatencyMillis: 33, JitterMillis: 2})
+	if exit := expect(measured, ProviderSpeedStateWaiting); exit.TestSampleCount != 4 || exit.TestLatencyMillis != 33 || exit.TestedMillis != 0 {
+		t.Fatalf("waiting with its latency %+v", exit)
+	}
+	speedCheck.latencyMeasured(&connect.ExitMeasurement{ProviderClientId: silent, SampleCount: 0, LostCount: 5})
+	expect(silent, ProviderSpeedStateNoAnswer)
+	if _, start := speedCheck.downloadStarting(context.Background(), silent); start {
+		t.Fatal("a provider with no answer downloads")
+	}
+	downloadCtx, start := speedCheck.downloadStarting(context.Background(), measured)
+	if !start || downloadCtx.Err() != nil {
+		t.Fatal("the download did not start")
+	}
+	expect(measured, ProviderSpeedStateTestingSpeed)
+	speedCheck.downloadMeasured(measured, 2_500_000.5, true)
+	if exit := expect(measured, ProviderSpeedStateDone); exit.TestSpeedBytesPerSecond != 2_500_000 {
+		t.Fatalf("done %+v", exit)
+	}
+	if read()[other].TestState != "" {
+		t.Fatal("an exit of another provider took the pass")
+	}
+
+	finishedTime := startedTime.Add(time.Minute)
+	speedCheck.finish(finishedTime)
+	exits := read()
+	if exits[unreached].TestState != ProviderSpeedStateNoAnswer || exits[measured].TestState != ProviderSpeedStateDone {
+		t.Fatalf("finished: unreached %q measured %q", exits[unreached].TestState, exits[measured].TestState)
+	}
+	for _, providerId := range []connect.Id{measured, silent, unreached} {
+		if exits[providerId].TestedMillis != finishedTime.UnixMilli() {
+			t.Fatal("a finished pass did not report its completion")
+		}
+	}
+	if !speedCheck.begin(nil, finishedTime) {
 		t.Fatal("a finished pass left the next one blocked")
 	}
 }
@@ -297,13 +620,16 @@ func TestExitRpcCarriesTheSpeedFields(t *testing.T) {
 		ClientId: NewId(), ProviderClientId: NewId(),
 		RttMillis: 21.5, HasRtt: true, JitterMillis: 3.25, HasJitter: true, GoodputBytesPerSecond: 1234567,
 		TestedMillis: 1_700_000_000_000, TestSampleCount: 5, TestLostCount: 1, TestLatencyMillis: 33.5, TestJitterMillis: 2.5,
+		TestSpeedBytesPerSecond: 7_000_000, TestState: ProviderSpeedStateDone, TestStartedMillis: 1_699_999_990_000,
 	}
 	got := newExitRpc(exit).toExit()
 	if got.ProviderClientId == nil || got.ProviderClientId.Cmp(exit.ProviderClientId) != 0 ||
 		got.RttMillis != exit.RttMillis || !got.HasRtt || got.JitterMillis != exit.JitterMillis || !got.HasJitter ||
 		got.GoodputBytesPerSecond != exit.GoodputBytesPerSecond || got.TestedMillis != exit.TestedMillis ||
 		got.TestSampleCount != exit.TestSampleCount || got.TestLostCount != exit.TestLostCount ||
-		got.TestLatencyMillis != exit.TestLatencyMillis || got.TestJitterMillis != exit.TestJitterMillis {
+		got.TestLatencyMillis != exit.TestLatencyMillis || got.TestJitterMillis != exit.TestJitterMillis ||
+		got.TestSpeedBytesPerSecond != exit.TestSpeedBytesPerSecond || got.TestState != exit.TestState ||
+		got.TestStartedMillis != exit.TestStartedMillis {
 		t.Fatalf("crossed as %+v", got)
 	}
 	if bare := (&Exit{}); newExitRpc(bare).toExit().ProviderClientId != nil {

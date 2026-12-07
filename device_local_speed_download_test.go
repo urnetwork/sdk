@@ -179,7 +179,7 @@ func TestSpeedDownloadExits(t *testing.T) {
 		return client, nil
 	}
 
-	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), nil)
+	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), nil, nil)
 	// three counted chunks over three steps of the clock
 	if want := float64(3*32*1024) / 0.3; len(speeds) != 1 || speeds[fast] < want*0.999 || want*1.001 < speeds[fast] {
 		t.Fatalf("speeds %v, want %v for the first exit", speeds, want)
@@ -203,7 +203,7 @@ func TestSpeedDownloadExits(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	pins = nil
-	if speeds := speedDownloadExits(ctx, measurements, pin, dial, settings, time.Now, nil); len(speeds) != 0 || len(pins) != 0 {
+	if speeds := speedDownloadExits(ctx, measurements, pin, dial, settings, time.Now, nil, nil); len(speeds) != 0 || len(pins) != 0 {
 		t.Fatalf("a done pass downloaded: %v %v", speeds, pins)
 	}
 }
@@ -270,5 +270,47 @@ func TestSpeedDownloadSocketsDownloadThroughTheRemoteRoute(t *testing.T) {
 	}
 	if _, err := sockets.dial(ctx, net.JoinHostPort(address.String(), "8080")); err == nil {
 		t.Fatal("dialed after the close")
+	}
+}
+
+// A provider removed during its download skips the rest of its test: the
+// download is canceled, its speed is not kept, and a provider removed before
+// its turn never downloads.
+func TestSpeedDownloadExitsSkipsARemovedProvider(t *testing.T) {
+	first, second := connect.NewId(), connect.NewId()
+	measurements := []*connect.ExitMeasurement{
+		{ProviderClientId: first, SampleCount: 5},
+		{ProviderClientId: second, SampleCount: 5},
+	}
+	speedCheck := newDeviceSpeedCheck(defaultDeviceSpeedCheckSettings())
+	speedCheck.begin([]connect.Id{first, second}, time.UnixMilli(1_700_000_000_000))
+	for _, measurement := range measurements {
+		speedCheck.latencyMeasured(measurement)
+	}
+	dials := []string{}
+	dial := func(ctx context.Context, address string) (net.Conn, error) {
+		dials = append(dials, address)
+		// removed while its download dials: the dial ends with the download
+		speedCheck.skip(first)
+		speedCheck.skip(second)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	pin := func(netip.Addr, connect.Id) func() { return func() {} }
+	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, defaultSpeedDownloadSettings(), time.Now, nil, speedCheck)
+	if len(speeds) != 0 {
+		t.Fatalf("a skipped download kept %v", speeds)
+	}
+	if len(dials) != 1 {
+		t.Fatalf("dialed %v: the provider removed before its turn downloaded", dials)
+	}
+	exits := NewExitList()
+	exits.Add(&Exit{ProviderClientId: newId(first)})
+	exits.Add(&Exit{ProviderClientId: newId(second)})
+	speedCheck.annotate(exits)
+	for _, exit := range exits.getAll() {
+		if exit.TestState != "" || exit.TestStartedMillis != 0 {
+			t.Fatalf("a removed provider reported the pass: %+v", exit)
+		}
 	}
 }

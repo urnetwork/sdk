@@ -6472,6 +6472,11 @@ func (self *DeviceLocal) RemoveConnectedProvider(clientId *Id) {
 	if clientId == nil {
 		return
 	}
+	// a provider removed during a speed check skips the rest of its test
+	// (device_local_speed_check.go)
+	if self.speedCheck != nil {
+		self.speedCheck.skip(clientId.toConnectId())
+	}
 
 	var remoteUserNatClient connect.UserNatClient
 	func() {

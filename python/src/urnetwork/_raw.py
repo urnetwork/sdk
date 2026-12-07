@@ -2822,6 +2822,8 @@ def bind(lib):
     lib.urnet_provider_speed_check_view_controller_get_running.restype = c_bool
     lib.urnet_provider_speed_check_view_controller_get_tested.argtypes = [c_uint64]
     lib.urnet_provider_speed_check_view_controller_get_tested.restype = c_bool
+    lib.urnet_provider_speed_check_view_controller_remove_provider.argtypes = [c_uint64, c_char_p]
+    lib.urnet_provider_speed_check_view_controller_remove_provider.restype = None
     lib.urnet_provider_speed_check_view_controller_remove_slow_providers.argtypes = [c_uint64]
     lib.urnet_provider_speed_check_view_controller_remove_slow_providers.restype = c_int64
     lib.urnet_provider_speed_check_view_controller_start.argtypes = [c_uint64]

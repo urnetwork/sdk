@@ -551,6 +551,14 @@ type Exit struct {
 	// The download through the exit in the same check, in bytes per second;
 	// 0 when it did not measure (device_local_speed_download.go).
 	TestSpeedBytesPerSecond int64
+	// The exit's provider in the latest check, which reports as it goes
+	// (device_local_speed_check.go): its state, a ProviderSpeedState* value, ""
+	// when no check covers it, and when the check started, in Unix
+	// milliseconds, 0 for none. TestedMillis is 0 while the check runs; the
+	// latency fields fill once its latency is measured, the speed once it
+	// downloaded.
+	TestState         string
+	TestStartedMillis int64
 }
 
 type ExitList struct {

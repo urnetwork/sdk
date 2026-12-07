@@ -24524,6 +24524,16 @@ func urnet_provider_speed_check_view_controller_get_tested(self C.uint64_t) C.bo
 	return C.bool(r0)
 }
 
+//export urnet_provider_speed_check_view_controller_remove_provider
+func urnet_provider_speed_check_view_controller_remove_provider(self C.uint64_t, clientId *C.char) {
+	defer cgoGuard("urnet_provider_speed_check_view_controller_remove_provider")
+	self_, ok := resolveHandle[*sdk.ProviderSpeedCheckViewController](uint64(self), "urnet_provider_speed_check_view_controller_remove_provider")
+	if !ok {
+		return
+	}
+	self_.RemoveProvider(goString(clientId))
+}
+
 //export urnet_provider_speed_check_view_controller_remove_slow_providers
 func urnet_provider_speed_check_view_controller_remove_slow_providers(self C.uint64_t) C.int64_t {
 	defer cgoGuard("urnet_provider_speed_check_view_controller_remove_slow_providers")
