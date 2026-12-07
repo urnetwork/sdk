@@ -851,6 +851,7 @@ public interface Raw extends Library {
   void urnet_device_reset_extenders(long a0);
   byte urnet_device_retry_client_limit(long a0);
   byte urnet_device_retry_client_limit_after_change(long a0);
+  byte urnet_device_rotate_unique_ip(long a0);
   void urnet_device_set_allow_foreground(long a0, byte a1);
   void urnet_device_set_always_use_extenders(long a0, byte a1);
   void urnet_device_set_block_action_overrides(long a0, String a1);
