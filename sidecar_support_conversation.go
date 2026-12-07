@@ -260,7 +260,9 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 				continue
 			}
 			item := &sidecarSupportConversationItem{Stub: stub}
-			if stub.Entry != "" {
+			// An outbox stub can carry the entry of the committed item it continues.
+			inOutbox := len(stub.Waiting) != 0 || len(stub.NotSent) != 0 || len(stub.Approval) != 0
+			if stub.Entry != "" && !inOutbox {
 				if result, err := read(stub.Entry); err == nil {
 					item.Messages = result.Messages
 				}
