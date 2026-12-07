@@ -17,6 +17,8 @@
 //	           a memory-only keychain cannot rejoin, so the page offers a new burner
 //	reads      list and read_view on the shared mailbox, as the page Worker's; it never fetches all, and at M10 searches
 //	           the mailbox's two buckets in memory only (SDK-M10-04)
+//	tls        quick_burner mints, and an enrolled burner's read asks for the mailbox, only once the leg's gate has
+//	           read the browser's TLS group X25519MLKEM768, as the page Worker waits for it (tls_group.go)
 //
 // A host without a mint returns unavailable. Safe for concurrent use.
 
@@ -122,6 +124,9 @@ func (self *QuickBurner) Handle(ctx context.Context, request *Request) *Reply {
 		request.Version != "" || request.History || request.After != "" || self.worker.settings.RequestCodeMaxByteCount < len(request.Code) {
 		return refusalReply(request.Id, CodeInvalid)
 	}
+	if code := self.worker.tlsGroupCode(ctx, OperationQuickBurner); code != "" {
+		return refusalReply(request.Id, code)
+	}
 	reply := self.quickBurner(ctx, request.Code)
 	reply.Id = request.Id
 	return reply
@@ -143,6 +148,10 @@ func (self *QuickBurner) readMailbox(ctx context.Context, request *Request) *Rep
 	case OperationList, OperationReadView, OperationSearchStatus, OperationSearchMore:
 	default:
 		return refusalReply(request.Id, CodeUnavailable)
+	}
+	// before the mailbox is asked for, whose replica the network's answers open
+	if code := self.worker.tlsGroupCode(ctx, request.Operation); code != "" {
+		return refusalReply(request.Id, code)
 	}
 	if self.args.SharedMailbox == nil {
 		return refusalReply(request.Id, CodeUnavailable)
@@ -206,6 +215,13 @@ func (self *QuickBurner) enroll(ctx context.Context, code string) error {
 	defer self.enrollLock.Unlock()
 	if self.wasEnrolled() {
 		return nil
+	}
+	if self.worker.args.Enroll == nil && self.args.Enroll == nil {
+		return errQuickBurnerNoMint
+	}
+	// the mint and the binding sign: not before the browser's TLS group read X25519MLKEM768
+	if err := self.worker.waitTlsGroup(ctx); err != nil {
+		return err
 	}
 	switch {
 	case self.worker.args.Enroll != nil:

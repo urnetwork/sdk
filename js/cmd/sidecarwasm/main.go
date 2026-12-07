@@ -195,7 +195,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
-	local, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
+	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
 	if err != nil {
 		instance.Close()
 		return nil, err
@@ -221,6 +221,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		Search:         network.search,
 		Drops:          network.drops,
 		Yield:          yieldToEventLoop,
+		TlsGroup:       tlsGroup,
 		Settings:       workerSettings,
 	})
 	if err != nil {
