@@ -1074,6 +1074,11 @@ type AuthNetworkClientError struct {
 	// does not already hold in the location; nothing was created and neither
 	// the cap nor the creation rate was spent
 	NoUniqueSupply bool `json:"no_unique_supply,omitempty"`
+	// a residential proxy (ProxyConfig.ExitClass) without UniqueExit found no
+	// residential exit in the location; nothing was created and neither the
+	// cap nor the creation rate was spent. With UniqueExit the same lack is
+	// NoUniqueSupply.
+	NoResidentialSupply bool `json:"no_residential_supply,omitempty"`
 	// a WireGuard config with a shared secret (ProxyConfig.WgPresharedKey) was
 	// asked for and none can be set right now; nothing was created and neither
 	// the cap nor the creation rate was spent
@@ -1623,6 +1628,12 @@ type FindProviders2Args struct {
 	// providers a device with post-quantum encryption on discovers (connect
 	// FindProviders2Args.RequireModernProvider). An older server ignores it.
 	RequireModernProvider bool `json:"require_modern_provider,omitempty"`
+	// "residential" (ProxyExitClassResidential) keeps only providers whose exit
+	// address and connection address the platform classifies as a consumer
+	// ISP, in every draw of the request. Pro only: the request is answered for
+	// the network of the credential it is sent with, and a network not on Pro
+	// is refused (FindProviders2Result.Error). Empty keeps every class.
+	ExitClass string `json:"exit_class,omitempty"`
 }
 
 // MultiHopIdList is a list of multi-hop ids, each an ordered *IdList
@@ -1639,6 +1650,16 @@ func NewMultiHopIdList() *MultiHopIdList {
 
 type FindProviders2Result struct {
 	ProviderStats *FindProvidersProviderList `json:"providers"`
+	// a refused request, answered with no providers; absent otherwise
+	Error *FindProviders2Error `json:"error,omitempty"`
+}
+
+// A refused find-providers2 request, in the shape of AuthNetworkClientError:
+// UpgradeRequired when it asked for a Pro feature (FindProviders2Args.ExitClass)
+// and its network is not on Pro.
+type FindProviders2Error struct {
+	UpgradeRequired bool   `json:"upgrade_required,omitempty"`
+	Message         string `json:"message"`
 }
 
 type FindProvidersProvider struct {
@@ -4314,7 +4335,8 @@ type RotateProxyExitResult struct {
 
 // A refused rotate: the proxy keeps its current exit
 type RotateProxyExitError struct {
-	// no other unique exit is available in the proxy's location
+	// no other unique exit is available in the proxy's location (for a
+	// residential proxy, no other residential one)
 	NoUniqueSupply bool `json:"no_unique_supply,omitempty"`
 	// the proxy rotated in the last minute, or 60 times today
 	RateLimited bool   `json:"rate_limited,omitempty"`

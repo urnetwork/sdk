@@ -757,10 +757,14 @@ inline constexpr const char* ProviderStatusReasonReliabilityLow = "reliability_l
 inline constexpr const char* ProviderStatusReasonReliabilityWarmingUp = "reliability_warming_up";
 inline constexpr const char* ProviderStatusReasonSlow = "slow";
 inline constexpr const char* ProviderStatusReasonSpeedTestMissing = "speed_test_missing";
+inline constexpr const char* ProxyExitClassResidential = "residential";
 inline constexpr const char* ProxyExitStateAssigned = "assigned";
 inline constexpr const char* ProxyExitStateNoSupply = "no_supply";
+inline constexpr const char* ProxyExitStatePending = "pending";
 inline constexpr const char* ProxyExitStateReasonCap = "cap";
 inline constexpr const char* ProxyExitStateReasonCollision = "collision";
+inline constexpr const char* ProxyExitStateReasonExitClass = "exit_class";
+inline constexpr const char* ProxyExitStateReasonIpChanged = "ip_changed";
 inline constexpr const char* ProxyExitStateReasonManual = "manual";
 inline constexpr const char* ProxyExitStateReasonNoSupply = "no_supply";
 inline constexpr const char* ProxyExitStateReasonOffline = "offline";
@@ -769,6 +773,7 @@ inline constexpr const char* ProxyExitStateReasonVerdict = "verdict";
 inline constexpr const char* ProxyExitStateReplacing = "replacing";
 inline constexpr const char* ProxyUniqueExitReplaceAuto = "auto";
 inline constexpr const char* ProxyUniqueExitReplaceManual = "manual";
+inline constexpr const char* ProxyUniqueExitReplaceStrict = "strict";
 inline constexpr const char* PurchaseConfirmationGiveUpReasonNotReflected = "not_reflected";
 inline constexpr const char* PurchaseConfirmationGiveUpReasonUnreachable = "unreachable";
 inline constexpr const char* PurchaseConfirmationStateConfirmationGaveUp = "confirmation_gave_up";
@@ -1320,6 +1325,7 @@ struct FilteredLocations;
 struct FindLocationsArgs;
 struct FindLocationsResult;
 struct FindProviders2Args;
+struct FindProviders2Error;
 struct FindProviders2Result;
 struct FindProvidersArgs;
 struct LocationCoordinates;
@@ -2068,6 +2074,8 @@ struct ProxyConfig {
 	std::optional<bool> wg_preshared_key;
 	std::optional<bool> unique_exit;
 	std::optional<std::string> unique_exit_replace;
+	std::optional<std::string> exit_class;
+	std::optional<IdList> exit_location_ids;
 	std::optional<ProxyDeviceState> initial_device_state;
 };
 
@@ -2089,6 +2097,7 @@ struct AuthNetworkClientError {
 	bool client_limit_exceeded{};
 	std::optional<bool> upgrade_required;
 	std::optional<bool> no_unique_supply;
+	std::optional<bool> no_residential_supply;
 	std::optional<bool> wg_preshared_key_unavailable;
 	std::optional<std::string> code;
 	std::string message{};
@@ -2109,6 +2118,7 @@ struct ProxyExit {
 	std::string state{};
 	std::optional<std::string> state_reason;
 	std::string replace_mode{};
+	std::optional<std::string> exit_class;
 };
 
 struct WgConfig {
@@ -3401,10 +3411,17 @@ struct FindProviders2Args {
 	std::optional<std::string> ip_family;
 	std::optional<bool> strict;
 	std::optional<bool> require_modern_provider;
+	std::optional<std::string> exit_class;
+};
+
+struct FindProviders2Error {
+	std::optional<bool> upgrade_required;
+	std::string message{};
 };
 
 struct FindProviders2Result {
 	std::optional<FindProvidersProviderList> providers;
+	std::optional<FindProviders2Error> error;
 };
 
 struct FindProvidersArgs {
@@ -6324,6 +6341,8 @@ inline void to_json(nlohmann::json& j, const FindLocationsResult& v);
 inline void from_json(const nlohmann::json& j, FindLocationsResult& v);
 inline void to_json(nlohmann::json& j, const FindProviders2Args& v);
 inline void from_json(const nlohmann::json& j, FindProviders2Args& v);
+inline void to_json(nlohmann::json& j, const FindProviders2Error& v);
+inline void from_json(const nlohmann::json& j, FindProviders2Error& v);
 inline void to_json(nlohmann::json& j, const FindProviders2Result& v);
 inline void from_json(const nlohmann::json& j, FindProviders2Result& v);
 inline void to_json(nlohmann::json& j, const FindProvidersArgs& v);
@@ -8646,6 +8665,12 @@ inline void to_json(nlohmann::json& j, const ProxyConfig& v) {
 	if (v.unique_exit_replace) {
 		j["unique_exit_replace"] = *v.unique_exit_replace;
 	}
+	if (v.exit_class) {
+		j["exit_class"] = *v.exit_class;
+	}
+	if (v.exit_location_ids) {
+		j["exit_location_ids"] = *v.exit_location_ids;
+	}
 	if (v.initial_device_state) {
 		j["initial_device_state"] = *v.initial_device_state;
 	}
@@ -8689,6 +8714,16 @@ inline void from_json(const nlohmann::json& j, ProxyConfig& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.unique_exit_replace = std::move(tmp);
+	}
+	if (auto it = j.find("exit_class"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.exit_class = std::move(tmp);
+	}
+	if (auto it = j.find("exit_location_ids"); it != j.end() && !it->is_null()) {
+		IdList tmp{};
+		it->get_to(tmp);
+		v.exit_location_ids = std::move(tmp);
 	}
 	if (auto it = j.find("initial_device_state"); it != j.end() && !it->is_null()) {
 		ProxyDeviceState tmp{};
@@ -8795,6 +8830,9 @@ inline void to_json(nlohmann::json& j, const AuthNetworkClientError& v) {
 	if (v.no_unique_supply) {
 		j["no_unique_supply"] = *v.no_unique_supply;
 	}
+	if (v.no_residential_supply) {
+		j["no_residential_supply"] = *v.no_residential_supply;
+	}
 	if (v.wg_preshared_key_unavailable) {
 		j["wg_preshared_key_unavailable"] = *v.wg_preshared_key_unavailable;
 	}
@@ -8822,6 +8860,11 @@ inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.no_unique_supply = std::move(tmp);
+	}
+	if (auto it = j.find("no_residential_supply"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.no_residential_supply = std::move(tmp);
 	}
 	if (auto it = j.find("wg_preshared_key_unavailable"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -8882,6 +8925,9 @@ inline void to_json(nlohmann::json& j, const ProxyExit& v) {
 		j["state_reason"] = *v.state_reason;
 	}
 	j["replace_mode"] = v.replace_mode;
+	if (v.exit_class) {
+		j["exit_class"] = *v.exit_class;
+	}
 }
 inline void from_json(const nlohmann::json& j, ProxyExit& v) {
 	if (!j.is_object()) {
@@ -8922,6 +8968,11 @@ inline void from_json(const nlohmann::json& j, ProxyExit& v) {
 	}
 	if (auto it = j.find("replace_mode"); it != j.end() && !it->is_null()) {
 		it->get_to(v.replace_mode);
+	}
+	if (auto it = j.find("exit_class"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.exit_class = std::move(tmp);
 	}
 }
 
@@ -14571,6 +14622,9 @@ inline void to_json(nlohmann::json& j, const FindProviders2Args& v) {
 	if (v.require_modern_provider) {
 		j["require_modern_provider"] = *v.require_modern_provider;
 	}
+	if (v.exit_class) {
+		j["exit_class"] = *v.exit_class;
+	}
 }
 inline void from_json(const nlohmann::json& j, FindProviders2Args& v) {
 	if (!j.is_object()) {
@@ -14624,12 +14678,41 @@ inline void from_json(const nlohmann::json& j, FindProviders2Args& v) {
 		it->get_to(tmp);
 		v.require_modern_provider = std::move(tmp);
 	}
+	if (auto it = j.find("exit_class"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.exit_class = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const FindProviders2Error& v) {
+	j = nlohmann::json::object();
+	if (v.upgrade_required) {
+		j["upgrade_required"] = *v.upgrade_required;
+	}
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, FindProviders2Error& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("upgrade_required"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.upgrade_required = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const FindProviders2Result& v) {
 	j = nlohmann::json::object();
 	if (v.providers) {
 		j["providers"] = *v.providers;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
 	}
 }
 inline void from_json(const nlohmann::json& j, FindProviders2Result& v) {
@@ -14640,6 +14723,11 @@ inline void from_json(const nlohmann::json& j, FindProviders2Result& v) {
 		FindProvidersProviderList tmp{};
 		it->get_to(tmp);
 		v.providers = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		FindProviders2Error tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
