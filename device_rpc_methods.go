@@ -20,6 +20,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"AddAllowForegroundChangeListener":                   (*DeviceLocalRpc).AddAllowForegroundChangeListener,
 		"AddBlockActionOverride":                             (*DeviceLocalRpc).AddBlockActionOverride,
 		"AddBridgeStatusChangeListener":                      (*DeviceLocalRpc).AddBridgeStatusChangeListener,
+		"ForwardingCommunity":                                (*DeviceLocalRpc).ForwardingCommunity,
 		"ForwardingHandOff":                                  (*DeviceLocalRpc).ForwardingHandOff,
 		"ForwardingKeys":                                     (*DeviceLocalRpc).ForwardingKeys,
 		"ForwardingWitness":                                  (*DeviceLocalRpc).ForwardingWitness,

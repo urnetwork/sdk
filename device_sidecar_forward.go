@@ -99,6 +99,9 @@ type deviceForwardingSettings struct {
 	PromotionCheckInterval time.Duration
 	// Each Forwarder's settings; nil takes DefaultForwarderSettings of the device's host class.
 	Forwarder *sidecar.ForwarderSettings
+	// Each role's Community feed (device_sidecar_forward_community.go); nil takes
+	// sidecar.DefaultForwarderCommunitySettings.
+	Community *sidecar.ForwarderCommunitySettings
 }
 
 // The defaults, a fresh value each call.
@@ -499,7 +502,9 @@ type deviceLocalForwarding struct {
 	sealed         sidecardevice.PostureStore
 	forwarderStore *deviceForwarderStore
 	forwarder      *sidecar.Forwarder
-	client         *sidecar.ForwardingClient
+	// the feed the Forwarder's readers stand on, a Community network's role's pages (device_sidecar_forward_community.go)
+	community *sidecar.ForwarderCommunity
+	client    *sidecar.ForwardingClient
 	// the config head reader the Forwarder reads bases' heads through, the same on every leg, nil until start builds it
 	heads sidecar.ConfigHeadReader
 	// the hand-off the Forwarder runs on, without its token
@@ -688,15 +693,22 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	if err != nil {
 		return err
 	}
+	// api's, gkm's and evs's readers where api serves the log, and on a Community network the pages its sidecar role
+	// hands (device_sidecar_forward_community.go)
+	readers, err := deviceForwardCommunityReaders(self, setup, client, heads, sidecarId, configRepoId, forwarderSettings, running, deps.clock)
+	if err != nil {
+		return err
+	}
 	forwarder, err := sidecar.NewForwarder(deps.ctx, &sidecar.ForwarderArgs{
 		NetworkId:     sidecar.Id(self.networkId),
 		SidecarId:     sidecarId,
 		Pending:       setup.GetPending(),
 		ConfigRepoId:  configRepoId,
 		ConfigGroupId: configGroupId,
-		Projection:    client,
-		Heads:         heads,
-		Gkm:           client.Gkm(),
+		Projection:    readers.projection,
+		Heads:         readers.heads,
+		Gkm:           readers.gkm,
+		Community:     readers.community,
 		Binding:       client.Binding,
 		ClientLapsed:  self.clientLapsed,
 		Store:         self.forwarderStore,
@@ -715,7 +727,8 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	ctx, cancel := context.WithCancel(deps.ctx)
 	self.stateLock.Lock()
 	self.forwarder = forwarder
-	self.heads = heads
+	self.community = readers.community
+	self.heads = readers.heads
 	self.cancel = cancel
 	self.stateLock.Unlock()
 	self.loops.Add(3)
@@ -737,7 +750,7 @@ func (self *deviceLocalForwarding) stop() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		forwarder, cancel := self.forwarder, self.cancel
-		self.forwarder, self.cancel = nil, nil
+		self.forwarder, self.community, self.cancel = nil, nil, nil
 		return forwarder, cancel
 	}()
 	if cancel != nil {
