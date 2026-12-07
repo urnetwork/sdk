@@ -182,11 +182,12 @@ type ConnectViewController struct {
 	postQuantumUnavailableChangedSub  Sub
 	postQuantumUnavailableListeners   *connect.CallbackList[PostQuantumUnavailableListener]
 
-	// The device's route local, mirrored for the kill switch notice
-	// (connect_view_controller_kill_switch.go): the last value the device gave
-	// (on, the kill switch off, until it gives one), whether a listener call
-	// has given one yet, and the notice the listeners last heard.
-	routeLocal                      bool
+	// The device's kill switch (route local off), mirrored for the kill
+	// switch notice (connect_view_controller_kill_switch.go): the last value
+	// the device gave, off until it gives one, so the zero value is the
+	// default; whether a listener call has given one yet; and the notice the
+	// listeners last heard.
+	killSwitch                      bool
 	routeLocalHeard                 bool
 	notifiedKillSwitchNoticeVisible bool
 	routeLocalChangedSub            Sub
@@ -214,9 +215,7 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 		gridListeners: connect.NewCallbackList[GridListener](),
 
 		postQuantumUnavailableListeners: connect.NewCallbackList[PostQuantumUnavailableListener](),
-
-		routeLocal:                true,
-		killSwitchNoticeListeners: connect.NewCallbackList[KillSwitchNoticeListener](),
+		killSwitchNoticeListeners:       connect.NewCallbackList[KillSwitchNoticeListener](),
 	}
 	// if location := device.GetConnectLocation(); location != nil {
 	// 	vc.setConnected(true)

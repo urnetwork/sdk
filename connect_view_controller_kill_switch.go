@@ -69,7 +69,7 @@ func (self *ConnectViewController) GetKillSwitchNoticeVisible() bool {
 }
 
 func (self *ConnectViewController) killSwitchNoticeVisibleWithLock() bool {
-	return KillSwitchNoticeVisible(!self.routeLocal, self.connectionStatus)
+	return KillSwitchNoticeVisible(self.killSwitch, self.connectionStatus)
 }
 
 func (self *ConnectViewController) AddKillSwitchNoticeListener(listener KillSwitchNoticeListener) Sub {
@@ -115,7 +115,7 @@ func (self *ConnectViewController) setRouteLocal(routeLocal bool, fromListener b
 		if fromListener {
 			self.routeLocalHeard = true
 		}
-		self.routeLocal = routeLocal
+		self.killSwitch = !routeLocal
 	}()
 	self.killSwitchNoticeUpdated()
 }
