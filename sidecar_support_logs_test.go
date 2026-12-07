@@ -6,35 +6,66 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
 )
 
-// Reads the local preview manifest while the support release switch is off.
+// Reads the local preview manifest before and after the app's ring begins writing.
 func TestSidecarSupportLocalLogsCarryPreviewManifest(t *testing.T) {
-	support := newTestSidecarWorld(t).open(t).Support()
-	answer, err := support.Logs("")
-	if err != nil {
-		t.Fatal(err)
+	world := newTestSidecarWorld(t)
+	world.keyStore.setMode(testKeyStoreLocked)
+	local := world.open(t)
+	awaitTestSidecarState(t, local, sidecar.SidecarStateLocked, "")
+	if local.supportLog == nil {
+		t.Fatal("the local Sidecar opened without its support log")
 	}
-	var preview struct {
+	support := local.Support()
+	type preview struct {
 		Format   string                           `json:"format"`
 		Header   *sidecar.SupportLogBundleHeader  `json:"header"`
 		Events   []*sidecar.SupportLogBundleEvent `json:"events"`
 		Manifest *sidecar.SupportLogManifest      `json:"manifest"`
 	}
-	if err := json.Unmarshal([]byte(answer), &preview); err != nil {
+	readPreview := func() preview {
+		t.Helper()
+		answer, err := support.Logs("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got preview
+		if err := json.Unmarshal([]byte(answer), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Format != sidecar.SupportLogBundleFormat || got.Header == nil || got.Events == nil {
+			t.Fatalf("preview lost the local bundle document: %s", answer)
+		}
+		manifest := got.Manifest
+		if manifest == nil || manifest.Events != len(got.Events) || manifest.Events != got.Header.Events ||
+			manifest.First != got.Header.First || manifest.Last != got.Header.Last || manifest.ByteCount <= 0 ||
+			len(manifest.Sha256) != sha256.Size {
+			t.Fatalf("preview lacks the local bundle's manifest: %s", answer)
+		}
+		return got
+	}
+	empty := readPreview()
+	if len(empty.Events) != 0 || empty.Header.First != 0 || empty.Header.Last != 0 {
+		t.Fatalf("the deferred ring answered %d events over %d–%d", len(empty.Events), empty.Header.First, empty.Header.Last)
+	}
+
+	world.keyStore.setMode(testKeyStoreWorking)
+	if err := local.Core().Unlock(nil); err != nil {
 		t.Fatal(err)
 	}
-	if preview.Format != sidecar.SupportLogBundleFormat || preview.Header == nil || len(preview.Events) == 0 {
-		t.Fatalf("preview lost the local bundle document: %s", answer)
-	}
-	manifest := preview.Manifest
-	if manifest == nil || manifest.Events != len(preview.Events) || manifest.Events != preview.Header.Events ||
-		manifest.First != preview.Header.First || manifest.Last != preview.Header.Last || manifest.ByteCount <= 0 ||
-		len(manifest.Sha256) != sha256.Size {
-		t.Fatalf("preview lacks the local bundle's manifest: %s", answer)
+	awaitTestSupportLogWriting(t, local)
+	const fixtureRelease = "99.88.77"
+	local.supportLog.log.Event(sidecar.SupportLogCodeAppStarted, sidecar.SupportLogFieldRelease(fixtureRelease))
+	populated := readPreview()
+	if !slices.ContainsFunc(populated.Events, func(event *sidecar.SupportLogBundleEvent) bool {
+		return event != nil && event.Component == "app" && event.Code == "started" && event.Fields["release"] == fixtureRelease
+	}) {
+		t.Fatal("the preview did not include the app event recorded after the ring began writing")
 	}
 }
 
