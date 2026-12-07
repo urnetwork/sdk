@@ -29,12 +29,20 @@ void urnet_invoke_add_auth(urnet_add_auth_cb cb, void* user_data, const char* re
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_advanced_provider_settings_change(urnet_advanced_provider_settings_change_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_allow_foreground_change(urnet_allow_foreground_change_cb cb, void* user_data, bool allow_foreground) {
 	cb(user_data, allow_foreground);
 }
 
 void urnet_invoke_allow_product_updates(urnet_allow_product_updates_cb cb, void* user_data, bool p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_appearance_change(urnet_appearance_change_cb cb, void* user_data, const char* appearance) {
+	cb(user_data, appearance);
 }
 
 void urnet_invoke_auth_code_create(urnet_auth_code_create_cb cb, void* user_data, const char* result_json, const char* err_param) {

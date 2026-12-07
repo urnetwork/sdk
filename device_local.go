@@ -3278,7 +3278,7 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 		case *connect.RemoteUserNatMultiClient:
 			// every stored profile passed validatePerformanceProfile, the
 			// multi client's own validation, so the multi client takes it
-			_ = v.SetPerformanceProfile(toConnectPerformanceProfile(performanceProfile))
+			_ = v.SetPerformanceProfile(self.installedPerformanceProfile(performanceProfile))
 		}
 	}
 	// Preserve the public value contract even when this was only a
@@ -5973,7 +5973,7 @@ func (self *DeviceLocal) applyDestination(
 			settings.WindowSizeLimit = windowSizeLimit
 			settings.Log = self.log
 			settings.LocalDialContextSettings = self.settings.LocalDialContextSettings
-			settings.DefaultPerformanceProfile = toConnectPerformanceProfile(self.performanceProfile)
+			settings.DefaultPerformanceProfile = self.installedPerformanceProfile(self.performanceProfile)
 			// smart-routing tier (Phase 1): bake self.routingTier's knobs into
 			// the constructed baseline so a fresh window -- the very first one
 			// after a restart, or any later reconnect -- reflects the tier even
@@ -9655,6 +9655,53 @@ func toConnectPerformanceProfile(performanceProfile *PerformanceProfile) *connec
 		PostQuantumEncryption: performanceProfile.PostQuantumEncryption,
 	}
 	return p
+}
+
+// The connect profile the device installs for a profile: its Web or
+// Streaming window held to the mobile memory policy (boundPerformanceProfileWindow).
+// The device keeps and reports the profile as it was set.
+func (self *DeviceLocal) installedPerformanceProfile(performanceProfile *PerformanceProfile) *connect.PerformanceProfile {
+	if self.settings == nil {
+		return toConnectPerformanceProfile(performanceProfile)
+	}
+	return toConnectPerformanceProfile(boundPerformanceProfileWindow(
+		performanceProfile,
+		self.settings.MemoryTargetByteCount,
+		self.settings.LowMemoryProfile,
+	))
+}
+
+// Holds a Web or Streaming window of a memory-targeted device to the providers
+// the mobile memory policy gives Auto's quality window: 4 at the 24 MiB target,
+// 5 at 32, 10 at 64 (mobileTargetScaledCount). The fewest follows the most
+// down. Today's 2 to 4 and Fixed IP's one fit every target, so only a larger
+// choice (LocalState.SetMaxProviders) is cut. Auto, a desktop and a server
+// keep the profile as it is. Returns the profile itself when nothing is cut.
+func boundPerformanceProfileWindow(
+	performanceProfile *PerformanceProfile,
+	memoryTargetByteCount ByteCount,
+	mobile bool,
+) *PerformanceProfile {
+	if performanceProfile == nil || performanceProfile.WindowSize == nil ||
+		!mobileMemoryPolicyEnabledForPlatform(memoryTargetByteCount, mobile) {
+		return performanceProfile
+	}
+	switch performanceProfile.WindowType {
+	case WindowTypeQuality, WindowTypeSpeed:
+	default:
+		return performanceProfile
+	}
+	bound := mobileTargetScaledCount(mobileQualityWindowSize, memoryTargetByteCount)
+	windowSize := performanceProfile.WindowSize
+	if windowSize.WindowSizeMax <= bound && windowSize.WindowSizeMin <= bound &&
+		windowSize.WindowSizeHardMax <= bound {
+		return performanceProfile
+	}
+	bounded := clonePerformanceProfile(performanceProfile)
+	bounded.WindowSize.WindowSizeMax = min(windowSize.WindowSizeMax, bound)
+	bounded.WindowSize.WindowSizeMin = min(windowSize.WindowSizeMin, bounded.WindowSize.WindowSizeMax)
+	bounded.WindowSize.WindowSizeHardMax = min(windowSize.WindowSizeHardMax, bound)
+	return bounded
 }
 
 func toConnectWindowSize(windowSize *WindowSizeSettings) connect.WindowSizeSettings {

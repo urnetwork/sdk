@@ -1,0 +1,344 @@
+//go:build !ios_extension
+
+package sdk
+
+import (
+	"context"
+	"reflect"
+	"sync/atomic"
+	"testing"
+)
+
+type testingAdvancedListener struct {
+	count atomic.Int64
+}
+
+func (self *testingAdvancedListener) AdvancedProviderSettingsChanged() {
+	self.count.Add(1)
+}
+
+func testingAdvancedLocalState(t *testing.T) *LocalState {
+	localState := newLocalState(context.Background(), t.TempDir())
+	t.Cleanup(localState.Close)
+	return localState
+}
+
+func testingSummaryKinds(items *AdvancedSummaryItemList) []string {
+	kinds := []string{}
+	for _, item := range items.getAll() {
+		kinds = append(kinds, item.Kind)
+	}
+	return kinds
+}
+
+// With nothing chosen the profile is exactly the one every app built before the
+// setting existed: Auto with no window, Web and Streaming 2 to 4, Fixed IP one
+// exit, Fixed IP ignored under Auto. And nothing is summarized.
+func TestAdvancedDefaultsBuildTodaysProfiles(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if min, max := localState.GetMinProviders(), localState.GetMaxProviders(); min != 2 || max != 4 {
+		t.Fatalf("defaults %d to %d", min, max)
+	}
+	if summary := localState.GetAdvancedSummary(); summary.Len() != 0 {
+		t.Fatalf("defaults summarized as %v", testingSummaryKinds(summary))
+	}
+	cases := []struct {
+		windowType string
+		fixedIp    bool
+		want       *PerformanceProfile
+	}{
+		{windowType: WindowTypeAuto, want: &PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true}},
+		{windowType: WindowTypeAuto, fixedIp: true, want: &PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true}},
+		{windowType: "", want: &PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true}},
+		{windowType: WindowTypeQuality, want: &PerformanceProfile{
+			WindowType: WindowTypeQuality, PostQuantumEncryption: true,
+			WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4},
+		}},
+		{windowType: WindowTypeSpeed, want: &PerformanceProfile{
+			WindowType: WindowTypeSpeed, PostQuantumEncryption: true,
+			WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4},
+		}},
+		{windowType: WindowTypeQuality, fixedIp: true, want: &PerformanceProfile{
+			WindowType: WindowTypeQuality, PostQuantumEncryption: true,
+			WindowSize: &WindowSizeSettings{WindowSizeMin: 1, WindowSizeMax: 1},
+		}},
+		{windowType: WindowTypeSpeed, fixedIp: true, want: &PerformanceProfile{
+			WindowType: WindowTypeSpeed, PostQuantumEncryption: true,
+			WindowSize: &WindowSizeSettings{WindowSizeMin: 1, WindowSizeMax: 1},
+		}},
+	}
+	for _, c := range cases {
+		got := localState.BuildPerformanceProfile(c.windowType, c.fixedIp, false, true)
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%q fixed=%t: built %+v %+v, want %+v %+v", c.windowType, c.fixedIp, got, got.WindowSize, c.want, c.want.WindowSize)
+		}
+		if err := validatePerformanceProfile(got); err != nil {
+			t.Errorf("%q fixed=%t: the device refuses the built profile: %v", c.windowType, c.fixedIp, err)
+		}
+		if IsFixedIpPerformanceProfile(got) != (c.fixedIp && c.windowType != WindowTypeAuto && c.windowType != "") {
+			t.Errorf("%q fixed=%t: reads back as fixed ip %t", c.windowType, c.fixedIp, IsFixedIpPerformanceProfile(got))
+		}
+	}
+	allowDirect := localState.BuildPerformanceProfile(WindowTypeAuto, false, true, false)
+	if !allowDirect.AllowDirect || allowDirect.PostQuantumEncryption {
+		t.Fatalf("the orthogonal options did not carry: %+v", allowDirect)
+	}
+}
+
+// The chosen counts make Web and Streaming's window, and are summarized.
+func TestAdvancedProvidersMakeTheWebAndStreamingWindow(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.SetMinProviders(3); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.SetMaxProviders(6); err != nil {
+		t.Fatal(err)
+	}
+	profile := localState.BuildPerformanceProfile(WindowTypeQuality, false, false, true)
+	if profile.WindowSize.WindowSizeMin != 3 || profile.WindowSize.WindowSizeMax != 6 {
+		t.Fatalf("web window %+v", profile.WindowSize)
+	}
+	// Fixed IP is one exit whatever the counts
+	if fixed := localState.BuildPerformanceProfile(WindowTypeSpeed, true, false, true); !IsFixedIpPerformanceProfile(fixed) {
+		t.Fatalf("fixed ip window %+v", fixed.WindowSize)
+	}
+	summary := localState.GetAdvancedSummary()
+	if summary.Len() != 1 {
+		t.Fatalf("summary %v", testingSummaryKinds(summary))
+	}
+	if item := summary.Get(0); item.Kind != AdvancedSummaryKindProviders || item.MinProviders != 3 || item.MaxProviders != 6 {
+		t.Fatalf("summary item %+v", item)
+	}
+}
+
+// Only Fixed IP makes a window of one exit: the most is at least 2 and the
+// fewest at least 1; both stop at the bound; moving one past the other moves
+// the other with it.
+func TestAdvancedProviderBounds(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	upper := localState.GetMaxProvidersUpperBound()
+	if localState.GetMinProvidersLowerBound() != 1 || localState.GetMaxProvidersLowerBound() != 2 ||
+		localState.GetMinProvidersUpperBound() != upper || upper < 4 {
+		t.Fatalf("bounds %d-%d, %d-%d", localState.GetMinProvidersLowerBound(), localState.GetMinProvidersUpperBound(),
+			localState.GetMaxProvidersLowerBound(), upper)
+	}
+	steps := []struct {
+		name    string
+		set     func() error
+		wantMin int
+		wantMax int
+	}{
+		{name: "max to 1", set: func() error { return localState.SetMaxProviders(1) }, wantMin: 2, wantMax: 2},
+		{name: "min to 0", set: func() error { return localState.SetMinProviders(0) }, wantMin: 1, wantMax: 2},
+		{name: "min past max", set: func() error { return localState.SetMinProviders(5) }, wantMin: 5, wantMax: 5},
+		{name: "max below min", set: func() error { return localState.SetMaxProviders(3) }, wantMin: 3, wantMax: 3},
+		{name: "max past bound", set: func() error { return localState.SetMaxProviders(upper + 7) }, wantMin: 3, wantMax: upper},
+		{name: "min past bound", set: func() error { return localState.SetMinProviders(upper + 1) }, wantMin: upper, wantMax: upper},
+	}
+	for _, step := range steps {
+		if err := step.set(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		min, max := localState.GetMinProviders(), localState.GetMaxProviders()
+		if min != step.wantMin || max != step.wantMax {
+			t.Fatalf("%s: %d to %d, want %d to %d", step.name, min, max, step.wantMin, step.wantMax)
+		}
+		profile := localState.BuildPerformanceProfile(WindowTypeQuality, false, false, true)
+		if IsFixedIpPerformanceProfile(profile) {
+			t.Fatalf("%s: the advanced counts made a fixed ip window", step.name)
+		}
+		if err := validatePerformanceProfile(profile); err != nil {
+			t.Fatalf("%s: the device refuses the built profile: %v", step.name, err)
+		}
+	}
+}
+
+// The fewest at its default behaves as no choice in every mode, so it is stored
+// as none and summarizes nothing. The most at its default is a choice: Auto
+// applies the most only once the user chose one.
+func TestAdvancedDefaultFewestIsNoChoiceButTheMostIs(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.SetMinProviders(3); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.SetMinProviders(2); err != nil {
+		t.Fatal(err)
+	}
+	if summary := localState.GetAdvancedSummary(); summary.Len() != 0 {
+		t.Fatalf("the default fewest summarized as %v", testingSummaryKinds(summary))
+	}
+	if err := localState.SetMaxProviders(4); err != nil {
+		t.Fatal(err)
+	}
+	summary := localState.GetAdvancedSummary()
+	if summary.Len() != 1 || summary.Get(0).MinProviders != 2 || summary.Get(0).MaxProviders != 4 {
+		t.Fatalf("a chosen most of 4 summarized as %v", testingSummaryKinds(summary))
+	}
+}
+
+// Every setting is summarized in the editor's order, the excluded exit
+// locations by their count; the reset puts every advanced setting back and
+// leaves the excluded list alone.
+func TestAdvancedSummaryAndReset(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	places := testingNewExitPlaces()
+	backup := testingNewExitPlaces().region
+	steps := []func() error{
+		func() error { return localState.SetFixedIpBackup(backup) },
+		func() error { return localState.AddExcludedExitLocation(places.region) },
+		func() error { return localState.AddExcludedExitLocation(places.otherCountry) },
+		func() error { return localState.SetCarrier("carrier-a", "Carrier A") },
+		func() error { return localState.SetUniqueIp(true) },
+		func() error { return localState.SetResidentialOnly(true) },
+		func() error { return localState.SetMaxProviders(6) },
+	}
+	for _, step := range steps {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	summary := localState.GetAdvancedSummary()
+	want := []string{
+		AdvancedSummaryKindProviders,
+		AdvancedSummaryKindResidentialOnly,
+		AdvancedSummaryKindUniqueIp,
+		AdvancedSummaryKindCarrier,
+		AdvancedSummaryKindExcludedLocations,
+		AdvancedSummaryKindFixedIpBackup,
+	}
+	if kinds := testingSummaryKinds(summary); !reflect.DeepEqual(kinds, want) {
+		t.Fatalf("summary %v, want %v", kinds, want)
+	}
+	if item := summary.Get(3); item.CarrierId != "carrier-a" || item.CarrierName != "Carrier A" {
+		t.Fatalf("carrier item %+v", item)
+	}
+	if item := summary.Get(4); item.Count != 2 {
+		t.Fatalf("excluded item %+v", item)
+	}
+	if item := summary.Get(5); item.FixedIpBackup == nil || item.FixedIpBackup.ConnectLocationId.Cmp(backup.ConnectLocationId) != 0 {
+		t.Fatalf("backup item %+v", item)
+	}
+	if backup := localState.GetFixedIpBackup(); backup.ProviderCount != 0 || backup.Name != "Region B" {
+		t.Fatalf("the backup is stored as %+v", backup)
+	}
+
+	if err := localState.ResetAdvancedToDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	if kinds := testingSummaryKinds(localState.GetAdvancedSummary()); !reflect.DeepEqual(kinds, []string{AdvancedSummaryKindExcludedLocations}) {
+		t.Fatalf("after the reset the summary is %v", kinds)
+	}
+	if localState.GetResidentialOnly() || localState.GetUniqueIp() || localState.GetCarrierId() != "" ||
+		localState.GetCarrierName() != "" || localState.GetFixedIpBackup() != nil ||
+		localState.GetMinProviders() != 2 || localState.GetMaxProviders() != 4 {
+		t.Fatal("the reset left a setting")
+	}
+}
+
+// Best available cannot be a backup, and is refused without a change.
+func TestAdvancedFixedIpBackupRefusesBestAvailable(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	listener := &testingAdvancedListener{}
+	sub := localState.AddAdvancedProviderSettingsChangeListener(listener)
+	defer sub.Close()
+	bestAvailable := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
+	if err := localState.SetFixedIpBackup(bestAvailable); err == nil {
+		t.Fatal("best available was accepted")
+	}
+	exit := &ConnectLocation{ConnectLocationId: &ConnectLocationId{ClientId: NewId()}, Name: "an exit"}
+	if err := localState.SetFixedIpBackup(exit); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.SetFixedIpBackup(nil); err != nil {
+		t.Fatal(err)
+	}
+	if listener.count.Load() != 2 || localState.GetFixedIpBackup() != nil {
+		t.Fatalf("heard %d changes, backup %+v", listener.count.Load(), localState.GetFixedIpBackup())
+	}
+}
+
+// The listener hears each change, of the settings and of the excluded list
+// their summary counts, and a sign-out; never an unchanged write.
+func TestAdvancedListenerHearsEachChange(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	listener := &testingAdvancedListener{}
+	sub := localState.AddAdvancedProviderSettingsChangeListener(listener)
+	defer sub.Close()
+	places := testingNewExitPlaces()
+	steps := []struct {
+		name    string
+		step    func() error
+		changes int64
+	}{
+		{name: "residential on", step: func() error { return localState.SetResidentialOnly(true) }, changes: 1},
+		{name: "residential on again", step: func() error { return localState.SetResidentialOnly(true) }, changes: 0},
+		{name: "default fewest", step: func() error { return localState.SetMinProviders(2) }, changes: 0},
+		{name: "exclude", step: func() error { return localState.AddExcludedExitLocation(places.country) }, changes: 1},
+		{name: "exclude again", step: func() error { return localState.AddExcludedExitLocation(places.country) }, changes: 0},
+		{name: "include", step: func() error { return localState.RemoveExcludedExitLocation(places.country) }, changes: 1},
+		{name: "favorite", step: func() error { return localState.AddFavoriteLocation(places.city) }, changes: 0},
+		{name: "reset", step: localState.ResetAdvancedToDefaults, changes: 1},
+		{name: "reset again", step: localState.ResetAdvancedToDefaults, changes: 0},
+		{name: "unique on", step: func() error { return localState.SetUniqueIp(true) }, changes: 1},
+		{name: "sign out", step: localState.Logout, changes: 1},
+	}
+	for _, step := range steps {
+		before := listener.count.Load()
+		if err := step.step(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		if changes := listener.count.Load() - before; changes != step.changes {
+			t.Fatalf("%s: heard %d changes, want %d", step.name, changes, step.changes)
+		}
+	}
+}
+
+// A sign-out removes the settings with the account's others, and a write while
+// signed out is dropped, as the profile's is.
+func TestAdvancedSettingsGoWithTheAccount(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.SetMaxProviders(7); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.SetResidentialOnly(true); err != nil {
+		t.Fatal(err)
+	}
+	if keptAcrossSignOut(advancedProviderSettingsFileName) {
+		t.Fatal("a sign-out keeps the advanced settings")
+	}
+	if err := localState.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if localState.GetMaxProviders() != 4 || localState.GetResidentialOnly() {
+		t.Fatal("the settings outlived the sign-out")
+	}
+	if err := localState.SetUniqueIp(true); err != nil {
+		t.Fatal(err)
+	}
+	if localState.GetUniqueIp() {
+		t.Fatal("a write while signed out was kept")
+	}
+}
+
+// iOS's device runs the 32 MiB policy: its bound is that policy's window (5).
+// Every other platform offers up to the 64 MiB window (10).
+func TestAdvancedProvidersUpperBoundPerPlatform(t *testing.T) {
+	for goos, want := range map[string]int{"ios": 5, "android": 10, "darwin": 10, "windows": 10, "linux": 10} {
+		if got := advancedProviderSettingsSettingsForPlatform(goos).MaxProvidersUpperBound; got != want {
+			t.Errorf("%s: bound %d, want %d", goos, got, want)
+		}
+	}
+}
+
+// A record written outside the bounds reads inside them.
+func TestAdvancedStoredRecordIsNormalized(t *testing.T) {
+	settings := advancedProviderSettingsSettingsForPlatform("android")
+	stored := advancedProviderSettings{MinProviders: 40, MaxProviders: 1, CarrierName: "orphan"}.normal(settings)
+	// the fewest moved to the most, 2, which is the default fewest: none
+	if stored.MinProviders != 0 || stored.MaxProviders != 2 || stored.CarrierName != "" {
+		t.Fatalf("normal %+v", stored)
+	}
+	if stored.minProviders(settings) != 2 || stored.maxProviders(settings) != 2 {
+		t.Fatalf("effective %d to %d", stored.minProviders(settings), stored.maxProviders(settings))
+	}
+}

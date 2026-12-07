@@ -19,10 +19,14 @@ typedef void (*urnet_active_network_space_change_cb)(void* user_data, uint64_t n
 void urnet_invoke_active_network_space_change(urnet_active_network_space_change_cb cb, void* user_data, uint64_t network_space);
 typedef void (*urnet_add_auth_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_add_auth(urnet_add_auth_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_advanced_provider_settings_change_cb)(void* user_data);
+void urnet_invoke_advanced_provider_settings_change(urnet_advanced_provider_settings_change_cb cb, void* user_data);
 typedef void (*urnet_allow_foreground_change_cb)(void* user_data, bool allow_foreground);
 void urnet_invoke_allow_foreground_change(urnet_allow_foreground_change_cb cb, void* user_data, bool allow_foreground);
 typedef void (*urnet_allow_product_updates_cb)(void* user_data, bool p0);
 void urnet_invoke_allow_product_updates(urnet_allow_product_updates_cb cb, void* user_data, bool p0);
+typedef void (*urnet_appearance_change_cb)(void* user_data, const char* appearance);
+void urnet_invoke_appearance_change(urnet_appearance_change_cb cb, void* user_data, const char* appearance);
 typedef void (*urnet_auth_code_create_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_auth_code_create(urnet_auth_code_create_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_auth_code_login_cb)(void* user_data, const char* result_json, const char* err_param);
