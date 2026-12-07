@@ -79,6 +79,7 @@ module URnetwork
       callback :urnet_dns_lookups_cb, [:pointer], :void
       callback :urnet_dns_resolver_settings_change_cb, [:pointer, :string], :void
       callback :urnet_dns_resolver_status_change_cb, [:pointer, :string], :void
+      callback :urnet_exit_filter_status_change_cb, [:pointer, :string], :void
       callback :urnet_extender_provide_status_change_cb, [:pointer, :string], :void
       callback :urnet_extender_status_change_cb, [:pointer, :string], :void
       callback :urnet_extender_view_controller_cb, [:pointer, :string], :void
@@ -86,6 +87,7 @@ module URnetwork
       callback :urnet_feedback_send_success_cb, [:pointer], :void
       callback :urnet_filtered_locations_cb, [:pointer, :string, :string], :void
       callback :urnet_find_locations_cb, [:pointer, :string, :string], :void
+      callback :urnet_find_provider_carriers_cb, [:pointer, :string, :string], :void
       callback :urnet_find_providers2_cb, [:pointer, :string, :string], :void
       callback :urnet_find_providers_cb, [:pointer, :string, :string], :void
       callback :urnet_flow_owner_lookup_cb, [:pointer, :int64, :int64, :string, :int64, :string, :int64], :pointer
@@ -164,6 +166,7 @@ module URnetwork
       callback :urnet_provide_secret_keys_cb, [:pointer, :string], :void
       callback :urnet_provide_share_status_change_cb, [:pointer, :string], :void
       callback :urnet_provider_identity_change_cb, [:pointer], :void
+      callback :urnet_provider_speed_check_cb, [:pointer], :void
       callback :urnet_provider_status_cb, [:pointer], :void
       callback :urnet_provider_transport_settings_change_cb, [:pointer, :string], :void
       callback :urnet_provider_transport_status_change_cb, [:pointer, :string], :void
@@ -365,6 +368,7 @@ module URnetwork
       attach_function :urnet_api_device_set_name, [:uint64, :string, :urnet_device_set_name_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_dismiss_account_sign_in_notice, [:uint64], :void, blocking: true
       attach_function :urnet_api_find_locations, [:uint64, :string, :urnet_find_locations_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_find_provider_carriers, [:uint64, :string, :urnet_find_provider_carriers_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_provider_locations, [:uint64, :string, :urnet_find_locations_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_providers, [:uint64, :string, :urnet_find_providers_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_providers2, [:uint64, :string, :urnet_find_providers2_cb, :pointer], :void, blocking: true
@@ -717,6 +721,7 @@ module URnetwork
       attach_function :urnet_device_add_dns_resolver_status_change_listener, [:uint64, :urnet_dns_resolver_status_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_device_add_egress_contract_details_change_listener, [:uint64, :urnet_contract_details_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_device_add_egress_contract_stats_change_listener, [:uint64, :urnet_contract_stats_change_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_device_add_exit_filter_status_change_listener, [:uint64, :urnet_exit_filter_status_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_device_add_extender_provide_status_change_listener, [:uint64, :urnet_extender_provide_status_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_device_add_extender_status_change_listener, [:uint64, :urnet_extender_status_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_device_add_hotspot_proxy_device_event_listener, [:uint64, :urnet_hotspot_proxy_device_event_cb, :pointer], :uint64, blocking: true
@@ -785,6 +790,7 @@ module URnetwork
       attach_function :urnet_device_get_done, [:uint64], :bool, blocking: true
       attach_function :urnet_device_get_egress_contract_details, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_get_egress_contract_stats, [:uint64], :pointer, blocking: true
+      attach_function :urnet_device_get_exit_filter_status, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_get_extender_provide_status, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_get_extender_stats, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_get_extender_status, [:uint64], :pointer, blocking: true
@@ -876,6 +882,7 @@ module URnetwork
       attach_function :urnet_device_set_tunnel_started, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_vpn_interface_while_offline, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_shuffle, [:uint64], :void, blocking: true
+      attach_function :urnet_device_test_connected_providers, [:uint64], :int64, blocking: true
       attach_function :urnet_device_upload_logs, [:uint64, :string, :urnet_upload_logs_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_add_local_state_save_listener, [:uint64, :urnet_local_state_save_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_device_local_add_receive_packet, [:uint64, :urnet_receive_packet_cb, :pointer], :uint64, blocking: true
@@ -958,6 +965,7 @@ module URnetwork
       attach_function :urnet_device_local_open_provide_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_provider_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_provider_locations_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_provider_speed_check_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_provider_status_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_proxy_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_referral_code_view_controller, [:uint64], :uint64, blocking: true
@@ -1104,6 +1112,7 @@ module URnetwork
       attach_function :urnet_device_remote_open_provide_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_provider_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_provider_locations_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_provider_speed_check_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_provider_status_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_proxy_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_referral_code_view_controller, [:uint64], :uint64, blocking: true
@@ -1532,6 +1541,16 @@ module URnetwork
       attach_function :urnet_provider_locations_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_provider_locations_view_controller_step_selection, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_provider_locations_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_add_listener, [:uint64, :urnet_provider_speed_check_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_get_has_slow_providers, [:uint64], :bool, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_get_results, [:uint64], :pointer, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_get_running, [:uint64], :bool, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_get_tested, [:uint64], :bool, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_remove_slow_providers, [:uint64], :int64, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_test_connected_providers, [:uint64], :void, blocking: true
       attach_function :urnet_provider_status_view_controller_add_provider_status_listener, [:uint64, :urnet_provider_status_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_provider_status_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_provider_status_view_controller_get_admission, [:uint64], :pointer, blocking: true
@@ -1831,6 +1850,7 @@ module URnetwork
       attach_function :urnet_extender_hosts, [:string], :pointer, blocking: true
       attach_function :urnet_extender_root_public_keys, [:string, :string], :pointer, blocking: true
       attach_function :urnet_fetch_approval_page_descriptor, [:string, :string, :int64, :int64], :pointer, blocking: true
+      attach_function :urnet_find_provider_carriers_args_for_location, [:string], :pointer, blocking: true
       attach_function :urnet_flush_glog, [], :void, blocking: true
       attach_function :urnet_format_alpha, [:int64], :pointer, blocking: true
       attach_function :urnet_format_alpha_amount, [:int64], :pointer, blocking: true

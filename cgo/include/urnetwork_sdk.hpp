@@ -503,6 +503,10 @@ inline constexpr const char* EventStoreSolana = "solana";
 inline constexpr const char* EventStoreStripe = "stripe";
 inline constexpr const char* EventStoreZcash = "zcash";
 inline constexpr const char* EventWidgetAdded = "widget.added";
+inline constexpr const char* ExitFilterStatusCarrierUnsupported = "carrier_unsupported";
+inline constexpr const char* ExitFilterStatusNoResidentialSupply = "no_residential_supply";
+inline constexpr const char* ExitFilterStatusNone = "";
+inline constexpr const char* ExitFilterStatusUpgradeRequired = "upgrade_required";
 inline constexpr const char* ExitWindowTypeLimited = "limited";
 inline constexpr const char* ExperimentSurfaceEmailSequence = "email.sequence";
 inline constexpr const char* ExperimentSurfaceOfferAccount = "offer.account";
@@ -1152,6 +1156,7 @@ class ProFeaturesNoticeTracker;
 class ProFeaturesViewController;
 class ProvideViewController;
 class ProviderLocationsViewController;
+class ProviderSpeedCheckViewController;
 class ProviderStatusViewController;
 class ProxyDevice;
 class ProxyViewController;
@@ -1223,6 +1228,7 @@ struct AuthLoginWithPasswordResultNetwork;
 struct AuthVerifySendError;
 struct AuthLoginWithPasswordResultVerification;
 struct AuthLoginWithPasswordResult;
+struct FixedIpBackupSpec;
 struct WindowSizeSettings;
 struct PerformanceProfile;
 struct ProxyDeviceState;
@@ -1355,6 +1361,8 @@ struct FeedbackSendResult;
 struct FilteredLocations;
 struct FindLocationsArgs;
 struct FindLocationsResult;
+struct FindProviderCarriersArgs;
+struct FindProviderCarriersResult;
 struct FindProviders2Args;
 struct FindProviders2Error;
 struct FindProviders2Result;
@@ -1486,11 +1494,13 @@ struct ProvideShareLimits;
 struct ProvideShareStatus;
 struct ProviderAdmission;
 struct ProviderAppearanceHistogram;
+struct ProviderCarrier;
 struct ProviderFamilyTransportStatus;
 struct ProviderGridPoint;
 struct ProviderIdentity;
 struct ProviderRankingNumber;
 struct ProviderSpec;
+struct ProviderSpeedResult;
 struct ProviderStatusCountry;
 struct ProviderStatusProvided;
 struct ProviderStatus;
@@ -1740,10 +1750,12 @@ using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
 using PointsLeaderboardRowList = std::vector<PointsLeaderboardRow>;
 using ProbeResultList = std::vector<ProbeResult>;
 using ProvideSecretKeyList = std::vector<ProvideSecretKey>;
+using ProviderCarrierList = std::vector<ProviderCarrier>;
 using ProviderGridPointList = std::vector<ProviderGridPoint>;
 using ProviderIdentityList = std::vector<ProviderIdentity>;
 using ProviderRankingNumberList = std::vector<ProviderRankingNumber>;
 using ProviderSpecList = std::vector<ProviderSpec>;
+using ProviderSpeedResultList = std::vector<ProviderSpeedResult>;
 using ProviderStatusList = std::vector<ProviderStatus>;
 using ProviderStatusReasonLineList = std::vector<ProviderStatusReasonLine>;
 using PublicAccountApiKeyList = std::vector<PublicAccountApiKey>;
@@ -2114,6 +2126,12 @@ struct AuthLoginWithPasswordResult {
 	std::optional<ApiError> error;
 };
 
+struct FixedIpBackupSpec {
+	std::optional<std::string> client_id;
+	std::optional<std::string> location_id;
+	std::optional<std::string> location_group_id;
+};
+
 struct WindowSizeSettings {
 	int64_t window_size_min{};
 	int64_t window_size_min_p2p_only{};
@@ -2129,6 +2147,10 @@ struct PerformanceProfile {
 	std::optional<WindowSizeSettings> window_size;
 	bool allow_direct{};
 	bool post_quantum_encryption{};
+	std::optional<int64_t> auto_window_size_limit;
+	std::optional<bool> residential_only;
+	std::optional<std::string> carrier_id;
+	std::optional<FixedIpBackupSpec> fixed_ip_backup;
 };
 
 struct ProxyDeviceState {
@@ -3237,6 +3259,17 @@ struct Exit {
 	int64_t ProviderBlockEgressPacketCount{};
 	int64_t ProviderBlockEgressByteCount{};
 	int64_t ProviderDiagnosticsSequence{};
+	std::optional<std::string> ProviderClientId;
+	double RttMillis{};
+	bool HasRtt{};
+	double JitterMillis{};
+	bool HasJitter{};
+	int64_t GoodputBytesPerSecond{};
+	int64_t TestedMillis{};
+	int32_t TestSampleCount{};
+	int32_t TestLostCount{};
+	double TestLatencyMillis{};
+	double TestJitterMillis{};
 };
 
 struct ExperimentAssignment {
@@ -3472,6 +3505,15 @@ struct FindLocationsResult {
 	int64_t city_count{};
 	int64_t stable_count{};
 	int64_t strong_privacy_count{};
+};
+
+struct FindProviderCarriersArgs {
+	std::optional<std::string> location_id;
+	std::optional<std::string> location_group_id;
+};
+
+struct FindProviderCarriersResult {
+	std::optional<ProviderCarrierList> carriers;
 };
 
 struct FindProviders2Args {
@@ -4559,6 +4601,12 @@ struct ProviderAppearanceHistogram {
 	std::optional<Int64List> appearances_per_minute;
 };
 
+struct ProviderCarrier {
+	std::string carrier_id{};
+	std::string name{};
+	int64_t provider_count{};
+};
+
 struct ProviderFamilyTransportStatus {
 	bool HasIpv4{};
 	std::string Ipv4State{};
@@ -4609,6 +4657,19 @@ struct ProviderSpec {
 	std::optional<std::string> location_group_id;
 	std::optional<std::string> client_id;
 	std::optional<bool> best_available;
+};
+
+struct ProviderSpeedResult {
+	std::optional<std::string> ClientId;
+	std::string Country{};
+	std::string CountryCode{};
+	std::string Region{};
+	std::string City{};
+	bool HasLatency{};
+	double LatencyMillis{};
+	bool HasSpeed{};
+	int64_t SpeedBytesPerSecond{};
+	bool Slow{};
 };
 
 struct ProviderStatusCountry {
@@ -6169,6 +6230,8 @@ inline void to_json(nlohmann::json& j, const AuthLoginWithPasswordResultVerifica
 inline void from_json(const nlohmann::json& j, AuthLoginWithPasswordResultVerification& v);
 inline void to_json(nlohmann::json& j, const AuthLoginWithPasswordResult& v);
 inline void from_json(const nlohmann::json& j, AuthLoginWithPasswordResult& v);
+inline void to_json(nlohmann::json& j, const FixedIpBackupSpec& v);
+inline void from_json(const nlohmann::json& j, FixedIpBackupSpec& v);
 inline void to_json(nlohmann::json& j, const WindowSizeSettings& v);
 inline void from_json(const nlohmann::json& j, WindowSizeSettings& v);
 inline void to_json(nlohmann::json& j, const PerformanceProfile& v);
@@ -6433,6 +6496,10 @@ inline void to_json(nlohmann::json& j, const FindLocationsArgs& v);
 inline void from_json(const nlohmann::json& j, FindLocationsArgs& v);
 inline void to_json(nlohmann::json& j, const FindLocationsResult& v);
 inline void from_json(const nlohmann::json& j, FindLocationsResult& v);
+inline void to_json(nlohmann::json& j, const FindProviderCarriersArgs& v);
+inline void from_json(const nlohmann::json& j, FindProviderCarriersArgs& v);
+inline void to_json(nlohmann::json& j, const FindProviderCarriersResult& v);
+inline void from_json(const nlohmann::json& j, FindProviderCarriersResult& v);
 inline void to_json(nlohmann::json& j, const FindProviders2Args& v);
 inline void from_json(const nlohmann::json& j, FindProviders2Args& v);
 inline void to_json(nlohmann::json& j, const FindProviders2Error& v);
@@ -6695,6 +6762,8 @@ inline void to_json(nlohmann::json& j, const ProviderAdmission& v);
 inline void from_json(const nlohmann::json& j, ProviderAdmission& v);
 inline void to_json(nlohmann::json& j, const ProviderAppearanceHistogram& v);
 inline void from_json(const nlohmann::json& j, ProviderAppearanceHistogram& v);
+inline void to_json(nlohmann::json& j, const ProviderCarrier& v);
+inline void from_json(const nlohmann::json& j, ProviderCarrier& v);
 inline void to_json(nlohmann::json& j, const ProviderFamilyTransportStatus& v);
 inline void from_json(const nlohmann::json& j, ProviderFamilyTransportStatus& v);
 inline void to_json(nlohmann::json& j, const ProviderGridPoint& v);
@@ -6705,6 +6774,8 @@ inline void to_json(nlohmann::json& j, const ProviderRankingNumber& v);
 inline void from_json(const nlohmann::json& j, ProviderRankingNumber& v);
 inline void to_json(nlohmann::json& j, const ProviderSpec& v);
 inline void from_json(const nlohmann::json& j, ProviderSpec& v);
+inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v);
+inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v);
 inline void to_json(nlohmann::json& j, const ProviderStatusCountry& v);
 inline void from_json(const nlohmann::json& j, ProviderStatusCountry& v);
 inline void to_json(nlohmann::json& j, const ProviderStatusProvided& v);
@@ -8857,6 +8928,39 @@ inline void from_json(const nlohmann::json& j, AuthLoginWithPasswordResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const FixedIpBackupSpec& v) {
+	j = nlohmann::json::object();
+	if (v.client_id) {
+		j["client_id"] = *v.client_id;
+	}
+	if (v.location_id) {
+		j["location_id"] = *v.location_id;
+	}
+	if (v.location_group_id) {
+		j["location_group_id"] = *v.location_group_id;
+	}
+}
+inline void from_json(const nlohmann::json& j, FixedIpBackupSpec& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("client_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_id = std::move(tmp);
+	}
+	if (auto it = j.find("location_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_id = std::move(tmp);
+	}
+	if (auto it = j.find("location_group_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_group_id = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const WindowSizeSettings& v) {
 	j = nlohmann::json::object();
 	j["window_size_min"] = v.window_size_min;
@@ -8902,6 +9006,18 @@ inline void to_json(nlohmann::json& j, const PerformanceProfile& v) {
 	}
 	j["allow_direct"] = v.allow_direct;
 	j["post_quantum_encryption"] = v.post_quantum_encryption;
+	if (v.auto_window_size_limit) {
+		j["auto_window_size_limit"] = *v.auto_window_size_limit;
+	}
+	if (v.residential_only) {
+		j["residential_only"] = *v.residential_only;
+	}
+	if (v.carrier_id) {
+		j["carrier_id"] = *v.carrier_id;
+	}
+	if (v.fixed_ip_backup) {
+		j["fixed_ip_backup"] = *v.fixed_ip_backup;
+	}
 }
 inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 	if (!j.is_object()) {
@@ -8920,6 +9036,26 @@ inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 	}
 	if (auto it = j.find("post_quantum_encryption"); it != j.end() && !it->is_null()) {
 		it->get_to(v.post_quantum_encryption);
+	}
+	if (auto it = j.find("auto_window_size_limit"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.auto_window_size_limit = std::move(tmp);
+	}
+	if (auto it = j.find("residential_only"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.residential_only = std::move(tmp);
+	}
+	if (auto it = j.find("carrier_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.carrier_id = std::move(tmp);
+	}
+	if (auto it = j.find("fixed_ip_backup"); it != j.end() && !it->is_null()) {
+		FixedIpBackupSpec tmp{};
+		it->get_to(tmp);
+		v.fixed_ip_backup = std::move(tmp);
 	}
 }
 
@@ -13836,6 +13972,19 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["ProviderBlockEgressPacketCount"] = v.ProviderBlockEgressPacketCount;
 	j["ProviderBlockEgressByteCount"] = v.ProviderBlockEgressByteCount;
 	j["ProviderDiagnosticsSequence"] = v.ProviderDiagnosticsSequence;
+	if (v.ProviderClientId) {
+		j["ProviderClientId"] = *v.ProviderClientId;
+	}
+	j["RttMillis"] = v.RttMillis;
+	j["HasRtt"] = v.HasRtt;
+	j["JitterMillis"] = v.JitterMillis;
+	j["HasJitter"] = v.HasJitter;
+	j["GoodputBytesPerSecond"] = v.GoodputBytesPerSecond;
+	j["TestedMillis"] = v.TestedMillis;
+	j["TestSampleCount"] = v.TestSampleCount;
+	j["TestLostCount"] = v.TestLostCount;
+	j["TestLatencyMillis"] = v.TestLatencyMillis;
+	j["TestJitterMillis"] = v.TestJitterMillis;
 }
 inline void from_json(const nlohmann::json& j, Exit& v) {
 	if (!j.is_object()) {
@@ -13917,6 +14066,41 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("ProviderDiagnosticsSequence"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProviderDiagnosticsSequence);
+	}
+	if (auto it = j.find("ProviderClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ProviderClientId = std::move(tmp);
+	}
+	if (auto it = j.find("RttMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RttMillis);
+	}
+	if (auto it = j.find("HasRtt"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasRtt);
+	}
+	if (auto it = j.find("JitterMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.JitterMillis);
+	}
+	if (auto it = j.find("HasJitter"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasJitter);
+	}
+	if (auto it = j.find("GoodputBytesPerSecond"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GoodputBytesPerSecond);
+	}
+	if (auto it = j.find("TestedMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestedMillis);
+	}
+	if (auto it = j.find("TestSampleCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSampleCount);
+	}
+	if (auto it = j.find("TestLostCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLostCount);
+	}
+	if (auto it = j.find("TestLatencyMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLatencyMillis);
+	}
+	if (auto it = j.find("TestJitterMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestJitterMillis);
 	}
 }
 
@@ -14898,6 +15082,48 @@ inline void from_json(const nlohmann::json& j, FindLocationsResult& v) {
 	}
 	if (auto it = j.find("strong_privacy_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.strong_privacy_count);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const FindProviderCarriersArgs& v) {
+	j = nlohmann::json::object();
+	if (v.location_id) {
+		j["location_id"] = *v.location_id;
+	}
+	if (v.location_group_id) {
+		j["location_group_id"] = *v.location_group_id;
+	}
+}
+inline void from_json(const nlohmann::json& j, FindProviderCarriersArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("location_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_id = std::move(tmp);
+	}
+	if (auto it = j.find("location_group_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_group_id = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const FindProviderCarriersResult& v) {
+	j = nlohmann::json::object();
+	if (v.carriers) {
+		j["carriers"] = *v.carriers;
+	}
+}
+inline void from_json(const nlohmann::json& j, FindProviderCarriersResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("carriers"); it != j.end() && !it->is_null()) {
+		ProviderCarrierList tmp{};
+		it->get_to(tmp);
+		v.carriers = std::move(tmp);
 	}
 }
 
@@ -20056,6 +20282,27 @@ inline void from_json(const nlohmann::json& j, ProviderAppearanceHistogram& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ProviderCarrier& v) {
+	j = nlohmann::json::object();
+	j["carrier_id"] = v.carrier_id;
+	j["name"] = v.name;
+	j["provider_count"] = v.provider_count;
+}
+inline void from_json(const nlohmann::json& j, ProviderCarrier& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("carrier_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.carrier_id);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("provider_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.provider_count);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ProviderFamilyTransportStatus& v) {
 	j = nlohmann::json::object();
 	j["HasIpv4"] = v.HasIpv4;
@@ -20290,6 +20537,59 @@ inline void from_json(const nlohmann::json& j, ProviderSpec& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.best_available = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
+	j = nlohmann::json::object();
+	if (v.ClientId) {
+		j["ClientId"] = *v.ClientId;
+	}
+	j["Country"] = v.Country;
+	j["CountryCode"] = v.CountryCode;
+	j["Region"] = v.Region;
+	j["City"] = v.City;
+	j["HasLatency"] = v.HasLatency;
+	j["LatencyMillis"] = v.LatencyMillis;
+	j["HasSpeed"] = v.HasSpeed;
+	j["SpeedBytesPerSecond"] = v.SpeedBytesPerSecond;
+	j["Slow"] = v.Slow;
+}
+inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ClientId = std::move(tmp);
+	}
+	if (auto it = j.find("Country"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Country);
+	}
+	if (auto it = j.find("CountryCode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CountryCode);
+	}
+	if (auto it = j.find("Region"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Region);
+	}
+	if (auto it = j.find("City"); it != j.end() && !it->is_null()) {
+		it->get_to(v.City);
+	}
+	if (auto it = j.find("HasLatency"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasLatency);
+	}
+	if (auto it = j.find("LatencyMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LatencyMillis);
+	}
+	if (auto it = j.find("HasSpeed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasSpeed);
+	}
+	if (auto it = j.find("SpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedBytesPerSecond);
+	}
+	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Slow);
 	}
 }
 
@@ -26971,6 +27271,7 @@ using DnsLookupWindowChangeListener = std::function<void(std::optional<DnsLookup
 using DnsLookupsListener = std::function<void()>;
 using DnsResolverSettingsChangeListener = std::function<void(std::optional<DnsResolverSettings> dns_resolver_settings)>;
 using DnsResolverStatusChangeListener = std::function<void(std::optional<DnsResolverStatus> dns_resolver_status)>;
+using ExitFilterStatusChangeListener = std::function<void(std::string exit_filter_status)>;
 using ExtenderProvideStatusChangeListener = std::function<void(std::optional<ExtenderProvideStatus> status)>;
 using ExtenderStatusChangeListener = std::function<void(std::optional<ExtenderStatus> status)>;
 using ExtenderViewControllerListener = std::function<void(std::optional<ExtenderStatus> status)>;
@@ -26978,6 +27279,7 @@ using FeedbackSendErrorListener = std::function<void(std::string p0)>;
 using FeedbackSendSuccessListener = std::function<void()>;
 using FilteredLocationsListener = std::function<void(std::optional<FilteredLocations> locations, std::string state)>;
 using FindLocationsCallback = std::function<void(std::optional<FindLocationsResult> result, std::optional<std::string> err_param)>;
+using FindProviderCarriersCallback = std::function<void(std::optional<FindProviderCarriersResult> result, std::optional<std::string> err_param)>;
 using FindProviders2Callback = std::function<void(std::optional<FindProviders2Result> result, std::optional<std::string> err_param)>;
 using FindProvidersCallback = std::function<void(std::optional<FindProvidersResult> result, std::optional<std::string> err_param)>;
 using FlowOwnerLookup = std::function<std::string(int64_t version, int64_t protocol, std::string source_ip, int64_t source_port, std::string destination_ip, int64_t destination_port)>;
@@ -27056,6 +27358,7 @@ using ProvidePausedChangeListener = std::function<void(bool provide_paused)>;
 using ProvideSecretKeysListener = std::function<void(std::optional<ProvideSecretKeyList> provide_secret_key_list)>;
 using ProvideShareStatusChangeListener = std::function<void(std::optional<ProvideShareStatus> status)>;
 using ProviderIdentityChangeListener = std::function<void()>;
+using ProviderSpeedCheckListener = std::function<void()>;
 using ProviderStatusListener = std::function<void()>;
 using ProviderTransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
 using ProviderTransportStatusChangeListener = std::function<void(std::optional<TransportStatus> transport_status)>;
@@ -27224,6 +27527,7 @@ public:
 	Sub addDnsResolverStatusChangeListener(DnsResolverStatusChangeListener listener) const;
 	Sub addEgressContractDetailsChangeListener(ContractDetailsChangeListener listener) const;
 	Sub addEgressContractStatsChangeListener(ContractStatsChangeListener listener) const;
+	Sub addExitFilterStatusChangeListener(ExitFilterStatusChangeListener listener) const;
 	Sub addExtenderProvideStatusChangeListener(ExtenderProvideStatusChangeListener listener) const;
 	Sub addExtenderStatusChangeListener(ExtenderStatusChangeListener listener) const;
 	Sub addHotspotProxyDeviceEventListener(HotspotProxyDeviceEventListener listener) const;
@@ -27292,6 +27596,7 @@ public:
 	bool getDone() const;
 	std::optional<ContractDetailsList> getEgressContractDetails() const;
 	std::optional<ContractStats> getEgressContractStats() const;
+	std::string getExitFilterStatus() const;
 	std::optional<ExtenderProvideStatus> getExtenderProvideStatus() const;
 	std::optional<ExtenderStats> getExtenderStats() const;
 	std::optional<ExtenderStatus> getExtenderStatus() const;
@@ -27383,6 +27688,7 @@ public:
 	void setTunnelStarted(bool tunnel_started) const;
 	void setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const;
 	void shuffle() const;
+	int64_t testConnectedProviders() const;
 	void uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const;
 };
 
@@ -27461,6 +27767,7 @@ public:
 	void deviceSetName(const std::optional<DeviceSetNameArgs>& device_set_name, DeviceSetNameCallback callback) const;
 	void dismissAccountSignInNotice() const;
 	void findLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
+	void findProviderCarriers(const std::optional<FindProviderCarriersArgs>& args, FindProviderCarriersCallback callback) const;
 	void findProviderLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
 	void findProviders(const std::optional<FindProvidersArgs>& find_providers, FindProvidersCallback callback) const;
 	void findProviders2(const std::optional<FindProviders2Args>& find_providers2, FindProviders2Callback callback) const;
@@ -27993,6 +28300,7 @@ public:
 	ProvideViewController openProvideViewController() const;
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
+	ProviderSpeedCheckViewController openProviderSpeedCheckViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
@@ -28177,6 +28485,7 @@ public:
 	ProvideViewController openProvideViewController() const;
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
+	ProviderSpeedCheckViewController openProviderSpeedCheckViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
@@ -28818,6 +29127,22 @@ public:
 	void start() const;
 	void stepSelection(int64_t steps) const;
 	void stop() const;
+};
+
+class ProviderSpeedCheckViewController final : public detail::Handle {
+public:
+	ProviderSpeedCheckViewController() = default;
+	explicit ProviderSpeedCheckViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(ProviderSpeedCheckListener listener) const;
+	void close() const;
+	bool getHasSlowProviders() const;
+	std::optional<ProviderSpeedResultList> getResults() const;
+	bool getRunning() const;
+	bool getTested() const;
+	int64_t removeSlowProviders() const;
+	void start() const;
+	void stop() const;
+	void testConnectedProviders() const;
 };
 
 class ProviderStatusViewController final : public detail::Handle {
@@ -31262,6 +31587,26 @@ inline void oneshot_dns_resolver_status_change(void* user_data, const char* dns_
 	delete f;
 }
 
+inline void retained_exit_filter_status_change(void* user_data, const char* exit_filter_status) {
+	auto* f = static_cast<ExitFilterStatusChangeListener*>(user_data);
+	try {
+		(*f)(std::string(exit_filter_status ? exit_filter_status : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_exit_filter_status_change(void* user_data, const char* exit_filter_status) {
+	auto* f = static_cast<ExitFilterStatusChangeListener*>(user_data);
+	try {
+		(*f)(std::string(exit_filter_status ? exit_filter_status : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_extender_provide_status_change(void* user_data, const char* status_json) {
 	auto* f = static_cast<ExtenderProvideStatusChangeListener*>(user_data);
 	try {
@@ -31437,6 +31782,42 @@ inline void oneshot_find_locations(void* user_data, const char* result_json, con
 		std::optional<FindLocationsResult> result_v;
 		if (result_json) {
 			result_v = parseJson<FindLocationsResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_find_provider_carriers(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<FindProviderCarriersCallback*>(user_data);
+	try {
+		std::optional<FindProviderCarriersResult> result_v;
+		if (result_json) {
+			result_v = parseJson<FindProviderCarriersResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_find_provider_carriers(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<FindProviderCarriersCallback*>(user_data);
+	try {
+		std::optional<FindProviderCarriersResult> result_v;
+		if (result_json) {
+			result_v = parseJson<FindProviderCarriersResult>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -33633,6 +34014,26 @@ inline void retained_provider_identity_change(void* user_data) {
 }
 inline void oneshot_provider_identity_change(void* user_data) {
 	auto* f = static_cast<ProviderIdentityChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_provider_speed_check(void* user_data) {
+	auto* f = static_cast<ProviderSpeedCheckListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_provider_speed_check(void* user_data) {
+	auto* f = static_cast<ProviderSpeedCheckListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -36945,6 +37346,17 @@ inline Sub Device::addEgressContractStatsChangeListener(ContractStatsChangeListe
 	}
 	return r;
 }
+inline Sub Device::addExitFilterStatusChangeListener(ExitFilterStatusChangeListener listener) const {
+	std::shared_ptr<ExitFilterStatusChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ExitFilterStatusChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_exit_filter_status_change_listener(handle(), listener_fn ? &detail::retained_exit_filter_status_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addExtenderProvideStatusChangeListener(ExtenderProvideStatusChangeListener listener) const {
 	std::shared_ptr<ExtenderProvideStatusChangeListener> listener_fn;
 	if (listener) {
@@ -37509,6 +37921,10 @@ inline std::optional<ContractStats> Device::getEgressContractStats() const {
 	}
 	return detail::parseJson<ContractStats>(r_s->c_str());
 }
+inline std::string Device::getExitFilterStatus() const {
+	char* r_c = urnet_device_get_exit_filter_status(handle());
+	return detail::takeString(r_c);
+}
 inline std::optional<ExtenderProvideStatus> Device::getExtenderProvideStatus() const {
 	char* r_c = urnet_device_get_extender_provide_status(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -38033,6 +38449,10 @@ inline void Device::setVpnInterfaceWhileOffline(bool vpn_interface_while_offline
 inline void Device::shuffle() const {
 	urnet_device_shuffle(handle());
 }
+inline int64_t Device::testConnectedProviders() const {
+	int64_t r = urnet_device_test_connected_providers(handle());
+	return r;
+}
 inline void Device::uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const {
 	auto* callback_fn = callback ? new UploadLogsCallback(std::move(callback)) : nullptr;
 	char* err_c = nullptr;
@@ -38537,6 +38957,16 @@ inline void Api::findLocations(const std::optional<FindLocationsArgs>& find_loca
 	}
 	auto* callback_fn = callback ? new FindLocationsCallback(std::move(callback)) : nullptr;
 	urnet_api_find_locations(handle(), find_locations_c, callback_fn ? &detail::oneshot_find_locations : nullptr, callback_fn);
+}
+inline void Api::findProviderCarriers(const std::optional<FindProviderCarriersArgs>& args, FindProviderCarriersCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new FindProviderCarriersCallback(std::move(callback)) : nullptr;
+	urnet_api_find_provider_carriers(handle(), args_c, callback_fn ? &detail::oneshot_find_provider_carriers : nullptr, callback_fn);
 }
 inline void Api::findProviderLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const {
 	std::string find_locations_json;
@@ -40973,6 +41403,10 @@ inline ProviderLocationsViewController DeviceLocal::openProviderLocationsViewCon
 	ProviderLocationsViewController r(urnet_device_local_open_provider_locations_view_controller(handle()));
 	return r;
 }
+inline ProviderSpeedCheckViewController DeviceLocal::openProviderSpeedCheckViewController() const {
+	ProviderSpeedCheckViewController r(urnet_device_local_open_provider_speed_check_view_controller(handle()));
+	return r;
+}
 inline ProviderStatusViewController DeviceLocal::openProviderStatusViewController() const {
 	ProviderStatusViewController r(urnet_device_local_open_provider_status_view_controller(handle()));
 	return r;
@@ -41783,6 +42217,10 @@ inline ContractDetailsViewController DeviceRemote::openProviderContractDetailsVi
 }
 inline ProviderLocationsViewController DeviceRemote::openProviderLocationsViewController() const {
 	ProviderLocationsViewController r(urnet_device_remote_open_provider_locations_view_controller(handle()));
+	return r;
+}
+inline ProviderSpeedCheckViewController DeviceRemote::openProviderSpeedCheckViewController() const {
+	ProviderSpeedCheckViewController r(urnet_device_remote_open_provider_speed_check_view_controller(handle()));
 	return r;
 }
 inline ProviderStatusViewController DeviceRemote::openProviderStatusViewController() const {
@@ -44514,6 +44952,53 @@ inline void ProviderLocationsViewController::stepSelection(int64_t steps) const 
 inline void ProviderLocationsViewController::stop() const {
 	urnet_provider_locations_view_controller_stop(handle());
 }
+inline Sub ProviderSpeedCheckViewController::addListener(ProviderSpeedCheckListener listener) const {
+	std::shared_ptr<ProviderSpeedCheckListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ProviderSpeedCheckListener>(std::move(listener));
+	}
+	Sub r(urnet_provider_speed_check_view_controller_add_listener(handle(), listener_fn ? &detail::retained_provider_speed_check : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void ProviderSpeedCheckViewController::close() const {
+	urnet_provider_speed_check_view_controller_close(handle());
+}
+inline bool ProviderSpeedCheckViewController::getHasSlowProviders() const {
+	bool r = urnet_provider_speed_check_view_controller_get_has_slow_providers(handle());
+	return r;
+}
+inline std::optional<ProviderSpeedResultList> ProviderSpeedCheckViewController::getResults() const {
+	char* r_c = urnet_provider_speed_check_view_controller_get_results(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProviderSpeedResultList>(r_s->c_str());
+}
+inline bool ProviderSpeedCheckViewController::getRunning() const {
+	bool r = urnet_provider_speed_check_view_controller_get_running(handle());
+	return r;
+}
+inline bool ProviderSpeedCheckViewController::getTested() const {
+	bool r = urnet_provider_speed_check_view_controller_get_tested(handle());
+	return r;
+}
+inline int64_t ProviderSpeedCheckViewController::removeSlowProviders() const {
+	int64_t r = urnet_provider_speed_check_view_controller_remove_slow_providers(handle());
+	return r;
+}
+inline void ProviderSpeedCheckViewController::start() const {
+	urnet_provider_speed_check_view_controller_start(handle());
+}
+inline void ProviderSpeedCheckViewController::stop() const {
+	urnet_provider_speed_check_view_controller_stop(handle());
+}
+inline void ProviderSpeedCheckViewController::testConnectedProviders() const {
+	urnet_provider_speed_check_view_controller_test_connected_providers(handle());
+}
 inline Sub ProviderStatusViewController::addProviderStatusListener(ProviderStatusListener listener) const {
 	std::shared_ptr<ProviderStatusListener> listener_fn;
 	if (listener) {
@@ -46399,6 +46884,20 @@ inline std::optional<ApprovalPageFetch> fetchApprovalPageDescriptor(const std::s
 		return std::nullopt;
 	}
 	return detail::parseJson<ApprovalPageFetch>(r_s->c_str());
+}
+inline std::optional<FindProviderCarriersArgs> findProviderCarriersArgsForLocation(const std::optional<ConnectLocation>& location) {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	char* r_c = urnet_find_provider_carriers_args_for_location(location_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FindProviderCarriersArgs>(r_s->c_str());
 }
 inline void flushGlog() {
 	urnet_flush_glog();

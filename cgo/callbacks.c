@@ -309,6 +309,10 @@ void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb
 	cb(user_data, dns_resolver_status_json);
 }
 
+void urnet_invoke_exit_filter_status_change(urnet_exit_filter_status_change_cb cb, void* user_data, const char* exit_filter_status) {
+	cb(user_data, exit_filter_status);
+}
+
 void urnet_invoke_extender_provide_status_change(urnet_extender_provide_status_change_cb cb, void* user_data, const char* status_json) {
 	cb(user_data, status_json);
 }
@@ -334,6 +338,10 @@ void urnet_invoke_filtered_locations(urnet_filtered_locations_cb cb, void* user_
 }
 
 void urnet_invoke_find_locations(urnet_find_locations_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_find_provider_carriers(urnet_find_provider_carriers_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
 
@@ -650,6 +658,10 @@ void urnet_invoke_provide_share_status_change(urnet_provide_share_status_change_
 }
 
 void urnet_invoke_provider_identity_change(urnet_provider_identity_change_cb cb, void* user_data) {
+	cb(user_data);
+}
+
+void urnet_invoke_provider_speed_check(urnet_provider_speed_check_cb cb, void* user_data) {
 	cb(user_data);
 }
 

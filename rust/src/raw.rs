@@ -78,6 +78,7 @@ pub type urnet_dns_lookup_window_change_cb = Option<unsafe extern "C" fn(*mut c_
 pub type urnet_dns_lookups_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_dns_resolver_settings_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_dns_resolver_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_exit_filter_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_extender_provide_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_extender_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_extender_view_controller_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -85,6 +86,7 @@ pub type urnet_feedback_send_error_cb = Option<unsafe extern "C" fn(*mut c_void,
 pub type urnet_feedback_send_success_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_filtered_locations_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_find_locations_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_find_provider_carriers_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_find_providers2_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_find_providers_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_flow_owner_lookup_cb = Option<unsafe extern "C" fn(*mut c_void, i64, i64, *const c_char, i64, *const c_char, i64) -> *mut c_char>;
@@ -163,6 +165,7 @@ pub type urnet_provide_paused_change_cb = Option<unsafe extern "C" fn(*mut c_voi
 pub type urnet_provide_secret_keys_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_provide_share_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_provider_identity_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_provider_speed_check_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_provider_status_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_provider_transport_settings_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_provider_transport_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -366,6 +369,7 @@ pub struct Raw {
     pub urnet_api_device_set_name: unsafe extern "C" fn(u64, *const c_char, urnet_device_set_name_cb, *mut c_void) -> (),
     pub urnet_api_dismiss_account_sign_in_notice: unsafe extern "C" fn(u64) -> (),
     pub urnet_api_find_locations: unsafe extern "C" fn(u64, *const c_char, urnet_find_locations_cb, *mut c_void) -> (),
+    pub urnet_api_find_provider_carriers: unsafe extern "C" fn(u64, *const c_char, urnet_find_provider_carriers_cb, *mut c_void) -> (),
     pub urnet_api_find_provider_locations: unsafe extern "C" fn(u64, *const c_char, urnet_find_locations_cb, *mut c_void) -> (),
     pub urnet_api_find_providers: unsafe extern "C" fn(u64, *const c_char, urnet_find_providers_cb, *mut c_void) -> (),
     pub urnet_api_find_providers2: unsafe extern "C" fn(u64, *const c_char, urnet_find_providers2_cb, *mut c_void) -> (),
@@ -718,6 +722,7 @@ pub struct Raw {
     pub urnet_device_add_dns_resolver_status_change_listener: unsafe extern "C" fn(u64, urnet_dns_resolver_status_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_egress_contract_details_change_listener: unsafe extern "C" fn(u64, urnet_contract_details_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_egress_contract_stats_change_listener: unsafe extern "C" fn(u64, urnet_contract_stats_change_cb, *mut c_void) -> u64,
+    pub urnet_device_add_exit_filter_status_change_listener: unsafe extern "C" fn(u64, urnet_exit_filter_status_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_extender_provide_status_change_listener: unsafe extern "C" fn(u64, urnet_extender_provide_status_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_extender_status_change_listener: unsafe extern "C" fn(u64, urnet_extender_status_change_cb, *mut c_void) -> u64,
     pub urnet_device_add_hotspot_proxy_device_event_listener: unsafe extern "C" fn(u64, urnet_hotspot_proxy_device_event_cb, *mut c_void) -> u64,
@@ -786,6 +791,7 @@ pub struct Raw {
     pub urnet_device_get_done: unsafe extern "C" fn(u64) -> bool,
     pub urnet_device_get_egress_contract_details: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_egress_contract_stats: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_device_get_exit_filter_status: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_extender_provide_status: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_extender_stats: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_device_get_extender_status: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -877,6 +883,7 @@ pub struct Raw {
     pub urnet_device_set_tunnel_started: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_device_set_vpn_interface_while_offline: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_device_shuffle: unsafe extern "C" fn(u64) -> (),
+    pub urnet_device_test_connected_providers: unsafe extern "C" fn(u64) -> i64,
     pub urnet_device_upload_logs: unsafe extern "C" fn(u64, *const c_char, urnet_upload_logs_cb, *mut c_void, *mut *mut c_char) -> bool,
     pub urnet_device_local_add_local_state_save_listener: unsafe extern "C" fn(u64, urnet_local_state_save_cb, *mut c_void) -> u64,
     pub urnet_device_local_add_receive_packet: unsafe extern "C" fn(u64, urnet_receive_packet_cb, *mut c_void) -> u64,
@@ -959,6 +966,7 @@ pub struct Raw {
     pub urnet_device_local_open_provide_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_provider_contract_details_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_provider_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_local_open_provider_speed_check_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_provider_status_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_proxy_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_referral_code_view_controller: unsafe extern "C" fn(u64) -> u64,
@@ -1105,6 +1113,7 @@ pub struct Raw {
     pub urnet_device_remote_open_provide_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_provider_contract_details_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_provider_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_remote_open_provider_speed_check_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_provider_status_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_proxy_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_referral_code_view_controller: unsafe extern "C" fn(u64) -> u64,
@@ -1533,6 +1542,16 @@ pub struct Raw {
     pub urnet_provider_locations_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_provider_locations_view_controller_step_selection: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_provider_locations_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_provider_speed_check_view_controller_add_listener: unsafe extern "C" fn(u64, urnet_provider_speed_check_cb, *mut c_void) -> u64,
+    pub urnet_provider_speed_check_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_provider_speed_check_view_controller_get_has_slow_providers: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_provider_speed_check_view_controller_get_results: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_provider_speed_check_view_controller_get_running: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_provider_speed_check_view_controller_get_tested: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_provider_speed_check_view_controller_remove_slow_providers: unsafe extern "C" fn(u64) -> i64,
+    pub urnet_provider_speed_check_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_provider_speed_check_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_provider_speed_check_view_controller_test_connected_providers: unsafe extern "C" fn(u64) -> (),
     pub urnet_provider_status_view_controller_add_provider_status_listener: unsafe extern "C" fn(u64, urnet_provider_status_cb, *mut c_void) -> u64,
     pub urnet_provider_status_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_provider_status_view_controller_get_admission: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -1832,6 +1851,7 @@ pub struct Raw {
     pub urnet_extender_hosts: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_extender_root_public_keys: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
     pub urnet_fetch_approval_page_descriptor: unsafe extern "C" fn(*const c_char, *const c_char, i64, i64) -> *mut c_char,
+    pub urnet_find_provider_carriers_args_for_location: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_flush_glog: unsafe extern "C" fn() -> (),
     pub urnet_format_alpha: unsafe extern "C" fn(i64) -> *mut c_char,
     pub urnet_format_alpha_amount: unsafe extern "C" fn(i64) -> *mut c_char,
@@ -2180,6 +2200,7 @@ impl Raw {
             urnet_api_device_set_name: unsafe { *library.get(b"urnet_api_device_set_name\0")? },
             urnet_api_dismiss_account_sign_in_notice: unsafe { *library.get(b"urnet_api_dismiss_account_sign_in_notice\0")? },
             urnet_api_find_locations: unsafe { *library.get(b"urnet_api_find_locations\0")? },
+            urnet_api_find_provider_carriers: unsafe { *library.get(b"urnet_api_find_provider_carriers\0")? },
             urnet_api_find_provider_locations: unsafe { *library.get(b"urnet_api_find_provider_locations\0")? },
             urnet_api_find_providers: unsafe { *library.get(b"urnet_api_find_providers\0")? },
             urnet_api_find_providers2: unsafe { *library.get(b"urnet_api_find_providers2\0")? },
@@ -2532,6 +2553,7 @@ impl Raw {
             urnet_device_add_dns_resolver_status_change_listener: unsafe { *library.get(b"urnet_device_add_dns_resolver_status_change_listener\0")? },
             urnet_device_add_egress_contract_details_change_listener: unsafe { *library.get(b"urnet_device_add_egress_contract_details_change_listener\0")? },
             urnet_device_add_egress_contract_stats_change_listener: unsafe { *library.get(b"urnet_device_add_egress_contract_stats_change_listener\0")? },
+            urnet_device_add_exit_filter_status_change_listener: unsafe { *library.get(b"urnet_device_add_exit_filter_status_change_listener\0")? },
             urnet_device_add_extender_provide_status_change_listener: unsafe { *library.get(b"urnet_device_add_extender_provide_status_change_listener\0")? },
             urnet_device_add_extender_status_change_listener: unsafe { *library.get(b"urnet_device_add_extender_status_change_listener\0")? },
             urnet_device_add_hotspot_proxy_device_event_listener: unsafe { *library.get(b"urnet_device_add_hotspot_proxy_device_event_listener\0")? },
@@ -2600,6 +2622,7 @@ impl Raw {
             urnet_device_get_done: unsafe { *library.get(b"urnet_device_get_done\0")? },
             urnet_device_get_egress_contract_details: unsafe { *library.get(b"urnet_device_get_egress_contract_details\0")? },
             urnet_device_get_egress_contract_stats: unsafe { *library.get(b"urnet_device_get_egress_contract_stats\0")? },
+            urnet_device_get_exit_filter_status: unsafe { *library.get(b"urnet_device_get_exit_filter_status\0")? },
             urnet_device_get_extender_provide_status: unsafe { *library.get(b"urnet_device_get_extender_provide_status\0")? },
             urnet_device_get_extender_stats: unsafe { *library.get(b"urnet_device_get_extender_stats\0")? },
             urnet_device_get_extender_status: unsafe { *library.get(b"urnet_device_get_extender_status\0")? },
@@ -2691,6 +2714,7 @@ impl Raw {
             urnet_device_set_tunnel_started: unsafe { *library.get(b"urnet_device_set_tunnel_started\0")? },
             urnet_device_set_vpn_interface_while_offline: unsafe { *library.get(b"urnet_device_set_vpn_interface_while_offline\0")? },
             urnet_device_shuffle: unsafe { *library.get(b"urnet_device_shuffle\0")? },
+            urnet_device_test_connected_providers: unsafe { *library.get(b"urnet_device_test_connected_providers\0")? },
             urnet_device_upload_logs: unsafe { *library.get(b"urnet_device_upload_logs\0")? },
             urnet_device_local_add_local_state_save_listener: unsafe { *library.get(b"urnet_device_local_add_local_state_save_listener\0")? },
             urnet_device_local_add_receive_packet: unsafe { *library.get(b"urnet_device_local_add_receive_packet\0")? },
@@ -2773,6 +2797,7 @@ impl Raw {
             urnet_device_local_open_provide_view_controller: unsafe { *library.get(b"urnet_device_local_open_provide_view_controller\0")? },
             urnet_device_local_open_provider_contract_details_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_contract_details_view_controller\0")? },
             urnet_device_local_open_provider_locations_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_locations_view_controller\0")? },
+            urnet_device_local_open_provider_speed_check_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_speed_check_view_controller\0")? },
             urnet_device_local_open_provider_status_view_controller: unsafe { *library.get(b"urnet_device_local_open_provider_status_view_controller\0")? },
             urnet_device_local_open_proxy_view_controller: unsafe { *library.get(b"urnet_device_local_open_proxy_view_controller\0")? },
             urnet_device_local_open_referral_code_view_controller: unsafe { *library.get(b"urnet_device_local_open_referral_code_view_controller\0")? },
@@ -2919,6 +2944,7 @@ impl Raw {
             urnet_device_remote_open_provide_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provide_view_controller\0")? },
             urnet_device_remote_open_provider_contract_details_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_contract_details_view_controller\0")? },
             urnet_device_remote_open_provider_locations_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_locations_view_controller\0")? },
+            urnet_device_remote_open_provider_speed_check_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_speed_check_view_controller\0")? },
             urnet_device_remote_open_provider_status_view_controller: unsafe { *library.get(b"urnet_device_remote_open_provider_status_view_controller\0")? },
             urnet_device_remote_open_proxy_view_controller: unsafe { *library.get(b"urnet_device_remote_open_proxy_view_controller\0")? },
             urnet_device_remote_open_referral_code_view_controller: unsafe { *library.get(b"urnet_device_remote_open_referral_code_view_controller\0")? },
@@ -3347,6 +3373,16 @@ impl Raw {
             urnet_provider_locations_view_controller_start: unsafe { *library.get(b"urnet_provider_locations_view_controller_start\0")? },
             urnet_provider_locations_view_controller_step_selection: unsafe { *library.get(b"urnet_provider_locations_view_controller_step_selection\0")? },
             urnet_provider_locations_view_controller_stop: unsafe { *library.get(b"urnet_provider_locations_view_controller_stop\0")? },
+            urnet_provider_speed_check_view_controller_add_listener: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_add_listener\0")? },
+            urnet_provider_speed_check_view_controller_close: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_close\0")? },
+            urnet_provider_speed_check_view_controller_get_has_slow_providers: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_has_slow_providers\0")? },
+            urnet_provider_speed_check_view_controller_get_results: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_results\0")? },
+            urnet_provider_speed_check_view_controller_get_running: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_running\0")? },
+            urnet_provider_speed_check_view_controller_get_tested: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_get_tested\0")? },
+            urnet_provider_speed_check_view_controller_remove_slow_providers: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_remove_slow_providers\0")? },
+            urnet_provider_speed_check_view_controller_start: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_start\0")? },
+            urnet_provider_speed_check_view_controller_stop: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_stop\0")? },
+            urnet_provider_speed_check_view_controller_test_connected_providers: unsafe { *library.get(b"urnet_provider_speed_check_view_controller_test_connected_providers\0")? },
             urnet_provider_status_view_controller_add_provider_status_listener: unsafe { *library.get(b"urnet_provider_status_view_controller_add_provider_status_listener\0")? },
             urnet_provider_status_view_controller_close: unsafe { *library.get(b"urnet_provider_status_view_controller_close\0")? },
             urnet_provider_status_view_controller_get_admission: unsafe { *library.get(b"urnet_provider_status_view_controller_get_admission\0")? },
@@ -3646,6 +3682,7 @@ impl Raw {
             urnet_extender_hosts: unsafe { *library.get(b"urnet_extender_hosts\0")? },
             urnet_extender_root_public_keys: unsafe { *library.get(b"urnet_extender_root_public_keys\0")? },
             urnet_fetch_approval_page_descriptor: unsafe { *library.get(b"urnet_fetch_approval_page_descriptor\0")? },
+            urnet_find_provider_carriers_args_for_location: unsafe { *library.get(b"urnet_find_provider_carriers_args_for_location\0")? },
             urnet_flush_glog: unsafe { *library.get(b"urnet_flush_glog\0")? },
             urnet_format_alpha: unsafe { *library.get(b"urnet_format_alpha\0")? },
             urnet_format_alpha_amount: unsafe { *library.get(b"urnet_format_alpha_amount\0")? },

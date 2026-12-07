@@ -80,6 +80,7 @@ public interface Raw extends Library {
   interface urnet_dns_lookups_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_dns_resolver_settings_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_dns_resolver_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_exit_filter_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_provide_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_view_controller_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -87,6 +88,7 @@ public interface Raw extends Library {
   interface urnet_feedback_send_success_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_filtered_locations_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_find_locations_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_find_provider_carriers_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_find_providers2_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_find_providers_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_flow_owner_lookup_cb extends Callback { Pointer invoke(Pointer a0, long a1, long a2, String a3, long a4, String a5, long a6); }
@@ -165,6 +167,7 @@ public interface Raw extends Library {
   interface urnet_provide_secret_keys_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_provide_share_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_provider_identity_change_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_provider_speed_check_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_provider_status_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_provider_transport_settings_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_provider_transport_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -366,6 +369,7 @@ public interface Raw extends Library {
   void urnet_api_device_set_name(long a0, String a1, urnet_device_set_name_cb a2, Pointer a3);
   void urnet_api_dismiss_account_sign_in_notice(long a0);
   void urnet_api_find_locations(long a0, String a1, urnet_find_locations_cb a2, Pointer a3);
+  void urnet_api_find_provider_carriers(long a0, String a1, urnet_find_provider_carriers_cb a2, Pointer a3);
   void urnet_api_find_provider_locations(long a0, String a1, urnet_find_locations_cb a2, Pointer a3);
   void urnet_api_find_providers(long a0, String a1, urnet_find_providers_cb a2, Pointer a3);
   void urnet_api_find_providers2(long a0, String a1, urnet_find_providers2_cb a2, Pointer a3);
@@ -718,6 +722,7 @@ public interface Raw extends Library {
   long urnet_device_add_dns_resolver_status_change_listener(long a0, urnet_dns_resolver_status_change_cb a1, Pointer a2);
   long urnet_device_add_egress_contract_details_change_listener(long a0, urnet_contract_details_change_cb a1, Pointer a2);
   long urnet_device_add_egress_contract_stats_change_listener(long a0, urnet_contract_stats_change_cb a1, Pointer a2);
+  long urnet_device_add_exit_filter_status_change_listener(long a0, urnet_exit_filter_status_change_cb a1, Pointer a2);
   long urnet_device_add_extender_provide_status_change_listener(long a0, urnet_extender_provide_status_change_cb a1, Pointer a2);
   long urnet_device_add_extender_status_change_listener(long a0, urnet_extender_status_change_cb a1, Pointer a2);
   long urnet_device_add_hotspot_proxy_device_event_listener(long a0, urnet_hotspot_proxy_device_event_cb a1, Pointer a2);
@@ -786,6 +791,7 @@ public interface Raw extends Library {
   byte urnet_device_get_done(long a0);
   Pointer urnet_device_get_egress_contract_details(long a0);
   Pointer urnet_device_get_egress_contract_stats(long a0);
+  Pointer urnet_device_get_exit_filter_status(long a0);
   Pointer urnet_device_get_extender_provide_status(long a0);
   Pointer urnet_device_get_extender_stats(long a0);
   Pointer urnet_device_get_extender_status(long a0);
@@ -877,6 +883,7 @@ public interface Raw extends Library {
   void urnet_device_set_tunnel_started(long a0, byte a1);
   void urnet_device_set_vpn_interface_while_offline(long a0, byte a1);
   void urnet_device_shuffle(long a0);
+  long urnet_device_test_connected_providers(long a0);
   byte urnet_device_upload_logs(long a0, String a1, urnet_upload_logs_cb a2, Pointer a3, PointerByReference a4);
   long urnet_device_local_add_local_state_save_listener(long a0, urnet_local_state_save_cb a1, Pointer a2);
   long urnet_device_local_add_receive_packet(long a0, urnet_receive_packet_cb a1, Pointer a2);
@@ -959,6 +966,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_provide_view_controller(long a0);
   long urnet_device_local_open_provider_contract_details_view_controller(long a0);
   long urnet_device_local_open_provider_locations_view_controller(long a0);
+  long urnet_device_local_open_provider_speed_check_view_controller(long a0);
   long urnet_device_local_open_provider_status_view_controller(long a0);
   long urnet_device_local_open_proxy_view_controller(long a0);
   long urnet_device_local_open_referral_code_view_controller(long a0);
@@ -1105,6 +1113,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_provide_view_controller(long a0);
   long urnet_device_remote_open_provider_contract_details_view_controller(long a0);
   long urnet_device_remote_open_provider_locations_view_controller(long a0);
+  long urnet_device_remote_open_provider_speed_check_view_controller(long a0);
   long urnet_device_remote_open_provider_status_view_controller(long a0);
   long urnet_device_remote_open_proxy_view_controller(long a0);
   long urnet_device_remote_open_referral_code_view_controller(long a0);
@@ -1533,6 +1542,16 @@ public interface Raw extends Library {
   void urnet_provider_locations_view_controller_start(long a0);
   void urnet_provider_locations_view_controller_step_selection(long a0, long a1);
   void urnet_provider_locations_view_controller_stop(long a0);
+  long urnet_provider_speed_check_view_controller_add_listener(long a0, urnet_provider_speed_check_cb a1, Pointer a2);
+  void urnet_provider_speed_check_view_controller_close(long a0);
+  byte urnet_provider_speed_check_view_controller_get_has_slow_providers(long a0);
+  Pointer urnet_provider_speed_check_view_controller_get_results(long a0);
+  byte urnet_provider_speed_check_view_controller_get_running(long a0);
+  byte urnet_provider_speed_check_view_controller_get_tested(long a0);
+  long urnet_provider_speed_check_view_controller_remove_slow_providers(long a0);
+  void urnet_provider_speed_check_view_controller_start(long a0);
+  void urnet_provider_speed_check_view_controller_stop(long a0);
+  void urnet_provider_speed_check_view_controller_test_connected_providers(long a0);
   long urnet_provider_status_view_controller_add_provider_status_listener(long a0, urnet_provider_status_cb a1, Pointer a2);
   void urnet_provider_status_view_controller_close(long a0);
   Pointer urnet_provider_status_view_controller_get_admission(long a0);
@@ -1832,6 +1851,7 @@ public interface Raw extends Library {
   Pointer urnet_extender_hosts(String a0);
   Pointer urnet_extender_root_public_keys(String a0, String a1);
   Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
+  Pointer urnet_find_provider_carriers_args_for_location(String a0);
   void urnet_flush_glog();
   Pointer urnet_format_alpha(long a0);
   Pointer urnet_format_alpha_amount(long a0);
