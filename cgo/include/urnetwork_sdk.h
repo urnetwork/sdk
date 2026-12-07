@@ -460,6 +460,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EXIT_FILTER_STATUS_CARRIER_UNSUPPORTED "carrier_unsupported"
 #define URNET_EXIT_FILTER_STATUS_NONE ""
 #define URNET_EXIT_FILTER_STATUS_NO_RESIDENTIAL_SUPPLY "no_residential_supply"
+#define URNET_EXIT_FILTER_STATUS_NO_UNIQUE_SUPPLY "no_unique_supply"
+#define URNET_EXIT_FILTER_STATUS_UNIQUE_RATE_LIMITED "unique_rate_limited"
 #define URNET_EXIT_FILTER_STATUS_UPGRADE_REQUIRED "upgrade_required"
 #define URNET_EXIT_WINDOW_TYPE_LIMITED "limited"
 #define URNET_EXPERIMENT_SURFACE_EMAIL_SEQUENCE "email.sequence"
@@ -2188,6 +2190,7 @@ void urnet_device_remove_destination(uint64_t self);
 void urnet_device_reset_extenders(uint64_t self);
 bool urnet_device_retry_client_limit(uint64_t self);
 bool urnet_device_retry_client_limit_after_change(uint64_t self);
+bool urnet_device_rotate_unique_ip(uint64_t self);
 void urnet_device_set_allow_foreground(uint64_t self, bool allow_foreground);
 void urnet_device_set_always_use_extenders(uint64_t self, bool always_use_extenders);
 void urnet_device_set_block_action_overrides(uint64_t self, const char* overrides_json);
@@ -6272,6 +6275,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   residential_only?: boolean
  *   carrier_id?: string
  *   fixed_ip_backup?: FixedIpBackupSpec | null
+ *   unique_ip?: boolean
  */
 
 /* PointsLeaderboardError (json):

@@ -1320,6 +1320,10 @@ type DeviceLocal struct {
 	// close and recreate the entire mux + multi-client provider window.
 	destinationInitialized      bool
 	destinationSpecsFingerprint string
+	// the user's own specs of the installed destination, which Unique IP's
+	// pin replaces on the connection (device_local_unique_exit.go). Guarded by
+	// stateLock
+	destinationUserSpecs *ProviderSpecList
 	// Changes only when SetDestination actually replaces the destination
 	// transport. An equivalent state replay leaves it untouched; an explicit
 	// Reconnect advances it even when the location is the same. Guarded by
@@ -1706,6 +1710,9 @@ type DeviceLocal struct {
 	// the speed check's passes and the last one's results
 	// (device_local_speed_check.go). Always set by the constructor
 	speedCheck *deviceSpeedCheck
+	// Unique IP's requests, pin and status (device_local_unique_exit.go). nil
+	// on a hosted device
+	uniqueExit *deviceUniqueExit
 
 	// fed by updateDnsLookups once per epoch while lookups arrive
 	dnsLookupWindowChangeListeners *connect.CallbackList[DnsLookupWindowChangeListener]
@@ -2403,6 +2410,21 @@ func newDeviceLocalWithOverridesForPlatform(
 	// a connect change wakes the transport delay watch, which reads both
 	deviceLocal.transportConnect = newTransportConnectWindow(ctx, settings, deviceLocal.notifyTransportDelay)
 	deviceLocal.networkRetry = deviceLocal.newNetworkRetry()
+	// Unique IP (device_local_unique_exit.go); a hosted device has none
+	if !settings.HostedIncompatible {
+		var uniqueExitHeldStore uniqueExitHeldStore
+		if localState != nil {
+			uniqueExitHeldStore = localState
+		}
+		deviceLocal.uniqueExit = newDeviceUniqueExit(
+			ctx,
+			defaultDeviceUniqueExitSettings(),
+			&deviceUniqueExitApi{device: deviceLocal},
+			uniqueExitHeldStore,
+			deviceLocal.reapplyUniqueExitPin,
+			deviceLocal.uniqueExitStatusChanged,
+		)
+	}
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(
 		ctx,
 		deviceLocal,
@@ -3289,6 +3311,8 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 	}
 	// the exit filter of the live connection, when it changed
 	self.applyExitFilter(apiGenerator, multiClient, deviceExitFilter(performanceProfile))
+	// Unique IP on, off, or for another exit class (device_local_unique_exit.go)
+	uniqueExitNotify := self.updateUniqueExitForProfile()
 	if remoteUserNatClient != nil {
 		switch v := remoteUserNatClient.(type) {
 		case *connect.RemoteUserNatClient:
@@ -3309,7 +3333,12 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 	// representation change (for example nil -> explicit auto). Listeners and
 	// getters see what was set, while the live transport above remains
 	// untouched unless installed behavior changed.
-	return func() { self.performanceProfileChanged(performanceProfile) }, nil
+	return func() {
+		if uniqueExitNotify != nil {
+			uniqueExitNotify()
+		}
+		self.performanceProfileChanged(performanceProfile)
+	}, nil
 }
 
 // The device's own profile, which it always knows (see
@@ -3428,7 +3457,7 @@ func performanceProfilesEqual(a *PerformanceProfile, b *PerformanceProfile) bool
 		return true
 	}
 	return windowSizeSettingsEqual(a.WindowSize, b.WindowSize) &&
-		fixedIpBackupSpecsEqual(a.FixedIpBackup, b.FixedIpBackup)
+		fixedIpBackupSpecsEqual(installedFixedIpBackup(a), installedFixedIpBackup(b))
 }
 
 // performanceProfileValuesEqual compares the exact public value rather than
@@ -3444,7 +3473,8 @@ func performanceProfileValuesEqual(a *PerformanceProfile, b *PerformanceProfile)
 		a.AutoWindowSizeLimit != b.AutoWindowSizeLimit ||
 		a.ResidentialOnly != b.ResidentialOnly ||
 		a.CarrierId != b.CarrierId ||
-		!fixedIpBackupSpecsEqual(a.FixedIpBackup, b.FixedIpBackup) {
+		!fixedIpBackupSpecsEqual(a.FixedIpBackup, b.FixedIpBackup) ||
+		a.UniqueIp != b.UniqueIp {
 		return false
 	}
 	if a.WindowSize == nil || b.WindowSize == nil {
@@ -5732,8 +5762,11 @@ func (self *DeviceLocal) applyDestination(
 			}
 		}
 	}
-	setConnectLocationTransportHint(location, connectSpecs)
-	specsFingerprint := providerSpecsFingerprint(connectSpecs)
+	// Unique IP connects through its exit's provider, or holds the connection
+	// until there is one (device_local_unique_exit.go)
+	userSpecs := cloneProviderSpecList(specs)
+	uniqueIpWant, uniqueIpPin := self.uniqueExitPinFor(connectSpecs)
+	connectSpecs, specsFingerprint := uniqueExitConnectSpecs(location, uniqueIpPin, connectSpecs)
 	windowSizeLimit := 0
 	if 0 < len(connectSpecs) {
 		windowSizeLimit = self.publicH3WindowSizeLimitWithLock()
@@ -5761,6 +5794,7 @@ func (self *DeviceLocal) applyDestination(
 			connectLocationTransportEqual(self.connectLocation, location) {
 			locationChanged = !connectLocationValuesEqual(self.connectLocation, location)
 			self.connectLocation = location
+			self.destinationUserSpecs = userSpecs
 			sameTransport = true
 			return
 		}
@@ -5769,6 +5803,7 @@ func (self *DeviceLocal) applyDestination(
 		self.destinationInitialized = true
 		self.destinationSpecsFingerprint = specsFingerprint
 		self.connectLocation = location
+		self.destinationUserSpecs = userSpecs
 		// the removed providers were the old connection's, and so was what
 		// the server said about its exit filter (device_local_advanced.go)
 		if self.removedProviders != nil {
@@ -6006,6 +6041,8 @@ func (self *DeviceLocal) applyDestination(
 				if notify := self.applyExitFilterToGeneratorWithLock(apiGenerator); notify != nil {
 					exitFilterNotify = notify
 				}
+				// held until Unique IP's exit comes (device_local_unique_exit.go)
+				apiGenerator.SetDestinationHold(uniqueIpPin.held())
 				self.apiMultiClientGenerator = apiGenerator
 				generator = apiGenerator
 			}
@@ -6245,8 +6282,16 @@ func (self *DeviceLocal) applyDestination(
 	if closed {
 		return nil, errors.New(localPreferencesClosedMessage)
 	}
+	// Unique IP asks for the destination's exit, when it changed
+	var uniqueExitNotify func()
+	if self.uniqueExit != nil {
+		uniqueExitNotify = self.uniqueExit.update(uniqueIpWant)
+	}
 
 	return func() {
+		if uniqueExitNotify != nil {
+			uniqueExitNotify()
+		}
 		if sameTransport {
 			if locationChanged {
 				self.connectLocationChanged(location)
@@ -9727,9 +9772,18 @@ func toConnectPerformanceProfile(performanceProfile *PerformanceProfile) *connec
 		WindowSize:            toConnectWindowSize(performanceProfile.WindowSize),
 		AllowDirect:           performanceProfile.AllowDirect,
 		PostQuantumEncryption: performanceProfile.PostQuantumEncryption,
-		FixedIpBackup:         toConnectFixedIpBackup(performanceProfile.FixedIpBackup),
+		FixedIpBackup:         toConnectFixedIpBackup(installedFixedIpBackup(performanceProfile)),
 	}
 	return p
+}
+
+// The Fixed IP backup the profile installs: none with Unique IP, which keeps
+// its unique exit rather than fall back to another.
+func installedFixedIpBackup(performanceProfile *PerformanceProfile) *FixedIpBackupSpec {
+	if performanceProfile == nil || performanceProfile.UniqueIp {
+		return nil
+	}
+	return performanceProfile.FixedIpBackup
 }
 
 // Fixed IP's backup as connect's spec: its exit, else its place, else its

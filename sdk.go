@@ -1297,8 +1297,14 @@ type PerformanceProfile struct {
 	// find-providers2 for exits on that carrier. "" is any carrier.
 	CarrierId string `json:"carrier_id,omitempty"`
 	// Fixed IP only: the exit or place the window falls back to while its
-	// fixed exit is offline. nil is none.
+	// fixed exit is offline. nil is none. Unique IP has no backup: the device
+	// keeps its unique exit (device_local_unique_exit.go).
 	FixedIpBackup *FixedIpBackupSpec `json:"fixed_ip_backup,omitempty"`
+	// The device exits through a unique exit: one provider whose exit IP no
+	// other device of the network holds (POST /network/client-exit, UR Pro),
+	// for a destination that is a place. ResidentialOnly is its exit class;
+	// the carrier does not apply (device_local_unique_exit.go).
+	UniqueIp bool `json:"unique_ip,omitempty"`
 }
 
 // Fixed IP's backup as a profile carries it to the device: one of its ids, in

@@ -274,12 +274,9 @@ func TestDeviceExitFilterFromTheProfile(t *testing.T) {
 	}
 
 	// the carrier instead: the same connection asks with the new filter, and
-	// the status starts over
-	func() {
-		refuse.Lock()
-		defer refuse.Unlock()
-		refused = false
-	}()
+	// the status starts over. The residential requests stay refused, so a
+	// retry of the old filter that lands before the change changes nothing
+	// (an empty answer there would read no residential supply)
 	device.SetPerformanceProfile(&PerformanceProfile{
 		WindowType: WindowTypeAuto, PostQuantumEncryption: true, CarrierId: "carrier-a",
 	})

@@ -219,6 +219,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"ResetReliabilitySettings":                           (*DeviceLocalRpc).ResetReliabilitySettings,
 		"RetryClientLimit":                                   (*DeviceLocalRpc).RetryClientLimit,
 		"RetryClientLimitAfterChange":                        (*DeviceLocalRpc).RetryClientLimitAfterChange,
+		"RotateUniqueIp":                                     (*DeviceLocalRpc).RotateUniqueIp,
 		"SetAllowForeground":                                 (*DeviceLocalRpc).SetAllowForeground,
 		"SetBlockActionOverrides":                            (*DeviceLocalRpc).SetBlockActionOverrides,
 		"SetBlockerEnabled":                                  (*DeviceLocalRpc).SetBlockerEnabled,

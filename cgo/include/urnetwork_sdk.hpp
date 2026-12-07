@@ -505,7 +505,9 @@ inline constexpr const char* EventStoreZcash = "zcash";
 inline constexpr const char* EventWidgetAdded = "widget.added";
 inline constexpr const char* ExitFilterStatusCarrierUnsupported = "carrier_unsupported";
 inline constexpr const char* ExitFilterStatusNoResidentialSupply = "no_residential_supply";
+inline constexpr const char* ExitFilterStatusNoUniqueSupply = "no_unique_supply";
 inline constexpr const char* ExitFilterStatusNone = "";
+inline constexpr const char* ExitFilterStatusUniqueRateLimited = "unique_rate_limited";
 inline constexpr const char* ExitFilterStatusUpgradeRequired = "upgrade_required";
 inline constexpr const char* ExitWindowTypeLimited = "limited";
 inline constexpr const char* ExperimentSurfaceEmailSequence = "email.sequence";
@@ -2151,6 +2153,7 @@ struct PerformanceProfile {
 	std::optional<bool> residential_only;
 	std::optional<std::string> carrier_id;
 	std::optional<FixedIpBackupSpec> fixed_ip_backup;
+	std::optional<bool> unique_ip;
 };
 
 struct ProxyDeviceState {
@@ -9019,6 +9022,9 @@ inline void to_json(nlohmann::json& j, const PerformanceProfile& v) {
 	if (v.fixed_ip_backup) {
 		j["fixed_ip_backup"] = *v.fixed_ip_backup;
 	}
+	if (v.unique_ip) {
+		j["unique_ip"] = *v.unique_ip;
+	}
 }
 inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 	if (!j.is_object()) {
@@ -9057,6 +9063,11 @@ inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 		FixedIpBackupSpec tmp{};
 		it->get_to(tmp);
 		v.fixed_ip_backup = std::move(tmp);
+	}
+	if (auto it = j.find("unique_ip"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.unique_ip = std::move(tmp);
 	}
 }
 
@@ -27661,6 +27672,7 @@ public:
 	void resetExtenders() const;
 	bool retryClientLimit() const;
 	bool retryClientLimitAfterChange() const;
+	bool rotateUniqueIp() const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
 	void setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const;
@@ -38296,6 +38308,10 @@ inline bool Device::retryClientLimit() const {
 }
 inline bool Device::retryClientLimitAfterChange() const {
 	bool r = urnet_device_retry_client_limit_after_change(handle());
+	return r;
+}
+inline bool Device::rotateUniqueIp() const {
+	bool r = urnet_device_rotate_unique_ip(handle());
 	return r;
 }
 inline void Device::setAllowForeground(bool allow_foreground) const {

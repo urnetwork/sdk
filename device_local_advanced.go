@@ -25,7 +25,12 @@ package sdk
 //     has no exit, and discovery found no residential exit for the
 //     destination.
 //     The latest answer decides; a change of the filter or of the destination
-//     starts over at none.
+//     starts over at none. Unique IP's status (device_local_unique_exit.go)
+//     stands over the filter's while it has one.
+//   - Unique IP: the unique exit carries the exit class
+//     (ClientExitArgs.ExitClass), so the device's discovery runs no exit
+//     filter while the profile asks for Unique IP, and the carrier does not
+//     apply.
 
 import (
 	"sync"
@@ -46,6 +51,13 @@ const (
 	// the server does not know the carrier filter yet, and its exits are not
 	// filtered by carrier
 	ExitFilterStatusCarrierUnsupported = "carrier_unsupported"
+	// Unique IP is on, and the platform has no unique exit for the destination
+	// right now: the device waits with no exit, or keeps the exit it holds
+	ExitFilterStatusNoUniqueSupply = "no_unique_supply"
+	// Unique IP is on, and the platform refuses the device a new exit for now
+	// (one every 10 seconds, 200 a day; a rotation once a minute, 60 a day):
+	// the device keeps the exit it holds and asks again
+	ExitFilterStatusUniqueRateLimited = "unique_rate_limited"
 )
 
 // fires on every change of `Device.GetExitFilterStatus`, with the new status.
@@ -77,9 +89,10 @@ func deviceWindowSizeLimit(carrierLimit int, performanceProfile *PerformanceProf
 	}
 }
 
-// The exit filter the profile asks for.
+// The exit filter the profile asks for: none with Unique IP, whose exit
+// carries the exit class itself.
 func deviceExitFilter(performanceProfile *PerformanceProfile) connect.ExitFilter {
-	if performanceProfile == nil {
+	if performanceProfile == nil || performanceProfile.UniqueIp {
 		return connect.ExitFilter{}
 	}
 	exitFilter := connect.ExitFilter{Carrier: performanceProfile.CarrierId}
@@ -102,6 +115,7 @@ func (self *DeviceLocal) windowSizeLimitWithLock() int {
 
 // The exit filter status and its listeners. The status follows one filter of
 // one connection at a time (generation): an observation of another is dropped.
+// Unique IP's status, which outlives a connection, stands over it.
 // Safe for concurrent use; listeners are called with no lock held.
 type deviceLocalExitFilterStatus struct {
 	stateLock  sync.Mutex
@@ -111,8 +125,12 @@ type deviceLocalExitFilterStatus struct {
 	upgradeRequired bool
 	carrierIgnored  bool
 	noProviders     bool
-	status          string
-	listeners       *connect.CallbackList[ExitFilterStatusChangeListener]
+	// the filter's status, and Unique IP's (setUniqueStatus)
+	filterStatus string
+	uniqueStatus string
+	// what GetExitFilterStatus reports: Unique IP's status, else the filter's
+	status    string
+	listeners *connect.CallbackList[ExitFilterStatusChangeListener]
 }
 
 func newDeviceLocalExitFilterStatus() *deviceLocalExitFilterStatus {
@@ -175,15 +193,34 @@ func (self *deviceLocalExitFilterStatus) observe(
 	}
 }
 
-// Must be called with stateLock. Returns the listeners' notification when the
-// status changed, to run once the lock is released.
-func (self *deviceLocalExitFilterStatus) setStatusWithLock(status string) func() {
+// Sets Unique IP's status, ExitFilterStatusNone for none. Returns the
+// listeners' notification when the reported status changed, to run with no
+// lock held.
+func (self *deviceLocalExitFilterStatus) setUniqueStatus(uniqueStatus string) func() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.uniqueStatus = uniqueStatus
+	return self.setStatusWithLock(self.filterStatus)
+}
+
+// Sets the filter's status. Must be called with stateLock. Returns the
+// listeners' notification when the reported status changed, to run once the
+// lock is released.
+func (self *deviceLocalExitFilterStatus) setStatusWithLock(filterStatus string) func() {
+	self.filterStatus = filterStatus
+	status := filterStatus
+	if self.uniqueStatus != ExitFilterStatusNone {
+		status = self.uniqueStatus
+	}
 	if self.status == status {
 		return nil
 	}
 	self.status = status
 	listeners := self.listeners.Get()
 	return func() {
+		// the status as it stands when the listeners hear of it, so the last
+		// to run tells the current one whatever order they run in
+		status := self.get()
 		for _, listener := range listeners {
 			connect.HandleError(func() {
 				listener.ExitFilterStatusChanged(status)
