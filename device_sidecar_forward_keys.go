@@ -556,8 +556,8 @@ func checkDeviceForwardHandOff(handOff *bridge.ForwardingHandOff, next *deviceFo
 	}
 	pending := handOff.GetPending()
 	switch {
-	case pending == nil || len(pending.GetSidecarId()) != 16 || len(pending.GetIdentityPublicKey()) != bridge.SigningPublicKeyByteCount:
-		return refuse("no anchor with a sidecar and its identity key")
+	case pending == nil || len(pending.GetSidecarId()) != 16 || len(pending.GetIdentityKeySha256()) != bridge.SigningKeyHashSize:
+		return refuse("no anchor with a sidecar and its identity key's hash")
 	case next == nil || !bytes.Equal(handOff.GetKeySetId(), next.keySetId[:]):
 		return refuse("another key set than the one generated")
 	case handOff.GetForwardClientJwt() == "" || len(handOff.GetForwardClientId()) != 16:
@@ -568,7 +568,8 @@ func checkDeviceForwardHandOff(handOff *bridge.ForwardingHandOff, next *deviceFo
 		return refuse("a Delegation that does not decode")
 	}
 	purpose, _ := sidecar.ConfigStatementPurpose(bridge.SignedType_SIGNED_DELEGATION)
-	if err := bridge.VerifySigned(signed, purpose, bridge.SignedType_SIGNED_DELEGATION, bridge.SignedKeyAlgSigning, pending.GetIdentityPublicKey()); err != nil {
+	// the Pending holds the identity key's hash alone (D-TEAM-44): the Delegation carries the key in Signed.public_key
+	if _, err := bridge.VerifySignedByHash(signed, purpose, bridge.SignedType_SIGNED_DELEGATION, bridge.SignedKeyAlgSigning, pending.GetIdentityKeySha256()); err != nil {
 		return refuse("a Delegation the sidecar's identity key did not sign")
 	}
 	if !bytes.Equal(signed.GetSignerId(), pending.GetSidecarId()) {
