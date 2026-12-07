@@ -1789,6 +1789,7 @@ public interface Raw extends Library {
   Pointer urnet_extender_dns_name(String a0, String a1);
   Pointer urnet_extender_hosts(String a0);
   Pointer urnet_extender_root_public_keys(String a0, String a1);
+  Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
   void urnet_flush_glog();
   Pointer urnet_format_alpha(long a0);
   Pointer urnet_format_alpha_amount(long a0);
