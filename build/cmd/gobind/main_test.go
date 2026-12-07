@@ -50,7 +50,7 @@ func TestCallbackExceptionOnAJavaThreadReachesItsCaller(t *testing.T) {
 func TestChangedGobindFailsTheBuild(t *testing.T) {
 	outDir := writeTestBinding(t)
 	// the fixed code is a changed one
-	if err := fixAndroidBinding(outDir); err == nil || !strings.Contains(err.Error(), "gobind has changed") {
+	if err := fixAndroidBinding(outDir, glogModulePath); err == nil || !strings.Contains(err.Error(), "gobind has changed") {
 		t.Fatalf("fixing changed code answered %v, want a refusal", err)
 	}
 }

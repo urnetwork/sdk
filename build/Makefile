@@ -88,6 +88,9 @@ _build_android:
 	# packet tunnel extension's binding carries it (build_apple), as does the desktop c abi (../cgo)
 	# note gomobile runs the first gobind on PATH, so cmd/gobind goes first: it runs the installed one and fixes
 	# the binding's handling of a java exception a callback throws
+	# note cmd/linkcheck fails the build when a library links one module under two paths (with and without
+	# a release's /vNNNN): the two copies' inits collide as the library loads (2026.12.5 and 2026.12.6 linked
+	# two glogs, and every launch panicked with "flag redefined: log_dir")
 	set -e; \
 	BUILD_OWNER="$${URNETWORK_ANDROID_SDK_BUILD_OWNER:-unattributed}"; \
 	case "$$BUILD_OWNER" in ''|*[!A-Za-z0-9._:-]*) \
@@ -114,6 +117,7 @@ _build_android:
 	test -s "$$BUILD_DIR/URnetworkSdk.aar"; \
 	test -s "$$BUILD_DIR/URnetworkSdk-sources.jar"; \
 	unzip "$$BUILD_DIR/URnetworkSdk.aar" -d "$$BUILD_DIR/edit"; \
+	go run -C "$(dir $(SDK_BUILD_MAKEFILE))" ./cmd/linkcheck "$$PWD/$$BUILD_DIR/edit"; \
 	find "$$BUILD_DIR/edit" -iname '*.so' -exec sh -c \
 		'objcopy="$$1"; shift; for so in "$$@"; do "$$objcopy" --remove-section .comment "$$so" || exit; done' \
 		sh "$$OBJCOPY" {} +; \
