@@ -10,8 +10,10 @@ public interface Raw extends Library {
   interface urnet_account_wallets_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_active_network_space_change_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_add_auth_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_advanced_provider_settings_change_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_allow_foreground_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_allow_product_updates_cb extends Callback { void invoke(Pointer a0, byte a1); }
+  interface urnet_appearance_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_auth_code_create_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_code_login_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_email_change_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -1205,11 +1207,16 @@ public interface Raw extends Library {
   long urnet_local_auth_state_snapshot_read_default_location(long a0, PointerByReference a1);
   byte urnet_local_auth_state_snapshot_set_connect_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_auth_state_snapshot_set_default_location(long a0, String a1, PointerByReference a2);
+  long urnet_local_state_add_advanced_provider_settings_change_listener(long a0, urnet_advanced_provider_settings_change_cb a1, Pointer a2);
+  long urnet_local_state_add_appearance_change_listener(long a0, urnet_appearance_change_cb a1, Pointer a2);
   byte urnet_local_state_add_excluded_exit_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_add_favorite_location(long a0, String a1, PointerByReference a2);
+  Pointer urnet_local_state_build_performance_profile(long a0, String a1, byte a2, byte a3, byte a4);
   void urnet_local_state_close(long a0);
+  Pointer urnet_local_state_get_advanced_summary(long a0);
   byte urnet_local_state_get_allow_foreground(long a0);
   byte urnet_local_state_get_always_use_extenders(long a0);
+  Pointer urnet_local_state_get_appearance(long a0);
   long urnet_local_state_get_auth_state_snapshot(long a0, PointerByReference a1);
   Pointer urnet_local_state_get_block_action_overrides(long a0);
   byte urnet_local_state_get_blocker_enabled(long a0);
@@ -1218,6 +1225,8 @@ public interface Raw extends Library {
   byte urnet_local_state_get_can_prompt_intro_funnel(long a0);
   byte urnet_local_state_get_can_refer(long a0);
   byte urnet_local_state_get_can_show_rating_dialog(long a0);
+  Pointer urnet_local_state_get_carrier_id(long a0);
+  Pointer urnet_local_state_get_carrier_name(long a0);
   Pointer urnet_local_state_get_connect_location(long a0);
   long urnet_local_state_get_control_ip_family_policy(long a0);
   Pointer urnet_local_state_get_default_location(long a0);
@@ -1226,11 +1235,18 @@ public interface Raw extends Library {
   Pointer urnet_local_state_get_excluded_exit_locations(long a0);
   Pointer urnet_local_state_get_extender_gossip_mode(long a0);
   Pointer urnet_local_state_get_favorite_locations(long a0);
+  Pointer urnet_local_state_get_fixed_ip_backup(long a0);
   Pointer urnet_local_state_get_hotspot_proxy_device_preferences(long a0);
   Pointer urnet_local_state_get_hotspot_proxy_preferences(long a0);
   Pointer urnet_local_state_get_instance_id(long a0);
   long urnet_local_state_get_log_verbosity(long a0);
+  long urnet_local_state_get_max_providers(long a0);
+  long urnet_local_state_get_max_providers_lower_bound(long a0);
+  long urnet_local_state_get_max_providers_upper_bound(long a0);
   byte urnet_local_state_get_measurements_enabled(long a0);
+  long urnet_local_state_get_min_providers(long a0);
+  long urnet_local_state_get_min_providers_lower_bound(long a0);
+  long urnet_local_state_get_min_providers_upper_bound(long a0);
   Pointer urnet_local_state_get_performance_profile(long a0);
   Pointer urnet_local_state_get_provide_control_mode(long a0);
   byte urnet_local_state_get_provide_extender(long a0);
@@ -1239,11 +1255,13 @@ public interface Raw extends Library {
   Pointer urnet_local_state_get_provide_network_mode(long a0);
   Pointer urnet_local_state_get_provide_secret_keys(long a0);
   Pointer urnet_local_state_get_provider_transport_settings(long a0);
+  byte urnet_local_state_get_residential_only(long a0);
   byte urnet_local_state_get_route_local(long a0);
   long urnet_local_state_get_routing_tier(long a0);
   Pointer urnet_local_state_get_sn_chain_settings(long a0);
   Pointer urnet_local_state_get_sn_wallet(long a0);
   Pointer urnet_local_state_get_transport_settings(long a0);
+  byte urnet_local_state_get_unique_ip(long a0);
   byte urnet_local_state_get_vpn_interface_while_offline(long a0);
   byte urnet_local_state_is_excluded_exit_location(long a0, String a1);
   byte urnet_local_state_is_favorite_location(long a0, String a1);
@@ -1258,9 +1276,11 @@ public interface Raw extends Library {
   long urnet_local_state_read_device_local_key_material(long a0, PointerByReference a1);
   byte urnet_local_state_remove_excluded_exit_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_remove_favorite_location(long a0, String a1, PointerByReference a2);
+  byte urnet_local_state_reset_advanced_to_defaults(long a0, PointerByReference a1);
   Pointer urnet_local_state_select_client_jwt_for_instance(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_local_state_set_allow_foreground(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_always_use_extenders(long a0, byte a1, PointerByReference a2);
+  byte urnet_local_state_set_appearance(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_block_action_overrides(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_blocker_enabled(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_by_client_jwt(long a0, String a1, PointerByReference a2);
@@ -1269,18 +1289,22 @@ public interface Raw extends Library {
   byte urnet_local_state_set_can_prompt_intro_funnel(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_can_refer(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_can_show_rating_dialog(long a0, byte a1, PointerByReference a2);
+  byte urnet_local_state_set_carrier(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_local_state_set_connect_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_control_ip_family_policy(long a0, long a1, PointerByReference a2);
   byte urnet_local_state_set_default_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_device_local_key_material(long a0, long a1, PointerByReference a2);
   byte urnet_local_state_set_dns_resolver_settings(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_extender_gossip_mode(long a0, String a1, PointerByReference a2);
+  byte urnet_local_state_set_fixed_ip_backup(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_hotspot_proxy_device_preferences(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_hotspot_proxy_preferences(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_instance_id(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_intro_funnel_last_prompted(long a0, PointerByReference a1);
   byte urnet_local_state_set_log_verbosity(long a0, long a1, PointerByReference a2);
+  byte urnet_local_state_set_max_providers(long a0, long a1, PointerByReference a2);
   byte urnet_local_state_set_measurements_enabled(long a0, byte a1, PointerByReference a2);
+  byte urnet_local_state_set_min_providers(long a0, long a1, PointerByReference a2);
   byte urnet_local_state_set_performance_profile(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_provide_control_mode(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_provide_extender(long a0, byte a1, PointerByReference a2);
@@ -1289,11 +1313,13 @@ public interface Raw extends Library {
   byte urnet_local_state_set_provide_network_mode(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_provide_secret_keys(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_provider_transport_settings(long a0, String a1, PointerByReference a2);
+  byte urnet_local_state_set_residential_only(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_route_local(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_routing_tier(long a0, long a1, PointerByReference a2);
   byte urnet_local_state_set_sn_chain_settings(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_sn_wallet(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_transport_settings(long a0, String a1, PointerByReference a2);
+  byte urnet_local_state_set_unique_ip(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_vpn_interface_while_offline(long a0, byte a1, PointerByReference a2);
   long urnet_local_state_key_material_read_result_get_key_material(long a0);
   Pointer urnet_local_state_location_read_result_get_location(long a0);
@@ -1738,6 +1764,7 @@ public interface Raw extends Library {
   Pointer urnet_build_inline_checkout_bridge_url(String a0);
   Pointer urnet_build_pay_sheet_url(String a0, String a1, String a2);
   Pointer urnet_build_solana_payment_url(String a0, PointerByReference a1);
+  byte urnet_can_be_fixed_ip_backup(String a0);
   byte urnet_can_exclude_exit_location(String a0);
   byte urnet_can_favorite_location(String a0);
   byte urnet_cant_reach_on_stall(String a0, String a1);
@@ -1859,6 +1886,7 @@ public interface Raw extends Library {
   byte urnet_is_cant_reach_error(String a0);
   byte urnet_is_checkout_redirect(String a0);
   byte urnet_is_favorite_exit(String a0);
+  byte urnet_is_fixed_ip_performance_profile(String a0);
   byte urnet_is_invalid_user_auth_phone(String a0);
   byte urnet_is_microsoft_sign_in_return_url(String a0);
   byte urnet_is_points_leaderboard_sort(String a0);
