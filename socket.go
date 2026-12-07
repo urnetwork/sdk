@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -130,16 +131,8 @@ func (d *DeviceLocal) privateSocketTun(
 	}
 	s.tun, s.conns = tun, make(map[*deviceSocketConn]struct{})
 	local := tun.LocalAddresses()
-	unsub := d.AddReceivePacketCallback(func(_ connect.TransferPath, _ protocol.ProvideMode, path *connect.IpPath, packet []byte) {
-		// Fragments have no transport ports and ParseIpPath can reject them.
-		// Demultiplex on the IP header so gVisor can reassemble large datagrams.
-		destination := socketPacketDestination(packet)
-		for _, address := range local {
-			if destination == address {
-				_, _ = tun.Write(packet)
-				break
-			}
-		}
+	unsub := d.AddReceivePacketsCallback(func(_ connect.TransferPath, _ protocol.ProvideMode, _ *connect.IpPath, packets [][]byte) {
+		receiveSocketTunPackets(tun, local, packets)
 	})
 	context.AfterFunc(d.ctx, s.close)
 	s.done = make(chan struct{})
@@ -191,6 +184,60 @@ func (s *deviceSockets) closeAndWait() {
 	if done != nil {
 		<-done
 	}
+}
+
+const socketTunReceiveScratchPacketCount = 8
+
+// Routes borrowed packets synchronously and leaves the observer slice intact.
+// The IP header identifies fragments so gVisor can reassemble their datagrams.
+func receiveSocketTunPackets(tun *connect.Tun, local []netip.Addr, packets [][]byte) {
+	start, end, count := 0, 0, 0
+	for index, packet := range packets {
+		if slices.Contains(local, socketPacketDestination(packet)) {
+			if count == 0 {
+				start = index
+			}
+			end = index + 1
+			count++
+		}
+	}
+	if count == 0 {
+		return
+	}
+	matching := packets[start:end]
+	if len(matching) != count {
+		if socketTunReceiveScratchPacketCount < count {
+			// Preserve the original run boundaries on larger gapped inputs.
+			runStart := 0
+			for index, packet := range matching {
+				if !slices.Contains(local, socketPacketDestination(packet)) {
+					if runStart < index {
+						_, _ = tun.WriteBatch(matching[runStart:index])
+					}
+					runStart = index + 1
+				}
+			}
+			_, _ = tun.WriteBatch(matching[runStart:])
+			return
+		}
+		var scratch [socketTunReceiveScratchPacketCount][]byte
+		selected := 0
+		for _, packet := range matching {
+			if slices.Contains(local, socketPacketDestination(packet)) {
+				scratch[selected] = packet
+				selected++
+			}
+		}
+		matching = scratch[:selected]
+	}
+	// Small writes avoid the TCP batch's extra finite-tail scheduler yield.
+	if count <= 2 {
+		for _, packet := range matching {
+			_, _ = tun.Write(packet)
+		}
+		return
+	}
+	_, _ = tun.WriteBatch(matching)
 }
 
 func socketPacketDestination(packet []byte) netip.Addr {
