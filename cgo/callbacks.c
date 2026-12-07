@@ -465,6 +465,10 @@ void urnet_invoke_jwt_refresh(urnet_jwt_refresh_cb cb, void* user_data, const ch
 	cb(user_data, jwt);
 }
 
+void urnet_invoke_kill_switch_notice(urnet_kill_switch_notice_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_list_api_keys(urnet_list_api_keys_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
