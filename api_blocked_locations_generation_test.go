@@ -66,6 +66,13 @@ func (route blockedLocationsTestRoute) request(api *Api, credential blockedLocat
 	}
 }
 
+func (route blockedLocationsTestRoute) invoke(t *testing.T, api *Api) error {
+	t.Helper()
+	done := make(chan error, 1)
+	route.call(api, NewId(), func(err error) { done <- err })
+	return blockedLocationsTestResult(t, done)
+}
+
 func blockedLocationsTestResult(t *testing.T, done <-chan error) error {
 	t.Helper()
 	select {
@@ -266,6 +273,149 @@ func TestBlockedLocationsWriteRefusesChangedAdminBearerWithinGeneration(t *testi
 	}
 	if err := run(); !errors.Is(err, errBlockedLocationsCredentialChanged) {
 		t.Fatalf("the write returned %v after its admin bearer changed", err)
+	}
+}
+
+func TestBlockedLocationsAPIOnlyRenewalUsesKeptAdmin(t *testing.T) {
+	const renewalDelay = 15 * 24 * time.Hour
+	list := blockedLocationsTestRoutes[0]
+	for _, route := range blockedLocationsTestRoutes[1:] {
+		t.Run(route.name, func(t *testing.T) {
+			api := newBlockedLocationsTestApi(t)
+			clock := newRenewalTestClock()
+			api.networkRenewer.clock = clock
+			api.networkRenewer.draw = func(string) float64 { return 1 }
+			renewalFinished := make(chan struct{}, 1)
+			api.networkRenewer.testingAfterRenew = func() { renewalFinished <- struct{}{} }
+			original := renewalTestRenewedJwt(t, renewalTestBaseTime, "original")
+			renewed := renewalTestRenewedJwt(t, renewalTestBaseTime.Add(renewalDelay), "renewed")
+			store := newRenewalTestLocalState(t, t.TempDir(), original, "")
+			rejection := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "synthetic unauthorized"}
+			oldSent := make(chan struct{}, 1)
+			releaseOld := make(chan struct{})
+			finishOld := sync.OnceFunc(func() { close(releaseOld) })
+			t.Cleanup(finishOld)
+			api.setHttpPostRaw(func(ctx context.Context, url string, _ []byte, byJwt string) ([]byte, error) {
+				switch url {
+				case api.apiUrl + "/auth/network-refresh":
+					if byJwt != original {
+						t.Error("renewal used a different network bearer")
+					}
+					return []byte(renewalTestReplyJwt(renewed)), nil
+				case api.apiUrl + route.path:
+					if byJwt == original {
+						oldSent <- struct{}{}
+						select {
+						case <-releaseOld:
+							return nil, rejection
+						case <-ctx.Done():
+							return nil, ctx.Err()
+						}
+					}
+					if byJwt != renewed {
+						t.Error("the write did not send the renewed network bearer")
+					}
+					return nil, rejection
+				default:
+					t.Error("an unexpected request reached the fixture")
+					return nil, errors.New("unexpected route")
+				}
+			})
+			list.installTransport(api, func(_ context.Context, url string, _ []byte, byJwt string) ([]byte, error) {
+				if url != api.apiUrl+list.path || byJwt != original {
+					t.Error("the list did not keep its established Client bearer")
+				}
+				return []byte(`{"blocked_locations":[]}`), nil
+			})
+			api.SetByJwt(original)
+			api.SetNetworkCredentialStore(store)
+			credential := api.blockedLocationsCredential(true)
+			if credential.byJwt != original {
+				t.Fatal("initial admin authority was not installed")
+			}
+			queued := route.request(api, credential)
+			queuedList := list.request(api, api.blockedLocationsCredential(false))
+			oldResult := make(chan error, 1)
+			route.call(api, NewId(), func(err error) { oldResult <- err })
+			select {
+			case <-oldSent:
+			case <-time.After(blockedLocationsTestTimeout):
+				t.Fatal("the original write did not reach transport")
+			}
+			clock.requireArmed(t, renewalDelay)
+			clock.Advance(renewalDelay)
+			select {
+			case <-renewalFinished:
+			case <-time.After(blockedLocationsTestTimeout):
+				t.Fatal("the network renewer did not finish")
+			}
+			current := api.blockedLocationsCredential(true)
+			if current.byJwt != renewed || store.GetByJwt() != renewed || current.networkGeneration != credential.networkGeneration ||
+				api.GetByJwt() != original || api.networkCredential() != original {
+				t.Fatal("the API-only renewal did not split the kept and primary bearers within the same generation")
+			}
+			finishOld()
+			if err := blockedLocationsTestResult(t, oldResult); !errors.Is(err, rejection) {
+				t.Fatalf("the old transport rejection was not returned: %v", err)
+			}
+			if api.blockedLocationsCredential(true) != current || store.GetByJwt() != renewed || api.HasAccountSignInNotice() {
+				t.Fatal("the old 401 affected the renewed network credential")
+			}
+			if err := queued(); !errors.Is(err, errBlockedLocationsCredentialChanged) {
+				t.Fatalf("pre-renewal write returned %v", err)
+			}
+			if err := queuedList(); err != nil {
+				t.Fatalf("network renewal changed the queued Client read: %v", err)
+			}
+			if err := route.invoke(t, api); !errors.Is(err, rejection) {
+				t.Fatalf("the renewed admin's rejection was not returned: %v", err)
+			}
+			if target, tracked := api.networkRequestTarget(renewed); tracked || target.byJwt != "" ||
+				store.GetByJwt() != "" || !api.HasAccountSignInNotice() {
+				t.Fatal("the 401 did not retire the kept network bearer and its durable copy")
+			}
+			if err := route.invoke(t, api); !errors.Is(err, ErrNetworkCredentialRequired) {
+				t.Fatalf("the write reused the old primary bearer after rejection: %v", err)
+			}
+			if err := list.invoke(t, api); err != nil {
+				t.Fatalf("network rejection changed the Client read: %v", err)
+			}
+		})
+	}
+}
+
+func TestBlockedLocationsAPIKey401PreservesDeviceClient(t *testing.T) {
+	api := newBlockedLocationsTestApi(t)
+	key := apiKeyPrefix + "blocked-locations-fixture"
+	client := credentialTestClientJwt(t, credentialTestNetworkId, "blocked-locations")
+	api.SetByJwt(key)
+	installTestDeviceByJwt(t, api, nil, client, nil)
+	rejection := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "synthetic unauthorized"}
+	block := blockedLocationsTestRoutes[1]
+	block.installTransport(api, func(_ context.Context, url string, _ []byte, byJwt string) ([]byte, error) {
+		if url != api.apiUrl+block.path || byJwt != key {
+			t.Error("the AppAdmin route did not carry the API key")
+		}
+		return nil, rejection
+	})
+	if err := block.invoke(t, api); !errors.Is(err, rejection) {
+		t.Fatalf("the API key rejection was not returned: %v", err)
+	}
+	if api.HasNetworkCredential() || api.GetByJwt() != client || !api.HasAccountSignInNotice() {
+		t.Fatal("the key rejection did not retire only the AppAdmin authority")
+	}
+	if err := block.invoke(t, api); !errors.Is(err, ErrNetworkCredentialRequired) {
+		t.Fatalf("block after rejected API key returned %v", err)
+	}
+	list := blockedLocationsTestRoutes[0]
+	list.installTransport(api, func(_ context.Context, url string, _ []byte, byJwt string) ([]byte, error) {
+		if url != api.apiUrl+list.path || byJwt != client {
+			t.Error("the list did not retain the device client after the API key rejection")
+		}
+		return []byte(`{"blocked_locations":[]}`), nil
+	})
+	if err := list.invoke(t, api); err != nil {
+		t.Fatal(err)
 	}
 }
 

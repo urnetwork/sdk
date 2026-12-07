@@ -3266,7 +3266,9 @@ func (self *Api) blockedLocationsCredential(admin bool) blockedLocationsCredenti
 	defer self.mutex.Unlock()
 	credential := blockedLocationsCredential{networkGeneration: self.networkByJwtGeneration}
 	if admin {
-		credential.byJwt = self.networkCredentialWithLock()
+		// Renewal advances the kept network credential even on an API
+		// without a device, where byJwt still holds the initial bearer.
+		credential.byJwt = self.networkByJwt
 	} else {
 		credential.byJwt = self.byJwt
 		credential.deviceGeneration = self.deviceAuthGeneration

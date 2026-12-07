@@ -406,11 +406,6 @@ func (self *Api) networkCredentialChangedWithLock() {
 func (self *Api) networkCredential() string {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	return self.networkCredentialWithLock()
-}
-
-// Caller holds mutex.
-func (self *Api) networkCredentialWithLock() string {
 	if isNetworkCredential(self.byJwt) {
 		return self.byJwt
 	}
