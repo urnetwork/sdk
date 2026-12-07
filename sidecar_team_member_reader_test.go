@@ -152,6 +152,43 @@ func TestSidecarTeamMemberReadRequiresVerifiedLocalOwner(t *testing.T) {
 	}
 }
 
+// Closing the original store cancels the request context used for native capture.
+func TestSidecarTeamMemberReadCancelsCaptureOnStoreClose(t *testing.T) {
+	fixture := newTestTeamPageRead(t)
+	store := fixture.backCredential()
+	read := fixture.capture()
+	ctx, cancel := read.team.memberReadContext(fixture.api)
+	defer cancel()
+	deadline, bounded := ctx.Deadline()
+	if !bounded || deadline.IsZero() || read.session.target.store != store {
+		t.Fatal("the capture did not retain its original store and request deadline")
+	}
+	stop := read.cancelOnStoreClose(cancel)
+	if stop == nil {
+		t.Fatal("the request did not observe its captured store")
+	}
+	defer stop()
+	store.Close()
+	select {
+	case <-ctx.Done():
+	case <-t.Context().Done():
+		t.Fatal("closing the captured store left the request running")
+	}
+	if !errors.Is(ctx.Err(), context.Canceled) || fixture.api.ctx.Err() != nil || read.team.ctx.Err() != nil {
+		t.Fatal("the read survived the store's lifetime or canceled an unrelated owner")
+	}
+	lateCtx, lateCancel := read.team.memberReadContext(fixture.api)
+	defer lateCancel()
+	lateStop := read.cancelOnStoreClose(lateCancel)
+	if lateStop == nil {
+		t.Fatal("the request lost its captured store")
+	}
+	defer lateStop()
+	if !errors.Is(lateCtx.Err(), context.Canceled) {
+		t.Fatal("a store closed before registration did not cancel the request immediately")
+	}
+}
+
 // The scoped GET keeps server ordering and projects only the exact signed row as the viewer.
 func TestSidecarTeamMemberReadKeepsThePageScoped(t *testing.T) {
 	fixture := newTestTeamPageRead(t)

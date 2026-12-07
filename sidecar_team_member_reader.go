@@ -56,13 +56,15 @@ func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId stri
 		}
 		ctx, cancel := self.memberReadContext(api)
 		defer cancel()
-		read, refusal := self.captureMemberRead(ctx, api, expected)
+		read, refusal := self.captureMemberRead(api, expected)
 		if refusal != nil {
 			return teamMemberReadRefuse(refusal)
 		}
-		if store := read.session.target.store; store != nil {
-			stopStore := context.AfterFunc(store.ctx, cancel)
+		if stopStore := read.cancelOnStoreClose(cancel); stopStore != nil {
 			defer stopStore()
+		}
+		if refusal := read.captureConfig(ctx, expected); refusal != nil {
+			return teamMemberReadRefuse(refusal)
 		}
 		after := ""
 		if request.After != nil {
@@ -85,8 +87,8 @@ func (self *SidecarTeam) memberReadContext(api *Api) (context.Context, context.C
 	}
 }
 
-// Captures the opening local SDK owner, the supplied API and the expected member's verified config.
-func (self *SidecarTeam) captureMemberRead(ctx context.Context, api *Api, expected *Id) (*sidecarTeamMemberRead, *sidecarTeamRefusal) {
+// Captures the opening local SDK owner and the supplied API credential for the expected member.
+func (self *SidecarTeam) captureMemberRead(api *Api, expected *Id) (*sidecarTeamMemberRead, *sidecarTeamRefusal) {
 	owner := self.owner
 	if owner == nil {
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
@@ -121,15 +123,37 @@ func (self *SidecarTeam) captureMemberRead(ctx context.Context, api *Api, expect
 	if networkId == nil || credential.networkId == nil || sidecar.Id(credential.networkId.id) != *networkId {
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongNetwork, Message: "the api's network credential does not match the sidecar's network"}
 	}
-	config, err := local.CaptureMemberTeamScope(ctx, sidecar.Id(expected.id))
-	if api.ctx.Err() != nil || self.ctx.Err() != nil {
-		return nil, teamMemberReadClosed()
-	}
-	if err != nil || config.NetworkId() != *networkId {
-		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
-	}
-	read.credential, read.config = credential, config
+	read.credential = credential
 	return read, nil
+}
+
+// Binds the request to its original backing store before the native capture can wait.
+func (self *sidecarTeamMemberRead) cancelOnStoreClose(cancel context.CancelFunc) func() bool {
+	store := self.session.target.store
+	if store == nil {
+		return nil
+	}
+	stop := context.AfterFunc(store.ctx, cancel)
+	if store.ctx.Err() != nil {
+		cancel()
+	}
+	return stop
+}
+
+// Captures the expected member's verified config under the original request and credential lifetimes.
+func (self *sidecarTeamMemberRead) captureConfig(ctx context.Context, expected *Id) *sidecarTeamRefusal {
+	config, err := self.local.CaptureMemberTeamScope(ctx, sidecar.Id(expected.id))
+	if self.session.api.ctx.Err() != nil || self.team.ctx.Err() != nil {
+		return teamMemberReadClosed()
+	}
+	if store := self.session.target.store; store != nil && store.ctx.Err() != nil {
+		return teamMemberReadChanged()
+	}
+	if err != nil || config.NetworkId() != sidecar.Id(self.credential.networkId.id) {
+		return &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
+	}
+	self.config = config
+	return nil
 }
 
 // Captures the existing API session and exact backing credential under their publication interlocks.
