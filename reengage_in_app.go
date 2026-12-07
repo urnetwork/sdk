@@ -123,17 +123,21 @@ type reengageInAppSettings struct {
 	WelcomeBackRepeat time.Duration
 	// the most "what changed" items the sheet lists
 	WelcomeBackMaxHighlights int
+	// the product-updates email prompt comes after successful connections on
+	// this many distinct local days: the first good week
+	ProductUpdatesPromptConnectedDays int
 }
 
 func defaultReengageInAppSettings() *reengageInAppSettings {
 	return &reengageInAppSettings{
-		ReminderQuiets:           []time.Duration{14 * 24 * time.Hour, 30 * 24 * time.Hour},
-		ReminderWindowStart:      9 * time.Hour,
-		ReminderWindowEnd:        21 * time.Hour,
-		ReminderEarlySlack:       5 * time.Minute,
-		WelcomeBackQuiet:         30 * 24 * time.Hour,
-		WelcomeBackRepeat:        90 * 24 * time.Hour,
-		WelcomeBackMaxHighlights: 3,
+		ReminderQuiets:                    []time.Duration{14 * 24 * time.Hour, 30 * 24 * time.Hour},
+		ReminderWindowStart:               9 * time.Hour,
+		ReminderWindowEnd:                 21 * time.Hour,
+		ReminderEarlySlack:                5 * time.Minute,
+		WelcomeBackQuiet:                  30 * 24 * time.Hour,
+		WelcomeBackRepeat:                 90 * 24 * time.Hour,
+		WelcomeBackMaxHighlights:          3,
+		ProductUpdatesPromptConnectedDays: 7,
 	}
 }
 
@@ -243,6 +247,15 @@ type reengageState struct {
 	WelcomeBackQuietDays int `json:"welcome_back_quiet_days,omitempty"`
 	// when the auto-connect offer was shown, or found not needed
 	AutoConnectOfferedAt int64 `json:"auto_connect_offered_at,omitempty"`
+	// the distinct local days this device was seen connected, counted up to
+	// the product-updates prompt's need, and the last day counted (the
+	// device's date then, 2006-01-02)
+	ConnectedDays    int    `json:"connected_days,omitempty"`
+	LastConnectedDay string `json:"last_connected_day,omitempty"`
+	// when the product-updates email prompt was shown, or found not needed
+	// (the network has an email login or an address on file); it never
+	// shows after either
+	ProductUpdatesPromptSettledAt int64 `json:"product_updates_prompt_settled_at,omitempty"`
 }
 
 // ReengageInApp holds one network space's in-app re-engagement state.
@@ -403,7 +416,8 @@ func (self *ReengageInApp) saveLocked(state *reengageState) {
 // stretch, and returns the reminders to keep pending from now
 // (GetReminderPlan). Call it when the tunnel connects, at each start or
 // foreground while it is connected, and when it stops after being connected,
-// and reschedule from the plan it returns.
+// and reschedule from the plan it returns. A connection on a new local day
+// (utcOffsetSeconds) also counts toward the product-updates prompt.
 func (self *ReengageInApp) RecordConnected(notificationsPermitted bool, utcOffsetSeconds int) *LocalNotificationPlan {
 	self.update(func(state *reengageState, now time.Time) (bool, []*ClientEvent) {
 		nowMillis := now.UnixMilli()
@@ -411,6 +425,14 @@ func (self *ReengageInApp) RecordConnected(notificationsPermitted bool, utcOffse
 			return false, nil
 		}
 		state.LastConnectedAt = nowMillis
+		// a connection on a later local day counts toward the product-updates
+		// prompt, up to the days it needs (dates in this form sort as
+		// strings, so a zone change back a day counts nothing twice)
+		day := now.In(time.FixedZone("", utcOffsetSeconds)).Format("2006-01-02")
+		if state.LastConnectedDay < day && state.ConnectedDays < self.settings.ProductUpdatesPromptConnectedDays {
+			state.ConnectedDays += 1
+			state.LastConnectedDay = day
+		}
 		return true, nil
 	})
 	return self.GetReminderPlan(notificationsPermitted, utcOffsetSeconds)
@@ -819,6 +841,85 @@ func (self *ReengageInApp) AutoConnectOfferAccepted(kind string) {
 // AutoConnectOfferDismissed records that the offer closed without the tap.
 func (self *ReengageInApp) AutoConnectOfferDismissed(kind string) {
 	self.emit(newReengageAutoConnectEvent(EventReengageAutoConnectDismissed, kind))
+}
+
+// The product-updates email prompt (product_updates_email.go): one gentle
+// prompt after the first good week, successful connections on 7 distinct
+// local days, for a network with nowhere to send product updates. It only
+// points to the account Settings row (the tick and its email field); it
+// collects nothing itself. It shows once per device and never again, whatever
+// the answer. RecordConnected counts the days, including the connections an
+// iOS tunnel records while the app is closed.
+
+// ProductUpdatesPromptDue reports, from this device alone, whether the prompt
+// may be due: the days are reached and it has neither shown nor been found
+// not needed. Ask it at a start or foreground on the main screen, when no
+// other sheet shows (the welcome-back sheet goes first); only when it is true
+// does the app read the preferences for ShouldShowProductUpdatesPrompt.
+func (self *ReengageInApp) ProductUpdatesPromptDue() bool {
+	due := false
+	self.read(func(state *reengageState, now time.Time) {
+		due = self.productUpdatesPromptDueLocked(state)
+	})
+	return due
+}
+
+func (self *ReengageInApp) productUpdatesPromptDueLocked(state *reengageState) bool {
+	return state.ProductUpdatesPromptSettledAt == 0 &&
+		self.settings.ProductUpdatesPromptConnectedDays <= state.ConnectedDays
+}
+
+// ShouldShowProductUpdatesPrompt reports whether to show the prompt now: it is
+// due (ProductUpdatesPromptDue) and the network is eligible
+// (ProductUpdatesView.PromptEligible: no email login and no address on file).
+// A network that is not eligible settles the prompt for good, so it is not
+// asked again. Call ProductUpdatesPromptShown when it shows.
+func (self *ReengageInApp) ShouldShowProductUpdatesPrompt(eligible bool) bool {
+	show := false
+	self.update(func(state *reengageState, now time.Time) (bool, []*ClientEvent) {
+		if !self.productUpdatesPromptDueLocked(state) {
+			return false, nil
+		}
+		if !eligible {
+			state.ProductUpdatesPromptSettledAt = now.UnixMilli()
+			return true, nil
+		}
+		show = true
+		return false, nil
+	})
+	return show
+}
+
+// ProductUpdatesPromptShown records that the prompt showed: it never shows
+// again, whether it is answered, dismissed or left.
+func (self *ReengageInApp) ProductUpdatesPromptShown() {
+	self.update(func(state *reengageState, now time.Time) (bool, []*ClientEvent) {
+		if state.ProductUpdatesPromptSettledAt != 0 {
+			return false, nil
+		}
+		state.ProductUpdatesPromptSettledAt = now.UnixMilli()
+		return true, []*ClientEvent{newProductUpdatesPromptEvent(EventProductUpdatesPromptShown, state.ConnectedDays)}
+	})
+}
+
+// ProductUpdatesPromptOpened records the prompt's "Open Settings" tap; the app
+// then opens account Settings at the product-updates row, and a tick turned on
+// there records ProductUpdatesSurfacePrompt.
+func (self *ReengageInApp) ProductUpdatesPromptOpened() {
+	self.emit(newProductUpdatesPromptEvent(EventProductUpdatesPromptOpened, self.connectedDays()))
+}
+
+// ProductUpdatesPromptDismissed records that the prompt closed without the tap.
+func (self *ReengageInApp) ProductUpdatesPromptDismissed() {
+	self.emit(newProductUpdatesPromptEvent(EventProductUpdatesPromptDismissed, self.connectedDays()))
+}
+
+func (self *ReengageInApp) connectedDays() int {
+	connectedDays := 0
+	self.read(func(state *reengageState, now time.Time) {
+		connectedDays = state.ConnectedDays
+	})
+	return connectedDays
 }
 
 // highlightsLocked are the items news to this device as of now, at most limit,

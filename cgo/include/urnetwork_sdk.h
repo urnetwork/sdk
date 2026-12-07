@@ -420,6 +420,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EVENT_PLATFORM_MACOS "macos"
 #define URNET_EVENT_PLATFORM_WEB "web"
 #define URNET_EVENT_PLATFORM_WINDOWS "windows"
+#define URNET_EVENT_PRODUCT_UPDATES_PROMPT_DISMISSED "product_updates.prompt.dismissed"
+#define URNET_EVENT_PRODUCT_UPDATES_PROMPT_OPENED "product_updates.prompt.opened"
+#define URNET_EVENT_PRODUCT_UPDATES_PROMPT_SHOWN "product_updates.prompt.shown"
 #define URNET_EVENT_PURCHASE_CANCELLED "purchase.cancelled"
 #define URNET_EVENT_PURCHASE_COMPLETED "purchase.completed"
 #define URNET_EVENT_PURCHASE_FAILED "purchase.failed"
@@ -655,6 +658,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PRICE_TIER_SOURCE_IP "ip"
 #define URNET_PRICE_TIER_SOURCE_STOREFRONT "storefront"
 #define URNET_PRICE_TIER_STANDARD "standard"
+#define URNET_PRODUCT_UPDATES_CONSENT_TEXT_VERSION "product_updates_email_1"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_EMAIL_LOGIN "email_login"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_EMPTY "empty"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_FAILED "failed"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_INVALID "invalid"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_RATE_LIMITED "rate_limited"
+#define URNET_PRODUCT_UPDATES_SURFACE_PROMPT "prompt"
+#define URNET_PRODUCT_UPDATES_SURFACE_SETTINGS "settings"
 #define URNET_PROVIDER_EGRESS_FAIL "fail"
 #define URNET_PROVIDER_EGRESS_PASS "pass"
 #define URNET_PROVIDER_EGRESS_UNPROBED "unprobed"
@@ -1319,6 +1330,8 @@ typedef void (*urnet_post_quantum_unavailable_change_cb)(void* user_data, const 
 typedef void (*urnet_post_quantum_unavailable_cb)(void* user_data);
 /* ProFeaturesListener */
 typedef void (*urnet_pro_features_cb)(void* user_data, const char* snapshot_json);
+/* ProductUpdatesViewListener */
+typedef void (*urnet_product_updates_view_cb)(void* user_data, const char* view_json, const char* error_code);
 /* ProvideChangeListener */
 typedef void (*urnet_provide_change_cb)(void* user_data, bool provide_enabled);
 /* ProvideControlModeChangeListener */
@@ -1544,11 +1557,17 @@ typedef void (*urnet_window_status_change_cb)(void* user_data, const char* windo
 /* ----- AccountPreferencesViewController ----- */
 
 uint64_t urnet_account_preferences_view_controller_add_allow_product_updates_listener(uint64_t self, urnet_allow_product_updates_cb listener_state_changed, void* listener_user_data);
+uint64_t urnet_account_preferences_view_controller_add_product_updates_view_listener(uint64_t self, urnet_product_updates_view_cb listener_product_updates_view_changed, void* listener_user_data);
 void urnet_account_preferences_view_controller_close(uint64_t self);
 bool urnet_account_preferences_view_controller_get_allow_product_updates(uint64_t self);
+char* urnet_account_preferences_view_controller_get_product_updates_error(uint64_t self);
+char* urnet_account_preferences_view_controller_get_product_updates_view(uint64_t self);
+void urnet_account_preferences_view_controller_refresh(uint64_t self);
+void urnet_account_preferences_view_controller_set_consent_context(uint64_t self, const char* platform, const char* app_version, const char* locale);
 void urnet_account_preferences_view_controller_start(uint64_t self);
 void urnet_account_preferences_view_controller_stop(uint64_t self);
 void urnet_account_preferences_view_controller_update_allow_product_updates(uint64_t self, bool allow);
+void urnet_account_preferences_view_controller_update_product_updates(uint64_t self, bool checked, const char* email, const char* surface);
 
 /* ----- AccountViewController ----- */
 
@@ -3002,6 +3021,10 @@ int64_t urnet_reengage_in_app_get_quiet_days(uint64_t self);
 char* urnet_reengage_in_app_get_reminder_plan(uint64_t self, bool notifications_permitted, int64_t utc_offset_seconds);
 bool urnet_reengage_in_app_get_reminders_enabled(uint64_t self);
 char* urnet_reengage_in_app_get_welcome_back(uint64_t self);
+void urnet_reengage_in_app_product_updates_prompt_dismissed(uint64_t self);
+bool urnet_reengage_in_app_product_updates_prompt_due(uint64_t self);
+void urnet_reengage_in_app_product_updates_prompt_opened(uint64_t self);
+void urnet_reengage_in_app_product_updates_prompt_shown(uint64_t self);
 char* urnet_reengage_in_app_record_connected(uint64_t self, bool notifications_permitted, int64_t utc_offset_seconds);
 void urnet_reengage_in_app_record_reminder_opened(uint64_t self, int64_t day, const char* highlight);
 void urnet_reengage_in_app_reset(uint64_t self);
@@ -3009,6 +3032,7 @@ void urnet_reengage_in_app_set_device_region(uint64_t self, const char* region);
 void urnet_reengage_in_app_set_plan(uint64_t self, const char* result_json);
 void urnet_reengage_in_app_set_reminders_enabled(uint64_t self, bool enabled);
 bool urnet_reengage_in_app_should_offer_auto_connect(uint64_t self, bool available, bool already_on);
+bool urnet_reengage_in_app_should_show_product_updates_prompt(uint64_t self, bool eligible);
 bool urnet_reengage_in_app_submit_stop_reason(uint64_t self, const char* reason);
 char* urnet_reengage_in_app_take_due_reminder(uint64_t self, int64_t day, bool notifications_permitted);
 void urnet_reengage_in_app_welcome_back_connect(uint64_t self);
@@ -3389,6 +3413,8 @@ char* urnet_new_onboarding_step_skipped_event(const char* step, int64_t index, i
 char* urnet_new_paywall_shown_event(const char* entry_point, const char* feature, bool offer);
 uint64_t urnet_new_platform_device_remote(uint64_t network_space, const char* by_jwt, const char* proxy_url, const char* signed_proxy_id, const char* instance_id, char** out_error);
 uint64_t urnet_new_pro_features_notice_tracker(void);
+char* urnet_new_product_updates_set_args(bool checked, const char* email, const char* surface, const char* platform, const char* app_version, const char* locale);
+char* urnet_new_product_updates_view(const char* preferences_json);
 char* urnet_new_provide_share_limits(int64_t max_bytes_per_second, int64_t monthly_byte_count);
 uint64_t urnet_new_proxy_device_with_defaults(const char* proxy_config_json, urnet_setup_new_device_cb setup_new_device_callback_setup_new_device, void* setup_new_device_callback_user_data);
 uint64_t urnet_new_purchase_attempt(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
@@ -3420,6 +3446,7 @@ char* urnet_normal_extender_gossip_mode(const char* mode);
 char* urnet_normalize_bittensor_signature(const char* signature);
 char* urnet_normalize_dns_preset_personal_id(const char* preset_id, const char* input);
 char* urnet_normalize_email_change_code(const char* code);
+char* urnet_normalize_product_updates_email(const char* email);
 char* urnet_order_connected_provider_locations(const char* locations_json);
 char* urnet_parse_bittensor_challenge_message(const char* message, char** out_error);
 char* urnet_parse_bittensor_wallet_return(const char* uri, const char* redirect_link, char** out_error);
@@ -3437,6 +3464,8 @@ char* urnet_points_leaderboard_key_of(const char* row_json);
 char* urnet_points_leaderboard_scroll_label(int64_t rank, int64_t total);
 int64_t urnet_points_to_nano_points(double points);
 char* urnet_pro_features_status_for(const char* result_json);
+char* urnet_product_updates_email_problem(const char* email);
+char* urnet_product_updates_set_result_error(const char* result_json);
 char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_key_len);
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
@@ -3620,13 +3649,23 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* AccountPreferencesGetResult (json):
  *   product_updates?: boolean
+ *   product_updates_email?: ProductUpdatesEmailState | null
  */
 
 /* AccountPreferencesSetArgs (json):
  *   product_updates: boolean
+ *   product_updates_email?: string
+ *   consent?: ProductUpdatesConsent | null
+ */
+
+/* AccountPreferencesSetError (json):
+ *   code: string
+ *   message?: string
  */
 
 /* AccountPreferencesSetResult (json):
+ *   preferences?: AccountPreferencesGetResult | null
+ *   error?: AccountPreferencesSetError | null
  */
 
 /* AccountWallet (json):
@@ -6248,6 +6287,31 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   IncludeHttp: boolean
  *   IncludeDownload: boolean
  *   DownloadByteCount: number
+ */
+
+/* ProductUpdatesConsent (json):
+ *   text_version: string
+ *   platform: string
+ *   app_version: string
+ *   locale: string
+ *   surface: string
+ */
+
+/* ProductUpdatesEmailState (json):
+ *   email_login?: boolean
+ *   email?: string
+ *   confirmed?: boolean
+ *   confirm_sent_at?: string
+ */
+
+/* ProductUpdatesView (json):
+ *   Checked: boolean
+ *   ShowsEmail: boolean
+ *   Email: string
+ *   PendingConfirmation: boolean
+ *   Confirmed: boolean
+ *   ConfirmSentAt: string
+ *   PromptEligible: boolean
  */
 
 /* ProvideSecretKey (json):

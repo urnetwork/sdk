@@ -466,6 +466,9 @@ inline constexpr const char* EventPlatformLinux = "linux";
 inline constexpr const char* EventPlatformMacos = "macos";
 inline constexpr const char* EventPlatformWeb = "web";
 inline constexpr const char* EventPlatformWindows = "windows";
+inline constexpr const char* EventProductUpdatesPromptDismissed = "product_updates.prompt.dismissed";
+inline constexpr const char* EventProductUpdatesPromptOpened = "product_updates.prompt.opened";
+inline constexpr const char* EventProductUpdatesPromptShown = "product_updates.prompt.shown";
 inline constexpr const char* EventPurchaseCancelled = "purchase.cancelled";
 inline constexpr const char* EventPurchaseCompleted = "purchase.completed";
 inline constexpr const char* EventPurchaseFailed = "purchase.failed";
@@ -713,6 +716,14 @@ inline constexpr const char* ProFeaturesNoticeUpdate = "update";
 inline constexpr const char* ProFeaturesPromptNone = "";
 inline constexpr const char* ProFeaturesPromptStopped = "stopped";
 inline constexpr const char* ProFeaturesPromptUpgrade = "upgrade";
+inline constexpr const char* ProductUpdatesConsentTextVersion = "product_updates_email_1";
+inline constexpr const char* ProductUpdatesEmailErrorEmailLogin = "email_login";
+inline constexpr const char* ProductUpdatesEmailErrorEmpty = "empty";
+inline constexpr const char* ProductUpdatesEmailErrorFailed = "failed";
+inline constexpr const char* ProductUpdatesEmailErrorInvalid = "invalid";
+inline constexpr const char* ProductUpdatesEmailErrorRateLimited = "rate_limited";
+inline constexpr const char* ProductUpdatesSurfacePrompt = "prompt";
+inline constexpr const char* ProductUpdatesSurfaceSettings = "settings";
 inline constexpr const char* ProvideControlModeAlways = "always";
 inline constexpr const char* ProvideControlModeAuto = "auto";
 inline constexpr const char* ProvideControlModeManual = "manual";
@@ -1166,8 +1177,11 @@ struct AccountEpochsResult;
 struct AccountPayment;
 struct AccountPoint;
 struct AccountPointsResult;
+struct ProductUpdatesEmailState;
 struct AccountPreferencesGetResult;
+struct ProductUpdatesConsent;
 struct AccountPreferencesSetArgs;
+struct AccountPreferencesSetError;
 struct AccountPreferencesSetResult;
 struct AccountWallet;
 struct WalletAuthArgs;
@@ -1456,6 +1470,7 @@ struct PriceTier;
 struct ProFeaturesSnapshot;
 struct ProbeResult;
 struct ProbeSuiteConfig;
+struct ProductUpdatesView;
 struct ProvideSecretKey;
 struct ProvideShareLimits;
 struct ProvideShareStatus;
@@ -1830,15 +1845,40 @@ struct AccountPointsResult {
 	std::optional<AccountPointsList> network_points;
 };
 
+struct ProductUpdatesEmailState {
+	std::optional<bool> email_login;
+	std::optional<std::string> email;
+	std::optional<bool> confirmed;
+	std::optional<std::string> confirm_sent_at;
+};
+
 struct AccountPreferencesGetResult {
 	std::optional<bool> product_updates;
+	std::optional<ProductUpdatesEmailState> product_updates_email;
+};
+
+struct ProductUpdatesConsent {
+	std::string text_version{};
+	std::string platform{};
+	std::string app_version{};
+	std::string locale{};
+	std::string surface{};
 };
 
 struct AccountPreferencesSetArgs {
 	bool product_updates{};
+	std::optional<std::string> product_updates_email;
+	std::optional<ProductUpdatesConsent> consent;
+};
+
+struct AccountPreferencesSetError {
+	std::string code{};
+	std::optional<std::string> message;
 };
 
 struct AccountPreferencesSetResult {
+	std::optional<AccountPreferencesGetResult> preferences;
+	std::optional<AccountPreferencesSetError> error;
 };
 
 struct AccountWallet {
@@ -4453,6 +4493,16 @@ struct ProbeSuiteConfig {
 	int64_t DownloadByteCount{};
 };
 
+struct ProductUpdatesView {
+	bool Checked{};
+	bool ShowsEmail{};
+	std::string Email{};
+	bool PendingConfirmation{};
+	bool Confirmed{};
+	std::string ConfirmSentAt{};
+	bool PromptEligible{};
+};
+
 struct ProvideSecretKey {
 	int64_t provide_mode{};
 	std::string provide_secret_key{};
@@ -6024,10 +6074,16 @@ inline void to_json(nlohmann::json& j, const AccountPoint& v);
 inline void from_json(const nlohmann::json& j, AccountPoint& v);
 inline void to_json(nlohmann::json& j, const AccountPointsResult& v);
 inline void from_json(const nlohmann::json& j, AccountPointsResult& v);
+inline void to_json(nlohmann::json& j, const ProductUpdatesEmailState& v);
+inline void from_json(const nlohmann::json& j, ProductUpdatesEmailState& v);
 inline void to_json(nlohmann::json& j, const AccountPreferencesGetResult& v);
 inline void from_json(const nlohmann::json& j, AccountPreferencesGetResult& v);
+inline void to_json(nlohmann::json& j, const ProductUpdatesConsent& v);
+inline void from_json(const nlohmann::json& j, ProductUpdatesConsent& v);
 inline void to_json(nlohmann::json& j, const AccountPreferencesSetArgs& v);
 inline void from_json(const nlohmann::json& j, AccountPreferencesSetArgs& v);
+inline void to_json(nlohmann::json& j, const AccountPreferencesSetError& v);
+inline void from_json(const nlohmann::json& j, AccountPreferencesSetError& v);
 inline void to_json(nlohmann::json& j, const AccountPreferencesSetResult& v);
 inline void from_json(const nlohmann::json& j, AccountPreferencesSetResult& v);
 inline void to_json(nlohmann::json& j, const AccountWallet& v);
@@ -6604,6 +6660,8 @@ inline void to_json(nlohmann::json& j, const ProbeResult& v);
 inline void from_json(const nlohmann::json& j, ProbeResult& v);
 inline void to_json(nlohmann::json& j, const ProbeSuiteConfig& v);
 inline void from_json(const nlohmann::json& j, ProbeSuiteConfig& v);
+inline void to_json(nlohmann::json& j, const ProductUpdatesView& v);
+inline void from_json(const nlohmann::json& j, ProductUpdatesView& v);
 inline void to_json(nlohmann::json& j, const ProvideSecretKey& v);
 inline void from_json(const nlohmann::json& j, ProvideSecretKey& v);
 inline void to_json(nlohmann::json& j, const ProvideShareLimits& v);
@@ -7415,10 +7473,54 @@ inline void from_json(const nlohmann::json& j, AccountPointsResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ProductUpdatesEmailState& v) {
+	j = nlohmann::json::object();
+	if (v.email_login) {
+		j["email_login"] = *v.email_login;
+	}
+	if (v.email) {
+		j["email"] = *v.email;
+	}
+	if (v.confirmed) {
+		j["confirmed"] = *v.confirmed;
+	}
+	if (v.confirm_sent_at) {
+		j["confirm_sent_at"] = *v.confirm_sent_at;
+	}
+}
+inline void from_json(const nlohmann::json& j, ProductUpdatesEmailState& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("email_login"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.email_login = std::move(tmp);
+	}
+	if (auto it = j.find("email"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.email = std::move(tmp);
+	}
+	if (auto it = j.find("confirmed"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.confirmed = std::move(tmp);
+	}
+	if (auto it = j.find("confirm_sent_at"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.confirm_sent_at = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const AccountPreferencesGetResult& v) {
 	j = nlohmann::json::object();
 	if (v.product_updates) {
 		j["product_updates"] = *v.product_updates;
+	}
+	if (v.product_updates_email) {
+		j["product_updates_email"] = *v.product_updates_email;
 	}
 }
 inline void from_json(const nlohmann::json& j, AccountPreferencesGetResult& v) {
@@ -7430,11 +7532,51 @@ inline void from_json(const nlohmann::json& j, AccountPreferencesGetResult& v) {
 		it->get_to(tmp);
 		v.product_updates = std::move(tmp);
 	}
+	if (auto it = j.find("product_updates_email"); it != j.end() && !it->is_null()) {
+		ProductUpdatesEmailState tmp{};
+		it->get_to(tmp);
+		v.product_updates_email = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ProductUpdatesConsent& v) {
+	j = nlohmann::json::object();
+	j["text_version"] = v.text_version;
+	j["platform"] = v.platform;
+	j["app_version"] = v.app_version;
+	j["locale"] = v.locale;
+	j["surface"] = v.surface;
+}
+inline void from_json(const nlohmann::json& j, ProductUpdatesConsent& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("text_version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.text_version);
+	}
+	if (auto it = j.find("platform"); it != j.end() && !it->is_null()) {
+		it->get_to(v.platform);
+	}
+	if (auto it = j.find("app_version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.app_version);
+	}
+	if (auto it = j.find("locale"); it != j.end() && !it->is_null()) {
+		it->get_to(v.locale);
+	}
+	if (auto it = j.find("surface"); it != j.end() && !it->is_null()) {
+		it->get_to(v.surface);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const AccountPreferencesSetArgs& v) {
 	j = nlohmann::json::object();
 	j["product_updates"] = v.product_updates;
+	if (v.product_updates_email) {
+		j["product_updates_email"] = *v.product_updates_email;
+	}
+	if (v.consent) {
+		j["consent"] = *v.consent;
+	}
 }
 inline void from_json(const nlohmann::json& j, AccountPreferencesSetArgs& v) {
 	if (!j.is_object()) {
@@ -7443,14 +7585,61 @@ inline void from_json(const nlohmann::json& j, AccountPreferencesSetArgs& v) {
 	if (auto it = j.find("product_updates"); it != j.end() && !it->is_null()) {
 		it->get_to(v.product_updates);
 	}
+	if (auto it = j.find("product_updates_email"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.product_updates_email = std::move(tmp);
+	}
+	if (auto it = j.find("consent"); it != j.end() && !it->is_null()) {
+		ProductUpdatesConsent tmp{};
+		it->get_to(tmp);
+		v.consent = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AccountPreferencesSetError& v) {
+	j = nlohmann::json::object();
+	j["code"] = v.code;
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+}
+inline void from_json(const nlohmann::json& j, AccountPreferencesSetError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.code);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const AccountPreferencesSetResult& v) {
 	j = nlohmann::json::object();
+	if (v.preferences) {
+		j["preferences"] = *v.preferences;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
 }
 inline void from_json(const nlohmann::json& j, AccountPreferencesSetResult& v) {
 	if (!j.is_object()) {
 		return;
+	}
+	if (auto it = j.find("preferences"); it != j.end() && !it->is_null()) {
+		AccountPreferencesGetResult tmp{};
+		it->get_to(tmp);
+		v.preferences = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		AccountPreferencesSetError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
@@ -19493,6 +19682,43 @@ inline void from_json(const nlohmann::json& j, ProbeSuiteConfig& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ProductUpdatesView& v) {
+	j = nlohmann::json::object();
+	j["Checked"] = v.Checked;
+	j["ShowsEmail"] = v.ShowsEmail;
+	j["Email"] = v.Email;
+	j["PendingConfirmation"] = v.PendingConfirmation;
+	j["Confirmed"] = v.Confirmed;
+	j["ConfirmSentAt"] = v.ConfirmSentAt;
+	j["PromptEligible"] = v.PromptEligible;
+}
+inline void from_json(const nlohmann::json& j, ProductUpdatesView& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Checked"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Checked);
+	}
+	if (auto it = j.find("ShowsEmail"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowsEmail);
+	}
+	if (auto it = j.find("Email"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Email);
+	}
+	if (auto it = j.find("PendingConfirmation"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PendingConfirmation);
+	}
+	if (auto it = j.find("Confirmed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Confirmed);
+	}
+	if (auto it = j.find("ConfirmSentAt"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ConfirmSentAt);
+	}
+	if (auto it = j.find("PromptEligible"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PromptEligible);
+	}
+}
+
 namespace detail {
 
 inline bool provideSecretKeyIsUtf8(const std::string& value) {
@@ -26734,6 +26960,7 @@ using PostQuantumIdentityListener = std::function<void()>;
 using PostQuantumUnavailableChangeListener = std::function<void(std::optional<PostQuantumUnavailable> post_quantum_unavailable)>;
 using PostQuantumUnavailableListener = std::function<void()>;
 using ProFeaturesListener = std::function<void(std::optional<ProFeaturesSnapshot> snapshot)>;
+using ProductUpdatesViewListener = std::function<void(std::optional<ProductUpdatesView> view, std::string error_code)>;
 using ProvideChangeListener = std::function<void(bool provide_enabled)>;
 using ProvideControlModeChangeListener = std::function<void(std::string provide_control_mode)>;
 using ProvideModeChangeListener = std::function<void(int64_t provide_mode)>;
@@ -27077,11 +27304,17 @@ public:
 	AccountPreferencesViewController() = default;
 	explicit AccountPreferencesViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addAllowProductUpdatesListener(AllowProductUpdatesListener listener) const;
+	Sub addProductUpdatesViewListener(ProductUpdatesViewListener listener) const;
 	void close() const;
 	bool getAllowProductUpdates() const;
+	std::string getProductUpdatesError() const;
+	std::optional<ProductUpdatesView> getProductUpdatesView() const;
+	void refresh() const;
+	void setConsentContext(const std::string& platform, const std::string& app_version, const std::string& locale) const;
 	void start() const;
 	void stop() const;
 	void updateAllowProductUpdates(bool allow) const;
+	void updateProductUpdates(bool checked, const std::string& email, const std::string& surface) const;
 };
 
 class AccountViewController final : public detail::Handle {
@@ -28570,6 +28803,10 @@ public:
 	std::optional<LocalNotificationPlan> getReminderPlan(bool notifications_permitted, int64_t utc_offset_seconds) const;
 	bool getRemindersEnabled() const;
 	std::optional<ReengageWelcomeBack> getWelcomeBack() const;
+	void productUpdatesPromptDismissed() const;
+	bool productUpdatesPromptDue() const;
+	void productUpdatesPromptOpened() const;
+	void productUpdatesPromptShown() const;
 	std::optional<LocalNotificationPlan> recordConnected(bool notifications_permitted, int64_t utc_offset_seconds) const;
 	void recordReminderOpened(int64_t day, const std::string& highlight) const;
 	void reset() const;
@@ -28577,6 +28814,7 @@ public:
 	void setPlan(const std::optional<SubscriptionBalanceResult>& result) const;
 	void setRemindersEnabled(bool enabled) const;
 	bool shouldOfferAutoConnect(bool available, bool already_on) const;
+	bool shouldShowProductUpdatesPrompt(bool eligible) const;
 	bool submitStopReason(const std::string& reason) const;
 	std::optional<LocalNotification> takeDueReminder(int64_t day, bool notifications_permitted) const;
 	void welcomeBackConnect() const;
@@ -33020,6 +33258,34 @@ inline void oneshot_pro_features(void* user_data, const char* snapshot_json) {
 			snapshot_v = parseJson<ProFeaturesSnapshot>(snapshot_json);
 		}
 		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_product_updates_view(void* user_data, const char* view_json, const char* error_code) {
+	auto* f = static_cast<ProductUpdatesViewListener*>(user_data);
+	try {
+		std::optional<ProductUpdatesView> view_v;
+		if (view_json) {
+			view_v = parseJson<ProductUpdatesView>(view_json);
+		}
+		(*f)(std::move(view_v), std::string(error_code ? error_code : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_product_updates_view(void* user_data, const char* view_json, const char* error_code) {
+	auto* f = static_cast<ProductUpdatesViewListener*>(user_data);
+	try {
+		std::optional<ProductUpdatesView> view_v;
+		if (view_json) {
+			view_v = parseJson<ProductUpdatesView>(view_json);
+		}
+		(*f)(std::move(view_v), std::string(error_code ? error_code : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -37616,12 +37882,41 @@ inline Sub AccountPreferencesViewController::addAllowProductUpdatesListener(Allo
 	}
 	return r;
 }
+inline Sub AccountPreferencesViewController::addProductUpdatesViewListener(ProductUpdatesViewListener listener) const {
+	std::shared_ptr<ProductUpdatesViewListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ProductUpdatesViewListener>(std::move(listener));
+	}
+	Sub r(urnet_account_preferences_view_controller_add_product_updates_view_listener(handle(), listener_fn ? &detail::retained_product_updates_view : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline void AccountPreferencesViewController::close() const {
 	urnet_account_preferences_view_controller_close(handle());
 }
 inline bool AccountPreferencesViewController::getAllowProductUpdates() const {
 	bool r = urnet_account_preferences_view_controller_get_allow_product_updates(handle());
 	return r;
+}
+inline std::string AccountPreferencesViewController::getProductUpdatesError() const {
+	char* r_c = urnet_account_preferences_view_controller_get_product_updates_error(handle());
+	return detail::takeString(r_c);
+}
+inline std::optional<ProductUpdatesView> AccountPreferencesViewController::getProductUpdatesView() const {
+	char* r_c = urnet_account_preferences_view_controller_get_product_updates_view(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProductUpdatesView>(r_s->c_str());
+}
+inline void AccountPreferencesViewController::refresh() const {
+	urnet_account_preferences_view_controller_refresh(handle());
+}
+inline void AccountPreferencesViewController::setConsentContext(const std::string& platform, const std::string& app_version, const std::string& locale) const {
+	urnet_account_preferences_view_controller_set_consent_context(handle(), platform.c_str(), app_version.c_str(), locale.c_str());
 }
 inline void AccountPreferencesViewController::start() const {
 	urnet_account_preferences_view_controller_start(handle());
@@ -37631,6 +37926,9 @@ inline void AccountPreferencesViewController::stop() const {
 }
 inline void AccountPreferencesViewController::updateAllowProductUpdates(bool allow) const {
 	urnet_account_preferences_view_controller_update_allow_product_updates(handle(), allow);
+}
+inline void AccountPreferencesViewController::updateProductUpdates(bool checked, const std::string& email, const std::string& surface) const {
+	urnet_account_preferences_view_controller_update_product_updates(handle(), checked, email.c_str(), surface.c_str());
 }
 inline void AccountViewController::close() const {
 	urnet_account_view_controller_close(handle());
@@ -44196,6 +44494,19 @@ inline std::optional<ReengageWelcomeBack> ReengageInApp::getWelcomeBack() const 
 	}
 	return detail::parseJson<ReengageWelcomeBack>(r_s->c_str());
 }
+inline void ReengageInApp::productUpdatesPromptDismissed() const {
+	urnet_reengage_in_app_product_updates_prompt_dismissed(handle());
+}
+inline bool ReengageInApp::productUpdatesPromptDue() const {
+	bool r = urnet_reengage_in_app_product_updates_prompt_due(handle());
+	return r;
+}
+inline void ReengageInApp::productUpdatesPromptOpened() const {
+	urnet_reengage_in_app_product_updates_prompt_opened(handle());
+}
+inline void ReengageInApp::productUpdatesPromptShown() const {
+	urnet_reengage_in_app_product_updates_prompt_shown(handle());
+}
 inline std::optional<LocalNotificationPlan> ReengageInApp::recordConnected(bool notifications_permitted, int64_t utc_offset_seconds) const {
 	char* r_c = urnet_reengage_in_app_record_connected(handle(), notifications_permitted, utc_offset_seconds);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44227,6 +44538,10 @@ inline void ReengageInApp::setRemindersEnabled(bool enabled) const {
 }
 inline bool ReengageInApp::shouldOfferAutoConnect(bool available, bool already_on) const {
 	bool r = urnet_reengage_in_app_should_offer_auto_connect(handle(), available, already_on);
+	return r;
+}
+inline bool ReengageInApp::shouldShowProductUpdatesPrompt(bool eligible) const {
+	bool r = urnet_reengage_in_app_should_show_product_updates_prompt(handle(), eligible);
 	return r;
 }
 inline bool ReengageInApp::submitStopReason(const std::string& reason) const {
@@ -46438,6 +46753,28 @@ inline ProFeaturesNoticeTracker newProFeaturesNoticeTracker() {
 	ProFeaturesNoticeTracker r(urnet_new_pro_features_notice_tracker());
 	return r;
 }
+inline std::optional<AccountPreferencesSetArgs> newProductUpdatesSetArgs(bool checked, const std::string& email, const std::string& surface, const std::string& platform, const std::string& app_version, const std::string& locale) {
+	char* r_c = urnet_new_product_updates_set_args(checked, email.c_str(), surface.c_str(), platform.c_str(), app_version.c_str(), locale.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AccountPreferencesSetArgs>(r_s->c_str());
+}
+inline std::optional<ProductUpdatesView> newProductUpdatesView(const std::optional<AccountPreferencesGetResult>& preferences) {
+	std::string preferences_json;
+	const char* preferences_c = nullptr;
+	if (preferences) {
+		preferences_json = nlohmann::json(*preferences).dump();
+		preferences_c = preferences_json.c_str();
+	}
+	char* r_c = urnet_new_product_updates_view(preferences_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProductUpdatesView>(r_s->c_str());
+}
 inline std::optional<ProvideShareLimits> newProvideShareLimits(int64_t max_bytes_per_second, int64_t monthly_byte_count) {
 	char* r_c = urnet_new_provide_share_limits(max_bytes_per_second, monthly_byte_count);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -46657,6 +46994,10 @@ inline std::string normalizeEmailChangeCode(const std::string& code) {
 	char* r_c = urnet_normalize_email_change_code(code.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string normalizeProductUpdatesEmail(const std::string& email) {
+	char* r_c = urnet_normalize_product_updates_email(email.c_str());
+	return detail::takeString(r_c);
+}
 inline std::optional<ConnectedProviderLocationList> orderConnectedProviderLocations(const std::optional<ConnectedProviderLocationList>& locations) {
 	std::string locations_json;
 	const char* locations_c = nullptr;
@@ -46832,6 +47173,20 @@ inline std::optional<ProFeaturesStatus> proFeaturesStatusFor(const std::optional
 		return std::nullopt;
 	}
 	return detail::parseJson<ProFeaturesStatus>(r_s->c_str());
+}
+inline std::string productUpdatesEmailProblem(const std::string& email) {
+	char* r_c = urnet_product_updates_email_problem(email.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string productUpdatesSetResultError(const std::optional<AccountPreferencesSetResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_product_updates_set_result_error(result_c);
+	return detail::takeString(r_c);
 }
 inline std::string publicIdentityKeyHash(const uint8_t* public_key, int32_t public_key_len) {
 	char* r_c = urnet_public_identity_key_hash(public_key, public_key_len);

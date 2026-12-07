@@ -1150,6 +1150,34 @@ export interface AccountPreferencesViewController {
   getAllowProductUpdates(): boolean;
   updateAllowProductUpdates(allow: boolean): void;
   addAllowProductUpdatesListener(cb: (allow: boolean) => void): Unsubscribe;
+
+  // the row with the email field for a network with no email login
+  // (sdk product_updates_email.go)
+  /** what a consent records besides its words: platform ("web"), app version, language */
+  setConsentContext(platform: string, appVersion: string, locale: string): void;
+  getProductUpdatesView(): ProductUpdatesView;
+  /** the last change's refusal (empty, invalid, rate_limited, email_login, failed), "" for none */
+  getProductUpdatesError(): string;
+  /** the tick on with the typed address and its consent, or off; surface is "settings" or "prompt" */
+  updateProductUpdates(checked: boolean, email: string, surface: string): void;
+  /** reads the preferences again (a confirmation may have landed) */
+  refresh(): void;
+  addProductUpdatesViewListener(cb: (view: ProductUpdatesView, errorCode: string) => void): Unsubscribe;
+}
+
+/** the account Settings product-updates row, through sdk ProductUpdatesView's Go field names */
+export interface ProductUpdatesView {
+  Checked: boolean;
+  /** show the email field and its consent line: the network has no email login */
+  ShowsEmail: boolean;
+  /** the address on file, "" for none */
+  Email: string;
+  /** the tick is on and the confirmation email waits for its click */
+  PendingConfirmation: boolean;
+  Confirmed: boolean;
+  /** RFC 3339, "" without a pending confirmation */
+  ConfirmSentAt: string;
+  PromptEligible: boolean;
 }
 
 /** the profile, through the sdk NetworkUser's json tags */

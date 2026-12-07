@@ -2377,6 +2377,22 @@ func (self *cAdapterProFeaturesListener) ProFeaturesChanged(snapshot *sdk.ProFea
 	}
 }
 
+type cAdapterProductUpdatesViewListener struct {
+	cbProductUpdatesViewChanged C.urnet_product_updates_view_cb
+	userData                    unsafe.Pointer
+}
+
+func (self *cAdapterProductUpdatesViewListener) ProductUpdatesViewChanged(view *sdk.ProductUpdatesView, errorCode string) {
+	defer cgoGuard("urnet_product_updates_view_cb")
+	view_ := cJson(view, "urnet_product_updates_view_cb")
+	errorCode_ := cString(string(errorCode))
+	C.urnet_invoke_product_updates_view(self.cbProductUpdatesViewChanged, self.userData, view_, errorCode_)
+	if view_ != nil {
+		cStringFree(view_)
+	}
+	cStringFree(errorCode_)
+}
+
 type cAdapterProvideChangeListener struct {
 	cbProvideChanged C.urnet_provide_change_cb
 	userData         unsafe.Pointer
@@ -4277,6 +4293,21 @@ func urnet_account_preferences_view_controller_add_allow_product_updates_listene
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_account_preferences_view_controller_add_product_updates_view_listener
+func urnet_account_preferences_view_controller_add_product_updates_view_listener(self C.uint64_t, listener_product_updates_view_changed C.urnet_product_updates_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_account_preferences_view_controller_add_product_updates_view_listener")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_add_product_updates_view_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ProductUpdatesViewListener
+	if listener_product_updates_view_changed != nil {
+		listener_ = &cAdapterProductUpdatesViewListener{cbProductUpdatesViewChanged: listener_product_updates_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddProductUpdatesViewListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_account_preferences_view_controller_close
 func urnet_account_preferences_view_controller_close(self C.uint64_t) {
 	defer cgoGuard("urnet_account_preferences_view_controller_close")
@@ -4296,6 +4327,51 @@ func urnet_account_preferences_view_controller_get_allow_product_updates(self C.
 	}
 	r0 := self_.GetAllowProductUpdates()
 	return C.bool(r0)
+}
+
+//export urnet_account_preferences_view_controller_get_product_updates_error
+func urnet_account_preferences_view_controller_get_product_updates_error(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_account_preferences_view_controller_get_product_updates_error")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_get_product_updates_error")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProductUpdatesError()
+	return cString(string(r0))
+}
+
+//export urnet_account_preferences_view_controller_get_product_updates_view
+func urnet_account_preferences_view_controller_get_product_updates_view(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_account_preferences_view_controller_get_product_updates_view")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_get_product_updates_view")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProductUpdatesView()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_account_preferences_view_controller_get_product_updates_view")
+}
+
+//export urnet_account_preferences_view_controller_refresh
+func urnet_account_preferences_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_account_preferences_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_account_preferences_view_controller_set_consent_context
+func urnet_account_preferences_view_controller_set_consent_context(self C.uint64_t, platform *C.char, appVersion *C.char, locale *C.char) {
+	defer cgoGuard("urnet_account_preferences_view_controller_set_consent_context")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_set_consent_context")
+	if !ok {
+		return
+	}
+	self_.SetConsentContext(goString(platform), goString(appVersion), goString(locale))
 }
 
 //export urnet_account_preferences_view_controller_start
@@ -4326,6 +4402,16 @@ func urnet_account_preferences_view_controller_update_allow_product_updates(self
 		return
 	}
 	self_.UpdateAllowProductUpdates(bool(allow))
+}
+
+//export urnet_account_preferences_view_controller_update_product_updates
+func urnet_account_preferences_view_controller_update_product_updates(self C.uint64_t, checked C.bool, email *C.char, surface *C.char) {
+	defer cgoGuard("urnet_account_preferences_view_controller_update_product_updates")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_update_product_updates")
+	if !ok {
+		return
+	}
+	self_.UpdateProductUpdates(bool(checked), goString(email), goString(surface))
 }
 
 //export urnet_account_view_controller_close
@@ -22338,6 +22424,33 @@ func urnet_new_pro_features_notice_tracker() C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_product_updates_set_args
+func urnet_new_product_updates_set_args(checked C.bool, email *C.char, surface *C.char, platform *C.char, appVersion *C.char, locale *C.char) *C.char {
+	defer cgoGuard("urnet_new_product_updates_set_args")
+	r0 := sdk.NewProductUpdatesSetArgs(bool(checked), goString(email), goString(surface), goString(platform), goString(appVersion), goString(locale))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_product_updates_set_args")
+}
+
+//export urnet_new_product_updates_view
+func urnet_new_product_updates_view(preferences *C.char) *C.char {
+	defer cgoGuard("urnet_new_product_updates_view")
+	var preferences_ *sdk.AccountPreferencesGetResult
+	if preferences != nil {
+		preferences_ = &sdk.AccountPreferencesGetResult{}
+		if !goJson(preferences, preferences_, "urnet_new_product_updates_view") {
+			return nil
+		}
+	}
+	r0 := sdk.NewProductUpdatesView(preferences_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_product_updates_view")
+}
+
 //export urnet_new_provide_share_limits
 func urnet_new_provide_share_limits(maxBytesPerSecond C.int64_t, monthlyByteCount C.int64_t) *C.char {
 	defer cgoGuard("urnet_new_provide_share_limits")
@@ -22753,6 +22866,13 @@ func urnet_normalize_dns_preset_personal_id(presetId *C.char, input *C.char) *C.
 func urnet_normalize_email_change_code(code *C.char) *C.char {
 	defer cgoGuard("urnet_normalize_email_change_code")
 	r0 := sdk.NormalizeEmailChangeCode(goString(code))
+	return cString(string(r0))
+}
+
+//export urnet_normalize_product_updates_email
+func urnet_normalize_product_updates_email(email *C.char) *C.char {
+	defer cgoGuard("urnet_normalize_product_updates_email")
+	r0 := sdk.NormalizeProductUpdatesEmail(goString(email))
 	return cString(string(r0))
 }
 
@@ -23599,6 +23719,27 @@ func urnet_pro_features_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
+}
+
+//export urnet_product_updates_email_problem
+func urnet_product_updates_email_problem(email *C.char) *C.char {
+	defer cgoGuard("urnet_product_updates_email_problem")
+	r0 := sdk.ProductUpdatesEmailProblem(goString(email))
+	return cString(string(r0))
+}
+
+//export urnet_product_updates_set_result_error
+func urnet_product_updates_set_result_error(result *C.char) *C.char {
+	defer cgoGuard("urnet_product_updates_set_result_error")
+	var result_ *sdk.AccountPreferencesSetResult
+	if result != nil {
+		result_ = &sdk.AccountPreferencesSetResult{}
+		if !goJson(result, result_, "urnet_product_updates_set_result_error") {
+			return nil
+		}
+	}
+	r0 := sdk.ProductUpdatesSetResultError(result_)
+	return cString(string(r0))
 }
 
 //export urnet_provide_view_controller_close
@@ -24583,6 +24724,47 @@ func urnet_reengage_in_app_get_welcome_back(self C.uint64_t) *C.char {
 	return cJson(r0, "urnet_reengage_in_app_get_welcome_back")
 }
 
+//export urnet_reengage_in_app_product_updates_prompt_dismissed
+func urnet_reengage_in_app_product_updates_prompt_dismissed(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_product_updates_prompt_dismissed")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_product_updates_prompt_dismissed")
+	if !ok {
+		return
+	}
+	self_.ProductUpdatesPromptDismissed()
+}
+
+//export urnet_reengage_in_app_product_updates_prompt_due
+func urnet_reengage_in_app_product_updates_prompt_due(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_product_updates_prompt_due")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_product_updates_prompt_due")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.ProductUpdatesPromptDue()
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_product_updates_prompt_opened
+func urnet_reengage_in_app_product_updates_prompt_opened(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_product_updates_prompt_opened")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_product_updates_prompt_opened")
+	if !ok {
+		return
+	}
+	self_.ProductUpdatesPromptOpened()
+}
+
+//export urnet_reengage_in_app_product_updates_prompt_shown
+func urnet_reengage_in_app_product_updates_prompt_shown(self C.uint64_t) {
+	defer cgoGuard("urnet_reengage_in_app_product_updates_prompt_shown")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_product_updates_prompt_shown")
+	if !ok {
+		return
+	}
+	self_.ProductUpdatesPromptShown()
+}
+
 //export urnet_reengage_in_app_record_connected
 func urnet_reengage_in_app_record_connected(self C.uint64_t, notificationsPermitted C.bool, utcOffsetSeconds C.int64_t) *C.char {
 	defer cgoGuard("urnet_reengage_in_app_record_connected")
@@ -24662,6 +24844,17 @@ func urnet_reengage_in_app_should_offer_auto_connect(self C.uint64_t, available 
 		return C.bool(false)
 	}
 	r0 := self_.ShouldOfferAutoConnect(bool(available), bool(alreadyOn))
+	return C.bool(r0)
+}
+
+//export urnet_reengage_in_app_should_show_product_updates_prompt
+func urnet_reengage_in_app_should_show_product_updates_prompt(self C.uint64_t, eligible C.bool) C.bool {
+	defer cgoGuard("urnet_reengage_in_app_should_show_product_updates_prompt")
+	self_, ok := resolveHandle[*sdk.ReengageInApp](uint64(self), "urnet_reengage_in_app_should_show_product_updates_prompt")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.ShouldShowProductUpdatesPrompt(bool(eligible))
 	return C.bool(r0)
 }
 

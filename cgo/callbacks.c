@@ -605,6 +605,10 @@ void urnet_invoke_pro_features(urnet_pro_features_cb cb, void* user_data, const 
 	cb(user_data, snapshot_json);
 }
 
+void urnet_invoke_product_updates_view(urnet_product_updates_view_cb cb, void* user_data, const char* view_json, const char* error_code) {
+	cb(user_data, view_json, error_code);
+}
+
 void urnet_invoke_provide_change(urnet_provide_change_cb cb, void* user_data, bool provide_enabled) {
 	cb(user_data, provide_enabled);
 }
