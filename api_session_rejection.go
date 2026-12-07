@@ -126,11 +126,22 @@ func (self *Api) networkRequestTarget(sent string) (networkRenewalTarget, bool) 
 // still the stored one), so its API leaves it here. required keeps the
 // account's sign-in requirement, with its cause, across restarts when the
 // device stays signed in; false is a sign-out, which ends any.
-func (self *LocalState) rejectNetworkCredential(expected string, removeRelatedClient bool, anyClient bool, required bool, cause string) error {
-	return self.updateAuthState(func(state *persistedLocalAuthState) (bool, error) {
+func (self *LocalState) rejectNetworkCredential(expected string, removeRelatedClient bool, anyClient bool, required bool, cause string, admit func() bool) (bool, error) {
+	self.authStateLock.Lock()
+	defer self.authStateLock.Unlock()
+	// Loading auth state can migrate older files. Check after any lock wait, before loading.
+	if admit != nil && !admit() {
+		return false, errNetworkCredentialEndScope
+	}
+	admitted := false
+	err := self.updateAuthStateWithLock(func(state *persistedLocalAuthState) (bool, error) {
+		if admit != nil && (state.ByJwt != expected || !admit()) {
+			return false, errNetworkCredentialEndScope
+		}
 		if state.ByJwt != expected {
 			return false, nil
 		}
+		admitted = true
 		state.ByJwt = ""
 		state.setAccountSignInRequired(required, cause)
 		if removeRelatedClient && (anyClient || sameTaggedSession(expected, state.ByClientJwt)) {
@@ -139,7 +150,11 @@ func (self *LocalState) rejectNetworkCredential(expected string, removeRelatedCl
 		}
 		return true, nil
 	})
+	return admitted, err
 }
+
+// A scoped reaction lost its authority before it could commit a credential change.
+var errNetworkCredentialEndScope = errors.New("the sign-in changed before the request completed")
 
 // API-only callers may attach persistence without constructing a Device.
 func (self *Api) SetNetworkCredentialStore(store *LocalState) {
@@ -188,13 +203,30 @@ func (self *Api) signOutNetworkCredential(target networkRenewalTarget) bool {
 
 // rejectNetworkCredential, or with signOut signOutNetworkCredential.
 func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string, signOut bool) bool {
-	self.authMutationLock.Lock()
+	_, ended := self.endNetworkCredentialWithCheck(target, cause, signOut, nil)
+	return ended
+}
+
+// The epochs published by a credential rejection, before observers run.
+type networkCredentialEndStamp struct {
+	network uint64
+	device  uint64
+	get     uint64
+}
+
+// Ends the exact credential, with an optional nonwaiting in-memory check under both API locks.
+func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, cause string, signOut bool, admitWithLock func() bool) (networkCredentialEndStamp, bool) {
+	if admitWithLock == nil {
+		self.authMutationLock.Lock()
+	} else if !self.authMutationLock.TryLock() {
+		return networkCredentialEndStamp{}, false
+	}
 	self.mutex.Lock()
 	current := self.networkByJwt == target.byJwt && self.networkByJwtGeneration == target.generation && self.networkByJwtStore == target.store
-	if !current {
+	if !current || admitWithLock != nil && !admitWithLock() {
 		self.mutex.Unlock()
 		self.authMutationLock.Unlock()
-		return false
+		return networkCredentialEndStamp{}, false
 	}
 	// this app's own sign-out ends the whole sign-in, also when the rejection
 	// of another request comes before the revoke's answer
@@ -209,11 +241,27 @@ func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string,
 		requiredCause = self.trustedRejectionCauseWithLock(target.byJwt, cause)
 	}
 	self.mutex.Unlock()
+	var admit func() bool
+	if admitWithLock != nil {
+		admit = func() bool {
+			if !self.mutex.TryLock() {
+				return false
+			}
+			defer self.mutex.Unlock()
+			return admitWithLock()
+		}
+	}
+	var admitted bool
 	var persistenceErr error
 	if target.store != nil {
-		persistenceErr = target.store.rejectNetworkCredential(target.byJwt, !deviceOwned, signOut, !logout, requiredCause)
+		admitted, persistenceErr = target.store.rejectNetworkCredential(target.byJwt, !deviceOwned, signOut, !logout, requiredCause, admit)
 	}
 	self.mutex.Lock()
+	if persistenceErr == errNetworkCredentialEndScope || !admitted && admitWithLock != nil && !admitWithLock() {
+		self.mutex.Unlock()
+		self.authMutationLock.Unlock()
+		return networkCredentialEndStamp{}, false
+	}
 	self.credentialPersistenceError = nil
 	if persistenceErr != nil {
 		self.credentialPersistenceError = ErrCredentialPersistence
@@ -238,6 +286,11 @@ func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string,
 		self.authLogoutGeneration = self.deviceAuthGeneration
 		logoutGeneration = self.authLogoutGeneration
 	}
+	stamp := networkCredentialEndStamp{
+		network: self.networkByJwtGeneration,
+		device:  self.deviceAuthGeneration,
+		get:     self.httpGetRawGeneration,
+	}
 	self.mutex.Unlock()
 	self.authMutationLock.Unlock()
 	self.networkRenewer.credentialChanged()
@@ -251,5 +304,5 @@ func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string,
 			connect.HandleError(listener.AccountSignInRequired)
 		}
 	}
-	return true
+	return stamp, true
 }

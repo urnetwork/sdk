@@ -149,8 +149,7 @@ func (self *Api) installDeviceRemote(
 		self.log = log
 		self.httpPostRaw = httpPostRaw
 		self.httpPostRawOwner = owner
-		self.httpGetRaw = httpGetRaw
-		self.httpGetRawOwner = owner
+		self.installHttpGetRawWithLock(httpGetRaw, owner)
 		if httpPostStreamRaw != nil {
 			self.httpPostStreamRaw = httpPostStreamRaw
 			self.httpPostStreamRawOwner = owner
@@ -195,8 +194,7 @@ func (self *Api) closeDeviceOwner(owner *deviceAuthPublicationGate) {
 		self.httpPostRawOwner = nil
 	}
 	if self.httpGetRawOwner == owner {
-		self.httpGetRaw = nil
-		self.httpGetRawOwner = nil
+		self.installHttpGetRawWithLock(nil, nil)
 	}
 	if self.httpPostStreamRawOwner == owner {
 		self.httpPostStreamRaw = nil

@@ -155,6 +155,7 @@ type SidecarTeam struct {
 	cancel   context.CancelFunc
 	settings *sidecarTeamSettings
 	core     sidecarTeamCore
+	owner    *Sidecar
 	// takes one word that the state should be read again, dropped while one waits
 	wake chan struct{}
 	// the refresh's wait, time.After but where a test drives it
@@ -343,6 +344,7 @@ func (self *Sidecar) Team() *SidecarTeam {
 		defer self.stateLock.Unlock()
 		if self.team == nil {
 			self.team = newSidecarTeam(self.ctx, sidecarTeamCoreOfWithLock(self), self.events, defaultSidecarTeamSettings())
+			self.team.owner = self
 			if self.closed {
 				self.team.close()
 			}
@@ -870,29 +872,16 @@ func (self *SidecarTeam) readRoles(state *sidecarTeamState, members *sidecarTeam
 	if members != nil {
 		state.MembersMore = members.More
 		serverMemberIds := []sidecar.Id{}
+		var signedRole func(sidecar.Id) (string, bool)
+		if signedOk {
+			signedRole = signed.role
+		}
 		for _, member := range members.Members {
-			if member == nil || member.MemberId == nil {
+			bound := sidecarTeamMemberOf(member, credential.memberId, signedRole)
+			if bound == nil {
 				continue
 			}
-			serverMemberIds = append(serverMemberIds, sidecar.Id(member.MemberId.id))
-			bound := &sidecarTeamMember{
-				MemberId: member.MemberId, UserId: member.UserId, Role: string(member.Role), Pending: member.Pending,
-				Me: credential.memberId != nil && member.MemberId.Cmp(credential.memberId) == 0,
-			}
-			if member.Email != nil {
-				bound.Email = *member.Email
-			}
-			if member.ReauthDeadline != nil {
-				bound.ReauthDeadlineMillis = member.ReauthDeadline.UnixMilli()
-			}
-			if signedOk {
-				if role, ok := signed.role(sidecar.Id(member.MemberId.id)); ok {
-					if role != bound.Role {
-						bound.ServerRole = bound.Role
-					}
-					bound.Role, bound.RoleSigned = role, true
-				}
-			}
+			serverMemberIds = append(serverMemberIds, sidecar.Id(bound.MemberId.id))
 			state.Members = append(state.Members, bound)
 			if bound.Me {
 				state.Role, state.RoleSigned = bound.Role, bound.RoleSigned
@@ -925,15 +914,44 @@ func (self *SidecarTeam) get(ctx context.Context, route func(ctx context.Context
 
 // A page of GET /network/members, as the server's GetNetworkMembersResult names it.
 type sidecarTeamMembersPage struct {
-	Members []*struct {
-		MemberId       *Id        `json:"member_id"`
-		UserId         *Id        `json:"user_id"`
-		Email          *string    `json:"email,omitempty"`
-		Role           string     `json:"role"`
-		Pending        bool       `json:"pending,omitempty"`
-		ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
-	} `json:"members"`
-	More bool `json:"more,omitempty"`
+	Members []*sidecarTeamServerMember `json:"members"`
+	More    bool                       `json:"more,omitempty"`
+}
+
+// One member on the server's wire. The viewer is established locally.
+type sidecarTeamServerMember struct {
+	MemberId       *Id        `json:"member_id"`
+	UserId         *Id        `json:"user_id"`
+	Email          *string    `json:"email,omitempty"`
+	Role           string     `json:"role"`
+	Pending        bool       `json:"pending,omitempty"`
+	ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
+}
+
+// Projects a server row under the captured member identity and signed role lookup.
+func sidecarTeamMemberOf(member *sidecarTeamServerMember, memberId *Id, signedRole func(sidecar.Id) (string, bool)) *sidecarTeamMember {
+	if member == nil || member.MemberId == nil {
+		return nil
+	}
+	bound := &sidecarTeamMember{
+		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role, Pending: member.Pending,
+		Me: memberId != nil && member.MemberId.Cmp(memberId) == 0,
+	}
+	if member.Email != nil {
+		bound.Email = *member.Email
+	}
+	if member.ReauthDeadline != nil {
+		bound.ReauthDeadlineMillis = member.ReauthDeadline.UnixMilli()
+	}
+	if signedRole != nil {
+		if role, ok := signedRole(sidecar.Id(member.MemberId.id)); ok {
+			if role != bound.Role {
+				bound.ServerRole = bound.Role
+			}
+			bound.Role, bound.RoleSigned = role, true
+		}
+	}
+	return bound
 }
 
 // A page of the members after after, "" for the first.
