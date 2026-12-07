@@ -10,9 +10,9 @@ package sdk
 //	<scheme>://oauth/microsoft?state=<state>&error=<message>
 //
 // The app signs in with the token through POST /auth/login (auth_jwt_type
-// AuthJwtTypeMicrosoft) or adds it through POST /auth/add-auth. An api lists
-// Microsoft in GET /auth/sign-in-methods only once its Microsoft client is
-// configured (sso_sign_in_methods.go); the apps show the button only then.
+// AuthJwtTypeMicrosoft) or adds it through POST /auth/add-auth. The apps show
+// the button on every build that can run the flow (the static stack,
+// sso_sign_in_methods.go).
 
 import (
 	"fmt"

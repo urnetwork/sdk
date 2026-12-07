@@ -1,14 +1,18 @@
 // The single sign-on stack (sso_sign_in_methods.go): the providers in one
-// order, and a provider shown only when the api completes it. On 2026-12-06
-// the apps showed Microsoft while the api had no Microsoft client; with the
-// api's list the button stays hidden until the api lists Microsoft.
+// order, static, every provider the build can run, and the api's list for a
+// later use. On 2026-12-06 the apps showed Microsoft while the api had no
+// Microsoft client; with the api's list the button stays hidden until the api
+// lists Microsoft.
 package sdk
 
 import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,8 +41,51 @@ func TestSignInMethodsOfAnApiWithoutTheRouteAreGoogleAndApple(t *testing.T) {
 	if got := signInTestValues(result.Methods); !slices.Equal(got, []string{"google", "apple"}) {
 		t.Fatalf("methods = %v, want [google apple]", got)
 	}
-	if got := signInTestValues(DefaultSignInMethods()); !slices.Equal(got, []string{"google", "apple"}) {
-		t.Fatalf("default = %v, want [google apple]", got)
+}
+
+// The stack is static (owner, 2026-12-07): with no api list it is every
+// provider the build can run, in the stack's order. The default before was
+// Google and Apple, which kept Microsoft and X off every app that did not
+// read the api's list.
+func TestSignInStackWithoutAnApiListIsEveryBuildProvider(t *testing.T) {
+	if got := signInTestValues(DefaultSignInMethods()); !slices.Equal(got, []string{"google", "apple", "microsoft", "x"}) {
+		t.Fatalf("default = %v, want [google apple microsoft x]", got)
+	}
+	if got := signInTestValues(SignInStack(nil, signInTestList("x", "microsoft", "apple", "google"))); !slices.Equal(got, []string{"google", "apple", "microsoft", "x"}) {
+		t.Fatalf("every provider of the build: stack %v, want [google apple microsoft x]", got)
+	}
+	if got := signInTestValues(SignInStack(nil, nil)); !slices.Equal(got, []string{"google", "apple", "microsoft", "x"}) {
+		t.Fatalf("no lists: stack %v, want [google apple microsoft x]", got)
+	}
+	// a build without a Google or an Apple client
+	if got := signInTestValues(SignInStack(nil, signInTestList("x", "microsoft"))); !slices.Equal(got, []string{"microsoft", "x"}) {
+		t.Fatalf("a build of microsoft and x: stack %v, want [microsoft x]", got)
+	}
+}
+
+// Nothing in the sdk reads the api's list by itself: only GetSignInMethods
+// asks the route, and nothing calls it, so no startup and no screen pings the
+// api for the stack.
+func TestNothingReadsTheSignInMethodsRoute(t *testing.T) {
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range sources {
+		if strings.HasSuffix(source, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(data)
+		if source != "sso_sign_in_methods.go" && strings.Contains(text, `/auth/sign-in-methods"`) {
+			t.Errorf("%s asks the sign-in methods route", source)
+		}
+		if strings.Contains(text, ".GetSignInMethods(") {
+			t.Errorf("%s reads the api's sign-in methods", source)
+		}
 	}
 }
 
@@ -79,23 +126,24 @@ func TestSignInStackShowsMicrosoftOnlyWhenTheApiListsIt(t *testing.T) {
 	}
 }
 
-// The stack is what both the api completes and the build can run; a nil api
-// list is the default, a nil build list every provider.
+// With an api list, the stack is what both the api completes and the build
+// can run; a nil build list is every provider.
 func TestSignInStackIsTheApiAndTheBuild(t *testing.T) {
 	api := signInTestList("google", "apple", "microsoft", "x")
 	// a build without a Google client
 	if got := signInTestValues(SignInStack(api, signInTestList("x", "apple", "microsoft"))); !slices.Equal(got, []string{"apple", "microsoft", "x"}) {
 		t.Fatalf("stack %v, want [apple microsoft x]", got)
 	}
-	if got := signInTestValues(SignInStack(nil, signInTestList("google", "apple", "microsoft", "x"))); !slices.Equal(got, []string{"google", "apple"}) {
-		t.Fatalf("before the api answered: stack %v, want [google apple]", got)
+	if got := signInTestValues(SignInStack(signInTestList("apple", "google"), nil)); !slices.Equal(got, []string{"google", "apple"}) {
+		t.Fatalf("an api of google and apple: stack %v, want [google apple]", got)
 	}
 	if got := signInTestValues(SignInStack(api, nil)); !slices.Equal(got, []string{"google", "apple", "microsoft", "x"}) {
 		t.Fatalf("every provider of the build: stack %v", got)
 	}
 }
 
-// The request goes to the api's route, and a 404 there answers the default.
+// The request goes to the api's route, and a 404 there answers Google and
+// Apple.
 func TestGetSignInMethodsReadsTheRoute(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
