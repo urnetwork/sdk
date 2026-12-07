@@ -22,12 +22,12 @@
 //	          decision; this Sidecar then refuses a second Decide of it, also while the first runs (§16.8's single
 //	          use), since a request stays listed until its decision is read back. A failure that signed nothing frees
 //	          the item for another try. Admissions and OwnerConfirms follow the safety number the item carries. A
-//	          request runs MCP-M3-07's path: on the local backend this device's own by presence through the app's
-//	          signer over the decision's bytes, another's by device; on the remote one approvals.app.request, device
-//	          alone. Decide carries no uses: it approves a request as shown, for the uses the request names, which the
-//	          item carries as Uses and its text renders (QD-1010, owner decision 574), a template's count as its
-//	          agent asked it and 1 for any other action; a version-1 template's request names no count, so the core
-//	          lists it with deny alone
+//	          request runs MCP-M3-07's path: on the local backend this device's own by presence, its identity key's
+//	          signature with the app's signer countersigning the decision's act beside it (D-MCP-43), another's by
+//	          device; on the remote one approvals.app.request, device alone. Decide carries no uses: it approves a
+//	          request as shown, for the uses the request names, which the item carries as Uses and its text renders
+//	          (QD-1010, owner decision 574), a template's count as its agent asked it and 1 for any other action; a
+//	          version-1 template's request names no count, so the core lists it with deny alone
 //	events    a calendar write's request (DESIGN-COMPUTE §23.9; MAILCAL-M13-06) carries its cards, one per event with
 //	          its switch, every switch on (SidecarCalendarApprovalCards), the calendar's account as this device's own
 //	          copy of the link names it, and why the device signs nothing where that link is gone or points elsewhere:
@@ -45,7 +45,9 @@
 //	          REVOKE_CANCELLED with nothing signed. A daemon from before the two calls takes Decide as the one confirmed
 //	          approvals.decide, under its own presence prompt, so an act covered by a key only the app holds is not
 //	          signed there. A request's decision is no act the log covers: the local backend signs the app's own by
-//	          presence over the decision's bytes, and the remote one signs none on presence (the decide row)
+//	          presence, the signer countersigning the act of that one decision beside the identity key's signature, so
+//	          a passkey never approves alone (§16.6, D-MCP-43), and the remote one signs none on presence (the decide
+//	          row)
 //	listen    AddPendingListener hears GetPending's list again after each event of a kind that may change it, after
 //	          each Decide, and every PendingRefreshInterval while a listener is added, for what no event announces
 //
