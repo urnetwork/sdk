@@ -89,18 +89,28 @@ func (self *LocalState) GetExcludedExitLocations() *ConnectLocationList {
 
 // AddExcludedExitLocation excludes a country, region or city from every
 // connection's picks from the next connect on (CanExcludeExitLocation). A
-// location already excluded stays where it is.
+// location already excluded stays where it is. The advanced settings' listeners
+// hear of a new one, since their summary counts the list.
 func (self *LocalState) AddExcludedExitLocation(location *ConnectLocation) error {
 	if !CanExcludeExitLocation(location) {
 		return errors.New("only a country, region or city can be excluded")
 	}
-	return self.addToLocationList(localExcludedExitLocationsFileName, location, defaultExitLocationPreferencesSettings().ExcludedMaxCount)
+	changed, err := self.addToLocationList(localExcludedExitLocationsFileName, location, defaultExitLocationPreferencesSettings().ExcludedMaxCount)
+	if changed {
+		self.advancedProviderSettingsChanged()
+	}
+	return err
 }
 
 // RemoveExcludedExitLocation stops excluding a location. A location that is
-// not excluded changes nothing.
+// not excluded changes nothing. The advanced settings' listeners hear of a
+// removal, as of an addition.
 func (self *LocalState) RemoveExcludedExitLocation(location *ConnectLocation) error {
-	return self.removeFromLocationList(localExcludedExitLocationsFileName, location)
+	changed, err := self.removeFromLocationList(localExcludedExitLocationsFileName, location)
+	if changed {
+		self.advancedProviderSettingsChanged()
+	}
+	return err
 }
 
 // IsExcludedExitLocation reports whether the location is excluded.
@@ -133,13 +143,15 @@ func (self *LocalState) AddFavoriteLocation(location *ConnectLocation) error {
 	if !CanFavoriteLocation(location) {
 		return errors.New("best available cannot be a favorite")
 	}
-	return self.addToLocationList(localFavoriteLocationsFileName, location, defaultExitLocationPreferencesSettings().FavoriteMaxCount)
+	_, err := self.addToLocationList(localFavoriteLocationsFileName, location, defaultExitLocationPreferencesSettings().FavoriteMaxCount)
+	return err
 }
 
 // RemoveFavoriteLocation forgets a favorite. A location that is not a
 // favorite changes nothing.
 func (self *LocalState) RemoveFavoriteLocation(location *ConnectLocation) error {
-	return self.removeFromLocationList(localFavoriteLocationsFileName, location)
+	_, err := self.removeFromLocationList(localFavoriteLocationsFileName, location)
+	return err
 }
 
 // IsFavoriteLocation reports whether the location is a favorite.
@@ -166,29 +178,43 @@ func (self *LocalState) loadLocationListWithLock(name string) []*ConnectLocation
 }
 
 // Puts the location at the front of the stored list, once. Dropped while the
-// space is signed out, as the other account preferences are.
-func (self *LocalState) addToLocationList(name string, location *ConnectLocation, maxCount int) error {
-	return self.writeSignedIn(func() error {
+// space is signed out, as the other account preferences are. Reports whether
+// the location is new to the list.
+func (self *LocalState) addToLocationList(name string, location *ConnectLocation, maxCount int) (added bool, returnErr error) {
+	returnErr = self.writeSignedIn(func() error {
 		locations := self.loadLocationListWithLock(name)
 		if index := locationListIndex(locations, location); index != -1 {
 			locations = slices.Delete(locations, index, index+1)
 		} else if maxCount <= len(locations) {
 			return errors.New("too many locations")
+		} else {
+			added = true
 		}
 		locations = slices.Insert(locations, 0, storedLocation(location))
-		return self.writeLocationListWithLock(name, locations)
+		if err := self.writeLocationListWithLock(name, locations); err != nil {
+			added = false
+			return err
+		}
+		return nil
 	})
+	return
 }
 
-func (self *LocalState) removeFromLocationList(name string, location *ConnectLocation) error {
-	return self.writeSignedIn(func() error {
+// Reports whether the location was in the list.
+func (self *LocalState) removeFromLocationList(name string, location *ConnectLocation) (removed bool, returnErr error) {
+	returnErr = self.writeSignedIn(func() error {
 		locations := self.loadLocationListWithLock(name)
 		index := locationListIndex(locations, location)
 		if index == -1 {
 			return nil
 		}
-		return self.writeLocationListWithLock(name, slices.Delete(locations, index, index+1))
+		if err := self.writeLocationListWithLock(name, slices.Delete(locations, index, index+1)); err != nil {
+			return err
+		}
+		removed = true
+		return nil
 	})
+	return
 }
 
 // The caller holds authStateLock. An empty list removes the record.

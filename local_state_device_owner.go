@@ -45,8 +45,8 @@ func (self *LocalState) setOwnedClientJwtWithLock(byJwt string, instanceId *Id, 
 func (self *LocalState) logoutRejectedClient(byJwt string, instanceId *Id, owner *deviceAuthPublicationGate, publishedByJwt ...string) (bool, error) {
 	removed, err := self.removeRejectedClientAccount(byJwt, instanceId, owner, publishedByJwt...)
 	if removed {
-		// the account's always use extenders setting went with the account
-		self.alwaysUseExtendersStored()
+		// the account's settings went with the account
+		self.accountSettingsRemoved()
 	}
 	return removed, err
 }
