@@ -5,6 +5,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 
@@ -30,6 +31,7 @@ type sidecarTeamMemberRead struct {
 	deviceEpoch    uint64
 	getEpoch       uint64
 	getOwner       *deviceAuthPublicationGate
+	storeStamp     localNetworkCredentialStamp
 	clientStrategy *connect.ClientStrategy
 }
 
@@ -57,6 +59,10 @@ func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId stri
 		read, refusal := self.captureMemberRead(ctx, api, expected)
 		if refusal != nil {
 			return teamMemberReadRefuse(refusal)
+		}
+		if store := read.session.target.store; store != nil {
+			stopStore := context.AfterFunc(store.ctx, cancel)
+			defer stopStore()
 		}
 		after := ""
 		if request.After != nil {
@@ -126,7 +132,7 @@ func (self *SidecarTeam) captureMemberRead(ctx context.Context, api *Api, expect
 	return read, nil
 }
 
-// Captures the epochs and existing session under the API's credential and GET publication interlock.
+// Captures the existing API session and exact backing credential under their publication interlocks.
 func (self *sidecarTeamMemberRead) captureApi(api *Api) bool {
 	if !api.authMutationLock.TryLock() {
 		return false
@@ -136,10 +142,25 @@ func (self *sidecarTeamMemberRead) captureApi(api *Api) bool {
 		return false
 	}
 	self.session = api.captureTeamMemberSession()
-	api.mutex.Lock()
-	defer api.mutex.Unlock()
+	if !api.mutex.TryLock() {
+		return false
+	}
 	self.deviceEpoch, self.getEpoch, self.getOwner = api.deviceAuthGeneration, api.httpGetRawGeneration, api.httpGetRawOwner
 	self.clientStrategy = api.clientStrategy
+	api.mutex.Unlock()
+	target := self.session.target
+	if store := target.store; store != nil && target.byJwt != "" {
+		if !store.authStateLock.TryLock() {
+			return false
+		}
+		defer store.authStateLock.Unlock()
+		stamp := store.networkCredentialStampWithLock()
+		if stamp.signedOut || !stamp.observation.known ||
+			stamp.observation.digest != sha256.Sum256([]byte(target.byJwt)) || !store.networkCredentialStampCurrentWithLock(stamp) {
+			return false
+		}
+		self.storeStamp = stamp
+	}
 	return api.ctx.Err() == nil
 }
 
@@ -153,11 +174,31 @@ func (self *sidecarTeamMemberRead) refusal(ctx context.Context, ended *networkCr
 		return teamMemberReadChanged()
 	}
 	defer api.authMutationLock.Unlock()
+	store := self.session.target.store
+	stamp := self.storeStamp
+	if store != nil {
+		if !store.authStateLock.TryLock() {
+			return teamMemberReadChanged()
+		}
+		defer store.authStateLock.Unlock()
+		if ended != nil {
+			stamp = ended.store
+		}
+		if !store.networkCredentialStampCurrentWithLock(stamp) {
+			return teamMemberReadChanged()
+		}
+	}
 	if !api.mutex.TryLock() {
 		return teamMemberReadChanged()
 	}
 	defer api.mutex.Unlock()
-	return self.refusalWithApiLock(ctx, ended)
+	if refusal := self.refusalWithApiLock(ctx, ended); refusal != nil {
+		return refusal
+	}
+	if store != nil && !store.networkCredentialStampCurrentWithLock(stamp) {
+		return teamMemberReadChanged()
+	}
+	return nil
 }
 
 // Checks the original API binding or its exact post-rejection state with both API locks held.
@@ -277,8 +318,11 @@ func (self *sidecarTeamMemberRead) signedRole(memberId sidecar.Id) (string, bool
 
 // Applies the stock confirmed rejection to precisely the captured credential and GET installation.
 func (self *sidecarTeamMemberRead) reject(ctx context.Context, cause string) (string, error) {
-	stamp, ended := self.session.api.endNetworkCredentialWithCheck(self.session.target, cause, false, func() bool {
-		return self.refusalWithApiLock(ctx, nil) == nil
+	stamp, ended := self.session.api.endNetworkCredentialWithCheck(self.session.target, cause, false, &networkCredentialEndAdmission{
+		store: self.storeStamp,
+		currentWithApiLock: func() bool {
+			return self.refusalWithApiLock(ctx, nil) == nil
+		},
 	})
 	if !ended {
 		if refusal := self.refusal(ctx, nil); refusal != nil {

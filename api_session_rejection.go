@@ -126,9 +126,8 @@ func (self *Api) networkRequestTarget(sent string) (networkRenewalTarget, bool) 
 // still the stored one), so its API leaves it here. required keeps the
 // account's sign-in requirement, with its cause, across restarts when the
 // device stays signed in; false is a sign-out, which ends any.
-func (self *LocalState) rejectNetworkCredential(expected string, removeRelatedClient bool, anyClient bool, required bool, cause string, admit func() bool) (bool, error) {
-	self.authStateLock.Lock()
-	defer self.authStateLock.Unlock()
+// The caller holds authStateLock.
+func (self *LocalState) rejectNetworkCredentialWithLock(expected string, removeRelatedClient bool, anyClient bool, required bool, cause string, admit func() bool) (bool, error) {
 	// Loading auth state can migrate older files. Check after any lock wait, before loading.
 	if admit != nil && !admit() {
 		return false, errNetworkCredentialEndScope
@@ -212,18 +211,25 @@ type networkCredentialEndStamp struct {
 	network uint64
 	device  uint64
 	get     uint64
+	store   localNetworkCredentialStamp
 }
 
-// Ends the exact credential, with an optional nonwaiting in-memory check under both API locks.
-func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, cause string, signOut bool, admitWithLock func() bool) (networkCredentialEndStamp, bool) {
-	if admitWithLock == nil {
+// Checks a request's authority before a paired rejection may enter the auth loader.
+type networkCredentialEndAdmission struct {
+	store              localNetworkCredentialStamp
+	currentWithApiLock func() bool
+}
+
+// Ends the exact credential. A scoped rejection pins the backing store through API publication.
+func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, cause string, signOut bool, scope *networkCredentialEndAdmission) (networkCredentialEndStamp, bool) {
+	if scope == nil {
 		self.authMutationLock.Lock()
 	} else if !self.authMutationLock.TryLock() {
 		return networkCredentialEndStamp{}, false
 	}
 	self.mutex.Lock()
 	current := self.networkByJwt == target.byJwt && self.networkByJwtGeneration == target.generation && self.networkByJwtStore == target.store
-	if !current || admitWithLock != nil && !admitWithLock() {
+	if !current || scope != nil && !scope.currentWithApiLock() {
 		self.mutex.Unlock()
 		self.authMutationLock.Unlock()
 		return networkCredentialEndStamp{}, false
@@ -242,24 +248,38 @@ func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, caus
 	}
 	self.mutex.Unlock()
 	var admit func() bool
-	if admitWithLock != nil {
+	if scope != nil && target.store != nil {
 		admit = func() bool {
-			if !self.mutex.TryLock() {
+			if !target.store.networkCredentialStampCurrentWithLock(scope.store) || !self.mutex.TryLock() {
 				return false
 			}
 			defer self.mutex.Unlock()
-			return admitWithLock()
+			return scope.currentWithApiLock() && target.store.networkCredentialStampCurrentWithLock(scope.store)
 		}
 	}
 	var admitted bool
 	var persistenceErr error
-	if target.store != nil {
-		admitted, persistenceErr = target.store.rejectNetworkCredential(target.byJwt, !deviceOwned, signOut, !logout, requiredCause, admit)
+	var pinnedStore *LocalState
+	if store := target.store; store != nil {
+		store.authStateLock.Lock()
+		admitted, persistenceErr = store.rejectNetworkCredentialWithLock(target.byJwt, !deviceOwned, signOut, !logout, requiredCause, admit)
+		if scope == nil {
+			store.authStateLock.Unlock()
+		} else {
+			pinnedStore = store
+		}
 	}
 	self.mutex.Lock()
-	if persistenceErr == errNetworkCredentialEndScope || !admitted && admitWithLock != nil && !admitWithLock() {
+	unlock := func() {
 		self.mutex.Unlock()
+		if pinnedStore != nil {
+			pinnedStore.authStateLock.Unlock()
+		}
 		self.authMutationLock.Unlock()
+	}
+	if persistenceErr == errNetworkCredentialEndScope || !admitted && scope != nil &&
+		(!scope.currentWithApiLock() || pinnedStore != nil && !pinnedStore.networkCredentialStampCurrentWithLock(scope.store)) {
+		unlock()
 		return networkCredentialEndStamp{}, false
 	}
 	self.credentialPersistenceError = nil
@@ -291,8 +311,10 @@ func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, caus
 		device:  self.deviceAuthGeneration,
 		get:     self.httpGetRawGeneration,
 	}
-	self.mutex.Unlock()
-	self.authMutationLock.Unlock()
+	if pinnedStore != nil {
+		stamp.store = pinnedStore.networkCredentialStampWithLock()
+	}
+	unlock()
 	self.networkRenewer.credentialChanged()
 	if logout {
 		for _, listener := range self.authLogoutListeners.Get() {

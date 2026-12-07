@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
@@ -281,9 +282,10 @@ func TestSidecarTeamMemberReadCancelsCapturedGetWithApi(t *testing.T) {
 
 // The final dispatch check runs after the existing client-info lookup has waited for its API lock.
 func TestSidecarTeamMemberReadFencesTheClientInfoWait(t *testing.T) {
-	for _, closeAPI := range []bool{true, false} {
+	for _, change := range []string{"close API", "replace backing login", ""} {
 		func() {
 			fixture := newTestTeamPageRead(t)
+			store := fixture.backCredential()
 			calls := 0
 			fixture.api.SetClientInfo(NewClientInfoWithDistribution("android", "1.2.3", ClientDistributionPlay))
 			info := fixture.api.connectClientInfo()
@@ -309,14 +311,22 @@ func TestSidecarTeamMemberReadFencesTheClientInfoWait(t *testing.T) {
 				finished <- testTeamPageReply{data: string(data), err: err}
 			}()
 			awaitTestTeamPageLock(t, "(*Api).GetClientInfo", finished)
-			if closeAPI {
+			var want string
+			switch change {
+			case "close API":
 				fixture.api.Close()
+				want = sidecarTeamCodeClosed
+			case "replace backing login":
+				if err := store.SetByJwt(fixture.jwt); err != nil {
+					t.Fatal(err)
+				}
+				want = sidecarTeamCodeSessionChanged
 			}
 			unlock()
 			reply := awaitTestSidecarCloseValue(t, finished)
 			var refused *teamMemberDispatchRefusal
-			if closeAPI {
-				if !errors.As(reply.err, &refused) || refused.refusal.Code != sidecarTeamCodeClosed || calls != 0 {
+			if want != "" {
+				if !errors.As(reply.err, &refused) || refused.refusal.Code != want || calls != 0 {
 					t.Fatal("a scope retired in the metadata wait reached the GET")
 				}
 			} else if reply.err != nil || calls != 1 {
@@ -386,9 +396,14 @@ func TestSidecarTeamMemberReadKeepsConfirmedRejectionSemantics(t *testing.T) {
 func TestSidecarTeamMemberReadChecksBeforeTheAuthStoreLoader(t *testing.T) {
 	fixture := newTestTeamPageRead(t)
 	store := fixture.backCredential()
+	started, resume := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
 	logouts := 0
 	fixture.api.AddAuthLogoutListener(authLogoutListenerFunc(func() { logouts++ }))
 	fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		close(started)
+		<-resume
 		return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
 	})
 	read := fixture.capture()
@@ -396,15 +411,17 @@ func TestSidecarTeamMemberReadChecksBeforeTheAuthStoreLoader(t *testing.T) {
 	if err := os.Chmod(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	store.authStateLock.Lock()
-	unlock := sync.OnceFunc(store.authStateLock.Unlock)
-	defer unlock()
 	finished := make(chan testTeamPageReply, 1)
 	go func() {
 		data, err := read.page(t.Context(), "")
 		finished <- testTeamPageReply{data: data, err: err}
 	}()
-	awaitTestTeamPageLock(t, "(*LocalState).rejectNetworkCredential", finished)
+	awaitTestSidecarCloseValue(t, started)
+	store.authStateLock.Lock()
+	unlock := sync.OnceFunc(store.authStateLock.Unlock)
+	defer unlock()
+	release()
+	awaitTestTeamPageLock(t, "(*Api).endNetworkCredentialWithCheck", finished)
 	fixture.api.Close()
 	unlock()
 	reply := awaitTestSidecarCloseValue(t, finished)
@@ -491,5 +508,266 @@ func TestSidecarTeamMemberReadChecksThePostRejectionEpochs(t *testing.T) {
 		if replaceCredential && fixture.api.GetByJwt() != fixture.jwt {
 			t.Fatal("an earlier rejection cleared the replacement")
 		}
+	}
+}
+
+// A backing login can retire the request while the API and GET installation remain unchanged.
+func TestSidecarTeamMemberReadChecksTheBackingCredentialBeforeDispatch(t *testing.T) {
+	fixture := newTestTeamPageRead(t)
+	store := fixture.backCredential()
+	calls := 0
+	fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		calls++
+		return []byte(`{"members":[]}`), nil
+	})
+	original := fixture.capture()
+	if err := store.SetByJwt(fixture.jwt); err != nil {
+		t.Fatal(err)
+	}
+	path := store.authStatePath()
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if answer := fixture.answer(original.page(t.Context(), "")); answer.Ok || answer.Code != sidecarTeamCodeSessionChanged || calls != 0 {
+		t.Fatal("an explicit LocalState login left the old read able to dispatch")
+	}
+	current := fixture.capture()
+	if answer := fixture.answer(current.page(t.Context(), "")); !answer.Ok || calls != 1 {
+		t.Fatal("the current backing credential did not admit the fresh read")
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatal("a Team read entered the auth store loader")
+	}
+	other := teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestMemberId)
+	if err := store.SetByJwt(other); err != nil {
+		t.Fatal(err)
+	}
+	fresh := &sidecarTeamMemberRead{}
+	if fresh.captureApi(fixture.api) {
+		t.Fatal("a fresh read captured an API credential the backing store had already replaced")
+	}
+}
+
+// A held reply cannot outlive public LocalState-only logout, relogin or credential replacement.
+func TestSidecarTeamMemberReadFencesLocalStateOnlyReplacement(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		reject    bool
+		logout    bool
+		reinstall bool
+		close     bool
+	}{
+		{name: "logout before page", logout: true},
+		{name: "logout and same token login before typed rejection", reject: true, logout: true, reinstall: true},
+		{name: "other token and back before typed rejection", reject: true, reinstall: true},
+		{name: "closed store before typed rejection", reject: true, close: true},
+	} {
+		func() {
+			fixture := newTestTeamPageRead(t)
+			store := fixture.backCredential()
+			started, resume := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(resume) })
+			defer release()
+			fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+				close(started)
+				<-resume
+				if test.reject {
+					return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
+				}
+				return []byte(`{"members":[{"member_id":"` + teamTestOtherMemberId + `","email":"previous@example.test","role":"member"}]}`), nil
+			})
+			logouts := 0
+			fixture.api.AddAuthLogoutListener(authLogoutListenerFunc(func() { logouts++ }))
+			read := fixture.capture()
+			finished := runTestTeamPageRead(read, t.Context())
+			awaitTestSidecarCloseValue(t, started)
+			wantStored := fixture.jwt
+			switch {
+			case test.close:
+				store.Close()
+			case test.logout:
+				if err := store.Logout(); err != nil {
+					t.Fatal(err)
+				}
+				wantStored = ""
+			default:
+				other := teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestMemberId)
+				if err := store.SetByJwt(other); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.reinstall {
+				if err := store.SetByJwt(fixture.jwt); err != nil {
+					t.Fatal(err)
+				}
+				wantStored = fixture.jwt
+			}
+			storePath := store.authStatePath()
+			if test.reject {
+				if err := os.Chmod(storePath, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			release()
+			reply := awaitTestSidecarCloseValue(t, finished)
+			if test.reject {
+				if info, err := os.Stat(storePath); err != nil || info.Mode().Perm() != 0o700 {
+					t.Fatalf("%s entered the mutable auth loader", test.name)
+				}
+			}
+			if answer := fixture.answer(reply.data, reply.err); answer.Ok || answer.Code != sidecarTeamCodeSessionChanged ||
+				len(answer.Members) != 0 || logouts != 0 || fixture.api.GetByJwt() != fixture.jwt || store.GetByJwt() != wantStored {
+				t.Fatalf("%s published or changed a retired sign-in", test.name)
+			}
+		}()
+	}
+}
+
+// A LocalState login from the logout callback supersedes even an admitted rejection's receipt.
+func TestSidecarTeamMemberReadPinsThePostRejectionStore(t *testing.T) {
+	fixture := newTestTeamPageRead(t)
+	store := fixture.backCredential()
+	fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
+	})
+	logouts := 0
+	var restored error
+	fixture.api.AddAuthLogoutListener(authLogoutListenerFunc(func() {
+		logouts++
+		restored = store.SetByJwt(fixture.jwt)
+	}))
+	read := fixture.capture()
+	answer := fixture.answer(read.page(t.Context(), ""))
+	if answer.Ok || answer.Code != sidecarTeamCodeSessionChanged || logouts != 1 || restored != nil ||
+		store.GetByJwt() != fixture.jwt || fixture.api.GetByJwt() != "" {
+		t.Fatal("a store-only callback login did not supersede the old rejection receipt")
+	}
+}
+
+// A failed stock load retires an observation even when the same backing token later reopens.
+func TestSidecarTeamMemberReadRefusesAnUnknownCredentialObservation(t *testing.T) {
+	fixture := newTestTeamPageRead(t)
+	sealer := newTestLocalStateSealer()
+	store := newTestSealedLocalState(t, t.TempDir(), sealer, false)
+	if err := store.SetByJwt(fixture.jwt); err != nil {
+		t.Fatal(err)
+	}
+	fixture.api.SetNetworkCredentialStore(store)
+	fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		return []byte(`{"members":[]}`), nil
+	})
+	original := fixture.capture()
+	sealer.setLocked(true)
+	if _, err := store.GetAuthStateSnapshot(); !errors.Is(err, ErrLocalStateSealerLocked) {
+		t.Fatal("the existing loader did not detect the locked test sealer")
+	}
+	fresh := &sidecarTeamMemberRead{}
+	if fresh.captureApi(fixture.api) {
+		t.Fatal("an unreadable backing credential admitted a fresh Team read")
+	}
+	sealer.setLocked(false)
+	if _, err := store.GetAuthStateSnapshot(); err != nil {
+		t.Fatal(err)
+	}
+	if answer := fixture.answer(original.page(t.Context(), "")); answer.Ok || answer.Code != sidecarTeamCodeSessionChanged {
+		t.Fatal("reopening the same token restored a retired Team read")
+	}
+	current := fixture.capture()
+	if answer := fixture.answer(current.page(t.Context(), "")); !answer.Ok {
+		t.Fatal("the reopened credential did not admit a new Team read")
+	}
+}
+
+// The stock device cleanup and separate-session account notice remain tied to an admitted rejection.
+func TestSidecarTeamMemberReadKeepsDeviceRejectionEffects(t *testing.T) {
+	for _, shared := range []bool{true, false} {
+		fixture := newTestTeamPageRead(t)
+		session := "team-member-session"
+		fixture.jwt = credentialTestJwt(t, gojwt.MapClaims{
+			"network_id": credentialTestNetworkId,
+			"user_id":    credentialTestUserId,
+			"member_id":  teamTestMemberId,
+			"session_id": session,
+		})
+		fixture.api.SetByJwt(fixture.jwt)
+		store := fixture.backCredential()
+		if !shared {
+			session = "other-device-session"
+		}
+		client := taggedSessionTestJwt(t, session, credentialTestClientId)
+		instance := NewId()
+		owner := installTestDeviceByJwt(t, fixture.api, store, client, instance)
+		fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+			return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
+		})
+		var cleaned bool
+		var cleanupErr error
+		var logoutGeneration int64
+		accountNotices := 0
+		fixture.api.AddAuthLogoutListener(authLogoutListenerFunc(func() {
+			rejected, _, generation, current := fixture.api.deviceRejectedJwt(owner)
+			if !current {
+				t.Error("the device did not own the admitted rejection")
+				return
+			}
+			cleaned, cleanupErr = fixture.api.logoutRejectedDeviceClient(store, rejected, generation, client, instance, owner)
+		}))
+		fixture.api.AddAuthLogoutEventListener(testingAuthLogoutEventListener(func(generation int64, _ string) {
+			logoutGeneration = generation
+		}))
+		fixture.api.AddAccountSignInRequiredListener(accountSignInRequiredFunc(func() { accountNotices++ }))
+		read := fixture.capture()
+		if read.session.target.store != store {
+			t.Fatal("the test device did not bind the durable network credential")
+		}
+		answer := fixture.answer(read.page(t.Context(), ""))
+		if answer.Ok || fixture.api.HasNetworkCredential() || store.GetByJwt() != "" || cleanupErr != nil {
+			t.Fatal("the confirmed rejection did not end the network sign-in")
+		}
+		if shared {
+			if answer.Code != sidecarTeamCodeSessionChanged || !cleaned || !fixture.api.IsAuthLogoutCurrent(logoutGeneration) ||
+				accountNotices != 0 || fixture.api.GetByJwt() != "" || store.GetByClientJwt() != "" {
+				t.Fatal("the device's authorized cleanup did not advance the receipt while keeping its logout event")
+			}
+		} else if answer.Code != sidecarTeamCodeSignedOut || cleaned || logoutGeneration != 0 ||
+			accountNotices != 1 || !fixture.api.HasAccountSignInNotice() || fixture.api.GetByJwt() != client || store.GetByClientJwt() != client {
+			t.Fatal("the account notice did not keep the device's separate sign-in")
+		}
+	}
+}
+
+// A session-only network credential uses the existing API owner and leaves the device's store alone.
+func TestSidecarTeamMemberReadKeepsTheSessionOnlyCredentialInMemory(t *testing.T) {
+	fixture := newTestTeamPageRead(t)
+	store := newTestSealedLocalState(t, t.TempDir(), nil, true)
+	if err := store.SetByJwt(fixture.jwt); err != nil {
+		t.Fatal(err)
+	}
+	client := taggedSessionTestJwt(t, "device-session", credentialTestClientId)
+	installTestDeviceByJwt(t, fixture.api, store, client, NewId())
+	if store.GetByJwt() != "" || store.GetByClientJwt() != client {
+		t.Fatal("the fixture did not retain only the device credential")
+	}
+	path := store.authStatePath()
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		return nil, &connect.HttpStatusError{StatusCode: http.StatusUnauthorized}
+	})
+	read := fixture.capture()
+	if read.session.target.store != nil || !fixture.api.networkByJwtSessionOnly {
+		t.Fatal("the network credential was not kept in memory")
+	}
+	answer := fixture.answer(read.page(t.Context(), ""))
+	after, err := os.ReadFile(path)
+	info, statErr := os.Stat(path)
+	if answer.Ok || answer.Code != sidecarTeamCodeSignedOut || fixture.api.GetByJwt() != client ||
+		fixture.api.HasNetworkCredential() || err != nil || statErr != nil || info.Mode().Perm() != 0o700 || string(before) != string(after) {
+		t.Fatal("the session-only rejection changed the device store or sign-in")
 	}
 }
