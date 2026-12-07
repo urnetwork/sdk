@@ -1729,7 +1729,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1566) ==
+== skipped (1567) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountEpoch: data: crosses as json
@@ -2523,6 +2523,7 @@ FindLocationsCallback: callback interface: crosses as c function pointer
 FindLocationsResult: data: crosses as json
 FindProviders2Args: data: crosses as json
 FindProviders2Callback: callback interface: crosses as c function pointer
+FindProviders2Error: data: crosses as json
 FindProviders2Result: data: crosses as json
 FindProvidersArgs: data: crosses as json
 FindProvidersCallback: callback interface: crosses as c function pointer

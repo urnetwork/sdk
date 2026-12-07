@@ -39,18 +39,45 @@ type ProxyConfig struct {
 	// network's hosted proxy cap and creation rate like any proxy. The
 	// initial device state's location, if any, limits where the exit is drawn.
 	UniqueExit bool `json:"unique_exit,omitempty"`
-	// UniqueExitReplace is what happens when a unique exit fails: "auto" (the
-	// server's default when empty) assigns a new unique exit; "manual" keeps
-	// the proxy on its exit until the customer rotates it.
+	// What happens when a unique exit fails (ProxyUniqueExitReplace*): "auto"
+	// (the server's default when empty) assigns a new unique exit after a
+	// short grace; "manual" keeps the proxy on its exit until the customer
+	// rotates it, and doesn't block traffic; "strict" is manual that also
+	// stops traffic. A strict proxy checks through its own tunnel that its
+	// exit still answers from the address it was pinned to, every 15 to 20 s
+	// while it carries traffic and once a minute after 10 minutes without.
+	// Once a check finds the exit failing or on another address, the proxy
+	// refuses new connections and ends open ones, until the reason clears and
+	// a check finds the pinned address again, or until the proxy is rotated.
+	// A new strict exit carries nothing until its first check
+	// (ProxyExitStatePending).
 	UniqueExitReplace string `json:"unique_exit_replace,omitempty"`
+
+	// "residential" (ProxyExitClassResidential) limits every exit the proxy
+	// picks to providers whose exit address and connection address the
+	// platform classifies as a consumer ISP (home broadband or mobile), with
+	// or without UniqueExit. Pro only. There is no fallback: without supply
+	// the create is refused (AuthNetworkClientError.NoResidentialSupply, or
+	// NoUniqueSupply with UniqueExit). Empty allows any exit.
+	ExitClass string `json:"exit_class,omitempty"`
+	// With UniqueExit only: the exit is drawn from any of up to 64 country,
+	// region or city location ids, such as a set of US states, in place of
+	// the initial device state's location, which is still required.
+	ExitLocationIds *IdList `json:"exit_location_ids,omitempty"`
 
 	InitialDeviceState *ProxyDeviceState `json:"initial_device_state"`
 }
 
-// The values of ProxyConfig.UniqueExitReplace.
+// The values of ProxyConfig.UniqueExitReplace and ProxyExit.ReplaceMode.
 const (
 	ProxyUniqueExitReplaceAuto   = "auto"
 	ProxyUniqueExitReplaceManual = "manual"
+	ProxyUniqueExitReplaceStrict = "strict"
+)
+
+// The values of ProxyConfig.ExitClass and ProxyExit.ExitClass.
+const (
+	ProxyExitClassResidential = "residential"
 )
 
 // The values of ProxyExit.State.
@@ -58,9 +85,13 @@ const (
 	ProxyExitStateAssigned  = "assigned"
 	ProxyExitStateReplacing = "replacing"
 	ProxyExitStateNoSupply  = "no_supply"
+	// a strict proxy's new exit, after a create or a rotate, that is not
+	// confirmed yet; the proxy carries nothing on it until it is
+	ProxyExitStatePending = "pending"
 )
 
-// The values of ProxyExit.StateReason, set with "replacing" or "no_supply".
+// The values of ProxyExit.StateReason, set with "replacing" or "no_supply". A
+// strict proxy reports the failure itself, never "manual".
 const (
 	ProxyExitStateReasonOffline     = "offline"
 	ProxyExitStateReasonUnreachable = "unreachable"
@@ -69,6 +100,11 @@ const (
 	ProxyExitStateReasonCap         = "cap"
 	ProxyExitStateReasonManual      = "manual"
 	ProxyExitStateReasonNoSupply    = "no_supply"
+	// the exit no longer counts as the proxy's ExitClass
+	ProxyExitStateReasonExitClass = "exit_class"
+	// a strict proxy's exit answered from another address than the one it
+	// was pinned to
+	ProxyExitStateReasonIpChanged = "ip_changed"
 )
 
 // `model.ProxyExit`: the current exit of a unique-exit proxy, reported in
@@ -82,14 +118,17 @@ type ProxyExit struct {
 	Region      string `json:"region,omitempty"`
 	City        string `json:"city,omitempty"`
 	ExitSince   *Time  `json:"exit_since,omitempty"`
-	// State is "assigned", "replacing" or "no_supply" (ProxyExitState*)
+	// "assigned", "replacing" or "no_supply", and for a strict proxy also
+	// "pending" (ProxyExitState*)
 	State string `json:"state"`
 	// StateReason says why, with "replacing" or "no_supply"
 	// (ProxyExitStateReason*)
 	StateReason string `json:"state_reason,omitempty"`
-	// ReplaceMode is the proxy's ProxyConfig.UniqueExitReplace, "auto" or
-	// "manual"
+	// the proxy's ProxyConfig.UniqueExitReplace: "auto", "manual" or
+	// "strict"
 	ReplaceMode string `json:"replace_mode"`
+	// the proxy's ProxyConfig.ExitClass, absent for a proxy without one
+	ExitClass string `json:"exit_class,omitempty"`
 }
 
 // `model.ExtendedProxyDeviceState`. The server's

@@ -108,6 +108,7 @@ export interface ProxyExit {
   state: string;
   state_reason?: string;
   replace_mode: string;
+  exit_class?: string;
 }
 
 export interface WgConfig {
@@ -657,6 +658,7 @@ export interface AuthNetworkClientError {
   client_limit_exceeded: boolean;
   upgrade_required?: boolean;
   no_unique_supply?: boolean;
+  no_residential_supply?: boolean;
   wg_preshared_key_unavailable?: boolean;
   code?: string;
   message: string;
@@ -688,6 +690,8 @@ export interface ProxyConfig {
   wg_preshared_key?: boolean;
   unique_exit?: boolean;
   unique_exit_replace?: string;
+  exit_class?: string;
+  exit_location_ids?: string[] | null;
   initial_device_state: ProxyDeviceState | null;
 }
 
