@@ -15,9 +15,8 @@ package sdk
 // the token through POST /auth/login (auth_jwt_type AuthJwtTypeX) or adds it
 // through POST /auth/add-auth. A new account's network name is the X handle:
 // the login result's NetworkName, which the sign-up's network name field
-// starts with. An api lists X in GET /auth/sign-in-methods only once its X
-// client is configured (sso_sign_in_methods.go); the apps show the button only
-// then.
+// starts with. The apps show the button on every build that can run the flow
+// (the static stack, sso_sign_in_methods.go).
 
 import (
 	"fmt"

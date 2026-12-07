@@ -2,18 +2,22 @@ package sdk
 
 // The single sign-on stack of every app's sign-in screen and its "Add sign-in
 // method" sheet: the providers in one order, Google, Apple, Microsoft, X, as
-// buttons of one look, and a provider shown only when the api completes its
-// sign-in (server GET /auth/sign-in-methods) and the build can run its flow.
+// buttons of one look, each shown when the build can run its flow.
 //
-// The api lists a provider once its server configuration is complete. On
-// 2026-12-06 the apps showed Sign in with Microsoft while Main had no
-// Microsoft client, and every attempt ended in not_configured; listing keeps
-// a provider's button hidden until it can work, so a new provider's button
-// can ship before its server part is live.
+// The stack is static (owner, 2026-12-07: assume Microsoft and X are there on
+// the next app release; the apps can't ping the api when they open). An app
+// asks SignInStack with no api list, which is every provider its build can
+// run, in the stack's order (DefaultSignInMethods). Nothing in the sdk reads
+// the api's list by itself, at startup or when a screen opens.
 //
-// An api without the route (before 2026-12-06) answers 404: it completes
-// Google and Apple only, so that is the list. Until the answer arrives, and
-// when the request fails, an app shows DefaultSignInMethods.
+// The api's list stays for a later use (GetSignInMethods, server GET
+// /auth/sign-in-methods): the api lists a provider once its server
+// configuration is complete, and SignInStack with that list keeps a provider
+// the api cannot complete off the stack, as on 2026-12-06, when the apps
+// showed Sign in with Microsoft while Main had no Microsoft client and every
+// attempt ended in not_configured. An api without the route (before
+// 2026-12-06) answers 404: it completes Google and Apple only, so that is its
+// list.
 
 import (
 	"errors"
@@ -40,9 +44,16 @@ var signInMethodOrder = []string{
 	SignInMethodX,
 }
 
-// The providers every api completes: what an app shows before the api's
-// answer, or when it cannot be read.
+// The providers of the static stack: every one, in the stack's order. An app
+// shows those of them its build can run (SignInStack with no api list).
 func DefaultSignInMethods() *StringList {
+	methods := NewStringList()
+	methods.addAll(signInMethodOrder...)
+	return methods
+}
+
+// The providers an api without the route completes (GetSignInMethods' 404).
+func signInMethodsWithoutTheRoute() *StringList {
 	methods := NewStringList()
 	methods.addAll(SignInMethodGoogle, SignInMethodApple)
 	return methods
@@ -55,9 +66,9 @@ type SignInMethodsResult struct {
 
 type GetSignInMethodsCallback connect.ApiCallback[*SignInMethodsResult]
 
-// The providers the api completes, in the stack's order. An api without the
-// route answers with DefaultSignInMethods; any other failure is the
-// callback's error, and the app keeps what it shows.
+// The providers the api completes, in the stack's order, for a later use: no
+// app reads it today (see the file comment). An api without the route answers
+// with Google and Apple; any other failure is the callback's error.
 func (self *Api) GetSignInMethods(callback GetSignInMethodsCallback) {
 	go connect.HandleError(func() {
 		connect.HttpGetWithRawFunction(
@@ -82,7 +93,7 @@ func signInMethodsAnswer(result *SignInMethodsResult, err error) (*SignInMethods
 	if err != nil {
 		var statusErr *connect.HttpStatusError
 		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound {
-			return &SignInMethodsResult{Methods: DefaultSignInMethods()}, nil
+			return &SignInMethodsResult{Methods: signInMethodsWithoutTheRoute()}, nil
 		}
 		return nil, err
 	}
@@ -99,8 +110,9 @@ func signInMethodsAnswer(result *SignInMethodsResult, err error) (*SignInMethods
 }
 
 // The stack an app shows: the providers both the api completes and the build
-// can run, in the stack's order. A nil list for either is DefaultSignInMethods
-// for the api and every provider for the build.
+// can run, in the stack's order. A nil api list is DefaultSignInMethods, every
+// provider, so the stack is every provider of the build; a nil build list is
+// every provider.
 func SignInStack(apiMethods *StringList, buildMethods *StringList) *StringList {
 	var api []string
 	if apiMethods != nil {
