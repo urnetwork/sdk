@@ -3251,6 +3251,59 @@ func (self *Api) GetAccountPoints(callback GetAccountPointsCallback) {
 	})
 }
 
+var errBlockedLocationsCredentialChanged = errors.New("the sign-in changed before the blocked locations request")
+
+type blockedLocationsCredential struct {
+	byJwt             string
+	networkGeneration uint64
+	deviceGeneration  uint64
+}
+
+// The list uses the invoking client. The writes use the effective admin
+// credential, whose ownership can change independently of the client.
+func (self *Api) blockedLocationsCredential(admin bool) blockedLocationsCredential {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	credential := blockedLocationsCredential{networkGeneration: self.networkByJwtGeneration}
+	if admin {
+		credential.byJwt = self.networkCredentialWithLock()
+	} else {
+		credential.byJwt = self.byJwt
+		credential.deviceGeneration = self.deviceAuthGeneration
+	}
+	return credential
+}
+
+func (self *Api) admitBlockedLocationsRequest(ctx context.Context, credential blockedLocationsCredential, admin bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if self.blockedLocationsCredential(admin) != credential {
+		return errBlockedLocationsCredentialChanged
+	}
+	return nil
+}
+
+func (self *Api) blockedLocationsGetRaw(credential blockedLocationsCredential) connect.HttpGetRawFunction {
+	return self.getHttpGetRawWithAdmission(func(ctx context.Context) error {
+		return self.admitBlockedLocationsRequest(ctx, credential, false)
+	}, credential.networkGeneration)
+}
+
+func (self *Api) blockedLocationsPostRaw(credential blockedLocationsCredential) connect.HttpPostRawFunction {
+	if credential.byJwt == "" {
+		// The invocation had no admin credential. Do not let routing fall
+		// back to an admin credential installed after it.
+		return func(_ context.Context, requestUrl string, _ []byte, _ string) ([]byte, error) {
+			path, _ := self.apiRequestPath(requestUrl)
+			return nil, fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, http.MethodPost, path)
+		}
+	}
+	return self.getHttpPostRawWithAdmission(func(ctx context.Context) error {
+		return self.admitBlockedLocationsRequest(ctx, credential, true)
+	}, credential.networkGeneration)
+}
+
 /**
  * Network block location
  */
@@ -3270,13 +3323,14 @@ type NetworkBlockLocationError struct {
 type NetworkBlockLocationCallback connect.ApiCallback[*NetworkBlockLocationResult]
 
 func (self *Api) NetworkBlockLocation(args *NetworkBlockLocationArgs, callback NetworkBlockLocationCallback) {
-	go connect.HandleError(func() {
+	credential := self.blockedLocationsCredential(true)
+	runAsyncApiRequest[*NetworkBlockLocationResult](callback, func(callback connect.ApiCallback[*NetworkBlockLocationResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			self.blockedLocationsPostRaw(credential),
 			fmt.Sprintf("%s/network/block-location", self.apiUrl),
 			args,
-			self.GetByJwt(),
+			credential.byJwt,
 			&NetworkBlockLocationResult{},
 			callback,
 		)
@@ -3302,13 +3356,14 @@ type NetworkUnblockLocationError struct {
 type NetworkUnblockLocationCallback connect.ApiCallback[*NetworkUnblockLocationResult]
 
 func (self *Api) NetworkUnblockLocation(args *NetworkUnblockLocationArgs, callback NetworkUnblockLocationCallback) {
-	go connect.HandleError(func() {
+	credential := self.blockedLocationsCredential(true)
+	runAsyncApiRequest[*NetworkUnblockLocationResult](callback, func(callback connect.ApiCallback[*NetworkUnblockLocationResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			self.blockedLocationsPostRaw(credential),
 			fmt.Sprintf("%s/network/unblock-location", self.apiUrl),
 			args,
-			self.GetByJwt(),
+			credential.byJwt,
 			&NetworkUnblockLocationResult{},
 			callback,
 		)
@@ -3327,12 +3382,13 @@ type GetNetworkBlockedLocationsResult struct {
 type GetNetworkBlockedLocationsCallback connect.ApiCallback[*GetNetworkBlockedLocationsResult]
 
 func (self *Api) GetNetworkBlockedLocations(callback GetNetworkBlockedLocationsCallback) {
-	go connect.HandleError(func() {
+	credential := self.blockedLocationsCredential(false)
+	runAsyncApiRequest[*GetNetworkBlockedLocationsResult](callback, func(callback connect.ApiCallback[*GetNetworkBlockedLocationsResult]) {
 		connect.HttpGetWithRawFunction(
 			self.ctx,
-			self.getHttpGetRaw(),
+			self.blockedLocationsGetRaw(credential),
 			fmt.Sprintf("%s/network/blocked-locations", self.apiUrl),
-			self.GetByJwt(),
+			credential.byJwt,
 			&GetNetworkBlockedLocationsResult{},
 			callback,
 		)
