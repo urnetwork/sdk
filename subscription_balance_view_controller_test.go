@@ -785,7 +785,7 @@ func TestFetchErrorReportedToListener(t *testing.T) {
 	vc.AddSubscriptionBalanceFetchErrorListener(recorder)
 	vc.AddSubscriptionBalanceChangeListener(recorder)
 
-	vc.fetchDone(vc.generation, nil, errors.New("503 Service Unavailable"))
+	vc.fetchDone(vc.generation, 0, nil, errors.New("503 Service Unavailable"))
 	errorMessages, changes := recorder.snapshot()
 	if len(errorMessages) != 1 || errorMessages[0] != "503 Service Unavailable" || changes != 0 {
 		t.Fatalf("after a failed fetch: errors %v changes %d", errorMessages, changes)
@@ -795,13 +795,13 @@ func TestFetchErrorReportedToListener(t *testing.T) {
 	}
 
 	// a reply with no result is a failure too
-	vc.fetchDone(vc.generation, nil, nil)
+	vc.fetchDone(vc.generation, 0, nil, nil)
 	errorMessages, _ = recorder.snapshot()
 	if len(errorMessages) != 2 {
 		t.Fatalf("after an empty reply: errors %v", errorMessages)
 	}
 
-	vc.fetchDone(vc.generation, testBalanceResult(100, 30, 20, ""), nil)
+	vc.fetchDone(vc.generation, 0, testBalanceResult(100, 30, 20, ""), nil)
 	errorMessages, changes = recorder.snapshot()
 	if len(errorMessages) != 2 || changes != 1 || !vc.GetIsLoaded() || vc.GetAvailableByteCount() != 30 {
 		t.Fatalf("after the retry: errors %v changes %d loaded %t", errorMessages, changes, vc.GetIsLoaded())
@@ -817,7 +817,7 @@ func TestFetchErrorOfStaleGenerationNotReported(t *testing.T) {
 	recorder := &balanceFetchEventRecorder{}
 	vc.AddSubscriptionBalanceFetchErrorListener(recorder)
 
-	vc.fetchDone(vc.generation-1, nil, errors.New("503 Service Unavailable"))
+	vc.fetchDone(vc.generation-1, 0, nil, errors.New("503 Service Unavailable"))
 	if errorMessages, _ := recorder.snapshot(); len(errorMessages) != 0 {
 		t.Fatalf("stale fetch reported: %v", errorMessages)
 	}
