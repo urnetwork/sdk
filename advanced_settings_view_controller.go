@@ -12,19 +12,32 @@ package sdk
 //     advanced_provider_settings_summary.go), read from the account's local
 //     state whenever its listener fires.
 //   - The carriers where a connection to the connect location would draw
-//     (Api.FindProviderCarriers), asked when the controller opens and again
-//     whenever the connect location changes, each marked when it is the one
-//     chosen. An answer to an ask a later ask replaced is dropped.
+//     (Api.FindProviderCarriers), each marked when it is the one chosen. They
+//     are asked only while the app wants them, its carrier picker shown
+//     (SetCarriersWanted), so a controller kept open with the connect screen
+//     asks nothing: when they become wanted, and again at each change of the
+//     connect location while they are. A change while they are not wanted
+//     forgets the last location's. An answer to an ask a later ask replaced is
+//     dropped.
 //   - Fixed IP's backup, and whether Fixed IP, and so its backup, applies to
 //     the connection's mode: CanUseFixedIp on the window type of the device's
 //     performance profile, the rule the profile is built with.
+//   - Which rows pick and why one is greyed (owner, 2026-12-08: the backup
+//     row shows in every mode): the backup row picks only while Fixed IP is
+//     on, as the device's performance profile reads (IsFixedIpPerformanceProfile),
+//     and Unique IP is off; the carrier row only while Unique IP is off, as
+//     the sdk ignores the backup and the carrier while it is on. A greyed row
+//     carries its reason (AdvancedRowReason*), Unique IP's first, for the note
+//     the apps show under it.
 //   - The exit filter status (Device.GetExitFilterStatus).
 //   - The speed check (provider_speed_check.go), which the controller holds:
 //     its state, its button, and its rows as they draw.
 //
-// Nothing runs on the caller's thread but a copy: every source is read, and
-// every action runs, on the controller's own goroutine, in the order made, and
-// GetSnapshot returns what was read. Each change of the snapshot reaches the
+// The settings, their bounds and chips, and the profile the account saved are
+// local reads, made as the controller opens, so a snapshot read right after
+// carries them. Nothing else runs on the caller's thread but a copy: every
+// other source is read, and every action runs, on the controller's own
+// goroutine, in the order made, and GetSnapshot returns what was read. Each change of the snapshot reaches the
 // listeners once, on one goroutine of the controller's, never with its lock
 // held; changes that come together may reach them as one. The local state's
 // and the speed check's own APIs stay, so the apps can move one at a time.
@@ -38,6 +51,20 @@ import (
 	"sync"
 
 	"github.com/urnetwork/connect"
+)
+
+// Why a row of the Advanced panel is greyed (AdvancedSettingsSnapshot.
+// FixedIpBackupReason, CarrierReason): the apps show the matching note under
+// it. Keep these untyped so gomobile exports them on every app platform.
+const (
+	// the row picks
+	AdvancedRowReasonNone = ""
+	// Unique IP is on, and the sdk does not use the setting: "Not used while
+	// Unique IP is on."
+	AdvancedRowReasonUniqueIp = "unique_ip"
+	// Fixed IP is off, and the backup is only Fixed IP's: "Works with Fixed IP
+	// on."
+	AdvancedRowReasonFixedIpOff = "fixed_ip_off"
 )
 
 // A carrier the Carrier row offers.
@@ -101,7 +128,10 @@ func NewAdvancedSpeedRowList() *AdvancedSpeedRowList {
 
 // One readout of the Advanced panel.
 type AdvancedSettingsSnapshot struct {
-	// whether the sources were read; until then every other field is zero
+	// whether the settings were read, as they are from the open on: the
+	// settings, their bounds and chips come with the first snapshot; the
+	// speed check, the exit filter status and the device's profile fill in
+	// after
 	Loaded bool
 
 	// the fewest and the most providers Web and Streaming keep, each with its
@@ -123,6 +153,10 @@ type AdvancedSettingsSnapshot struct {
 	// it
 	CarrierId   string
 	CarrierName string
+	// whether the carrier row picks: Unique IP is off. Greyed, its reason, an
+	// AdvancedRowReason* value: AdvancedRowReasonUniqueIp
+	CarrierEnabled bool
+	CarrierReason  string
 	// the carriers where a connection to the connect location would draw,
 	// most providers first, each marked when it is the one chosen
 	Carriers *AdvancedCarrierList
@@ -131,10 +165,16 @@ type AdvancedSettingsSnapshot struct {
 	// the last ask failed; Carriers is empty
 	CarriersFailed bool
 
-	// Fixed IP's backup exit or place, nil for none, and whether Fixed IP and
-	// so its backup applies to the connection's mode
+	// Fixed IP's backup exit or place, nil for none, and whether the
+	// connection's mode can use Fixed IP at all (CanUseFixedIp)
 	FixedIpBackup          *ConnectLocation
 	FixedIpBackupAvailable bool
+	// whether the backup row picks: Fixed IP is on and Unique IP is off. The
+	// row shows in every mode; greyed, its reason, an AdvancedRowReason* value:
+	// AdvancedRowReasonUniqueIp while Unique IP is on, else
+	// AdvancedRowReasonFixedIpOff
+	FixedIpBackupEnabled bool
+	FixedIpBackupReason  string
 
 	// what the server said about the exit filter, an ExitFilterStatus* value
 	ExitFilterStatus string
@@ -177,11 +217,15 @@ type advancedSettingsDirty struct {
 	exitFilter bool
 	fixedIp    bool
 	speed      bool
-	carriers   bool
+	// the connect location changed: its carriers are asked for while wanted,
+	// and the last location's forgotten while not
+	location bool
+	// the carriers are asked for now, wanted or not
+	askCarriers bool
 }
 
 func (self advancedSettingsDirty) any() bool {
-	return self.settings || self.exitFilter || self.fixedIp || self.speed || self.carriers
+	return self.settings || self.exitFilter || self.fixedIp || self.speed || self.location || self.askCarriers
 }
 
 // What the snapshot is made of, by value, so two can be compared.
@@ -195,7 +239,9 @@ type advancedSettingsState struct {
 	carriersFailed  bool
 
 	fixedIpBackupAvailable bool
-	exitFilterStatus       string
+	// whether the device's performance profile is Fixed IP
+	fixedIp          bool
+	exitFilterStatus string
 
 	speed advancedSpeedState
 }
@@ -249,6 +295,8 @@ type AdvancedSettingsViewController struct {
 	workMonitor *connect.Monitor
 	actions     []func()
 	dirty       advancedSettingsDirty
+	// whether the app wants the carriers (SetCarriersWanted)
+	carriersWanted bool
 
 	stateLock    sync.Mutex
 	stateMonitor *connect.Monitor
@@ -257,6 +305,8 @@ type AdvancedSettingsViewController struct {
 	// each ask for the carriers takes the next; an answer applies only to
 	// the latest
 	carriersGeneration uint64
+	// how many reads of the sources have been applied, each with what it asked
+	refreshes *connect.MonitorValue[uint64]
 }
 
 func newAdvancedSettingsViewController(ctx context.Context, device Device) *AdvancedSettingsViewController {
@@ -303,12 +353,25 @@ func newAdvancedSettingsViewControllerWith(
 			exitFilter: true,
 			fixedIp:    true,
 			speed:      true,
-			carriers:   true,
 		},
 		state: advancedSettingsState{
 			speed: advancedSpeedState{button: ProviderSpeedButtonDisabled},
 		},
+		refreshes: connect.NewMonitorValue[uint64](0),
 	}
+	// the local reads, so a snapshot read right after the open carries them:
+	// the settings, their bounds and chips, and whether the profile the account
+	// saved is Fixed IP, which the device's own reading replaces
+	self.state.settings = *self.readSettings()
+	profile := DefaultPerformanceProfile()
+	if localState != nil {
+		if saved := localState.GetPerformanceProfile(); saved != nil {
+			profile = saved
+		}
+	}
+	self.state.fixedIpBackupAvailable = CanUseFixedIp(profile.WindowType)
+	self.state.fixedIp = IsFixedIpPerformanceProfile(profile)
+	self.state.loaded = true
 	go connect.HandleError(self.run)
 	go connect.HandleError(self.runPublish)
 	return self
@@ -458,8 +521,24 @@ func (self *AdvancedSettingsViewController) RemoveSlowProviders() {
 // Asks for the carriers again, as after a failed ask.
 func (self *AdvancedSettingsViewController) ReloadCarriers() {
 	self.markDirty(func(dirty *advancedSettingsDirty) {
-		dirty.carriers = true
+		dirty.askCarriers = true
 	})
+}
+
+// Whether the app wants the carriers: true while its carrier picker shows.
+// Wanted, they are asked for at once and again at each change of the connect
+// location; not wanted, nothing is asked. Opened, the controller does not want
+// them.
+func (self *AdvancedSettingsViewController) SetCarriersWanted(wanted bool) {
+	func() {
+		self.workLock.Lock()
+		defer self.workLock.Unlock()
+		if wanted && !self.carriersWanted {
+			self.dirty.askCarriers = true
+		}
+		self.carriersWanted = wanted
+	}()
+	self.workMonitor.NotifyAll()
 }
 
 func (self *AdvancedSettingsViewController) withLocalState(action func(localState *LocalState)) {
@@ -544,18 +623,18 @@ func (self *AdvancedSettingsViewController) run() {
 			connect.HandleError(action)
 		}
 		// after the actions, so what an action changed is read with it
-		dirty := func() advancedSettingsDirty {
+		dirty, carriersWanted := func() (advancedSettingsDirty, bool) {
 			self.workLock.Lock()
 			defer self.workLock.Unlock()
 			dirty := self.dirty
 			self.dirty = advancedSettingsDirty{}
-			return dirty
+			return dirty, self.carriersWanted
 		}()
 		if self.ctx.Err() != nil {
 			return
 		}
 		if dirty.any() {
-			self.refresh(dirty)
+			self.refresh(dirty, carriersWanted)
 		}
 		if 0 < len(actions) || dirty.any() {
 			continue
@@ -602,7 +681,7 @@ func (self *AdvancedSettingsViewController) subscribe() {
 
 // Reads the dirty sources and applies them in one change of the snapshot, then
 // asks for the carriers when the connect location may have changed.
-func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty) {
+func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty, carriersWanted bool) {
 	var settings *advancedSettingsValues
 	if dirty.settings {
 		settings = self.readSettings()
@@ -616,25 +695,34 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty)
 		exitFilterStatus = &status
 	}
 	var fixedIpBackupAvailable *bool
+	var fixedIp *bool
 	if dirty.fixedIp {
-		windowType := ""
+		// no profile is the default one, as the apps read it
+		var profile *PerformanceProfile
 		if self.device != nil {
-			if profile := self.device.GetPerformanceProfile(); profile != nil {
-				windowType = profile.WindowType
-			}
+			profile = self.device.GetPerformanceProfile()
 		}
-		available := CanUseFixedIp(windowType)
+		if profile == nil {
+			profile = DefaultPerformanceProfile()
+		}
+		available := CanUseFixedIp(profile.WindowType)
 		fixedIpBackupAvailable = &available
+		on := IsFixedIpPerformanceProfile(profile)
+		fixedIp = &on
 	}
 	var speed *advancedSpeedState
 	if dirty.speed {
 		speed = self.readSpeed()
 	}
+	// the carriers are asked for when asked, or when the location changed
+	// while they are wanted; a change while they are not forgets them
+	askCarriers := dirty.askCarriers || (dirty.location && carriersWanted)
+	forgetCarriers := askCarriers || dirty.location
 	var location *ConnectLocation
-	if dirty.carriers && self.device != nil {
+	if askCarriers && self.device != nil {
 		location = self.device.GetConnectLocation()
 	}
-	askCarriers := dirty.carriers && self.findCarriers != nil
+	askCarriers = askCarriers && self.findCarriers != nil
 
 	var generation uint64
 	self.changeState(func(state *advancedSettingsState) {
@@ -648,11 +736,15 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty)
 		if fixedIpBackupAvailable != nil {
 			state.fixedIpBackupAvailable = *fixedIpBackupAvailable
 		}
+		if fixedIp != nil {
+			state.fixedIp = *fixedIp
+		}
 		if speed != nil {
 			state.speed = *speed
 		}
-		if dirty.carriers {
-			// the carriers of the location asked for; none until they come
+		if forgetCarriers {
+			// the carriers of the location asked for, none until they come;
+			// an answer to an earlier ask is dropped
 			self.carriersGeneration += 1
 			generation = self.carriersGeneration
 			state.carriers = nil
@@ -666,6 +758,9 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty)
 			generation: generation,
 		})
 	}
+	self.refreshes.Update(func(count uint64) uint64 {
+		return count + 1
+	})
 }
 
 // The settings of the local state, the defaults with none.
@@ -869,6 +964,8 @@ func advancedSettingsSnapshotOf(state *advancedSettingsState) *AdvancedSettingsS
 		SpeedButton:            state.speed.button,
 		SpeedRows:              NewAdvancedSpeedRowList(),
 	}
+	snapshot.FixedIpBackupEnabled, snapshot.FixedIpBackupReason, snapshot.CarrierEnabled, snapshot.CarrierReason =
+		advancedRowsEnabled(state.fixedIp, settings.uniqueIp)
 	for _, chip := range settings.chips {
 		copied := chip
 		copied.FixedIpBackup = cloneConnectLocation(chip.FixedIpBackup)
@@ -890,6 +987,29 @@ func advancedSettingsSnapshotOf(state *advancedSettingsState) *AdvancedSettingsS
 	return snapshot
 }
 
+// Which rows pick, and why one is greyed: the backup row only with Fixed IP
+// on and Unique IP off, the carrier row only with Unique IP off, as the sdk
+// ignores both while Unique IP is on (BuildPerformanceProfile). Unique IP's
+// reason goes first: its note covers the row in any mode.
+func advancedRowsEnabled(fixedIp bool, uniqueIp bool) (backupEnabled bool, backupReason string, carrierEnabled bool, carrierReason string) {
+	switch {
+	case uniqueIp:
+		backupReason = AdvancedRowReasonUniqueIp
+	case !fixedIp:
+		backupReason = AdvancedRowReasonFixedIpOff
+	default:
+		backupEnabled = true
+		backupReason = AdvancedRowReasonNone
+	}
+	if uniqueIp {
+		carrierReason = AdvancedRowReasonUniqueIp
+	} else {
+		carrierEnabled = true
+		carrierReason = AdvancedRowReasonNone
+	}
+	return
+}
+
 // The sources' listeners, each a mark of what to read again.
 
 type advancedSettingsLocalStateListener struct {
@@ -908,7 +1028,7 @@ type advancedSettingsConnectLocationListener struct {
 
 func (self advancedSettingsConnectLocationListener) ConnectLocationChanged(location *ConnectLocation) {
 	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
-		dirty.carriers = true
+		dirty.location = true
 	})
 }
 
