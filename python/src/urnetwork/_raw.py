@@ -251,6 +251,7 @@ urnet_subprotocols_query_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_bool)
 urnet_subscription_balance_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_subscription_balance_change_cb = CFUNCTYPE(None, c_void_p)
 urnet_subscription_balance_fetch_error_cb = CFUNCTYPE(None, c_void_p, c_char_p)
+urnet_subscription_balance_refresh_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_subscription_create_payment_id_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_subscription_details_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_subscription_jwt_out_of_sync_cb = CFUNCTYPE(None, c_void_p, c_bool)
@@ -3211,6 +3212,8 @@ def bind(lib):
     lib.urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener.restype = c_uint64
     lib.urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener.argtypes = [c_uint64, urnet_subscription_jwt_out_of_sync_cb, c_void_p]
     lib.urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener.restype = c_uint64
+    lib.urnet_subscription_balance_view_controller_cancel_purchase_confirmation.argtypes = [c_uint64]
+    lib.urnet_subscription_balance_view_controller_cancel_purchase_confirmation.restype = None
     lib.urnet_subscription_balance_view_controller_clear_purchase_confirmation.argtypes = [c_uint64]
     lib.urnet_subscription_balance_view_controller_clear_purchase_confirmation.restype = None
     lib.urnet_subscription_balance_view_controller_close.argtypes = [c_uint64]
@@ -3257,6 +3260,8 @@ def bind(lib):
     lib.urnet_subscription_balance_view_controller_jwt_refreshed.restype = None
     lib.urnet_subscription_balance_view_controller_refresh.argtypes = [c_uint64]
     lib.urnet_subscription_balance_view_controller_refresh.restype = None
+    lib.urnet_subscription_balance_view_controller_refresh_then.argtypes = [c_uint64, urnet_subscription_balance_refresh_cb, c_void_p]
+    lib.urnet_subscription_balance_view_controller_refresh_then.restype = None
     lib.urnet_subscription_balance_view_controller_set_background_poll_interval_millis.argtypes = [c_uint64, c_int64]
     lib.urnet_subscription_balance_view_controller_set_background_poll_interval_millis.restype = None
     lib.urnet_subscription_balance_view_controller_set_confirmation_budget_millis.argtypes = [c_uint64, c_int64]
@@ -3269,6 +3274,8 @@ def bind(lib):
     lib.urnet_subscription_balance_view_controller_set_storefront_country.restype = None
     lib.urnet_subscription_balance_view_controller_start.argtypes = [c_uint64]
     lib.urnet_subscription_balance_view_controller_start.restype = None
+    lib.urnet_subscription_balance_view_controller_start_plan_purchase_confirmation.argtypes = [c_uint64]
+    lib.urnet_subscription_balance_view_controller_start_plan_purchase_confirmation.restype = None
     lib.urnet_subscription_balance_view_controller_start_purchase_confirmation.argtypes = [c_uint64]
     lib.urnet_subscription_balance_view_controller_start_purchase_confirmation.restype = None
     lib.urnet_subscription_balance_view_controller_stop.argtypes = [c_uint64]
@@ -3989,6 +3996,8 @@ def bind(lib):
     lib.urnet_sn_payout_leaf_hex.restype = c_void_p
     lib.urnet_sn_testnet_chain_settings.argtypes = []
     lib.urnet_sn_testnet_chain_settings.restype = c_void_p
+    lib.urnet_sn_top_close_to_line.argtypes = [c_char_p, c_double]
+    lib.urnet_sn_top_close_to_line.restype = c_bool
     lib.urnet_sn_wallet_disconnectable.argtypes = [c_char_p]
     lib.urnet_sn_wallet_disconnectable.restype = c_bool
     lib.urnet_sn_wallet_has_wallet.argtypes = [c_char_p]
@@ -4025,6 +4034,8 @@ def bind(lib):
     lib.urnet_upload_logs_inventory.restype = c_void_p
     lib.urnet_usd_to_nano_cents.argtypes = [c_double]
     lib.urnet_usd_to_nano_cents.restype = c_int64
+    lib.urnet_used_balance_byte_count.argtypes = [c_char_p]
+    lib.urnet_used_balance_byte_count.restype = c_int64
     lib.urnet_validate_control_doh_url.argtypes = [c_char_p]
     lib.urnet_validate_control_doh_url.restype = c_void_p
     lib.urnet_validate_dns_preset_personal_id.argtypes = [c_char_p, c_char_p]

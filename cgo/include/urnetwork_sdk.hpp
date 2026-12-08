@@ -1028,6 +1028,13 @@ inline constexpr const char* SnTopNotMeasurableReasonNone = "";
 inline constexpr const char* SnTopNotMeasurableReasonNotInCohort = "not_in_cohort";
 inline constexpr const char* SnTopNotMeasurableReasonNotProviding = "not_providing";
 inline constexpr const char* SnTopNotMeasurableReasonSharedEgress = "shared_egress";
+inline constexpr const char* SnTopTileActionClaim = "claim";
+inline constexpr const char* SnTopTileActionClaimingSoon = "claiming_soon";
+inline constexpr const char* SnTopTileActionNone = "none";
+inline constexpr const char* SnTopTileActionSign = "sign";
+inline constexpr const char* SnTopTileKindClaim = "claim";
+inline constexpr const char* SnTopTileKindClaimed = "claimed";
+inline constexpr const char* SnTopTileKindNone = "none";
 inline constexpr const char* SnTxTypeEip1559 = "eip1559";
 inline constexpr const char* SnTxTypeLegacy = "legacy";
 inline constexpr const char* SnWalletConsentScopeHotkey = "hotkey";
@@ -1665,6 +1672,7 @@ struct SnTopHistoryPoint;
 struct SnTopRow;
 struct SnTopMe;
 struct SnTopSnapshot;
+struct SnTopTile;
 struct SnTopMeResult;
 struct SnTopResult;
 struct SnUnsignedTx;
@@ -5660,6 +5668,7 @@ struct SnTopRow {
 	bool measurable{};
 	bool verify_eligible{};
 	bool claim_prompt{};
+	bool close_to_line{};
 	bool is_me{};
 	std::optional<SnTopFleetList> fleets;
 };
@@ -5698,9 +5707,16 @@ struct SnTopSnapshot {
 	bool stale{};
 };
 
+struct SnTopTile {
+	std::string kind{};
+	std::string action{};
+	bool close_to_line{};
+};
+
 struct SnTopMeResult {
 	std::optional<SnTopSnapshot> snapshot;
 	std::optional<SnTopMe> me;
+	std::optional<SnTopTile> tile;
 	std::optional<ApiError> error;
 };
 
@@ -7179,6 +7195,8 @@ inline void to_json(nlohmann::json& j, const SnTopMe& v);
 inline void from_json(const nlohmann::json& j, SnTopMe& v);
 inline void to_json(nlohmann::json& j, const SnTopSnapshot& v);
 inline void from_json(const nlohmann::json& j, SnTopSnapshot& v);
+inline void to_json(nlohmann::json& j, const SnTopTile& v);
+inline void from_json(const nlohmann::json& j, SnTopTile& v);
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v);
 inline void from_json(const nlohmann::json& j, SnTopMeResult& v);
 inline void to_json(nlohmann::json& j, const SnTopResult& v);
@@ -24819,6 +24837,7 @@ inline void to_json(nlohmann::json& j, const SnTopRow& v) {
 	j["measurable"] = v.measurable;
 	j["verify_eligible"] = v.verify_eligible;
 	j["claim_prompt"] = v.claim_prompt;
+	j["close_to_line"] = v.close_to_line;
 	j["is_me"] = v.is_me;
 	if (v.fleets) {
 		j["fleets"] = *v.fleets;
@@ -24869,6 +24888,9 @@ inline void from_json(const nlohmann::json& j, SnTopRow& v) {
 	}
 	if (auto it = j.find("claim_prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.claim_prompt);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
 	}
 	if (auto it = j.find("is_me"); it != j.end() && !it->is_null()) {
 		it->get_to(v.is_me);
@@ -25030,6 +25052,27 @@ inline void from_json(const nlohmann::json& j, SnTopSnapshot& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SnTopTile& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["action"] = v.action;
+	j["close_to_line"] = v.close_to_line;
+}
+inline void from_json(const nlohmann::json& j, SnTopTile& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	j = nlohmann::json::object();
 	if (v.snapshot) {
@@ -25037,6 +25080,9 @@ inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	}
 	if (v.me) {
 		j["me"] = *v.me;
+	}
+	if (v.tile) {
+		j["tile"] = *v.tile;
 	}
 	if (v.error) {
 		j["error"] = *v.error;
@@ -25055,6 +25101,11 @@ inline void from_json(const nlohmann::json& j, SnTopMeResult& v) {
 		SnTopMe tmp{};
 		it->get_to(tmp);
 		v.me = std::move(tmp);
+	}
+	if (auto it = j.find("tile"); it != j.end() && !it->is_null()) {
+		SnTopTile tmp{};
+		it->get_to(tmp);
+		v.tile = std::move(tmp);
 	}
 	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
 		ApiError tmp{};
@@ -28171,6 +28222,7 @@ using SubprotocolsQueryCallback = std::function<void(std::optional<IntList> subp
 using SubscriptionBalanceCallback = std::function<void(std::optional<SubscriptionBalanceResult> result, std::optional<std::string> err_param)>;
 using SubscriptionBalanceChangeListener = std::function<void()>;
 using SubscriptionBalanceFetchErrorListener = std::function<void(std::string p0)>;
+using SubscriptionBalanceRefreshCallback = std::function<void(bool ok_param)>;
 using SubscriptionCreatePaymentIdCallback = std::function<void(std::optional<SubscriptionCreatePaymentIdResult> result, std::optional<std::string> err_param)>;
 using SubscriptionDetailsCallback = std::function<void(std::optional<SubscriptionDetailsResult> result, std::optional<std::string> err_param)>;
 using SubscriptionJwtOutOfSyncListener = std::function<void(bool server_is_pro)>;
@@ -30146,6 +30198,7 @@ public:
 	Sub addSubscriptionBalanceChangeListener(SubscriptionBalanceChangeListener listener) const;
 	Sub addSubscriptionBalanceFetchErrorListener(SubscriptionBalanceFetchErrorListener listener) const;
 	Sub addSubscriptionJwtOutOfSyncListener(SubscriptionJwtOutOfSyncListener listener) const;
+	void cancelPurchaseConfirmation() const;
 	void clearPurchaseConfirmation() const;
 	void close() const;
 	int64_t getAvailableByteCount() const;
@@ -30169,12 +30222,14 @@ public:
 	int64_t getUsedBalanceByteCount() const;
 	void jwtRefreshed() const;
 	void refresh() const;
+	void refreshThen(SubscriptionBalanceRefreshCallback callback) const;
 	void setBackgroundPollIntervalMillis(int64_t millis) const;
 	void setConfirmationBudgetMillis(int64_t millis) const;
 	void setConfirmationPollIntervalMillis(int64_t millis) const;
 	void setForeground(bool foreground) const;
 	void setStorefrontCountry(const std::string& storefront_country) const;
 	void start() const;
+	void startPlanPurchaseConfirmation() const;
 	void startPurchaseConfirmation() const;
 	void stop() const;
 };
@@ -37206,6 +37261,26 @@ inline void oneshot_subscription_balance_fetch_error(void* user_data, const char
 	auto* f = static_cast<SubscriptionBalanceFetchErrorListener*>(user_data);
 	try {
 		(*f)(std::string(p0 ? p0 : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_subscription_balance_refresh(void* user_data, bool ok_param) {
+	auto* f = static_cast<SubscriptionBalanceRefreshCallback*>(user_data);
+	try {
+		(*f)(ok_param);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_subscription_balance_refresh(void* user_data, bool ok_param) {
+	auto* f = static_cast<SubscriptionBalanceRefreshCallback*>(user_data);
+	try {
+		(*f)(ok_param);
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -46900,6 +46975,9 @@ inline Sub SubscriptionBalanceViewController::addSubscriptionJwtOutOfSyncListene
 	}
 	return r;
 }
+inline void SubscriptionBalanceViewController::cancelPurchaseConfirmation() const {
+	urnet_subscription_balance_view_controller_cancel_purchase_confirmation(handle());
+}
 inline void SubscriptionBalanceViewController::clearPurchaseConfirmation() const {
 	urnet_subscription_balance_view_controller_clear_purchase_confirmation(handle());
 }
@@ -47000,6 +47078,16 @@ inline void SubscriptionBalanceViewController::jwtRefreshed() const {
 inline void SubscriptionBalanceViewController::refresh() const {
 	urnet_subscription_balance_view_controller_refresh(handle());
 }
+inline void SubscriptionBalanceViewController::refreshThen(SubscriptionBalanceRefreshCallback callback) const {
+	std::shared_ptr<SubscriptionBalanceRefreshCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<SubscriptionBalanceRefreshCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	urnet_subscription_balance_view_controller_refresh_then(handle(), callback_fn ? &detail::retained_subscription_balance_refresh : nullptr, callback_fn.get());
+}
 inline void SubscriptionBalanceViewController::setBackgroundPollIntervalMillis(int64_t millis) const {
 	urnet_subscription_balance_view_controller_set_background_poll_interval_millis(handle(), millis);
 }
@@ -47017,6 +47105,9 @@ inline void SubscriptionBalanceViewController::setStorefrontCountry(const std::s
 }
 inline void SubscriptionBalanceViewController::start() const {
 	urnet_subscription_balance_view_controller_start(handle());
+}
+inline void SubscriptionBalanceViewController::startPlanPurchaseConfirmation() const {
+	urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(handle());
 }
 inline void SubscriptionBalanceViewController::startPurchaseConfirmation() const {
 	urnet_subscription_balance_view_controller_start_purchase_confirmation(handle());
@@ -49709,6 +49800,10 @@ inline std::optional<SnChainSettings> snTestnetChainSettings() {
 	}
 	return detail::parseJson<SnChainSettings>(r_s->c_str());
 }
+inline bool snTopCloseToLine(const std::string& label, double margin) {
+	bool r = urnet_sn_top_close_to_line(label.c_str(), margin);
+	return r;
+}
 inline bool snWalletDisconnectable(const std::optional<SnGetWalletResult>& result) {
 	std::string result_json;
 	const char* result_c = nullptr;
@@ -49896,6 +49991,16 @@ inline std::optional<LogFileInfoList> uploadLogsInventory() {
 }
 inline int64_t usdToNanoCents(double usd) {
 	int64_t r = urnet_usd_to_nano_cents(usd);
+	return r;
+}
+inline int64_t usedBalanceByteCount(const std::optional<SubscriptionBalanceResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	int64_t r = urnet_used_balance_byte_count(result_c);
 	return r;
 }
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
