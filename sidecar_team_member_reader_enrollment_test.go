@@ -40,10 +40,10 @@ const (
 type testTeamEnrollment struct {
 	networkId, memberId, clientId, repoId sidecar.Id
 	authKey, clientJwt                    string
-	mintedKey                            atomic.Pointer[[]byte]
-	binding                              atomic.Pointer[sidecar.SidecarIdentityBinding]
-	landed                               atomic.Pointer[sidecar.ConfigState]
-	config                               atomic.Pointer[testTeamEnrollmentConfig]
+	mintedKey                             atomic.Pointer[[]byte]
+	binding                               atomic.Pointer[sidecar.SidecarIdentityBinding]
+	landed                                atomic.Pointer[sidecar.ConfigState]
+	config                                atomic.Pointer[testTeamEnrollmentConfig]
 	groups, logs, heads                   atomic.Int32
 }
 
@@ -61,7 +61,7 @@ func (self *testTeamEnrollment) OpenClient(ctx context.Context, args *sidecar.Si
 	return &sidecar.SidecarPlatformClient{
 		Client:       client,
 		SetAuth:      func(*connect.ClientAuth) {},
-		Connected:   func() (bool, <-chan struct{}) { return false, unchanged },
+		Connected:    func() (bool, <-chan struct{}) { return false, unchanged },
 		CloseAndWait: client.CloseAndWait,
 	}, nil
 }
@@ -336,7 +336,7 @@ func (self *testTeamEnrollment) commitConfigHead(base *testTeamEnrollmentBase, h
 	if err != nil {
 		return err
 	}
-	record := batchBytes[place.GetOffset():place.GetOffset()+place.GetLength()]
+	record := batchBytes[place.GetOffset() : place.GetOffset()+place.GetLength()]
 	config := &testTeamEnrollmentConfig{ref: push.GetRefId(), push: push.GetPushId()}
 	reply := &protocol.EvsHeadSummary{
 		RefId: config.ref, Version: 1, Chain: head.Chain[:], GroupId: push.GetGroupId(),
