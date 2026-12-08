@@ -108,6 +108,7 @@ module URnetwork
       callback :urnet_get_points_leaderboard_cb, [:pointer, :string, :string], :void
       callback :urnet_get_provider_status_cb, [:pointer, :string, :string], :void
       callback :urnet_get_referral_network_cb, [:pointer, :string, :string], :void
+      callback :urnet_get_sidecar_availability_cb, [:pointer, :string, :string], :void
       callback :urnet_get_transfer_stats_cb, [:pointer, :string, :string], :void
       callback :urnet_grid_cb, [:pointer], :void
       callback :urnet_hotspot_proxy_status_change_cb, [:pointer], :void
@@ -453,6 +454,7 @@ module URnetwork
       attach_function :urnet_api_get_provider_locations, [:uint64, :urnet_find_locations_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_provider_status, [:uint64, :urnet_get_provider_status_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_referral_network, [:uint64, :urnet_get_referral_network_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_get_sidecar_availability, [:uint64, :urnet_get_sidecar_availability_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_transfer_stats, [:uint64, :urnet_get_transfer_stats_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_has_account_sign_in_notice, [:uint64], :bool, blocking: true
       attach_function :urnet_api_has_network_credential, [:uint64], :bool, blocking: true
@@ -1657,6 +1659,7 @@ module URnetwork
       attach_function :urnet_sidecar_get_approvals, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_auth_features, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_get_carried_config_records, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_get_component_state, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_get_directory, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_discovery, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_get_enrollment, [:uint64], :pointer, blocking: true
@@ -1878,6 +1881,7 @@ module URnetwork
       attach_function :urnet_sidecar_team_invite_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_members, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_members_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_members_for_member_with_api, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_remove_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true

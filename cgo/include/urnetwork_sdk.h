@@ -776,6 +776,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_APPROVAL_KIND_RECOVERY_WINDOW "recovery_window"
 #define URNET_SIDECAR_APPROVAL_KIND_REQUEST "request"
 #define URNET_SIDECAR_APPROVAL_KIND_REVOCATION_PROPOSAL "revocation_proposal"
+#define URNET_SIDECAR_AVAILABILITY_REASON_CLIENT_UNSUPPORTED "client_unsupported"
+#define URNET_SIDECAR_AVAILABILITY_REASON_GATE_CLOSED "gate_closed"
+#define URNET_SIDECAR_AVAILABILITY_REASON_NOT_PREVIEW "not_preview"
+#define URNET_SIDECAR_AVAILABILITY_VERSION 1
 #define URNET_SIDECAR_BRIDGE_ALARM_FORWARDING_REVOKED "forwarding_revoked"
 #define URNET_SIDECAR_CARRIED_EXPIRED "expired"
 #define URNET_SIDECAR_CARRIED_PARKED "parked"
@@ -1359,6 +1363,8 @@ typedef void (*urnet_get_points_leaderboard_cb)(void* user_data, const char* res
 typedef void (*urnet_get_provider_status_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GetReferralNetworkCallback */
 typedef void (*urnet_get_referral_network_cb)(void* user_data, const char* result_json, const char* err_param);
+/* GetSidecarAvailabilityCallback */
+typedef void (*urnet_get_sidecar_availability_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GetTransferStatsCallback */
 typedef void (*urnet_get_transfer_stats_cb)(void* user_data, const char* result_json, const char* err_param);
 /* GridListener */
@@ -1863,6 +1869,7 @@ void urnet_api_get_points_leaderboard(uint64_t self, const char* args_json, urne
 void urnet_api_get_provider_locations(uint64_t self, urnet_find_locations_cb callback_result, void* callback_user_data);
 void urnet_api_get_provider_status(uint64_t self, urnet_get_provider_status_cb callback_result, void* callback_user_data);
 void urnet_api_get_referral_network(uint64_t self, urnet_get_referral_network_cb callback_result, void* callback_user_data);
+void urnet_api_get_sidecar_availability(uint64_t self, urnet_get_sidecar_availability_cb callback_result, void* callback_user_data);
 void urnet_api_get_transfer_stats(uint64_t self, urnet_get_transfer_stats_cb callback_result, void* callback_user_data);
 bool urnet_api_has_account_sign_in_notice(uint64_t self);
 bool urnet_api_has_network_credential(uint64_t self);
@@ -3270,6 +3277,7 @@ void urnet_sidecar_enroll_with_device(uint64_t self, uint64_t device, urnet_side
 uint64_t urnet_sidecar_get_approvals(uint64_t self);
 char* urnet_sidecar_get_auth_features(uint64_t self, char** out_error);
 char* urnet_sidecar_get_carried_config_records(uint64_t self, char** out_error);
+char* urnet_sidecar_get_component_state(uint64_t self, const char* name, char** out_error);
 uint64_t urnet_sidecar_get_directory(uint64_t self);
 uint64_t urnet_sidecar_get_discovery(uint64_t self);
 char* urnet_sidecar_get_enrollment(uint64_t self);
@@ -3569,6 +3577,7 @@ char* urnet_sidecar_team_invite(uint64_t self, const char* request_json, char** 
 char* urnet_sidecar_team_invite_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
+char* urnet_sidecar_team_members_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
 char* urnet_sidecar_team_remove_audit_webhook(uint64_t self, const char* request_json, char** out_error);
@@ -7459,6 +7468,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarAuthFeatures (json):
  *   = SidecarAuthFeature | null[]
+ */
+
+/* SidecarAvailabilityResult (json):
+ *   v: number
+ *   available: boolean
+ *   reason: string
+ *   components: StringList | null
  */
 
 /* SidecarBurner (json):

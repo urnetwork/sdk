@@ -108,6 +108,7 @@ urnet_get_network_user_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_get_points_leaderboard_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_get_provider_status_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_get_referral_network_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
+urnet_get_sidecar_availability_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_get_transfer_stats_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_grid_cb = CFUNCTYPE(None, c_void_p)
 urnet_hotspot_proxy_status_change_cb = CFUNCTYPE(None, c_void_p)
@@ -593,6 +594,8 @@ def bind(lib):
     lib.urnet_api_get_provider_status.restype = None
     lib.urnet_api_get_referral_network.argtypes = [c_uint64, urnet_get_referral_network_cb, c_void_p]
     lib.urnet_api_get_referral_network.restype = None
+    lib.urnet_api_get_sidecar_availability.argtypes = [c_uint64, urnet_get_sidecar_availability_cb, c_void_p]
+    lib.urnet_api_get_sidecar_availability.restype = None
     lib.urnet_api_get_transfer_stats.argtypes = [c_uint64, urnet_get_transfer_stats_cb, c_void_p]
     lib.urnet_api_get_transfer_stats.restype = None
     lib.urnet_api_has_account_sign_in_notice.argtypes = [c_uint64]
@@ -3001,6 +3004,8 @@ def bind(lib):
     lib.urnet_sidecar_get_auth_features.restype = c_void_p
     lib.urnet_sidecar_get_carried_config_records.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_get_carried_config_records.restype = c_void_p
+    lib.urnet_sidecar_get_component_state.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_get_component_state.restype = c_void_p
     lib.urnet_sidecar_get_directory.argtypes = [c_uint64]
     lib.urnet_sidecar_get_directory.restype = c_uint64
     lib.urnet_sidecar_get_discovery.argtypes = [c_uint64]
@@ -3443,6 +3448,8 @@ def bind(lib):
     lib.urnet_sidecar_team_members.restype = c_void_p
     lib.urnet_sidecar_team_members_for_member.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_members_for_member.restype = c_void_p
+    lib.urnet_sidecar_team_members_for_member_with_api.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_members_for_member_with_api.restype = c_void_p
     lib.urnet_sidecar_team_plan_remove_member.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_plan_remove_member.restype = c_void_p
     lib.urnet_sidecar_team_refresh.argtypes = [c_uint64]
