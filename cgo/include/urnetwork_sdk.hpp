@@ -1603,6 +1603,7 @@ struct PointsLeaderboardRow;
 struct PointsLeaderboardMe;
 struct PointsLeaderboardResult;
 struct PointsLeaderboardScrollLabelParts;
+struct PostQuantumIdentityRow;
 struct PostQuantumUnavailable;
 struct PriceEquivalent;
 struct PriceTier;
@@ -1876,6 +1877,7 @@ using NetworkPeerList = std::vector<NetworkPeer>;
 using NetworkSpaceList = std::vector<nlohmann::json>;
 using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
 using PointsLeaderboardRowList = std::vector<PointsLeaderboardRow>;
+using PostQuantumIdentityRowList = std::vector<PostQuantumIdentityRow>;
 using ProbeResultList = std::vector<ProbeResult>;
 using ProvideSecretKeyList = std::vector<ProvideSecretKey>;
 using ProviderCarrierList = std::vector<ProviderCarrier>;
@@ -4204,6 +4206,7 @@ struct ManageDevicesSnapshot {
 	std::optional<std::string> RemovingClientId;
 	std::string ErrorId{};
 	int64_t AddRetryCount{};
+	bool ConnectingThisDevice{};
 	std::optional<ProFeaturesStatus> ProFeatures;
 };
 
@@ -4747,6 +4750,14 @@ struct PointsLeaderboardScrollLabelParts {
 	std::string rank_text{};
 	int64_t tier{};
 	int64_t tier_percent{};
+};
+
+struct PostQuantumIdentityRow {
+	std::optional<std::string> ClientId;
+	std::string PublicKey{};
+	std::string PublicKeyHash{};
+	std::string DisplayHash{};
+	std::string GroupedHash{};
 };
 
 struct PostQuantumUnavailable {
@@ -7072,6 +7083,8 @@ inline void to_json(nlohmann::json& j, const PointsLeaderboardResult& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardResult& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardScrollLabelParts& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardScrollLabelParts& v);
+inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v);
+inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v);
 inline void to_json(nlohmann::json& j, const PostQuantumUnavailable& v);
 inline void from_json(const nlohmann::json& j, PostQuantumUnavailable& v);
 inline void to_json(nlohmann::json& j, const PriceEquivalent& v);
@@ -17954,6 +17967,7 @@ inline void to_json(nlohmann::json& j, const ManageDevicesSnapshot& v) {
 	}
 	j["ErrorId"] = v.ErrorId;
 	j["AddRetryCount"] = v.AddRetryCount;
+	j["ConnectingThisDevice"] = v.ConnectingThisDevice;
 	if (v.ProFeatures) {
 		j["ProFeatures"] = *v.ProFeatures;
 	}
@@ -17983,6 +17997,9 @@ inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 	}
 	if (auto it = j.find("AddRetryCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AddRetryCount);
+	}
+	if (auto it = j.find("ConnectingThisDevice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ConnectingThisDevice);
 	}
 	if (auto it = j.find("ProFeatures"); it != j.end() && !it->is_null()) {
 		ProFeaturesStatus tmp{};
@@ -20626,6 +20643,39 @@ inline void from_json(const nlohmann::json& j, PointsLeaderboardScrollLabelParts
 	}
 	if (auto it = j.find("tier_percent"); it != j.end() && !it->is_null()) {
 		it->get_to(v.tier_percent);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v) {
+	j = nlohmann::json::object();
+	if (v.ClientId) {
+		j["ClientId"] = *v.ClientId;
+	}
+	j["PublicKey"] = v.PublicKey;
+	j["PublicKeyHash"] = v.PublicKeyHash;
+	j["DisplayHash"] = v.DisplayHash;
+	j["GroupedHash"] = v.GroupedHash;
+}
+inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ClientId = std::move(tmp);
+	}
+	if (auto it = j.find("PublicKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PublicKey);
+	}
+	if (auto it = j.find("PublicKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PublicKeyHash);
+	}
+	if (auto it = j.find("DisplayHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DisplayHash);
+	}
+	if (auto it = j.find("GroupedHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GroupedHash);
 	}
 }
 
@@ -29794,6 +29844,7 @@ public:
 	void close() const;
 	std::optional<ExtenderShareDecodeResult> decodeShare(const std::string& text) const;
 	void extenderStatusChanged(const std::optional<ExtenderStatus>& status) const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	std::optional<ExtenderSeedStatus> getSeedStatus() const;
 	std::optional<ExtenderSettings> getSettings() const;
 	std::optional<ExtenderStatus> getStatus() const;
@@ -29802,6 +29853,7 @@ public:
 	std::optional<ExtenderSeedImportResult> importSeedFile(const std::string& path) const;
 	std::optional<ExtenderImportResult> importShare(const std::string& text, bool use_settings) const;
 	std::optional<ExtenderSettings> resetExtenders() const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	std::optional<ExtenderSettings> setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const;
 	void start() const;
 	void stop() const;
@@ -30168,6 +30220,7 @@ public:
 	std::string getPlatformUrl() const;
 	std::string getPlatformUrlV4() const;
 	std::string getPlatformUrlV6() const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	bool getSsoGoogle() const;
 	std::string getStore() const;
 	std::optional<VlessSettings> getVlessSettings() const;
@@ -30185,6 +30238,7 @@ public:
 	void setControlIpFamilyPolicy(int64_t policy) const;
 	void setExtenderGossipMode(const std::string& mode) const;
 	std::string setIngressCountryCode(const std::string& country_code) const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	/* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 	std::string setVlessSettings(const std::optional<VlessSettings>& settings) const;
 	std::string toJson() const;
@@ -30292,7 +30346,9 @@ public:
 	explicit PostQuantumIdentityViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addPostQuantumIdentityListener(PostQuantumIdentityListener listener) const;
 	void close() const;
+	std::optional<PostQuantumIdentityRow> getOwnIdentity() const;
 	std::optional<ProviderIdentityList> getProviderIdentities() const;
+	std::optional<PostQuantumIdentityRowList> getProviderIdentityRows() const;
 	std::string getPublicIdentityKeyHash() const;
 	void providerIdentitiesChanged() const;
 	void start() const;
@@ -44523,6 +44579,14 @@ inline void ExtenderViewController::extenderStatusChanged(const std::optional<Ex
 	}
 	urnet_extender_view_controller_extender_status_changed(handle(), status_c);
 }
+inline std::optional<NetExtender> ExtenderViewController::getPrivateExtender() const {
+	char* r_c = urnet_extender_view_controller_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline std::optional<ExtenderSeedStatus> ExtenderViewController::getSeedStatus() const {
 	char* r_c = urnet_extender_view_controller_get_seed_status(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44586,6 +44650,10 @@ inline std::optional<ExtenderSettings> ExtenderViewController::resetExtenders() 
 		return std::nullopt;
 	}
 	return detail::parseJson<ExtenderSettings>(r_s->c_str());
+}
+inline bool ExtenderViewController::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_extender_view_controller_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::optional<ExtenderSettings> ExtenderViewController::setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const {
 	std::string hosts_json;
@@ -46302,6 +46370,14 @@ inline std::string NetworkSpace::getPlatformUrlV6() const {
 	char* r_c = urnet_network_space_get_platform_url_v6(handle());
 	return detail::takeString(r_c);
 }
+inline std::optional<NetExtender> NetworkSpace::getPrivateExtender() const {
+	char* r_c = urnet_network_space_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline bool NetworkSpace::getSsoGoogle() const {
 	bool r = urnet_network_space_get_sso_google(handle());
 	return r;
@@ -46389,6 +46465,10 @@ inline void NetworkSpace::setExtenderGossipMode(const std::string& mode) const {
 inline std::string NetworkSpace::setIngressCountryCode(const std::string& country_code) const {
 	char* r_c = urnet_network_space_set_ingress_country_code(handle(), country_code.c_str());
 	return detail::takeString(r_c);
+}
+inline bool NetworkSpace::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_network_space_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::string NetworkSpace::setVlessSettings(const std::optional<VlessSettings>& settings) const {
 	std::string settings_json;
@@ -46795,6 +46875,14 @@ inline Sub PostQuantumIdentityViewController::addPostQuantumIdentityListener(Pos
 inline void PostQuantumIdentityViewController::close() const {
 	urnet_post_quantum_identity_view_controller_close(handle());
 }
+inline std::optional<PostQuantumIdentityRow> PostQuantumIdentityViewController::getOwnIdentity() const {
+	char* r_c = urnet_post_quantum_identity_view_controller_get_own_identity(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PostQuantumIdentityRow>(r_s->c_str());
+}
 inline std::optional<ProviderIdentityList> PostQuantumIdentityViewController::getProviderIdentities() const {
 	char* r_c = urnet_post_quantum_identity_view_controller_get_provider_identities(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -46802,6 +46890,14 @@ inline std::optional<ProviderIdentityList> PostQuantumIdentityViewController::ge
 		return std::nullopt;
 	}
 	return detail::parseJson<ProviderIdentityList>(r_s->c_str());
+}
+inline std::optional<PostQuantumIdentityRowList> PostQuantumIdentityViewController::getProviderIdentityRows() const {
+	char* r_c = urnet_post_quantum_identity_view_controller_get_provider_identity_rows(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PostQuantumIdentityRowList>(r_s->c_str());
 }
 inline std::string PostQuantumIdentityViewController::getPublicIdentityKeyHash() const {
 	char* r_c = urnet_post_quantum_identity_view_controller_get_public_identity_key_hash(handle());

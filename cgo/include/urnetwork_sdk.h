@@ -2768,6 +2768,7 @@ char* urnet_extender_view_controller_build_share(uint64_t self, bool include_set
 void urnet_extender_view_controller_close(uint64_t self);
 char* urnet_extender_view_controller_decode_share(uint64_t self, const char* text);
 void urnet_extender_view_controller_extender_status_changed(uint64_t self, const char* status_json);
+char* urnet_extender_view_controller_get_private_extender(uint64_t self);
 char* urnet_extender_view_controller_get_seed_status(uint64_t self);
 char* urnet_extender_view_controller_get_settings(uint64_t self);
 char* urnet_extender_view_controller_get_status(uint64_t self);
@@ -2776,6 +2777,7 @@ char* urnet_extender_view_controller_import_seed_data(uint64_t self, const uint8
 char* urnet_extender_view_controller_import_seed_file(uint64_t self, const char* path);
 char* urnet_extender_view_controller_import_share(uint64_t self, const char* text, bool use_settings);
 char* urnet_extender_view_controller_reset_extenders(uint64_t self);
+bool urnet_extender_view_controller_set_private_extender(uint64_t self, const char* ip, const char* secret);
 char* urnet_extender_view_controller_set_settings(uint64_t self, const char* dns_name, const char* gossip_url, const char* hosts_json);
 void urnet_extender_view_controller_start(uint64_t self);
 void urnet_extender_view_controller_stop(uint64_t self);
@@ -3079,6 +3081,7 @@ char* urnet_network_space_get_net_extender(uint64_t self);
 char* urnet_network_space_get_platform_url(uint64_t self);
 char* urnet_network_space_get_platform_url_v4(uint64_t self);
 char* urnet_network_space_get_platform_url_v6(uint64_t self);
+char* urnet_network_space_get_private_extender(uint64_t self);
 bool urnet_network_space_get_sso_google(uint64_t self);
 char* urnet_network_space_get_store(uint64_t self);
 char* urnet_network_space_get_vless_settings(uint64_t self);
@@ -3096,6 +3099,7 @@ char* urnet_network_space_set_control_doh_urls(uint64_t self, const char* doh_ur
 void urnet_network_space_set_control_ip_family_policy(uint64_t self, int64_t policy);
 void urnet_network_space_set_extender_gossip_mode(uint64_t self, const char* mode);
 char* urnet_network_space_set_ingress_country_code(uint64_t self, const char* country_code);
+bool urnet_network_space_set_private_extender(uint64_t self, const char* ip, const char* secret);
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 char* urnet_network_space_set_vless_settings(uint64_t self, const char* settings_json);
 char* urnet_network_space_to_json(uint64_t self, char** out_error);
@@ -3183,7 +3187,9 @@ int64_t urnet_points_leaderboard_view_controller_total_ranked(uint64_t self);
 
 uint64_t urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener(uint64_t self, urnet_post_quantum_identity_cb listener_provider_identities_changed, void* listener_user_data);
 void urnet_post_quantum_identity_view_controller_close(uint64_t self);
+char* urnet_post_quantum_identity_view_controller_get_own_identity(uint64_t self);
 char* urnet_post_quantum_identity_view_controller_get_provider_identities(uint64_t self);
+char* urnet_post_quantum_identity_view_controller_get_provider_identity_rows(uint64_t self);
 char* urnet_post_quantum_identity_view_controller_get_public_identity_key_hash(uint64_t self);
 void urnet_post_quantum_identity_view_controller_provider_identities_changed(uint64_t self);
 void urnet_post_quantum_identity_view_controller_start(uint64_t self);
@@ -6170,6 +6176,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   RemovingClientId: string (uuid) | null
  *   ErrorId: string
  *   AddRetryCount: number
+ *   ConnectingThisDevice: boolean
  *   ProFeatures: ProFeaturesStatus | null
  */
 
@@ -6737,6 +6744,18 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   rank_text: string
  *   tier: number
  *   tier_percent: number
+ */
+
+/* PostQuantumIdentityRow (json):
+ *   ClientId: string (uuid) | null
+ *   PublicKey: string (base64)
+ *   PublicKeyHash: string
+ *   DisplayHash: string
+ *   GroupedHash: string
+ */
+
+/* PostQuantumIdentityRowList (json):
+ *   = PostQuantumIdentityRow | null[]
  */
 
 /* PostQuantumUnavailable (json):

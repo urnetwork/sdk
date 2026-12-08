@@ -18846,6 +18846,20 @@ func urnet_extender_view_controller_extender_status_changed(self C.uint64_t, sta
 	self_.ExtenderStatusChanged(status_)
 }
 
+//export urnet_extender_view_controller_get_private_extender
+func urnet_extender_view_controller_get_private_extender(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_extender_view_controller_get_private_extender")
+	self_, ok := resolveHandle[*sdk.ExtenderViewController](uint64(self), "urnet_extender_view_controller_get_private_extender")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPrivateExtender()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_extender_view_controller_get_private_extender")
+}
+
 //export urnet_extender_view_controller_get_seed_status
 func urnet_extender_view_controller_get_seed_status(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_extender_view_controller_get_seed_status")
@@ -18956,6 +18970,17 @@ func urnet_extender_view_controller_reset_extenders(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_extender_view_controller_reset_extenders")
+}
+
+//export urnet_extender_view_controller_set_private_extender
+func urnet_extender_view_controller_set_private_extender(self C.uint64_t, ip *C.char, secret *C.char) C.bool {
+	defer cgoGuard("urnet_extender_view_controller_set_private_extender")
+	self_, ok := resolveHandle[*sdk.ExtenderViewController](uint64(self), "urnet_extender_view_controller_set_private_extender")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SetPrivateExtender(goString(ip), goString(secret))
+	return C.bool(r0)
 }
 
 //export urnet_extender_view_controller_set_settings
@@ -23085,6 +23110,20 @@ func urnet_network_space_get_platform_url_v6(self C.uint64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_network_space_get_private_extender
+func urnet_network_space_get_private_extender(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_space_get_private_extender")
+	self_, ok := resolveHandle[*sdk.NetworkSpace](uint64(self), "urnet_network_space_get_private_extender")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPrivateExtender()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_network_space_get_private_extender")
+}
+
 //export urnet_network_space_get_sso_google
 func urnet_network_space_get_sso_google(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_network_space_get_sso_google")
@@ -23304,6 +23343,17 @@ func urnet_network_space_set_ingress_country_code(self C.uint64_t, countryCode *
 	}
 	r0 := self_.SetIngressCountryCode(goString(countryCode))
 	return cString(string(r0))
+}
+
+//export urnet_network_space_set_private_extender
+func urnet_network_space_set_private_extender(self C.uint64_t, ip *C.char, secret *C.char) C.bool {
+	defer cgoGuard("urnet_network_space_set_private_extender")
+	self_, ok := resolveHandle[*sdk.NetworkSpace](uint64(self), "urnet_network_space_set_private_extender")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SetPrivateExtender(goString(ip), goString(secret))
+	return C.bool(r0)
 }
 
 //export urnet_network_space_set_vless_settings
@@ -25466,6 +25516,20 @@ func urnet_post_quantum_identity_view_controller_close(self C.uint64_t) {
 	self_.Close()
 }
 
+//export urnet_post_quantum_identity_view_controller_get_own_identity
+func urnet_post_quantum_identity_view_controller_get_own_identity(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_own_identity")
+	self_, ok := resolveHandle[*sdk.PostQuantumIdentityViewController](uint64(self), "urnet_post_quantum_identity_view_controller_get_own_identity")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetOwnIdentity()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_own_identity")
+}
+
 //export urnet_post_quantum_identity_view_controller_get_provider_identities
 func urnet_post_quantum_identity_view_controller_get_provider_identities(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_provider_identities")
@@ -25478,6 +25542,20 @@ func urnet_post_quantum_identity_view_controller_get_provider_identities(self C.
 		return nil
 	}
 	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_provider_identities")
+}
+
+//export urnet_post_quantum_identity_view_controller_get_provider_identity_rows
+func urnet_post_quantum_identity_view_controller_get_provider_identity_rows(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
+	self_, ok := resolveHandle[*sdk.PostQuantumIdentityViewController](uint64(self), "urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProviderIdentityRows()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
 }
 
 //export urnet_post_quantum_identity_view_controller_get_public_identity_key_hash
