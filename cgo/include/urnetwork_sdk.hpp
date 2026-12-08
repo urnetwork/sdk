@@ -1087,6 +1087,9 @@ inline constexpr const char* SolanaWalletFailureSourceWalletApp = "wallet_app";
 inline constexpr const char* SolanaWalletFailureUserRejected = "user_rejected";
 inline constexpr const char* SolanaWalletFailureWallet = "wallet_error";
 inline constexpr const char* SolanaWalletFailureWalletAppNotFound = "wallet_app_not_found";
+inline constexpr const char* StayOnExitNone = "none";
+inline constexpr const char* StayOnExitOffer = "offer";
+inline constexpr const char* StayOnExitStaying = "staying";
 inline constexpr const char* StorePaywallRussia = "russia";
 inline constexpr const char* StorePaywallSell = "sell";
 inline constexpr const char* StorePaywallUnavailable = "unavailable";
@@ -1700,6 +1703,7 @@ struct SolanaPaymentIntentError;
 struct SolanaPaymentIntentResult;
 struct SolanaPaymentUrlArgs;
 struct SolanaWalletFailure;
+struct StayOnExit;
 struct StripeCreateCheckoutSessionArgs;
 struct StripeCreateCheckoutSessionError;
 struct StripeCreateCheckoutSessionResult;
@@ -5849,6 +5853,11 @@ struct SolanaWalletFailure {
 	std::optional<std::string> wallet_name;
 };
 
+struct StayOnExit {
+	std::string State{};
+	std::string ExtenderIp{};
+};
+
 struct StripeCreateCheckoutSessionArgs {
 	std::string item_id{};
 	std::optional<std::string> ui_mode;
@@ -7252,6 +7261,8 @@ inline void to_json(nlohmann::json& j, const SolanaPaymentUrlArgs& v);
 inline void from_json(const nlohmann::json& j, SolanaPaymentUrlArgs& v);
 inline void to_json(nlohmann::json& j, const SolanaWalletFailure& v);
 inline void from_json(const nlohmann::json& j, SolanaWalletFailure& v);
+inline void to_json(nlohmann::json& j, const StayOnExit& v);
+inline void from_json(const nlohmann::json& j, StayOnExit& v);
 inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionArgs& v);
 inline void from_json(const nlohmann::json& j, StripeCreateCheckoutSessionArgs& v);
 inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionError& v);
@@ -25679,6 +25690,23 @@ inline void from_json(const nlohmann::json& j, SolanaWalletFailure& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const StayOnExit& v) {
+	j = nlohmann::json::object();
+	j["State"] = v.State;
+	j["ExtenderIp"] = v.ExtenderIp;
+}
+inline void from_json(const nlohmann::json& j, StayOnExit& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("ExtenderIp"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ExtenderIp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionArgs& v) {
 	j = nlohmann::json::object();
 	j["item_id"] = v.item_id;
@@ -30026,6 +30054,9 @@ public:
 	void connectedProviderLocationsChanged() const;
 	std::optional<ConnectedProviderLocationList> getProviderLocations() const;
 	std::string getSelectedClientId() const;
+	std::optional<StayOnExit> getStayOnExit(const std::string& client_id) const;
+	std::optional<ConnectLocation> getStayOnExitLocation(const std::string& client_id) const;
+	std::string getStayingExtenderIp() const;
 	void removeProvider(const std::string& client_id) const;
 	void setSelectedClientId(const std::string& client_id) const;
 	void start() const;
@@ -46289,6 +46320,26 @@ inline std::string ProviderLocationsViewController::getSelectedClientId() const 
 	char* r_c = urnet_provider_locations_view_controller_get_selected_client_id(handle());
 	return detail::takeString(r_c);
 }
+inline std::optional<StayOnExit> ProviderLocationsViewController::getStayOnExit(const std::string& client_id) const {
+	char* r_c = urnet_provider_locations_view_controller_get_stay_on_exit(handle(), client_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StayOnExit>(r_s->c_str());
+}
+inline std::optional<ConnectLocation> ProviderLocationsViewController::getStayOnExitLocation(const std::string& client_id) const {
+	char* r_c = urnet_provider_locations_view_controller_get_stay_on_exit_location(handle(), client_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectLocation>(r_s->c_str());
+}
+inline std::string ProviderLocationsViewController::getStayingExtenderIp() const {
+	char* r_c = urnet_provider_locations_view_controller_get_staying_extender_ip(handle());
+	return detail::takeString(r_c);
+}
 inline void ProviderLocationsViewController::removeProvider(const std::string& client_id) const {
 	urnet_provider_locations_view_controller_remove_provider(handle(), client_id.c_str());
 }
@@ -49749,6 +49800,10 @@ inline void setNetworkCountryCode(const std::string& country_code) {
 inline bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 	bool r = urnet_set_transfer_diagnostic_snapshots_enabled(enabled);
 	return r;
+}
+inline std::string shortClientId(const std::string& client_id) {
+	char* r_c = urnet_short_client_id(client_id.c_str());
+	return detail::takeString(r_c);
 }
 inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());

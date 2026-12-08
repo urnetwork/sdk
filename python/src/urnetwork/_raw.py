@@ -2902,6 +2902,12 @@ def bind(lib):
     lib.urnet_provider_locations_view_controller_get_provider_locations.restype = c_void_p
     lib.urnet_provider_locations_view_controller_get_selected_client_id.argtypes = [c_uint64]
     lib.urnet_provider_locations_view_controller_get_selected_client_id.restype = c_void_p
+    lib.urnet_provider_locations_view_controller_get_stay_on_exit.argtypes = [c_uint64, c_char_p]
+    lib.urnet_provider_locations_view_controller_get_stay_on_exit.restype = c_void_p
+    lib.urnet_provider_locations_view_controller_get_stay_on_exit_location.argtypes = [c_uint64, c_char_p]
+    lib.urnet_provider_locations_view_controller_get_stay_on_exit_location.restype = c_void_p
+    lib.urnet_provider_locations_view_controller_get_staying_extender_ip.argtypes = [c_uint64]
+    lib.urnet_provider_locations_view_controller_get_staying_extender_ip.restype = c_void_p
     lib.urnet_provider_locations_view_controller_remove_provider.argtypes = [c_uint64, c_char_p]
     lib.urnet_provider_locations_view_controller_remove_provider.restype = None
     lib.urnet_provider_locations_view_controller_set_selected_client_id.argtypes = [c_uint64, c_char_p]
@@ -3972,6 +3978,8 @@ def bind(lib):
     lib.urnet_set_network_country_code.restype = None
     lib.urnet_set_transfer_diagnostic_snapshots_enabled.argtypes = [c_bool]
     lib.urnet_set_transfer_diagnostic_snapshots_enabled.restype = c_bool
+    lib.urnet_short_client_id.argtypes = [c_char_p]
+    lib.urnet_short_client_id.restype = c_void_p
     lib.urnet_short_ss58.argtypes = [c_char_p]
     lib.urnet_short_ss58.restype = c_void_p
     lib.urnet_sign_in_error_text.argtypes = [c_char_p, c_char_p]

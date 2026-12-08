@@ -1593,6 +1593,9 @@ public interface Raw extends Library {
   void urnet_provider_locations_view_controller_connected_provider_locations_changed(long a0);
   Pointer urnet_provider_locations_view_controller_get_provider_locations(long a0);
   Pointer urnet_provider_locations_view_controller_get_selected_client_id(long a0);
+  Pointer urnet_provider_locations_view_controller_get_stay_on_exit(long a0, String a1);
+  Pointer urnet_provider_locations_view_controller_get_stay_on_exit_location(long a0, String a1);
+  Pointer urnet_provider_locations_view_controller_get_staying_extender_ip(long a0);
   void urnet_provider_locations_view_controller_remove_provider(long a0, String a1);
   void urnet_provider_locations_view_controller_set_selected_client_id(long a0, String a1);
   void urnet_provider_locations_view_controller_start(long a0);
@@ -2128,6 +2131,7 @@ public interface Raw extends Library {
   void urnet_set_message_pool_memory_targets(long a0, long a1);
   void urnet_set_network_country_code(String a0);
   byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
+  Pointer urnet_short_client_id(String a0);
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sign_in_error_text(String a0, String a1);
   Pointer urnet_sign_in_refusal_text(String a0);

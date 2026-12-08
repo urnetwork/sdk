@@ -1326,6 +1326,9 @@ public final class RawImpl implements Raw {
     void urnet_provider_locations_view_controller_connected_provider_locations_changed(long a0);
     Pointer urnet_provider_locations_view_controller_get_provider_locations(long a0);
     Pointer urnet_provider_locations_view_controller_get_selected_client_id(long a0);
+    Pointer urnet_provider_locations_view_controller_get_stay_on_exit(long a0, String a1);
+    Pointer urnet_provider_locations_view_controller_get_stay_on_exit_location(long a0, String a1);
+    Pointer urnet_provider_locations_view_controller_get_staying_extender_ip(long a0);
     void urnet_provider_locations_view_controller_remove_provider(long a0, String a1);
     void urnet_provider_locations_view_controller_set_selected_client_id(long a0, String a1);
     void urnet_provider_locations_view_controller_start(long a0);
@@ -1515,11 +1518,11 @@ public final class RawImpl implements Raw {
     void urnet_subscription_balance_view_controller_refresh_then(long a0, Raw.urnet_subscription_balance_refresh_cb a1, Pointer a2);
     void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(long a0, long a1);
     void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(long a0, long a1);
+  }
+  public interface Part5 extends Library {
     void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1);
     void urnet_subscription_balance_view_controller_set_foreground(long a0, byte a1);
     void urnet_subscription_balance_view_controller_set_storefront_country(long a0, String a1);
-  }
-  public interface Part5 extends Library {
     void urnet_subscription_balance_view_controller_start(long a0);
     void urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(long a0);
     void urnet_subscription_balance_view_controller_start_purchase_confirmation(long a0);
@@ -1817,11 +1820,11 @@ public final class RawImpl implements Raw {
     Pointer urnet_normalize_product_updates_email(String a0);
     Pointer urnet_normalize_referral_code(String a0);
     Pointer urnet_order_connected_provider_locations(String a0);
+  }
+  public interface Part6 extends Library {
     Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1);
     Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2);
     Pointer urnet_parse_checkout_redirect(String a0, PointerByReference a1);
-  }
-  public interface Part6 extends Library {
     Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
     Pointer urnet_parse_hotspot_proxy_devices_link(String a0);
     Pointer urnet_parse_id(String a0, PointerByReference a1);
@@ -1865,6 +1868,7 @@ public final class RawImpl implements Raw {
     void urnet_set_message_pool_memory_targets(long a0, long a1);
     void urnet_set_network_country_code(String a0);
     byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
+    Pointer urnet_short_client_id(String a0);
     Pointer urnet_short_ss58(String a0);
     Pointer urnet_sign_in_error_text(String a0, String a1);
     Pointer urnet_sign_in_refusal_text(String a0);
@@ -3252,6 +3256,9 @@ public final class RawImpl implements Raw {
   public void urnet_provider_locations_view_controller_connected_provider_locations_changed(long a0) { part4.urnet_provider_locations_view_controller_connected_provider_locations_changed(a0); }
   public Pointer urnet_provider_locations_view_controller_get_provider_locations(long a0) { return part4.urnet_provider_locations_view_controller_get_provider_locations(a0); }
   public Pointer urnet_provider_locations_view_controller_get_selected_client_id(long a0) { return part4.urnet_provider_locations_view_controller_get_selected_client_id(a0); }
+  public Pointer urnet_provider_locations_view_controller_get_stay_on_exit(long a0, String a1) { return part4.urnet_provider_locations_view_controller_get_stay_on_exit(a0, a1); }
+  public Pointer urnet_provider_locations_view_controller_get_stay_on_exit_location(long a0, String a1) { return part4.urnet_provider_locations_view_controller_get_stay_on_exit_location(a0, a1); }
+  public Pointer urnet_provider_locations_view_controller_get_staying_extender_ip(long a0) { return part4.urnet_provider_locations_view_controller_get_staying_extender_ip(a0); }
   public void urnet_provider_locations_view_controller_remove_provider(long a0, String a1) { part4.urnet_provider_locations_view_controller_remove_provider(a0, a1); }
   public void urnet_provider_locations_view_controller_set_selected_client_id(long a0, String a1) { part4.urnet_provider_locations_view_controller_set_selected_client_id(a0, a1); }
   public void urnet_provider_locations_view_controller_start(long a0) { part4.urnet_provider_locations_view_controller_start(a0); }
@@ -3441,9 +3448,9 @@ public final class RawImpl implements Raw {
   public void urnet_subscription_balance_view_controller_refresh_then(long a0, Raw.urnet_subscription_balance_refresh_cb a1, Pointer a2) { part4.urnet_subscription_balance_view_controller_refresh_then(a0, a1, a2); }
   public void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(long a0, long a1) { part4.urnet_subscription_balance_view_controller_set_background_poll_interval_millis(a0, a1); }
   public void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(long a0, long a1) { part4.urnet_subscription_balance_view_controller_set_confirmation_budget_millis(a0, a1); }
-  public void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1) { part4.urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(a0, a1); }
-  public void urnet_subscription_balance_view_controller_set_foreground(long a0, byte a1) { part4.urnet_subscription_balance_view_controller_set_foreground(a0, a1); }
-  public void urnet_subscription_balance_view_controller_set_storefront_country(long a0, String a1) { part4.urnet_subscription_balance_view_controller_set_storefront_country(a0, a1); }
+  public void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1) { part5.urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(a0, a1); }
+  public void urnet_subscription_balance_view_controller_set_foreground(long a0, byte a1) { part5.urnet_subscription_balance_view_controller_set_foreground(a0, a1); }
+  public void urnet_subscription_balance_view_controller_set_storefront_country(long a0, String a1) { part5.urnet_subscription_balance_view_controller_set_storefront_country(a0, a1); }
   public void urnet_subscription_balance_view_controller_start(long a0) { part5.urnet_subscription_balance_view_controller_start(a0); }
   public void urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(long a0) { part5.urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(a0); }
   public void urnet_subscription_balance_view_controller_start_purchase_confirmation(long a0) { part5.urnet_subscription_balance_view_controller_start_purchase_confirmation(a0); }
@@ -3741,9 +3748,9 @@ public final class RawImpl implements Raw {
   public Pointer urnet_normalize_product_updates_email(String a0) { return part5.urnet_normalize_product_updates_email(a0); }
   public Pointer urnet_normalize_referral_code(String a0) { return part5.urnet_normalize_referral_code(a0); }
   public Pointer urnet_order_connected_provider_locations(String a0) { return part5.urnet_order_connected_provider_locations(a0); }
-  public Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1) { return part5.urnet_parse_bittensor_challenge_message(a0, a1); }
-  public Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2) { return part5.urnet_parse_bittensor_wallet_return(a0, a1, a2); }
-  public Pointer urnet_parse_checkout_redirect(String a0, PointerByReference a1) { return part5.urnet_parse_checkout_redirect(a0, a1); }
+  public Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1) { return part6.urnet_parse_bittensor_challenge_message(a0, a1); }
+  public Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2) { return part6.urnet_parse_bittensor_wallet_return(a0, a1, a2); }
+  public Pointer urnet_parse_checkout_redirect(String a0, PointerByReference a1) { return part6.urnet_parse_checkout_redirect(a0, a1); }
   public Pointer urnet_parse_client_events_json(String a0, PointerByReference a1) { return part6.urnet_parse_client_events_json(a0, a1); }
   public Pointer urnet_parse_hotspot_proxy_devices_link(String a0) { return part6.urnet_parse_hotspot_proxy_devices_link(a0); }
   public Pointer urnet_parse_id(String a0, PointerByReference a1) { return part6.urnet_parse_id(a0, a1); }
@@ -3787,6 +3794,7 @@ public final class RawImpl implements Raw {
   public void urnet_set_message_pool_memory_targets(long a0, long a1) { part6.urnet_set_message_pool_memory_targets(a0, a1); }
   public void urnet_set_network_country_code(String a0) { part6.urnet_set_network_country_code(a0); }
   public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part6.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
+  public Pointer urnet_short_client_id(String a0) { return part6.urnet_short_client_id(a0); }
   public Pointer urnet_short_ss58(String a0) { return part6.urnet_short_ss58(a0); }
   public Pointer urnet_sign_in_error_text(String a0, String a1) { return part6.urnet_sign_in_error_text(a0, a1); }
   public Pointer urnet_sign_in_refusal_text(String a0) { return part6.urnet_sign_in_refusal_text(a0); }
