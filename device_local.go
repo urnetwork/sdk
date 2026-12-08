@@ -1165,6 +1165,14 @@ type DeviceLocalSettings struct {
 	// query, are guarded like the setters above. It keeps the built-in DoH
 	// servers and the extenders a signed record verifies.
 	HostedIncompatible bool
+	// HostedSmtpAttempt, when set on a hosted device, is called when one of its
+	// multi clients first refuses a packet to SMTP's port 25 (connect
+	// NeverLocalSmtpAttempt), once per multi client. The call carries nothing
+	// of the packet: no address, port or content. It runs on the send path and
+	// must not block.
+	//
+	//gomobile:noexport Go-only host hook.
+	HostedSmtpAttempt func() `json:"-"`
 
 	// UseExperimentalTunnelAddress, when set, assigns the TUN interface a random
 	// 10.x.y.h (RFC1918, DHCP-shaped) address instead of drawing from connect's
@@ -3133,6 +3141,8 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 	// (connect MultiClientSettings.NeverRouteLocally)
 	if deviceLocalSettings.HostedIncompatible {
 		settings.NeverRouteLocally = true
+		// the host learns of a refused port 25 packet, with nothing of it
+		settings.NeverLocalSmtpAttempt = deviceLocalSettings.HostedSmtpAttempt
 	}
 	// an app's windows leave a stalled exit in seconds
 	// (app_window_exit_timers.go)
