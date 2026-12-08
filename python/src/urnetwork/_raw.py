@@ -3367,6 +3367,8 @@ def bind(lib):
     lib.urnet_classify_balance_code_redeem.restype = c_void_p
     lib.urnet_classify_subscription_store.argtypes = [c_char_p]
     lib.urnet_classify_subscription_store.restype = c_void_p
+    lib.urnet_classify_user_auth.argtypes = [c_char_p]
+    lib.urnet_classify_user_auth.restype = c_void_p
     lib.urnet_client_event_names.argtypes = []
     lib.urnet_client_event_names.restype = c_void_p
     lib.urnet_collapse_host_names.argtypes = [c_char_p]

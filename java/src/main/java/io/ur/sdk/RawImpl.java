@@ -1564,6 +1564,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8);
     Pointer urnet_classify_balance_code_redeem(String a0, String a1, String a2);
     Pointer urnet_classify_subscription_store(String a0);
+    Pointer urnet_classify_user_auth(String a0);
     Pointer urnet_client_event_names();
     Pointer urnet_collapse_host_names(String a0);
     Pointer urnet_collapse_host_names_list(String a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     void urnet_set_memory_limit(long a0);
     void urnet_set_memory_profile_rate(long a0);
     void urnet_set_message_pool_memory_targets(long a0, long a1);
-    void urnet_set_network_country_code(String a0);
   }
   public interface Part6 extends Library {
+    void urnet_set_network_country_code(String a0);
     byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
     Pointer urnet_short_ss58(String a0);
     Pointer urnet_sign_in_refusal_text(String a0);
@@ -3439,6 +3440,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8) { return part5.urnet_check_release_signatures(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
   public Pointer urnet_classify_balance_code_redeem(String a0, String a1, String a2) { return part5.urnet_classify_balance_code_redeem(a0, a1, a2); }
   public Pointer urnet_classify_subscription_store(String a0) { return part5.urnet_classify_subscription_store(a0); }
+  public Pointer urnet_classify_user_auth(String a0) { return part5.urnet_classify_user_auth(a0); }
   public Pointer urnet_client_event_names() { return part5.urnet_client_event_names(); }
   public Pointer urnet_collapse_host_names(String a0) { return part5.urnet_collapse_host_names(a0); }
   public Pointer urnet_collapse_host_names_list(String a0) { return part5.urnet_collapse_host_names_list(a0); }
@@ -3694,7 +3696,7 @@ public final class RawImpl implements Raw {
   public void urnet_set_memory_limit(long a0) { part5.urnet_set_memory_limit(a0); }
   public void urnet_set_memory_profile_rate(long a0) { part5.urnet_set_memory_profile_rate(a0); }
   public void urnet_set_message_pool_memory_targets(long a0, long a1) { part5.urnet_set_message_pool_memory_targets(a0, a1); }
-  public void urnet_set_network_country_code(String a0) { part5.urnet_set_network_country_code(a0); }
+  public void urnet_set_network_country_code(String a0) { part6.urnet_set_network_country_code(a0); }
   public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part6.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
   public Pointer urnet_short_ss58(String a0) { return part6.urnet_short_ss58(a0); }
   public Pointer urnet_sign_in_refusal_text(String a0) { return part6.urnet_sign_in_refusal_text(a0); }

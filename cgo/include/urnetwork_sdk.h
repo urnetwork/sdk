@@ -1037,6 +1037,11 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_MONTHLY "trial_status_then_monthly"
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_YEARLY "trial_status_then_yearly"
 #define URNET_TUNNEL_LOCAL_PREFIX_LENGTH_IPV6 64
+#define URNET_USER_AUTH_KIND_EMAIL "email"
+#define URNET_USER_AUTH_KIND_EMPTY "empty"
+#define URNET_USER_AUTH_KIND_INVALID "invalid"
+#define URNET_USER_AUTH_KIND_INVALID_PHONE "invalid_phone"
+#define URNET_USER_AUTH_KIND_PHONE "phone"
 #define URNET_VERIFY_SEEKER_NFT_HOLDER_ERROR_CODE_INVALID_SIGNATURE "seeker_invalid_signature"
 #define URNET_VERIFY_SEEKER_NFT_HOLDER_ERROR_CODE_LOOKUP_FAILED "seeker_lookup_failed"
 #define URNET_VERIFY_SEEKER_NFT_HOLDER_ERROR_CODE_TOKEN_NOT_FOUND "seeker_token_not_found"
@@ -3362,6 +3367,7 @@ bool urnet_check_crypto_payment_uri(const char* asset, const char* uri, const ch
 char* urnet_check_release_signatures(const char* version, const char* file_name, const uint8_t* sha256_sums, int32_t sha256_sums_len, const uint8_t* sig, int32_t sig_len, const uint8_t* sigs, int32_t sigs_len, char** out_error);
 char* urnet_classify_balance_code_redeem(const char* result_json, const char* redeemed_codes_json, const char* secret);
 char* urnet_classify_subscription_store(const char* store);
+char* urnet_classify_user_auth(const char* user_auth);
 char* urnet_client_event_names(void);
 char* urnet_collapse_host_names(const char* hosts_json);
 char* urnet_collapse_host_names_list(const char* hosts_json);
@@ -8300,6 +8306,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* UploadLogsResult (json):
  *   error?: UploadLogsError | null
+ */
+
+/* UserAuthClassification (json):
+ *   kind: string
+ *   valid: boolean
+ *   can_continue: boolean
+ *   continue_shows_phone_format: boolean
  */
 
 /* ValidateReferralCodeArgs (json):

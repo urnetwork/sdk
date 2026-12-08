@@ -9019,6 +9019,16 @@ func urnet_classify_subscription_store(store *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_classify_user_auth
+func urnet_classify_user_auth(userAuth *C.char) *C.char {
+	defer cgoGuard("urnet_classify_user_auth")
+	r0 := sdk.ClassifyUserAuth(goString(userAuth))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_classify_user_auth")
+}
+
 //export urnet_client_event_names
 func urnet_client_event_names() *C.char {
 	defer cgoGuard("urnet_client_event_names")
