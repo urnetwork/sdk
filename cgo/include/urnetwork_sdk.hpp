@@ -3281,6 +3281,8 @@ struct Exit {
 	int64_t TestSpeedBytesPerSecond{};
 	std::string TestState{};
 	int64_t TestStartedMillis{};
+	double TestLatencyProgress{};
+	double TestSpeedProgress{};
 };
 
 struct ExperimentAssignment {
@@ -4682,6 +4684,8 @@ struct ProviderSpeedResult {
 	bool HasSpeed{};
 	int64_t SpeedBytesPerSecond{};
 	bool Slow{};
+	double LatencyProgress{};
+	double SpeedProgress{};
 };
 
 struct ProviderStatusCountry {
@@ -14008,6 +14012,8 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["TestSpeedBytesPerSecond"] = v.TestSpeedBytesPerSecond;
 	j["TestState"] = v.TestState;
 	j["TestStartedMillis"] = v.TestStartedMillis;
+	j["TestLatencyProgress"] = v.TestLatencyProgress;
+	j["TestSpeedProgress"] = v.TestSpeedProgress;
 }
 inline void from_json(const nlohmann::json& j, Exit& v) {
 	if (!j.is_object()) {
@@ -14133,6 +14139,12 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("TestStartedMillis"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestStartedMillis);
+	}
+	if (auto it = j.find("TestLatencyProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLatencyProgress);
+	}
+	if (auto it = j.find("TestSpeedProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedProgress);
 	}
 }
 
@@ -20587,6 +20599,8 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["HasSpeed"] = v.HasSpeed;
 	j["SpeedBytesPerSecond"] = v.SpeedBytesPerSecond;
 	j["Slow"] = v.Slow;
+	j["LatencyProgress"] = v.LatencyProgress;
+	j["SpeedProgress"] = v.SpeedProgress;
 }
 inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	if (!j.is_object()) {
@@ -20626,6 +20640,12 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Slow);
+	}
+	if (auto it = j.find("LatencyProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LatencyProgress);
+	}
+	if (auto it = j.find("SpeedProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedProgress);
 	}
 }
 

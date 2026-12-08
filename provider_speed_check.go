@@ -97,6 +97,13 @@ type ProviderSpeedResult struct {
 	// slow compared with the rest, once a test is done: RemoveSlowProviders
 	// removes it
 	Slow bool
+	// How far along the test of its latency and of its speed is, 0 to 1:
+	// live while State is testing_latency or testing_speed, never back, and 1
+	// once the latency, or the speed, is known (the download ended, with or
+	// without a speed). 0 for a measurement not started, and the speed's for
+	// a provider with no answer.
+	LatencyProgress float64
+	SpeedProgress   float64
 
 	// whether the speed is the test's download rather than goodput
 	testedSpeed bool
@@ -114,7 +121,8 @@ func NewProviderSpeedResultList() *ProviderSpeedResultList {
 
 type providerSpeedCheckSettings struct {
 	// How often a running test reads the device's exits for the rows' progress.
-	// A quarter second shows each change promptly at a small cost.
+	// The listener hears at most one change a read, so a quarter second shows
+	// each change promptly and the progress at most four times a second.
 	// Non-positive reads every 100 ms.
 	PollInterval time.Duration
 	// The longest a test waits for the device's pass: past the device's own
@@ -512,8 +520,10 @@ func (self *ProviderSpeedCheckViewController) complete(generation uint64, exits 
 		for _, row := range self.rows {
 			switch row.State {
 			case ProviderSpeedStateTestingLatency, ProviderSpeedStateTestingSpeed:
+				row.LatencyProgress = 1
 				if row.HasLatency {
 					row.State = ProviderSpeedStateDone
+					row.SpeedProgress = 1
 				} else {
 					row.State = ProviderSpeedStateNoAnswer
 				}
@@ -649,6 +659,8 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 			if exit.TestState != "" {
 				state = exit.TestState
 			}
+			values.LatencyProgress = max(values.LatencyProgress, min(1, exit.TestLatencyProgress))
+			values.SpeedProgress = max(values.SpeedProgress, min(1, exit.TestSpeedProgress))
 			addProviderSpeedExit(values, exit, true, final)
 		}
 		switch {
@@ -665,6 +677,9 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 		row.SpeedBytesPerSecond = values.SpeedBytesPerSecond
 		row.testedSpeed = values.testedSpeed
 		row.Slow = false
+		// never back within a test
+		row.LatencyProgress = max(row.LatencyProgress, values.LatencyProgress)
+		row.SpeedProgress = max(row.SpeedProgress, values.SpeedProgress)
 	}
 }
 
@@ -781,6 +796,8 @@ type providerSpeedRowSnapshot struct {
 	hasSpeed            bool
 	speedBytesPerSecond int64
 	slow                bool
+	latencyProgress     float64
+	speedProgress       float64
 }
 
 func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSnapshot {
@@ -798,6 +815,8 @@ func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSn
 			hasSpeed:            row.HasSpeed,
 			speedBytesPerSecond: row.SpeedBytesPerSecond,
 			slow:                row.Slow,
+			latencyProgress:     row.LatencyProgress,
+			speedProgress:       row.SpeedProgress,
 		})
 	}
 	return snapshot

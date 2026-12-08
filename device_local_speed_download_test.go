@@ -82,9 +82,20 @@ func TestMeasureSpeedDownload(t *testing.T) {
 	settings.ByteCount = int64(4 * chunk)
 	settings.ReadDuration = 0
 	settings.MinByteCount = 1
-	bytesPerSecond, byteCount, err := measureSpeedDownload(client, settings, testingStepClock(100*time.Millisecond))
+	reads := []int64{}
+	firstReadTimes := map[time.Time]bool{}
+	onRead := func(bodyByteCount int64, firstReadTime time.Time) {
+		reads = append(reads, bodyByteCount)
+		firstReadTimes[firstReadTime] = true
+	}
+	bytesPerSecond, byteCount, err := measureSpeedDownload(client, settings, testingStepClock(100*time.Millisecond), onRead)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// every read is heard with the body so far, the first read's bytes too,
+	// and the one time of the first read
+	if !slices.Equal(reads, []int64{int64(chunk), int64(2 * chunk), int64(3 * chunk), int64(4 * chunk)}) || len(firstReadTimes) != 1 {
+		t.Fatalf("heard reads %v first read times %d", reads, len(firstReadTimes))
 	}
 	if request := <-requests; !strings.HasPrefix(request, fmt.Sprintf("GET /download/%d HTTP/1.1\r\n", 4*chunk)) {
 		t.Fatalf("asked %q", request)
@@ -106,19 +117,19 @@ func TestMeasureSpeedDownloadRefusals(t *testing.T) {
 	// one request from each server
 	requests := make(chan string, 2)
 	testingSpeedServer(t, server, "403 Forbidden", 0, nil, requests)
-	if _, _, err := measureSpeedDownload(client, settings, testingStepClock(time.Millisecond)); err == nil {
+	if _, _, err := measureSpeedDownload(client, settings, testingStepClock(time.Millisecond), nil); err == nil {
 		t.Fatal("a refused download measured")
 	}
 	client.Close()
 
 	client, server = net.Pipe()
 	testingSpeedServer(t, server, "200 OK", 1024, []int{512, 512}, requests)
-	if _, _, err := measureSpeedDownload(client, settings, testingStepClock(time.Millisecond)); err == nil {
+	if _, _, err := measureSpeedDownload(client, settings, testingStepClock(time.Millisecond), nil); err == nil {
 		t.Fatal("a download under the least that measures measured")
 	}
 	client.Close()
 
-	if _, _, err := measureSpeedDownload(&net.TCPConn{}, &speedDownloadSettings{}, time.Now); err == nil ||
+	if _, _, err := measureSpeedDownload(&net.TCPConn{}, &speedDownloadSettings{}, time.Now, nil); err == nil ||
 		errors.Is(err, io.EOF) {
 		t.Fatalf("a download of nothing: %v", err)
 	}
@@ -247,7 +258,7 @@ func TestSpeedDownloadSocketsDownloadThroughTheRemoteRoute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	sentBefore := network.nat.packets.Load()
-	speed, err := speedDownload(ctx, pin, sockets.dial, address, settings, time.Now)
+	speed, err := speedDownload(ctx, pin, sockets.dial, address, settings, time.Now, nil)
 	if err != nil || speed <= 0 {
 		t.Fatalf("speed %v: %v", speed, err)
 	}

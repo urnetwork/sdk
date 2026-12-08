@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"math"
 	"slices"
 	"sync"
 	"testing"
@@ -743,6 +744,149 @@ func TestProviderSpeedCheckNotConnected(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("after the disconnect: connected %t running %t rows %d", vc.GetConnected(), vc.GetRunning(), vc.GetResults().Len())
 		}
+	}
+}
+
+// Each measurement's progress, 0 to 1 and never back, as the device reports
+// it: the pings done of those planned; the download's further along of its
+// bytes, the time since its first byte against the longest read, and the time
+// since it started against its timeout, under 1 until it ends; and nothing
+// more of a provider removed during the pass.
+func TestDeviceSpeedCheckReportsProgress(t *testing.T) {
+	settings := defaultDeviceSpeedCheckSettings()
+	settings.DownloadSettings = &speedDownloadSettings{
+		Port:         8080,
+		ByteCount:    4 * 1024 * 1024,
+		ReadDuration: 3 * time.Second,
+		Timeout:      8 * time.Second,
+		MinByteCount: 1,
+	}
+	speedCheck := newDeviceSpeedCheck(settings)
+	now := time.UnixMilli(1_700_000_000_000)
+	speedCheck.now = func() time.Time {
+		return now
+	}
+	provider, removed := connect.NewId(), connect.NewId()
+	speedCheck.begin([]connect.Id{provider, removed}, now)
+	read := func(providerId connect.Id) *Exit {
+		exits := NewExitList()
+		exits.Add(&Exit{ProviderClientId: newId(providerId)})
+		speedCheck.annotate(exits)
+		return exits.Get(0)
+	}
+	near := func(what string, got float64, want float64) {
+		t.Helper()
+		if math.Abs(got-want) > 1e-9 {
+			t.Fatalf("%s: %v, want %v", what, got, want)
+		}
+	}
+
+	speedCheck.latencyStarted(provider)
+	near("before a ping", read(provider).TestLatencyProgress, 0)
+	speedCheck.latencySampled(provider, 2, 5)
+	near("two pings of five", read(provider).TestLatencyProgress, 0.4)
+	speedCheck.latencySampled(provider, 1, 5)
+	near("a late lower count", read(provider).TestLatencyProgress, 0.4)
+	speedCheck.latencyMeasured(&connect.ExitMeasurement{ProviderClientId: provider, SampleCount: 5, LatencyMillis: 30})
+	near("measured", read(provider).TestLatencyProgress, 1)
+	near("no download yet", read(provider).TestSpeedProgress, 0)
+
+	speedCheck.downloadStarting(context.Background(), provider)
+	now = now.Add(800 * time.Millisecond)
+	near("dialing: 0.8 s of the 8 s timeout", read(provider).TestSpeedProgress, 0.1)
+	firstReadTime := now.Add(200 * time.Millisecond)
+	now = firstReadTime
+	speedCheck.downloadRead(provider, 1024*1024, firstReadTime)
+	near("a quarter of the bytes", read(provider).TestSpeedProgress, 0.25)
+	now = firstReadTime.Add(1500 * time.Millisecond)
+	near("half the longest read", read(provider).TestSpeedProgress, 0.5)
+	now = firstReadTime.Add(time.Second)
+	near("a read of an earlier time", read(provider).TestSpeedProgress, 0.5)
+	now = firstReadTime.Add(time.Minute)
+	near("past every bound, before it ends", read(provider).TestSpeedProgress, speedCheckProgressRunningMax)
+	speedCheck.downloadMeasured(provider, 5_000_000, true)
+	near("measured", read(provider).TestSpeedProgress, 1)
+
+	// removed during its download: its progress stops, and its exits report
+	// nothing of the pass
+	speedCheck.latencyMeasured(&connect.ExitMeasurement{ProviderClientId: removed, SampleCount: 5, LatencyMillis: 40})
+	speedCheck.downloadStarting(context.Background(), removed)
+	speedCheck.downloadRead(removed, 1024*1024, now)
+	speedCheck.skip(removed)
+	speedCheck.downloadRead(removed, 4*1024*1024, now)
+	if exit := read(removed); exit.TestState != "" || exit.TestSpeedProgress != 0 || exit.TestLatencyProgress != 0 {
+		t.Fatalf("a removed provider reported %+v", exit)
+	}
+}
+
+// The rows carry each measurement's progress as the device reports it, never
+// back within a test, one change heard per read whatever changed in it, and 1
+// once a measurement is known; the default reads four times a second.
+func TestProviderSpeedCheckShowsProgress(t *testing.T) {
+	if defaultProviderSpeedCheckSettings().PollInterval < 250*time.Millisecond {
+		t.Fatal("the rows would be heard more than four times a second")
+	}
+	a, b := NewId(), NewId()
+	device := newTestingSpeedCheckDevice(a, b)
+	progress := func(exit *Exit, latencyProgress float64, speedProgress float64) *Exit {
+		exit.TestLatencyProgress = latencyProgress
+		exit.TestSpeedProgress = speedProgress
+		return exit
+	}
+	device.steps = [][]*Exit{
+		{
+			progress(testingProgressExit(a, 200, ProviderSpeedStateTestingLatency, 0, 0), 0.4, 0),
+			progress(testingProgressExit(b, 200, ProviderSpeedStateTestingLatency, 0, 0), 0.2, 0),
+		},
+		// both move in one read: heard once
+		{
+			progress(testingProgressExit(a, 200, ProviderSpeedStateTestingLatency, 0, 0), 0.8, 0),
+			progress(testingProgressExit(b, 200, ProviderSpeedStateTestingLatency, 0, 0), 0.6, 0),
+		},
+		{
+			progress(testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0), 1, 0.3),
+			progress(testingProgressExit(b, 200, ProviderSpeedStateWaiting, 31, 0), 1, 0),
+		},
+		// a lower report does not move a row back
+		{
+			progress(testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0), 1, 0.2),
+			progress(testingProgressExit(b, 200, ProviderSpeedStateWaiting, 31, 0), 1, 0),
+		},
+		testingCompleted([]*Exit{
+			progress(testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000), 1, 1),
+			progress(testingProgressExit(b, 200, ProviderSpeedStateDone, 31, 6_000_000), 1, 1),
+		}, 300),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	vc.TestConnectedProviders()
+	testingSpeedCheckCompletes(t, vc, listener)
+	listener.stateLock.Lock()
+	heard := listener.heard
+	listener.stateLock.Unlock()
+	type progressPair struct {
+		latency float64
+		speed   float64
+	}
+	pairs := func(index int) []progressPair {
+		values := []progressPair{}
+		for _, rows := range heard {
+			values = append(values, progressPair{rows[index].LatencyProgress, rows[index].SpeedProgress})
+		}
+		return values
+	}
+	// the start, one change per read that changed, the end
+	if got := pairs(0); !slices.Equal(got, []progressPair{{0, 0}, {0.4, 0}, {0.8, 0}, {1, 0.3}, {1, 1}}) {
+		t.Fatalf("a: %v", got)
+	}
+	if got := pairs(1); !slices.Equal(got, []progressPair{{0, 0}, {0.2, 0}, {0.6, 0}, {1, 0}, {1, 1}}) {
+		t.Fatalf("b: %v", got)
 	}
 }
 
