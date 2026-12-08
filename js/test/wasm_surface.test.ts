@@ -156,6 +156,26 @@ test("block-action declarations match WASM runtime keys", () => {
     assert.match(declarations, new RegExp(`\\b${field}\\s*:`));
     assert.match(controllerRuntime, new RegExp(`\"${field}\"\\s*:`));
   }
+
+  // the row's reading, the sdk's one rule for every app (sdk 9203a138): the
+  // "Safety rule" chip, the "Route locally" offer and what decided the action,
+  // declared on BlockAction itself and set by jsBlockAction
+  const blockAction = declarations.match(/export interface BlockAction \{[\s\S]*?\n}/)?.[0] || "";
+  const jsBlockAction = controllerRuntime.match(/func jsBlockAction\([\s\S]*?\n}\n/)?.[0] || "";
+  for (const [field, runtime] of [
+    ["reason", "a.Reason"],
+    ["safetyRule", "a.SafetyRule"],
+    ["offersRouteLocal", "a.OffersRouteLocal"],
+    ["hasBlockOverride", "a.BlockOverride != nil"],
+    ["hasRouteOverride", "a.RouteOverride != nil"],
+    ["packetCount", "a.PacketCount"],
+    ["byteCount", "a.ByteCount"],
+  ]) {
+    assert.match(blockAction, new RegExp(`\\b${field}: (string|boolean|number);`), field);
+    assert.ok(jsBlockAction.includes(`"${field}":`) && jsBlockAction.includes(runtime), field);
+  }
+  assert.match(blockAction, /\boverrideId\?: string;/);
+  assert.match(jsBlockAction, /m\["overrideId"\] = a.OverrideId.String\(\)/);
 });
 
 test("hosted DeviceRemote requires the server instance and surfaces sync refusals", () => {
