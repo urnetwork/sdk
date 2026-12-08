@@ -1,5 +1,5 @@
-import type { ClientSessionSnapshot, SessionSignOutResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
-export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+import type { ClientSessionSnapshot, ReferralSnapshot, SessionSignOutResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 import type { SocketDevice } from "./socket";
 import type { SubprotocolDevice } from "./subprotocol";
 import type { ClientDistribution } from "./client_info";
@@ -1295,6 +1295,9 @@ export interface ReferralCodeInfo {
   error?: { message: string };
 }
 
+/** What a link or an unlink of the referral network did. */
+export type ReferralNetworkUpdateOutcome = "linked" | "unlinked" | "invalid" | "capped" | "failed";
+
 /**
  * ReferralCodeViewController — the network's referral code and its terms.
  * `getReferralCode` is null until the first fetch lands; the listener carries
@@ -1310,6 +1313,32 @@ export interface ReferralCodeViewController {
   addReferralCodeListener(cb: (code: string) => void): Unsubscribe;
   /** A fetch ended without a code; `start()` fetches again. */
   addReferralCodeFetchErrorListener(cb: (message: string) => void): Unsubscribe;
+
+  /**
+   * The referral program as the screens draw it: load_state (loading, loaded,
+   * failed), the code and the counts, the terms with the display defaults,
+   * and the referral network (referral_network_state: loading, none, linked
+   * or failed). `start()` polls it every 30 s until `stop()`.
+   */
+  getSnapshot(): ReferralSnapshot;
+  addSnapshotListener(cb: (snapshot: ReferralSnapshot) => void): Unsubscribe;
+  /** Try again for the code and the counts: a failure shows loading while it reads. */
+  retry(): void;
+  /** Looks the referral network up: when its screen opens, and its Try again. */
+  refreshReferralNetwork(): void;
+  /**
+   * Links the referral network whose code it is; false, and no outcome, for
+   * an incomplete code or while a change is in flight. The outcome is linked,
+   * invalid, capped or failed.
+   */
+  updateReferralNetwork(code: string, outcome?: (outcome: ReferralNetworkUpdateOutcome) => void): boolean;
+  /**
+   * Unlinks the referral network while one is linked; false, and no outcome,
+   * otherwise. The outcome is unlinked or failed.
+   */
+  unlinkReferralNetwork(outcome?: (outcome: ReferralNetworkUpdateOutcome) => void): boolean;
+  /** The update form's gate: a code of 6 characters once trimmed and upper-cased. */
+  referralCodeComplete(code: string): boolean;
 }
 
 export interface SubscriptionInfo {
