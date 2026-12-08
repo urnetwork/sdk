@@ -28,7 +28,8 @@ package sdk
 //   - Nothing is sent without Send.
 //
 // Safe for concurrent use. Listeners are called on a goroutine of the
-// controller's, never with its lock held. The actions return at once; the
+// controller's, one at a time, never with its state lock held; a listener
+// must not wait for the controller's next snapshot. The actions return at once; the
 // store's reads and writes and the upload run on goroutines of the
 // controller's, so a main thread never waits on them.
 
@@ -72,8 +73,10 @@ type CrashReportViewController struct {
 	canSend   func() bool
 	listeners *connect.CallbackList[CrashReportListener]
 
-	stateLock sync.Mutex
-	started   bool
+	// held by one publish at a time; taken before stateLock
+	publishLock sync.Mutex
+	stateLock   sync.Mutex
+	started     bool
 	// the user answered at this start
 	answered bool
 	// the reports the shown prompt asks about; empty while it does not show
@@ -144,7 +147,11 @@ func (self *CrashReportViewController) Start() {
 			return false
 		}
 		self.started = true
-		self.removeStoreListener = self.store.addChangeListener(self.refresh)
+		self.removeStoreListener = self.store.addChangeListener(func() {
+			// read on a goroutine of the controller's, not the store
+			// writer's (the MetricKit subscriber's queue)
+			go connect.HandleError(self.refresh)
+		})
 		return true
 	}()
 	if !start {
@@ -232,7 +239,8 @@ func (self *CrashReportViewController) answer() []string {
 		return reportIds
 	}()
 	if 0 < len(reportIds) {
-		self.publish()
+		// never on the caller's thread: the app's main thread
+		go connect.HandleError(self.publish)
 	}
 	return reportIds
 }
@@ -419,7 +427,12 @@ func crashReportRefused(err error) bool {
 	return false
 }
 
+// Calls the listeners with the current snapshot when it changed. One publish
+// at a time, so the listeners see the snapshots in the order they changed and
+// never an older one after a newer one.
 func (self *CrashReportViewController) publish() {
+	self.publishLock.Lock()
+	defer self.publishLock.Unlock()
 	snapshot, changed := func() (*CrashReportSnapshot, bool) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
