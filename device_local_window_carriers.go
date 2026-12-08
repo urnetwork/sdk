@@ -69,9 +69,23 @@ func (self *DeviceLocal) windowCarrierCapacityWithLock() int {
 	if claim <= 0 {
 		return 0
 	}
-	budget := owner.Stats()
 	controlBytes, controlSlots := deviceProviderControlCarriers(
 		settings, providerTransportSettings, owner, networkSpace.GetAltUrl(), provider, providerLowMemoryProfile)
+	return windowCarrierCapacityForBudget(owner.Stats(), claim, controlBytes, controlSlots)
+}
+
+// The window carriers a carrier budget holds: its bytes beside the control
+// carriers, in window transport claims, and no more than its slots beside
+// theirs. At least 1 (windowCarrierCapacityWithLock); 0 for no claim.
+func windowCarrierCapacityForBudget(
+	budget connect.PlatformTransportBudgetStats,
+	claim connect.ByteCount,
+	controlBytes connect.ByteCount,
+	controlSlots int,
+) int {
+	if claim <= 0 {
+		return 0
+	}
 	capacity := int(max(connect.ByteCount(0), budget.TotalByteCount-controlBytes) / claim)
 	if budget.MaxTransportCount > 0 {
 		capacity = min(capacity, max(0, budget.MaxTransportCount-controlSlots))
