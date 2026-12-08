@@ -1960,6 +1960,7 @@ module URnetwork
       attach_function :urnet_default_provider_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_config, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_device_settings, [], :pointer, blocking: true
+      attach_function :urnet_default_referral_snapshot, [], :pointer, blocking: true
       attach_function :urnet_default_sign_in_methods, [], :pointer, blocking: true
       attach_function :urnet_default_sn_chain_settings, [], :pointer, blocking: true
       attach_function :urnet_default_transport_mode_priority, [:string], :int64, blocking: true

@@ -1691,6 +1691,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_default_provider_transport_settings();
     Pointer urnet_default_proxy_config();
     Pointer urnet_default_proxy_device_settings();
+    Pointer urnet_default_referral_snapshot();
     Pointer urnet_default_sign_in_methods();
     Pointer urnet_default_sn_chain_settings();
     long urnet_default_transport_mode_priority(String a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     long urnet_new_insufficient_balance_notice_quiet_time();
     long urnet_new_login_view_controller(long a0);
     long urnet_new_microsoft_sign_in_attempt(String a0, PointerByReference a1);
-    long urnet_new_network_name_validation_view_controller(long a0);
   }
   public interface Part6 extends Library {
+    long urnet_new_network_name_validation_view_controller(long a0);
     Pointer urnet_new_network_space_key(String a0, String a1);
     long urnet_new_network_space_manager(String a0);
     long urnet_new_network_space_manager_no_storage();
@@ -3675,6 +3676,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_default_provider_transport_settings() { return part5.urnet_default_provider_transport_settings(); }
   public Pointer urnet_default_proxy_config() { return part5.urnet_default_proxy_config(); }
   public Pointer urnet_default_proxy_device_settings() { return part5.urnet_default_proxy_device_settings(); }
+  public Pointer urnet_default_referral_snapshot() { return part5.urnet_default_referral_snapshot(); }
   public Pointer urnet_default_sign_in_methods() { return part5.urnet_default_sign_in_methods(); }
   public Pointer urnet_default_sn_chain_settings() { return part5.urnet_default_sn_chain_settings(); }
   public long urnet_default_transport_mode_priority(String a0) { return part5.urnet_default_transport_mode_priority(a0); }
@@ -3803,7 +3805,7 @@ public final class RawImpl implements Raw {
   public long urnet_new_insufficient_balance_notice_quiet_time() { return part5.urnet_new_insufficient_balance_notice_quiet_time(); }
   public long urnet_new_login_view_controller(long a0) { return part5.urnet_new_login_view_controller(a0); }
   public long urnet_new_microsoft_sign_in_attempt(String a0, PointerByReference a1) { return part5.urnet_new_microsoft_sign_in_attempt(a0, a1); }
-  public long urnet_new_network_name_validation_view_controller(long a0) { return part5.urnet_new_network_name_validation_view_controller(a0); }
+  public long urnet_new_network_name_validation_view_controller(long a0) { return part6.urnet_new_network_name_validation_view_controller(a0); }
   public Pointer urnet_new_network_space_key(String a0, String a1) { return part6.urnet_new_network_space_key(a0, a1); }
   public long urnet_new_network_space_manager(String a0) { return part6.urnet_new_network_space_manager(a0); }
   public long urnet_new_network_space_manager_no_storage() { return part6.urnet_new_network_space_manager_no_storage(); }
