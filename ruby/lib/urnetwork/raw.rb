@@ -57,9 +57,11 @@ module URnetwork
       callback :urnet_client_refresh_integrity_cb, [:pointer, :uint64], :void
       callback :urnet_client_session_cb, [:pointer, :uint64], :void
       callback :urnet_commit_cb, [:pointer, :bool], :void
+      callback :urnet_connect_admission_cb, [:pointer, :string], :void
       callback :urnet_connect_change_cb, [:pointer, :bool], :void
       callback :urnet_connect_location_change_cb, [:pointer, :string], :void
       callback :urnet_connect_snapshot_cb, [:pointer, :string], :void
+      callback :urnet_connect_start_gate_cb, [:pointer], :void
       callback :urnet_connected_provider_location_change_cb, [:pointer], :void
       callback :urnet_connection_status_cb, [:pointer], :void
       callback :urnet_contract_details_change_cb, [:pointer, :string], :void
@@ -691,6 +693,16 @@ module URnetwork
       attach_function :urnet_connect_grid_get_width, [:uint64], :int64, blocking: true
       attach_function :urnet_connect_grid_get_window_current_size, [:uint64], :int64, blocking: true
       attach_function :urnet_connect_grid_get_window_target_size, [:uint64], :int64, blocking: true
+      attach_function :urnet_connect_start_gate_add_change_listener, [:uint64, :urnet_connect_start_gate_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_connect_start_gate_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
+      attach_function :urnet_connect_start_gate_cancel_start_wait, [:uint64], :void, blocking: true
+      attach_function :urnet_connect_start_gate_get_insufficient_balance, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_get_out_of_balance, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_get_start_waiting, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_set_account_balance, [:uint64, :int64, :int64, :bool, :int64], :void, blocking: true
+      attach_function :urnet_connect_start_gate_set_account_pro, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_connect_start_gate_set_confirming_purchase, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_connect_start_gate_set_contract_insufficient_balance, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_connect_view_controller_add_connection_status_listener, [:uint64, :urnet_connection_status_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_grid_listener, [:uint64, :urnet_grid_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_kill_switch_notice_listener, [:uint64, :urnet_kill_switch_notice_cb, :pointer], :uint64, blocking: true
@@ -698,6 +710,7 @@ module URnetwork
       attach_function :urnet_connect_view_controller_add_post_quantum_unavailable_listener, [:uint64, :urnet_post_quantum_unavailable_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_selected_location_listener, [:uint64, :urnet_selected_location_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_snapshot_listener, [:uint64, :urnet_connect_snapshot_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_connect_view_controller_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_connect_view_controller_connect, [:uint64, :string], :void, blocking: true
       attach_function :urnet_connect_view_controller_connect_best_available, [:uint64], :void, blocking: true
@@ -1490,6 +1503,7 @@ module URnetwork
       attach_function :urnet_network_space_get_bundled, [:uint64], :bool, blocking: true
       attach_function :urnet_network_space_get_configured_api_url, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_configured_platform_url, [:uint64], :pointer, blocking: true
+      attach_function :urnet_network_space_get_connect_start_gate, [:uint64], :uint64, blocking: true
       attach_function :urnet_network_space_get_control_doh_urls, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_control_doh_urls_ipv4, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_control_doh_urls_ipv6, [:uint64], :pointer, blocking: true
@@ -1911,6 +1925,7 @@ module URnetwork
       attach_function :urnet_compute_price_equivalent, [:double, :double, :int64], :pointer, blocking: true
       attach_function :urnet_connect_link_url, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_connect_main_control_for, [:bool, :bool, :bool, :bool, :bool], :pointer, blocking: true
+      attach_function :urnet_connection_region_order, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_copy_dns_resolver_settings, [:string], :pointer, blocking: true
       attach_function :urnet_create_payment_reference, [], :pointer, blocking: true
       attach_function :urnet_crypto_asset_decimals, [:string], :int64, blocking: true
@@ -2131,6 +2146,7 @@ module URnetwork
       attach_function :urnet_parse_id, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_parse_play_install_referrer, [:string], :pointer, blocking: true
       attach_function :urnet_parse_vless_link, [:string], :pointer, blocking: true
+      attach_function :urnet_password_long_enough, [:string], :bool, blocking: true
       attach_function :urnet_pay_sheet_disclosure_for, [:string], :pointer, blocking: true
       attach_function :urnet_payment_method_allows_plan, [:string, :string], :bool, blocking: true
       attach_function :urnet_payment_methods, [:string, :string], :pointer, blocking: true
@@ -2217,6 +2233,7 @@ module URnetwork
       attach_function :urnet_validate_ss58, [:string], :bool, blocking: true
       attach_function :urnet_validate_vless_settings, [:string], :pointer, blocking: true
       attach_function :urnet_verify_payout_proof_hex, [:string, :string, :string], :bool, blocking: true
+      attach_function :urnet_verify_refusal_kind_for, [:string, :bool, :string, :string], :pointer, blocking: true
       attach_function :urnet_vless_fingerprints, [], :pointer, blocking: true
       attach_function :urnet_vless_flows, [], :pointer, blocking: true
       attach_function :urnet_vless_networks, [], :pointer, blocking: true

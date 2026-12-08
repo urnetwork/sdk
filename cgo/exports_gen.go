@@ -880,6 +880,18 @@ func (self *cAdapterCommitCallback) Complete(success bool) {
 	C.urnet_invoke_commit(self.cbComplete, self.userData, C.bool(bool(success)))
 }
 
+type cAdapterConnectAdmissionCallback struct {
+	cbConnectAdmissionAnswered C.urnet_connect_admission_cb
+	userData                   unsafe.Pointer
+}
+
+func (self *cAdapterConnectAdmissionCallback) ConnectAdmissionAnswered(admission string) {
+	defer cgoGuard("urnet_connect_admission_cb")
+	admission_ := cString(string(admission))
+	C.urnet_invoke_connect_admission(self.cbConnectAdmissionAnswered, self.userData, admission_)
+	cStringFree(admission_)
+}
+
 type cAdapterConnectChangeListener struct {
 	cbConnectChanged C.urnet_connect_change_cb
 	userData         unsafe.Pointer
@@ -916,6 +928,16 @@ func (self *cAdapterConnectSnapshotListener) ConnectSnapshotChanged(snapshot *sd
 	if snapshot_ != nil {
 		cStringFree(snapshot_)
 	}
+}
+
+type cAdapterConnectStartGateListener struct {
+	cbConnectStartGateChanged C.urnet_connect_start_gate_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterConnectStartGateListener) ConnectStartGateChanged() {
+	defer cgoGuard("urnet_connect_start_gate_cb")
+	C.urnet_invoke_connect_start_gate(self.cbConnectStartGateChanged, self.userData)
 }
 
 type cAdapterConnectedProviderLocationChangeListener struct {
@@ -10463,6 +10485,119 @@ func urnet_connect_main_control_for(failed C.bool, sessionUp C.bool, disconnectR
 	return cJson(r0, "urnet_connect_main_control_for")
 }
 
+//export urnet_connect_start_gate_add_change_listener
+func urnet_connect_start_gate_add_change_listener(self C.uint64_t, listener_connect_start_gate_changed C.urnet_connect_start_gate_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_connect_start_gate_add_change_listener")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_add_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ConnectStartGateListener
+	if listener_connect_start_gate_changed != nil {
+		listener_ = &cAdapterConnectStartGateListener{cbConnectStartGateChanged: listener_connect_start_gate_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddChangeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_connect_start_gate_admit_connect
+func urnet_connect_start_gate_admit_connect(self C.uint64_t, gesture *C.char, callback_connect_admission_answered C.urnet_connect_admission_cb, callback_user_data unsafe.Pointer) *C.char {
+	defer cgoGuard("urnet_connect_start_gate_admit_connect")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_admit_connect")
+	if !ok {
+		return nil
+	}
+	var callback_ sdk.ConnectAdmissionCallback
+	if callback_connect_admission_answered != nil {
+		callback_ = &cAdapterConnectAdmissionCallback{cbConnectAdmissionAnswered: callback_connect_admission_answered, userData: callback_user_data}
+	}
+	r0 := self_.AdmitConnect(goString(gesture), callback_)
+	return cString(string(r0))
+}
+
+//export urnet_connect_start_gate_cancel_start_wait
+func urnet_connect_start_gate_cancel_start_wait(self C.uint64_t) {
+	defer cgoGuard("urnet_connect_start_gate_cancel_start_wait")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_cancel_start_wait")
+	if !ok {
+		return
+	}
+	self_.CancelStartWait()
+}
+
+//export urnet_connect_start_gate_get_insufficient_balance
+func urnet_connect_start_gate_get_insufficient_balance(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_connect_start_gate_get_insufficient_balance")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_get_insufficient_balance")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetInsufficientBalance()
+	return C.bool(r0)
+}
+
+//export urnet_connect_start_gate_get_out_of_balance
+func urnet_connect_start_gate_get_out_of_balance(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_connect_start_gate_get_out_of_balance")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_get_out_of_balance")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetOutOfBalance()
+	return C.bool(r0)
+}
+
+//export urnet_connect_start_gate_get_start_waiting
+func urnet_connect_start_gate_get_start_waiting(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_connect_start_gate_get_start_waiting")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_get_start_waiting")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetStartWaiting()
+	return C.bool(r0)
+}
+
+//export urnet_connect_start_gate_set_account_balance
+func urnet_connect_start_gate_set_account_balance(self C.uint64_t, availableByteCount C.int64_t, openTransferByteCount C.int64_t, pro C.bool, readAgeMillis C.int64_t) {
+	defer cgoGuard("urnet_connect_start_gate_set_account_balance")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_set_account_balance")
+	if !ok {
+		return
+	}
+	self_.SetAccountBalance(int64(availableByteCount), int64(openTransferByteCount), bool(pro), int64(readAgeMillis))
+}
+
+//export urnet_connect_start_gate_set_account_pro
+func urnet_connect_start_gate_set_account_pro(self C.uint64_t, pro C.bool) {
+	defer cgoGuard("urnet_connect_start_gate_set_account_pro")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_set_account_pro")
+	if !ok {
+		return
+	}
+	self_.SetAccountPro(bool(pro))
+}
+
+//export urnet_connect_start_gate_set_confirming_purchase
+func urnet_connect_start_gate_set_confirming_purchase(self C.uint64_t, confirmingPurchase C.bool) {
+	defer cgoGuard("urnet_connect_start_gate_set_confirming_purchase")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_set_confirming_purchase")
+	if !ok {
+		return
+	}
+	self_.SetConfirmingPurchase(bool(confirmingPurchase))
+}
+
+//export urnet_connect_start_gate_set_contract_insufficient_balance
+func urnet_connect_start_gate_set_contract_insufficient_balance(self C.uint64_t, insufficientBalance C.bool) {
+	defer cgoGuard("urnet_connect_start_gate_set_contract_insufficient_balance")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_set_contract_insufficient_balance")
+	if !ok {
+		return
+	}
+	self_.SetContractInsufficientBalance(bool(insufficientBalance))
+}
+
 //export urnet_connect_view_controller_add_connection_status_listener
 func urnet_connect_view_controller_add_connection_status_listener(self C.uint64_t, listener_connection_status_changed C.urnet_connection_status_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_connect_view_controller_add_connection_status_listener")
@@ -10566,6 +10701,21 @@ func urnet_connect_view_controller_add_snapshot_listener(self C.uint64_t, listen
 	}
 	r0 := self_.AddSnapshotListener(listener_)
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_connect_view_controller_admit_connect
+func urnet_connect_view_controller_admit_connect(self C.uint64_t, gesture *C.char, callback_connect_admission_answered C.urnet_connect_admission_cb, callback_user_data unsafe.Pointer) *C.char {
+	defer cgoGuard("urnet_connect_view_controller_admit_connect")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_admit_connect")
+	if !ok {
+		return nil
+	}
+	var callback_ sdk.ConnectAdmissionCallback
+	if callback_connect_admission_answered != nil {
+		callback_ = &cAdapterConnectAdmissionCallback{cbConnectAdmissionAnswered: callback_connect_admission_answered, userData: callback_user_data}
+	}
+	r0 := self_.AdmitConnect(goString(gesture), callback_)
+	return cString(string(r0))
 }
 
 //export urnet_connect_view_controller_close
@@ -10763,6 +10913,30 @@ func urnet_connect_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
+}
+
+//export urnet_connection_region_order
+func urnet_connection_region_order(codes *C.char, names *C.char, languageTag *C.char) *C.char {
+	defer cgoGuard("urnet_connection_region_order")
+	var codes_ *sdk.StringList
+	if codes != nil {
+		codes_ = &sdk.StringList{}
+		if !goJson(codes, codes_, "urnet_connection_region_order") {
+			return nil
+		}
+	}
+	var names_ *sdk.StringList
+	if names != nil {
+		names_ = &sdk.StringList{}
+		if !goJson(names, names_, "urnet_connection_region_order") {
+			return nil
+		}
+	}
+	r0 := sdk.ConnectionRegionOrder(codes_, names_, goString(languageTag))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connection_region_order")
 }
 
 //export urnet_contract_details_view_controller_add_contract_rows_listener
@@ -22621,6 +22795,20 @@ func urnet_network_space_get_configured_platform_url(self C.uint64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_network_space_get_connect_start_gate
+func urnet_network_space_get_connect_start_gate(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_network_space_get_connect_start_gate")
+	self_, ok := resolveHandle[*sdk.NetworkSpace](uint64(self), "urnet_network_space_get_connect_start_gate")
+	if !ok {
+		return 0
+	}
+	r0 := self_.GetConnectStartGate()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_network_space_get_control_doh_urls
 func urnet_network_space_get_control_doh_urls(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_network_space_get_control_doh_urls")
@@ -24761,6 +24949,13 @@ func urnet_parse_vless_link(link *C.char) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_parse_vless_link")
+}
+
+//export urnet_password_long_enough
+func urnet_password_long_enough(password *C.char) C.bool {
+	defer cgoGuard("urnet_password_long_enough")
+	r0 := sdk.PasswordLongEnough(goString(password))
+	return C.bool(r0)
 }
 
 //export urnet_pay_sheet_disclosure_for
@@ -29129,6 +29324,13 @@ func urnet_verify_payout_proof_hex(rootHex *C.char, leafHex *C.char, proofHex *C
 	}
 	r0 := sdk.VerifyPayoutProofHex(goString(rootHex), goString(leafHex), proofHex_)
 	return C.bool(r0)
+}
+
+//export urnet_verify_refusal_kind_for
+func urnet_verify_refusal_kind_for(callError *C.char, hasResult C.bool, refusalCode *C.char, refusalMessage *C.char) *C.char {
+	defer cgoGuard("urnet_verify_refusal_kind_for")
+	r0 := sdk.VerifyRefusalKindFor(goString(callError), bool(hasResult), goString(refusalCode), goString(refusalMessage))
+	return cString(string(r0))
 }
 
 //export urnet_vless_fingerprints

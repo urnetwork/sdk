@@ -58,9 +58,11 @@ public interface Raw extends Library {
   interface urnet_client_refresh_integrity_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_client_session_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_commit_cb extends Callback { void invoke(Pointer a0, byte a1); }
+  interface urnet_connect_admission_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_connect_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_connect_location_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_connect_snapshot_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_connect_start_gate_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_connected_provider_location_change_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_connection_status_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_contract_details_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -692,6 +694,16 @@ public interface Raw extends Library {
   long urnet_connect_grid_get_width(long a0);
   long urnet_connect_grid_get_window_current_size(long a0);
   long urnet_connect_grid_get_window_target_size(long a0);
+  long urnet_connect_start_gate_add_change_listener(long a0, urnet_connect_start_gate_cb a1, Pointer a2);
+  Pointer urnet_connect_start_gate_admit_connect(long a0, String a1, urnet_connect_admission_cb a2, Pointer a3);
+  void urnet_connect_start_gate_cancel_start_wait(long a0);
+  byte urnet_connect_start_gate_get_insufficient_balance(long a0);
+  byte urnet_connect_start_gate_get_out_of_balance(long a0);
+  byte urnet_connect_start_gate_get_start_waiting(long a0);
+  void urnet_connect_start_gate_set_account_balance(long a0, long a1, long a2, byte a3, long a4);
+  void urnet_connect_start_gate_set_account_pro(long a0, byte a1);
+  void urnet_connect_start_gate_set_confirming_purchase(long a0, byte a1);
+  void urnet_connect_start_gate_set_contract_insufficient_balance(long a0, byte a1);
   long urnet_connect_view_controller_add_connection_status_listener(long a0, urnet_connection_status_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_grid_listener(long a0, urnet_grid_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_kill_switch_notice_listener(long a0, urnet_kill_switch_notice_cb a1, Pointer a2);
@@ -699,6 +711,7 @@ public interface Raw extends Library {
   long urnet_connect_view_controller_add_post_quantum_unavailable_listener(long a0, urnet_post_quantum_unavailable_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_selected_location_listener(long a0, urnet_selected_location_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_snapshot_listener(long a0, urnet_connect_snapshot_cb a1, Pointer a2);
+  Pointer urnet_connect_view_controller_admit_connect(long a0, String a1, urnet_connect_admission_cb a2, Pointer a3);
   void urnet_connect_view_controller_close(long a0);
   void urnet_connect_view_controller_connect(long a0, String a1);
   void urnet_connect_view_controller_connect_best_available(long a0);
@@ -1491,6 +1504,7 @@ public interface Raw extends Library {
   byte urnet_network_space_get_bundled(long a0);
   Pointer urnet_network_space_get_configured_api_url(long a0);
   Pointer urnet_network_space_get_configured_platform_url(long a0);
+  long urnet_network_space_get_connect_start_gate(long a0);
   Pointer urnet_network_space_get_control_doh_urls(long a0);
   Pointer urnet_network_space_get_control_doh_urls_ipv4(long a0);
   Pointer urnet_network_space_get_control_doh_urls_ipv6(long a0);
@@ -1912,6 +1926,7 @@ public interface Raw extends Library {
   Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
   Pointer urnet_connect_link_url(String a0, String a1, String a2);
   Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+  Pointer urnet_connection_region_order(String a0, String a1, String a2);
   Pointer urnet_copy_dns_resolver_settings(String a0);
   Pointer urnet_create_payment_reference();
   long urnet_crypto_asset_decimals(String a0);
@@ -2132,6 +2147,7 @@ public interface Raw extends Library {
   Pointer urnet_parse_id(String a0, PointerByReference a1);
   Pointer urnet_parse_play_install_referrer(String a0);
   Pointer urnet_parse_vless_link(String a0);
+  byte urnet_password_long_enough(String a0);
   Pointer urnet_pay_sheet_disclosure_for(String a0);
   byte urnet_payment_method_allows_plan(String a0, String a1);
   Pointer urnet_payment_methods(String a0, String a1);
@@ -2218,6 +2234,7 @@ public interface Raw extends Library {
   byte urnet_validate_ss58(String a0);
   Pointer urnet_validate_vless_settings(String a0);
   byte urnet_verify_payout_proof_hex(String a0, String a1, String a2);
+  Pointer urnet_verify_refusal_kind_for(String a0, byte a1, String a2, String a3);
   Pointer urnet_vless_fingerprints();
   Pointer urnet_vless_flows();
   Pointer urnet_vless_networks();

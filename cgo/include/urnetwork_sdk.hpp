@@ -378,6 +378,10 @@ inline constexpr const char* ClientSessionGroupHostedProxies = "hosted_proxies";
 inline constexpr const char* ClientSessionGroupOtherClients = "other_clients";
 inline constexpr const char* ClientSessionGroupPairedDevices = "paired_devices";
 inline constexpr const char* ClientSessionGroupSignIns = "sign_ins";
+inline constexpr const char* ConnectAdmissionAdmitted = "ADMITTED";
+inline constexpr const char* ConnectAdmissionBlocked = "BLOCKED";
+inline constexpr const char* ConnectAdmissionEnded = "ENDED";
+inline constexpr const char* ConnectAdmissionWaiting = "WAITING";
 inline constexpr const char* ConnectDisplayConnected = "CONNECTED";
 inline constexpr const char* ConnectDisplayConnecting = "CONNECTING";
 inline constexpr const char* ConnectDisplayDegraded = "DEGRADED";
@@ -385,6 +389,12 @@ inline constexpr const char* ConnectDisplayDisconnected = "DISCONNECTED";
 inline constexpr const char* ConnectDisplayFailed = "FAILED";
 inline constexpr const char* ConnectDisplayFindingProviders = "FINDING_PROVIDERS";
 inline constexpr const char* ConnectFailed = "CONNECT_FAILED";
+inline constexpr const char* ConnectGestureConnectButton = "CONNECT_BUTTON";
+inline constexpr const char* ConnectGestureDisconnect = "DISCONNECT";
+inline constexpr const char* ConnectGestureHero = "HERO";
+inline constexpr const char* ConnectGestureLocation = "LOCATION";
+inline constexpr const char* ConnectGestureRetry = "RETRY";
+inline constexpr const char* ConnectGestureTray = "TRAY";
 inline constexpr const char* ConnectMainActionConnect = "CONNECT";
 inline constexpr const char* ConnectMainActionDisconnect = "DISCONNECT";
 inline constexpr const char* ConnectMainActionRetry = "RETRY";
@@ -711,6 +721,7 @@ inline constexpr const char* OnboardingDestinationWidgets = "onboarding/widgets"
 inline constexpr const char* OnboardingOfferStateActive = "active";
 inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
+inline constexpr int64_t PasswordMinLength = 12;
 inline constexpr const char* PaySheetDisclosureCharge = "charge";
 inline constexpr const char* PaySheetDisclosureNone = "";
 inline constexpr const char* PaySheetDisclosureTrial = "trial";
@@ -1155,6 +1166,9 @@ inline constexpr const char* UserAuthKindEmpty = "empty";
 inline constexpr const char* UserAuthKindInvalid = "invalid";
 inline constexpr const char* UserAuthKindInvalidPhone = "invalid_phone";
 inline constexpr const char* UserAuthKindPhone = "phone";
+inline constexpr const char* VerifyRefusalKindCode = "code";
+inline constexpr const char* VerifyRefusalKindFailed = "failed";
+inline constexpr const char* VerifyRefusalKindSessionLimit = "session_limit";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeInvalidSignature = "seeker_invalid_signature";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeLookupFailed = "seeker_lookup_failed";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeTokenNotFound = "seeker_token_not_found";
@@ -1205,6 +1219,7 @@ class ClientSessionGroupList;
 class ClientSessionSnapshot;
 class ClientSessionViewController;
 class ConnectGrid;
+class ConnectStartGate;
 class ConnectViewController;
 class ContractDetailsViewController;
 class ContractViewController;
@@ -2836,6 +2851,8 @@ struct ConnectSnapshot {
 	std::string DisplayState{};
 	int32_t ProviderCount{};
 	std::optional<ConnectMainControl> MainControl;
+	bool OutOfBalance{};
+	bool StartWaiting{};
 };
 
 struct ConnectedProviderLocation {
@@ -5087,6 +5104,24 @@ struct ReliabilityMetrics {
 	int64_t AffinityPerformanceSamples{};
 	int64_t AffinityPerformanceDonorBypasses{};
 	int64_t AffinityPerformanceCandidatesFiltered{};
+	int64_t NoSendAckRemovals1Silent{};
+	int64_t NoSendAckRemovals1Signaled{};
+	int64_t NoSendAckRemovals2Silent{};
+	int64_t NoSendAckRemovals2Signaled{};
+	int64_t NoSendAckRemovals3Silent{};
+	int64_t NoSendAckRemovals3Signaled{};
+	int64_t NoReceiveAckRemovals1Silent{};
+	int64_t NoReceiveAckRemovals1Signaled{};
+	int64_t NoReceiveAckRemovals2Silent{};
+	int64_t NoReceiveAckRemovals2Signaled{};
+	int64_t NoReceiveAckRemovals3Silent{};
+	int64_t NoReceiveAckRemovals3Signaled{};
+	int64_t NoReceiveSynRemovals1Silent{};
+	int64_t NoReceiveSynRemovals1Signaled{};
+	int64_t NoReceiveSynRemovals2Silent{};
+	int64_t NoReceiveSynRemovals2Signaled{};
+	int64_t NoReceiveSynRemovals3Silent{};
+	int64_t NoReceiveSynRemovals3Signaled{};
 };
 
 struct ReliabilitySettings {
@@ -12005,6 +12040,8 @@ inline void to_json(nlohmann::json& j, const ConnectSnapshot& v) {
 	if (v.MainControl) {
 		j["MainControl"] = *v.MainControl;
 	}
+	j["OutOfBalance"] = v.OutOfBalance;
+	j["StartWaiting"] = v.StartWaiting;
 }
 inline void from_json(const nlohmann::json& j, ConnectSnapshot& v) {
 	if (!j.is_object()) {
@@ -12020,6 +12057,12 @@ inline void from_json(const nlohmann::json& j, ConnectSnapshot& v) {
 		ConnectMainControl tmp{};
 		it->get_to(tmp);
 		v.MainControl = std::move(tmp);
+	}
+	if (auto it = j.find("OutOfBalance"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OutOfBalance);
+	}
+	if (auto it = j.find("StartWaiting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StartWaiting);
 	}
 }
 
@@ -22083,6 +22126,24 @@ inline void to_json(nlohmann::json& j, const ReliabilityMetrics& v) {
 	j["AffinityPerformanceSamples"] = v.AffinityPerformanceSamples;
 	j["AffinityPerformanceDonorBypasses"] = v.AffinityPerformanceDonorBypasses;
 	j["AffinityPerformanceCandidatesFiltered"] = v.AffinityPerformanceCandidatesFiltered;
+	j["NoSendAckRemovals1Silent"] = v.NoSendAckRemovals1Silent;
+	j["NoSendAckRemovals1Signaled"] = v.NoSendAckRemovals1Signaled;
+	j["NoSendAckRemovals2Silent"] = v.NoSendAckRemovals2Silent;
+	j["NoSendAckRemovals2Signaled"] = v.NoSendAckRemovals2Signaled;
+	j["NoSendAckRemovals3Silent"] = v.NoSendAckRemovals3Silent;
+	j["NoSendAckRemovals3Signaled"] = v.NoSendAckRemovals3Signaled;
+	j["NoReceiveAckRemovals1Silent"] = v.NoReceiveAckRemovals1Silent;
+	j["NoReceiveAckRemovals1Signaled"] = v.NoReceiveAckRemovals1Signaled;
+	j["NoReceiveAckRemovals2Silent"] = v.NoReceiveAckRemovals2Silent;
+	j["NoReceiveAckRemovals2Signaled"] = v.NoReceiveAckRemovals2Signaled;
+	j["NoReceiveAckRemovals3Silent"] = v.NoReceiveAckRemovals3Silent;
+	j["NoReceiveAckRemovals3Signaled"] = v.NoReceiveAckRemovals3Signaled;
+	j["NoReceiveSynRemovals1Silent"] = v.NoReceiveSynRemovals1Silent;
+	j["NoReceiveSynRemovals1Signaled"] = v.NoReceiveSynRemovals1Signaled;
+	j["NoReceiveSynRemovals2Silent"] = v.NoReceiveSynRemovals2Silent;
+	j["NoReceiveSynRemovals2Signaled"] = v.NoReceiveSynRemovals2Signaled;
+	j["NoReceiveSynRemovals3Silent"] = v.NoReceiveSynRemovals3Silent;
+	j["NoReceiveSynRemovals3Signaled"] = v.NoReceiveSynRemovals3Signaled;
 }
 inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	if (!j.is_object()) {
@@ -22186,6 +22247,60 @@ inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	}
 	if (auto it = j.find("AffinityPerformanceCandidatesFiltered"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AffinityPerformanceCandidatesFiltered);
+	}
+	if (auto it = j.find("NoSendAckRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals1Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals1Signaled);
+	}
+	if (auto it = j.find("NoSendAckRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals2Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals2Signaled);
+	}
+	if (auto it = j.find("NoSendAckRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals3Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals3Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals1Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals1Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals2Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals2Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals3Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals3Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals1Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals1Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals2Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals2Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals3Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals3Signaled);
 	}
 }
 
@@ -28198,9 +28313,11 @@ using ClientLimitStatusChangeListener = std::function<void(std::optional<ClientL
 using ClientRefreshIntegrityListener = std::function<void(ClientRefreshIntegrityNotice notice)>;
 using ClientSessionListener = std::function<void(ClientSessionSnapshot snapshot)>;
 using CommitCallback = std::function<void(bool success)>;
+using ConnectAdmissionCallback = std::function<void(std::string admission)>;
 using ConnectChangeListener = std::function<void(bool connect_enabled)>;
 using ConnectLocationChangeListener = std::function<void(std::optional<ConnectLocation> location)>;
 using ConnectSnapshotListener = std::function<void(std::optional<ConnectSnapshot> snapshot)>;
+using ConnectStartGateListener = std::function<void()>;
 using ConnectedProviderLocationChangeListener = std::function<void()>;
 using ConnectionStatusListener = std::function<void()>;
 using ContractDetailsChangeListener = std::function<void(std::optional<ContractDetails> contract_details)>;
@@ -29145,6 +29262,22 @@ public:
 	int64_t getWindowTargetSize() const;
 };
 
+class ConnectStartGate final : public detail::Handle {
+public:
+	ConnectStartGate() = default;
+	explicit ConnectStartGate(uint64_t h) : detail::Handle(h) {}
+	Sub addChangeListener(ConnectStartGateListener listener) const;
+	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
+	void cancelStartWait() const;
+	bool getInsufficientBalance() const;
+	bool getOutOfBalance() const;
+	bool getStartWaiting() const;
+	void setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const;
+	void setAccountPro(bool pro) const;
+	void setConfirmingPurchase(bool confirming_purchase) const;
+	void setContractInsufficientBalance(bool insufficient_balance) const;
+};
+
 class ConnectViewController final : public detail::Handle {
 public:
 	ConnectViewController() = default;
@@ -29156,6 +29289,7 @@ public:
 	Sub addPostQuantumUnavailableListener(PostQuantumUnavailableListener listener) const;
 	Sub addSelectedLocationListener(SelectedLocationListener listener) const;
 	Sub addSnapshotListener(ConnectSnapshotListener listener) const;
+	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
 	void close() const;
 	void connect(const std::optional<ConnectLocation>& location) const;
 	void connectBestAvailable() const;
@@ -29991,6 +30125,7 @@ public:
 	bool getBundled() const;
 	std::string getConfiguredApiUrl() const;
 	std::string getConfiguredPlatformUrl() const;
+	ConnectStartGate getConnectStartGate() const;
 	std::optional<StringList> getControlDohUrls() const;
 	std::optional<StringList> getControlDohUrlsIpv4() const;
 	std::optional<StringList> getControlDohUrlsIpv6() const;
@@ -32057,6 +32192,26 @@ inline void oneshot_commit(void* user_data, bool success) {
 	delete f;
 }
 
+inline void retained_connect_admission(void* user_data, const char* admission) {
+	auto* f = static_cast<ConnectAdmissionCallback*>(user_data);
+	try {
+		(*f)(std::string(admission ? admission : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_admission(void* user_data, const char* admission) {
+	auto* f = static_cast<ConnectAdmissionCallback*>(user_data);
+	try {
+		(*f)(std::string(admission ? admission : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_connect_change(void* user_data, bool connect_enabled) {
 	auto* f = static_cast<ConnectChangeListener*>(user_data);
 	try {
@@ -32126,6 +32281,26 @@ inline void oneshot_connect_snapshot(void* user_data, const char* snapshot_json)
 			snapshot_v = parseJson<ConnectSnapshot>(snapshot_json);
 		}
 		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_connect_start_gate(void* user_data) {
+	auto* f = static_cast<ConnectStartGateListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_start_gate(void* user_data) {
+	auto* f = static_cast<ConnectStartGateListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -42188,6 +42363,55 @@ inline int64_t ConnectGrid::getWindowTargetSize() const {
 	int64_t r = urnet_connect_grid_get_window_target_size(handle());
 	return r;
 }
+inline Sub ConnectStartGate::addChangeListener(ConnectStartGateListener listener) const {
+	std::shared_ptr<ConnectStartGateListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ConnectStartGateListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_start_gate_add_change_listener(handle(), listener_fn ? &detail::retained_connect_start_gate : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline std::string ConnectStartGate::admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const {
+	std::shared_ptr<ConnectAdmissionCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ConnectAdmissionCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	char* r_c = urnet_connect_start_gate_admit_connect(handle(), gesture.c_str(), callback_fn ? &detail::retained_connect_admission : nullptr, callback_fn.get());
+	return detail::takeString(r_c);
+}
+inline void ConnectStartGate::cancelStartWait() const {
+	urnet_connect_start_gate_cancel_start_wait(handle());
+}
+inline bool ConnectStartGate::getInsufficientBalance() const {
+	bool r = urnet_connect_start_gate_get_insufficient_balance(handle());
+	return r;
+}
+inline bool ConnectStartGate::getOutOfBalance() const {
+	bool r = urnet_connect_start_gate_get_out_of_balance(handle());
+	return r;
+}
+inline bool ConnectStartGate::getStartWaiting() const {
+	bool r = urnet_connect_start_gate_get_start_waiting(handle());
+	return r;
+}
+inline void ConnectStartGate::setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const {
+	urnet_connect_start_gate_set_account_balance(handle(), available_byte_count, open_transfer_byte_count, pro, read_age_millis);
+}
+inline void ConnectStartGate::setAccountPro(bool pro) const {
+	urnet_connect_start_gate_set_account_pro(handle(), pro);
+}
+inline void ConnectStartGate::setConfirmingPurchase(bool confirming_purchase) const {
+	urnet_connect_start_gate_set_confirming_purchase(handle(), confirming_purchase);
+}
+inline void ConnectStartGate::setContractInsufficientBalance(bool insufficient_balance) const {
+	urnet_connect_start_gate_set_contract_insufficient_balance(handle(), insufficient_balance);
+}
 inline Sub ConnectViewController::addConnectionStatusListener(ConnectionStatusListener listener) const {
 	std::shared_ptr<ConnectionStatusListener> listener_fn;
 	if (listener) {
@@ -42264,6 +42488,17 @@ inline Sub ConnectViewController::addSnapshotListener(ConnectSnapshotListener li
 		r.retain(listener_fn);
 	}
 	return r;
+}
+inline std::string ConnectViewController::admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const {
+	std::shared_ptr<ConnectAdmissionCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ConnectAdmissionCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	char* r_c = urnet_connect_view_controller_admit_connect(handle(), gesture.c_str(), callback_fn ? &detail::retained_connect_admission : nullptr, callback_fn.get());
+	return detail::takeString(r_c);
 }
 inline void ConnectViewController::close() const {
 	urnet_connect_view_controller_close(handle());
@@ -45927,6 +46162,10 @@ inline std::string NetworkSpace::getConfiguredPlatformUrl() const {
 	char* r_c = urnet_network_space_get_configured_platform_url(handle());
 	return detail::takeString(r_c);
 }
+inline ConnectStartGate NetworkSpace::getConnectStartGate() const {
+	ConnectStartGate r(urnet_network_space_get_connect_start_gate(handle()));
+	return r;
+}
 inline std::optional<StringList> NetworkSpace::getControlDohUrls() const {
 	char* r_c = urnet_network_space_get_control_doh_urls(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -48336,6 +48575,26 @@ inline std::optional<ConnectMainControl> connectMainControlFor(bool failed, bool
 	}
 	return detail::parseJson<ConnectMainControl>(r_s->c_str());
 }
+inline std::optional<StringList> connectionRegionOrder(const std::optional<StringList>& codes, const std::optional<StringList>& names, const std::string& language_tag) {
+	std::string codes_json;
+	const char* codes_c = nullptr;
+	if (codes) {
+		codes_json = nlohmann::json(*codes).dump();
+		codes_c = codes_json.c_str();
+	}
+	std::string names_json;
+	const char* names_c = nullptr;
+	if (names) {
+		names_json = nlohmann::json(*names).dump();
+		names_c = names_json.c_str();
+	}
+	char* r_c = urnet_connection_region_order(codes_c, names_c, language_tag.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
 inline std::optional<DnsResolverSettings> copyDnsResolverSettings(const std::optional<DnsResolverSettings>& settings) {
 	std::string settings_json;
 	const char* settings_c = nullptr;
@@ -49928,6 +50187,10 @@ inline std::optional<VlessLinkResult> parseVlessLink(const std::string& link) {
 	}
 	return detail::parseJson<VlessLinkResult>(r_s->c_str());
 }
+inline bool passwordLongEnough(const std::string& password) {
+	bool r = urnet_password_long_enough(password.c_str());
+	return r;
+}
 inline std::optional<PaySheetDisclosure> paySheetDisclosureFor(const std::optional<StripePaymentSheetResult>& result) {
 	std::string result_json;
 	const char* result_c = nullptr;
@@ -50661,6 +50924,10 @@ inline bool verifyPayoutProofHex(const std::string& root_hex, const std::string&
 	}
 	bool r = urnet_verify_payout_proof_hex(root_hex.c_str(), leaf_hex.c_str(), proof_hex_c);
 	return r;
+}
+inline std::string verifyRefusalKindFor(const std::string& call_error, bool has_result, const std::string& refusal_code, const std::string& refusal_message) {
+	char* r_c = urnet_verify_refusal_kind_for(call_error.c_str(), has_result, refusal_code.c_str(), refusal_message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<StringList> vlessFingerprints() {
 	char* r_c = urnet_vless_fingerprints();
