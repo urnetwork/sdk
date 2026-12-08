@@ -1670,6 +1670,7 @@ public interface Raw extends Library {
   long urnet_provider_status_view_controller_get_appearance_total(long a0);
   Pointer urnet_provider_status_view_controller_get_appearances(long a0);
   Pointer urnet_provider_status_view_controller_get_appearances_per_minute(long a0);
+  Pointer urnet_provider_status_view_controller_get_demand_view(long a0);
   byte urnet_provider_status_view_controller_get_is_loaded(long a0);
   byte urnet_provider_status_view_controller_get_is_loading(long a0);
   Pointer urnet_provider_status_view_controller_get_last_fetch_error(long a0);
@@ -1961,6 +1962,7 @@ public interface Raw extends Library {
   Pointer urnet_default_provider_transport_settings();
   Pointer urnet_default_proxy_config();
   Pointer urnet_default_proxy_device_settings();
+  Pointer urnet_default_referral_snapshot();
   Pointer urnet_default_sign_in_methods();
   Pointer urnet_default_sn_chain_settings();
   long urnet_default_transport_mode_priority(String a0);
@@ -2162,11 +2164,13 @@ public interface Raw extends Library {
   Pointer urnet_pro_features_status_for(String a0);
   Pointer urnet_product_updates_email_problem(String a0);
   Pointer urnet_product_updates_set_result_error(String a0);
+  Pointer urnet_provider_demand_view_for(byte a0, byte a1, String a2);
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);
   Pointer urnet_purchase_report_store_id(String a0, String a1);
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
+  Pointer urnet_redeemed_balance_codes_of(String a0);
   Pointer urnet_reengage_reasons();
   Pointer urnet_reengage_reminder_keys();
   byte urnet_referral_code_complete(String a0);

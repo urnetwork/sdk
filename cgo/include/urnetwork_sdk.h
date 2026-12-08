@@ -150,12 +150,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_BALANCE_CODE_KIND_DATA "data"
 #define URNET_BALANCE_CODE_KIND_PRO_GIFT "pro_gift"
 #define URNET_BALANCE_CODE_LENGTH 26
+#define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_ALREADY_REDEEMED "already_redeemed"
 #define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_OWN_GIFT "gift_own_gift"
 #define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_WELCOME_OFFER "gift_welcome_offer"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_ALREADY_REDEEMED "already_redeemed"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_INVALID "invalid"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_OWN_GIFT "own_gift"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_REDEEMED "redeemed"
+#define URNET_BALANCE_CODE_REDEEM_OUTCOME_REDEEMED_ELSEWHERE "redeemed_elsewhere"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_UNKNOWN "unknown"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_WELCOME_OFFER "welcome_offer"
 #define URNET_BITTENSOR_CHAIN_ERROR_WRONG_CHAIN "bittensor_wrong_chain"
@@ -729,6 +731,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PRODUCT_UPDATES_EMAIL_ERROR_RATE_LIMITED "rate_limited"
 #define URNET_PRODUCT_UPDATES_SURFACE_PROMPT "prompt"
 #define URNET_PRODUCT_UPDATES_SURFACE_SETTINGS "settings"
+#define URNET_PROVIDER_DEMAND_AREA_BARS "bars"
+#define URNET_PROVIDER_DEMAND_AREA_EMPTY "empty"
+#define URNET_PROVIDER_DEMAND_AREA_LOADING "loading"
+#define URNET_PROVIDER_DEMAND_AREA_UNAVAILABLE "unavailable"
 #define URNET_PROVIDER_EGRESS_FAIL "fail"
 #define URNET_PROVIDER_EGRESS_PASS "pass"
 #define URNET_PROVIDER_EGRESS_UNPROBED "unprobed"
@@ -3262,6 +3268,7 @@ int64_t urnet_provider_status_view_controller_get_appearance_max_count(uint64_t 
 int64_t urnet_provider_status_view_controller_get_appearance_total(uint64_t self);
 char* urnet_provider_status_view_controller_get_appearances(uint64_t self);
 char* urnet_provider_status_view_controller_get_appearances_per_minute(uint64_t self);
+char* urnet_provider_status_view_controller_get_demand_view(uint64_t self);
 bool urnet_provider_status_view_controller_get_is_loaded(uint64_t self);
 bool urnet_provider_status_view_controller_get_is_loading(uint64_t self);
 char* urnet_provider_status_view_controller_get_last_fetch_error(uint64_t self);
@@ -3616,6 +3623,7 @@ char* urnet_default_performance_profile(void);
 char* urnet_default_provider_transport_settings(void);
 char* urnet_default_proxy_config(void);
 char* urnet_default_proxy_device_settings(void);
+char* urnet_default_referral_snapshot(void);
 char* urnet_default_sign_in_methods(void);
 char* urnet_default_sn_chain_settings(void);
 int64_t urnet_default_transport_mode_priority(const char* mode);
@@ -3817,11 +3825,13 @@ int64_t urnet_points_to_nano_points(double points);
 char* urnet_pro_features_status_for(const char* result_json);
 char* urnet_product_updates_email_problem(const char* email);
 char* urnet_product_updates_set_result_error(const char* result_json);
+char* urnet_provider_demand_view_for(bool loaded, bool fetch_failed, const char* status_json);
 char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_key_len);
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
 char* urnet_purchase_report_store_id(const char* result_json, const char* reported_id);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
+char* urnet_redeemed_balance_codes_of(const char* list_result_json);
 char* urnet_reengage_reasons(void);
 char* urnet_reengage_reminder_keys(void);
 bool urnet_referral_code_complete(const char* code);
@@ -6904,6 +6914,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* ProviderCarrierList (json):
  *   = ProviderCarrier | null[]
+ */
+
+/* ProviderDemandView (json):
+ *   Area: string
+ *   ShowsWhy: boolean
+ *   OffersRetry: boolean
  */
 
 /* ProviderFamilyTransportStatus (json):

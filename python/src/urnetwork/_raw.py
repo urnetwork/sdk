@@ -3051,6 +3051,8 @@ def bind(lib):
     lib.urnet_provider_status_view_controller_get_appearances.restype = c_void_p
     lib.urnet_provider_status_view_controller_get_appearances_per_minute.argtypes = [c_uint64]
     lib.urnet_provider_status_view_controller_get_appearances_per_minute.restype = c_void_p
+    lib.urnet_provider_status_view_controller_get_demand_view.argtypes = [c_uint64]
+    lib.urnet_provider_status_view_controller_get_demand_view.restype = c_void_p
     lib.urnet_provider_status_view_controller_get_is_loaded.argtypes = [c_uint64]
     lib.urnet_provider_status_view_controller_get_is_loaded.restype = c_bool
     lib.urnet_provider_status_view_controller_get_is_loading.argtypes = [c_uint64]
@@ -3633,6 +3635,8 @@ def bind(lib):
     lib.urnet_default_proxy_config.restype = c_void_p
     lib.urnet_default_proxy_device_settings.argtypes = []
     lib.urnet_default_proxy_device_settings.restype = c_void_p
+    lib.urnet_default_referral_snapshot.argtypes = []
+    lib.urnet_default_referral_snapshot.restype = c_void_p
     lib.urnet_default_sign_in_methods.argtypes = []
     lib.urnet_default_sign_in_methods.restype = c_void_p
     lib.urnet_default_sn_chain_settings.argtypes = []
@@ -4035,6 +4039,8 @@ def bind(lib):
     lib.urnet_product_updates_email_problem.restype = c_void_p
     lib.urnet_product_updates_set_result_error.argtypes = [c_char_p]
     lib.urnet_product_updates_set_result_error.restype = c_void_p
+    lib.urnet_provider_demand_view_for.argtypes = [c_bool, c_bool, c_char_p]
+    lib.urnet_provider_demand_view_for.restype = c_void_p
     lib.urnet_public_identity_key_hash.argtypes = [POINTER(c_uint8), c_int32]
     lib.urnet_public_identity_key_hash.restype = c_void_p
     lib.urnet_purchase_report_backoff_millis.argtypes = [c_int64]
@@ -4045,6 +4051,8 @@ def bind(lib):
     lib.urnet_purchase_report_store_id.restype = c_void_p
     lib.urnet_record_tunnel_recovery_stage.argtypes = [c_char_p, c_char_p, c_bool, c_bool, c_bool, c_int64, c_int64]
     lib.urnet_record_tunnel_recovery_stage.restype = c_void_p
+    lib.urnet_redeemed_balance_codes_of.argtypes = [c_char_p]
+    lib.urnet_redeemed_balance_codes_of.restype = c_void_p
     lib.urnet_reengage_reasons.argtypes = []
     lib.urnet_reengage_reasons.restype = c_void_p
     lib.urnet_reengage_reminder_keys.argtypes = []
