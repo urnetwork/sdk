@@ -56,9 +56,11 @@ pub type urnet_client_limit_status_change_cb = Option<unsafe extern "C" fn(*mut 
 pub type urnet_client_refresh_integrity_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
 pub type urnet_client_session_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
 pub type urnet_commit_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
+pub type urnet_connect_admission_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_connect_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_connect_location_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_connect_snapshot_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_connect_start_gate_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_connected_provider_location_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_connection_status_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_contract_details_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -692,6 +694,16 @@ pub struct Raw {
     pub urnet_connect_grid_get_width: unsafe extern "C" fn(u64) -> i64,
     pub urnet_connect_grid_get_window_current_size: unsafe extern "C" fn(u64) -> i64,
     pub urnet_connect_grid_get_window_target_size: unsafe extern "C" fn(u64) -> i64,
+    pub urnet_connect_start_gate_add_change_listener: unsafe extern "C" fn(u64, urnet_connect_start_gate_cb, *mut c_void) -> u64,
+    pub urnet_connect_start_gate_admit_connect: unsafe extern "C" fn(u64, *const c_char, urnet_connect_admission_cb, *mut c_void) -> *mut c_char,
+    pub urnet_connect_start_gate_cancel_start_wait: unsafe extern "C" fn(u64) -> (),
+    pub urnet_connect_start_gate_get_insufficient_balance: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_connect_start_gate_get_out_of_balance: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_connect_start_gate_get_start_waiting: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_connect_start_gate_set_account_balance: unsafe extern "C" fn(u64, i64, i64, bool, i64) -> (),
+    pub urnet_connect_start_gate_set_account_pro: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_connect_start_gate_set_confirming_purchase: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_connect_start_gate_set_contract_insufficient_balance: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_connect_view_controller_add_connection_status_listener: unsafe extern "C" fn(u64, urnet_connection_status_cb, *mut c_void) -> u64,
     pub urnet_connect_view_controller_add_grid_listener: unsafe extern "C" fn(u64, urnet_grid_cb, *mut c_void) -> u64,
     pub urnet_connect_view_controller_add_kill_switch_notice_listener: unsafe extern "C" fn(u64, urnet_kill_switch_notice_cb, *mut c_void) -> u64,
@@ -699,6 +711,7 @@ pub struct Raw {
     pub urnet_connect_view_controller_add_post_quantum_unavailable_listener: unsafe extern "C" fn(u64, urnet_post_quantum_unavailable_cb, *mut c_void) -> u64,
     pub urnet_connect_view_controller_add_selected_location_listener: unsafe extern "C" fn(u64, urnet_selected_location_cb, *mut c_void) -> u64,
     pub urnet_connect_view_controller_add_snapshot_listener: unsafe extern "C" fn(u64, urnet_connect_snapshot_cb, *mut c_void) -> u64,
+    pub urnet_connect_view_controller_admit_connect: unsafe extern "C" fn(u64, *const c_char, urnet_connect_admission_cb, *mut c_void) -> *mut c_char,
     pub urnet_connect_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_connect_view_controller_connect: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_connect_view_controller_connect_best_available: unsafe extern "C" fn(u64) -> (),
@@ -1489,6 +1502,7 @@ pub struct Raw {
     pub urnet_network_space_get_bundled: unsafe extern "C" fn(u64) -> bool,
     pub urnet_network_space_get_configured_api_url: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_space_get_configured_platform_url: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_network_space_get_connect_start_gate: unsafe extern "C" fn(u64) -> u64,
     pub urnet_network_space_get_control_doh_urls: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_space_get_control_doh_urls_ipv4: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_space_get_control_doh_urls_ipv6: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -2638,6 +2652,16 @@ impl Raw {
             urnet_connect_grid_get_width: unsafe { *library.get(b"urnet_connect_grid_get_width\0")? },
             urnet_connect_grid_get_window_current_size: unsafe { *library.get(b"urnet_connect_grid_get_window_current_size\0")? },
             urnet_connect_grid_get_window_target_size: unsafe { *library.get(b"urnet_connect_grid_get_window_target_size\0")? },
+            urnet_connect_start_gate_add_change_listener: unsafe { *library.get(b"urnet_connect_start_gate_add_change_listener\0")? },
+            urnet_connect_start_gate_admit_connect: unsafe { *library.get(b"urnet_connect_start_gate_admit_connect\0")? },
+            urnet_connect_start_gate_cancel_start_wait: unsafe { *library.get(b"urnet_connect_start_gate_cancel_start_wait\0")? },
+            urnet_connect_start_gate_get_insufficient_balance: unsafe { *library.get(b"urnet_connect_start_gate_get_insufficient_balance\0")? },
+            urnet_connect_start_gate_get_out_of_balance: unsafe { *library.get(b"urnet_connect_start_gate_get_out_of_balance\0")? },
+            urnet_connect_start_gate_get_start_waiting: unsafe { *library.get(b"urnet_connect_start_gate_get_start_waiting\0")? },
+            urnet_connect_start_gate_set_account_balance: unsafe { *library.get(b"urnet_connect_start_gate_set_account_balance\0")? },
+            urnet_connect_start_gate_set_account_pro: unsafe { *library.get(b"urnet_connect_start_gate_set_account_pro\0")? },
+            urnet_connect_start_gate_set_confirming_purchase: unsafe { *library.get(b"urnet_connect_start_gate_set_confirming_purchase\0")? },
+            urnet_connect_start_gate_set_contract_insufficient_balance: unsafe { *library.get(b"urnet_connect_start_gate_set_contract_insufficient_balance\0")? },
             urnet_connect_view_controller_add_connection_status_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_connection_status_listener\0")? },
             urnet_connect_view_controller_add_grid_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_grid_listener\0")? },
             urnet_connect_view_controller_add_kill_switch_notice_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_kill_switch_notice_listener\0")? },
@@ -2645,6 +2669,7 @@ impl Raw {
             urnet_connect_view_controller_add_post_quantum_unavailable_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_post_quantum_unavailable_listener\0")? },
             urnet_connect_view_controller_add_selected_location_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_selected_location_listener\0")? },
             urnet_connect_view_controller_add_snapshot_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_snapshot_listener\0")? },
+            urnet_connect_view_controller_admit_connect: unsafe { *library.get(b"urnet_connect_view_controller_admit_connect\0")? },
             urnet_connect_view_controller_close: unsafe { *library.get(b"urnet_connect_view_controller_close\0")? },
             urnet_connect_view_controller_connect: unsafe { *library.get(b"urnet_connect_view_controller_connect\0")? },
             urnet_connect_view_controller_connect_best_available: unsafe { *library.get(b"urnet_connect_view_controller_connect_best_available\0")? },
@@ -3435,6 +3460,7 @@ impl Raw {
             urnet_network_space_get_bundled: unsafe { *library.get(b"urnet_network_space_get_bundled\0")? },
             urnet_network_space_get_configured_api_url: unsafe { *library.get(b"urnet_network_space_get_configured_api_url\0")? },
             urnet_network_space_get_configured_platform_url: unsafe { *library.get(b"urnet_network_space_get_configured_platform_url\0")? },
+            urnet_network_space_get_connect_start_gate: unsafe { *library.get(b"urnet_network_space_get_connect_start_gate\0")? },
             urnet_network_space_get_control_doh_urls: unsafe { *library.get(b"urnet_network_space_get_control_doh_urls\0")? },
             urnet_network_space_get_control_doh_urls_ipv4: unsafe { *library.get(b"urnet_network_space_get_control_doh_urls_ipv4\0")? },
             urnet_network_space_get_control_doh_urls_ipv6: unsafe { *library.get(b"urnet_network_space_get_control_doh_urls_ipv6\0")? },

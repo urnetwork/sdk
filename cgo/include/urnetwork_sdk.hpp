@@ -378,6 +378,10 @@ inline constexpr const char* ClientSessionGroupHostedProxies = "hosted_proxies";
 inline constexpr const char* ClientSessionGroupOtherClients = "other_clients";
 inline constexpr const char* ClientSessionGroupPairedDevices = "paired_devices";
 inline constexpr const char* ClientSessionGroupSignIns = "sign_ins";
+inline constexpr const char* ConnectAdmissionAdmitted = "ADMITTED";
+inline constexpr const char* ConnectAdmissionBlocked = "BLOCKED";
+inline constexpr const char* ConnectAdmissionEnded = "ENDED";
+inline constexpr const char* ConnectAdmissionWaiting = "WAITING";
 inline constexpr const char* ConnectDisplayConnected = "CONNECTED";
 inline constexpr const char* ConnectDisplayConnecting = "CONNECTING";
 inline constexpr const char* ConnectDisplayDegraded = "DEGRADED";
@@ -385,6 +389,12 @@ inline constexpr const char* ConnectDisplayDisconnected = "DISCONNECTED";
 inline constexpr const char* ConnectDisplayFailed = "FAILED";
 inline constexpr const char* ConnectDisplayFindingProviders = "FINDING_PROVIDERS";
 inline constexpr const char* ConnectFailed = "CONNECT_FAILED";
+inline constexpr const char* ConnectGestureConnectButton = "CONNECT_BUTTON";
+inline constexpr const char* ConnectGestureDisconnect = "DISCONNECT";
+inline constexpr const char* ConnectGestureHero = "HERO";
+inline constexpr const char* ConnectGestureLocation = "LOCATION";
+inline constexpr const char* ConnectGestureRetry = "RETRY";
+inline constexpr const char* ConnectGestureTray = "TRAY";
 inline constexpr const char* ConnectMainActionConnect = "CONNECT";
 inline constexpr const char* ConnectMainActionDisconnect = "DISCONNECT";
 inline constexpr const char* ConnectMainActionRetry = "RETRY";
@@ -1205,6 +1215,7 @@ class ClientSessionGroupList;
 class ClientSessionSnapshot;
 class ClientSessionViewController;
 class ConnectGrid;
+class ConnectStartGate;
 class ConnectViewController;
 class ContractDetailsViewController;
 class ContractViewController;
@@ -2836,6 +2847,8 @@ struct ConnectSnapshot {
 	std::string DisplayState{};
 	int32_t ProviderCount{};
 	std::optional<ConnectMainControl> MainControl;
+	bool OutOfBalance{};
+	bool StartWaiting{};
 };
 
 struct ConnectedProviderLocation {
@@ -12005,6 +12018,8 @@ inline void to_json(nlohmann::json& j, const ConnectSnapshot& v) {
 	if (v.MainControl) {
 		j["MainControl"] = *v.MainControl;
 	}
+	j["OutOfBalance"] = v.OutOfBalance;
+	j["StartWaiting"] = v.StartWaiting;
 }
 inline void from_json(const nlohmann::json& j, ConnectSnapshot& v) {
 	if (!j.is_object()) {
@@ -12020,6 +12035,12 @@ inline void from_json(const nlohmann::json& j, ConnectSnapshot& v) {
 		ConnectMainControl tmp{};
 		it->get_to(tmp);
 		v.MainControl = std::move(tmp);
+	}
+	if (auto it = j.find("OutOfBalance"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OutOfBalance);
+	}
+	if (auto it = j.find("StartWaiting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StartWaiting);
 	}
 }
 
@@ -28198,9 +28219,11 @@ using ClientLimitStatusChangeListener = std::function<void(std::optional<ClientL
 using ClientRefreshIntegrityListener = std::function<void(ClientRefreshIntegrityNotice notice)>;
 using ClientSessionListener = std::function<void(ClientSessionSnapshot snapshot)>;
 using CommitCallback = std::function<void(bool success)>;
+using ConnectAdmissionCallback = std::function<void(std::string admission)>;
 using ConnectChangeListener = std::function<void(bool connect_enabled)>;
 using ConnectLocationChangeListener = std::function<void(std::optional<ConnectLocation> location)>;
 using ConnectSnapshotListener = std::function<void(std::optional<ConnectSnapshot> snapshot)>;
+using ConnectStartGateListener = std::function<void()>;
 using ConnectedProviderLocationChangeListener = std::function<void()>;
 using ConnectionStatusListener = std::function<void()>;
 using ContractDetailsChangeListener = std::function<void(std::optional<ContractDetails> contract_details)>;
@@ -29145,6 +29168,22 @@ public:
 	int64_t getWindowTargetSize() const;
 };
 
+class ConnectStartGate final : public detail::Handle {
+public:
+	ConnectStartGate() = default;
+	explicit ConnectStartGate(uint64_t h) : detail::Handle(h) {}
+	Sub addChangeListener(ConnectStartGateListener listener) const;
+	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
+	void cancelStartWait() const;
+	bool getInsufficientBalance() const;
+	bool getOutOfBalance() const;
+	bool getStartWaiting() const;
+	void setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const;
+	void setAccountPro(bool pro) const;
+	void setConfirmingPurchase(bool confirming_purchase) const;
+	void setContractInsufficientBalance(bool insufficient_balance) const;
+};
+
 class ConnectViewController final : public detail::Handle {
 public:
 	ConnectViewController() = default;
@@ -29156,6 +29195,7 @@ public:
 	Sub addPostQuantumUnavailableListener(PostQuantumUnavailableListener listener) const;
 	Sub addSelectedLocationListener(SelectedLocationListener listener) const;
 	Sub addSnapshotListener(ConnectSnapshotListener listener) const;
+	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
 	void close() const;
 	void connect(const std::optional<ConnectLocation>& location) const;
 	void connectBestAvailable() const;
@@ -29989,6 +30029,7 @@ public:
 	bool getBundled() const;
 	std::string getConfiguredApiUrl() const;
 	std::string getConfiguredPlatformUrl() const;
+	ConnectStartGate getConnectStartGate() const;
 	std::optional<StringList> getControlDohUrls() const;
 	std::optional<StringList> getControlDohUrlsIpv4() const;
 	std::optional<StringList> getControlDohUrlsIpv6() const;
@@ -32053,6 +32094,26 @@ inline void oneshot_commit(void* user_data, bool success) {
 	delete f;
 }
 
+inline void retained_connect_admission(void* user_data, const char* admission) {
+	auto* f = static_cast<ConnectAdmissionCallback*>(user_data);
+	try {
+		(*f)(std::string(admission ? admission : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_admission(void* user_data, const char* admission) {
+	auto* f = static_cast<ConnectAdmissionCallback*>(user_data);
+	try {
+		(*f)(std::string(admission ? admission : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_connect_change(void* user_data, bool connect_enabled) {
 	auto* f = static_cast<ConnectChangeListener*>(user_data);
 	try {
@@ -32122,6 +32183,26 @@ inline void oneshot_connect_snapshot(void* user_data, const char* snapshot_json)
 			snapshot_v = parseJson<ConnectSnapshot>(snapshot_json);
 		}
 		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_connect_start_gate(void* user_data) {
+	auto* f = static_cast<ConnectStartGateListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_start_gate(void* user_data) {
+	auto* f = static_cast<ConnectStartGateListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -42184,6 +42265,55 @@ inline int64_t ConnectGrid::getWindowTargetSize() const {
 	int64_t r = urnet_connect_grid_get_window_target_size(handle());
 	return r;
 }
+inline Sub ConnectStartGate::addChangeListener(ConnectStartGateListener listener) const {
+	std::shared_ptr<ConnectStartGateListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ConnectStartGateListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_start_gate_add_change_listener(handle(), listener_fn ? &detail::retained_connect_start_gate : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline std::string ConnectStartGate::admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const {
+	std::shared_ptr<ConnectAdmissionCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ConnectAdmissionCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	char* r_c = urnet_connect_start_gate_admit_connect(handle(), gesture.c_str(), callback_fn ? &detail::retained_connect_admission : nullptr, callback_fn.get());
+	return detail::takeString(r_c);
+}
+inline void ConnectStartGate::cancelStartWait() const {
+	urnet_connect_start_gate_cancel_start_wait(handle());
+}
+inline bool ConnectStartGate::getInsufficientBalance() const {
+	bool r = urnet_connect_start_gate_get_insufficient_balance(handle());
+	return r;
+}
+inline bool ConnectStartGate::getOutOfBalance() const {
+	bool r = urnet_connect_start_gate_get_out_of_balance(handle());
+	return r;
+}
+inline bool ConnectStartGate::getStartWaiting() const {
+	bool r = urnet_connect_start_gate_get_start_waiting(handle());
+	return r;
+}
+inline void ConnectStartGate::setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const {
+	urnet_connect_start_gate_set_account_balance(handle(), available_byte_count, open_transfer_byte_count, pro, read_age_millis);
+}
+inline void ConnectStartGate::setAccountPro(bool pro) const {
+	urnet_connect_start_gate_set_account_pro(handle(), pro);
+}
+inline void ConnectStartGate::setConfirmingPurchase(bool confirming_purchase) const {
+	urnet_connect_start_gate_set_confirming_purchase(handle(), confirming_purchase);
+}
+inline void ConnectStartGate::setContractInsufficientBalance(bool insufficient_balance) const {
+	urnet_connect_start_gate_set_contract_insufficient_balance(handle(), insufficient_balance);
+}
 inline Sub ConnectViewController::addConnectionStatusListener(ConnectionStatusListener listener) const {
 	std::shared_ptr<ConnectionStatusListener> listener_fn;
 	if (listener) {
@@ -42260,6 +42390,17 @@ inline Sub ConnectViewController::addSnapshotListener(ConnectSnapshotListener li
 		r.retain(listener_fn);
 	}
 	return r;
+}
+inline std::string ConnectViewController::admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const {
+	std::shared_ptr<ConnectAdmissionCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ConnectAdmissionCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	char* r_c = urnet_connect_view_controller_admit_connect(handle(), gesture.c_str(), callback_fn ? &detail::retained_connect_admission : nullptr, callback_fn.get());
+	return detail::takeString(r_c);
 }
 inline void ConnectViewController::close() const {
 	urnet_connect_view_controller_close(handle());
@@ -45910,6 +46051,10 @@ inline std::string NetworkSpace::getConfiguredApiUrl() const {
 inline std::string NetworkSpace::getConfiguredPlatformUrl() const {
 	char* r_c = urnet_network_space_get_configured_platform_url(handle());
 	return detail::takeString(r_c);
+}
+inline ConnectStartGate NetworkSpace::getConnectStartGate() const {
+	ConnectStartGate r(urnet_network_space_get_connect_start_gate(handle()));
+	return r;
 }
 inline std::optional<StringList> NetworkSpace::getControlDohUrls() const {
 	char* r_c = urnet_network_space_get_control_doh_urls(handle());
