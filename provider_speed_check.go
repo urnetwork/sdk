@@ -31,12 +31,16 @@ package sdk
 //     the download did not measure, once the test is done, what connect
 //     measured it carrying lately (Exit.GoodputBytesPerSecond), and a provider
 //     that carried nothing has no speed to show.
-//   - Slow, once a test is done, is relative to the set: a latency over
-//     SlowLatencyFactor (2) times the median latency, or a speed under
-//     SlowSpeedFactor (0.5) times the median speed. A provider with neither
-//     measured is never slow. Once any provider has a download, only downloads
-//     compare: goodput measures what an exit carried, not what it can, so a
-//     provider whose download did not measure is judged by its latency alone.
+//   - Slow, once a test is done: a provider that does not work, one that
+//     answered no ping (no_answer) or whose test is done with no download
+//     speed (the download failed, timed out, was cut off or measured 0 bytes
+//     a second; owner, 2026-12-07: "a zero speed test provider should be
+//     removed"); and, relative to the set, a latency over SlowLatencyFactor
+//     (2) times the median latency, or a speed under SlowSpeedFactor (0.5)
+//     times the median speed. Once any provider has a download, only downloads
+//     compare: goodput measures what an exit carried, not what it can. A row
+//     that shows goodput in place of a failed download still shows it, and is
+//     slow. A provider the test did not reach (waiting) is never slow.
 //   - Not connected (GetConnected false, the device's Device.GetConnectEnabled):
 //     there is nothing to test. The apps show advanced_speed_connect_first in
 //     place of the rows and disable the test; a test asked for while not
@@ -49,14 +53,15 @@ package sdk
 //     list's remove does, and its row goes at once; during a test the device
 //     skips the rest of its test. RemoveSlowProviders removes the slow ones,
 //     keeping at least the connection's fewest providers: Web and Streaming's
-//     minimum window, else the default fewest (2). The slowest go first: the
-//     furthest above the latency median, then the furthest under the speed
-//     median.
+//     minimum window, else the default fewest (2). The ones that do not work
+//     go first, no answer before no speed, then the slowest: the furthest
+//     above the latency median, then the furthest under the speed median.
 //
 // Rows show where a provider is, never its carrier, address or network.
 
 import (
 	"context"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -666,12 +671,29 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 // Marks the slow rows of a done test (see the file comment). Must be called
 // with stateLock.
 func (self *ProviderSpeedCheckViewController) judgeWithLock() {
-	rows := self.orderedRowsWithLock()
+	judgeProviderSpeedRows(self.orderedRowsWithLock(), self.settings)
+}
+
+// Marks each slow row (see the file comment).
+func judgeProviderSpeedRows(rows []*ProviderSpeedResult, settings *providerSpeedCheckSettings) {
 	medianLatency, medianSpeed, anyTested := providerSpeedMedians(rows)
 	for _, row := range rows {
-		row.Slow = (row.HasLatency && self.settings.SlowLatencyFactor*medianLatency < row.LatencyMillis) ||
-			(speedJudged(row, anyTested) && float64(row.SpeedBytesPerSecond) < self.settings.SlowSpeedFactor*medianSpeed)
+		row.Slow = providerSpeedNotWorking(row) ||
+			(row.HasLatency && settings.SlowLatencyFactor*medianLatency < row.LatencyMillis) ||
+			(speedJudged(row, anyTested) && float64(row.SpeedBytesPerSecond) < settings.SlowSpeedFactor*medianSpeed)
 	}
+}
+
+// Whether the row's provider does not work: it answered no ping, or its test
+// is done with no download speed.
+func providerSpeedNotWorking(row *ProviderSpeedResult) bool {
+	return row.State == ProviderSpeedStateNoAnswer || providerSpeedZero(row)
+}
+
+// Whether the row's test is done with no download speed: the download failed,
+// timed out, was cut off or measured nothing.
+func providerSpeedZero(row *ProviderSpeedResult) bool {
+	return row.State == ProviderSpeedStateDone && !row.testedSpeed
 }
 
 // Removes the provider from the connection, as the provider list's remove
@@ -870,11 +892,7 @@ func providerSpeedResults(
 	for _, providerId := range order {
 		results = append(results, byProvider[providerId])
 	}
-	medianLatency, medianSpeed, anyTested := providerSpeedMedians(results)
-	for _, result := range results {
-		result.Slow = (result.HasLatency && settings.SlowLatencyFactor*medianLatency < result.LatencyMillis) ||
-			(speedJudged(result, anyTested) && float64(result.SpeedBytesPerSecond) < settings.SlowSpeedFactor*medianSpeed)
-	}
+	judgeProviderSpeedRows(results, settings)
 	return results
 }
 
@@ -913,9 +931,15 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 		}
 	}
 	medianLatency, medianSpeed, anyTested := providerSpeedMedians(results)
-	// how far past the rule a row is: the latency over its median, else the
-	// speed under its median
+	// how far past the rule a row is: no answer first, then no speed, then
+	// the latency over its median, else the speed under its median
 	slowness := func(result *ProviderSpeedResult) float64 {
+		switch {
+		case result.State == ProviderSpeedStateNoAnswer:
+			return math.Inf(1)
+		case providerSpeedZero(result):
+			return math.MaxFloat64
+		}
 		value := 0.0
 		if result.HasLatency && 0 < medianLatency {
 			value = max(value, result.LatencyMillis/medianLatency)
