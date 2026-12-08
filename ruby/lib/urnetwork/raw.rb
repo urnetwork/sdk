@@ -2099,6 +2099,7 @@ module URnetwork
       attach_function :urnet_sn_wallet_has_wallet, [:string], :bool, blocking: true
       attach_function :urnet_solana_wallet_failure_for, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_store_paywall_for, [:bool, :bool, :string], :pointer, blocking: true
+      attach_function :urnet_stripe_yearly_trial_days, [:string], :int64, blocking: true
       attach_function :urnet_subscription_state_for, [:string, :string, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_suggest_emoji_tag, [:int64], :pointer, blocking: true
       attach_function :urnet_transport_settings_auto_modes, [:string], :pointer, blocking: true

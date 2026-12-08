@@ -442,16 +442,38 @@ type StripePricesResult struct {
 	YearlyUsd      float64 `json:"yearly_usd"`
 	MonthlyUsd     float64 `json:"monthly_usd"`
 	PublishableKey string  `json:"publishable_key"`
+	// the free trial the yearly plan's subscription starts with, in days, the
+	// number the payment sheet and Checkout start it with; 0 is no trial, and
+	// a server before 2026-12-08 does not send it. The monthly plan has none.
+	// Plan surfaces read it through StripeYearlyTrialDays.
+	YearlyTrialDays int `json:"yearly_trial_days"`
 	// the welcome-offer coupon, when the caller's offer is redeemable (yearly only)
 	OnboardingCouponId string           `json:"onboarding_coupon_id,omitempty"`
 	OfferEligible      bool             `json:"offer_eligible"`
 	Error              *OnboardingError `json:"error,omitempty"`
 }
 
+// The free trial a Stripe-billed plan surface promises with the yearly plan,
+// in days: the server's YearlyTrialDays. 0 means no trial and no trial words
+// (no trial line, a plain Subscribe button, no trial timeline): while the
+// prices are unknown (nil: not asked yet, or the call failed), when the
+// server refused them, and from an older server that does not send the
+// trial. So a surface never promises a trial the purchase does not give
+// (owner 2026-12-08: "Fix now, through the SDK"). Play and the App Store
+// promise their stores' own offers instead.
+func StripeYearlyTrialDays(prices *StripePricesResult) int {
+	if prices == nil || prices.Error != nil || prices.YearlyTrialDays <= 0 {
+		return 0
+	}
+	return prices.YearlyTrialDays
+}
+
 type StripePricesCallback connect.ApiCallback[*StripePricesResult]
 
-// StripePrices returns the caller's tier's Stripe price ids (for clients that
-// build their own Stripe flow, e.g. the Payment Element in a web view).
+// StripePrices returns the caller's tier's Stripe price ids and the yearly
+// plan's free trial (for clients that build their own Stripe flow, e.g. the
+// Payment Element in a web view, and for the plan cards of every
+// Stripe-billed app, which print the trial through StripeYearlyTrialDays).
 func (self *Api) StripePrices(storefrontCountry string, callback StripePricesCallback) {
 	go connect.HandleError(func() {
 		requestUrl := fmt.Sprintf("%s/subscription/stripe/prices", self.apiUrl)

@@ -3645,6 +3645,7 @@ bool urnet_sn_wallet_disconnectable(const char* result_json);
 bool urnet_sn_wallet_has_wallet(const char* result_json);
 char* urnet_solana_wallet_failure_for(const char* source, const char* code, const char* wallet_name);
 char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable, const char* billing_country);
+int64_t urnet_stripe_yearly_trial_days(const char* prices_json);
 char* urnet_subscription_state_for(const char* balance_json, const char* details_json, bool crypto_pay_supported, int64_t now_millis);
 char* urnet_suggest_emoji_tag(int64_t count);
 char* urnet_transport_settings_auto_modes(const char* settings_json);
@@ -7979,6 +7980,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   yearly_usd: number
  *   monthly_usd: number
  *   publishable_key: string
+ *   yearly_trial_days: number
  *   onboarding_coupon_id?: string
  *   offer_eligible: boolean
  *   error?: OnboardingError | null
