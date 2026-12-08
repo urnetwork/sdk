@@ -48923,6 +48923,10 @@ inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string signInErrorText(const std::string& call_error, const std::string& refusal) {
+	char* r_c = urnet_sign_in_error_text(call_error.c_str(), refusal.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string signInRefusalText(const std::string& message) {
 	char* r_c = urnet_sign_in_refusal_text(message.c_str());
 	return detail::takeString(r_c);

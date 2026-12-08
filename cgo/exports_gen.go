@@ -26508,6 +26508,13 @@ func urnet_short_ss58(address *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sign_in_error_text
+func urnet_sign_in_error_text(callError *C.char, refusal *C.char) *C.char {
+	defer cgoGuard("urnet_sign_in_error_text")
+	r0 := sdk.SignInErrorText(goString(callError), goString(refusal))
+	return cString(string(r0))
+}
+
 //export urnet_sign_in_refusal_text
 func urnet_sign_in_refusal_text(message *C.char) *C.char {
 	defer cgoGuard("urnet_sign_in_refusal_text")
