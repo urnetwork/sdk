@@ -451,7 +451,8 @@ func TestProviderSpeedCheckShowsEachChange(t *testing.T) {
 	if row := rows[0]; row.State != ProviderSpeedStateDone || !row.HasSpeed || row.SpeedBytesPerSecond != 5_000_000 || row.Slow {
 		t.Fatalf("done: %+v", row)
 	}
-	if row := rows[1]; row.State != ProviderSpeedStateNoAnswer || row.HasLatency || row.Slow {
+	// no answer does not work: slow
+	if row := rows[1]; row.State != ProviderSpeedStateNoAnswer || row.HasLatency || !row.Slow {
 		t.Fatalf("no answer: %+v", row)
 	}
 }
@@ -522,10 +523,10 @@ func TestProviderSpeedCheckRemovesAProviderMidTest(t *testing.T) {
 		device.stateLock.Lock()
 		defer device.stateLock.Unlock()
 		device.steps = [][]*Exit{testingCompleted([]*Exit{
-			testingProgressExit(a, 200, ProviderSpeedStateDone, 40, 0),
-			testingProgressExit(b, 200, ProviderSpeedStateDone, 50, 0),
-			testingProgressExit(c, 200, ProviderSpeedStateDone, 50, 0),
-			testingProgressExit(d, 200, ProviderSpeedStateDone, 400, 0),
+			testingProgressExit(a, 200, ProviderSpeedStateDone, 40, 5_000_000),
+			testingProgressExit(b, 200, ProviderSpeedStateDone, 50, 5_000_000),
+			testingProgressExit(c, 200, ProviderSpeedStateDone, 50, 5_000_000),
+			testingProgressExit(d, 200, ProviderSpeedStateDone, 400, 5_000_000),
 		}, 300)}
 		device.stepIndex = 0
 	}()
@@ -559,6 +560,77 @@ func TestProviderSpeedCheckRemovesAProviderMidTest(t *testing.T) {
 	}
 	device.setLocations(a, c, b)
 	waitForRows(a, c, b)
+}
+
+// The owner's case (2026-12-07): "remove slow providers" did not remove a
+// provider whose speed test did not work. A provider whose test is done with
+// no download speed is slow, and so is one that answered no ping; the row
+// still shows what it showed (no speed, or the goodput it carried); and
+// Remove slow providers removes them through the device, the one with no
+// answer first, keeping the connection's fewest.
+func TestProviderSpeedCheckRemovesAProviderWhoseSpeedTestFailed(t *testing.T) {
+	a, b, failed, carried, silent := NewId(), NewId(), NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(a, b, failed, carried, silent)
+	carriedExit := testingProgressExit(carried, 200, ProviderSpeedStateDone, 33, 0)
+	carriedExit.GoodputBytesPerSecond = 800_000
+	device.steps = [][]*Exit{testingCompleted([]*Exit{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000),
+		testingProgressExit(b, 200, ProviderSpeedStateDone, 32, 6_000_000),
+		// the download failed: done with its latency and no speed
+		testingProgressExit(failed, 200, ProviderSpeedStateDone, 31, 0),
+		// failed too, after carrying traffic
+		carriedExit,
+		testingProgressExit(silent, 200, ProviderSpeedStateNoAnswer, 0, 0),
+	}, 300)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	vc.TestConnectedProviders()
+	testingSpeedCheckCompletes(t, vc, listener)
+	byId := map[string]*ProviderSpeedResult{}
+	for _, row := range vc.GetResults().getAll() {
+		byId[row.ClientId.String()] = row
+	}
+	if row := byId[failed.String()]; row == nil || row.State != ProviderSpeedStateDone || !row.HasLatency || row.LatencyMillis != 31 ||
+		row.HasSpeed || row.SpeedBytesPerSecond != 0 || !row.Slow {
+		t.Fatalf("the failed download's row %+v", row)
+	}
+	if row := byId[carried.String()]; row == nil || row.State != ProviderSpeedStateDone || !row.HasSpeed ||
+		row.SpeedBytesPerSecond != 800_000 || !row.Slow {
+		t.Fatalf("the failed download that carried traffic %+v", row)
+	}
+	if row := byId[silent.String()]; row == nil || row.State != ProviderSpeedStateNoAnswer || !row.Slow {
+		t.Fatalf("the provider with no answer %+v", row)
+	}
+	if byId[a.String()].Slow || byId[b.String()].Slow {
+		t.Fatal("a working provider is slow")
+	}
+	if !vc.GetHasSlowProviders() {
+		t.Fatal("no slow providers to remove")
+	}
+
+	// five rows, the fewest two: all three that do not work go, no answer first
+	if removedCount := vc.RemoveSlowProviders(); removedCount != 3 {
+		t.Fatalf("removed %d", removedCount)
+	}
+	device.stateLock.Lock()
+	removed := slices.Clone(device.removed)
+	device.stateLock.Unlock()
+	removedIds := []string{}
+	for _, clientId := range removed {
+		removedIds = append(removedIds, clientId.String())
+	}
+	if !slices.Equal(removedIds, []string{silent.String(), failed.String(), carried.String()}) {
+		t.Fatalf("the device was asked to remove %v", removedIds)
+	}
+	if got := testingResultIds(vc.GetResults().getAll()); !slices.Equal(got, []string{a.String(), b.String()}) {
+		t.Fatalf("rows after the removal %v", got)
+	}
 }
 
 // Connected with no provider yet, there is nothing to test either: a test does
