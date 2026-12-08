@@ -1819,6 +1819,7 @@ module URnetwork
       attach_function :urnet_check_release_signatures, [:string, :string, :pointer, :int32, :pointer, :int32, :pointer, :int32, :pointer], :pointer, blocking: true
       attach_function :urnet_classify_balance_code_redeem, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_classify_subscription_store, [:string], :pointer, blocking: true
+      attach_function :urnet_classify_user_auth, [:string], :pointer, blocking: true
       attach_function :urnet_client_event_names, [], :pointer, blocking: true
       attach_function :urnet_collapse_host_names, [:string], :pointer, blocking: true
       attach_function :urnet_collapse_host_names_list, [:string], :pointer, blocking: true
