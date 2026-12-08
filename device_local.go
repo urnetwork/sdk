@@ -9821,9 +9821,12 @@ func toConnectPerformanceProfile(performanceProfile *PerformanceProfile) *connec
 }
 
 // The Fixed IP backup the profile installs: none with Unique IP, which keeps
-// its unique exit rather than fall back to another.
+// its unique exit rather than fall back to another, and none for a profile
+// that is not Fixed IP (IsFixedIpPerformanceProfile), which has no fixed exit
+// to fall back from: connect would ignore it, and a change of it would read as
+// a change of the connection.
 func installedFixedIpBackup(performanceProfile *PerformanceProfile) *FixedIpBackupSpec {
-	if performanceProfile == nil || performanceProfile.UniqueIp {
+	if performanceProfile == nil || performanceProfile.UniqueIp || !IsFixedIpPerformanceProfile(performanceProfile) {
 		return nil
 	}
 	return performanceProfile.FixedIpBackup
