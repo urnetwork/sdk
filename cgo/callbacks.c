@@ -225,6 +225,10 @@ void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, v
 	cb(user_data, location_json);
 }
 
+void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_connected_provider_location_change(urnet_connected_provider_location_change_cb cb, void* user_data) {
 	cb(user_data);
 }
@@ -534,6 +538,10 @@ void urnet_invoke_network_delete(urnet_network_delete_cb cb, void* user_data, co
 }
 
 void urnet_invoke_network_menu_change(urnet_network_menu_change_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_network_name_check(urnet_network_name_check_cb cb, void* user_data, const char* snapshot_json) {
 	cb(user_data, snapshot_json);
 }
 

@@ -117,6 +117,8 @@ typedef void (*urnet_connect_change_cb)(void* user_data, bool connect_enabled);
 void urnet_invoke_connect_change(urnet_connect_change_cb cb, void* user_data, bool connect_enabled);
 typedef void (*urnet_connect_location_change_cb)(void* user_data, const char* location_json);
 void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, void* user_data, const char* location_json);
+typedef void (*urnet_connect_snapshot_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_connected_provider_location_change_cb)(void* user_data);
 void urnet_invoke_connected_provider_location_change(urnet_connected_provider_location_change_cb cb, void* user_data);
 typedef void (*urnet_connection_status_cb)(void* user_data);
@@ -273,6 +275,8 @@ typedef void (*urnet_network_delete_cb)(void* user_data, const char* result_json
 void urnet_invoke_network_delete(urnet_network_delete_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_network_menu_change_cb)(void* user_data, const char* snapshot_json);
 void urnet_invoke_network_menu_change(urnet_network_menu_change_cb cb, void* user_data, const char* snapshot_json);
+typedef void (*urnet_network_name_check_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_network_name_check(urnet_network_name_check_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_network_peers_change_cb)(void* user_data, const char* network_peers_json);
 void urnet_invoke_network_peers_change(urnet_network_peers_change_cb cb, void* user_data, const char* network_peers_json);
 typedef void (*urnet_network_sessions_change_cb)(void* user_data, uint64_t revision);

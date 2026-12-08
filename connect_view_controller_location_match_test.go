@@ -295,7 +295,7 @@ func TestConnectViewControllerLocationMatchResetsOnEachGesture(t *testing.T) {
 		defer monitor.mu.Unlock()
 		return monitor.windowExpandEvent.LocationMatch
 	}()
-	vc.setConnectionForGeneration(Connected, staleLocationMatch, stamped)
+	vc.setConnectionForGeneration(Connected, 1, staleLocationMatch, stamped)
 	assertLocationMatch(t, vc.GetLocationMatch(), LocationMatch{})
 	connect.AssertEqual(t, len(listener.received()), 2)
 

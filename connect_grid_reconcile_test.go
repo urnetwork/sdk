@@ -113,14 +113,7 @@ func TestConnectGridReconcile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	vc := &ConnectViewController{
-		ctx:                       ctx,
-		device:                    nil,
-		selectedLocationListeners: connect.NewCallbackList[SelectedLocationListener](),
-		connectionStatusListeners: connect.NewCallbackList[ConnectionStatusListener](),
-		locationMatchListeners:    connect.NewCallbackList[LocationMatchListener](),
-		gridListeners:             connect.NewCallbackList[GridListener](),
-	}
+	vc := newTestingConnectViewController(ctx)
 
 	settings := &connectGridSettings{
 		MinSideLength:    16,
@@ -196,14 +189,7 @@ func TestConnectGridReconcileFreezeWhenUnavailable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	vc := &ConnectViewController{
-		ctx:                       ctx,
-		device:                    nil,
-		selectedLocationListeners: connect.NewCallbackList[SelectedLocationListener](),
-		connectionStatusListeners: connect.NewCallbackList[ConnectionStatusListener](),
-		locationMatchListeners:    connect.NewCallbackList[LocationMatchListener](),
-		gridListeners:             connect.NewCallbackList[GridListener](),
-	}
+	vc := newTestingConnectViewController(ctx)
 
 	settings := &connectGridSettings{
 		MinSideLength:    16,
