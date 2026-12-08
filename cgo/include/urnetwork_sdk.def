@@ -549,6 +549,7 @@ EXPORTS
 	urnet_default_transport_mode_priority
 	urnet_default_transport_settings
 	urnet_default_tunnel_dns_setting
+	urnet_default_verify_resend_settings
 	urnet_describe_dns_lookup
 	urnet_describe_dns_resolver_settings
 	urnet_describe_dns_resolver_status
