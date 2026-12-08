@@ -601,7 +601,7 @@ func (self *PointsLeaderboardViewController) IsSavingEmojiTag() bool {
 // value comes back. Returns false, without a request or a callback, while
 // another SetPublic is in flight. The callback gets the api's answer after the
 // state has changed.
-func (self *PointsLeaderboardViewController) SetPublic(public bool, callback SetPointsLeaderboardPublicCallback) bool {
+func (self *PointsLeaderboardViewController) SetPublic(isPublic bool, callback SetPointsLeaderboardPublicCallback) bool {
 	begin := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -609,7 +609,7 @@ func (self *PointsLeaderboardViewController) SetPublic(public bool, callback Set
 			return false
 		}
 		self.settingPublic = true
-		self.publicOverride = &public
+		self.publicOverride = &isPublic
 		self.publicOverrideGeneration = 0
 		return true
 	}()
@@ -620,7 +620,7 @@ func (self *PointsLeaderboardViewController) SetPublic(public bool, callback Set
 
 	self.getApi().SetPointsLeaderboardPublic(
 		&SetPointsLeaderboardPublicArgs{
-			Public: public,
+			Public: isPublic,
 		},
 		SetPointsLeaderboardPublicCallback(connect.NewApiCallback[*SetPointsLeaderboardPublicResult](
 			func(result *SetPointsLeaderboardPublicResult, err error) {
