@@ -1,16 +1,21 @@
-// Command mobileexports rejects unexpected omissions from generated gomobile
-// source. Gobind records unsupported declarations only as `// skipped` lines,
-// so every Go-only surface must be an explicit policy decision here.
+// Command mobileexports checks generated Android Java bindings for unexpected
+// omissions and setters for Go-only fields marked //gomobile:noexport.
 package main
 
 import (
 	"bufio"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/build"
+	"go/parser"
+	"go/token"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -245,8 +250,261 @@ func skippedIdentifier(line string) (string, bool) {
 	}
 }
 
-// Walks generated Java only; the directory also contains the binary source JAR.
+const mobileNoexportDirective = "gomobile:noexport"
+const mobileSDKImport = "github.com/urnetwork/sdk"
+
+// Java class path to native setter name to the Go field it exposes.
+type mobileFieldSetters map[string]map[string]string
+
+type mobileSourceType struct {
+	definition ast.Expr
+	imports    []*ast.ImportSpec
+}
+
+type mobileSourcePackage struct {
+	name  string
+	types map[string]mobileSourceType
+}
+
+type mobileTypeReference struct {
+	importPath string
+	name       string
+}
+
+// Gomobile generates Java from the first Android ABI. Match the Go files in
+// that binding view without loading or downloading dependencies.
+func findMobileNoexportSetters(sdkRoot string) (mobileFieldSetters, error) {
+	context := build.Default
+	context.GOOS = "android"
+	context.GOARCH = "arm64"
+	context.CgoEnabled = true
+	context.BuildTags = []string{"sdk_mobile_bind"}
+
+	packages := make(map[string]mobileSourcePackage)
+	sources := []struct {
+		importPath string
+		directory  string
+	}{
+		{mobileSDKImport, sdkRoot},
+		{mobileSDKImport + "/hotspot", filepath.Join(sdkRoot, "hotspot")},
+	}
+	for _, source := range sources {
+		pkg, err := mobilePackageTypes(context, source.directory)
+		if err != nil {
+			return nil, err
+		}
+		packages[source.importPath] = pkg
+	}
+	setters := make(mobileFieldSetters)
+	for _, source := range sources {
+		addMobileNoexportSetters(setters, source.importPath, packages)
+	}
+	return setters, nil
+}
+
+func mobilePackageTypes(context build.Context, directory string) (mobileSourcePackage, error) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return mobileSourcePackage{}, err
+	}
+	pkg := mobileSourcePackage{types: map[string]mobileSourceType{}}
+	fileSet := token.NewFileSet()
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		matches, err := context.MatchFile(directory, name)
+		if err != nil {
+			return mobileSourcePackage{}, err
+		}
+		if !matches {
+			continue
+		}
+		path := filepath.Join(directory, name)
+		file, err := parser.ParseFile(fileSet, path, nil, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			return mobileSourcePackage{}, err
+		}
+		if pkg.name != "" && pkg.name != file.Name.Name {
+			return mobileSourcePackage{}, fmt.Errorf("found packages %s and %s in %s", pkg.name, file.Name.Name, directory)
+		}
+		pkg.name = file.Name.Name
+		for _, declaration := range file.Decls {
+			general, ok := declaration.(*ast.GenDecl)
+			if !ok || general.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range general.Specs {
+				typeSpec := spec.(*ast.TypeSpec)
+				if typeSpec.Name.Name == "_" {
+					continue
+				}
+				if _, exists := pkg.types[typeSpec.Name.Name]; exists {
+					return mobileSourcePackage{}, fmt.Errorf("duplicate type %s in %s", typeSpec.Name.Name, directory)
+				}
+				pkg.types[typeSpec.Name.Name] = mobileSourceType{
+					definition: typeSpec.Type,
+					imports:    file.Imports,
+				}
+			}
+		}
+	}
+	if pkg.name == "" {
+		return mobileSourcePackage{}, fmt.Errorf("no Android Go sources in %s", directory)
+	}
+	return pkg, nil
+}
+
+func addMobileNoexportSetters(setters mobileFieldSetters, importPath string, packages map[string]mobileSourcePackage) {
+	pkg := packages[importPath]
+	for typeName := range pkg.types {
+		if !ast.IsExported(typeName) {
+			continue
+		}
+		reference := mobileTypeReference{importPath: importPath, name: typeName}
+		structType := mobileUnderlyingStruct(reference, packages, map[mobileTypeReference]bool{})
+		if structType == nil {
+			continue
+		}
+		classPath := filepath.Join(pkg.name, typeName+".java")
+		for _, field := range structType.Fields.List {
+			if !hasMobileNoexportDirective(field.Doc) && !hasMobileNoexportDirective(field.Comment) {
+				continue
+			}
+			names := field.Names
+			if len(names) == 0 {
+				names = []*ast.Ident{embeddedFieldName(field.Type)}
+			}
+			for _, name := range names {
+				if name == nil || !name.IsExported() {
+					continue
+				}
+				if setters[classPath] == nil {
+					setters[classPath] = map[string]string{}
+				}
+				setters[classPath]["set"+name.Name] = pkg.name + "." + typeName + "." + name.Name
+			}
+		}
+	}
+}
+
+// Gobind uses the underlying struct even when an exported type is defined
+// from another named type. Follow its declaration within the bound packages.
+func mobileUnderlyingStruct(reference mobileTypeReference, packages map[string]mobileSourcePackage, visited map[mobileTypeReference]bool) *ast.StructType {
+	pkg := packages[reference.importPath]
+	declared, ok := pkg.types[reference.name]
+	if !ok || visited[reference] {
+		return nil
+	}
+	visited[reference] = true
+	expression := declared.definition
+	for {
+		switch expressionType := expression.(type) {
+		case *ast.StructType:
+			return expressionType
+		case *ast.Ident:
+			importPath := reference.importPath
+			if _, local := pkg.types[expressionType.Name]; !local {
+				importPath = boundMobileImport(".", declared.imports, packages)
+			}
+			next := mobileTypeReference{importPath: importPath, name: expressionType.Name}
+			return mobileUnderlyingStruct(next, packages, visited)
+		case *ast.SelectorExpr:
+			qualifier, ok := expressionType.X.(*ast.Ident)
+			if !ok {
+				return nil
+			}
+			importPath := boundMobileImport(qualifier.Name, declared.imports, packages)
+			next := mobileTypeReference{importPath: importPath, name: expressionType.Sel.Name}
+			return mobileUnderlyingStruct(next, packages, visited)
+		case *ast.ParenExpr:
+			expression = expressionType.X
+		case *ast.IndexExpr:
+			expression = expressionType.X
+		case *ast.IndexListExpr:
+			expression = expressionType.X
+		default:
+			return nil
+		}
+	}
+}
+
+// Import names are scoped to the file containing the type declaration.
+func boundMobileImport(qualifier string, imports []*ast.ImportSpec, packages map[string]mobileSourcePackage) string {
+	for _, spec := range imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		pkg, bound := packages[importPath]
+		if err != nil || !bound {
+			continue
+		}
+		name := pkg.name
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		if name == qualifier {
+			return importPath
+		}
+	}
+	return ""
+}
+
+func hasMobileNoexportDirective(comments *ast.CommentGroup) bool {
+	if comments == nil {
+		return false
+	}
+	// CommentGroup.Text removes directives, so inspect the original comments.
+	for _, comment := range comments.List {
+		if line, ok := strings.CutPrefix(comment.Text, "//"); ok {
+			if words := strings.Fields(line); len(words) > 0 && words[0] == mobileNoexportDirective {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func embeddedFieldName(expression ast.Expr) *ast.Ident {
+	switch expression := expression.(type) {
+	case *ast.Ident:
+		return expression
+	case *ast.SelectorExpr:
+		return expression.Sel
+	case *ast.StarExpr:
+		return embeddedFieldName(expression.X)
+	case *ast.IndexExpr:
+		return embeddedFieldName(expression.X)
+	case *ast.IndexListExpr:
+		return embeddedFieldName(expression.X)
+	}
+	return nil
+}
+
+// Gobind emits each native setter declaration on one line.
+func generatedSetterName(line string) string {
+	signature, ok := strings.CutPrefix(strings.TrimSpace(line), "public ")
+	if !ok {
+		return ""
+	}
+	signature = strings.TrimPrefix(signature, "final ")
+	signature, ok = strings.CutPrefix(signature, "native void ")
+	if !ok {
+		return ""
+	}
+	name, _, ok := strings.Cut(signature, "(")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(name)
+}
+
 func validateMobileExports(root string) error {
+	return validateMobileExportsWithSetters(root, nil)
+}
+
+// Walks generated Java only; the directory also contains the binary source JAR.
+func validateMobileExportsWithSetters(root string, forbiddenSetters mobileFieldSetters) error {
+	hasJavaSources := false
 	unexpected := []string{}
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -258,6 +516,7 @@ func validateMobileExports(root string) error {
 		if filepath.Ext(path) != ".java" {
 			return nil
 		}
+		hasJavaSources = true
 		file, err := os.Open(path)
 		if err != nil {
 			return err
@@ -268,6 +527,9 @@ func validateMobileExports(root string) error {
 		if err != nil {
 			return err
 		}
+		// Gobind appends the Go package name to the Java package prefix.
+		classPath := filepath.Join(filepath.Base(filepath.Dir(relativePath)), filepath.Base(relativePath))
+		forbidden := forbiddenSetters[classPath]
 		scanner := bufio.NewScanner(file)
 		lineNumber := 0
 		for scanner.Scan() {
@@ -277,11 +539,22 @@ func validateMobileExports(root string) error {
 			if ok && !allowedMobileOmission(identifier) {
 				unexpected = append(unexpected, fmt.Sprintf("%s:%d:%s", relativePath, lineNumber, line))
 			}
+			if len(forbidden) != 0 {
+				if field := forbidden[generatedSetterName(line)]; field != "" {
+					unexpected = append(unexpected, fmt.Sprintf(
+						"%s:%d: generated setter for //%s field %s",
+						relativePath, lineNumber, mobileNoexportDirective, field,
+					))
+				}
+			}
 		}
 		return scanner.Err()
 	})
 	if err != nil {
 		return err
+	}
+	if forbiddenSetters != nil && !hasJavaSources {
+		return fmt.Errorf("no generated Java sources in %s", root)
 	}
 	if len(unexpected) == 0 {
 		return nil
@@ -290,15 +563,35 @@ func validateMobileExports(root string) error {
 	return errors.New(strings.Join(unexpected, "\n"))
 }
 
-// Reports every unexpected omission together and exits nonzero.
+// Invoking mobileexports with one argument checks omissions using only the
+// generated sources. The Android bind check also provides its SDK source root.
+func runMobileExports(args []string, stderr io.Writer) int {
+	const checkNoexport = "-check-noexport"
+	if len(args) == 1 {
+		if err := validateMobileExports(args[0]); err != nil {
+			fmt.Fprintln(stderr, "Some types could not be exported:")
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	}
+	if len(args) != 3 || args[0] != checkNoexport || args[1] == "" || args[2] == "" {
+		fmt.Fprintln(stderr, "usage: mobileexports [-check-noexport <sdk-source-directory>] <generated-source-directory>")
+		return 2
+	}
+	setters, err := findMobileNoexportSetters(args[1])
+	if err != nil {
+		fmt.Fprintln(stderr, "Read SDK field annotations:", err)
+		return 1
+	}
+	if err := validateMobileExportsWithSetters(args[2], setters); err != nil {
+		fmt.Fprintln(stderr, "Mobile export validation failed:")
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
+}
+
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: mobileexports <generated-source-directory>")
-		os.Exit(2)
-	}
-	if err := validateMobileExports(os.Args[1]); err != nil {
-		fmt.Fprintln(os.Stderr, "Some types could not be exported:")
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	os.Exit(runMobileExports(os.Args[1:], os.Stderr))
 }

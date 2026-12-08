@@ -192,6 +192,196 @@ func TestMobileExportPolicyRejectsMalformedSkippedRecord(t *testing.T) {
 	}
 }
 
+func TestMobileExportPolicyRejectsAnnotatedFieldSetters(t *testing.T) {
+	sdkRoot := t.TempDir()
+	if err := os.Mkdir(filepath.Join(sdkRoot, "hotspot"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range map[string]string{
+		"hotspot/settings.go": "package hotspot\n",
+		"settings_android_arm64.go": `//go:build sdk_mobile_bind
+
+package sdk
+
+type Settings struct {
+	//gomobile:noexport clients use the milliseconds setter
+	Timeout int64
+	GoOnly string //gomobile:noexport
+	//gomobile:noexport
+	*Defaults
+	Public bool
+}
+
+type Defaults struct{}
+type PublicSettings privateSettingsAlias`,
+		"settings_wrapper.go": `package sdk
+
+type privateSettings struct {
+	//gomobile:noexport
+	Inherited bool
+}
+
+type privateSettingsAlias = privateSettings`,
+		"settings_native.go": `//go:build !sdk_mobile_bind
+
+package sdk
+
+type Settings struct {
+	//gomobile:noexport on this build only
+	Public bool
+}`,
+	} {
+		if err := os.WriteFile(filepath.Join(sdkRoot, name), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	javaRoot := t.TempDir()
+	packageDirectory := filepath.Join(javaRoot, "com", "bringyour", "sdk")
+	if err := os.MkdirAll(packageDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	javaPath := filepath.Join(packageDirectory, "Settings.java")
+	const declarations = `package com.bringyour.sdk;
+public final class Settings {
+	public native void setTimeoutMillis(long value);
+	public final native void setPublic(boolean v);
+`
+	if err := os.WriteFile(javaPath, []byte(declarations+"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	strictArgs := []string{"-check-noexport", sdkRoot, javaRoot}
+	var diagnostics strings.Builder
+	if status := runMobileExports(strictArgs, &diagnostics); status != 0 {
+		t.Fatalf("accepted setter declarations were rejected: %s", diagnostics.String())
+	}
+
+	const plantedSetters = `	public final native void setTimeout(long v);
+	public final native void setGoOnly(String v);
+	public final native void setDefaults(Defaults v);
+}
+`
+	if err := os.WriteFile(javaPath, []byte(declarations+plantedSetters), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const inheritedSetter = `package com.bringyour.sdk;
+public final class PublicSettings {
+	public final native void setInherited(boolean v);
+}
+`
+	if err := os.WriteFile(filepath.Join(packageDirectory, "PublicSettings.java"), []byte(inheritedSetter), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status := runMobileExports([]string{javaRoot}, &diagnostics); status != 0 {
+		t.Fatalf("omission check rejected setters without a source root: %s", diagnostics.String())
+	}
+	if status := runMobileExports(strictArgs, &diagnostics); status != 1 {
+		t.Fatalf("annotated setters returned status %d, want 1: %s", status, diagnostics.String())
+	}
+	for _, field := range []string{"sdk.Settings.Timeout", "sdk.Settings.GoOnly", "sdk.Settings.Defaults", "sdk.PublicSettings.Inherited"} {
+		want := "generated setter for //gomobile:noexport field " + field
+		if !strings.Contains(diagnostics.String(), want) {
+			t.Errorf("expected failure %q, got %s", want, diagnostics.String())
+		}
+	}
+
+	const omittedField = "// skipped field Settings.Unknown with unsupported type\n"
+	if err := os.WriteFile(javaPath, []byte(declarations+omittedField+plantedSetters), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	diagnostics.Reset()
+	if status := runMobileExports([]string{javaRoot}, &diagnostics); status != 1 ||
+		!strings.HasPrefix(diagnostics.String(), "Some types could not be exported:\n") ||
+		!strings.Contains(diagnostics.String(), omittedField) {
+		t.Fatalf("omission check returned status %d: %s", status, diagnostics.String())
+	}
+}
+
+func TestMobileExportPolicyAcceptsFlagSpellingAsLegacyDirectory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const directory = "-check-noexport"
+	if err := os.Mkdir(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "Sdk.java"), []byte("public final class Sdk {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var diagnostics strings.Builder
+	if status := runMobileExports([]string{directory}, &diagnostics); status != 0 {
+		t.Fatalf("legacy directory returned status %d: %s", status, diagnostics.String())
+	}
+}
+
+func TestMobileExportPolicyResolvesBoundImports(t *testing.T) {
+	sdkRoot := t.TempDir()
+	if err := os.Mkdir(filepath.Join(sdkRoot, "hotspot"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range map[string]string{
+		"settings.go": `package sdk
+
+type Settings struct {
+	//gomobile:noexport
+	Internal bool
+}`,
+		"hotspot/selector.go": `package hotspot
+
+import hostSDK "github.com/urnetwork/sdk"
+
+type BoundDirect hostSDK.Settings
+type privateForwardAlias = hostSDK.Settings`,
+		"hotspot/local.go": `package hotspot
+
+type PublicSettings privateForwardAlias
+type Settings struct { Internal bool }
+type LocalSettings Settings`,
+		"hotspot/shadow.go": `package hotspot
+
+import hostSDK "example.invalid/shadow/sdk"
+
+type UnrelatedSettings hostSDK.Settings`,
+	} {
+		if err := os.WriteFile(filepath.Join(sdkRoot, name), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	javaRoot := t.TempDir()
+	javaPackage := filepath.Join(javaRoot, "com", "bringyour", "hotspot")
+	if err := os.MkdirAll(javaPackage, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeSetter := func(typeName string) {
+		t.Helper()
+		java := "package com.bringyour.hotspot;\npublic final class " + typeName +
+			" {\n\tpublic final native void setInternal(boolean v);\n}\n"
+		if err := os.WriteFile(filepath.Join(javaPackage, typeName+".java"), []byte(java), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSetter("LocalSettings")
+	writeSetter("UnrelatedSettings")
+
+	strictArgs := []string{"-check-noexport", sdkRoot, javaRoot}
+	var diagnostics strings.Builder
+	if status := runMobileExports(strictArgs, &diagnostics); status != 0 {
+		t.Fatalf("unrelated settings returned status %d: %s", status, diagnostics.String())
+	}
+	writeSetter("BoundDirect")
+	writeSetter("PublicSettings")
+	if status := runMobileExports(strictArgs, &diagnostics); status != 1 {
+		t.Fatalf("bound SDK setters returned status %d: %s", status, diagnostics.String())
+	}
+	for _, name := range []string{"BoundDirect", "PublicSettings"} {
+		want := "generated setter for //gomobile:noexport field hotspot." + name + ".Internal"
+		if !strings.Contains(diagnostics.String(), want) {
+			t.Errorf("expected %q, got %s", want, diagnostics.String())
+		}
+	}
+	if strings.Count(diagnostics.String(), "generated setter for") != 2 {
+		t.Fatalf("unexpected policy diagnostics: %s", diagnostics.String())
+	}
+}
+
 func TestMobileExtenderStringSliceOmissionsAreExplicit(t *testing.T) {
 	root := t.TempDir()
 	source := strings.Join([]string{
