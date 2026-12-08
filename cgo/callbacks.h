@@ -367,6 +367,8 @@ typedef void (*urnet_redeem_balance_code_and_classify_cb)(void* user_data, const
 void urnet_invoke_redeem_balance_code_and_classify(urnet_redeem_balance_code_and_classify_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_redeem_balance_code_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_referral_code_entry_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_referral_code_entry(urnet_referral_code_entry_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_referral_code_fetch_error_cb)(void* user_data, const char* p0);
 void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb cb, void* user_data, const char* p0);
 typedef void (*urnet_referral_code_cb)(void* user_data, const char* p0);

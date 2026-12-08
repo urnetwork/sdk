@@ -884,6 +884,12 @@ inline constexpr const char* ReengageReasonSlow = "slow";
 inline constexpr const char* ReengageReasonStopped = "stopped";
 inline constexpr const char* ReengageReasonSwitched = "switched";
 inline constexpr int64_t ReferralCodeLength = 6;
+inline constexpr const char* ReferralCodeVerdictCapped = "capped";
+inline constexpr const char* ReferralCodeVerdictCheckFailed = "check_failed";
+inline constexpr const char* ReferralCodeVerdictChecking = "checking";
+inline constexpr const char* ReferralCodeVerdictInvalid = "invalid";
+inline constexpr const char* ReferralCodeVerdictUnchecked = "unchecked";
+inline constexpr const char* ReferralCodeVerdictValid = "valid";
 inline constexpr const char* ReferralLoadFailed = "failed";
 inline constexpr const char* ReferralLoadLoaded = "loaded";
 inline constexpr const char* ReferralLoadLoading = "loading";
@@ -1242,6 +1248,7 @@ class ProxyDevice;
 class ProxyViewController;
 class PurchaseAttempt;
 class ReengageInApp;
+class ReferralCodeEntry;
 class ReferralCodeViewController;
 class SessionLastUsed;
 class SessionOperationResult;
@@ -1604,6 +1611,7 @@ struct RedeemBalanceCodeResult;
 struct RedeemedBalanceCode;
 struct ReengageHighlight;
 struct ReengageWelcomeBack;
+struct ReferralCodeEntrySnapshot;
 struct ReferralSnapshot;
 struct RefreshJwtResultError;
 struct RefreshJwtResult;
@@ -4970,6 +4978,12 @@ struct ReengageWelcomeBack {
 	std::optional<StringList> highlights;
 };
 
+struct ReferralCodeEntrySnapshot {
+	std::string code{};
+	std::string verdict{};
+	std::string create_code{};
+};
+
 struct ReferralSnapshot {
 	std::string load_state{};
 	std::string referral_code{};
@@ -7063,6 +7077,8 @@ inline void to_json(nlohmann::json& j, const ReengageHighlight& v);
 inline void from_json(const nlohmann::json& j, ReengageHighlight& v);
 inline void to_json(nlohmann::json& j, const ReengageWelcomeBack& v);
 inline void from_json(const nlohmann::json& j, ReengageWelcomeBack& v);
+inline void to_json(nlohmann::json& j, const ReferralCodeEntrySnapshot& v);
+inline void from_json(const nlohmann::json& j, ReferralCodeEntrySnapshot& v);
 inline void to_json(nlohmann::json& j, const ReferralSnapshot& v);
 inline void from_json(const nlohmann::json& j, ReferralSnapshot& v);
 inline void to_json(nlohmann::json& j, const RefreshJwtResultError& v);
@@ -21759,6 +21775,27 @@ inline void from_json(const nlohmann::json& j, ReengageWelcomeBack& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ReferralCodeEntrySnapshot& v) {
+	j = nlohmann::json::object();
+	j["code"] = v.code;
+	j["verdict"] = v.verdict;
+	j["create_code"] = v.create_code;
+}
+inline void from_json(const nlohmann::json& j, ReferralCodeEntrySnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.code);
+	}
+	if (auto it = j.find("verdict"); it != j.end() && !it->is_null()) {
+		it->get_to(v.verdict);
+	}
+	if (auto it = j.find("create_code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.create_code);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ReferralSnapshot& v) {
 	j = nlohmann::json::object();
 	j["load_state"] = v.load_state;
@@ -28238,6 +28275,7 @@ using ReceivePacketBatch = std::function<void(const uint8_t* packet_batch_bytes,
 using ReceivePackets = std::function<void(PacketBatch packet_batch)>;
 using RedeemBalanceCodeAndClassifyCallback = std::function<void(std::optional<BalanceCodeRedeemClassification> result, std::optional<std::string> err_param)>;
 using RedeemBalanceCodeCallback = std::function<void(std::optional<RedeemBalanceCodeResult> result, std::optional<std::string> err_param)>;
+using ReferralCodeEntryListener = std::function<void(std::optional<ReferralCodeEntrySnapshot> snapshot)>;
 using ReferralCodeFetchErrorListener = std::function<void(std::string p0)>;
 using ReferralCodeListener = std::function<void(std::string p0)>;
 using ReferralNetworkUpdateCallback = std::function<void(std::string outcome)>;
@@ -30197,6 +30235,17 @@ public:
 	void welcomeBackConnect() const;
 	void welcomeBackDismissed() const;
 	void welcomeBackShown() const;
+};
+
+class ReferralCodeEntry final : public detail::Handle {
+public:
+	ReferralCodeEntry() = default;
+	explicit ReferralCodeEntry(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(ReferralCodeEntryListener listener) const;
+	void checkNow() const;
+	void close() const;
+	std::optional<ReferralCodeEntrySnapshot> getSnapshot() const;
+	void setCode(const std::string& code) const;
 };
 
 class ReferralCodeViewController final : public detail::Handle {
@@ -35366,6 +35415,34 @@ inline void oneshot_redeem_balance_code(void* user_data, const char* result_json
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_referral_code_entry(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ReferralCodeEntryListener*>(user_data);
+	try {
+		std::optional<ReferralCodeEntrySnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ReferralCodeEntrySnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_referral_code_entry(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ReferralCodeEntryListener*>(user_data);
+	try {
+		std::optional<ReferralCodeEntrySnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ReferralCodeEntrySnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -46831,6 +46908,34 @@ inline void ReengageInApp::welcomeBackDismissed() const {
 inline void ReengageInApp::welcomeBackShown() const {
 	urnet_reengage_in_app_welcome_back_shown(handle());
 }
+inline Sub ReferralCodeEntry::addListener(ReferralCodeEntryListener listener) const {
+	std::shared_ptr<ReferralCodeEntryListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ReferralCodeEntryListener>(std::move(listener));
+	}
+	Sub r(urnet_referral_code_entry_add_listener(handle(), listener_fn ? &detail::retained_referral_code_entry : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void ReferralCodeEntry::checkNow() const {
+	urnet_referral_code_entry_check_now(handle());
+}
+inline void ReferralCodeEntry::close() const {
+	urnet_referral_code_entry_close(handle());
+}
+inline std::optional<ReferralCodeEntrySnapshot> ReferralCodeEntry::getSnapshot() const {
+	char* r_c = urnet_referral_code_entry_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReferralCodeEntrySnapshot>(r_s->c_str());
+}
+inline void ReferralCodeEntry::setCode(const std::string& code) const {
+	urnet_referral_code_entry_set_code(handle(), code.c_str());
+}
 inline Sub ReferralCodeViewController::addReferralCodeFetchErrorListener(ReferralCodeFetchErrorListener listener) const {
 	std::shared_ptr<ReferralCodeFetchErrorListener> listener_fn;
 	if (listener) {
@@ -49275,6 +49380,10 @@ inline ReengageInApp newReengageInApp(const NetworkSpace& network_space, const s
 }
 inline ReengageInApp newReengageInAppInDir(const std::string& state_dir, const std::string& platform, const ClientEventQueue& event_queue) {
 	ReengageInApp r(urnet_new_reengage_in_app_in_dir(state_dir.c_str(), platform.c_str(), event_queue.handle()));
+	return r;
+}
+inline ReferralCodeEntry newReferralCodeEntry(const Api& api) {
+	ReferralCodeEntry r(urnet_new_referral_code_entry(api.handle()));
 	return r;
 }
 inline ManageDevicesViewController newSignInManageDevicesViewController(const Api& api, const std::string& network_by_jwt, ManageDevicesSignInRetry retry) {

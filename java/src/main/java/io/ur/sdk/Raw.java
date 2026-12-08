@@ -183,6 +183,7 @@ public interface Raw extends Library {
   interface urnet_receive_packets_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_redeem_balance_code_and_classify_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_redeem_balance_code_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_referral_code_entry_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_referral_code_fetch_error_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_referral_code_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_referral_network_update_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -1700,6 +1701,11 @@ public interface Raw extends Library {
   void urnet_reengage_in_app_welcome_back_connect(long a0);
   void urnet_reengage_in_app_welcome_back_dismissed(long a0);
   void urnet_reengage_in_app_welcome_back_shown(long a0);
+  long urnet_referral_code_entry_add_listener(long a0, urnet_referral_code_entry_cb a1, Pointer a2);
+  void urnet_referral_code_entry_check_now(long a0);
+  void urnet_referral_code_entry_close(long a0);
+  Pointer urnet_referral_code_entry_get_snapshot(long a0);
+  void urnet_referral_code_entry_set_code(long a0, String a1);
   long urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(long a0, urnet_referral_code_fetch_error_cb a1, Pointer a2);
   long urnet_referral_code_view_controller_add_referral_code_listener(long a0, urnet_referral_code_cb a1, Pointer a2);
   long urnet_referral_code_view_controller_add_snapshot_listener(long a0, urnet_referral_snapshot_cb a1, Pointer a2);
@@ -2059,6 +2065,7 @@ public interface Raw extends Library {
   Pointer urnet_new_purchase_started_event(String a0, String a1, String a2, byte a3, double a4, String a5);
   long urnet_new_reengage_in_app(long a0, String a1, long a2);
   long urnet_new_reengage_in_app_in_dir(String a0, String a1, long a2);
+  long urnet_new_referral_code_entry(long a0);
   long urnet_new_sign_in_manage_devices_view_controller(long a0, String a1, urnet_manage_devices_sign_in_retry_cb a2, Pointer a3);
   Pointer urnet_new_signup_optout_changed_event(byte a0);
   Pointer urnet_new_sn_chain_settings();
