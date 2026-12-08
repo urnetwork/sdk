@@ -89,6 +89,8 @@ typedef void (*urnet_block_actions_cb)(void* user_data);
 void urnet_invoke_block_actions(urnet_block_actions_cb cb, void* user_data);
 typedef void (*urnet_block_stats_change_cb)(void* user_data, const char* block_stats_json);
 void urnet_invoke_block_stats_change(urnet_block_stats_change_cb cb, void* user_data, const char* block_stats_json);
+typedef void (*urnet_blocked_locations_cb)(void* user_data);
+void urnet_invoke_blocked_locations(urnet_blocked_locations_cb cb, void* user_data);
 typedef void (*urnet_blocker_enabled_change_cb)(void* user_data, bool blocker_enabled);
 void urnet_invoke_blocker_enabled_change(urnet_blocker_enabled_change_cb cb, void* user_data, bool blocker_enabled);
 typedef void (*urnet_can_prompt_intro_funnel_change_cb)(void* user_data, bool can_prompt_intro_funnel);

@@ -273,6 +273,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_BITTENSOR_WALLET_TRANSPORT_MANUAL "manual"
 #define URNET_BITTENSOR_WALLET_TRANSPORT_WALLET_CONNECT "walletconnect"
 #define URNET_BITTENSOR_WALLET_WALLET_CONNECT "walletconnect"
+#define URNET_BLOCKED_LOCATIONS_ERROR_BLOCK_FAILED "block_failed"
+#define URNET_BLOCKED_LOCATIONS_ERROR_LOAD_FAILED "load_failed"
+#define URNET_BLOCKED_LOCATIONS_ERROR_NONE ""
+#define URNET_BLOCKED_LOCATIONS_ERROR_UNBLOCK_FAILED "unblock_failed"
+#define URNET_BLOCKED_LOCATIONS_STATE_FAILED "failed"
+#define URNET_BLOCKED_LOCATIONS_STATE_LOADED "loaded"
+#define URNET_BLOCKED_LOCATIONS_STATE_LOADING "loading"
 #define URNET_BLOCK_ACTION_REASON_BLOCKER "blocker"
 #define URNET_BLOCK_ACTION_REASON_OVERRIDE "override"
 #define URNET_BLOCK_ACTION_REASON_SECURITY "security"
@@ -1175,6 +1182,8 @@ typedef void (*urnet_block_action_window_change_cb)(void* user_data, const char*
 typedef void (*urnet_block_actions_cb)(void* user_data);
 /* BlockStatsChangeListener */
 typedef void (*urnet_block_stats_change_cb)(void* user_data, const char* block_stats_json);
+/* BlockedLocationsListener */
+typedef void (*urnet_blocked_locations_cb)(void* user_data);
 /* BlockerEnabledChangeListener */
 typedef void (*urnet_blocker_enabled_change_cb)(void* user_data, bool blocker_enabled);
 /* CanPromptIntroFunnelChangeListener */
@@ -1772,6 +1781,7 @@ void urnet_api_network_user_update(uint64_t self, const char* update_network_use
 void urnet_api_onboarding_click(uint64_t self, const char* args_json, urnet_onboarding_click_cb callback_result, void* callback_user_data);
 void urnet_api_onboarding_feedback_token(uint64_t self, const char* token, int64_t rating, const char* reason, urnet_onboarding_feedback_token_cb callback_result, void* callback_user_data);
 void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urnet_onboarding_offer_issue_cb callback_result, void* callback_user_data);
+uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
@@ -1939,6 +1949,19 @@ void urnet_block_action_view_controller_set_max_block_actions(uint64_t self, int
 void urnet_block_action_view_controller_set_window_duration_seconds(uint64_t self, int64_t seconds);
 void urnet_block_action_view_controller_start(uint64_t self);
 void urnet_block_action_view_controller_stop(uint64_t self);
+
+/* ----- BlockedLocationsViewController ----- */
+
+uint64_t urnet_blocked_locations_view_controller_add_blocked_locations_listener(uint64_t self, urnet_blocked_locations_cb listener_blocked_locations_changed, void* listener_user_data);
+void urnet_blocked_locations_view_controller_block(uint64_t self, const char* location_json);
+void urnet_blocked_locations_view_controller_clear_error(uint64_t self);
+void urnet_blocked_locations_view_controller_close(uint64_t self);
+char* urnet_blocked_locations_view_controller_get_snapshot(uint64_t self);
+void urnet_blocked_locations_view_controller_refresh(uint64_t self);
+void urnet_blocked_locations_view_controller_set_candidate_query(uint64_t self, const char* query);
+void urnet_blocked_locations_view_controller_start(uint64_t self);
+void urnet_blocked_locations_view_controller_stop(uint64_t self);
+void urnet_blocked_locations_view_controller_unblock(uint64_t self, const char* location_json);
 
 /* ----- ClientEventQueue ----- */
 
@@ -4409,6 +4432,16 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* BlockedLocationsList (json):
  *   = BlockedLocation | null[]
+ */
+
+/* BlockedLocationsSnapshot (json):
+ *   BlockedLocations: BlockedLocationsList | null
+ *   BlockedState: string
+ *   Candidates: ConnectLocationList | null
+ *   CandidatesNotice: string
+ *   Processing: boolean
+ *   Error: string
+ *   ErrorLocationName: string
  */
 
 /* ByJwt (json):

@@ -169,6 +169,10 @@ void urnet_invoke_block_stats_change(urnet_block_stats_change_cb cb, void* user_
 	cb(user_data, block_stats_json);
 }
 
+void urnet_invoke_blocked_locations(urnet_blocked_locations_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_blocker_enabled_change(urnet_blocker_enabled_change_cb cb, void* user_data, bool blocker_enabled) {
 	cb(user_data, blocker_enabled);
 }
