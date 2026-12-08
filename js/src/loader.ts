@@ -8,6 +8,7 @@ declare global {
     URnetworkNewExtensionDeviceRemote: any;
     URnetworkNewLocationsViewController: any;
     URnetworkNewAccountHost: any;
+    URnetworkNewReferralCodeEntry: any;
     URnetworkColorHex: any;
     URnetworkFilteredLocationsFromResult: any;
     URnetworkGetLicenses: any;
@@ -186,6 +187,8 @@ export function getWasmGlobals() {
     URnetworkNewExtensionDeviceRemote: runtimeGlobal.URnetworkNewExtensionDeviceRemote,
     URnetworkNewLocationsViewController: runtimeGlobal.URnetworkNewLocationsViewController,
     URnetworkNewAccountHost: runtimeGlobal.URnetworkNewAccountHost,
+    // the sign-up form's referral code field (sdk/js/referral_code_entry.go)
+    URnetworkNewReferralCodeEntry: runtimeGlobal.URnetworkNewReferralCodeEntry,
     URnetworkColorHex: runtimeGlobal.URnetworkColorHex,
     URnetworkFilteredLocationsFromResult: runtimeGlobal.URnetworkFilteredLocationsFromResult,
     URnetworkGetLicenses: runtimeGlobal.URnetworkGetLicenses,

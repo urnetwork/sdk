@@ -266,6 +266,12 @@ export interface ReferralSnapshot {
   referral_network_updating: boolean;
 }
 
+export interface ReferralCodeEntrySnapshot {
+  code: string;
+  verdict: string;
+  create_code: string;
+}
+
 export interface GetPointsLeaderboardArgs {
   sort: string;
   cursor?: string;

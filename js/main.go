@@ -231,6 +231,9 @@ func main() {
 	js.Global().Set("URnetworkFilteredLocationsFromResult", js.FuncOf(FilteredLocationsFromResult))
 	js.Global().Set("URnetworkNewLocationsViewController", js.FuncOf(NewLocationsViewController))
 	js.Global().Set("URnetworkNewAccountHost", js.FuncOf(NewAccountHost))
+	// NewReferralCodeEntry(apiUrl, platformUrl): the sign-up form's referral
+	// code field, for a page with no session yet (referral_code_entry.go)
+	js.Global().Set("URnetworkNewReferralCodeEntry", js.FuncOf(NewReferralCodeEntry))
 	// GetLicenses(app): the licenses and data attributions the app publishes
 	// under Settings -> Licenses (sdk license.yml), for a page with no device
 	js.Global().Set("URnetworkGetLicenses", js.FuncOf(jsGetLicenses))
