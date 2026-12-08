@@ -717,6 +717,10 @@ void urnet_invoke_receive_packets(urnet_receive_packets_cb cb, void* user_data, 
 	cb(user_data, packet_batch);
 }
 
+void urnet_invoke_redeem_balance_code_and_classify(urnet_redeem_balance_code_and_classify_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }

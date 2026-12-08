@@ -2725,6 +2725,27 @@ func (self *cAdapterReceivePackets) ReceivePackets(packetBatch *sdk.PacketBatch)
 	C.urnet_invoke_receive_packets(self.cbReceivePackets, self.userData, packetBatch_)
 }
 
+type cAdapterRedeemBalanceCodeAndClassifyCallback struct {
+	cbResult C.urnet_redeem_balance_code_and_classify_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterRedeemBalanceCodeAndClassifyCallback) Result(result *sdk.BalanceCodeRedeemClassification, errParam error) {
+	defer cgoGuard("urnet_redeem_balance_code_and_classify_cb")
+	result_ := cJson(result, "urnet_redeem_balance_code_and_classify_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_redeem_balance_code_and_classify(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterRedeemBalanceCodeCallback struct {
 	cbResult C.urnet_redeem_balance_code_cb
 	userData unsafe.Pointer
@@ -4674,6 +4695,16 @@ func urnet_advanced_settings_view_controller_set_carrier(self C.uint64_t, carrie
 	self_.SetCarrier(goString(carrierId), goString(carrierName))
 }
 
+//export urnet_advanced_settings_view_controller_set_carriers_wanted
+func urnet_advanced_settings_view_controller_set_carriers_wanted(self C.uint64_t, wanted C.bool) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_carriers_wanted")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_carriers_wanted")
+	if !ok {
+		return
+	}
+	self_.SetCarriersWanted(bool(wanted))
+}
+
 //export urnet_advanced_settings_view_controller_set_fixed_ip_backup
 func urnet_advanced_settings_view_controller_set_fixed_ip_backup(self C.uint64_t, location *C.char) {
 	defer cgoGuard("urnet_advanced_settings_view_controller_set_fixed_ip_backup")
@@ -6476,6 +6507,20 @@ func urnet_api_redeem_balance_code(self C.uint64_t, args *C.char, callback_resul
 	self_.RedeemBalanceCode(args_, callback_)
 }
 
+//export urnet_api_redeem_balance_code_and_classify
+func urnet_api_redeem_balance_code_and_classify(self C.uint64_t, secret *C.char, callback_result C.urnet_redeem_balance_code_and_classify_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_redeem_balance_code_and_classify")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_redeem_balance_code_and_classify")
+	if !ok {
+		return
+	}
+	var callback_ sdk.RedeemBalanceCodeAndClassifyCallback
+	if callback_result != nil {
+		callback_ = &cAdapterRedeemBalanceCodeAndClassifyCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.RedeemBalanceCodeAndClassify(goString(secret), callback_)
+}
+
 //export urnet_api_refresh_jwt
 func urnet_api_refresh_jwt(self C.uint64_t, callback_result C.urnet_refresh_jwt_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_refresh_jwt")
@@ -7908,6 +7953,30 @@ func urnet_auth_email_change_error_ends_request(errParam *C.char) C.bool {
 	}
 	r0 := sdk.AuthEmailChangeErrorEndsRequest(errParam_)
 	return C.bool(r0)
+}
+
+//export urnet_balance_code_redeem_classification_for
+func urnet_balance_code_redeem_classification_for(result *C.char, redeemedCodes *C.char, secret *C.char) *C.char {
+	defer cgoGuard("urnet_balance_code_redeem_classification_for")
+	var result_ *sdk.RedeemBalanceCodeResult
+	if result != nil {
+		result_ = &sdk.RedeemBalanceCodeResult{}
+		if !goJson(result, result_, "urnet_balance_code_redeem_classification_for") {
+			return nil
+		}
+	}
+	var redeemedCodes_ *sdk.RedeemedBalanceCodeList
+	if redeemedCodes != nil {
+		redeemedCodes_ = &sdk.RedeemedBalanceCodeList{}
+		if !goJson(redeemedCodes, redeemedCodes_, "urnet_balance_code_redeem_classification_for") {
+			return nil
+		}
+	}
+	r0 := sdk.BalanceCodeRedeemClassificationFor(result_, redeemedCodes_, goString(secret))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_balance_code_redeem_classification_for")
 }
 
 //export urnet_bittensor_convert_estimate
@@ -24033,6 +24102,13 @@ func urnet_normal_extender_gossip_mode(mode *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_normalize_balance_code_secret
+func urnet_normalize_balance_code_secret(secret *C.char) *C.char {
+	defer cgoGuard("urnet_normalize_balance_code_secret")
+	r0 := sdk.NormalizeBalanceCodeSecret(goString(secret))
+	return cString(string(r0))
+}
+
 //export urnet_normalize_bittensor_signature
 func urnet_normalize_bittensor_signature(signature *C.char) *C.char {
 	defer cgoGuard("urnet_normalize_bittensor_signature")
@@ -26856,6 +26932,13 @@ func urnet_sn_claims_for(settings *C.char, coldkeySs58 *C.char, fromEpoch C.int6
 		callback_ = &cAdapterSnClaimsCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	sdk.SnClaimsFor(settings_, goString(coldkeySs58), int64(fromEpoch), callback_)
+}
+
+//export urnet_sn_claims_read_error_kind
+func urnet_sn_claims_read_error_kind(code *C.char, message *C.char) *C.char {
+	defer cgoGuard("urnet_sn_claims_read_error_kind")
+	r0 := sdk.SnClaimsReadErrorKind(goString(code), goString(message))
+	return cString(string(r0))
 }
 
 //export urnet_sn_ctf_client_of

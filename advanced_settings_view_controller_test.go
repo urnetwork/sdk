@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,6 +28,8 @@ type testingAdvancedSettingsDevice struct {
 	connectLocation  *ConnectLocation
 	exitFilterStatus string
 	windowType       WindowType
+	// set, the profile the device has in place of one of windowType alone
+	profile *PerformanceProfile
 	// held, a read of the exit filter status waits until it is released
 	statusHold chan struct{}
 
@@ -120,6 +123,10 @@ func (self *testingAdvancedSettingsDevice) holdStatusReads() (release func()) {
 func (self *testingAdvancedSettingsDevice) GetPerformanceProfile() *PerformanceProfile {
 	self.advancedLock.Lock()
 	defer self.advancedLock.Unlock()
+	if self.profile != nil {
+		profile := *self.profile
+		return &profile
+	}
 	return &PerformanceProfile{WindowType: self.windowType}
 }
 
@@ -246,19 +253,29 @@ type testingAdvancedSettings struct {
 	localState *LocalState
 	asks       *testingCarrierAsks
 	listener   *testingAdvancedSettingsListener
+	// the snapshot read right after the open
+	opened *AdvancedSettingsSnapshot
 }
 
 func newTestingAdvancedSettings(t *testing.T, device *testingAdvancedSettingsDevice) *testingAdvancedSettings {
+	t.Helper()
+	return newTestingAdvancedSettingsOver(t, device, testingAdvancedLocalState(t))
+}
+
+// A panel over a local state the test set up first, so the panel's first read
+// is of it.
+func newTestingAdvancedSettingsOver(t *testing.T, device *testingAdvancedSettingsDevice, localState *LocalState) *testingAdvancedSettings {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	panel := &testingAdvancedSettings{
 		device:     device,
-		localState: testingAdvancedLocalState(t),
+		localState: localState,
 		asks:       newTestingCarrierAsks(),
 		listener:   newTestingAdvancedSettingsListener(t),
 	}
 	panel.vc = newAdvancedSettingsViewControllerWith(ctx, device, panel.localState, panel.asks.find, testingSpeedCheckSettings())
+	panel.opened = panel.vc.GetSnapshot()
 	t.Cleanup(panel.vc.Close)
 	sub := panel.vc.AddListener(panel.listener)
 	t.Cleanup(sub.Close)
@@ -266,12 +283,66 @@ func newTestingAdvancedSettings(t *testing.T, device *testingAdvancedSettingsDev
 }
 
 // Waits for the first read and answers the carrier ask it makes.
-func (self *testingAdvancedSettings) load(t *testing.T, carriers ...*ProviderCarrier) *AdvancedSettingsSnapshot {
+// Waits until the panel's reads have been applied count times in all.
+func (self *testingAdvancedSettings) waitRefreshes(t *testing.T, count uint64) {
 	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for {
+		refreshes, changed := self.vc.refreshes.Get()
+		if count <= refreshes {
+			return
+		}
+		select {
+		case <-changed:
+		case <-deadline:
+			t.Fatalf("the panel read its sources %d times, want %d", refreshes, count)
+		}
+	}
+}
+
+// How many times the panel's reads have been applied.
+func (self *testingAdvancedSettings) refreshCount() uint64 {
+	return self.vc.refreshes.Value()
+}
+
+// Waits for the panel's first read of every source, and for the notification
+// it made when it changed what the open read, so the next one heard is the
+// next change's.
+func (self *testingAdvancedSettings) load(t *testing.T) *AdvancedSettingsSnapshot {
+	t.Helper()
+	self.waitRefreshes(t, 1)
+	current := self.vc.GetSnapshot()
+	if !reflect.DeepEqual(current, self.opened) {
+		self.listener.until(t, "the first read's notification", func(snapshot *AdvancedSettingsSnapshot) bool {
+			return reflect.DeepEqual(snapshot, current)
+		})
+	}
+	if rows := len(current.SpeedRows.getAll()); rows != len(self.device.GetConnectedProviderLocations().getAll()) {
+		t.Fatalf("the first read has %d rows", rows)
+	}
+	return current
+}
+
+// The panel's first read, and the carriers it asks for once they are wanted,
+// answered.
+func (self *testingAdvancedSettings) loadWithCarriers(t *testing.T, carriers ...*ProviderCarrier) *AdvancedSettingsSnapshot {
+	t.Helper()
+	self.load(t)
+	self.vc.SetCarriersWanted(true)
 	self.asks.next(t).answer(carriers...)
-	return self.listener.until(t, "the panel's first read", func(snapshot *AdvancedSettingsSnapshot) bool {
-		return snapshot.Loaded && !snapshot.CarriersLoading && len(snapshot.SpeedRows.getAll()) == len(self.device.GetConnectedProviderLocations().getAll())
+	return self.listener.until(t, "the carriers", func(snapshot *AdvancedSettingsSnapshot) bool {
+		return !snapshot.CarriersLoading && len(snapshot.Carriers.getAll()) == len(carriers)
 	})
+}
+
+// No carrier ask is out.
+func (self *testingAdvancedSettings) requireNoAsk(t *testing.T, what string) {
+	t.Helper()
+	select {
+	case ask := <-self.asks.asked:
+		t.Fatalf("%s: the carriers were asked for %+v", what, ask.args)
+	default:
+	}
 }
 
 func testingAdvancedRow(snapshot *AdvancedSettingsSnapshot, providerId *Id) *AdvancedSpeedRow {
@@ -293,13 +364,15 @@ func TestAdvancedSettingsReadsEverySource(t *testing.T) {
 	locationId := NewId()
 	device.connectLocation = &ConnectLocation{ConnectLocationId: &ConnectLocationId{LocationId: locationId}, Name: "a place"}
 	panel := newTestingAdvancedSettings(t, device)
+	panel.load(t)
+	panel.vc.SetCarriersWanted(true)
 	ask := panel.asks.next(t)
 	if ask.args.LocationId == nil || ask.args.LocationId.Cmp(locationId) != 0 {
 		t.Fatalf("the carriers were asked for %+v", ask.args)
 	}
 	ask.answer(&ProviderCarrier{CarrierId: "carrier-a", Name: "Carrier A", ProviderCount: 7})
-	snapshot := panel.listener.until(t, "the first read", func(snapshot *AdvancedSettingsSnapshot) bool {
-		return snapshot.Loaded && !snapshot.CarriersLoading && len(snapshot.SpeedRows.getAll()) == 1
+	snapshot := panel.listener.until(t, "the carriers", func(snapshot *AdvancedSettingsSnapshot) bool {
+		return !snapshot.CarriersLoading && len(snapshot.Carriers.getAll()) == 1
 	})
 	if snapshot.MinProviders != 2 || snapshot.MaxProviders != 4 || snapshot.MinProvidersLowerBound != 1 || snapshot.MaxProvidersLowerBound != 2 ||
 		snapshot.MinProvidersUpperBound != panel.localState.GetMinProvidersUpperBound() || snapshot.MaxProvidersUpperBound != panel.localState.GetMaxProvidersUpperBound() {
@@ -328,7 +401,7 @@ func TestAdvancedSettingsReadsEverySource(t *testing.T) {
 // the carrier chosen with them.
 func TestAdvancedSettingsFollowTheLocalState(t *testing.T) {
 	panel := newTestingAdvancedSettings(t, newTestingAdvancedSettingsDevice())
-	panel.load(t, &ProviderCarrier{CarrierId: "carrier-a", Name: "Carrier A", ProviderCount: 7})
+	panel.loadWithCarriers(t, &ProviderCarrier{CarrierId: "carrier-a", Name: "Carrier A", ProviderCount: 7})
 
 	panel.vc.SetCarrier("carrier-a", "Carrier A")
 	snapshot := panel.listener.next(t, "the carrier chosen")
@@ -386,12 +459,12 @@ func TestAdvancedSettingsFollowThePerformanceProfile(t *testing.T) {
 	}
 }
 
-// A change of the connect location asks for its carriers: the old list goes
-// while the ask is out, and the answer is the list.
+// A change of the connect location, the carriers wanted, asks for its
+// carriers: the old list goes while the ask is out, and the answer is the list.
 func TestAdvancedSettingsAskForTheCarriersOfANewLocation(t *testing.T) {
 	device := newTestingAdvancedSettingsDevice()
 	panel := newTestingAdvancedSettings(t, device)
-	panel.load(t, &ProviderCarrier{CarrierId: "carrier-a", Name: "Carrier A", ProviderCount: 7})
+	panel.loadWithCarriers(t, &ProviderCarrier{CarrierId: "carrier-a", Name: "Carrier A", ProviderCount: 7})
 
 	groupId := NewId()
 	device.setConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{LocationGroupId: groupId}, Name: "a collection"})
@@ -414,7 +487,7 @@ func TestAdvancedSettingsAskForTheCarriersOfANewLocation(t *testing.T) {
 func TestAdvancedSettingsDropAStaleCarrierAnswer(t *testing.T) {
 	device := newTestingAdvancedSettingsDevice()
 	panel := newTestingAdvancedSettings(t, device)
-	panel.load(t)
+	panel.loadWithCarriers(t)
 
 	device.setConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{LocationId: NewId()}, Name: "first"})
 	first := panel.asks.next(t)
@@ -655,5 +728,185 @@ func TestAdvancedSettingsCloseLeavesNoListenerSubscribed(t *testing.T) {
 	panel.vc.SetResidentialOnly(true)
 	if panel.localState.GetResidentialOnly() {
 		t.Fatal("an action ran after Close")
+	}
+}
+
+// Sets the device's performance profile and tells its listeners.
+func (self *testingAdvancedSettingsDevice) setProfile(profile *PerformanceProfile) {
+	func() {
+		self.advancedLock.Lock()
+		defer self.advancedLock.Unlock()
+		copied := *profile
+		self.profile = &copied
+	}()
+	for _, listener := range self.profileListeners.Get() {
+		listener.PerformanceProfileChanged(profile)
+	}
+}
+
+// The backup row picks only with Fixed IP on and Unique IP off, in every mode,
+// and the carrier row only with Unique IP off; a greyed row carries its reason,
+// Unique IP's first (owner, 2026-12-08: the backup row shows in every mode).
+// Each combination is a panel's first read of the device's profile, as the
+// connect drawer builds it, and of the local state. Before, the snapshot said
+// only whether the mode could use Fixed IP at all, which every mode can since
+// Fixed IP came to Auto, so the backup row read as usable with Fixed IP off.
+func TestAdvancedSettingsRowsForEveryFixedIpAndUniqueIp(t *testing.T) {
+	cases := []struct {
+		mode           WindowType
+		fixedIp        bool
+		uniqueIp       bool
+		backupEnabled  bool
+		backupReason   string
+		carrierEnabled bool
+		carrierReason  string
+	}{
+		{mode: WindowTypeAuto, fixedIp: false, uniqueIp: false, backupEnabled: false, backupReason: AdvancedRowReasonFixedIpOff, carrierEnabled: true, carrierReason: AdvancedRowReasonNone},
+		{mode: WindowTypeAuto, fixedIp: false, uniqueIp: true, backupEnabled: false, backupReason: AdvancedRowReasonUniqueIp, carrierEnabled: false, carrierReason: AdvancedRowReasonUniqueIp},
+		{mode: WindowTypeAuto, fixedIp: true, uniqueIp: false, backupEnabled: true, backupReason: AdvancedRowReasonNone, carrierEnabled: true, carrierReason: AdvancedRowReasonNone},
+		{mode: WindowTypeAuto, fixedIp: true, uniqueIp: true, backupEnabled: false, backupReason: AdvancedRowReasonUniqueIp, carrierEnabled: false, carrierReason: AdvancedRowReasonUniqueIp},
+		{mode: WindowTypeQuality, fixedIp: false, uniqueIp: false, backupEnabled: false, backupReason: AdvancedRowReasonFixedIpOff, carrierEnabled: true, carrierReason: AdvancedRowReasonNone},
+		{mode: WindowTypeQuality, fixedIp: false, uniqueIp: true, backupEnabled: false, backupReason: AdvancedRowReasonUniqueIp, carrierEnabled: false, carrierReason: AdvancedRowReasonUniqueIp},
+		{mode: WindowTypeQuality, fixedIp: true, uniqueIp: false, backupEnabled: true, backupReason: AdvancedRowReasonNone, carrierEnabled: true, carrierReason: AdvancedRowReasonNone},
+		{mode: WindowTypeQuality, fixedIp: true, uniqueIp: true, backupEnabled: false, backupReason: AdvancedRowReasonUniqueIp, carrierEnabled: false, carrierReason: AdvancedRowReasonUniqueIp},
+		{mode: WindowTypeSpeed, fixedIp: false, uniqueIp: false, backupEnabled: false, backupReason: AdvancedRowReasonFixedIpOff, carrierEnabled: true, carrierReason: AdvancedRowReasonNone},
+		{mode: WindowTypeSpeed, fixedIp: false, uniqueIp: true, backupEnabled: false, backupReason: AdvancedRowReasonUniqueIp, carrierEnabled: false, carrierReason: AdvancedRowReasonUniqueIp},
+		{mode: WindowTypeSpeed, fixedIp: true, uniqueIp: false, backupEnabled: true, backupReason: AdvancedRowReasonNone, carrierEnabled: true, carrierReason: AdvancedRowReasonNone},
+		{mode: WindowTypeSpeed, fixedIp: true, uniqueIp: true, backupEnabled: false, backupReason: AdvancedRowReasonUniqueIp, carrierEnabled: false, carrierReason: AdvancedRowReasonUniqueIp},
+	}
+	for _, rowCase := range cases {
+		localState := testingAdvancedLocalState(t)
+		if err := localState.SetUniqueIp(rowCase.uniqueIp); err != nil {
+			t.Fatal(err)
+		}
+		device := newTestingAdvancedSettingsDevice()
+		device.profile = localState.BuildPerformanceProfile(rowCase.mode, rowCase.fixedIp, false, false)
+		panel := newTestingAdvancedSettingsOver(t, device, localState)
+		snapshot := panel.load(t)
+		if snapshot.UniqueIp != rowCase.uniqueIp ||
+			snapshot.FixedIpBackupEnabled != rowCase.backupEnabled || snapshot.FixedIpBackupReason != rowCase.backupReason ||
+			snapshot.CarrierEnabled != rowCase.carrierEnabled || snapshot.CarrierReason != rowCase.carrierReason {
+			t.Errorf("%s, fixed ip %t, unique ip %t: backup %t %q, carrier %t %q; want backup %t %q, carrier %t %q",
+				rowCase.mode, rowCase.fixedIp, rowCase.uniqueIp,
+				snapshot.FixedIpBackupEnabled, snapshot.FixedIpBackupReason, snapshot.CarrierEnabled, snapshot.CarrierReason,
+				rowCase.backupEnabled, rowCase.backupReason, rowCase.carrierEnabled, rowCase.carrierReason)
+		}
+		panel.vc.Close()
+	}
+}
+
+// The rows follow Unique IP and the Fixed IP switch as they change, each change
+// one notification: Unique IP on greys both rows with its reason, off again
+// lets them pick, and Fixed IP off greys the backup row alone.
+func TestAdvancedSettingsRowsFollowFixedIpAndUniqueIp(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	device := newTestingAdvancedSettingsDevice()
+	device.profile = localState.BuildPerformanceProfile(WindowTypeQuality, true, false, false)
+	panel := newTestingAdvancedSettingsOver(t, device, localState)
+	if snapshot := panel.load(t); !snapshot.FixedIpBackupEnabled || !snapshot.CarrierEnabled {
+		t.Fatalf("Fixed IP on, Unique IP off: %+v", snapshot)
+	}
+
+	panel.vc.SetUniqueIp(true)
+	snapshot := panel.listener.next(t, "Unique IP on")
+	if snapshot.FixedIpBackupEnabled || snapshot.FixedIpBackupReason != AdvancedRowReasonUniqueIp ||
+		snapshot.CarrierEnabled || snapshot.CarrierReason != AdvancedRowReasonUniqueIp {
+		t.Fatalf("Unique IP on: %+v", snapshot)
+	}
+	panel.vc.SetUniqueIp(false)
+	if snapshot := panel.listener.next(t, "Unique IP off"); !snapshot.FixedIpBackupEnabled || !snapshot.CarrierEnabled {
+		t.Fatalf("Unique IP off: %+v", snapshot)
+	}
+
+	device.setProfile(localState.BuildPerformanceProfile(WindowTypeQuality, false, false, false))
+	snapshot = panel.listener.next(t, "Fixed IP off")
+	if snapshot.FixedIpBackupEnabled || snapshot.FixedIpBackupReason != AdvancedRowReasonFixedIpOff ||
+		!snapshot.CarrierEnabled || snapshot.CarrierReason != AdvancedRowReasonNone {
+		t.Fatalf("Fixed IP off: %+v", snapshot)
+	}
+}
+
+// The carriers are asked for only once the app wants them: none at the open,
+// none for a change of the connect location while they are not wanted, which
+// forgets the last location's, and one for the location when they become
+// wanted (owner, 2026-12-08: a controller kept open with the connect screen
+// must not cost an API call at app open).
+func TestAdvancedSettingsAskForNoCarriersUntilWanted(t *testing.T) {
+	device := newTestingAdvancedSettingsDevice()
+	panel := newTestingAdvancedSettings(t, device)
+	panel.load(t)
+	panel.requireNoAsk(t, "opened")
+
+	locationId := NewId()
+	refreshes := panel.refreshCount()
+	device.setConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{LocationId: locationId}, Name: "a place"})
+	panel.waitRefreshes(t, refreshes+1)
+	panel.requireNoAsk(t, "a new location, the carriers not wanted")
+
+	panel.vc.SetCarriersWanted(true)
+	ask := panel.asks.next(t)
+	if ask.args.LocationId == nil || ask.args.LocationId.Cmp(locationId) != 0 {
+		t.Fatalf("the carriers were asked for %+v", ask.args)
+	}
+	ask.answer(&ProviderCarrier{CarrierId: "carrier-a", Name: "Carrier A", ProviderCount: 7})
+	snapshot := panel.listener.until(t, "the carriers", func(snapshot *AdvancedSettingsSnapshot) bool {
+		return !snapshot.CarriersLoading && len(snapshot.Carriers.getAll()) == 1
+	})
+	if snapshot.Carriers.getAll()[0].CarrierId != "carrier-a" {
+		t.Fatalf("the carriers: %+v", snapshot.Carriers.getAll())
+	}
+}
+
+// A change of the connect location asks again only while the carriers are
+// wanted: once they are not, a change asks nothing and forgets the list, and
+// wanted again they are asked for at once.
+func TestAdvancedSettingsAskOnALocationChangeOnlyWhileWanted(t *testing.T) {
+	device := newTestingAdvancedSettingsDevice()
+	panel := newTestingAdvancedSettings(t, device)
+	panel.loadWithCarriers(t, &ProviderCarrier{CarrierId: "carrier-a", Name: "Carrier A", ProviderCount: 7})
+
+	device.setConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{LocationId: NewId()}, Name: "wanted"})
+	panel.asks.next(t).answer(&ProviderCarrier{CarrierId: "carrier-b", Name: "Carrier B", ProviderCount: 4})
+	panel.listener.until(t, "the new location's carriers", func(snapshot *AdvancedSettingsSnapshot) bool {
+		carriers := snapshot.Carriers.getAll()
+		return !snapshot.CarriersLoading && len(carriers) == 1 && carriers[0].CarrierId == "carrier-b"
+	})
+
+	panel.vc.SetCarriersWanted(false)
+	refreshes := panel.refreshCount()
+	device.setConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{LocationId: NewId()}, Name: "not wanted"})
+	panel.waitRefreshes(t, refreshes+1)
+	panel.requireNoAsk(t, "a new location, the carriers no longer wanted")
+	if snapshot := panel.vc.GetSnapshot(); len(snapshot.Carriers.getAll()) != 0 || snapshot.CarriersLoading {
+		t.Fatalf("the last location's carriers stayed: %+v", snapshot.Carriers.getAll())
+	}
+
+	panel.vc.SetCarriersWanted(true)
+	panel.asks.next(t)
+}
+
+// A snapshot read right after the open already carries the stored settings,
+// their bounds and chips, and is loaded: they are local reads (owner,
+// 2026-12-08: Android drew an empty sheet until the first notification).
+func TestAdvancedSettingsSnapshotRightAfterOpenHasTheStoredSettings(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.SetMaxProviders(6); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.SetResidentialOnly(true); err != nil {
+		t.Fatal(err)
+	}
+	device := newTestingAdvancedSettingsDevice()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newAdvancedSettingsViewControllerWith(ctx, device, localState, newTestingCarrierAsks().find, testingSpeedCheckSettings())
+	defer vc.Close()
+	snapshot := vc.GetSnapshot()
+	if !snapshot.Loaded || snapshot.MaxProviders != 6 || snapshot.MinProviders != 2 || !snapshot.ResidentialOnly ||
+		snapshot.MinProvidersLowerBound != 1 || snapshot.MaxProvidersUpperBound != localState.GetMaxProvidersUpperBound() {
+		t.Fatalf("right after the open: %+v", snapshot)
+	}
+	if kinds := testingSummaryKinds(snapshot.Chips); len(kinds) != 2 || kinds[0] != AdvancedSummaryKindProviders || kinds[1] != AdvancedSummaryKindResidentialOnly {
+		t.Fatalf("the chips right after the open: %v", kinds)
 	}
 }

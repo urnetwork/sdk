@@ -100,6 +100,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 /* ----- constants ----- */
 
+#define URNET_ADVANCED_ROW_REASON_FIXED_IP_OFF "fixed_ip_off"
+#define URNET_ADVANCED_ROW_REASON_NONE ""
+#define URNET_ADVANCED_ROW_REASON_UNIQUE_IP "unique_ip"
 #define URNET_ADVANCED_SUMMARY_KIND_CARRIER "carrier"
 #define URNET_ADVANCED_SUMMARY_KIND_EXCLUDED_LOCATIONS "excluded_locations"
 #define URNET_ADVANCED_SUMMARY_KIND_FIXED_IP_BACKUP "fixed_ip_backup"
@@ -849,6 +852,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_ALPHA_SYMBOL "SN25α"
 #define URNET_SN_CHAIN_ID_MAINNET 964
 #define URNET_SN_CHAIN_ID_TESTNET 945
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_CONNECT_WALLET "connect_wallet"
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_OTHER "other"
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_UNREACHABLE "unreachable"
 #define URNET_SN_CLAIM_ACTION_CLAIM_NOW "claim_now"
 #define URNET_SN_CLAIM_ACTION_NONE "none"
 #define URNET_SN_CLAIM_ACTION_SELF_CLAIM "self_claim"
@@ -1448,6 +1454,8 @@ typedef void (*urnet_receive_packet_cb)(void* user_data, int64_t ip_version, int
 typedef void (*urnet_receive_packet_batch_cb)(void* user_data, const uint8_t* packet_batch_bytes, int32_t packet_batch_bytes_len);
 /* ReceivePackets */
 typedef void (*urnet_receive_packets_cb)(void* user_data, uint64_t packet_batch);
+/* RedeemBalanceCodeAndClassifyCallback */
+typedef void (*urnet_redeem_balance_code_and_classify_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RedeemBalanceCodeCallback */
 typedef void (*urnet_redeem_balance_code_cb)(void* user_data, const char* result_json, const char* err_param);
 /* ReferralCodeFetchErrorListener */
@@ -1668,6 +1676,7 @@ void urnet_advanced_settings_view_controller_remove_provider(uint64_t self, cons
 void urnet_advanced_settings_view_controller_remove_slow_providers(uint64_t self);
 void urnet_advanced_settings_view_controller_reset_to_defaults(uint64_t self);
 void urnet_advanced_settings_view_controller_set_carrier(uint64_t self, const char* carrier_id, const char* carrier_name);
+void urnet_advanced_settings_view_controller_set_carriers_wanted(uint64_t self, bool wanted);
 void urnet_advanced_settings_view_controller_set_fixed_ip_backup(uint64_t self, const char* location_json);
 void urnet_advanced_settings_view_controller_set_max_providers(uint64_t self, int64_t max_providers);
 void urnet_advanced_settings_view_controller_set_min_providers(uint64_t self, int64_t min_providers);
@@ -1779,6 +1788,7 @@ uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
+void urnet_api_redeem_balance_code_and_classify(uint64_t self, const char* secret, urnet_redeem_balance_code_and_classify_cb callback_result, void* callback_user_data);
 void urnet_api_refresh_jwt(uint64_t self, urnet_refresh_jwt_cb callback_result, void* callback_user_data);
 char* urnet_api_refresh_jwt_sync(uint64_t self, char** out_error);
 void urnet_api_regenerate_seedphrase(uint64_t self, const char* args_json, urnet_regenerate_seedphrase_cb callback_result, void* callback_user_data);
@@ -3393,6 +3403,7 @@ char* urnet_x_sign_in_attempt_start_url(uint64_t self, const char* api_url);
 
 double urnet_alpha_from_rao(int64_t rao);
 bool urnet_auth_email_change_error_ends_request(const char* err_param_json);
+char* urnet_balance_code_redeem_classification_for(const char* result_json, const char* redeemed_codes_json, const char* secret);
 void urnet_bittensor_convert_estimate(const char* settings_json, const char* coldkey_ss58, int64_t amount_rao, urnet_bittensor_convert_estimate_cb callback_result, void* callback_user_data);
 void urnet_bittensor_convert_estimate_for_burn(const char* settings_json, const char* coldkey_ss58, urnet_bittensor_convert_estimate_cb callback_result, void* callback_user_data);
 void urnet_bittensor_convert_submit(const char* settings_json, const char* mnemonic, const char* estimate_json, urnet_bittensor_convert_submit_cb callback_result, void* callback_user_data);
@@ -3634,6 +3645,7 @@ char* urnet_new_widget_added_event(const char* kind);
 uint64_t urnet_new_x_sign_in_attempt(const char* platform, char** out_error);
 char* urnet_normal_env_name(const char* env_name);
 char* urnet_normal_extender_gossip_mode(const char* mode);
+char* urnet_normalize_balance_code_secret(const char* secret);
 char* urnet_normalize_bittensor_signature(const char* signature);
 char* urnet_normalize_dns_preset_personal_id(const char* preset_id, const char* input);
 char* urnet_normalize_email_change_code(const char* code);
@@ -3692,6 +3704,7 @@ double urnet_sn_claim_gas_top_up_tao(int64_t pending_claim_count);
 bool urnet_sn_claim_needs_gas(bool claim_needed_gas, bool balance_known, double balance_tao);
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
+char* urnet_sn_claims_read_error_kind(const char* code, const char* message);
 char* urnet_sn_ctf_client_of(const char* answer_json);
 char* urnet_sn_ctf_client_of_response(int64_t status_code, const char* answer_json, bool network_credential);
 char* urnet_sn_fleet_binding_digest(const char* binding_json, char** out_error);
@@ -3921,11 +3934,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Chips: AdvancedSummaryItemList | null
  *   CarrierId: string
  *   CarrierName: string
+ *   CarrierEnabled: boolean
+ *   CarrierReason: string
  *   Carriers: AdvancedCarrierList | null
  *   CarriersLoading: boolean
  *   CarriersFailed: boolean
  *   FixedIpBackup: ConnectLocation | null
  *   FixedIpBackupAvailable: boolean
+ *   FixedIpBackupEnabled: boolean
+ *   FixedIpBackupReason: string
  *   ExitFilterStatus: string
  *   SpeedConnected: boolean
  *   SpeedRunning: boolean
@@ -4195,6 +4212,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   expires_in?: number
  *   message_template?: string
  *   error?: ApiError | null
+ */
+
+/* BalanceCodeRedeemClassification (json):
+ *   outcome: string
+ *   added_byte_count: number
+ *   pro?: RedeemBalanceCodePro | null
+ *   refusal_message?: string
  */
 
 /* BittensorChallengeMessage (json):

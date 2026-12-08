@@ -26,6 +26,7 @@ EXPORTS
 	urnet_advanced_settings_view_controller_remove_slow_providers
 	urnet_advanced_settings_view_controller_reset_to_defaults
 	urnet_advanced_settings_view_controller_set_carrier
+	urnet_advanced_settings_view_controller_set_carriers_wanted
 	urnet_advanced_settings_view_controller_set_fixed_ip_backup
 	urnet_advanced_settings_view_controller_set_max_providers
 	urnet_advanced_settings_view_controller_set_min_providers
@@ -135,6 +136,7 @@ EXPORTS
 	urnet_api_open_network_menu_view_controller
 	urnet_api_open_pro_features_view_controller
 	urnet_api_redeem_balance_code
+	urnet_api_redeem_balance_code_and_classify
 	urnet_api_refresh_jwt
 	urnet_api_refresh_jwt_sync
 	urnet_api_regenerate_seedphrase
@@ -215,6 +217,7 @@ EXPORTS
 	urnet_async_local_state_set_by_client_jwt
 	urnet_async_local_state_set_by_jwt
 	urnet_auth_email_change_error_ends_request
+	urnet_balance_code_redeem_classification_for
 	urnet_bittensor_convert_estimate
 	urnet_bittensor_convert_estimate_for_burn
 	urnet_bittensor_convert_submit
@@ -1480,6 +1483,7 @@ EXPORTS
 	urnet_new_x_sign_in_attempt
 	urnet_normal_env_name
 	urnet_normal_extender_gossip_mode
+	urnet_normalize_balance_code_secret
 	urnet_normalize_bittensor_signature
 	urnet_normalize_dns_preset_personal_id
 	urnet_normalize_email_change_code
@@ -1735,6 +1739,7 @@ EXPORTS
 	urnet_sn_claim_needs_gas
 	urnet_sn_claim_transactions_for
 	urnet_sn_claims_for
+	urnet_sn_claims_read_error_kind
 	urnet_sn_ctf_client_of
 	urnet_sn_ctf_client_of_response
 	urnet_sn_fleet_binding_digest

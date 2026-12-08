@@ -181,6 +181,7 @@ public interface Raw extends Library {
   interface urnet_receive_packet_cb extends Callback { void invoke(Pointer a0, long a1, long a2, Pointer a3, int a4); }
   interface urnet_receive_packet_batch_cb extends Callback { void invoke(Pointer a0, Pointer a1, int a2); }
   interface urnet_receive_packets_cb extends Callback { void invoke(Pointer a0, long a1); }
+  interface urnet_redeem_balance_code_and_classify_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_redeem_balance_code_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_referral_code_fetch_error_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_referral_code_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -338,6 +339,7 @@ public interface Raw extends Library {
   void urnet_advanced_settings_view_controller_remove_slow_providers(long a0);
   void urnet_advanced_settings_view_controller_reset_to_defaults(long a0);
   void urnet_advanced_settings_view_controller_set_carrier(long a0, String a1, String a2);
+  void urnet_advanced_settings_view_controller_set_carriers_wanted(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_fixed_ip_backup(long a0, String a1);
   void urnet_advanced_settings_view_controller_set_max_providers(long a0, long a1);
   void urnet_advanced_settings_view_controller_set_min_providers(long a0, long a1);
@@ -446,6 +448,7 @@ public interface Raw extends Library {
   long urnet_api_open_network_menu_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
   void urnet_api_redeem_balance_code(long a0, String a1, urnet_redeem_balance_code_cb a2, Pointer a3);
+  void urnet_api_redeem_balance_code_and_classify(long a0, String a1, urnet_redeem_balance_code_and_classify_cb a2, Pointer a3);
   void urnet_api_refresh_jwt(long a0, urnet_refresh_jwt_cb a1, Pointer a2);
   Pointer urnet_api_refresh_jwt_sync(long a0, PointerByReference a1);
   void urnet_api_regenerate_seedphrase(long a0, String a1, urnet_regenerate_seedphrase_cb a2, Pointer a3);
@@ -1815,6 +1818,7 @@ public interface Raw extends Library {
   Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1);
   double urnet_alpha_from_rao(long a0);
   byte urnet_auth_email_change_error_ends_request(String a0);
+  Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2);
   void urnet_bittensor_convert_estimate(String a0, String a1, long a2, urnet_bittensor_convert_estimate_cb a3, Pointer a4);
   void urnet_bittensor_convert_estimate_for_burn(String a0, String a1, urnet_bittensor_convert_estimate_cb a2, Pointer a3);
   void urnet_bittensor_convert_submit(String a0, String a1, String a2, urnet_bittensor_convert_submit_cb a3, Pointer a4);
@@ -2056,6 +2060,7 @@ public interface Raw extends Library {
   long urnet_new_x_sign_in_attempt(String a0, PointerByReference a1);
   Pointer urnet_normal_env_name(String a0);
   Pointer urnet_normal_extender_gossip_mode(String a0);
+  Pointer urnet_normalize_balance_code_secret(String a0);
   Pointer urnet_normalize_bittensor_signature(String a0);
   Pointer urnet_normalize_dns_preset_personal_id(String a0, String a1);
   Pointer urnet_normalize_email_change_code(String a0);
@@ -2114,6 +2119,7 @@ public interface Raw extends Library {
   byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2);
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
+  Pointer urnet_sn_claims_read_error_kind(String a0, String a1);
   Pointer urnet_sn_ctf_client_of(String a0);
   Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2);
   Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1);

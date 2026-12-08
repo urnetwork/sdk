@@ -146,6 +146,9 @@ protected:
 /* what a function whose result is an error id answers when the call could not run */
 inline constexpr const char* ErrorIdInternal = URNET_ERROR_ID_INTERNAL;
 
+inline constexpr const char* AdvancedRowReasonFixedIpOff = "fixed_ip_off";
+inline constexpr const char* AdvancedRowReasonNone = "";
+inline constexpr const char* AdvancedRowReasonUniqueIp = "unique_ip";
 inline constexpr const char* AdvancedSummaryKindCarrier = "carrier";
 inline constexpr const char* AdvancedSummaryKindExcludedLocations = "excluded_locations";
 inline constexpr const char* AdvancedSummaryKindFixedIpBackup = "fixed_ip_backup";
@@ -917,6 +920,9 @@ inline constexpr const char* SnClaimStatusClaimed = "claimed";
 inline constexpr const char* SnClaimStatusExpired = "expired";
 inline constexpr const char* SnClaimStatusNotFinalized = "not-finalized";
 inline constexpr const char* SnClaimStatusOpen = "open";
+inline constexpr const char* SnClaimsReadErrorKindConnectWallet = "connect_wallet";
+inline constexpr const char* SnClaimsReadErrorKindOther = "other";
+inline constexpr const char* SnClaimsReadErrorKindUnreachable = "unreachable";
 inline constexpr const char* SnCtfReasonCountryChanged = "country_changed";
 inline constexpr const char* SnCtfReasonDuplicateAddress = "duplicate_address";
 inline constexpr const char* SnCtfReasonHeadBound = "head_bound";
@@ -1303,6 +1309,8 @@ struct AuthVerifySendArgs;
 struct AuthVerifySendResult;
 struct AuthWalletChallengeArgs;
 struct AuthWalletChallengeResult;
+struct RedeemBalanceCodePro;
+struct BalanceCodeRedeemClassification;
 struct BittensorChallengeMessage;
 struct BittensorConvertEstimateResult;
 struct BittensorConvertReceipt;
@@ -1568,7 +1576,6 @@ struct ProxyDeviceSettings;
 struct PublicAccountApiKey;
 struct RedeemBalanceCodeArgs;
 struct RedeemBalanceCodeError;
-struct RedeemBalanceCodePro;
 struct RedeemBalanceCodeTransferBalance;
 struct RedeemBalanceCodeResult;
 struct RedeemedBalanceCode;
@@ -2052,11 +2059,15 @@ struct AdvancedSettingsSnapshot {
 	std::optional<AdvancedSummaryItemList> Chips;
 	std::string CarrierId{};
 	std::string CarrierName{};
+	bool CarrierEnabled{};
+	std::string CarrierReason{};
 	std::optional<AdvancedCarrierList> Carriers;
 	bool CarriersLoading{};
 	bool CarriersFailed{};
 	std::optional<ConnectLocation> FixedIpBackup;
 	bool FixedIpBackupAvailable{};
+	bool FixedIpBackupEnabled{};
+	std::string FixedIpBackupReason{};
 	std::string ExitFilterStatus{};
 	bool SpeedConnected{};
 	bool SpeedRunning{};
@@ -2422,6 +2433,19 @@ struct AuthWalletChallengeResult {
 	std::optional<int64_t> expires_in;
 	std::optional<std::string> message_template;
 	std::optional<ApiError> error;
+};
+
+struct RedeemBalanceCodePro {
+	std::optional<std::string> start_time;
+	std::optional<std::string> end_time;
+	bool queued{};
+};
+
+struct BalanceCodeRedeemClassification {
+	std::string outcome{};
+	int64_t added_byte_count{};
+	std::optional<RedeemBalanceCodePro> pro;
+	std::optional<std::string> refusal_message;
 };
 
 struct BittensorChallengeMessage {
@@ -4883,12 +4907,6 @@ struct RedeemBalanceCodeError {
 	std::optional<std::string> code;
 };
 
-struct RedeemBalanceCodePro {
-	std::optional<std::string> start_time;
-	std::optional<std::string> end_time;
-	bool queued{};
-};
-
 struct RedeemBalanceCodeTransferBalance {
 	std::optional<std::string> transfer_balance_id;
 	std::optional<std::string> start_time;
@@ -6446,6 +6464,10 @@ inline void to_json(nlohmann::json& j, const AuthWalletChallengeArgs& v);
 inline void from_json(const nlohmann::json& j, AuthWalletChallengeArgs& v);
 inline void to_json(nlohmann::json& j, const AuthWalletChallengeResult& v);
 inline void from_json(const nlohmann::json& j, AuthWalletChallengeResult& v);
+inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v);
+inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v);
+inline void to_json(nlohmann::json& j, const BalanceCodeRedeemClassification& v);
+inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& v);
 inline void to_json(nlohmann::json& j, const BittensorChallengeMessage& v);
 inline void from_json(const nlohmann::json& j, BittensorChallengeMessage& v);
 inline void to_json(nlohmann::json& j, const BittensorConvertEstimateResult& v);
@@ -6976,8 +6998,6 @@ inline void to_json(nlohmann::json& j, const RedeemBalanceCodeArgs& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeArgs& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeError& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v);
-inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v);
-inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeTransferBalance& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeTransferBalance& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeResult& v);
@@ -8351,6 +8371,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	}
 	j["CarrierId"] = v.CarrierId;
 	j["CarrierName"] = v.CarrierName;
+	j["CarrierEnabled"] = v.CarrierEnabled;
+	j["CarrierReason"] = v.CarrierReason;
 	if (v.Carriers) {
 		j["Carriers"] = *v.Carriers;
 	}
@@ -8360,6 +8382,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 		j["FixedIpBackup"] = *v.FixedIpBackup;
 	}
 	j["FixedIpBackupAvailable"] = v.FixedIpBackupAvailable;
+	j["FixedIpBackupEnabled"] = v.FixedIpBackupEnabled;
+	j["FixedIpBackupReason"] = v.FixedIpBackupReason;
 	j["ExitFilterStatus"] = v.ExitFilterStatus;
 	j["SpeedConnected"] = v.SpeedConnected;
 	j["SpeedRunning"] = v.SpeedRunning;
@@ -8412,6 +8436,12 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	if (auto it = j.find("CarrierName"); it != j.end() && !it->is_null()) {
 		it->get_to(v.CarrierName);
 	}
+	if (auto it = j.find("CarrierEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierEnabled);
+	}
+	if (auto it = j.find("CarrierReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierReason);
+	}
 	if (auto it = j.find("Carriers"); it != j.end() && !it->is_null()) {
 		AdvancedCarrierList tmp{};
 		it->get_to(tmp);
@@ -8430,6 +8460,12 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	}
 	if (auto it = j.find("FixedIpBackupAvailable"); it != j.end() && !it->is_null()) {
 		it->get_to(v.FixedIpBackupAvailable);
+	}
+	if (auto it = j.find("FixedIpBackupEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FixedIpBackupEnabled);
+	}
+	if (auto it = j.find("FixedIpBackupReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FixedIpBackupReason);
 	}
 	if (auto it = j.find("ExitFilterStatus"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExitFilterStatus);
@@ -10339,6 +10375,68 @@ inline void from_json(const nlohmann::json& j, AuthWalletChallengeResult& v) {
 		ApiError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v) {
+	j = nlohmann::json::object();
+	if (v.start_time) {
+		j["start_time"] = *v.start_time;
+	}
+	if (v.end_time) {
+		j["end_time"] = *v.end_time;
+	}
+	j["queued"] = v.queued;
+}
+inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("start_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.start_time = std::move(tmp);
+	}
+	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.end_time = std::move(tmp);
+	}
+	if (auto it = j.find("queued"); it != j.end() && !it->is_null()) {
+		it->get_to(v.queued);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BalanceCodeRedeemClassification& v) {
+	j = nlohmann::json::object();
+	j["outcome"] = v.outcome;
+	j["added_byte_count"] = v.added_byte_count;
+	if (v.pro) {
+		j["pro"] = *v.pro;
+	}
+	if (v.refusal_message) {
+		j["refusal_message"] = *v.refusal_message;
+	}
+}
+inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
+		it->get_to(v.outcome);
+	}
+	if (auto it = j.find("added_byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.added_byte_count);
+	}
+	if (auto it = j.find("pro"); it != j.end() && !it->is_null()) {
+		RedeemBalanceCodePro tmp{};
+		it->get_to(tmp);
+		v.pro = std::move(tmp);
+	}
+	if (auto it = j.find("refusal_message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refusal_message = std::move(tmp);
 	}
 }
 
@@ -21415,35 +21513,6 @@ inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v) {
 	}
 }
 
-inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v) {
-	j = nlohmann::json::object();
-	if (v.start_time) {
-		j["start_time"] = *v.start_time;
-	}
-	if (v.end_time) {
-		j["end_time"] = *v.end_time;
-	}
-	j["queued"] = v.queued;
-}
-inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("start_time"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.start_time = std::move(tmp);
-	}
-	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.end_time = std::move(tmp);
-	}
-	if (auto it = j.find("queued"); it != j.end() && !it->is_null()) {
-		it->get_to(v.queued);
-	}
-}
-
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeTransferBalance& v) {
 	j = nlohmann::json::object();
 	if (v.transfer_balance_id) {
@@ -27995,6 +28064,7 @@ using PurchaseConfirmationListener = std::function<void(std::string state)>;
 using ReceivePacket = std::function<void(int64_t ip_version, int64_t ip_protocol, const uint8_t* packet, int32_t packet_len)>;
 using ReceivePacketBatch = std::function<void(const uint8_t* packet_batch_bytes, int32_t packet_batch_bytes_len)>;
 using ReceivePackets = std::function<void(PacketBatch packet_batch)>;
+using RedeemBalanceCodeAndClassifyCallback = std::function<void(std::optional<BalanceCodeRedeemClassification> result, std::optional<std::string> err_param)>;
 using RedeemBalanceCodeCallback = std::function<void(std::optional<RedeemBalanceCodeResult> result, std::optional<std::string> err_param)>;
 using ReferralCodeFetchErrorListener = std::function<void(std::string p0)>;
 using ReferralCodeListener = std::function<void(std::string p0)>;
@@ -28361,6 +28431,7 @@ public:
 	void removeSlowProviders() const;
 	void resetToDefaults() const;
 	void setCarrier(const std::string& carrier_id, const std::string& carrier_name) const;
+	void setCarriersWanted(bool wanted) const;
 	void setFixedIpBackup(const std::optional<ConnectLocation>& location) const;
 	void setMaxProviders(int64_t max_providers) const;
 	void setMinProviders(int64_t min_providers) const;
@@ -28475,6 +28546,7 @@ public:
 	NetworkMenuViewController openNetworkMenuViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
+	void redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const;
 	void refreshJwt(RefreshJwtCallback callback) const;
 	std::optional<RefreshJwtResult> refreshJwtSync() const;
 	void regenerateSeedphrase(const std::optional<RegenerateSeedphraseArgs>& args, RegenerateSeedphraseCallback callback) const;
@@ -35039,6 +35111,42 @@ inline void oneshot_receive_packets(void* user_data, uint64_t packet_batch) {
 	delete f;
 }
 
+inline void retained_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
+	try {
+		std::optional<BalanceCodeRedeemClassification> result_v;
+		if (result_json) {
+			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
+	try {
+		std::optional<BalanceCodeRedeemClassification> result_v;
+		if (result_json) {
+			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_redeem_balance_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RedeemBalanceCodeCallback*>(user_data);
 	try {
@@ -39371,6 +39479,9 @@ inline void AdvancedSettingsViewController::resetToDefaults() const {
 inline void AdvancedSettingsViewController::setCarrier(const std::string& carrier_id, const std::string& carrier_name) const {
 	urnet_advanced_settings_view_controller_set_carrier(handle(), carrier_id.c_str(), carrier_name.c_str());
 }
+inline void AdvancedSettingsViewController::setCarriersWanted(bool wanted) const {
+	urnet_advanced_settings_view_controller_set_carriers_wanted(handle(), wanted);
+}
 inline void AdvancedSettingsViewController::setFixedIpBackup(const std::optional<ConnectLocation>& location) const {
 	std::string location_json;
 	const char* location_c = nullptr;
@@ -40161,6 +40272,10 @@ inline void Api::redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& a
 	}
 	auto* callback_fn = callback ? new RedeemBalanceCodeCallback(std::move(callback)) : nullptr;
 	urnet_api_redeem_balance_code(handle(), args_c, callback_fn ? &detail::oneshot_redeem_balance_code : nullptr, callback_fn);
+}
+inline void Api::redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const {
+	auto* callback_fn = callback ? new RedeemBalanceCodeAndClassifyCallback(std::move(callback)) : nullptr;
+	urnet_api_redeem_balance_code_and_classify(handle(), secret.c_str(), callback_fn ? &detail::oneshot_redeem_balance_code_and_classify : nullptr, callback_fn);
 }
 inline void Api::refreshJwt(RefreshJwtCallback callback) const {
 	auto* callback_fn = callback ? new RefreshJwtCallback(std::move(callback)) : nullptr;
@@ -47122,6 +47237,26 @@ inline bool authEmailChangeErrorEndsRequest(const std::optional<AuthEmailChangeE
 	bool r = urnet_auth_email_change_error_ends_request(err_param_c);
 	return r;
 }
+inline std::optional<BalanceCodeRedeemClassification> balanceCodeRedeemClassificationFor(const std::optional<RedeemBalanceCodeResult>& result, const std::optional<RedeemedBalanceCodeList>& redeemed_codes, const std::string& secret) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	std::string redeemed_codes_json;
+	const char* redeemed_codes_c = nullptr;
+	if (redeemed_codes) {
+		redeemed_codes_json = nlohmann::json(*redeemed_codes).dump();
+		redeemed_codes_c = redeemed_codes_json.c_str();
+	}
+	char* r_c = urnet_balance_code_redeem_classification_for(result_c, redeemed_codes_c, secret.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BalanceCodeRedeemClassification>(r_s->c_str());
+}
 inline void bittensorConvertEstimate(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, int64_t amount_rao, BittensorConvertEstimateCallback callback) {
 	std::string settings_json;
 	const char* settings_c = nullptr;
@@ -48929,6 +49064,10 @@ inline std::string normalExtenderGossipMode(const std::string& mode) {
 	char* r_c = urnet_normal_extender_gossip_mode(mode.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string normalizeBalanceCodeSecret(const std::string& secret) {
+	char* r_c = urnet_normalize_balance_code_secret(secret.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string normalizeBittensorSignature(const std::string& signature) {
 	char* r_c = urnet_normalize_bittensor_signature(signature.c_str());
 	return detail::takeString(r_c);
@@ -49376,6 +49515,10 @@ inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const st
 	}
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
 	urnet_sn_claims_for(settings_c, coldkey_ss58.c_str(), from_epoch, callback_fn ? &detail::oneshot_sn_claims : nullptr, callback_fn);
+}
+inline std::string snClaimsReadErrorKind(const std::string& code, const std::string& message) {
+	char* r_c = urnet_sn_claims_read_error_kind(code.c_str(), message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<SnCtfClientResult> snCtfClientOf(const std::string& answer_json) {
 	char* r_c = urnet_sn_ctf_client_of(answer_json.c_str());
