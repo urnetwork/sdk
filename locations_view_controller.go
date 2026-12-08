@@ -117,15 +117,23 @@ type locationsNotification struct {
 // RequireModernProvider), since discovery under it draws only providers that
 // negotiate post-quantum encryption, so a location the device could never
 // connect to is not offered. A change of the setting asks again with the
-// latest filter. A controller without a device lists every location.
+// latest filter.
+//
+// A controller without a device (Api.OpenLocationsViewController,
+// NewLocationsViewControllerWithApi) has no profile to follow: the app tells
+// it the post-quantum setting of the profile it connects with
+// (SetPostQuantumEncryption), and a change asks again the same way. So an app
+// that holds no device, or whose device lives in another process, lists the
+// same locations as one that does.
 type LocationsViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	device Device
-	// an api-only controller (NewLocationsViewControllerWithApi) has no device:
-	// the browse needs nothing but the network space api, so a host without a
-	// device plane (a browser tab before the extension attaches) runs the same
-	// grouping and ordering as every app. Exactly one of device / api is set.
+	// an api-only controller has no device: the browse needs nothing but the
+	// network space api, so a host without a device plane (a desktop app with
+	// no session, an apple app whose device is in its extension, a browser tab
+	// before the extension attaches) runs the same grouping, ordering and
+	// filter as every app. Exactly one of device / api is set.
 	api *Api
 
 	stateLock sync.Mutex
@@ -134,8 +142,9 @@ type LocationsViewController struct {
 	filterCancel             context.CancelFunc
 	// the latest request's filter, which a post-quantum change asks again
 	filter string
-	// whether the device's profile has post-quantum encryption on, read when
-	// the controller opens and kept by the device's profile changes
+	// whether the profile has post-quantum encryption on: the device's, read
+	// when the controller opens and kept by its profile changes, or for an
+	// api-only controller the one the app tells (SetPostQuantumEncryption)
 	requireModernProvider bool
 	// a profile change arrived, so the opening read is no longer current
 	requireModernProviderNotified bool
@@ -217,11 +226,39 @@ func (self *LocationsViewController) requireModernProviderChanged(requireModernP
 // NewLocationsViewControllerWithApi opens the location browse over an api with
 // no device. It is the controller every app's location chooser renders, for
 // hosts that have a network member jwt but no device yet; the caller owns it
-// and must Close it.
+// and must Close it. It lists every location until SetPostQuantumEncryption
+// says the profile has post-quantum encryption on.
 func NewLocationsViewControllerWithApi(ctx context.Context, api *Api) *LocationsViewController {
+	return newLocationsViewControllerWithApi(ctx, api, false)
+}
+
+// OpenLocationsViewController opens the location browse on this api alone,
+// for an app that holds no device in its own process: a desktop app with no
+// session, or an apple app, whose device runs in its network extension. The
+// app tells it the post-quantum setting of the profile it connects with
+// (SetPostQuantumEncryption); until then it lists as the default profile does
+// (DefaultPostQuantumEncryption). The caller closes it; it ends with the api.
+func (self *Api) OpenLocationsViewController() *LocationsViewController {
+	return newLocationsViewControllerWithApi(self.ctx, self, DefaultPostQuantumEncryption)
+}
+
+func newLocationsViewControllerWithApi(ctx context.Context, api *Api, requireModernProvider bool) *LocationsViewController {
 	vc := newLocationsViewController(ctx, nil)
 	vc.api = api
+	vc.requireModernProvider = requireModernProvider
 	return vc
+}
+
+// SetPostQuantumEncryption tells a controller without a device whether the
+// profile the app connects with has post-quantum encryption on. While it is
+// on, the list holds only the locations with post-quantum supply, and a change
+// asks again with the latest filter. A controller with a device follows the
+// device's profile and ignores it.
+func (self *LocationsViewController) SetPostQuantumEncryption(postQuantumEncryption bool) {
+	if self.device != nil {
+		return
+	}
+	self.requireModernProviderChanged(postQuantumEncryption)
 }
 
 func (self *LocationsViewController) getApi() *Api {

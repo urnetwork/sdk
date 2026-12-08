@@ -1084,6 +1084,11 @@ inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
 inline constexpr const char* TrialStatusMessageThenMonthly = "trial_status_then_monthly";
 inline constexpr const char* TrialStatusMessageThenYearly = "trial_status_then_yearly";
 inline constexpr int64_t TunnelLocalPrefixLengthIpv6 = 64;
+inline constexpr const char* UserAuthKindEmail = "email";
+inline constexpr const char* UserAuthKindEmpty = "empty";
+inline constexpr const char* UserAuthKindInvalid = "invalid";
+inline constexpr const char* UserAuthKindInvalidPhone = "invalid_phone";
+inline constexpr const char* UserAuthKindPhone = "phone";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeInvalidSignature = "seeker_invalid_signature";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeLookupFailed = "seeker_lookup_failed";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeTokenNotFound = "seeker_token_not_found";
@@ -1688,6 +1693,7 @@ struct UpgradeGuestResult;
 struct UploadLogsError;
 struct UploadLogsFile;
 struct UploadLogsResult;
+struct UserAuthClassification;
 struct ValidateReferralCodeArgs;
 struct ValidateReferralCodeResult;
 struct VerifyAppleTransactionArgs;
@@ -5800,6 +5806,7 @@ struct StripePricesResult {
 	double yearly_usd{};
 	double monthly_usd{};
 	std::string publishable_key{};
+	int64_t yearly_trial_days{};
 	std::optional<std::string> onboarding_coupon_id;
 	bool offer_eligible{};
 	std::optional<OnboardingError> error;
@@ -6087,6 +6094,13 @@ struct UploadLogsFile {
 
 struct UploadLogsResult {
 	std::optional<UploadLogsError> error;
+};
+
+struct UserAuthClassification {
+	std::string kind{};
+	bool valid{};
+	bool can_continue{};
+	bool continue_shows_phone_format{};
 };
 
 struct ValidateReferralCodeArgs {
@@ -7198,6 +7212,8 @@ inline void to_json(nlohmann::json& j, const UploadLogsFile& v);
 inline void from_json(const nlohmann::json& j, UploadLogsFile& v);
 inline void to_json(nlohmann::json& j, const UploadLogsResult& v);
 inline void from_json(const nlohmann::json& j, UploadLogsResult& v);
+inline void to_json(nlohmann::json& j, const UserAuthClassification& v);
+inline void from_json(const nlohmann::json& j, UserAuthClassification& v);
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeArgs& v);
 inline void from_json(const nlohmann::json& j, ValidateReferralCodeArgs& v);
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeResult& v);
@@ -25660,6 +25676,7 @@ inline void to_json(nlohmann::json& j, const StripePricesResult& v) {
 	j["yearly_usd"] = v.yearly_usd;
 	j["monthly_usd"] = v.monthly_usd;
 	j["publishable_key"] = v.publishable_key;
+	j["yearly_trial_days"] = v.yearly_trial_days;
 	if (v.onboarding_coupon_id) {
 		j["onboarding_coupon_id"] = *v.onboarding_coupon_id;
 	}
@@ -25692,6 +25709,9 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 	}
 	if (auto it = j.find("publishable_key"); it != j.end() && !it->is_null()) {
 		it->get_to(v.publishable_key);
+	}
+	if (auto it = j.find("yearly_trial_days"); it != j.end() && !it->is_null()) {
+		it->get_to(v.yearly_trial_days);
 	}
 	if (auto it = j.find("onboarding_coupon_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -26965,6 +26985,31 @@ inline void from_json(const nlohmann::json& j, UploadLogsResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const UserAuthClassification& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["valid"] = v.valid;
+	j["can_continue"] = v.can_continue;
+	j["continue_shows_phone_format"] = v.continue_shows_phone_format;
+}
+inline void from_json(const nlohmann::json& j, UserAuthClassification& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("valid"); it != j.end() && !it->is_null()) {
+		it->get_to(v.valid);
+	}
+	if (auto it = j.find("can_continue"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_continue);
+	}
+	if (auto it = j.find("continue_shows_phone_format"); it != j.end() && !it->is_null()) {
+		it->get_to(v.continue_shows_phone_format);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeArgs& v) {
 	j = nlohmann::json::object();
 	j["referral_code"] = v.referral_code;
@@ -28198,6 +28243,7 @@ public:
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	ClientSessionViewController openClientSessionViewController() const;
+	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
@@ -29186,6 +29232,7 @@ public:
 	std::string getColorHex(const std::string& code) const;
 	std::string getFilteredLocationState() const;
 	std::optional<FilteredLocations> getFilteredLocations() const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
 	void start() const;
 	void stop() const;
 };
@@ -39759,6 +39806,10 @@ inline ClientSessionViewController Api::openClientSessionViewController() const 
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
 	return r;
 }
+inline LocationsViewController Api::openLocationsViewController() const {
+	LocationsViewController r(urnet_api_open_locations_view_controller(handle()));
+	return r;
+}
 inline ManageDevicesViewController Api::openManageDevicesViewController() const {
 	ManageDevicesViewController r(urnet_api_open_manage_devices_view_controller(handle()));
 	return r;
@@ -44419,6 +44470,9 @@ inline std::optional<FilteredLocations> LocationsViewController::getFilteredLoca
 	}
 	return detail::parseJson<FilteredLocations>(r_s->c_str());
 }
+inline void LocationsViewController::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	urnet_locations_view_controller_set_post_quantum_encryption(handle(), post_quantum_encryption);
+}
 inline void LocationsViewController::start() const {
 	urnet_locations_view_controller_start(handle());
 }
@@ -46853,6 +46907,14 @@ inline std::string classifySubscriptionStore(const std::string& store) {
 	char* r_c = urnet_classify_subscription_store(store.c_str());
 	return detail::takeString(r_c);
 }
+inline std::optional<UserAuthClassification> classifyUserAuth(const std::string& user_auth) {
+	char* r_c = urnet_classify_user_auth(user_auth.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<UserAuthClassification>(r_s->c_str());
+}
 inline std::optional<StringList> clientEventNames() {
 	char* r_c = urnet_client_event_names();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -48824,6 +48886,14 @@ inline std::optional<StringList> signInStack(const std::optional<StringList>& ap
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
 }
+inline double snClaimGasTopUpTao(int64_t pending_claim_count) {
+	double r = urnet_sn_claim_gas_top_up_tao(pending_claim_count);
+	return r;
+}
+inline bool snClaimNeedsGas(bool claim_needed_gas, bool balance_known, double balance_tao) {
+	bool r = urnet_sn_claim_needs_gas(claim_needed_gas, balance_known, balance_tao);
+	return r;
+}
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {
 	std::string settings_json;
 	const char* settings_c = nullptr;
@@ -49023,6 +49093,16 @@ inline std::optional<SolanaWalletFailure> solanaWalletFailureFor(const std::stri
 inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
 	return detail::takeString(r_c);
+}
+inline int64_t stripeYearlyTrialDays(const std::optional<StripePricesResult>& prices) {
+	std::string prices_json;
+	const char* prices_c = nullptr;
+	if (prices) {
+		prices_json = nlohmann::json(*prices).dump();
+		prices_c = prices_json.c_str();
+	}
+	int64_t r = urnet_stripe_yearly_trial_days(prices_c);
+	return r;
 }
 inline std::optional<SubscriptionState> subscriptionStateFor(const std::optional<SubscriptionBalanceResult>& balance, const std::optional<SubscriptionDetailsResult>& details, bool crypto_pay_supported, int64_t now_millis) {
 	std::string balance_json;

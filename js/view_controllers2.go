@@ -227,6 +227,12 @@ func jsLocationsViewController(vc *sdk.LocationsViewController, closeController 
 		vc.FilterLocations(filter)
 		return js.Null()
 	})
+	// setPostQuantumEncryption(on): for a controller with no device, the
+	// post-quantum setting of the profile the page connects with
+	m["setPostQuantumEncryption"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.SetPostQuantumEncryption(0 < len(args) && args[0].Type() == js.TypeBoolean && args[0].Bool())
+		return js.Null()
+	})
 
 	m["addFilteredLocationsListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		cb, ok := funcArg(args)

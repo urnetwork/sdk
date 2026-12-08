@@ -6347,6 +6347,20 @@ func urnet_api_open_client_session_view_controller(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_locations_view_controller
+func urnet_api_open_locations_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_locations_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_locations_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenLocationsViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_manage_devices_view_controller
 func urnet_api_open_manage_devices_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_manage_devices_view_controller")
@@ -9003,6 +9017,16 @@ func urnet_classify_subscription_store(store *C.char) *C.char {
 	defer cgoGuard("urnet_classify_subscription_store")
 	r0 := sdk.ClassifySubscriptionStore(goString(store))
 	return cString(string(r0))
+}
+
+//export urnet_classify_user_auth
+func urnet_classify_user_auth(userAuth *C.char) *C.char {
+	defer cgoGuard("urnet_classify_user_auth")
+	r0 := sdk.ClassifyUserAuth(goString(userAuth))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_classify_user_auth")
 }
 
 //export urnet_client_event_names
@@ -20891,6 +20915,16 @@ func urnet_locations_view_controller_get_filtered_locations(self C.uint64_t) *C.
 	return cJson(r0, "urnet_locations_view_controller_get_filtered_locations")
 }
 
+//export urnet_locations_view_controller_set_post_quantum_encryption
+func urnet_locations_view_controller_set_post_quantum_encryption(self C.uint64_t, postQuantumEncryption C.bool) {
+	defer cgoGuard("urnet_locations_view_controller_set_post_quantum_encryption")
+	self_, ok := resolveHandle[*sdk.LocationsViewController](uint64(self), "urnet_locations_view_controller_set_post_quantum_encryption")
+	if !ok {
+		return
+	}
+	self_.SetPostQuantumEncryption(bool(postQuantumEncryption))
+}
+
 //export urnet_locations_view_controller_start
 func urnet_locations_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_locations_view_controller_start")
@@ -26481,6 +26515,20 @@ func urnet_sign_in_stack(apiMethods *C.char, buildMethods *C.char) *C.char {
 	return cJson(r0, "urnet_sign_in_stack")
 }
 
+//export urnet_sn_claim_gas_top_up_tao
+func urnet_sn_claim_gas_top_up_tao(pendingClaimCount C.int64_t) C.double {
+	defer cgoGuard("urnet_sn_claim_gas_top_up_tao")
+	r0 := sdk.SnClaimGasTopUpTao(int64(pendingClaimCount))
+	return C.double(r0)
+}
+
+//export urnet_sn_claim_needs_gas
+func urnet_sn_claim_needs_gas(claimNeededGas C.bool, balanceKnown C.bool, balanceTao C.double) C.bool {
+	defer cgoGuard("urnet_sn_claim_needs_gas")
+	r0 := sdk.SnClaimNeedsGas(bool(claimNeededGas), bool(balanceKnown), float64(balanceTao))
+	return C.bool(r0)
+}
+
 //export urnet_sn_claim_transactions_for
 func urnet_sn_claim_transactions_for(settings *C.char, coldkeySs58 *C.char, epochs *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sn_claim_transactions_for")
@@ -27032,6 +27080,20 @@ func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.boo
 	defer cgoGuard("urnet_store_paywall_for")
 	r0 := sdk.StorePaywallFor(bool(billingUnavailable), bool(productUnavailable), goString(billingCountry))
 	return cString(string(r0))
+}
+
+//export urnet_stripe_yearly_trial_days
+func urnet_stripe_yearly_trial_days(prices *C.char) C.int64_t {
+	defer cgoGuard("urnet_stripe_yearly_trial_days")
+	var prices_ *sdk.StripePricesResult
+	if prices != nil {
+		prices_ = &sdk.StripePricesResult{}
+		if !goJson(prices, prices_, "urnet_stripe_yearly_trial_days") {
+			return 0
+		}
+	}
+	r0 := sdk.StripeYearlyTrialDays(prices_)
+	return C.int64_t(r0)
 }
 
 //export urnet_sub_close

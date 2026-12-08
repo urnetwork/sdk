@@ -437,6 +437,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_feedback_token(long a0, String a1, long a2, String a3, urnet_onboarding_feedback_token_cb a4, Pointer a5);
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
   long urnet_api_open_client_session_view_controller(long a0);
+  long urnet_api_open_locations_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
@@ -1364,6 +1365,7 @@ public interface Raw extends Library {
   Pointer urnet_locations_view_controller_get_color_hex(long a0, String a1);
   Pointer urnet_locations_view_controller_get_filtered_location_state(long a0);
   Pointer urnet_locations_view_controller_get_filtered_locations(long a0);
+  void urnet_locations_view_controller_set_post_quantum_encryption(long a0, byte a1);
   void urnet_locations_view_controller_start(long a0);
   void urnet_locations_view_controller_stop(long a0);
   void urnet_login_view_controller_close(long a0);
@@ -1820,6 +1822,7 @@ public interface Raw extends Library {
   Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8);
   Pointer urnet_classify_balance_code_redeem(String a0, String a1, String a2);
   Pointer urnet_classify_subscription_store(String a0);
+  Pointer urnet_classify_user_auth(String a0);
   Pointer urnet_client_event_names();
   Pointer urnet_collapse_host_names(String a0);
   Pointer urnet_collapse_host_names_list(String a0);
@@ -2084,6 +2087,8 @@ public interface Raw extends Library {
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sign_in_refusal_text(String a0);
   Pointer urnet_sign_in_stack(String a0, String a1);
+  double urnet_sn_claim_gas_top_up_tao(long a0);
+  byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2);
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
   Pointer urnet_sn_ctf_client_of(String a0);
@@ -2101,6 +2106,7 @@ public interface Raw extends Library {
   byte urnet_sn_wallet_has_wallet(String a0);
   Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2);
   Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
+  long urnet_stripe_yearly_trial_days(String a0);
   Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3);
   Pointer urnet_suggest_emoji_tag(long a0);
   Pointer urnet_transport_settings_auto_modes(String a0);
