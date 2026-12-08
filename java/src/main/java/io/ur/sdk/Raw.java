@@ -2184,6 +2184,8 @@ public interface Raw extends Library {
   byte urnet_payment_method_allows_plan(String a0, String a1);
   Pointer urnet_payment_methods(String a0, String a1);
   Pointer urnet_plan_account_name(String a0, byte a1);
+  Pointer urnet_play_purchase_report_action(byte a0, byte a1, byte a2, byte a3, String a4, long a5);
+  Pointer urnet_play_purchase_report_outcome(String a0, byte a1);
   Pointer urnet_points_leaderboard_key_of(String a0);
   Pointer urnet_points_leaderboard_scroll_label(long a0, long a1);
   long urnet_points_to_nano_points(double a0);
@@ -2276,6 +2278,7 @@ public interface Raw extends Library {
   Pointer urnet_vless_networks();
   Pointer urnet_vless_securities();
   Pointer urnet_vless_settings_link(String a0);
+  Pointer urnet_welcome_offer_apple_redeem_code(String a0, long a1, long a2);
   byte urnet_welcome_offer_shows(String a0, byte a1);
   Pointer urnet_widget_unpaid_data_provided_for_provider_status(String a0);
   byte urnet_write_heap_profile(String a0, PointerByReference a1);

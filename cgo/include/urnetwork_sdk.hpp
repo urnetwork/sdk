@@ -767,6 +767,9 @@ inline constexpr const char* PaywallFeatureUniqueExit = "unique_exit";
 inline constexpr const char* PlanMonthly = "monthly";
 inline constexpr const char* PlanYearly = "yearly";
 inline constexpr const char* PlanYearlyOnboarding = "yearly_onboarding";
+inline constexpr const char* PlayPurchaseReportActionNone = "none";
+inline constexpr const char* PlayPurchaseReportActionReport = "report";
+inline constexpr const char* PlayPurchaseReportActionReportAndAcknowledge = "report_and_acknowledge";
 inline constexpr int64_t PointsLeaderboardNanoPointsPerPoint = 1000000;
 inline constexpr int64_t PointsLeaderboardPageSize = 50;
 inline constexpr const char* PointsLeaderboardSortBlocks = "blocks";
@@ -905,6 +908,12 @@ inline constexpr const char* PurchaseErrorCodeIncorrectCvc = "incorrect_cvc";
 inline constexpr const char* PurchaseErrorCodeQuoteExpired = "quote_expired";
 inline constexpr const char* PurchaseErrorCodeSandboxPurchase = "sandbox_purchase";
 inline constexpr const char* PurchaseErrorCodeUnderpaid = "underpaid";
+inline constexpr int64_t PurchaseReportGeneration = 2;
+inline constexpr const char* PurchaseReportOutcomeCredited = "credited";
+inline constexpr const char* PurchaseReportOutcomeDeferred = "deferred";
+inline constexpr const char* PurchaseReportOutcomeInvalid = "invalid";
+inline constexpr const char* PurchaseReportOutcomeNotThisNetwork = "not_this_network";
+inline constexpr const char* PurchaseReportOutcomeWrongNetwork = "wrong_network";
 inline constexpr const char* PurchaseReportStatusAlreadyCredited = "already_credited";
 inline constexpr const char* PurchaseReportStatusCredited = "credited";
 inline constexpr const char* PurchaseReportStatusInvalid = "invalid";
@@ -50905,6 +50914,14 @@ inline std::string planAccountName(const std::string& network_name, bool guest) 
 	char* r_c = urnet_plan_account_name(network_name.c_str(), guest);
 	return detail::takeString(r_c);
 }
+inline std::string playPurchaseReportAction(bool purchased, bool acknowledged, bool linked_to_account, bool has_persisted_proof, const std::string& reported_terminal_status, int64_t reported_generation) {
+	char* r_c = urnet_play_purchase_report_action(purchased, acknowledged, linked_to_account, has_persisted_proof, reported_terminal_status.c_str(), reported_generation);
+	return detail::takeString(r_c);
+}
+inline std::string playPurchaseReportOutcome(const std::string& status, bool linked_to_account) {
+	char* r_c = urnet_play_purchase_report_outcome(status.c_str(), linked_to_account);
+	return detail::takeString(r_c);
+}
 inline std::optional<PointsLeaderboardKey> pointsLeaderboardKeyOf(const std::optional<PointsLeaderboardRow>& row) {
 	std::string row_json;
 	const char* row_c = nullptr;
@@ -51697,6 +51714,10 @@ inline std::string vlessSettingsLink(const std::optional<VlessSettings>& setting
 		settings_c = settings_json.c_str();
 	}
 	char* r_c = urnet_vless_settings_link(settings_c);
+	return detail::takeString(r_c);
+}
+inline std::string welcomeOfferAppleRedeemCode(const std::string& apple_offer_code, int64_t expires_at_unix_millis, int64_t now_unix_millis) {
+	char* r_c = urnet_welcome_offer_apple_redeem_code(apple_offer_code.c_str(), expires_at_unix_millis, now_unix_millis);
 	return detail::takeString(r_c);
 }
 inline bool welcomeOfferShows(const std::string& variant, bool available) {

@@ -1583,6 +1583,8 @@ EXPORTS
 	urnet_peer_view_controller_start
 	urnet_peer_view_controller_stop
 	urnet_plan_account_name
+	urnet_play_purchase_report_action
+	urnet_play_purchase_report_outcome
 	urnet_points_leaderboard_key_of
 	urnet_points_leaderboard_scroll_label
 	urnet_points_leaderboard_view_controller_add_points_leaderboard_listener
@@ -1978,6 +1980,7 @@ EXPORTS
 	urnet_wallet_view_controller_stop
 	urnet_wallet_view_controller_validate_address
 	urnet_websocket_device_rpc_listener_close
+	urnet_welcome_offer_apple_redeem_code
 	urnet_welcome_offer_shows
 	urnet_widget_unpaid_data_provided_for_provider_status
 	urnet_write_heap_profile

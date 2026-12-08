@@ -25454,6 +25454,20 @@ func urnet_plan_account_name(networkName *C.char, guest C.bool) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_play_purchase_report_action
+func urnet_play_purchase_report_action(purchased C.bool, acknowledged C.bool, linkedToAccount C.bool, hasPersistedProof C.bool, reportedTerminalStatus *C.char, reportedGeneration C.int64_t) *C.char {
+	defer cgoGuard("urnet_play_purchase_report_action")
+	r0 := sdk.PlayPurchaseReportAction(bool(purchased), bool(acknowledged), bool(linkedToAccount), bool(hasPersistedProof), goString(reportedTerminalStatus), int32(int64(reportedGeneration)))
+	return cString(string(r0))
+}
+
+//export urnet_play_purchase_report_outcome
+func urnet_play_purchase_report_outcome(status *C.char, linkedToAccount C.bool) *C.char {
+	defer cgoGuard("urnet_play_purchase_report_outcome")
+	r0 := sdk.PlayPurchaseReportOutcome(goString(status), bool(linkedToAccount))
+	return cString(string(r0))
+}
+
 //export urnet_points_leaderboard_key_of
 func urnet_points_leaderboard_key_of(row *C.char) *C.char {
 	defer cgoGuard("urnet_points_leaderboard_key_of")
@@ -30077,6 +30091,13 @@ func urnet_websocket_device_rpc_listener_close(self C.uint64_t, outError **C.cha
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_welcome_offer_apple_redeem_code
+func urnet_welcome_offer_apple_redeem_code(appleOfferCode *C.char, expiresAtUnixMillis C.int64_t, nowUnixMillis C.int64_t) *C.char {
+	defer cgoGuard("urnet_welcome_offer_apple_redeem_code")
+	r0 := sdk.WelcomeOfferAppleRedeemCode(goString(appleOfferCode), int64(expiresAtUnixMillis), int64(nowUnixMillis))
+	return cString(string(r0))
 }
 
 //export urnet_welcome_offer_shows

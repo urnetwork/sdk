@@ -721,6 +721,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PLAN_MONTHLY "monthly"
 #define URNET_PLAN_YEARLY "yearly"
 #define URNET_PLAN_YEARLY_ONBOARDING "yearly_onboarding"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_NONE "none"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_REPORT "report"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_REPORT_AND_ACKNOWLEDGE "report_and_acknowledge"
 #define URNET_POINTS_LEADERBOARD_NANO_POINTS_PER_POINT 1000000
 #define URNET_POINTS_LEADERBOARD_PAGE_SIZE 50
 #define URNET_POINTS_LEADERBOARD_SORT_BLOCKS "blocks"
@@ -859,6 +862,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PURCHASE_ERROR_CODE_QUOTE_EXPIRED "quote_expired"
 #define URNET_PURCHASE_ERROR_CODE_SANDBOX_PURCHASE "sandbox_purchase"
 #define URNET_PURCHASE_ERROR_CODE_UNDERPAID "underpaid"
+#define URNET_PURCHASE_REPORT_GENERATION 2
+#define URNET_PURCHASE_REPORT_OUTCOME_CREDITED "credited"
+#define URNET_PURCHASE_REPORT_OUTCOME_DEFERRED "deferred"
+#define URNET_PURCHASE_REPORT_OUTCOME_INVALID "invalid"
+#define URNET_PURCHASE_REPORT_OUTCOME_NOT_THIS_NETWORK "not_this_network"
+#define URNET_PURCHASE_REPORT_OUTCOME_WRONG_NETWORK "wrong_network"
 #define URNET_PURCHASE_REPORT_STATUS_ALREADY_CREDITED "already_credited"
 #define URNET_PURCHASE_REPORT_STATUS_CREDITED "credited"
 #define URNET_PURCHASE_REPORT_STATUS_INVALID "invalid"
@@ -3870,6 +3879,8 @@ char* urnet_pay_sheet_disclosure_for(const char* result_json);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
 char* urnet_payment_methods(const char* assets_json, const char* items_json);
 char* urnet_plan_account_name(const char* network_name, bool guest);
+char* urnet_play_purchase_report_action(bool purchased, bool acknowledged, bool linked_to_account, bool has_persisted_proof, const char* reported_terminal_status, int64_t reported_generation);
+char* urnet_play_purchase_report_outcome(const char* status, bool linked_to_account);
 char* urnet_points_leaderboard_key_of(const char* row_json);
 char* urnet_points_leaderboard_scroll_label(int64_t rank, int64_t total);
 int64_t urnet_points_to_nano_points(double points);
@@ -3965,6 +3976,7 @@ char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
 char* urnet_vless_securities(void);
 char* urnet_vless_settings_link(const char* settings_json);
+char* urnet_welcome_offer_apple_redeem_code(const char* apple_offer_code, int64_t expires_at_unix_millis, int64_t now_unix_millis);
 bool urnet_welcome_offer_shows(const char* variant, bool available);
 char* urnet_widget_unpaid_data_provided_for_provider_status(const char* result_json);
 bool urnet_write_heap_profile(const char* path, char** out_error);
