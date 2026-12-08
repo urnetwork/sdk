@@ -169,6 +169,10 @@ void urnet_invoke_block_stats_change(urnet_block_stats_change_cb cb, void* user_
 	cb(user_data, block_stats_json);
 }
 
+void urnet_invoke_blocked_locations(urnet_blocked_locations_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_blocker_enabled_change(urnet_blocker_enabled_change_cb cb, void* user_data, bool blocker_enabled) {
 	cb(user_data, blocker_enabled);
 }
@@ -713,6 +717,10 @@ void urnet_invoke_receive_packets(urnet_receive_packets_cb cb, void* user_data, 
 	cb(user_data, packet_batch);
 }
 
+void urnet_invoke_redeem_balance_code_and_classify(urnet_redeem_balance_code_and_classify_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
@@ -999,6 +1007,10 @@ void urnet_invoke_subscription_balance_change(urnet_subscription_balance_change_
 
 void urnet_invoke_subscription_balance_fetch_error(urnet_subscription_balance_fetch_error_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_subscription_balance_refresh(urnet_subscription_balance_refresh_cb cb, void* user_data, bool ok_param) {
+	cb(user_data, ok_param);
 }
 
 void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payment_id_cb cb, void* user_data, const char* result_json, const char* err_param) {

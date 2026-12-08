@@ -327,6 +327,13 @@ inline constexpr const char* BlockActionReasonSecurityEncrypted = "security-encr
 inline constexpr const char* BlockActionReasonSecurityIp = "security-ip";
 inline constexpr const char* BlockActionReasonSecurityPort = "security-port";
 inline constexpr const char* BlockActionReasonSecuritySmtp = "security-smtp";
+inline constexpr const char* BlockedLocationsErrorBlockFailed = "block_failed";
+inline constexpr const char* BlockedLocationsErrorLoadFailed = "load_failed";
+inline constexpr const char* BlockedLocationsErrorNone = "";
+inline constexpr const char* BlockedLocationsErrorUnblockFailed = "unblock_failed";
+inline constexpr const char* BlockedLocationsStateFailed = "failed";
+inline constexpr const char* BlockedLocationsStateLoaded = "loaded";
+inline constexpr const char* BlockedLocationsStateLoading = "loading";
 inline constexpr const char* BrowserSignInErrorCodeCancelled = "cancelled";
 inline constexpr const char* BrowserSignInErrorCodeExpired = "expired";
 inline constexpr const char* BrowserSignInErrorCodeFailed = "failed";
@@ -1034,6 +1041,13 @@ inline constexpr const char* SnTopNotMeasurableReasonNone = "";
 inline constexpr const char* SnTopNotMeasurableReasonNotInCohort = "not_in_cohort";
 inline constexpr const char* SnTopNotMeasurableReasonNotProviding = "not_providing";
 inline constexpr const char* SnTopNotMeasurableReasonSharedEgress = "shared_egress";
+inline constexpr const char* SnTopTileActionClaim = "claim";
+inline constexpr const char* SnTopTileActionClaimingSoon = "claiming_soon";
+inline constexpr const char* SnTopTileActionNone = "none";
+inline constexpr const char* SnTopTileActionSign = "sign";
+inline constexpr const char* SnTopTileKindClaim = "claim";
+inline constexpr const char* SnTopTileKindClaimed = "claimed";
+inline constexpr const char* SnTopTileKindNone = "none";
 inline constexpr const char* SnTxTypeEip1559 = "eip1559";
 inline constexpr const char* SnTxTypeLegacy = "legacy";
 inline constexpr const char* SnWalletConsentScopeHotkey = "hotkey";
@@ -1165,6 +1179,7 @@ class AsyncLocalState;
 class BittensorLocalKeyFlow;
 class BittensorWalletSession;
 class BlockActionViewController;
+class BlockedLocationsViewController;
 class ClientEventQueue;
 class ClientLimitNoticeTracker;
 class ClientRefreshIntegrityNotice;
@@ -1314,6 +1329,8 @@ struct AuthVerifySendArgs;
 struct AuthVerifySendResult;
 struct AuthWalletChallengeArgs;
 struct AuthWalletChallengeResult;
+struct RedeemBalanceCodePro;
+struct BalanceCodeRedeemClassification;
 struct BittensorChallengeMessage;
 struct BittensorConvertEstimateResult;
 struct BittensorConvertReceipt;
@@ -1334,6 +1351,7 @@ struct BlockActionOverride;
 struct BlockActionWindow;
 struct BlockStats;
 struct BlockedLocation;
+struct BlockedLocationsSnapshot;
 struct ByJwt;
 struct ChangeNetworkNameArgs;
 struct ChangeNetworkNameError;
@@ -1578,7 +1596,6 @@ struct ProxyDeviceSettings;
 struct PublicAccountApiKey;
 struct RedeemBalanceCodeArgs;
 struct RedeemBalanceCodeError;
-struct RedeemBalanceCodePro;
 struct RedeemBalanceCodeTransferBalance;
 struct RedeemBalanceCodeResult;
 struct RedeemedBalanceCode;
@@ -1666,6 +1683,7 @@ struct SnTopHistoryPoint;
 struct SnTopRow;
 struct SnTopMe;
 struct SnTopSnapshot;
+struct SnTopTile;
 struct SnTopMeResult;
 struct SnTopResult;
 struct SnUnsignedTx;
@@ -2439,6 +2457,19 @@ struct AuthWalletChallengeResult {
 	std::optional<ApiError> error;
 };
 
+struct RedeemBalanceCodePro {
+	std::optional<std::string> start_time;
+	std::optional<std::string> end_time;
+	bool queued{};
+};
+
+struct BalanceCodeRedeemClassification {
+	std::string outcome{};
+	int64_t added_byte_count{};
+	std::optional<RedeemBalanceCodePro> pro;
+	std::optional<std::string> refusal_message;
+};
+
 struct BittensorChallengeMessage {
 	std::string Challenge{};
 	int64_t Timestamp{};
@@ -2643,6 +2674,16 @@ struct BlockedLocation {
 	std::string location_name{};
 	std::string location_type{};
 	std::string country_code{};
+};
+
+struct BlockedLocationsSnapshot {
+	std::optional<BlockedLocationsList> BlockedLocations;
+	std::string BlockedState{};
+	std::optional<ConnectLocationList> Candidates;
+	std::string CandidatesNotice{};
+	bool Processing{};
+	std::string Error{};
+	std::string ErrorLocationName{};
 };
 
 struct ByJwt {
@@ -4888,12 +4929,6 @@ struct RedeemBalanceCodeError {
 	std::optional<std::string> code;
 };
 
-struct RedeemBalanceCodePro {
-	std::optional<std::string> start_time;
-	std::optional<std::string> end_time;
-	bool queued{};
-};
-
 struct RedeemBalanceCodeTransferBalance {
 	std::optional<std::string> transfer_balance_id;
 	std::optional<std::string> start_time;
@@ -5659,6 +5694,7 @@ struct SnTopRow {
 	bool measurable{};
 	bool verify_eligible{};
 	bool claim_prompt{};
+	bool close_to_line{};
 	bool is_me{};
 	std::optional<SnTopFleetList> fleets;
 };
@@ -5697,9 +5733,16 @@ struct SnTopSnapshot {
 	bool stale{};
 };
 
+struct SnTopTile {
+	std::string kind{};
+	std::string action{};
+	bool close_to_line{};
+};
+
 struct SnTopMeResult {
 	std::optional<SnTopSnapshot> snapshot;
 	std::optional<SnTopMe> me;
+	std::optional<SnTopTile> tile;
 	std::optional<ApiError> error;
 };
 
@@ -6467,6 +6510,10 @@ inline void to_json(nlohmann::json& j, const AuthWalletChallengeArgs& v);
 inline void from_json(const nlohmann::json& j, AuthWalletChallengeArgs& v);
 inline void to_json(nlohmann::json& j, const AuthWalletChallengeResult& v);
 inline void from_json(const nlohmann::json& j, AuthWalletChallengeResult& v);
+inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v);
+inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v);
+inline void to_json(nlohmann::json& j, const BalanceCodeRedeemClassification& v);
+inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& v);
 inline void to_json(nlohmann::json& j, const BittensorChallengeMessage& v);
 inline void from_json(const nlohmann::json& j, BittensorChallengeMessage& v);
 inline void to_json(nlohmann::json& j, const BittensorConvertEstimateResult& v);
@@ -6507,6 +6554,8 @@ inline void to_json(nlohmann::json& j, const BlockStats& v);
 inline void from_json(const nlohmann::json& j, BlockStats& v);
 inline void to_json(nlohmann::json& j, const BlockedLocation& v);
 inline void from_json(const nlohmann::json& j, BlockedLocation& v);
+inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v);
+inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v);
 inline void to_json(nlohmann::json& j, const ByJwt& v);
 inline void from_json(const nlohmann::json& j, ByJwt& v);
 inline void to_json(nlohmann::json& j, const ChangeNetworkNameArgs& v);
@@ -6995,8 +7044,6 @@ inline void to_json(nlohmann::json& j, const RedeemBalanceCodeArgs& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeArgs& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeError& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v);
-inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v);
-inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeTransferBalance& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeTransferBalance& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeResult& v);
@@ -7171,6 +7218,8 @@ inline void to_json(nlohmann::json& j, const SnTopMe& v);
 inline void from_json(const nlohmann::json& j, SnTopMe& v);
 inline void to_json(nlohmann::json& j, const SnTopSnapshot& v);
 inline void from_json(const nlohmann::json& j, SnTopSnapshot& v);
+inline void to_json(nlohmann::json& j, const SnTopTile& v);
+inline void from_json(const nlohmann::json& j, SnTopTile& v);
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v);
 inline void from_json(const nlohmann::json& j, SnTopMeResult& v);
 inline void to_json(nlohmann::json& j, const SnTopResult& v);
@@ -10379,6 +10428,68 @@ inline void from_json(const nlohmann::json& j, AuthWalletChallengeResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v) {
+	j = nlohmann::json::object();
+	if (v.start_time) {
+		j["start_time"] = *v.start_time;
+	}
+	if (v.end_time) {
+		j["end_time"] = *v.end_time;
+	}
+	j["queued"] = v.queued;
+}
+inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("start_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.start_time = std::move(tmp);
+	}
+	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.end_time = std::move(tmp);
+	}
+	if (auto it = j.find("queued"); it != j.end() && !it->is_null()) {
+		it->get_to(v.queued);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BalanceCodeRedeemClassification& v) {
+	j = nlohmann::json::object();
+	j["outcome"] = v.outcome;
+	j["added_byte_count"] = v.added_byte_count;
+	if (v.pro) {
+		j["pro"] = *v.pro;
+	}
+	if (v.refusal_message) {
+		j["refusal_message"] = *v.refusal_message;
+	}
+}
+inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
+		it->get_to(v.outcome);
+	}
+	if (auto it = j.find("added_byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.added_byte_count);
+	}
+	if (auto it = j.find("pro"); it != j.end() && !it->is_null()) {
+		RedeemBalanceCodePro tmp{};
+		it->get_to(tmp);
+		v.pro = std::move(tmp);
+	}
+	if (auto it = j.find("refusal_message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refusal_message = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const BittensorChallengeMessage& v) {
 	j = nlohmann::json::object();
 	j["Challenge"] = v.Challenge;
@@ -11268,6 +11379,51 @@ inline void from_json(const nlohmann::json& j, BlockedLocation& v) {
 	}
 	if (auto it = j.find("country_code"); it != j.end() && !it->is_null()) {
 		it->get_to(v.country_code);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v) {
+	j = nlohmann::json::object();
+	if (v.BlockedLocations) {
+		j["BlockedLocations"] = *v.BlockedLocations;
+	}
+	j["BlockedState"] = v.BlockedState;
+	if (v.Candidates) {
+		j["Candidates"] = *v.Candidates;
+	}
+	j["CandidatesNotice"] = v.CandidatesNotice;
+	j["Processing"] = v.Processing;
+	j["Error"] = v.Error;
+	j["ErrorLocationName"] = v.ErrorLocationName;
+}
+inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("BlockedLocations"); it != j.end() && !it->is_null()) {
+		BlockedLocationsList tmp{};
+		it->get_to(tmp);
+		v.BlockedLocations = std::move(tmp);
+	}
+	if (auto it = j.find("BlockedState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BlockedState);
+	}
+	if (auto it = j.find("Candidates"); it != j.end() && !it->is_null()) {
+		ConnectLocationList tmp{};
+		it->get_to(tmp);
+		v.Candidates = std::move(tmp);
+	}
+	if (auto it = j.find("CandidatesNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CandidatesNotice);
+	}
+	if (auto it = j.find("Processing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Processing);
+	}
+	if (auto it = j.find("Error"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Error);
+	}
+	if (auto it = j.find("ErrorLocationName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ErrorLocationName);
 	}
 }
 
@@ -21407,35 +21563,6 @@ inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v) {
 	}
 }
 
-inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v) {
-	j = nlohmann::json::object();
-	if (v.start_time) {
-		j["start_time"] = *v.start_time;
-	}
-	if (v.end_time) {
-		j["end_time"] = *v.end_time;
-	}
-	j["queued"] = v.queued;
-}
-inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("start_time"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.start_time = std::move(tmp);
-	}
-	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.end_time = std::move(tmp);
-	}
-	if (auto it = j.find("queued"); it != j.end() && !it->is_null()) {
-		it->get_to(v.queued);
-	}
-}
-
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeTransferBalance& v) {
 	j = nlohmann::json::object();
 	if (v.transfer_balance_id) {
@@ -24792,6 +24919,7 @@ inline void to_json(nlohmann::json& j, const SnTopRow& v) {
 	j["measurable"] = v.measurable;
 	j["verify_eligible"] = v.verify_eligible;
 	j["claim_prompt"] = v.claim_prompt;
+	j["close_to_line"] = v.close_to_line;
 	j["is_me"] = v.is_me;
 	if (v.fleets) {
 		j["fleets"] = *v.fleets;
@@ -24842,6 +24970,9 @@ inline void from_json(const nlohmann::json& j, SnTopRow& v) {
 	}
 	if (auto it = j.find("claim_prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.claim_prompt);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
 	}
 	if (auto it = j.find("is_me"); it != j.end() && !it->is_null()) {
 		it->get_to(v.is_me);
@@ -25003,6 +25134,27 @@ inline void from_json(const nlohmann::json& j, SnTopSnapshot& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SnTopTile& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["action"] = v.action;
+	j["close_to_line"] = v.close_to_line;
+}
+inline void from_json(const nlohmann::json& j, SnTopTile& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	j = nlohmann::json::object();
 	if (v.snapshot) {
@@ -25010,6 +25162,9 @@ inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	}
 	if (v.me) {
 		j["me"] = *v.me;
+	}
+	if (v.tile) {
+		j["tile"] = *v.tile;
 	}
 	if (v.error) {
 		j["error"] = *v.error;
@@ -25028,6 +25183,11 @@ inline void from_json(const nlohmann::json& j, SnTopMeResult& v) {
 		SnTopMe tmp{};
 		it->get_to(tmp);
 		v.me = std::move(tmp);
+	}
+	if (auto it = j.find("tile"); it != j.end() && !it->is_null()) {
+		SnTopTile tmp{};
+		it->get_to(tmp);
+		v.tile = std::move(tmp);
 	}
 	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
 		ApiError tmp{};
@@ -27912,6 +28072,7 @@ using BlockActionStatsListener = std::function<void()>;
 using BlockActionWindowChangeListener = std::function<void(std::optional<BlockActionWindow> block_action_window)>;
 using BlockActionsListener = std::function<void()>;
 using BlockStatsChangeListener = std::function<void(std::optional<BlockStats> block_stats)>;
+using BlockedLocationsListener = std::function<void()>;
 using BlockerEnabledChangeListener = std::function<void(bool blocker_enabled)>;
 using CanPromptIntroFunnelChangeListener = std::function<void(bool can_prompt_intro_funnel)>;
 using CanReferChangeListener = std::function<void(bool can_refer)>;
@@ -28047,6 +28208,7 @@ using PurchaseConfirmationListener = std::function<void(std::string state)>;
 using ReceivePacket = std::function<void(int64_t ip_version, int64_t ip_protocol, const uint8_t* packet, int32_t packet_len)>;
 using ReceivePacketBatch = std::function<void(const uint8_t* packet_batch_bytes, int32_t packet_batch_bytes_len)>;
 using ReceivePackets = std::function<void(PacketBatch packet_batch)>;
+using RedeemBalanceCodeAndClassifyCallback = std::function<void(std::optional<BalanceCodeRedeemClassification> result, std::optional<std::string> err_param)>;
 using RedeemBalanceCodeCallback = std::function<void(std::optional<RedeemBalanceCodeResult> result, std::optional<std::string> err_param)>;
 using ReferralCodeFetchErrorListener = std::function<void(std::string p0)>;
 using ReferralCodeListener = std::function<void(std::string p0)>;
@@ -28127,6 +28289,7 @@ using SubprotocolsQueryCallback = std::function<void(std::optional<IntList> subp
 using SubscriptionBalanceCallback = std::function<void(std::optional<SubscriptionBalanceResult> result, std::optional<std::string> err_param)>;
 using SubscriptionBalanceChangeListener = std::function<void()>;
 using SubscriptionBalanceFetchErrorListener = std::function<void(std::string p0)>;
+using SubscriptionBalanceRefreshCallback = std::function<void(bool ok_param)>;
 using SubscriptionCreatePaymentIdCallback = std::function<void(std::optional<SubscriptionCreatePaymentIdResult> result, std::optional<std::string> err_param)>;
 using SubscriptionDetailsCallback = std::function<void(std::optional<SubscriptionDetailsResult> result, std::optional<std::string> err_param)>;
 using SubscriptionJwtOutOfSyncListener = std::function<void(bool server_is_pro)>;
@@ -28523,6 +28686,7 @@ public:
 	void onboardingClick(const std::optional<OnboardingClickArgs>& args, OnboardingClickCallback callback) const;
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
+	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
@@ -28530,6 +28694,7 @@ public:
 	ProFeaturesViewController openProFeaturesViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
+	void redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const;
 	void refreshJwt(RefreshJwtCallback callback) const;
 	std::optional<RefreshJwtResult> refreshJwtSync() const;
 	void regenerateSeedphrase(const std::optional<RegenerateSeedphraseArgs>& args, RegenerateSeedphraseCallback callback) const;
@@ -28702,6 +28867,22 @@ public:
 	void setWindowDurationSeconds(int64_t seconds) const;
 	void start() const;
 	void stop() const;
+};
+
+class BlockedLocationsViewController final : public detail::Handle {
+public:
+	BlockedLocationsViewController() = default;
+	explicit BlockedLocationsViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addBlockedLocationsListener(BlockedLocationsListener listener) const;
+	void block(const std::optional<ConnectLocation>& location) const;
+	void clearError() const;
+	void close() const;
+	std::optional<BlockedLocationsSnapshot> getSnapshot() const;
+	void refresh() const;
+	void setCandidateQuery(const std::string& query) const;
+	void start() const;
+	void stop() const;
+	void unblock(const std::optional<BlockedLocation>& location) const;
 };
 
 class ClientEventQueue final : public detail::Handle {
@@ -30090,6 +30271,7 @@ public:
 	Sub addSubscriptionBalanceChangeListener(SubscriptionBalanceChangeListener listener) const;
 	Sub addSubscriptionBalanceFetchErrorListener(SubscriptionBalanceFetchErrorListener listener) const;
 	Sub addSubscriptionJwtOutOfSyncListener(SubscriptionJwtOutOfSyncListener listener) const;
+	void cancelPurchaseConfirmation() const;
 	void clearPurchaseConfirmation() const;
 	void close() const;
 	int64_t getAvailableByteCount() const;
@@ -30113,12 +30295,14 @@ public:
 	int64_t getUsedBalanceByteCount() const;
 	void jwtRefreshed() const;
 	void refresh() const;
+	void refreshThen(SubscriptionBalanceRefreshCallback callback) const;
 	void setBackgroundPollIntervalMillis(int64_t millis) const;
 	void setConfirmationBudgetMillis(int64_t millis) const;
 	void setConfirmationPollIntervalMillis(int64_t millis) const;
 	void setForeground(bool foreground) const;
 	void setStorefrontCountry(const std::string& storefront_country) const;
 	void start() const;
+	void startPlanPurchaseConfirmation() const;
 	void startPurchaseConfirmation() const;
 	void stop() const;
 };
@@ -31353,6 +31537,26 @@ inline void oneshot_block_stats_change(void* user_data, const char* block_stats_
 			block_stats_v = parseJson<BlockStats>(block_stats_json);
 		}
 		(*f)(std::move(block_stats_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_blocked_locations(void* user_data) {
+	auto* f = static_cast<BlockedLocationsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_blocked_locations(void* user_data) {
+	auto* f = static_cast<BlockedLocationsListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -35066,6 +35270,42 @@ inline void oneshot_receive_packets(void* user_data, uint64_t packet_batch) {
 	delete f;
 }
 
+inline void retained_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
+	try {
+		std::optional<BalanceCodeRedeemClassification> result_v;
+		if (result_json) {
+			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
+	try {
+		std::optional<BalanceCodeRedeemClassification> result_v;
+		if (result_json) {
+			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_redeem_balance_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RedeemBalanceCodeCallback*>(user_data);
 	try {
@@ -37142,6 +37382,26 @@ inline void oneshot_subscription_balance_fetch_error(void* user_data, const char
 	auto* f = static_cast<SubscriptionBalanceFetchErrorListener*>(user_data);
 	try {
 		(*f)(std::string(p0 ? p0 : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_subscription_balance_refresh(void* user_data, bool ok_param) {
+	auto* f = static_cast<SubscriptionBalanceRefreshCallback*>(user_data);
+	try {
+		(*f)(ok_param);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_subscription_balance_refresh(void* user_data, bool ok_param) {
+	auto* f = static_cast<SubscriptionBalanceRefreshCallback*>(user_data);
+	try {
+		(*f)(ok_param);
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -40206,6 +40466,10 @@ inline void Api::onboardingOfferIssue(const std::optional<OnboardingOfferIssueAr
 	auto* callback_fn = callback ? new OnboardingOfferIssueCallback(std::move(callback)) : nullptr;
 	urnet_api_onboarding_offer_issue(handle(), args_c, callback_fn ? &detail::oneshot_onboarding_offer_issue : nullptr, callback_fn);
 }
+inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {
+	BlockedLocationsViewController r(urnet_api_open_blocked_locations_view_controller(handle()));
+	return r;
+}
 inline ClientSessionViewController Api::openClientSessionViewController() const {
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
 	return r;
@@ -40239,6 +40503,10 @@ inline void Api::redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& a
 	}
 	auto* callback_fn = callback ? new RedeemBalanceCodeCallback(std::move(callback)) : nullptr;
 	urnet_api_redeem_balance_code(handle(), args_c, callback_fn ? &detail::oneshot_redeem_balance_code : nullptr, callback_fn);
+}
+inline void Api::redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const {
+	auto* callback_fn = callback ? new RedeemBalanceCodeAndClassifyCallback(std::move(callback)) : nullptr;
+	urnet_api_redeem_balance_code_and_classify(handle(), secret.c_str(), callback_fn ? &detail::oneshot_redeem_balance_code_and_classify : nullptr, callback_fn);
 }
 inline void Api::refreshJwt(RefreshJwtCallback callback) const {
 	auto* callback_fn = callback ? new RefreshJwtCallback(std::move(callback)) : nullptr;
@@ -41275,6 +41543,61 @@ inline void BlockActionViewController::start() const {
 }
 inline void BlockActionViewController::stop() const {
 	urnet_block_action_view_controller_stop(handle());
+}
+inline Sub BlockedLocationsViewController::addBlockedLocationsListener(BlockedLocationsListener listener) const {
+	std::shared_ptr<BlockedLocationsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<BlockedLocationsListener>(std::move(listener));
+	}
+	Sub r(urnet_blocked_locations_view_controller_add_blocked_locations_listener(handle(), listener_fn ? &detail::retained_blocked_locations : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void BlockedLocationsViewController::block(const std::optional<ConnectLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	urnet_blocked_locations_view_controller_block(handle(), location_c);
+}
+inline void BlockedLocationsViewController::clearError() const {
+	urnet_blocked_locations_view_controller_clear_error(handle());
+}
+inline void BlockedLocationsViewController::close() const {
+	urnet_blocked_locations_view_controller_close(handle());
+}
+inline std::optional<BlockedLocationsSnapshot> BlockedLocationsViewController::getSnapshot() const {
+	char* r_c = urnet_blocked_locations_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BlockedLocationsSnapshot>(r_s->c_str());
+}
+inline void BlockedLocationsViewController::refresh() const {
+	urnet_blocked_locations_view_controller_refresh(handle());
+}
+inline void BlockedLocationsViewController::setCandidateQuery(const std::string& query) const {
+	urnet_blocked_locations_view_controller_set_candidate_query(handle(), query.c_str());
+}
+inline void BlockedLocationsViewController::start() const {
+	urnet_blocked_locations_view_controller_start(handle());
+}
+inline void BlockedLocationsViewController::stop() const {
+	urnet_blocked_locations_view_controller_stop(handle());
+}
+inline void BlockedLocationsViewController::unblock(const std::optional<BlockedLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	urnet_blocked_locations_view_controller_unblock(handle(), location_c);
 }
 inline void ClientEventQueue::add(const std::optional<ClientEvent>& event) const {
 	std::string event_json;
@@ -46810,6 +47133,9 @@ inline Sub SubscriptionBalanceViewController::addSubscriptionJwtOutOfSyncListene
 	}
 	return r;
 }
+inline void SubscriptionBalanceViewController::cancelPurchaseConfirmation() const {
+	urnet_subscription_balance_view_controller_cancel_purchase_confirmation(handle());
+}
 inline void SubscriptionBalanceViewController::clearPurchaseConfirmation() const {
 	urnet_subscription_balance_view_controller_clear_purchase_confirmation(handle());
 }
@@ -46910,6 +47236,16 @@ inline void SubscriptionBalanceViewController::jwtRefreshed() const {
 inline void SubscriptionBalanceViewController::refresh() const {
 	urnet_subscription_balance_view_controller_refresh(handle());
 }
+inline void SubscriptionBalanceViewController::refreshThen(SubscriptionBalanceRefreshCallback callback) const {
+	std::shared_ptr<SubscriptionBalanceRefreshCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<SubscriptionBalanceRefreshCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	urnet_subscription_balance_view_controller_refresh_then(handle(), callback_fn ? &detail::retained_subscription_balance_refresh : nullptr, callback_fn.get());
+}
 inline void SubscriptionBalanceViewController::setBackgroundPollIntervalMillis(int64_t millis) const {
 	urnet_subscription_balance_view_controller_set_background_poll_interval_millis(handle(), millis);
 }
@@ -46927,6 +47263,9 @@ inline void SubscriptionBalanceViewController::setStorefrontCountry(const std::s
 }
 inline void SubscriptionBalanceViewController::start() const {
 	urnet_subscription_balance_view_controller_start(handle());
+}
+inline void SubscriptionBalanceViewController::startPlanPurchaseConfirmation() const {
+	urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(handle());
 }
 inline void SubscriptionBalanceViewController::startPurchaseConfirmation() const {
 	urnet_subscription_balance_view_controller_start_purchase_confirmation(handle());
@@ -47197,6 +47536,26 @@ inline bool authEmailChangeErrorEndsRequest(const std::optional<AuthEmailChangeE
 	}
 	bool r = urnet_auth_email_change_error_ends_request(err_param_c);
 	return r;
+}
+inline std::optional<BalanceCodeRedeemClassification> balanceCodeRedeemClassificationFor(const std::optional<RedeemBalanceCodeResult>& result, const std::optional<RedeemedBalanceCodeList>& redeemed_codes, const std::string& secret) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	std::string redeemed_codes_json;
+	const char* redeemed_codes_c = nullptr;
+	if (redeemed_codes) {
+		redeemed_codes_json = nlohmann::json(*redeemed_codes).dump();
+		redeemed_codes_c = redeemed_codes_json.c_str();
+	}
+	char* r_c = urnet_balance_code_redeem_classification_for(result_c, redeemed_codes_c, secret.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BalanceCodeRedeemClassification>(r_s->c_str());
 }
 inline void bittensorConvertEstimate(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, int64_t amount_rao, BittensorConvertEstimateCallback callback) {
 	std::string settings_json;
@@ -49005,6 +49364,10 @@ inline std::string normalExtenderGossipMode(const std::string& mode) {
 	char* r_c = urnet_normal_extender_gossip_mode(mode.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string normalizeBalanceCodeSecret(const std::string& secret) {
+	char* r_c = urnet_normalize_balance_code_secret(secret.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string normalizeBittensorSignature(const std::string& signature) {
 	char* r_c = urnet_normalize_bittensor_signature(signature.c_str());
 	return detail::takeString(r_c);
@@ -49599,6 +49962,10 @@ inline std::optional<SnChainSettings> snTestnetChainSettings() {
 	}
 	return detail::parseJson<SnChainSettings>(r_s->c_str());
 }
+inline bool snTopCloseToLine(const std::string& label, double margin) {
+	bool r = urnet_sn_top_close_to_line(label.c_str(), margin);
+	return r;
+}
 inline bool snWalletDisconnectable(const std::optional<SnGetWalletResult>& result) {
 	std::string result_json;
 	const char* result_c = nullptr;
@@ -49786,6 +50153,16 @@ inline std::optional<LogFileInfoList> uploadLogsInventory() {
 }
 inline int64_t usdToNanoCents(double usd) {
 	int64_t r = urnet_usd_to_nano_cents(usd);
+	return r;
+}
+inline int64_t usedBalanceByteCount(const std::optional<SubscriptionBalanceResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	int64_t r = urnet_used_balance_byte_count(result_c);
 	return r;
 }
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */

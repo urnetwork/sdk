@@ -43,6 +43,7 @@ pub type urnet_block_action_stats_cb = Option<unsafe extern "C" fn(*mut c_void) 
 pub type urnet_block_action_window_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_block_actions_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_block_stats_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_blocked_locations_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_blocker_enabled_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_can_prompt_intro_funnel_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_can_refer_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
@@ -178,6 +179,7 @@ pub type urnet_purchase_confirmation_cb = Option<unsafe extern "C" fn(*mut c_voi
 pub type urnet_receive_packet_cb = Option<unsafe extern "C" fn(*mut c_void, i64, i64, *const u8, i32) -> ()>;
 pub type urnet_receive_packet_batch_cb = Option<unsafe extern "C" fn(*mut c_void, *const u8, i32) -> ()>;
 pub type urnet_receive_packets_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
+pub type urnet_redeem_balance_code_and_classify_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_redeem_balance_code_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_referral_code_fetch_error_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_referral_code_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -250,6 +252,7 @@ pub type urnet_subprotocols_query_cb = Option<unsafe extern "C" fn(*mut c_void, 
 pub type urnet_subscription_balance_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subscription_balance_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_subscription_balance_fetch_error_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_subscription_balance_refresh_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_subscription_create_payment_id_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subscription_details_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subscription_jwt_out_of_sync_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
@@ -441,6 +444,7 @@ pub struct Raw {
     pub urnet_api_onboarding_click: unsafe extern "C" fn(u64, *const c_char, urnet_onboarding_click_cb, *mut c_void) -> (),
     pub urnet_api_onboarding_feedback_token: unsafe extern "C" fn(u64, *const c_char, i64, *const c_char, urnet_onboarding_feedback_token_cb, *mut c_void) -> (),
     pub urnet_api_onboarding_offer_issue: unsafe extern "C" fn(u64, *const c_char, urnet_onboarding_offer_issue_cb, *mut c_void) -> (),
+    pub urnet_api_open_blocked_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_client_session_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_manage_devices_view_controller: unsafe extern "C" fn(u64) -> u64,
@@ -448,6 +452,7 @@ pub struct Raw {
     pub urnet_api_open_pro_features_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_referral_code_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_redeem_balance_code: unsafe extern "C" fn(u64, *const c_char, urnet_redeem_balance_code_cb, *mut c_void) -> (),
+    pub urnet_api_redeem_balance_code_and_classify: unsafe extern "C" fn(u64, *const c_char, urnet_redeem_balance_code_and_classify_cb, *mut c_void) -> (),
     pub urnet_api_refresh_jwt: unsafe extern "C" fn(u64, urnet_refresh_jwt_cb, *mut c_void) -> (),
     pub urnet_api_refresh_jwt_sync: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_regenerate_seedphrase: unsafe extern "C" fn(u64, *const c_char, urnet_regenerate_seedphrase_cb, *mut c_void) -> (),
@@ -596,6 +601,16 @@ pub struct Raw {
     pub urnet_block_action_view_controller_set_window_duration_seconds: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_block_action_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_block_action_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_add_blocked_locations_listener: unsafe extern "C" fn(u64, urnet_blocked_locations_cb, *mut c_void) -> u64,
+    pub urnet_blocked_locations_view_controller_block: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_blocked_locations_view_controller_clear_error: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_blocked_locations_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_set_candidate_query: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_blocked_locations_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_unblock: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_client_event_queue_add: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_client_event_queue_add_all: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_client_event_queue_close: unsafe extern "C" fn(u64) -> (),
@@ -1740,6 +1755,7 @@ pub struct Raw {
     pub urnet_subscription_balance_view_controller_add_subscription_balance_change_listener: unsafe extern "C" fn(u64, urnet_subscription_balance_change_cb, *mut c_void) -> u64,
     pub urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener: unsafe extern "C" fn(u64, urnet_subscription_balance_fetch_error_cb, *mut c_void) -> u64,
     pub urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener: unsafe extern "C" fn(u64, urnet_subscription_jwt_out_of_sync_cb, *mut c_void) -> u64,
+    pub urnet_subscription_balance_view_controller_cancel_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_clear_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_get_available_byte_count: unsafe extern "C" fn(u64) -> i64,
@@ -1763,12 +1779,14 @@ pub struct Raw {
     pub urnet_subscription_balance_view_controller_get_used_balance_byte_count: unsafe extern "C" fn(u64) -> i64,
     pub urnet_subscription_balance_view_controller_jwt_refreshed: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_subscription_balance_view_controller_refresh_then: unsafe extern "C" fn(u64, urnet_subscription_balance_refresh_cb, *mut c_void) -> (),
     pub urnet_subscription_balance_view_controller_set_background_poll_interval_millis: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_subscription_balance_view_controller_set_confirmation_budget_millis: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_subscription_balance_view_controller_set_foreground: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_subscription_balance_view_controller_set_storefront_country: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_subscription_balance_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_subscription_balance_view_controller_start_plan_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_start_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_pro_tracker_balance_failed: unsafe extern "C" fn(u64) -> bool,
@@ -1815,6 +1833,7 @@ pub struct Raw {
     pub urnet_x_sign_in_attempt_start_url: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
     pub urnet_alpha_from_rao: unsafe extern "C" fn(i64) -> f64,
     pub urnet_auth_email_change_error_ends_request: unsafe extern "C" fn(*const c_char) -> bool,
+    pub urnet_balance_code_redeem_classification_for: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
     pub urnet_bittensor_convert_estimate: unsafe extern "C" fn(*const c_char, *const c_char, i64, urnet_bittensor_convert_estimate_cb, *mut c_void) -> (),
     pub urnet_bittensor_convert_estimate_for_burn: unsafe extern "C" fn(*const c_char, *const c_char, urnet_bittensor_convert_estimate_cb, *mut c_void) -> (),
     pub urnet_bittensor_convert_submit: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, urnet_bittensor_convert_submit_cb, *mut c_void) -> (),
@@ -2056,6 +2075,7 @@ pub struct Raw {
     pub urnet_new_x_sign_in_attempt: unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> u64,
     pub urnet_normal_env_name: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_normal_extender_gossip_mode: unsafe extern "C" fn(*const c_char) -> *mut c_char,
+    pub urnet_normalize_balance_code_secret: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_normalize_bittensor_signature: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_normalize_dns_preset_personal_id: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
     pub urnet_normalize_email_change_code: unsafe extern "C" fn(*const c_char) -> *mut c_char,
@@ -2128,6 +2148,7 @@ pub struct Raw {
     pub urnet_sn_ledger_claim_transactions_for_payer: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sn_payout_leaf_hex: unsafe extern "C" fn(*const c_char, i64) -> *mut c_char,
     pub urnet_sn_testnet_chain_settings: unsafe extern "C" fn() -> *mut c_char,
+    pub urnet_sn_top_close_to_line: unsafe extern "C" fn(*const c_char, f64) -> bool,
     pub urnet_sn_wallet_disconnectable: unsafe extern "C" fn(*const c_char) -> bool,
     pub urnet_sn_wallet_has_wallet: unsafe extern "C" fn(*const c_char) -> bool,
     pub urnet_solana_wallet_failure_for: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
@@ -2146,6 +2167,7 @@ pub struct Raw {
     pub urnet_trim_memory: unsafe extern "C" fn() -> (),
     pub urnet_upload_logs_inventory: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_usd_to_nano_cents: unsafe extern "C" fn(f64) -> i64,
+    pub urnet_used_balance_byte_count: unsafe extern "C" fn(*const c_char) -> i64,
     pub urnet_validate_control_doh_url: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_validate_dns_preset_personal_id: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
     pub urnet_validate_email_change_address: unsafe extern "C" fn(*const c_char) -> *mut c_char,
@@ -2332,6 +2354,7 @@ impl Raw {
             urnet_api_onboarding_click: unsafe { *library.get(b"urnet_api_onboarding_click\0")? },
             urnet_api_onboarding_feedback_token: unsafe { *library.get(b"urnet_api_onboarding_feedback_token\0")? },
             urnet_api_onboarding_offer_issue: unsafe { *library.get(b"urnet_api_onboarding_offer_issue\0")? },
+            urnet_api_open_blocked_locations_view_controller: unsafe { *library.get(b"urnet_api_open_blocked_locations_view_controller\0")? },
             urnet_api_open_client_session_view_controller: unsafe { *library.get(b"urnet_api_open_client_session_view_controller\0")? },
             urnet_api_open_locations_view_controller: unsafe { *library.get(b"urnet_api_open_locations_view_controller\0")? },
             urnet_api_open_manage_devices_view_controller: unsafe { *library.get(b"urnet_api_open_manage_devices_view_controller\0")? },
@@ -2339,6 +2362,7 @@ impl Raw {
             urnet_api_open_pro_features_view_controller: unsafe { *library.get(b"urnet_api_open_pro_features_view_controller\0")? },
             urnet_api_open_referral_code_view_controller: unsafe { *library.get(b"urnet_api_open_referral_code_view_controller\0")? },
             urnet_api_redeem_balance_code: unsafe { *library.get(b"urnet_api_redeem_balance_code\0")? },
+            urnet_api_redeem_balance_code_and_classify: unsafe { *library.get(b"urnet_api_redeem_balance_code_and_classify\0")? },
             urnet_api_refresh_jwt: unsafe { *library.get(b"urnet_api_refresh_jwt\0")? },
             urnet_api_refresh_jwt_sync: unsafe { *library.get(b"urnet_api_refresh_jwt_sync\0")? },
             urnet_api_regenerate_seedphrase: unsafe { *library.get(b"urnet_api_regenerate_seedphrase\0")? },
@@ -2487,6 +2511,16 @@ impl Raw {
             urnet_block_action_view_controller_set_window_duration_seconds: unsafe { *library.get(b"urnet_block_action_view_controller_set_window_duration_seconds\0")? },
             urnet_block_action_view_controller_start: unsafe { *library.get(b"urnet_block_action_view_controller_start\0")? },
             urnet_block_action_view_controller_stop: unsafe { *library.get(b"urnet_block_action_view_controller_stop\0")? },
+            urnet_blocked_locations_view_controller_add_blocked_locations_listener: unsafe { *library.get(b"urnet_blocked_locations_view_controller_add_blocked_locations_listener\0")? },
+            urnet_blocked_locations_view_controller_block: unsafe { *library.get(b"urnet_blocked_locations_view_controller_block\0")? },
+            urnet_blocked_locations_view_controller_clear_error: unsafe { *library.get(b"urnet_blocked_locations_view_controller_clear_error\0")? },
+            urnet_blocked_locations_view_controller_close: unsafe { *library.get(b"urnet_blocked_locations_view_controller_close\0")? },
+            urnet_blocked_locations_view_controller_get_snapshot: unsafe { *library.get(b"urnet_blocked_locations_view_controller_get_snapshot\0")? },
+            urnet_blocked_locations_view_controller_refresh: unsafe { *library.get(b"urnet_blocked_locations_view_controller_refresh\0")? },
+            urnet_blocked_locations_view_controller_set_candidate_query: unsafe { *library.get(b"urnet_blocked_locations_view_controller_set_candidate_query\0")? },
+            urnet_blocked_locations_view_controller_start: unsafe { *library.get(b"urnet_blocked_locations_view_controller_start\0")? },
+            urnet_blocked_locations_view_controller_stop: unsafe { *library.get(b"urnet_blocked_locations_view_controller_stop\0")? },
+            urnet_blocked_locations_view_controller_unblock: unsafe { *library.get(b"urnet_blocked_locations_view_controller_unblock\0")? },
             urnet_client_event_queue_add: unsafe { *library.get(b"urnet_client_event_queue_add\0")? },
             urnet_client_event_queue_add_all: unsafe { *library.get(b"urnet_client_event_queue_add_all\0")? },
             urnet_client_event_queue_close: unsafe { *library.get(b"urnet_client_event_queue_close\0")? },
@@ -3631,6 +3665,7 @@ impl Raw {
             urnet_subscription_balance_view_controller_add_subscription_balance_change_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_change_listener\0")? },
             urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener\0")? },
             urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener\0")? },
+            urnet_subscription_balance_view_controller_cancel_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_cancel_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_clear_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_clear_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_close: unsafe { *library.get(b"urnet_subscription_balance_view_controller_close\0")? },
             urnet_subscription_balance_view_controller_get_available_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_available_byte_count\0")? },
@@ -3654,12 +3689,14 @@ impl Raw {
             urnet_subscription_balance_view_controller_get_used_balance_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_used_balance_byte_count\0")? },
             urnet_subscription_balance_view_controller_jwt_refreshed: unsafe { *library.get(b"urnet_subscription_balance_view_controller_jwt_refreshed\0")? },
             urnet_subscription_balance_view_controller_refresh: unsafe { *library.get(b"urnet_subscription_balance_view_controller_refresh\0")? },
+            urnet_subscription_balance_view_controller_refresh_then: unsafe { *library.get(b"urnet_subscription_balance_view_controller_refresh_then\0")? },
             urnet_subscription_balance_view_controller_set_background_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_background_poll_interval_millis\0")? },
             urnet_subscription_balance_view_controller_set_confirmation_budget_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_confirmation_budget_millis\0")? },
             urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis\0")? },
             urnet_subscription_balance_view_controller_set_foreground: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_foreground\0")? },
             urnet_subscription_balance_view_controller_set_storefront_country: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_storefront_country\0")? },
             urnet_subscription_balance_view_controller_start: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start\0")? },
+            urnet_subscription_balance_view_controller_start_plan_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start_plan_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_start_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_stop: unsafe { *library.get(b"urnet_subscription_balance_view_controller_stop\0")? },
             urnet_subscription_pro_tracker_balance_failed: unsafe { *library.get(b"urnet_subscription_pro_tracker_balance_failed\0")? },
@@ -3706,6 +3743,7 @@ impl Raw {
             urnet_x_sign_in_attempt_start_url: unsafe { *library.get(b"urnet_x_sign_in_attempt_start_url\0")? },
             urnet_alpha_from_rao: unsafe { *library.get(b"urnet_alpha_from_rao\0")? },
             urnet_auth_email_change_error_ends_request: unsafe { *library.get(b"urnet_auth_email_change_error_ends_request\0")? },
+            urnet_balance_code_redeem_classification_for: unsafe { *library.get(b"urnet_balance_code_redeem_classification_for\0")? },
             urnet_bittensor_convert_estimate: unsafe { *library.get(b"urnet_bittensor_convert_estimate\0")? },
             urnet_bittensor_convert_estimate_for_burn: unsafe { *library.get(b"urnet_bittensor_convert_estimate_for_burn\0")? },
             urnet_bittensor_convert_submit: unsafe { *library.get(b"urnet_bittensor_convert_submit\0")? },
@@ -3947,6 +3985,7 @@ impl Raw {
             urnet_new_x_sign_in_attempt: unsafe { *library.get(b"urnet_new_x_sign_in_attempt\0")? },
             urnet_normal_env_name: unsafe { *library.get(b"urnet_normal_env_name\0")? },
             urnet_normal_extender_gossip_mode: unsafe { *library.get(b"urnet_normal_extender_gossip_mode\0")? },
+            urnet_normalize_balance_code_secret: unsafe { *library.get(b"urnet_normalize_balance_code_secret\0")? },
             urnet_normalize_bittensor_signature: unsafe { *library.get(b"urnet_normalize_bittensor_signature\0")? },
             urnet_normalize_dns_preset_personal_id: unsafe { *library.get(b"urnet_normalize_dns_preset_personal_id\0")? },
             urnet_normalize_email_change_code: unsafe { *library.get(b"urnet_normalize_email_change_code\0")? },
@@ -4019,6 +4058,7 @@ impl Raw {
             urnet_sn_ledger_claim_transactions_for_payer: unsafe { *library.get(b"urnet_sn_ledger_claim_transactions_for_payer\0")? },
             urnet_sn_payout_leaf_hex: unsafe { *library.get(b"urnet_sn_payout_leaf_hex\0")? },
             urnet_sn_testnet_chain_settings: unsafe { *library.get(b"urnet_sn_testnet_chain_settings\0")? },
+            urnet_sn_top_close_to_line: unsafe { *library.get(b"urnet_sn_top_close_to_line\0")? },
             urnet_sn_wallet_disconnectable: unsafe { *library.get(b"urnet_sn_wallet_disconnectable\0")? },
             urnet_sn_wallet_has_wallet: unsafe { *library.get(b"urnet_sn_wallet_has_wallet\0")? },
             urnet_solana_wallet_failure_for: unsafe { *library.get(b"urnet_solana_wallet_failure_for\0")? },
@@ -4037,6 +4077,7 @@ impl Raw {
             urnet_trim_memory: unsafe { *library.get(b"urnet_trim_memory\0")? },
             urnet_upload_logs_inventory: unsafe { *library.get(b"urnet_upload_logs_inventory\0")? },
             urnet_usd_to_nano_cents: unsafe { *library.get(b"urnet_usd_to_nano_cents\0")? },
+            urnet_used_balance_byte_count: unsafe { *library.get(b"urnet_used_balance_byte_count\0")? },
             urnet_validate_control_doh_url: unsafe { *library.get(b"urnet_validate_control_doh_url\0")? },
             urnet_validate_dns_preset_personal_id: unsafe { *library.get(b"urnet_validate_dns_preset_personal_id\0")? },
             urnet_validate_email_change_address: unsafe { *library.get(b"urnet_validate_email_change_address\0")? },
