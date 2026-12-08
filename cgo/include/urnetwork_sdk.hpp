@@ -46365,6 +46365,10 @@ inline bool canFavoriteLocation(const std::optional<ConnectLocation>& location) 
 	bool r = urnet_can_favorite_location(location_c);
 	return r;
 }
+inline bool canUseFixedIp(const std::string& window_type) {
+	bool r = urnet_can_use_fixed_ip(window_type.c_str());
+	return r;
+}
 inline bool cantReachOnStall(const std::string& previous_stall_reason, const std::string& stall_reason) {
 	bool r = urnet_cant_reach_on_stall(previous_stall_reason.c_str(), stall_reason.c_str());
 	return r;

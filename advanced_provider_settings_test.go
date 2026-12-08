@@ -33,7 +33,8 @@ func testingSummaryKinds(items *AdvancedSummaryItemList) []string {
 
 // With nothing chosen the profile is exactly the one every app built before the
 // setting existed: Auto with no window, Web and Streaming 2 to 4, Fixed IP one
-// exit, Fixed IP ignored under Auto. And nothing is summarized.
+// exit. And nothing is summarized. Fixed IP in Auto (owner, 2026-12-08: "Allow
+// it in Auto") is one exit too, with the window type left Auto.
 func TestAdvancedDefaultsBuildTodaysProfiles(t *testing.T) {
 	localState := testingAdvancedLocalState(t)
 	if min, max := localState.GetMinProviders(), localState.GetMaxProviders(); min != 2 || max != 4 {
@@ -48,7 +49,10 @@ func TestAdvancedDefaultsBuildTodaysProfiles(t *testing.T) {
 		want       *PerformanceProfile
 	}{
 		{windowType: WindowTypeAuto, want: &PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true}},
-		{windowType: WindowTypeAuto, fixedIp: true, want: &PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true}},
+		{windowType: WindowTypeAuto, fixedIp: true, want: &PerformanceProfile{
+			WindowType: WindowTypeAuto, PostQuantumEncryption: true,
+			WindowSize: &WindowSizeSettings{WindowSizeMin: 1, WindowSizeMax: 1},
+		}},
 		{windowType: "", want: &PerformanceProfile{WindowType: WindowTypeAuto, PostQuantumEncryption: true}},
 		{windowType: WindowTypeQuality, want: &PerformanceProfile{
 			WindowType: WindowTypeQuality, PostQuantumEncryption: true,
@@ -75,7 +79,7 @@ func TestAdvancedDefaultsBuildTodaysProfiles(t *testing.T) {
 		if err := validatePerformanceProfile(got); err != nil {
 			t.Errorf("%q fixed=%t: the device refuses the built profile: %v", c.windowType, c.fixedIp, err)
 		}
-		if IsFixedIpPerformanceProfile(got) != (c.fixedIp && c.windowType != WindowTypeAuto && c.windowType != "") {
+		if IsFixedIpPerformanceProfile(got) != c.fixedIp {
 			t.Errorf("%q fixed=%t: reads back as fixed ip %t", c.windowType, c.fixedIp, IsFixedIpPerformanceProfile(got))
 		}
 	}

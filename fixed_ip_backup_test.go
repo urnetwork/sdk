@@ -276,8 +276,8 @@ func TestStoredFixedIpBackupThatCannotBeOneReadsAsNone(t *testing.T) {
 }
 
 // The backup applies only to Fixed IP: of every profile the connect drawer
-// builds, only Web and Streaming with Fixed IP carry it, and the device
-// installs it on the connection only for those. A profile that carries a
+// builds, only those with Fixed IP carry it, in Auto, Web and Streaming alike,
+// and the device installs it on the connection only for those. A profile that carries a
 // backup without Fixed IP, from a caller that builds its own, installs none:
 // connect would ignore it, and a change of it would read as a change of the
 // connection.
@@ -292,7 +292,7 @@ func TestFixedIpBackupInstalledOnlyWithFixedIp(t *testing.T) {
 		want       bool
 	}{
 		{windowType: WindowTypeAuto, fixedIp: false, want: false},
-		{windowType: WindowTypeAuto, fixedIp: true, want: false},
+		{windowType: WindowTypeAuto, fixedIp: true, want: true},
 		{windowType: WindowTypeQuality, fixedIp: false, want: false},
 		{windowType: WindowTypeQuality, fixedIp: true, want: true},
 		{windowType: WindowTypeSpeed, fixedIp: false, want: false},
