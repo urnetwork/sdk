@@ -74,6 +74,7 @@ public interface Raw extends Library {
   interface urnet_crypto_payment_assets_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_crypto_payment_intent_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_crypto_payment_status_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_data_leaderboard_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_default_location_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_delete_api_key_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_device_configuration_changed_cb extends Callback { void invoke(Pointer a0); }
@@ -450,6 +451,7 @@ public interface Raw extends Library {
   long urnet_api_open_locations_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
+  long urnet_api_open_points_leaderboard_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
   long urnet_api_open_referral_code_view_controller(long a0);
   void urnet_api_redeem_balance_code(long a0, String a1, urnet_redeem_balance_code_cb a2, Pointer a3);
@@ -746,6 +748,14 @@ public interface Raw extends Library {
   void urnet_crypto_invoice_view_controller_start(long a0);
   void urnet_crypto_invoice_view_controller_start_invoice(long a0, String a1, String a2, String a3, String a4);
   void urnet_crypto_invoice_view_controller_stop(long a0);
+  long urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(long a0, urnet_data_leaderboard_cb a1, Pointer a2);
+  void urnet_data_leaderboard_view_controller_close(long a0);
+  Pointer urnet_data_leaderboard_view_controller_get_earners(long a0);
+  Pointer urnet_data_leaderboard_view_controller_get_load(long a0);
+  byte urnet_data_leaderboard_view_controller_is_refreshing(long a0);
+  void urnet_data_leaderboard_view_controller_refresh(long a0);
+  void urnet_data_leaderboard_view_controller_start(long a0);
+  void urnet_data_leaderboard_view_controller_stop(long a0);
   long urnet_device_add_allow_foreground_change_listener(long a0, urnet_allow_foreground_change_cb a1, Pointer a2);
   long urnet_device_add_auth_logout_listener(long a0, urnet_auth_logout_cb a1, Pointer a2);
   void urnet_device_add_block_action_override(long a0, String a1);
@@ -945,6 +955,7 @@ public interface Raw extends Library {
   void urnet_device_local_close_contract_details_view_controller(long a0, long a1);
   void urnet_device_local_close_contract_view_controller(long a0, long a1);
   void urnet_device_local_close_crypto_invoice_view_controller(long a0, long a1);
+  void urnet_device_local_close_data_leaderboard_view_controller(long a0, long a1);
   void urnet_device_local_close_devices_view_controller(long a0, long a1);
   void urnet_device_local_close_dns_lookup_view_controller(long a0, long a1);
   void urnet_device_local_close_locations_view_controller(long a0, long a1);
@@ -1002,6 +1013,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_contract_details_view_controller(long a0);
   long urnet_device_local_open_contract_view_controller(long a0);
   long urnet_device_local_open_crypto_invoice_view_controller(long a0);
+  long urnet_device_local_open_data_leaderboard_view_controller(long a0);
   long urnet_device_local_open_devices_view_controller(long a0);
   long urnet_device_local_open_dns_lookup_view_controller(long a0);
   long urnet_device_local_open_extender_view_controller(long a0);
@@ -1112,6 +1124,7 @@ public interface Raw extends Library {
   void urnet_device_remote_close_contract_details_view_controller(long a0, long a1);
   void urnet_device_remote_close_contract_view_controller(long a0, long a1);
   void urnet_device_remote_close_crypto_invoice_view_controller(long a0, long a1);
+  void urnet_device_remote_close_data_leaderboard_view_controller(long a0, long a1);
   void urnet_device_remote_close_devices_view_controller(long a0, long a1);
   void urnet_device_remote_close_dns_lookup_view_controller(long a0, long a1);
   void urnet_device_remote_close_locations_view_controller(long a0, long a1);
@@ -1151,6 +1164,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_contract_details_view_controller(long a0);
   long urnet_device_remote_open_contract_view_controller(long a0);
   long urnet_device_remote_open_crypto_invoice_view_controller(long a0);
+  long urnet_device_remote_open_data_leaderboard_view_controller(long a0);
   long urnet_device_remote_open_devices_view_controller(long a0);
   long urnet_device_remote_open_dns_lookup_view_controller(long a0);
   long urnet_device_remote_open_extender_view_controller(long a0);
@@ -1558,12 +1572,16 @@ public interface Raw extends Library {
   byte urnet_points_leaderboard_view_controller_has_more_before(long a0);
   byte urnet_points_leaderboard_view_controller_is_end_reached(long a0);
   byte urnet_points_leaderboard_view_controller_is_loading(long a0);
+  byte urnet_points_leaderboard_view_controller_is_saving_emoji_tag(long a0);
+  byte urnet_points_leaderboard_view_controller_is_setting_public(long a0);
   long urnet_points_leaderboard_view_controller_last_loaded_position(long a0);
   void urnet_points_leaderboard_view_controller_load_more(long a0);
   void urnet_points_leaderboard_view_controller_load_more_before(long a0);
   void urnet_points_leaderboard_view_controller_refresh(long a0);
   void urnet_points_leaderboard_view_controller_reload_from_top(long a0);
   void urnet_points_leaderboard_view_controller_seek_to_rank(long a0, long a1);
+  byte urnet_points_leaderboard_view_controller_set_emoji_tag(long a0, String a1, urnet_set_emoji_tag_cb a2, Pointer a3);
+  byte urnet_points_leaderboard_view_controller_set_public(long a0, byte a1, urnet_set_points_leaderboard_public_cb a2, Pointer a3);
   void urnet_points_leaderboard_view_controller_set_sort(long a0, String a1);
   void urnet_points_leaderboard_view_controller_start(long a0);
   void urnet_points_leaderboard_view_controller_stop(long a0);

@@ -384,6 +384,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CRYPTO_PAYMENT_STEP_DONE "done"
 #define URNET_CRYPTO_PAYMENT_STEP_UPCOMING "upcoming"
 #define URNET_CRYPTO_PAYMENT_TAB_MORE_COINS "more_coins"
+#define URNET_DATA_LEADERBOARD_LOAD_FAILED "failed"
+#define URNET_DATA_LEADERBOARD_LOAD_LOADED "loaded"
+#define URNET_DATA_LEADERBOARD_LOAD_LOADING "loading"
 #define URNET_DEFAULT_TUNNEL_DNS_ADDRESS_IPV6 "2001:db8::65:49:70:65"
 #define URNET_DESTINATION_SET "DESTINATION_SET"
 #define URNET_DEVICE_RPC_VERSION 3
@@ -1269,6 +1272,8 @@ typedef void (*urnet_crypto_payment_assets_cb)(void* user_data, const char* resu
 typedef void (*urnet_crypto_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CryptoPaymentStatusCallback */
 typedef void (*urnet_crypto_payment_status_cb)(void* user_data, const char* result_json, const char* err_param);
+/* DataLeaderboardListener */
+typedef void (*urnet_data_leaderboard_cb)(void* user_data);
 /* DefaultLocationChangeListener */
 typedef void (*urnet_default_location_change_cb)(void* user_data, const char* location_json);
 /* DeleteApiKeyCallback */
@@ -1823,6 +1828,7 @@ uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
+uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
@@ -2180,6 +2186,17 @@ void urnet_crypto_invoice_view_controller_start(uint64_t self);
 void urnet_crypto_invoice_view_controller_start_invoice(uint64_t self, const char* asset, const char* plan, const char* item_id, const char* storefront_country);
 void urnet_crypto_invoice_view_controller_stop(uint64_t self);
 
+/* ----- DataLeaderboardViewController ----- */
+
+uint64_t urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(uint64_t self, urnet_data_leaderboard_cb listener_data_leaderboard_changed, void* listener_user_data);
+void urnet_data_leaderboard_view_controller_close(uint64_t self);
+char* urnet_data_leaderboard_view_controller_get_earners(uint64_t self);
+char* urnet_data_leaderboard_view_controller_get_load(uint64_t self);
+bool urnet_data_leaderboard_view_controller_is_refreshing(uint64_t self);
+void urnet_data_leaderboard_view_controller_refresh(uint64_t self);
+void urnet_data_leaderboard_view_controller_start(uint64_t self);
+void urnet_data_leaderboard_view_controller_stop(uint64_t self);
+
 /* ----- Device ----- */
 
 uint64_t urnet_device_add_allow_foreground_change_listener(uint64_t self, urnet_allow_foreground_change_cb listener_allow_foreground_changed, void* listener_user_data);
@@ -2384,6 +2401,7 @@ void urnet_device_local_close_connect_view_controller(uint64_t self, uint64_t vc
 void urnet_device_local_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_locations_view_controller(uint64_t self, uint64_t vc);
@@ -2441,6 +2459,7 @@ uint64_t urnet_device_local_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_crypto_invoice_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_data_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_extender_view_controller(uint64_t self);
@@ -2563,6 +2582,7 @@ void urnet_device_remote_close_connect_view_controller(uint64_t self, uint64_t v
 void urnet_device_remote_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_locations_view_controller(uint64_t self, uint64_t vc);
@@ -2602,6 +2622,7 @@ uint64_t urnet_device_remote_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_crypto_invoice_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_data_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_extender_view_controller(uint64_t self);
@@ -3095,12 +3116,16 @@ bool urnet_points_leaderboard_view_controller_has_more_after(uint64_t self);
 bool urnet_points_leaderboard_view_controller_has_more_before(uint64_t self);
 bool urnet_points_leaderboard_view_controller_is_end_reached(uint64_t self);
 bool urnet_points_leaderboard_view_controller_is_loading(uint64_t self);
+bool urnet_points_leaderboard_view_controller_is_saving_emoji_tag(uint64_t self);
+bool urnet_points_leaderboard_view_controller_is_setting_public(uint64_t self);
 int64_t urnet_points_leaderboard_view_controller_last_loaded_position(uint64_t self);
 void urnet_points_leaderboard_view_controller_load_more(uint64_t self);
 void urnet_points_leaderboard_view_controller_load_more_before(uint64_t self);
 void urnet_points_leaderboard_view_controller_refresh(uint64_t self);
 void urnet_points_leaderboard_view_controller_reload_from_top(uint64_t self);
 void urnet_points_leaderboard_view_controller_seek_to_rank(uint64_t self, int64_t rank);
+bool urnet_points_leaderboard_view_controller_set_emoji_tag(uint64_t self, const char* tag, urnet_set_emoji_tag_cb callback_result, void* callback_user_data);
+bool urnet_points_leaderboard_view_controller_set_public(uint64_t self, bool is_public, urnet_set_points_leaderboard_public_cb callback_result, void* callback_user_data);
 void urnet_points_leaderboard_view_controller_set_sort(uint64_t self, const char* sort);
 void urnet_points_leaderboard_view_controller_start(uint64_t self);
 void urnet_points_leaderboard_view_controller_stop(uint64_t self);

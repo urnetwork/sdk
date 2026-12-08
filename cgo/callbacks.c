@@ -285,6 +285,10 @@ void urnet_invoke_crypto_payment_status(urnet_crypto_payment_status_cb cb, void*
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_data_leaderboard(urnet_data_leaderboard_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_default_location_change(urnet_default_location_change_cb cb, void* user_data, const char* location_json) {
 	cb(user_data, location_json);
 }
