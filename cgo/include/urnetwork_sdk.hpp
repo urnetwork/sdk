@@ -4205,6 +4205,7 @@ struct ManageDevicesSnapshot {
 	std::optional<std::string> RemovingClientId;
 	std::string ErrorId{};
 	int64_t AddRetryCount{};
+	bool ConnectingThisDevice{};
 	std::optional<ProFeaturesStatus> ProFeatures;
 };
 
@@ -17959,6 +17960,7 @@ inline void to_json(nlohmann::json& j, const ManageDevicesSnapshot& v) {
 	}
 	j["ErrorId"] = v.ErrorId;
 	j["AddRetryCount"] = v.AddRetryCount;
+	j["ConnectingThisDevice"] = v.ConnectingThisDevice;
 	if (v.ProFeatures) {
 		j["ProFeatures"] = *v.ProFeatures;
 	}
@@ -17988,6 +17990,9 @@ inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 	}
 	if (auto it = j.find("AddRetryCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AddRetryCount);
+	}
+	if (auto it = j.find("ConnectingThisDevice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ConnectingThisDevice);
 	}
 	if (auto it = j.find("ProFeatures"); it != j.end() && !it->is_null()) {
 		ProFeaturesStatus tmp{};
