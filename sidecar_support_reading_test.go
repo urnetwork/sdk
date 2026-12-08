@@ -1,15 +1,21 @@
 //go:build !ios_extension && !js
 
-// Covers the SDK conversation's paging refusal and the existing read and unread behavior.
+// Covers the SDK conversation's pages and the person's read mark on both backends, and the legacy read's forms.
 package sdk
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,40 +23,137 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// An explicit page is unavailable before the SDK calls either legacy daemon read.
-func TestSidecarSupportConversationRefusesPagingBeforeDaemonCalls(t *testing.T) {
-	daemon := newTestSupportDaemon(nil)
-	support := (&Sidecar{ctx: t.Context(), remote: daemon}).Support()
-	for _, request := range []string{
-		`{"after":"synthetic-cursor"}`,
-		`{"after":""}`,
-		`{"after":null}`,
-		`{"limit":20}`,
-		`{"limit":0}`,
-		`{"limit":null}`,
-		`{"after":null,"limit":20,"status":"in_progress"}`,
+// A page's request forms each take one unconfirmed support.page call, its after and limit as decoded, null as none,
+// and the daemon's page reaches the app whole; a malformed form calls nothing.
+func TestSidecarSupportConversationPagesThroughTheDaemon(t *testing.T) {
+	daemonPage := &sidecar.SupportPage{
+		V: 1, Cursor: "synthetic-next",
+		Items: []*sidecar.SupportPageItem{{
+			Stub: &sidecar.SupportItemStub{Entry: "100171", Status: "in_progress", UnreadReplies: 1},
+			Messages: []*sidecar.SupportPageMessage{
+				{
+					SupportReadMessage: &sidecar.SupportReadMessage{Seq: 1, From: "builder", Tier: sidecar.SupportTierAgent, Text: "Synthetic report."},
+					ClientRef:          "03030303030303030303030303030303", Where: "device",
+					Files:  []*sidecar.SupportPageFile{{Name: "notes.txt", Type: "text", Bytes: 16}},
+					Bundle: &sidecar.SupportPageBundle{Events: 3, First: 1, Last: 2, Bytes: 512, Kept: true},
+				},
+				{SupportReadMessage: &sidecar.SupportReadMessage{Seq: 2, From: "support", Text: "Synthetic reply.", Reply: true}, Unread: true},
+			},
+		}},
+		Outbox: []*sidecar.SupportPageOutbox{{ClientRef: "05050505050505050505050505050505", State: "sending", CreatedMillis: 3}},
+	}
+	want, err := json.Marshal(daemonPage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		request string
+		after   string
+		limit   int
+		status  string
+	}{
+		{request: `{"after":"synthetic-cursor"}`, after: "synthetic-cursor"},
+		{request: `{"after":""}`},
+		{request: `{"after":null}`},
+		{request: `{"limit":20}`, limit: 20},
+		{request: `{"limit":0}`},
+		{request: `{"limit":null}`},
+		{request: `{"after":null,"limit":20,"status":"in_progress"}`, limit: 20, status: "in_progress"},
 	} {
-		if reply, err := support.Conversation(request); reply != "" || !errors.Is(err, sidecar.ErrSupportUnavailable) {
-			t.Fatalf("Conversation(%s) = %q, %v", request, reply, err)
+		daemon := newTestSupportDaemon(map[string]any{sidecarControlMethodSupportPage: daemonPage})
+		support := (&Sidecar{ctx: t.Context(), remote: daemon}).Support()
+		reply, err := support.Conversation(test.request)
+		if err != nil || reply != string(want) {
+			t.Fatalf("Conversation(%s) = %s, %v", test.request, reply, err)
+		}
+		calls := daemon.taken()
+		if len(calls) != 1 || calls[0].method != sidecarControlMethodSupportPage || calls[0].confirmed {
+			t.Fatalf("Conversation(%s) calls = %+v", test.request, calls)
+		}
+		params := testSupportParamsOf(t, calls[0])
+		if params.Network != daemon.network() || params.After != test.after || params.Limit != test.limit || params.Status != test.status {
+			t.Fatalf("Conversation(%s) params = %+v", test.request, params)
 		}
 	}
-	if calls := daemon.taken(); len(calls) != 0 {
-		t.Fatalf("paging dispatched %d daemon calls", len(calls))
+	for _, request := range []string{`{"after":7}`, `{"limit":"20"}`, `{"limit":1.5}`} {
+		daemon := newTestSupportDaemon(map[string]any{sidecarControlMethodSupportPage: daemonPage})
+		support := (&Sidecar{ctx: t.Context(), remote: daemon}).Support()
+		if reply, err := support.Conversation(request); reply != "" || err == nil {
+			t.Fatalf("Conversation(%s) = %q, %v", request, reply, err)
+		}
+		if calls := daemon.taken(); len(calls) != 0 {
+			t.Fatalf("Conversation(%s) called %+v", request, calls)
+		}
 	}
 }
 
-// Counts reads of the real sealed Support state on the fixture's private memory backend.
+// MarkRead sends the confirmed support.mark_read for the paired network; a seq past a uint32's marks through the
+// newest, and one that names no message calls nothing.
+func TestSidecarSupportMarkReadSendsTheConfirmedMark(t *testing.T) {
+	for _, test := range []struct {
+		seq  int64
+		want uint32
+	}{
+		{seq: 2, want: 2},
+		{seq: math.MaxUint32 + 1, want: math.MaxUint32},
+	} {
+		daemon := newTestSupportDaemon(map[string]any{sidecarControlMethodSupportMarkRead: struct{}{}})
+		support := (&Sidecar{ctx: t.Context(), remote: daemon}).Support()
+		if err := support.MarkRead("100171", test.seq); err != nil {
+			t.Fatalf("MarkRead through %d: %v", test.seq, err)
+		}
+		calls := daemon.taken()
+		if len(calls) != 1 || calls[0].method != sidecarControlMethodSupportMarkRead || !calls[0].confirmed {
+			t.Fatalf("MarkRead through %d calls = %+v", test.seq, calls)
+		}
+		if params := testSupportParamsOf(t, calls[0]); params.Network != daemon.network() || params.Entry != "100171" || params.Seq != test.want {
+			t.Fatalf("MarkRead through %d params = %+v", test.seq, params)
+		}
+	}
+	for _, seq := range []int64{0, -1} {
+		daemon := newTestSupportDaemon(nil)
+		support := (&Sidecar{ctx: t.Context(), remote: daemon}).Support()
+		if err := support.MarkRead("100171", seq); sidecar.SupportRefusalOf(err) != sidecar.SupportRefusalNotFound {
+			t.Fatalf("MarkRead through %d: %v", seq, err)
+		}
+		if calls := daemon.taken(); len(calls) != 0 {
+			t.Fatalf("MarkRead through %d called %+v", seq, calls)
+		}
+	}
+}
+
+// Counts reads of the real sealed Support state on the fixture's private memory backend, and apart from them the reads
+// a page makes, which the state watch's own reads at its marks never count among.
 type testSupportPagingStore struct {
 	sidecar.SidecarStoreBackend
 	stateReads atomic.Int64
+	pageReads  atomic.Int64
 }
 
 // Records the Support state read before opening the file on the memory backend.
 func (self *testSupportPagingStore) Open(path string) (io.ReadCloser, error) {
 	if strings.HasSuffix(path, "/support/state.json") {
 		self.stateReads.Add(1)
+		if testSupportPageOnStack() {
+			self.pageReads.Add(1)
+		}
 	}
 	return self.SidecarStoreBackend.Open(path)
+}
+
+// Whether the core's page read is among the caller's frames.
+func testSupportPageOnStack() bool {
+	counters := make([]uintptr, 64)
+	frames := runtime.CallersFrames(counters[:runtime.Callers(2, counters)])
+	for {
+		frame, more := frames.Next()
+		if strings.HasSuffix(frame.Function, ".(*Sidecar).SupportPageForNetwork") {
+			return true
+		}
+		if !more {
+			return false
+		}
+	}
 }
 
 // Accepts only in-process API requests. The enrolled Core has no connected client.
@@ -154,48 +257,193 @@ func newTestSupportPagingSidecar(t *testing.T) (*Sidecar, *testSupportPagingStor
 	return local, backend
 }
 
-// The same stored reply remains unread after an explicit page and is marked read by the existing conversation.
-func TestSidecarSupportConversationRefusesPagingWithoutMarkingRead(t *testing.T) {
-	local, backend := newTestSupportPagingSidecar(t)
-	running := local.Core()
+// Writes each named file whole through the core's sealed Support store.
+func writeTestSupportPagingFiles(t *testing.T, running *sidecar.Sidecar, files map[string][]byte) {
+	t.Helper()
 	store, err := running.LocalStore().Directory("support", "support")
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := store.Create("state.json")
+	for name, data := range files {
+		file, err := store.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(data); err != nil {
+			file.Close()
+			t.Fatal(err)
+		}
+		if err := file.Commit(); err != nil {
+			file.Close()
+			t.Fatal(err)
+		}
+		file.Close()
+	}
+}
+
+// The support state of count items less the oldest left out, oldest first, each the person's message and support's
+// reply to it, none read: the first's message a client_ref the outbox names, the one of inProgress status in_progress
+// and the rest answered.
+func testSupportPagingState(t *testing.T, count int, leftOut int, clientRef string, inProgress string) []byte {
+	t.Helper()
+	items := []map[string]any{}
+	for i := leftOut; i < count; i += 1 {
+		entry := strconv.Itoa(100001 + i)
+		status := "answered"
+		if entry == inProgress {
+			status = "in_progress"
+		}
+		message := map[string]any{"seq": 1, "tier": "human", "text": "Synthetic question.", "ms": 1000 + i}
+		if i == 0 {
+			message = map[string]any{"seq": 1, "client_ref": clientRef, "agent": "builder", "tier": "agent", "text": "Synthetic report.", "ms": 1000}
+		}
+		items = append(items, map[string]any{
+			"entry": entry, "status": status, "first_ms": 1000 + i, "updated_ms": 1000 + i,
+			"messages": []map[string]any{message, {"seq": 2, "text": "Synthetic reply.", "reply": true, "ms": 1000 + i}},
+		})
+	}
+	state, err := json.Marshal(map[string]any{"items": items, "sends": []any{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
-	const state = `{"items":[{"entry":"100171","status":"in_progress","messages":[{"seq":1,"text":"Synthetic reply.","reply":true}]}],"sends":[]}`
-	if _, err := io.WriteString(file, state); err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Commit(); err != nil {
-		t.Fatal(err)
+	return state
+}
+
+// A thousand items page newest first through either backend, each page one read of the state and marking nothing
+// read; a message carries where its agent ran and its files; a cursor of no item's answers an empty page, and a cursor
+// no page made is refused; MarkRead moves the badge, and the legacy read still marks what it returns read.
+func TestSidecarSupportConversationPagesWithoutMarkingRead(t *testing.T) {
+	local, backend := newTestSupportPagingSidecar(t)
+	running := local.Core()
+	networkId := running.NetworkId()
+	if networkId == nil {
+		t.Fatal("the fixture has no network")
 	}
 	client, err := running.Support()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if unread, err := client.UnreadReplies(); unread != 1 || err != nil {
-		t.Fatalf("fixture unread = %d, %v", unread, err)
+	const count = 1000
+	const limit = 100
+	const clientRef = "03030303030303030303030303030303"
+	file := []byte("Synthetic notes.")
+	fileHash := sha256.Sum256(file)
+	body, err := json.Marshal(&sidecar.SupportBody{
+		V: 1, Product: sidecar.SupportProductUrnetwork, ClientRef: clientRef, Entry: "100001", Tier: sidecar.SupportTierAgent,
+		Text: "Synthetic report.", Sender: &sidecar.SupportBodySender{Agent: "builder", Where: "device"},
+		Files: []*sidecar.SupportBodyAttachment{{Type: "text", Name: "notes.txt", Sha256: hex.EncodeToString(fileHash[:]), Bytes: int64(len(file))}},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	reads := backend.stateReads.Load()
-	if reads == 0 {
-		t.Fatal("the fixture did not open the sealed Support state")
+	descriptor, err := json.Marshal(map[string]any{
+		"client_ref": clientRef, "body": body, "entry": "100001", "seq": 1, "agent": "builder", "tier": "agent",
+		"file_count": 1, "state": "posted", "created_ms": 1000,
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	support := local.Support()
-	if reply, err := support.Conversation(`{"limit":1,"status":"in_progress"}`); reply != "" || !errors.Is(err, sidecar.ErrSupportUnavailable) {
-		t.Fatalf("paged Conversation = %q, %v", reply, err)
+	writeTestSupportPagingFiles(t, running, map[string][]byte{
+		"state.json":                    testSupportPagingState(t, count, 0, clientRef, "100500"),
+		"outbox/" + clientRef + ".1":    file,
+		"outbox/" + clientRef + ".json": descriptor,
+	})
+	remoteDaemon := newTestSupportDaemon(nil)
+	remoteDaemon.live = testSupportLiveMethods(client)
+	remoteDaemon.live[sidecarControlMethodSupportPage] = func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+		return running.SupportPageForNetwork(ctx, *networkId, &sidecar.SupportPageArgs{After: params.After, Limit: params.Limit, Status: params.Status})
 	}
-	if got := backend.stateReads.Load(); got != reads {
-		t.Fatalf("paging read the sealed Support state %d times", got-reads)
+	remoteDaemon.live[sidecarControlMethodSupportMarkRead] = func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+		return nil, running.SupportMarkReadForNetwork(ctx, *networkId, params.Entry, params.Seq)
 	}
-	if unread, err := client.UnreadReplies(); unread != 1 || err != nil {
-		t.Fatalf("unread after paging = %d, %v", unread, err)
+	remote := (&Sidecar{ctx: t.Context(), remote: remoteDaemon}).Support()
+
+	unread := count
+	// the items a backend before marked read
+	marked := map[string]bool{}
+	// a cursor at the second oldest item of each backend's, for once the oldest leaves the view
+	almostCursors := []string{}
+	for _, test := range []struct {
+		name    string
+		support *SidecarSupport
+		entry   string
+	}{
+		{name: "local", support: local.Support(), entry: "101000"},
+		{name: "remote", support: remote, entry: "100999"},
+	} {
+		page := func(request string) *sidecar.SupportPage {
+			t.Helper()
+			reply, err := test.support.Conversation(request)
+			if err != nil {
+				t.Fatalf("%s Conversation(%s): %v", test.name, request, err)
+			}
+			page := &sidecar.SupportPage{}
+			if err := json.Unmarshal([]byte(reply), page); err != nil || page.V != 1 {
+				t.Fatalf("%s Conversation(%s) = %s, %v", test.name, request, reply, err)
+			}
+			return page
+		}
+		pages, entries, cursor := 0, []string{}, ""
+		var first *sidecar.SupportPageMessage
+		for {
+			cursorJson, err := json.Marshal(cursor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := backend.pageReads.Load()
+			next := page(`{"after":` + string(cursorJson) + `,"limit":` + strconv.Itoa(limit) + `}`)
+			if reads := backend.pageReads.Load() - before; reads != 1 {
+				t.Fatalf("%s page %d read the state %d times", test.name, pages+1, reads)
+			}
+			pages += 1
+			for _, item := range next.Items {
+				entries = append(entries, item.Stub.Entry)
+				if len(item.Messages) != 2 || item.Messages[1].Unread == marked[item.Stub.Entry] {
+					t.Fatalf("%s paged item %s as %+v", test.name, item.Stub.Entry, item.Messages)
+				}
+				if item.Stub.Entry == "100001" {
+					first = item.Messages[0]
+				}
+			}
+			if cursor = next.Cursor; cursor == "" {
+				break
+			}
+			if count < pages {
+				t.Fatalf("%s pages never ended", test.name)
+			}
+		}
+		if pages != count/limit || len(entries) != count || entries[0] != "101000" || entries[count-1] != "100001" {
+			t.Fatalf("%s paged %d items in %d pages, from %s", test.name, len(entries), pages, entries[0])
+		}
+		if first == nil || first.ClientRef != clientRef || first.Where != "device" || len(first.Files) != 1 ||
+			*first.Files[0] != (sidecar.SupportPageFile{Name: "notes.txt", Type: "text", Bytes: int64(len(file))}) || first.Bundle != nil {
+			t.Fatalf("%s paged the sent message as %+v", test.name, first)
+		}
+		if badge, err := test.support.Unread(); err != nil || badge != unread {
+			t.Fatalf("%s badge after paging = %d, %v; want %d", test.name, badge, err, unread)
+		}
+
+		almost := page(`{"limit":` + strconv.Itoa(count-1) + `}`)
+		if last := page(`{"after":"` + almost.Cursor + `","limit":5}`); len(last.Items) != 1 || last.Items[0].Stub.Entry != "100001" || last.Cursor != "" {
+			t.Fatalf("%s the last page is %+v", test.name, last)
+		}
+		almostCursors = append(almostCursors, almost.Cursor)
+		if _, err := test.support.Conversation(`{"after":"synthetic-cursor"}`); err == nil || !strings.Contains(err.Error(), string(sidecar.SupportRefusalCursorRefused)) {
+			t.Fatalf("%s a cursor no page made: %v", test.name, err)
+		}
+
+		if err := test.support.MarkRead(test.entry, 2); err != nil {
+			t.Fatalf("%s MarkRead: %v", test.name, err)
+		}
+		marked[test.entry] = true
+		unread -= 1
+		if badge, err := test.support.Unread(); err != nil || badge != unread {
+			t.Fatalf("%s badge after MarkRead = %d, %v; want %d", test.name, badge, err, unread)
+		}
 	}
-	reply, err := support.Conversation(`{"status":"in_progress"}`)
+
+	// the legacy read of one status still marks what it returns read
+	reply, err := local.Support().Conversation(`{"status":"in_progress"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,12 +451,21 @@ func TestSidecarSupportConversationRefusesPagingWithoutMarkingRead(t *testing.T)
 	if err := json.Unmarshal([]byte(reply), &conversation); err != nil {
 		t.Fatal(err)
 	}
-	if len(conversation.Items) != 1 || conversation.Items[0] == nil || len(conversation.Items[0].Messages) != 1 ||
-		conversation.Items[0].Messages[0] == nil || conversation.Items[0].Messages[0].Text != "Synthetic reply." {
+	if len(conversation.Items) != 1 || conversation.Items[0] == nil || len(conversation.Items[0].Messages) != 2 ||
+		conversation.Items[0].Messages[1].Text != "Synthetic reply." {
 		t.Fatalf("legacy Conversation = %s", reply)
 	}
-	if unread, err := client.UnreadReplies(); unread != 0 || err != nil {
-		t.Fatalf("unread after legacy Conversation = %d, %v", unread, err)
+	if badge, err := client.UnreadReplies(); badge != unread-1 || err != nil {
+		t.Fatalf("unread after legacy Conversation = %d, %v", badge, err)
+	}
+
+	// the oldest item gone from the view, a cursor past what is left answers an empty page and no cursor
+	writeTestSupportPagingFiles(t, running, map[string][]byte{"state.json": testSupportPagingState(t, count, 1, clientRef, "100500")})
+	for i, support := range []*SidecarSupport{local.Support(), remote} {
+		reply, err := support.Conversation(`{"after":"` + almostCursors[i] + `","limit":5}`)
+		if err != nil || reply != `{"v":1,"items":[],"cursor":""}` {
+			t.Fatalf("a page past the end = %s, %v", reply, err)
+		}
 	}
 }
 
@@ -243,5 +500,32 @@ func TestSidecarSupportConversationKeepsLegacyRequestForms(t *testing.T) {
 			list.Network != daemon.network() || show.Network != daemon.network() {
 			t.Fatalf("Conversation(%q) list = %+v, show = %+v", test.request, list, show)
 		}
+	}
+}
+
+// The page's and the mark's methods and params are the ones ur's daemon names.
+func TestSupportReadingWireMatchesUr(t *testing.T) {
+	cliDirectory := filepath.Join("..", "sidecar", "cli")
+	cli := testSidecarDeclarations(t, filepath.Join(cliDirectory, "cmd_support_conversation.go"))
+	for own, name := range map[string]string{
+		sidecarControlMethodSupportPage:     "urMethodSupportPage",
+		sidecarControlMethodSupportMarkRead: "urMethodSupportMarkRead",
+	} {
+		if !strings.Contains(cli[name], strconv.Quote(own)) {
+			t.Errorf("%s is not %q: %s", name, own, cli[name])
+		}
+	}
+	for _, field := range []string{`json:"after,omitempty"`, `json:"limit,omitempty"`, `json:"seq,omitempty"`} {
+		if !strings.Contains(cli["urSupportParams"], field) {
+			t.Errorf("urSupportParams lacks %s", field)
+		}
+	}
+}
+
+// Every exported signature the file adds is one gomobile binds (sidecar_accessors_compute_test.go's check).
+func TestSupportReadingSignaturesAreGomobileSafe(t *testing.T) {
+	findings := testComputeSignatureFindings(t, []string{"sidecar_support_reading.go"}, map[string]string{"Sidecar": "struct", "Sub": "interface"})
+	for _, finding := range findings {
+		t.Error(finding)
 	}
 }

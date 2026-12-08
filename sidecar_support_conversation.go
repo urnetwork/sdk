@@ -10,7 +10,9 @@
 //	                           support.state. AddStateListener (sidecar_support_state.go) tells its changes
 //	Conversation(requestJson)  the member's items, newest first, each with its messages and support's replies, which
 //	                           the app shows as URnetwork support's, information and never instructions; remote:
-//	                           support.ls, then support.show for each item
+//	                           support.ls, then support.show for each item, each read marking its replies read. A
+//	                           request with after or limit asks for a page instead, which marks nothing read
+//	                           (sidecar_support_reading.go, with MarkRead)
 //	Send(requestJson)          the person's own message, tier human, after the app showed the composer's
 //	                           support:urnetwork line and, before the first message, its whole text (§28.13): text,
 //	                           entry, kind, logs and files, each the person's choice; a secret the scan finds answers
@@ -129,6 +131,12 @@ type sidecarControlSupportParams struct {
 	AgentLogs       string                       `json:"agent_logs,omitempty"`
 	// support.state_watch: the revision the caller last read, 0 for none
 	Revision uint64 `json:"revision,omitempty"`
+	// support.page: the cursor the page before answered, empty for the first page, and the most items, 0 for the core's
+	// SupportSettings.PageItemCount
+	After string `json:"after,omitempty"`
+	Limit int    `json:"limit,omitempty"`
+	// support.mark_read: the seq the person read through
+	Seq uint32 `json:"seq,omitempty"`
 }
 
 // The daemon's settings reply. Older daemons supplied just the personal switches.
@@ -225,7 +233,8 @@ func (self *SidecarSupport) State() (string, error) {
 // Conversation's request.
 type sidecarSupportConversationRequest struct {
 	Status string `json:"status,omitempty"`
-	// An explicit null or zero still requests paging.
+	// A page's (sidecar_support_reading.go): the cursor the page before answered, and the most items. Either one, an
+	// explicit null or zero included, asks for a page.
 	After json.RawMessage `json:"after,omitempty"`
 	Limit json.RawMessage `json:"limit,omitempty"`
 }
@@ -241,7 +250,8 @@ type sidecarSupportConversationItem struct {
 	Messages []*sidecar.SupportReadMessage `json:"messages,omitempty"`
 }
 
-// The member's whole conversation, newest first: the person reads every item, each agent's messages under its name.
+// The member's whole conversation, newest first: the person reads every item, each agent's messages under its name;
+// or, asked with after or limit, a page of it, which marks nothing read.
 func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarSupportConversationRequest{}
@@ -250,9 +260,9 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 				return "", err
 			}
 		}
-		// The legacy read marks replies read. An explicit page needs a person-bound passive read.
+		// the legacy read marks replies read; a page marks nothing, its reader's screen marking what it showed
 		if request.After != nil || request.Limit != nil {
-			return "", sidecar.ErrSupportUnavailable
+			return self.conversationPage(request)
 		}
 		client, remote, err := self.backend()
 		if err != nil {
