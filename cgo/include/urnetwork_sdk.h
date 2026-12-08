@@ -4406,6 +4406,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PacketCount: number
  *   ByteCount: number
  *   Reason: string
+ *   SafetyRule: boolean
+ *   OffersRouteLocal: boolean
  */
 
 /* BlockActionList (json):
