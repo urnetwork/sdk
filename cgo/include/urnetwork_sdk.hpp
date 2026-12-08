@@ -5821,6 +5821,7 @@ struct SnTopTile {
 	std::string kind{};
 	std::string action{};
 	bool close_to_line{};
+	bool demotion_warning{};
 };
 
 struct SnTopMeResult {
@@ -25409,6 +25410,7 @@ inline void to_json(nlohmann::json& j, const SnTopTile& v) {
 	j["kind"] = v.kind;
 	j["action"] = v.action;
 	j["close_to_line"] = v.close_to_line;
+	j["demotion_warning"] = v.demotion_warning;
 }
 inline void from_json(const nlohmann::json& j, SnTopTile& v) {
 	if (!j.is_object()) {
@@ -25422,6 +25424,9 @@ inline void from_json(const nlohmann::json& j, SnTopTile& v) {
 	}
 	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
 		it->get_to(v.close_to_line);
+	}
+	if (auto it = j.find("demotion_warning"); it != j.end() && !it->is_null()) {
+		it->get_to(v.demotion_warning);
 	}
 }
 
