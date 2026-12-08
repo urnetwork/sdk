@@ -1966,6 +1966,7 @@ module URnetwork
       attach_function :urnet_default_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_tunnel_dns_setting, [], :pointer, blocking: true
       attach_function :urnet_default_verify_resend_settings, [], :pointer, blocking: true
+      attach_function :urnet_delete_account_error_kind_for, [:string, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_describe_dns_lookup, [:string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_settings, [:string, :string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_status, [:string, :string], :pointer, blocking: true

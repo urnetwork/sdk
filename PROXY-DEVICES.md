@@ -142,9 +142,12 @@ platform, on the device it names.
 - Every app routes the link the same way: `ParseHotspotProxyDevicesLink(link)`
   answers nil for any other link, else the target with its `DeviceId`; open
   the devices screen and call `vc.OpenLink(link)`, which sets
-  `GetFocusDeviceId()`: show that device first and mark it, then clear it with
-  `SetFocusDeviceId("")` once seen. A link can come from any app, so it only
-  opens the screen and names a device; it never acts on one.
+  `GetFocusDeviceId()`: show that device first and mark it. The controller
+  clears it: the mark lasts the showing in which the screen showed the device
+  (started, with the device in one of its lists), and `vc.Stop()` at the end of
+  that showing clears it. A focus the screen never showed waits for a showing,
+  and the screen does not clear it itself. A link can come from any app, so it
+  only opens the screen and names a device; it never acts on one.
 - c abi: `urnet_hotspot_proxy_device_link(device_id)`,
   `urnet_parse_hotspot_proxy_devices_link(link)` (the target's json or null),
   `URNET_HOTSPOT_PROXY_DEVICES_LINK`,

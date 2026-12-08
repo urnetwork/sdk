@@ -400,6 +400,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_DATA_LEADERBOARD_LOAD_LOADED "loaded"
 #define URNET_DATA_LEADERBOARD_LOAD_LOADING "loading"
 #define URNET_DEFAULT_TUNNEL_DNS_ADDRESS_IPV6 "2001:db8::65:49:70:65"
+#define URNET_DELETE_ACCOUNT_ERROR_KIND_FAILED "failed"
+#define URNET_DELETE_ACCOUNT_ERROR_KIND_REFUSED "refused"
 #define URNET_DESTINATION_SET "DESTINATION_SET"
 #define URNET_DEVICE_RPC_VERSION 3
 #define URNET_DEVICE_RPC_WS_BINARY 2
@@ -3620,6 +3622,7 @@ int64_t urnet_default_transport_mode_priority(const char* mode);
 char* urnet_default_transport_settings(void);
 char* urnet_default_tunnel_dns_setting(void);
 char* urnet_default_verify_resend_settings(void);
+char* urnet_delete_account_error_kind_for(const char* call_error, bool has_result, bool has_error);
 char* urnet_describe_dns_lookup(const char* dns_lookup_json);
 char* urnet_describe_dns_resolver_settings(const char* settings_json, const char* exit_country_code);
 char* urnet_describe_dns_resolver_status(const char* settings_json, const char* status_json);
