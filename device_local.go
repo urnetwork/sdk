@@ -1126,7 +1126,9 @@ type DeviceLocalSettings struct {
 	// LocalDialContextSettings, when set, is applied to the TCP and UDP sockets
 	// of the local route: what the device sends outside the tunnel, with route
 	// local on, to an un-blocked destination, or over SMTP. Tests keep that
-	// traffic in the process with it. Ordinary applications leave it nil.
+	// traffic in the process with it. Ordinary applications leave it nil. A
+	// hosted device has no local route (HostedIncompatible); its host may
+	// refuse every dial here as well, as the proxy service does.
 	//
 	//gomobile:noexport Go-only network dial seam.
 	LocalDialContextSettings *connect.DialContextSettings `json:"-"`
@@ -3122,8 +3124,16 @@ func applyPlatformTransportMemoryUsage(
 // after the developer override of the limited window's fraction, so a host's
 // DisableLimitedWindow outranks it, and after the memory profile sized the
 // windows, so the host's sizes replace the profile's. The sizes go into a map
-// of the settings' own, so settings that shared the profile's map keep it.
+// of the settings' own, so settings that shared the profile's map keep it. A
+// hosted device's multi client has no local route.
 func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings, deviceLocalSettings *DeviceLocalSettings) {
+	// a hosted device never routes locally: its local route would leave from
+	// the host's own address and network. Its multi client blocks what a rule
+	// would route locally instead, an allowed safety drop and port 25 included
+	// (connect MultiClientSettings.NeverRouteLocally)
+	if deviceLocalSettings.HostedIncompatible {
+		settings.NeverRouteLocally = true
+	}
 	// an app's windows leave a stalled exit in seconds
 	// (app_window_exit_timers.go)
 	applyAppWindowAckTimeout(settings, deviceLocalSettings)
