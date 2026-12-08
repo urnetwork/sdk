@@ -10532,6 +10532,17 @@ func urnet_connect_start_gate_cancel_start_wait(self C.uint64_t) {
 	self_.CancelStartWait()
 }
 
+//export urnet_connect_start_gate_get_balance_exhausted
+func urnet_connect_start_gate_get_balance_exhausted(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_connect_start_gate_get_balance_exhausted")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_get_balance_exhausted")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetBalanceExhausted()
+	return C.bool(r0)
+}
+
 //export urnet_connect_start_gate_get_insufficient_balance
 func urnet_connect_start_gate_get_insufficient_balance(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_connect_start_gate_get_insufficient_balance")
@@ -10563,6 +10574,16 @@ func urnet_connect_start_gate_get_start_waiting(self C.uint64_t) C.bool {
 	}
 	r0 := self_.GetStartWaiting()
 	return C.bool(r0)
+}
+
+//export urnet_connect_start_gate_refresh_balance_if_stale
+func urnet_connect_start_gate_refresh_balance_if_stale(self C.uint64_t) {
+	defer cgoGuard("urnet_connect_start_gate_refresh_balance_if_stale")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_refresh_balance_if_stale")
+	if !ok {
+		return
+	}
+	self_.RefreshBalanceIfStale()
 }
 
 //export urnet_connect_start_gate_set_account_balance
@@ -11868,6 +11889,16 @@ func urnet_default_proxy_device_settings() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_default_proxy_device_settings")
+}
+
+//export urnet_default_referral_snapshot
+func urnet_default_referral_snapshot() *C.char {
+	defer cgoGuard("urnet_default_referral_snapshot")
+	r0 := sdk.DefaultReferralSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_referral_snapshot")
 }
 
 //export urnet_default_sign_in_methods
@@ -25818,6 +25849,23 @@ func urnet_provide_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_provider_demand_view_for
+func urnet_provider_demand_view_for(loaded C.bool, fetchFailed C.bool, status *C.char) *C.char {
+	defer cgoGuard("urnet_provider_demand_view_for")
+	var status_ *sdk.ProviderStatus
+	if status != nil {
+		status_ = &sdk.ProviderStatus{}
+		if !goJson(status, status_, "urnet_provider_demand_view_for") {
+			return nil
+		}
+	}
+	r0 := sdk.ProviderDemandViewFor(bool(loaded), bool(fetchFailed), status_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_provider_demand_view_for")
+}
+
 //export urnet_provider_locations_view_controller_add_selected_provider_location_change_listener
 func urnet_provider_locations_view_controller_add_selected_provider_location_change_listener(self C.uint64_t, listener_selected_provider_location_changed C.urnet_selected_provider_location_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_provider_locations_view_controller_add_selected_provider_location_change_listener")
@@ -26209,6 +26257,20 @@ func urnet_provider_status_view_controller_get_appearances_per_minute(self C.uin
 		return nil
 	}
 	return cJson(r0, "urnet_provider_status_view_controller_get_appearances_per_minute")
+}
+
+//export urnet_provider_status_view_controller_get_demand_view
+func urnet_provider_status_view_controller_get_demand_view(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_provider_status_view_controller_get_demand_view")
+	self_, ok := resolveHandle[*sdk.ProviderStatusViewController](uint64(self), "urnet_provider_status_view_controller_get_demand_view")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetDemandView()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_provider_status_view_controller_get_demand_view")
 }
 
 //export urnet_provider_status_view_controller_get_is_loaded
@@ -26882,6 +26944,23 @@ func urnet_record_tunnel_recovery_stage(stage *C.char, result *C.char, intended 
 	defer cgoGuard("urnet_record_tunnel_recovery_stage")
 	r0 := sdk.RecordTunnelRecoveryStage(goString(stage), goString(result), bool(intended), bool(consumerPresent), bool(hasLocation), int64(providerCount), int64(generation))
 	return cString(string(r0))
+}
+
+//export urnet_redeemed_balance_codes_of
+func urnet_redeemed_balance_codes_of(listResult *C.char) *C.char {
+	defer cgoGuard("urnet_redeemed_balance_codes_of")
+	var listResult_ *sdk.GetNetworkRedeemedBalanceCodesResult
+	if listResult != nil {
+		listResult_ = &sdk.GetNetworkRedeemedBalanceCodesResult{}
+		if !goJson(listResult, listResult_, "urnet_redeemed_balance_codes_of") {
+			return nil
+		}
+	}
+	r0 := sdk.RedeemedBalanceCodesOf(listResult_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_redeemed_balance_codes_of")
 }
 
 //export urnet_reengage_in_app_auto_connect_offer_accepted
@@ -27915,6 +27994,23 @@ func urnet_sn_claims_read_error_kind(code *C.char, message *C.char) *C.char {
 	defer cgoGuard("urnet_sn_claims_read_error_kind")
 	r0 := sdk.SnClaimsReadErrorKind(goString(code), goString(message))
 	return cString(string(r0))
+}
+
+//export urnet_sn_claims_total_after_read
+func urnet_sn_claims_total_after_read(before *C.char, answered C.bool, claimableRao C.int64_t) *C.char {
+	defer cgoGuard("urnet_sn_claims_total_after_read")
+	var before_ *sdk.SnClaimsTotal
+	if before != nil {
+		before_ = &sdk.SnClaimsTotal{}
+		if !goJson(before, before_, "urnet_sn_claims_total_after_read") {
+			return nil
+		}
+	}
+	r0 := sdk.SnClaimsTotalAfterRead(before_, bool(answered), int64(claimableRao))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_claims_total_after_read")
 }
 
 //export urnet_sn_ctf_client_of
