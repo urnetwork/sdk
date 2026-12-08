@@ -398,6 +398,7 @@ inline constexpr const char* ConnectGestureTray = "TRAY";
 inline constexpr const char* ConnectMainActionConnect = "CONNECT";
 inline constexpr const char* ConnectMainActionDisconnect = "DISCONNECT";
 inline constexpr const char* ConnectMainActionRetry = "RETRY";
+inline constexpr const char* ConnectMainActionUpgrade = "UPGRADE";
 inline constexpr const char* Connected = "CONNECTED";
 inline constexpr const char* Connecting = "CONNECTING";
 inline constexpr const char* ContractStatusClosed = "closed";
@@ -29269,9 +29270,11 @@ public:
 	Sub addChangeListener(ConnectStartGateListener listener) const;
 	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
 	void cancelStartWait() const;
+	bool getBalanceExhausted() const;
 	bool getInsufficientBalance() const;
 	bool getOutOfBalance() const;
 	bool getStartWaiting() const;
+	void refreshBalanceIfStale() const;
 	void setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const;
 	void setAccountPro(bool pro) const;
 	void setConfirmingPurchase(bool confirming_purchase) const;
@@ -42384,6 +42387,10 @@ inline std::string ConnectStartGate::admitConnect(const std::string& gesture, Co
 inline void ConnectStartGate::cancelStartWait() const {
 	urnet_connect_start_gate_cancel_start_wait(handle());
 }
+inline bool ConnectStartGate::getBalanceExhausted() const {
+	bool r = urnet_connect_start_gate_get_balance_exhausted(handle());
+	return r;
+}
 inline bool ConnectStartGate::getInsufficientBalance() const {
 	bool r = urnet_connect_start_gate_get_insufficient_balance(handle());
 	return r;
@@ -42395,6 +42402,9 @@ inline bool ConnectStartGate::getOutOfBalance() const {
 inline bool ConnectStartGate::getStartWaiting() const {
 	bool r = urnet_connect_start_gate_get_start_waiting(handle());
 	return r;
+}
+inline void ConnectStartGate::refreshBalanceIfStale() const {
+	urnet_connect_start_gate_refresh_balance_if_stale(handle());
 }
 inline void ConnectStartGate::setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const {
 	urnet_connect_start_gate_set_account_balance(handle(), available_byte_count, open_transfer_byte_count, pro, read_age_millis);

@@ -10525,6 +10525,17 @@ func urnet_connect_start_gate_cancel_start_wait(self C.uint64_t) {
 	self_.CancelStartWait()
 }
 
+//export urnet_connect_start_gate_get_balance_exhausted
+func urnet_connect_start_gate_get_balance_exhausted(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_connect_start_gate_get_balance_exhausted")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_get_balance_exhausted")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetBalanceExhausted()
+	return C.bool(r0)
+}
+
 //export urnet_connect_start_gate_get_insufficient_balance
 func urnet_connect_start_gate_get_insufficient_balance(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_connect_start_gate_get_insufficient_balance")
@@ -10556,6 +10567,16 @@ func urnet_connect_start_gate_get_start_waiting(self C.uint64_t) C.bool {
 	}
 	r0 := self_.GetStartWaiting()
 	return C.bool(r0)
+}
+
+//export urnet_connect_start_gate_refresh_balance_if_stale
+func urnet_connect_start_gate_refresh_balance_if_stale(self C.uint64_t) {
+	defer cgoGuard("urnet_connect_start_gate_refresh_balance_if_stale")
+	self_, ok := resolveHandle[*sdk.ConnectStartGate](uint64(self), "urnet_connect_start_gate_refresh_balance_if_stale")
+	if !ok {
+		return
+	}
+	self_.RefreshBalanceIfStale()
 }
 
 //export urnet_connect_start_gate_set_account_balance
