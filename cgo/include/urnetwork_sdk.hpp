@@ -406,6 +406,8 @@ inline constexpr const char* ControlDohErrorHttpsRequired = "control_doh_error_h
 inline constexpr const char* ControlDohErrorIpRequired = "control_doh_error_ip_required";
 inline constexpr const char* ControlDohErrorTooMany = "control_doh_error_too_many";
 inline constexpr const char* ControlDohErrorUrlInvalid = "control_doh_error_url_invalid";
+inline constexpr const char* CrashReportKindCrash = "crash";
+inline constexpr const char* CrashReportKindHang = "hang";
 inline constexpr const char* CryptoAssetBtc = "btc";
 inline constexpr const char* CryptoAssetEth = "eth";
 inline constexpr const char* CryptoAssetSol = "sol";
@@ -440,6 +442,9 @@ inline constexpr const char* CryptoPaymentStepCurrent = "current";
 inline constexpr const char* CryptoPaymentStepDone = "done";
 inline constexpr const char* CryptoPaymentStepUpcoming = "upcoming";
 inline constexpr const char* CryptoPaymentTabMoreCoins = "more_coins";
+inline constexpr const char* DataLeaderboardLoadFailed = "failed";
+inline constexpr const char* DataLeaderboardLoadLoaded = "loaded";
+inline constexpr const char* DataLeaderboardLoadLoading = "loading";
 inline constexpr const char* DefaultTunnelDnsAddressIpv6 = "2001:db8::65:49:70:65";
 inline constexpr const char* DestinationSet = "DESTINATION_SET";
 inline constexpr int64_t DeviceRpcVersion = 3;
@@ -1214,7 +1219,10 @@ class ConnectStartGate;
 class ConnectViewController;
 class ContractDetailsViewController;
 class ContractViewController;
+class CrashReportStore;
+class CrashReportViewController;
 class CryptoInvoiceViewController;
+class DataLeaderboardViewController;
 class DeviceLocal;
 class DeviceLocalKeyMaterial;
 class DeviceLocalLoadResult;
@@ -1404,6 +1412,7 @@ struct ContractPeerRow;
 struct ContractStats;
 struct ContractStatus;
 struct CountryMultiplier;
+struct CrashReportSnapshot;
 struct CreateAccountWalletArgs;
 struct CreateAccountWalletResult;
 struct CreateApiKeyArgs;
@@ -2928,6 +2937,12 @@ struct CountryMultiplier {
 	std::string country{};
 	std::string country_code{};
 	double reliability_multiplier{};
+};
+
+struct CrashReportSnapshot {
+	bool ShowPrompt{};
+	int64_t ReportCount{};
+	int64_t SendingCount{};
 };
 
 struct CreateAccountWalletArgs {
@@ -6654,6 +6669,8 @@ inline void to_json(nlohmann::json& j, const ContractStatus& v);
 inline void from_json(const nlohmann::json& j, ContractStatus& v);
 inline void to_json(nlohmann::json& j, const CountryMultiplier& v);
 inline void from_json(const nlohmann::json& j, CountryMultiplier& v);
+inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v);
+inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletArgs& v);
 inline void from_json(const nlohmann::json& j, CreateAccountWalletArgs& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletResult& v);
@@ -12383,6 +12400,27 @@ inline void from_json(const nlohmann::json& j, CountryMultiplier& v) {
 	}
 	if (auto it = j.find("reliability_multiplier"); it != j.end() && !it->is_null()) {
 		it->get_to(v.reliability_multiplier);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v) {
+	j = nlohmann::json::object();
+	j["ShowPrompt"] = v.ShowPrompt;
+	j["ReportCount"] = v.ReportCount;
+	j["SendingCount"] = v.SendingCount;
+}
+inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ShowPrompt"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowPrompt);
+	}
+	if (auto it = j.find("ReportCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ReportCount);
+	}
+	if (auto it = j.find("SendingCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SendingCount);
 	}
 }
 
@@ -28182,6 +28220,7 @@ using ContractDetailsChangeListener = std::function<void(std::optional<ContractD
 using ContractRowsListener = std::function<void()>;
 using ContractStatsChangeListener = std::function<void(std::optional<ContractStats> contract_stats)>;
 using ContractStatusChangeListener = std::function<void(std::optional<ContractStatus> contract_status)>;
+using CrashReportListener = std::function<void(std::optional<CrashReportSnapshot> snapshot)>;
 using CreateAccountWalletCallback = std::function<void(std::optional<CreateAccountWalletResult> result, std::optional<std::string> err_param)>;
 using CreateApiKeyCallback = std::function<void(std::optional<CreateApiKeyResult> result, std::optional<std::string> err_param)>;
 using CreateProxyWgConfigCallback = std::function<void(std::optional<CreateProxyWgConfigResult> result, std::optional<std::string> err_param)>;
@@ -28189,6 +28228,7 @@ using CryptoInvoiceListener = std::function<void()>;
 using CryptoPaymentAssetsCallback = std::function<void(std::optional<CryptoPaymentAssetsResult> result, std::optional<std::string> err_param)>;
 using CryptoPaymentIntentCallback = std::function<void(std::optional<CryptoPaymentIntentResult> result, std::optional<std::string> err_param)>;
 using CryptoPaymentStatusCallback = std::function<void(std::optional<CryptoPaymentStatusResult> result, std::optional<std::string> err_param)>;
+using DataLeaderboardListener = std::function<void()>;
 using DefaultLocationChangeListener = std::function<void(std::optional<ConnectLocation> location)>;
 using DeleteApiKeyCallback = std::function<void(std::optional<DeleteApiKeyResult> result, std::optional<std::string> err_param)>;
 using DeviceConfigurationChangedListener = std::function<void()>;
@@ -28777,9 +28817,11 @@ public:
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
+	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
+	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
@@ -29198,6 +29240,25 @@ public:
 	void stop() const;
 };
 
+class CrashReportStore final : public detail::Handle {
+public:
+	CrashReportStore() = default;
+	explicit CrashReportStore(uint64_t h) : detail::Handle(h) {}
+};
+
+class CrashReportViewController final : public detail::Handle {
+public:
+	CrashReportViewController() = default;
+	explicit CrashReportViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addCrashReportListener(CrashReportListener listener) const;
+	void close() const;
+	void dontSend() const;
+	std::optional<CrashReportSnapshot> getSnapshot() const;
+	void send() const;
+	void start() const;
+	void stop() const;
+};
+
 class CryptoInvoiceViewController final : public detail::Handle {
 public:
 	CryptoInvoiceViewController() = default;
@@ -29212,6 +29273,20 @@ public:
 	void setPaymentMethod(const std::string& method) const;
 	void start() const;
 	void startInvoice(const std::string& asset, const std::string& plan, const std::string& item_id, const std::string& storefront_country) const;
+	void stop() const;
+};
+
+class DataLeaderboardViewController final : public detail::Handle {
+public:
+	DataLeaderboardViewController() = default;
+	explicit DataLeaderboardViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addDataLeaderboardListener(DataLeaderboardListener listener) const;
+	void close() const;
+	std::optional<LeaderboardEarnersList> getEarners() const;
+	std::string getLoad() const;
+	bool isRefreshing() const;
+	void refresh() const;
+	void start() const;
 	void stop() const;
 };
 
@@ -29232,6 +29307,7 @@ public:
 	void closeContractDetailsViewController(const ContractDetailsViewController& vc) const;
 	void closeContractViewController(const ContractViewController& vc) const;
 	void closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const;
+	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
@@ -29289,6 +29365,7 @@ public:
 	ContractDetailsViewController openContractDetailsViewController() const;
 	ContractViewController openContractViewController() const;
 	CryptoInvoiceViewController openCryptoInvoiceViewController() const;
+	DataLeaderboardViewController openDataLeaderboardViewController() const;
 	DevicesViewController openDevicesViewController() const;
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
@@ -29437,6 +29514,7 @@ public:
 	void closeContractDetailsViewController(const ContractDetailsViewController& vc) const;
 	void closeContractViewController(const ContractViewController& vc) const;
 	void closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const;
+	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
@@ -29476,6 +29554,7 @@ public:
 	ContractDetailsViewController openContractDetailsViewController() const;
 	ContractViewController openContractViewController() const;
 	CryptoInvoiceViewController openCryptoInvoiceViewController() const;
+	DataLeaderboardViewController openDataLeaderboardViewController() const;
 	DevicesViewController openDevicesViewController() const;
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
@@ -30067,12 +30146,16 @@ public:
 	bool hasMoreBefore() const;
 	bool isEndReached() const;
 	bool isLoading() const;
+	bool isSavingEmojiTag() const;
+	bool isSettingPublic() const;
 	int64_t lastLoadedPosition() const;
 	void loadMore() const;
 	void loadMoreBefore() const;
 	void refresh() const;
 	void reloadFromTop() const;
 	void seekToRank(int64_t rank) const;
+	bool setEmojiTag(const std::string& tag, SetEmojiTagCallback callback) const;
+	bool setPublic(bool is_public, SetPointsLeaderboardPublicCallback callback) const;
 	void setSort(const std::string& sort) const;
 	void start() const;
 	void stop() const;
@@ -32261,6 +32344,34 @@ inline void oneshot_contract_status_change(void* user_data, const char* contract
 	delete f;
 }
 
+inline void retained_crash_report(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<CrashReportListener*>(user_data);
+	try {
+		std::optional<CrashReportSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<CrashReportSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_crash_report(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<CrashReportListener*>(user_data);
+	try {
+		std::optional<CrashReportSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<CrashReportSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_create_account_wallet(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateAccountWalletCallback*>(user_data);
 	try {
@@ -32490,6 +32601,26 @@ inline void oneshot_crypto_payment_status(void* user_data, const char* result_js
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_data_leaderboard(void* user_data) {
+	auto* f = static_cast<DataLeaderboardListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_data_leaderboard(void* user_data) {
+	auto* f = static_cast<DataLeaderboardListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -40663,6 +40794,10 @@ inline ClientSessionViewController Api::openClientSessionViewController() const 
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
 	return r;
 }
+inline CrashReportViewController Api::openCrashReportViewController(const CrashReportStore& store) const {
+	CrashReportViewController r(urnet_api_open_crash_report_view_controller(handle(), store.handle()));
+	return r;
+}
 inline LocationsViewController Api::openLocationsViewController() const {
 	LocationsViewController r(urnet_api_open_locations_view_controller(handle()));
 	return r;
@@ -40673,6 +40808,10 @@ inline ManageDevicesViewController Api::openManageDevicesViewController() const 
 }
 inline NetworkMenuViewController Api::openNetworkMenuViewController() const {
 	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller(handle()));
+	return r;
+}
+inline PointsLeaderboardViewController Api::openPointsLeaderboardViewController() const {
+	PointsLeaderboardViewController r(urnet_api_open_points_leaderboard_view_controller(handle()));
 	return r;
 }
 inline ProFeaturesViewController Api::openProFeaturesViewController() const {
@@ -42488,6 +42627,40 @@ inline void ContractViewController::start() const {
 inline void ContractViewController::stop() const {
 	urnet_contract_view_controller_stop(handle());
 }
+inline Sub CrashReportViewController::addCrashReportListener(CrashReportListener listener) const {
+	std::shared_ptr<CrashReportListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<CrashReportListener>(std::move(listener));
+	}
+	Sub r(urnet_crash_report_view_controller_add_crash_report_listener(handle(), listener_fn ? &detail::retained_crash_report : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void CrashReportViewController::close() const {
+	urnet_crash_report_view_controller_close(handle());
+}
+inline void CrashReportViewController::dontSend() const {
+	urnet_crash_report_view_controller_dont_send(handle());
+}
+inline std::optional<CrashReportSnapshot> CrashReportViewController::getSnapshot() const {
+	char* r_c = urnet_crash_report_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<CrashReportSnapshot>(r_s->c_str());
+}
+inline void CrashReportViewController::send() const {
+	urnet_crash_report_view_controller_send(handle());
+}
+inline void CrashReportViewController::start() const {
+	urnet_crash_report_view_controller_start(handle());
+}
+inline void CrashReportViewController::stop() const {
+	urnet_crash_report_view_controller_stop(handle());
+}
 inline Sub CryptoInvoiceViewController::addCryptoInvoiceListener(CryptoInvoiceListener listener) const {
 	std::shared_ptr<CryptoInvoiceListener> listener_fn;
 	if (listener) {
@@ -42535,6 +42708,45 @@ inline void CryptoInvoiceViewController::startInvoice(const std::string& asset, 
 }
 inline void CryptoInvoiceViewController::stop() const {
 	urnet_crypto_invoice_view_controller_stop(handle());
+}
+inline Sub DataLeaderboardViewController::addDataLeaderboardListener(DataLeaderboardListener listener) const {
+	std::shared_ptr<DataLeaderboardListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<DataLeaderboardListener>(std::move(listener));
+	}
+	Sub r(urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(handle(), listener_fn ? &detail::retained_data_leaderboard : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void DataLeaderboardViewController::close() const {
+	urnet_data_leaderboard_view_controller_close(handle());
+}
+inline std::optional<LeaderboardEarnersList> DataLeaderboardViewController::getEarners() const {
+	char* r_c = urnet_data_leaderboard_view_controller_get_earners(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LeaderboardEarnersList>(r_s->c_str());
+}
+inline std::string DataLeaderboardViewController::getLoad() const {
+	char* r_c = urnet_data_leaderboard_view_controller_get_load(handle());
+	return detail::takeString(r_c);
+}
+inline bool DataLeaderboardViewController::isRefreshing() const {
+	bool r = urnet_data_leaderboard_view_controller_is_refreshing(handle());
+	return r;
+}
+inline void DataLeaderboardViewController::refresh() const {
+	urnet_data_leaderboard_view_controller_refresh(handle());
+}
+inline void DataLeaderboardViewController::start() const {
+	urnet_data_leaderboard_view_controller_start(handle());
+}
+inline void DataLeaderboardViewController::stop() const {
+	urnet_data_leaderboard_view_controller_stop(handle());
 }
 inline Sub DeviceLocal::addLocalStateSaveListener(LocalStateSaveListener listener) const {
 	std::shared_ptr<LocalStateSaveListener> listener_fn;
@@ -42623,6 +42835,9 @@ inline void DeviceLocal::closeContractViewController(const ContractViewControlle
 }
 inline void DeviceLocal::closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const {
 	urnet_device_local_close_crypto_invoice_view_controller(handle(), vc.handle());
+}
+inline void DeviceLocal::closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const {
+	urnet_device_local_close_data_leaderboard_view_controller(handle(), vc.handle());
 }
 inline void DeviceLocal::closeDevicesViewController(const DevicesViewController& vc) const {
 	urnet_device_local_close_devices_view_controller(handle(), vc.handle());
@@ -42907,6 +43122,10 @@ inline ContractViewController DeviceLocal::openContractViewController() const {
 }
 inline CryptoInvoiceViewController DeviceLocal::openCryptoInvoiceViewController() const {
 	CryptoInvoiceViewController r(urnet_device_local_open_crypto_invoice_view_controller(handle()));
+	return r;
+}
+inline DataLeaderboardViewController DeviceLocal::openDataLeaderboardViewController() const {
+	DataLeaderboardViewController r(urnet_device_local_open_data_leaderboard_view_controller(handle()));
 	return r;
 }
 inline DevicesViewController DeviceLocal::openDevicesViewController() const {
@@ -43541,6 +43760,9 @@ inline void DeviceRemote::closeContractViewController(const ContractViewControll
 inline void DeviceRemote::closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const {
 	urnet_device_remote_close_crypto_invoice_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const {
+	urnet_device_remote_close_data_leaderboard_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeDevicesViewController(const DevicesViewController& vc) const {
 	urnet_device_remote_close_devices_view_controller(handle(), vc.handle());
 }
@@ -43730,6 +43952,10 @@ inline ContractViewController DeviceRemote::openContractViewController() const {
 }
 inline CryptoInvoiceViewController DeviceRemote::openCryptoInvoiceViewController() const {
 	CryptoInvoiceViewController r(urnet_device_remote_open_crypto_invoice_view_controller(handle()));
+	return r;
+}
+inline DataLeaderboardViewController DeviceRemote::openDataLeaderboardViewController() const {
+	DataLeaderboardViewController r(urnet_device_remote_open_data_leaderboard_view_controller(handle()));
 	return r;
 }
 inline DevicesViewController DeviceRemote::openDevicesViewController() const {
@@ -46381,6 +46607,14 @@ inline bool PointsLeaderboardViewController::isLoading() const {
 	bool r = urnet_points_leaderboard_view_controller_is_loading(handle());
 	return r;
 }
+inline bool PointsLeaderboardViewController::isSavingEmojiTag() const {
+	bool r = urnet_points_leaderboard_view_controller_is_saving_emoji_tag(handle());
+	return r;
+}
+inline bool PointsLeaderboardViewController::isSettingPublic() const {
+	bool r = urnet_points_leaderboard_view_controller_is_setting_public(handle());
+	return r;
+}
 inline int64_t PointsLeaderboardViewController::lastLoadedPosition() const {
 	int64_t r = urnet_points_leaderboard_view_controller_last_loaded_position(handle());
 	return r;
@@ -46399,6 +46633,16 @@ inline void PointsLeaderboardViewController::reloadFromTop() const {
 }
 inline void PointsLeaderboardViewController::seekToRank(int64_t rank) const {
 	urnet_points_leaderboard_view_controller_seek_to_rank(handle(), rank);
+}
+inline bool PointsLeaderboardViewController::setEmojiTag(const std::string& tag, SetEmojiTagCallback callback) const {
+	auto* callback_fn = callback ? new SetEmojiTagCallback(std::move(callback)) : nullptr;
+	bool r = urnet_points_leaderboard_view_controller_set_emoji_tag(handle(), tag.c_str(), callback_fn ? &detail::oneshot_set_emoji_tag : nullptr, callback_fn);
+	return r;
+}
+inline bool PointsLeaderboardViewController::setPublic(bool is_public, SetPointsLeaderboardPublicCallback callback) const {
+	auto* callback_fn = callback ? new SetPointsLeaderboardPublicCallback(std::move(callback)) : nullptr;
+	bool r = urnet_points_leaderboard_view_controller_set_public(handle(), is_public, callback_fn ? &detail::oneshot_set_points_leaderboard_public : nullptr, callback_fn);
+	return r;
 }
 inline void PointsLeaderboardViewController::setSort(const std::string& sort) const {
 	urnet_points_leaderboard_view_controller_set_sort(handle(), sort.c_str());
@@ -49208,6 +49452,10 @@ inline std::optional<ClientEvent> newConnectFirstEvent() {
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline CrashReportStore newCrashReportStore(const std::string& dir, const std::string& platform) {
+	CrashReportStore r(urnet_new_crash_report_store(dir.c_str(), platform.c_str()));
+	return r;
 }
 inline CryptoInvoiceViewController newCryptoInvoiceViewController(const Api& api, const std::string& storage_dir) {
 	CryptoInvoiceViewController r(urnet_new_crypto_invoice_view_controller(api.handle(), storage_dir.c_str()));
