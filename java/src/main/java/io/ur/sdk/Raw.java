@@ -1820,6 +1820,7 @@ public interface Raw extends Library {
   Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8);
   Pointer urnet_classify_balance_code_redeem(String a0, String a1, String a2);
   Pointer urnet_classify_subscription_store(String a0);
+  Pointer urnet_classify_user_auth(String a0);
   Pointer urnet_client_event_names();
   Pointer urnet_collapse_host_names(String a0);
   Pointer urnet_collapse_host_names_list(String a0);
@@ -2097,6 +2098,7 @@ public interface Raw extends Library {
   byte urnet_sn_wallet_has_wallet(String a0);
   Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2);
   Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
+  long urnet_stripe_yearly_trial_days(String a0);
   Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3);
   Pointer urnet_suggest_emoji_tag(long a0);
   Pointer urnet_transport_settings_auto_modes(String a0);

@@ -1083,6 +1083,11 @@ inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
 inline constexpr const char* TrialStatusMessageThenMonthly = "trial_status_then_monthly";
 inline constexpr const char* TrialStatusMessageThenYearly = "trial_status_then_yearly";
 inline constexpr int64_t TunnelLocalPrefixLengthIpv6 = 64;
+inline constexpr const char* UserAuthKindEmail = "email";
+inline constexpr const char* UserAuthKindEmpty = "empty";
+inline constexpr const char* UserAuthKindInvalid = "invalid";
+inline constexpr const char* UserAuthKindInvalidPhone = "invalid_phone";
+inline constexpr const char* UserAuthKindPhone = "phone";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeInvalidSignature = "seeker_invalid_signature";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeLookupFailed = "seeker_lookup_failed";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeTokenNotFound = "seeker_token_not_found";
@@ -1687,6 +1692,7 @@ struct UpgradeGuestResult;
 struct UploadLogsError;
 struct UploadLogsFile;
 struct UploadLogsResult;
+struct UserAuthClassification;
 struct ValidateReferralCodeArgs;
 struct ValidateReferralCodeResult;
 struct VerifyAppleTransactionArgs;
@@ -5799,6 +5805,7 @@ struct StripePricesResult {
 	double yearly_usd{};
 	double monthly_usd{};
 	std::string publishable_key{};
+	int64_t yearly_trial_days{};
 	std::optional<std::string> onboarding_coupon_id;
 	bool offer_eligible{};
 	std::optional<OnboardingError> error;
@@ -6086,6 +6093,13 @@ struct UploadLogsFile {
 
 struct UploadLogsResult {
 	std::optional<UploadLogsError> error;
+};
+
+struct UserAuthClassification {
+	std::string kind{};
+	bool valid{};
+	bool can_continue{};
+	bool continue_shows_phone_format{};
 };
 
 struct ValidateReferralCodeArgs {
@@ -7197,6 +7211,8 @@ inline void to_json(nlohmann::json& j, const UploadLogsFile& v);
 inline void from_json(const nlohmann::json& j, UploadLogsFile& v);
 inline void to_json(nlohmann::json& j, const UploadLogsResult& v);
 inline void from_json(const nlohmann::json& j, UploadLogsResult& v);
+inline void to_json(nlohmann::json& j, const UserAuthClassification& v);
+inline void from_json(const nlohmann::json& j, UserAuthClassification& v);
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeArgs& v);
 inline void from_json(const nlohmann::json& j, ValidateReferralCodeArgs& v);
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeResult& v);
@@ -25659,6 +25675,7 @@ inline void to_json(nlohmann::json& j, const StripePricesResult& v) {
 	j["yearly_usd"] = v.yearly_usd;
 	j["monthly_usd"] = v.monthly_usd;
 	j["publishable_key"] = v.publishable_key;
+	j["yearly_trial_days"] = v.yearly_trial_days;
 	if (v.onboarding_coupon_id) {
 		j["onboarding_coupon_id"] = *v.onboarding_coupon_id;
 	}
@@ -25691,6 +25708,9 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 	}
 	if (auto it = j.find("publishable_key"); it != j.end() && !it->is_null()) {
 		it->get_to(v.publishable_key);
+	}
+	if (auto it = j.find("yearly_trial_days"); it != j.end() && !it->is_null()) {
+		it->get_to(v.yearly_trial_days);
 	}
 	if (auto it = j.find("onboarding_coupon_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -26961,6 +26981,31 @@ inline void from_json(const nlohmann::json& j, UploadLogsResult& v) {
 		UploadLogsError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const UserAuthClassification& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["valid"] = v.valid;
+	j["can_continue"] = v.can_continue;
+	j["continue_shows_phone_format"] = v.continue_shows_phone_format;
+}
+inline void from_json(const nlohmann::json& j, UserAuthClassification& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("valid"); it != j.end() && !it->is_null()) {
+		it->get_to(v.valid);
+	}
+	if (auto it = j.find("can_continue"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_continue);
+	}
+	if (auto it = j.find("continue_shows_phone_format"); it != j.end() && !it->is_null()) {
+		it->get_to(v.continue_shows_phone_format);
 	}
 }
 
@@ -46852,6 +46897,14 @@ inline std::string classifySubscriptionStore(const std::string& store) {
 	char* r_c = urnet_classify_subscription_store(store.c_str());
 	return detail::takeString(r_c);
 }
+inline std::optional<UserAuthClassification> classifyUserAuth(const std::string& user_auth) {
+	char* r_c = urnet_classify_user_auth(user_auth.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<UserAuthClassification>(r_s->c_str());
+}
 inline std::optional<StringList> clientEventNames() {
 	char* r_c = urnet_client_event_names();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -48996,6 +49049,16 @@ inline std::optional<SolanaWalletFailure> solanaWalletFailureFor(const std::stri
 inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
 	return detail::takeString(r_c);
+}
+inline int64_t stripeYearlyTrialDays(const std::optional<StripePricesResult>& prices) {
+	std::string prices_json;
+	const char* prices_c = nullptr;
+	if (prices) {
+		prices_json = nlohmann::json(*prices).dump();
+		prices_c = prices_json.c_str();
+	}
+	int64_t r = urnet_stripe_yearly_trial_days(prices_c);
+	return r;
 }
 inline std::optional<SubscriptionState> subscriptionStateFor(const std::optional<SubscriptionBalanceResult>& balance, const std::optional<SubscriptionDetailsResult>& details, bool crypto_pay_supported, int64_t now_millis) {
 	std::string balance_json;

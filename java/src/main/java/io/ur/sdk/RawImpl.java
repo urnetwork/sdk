@@ -1562,6 +1562,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8);
     Pointer urnet_classify_balance_code_redeem(String a0, String a1, String a2);
     Pointer urnet_classify_subscription_store(String a0);
+    Pointer urnet_classify_user_auth(String a0);
     Pointer urnet_client_event_names();
     Pointer urnet_collapse_host_names(String a0);
     Pointer urnet_collapse_host_names_list(String a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     void urnet_set_message_pool_memory_targets(long a0, long a1);
     void urnet_set_network_country_code(String a0);
     byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
-    Pointer urnet_short_ss58(String a0);
   }
   public interface Part6 extends Library {
+    Pointer urnet_short_ss58(String a0);
     Pointer urnet_sign_in_refusal_text(String a0);
     Pointer urnet_sign_in_stack(String a0, String a1);
     Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
@@ -1841,6 +1842,7 @@ public final class RawImpl implements Raw {
     byte urnet_sn_wallet_has_wallet(String a0);
     Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2);
     Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
+    long urnet_stripe_yearly_trial_days(String a0);
     Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3);
     Pointer urnet_suggest_emoji_tag(long a0);
     Pointer urnet_transport_settings_auto_modes(String a0);
@@ -3435,6 +3437,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8) { return part5.urnet_check_release_signatures(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
   public Pointer urnet_classify_balance_code_redeem(String a0, String a1, String a2) { return part5.urnet_classify_balance_code_redeem(a0, a1, a2); }
   public Pointer urnet_classify_subscription_store(String a0) { return part5.urnet_classify_subscription_store(a0); }
+  public Pointer urnet_classify_user_auth(String a0) { return part5.urnet_classify_user_auth(a0); }
   public Pointer urnet_client_event_names() { return part5.urnet_client_event_names(); }
   public Pointer urnet_collapse_host_names(String a0) { return part5.urnet_collapse_host_names(a0); }
   public Pointer urnet_collapse_host_names_list(String a0) { return part5.urnet_collapse_host_names_list(a0); }
@@ -3692,7 +3695,7 @@ public final class RawImpl implements Raw {
   public void urnet_set_message_pool_memory_targets(long a0, long a1) { part5.urnet_set_message_pool_memory_targets(a0, a1); }
   public void urnet_set_network_country_code(String a0) { part5.urnet_set_network_country_code(a0); }
   public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part5.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
-  public Pointer urnet_short_ss58(String a0) { return part5.urnet_short_ss58(a0); }
+  public Pointer urnet_short_ss58(String a0) { return part6.urnet_short_ss58(a0); }
   public Pointer urnet_sign_in_refusal_text(String a0) { return part6.urnet_sign_in_refusal_text(a0); }
   public Pointer urnet_sign_in_stack(String a0, String a1) { return part6.urnet_sign_in_stack(a0, a1); }
   public Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sn_claim_transactions_for(a0, a1, a2, a3); }
@@ -3712,6 +3715,7 @@ public final class RawImpl implements Raw {
   public byte urnet_sn_wallet_has_wallet(String a0) { return part6.urnet_sn_wallet_has_wallet(a0); }
   public Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2) { return part6.urnet_solana_wallet_failure_for(a0, a1, a2); }
   public Pointer urnet_store_paywall_for(byte a0, byte a1, String a2) { return part6.urnet_store_paywall_for(a0, a1, a2); }
+  public long urnet_stripe_yearly_trial_days(String a0) { return part6.urnet_stripe_yearly_trial_days(a0); }
   public Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3) { return part6.urnet_subscription_state_for(a0, a1, a2, a3); }
   public Pointer urnet_suggest_emoji_tag(long a0) { return part6.urnet_suggest_emoji_tag(a0); }
   public Pointer urnet_transport_settings_auto_modes(String a0) { return part6.urnet_transport_settings_auto_modes(a0); }

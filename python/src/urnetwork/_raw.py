@@ -3363,6 +3363,8 @@ def bind(lib):
     lib.urnet_classify_balance_code_redeem.restype = c_void_p
     lib.urnet_classify_subscription_store.argtypes = [c_char_p]
     lib.urnet_classify_subscription_store.restype = c_void_p
+    lib.urnet_classify_user_auth.argtypes = [c_char_p]
+    lib.urnet_classify_user_auth.restype = c_void_p
     lib.urnet_client_event_names.argtypes = []
     lib.urnet_client_event_names.restype = c_void_p
     lib.urnet_collapse_host_names.argtypes = [c_char_p]
@@ -3917,6 +3919,8 @@ def bind(lib):
     lib.urnet_solana_wallet_failure_for.restype = c_void_p
     lib.urnet_store_paywall_for.argtypes = [c_bool, c_bool, c_char_p]
     lib.urnet_store_paywall_for.restype = c_void_p
+    lib.urnet_stripe_yearly_trial_days.argtypes = [c_char_p]
+    lib.urnet_stripe_yearly_trial_days.restype = c_int64
     lib.urnet_subscription_state_for.argtypes = [c_char_p, c_char_p, c_bool, c_int64]
     lib.urnet_subscription_state_for.restype = c_void_p
     lib.urnet_suggest_emoji_tag.argtypes = [c_int64]

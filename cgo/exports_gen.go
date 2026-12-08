@@ -9005,6 +9005,16 @@ func urnet_classify_subscription_store(store *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_classify_user_auth
+func urnet_classify_user_auth(userAuth *C.char) *C.char {
+	defer cgoGuard("urnet_classify_user_auth")
+	r0 := sdk.ClassifyUserAuth(goString(userAuth))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_classify_user_auth")
+}
+
 //export urnet_client_event_names
 func urnet_client_event_names() *C.char {
 	defer cgoGuard("urnet_client_event_names")
@@ -26994,6 +27004,20 @@ func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.boo
 	defer cgoGuard("urnet_store_paywall_for")
 	r0 := sdk.StorePaywallFor(bool(billingUnavailable), bool(productUnavailable), goString(billingCountry))
 	return cString(string(r0))
+}
+
+//export urnet_stripe_yearly_trial_days
+func urnet_stripe_yearly_trial_days(prices *C.char) C.int64_t {
+	defer cgoGuard("urnet_stripe_yearly_trial_days")
+	var prices_ *sdk.StripePricesResult
+	if prices != nil {
+		prices_ = &sdk.StripePricesResult{}
+		if !goJson(prices, prices_, "urnet_stripe_yearly_trial_days") {
+			return 0
+		}
+	}
+	r0 := sdk.StripeYearlyTrialDays(prices_)
+	return C.int64_t(r0)
 }
 
 //export urnet_sub_close

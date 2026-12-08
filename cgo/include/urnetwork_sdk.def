@@ -310,6 +310,7 @@ EXPORTS
 	urnet_check_release_signatures
 	urnet_classify_balance_code_redeem
 	urnet_classify_subscription_store
+	urnet_classify_user_auth
 	urnet_client_event_names
 	urnet_client_event_queue_add
 	urnet_client_event_queue_add_all
@@ -1741,6 +1742,7 @@ EXPORTS
 	urnet_socket_write
 	urnet_solana_wallet_failure_for
 	urnet_store_paywall_for
+	urnet_stripe_yearly_trial_days
 	urnet_sub_close
 	urnet_subscription_balance_view_controller_add_purchase_confirmation_listener
 	urnet_subscription_balance_view_controller_add_subscription_balance_change_listener
