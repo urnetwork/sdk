@@ -2228,6 +2228,7 @@ void urnet_device_set_transport_settings(uint64_t self, const char* transport_se
 void urnet_device_set_tunnel_started(uint64_t self, bool tunnel_started);
 void urnet_device_set_vpn_interface_while_offline(uint64_t self, bool vpn_interface_while_offline);
 void urnet_device_shuffle(uint64_t self);
+bool urnet_device_stop_testing_connected_providers(uint64_t self);
 int64_t urnet_device_test_connected_providers(uint64_t self);
 bool urnet_device_upload_logs(uint64_t self, const char* feedback_id, urnet_upload_logs_cb callback_result, void* callback_user_data, char** out_error);
 
@@ -3017,6 +3018,7 @@ void urnet_provider_speed_check_view_controller_remove_provider(uint64_t self, c
 int64_t urnet_provider_speed_check_view_controller_remove_slow_providers(uint64_t self);
 void urnet_provider_speed_check_view_controller_start(uint64_t self);
 void urnet_provider_speed_check_view_controller_stop(uint64_t self);
+void urnet_provider_speed_check_view_controller_stop_test(uint64_t self);
 void urnet_provider_speed_check_view_controller_test_connected_providers(uint64_t self);
 
 /* ----- ProviderStatusViewController ----- */

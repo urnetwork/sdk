@@ -884,6 +884,7 @@ public interface Raw extends Library {
   void urnet_device_set_tunnel_started(long a0, byte a1);
   void urnet_device_set_vpn_interface_while_offline(long a0, byte a1);
   void urnet_device_shuffle(long a0);
+  byte urnet_device_stop_testing_connected_providers(long a0);
   long urnet_device_test_connected_providers(long a0);
   byte urnet_device_upload_logs(long a0, String a1, urnet_upload_logs_cb a2, Pointer a3, PointerByReference a4);
   long urnet_device_local_add_local_state_save_listener(long a0, urnet_local_state_save_cb a1, Pointer a2);
@@ -1554,6 +1555,7 @@ public interface Raw extends Library {
   long urnet_provider_speed_check_view_controller_remove_slow_providers(long a0);
   void urnet_provider_speed_check_view_controller_start(long a0);
   void urnet_provider_speed_check_view_controller_stop(long a0);
+  void urnet_provider_speed_check_view_controller_stop_test(long a0);
   void urnet_provider_speed_check_view_controller_test_connected_providers(long a0);
   long urnet_provider_status_view_controller_add_provider_status_listener(long a0, urnet_provider_status_cb a1, Pointer a2);
   void urnet_provider_status_view_controller_close(long a0);

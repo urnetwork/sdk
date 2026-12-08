@@ -1492,6 +1492,8 @@ def bind(lib):
     lib.urnet_device_set_vpn_interface_while_offline.restype = None
     lib.urnet_device_shuffle.argtypes = [c_uint64]
     lib.urnet_device_shuffle.restype = None
+    lib.urnet_device_stop_testing_connected_providers.argtypes = [c_uint64]
+    lib.urnet_device_stop_testing_connected_providers.restype = c_bool
     lib.urnet_device_test_connected_providers.argtypes = [c_uint64]
     lib.urnet_device_test_connected_providers.restype = c_int64
     lib.urnet_device_upload_logs.argtypes = [c_uint64, c_char_p, urnet_upload_logs_cb, c_void_p, POINTER(c_void_p)]
@@ -2832,6 +2834,8 @@ def bind(lib):
     lib.urnet_provider_speed_check_view_controller_start.restype = None
     lib.urnet_provider_speed_check_view_controller_stop.argtypes = [c_uint64]
     lib.urnet_provider_speed_check_view_controller_stop.restype = None
+    lib.urnet_provider_speed_check_view_controller_stop_test.argtypes = [c_uint64]
+    lib.urnet_provider_speed_check_view_controller_stop_test.restype = None
     lib.urnet_provider_speed_check_view_controller_test_connected_providers.argtypes = [c_uint64]
     lib.urnet_provider_speed_check_view_controller_test_connected_providers.restype = None
     lib.urnet_provider_status_view_controller_add_provider_status_listener.argtypes = [c_uint64, urnet_provider_status_cb, c_void_p]

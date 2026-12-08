@@ -915,6 +915,13 @@ type Device interface {
 	// Unique IP is not on.
 	RotateUniqueIp() bool
 
+	// StopTestingConnectedProviders stops the running speed check pass at
+	// once (device_local_speed_check.go): its pings and downloads cancel, a
+	// provider whose test completed keeps it, and one it did not complete
+	// waits again with what it had measured. Returns whether a pass was
+	// running.
+	StopTestingConnectedProviders() bool
+
 	// RetryClientLimit ends the device's client limit hold so its platform
 	// connection dials again at once, for an app whose user acted on the
 	// status's prompt: a confirmed upgrade, or a slot freed on another

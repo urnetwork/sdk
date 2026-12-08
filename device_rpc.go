@@ -7256,6 +7256,24 @@ func (self *DeviceRemote) MigrateExit(exitClientId string) int32 {
 // (DeviceLocal.TestConnectedProviders) and returns how many exits it measures;
 // 0 while the rpc is down or for a device process too old to measure, whose
 // rpc session stays up. The results arrive on GetExits.
+// StopTestingConnectedProviders stops the speed check pass in the device
+// process (DeviceLocal.StopTestingConnectedProviders). False while
+// disconnected from the device process, or from one that predates the stop.
+func (self *DeviceRemote) StopTestingConnectedProviders() bool {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return false
+	}
+	stopped, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.StopTestingConnectedProviders", rpcCleanup)
+	})
+	if err != nil {
+		return false
+	}
+	return stopped
+}
+
 // RotateUniqueIp asks the device process to move its unique exit
 // (DeviceLocal.RotateUniqueIp). False while disconnected from the device
 // process, or from one that predates Unique IP.
@@ -13581,6 +13599,11 @@ func (self *DeviceLocalRpc) TestConnectedProviders(_ RpcNoArg, exitCount *int32)
 
 func (self *DeviceLocalRpc) RotateUniqueIp(_ RpcNoArg, rotated *bool) error {
 	*rotated = self.deviceLocal.RotateUniqueIp()
+	return nil
+}
+
+func (self *DeviceLocalRpc) StopTestingConnectedProviders(_ RpcNoArg, stopped *bool) error {
+	*stopped = self.deviceLocal.StopTestingConnectedProviders()
 	return nil
 }
 

@@ -27745,6 +27745,7 @@ public:
 	void setTunnelStarted(bool tunnel_started) const;
 	void setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const;
 	void shuffle() const;
+	bool stopTestingConnectedProviders() const;
 	int64_t testConnectedProviders() const;
 	void uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const;
 };
@@ -29201,6 +29202,7 @@ public:
 	int64_t removeSlowProviders() const;
 	void start() const;
 	void stop() const;
+	void stopTest() const;
 	void testConnectedProviders() const;
 };
 
@@ -38512,6 +38514,10 @@ inline void Device::setVpnInterfaceWhileOffline(bool vpn_interface_while_offline
 inline void Device::shuffle() const {
 	urnet_device_shuffle(handle());
 }
+inline bool Device::stopTestingConnectedProviders() const {
+	bool r = urnet_device_stop_testing_connected_providers(handle());
+	return r;
+}
 inline int64_t Device::testConnectedProviders() const {
 	int64_t r = urnet_device_test_connected_providers(handle());
 	return r;
@@ -45065,6 +45071,9 @@ inline void ProviderSpeedCheckViewController::start() const {
 }
 inline void ProviderSpeedCheckViewController::stop() const {
 	urnet_provider_speed_check_view_controller_stop(handle());
+}
+inline void ProviderSpeedCheckViewController::stopTest() const {
+	urnet_provider_speed_check_view_controller_stop_test(handle());
 }
 inline void ProviderSpeedCheckViewController::testConnectedProviders() const {
 	urnet_provider_speed_check_view_controller_test_connected_providers(handle());

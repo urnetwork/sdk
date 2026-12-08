@@ -156,6 +156,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"LoadProvideSecretKeys":                              (*DeviceLocalRpc).LoadProvideSecretKeys,
 		"MigrateExit":                                        (*DeviceLocalRpc).MigrateExit,
 		"ProbeAllExits":                                      (*DeviceLocalRpc).ProbeAllExits,
+		"StopTestingConnectedProviders":                      (*DeviceLocalRpc).StopTestingConnectedProviders,
 		"TestConnectedProviders":                             (*DeviceLocalRpc).TestConnectedProviders,
 		"ProbeSuiteRunning":                                  (*DeviceLocalRpc).ProbeSuiteRunning,
 		"Reconnect":                                          (*DeviceLocalRpc).Reconnect,

@@ -883,6 +883,7 @@ module URnetwork
       attach_function :urnet_device_set_tunnel_started, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_set_vpn_interface_while_offline, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_shuffle, [:uint64], :void, blocking: true
+      attach_function :urnet_device_stop_testing_connected_providers, [:uint64], :bool, blocking: true
       attach_function :urnet_device_test_connected_providers, [:uint64], :int64, blocking: true
       attach_function :urnet_device_upload_logs, [:uint64, :string, :urnet_upload_logs_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_add_local_state_save_listener, [:uint64, :urnet_local_state_save_cb, :pointer], :uint64, blocking: true
@@ -1553,6 +1554,7 @@ module URnetwork
       attach_function :urnet_provider_speed_check_view_controller_remove_slow_providers, [:uint64], :int64, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_stop_test, [:uint64], :void, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_test_connected_providers, [:uint64], :void, blocking: true
       attach_function :urnet_provider_status_view_controller_add_provider_status_listener, [:uint64, :urnet_provider_status_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_provider_status_view_controller_close, [:uint64], :void, blocking: true
