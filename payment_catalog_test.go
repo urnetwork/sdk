@@ -436,7 +436,7 @@ func TestClassifyBalanceCodeRedeem(t *testing.T) {
 }
 
 // A typed code reads as the server's fallback lookup reads it (server model
-// normalizeBalanceCodeSecret and unconfuseBalanceCodeSecret): whitespace,
+// NormalizeBalanceCodeSecret and unconfuseBalanceCodeSecret): whitespace,
 // dashes and dots removed, upper case, then 0, 1 and 8 as O, I and B.
 func TestNormalizeBalanceCodeSecret(t *testing.T) {
 	for typed, want := range map[string]string{
@@ -448,8 +448,8 @@ func TestNormalizeBalanceCodeSecret(t *testing.T) {
 		"\u00a0K7Q4\u3000M2XD": "K7Q4M2XD",
 		"":                     "",
 	} {
-		if got := normalizeBalanceCodeSecret(typed); got != want {
-			t.Errorf("normalizeBalanceCodeSecret(%q) = %q, want %q", typed, got, want)
+		if got := NormalizeBalanceCodeSecret(typed); got != want {
+			t.Errorf("NormalizeBalanceCodeSecret(%q) = %q, want %q", typed, got, want)
 		}
 	}
 }

@@ -179,6 +179,7 @@ module URnetwork
       callback :urnet_receive_packet_cb, [:pointer, :int64, :int64, :pointer, :int32], :void
       callback :urnet_receive_packet_batch_cb, [:pointer, :pointer, :int32], :void
       callback :urnet_receive_packets_cb, [:pointer, :uint64], :void
+      callback :urnet_redeem_balance_code_and_classify_cb, [:pointer, :string, :string], :void
       callback :urnet_redeem_balance_code_cb, [:pointer, :string, :string], :void
       callback :urnet_referral_code_fetch_error_cb, [:pointer, :string], :void
       callback :urnet_referral_code_cb, [:pointer, :string], :void
@@ -444,6 +445,7 @@ module URnetwork
       attach_function :urnet_api_open_network_menu_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_pro_features_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_redeem_balance_code, [:uint64, :string, :urnet_redeem_balance_code_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_redeem_balance_code_and_classify, [:uint64, :string, :urnet_redeem_balance_code_and_classify_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_refresh_jwt, [:uint64, :urnet_refresh_jwt_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_refresh_jwt_sync, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_api_regenerate_seedphrase, [:uint64, :string, :urnet_regenerate_seedphrase_cb, :pointer], :void, blocking: true
@@ -1803,6 +1805,7 @@ module URnetwork
       attach_function :urnet_x_sign_in_attempt_start_url, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_alpha_from_rao, [:int64], :double, blocking: true
       attach_function :urnet_auth_email_change_error_ends_request, [:string], :bool, blocking: true
+      attach_function :urnet_balance_code_redeem_classification_for, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_bittensor_convert_estimate, [:string, :string, :int64, :urnet_bittensor_convert_estimate_cb, :pointer], :void, blocking: true
       attach_function :urnet_bittensor_convert_estimate_for_burn, [:string, :string, :urnet_bittensor_convert_estimate_cb, :pointer], :void, blocking: true
       attach_function :urnet_bittensor_convert_submit, [:string, :string, :string, :urnet_bittensor_convert_submit_cb, :pointer], :void, blocking: true
@@ -2044,6 +2047,7 @@ module URnetwork
       attach_function :urnet_new_x_sign_in_attempt, [:string, :pointer], :uint64, blocking: true
       attach_function :urnet_normal_env_name, [:string], :pointer, blocking: true
       attach_function :urnet_normal_extender_gossip_mode, [:string], :pointer, blocking: true
+      attach_function :urnet_normalize_balance_code_secret, [:string], :pointer, blocking: true
       attach_function :urnet_normalize_bittensor_signature, [:string], :pointer, blocking: true
       attach_function :urnet_normalize_dns_preset_personal_id, [:string, :string], :pointer, blocking: true
       attach_function :urnet_normalize_email_change_code, [:string], :pointer, blocking: true

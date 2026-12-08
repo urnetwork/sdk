@@ -1445,6 +1445,8 @@ typedef void (*urnet_receive_packet_cb)(void* user_data, int64_t ip_version, int
 typedef void (*urnet_receive_packet_batch_cb)(void* user_data, const uint8_t* packet_batch_bytes, int32_t packet_batch_bytes_len);
 /* ReceivePackets */
 typedef void (*urnet_receive_packets_cb)(void* user_data, uint64_t packet_batch);
+/* RedeemBalanceCodeAndClassifyCallback */
+typedef void (*urnet_redeem_balance_code_and_classify_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RedeemBalanceCodeCallback */
 typedef void (*urnet_redeem_balance_code_cb)(void* user_data, const char* result_json, const char* err_param);
 /* ReferralCodeFetchErrorListener */
@@ -1776,6 +1778,7 @@ uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
+void urnet_api_redeem_balance_code_and_classify(uint64_t self, const char* secret, urnet_redeem_balance_code_and_classify_cb callback_result, void* callback_user_data);
 void urnet_api_refresh_jwt(uint64_t self, urnet_refresh_jwt_cb callback_result, void* callback_user_data);
 char* urnet_api_refresh_jwt_sync(uint64_t self, char** out_error);
 void urnet_api_regenerate_seedphrase(uint64_t self, const char* args_json, urnet_regenerate_seedphrase_cb callback_result, void* callback_user_data);
@@ -3377,6 +3380,7 @@ char* urnet_x_sign_in_attempt_start_url(uint64_t self, const char* api_url);
 
 double urnet_alpha_from_rao(int64_t rao);
 bool urnet_auth_email_change_error_ends_request(const char* err_param_json);
+char* urnet_balance_code_redeem_classification_for(const char* result_json, const char* redeemed_codes_json, const char* secret);
 void urnet_bittensor_convert_estimate(const char* settings_json, const char* coldkey_ss58, int64_t amount_rao, urnet_bittensor_convert_estimate_cb callback_result, void* callback_user_data);
 void urnet_bittensor_convert_estimate_for_burn(const char* settings_json, const char* coldkey_ss58, urnet_bittensor_convert_estimate_cb callback_result, void* callback_user_data);
 void urnet_bittensor_convert_submit(const char* settings_json, const char* mnemonic, const char* estimate_json, urnet_bittensor_convert_submit_cb callback_result, void* callback_user_data);
@@ -3618,6 +3622,7 @@ char* urnet_new_widget_added_event(const char* kind);
 uint64_t urnet_new_x_sign_in_attempt(const char* platform, char** out_error);
 char* urnet_normal_env_name(const char* env_name);
 char* urnet_normal_extender_gossip_mode(const char* mode);
+char* urnet_normalize_balance_code_secret(const char* secret);
 char* urnet_normalize_bittensor_signature(const char* signature);
 char* urnet_normalize_dns_preset_personal_id(const char* preset_id, const char* input);
 char* urnet_normalize_email_change_code(const char* code);
@@ -4184,6 +4189,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   expires_in?: number
  *   message_template?: string
  *   error?: ApiError | null
+ */
+
+/* BalanceCodeRedeemClassification (json):
+ *   outcome: string
+ *   added_byte_count: number
+ *   pro?: RedeemBalanceCodePro | null
+ *   refusal_message?: string
  */
 
 /* BittensorChallengeMessage (json):
