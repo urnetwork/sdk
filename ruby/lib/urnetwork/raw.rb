@@ -1878,6 +1878,10 @@ module URnetwork
       attach_function :urnet_extender_dns_name, [:string, :string], :pointer, blocking: true
       attach_function :urnet_extender_hosts, [:string], :pointer, blocking: true
       attach_function :urnet_extender_root_public_keys, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_feedback_email_reason_after_send, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_feedback_send_args_for_form, [:string, :int64, :string], :pointer, blocking: true
+      attach_function :urnet_feedback_send_enabled, [:string, :int64], :bool, blocking: true
+      attach_function :urnet_feedback_send_error_kind_for, [:string, :string], :pointer, blocking: true
       attach_function :urnet_fetch_approval_page_descriptor, [:string, :string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_find_provider_carriers_args_for_location, [:string], :pointer, blocking: true
       attach_function :urnet_flush_glog, [], :void, blocking: true

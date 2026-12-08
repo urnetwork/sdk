@@ -18114,6 +18114,44 @@ func urnet_extender_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_feedback_email_reason_after_send
+func urnet_feedback_email_reason_after_send(emailReason *C.char, sentEmailReason *C.char) *C.char {
+	defer cgoGuard("urnet_feedback_email_reason_after_send")
+	r0 := sdk.FeedbackEmailReasonAfterSend(goString(emailReason), goString(sentEmailReason))
+	return cString(string(r0))
+}
+
+//export urnet_feedback_send_args_for_form
+func urnet_feedback_send_args_for_form(message *C.char, rating C.int64_t, emailReason *C.char) *C.char {
+	defer cgoGuard("urnet_feedback_send_args_for_form")
+	r0 := sdk.FeedbackSendArgsForForm(goString(message), int(int64(rating)), goString(emailReason))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_feedback_send_args_for_form")
+}
+
+//export urnet_feedback_send_enabled
+func urnet_feedback_send_enabled(message *C.char, rating C.int64_t) C.bool {
+	defer cgoGuard("urnet_feedback_send_enabled")
+	r0 := sdk.FeedbackSendEnabled(goString(message), int(int64(rating)))
+	return C.bool(r0)
+}
+
+//export urnet_feedback_send_error_kind_for
+func urnet_feedback_send_error_kind_for(result *C.char, errorMessage *C.char) *C.char {
+	defer cgoGuard("urnet_feedback_send_error_kind_for")
+	var result_ *sdk.FeedbackSendResult
+	if result != nil {
+		result_ = &sdk.FeedbackSendResult{}
+		if !goJson(result, result_, "urnet_feedback_send_error_kind_for") {
+			return nil
+		}
+	}
+	r0 := sdk.FeedbackSendErrorKindFor(result_, goString(errorMessage))
+	return cString(string(r0))
+}
+
 //export urnet_feedback_view_controller_add_feedback_send_error_listener
 func urnet_feedback_view_controller_add_feedback_send_error_listener(self C.uint64_t, listener_message C.urnet_feedback_send_error_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_feedback_view_controller_add_feedback_send_error_listener")

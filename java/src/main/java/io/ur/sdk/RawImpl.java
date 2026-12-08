@@ -1621,6 +1621,10 @@ public final class RawImpl implements Raw {
     Pointer urnet_extender_dns_name(String a0, String a1);
     Pointer urnet_extender_hosts(String a0);
     Pointer urnet_extender_root_public_keys(String a0, String a1);
+    Pointer urnet_feedback_email_reason_after_send(String a0, String a1);
+    Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
+    byte urnet_feedback_send_enabled(String a0, long a1);
+    Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
     Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
     Pointer urnet_find_provider_carriers_args_for_location(String a0);
     void urnet_flush_glog();
@@ -1816,12 +1820,12 @@ public final class RawImpl implements Raw {
     byte urnet_set_log_verbosity(long a0, PointerByReference a1);
     void urnet_set_memory_limit(long a0);
     void urnet_set_memory_profile_rate(long a0);
+  }
+  public interface Part6 extends Library {
     void urnet_set_message_pool_memory_targets(long a0, long a1);
     void urnet_set_network_country_code(String a0);
     byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
     Pointer urnet_short_ss58(String a0);
-  }
-  public interface Part6 extends Library {
     Pointer urnet_sign_in_refusal_text(String a0);
     Pointer urnet_sign_in_stack(String a0, String a1);
     Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
@@ -3494,6 +3498,10 @@ public final class RawImpl implements Raw {
   public Pointer urnet_extender_dns_name(String a0, String a1) { return part5.urnet_extender_dns_name(a0, a1); }
   public Pointer urnet_extender_hosts(String a0) { return part5.urnet_extender_hosts(a0); }
   public Pointer urnet_extender_root_public_keys(String a0, String a1) { return part5.urnet_extender_root_public_keys(a0, a1); }
+  public Pointer urnet_feedback_email_reason_after_send(String a0, String a1) { return part5.urnet_feedback_email_reason_after_send(a0, a1); }
+  public Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2) { return part5.urnet_feedback_send_args_for_form(a0, a1, a2); }
+  public byte urnet_feedback_send_enabled(String a0, long a1) { return part5.urnet_feedback_send_enabled(a0, a1); }
+  public Pointer urnet_feedback_send_error_kind_for(String a0, String a1) { return part5.urnet_feedback_send_error_kind_for(a0, a1); }
   public Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3) { return part5.urnet_fetch_approval_page_descriptor(a0, a1, a2, a3); }
   public Pointer urnet_find_provider_carriers_args_for_location(String a0) { return part5.urnet_find_provider_carriers_args_for_location(a0); }
   public void urnet_flush_glog() { part5.urnet_flush_glog(); }
@@ -3689,10 +3697,10 @@ public final class RawImpl implements Raw {
   public byte urnet_set_log_verbosity(long a0, PointerByReference a1) { return part5.urnet_set_log_verbosity(a0, a1); }
   public void urnet_set_memory_limit(long a0) { part5.urnet_set_memory_limit(a0); }
   public void urnet_set_memory_profile_rate(long a0) { part5.urnet_set_memory_profile_rate(a0); }
-  public void urnet_set_message_pool_memory_targets(long a0, long a1) { part5.urnet_set_message_pool_memory_targets(a0, a1); }
-  public void urnet_set_network_country_code(String a0) { part5.urnet_set_network_country_code(a0); }
-  public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part5.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
-  public Pointer urnet_short_ss58(String a0) { return part5.urnet_short_ss58(a0); }
+  public void urnet_set_message_pool_memory_targets(long a0, long a1) { part6.urnet_set_message_pool_memory_targets(a0, a1); }
+  public void urnet_set_network_country_code(String a0) { part6.urnet_set_network_country_code(a0); }
+  public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part6.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
+  public Pointer urnet_short_ss58(String a0) { return part6.urnet_short_ss58(a0); }
   public Pointer urnet_sign_in_refusal_text(String a0) { return part6.urnet_sign_in_refusal_text(a0); }
   public Pointer urnet_sign_in_stack(String a0, String a1) { return part6.urnet_sign_in_stack(a0, a1); }
   public Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sn_claim_transactions_for(a0, a1, a2, a3); }
