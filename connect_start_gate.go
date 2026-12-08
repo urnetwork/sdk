@@ -136,6 +136,9 @@ var errConnectStartGateFetchTimeout = errors.New("balance read timed out")
 type connectStartGateState struct {
 	outOfBalance bool
 	startWaiting bool
+	// the app's word that a purchase is being confirmed, for the controller's
+	// status row (ConnectStatusNoticeFor)
+	confirmingPurchase bool
 }
 
 // A connect view controller of the space, told each change of the gate's state
@@ -727,8 +730,9 @@ func (self *ConnectStartGate) providersConnectedWithLock() bool {
 // The state now, and whether it changed since the listeners last heard it.
 func (self *ConnectStartGate) stateChangedWithLock() (connectStartGateState, uint64, bool) {
 	state := connectStartGateState{
-		outOfBalance: self.outOfBalanceWithLock(),
-		startWaiting: self.waiter != nil,
+		outOfBalance:       self.outOfBalanceWithLock(),
+		startWaiting:       self.waiter != nil,
+		confirmingPurchase: self.confirmingPurchase,
 	}
 	if state == self.notifiedState {
 		return state, self.version, false
