@@ -2229,6 +2229,7 @@ module URnetwork
       attach_function :urnet_validate_ss58, [:string], :bool, blocking: true
       attach_function :urnet_validate_vless_settings, [:string], :pointer, blocking: true
       attach_function :urnet_verify_payout_proof_hex, [:string, :string, :string], :bool, blocking: true
+      attach_function :urnet_verify_refusal_kind_for, [:string, :bool, :string, :string], :pointer, blocking: true
       attach_function :urnet_vless_fingerprints, [], :pointer, blocking: true
       attach_function :urnet_vless_flows, [], :pointer, blocking: true
       attach_function :urnet_vless_networks, [], :pointer, blocking: true

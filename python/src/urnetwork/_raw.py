@@ -4171,6 +4171,8 @@ def bind(lib):
     lib.urnet_validate_vless_settings.restype = c_void_p
     lib.urnet_verify_payout_proof_hex.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_verify_payout_proof_hex.restype = c_bool
+    lib.urnet_verify_refusal_kind_for.argtypes = [c_char_p, c_bool, c_char_p, c_char_p]
+    lib.urnet_verify_refusal_kind_for.restype = c_void_p
     lib.urnet_vless_fingerprints.argtypes = []
     lib.urnet_vless_fingerprints.restype = c_void_p
     lib.urnet_vless_flows.argtypes = []
