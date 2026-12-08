@@ -55,9 +55,19 @@ build_android:
 	@"$(ANDROID_OUTPUT_GATE)" sdk-build-android -- \
 		"$(MAKE)" --no-print-directory -f "$(SDK_BUILD_MAKEFILE)" _build_android
 
+# AN-6's Android bind check, opt in: check_android_bind.sh binds android/arm64 at API 24 with the
+# release's flags and tags into a directory under ../temp that git ignores, then runs mobileexports'
+# strict check on the generated Java. It downloads nothing: the module proxy is off, so a module the
+# module cache lacks fails the check rather than being fetched, and GOSUMDB=off only stands beside
+# that. The generated accessors an owner decision keeps are declared in
+# check_android_bind_exceptions.txt, and the check reports each on every run. The tools come from
+# where build_android finds them: PATH with MOBILE_TOOL_ENV's additions (go, gomobile, jar), and the
+# NDK gomobile finds through ANDROID_NDK_HOME or ANDROID_HOME. Like the release, it reads the
+# module's DefaultGODEBUG, here from the build module wherever make started.
 .PHONY: check_android_bind
 check_android_bind:
 	@set -e; \
+	cd "$(dir $(SDK_BUILD_MAKEFILE))"; \
 	export $(MOBILE_TOOL_ENV); \
 	export GOPROXY=off GONOPROXY=none GOSUMDB=off GOTOOLCHAIN=local GOENV=off GOWORK=off; \
 	export GOFLAGS="$${GOFLAGS:+$$GOFLAGS }-mod=readonly"; \
