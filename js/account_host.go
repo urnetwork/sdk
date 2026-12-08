@@ -102,6 +102,11 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 		vc := sdk.NewSubscriptionBalanceViewController(api)
 		return jsSubscriptionBalanceViewController(vc, vc.Close)
 	})
+	// the delete-account sheet's warning about store subscriptions
+	m["openAccountDeletionViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc := sdk.NewAccountDeletionViewControllerWithApi(ctx, api)
+		return jsAccountDeletionViewController(vc, vc.Close)
+	})
 
 	// ── api methods (Promise<result json>) ───────────────────────────────────
 	m["getNetworkClients"] = promiseMethod(func(args []js.Value) js.Value {

@@ -3,6 +3,8 @@ package io.ur.sdk;
 import com.sun.jna.*;
 import com.sun.jna.ptr.*;
 public interface Raw extends Library {
+  interface urnet_account_deletion_cancel_page_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_account_deletion_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_account_epochs_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_account_preferences_get_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_account_preferences_set_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -323,6 +325,13 @@ public interface Raw extends Library {
   byte urnet_device_get_public_identity_key(long a0, Pointer a1, IntByReference a2);
   byte urnet_packet_batch_get(long a0, long a1, Pointer a2, IntByReference a3);
   void urnet_device_local_start_hotspot_proxy(long a0);
+  long urnet_account_deletion_view_controller_add_account_deletion_listener(long a0, urnet_account_deletion_cb a1, Pointer a2);
+  void urnet_account_deletion_view_controller_cancel_page(long a0, String a1, urnet_account_deletion_cancel_page_cb a2, Pointer a3);
+  void urnet_account_deletion_view_controller_close(long a0);
+  Pointer urnet_account_deletion_view_controller_get_snapshot(long a0);
+  void urnet_account_deletion_view_controller_refresh(long a0);
+  void urnet_account_deletion_view_controller_start(long a0);
+  void urnet_account_deletion_view_controller_stop(long a0);
   long urnet_account_preferences_view_controller_add_allow_product_updates_listener(long a0, urnet_allow_product_updates_cb a1, Pointer a2);
   long urnet_account_preferences_view_controller_add_product_updates_view_listener(long a0, urnet_product_updates_view_cb a1, Pointer a2);
   void urnet_account_preferences_view_controller_close(long a0);
@@ -449,6 +458,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_click(long a0, String a1, urnet_onboarding_click_cb a2, Pointer a3);
   void urnet_api_onboarding_feedback_token(long a0, String a1, long a2, String a3, urnet_onboarding_feedback_token_cb a4, Pointer a5);
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
+  long urnet_api_open_account_deletion_view_controller(long a0);
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_crash_report_view_controller(long a0, long a1);

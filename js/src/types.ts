@@ -1146,6 +1146,45 @@ export interface PeerViewController {
   addPeersListener(cb: (peers: NetworkPeerInfo[]) => void): Unsubscribe;
 }
 
+/** One subscription the delete-account sheet warns about (AccountDeletionSnapshot.subscriptions). */
+export interface AccountDeletionSubscription {
+  /** "apple", "google" or "stripe" */
+  store: string;
+  /** when its current period ends and the store bills again, unix milliseconds; 0 when unknown */
+  period_end_time: number;
+  /** deleting the account stops it (Google Play, Stripe); false for the App Store, which its customer cancels first */
+  deletion_cancels: boolean;
+  /** the App Store's or Google Play's page for it; "" for Stripe, whose link cancelPage makes on tap */
+  cancel_url: string;
+}
+
+/** The delete-account sheet's warning. At most one of checking, check_failed and show_warning is true. */
+export interface AccountDeletionSnapshot {
+  /** no check has ended yet: the sheet says it is checking and keeps its delete button disabled */
+  checking: boolean;
+  /** the check failed and none answered: the sheet shows its general caution; refresh() checks again */
+  check_failed: boolean;
+  /** the sheet shows the warning before the delete confirmation, one entry per subscription */
+  show_warning: boolean;
+  /** the App Store's first, then Google Play's, then Stripe's */
+  subscriptions: AccountDeletionSubscription[];
+}
+
+/** AccountDeletionViewController — the delete-account sheet's warning about store subscriptions. */
+export interface AccountDeletionViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  getSnapshot(): AccountDeletionSnapshot;
+  addAccountDeletionListener(cb: (snapshot: AccountDeletionSnapshot) => void): Unsubscribe;
+  /** checks again: when the sheet shows again, and the caution's Try again */
+  refresh(): void;
+  /** the page that cancels the store's subscription; Stripe's link is made now and expires minutes later, so open it at once. error_id is "failed" when none could be made. */
+  cancelPage(store: string): Promise<{ url: string; error_id: string }>;
+}
+
 /** AccountPreferencesViewController — the product-updates preference. */
 export interface AccountPreferencesViewController {
   /** Releases ownership once; await to join teardown without blocking browser events. */
@@ -1418,6 +1457,8 @@ export interface AccountHost {
   openFeedbackViewController(): FeedbackViewController;
   openReferralCodeViewController(): ReferralCodeViewController;
   openSubscriptionBalanceViewController(): SubscriptionBalanceViewController;
+  /** the delete-account sheet's warning about store subscriptions */
+  openAccountDeletionViewController(): AccountDeletionViewController;
   openPointsLeaderboardViewController(): PointsLeaderboardViewController;
 
   getNetworkClients(): Promise<any>;

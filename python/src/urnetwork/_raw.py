@@ -2,6 +2,8 @@
 from ctypes import *
 import os
 
+urnet_account_deletion_cancel_page_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
+urnet_account_deletion_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_account_epochs_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_account_preferences_get_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_account_preferences_set_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
@@ -357,6 +359,20 @@ def bind(lib):
     lib.urnet_packet_batch_get.restype = c_bool
     lib.urnet_device_local_start_hotspot_proxy.argtypes = [c_uint64]
     lib.urnet_device_local_start_hotspot_proxy.restype = None
+    lib.urnet_account_deletion_view_controller_add_account_deletion_listener.argtypes = [c_uint64, urnet_account_deletion_cb, c_void_p]
+    lib.urnet_account_deletion_view_controller_add_account_deletion_listener.restype = c_uint64
+    lib.urnet_account_deletion_view_controller_cancel_page.argtypes = [c_uint64, c_char_p, urnet_account_deletion_cancel_page_cb, c_void_p]
+    lib.urnet_account_deletion_view_controller_cancel_page.restype = None
+    lib.urnet_account_deletion_view_controller_close.argtypes = [c_uint64]
+    lib.urnet_account_deletion_view_controller_close.restype = None
+    lib.urnet_account_deletion_view_controller_get_snapshot.argtypes = [c_uint64]
+    lib.urnet_account_deletion_view_controller_get_snapshot.restype = c_void_p
+    lib.urnet_account_deletion_view_controller_refresh.argtypes = [c_uint64]
+    lib.urnet_account_deletion_view_controller_refresh.restype = None
+    lib.urnet_account_deletion_view_controller_start.argtypes = [c_uint64]
+    lib.urnet_account_deletion_view_controller_start.restype = None
+    lib.urnet_account_deletion_view_controller_stop.argtypes = [c_uint64]
+    lib.urnet_account_deletion_view_controller_stop.restype = None
     lib.urnet_account_preferences_view_controller_add_allow_product_updates_listener.argtypes = [c_uint64, urnet_allow_product_updates_cb, c_void_p]
     lib.urnet_account_preferences_view_controller_add_allow_product_updates_listener.restype = c_uint64
     lib.urnet_account_preferences_view_controller_add_product_updates_view_listener.argtypes = [c_uint64, urnet_product_updates_view_cb, c_void_p]
@@ -609,6 +625,8 @@ def bind(lib):
     lib.urnet_api_onboarding_feedback_token.restype = None
     lib.urnet_api_onboarding_offer_issue.argtypes = [c_uint64, c_char_p, urnet_onboarding_offer_issue_cb, c_void_p]
     lib.urnet_api_onboarding_offer_issue.restype = None
+    lib.urnet_api_open_account_deletion_view_controller.argtypes = [c_uint64]
+    lib.urnet_api_open_account_deletion_view_controller.restype = c_uint64
     lib.urnet_api_open_blocked_locations_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_blocked_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_client_session_view_controller.argtypes = [c_uint64]

@@ -20,6 +20,34 @@ var _ = unsafe.Pointer(nil)
 // what an export whose result is an error id answers when the call could not run
 const errorIdInternal = "internal_error"
 
+type cAdapterAccountDeletionCancelPageCallback struct {
+	cbResult C.urnet_account_deletion_cancel_page_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterAccountDeletionCancelPageCallback) Result(url string, errorId string) {
+	defer cgoGuard("urnet_account_deletion_cancel_page_cb")
+	url_ := cString(string(url))
+	errorId_ := cString(string(errorId))
+	C.urnet_invoke_account_deletion_cancel_page(self.cbResult, self.userData, url_, errorId_)
+	cStringFree(url_)
+	cStringFree(errorId_)
+}
+
+type cAdapterAccountDeletionListener struct {
+	cbAccountDeletionChanged C.urnet_account_deletion_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterAccountDeletionListener) AccountDeletionChanged(snapshot *sdk.AccountDeletionSnapshot) {
+	defer cgoGuard("urnet_account_deletion_cb")
+	snapshot_ := cJson(snapshot, "urnet_account_deletion_cb")
+	C.urnet_invoke_account_deletion(self.cbAccountDeletionChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterAccountEpochsCallback struct {
 	cbResult C.urnet_account_epochs_cb
 	userData unsafe.Pointer
@@ -4522,6 +4550,89 @@ func (self *cAdapterWindowStatusChangeListener) WindowStatusChanged(windowStatus
 	}
 }
 
+//export urnet_account_deletion_view_controller_add_account_deletion_listener
+func urnet_account_deletion_view_controller_add_account_deletion_listener(self C.uint64_t, listener_account_deletion_changed C.urnet_account_deletion_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_account_deletion_view_controller_add_account_deletion_listener")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_add_account_deletion_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.AccountDeletionListener
+	if listener_account_deletion_changed != nil {
+		listener_ = &cAdapterAccountDeletionListener{cbAccountDeletionChanged: listener_account_deletion_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddAccountDeletionListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_account_deletion_view_controller_cancel_page
+func urnet_account_deletion_view_controller_cancel_page(self C.uint64_t, store *C.char, callback_result C.urnet_account_deletion_cancel_page_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_account_deletion_view_controller_cancel_page")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_cancel_page")
+	if !ok {
+		return
+	}
+	var callback_ sdk.AccountDeletionCancelPageCallback
+	if callback_result != nil {
+		callback_ = &cAdapterAccountDeletionCancelPageCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CancelPage(goString(store), callback_)
+}
+
+//export urnet_account_deletion_view_controller_close
+func urnet_account_deletion_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_account_deletion_view_controller_close")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_account_deletion_view_controller_get_snapshot
+func urnet_account_deletion_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_account_deletion_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_account_deletion_view_controller_get_snapshot")
+}
+
+//export urnet_account_deletion_view_controller_refresh
+func urnet_account_deletion_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_account_deletion_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_account_deletion_view_controller_start
+func urnet_account_deletion_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_account_deletion_view_controller_start")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_account_deletion_view_controller_stop
+func urnet_account_deletion_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_account_deletion_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.AccountDeletionViewController](uint64(self), "urnet_account_deletion_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_account_preferences_view_controller_add_allow_product_updates_listener
 func urnet_account_preferences_view_controller_add_allow_product_updates_listener(self C.uint64_t, listener_state_changed C.urnet_allow_product_updates_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_account_preferences_view_controller_add_allow_product_updates_listener")
@@ -6496,6 +6607,20 @@ func urnet_api_onboarding_offer_issue(self C.uint64_t, args *C.char, callback_re
 		callback_ = &cAdapterOnboardingOfferIssueCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.OnboardingOfferIssue(args_, callback_)
+}
+
+//export urnet_api_open_account_deletion_view_controller
+func urnet_api_open_account_deletion_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_account_deletion_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_account_deletion_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAccountDeletionViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_api_open_blocked_locations_view_controller
