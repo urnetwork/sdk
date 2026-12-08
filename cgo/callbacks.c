@@ -1001,6 +1001,10 @@ void urnet_invoke_subscription_balance_fetch_error(urnet_subscription_balance_fe
 	cb(user_data, p0);
 }
 
+void urnet_invoke_subscription_balance_refresh(urnet_subscription_balance_refresh_cb cb, void* user_data, bool ok_param) {
+	cb(user_data, ok_param);
+}
+
 void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payment_id_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }

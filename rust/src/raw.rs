@@ -250,6 +250,7 @@ pub type urnet_subprotocols_query_cb = Option<unsafe extern "C" fn(*mut c_void, 
 pub type urnet_subscription_balance_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subscription_balance_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_subscription_balance_fetch_error_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_subscription_balance_refresh_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_subscription_create_payment_id_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subscription_details_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subscription_jwt_out_of_sync_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
@@ -1743,6 +1744,7 @@ pub struct Raw {
     pub urnet_subscription_balance_view_controller_add_subscription_balance_change_listener: unsafe extern "C" fn(u64, urnet_subscription_balance_change_cb, *mut c_void) -> u64,
     pub urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener: unsafe extern "C" fn(u64, urnet_subscription_balance_fetch_error_cb, *mut c_void) -> u64,
     pub urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener: unsafe extern "C" fn(u64, urnet_subscription_jwt_out_of_sync_cb, *mut c_void) -> u64,
+    pub urnet_subscription_balance_view_controller_cancel_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_clear_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_get_available_byte_count: unsafe extern "C" fn(u64) -> i64,
@@ -1766,12 +1768,14 @@ pub struct Raw {
     pub urnet_subscription_balance_view_controller_get_used_balance_byte_count: unsafe extern "C" fn(u64) -> i64,
     pub urnet_subscription_balance_view_controller_jwt_refreshed: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_subscription_balance_view_controller_refresh_then: unsafe extern "C" fn(u64, urnet_subscription_balance_refresh_cb, *mut c_void) -> (),
     pub urnet_subscription_balance_view_controller_set_background_poll_interval_millis: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_subscription_balance_view_controller_set_confirmation_budget_millis: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_subscription_balance_view_controller_set_foreground: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_subscription_balance_view_controller_set_storefront_country: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_subscription_balance_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_subscription_balance_view_controller_start_plan_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_start_purchase_confirmation: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_balance_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_pro_tracker_balance_failed: unsafe extern "C" fn(u64) -> bool,
@@ -3639,6 +3643,7 @@ impl Raw {
             urnet_subscription_balance_view_controller_add_subscription_balance_change_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_change_listener\0")? },
             urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener\0")? },
             urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener: unsafe { *library.get(b"urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener\0")? },
+            urnet_subscription_balance_view_controller_cancel_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_cancel_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_clear_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_clear_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_close: unsafe { *library.get(b"urnet_subscription_balance_view_controller_close\0")? },
             urnet_subscription_balance_view_controller_get_available_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_available_byte_count\0")? },
@@ -3662,12 +3667,14 @@ impl Raw {
             urnet_subscription_balance_view_controller_get_used_balance_byte_count: unsafe { *library.get(b"urnet_subscription_balance_view_controller_get_used_balance_byte_count\0")? },
             urnet_subscription_balance_view_controller_jwt_refreshed: unsafe { *library.get(b"urnet_subscription_balance_view_controller_jwt_refreshed\0")? },
             urnet_subscription_balance_view_controller_refresh: unsafe { *library.get(b"urnet_subscription_balance_view_controller_refresh\0")? },
+            urnet_subscription_balance_view_controller_refresh_then: unsafe { *library.get(b"urnet_subscription_balance_view_controller_refresh_then\0")? },
             urnet_subscription_balance_view_controller_set_background_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_background_poll_interval_millis\0")? },
             urnet_subscription_balance_view_controller_set_confirmation_budget_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_confirmation_budget_millis\0")? },
             urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis\0")? },
             urnet_subscription_balance_view_controller_set_foreground: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_foreground\0")? },
             urnet_subscription_balance_view_controller_set_storefront_country: unsafe { *library.get(b"urnet_subscription_balance_view_controller_set_storefront_country\0")? },
             urnet_subscription_balance_view_controller_start: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start\0")? },
+            urnet_subscription_balance_view_controller_start_plan_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start_plan_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_start_purchase_confirmation: unsafe { *library.get(b"urnet_subscription_balance_view_controller_start_purchase_confirmation\0")? },
             urnet_subscription_balance_view_controller_stop: unsafe { *library.get(b"urnet_subscription_balance_view_controller_stop\0")? },
             urnet_subscription_pro_tracker_balance_failed: unsafe { *library.get(b"urnet_subscription_pro_tracker_balance_failed\0")? },
