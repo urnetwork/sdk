@@ -2081,6 +2081,8 @@ public interface Raw extends Library {
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sign_in_refusal_text(String a0);
   Pointer urnet_sign_in_stack(String a0, String a1);
+  double urnet_sn_claim_gas_top_up_tao(long a0);
+  byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2);
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
   Pointer urnet_sn_ctf_client_of(String a0);

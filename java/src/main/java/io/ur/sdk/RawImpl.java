@@ -1825,6 +1825,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_short_ss58(String a0);
     Pointer urnet_sign_in_refusal_text(String a0);
     Pointer urnet_sign_in_stack(String a0, String a1);
+    double urnet_sn_claim_gas_top_up_tao(long a0);
+    byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2);
     Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
     void urnet_sn_claims_for(String a0, String a1, long a2, Raw.urnet_sn_claims_cb a3, Pointer a4);
     Pointer urnet_sn_ctf_client_of(String a0);
@@ -3698,6 +3700,8 @@ public final class RawImpl implements Raw {
   public Pointer urnet_short_ss58(String a0) { return part6.urnet_short_ss58(a0); }
   public Pointer urnet_sign_in_refusal_text(String a0) { return part6.urnet_sign_in_refusal_text(a0); }
   public Pointer urnet_sign_in_stack(String a0, String a1) { return part6.urnet_sign_in_stack(a0, a1); }
+  public double urnet_sn_claim_gas_top_up_tao(long a0) { return part6.urnet_sn_claim_gas_top_up_tao(a0); }
+  public byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2) { return part6.urnet_sn_claim_needs_gas(a0, a1, a2); }
   public Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sn_claim_transactions_for(a0, a1, a2, a3); }
   public void urnet_sn_claims_for(String a0, String a1, long a2, Raw.urnet_sn_claims_cb a3, Pointer a4) { part6.urnet_sn_claims_for(a0, a1, a2, a3, a4); }
   public Pointer urnet_sn_ctf_client_of(String a0) { return part6.urnet_sn_ctf_client_of(a0); }

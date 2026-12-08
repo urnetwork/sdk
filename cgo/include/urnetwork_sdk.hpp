@@ -48850,6 +48850,14 @@ inline std::optional<StringList> signInStack(const std::optional<StringList>& ap
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
 }
+inline double snClaimGasTopUpTao(int64_t pending_claim_count) {
+	double r = urnet_sn_claim_gas_top_up_tao(pending_claim_count);
+	return r;
+}
+inline bool snClaimNeedsGas(bool claim_needed_gas, bool balance_known, double balance_tao) {
+	bool r = urnet_sn_claim_needs_gas(claim_needed_gas, balance_known, balance_tao);
+	return r;
+}
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {
 	std::string settings_json;
 	const char* settings_c = nullptr;

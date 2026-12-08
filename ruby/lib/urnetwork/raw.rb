@@ -2080,6 +2080,8 @@ module URnetwork
       attach_function :urnet_short_ss58, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_refusal_text, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_stack, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_sn_claim_gas_top_up_tao, [:int64], :double, blocking: true
+      attach_function :urnet_sn_claim_needs_gas, [:bool, :bool, :double], :bool, blocking: true
       attach_function :urnet_sn_claim_transactions_for, [:string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_claims_for, [:string, :string, :int64, :urnet_sn_claims_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_ctf_client_of, [:string], :pointer, blocking: true
