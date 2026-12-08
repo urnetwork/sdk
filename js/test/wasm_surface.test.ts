@@ -235,6 +235,25 @@ test("account host and controller declarations match WASM runtime keys", () => {
     assert.match(controllerRuntime, new RegExp(`m\\[\"${method}\"\\]`));
   }
 
+  // the referral controller's snapshot and actions, which ur.io's referral
+  // panel and Refer and earn draw: declared on the referral controller itself
+  // and bound by its own constructor
+  const referralDeclaration = declarations.match(/export interface ReferralCodeViewController\b[\s\S]*?\n}/)?.[0] || "";
+  const referralRuntime = controllerRuntime.match(/func jsReferralCodeViewController\([\s\S]*?\n}\n/)?.[0] || "";
+  for (const method of [
+    "getSnapshot",
+    "addSnapshotListener",
+    "retry",
+    "refreshReferralNetwork",
+    "updateReferralNetwork",
+    "unlinkReferralNetwork",
+    "referralCodeComplete",
+  ]) {
+    assert.match(referralDeclaration, new RegExp(`\\b${method}\\s*\\(`), method);
+    assert.match(referralRuntime, new RegExp(`m\\[\"${method}\"\\]`), method);
+  }
+  assert.match(declarations, /export type \{[^}]*\bReferralSnapshot\b[^}]*\} from "\.\/generated\/types"/);
+
   for (const method of [
     "openLocationsViewController",
     "openDevicesViewController",
