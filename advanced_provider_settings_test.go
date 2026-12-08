@@ -157,26 +157,49 @@ func TestAdvancedProviderBounds(t *testing.T) {
 	}
 }
 
-// The fewest at its default behaves as no choice in every mode, so it is stored
-// as none and summarizes nothing. The most at its default is a choice: Auto
-// applies the most only once the user chose one.
-func TestAdvancedDefaultFewestIsNoChoiceButTheMostIs(t *testing.T) {
+// A count back at its default is no choice, the fewest and the most alike
+// (owner, 2026-12-08: the chip must clear when the values return to their
+// defaults): stored as none, it summarizes nothing, and Auto keeps its own
+// window sizes. A most stepped up and back to 4 had stayed a choice, the chip
+// "2–4 providers" over the editor's defaults, and Auto held to 4.
+func TestAdvancedCountsBackAtTheirDefaultsAreNoChoice(t *testing.T) {
 	localState := testingAdvancedLocalState(t)
-	if err := localState.SetMinProviders(3); err != nil {
-		t.Fatal(err)
+	steps := []func() error{
+		func() error { return localState.SetMinProviders(3) },
+		func() error { return localState.SetMinProviders(2) },
+		func() error { return localState.SetMaxProviders(5) },
+		func() error { return localState.SetMaxProviders(4) },
 	}
-	if err := localState.SetMinProviders(2); err != nil {
-		t.Fatal(err)
+	for _, step := range steps {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if summary := localState.GetAdvancedSummary(); summary.Len() != 0 {
-		t.Fatalf("the default fewest summarized as %v", testingSummaryKinds(summary))
+		t.Fatalf("the default counts summarized as %v", testingSummaryKinds(summary))
 	}
-	if err := localState.SetMaxProviders(4); err != nil {
-		t.Fatal(err)
+	if profile := localState.BuildPerformanceProfile(WindowTypeAuto, false, false, true); profile.AutoWindowSizeLimit != 0 {
+		t.Fatalf("the default most limits auto to %d", profile.AutoWindowSizeLimit)
 	}
-	summary := localState.GetAdvancedSummary()
-	if summary.Len() != 1 || summary.Get(0).MinProviders != 2 || summary.Get(0).MaxProviders != 4 {
-		t.Fatalf("a chosen most of 4 summarized as %v", testingSummaryKinds(summary))
+	if localState.GetMinProviders() != 2 || localState.GetMaxProviders() != 4 {
+		t.Fatalf("the counts read %d to %d", localState.GetMinProviders(), localState.GetMaxProviders())
+	}
+}
+
+// A record an earlier sdk saved with the most back at its default reads as no
+// choice of it, the counts read as before.
+func TestAdvancedStoredMostAtItsDefaultReadsAsNone(t *testing.T) {
+	settings := advancedProviderSettingsSettingsForPlatform("android")
+	alone := advancedProviderSettings{MaxProviders: 4}.normal(settings)
+	if alone.providersChosen() {
+		t.Fatalf("a stored most of 4 reads as a choice: %+v", alone)
+	}
+	withFewest := advancedProviderSettings{MinProviders: 3, MaxProviders: 4}.normal(settings)
+	if withFewest.MinProviders != 3 || withFewest.MaxProviders != 0 {
+		t.Fatalf("normal %+v", withFewest)
+	}
+	if withFewest.minProviders(settings) != 3 || withFewest.maxProviders(settings) != 4 {
+		t.Fatalf("effective %d to %d", withFewest.minProviders(settings), withFewest.maxProviders(settings))
 	}
 }
 

@@ -41,6 +41,15 @@ package sdk
 // listeners once, on one goroutine of the controller's, never with its lock
 // held; changes that come together may reach them as one. The local state's
 // and the speed check's own APIs stay, so the apps can move one at a time.
+//
+// Each snapshot carries its version, a later one for each change, so an app
+// that tells a change by the snapshot's equals sees every change. The equals a
+// binding generates compares the exported fields only (gomobile's Java equals),
+// and a list has none: a change in the speed rows, the chips or the carriers
+// alone made a snapshot equal to the one before, and Android's Compose state,
+// which keeps a value equal to the one it holds, drew the earlier one (owner's
+// phone, 2026-12-08: the speed check's results all at its end; a chip left
+// after Reset to defaults until a cold start).
 
 import (
 	"context"
@@ -128,6 +137,11 @@ func NewAdvancedSpeedRowList() *AdvancedSpeedRowList {
 
 // One readout of the Advanced panel.
 type AdvancedSettingsSnapshot struct {
+	// the snapshot's version: each change of the panel has a later one, so
+	// two snapshots that differ in a list alone are unequal through a
+	// binding's generated equals as well (see the file comment)
+	Version int64
+
 	// whether the settings were read, as they are from the open on: the
 	// settings, their bounds and chips come with the first snapshot; the
 	// speed check, the exit filter status and the device's profile fill in
@@ -418,7 +432,7 @@ func (self *AdvancedSettingsViewController) AddListener(listener AdvancedSetting
 func (self *AdvancedSettingsViewController) GetSnapshot() *AdvancedSettingsSnapshot {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return advancedSettingsSnapshotOf(&self.state)
+	return advancedSettingsSnapshotOf(&self.state, self.stateVersion)
 }
 
 // The actions. Each returns at once and runs on the controller's goroutine,
@@ -912,7 +926,7 @@ func (self *AdvancedSettingsViewController) runPublish() {
 			notify = self.stateMonitor.NotifyChannel()
 			version = self.stateVersion
 			if version != deliveredVersion {
-				snapshot = advancedSettingsSnapshotOf(&self.state)
+				snapshot = advancedSettingsSnapshotOf(&self.state, version)
 			}
 		}()
 		if snapshot != nil {
@@ -935,10 +949,11 @@ func (self *AdvancedSettingsViewController) runPublish() {
 	}
 }
 
-// The snapshot of a state, its own copy throughout.
-func advancedSettingsSnapshotOf(state *advancedSettingsState) *AdvancedSettingsSnapshot {
+// The snapshot of a state at its version, its own copy throughout.
+func advancedSettingsSnapshotOf(state *advancedSettingsState, version uint64) *AdvancedSettingsSnapshot {
 	settings := &state.settings
 	snapshot := &AdvancedSettingsSnapshot{
+		Version:                int64(version),
 		Loaded:                 state.loaded,
 		MinProviders:           settings.minProviders,
 		MinProvidersLowerBound: settings.minProvidersLowerBound,
