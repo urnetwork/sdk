@@ -7121,6 +7121,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   AffinityPerformanceSamples: number
  *   AffinityPerformanceDonorBypasses: number
  *   AffinityPerformanceCandidatesFiltered: number
+ *   NoSendAckRemovals1Silent: number
+ *   NoSendAckRemovals1Signaled: number
+ *   NoSendAckRemovals2Silent: number
+ *   NoSendAckRemovals2Signaled: number
+ *   NoSendAckRemovals3Silent: number
+ *   NoSendAckRemovals3Signaled: number
+ *   NoReceiveAckRemovals1Silent: number
+ *   NoReceiveAckRemovals1Signaled: number
+ *   NoReceiveAckRemovals2Silent: number
+ *   NoReceiveAckRemovals2Signaled: number
+ *   NoReceiveAckRemovals3Silent: number
+ *   NoReceiveAckRemovals3Signaled: number
+ *   NoReceiveSynRemovals1Silent: number
+ *   NoReceiveSynRemovals1Signaled: number
+ *   NoReceiveSynRemovals2Silent: number
+ *   NoReceiveSynRemovals2Signaled: number
+ *   NoReceiveSynRemovals3Silent: number
+ *   NoReceiveSynRemovals3Signaled: number
  */
 
 /* ReliabilitySettings (json):

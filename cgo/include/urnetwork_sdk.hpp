@@ -5014,6 +5014,24 @@ struct ReliabilityMetrics {
 	int64_t AffinityPerformanceSamples{};
 	int64_t AffinityPerformanceDonorBypasses{};
 	int64_t AffinityPerformanceCandidatesFiltered{};
+	int64_t NoSendAckRemovals1Silent{};
+	int64_t NoSendAckRemovals1Signaled{};
+	int64_t NoSendAckRemovals2Silent{};
+	int64_t NoSendAckRemovals2Signaled{};
+	int64_t NoSendAckRemovals3Silent{};
+	int64_t NoSendAckRemovals3Signaled{};
+	int64_t NoReceiveAckRemovals1Silent{};
+	int64_t NoReceiveAckRemovals1Signaled{};
+	int64_t NoReceiveAckRemovals2Silent{};
+	int64_t NoReceiveAckRemovals2Signaled{};
+	int64_t NoReceiveAckRemovals3Silent{};
+	int64_t NoReceiveAckRemovals3Signaled{};
+	int64_t NoReceiveSynRemovals1Silent{};
+	int64_t NoReceiveSynRemovals1Signaled{};
+	int64_t NoReceiveSynRemovals2Silent{};
+	int64_t NoReceiveSynRemovals2Signaled{};
+	int64_t NoReceiveSynRemovals3Silent{};
+	int64_t NoReceiveSynRemovals3Signaled{};
 };
 
 struct ReliabilitySettings {
@@ -21876,6 +21894,24 @@ inline void to_json(nlohmann::json& j, const ReliabilityMetrics& v) {
 	j["AffinityPerformanceSamples"] = v.AffinityPerformanceSamples;
 	j["AffinityPerformanceDonorBypasses"] = v.AffinityPerformanceDonorBypasses;
 	j["AffinityPerformanceCandidatesFiltered"] = v.AffinityPerformanceCandidatesFiltered;
+	j["NoSendAckRemovals1Silent"] = v.NoSendAckRemovals1Silent;
+	j["NoSendAckRemovals1Signaled"] = v.NoSendAckRemovals1Signaled;
+	j["NoSendAckRemovals2Silent"] = v.NoSendAckRemovals2Silent;
+	j["NoSendAckRemovals2Signaled"] = v.NoSendAckRemovals2Signaled;
+	j["NoSendAckRemovals3Silent"] = v.NoSendAckRemovals3Silent;
+	j["NoSendAckRemovals3Signaled"] = v.NoSendAckRemovals3Signaled;
+	j["NoReceiveAckRemovals1Silent"] = v.NoReceiveAckRemovals1Silent;
+	j["NoReceiveAckRemovals1Signaled"] = v.NoReceiveAckRemovals1Signaled;
+	j["NoReceiveAckRemovals2Silent"] = v.NoReceiveAckRemovals2Silent;
+	j["NoReceiveAckRemovals2Signaled"] = v.NoReceiveAckRemovals2Signaled;
+	j["NoReceiveAckRemovals3Silent"] = v.NoReceiveAckRemovals3Silent;
+	j["NoReceiveAckRemovals3Signaled"] = v.NoReceiveAckRemovals3Signaled;
+	j["NoReceiveSynRemovals1Silent"] = v.NoReceiveSynRemovals1Silent;
+	j["NoReceiveSynRemovals1Signaled"] = v.NoReceiveSynRemovals1Signaled;
+	j["NoReceiveSynRemovals2Silent"] = v.NoReceiveSynRemovals2Silent;
+	j["NoReceiveSynRemovals2Signaled"] = v.NoReceiveSynRemovals2Signaled;
+	j["NoReceiveSynRemovals3Silent"] = v.NoReceiveSynRemovals3Silent;
+	j["NoReceiveSynRemovals3Signaled"] = v.NoReceiveSynRemovals3Signaled;
 }
 inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	if (!j.is_object()) {
@@ -21979,6 +22015,60 @@ inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	}
 	if (auto it = j.find("AffinityPerformanceCandidatesFiltered"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AffinityPerformanceCandidatesFiltered);
+	}
+	if (auto it = j.find("NoSendAckRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals1Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals1Signaled);
+	}
+	if (auto it = j.find("NoSendAckRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals2Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals2Signaled);
+	}
+	if (auto it = j.find("NoSendAckRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals3Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals3Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals1Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals1Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals2Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals2Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals3Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals3Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals1Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals1Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals2Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals2Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals3Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals3Signaled);
 	}
 }
 
