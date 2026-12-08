@@ -4,10 +4,10 @@ package sdk
 
 // The connect screen's one snapshot (CODESTYLE "## SDK"; owner, 2026-12-08:
 // "Fix now, through the SDK"). This first slice holds what the status row says
-// of the connection and the main control. The notices, the start gate and the
-// tap queue join it as fields in later slices, so each app draws one value and
-// listens to one listener. The per-field getters and listeners stay until the
-// apps have moved.
+// of the connection and the main control, and the start gate's state
+// (connect_start_gate.go). The notices and the tap queue join it as fields in
+// later slices, so each app draws one value and listens to one listener. The
+// per-field getters and listeners stay until the apps have moved.
 //
 // The display state is the connection status (gridConnectionStatus, count
 // based) with the two desktop extras every app shows (owner, 2026-12-08:
@@ -131,6 +131,13 @@ type ConnectSnapshot struct {
 	// disconnect in flight) are not the controller's yet, so a host that has
 	// them applies ConnectMainControlFor with them. Never nil.
 	MainControl *ConnectMainControl
+	// The account is out of balance as the network space's start gate knows it
+	// (ConnectStartGate.GetOutOfBalance, connect_start_gate.go): a connect
+	// gesture is blocked with the upgrade prompt.
+	OutOfBalance bool
+	// A connect gesture waits on the account balance being read
+	// (ConnectStartGate.GetStartWaiting): show connecting.
+	StartWaiting bool
 }
 
 // Fires once for each change of `ConnectViewController.GetSnapshot`, on the
@@ -229,6 +236,7 @@ type connectSnapshotState struct {
 	displayState  string
 	providerCount int
 	connected     bool
+	startGate     connectStartGateState
 }
 
 func (self *ConnectViewController) GetSnapshot() *ConnectSnapshot {
@@ -260,14 +268,16 @@ func (self *ConnectViewController) snapshotWithLock() *ConnectSnapshot {
 			false,
 			false,
 		),
+		OutOfBalance: state.startGate.outOfBalance,
+		StartWaiting: state.startGate.startWaiting,
 	}
 }
 
 // Recomputes the snapshot from the connection as it stands, at the
 // controller's clock, and wakes the goroutine when it changed. Called with the
 // stateLock held after every change the snapshot reads: the status (after
-// reporting it to the hold), the active providers, the connection, and a reset
-// of the hold.
+// reporting it to the hold), the active providers, the connection, a reset of
+// the hold, and the start gate's state.
 func (self *ConnectViewController) updateSnapshotWithLock() {
 	displayState, holdEndTime := self.degradeHold.displayState(
 		self.connectionStatus,
@@ -280,6 +290,7 @@ func (self *ConnectViewController) updateSnapshotWithLock() {
 		displayState:  displayState,
 		providerCount: self.activeProviderCount,
 		connected:     self.connected,
+		startGate:     self.startGateState,
 	}
 	if state == self.snapshotState {
 		return

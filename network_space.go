@@ -374,6 +374,9 @@ type NetworkSpace struct {
 	// -- reaches the persisted value set, and it is a back reference only: the
 	// space never closes the manager.
 	networkSpaceManager *NetworkSpaceManager
+	// The start gate of the space's sign-ins (connect_start_gate.go), made
+	// with the first ask for it. The extension build has none.
+	connectStartGate networkSpaceConnectStartGate
 }
 
 // Called by the manager on the space it just built, before the space is
@@ -2056,6 +2059,8 @@ func (self *NetworkSpace) restoreControlIpFamilyPolicy() bool {
 func (self *NetworkSpace) close() {
 	self.closeOnce.Do(func() {
 		self.cancel()
+		// a connect waiting on the balance ends before the api its read uses
+		self.connectStartGate.close()
 		_ = self.api.CloseAndWait(context.Background())
 		// the network client is joined before the directory it writes into,
 		// and both before the local state the directory saves through. It is
