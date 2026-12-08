@@ -69,10 +69,11 @@ type ExitFilterStatusChangeListener interface {
 // The window size limit of the device's multi client: the smaller of the
 // profile's Auto limit and the carrier capacity, either 0 for none. Only an
 // Auto profile carries a limit; Web and Streaming size their windows from the
-// profile itself.
+// profile itself, and so does Fixed IP in Auto, a window of one exit.
 func deviceWindowSizeLimit(carrierLimit int, performanceProfile *PerformanceProfile) int {
 	autoLimit := 0
-	if performanceProfile != nil && 0 < performanceProfile.AutoWindowSizeLimit {
+	if performanceProfile != nil && 0 < performanceProfile.AutoWindowSizeLimit &&
+		!IsFixedIpPerformanceProfile(performanceProfile) {
 		switch performanceProfile.WindowType {
 		case WindowTypeQuality, WindowTypeSpeed:
 		default:

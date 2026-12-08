@@ -3306,6 +3306,8 @@ def bind(lib):
     lib.urnet_can_exclude_exit_location.restype = c_bool
     lib.urnet_can_favorite_location.argtypes = [c_char_p]
     lib.urnet_can_favorite_location.restype = c_bool
+    lib.urnet_can_use_fixed_ip.argtypes = [c_char_p]
+    lib.urnet_can_use_fixed_ip.restype = c_bool
     lib.urnet_cant_reach_on_stall.argtypes = [c_char_p, c_char_p]
     lib.urnet_cant_reach_on_stall.restype = c_bool
     lib.urnet_check_crypto_payment_uri.argtypes = [c_char_p, c_char_p, c_char_p]

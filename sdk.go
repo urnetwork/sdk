@@ -1254,8 +1254,9 @@ type WindowType = string
 
 const (
 	// no fixed window type: traffic balances across the window types and the
-	// window size settings are ignored. The default profile's window type
-	// (DefaultPerformanceProfile).
+	// window size settings are ignored, but for Fixed IP, a window of exactly
+	// one exit (IsFixedIpPerformanceProfile). The default profile's window
+	// type (DefaultPerformanceProfile).
 	WindowTypeAuto    string = "auto"
 	WindowTypeQuality string = "quality"
 	WindowTypeSpeed   string = "speed"

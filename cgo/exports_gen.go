@@ -8722,6 +8722,13 @@ func urnet_can_favorite_location(location *C.char) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_can_use_fixed_ip
+func urnet_can_use_fixed_ip(windowType *C.char) C.bool {
+	defer cgoGuard("urnet_can_use_fixed_ip")
+	r0 := sdk.CanUseFixedIp(goString(windowType))
+	return C.bool(r0)
+}
+
 //export urnet_cant_reach_on_stall
 func urnet_cant_reach_on_stall(previousStallReason *C.char, stallReason *C.char) C.bool {
 	defer cgoGuard("urnet_cant_reach_on_stall")

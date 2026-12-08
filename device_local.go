@@ -3459,6 +3459,8 @@ func performanceProfilesEqual(a *PerformanceProfile, b *PerformanceProfile) bool
 		return false
 	}
 
+	// the window type the profile installs (toConnectPerformanceProfile):
+	// Fixed IP in Auto runs in the quality window
 	windowType := func(profile *PerformanceProfile) WindowType {
 		if profile == nil {
 			return WindowTypeAuto
@@ -3467,6 +3469,9 @@ func performanceProfilesEqual(a *PerformanceProfile, b *PerformanceProfile) bool
 		case WindowTypeQuality, WindowTypeSpeed:
 			return profile.WindowType
 		default:
+			if IsFixedIpPerformanceProfile(profile) {
+				return WindowTypeQuality
+			}
 			return WindowTypeAuto
 		}
 	}
@@ -9807,8 +9812,15 @@ func toConnectPerformanceProfile(performanceProfile *PerformanceProfile) *connec
 	case WindowTypeSpeed:
 		connectWindowType = connect.WindowTypeSpeed
 	default:
-		// auto or unset: no fixed window type
-		connectWindowType = connect.WindowTypeAuto
+		if IsFixedIpPerformanceProfile(performanceProfile) {
+			// Fixed IP in Auto: one exit, chosen as Auto chooses the exit most
+			// of its flows take first (https, udp and streaming; connect
+			// selectWindowTypes), in the quality window
+			connectWindowType = connect.WindowTypeQuality
+		} else {
+			// auto or unset: no fixed window type
+			connectWindowType = connect.WindowTypeAuto
+		}
 	}
 	p := &connect.PerformanceProfile{
 		WindowType:            connectWindowType,
@@ -9821,9 +9833,12 @@ func toConnectPerformanceProfile(performanceProfile *PerformanceProfile) *connec
 }
 
 // The Fixed IP backup the profile installs: none with Unique IP, which keeps
-// its unique exit rather than fall back to another.
+// its unique exit rather than fall back to another, and none for a profile
+// that is not Fixed IP (IsFixedIpPerformanceProfile), which has no fixed exit
+// to fall back from: connect would ignore it, and a change of it would read as
+// a change of the connection.
 func installedFixedIpBackup(performanceProfile *PerformanceProfile) *FixedIpBackupSpec {
-	if performanceProfile == nil || performanceProfile.UniqueIp {
+	if performanceProfile == nil || performanceProfile.UniqueIp || !IsFixedIpPerformanceProfile(performanceProfile) {
 		return nil
 	}
 	return performanceProfile.FixedIpBackup

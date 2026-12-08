@@ -399,12 +399,16 @@ func (self *LocalState) advancedProviderSettingsChanged() {
 // settings, which every app sets on its device and saves in place of building
 // its own, and builds again when the settings change:
 //
-//   - Auto (or an unknown window type): no fixed window. Fixed IP needs Web or
-//     Streaming, so it is ignored here, as the drawer disables it. A chosen
-//     most is Auto's window size limit (AutoWindowSizeLimit).
+//   - Auto (or an unset window type): no fixed window, and a chosen most is
+//     Auto's window size limit (AutoWindowSizeLimit). With Fixed IP (owner,
+//     2026-12-08: "Allow it in Auto") a window of exactly one exit, which
+//     carries its backup (FixedIpBackup); the profile stays Auto for the
+//     drawer, and the device runs the exit as Auto would choose it
+//     (toConnectPerformanceProfile).
 //   - Web (WindowTypeQuality) and Streaming (WindowTypeSpeed): a window of the
 //     fewest to the most providers, or of exactly one exit with Fixed IP, which
 //     carries its backup (FixedIpBackup).
+//   - Any other window type is Auto without Fixed IP (CanUseFixedIp).
 //   - Residential exits only and the carrier, in every mode.
 //   - Unique IP, in every mode (PerformanceProfile.UniqueIp): the device
 //     exits through its unique exit, and Fixed IP's backup does not apply.
@@ -450,10 +454,32 @@ func buildPerformanceProfile(
 			}
 		}
 	default:
-		// only a most the user chose limits Auto
-		performanceProfile.AutoWindowSizeLimit = advanced.MaxProviders
+		if fixedIp && CanUseFixedIp(windowType) {
+			// Auto's one exit; Auto's window size limit does not apply to it
+			performanceProfile.WindowSize = &WindowSizeSettings{
+				WindowSizeMin: fixedIpWindowSize,
+				WindowSizeMax: fixedIpWindowSize,
+			}
+			performanceProfile.FixedIpBackup = fixedIpBackupSpec(advanced.FixedIpBackup)
+		} else {
+			// only a most the user chose limits Auto
+			performanceProfile.AutoWindowSizeLimit = advanced.MaxProviders
+		}
 	}
 	return performanceProfile
+}
+
+// CanUseFixedIp reports whether the connect drawer's Fixed IP switch applies
+// in a mode (a window type): Auto, Web and Streaming alike (owner, 2026-12-08:
+// "Allow it in Auto"). An unset window type is Auto. Every app enables its
+// switch from this.
+func CanUseFixedIp(windowType string) bool {
+	switch windowType {
+	case WindowTypeAuto, WindowTypeQuality, WindowTypeSpeed, "":
+		return true
+	default:
+		return false
+	}
 }
 
 // The backup as the profile carries it: its exit, else its place, else its
@@ -476,14 +502,14 @@ func fixedIpBackupSpec(location *ConnectLocation) *FixedIpBackupSpec {
 }
 
 // IsFixedIpPerformanceProfile reports whether a profile is the drawer's Fixed
-// IP: Web or Streaming with a window of exactly one exit. Every app shows its
-// Fixed IP switch from this.
+// IP: Auto (or an unset window type), Web or Streaming with a window of
+// exactly one exit. Every app shows its Fixed IP switch from this.
 func IsFixedIpPerformanceProfile(performanceProfile *PerformanceProfile) bool {
 	if performanceProfile == nil || performanceProfile.WindowSize == nil {
 		return false
 	}
 	switch performanceProfile.WindowType {
-	case WindowTypeQuality, WindowTypeSpeed:
+	case WindowTypeAuto, WindowTypeQuality, WindowTypeSpeed, "":
 		return performanceProfile.WindowSize.WindowSizeMin == fixedIpWindowSize &&
 			performanceProfile.WindowSize.WindowSizeMax == fixedIpWindowSize
 	default:
