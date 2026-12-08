@@ -368,7 +368,16 @@ inline constexpr const char* ClientSessionGroupHostedProxies = "hosted_proxies";
 inline constexpr const char* ClientSessionGroupOtherClients = "other_clients";
 inline constexpr const char* ClientSessionGroupPairedDevices = "paired_devices";
 inline constexpr const char* ClientSessionGroupSignIns = "sign_ins";
+inline constexpr const char* ConnectDisplayConnected = "CONNECTED";
+inline constexpr const char* ConnectDisplayConnecting = "CONNECTING";
+inline constexpr const char* ConnectDisplayDegraded = "DEGRADED";
+inline constexpr const char* ConnectDisplayDisconnected = "DISCONNECTED";
+inline constexpr const char* ConnectDisplayFailed = "FAILED";
+inline constexpr const char* ConnectDisplayFindingProviders = "FINDING_PROVIDERS";
 inline constexpr const char* ConnectFailed = "CONNECT_FAILED";
+inline constexpr const char* ConnectMainActionConnect = "CONNECT";
+inline constexpr const char* ConnectMainActionDisconnect = "DISCONNECT";
+inline constexpr const char* ConnectMainActionRetry = "RETRY";
 inline constexpr const char* Connected = "CONNECTED";
 inline constexpr const char* Connecting = "CONNECTING";
 inline constexpr const char* ContractStatusClosed = "closed";
@@ -1310,6 +1319,8 @@ struct ClientEventsSendArgs;
 struct ClientEventsSendResult;
 struct ClientInfo;
 struct ClientLimitStatus;
+struct ConnectMainControl;
+struct ConnectSnapshot;
 struct ConnectedProviderLocation;
 struct ContractClientRow;
 struct TransferPath;
@@ -2706,6 +2717,18 @@ struct ClientLimitStatus {
 	std::string Status{};
 	int64_t RetryTime{};
 	std::string Prompt{};
+};
+
+struct ConnectMainControl {
+	std::string Action{};
+	bool Enabled{};
+	bool DisconnectBeside{};
+};
+
+struct ConnectSnapshot {
+	std::string DisplayState{};
+	int32_t ProviderCount{};
+	std::optional<ConnectMainControl> MainControl;
 };
 
 struct ConnectedProviderLocation {
@@ -6443,6 +6466,10 @@ inline void to_json(nlohmann::json& j, const ClientInfo& v);
 inline void from_json(const nlohmann::json& j, ClientInfo& v);
 inline void to_json(nlohmann::json& j, const ClientLimitStatus& v);
 inline void from_json(const nlohmann::json& j, ClientLimitStatus& v);
+inline void to_json(nlohmann::json& j, const ConnectMainControl& v);
+inline void from_json(const nlohmann::json& j, ConnectMainControl& v);
+inline void to_json(nlohmann::json& j, const ConnectSnapshot& v);
+inline void from_json(const nlohmann::json& j, ConnectSnapshot& v);
 inline void to_json(nlohmann::json& j, const ConnectedProviderLocation& v);
 inline void from_json(const nlohmann::json& j, ConnectedProviderLocation& v);
 inline void to_json(nlohmann::json& j, const ContractClientRow& v);
@@ -11632,6 +11659,52 @@ inline void from_json(const nlohmann::json& j, ClientLimitStatus& v) {
 	}
 	if (auto it = j.find("Prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Prompt);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectMainControl& v) {
+	j = nlohmann::json::object();
+	j["Action"] = v.Action;
+	j["Enabled"] = v.Enabled;
+	j["DisconnectBeside"] = v.DisconnectBeside;
+}
+inline void from_json(const nlohmann::json& j, ConnectMainControl& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Action);
+	}
+	if (auto it = j.find("Enabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Enabled);
+	}
+	if (auto it = j.find("DisconnectBeside"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DisconnectBeside);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectSnapshot& v) {
+	j = nlohmann::json::object();
+	j["DisplayState"] = v.DisplayState;
+	j["ProviderCount"] = v.ProviderCount;
+	if (v.MainControl) {
+		j["MainControl"] = *v.MainControl;
+	}
+}
+inline void from_json(const nlohmann::json& j, ConnectSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("DisplayState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DisplayState);
+	}
+	if (auto it = j.find("ProviderCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderCount);
+	}
+	if (auto it = j.find("MainControl"); it != j.end() && !it->is_null()) {
+		ConnectMainControl tmp{};
+		it->get_to(tmp);
+		v.MainControl = std::move(tmp);
 	}
 }
 
@@ -27604,6 +27677,7 @@ using ClientSessionListener = std::function<void(ClientSessionSnapshot snapshot)
 using CommitCallback = std::function<void(bool success)>;
 using ConnectChangeListener = std::function<void(bool connect_enabled)>;
 using ConnectLocationChangeListener = std::function<void(std::optional<ConnectLocation> location)>;
+using ConnectSnapshotListener = std::function<void(std::optional<ConnectSnapshot> snapshot)>;
 using ConnectedProviderLocationChangeListener = std::function<void()>;
 using ConnectionStatusListener = std::function<void()>;
 using ContractDetailsChangeListener = std::function<void(std::optional<ContractDetails> contract_details)>;
@@ -28527,6 +28601,7 @@ public:
 	Sub addLocationMatchListener(LocationMatchListener listener) const;
 	Sub addPostQuantumUnavailableListener(PostQuantumUnavailableListener listener) const;
 	Sub addSelectedLocationListener(SelectedLocationListener listener) const;
+	Sub addSnapshotListener(ConnectSnapshotListener listener) const;
 	void close() const;
 	void connect(const std::optional<ConnectLocation>& location) const;
 	void connectBestAvailable() const;
@@ -28540,6 +28615,7 @@ public:
 	std::optional<LocationMatch> getLocationMatch() const;
 	std::optional<PostQuantumUnavailable> getPostQuantumUnavailable() const;
 	std::optional<ConnectLocation> getSelectedLocation() const;
+	std::optional<ConnectSnapshot> getSnapshot() const;
 	void start() const;
 	void stop() const;
 };
@@ -31372,6 +31448,34 @@ inline void oneshot_connect_location_change(void* user_data, const char* locatio
 			location_v = parseJson<ConnectLocation>(location_json);
 		}
 		(*f)(std::move(location_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_connect_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ConnectSnapshotListener*>(user_data);
+	try {
+		std::optional<ConnectSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ConnectSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ConnectSnapshotListener*>(user_data);
+	try {
+		std::optional<ConnectSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ConnectSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -41210,6 +41314,17 @@ inline Sub ConnectViewController::addSelectedLocationListener(SelectedLocationLi
 	}
 	return r;
 }
+inline Sub ConnectViewController::addSnapshotListener(ConnectSnapshotListener listener) const {
+	std::shared_ptr<ConnectSnapshotListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ConnectSnapshotListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_view_controller_add_snapshot_listener(handle(), listener_fn ? &detail::retained_connect_snapshot : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline void ConnectViewController::close() const {
 	urnet_connect_view_controller_close(handle());
 }
@@ -41279,6 +41394,14 @@ inline std::optional<ConnectLocation> ConnectViewController::getSelectedLocation
 		return std::nullopt;
 	}
 	return detail::parseJson<ConnectLocation>(r_s->c_str());
+}
+inline std::optional<ConnectSnapshot> ConnectViewController::getSnapshot() const {
+	char* r_c = urnet_connect_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectSnapshot>(r_s->c_str());
 }
 inline void ConnectViewController::start() const {
 	urnet_connect_view_controller_start(handle());
@@ -46954,6 +47077,14 @@ inline std::string connectLinkUrl(const std::optional<NetworkSpaceKey>& key, con
 	}
 	char* r_c = urnet_connect_link_url(key_c, values_c, target.c_str());
 	return detail::takeString(r_c);
+}
+inline std::optional<ConnectMainControl> connectMainControlFor(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase) {
+	char* r_c = urnet_connect_main_control_for(failed, session_up, disconnect_requested, out_of_balance, confirming_purchase);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectMainControl>(r_s->c_str());
 }
 inline std::optional<DnsResolverSettings> copyDnsResolverSettings(const std::optional<DnsResolverSettings>& settings) {
 	std::string settings_json;

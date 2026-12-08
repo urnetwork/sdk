@@ -324,7 +324,16 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CLIENT_SESSION_GROUP_SIGN_INS "sign_ins"
 #define URNET_CONNECTED "CONNECTED"
 #define URNET_CONNECTING "CONNECTING"
+#define URNET_CONNECT_DISPLAY_CONNECTED "CONNECTED"
+#define URNET_CONNECT_DISPLAY_CONNECTING "CONNECTING"
+#define URNET_CONNECT_DISPLAY_DEGRADED "DEGRADED"
+#define URNET_CONNECT_DISPLAY_DISCONNECTED "DISCONNECTED"
+#define URNET_CONNECT_DISPLAY_FAILED "FAILED"
+#define URNET_CONNECT_DISPLAY_FINDING_PROVIDERS "FINDING_PROVIDERS"
 #define URNET_CONNECT_FAILED "CONNECT_FAILED"
+#define URNET_CONNECT_MAIN_ACTION_CONNECT "CONNECT"
+#define URNET_CONNECT_MAIN_ACTION_DISCONNECT "DISCONNECT"
+#define URNET_CONNECT_MAIN_ACTION_RETRY "RETRY"
 #define URNET_CONTRACT_STATUS_CLOSED "closed"
 #define URNET_CONTRACT_STATUS_OPEN "open"
 #define URNET_CONTROL_DOH_ERROR_HTTPS_REQUIRED "control_doh_error_https_required"
@@ -1172,6 +1181,8 @@ typedef void (*urnet_commit_cb)(void* user_data, bool success);
 typedef void (*urnet_connect_change_cb)(void* user_data, bool connect_enabled);
 /* ConnectLocationChangeListener */
 typedef void (*urnet_connect_location_change_cb)(void* user_data, const char* location_json);
+/* ConnectSnapshotListener */
+typedef void (*urnet_connect_snapshot_cb)(void* user_data, const char* snapshot_json);
 /* ConnectedProviderLocationChangeListener */
 typedef void (*urnet_connected_provider_location_change_cb)(void* user_data);
 /* ConnectionStatusListener */
@@ -2017,6 +2028,7 @@ uint64_t urnet_connect_view_controller_add_kill_switch_notice_listener(uint64_t 
 uint64_t urnet_connect_view_controller_add_location_match_listener(uint64_t self, urnet_location_match_cb listener_location_match_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_post_quantum_unavailable_listener(uint64_t self, urnet_post_quantum_unavailable_cb listener_post_quantum_unavailable_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_selected_location_listener(uint64_t self, urnet_selected_location_cb listener_selected_location_changed, void* listener_user_data);
+uint64_t urnet_connect_view_controller_add_snapshot_listener(uint64_t self, urnet_connect_snapshot_cb listener_connect_snapshot_changed, void* listener_user_data);
 void urnet_connect_view_controller_close(uint64_t self);
 void urnet_connect_view_controller_connect(uint64_t self, const char* location_json);
 void urnet_connect_view_controller_connect_best_available(uint64_t self);
@@ -2030,6 +2042,7 @@ bool urnet_connect_view_controller_get_kill_switch_notice_visible(uint64_t self)
 char* urnet_connect_view_controller_get_location_match(uint64_t self);
 char* urnet_connect_view_controller_get_post_quantum_unavailable(uint64_t self);
 char* urnet_connect_view_controller_get_selected_location(uint64_t self);
+char* urnet_connect_view_controller_get_snapshot(uint64_t self);
 void urnet_connect_view_controller_start(uint64_t self);
 void urnet_connect_view_controller_stop(uint64_t self);
 
@@ -3368,6 +3381,7 @@ int64_t urnet_compare_points_leaderboard_rows(const char* sort, const char* a_js
 int64_t urnet_compare_points_leaderboard_values(const char* sort, const char* a_json, const char* b_json);
 char* urnet_compute_price_equivalent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
 char* urnet_connect_link_url(const char* key_json, const char* values_json, const char* target);
+char* urnet_connect_main_control_for(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase);
 char* urnet_copy_dns_resolver_settings(const char* settings_json);
 char* urnet_create_payment_reference(void);
 int64_t urnet_crypto_asset_decimals(const char* asset);
@@ -4494,6 +4508,18 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* ConnectLocationList (json):
  *   = ConnectLocation | null[]
+ */
+
+/* ConnectMainControl (json):
+ *   Action: string
+ *   Enabled: boolean
+ *   DisconnectBeside: boolean
+ */
+
+/* ConnectSnapshot (json):
+ *   DisplayState: string
+ *   ProviderCount: number
+ *   MainControl: ConnectMainControl | null
  */
 
 /* ConnectedProviderLocation (json):
