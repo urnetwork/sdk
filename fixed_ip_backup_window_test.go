@@ -148,6 +148,14 @@ func (self *testingFixedIpNetwork) setOffline(clientId connect.Id) {
 	self.reachableClientIds[clientId] = false
 }
 
+// The provider stays listed, so the platform answers it, but no new window
+// client reaches it: a try of it fails its evaluation.
+func (self *testingFixedIpNetwork) setUnreachable(clientId connect.Id) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.reachableClientIds[clientId] = false
+}
+
 // The provider dies: it is no longer listed or reachable, and what every
 // window client sends it from now on is dropped unacknowledged. The window
 // clients keep their routes, so none of them is in an outage of ours.
@@ -712,9 +720,24 @@ func TestDeadFixedExitMovesToTheBackup(t *testing.T) {
 		if !slices.Equal(namedClientIds, []connect.Id{device.backup}) {
 			t.Fatalf("asked by name for %v, want the backup alone", namedClientIds)
 		}
+	})
+}
+
+// After a verdict the connection stays on the backup (owner, 2026-12-08: "after
+// a verdict, stay on the backup"): the dead fixed exit coming back, answered by
+// the platform and reachable again, is no automatic return.
+func TestFixedIpStaysOnTheBackupAfterAVerdict(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		device := newTestingFixedIpConnected(t, network)
+		network.killProvider(device.fixedExit)
+		device.waitConnectedTo(t, "the backup", testingFixedIpDeadExitBound(), device.backup)
 
 		network.setOnline(device.fixedExit)
 		device.requireStillConnectedTo(t, "after the dead exit came back", 2*testingFixedIpReturnBound(), device.backup)
+		namedClientIds, _ := network.requests()
+		if slices.Contains(namedClientIds, device.fixedExit) {
+			t.Fatalf("the exit lost to a verdict was asked for: %v", namedClientIds)
+		}
 	})
 }
 
@@ -817,11 +840,13 @@ func TestFixedIpOffIgnoresTheBackup(t *testing.T) {
 	})
 }
 
-// A new backup chosen while the connection is on the old one, as designed: a
-// profile change forgets the fixed exit the window moved off, so the
-// connection stays on the backup it holds, and does not return to the fixed
-// exit when it is back.
-func TestFixedIpBackupChangedWhileOnTheBackupStopsWaitingForTheFixedExit(t *testing.T) {
+// A new backup chosen while the connection is on the backup, after an outage
+// of ours (owner, 2026-12-08: "a backup change while on the backup switches to
+// the new backup now, and the fixed exit's return rule (outage or verdict)
+// carries over unchanged"): the connection moves to the new backup at once,
+// and the fixed exit is still waited for, so the connection returns to it once
+// the platform answers it again.
+func TestFixedIpBackupChangedWhileOnTheBackupSwitchesAndReturnsAfterAnOutage(t *testing.T) {
 	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
 		device := newTestingFixedIpConnected(t, network)
 		device.loseFixedExit(t, device.fixedExit)
@@ -832,7 +857,131 @@ func TestFixedIpBackupChangedWhileOnTheBackupStopsWaitingForTheFixedExit(t *test
 			t.Fatal(err)
 		}
 		device.applyProfile(testingFixedIpWindowType, true)
+		device.waitConnectedTo(t, "the new backup", testingFixedIpReplaceBound(), newBackup)
+
 		network.setOnline(device.fixedExit)
-		device.requireStillConnectedTo(t, "after the backup changed", 2*testingFixedIpReturnBound(), device.backup)
+		device.waitConnectedTo(t, "the fixed exit again", testingFixedIpReturnBound(), device.fixedExit)
+	})
+}
+
+// The same after a verdict: the connection moves to the new backup at once,
+// and stays on it when the dead fixed exit comes back.
+func TestFixedIpBackupChangedWhileOnTheBackupSwitchesAndStaysAfterAVerdict(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		device := newTestingFixedIpConnected(t, network)
+		network.killProvider(device.fixedExit)
+		device.waitConnectedTo(t, "the backup", testingFixedIpDeadExitBound(), device.backup)
+
+		newBackup := network.addProvider()
+		if err := device.localState.SetFixedIpBackup(testingFixedIpExitBackup(newBackup)); err != nil {
+			t.Fatal(err)
+		}
+		device.applyProfile(testingFixedIpWindowType, true)
+		device.waitConnectedTo(t, "the new backup", testingFixedIpReplaceBound(), newBackup)
+
+		network.setOnline(device.fixedExit)
+		device.requireStillConnectedTo(t, "after the dead exit came back", 2*testingFixedIpReturnBound(), newBackup)
+	})
+}
+
+// How long a place backup may take to run out of tries: the failover, then
+// for each try its round, its failed evaluation, and the resize pass and error
+// backoff ahead of the next round.
+func testingFixedIpPlaceTriesBound() time.Duration {
+	settings := connect.DefaultMultiClientSettings()
+	try := settings.WindowGeneratorTimeout + settings.PingTimeout + settings.WindowResizeTimeout + settings.WindowErrorBackoffMax
+	return testingFixedIpFailoverBound() + time.Duration(settings.StickyBackupPlaceTryCount)*try
+}
+
+// A Fixed IP device on Web connected to its fixed exit, with a place of the
+// given providers as its backup and discovery's other provider.
+type testingFixedIpPlaceConnected struct {
+	*testingFixedIpDevice
+	fixedExit connect.Id
+	other     connect.Id
+}
+
+func newTestingFixedIpPlaceConnected(t *testing.T, network *testingFixedIpNetwork, placeClientIds ...connect.Id) *testingFixedIpPlaceConnected {
+	t.Helper()
+	fixedExit := network.addProvider()
+	other := network.addProvider()
+	placeId := connect.NewId()
+	network.setPlace(placeId, placeClientIds...)
+	network.setDiscovered(fixedExit)
+	device := newTestingFixedIpDevice(t, network)
+	backupPlace := &ConnectLocation{
+		ConnectLocationId: &ConnectLocationId{LocationId: newId(placeId)},
+		Name:              "backup-place",
+		LocationType:      LocationTypeCity,
+	}
+	if err := device.localState.SetFixedIpBackup(backupPlace); err != nil {
+		t.Fatal(err)
+	}
+	device.applyProfile(testingFixedIpWindowType, true)
+	device.connect(t)
+	device.waitConnectedTo(t, "the fixed exit", time.Minute, fixedExit)
+	network.setDiscovered(fixedExit, other)
+	return &testingFixedIpPlaceConnected{
+		testingFixedIpDevice: device,
+		fixedExit:            fixedExit,
+		other:                other,
+	}
+}
+
+// The place providers sorted by id, the order the connection tries them in.
+func testingSortedClientIds(clientIds ...connect.Id) []connect.Id {
+	sorted := slices.Clone(clientIds)
+	slices.SortFunc(sorted, func(a connect.Id, b connect.Id) int {
+		return a.Cmp(b)
+	})
+	return sorted
+}
+
+// Owner, 2026-12-08: "Try others there first". The place's first provider is
+// answered but fails its evaluation, so the connection tries the place's next
+// provider and connects to it, not to discovery's.
+func TestFixedIpTriesTheNextProviderOfTheBackupPlace(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		place := testingSortedClientIds(network.addProvider(), network.addProvider())
+		network.setUnreachable(place[0])
+		device := newTestingFixedIpPlaceConnected(t, network, place...)
+		device.loseFixedExit(t, device.fixedExit)
+		device.waitConnectedTo(t, "the place's second provider", testingFixedIpPlaceTriesBound(), place[1])
+	})
+}
+
+// Three tries of the place fail, so the connection falls back to discovery,
+// and the place's fourth provider is never tried.
+func TestFixedIpBackupPlaceFallsBackToDiscoveryAfterItsTries(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		place := testingSortedClientIds(network.addProvider(), network.addProvider(), network.addProvider(), network.addProvider())
+		for _, clientId := range place[:3] {
+			network.setUnreachable(clientId)
+		}
+		device := newTestingFixedIpPlaceConnected(t, network, place...)
+		device.loseFixedExit(t, device.fixedExit)
+		device.waitConnectedTo(t, "discovery's provider", testingFixedIpPlaceTriesBound(), device.other)
+		// one request of the place for each try
+		if _, placeIds := network.requests(); len(placeIds) != 3 {
+			t.Fatalf("asked for the place %d times, want three tries", len(placeIds))
+		}
+	})
+}
+
+// A provider of the place the user removed earlier in the connection is
+// skipped and is no try: with the place's next two providers failing, the
+// third try is the place's last provider, and the connection holds it.
+func TestFixedIpBackupPlaceSkipsTheRemovedProviderWithoutCountingIt(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		place := testingSortedClientIds(network.addProvider(), network.addProvider(), network.addProvider(), network.addProvider())
+		network.setUnreachable(place[1])
+		network.setUnreachable(place[2])
+		device := newTestingFixedIpPlaceConnected(t, network, place...)
+		device.device.RemoveConnectedProvider(newId(place[0]))
+		device.loseFixedExit(t, device.fixedExit)
+		device.waitConnectedTo(t, "the place's last provider", testingFixedIpPlaceTriesBound(), place[3])
+		if _, placeIds := network.requests(); len(placeIds) != 3 {
+			t.Fatalf("asked for the place %d times, want three tries", len(placeIds))
+		}
 	})
 }
