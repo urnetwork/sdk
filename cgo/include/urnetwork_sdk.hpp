@@ -755,11 +755,21 @@ inline constexpr const char* ProviderEgressFail = "fail";
 inline constexpr const char* ProviderEgressPass = "pass";
 inline constexpr const char* ProviderEgressUnprobed = "unprobed";
 inline constexpr const char* ProviderFamilyTransportStateUnknown = "unknown";
+inline constexpr const char* ProviderSpeedButtonDisabled = "disabled";
+inline constexpr const char* ProviderSpeedButtonStop = "stop";
+inline constexpr const char* ProviderSpeedButtonTest = "test";
+inline constexpr const char* ProviderSpeedIndicatorDash = "dash";
+inline constexpr const char* ProviderSpeedIndicatorNone = "none";
+inline constexpr const char* ProviderSpeedIndicatorRing = "ring";
+inline constexpr const char* ProviderSpeedIndicatorSpinner = "spinner";
 inline constexpr const char* ProviderSpeedStateDone = "done";
 inline constexpr const char* ProviderSpeedStateNoAnswer = "no_answer";
 inline constexpr const char* ProviderSpeedStateTestingLatency = "testing_latency";
 inline constexpr const char* ProviderSpeedStateTestingSpeed = "testing_speed";
 inline constexpr const char* ProviderSpeedStateWaiting = "waiting";
+inline constexpr const char* ProviderSpeedToneFaint = "faint";
+inline constexpr const char* ProviderSpeedToneNormal = "normal";
+inline constexpr const char* ProviderSpeedToneWarning = "warning";
 inline constexpr const char* ProviderStateAdded = "Added";
 inline constexpr const char* ProviderStateEvaluationFailed = "EvaluationFailed";
 inline constexpr const char* ProviderStateInEvaluation = "InEvaluation";
@@ -4687,6 +4697,9 @@ struct ProviderSpeedResult {
 	double LatencyProgress{};
 	double SpeedProgress{};
 	bool InTest{};
+	std::string Indicator{};
+	double IndicatorProgress{};
+	std::string Tone{};
 };
 
 struct ProviderStatusCountry {
@@ -20603,6 +20616,9 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["LatencyProgress"] = v.LatencyProgress;
 	j["SpeedProgress"] = v.SpeedProgress;
 	j["InTest"] = v.InTest;
+	j["Indicator"] = v.Indicator;
+	j["IndicatorProgress"] = v.IndicatorProgress;
+	j["Tone"] = v.Tone;
 }
 inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	if (!j.is_object()) {
@@ -20651,6 +20667,15 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("InTest"); it != j.end() && !it->is_null()) {
 		it->get_to(v.InTest);
+	}
+	if (auto it = j.find("Indicator"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Indicator);
+	}
+	if (auto it = j.find("IndicatorProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IndicatorProgress);
+	}
+	if (auto it = j.find("Tone"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Tone);
 	}
 }
 
@@ -29198,6 +29223,7 @@ public:
 	explicit ProviderSpeedCheckViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(ProviderSpeedCheckListener listener) const;
 	void close() const;
+	std::string getButton() const;
 	bool getConnected() const;
 	bool getHasSlowProviders() const;
 	std::optional<ProviderSpeedResultList> getResults() const;
@@ -45039,6 +45065,10 @@ inline Sub ProviderSpeedCheckViewController::addListener(ProviderSpeedCheckListe
 }
 inline void ProviderSpeedCheckViewController::close() const {
 	urnet_provider_speed_check_view_controller_close(handle());
+}
+inline std::string ProviderSpeedCheckViewController::getButton() const {
+	char* r_c = urnet_provider_speed_check_view_controller_get_button(handle());
+	return detail::takeString(r_c);
 }
 inline bool ProviderSpeedCheckViewController::getConnected() const {
 	bool r = urnet_provider_speed_check_view_controller_get_connected(handle());
