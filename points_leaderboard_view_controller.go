@@ -130,6 +130,15 @@ func NewPointsLeaderboardViewControllerWithApi(ctx context.Context, api *Api) *P
 	return vc
 }
 
+// OpenPointsLeaderboardViewController opens the points leaderboard on this api
+// alone, for an app that holds no device while it is signed in without a
+// session (the Windows and Linux apps), so the board and the "show my network
+// name" switch it owns work from sign-in. An app opens one per sign-in and
+// closes it at sign out; it ends with the api.
+func (self *Api) OpenPointsLeaderboardViewController() *PointsLeaderboardViewController {
+	return NewPointsLeaderboardViewControllerWithApi(self.ctx, self)
+}
+
 func (self *PointsLeaderboardViewController) getApi() *Api {
 	if self.api != nil {
 		return self.api

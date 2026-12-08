@@ -336,3 +336,35 @@ func TestPointsLeaderboardSetEmojiTagHoldsUntilFreshPage(t *testing.T) {
 		t.Fatalf("a failed save must put the stored tag back: %q", tag)
 	}
 }
+
+// An app with no device while signed in opens the board on its api, and the
+// switch works there.
+func TestPointsLeaderboardApiOpenerSetsPublic(t *testing.T) {
+	server := &ownFlagsTestServer{emojiTag: "🐬"}
+	_, api := newTestApi(t, server.handler())
+	api.SetByJwt("synthetic-own-flags-network-token")
+	vc := api.OpenPointsLeaderboardViewController()
+	t.Cleanup(vc.Close)
+	recorder := &ownFlagsRecorder{vc: vc, changed: make(chan struct{}, 1)}
+	sub := vc.AddPointsLeaderboardListener(recorder)
+	t.Cleanup(sub.Close)
+
+	vc.Start()
+	waitForOwnFlags(t, recorder, func() bool { return vc.GetMe() != nil && !vc.IsLoading() })
+	answer := &setPublicAnswer{answers: make(chan error, 1)}
+	if !vc.SetPublic(true, answer) {
+		t.Fatal("SetPublic was refused")
+	}
+	select {
+	case err := <-answer.answers:
+		if err != nil {
+			t.Fatalf("set public: %s", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer to SetPublic")
+	}
+	waitForOwnFlags(t, recorder, func() bool { return !vc.IsLoading() && 2 <= server.answered() })
+	if !vc.GetMe().PointsLeaderboardPublic {
+		t.Fatal("the switch did not stay on")
+	}
+}
