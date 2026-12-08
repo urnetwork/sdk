@@ -26853,6 +26853,23 @@ func urnet_record_tunnel_recovery_stage(stage *C.char, result *C.char, intended 
 	return cString(string(r0))
 }
 
+//export urnet_redeemed_balance_codes_of
+func urnet_redeemed_balance_codes_of(listResult *C.char) *C.char {
+	defer cgoGuard("urnet_redeemed_balance_codes_of")
+	var listResult_ *sdk.GetNetworkRedeemedBalanceCodesResult
+	if listResult != nil {
+		listResult_ = &sdk.GetNetworkRedeemedBalanceCodesResult{}
+		if !goJson(listResult, listResult_, "urnet_redeemed_balance_codes_of") {
+			return nil
+		}
+	}
+	r0 := sdk.RedeemedBalanceCodesOf(listResult_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_redeemed_balance_codes_of")
+}
+
 //export urnet_reengage_in_app_auto_connect_offer_accepted
 func urnet_reengage_in_app_auto_connect_offer_accepted(self C.uint64_t, kind *C.char) {
 	defer cgoGuard("urnet_reengage_in_app_auto_connect_offer_accepted")
