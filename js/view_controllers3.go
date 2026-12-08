@@ -300,7 +300,9 @@ func jsFeedbackViewController(vc *sdk.FeedbackViewController, closeController fu
 	m := map[string]any{}
 	lifecycle(m, vc.Start, vc.Stop, closeController)
 
-	// sendFeedback(message, starCount)
+	// sendFeedback(message, starCount): a form with no text and no rating
+	// sends nothing, and a rating outside 1..5 goes out as 0, no rating
+	// (sdk.FeedbackSendEnabled, sdk.FeedbackSendArgsForForm)
 	m["sendFeedback"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		vc.SendFeedback(stringArg(args, 0), int(int64Arg(args, 1)))
 		return js.Null()
@@ -317,7 +319,9 @@ func jsFeedbackViewController(vc *sdk.FeedbackViewController, closeController fu
 		}
 		return jsSub(vc.AddIsSendingFeedbackListener(&jsBoolStateListener{cb}))
 	})
-	// one result per send, delivered before sending returns to false
+	// one result per send, delivered before sending returns to false; a
+	// failure carries its kind (sdk.FeedbackSendErrorKind*), never the
+	// error's text
 	m["addFeedbackSendErrorListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		cb, ok := funcArg(args)
 		if !ok {

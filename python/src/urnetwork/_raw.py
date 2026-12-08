@@ -598,6 +598,8 @@ def bind(lib):
     lib.urnet_api_onboarding_offer_issue.restype = None
     lib.urnet_api_open_client_session_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_client_session_view_controller.restype = c_uint64
+    lib.urnet_api_open_locations_view_controller.argtypes = [c_uint64]
+    lib.urnet_api_open_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_manage_devices_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_manage_devices_view_controller.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller.argtypes = [c_uint64]
@@ -2456,6 +2458,8 @@ def bind(lib):
     lib.urnet_locations_view_controller_get_filtered_location_state.restype = c_void_p
     lib.urnet_locations_view_controller_get_filtered_locations.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_get_filtered_locations.restype = c_void_p
+    lib.urnet_locations_view_controller_set_post_quantum_encryption.argtypes = [c_uint64, c_bool]
+    lib.urnet_locations_view_controller_set_post_quantum_encryption.restype = None
     lib.urnet_locations_view_controller_start.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_start.restype = None
     lib.urnet_locations_view_controller_stop.argtypes = [c_uint64]
@@ -3368,6 +3372,8 @@ def bind(lib):
     lib.urnet_classify_balance_code_redeem.restype = c_void_p
     lib.urnet_classify_subscription_store.argtypes = [c_char_p]
     lib.urnet_classify_subscription_store.restype = c_void_p
+    lib.urnet_classify_user_auth.argtypes = [c_char_p]
+    lib.urnet_classify_user_auth.restype = c_void_p
     lib.urnet_client_event_names.argtypes = []
     lib.urnet_client_event_names.restype = c_void_p
     lib.urnet_collapse_host_names.argtypes = [c_char_p]
@@ -3488,6 +3494,14 @@ def bind(lib):
     lib.urnet_extender_hosts.restype = c_void_p
     lib.urnet_extender_root_public_keys.argtypes = [c_char_p, c_char_p]
     lib.urnet_extender_root_public_keys.restype = c_void_p
+    lib.urnet_feedback_email_reason_after_send.argtypes = [c_char_p, c_char_p]
+    lib.urnet_feedback_email_reason_after_send.restype = c_void_p
+    lib.urnet_feedback_send_args_for_form.argtypes = [c_char_p, c_int64, c_char_p]
+    lib.urnet_feedback_send_args_for_form.restype = c_void_p
+    lib.urnet_feedback_send_enabled.argtypes = [c_char_p, c_int64]
+    lib.urnet_feedback_send_enabled.restype = c_bool
+    lib.urnet_feedback_send_error_kind_for.argtypes = [c_char_p, c_char_p]
+    lib.urnet_feedback_send_error_kind_for.restype = c_void_p
     lib.urnet_fetch_approval_page_descriptor.argtypes = [c_char_p, c_char_p, c_int64, c_int64]
     lib.urnet_fetch_approval_page_descriptor.restype = c_void_p
     lib.urnet_find_provider_carriers_args_for_location.argtypes = [c_char_p]
@@ -3886,10 +3900,16 @@ def bind(lib):
     lib.urnet_set_transfer_diagnostic_snapshots_enabled.restype = c_bool
     lib.urnet_short_ss58.argtypes = [c_char_p]
     lib.urnet_short_ss58.restype = c_void_p
+    lib.urnet_sign_in_error_text.argtypes = [c_char_p, c_char_p]
+    lib.urnet_sign_in_error_text.restype = c_void_p
     lib.urnet_sign_in_refusal_text.argtypes = [c_char_p]
     lib.urnet_sign_in_refusal_text.restype = c_void_p
     lib.urnet_sign_in_stack.argtypes = [c_char_p, c_char_p]
     lib.urnet_sign_in_stack.restype = c_void_p
+    lib.urnet_sn_claim_gas_top_up_tao.argtypes = [c_int64]
+    lib.urnet_sn_claim_gas_top_up_tao.restype = c_double
+    lib.urnet_sn_claim_needs_gas.argtypes = [c_bool, c_bool, c_double]
+    lib.urnet_sn_claim_needs_gas.restype = c_bool
     lib.urnet_sn_claim_transactions_for.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sn_claim_transactions_for.restype = c_void_p
     lib.urnet_sn_claims_for.argtypes = [c_char_p, c_char_p, c_int64, urnet_sn_claims_cb, c_void_p]
@@ -3924,6 +3944,8 @@ def bind(lib):
     lib.urnet_solana_wallet_failure_for.restype = c_void_p
     lib.urnet_store_paywall_for.argtypes = [c_bool, c_bool, c_char_p]
     lib.urnet_store_paywall_for.restype = c_void_p
+    lib.urnet_stripe_yearly_trial_days.argtypes = [c_char_p]
+    lib.urnet_stripe_yearly_trial_days.restype = c_int64
     lib.urnet_subscription_state_for.argtypes = [c_char_p, c_char_p, c_bool, c_int64]
     lib.urnet_subscription_state_for.restype = c_void_p
     lib.urnet_suggest_emoji_tag.argtypes = [c_int64]

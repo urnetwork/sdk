@@ -62,3 +62,54 @@ func TestBrowserSignInRefusalTextOfAReturn(t *testing.T) {
 		t.Errorf("not this attempt: %q", got)
 	}
 }
+
+// A failed call shows the app's generic line, never Go's error or a raw
+// response body, whatever the result would have said. Before, the password,
+// code, recovery phrase, create network and verify paths showed the call's
+// error as Go wrote it on Android, Windows and Linux: offline, "Post ...:
+// dial tcp ...: no such host"; a refusal by HTTP status, "400 Bad Request:
+// invalid_request".
+func TestSignInErrorTextOfAFailedCallIsNone(t *testing.T) {
+	for _, callError := range []string{
+		`Post "https://api.example/auth/login-with-password": dial tcp: lookup api.example: no such host`,
+		"context deadline exceeded",
+		"400 Bad Request: invalid_request",
+		"401 Unauthorized: credential_rejected",
+		"500 Internal Server Error: Error. Please email support@example.com for help.",
+		"502 Bad Gateway: <html><body>Bad gateway</body></html>",
+		"unexpected end of JSON input",
+	} {
+		if got := SignInErrorText(callError, ""); got != "" {
+			t.Errorf("%q: %q, want none", callError, got)
+		}
+		if got := SignInErrorText(callError, signInRefusalTestNoEmail); got != "" {
+			t.Errorf("%q with a refusal: %q, want none", callError, got)
+		}
+	}
+}
+
+// A refusal shows the server's sentence, as single sign-on does, and the
+// app's generic line for a bare code or none. Apple dropped the sentence on
+// a wrong password, and Android, Windows and Linux showed "invalid_request"
+// as it came.
+func TestSignInErrorTextOfARefusalIsTheServersSentence(t *testing.T) {
+	cases := []struct {
+		refusal string
+		want    string
+	}{
+		{refusal: "Invalid user or password.", want: "Invalid user or password."},
+		{refusal: signInRefusalTestNoEmail, want: signInRefusalTestNoEmail},
+		{refusal: "401 Could not verify your sign in. Please try again.", want: "Could not verify your sign in. Please try again."},
+		{refusal: "invalid_request", want: ""},
+		{refusal: "  ", want: ""},
+		{refusal: "", want: ""},
+	}
+	for _, c := range cases {
+		if got := SignInErrorText("", c.refusal); got != c.want {
+			t.Errorf("%q: %q, want %q", c.refusal, got, c.want)
+		}
+		if got := SignInErrorText("", c.refusal); got != SignInRefusalText(c.refusal) {
+			t.Errorf("%q: %q, SignInRefusalText %q", c.refusal, got, SignInRefusalText(c.refusal))
+		}
+	}
+}

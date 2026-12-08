@@ -129,6 +129,7 @@ EXPORTS
 	urnet_api_onboarding_feedback_token
 	urnet_api_onboarding_offer_issue
 	urnet_api_open_client_session_view_controller
+	urnet_api_open_locations_view_controller
 	urnet_api_open_manage_devices_view_controller
 	urnet_api_open_network_menu_view_controller
 	urnet_api_open_pro_features_view_controller
@@ -310,6 +311,7 @@ EXPORTS
 	urnet_check_release_signatures
 	urnet_classify_balance_code_redeem
 	urnet_classify_subscription_store
+	urnet_classify_user_auth
 	urnet_client_event_names
 	urnet_client_event_queue_add
 	urnet_client_event_queue_add_all
@@ -1026,6 +1028,10 @@ EXPORTS
 	urnet_extender_view_controller_set_settings
 	urnet_extender_view_controller_start
 	urnet_extender_view_controller_stop
+	urnet_feedback_email_reason_after_send
+	urnet_feedback_send_args_for_form
+	urnet_feedback_send_enabled
+	urnet_feedback_send_error_kind_for
 	urnet_feedback_view_controller_add_feedback_send_error_listener
 	urnet_feedback_view_controller_add_feedback_send_success_listener
 	urnet_feedback_view_controller_add_is_sending_feedback_listener
@@ -1241,6 +1247,7 @@ EXPORTS
 	urnet_locations_view_controller_get_color_hex
 	urnet_locations_view_controller_get_filtered_location_state
 	urnet_locations_view_controller_get_filtered_locations
+	urnet_locations_view_controller_set_post_quantum_encryption
 	urnet_locations_view_controller_start
 	urnet_locations_view_controller_stop
 	urnet_log_app_info
@@ -1705,8 +1712,11 @@ EXPORTS
 	urnet_set_network_country_code
 	urnet_set_transfer_diagnostic_snapshots_enabled
 	urnet_short_ss58
+	urnet_sign_in_error_text
 	urnet_sign_in_refusal_text
 	urnet_sign_in_stack
+	urnet_sn_claim_gas_top_up_tao
+	urnet_sn_claim_needs_gas
 	urnet_sn_claim_transactions_for
 	urnet_sn_claims_for
 	urnet_sn_ctf_client_of
@@ -1744,6 +1754,7 @@ EXPORTS
 	urnet_socket_write
 	urnet_solana_wallet_failure_for
 	urnet_store_paywall_for
+	urnet_stripe_yearly_trial_days
 	urnet_sub_close
 	urnet_subscription_balance_view_controller_add_purchase_confirmation_listener
 	urnet_subscription_balance_view_controller_add_subscription_balance_change_listener
