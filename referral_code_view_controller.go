@@ -372,19 +372,53 @@ func (self *ReferralCodeViewController) referralCodeChanged(code string) {
 	}
 }
 
-// The snapshot of the current state. The terms keep the display defaults for
-// any value the server reports as zero.
+// The snapshot of the current state.
 func (self *ReferralCodeViewController) snapshotWithLock() ReferralSnapshot {
+	return referralSnapshotOf(
+		self.settings,
+		self.load,
+		self.result,
+		self.referralNetworkState,
+		self.referralNetworkName,
+		self.updating,
+	)
+}
+
+// The referral program as a screen draws it with no controller: a signed-out
+// or preview page. It is the snapshot a controller starts with, loading, with
+// the display default terms, so such a page draws the defaults and not zeros.
+func DefaultReferralSnapshot() *ReferralSnapshot {
+	snapshot := referralSnapshotOf(
+		defaultReferralSettings(),
+		ReferralLoadLoading,
+		nil,
+		ReferralNetworkStateLoading,
+		"",
+		false,
+	)
+	return &snapshot
+}
+
+// The snapshot of a state. The terms keep the display defaults for any value
+// the server reports as zero; a nil result is the state before any read.
+func referralSnapshotOf(
+	settings *referralSettings,
+	load string,
+	result *GetNetworkReferralCodeResult,
+	referralNetworkState string,
+	referralNetworkName string,
+	updating bool,
+) ReferralSnapshot {
 	snapshot := ReferralSnapshot{
-		LoadState:               self.load,
-		MaxReferrals:            self.settings.defaultMaxReferrals,
-		BonusGibPerDay:          self.settings.defaultBonusGibPerDay,
-		ReferredBonusGibPerDay:  self.settings.defaultReferredBonusGibPerDay,
-		ReferralNetworkState:    self.referralNetworkState,
-		ReferralNetworkName:     self.referralNetworkName,
-		ReferralNetworkUpdating: self.updating,
+		LoadState:               load,
+		MaxReferrals:            settings.defaultMaxReferrals,
+		BonusGibPerDay:          settings.defaultBonusGibPerDay,
+		ReferredBonusGibPerDay:  settings.defaultReferredBonusGibPerDay,
+		ReferralNetworkState:    referralNetworkState,
+		ReferralNetworkName:     referralNetworkName,
+		ReferralNetworkUpdating: updating,
 	}
-	if result := self.result; result != nil {
+	if result != nil {
 		snapshot.ReferralCode = result.ReferralCode
 		snapshot.TotalReferrals = max(0, int64(result.TotalReferrals))
 		snapshot.HasReferralNetwork = result.HasReferralNetwork
