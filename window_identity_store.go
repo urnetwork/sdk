@@ -94,6 +94,9 @@ type localStateWindowIdentityStore struct {
 	ownerClientId connect.Id
 
 	mutex sync.Mutex
+	// the generation of the removed providers last stored
+	// (StoreRemovedProviders)
+	removedProvidersGeneration uint64
 }
 
 type scopedLocalStateWindowIdentityStore struct {
@@ -303,4 +306,79 @@ func (self *generationWindowIdentityStore) LoadWindowClientIdentitiesContext(ctx
 		return nil
 	}
 	return identities
+}
+
+// The providers the user removed from a destination, kept beside the window
+// identities by the same owner (device_local_removed_providers.go).
+type persistedRemovedProviders struct {
+	OwnerClientId          string                      `json:"owner_client_id"`
+	DestinationFingerprint string                      `json:"destination_fingerprint"`
+	Providers              []*persistedRemovedProvider `json:"providers"`
+}
+
+type persistedRemovedProvider struct {
+	ClientId  string    `json:"client_id"`
+	RemovedAt time.Time `json:"removed_at"`
+}
+
+func (self *localStateWindowIdentityStore) removedProvidersPath() string {
+	return filepath.Join(self.localState.localStorageDir, ".window_removed_providers")
+}
+
+// Keeps the removed providers of a destination, replacing those kept; none
+// keeps nothing. A snapshot older than the one last stored is dropped.
+func (self *localStateWindowIdentityStore) StoreRemovedProviders(snapshot *removedProvidersSnapshot) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	if snapshot.generation <= self.removedProvidersGeneration {
+		return
+	}
+	self.removedProvidersGeneration = snapshot.generation
+	if len(snapshot.providers) == 0 {
+		os.Remove(self.removedProvidersPath())
+		return
+	}
+	persisted := &persistedRemovedProviders{
+		OwnerClientId:          self.ownerClientId.String(),
+		DestinationFingerprint: snapshot.fingerprint,
+	}
+	for providerClientId, removedTime := range snapshot.providers {
+		persisted.Providers = append(persisted.Providers, &persistedRemovedProvider{
+			ClientId:  providerClientId.String(),
+			RemovedAt: removedTime,
+		})
+	}
+	if persistedBytes, err := json.Marshal(persisted); err == nil {
+		os.WriteFile(self.removedProvidersPath(), persistedBytes, LocalStorageFilePermissions)
+	}
+}
+
+// The removed providers kept for this owner and their destination's
+// fingerprint, those that still hold at now; none when nothing is kept.
+func (self *localStateWindowIdentityStore) LoadRemovedProviders(now time.Time, maxAge time.Duration) (string, map[connect.Id]time.Time) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	persistedBytes, err := os.ReadFile(self.removedProvidersPath())
+	if err != nil {
+		return "", nil
+	}
+	var persisted persistedRemovedProviders
+	if err := json.Unmarshal(persistedBytes, &persisted); err != nil || persisted.OwnerClientId != self.ownerClientId.String() {
+		return "", nil
+	}
+	providers := map[connect.Id]time.Time{}
+	for _, provider := range persisted.Providers {
+		if provider == nil || !removedProviderHolds(provider.RemovedAt, now, maxAge) {
+			continue
+		}
+		providerClientId, err := connect.ParseId(provider.ClientId)
+		if err != nil {
+			continue
+		}
+		providers[providerClientId] = provider.RemovedAt
+	}
+	if len(providers) == 0 {
+		return "", nil
+	}
+	return persisted.DestinationFingerprint, providers
 }

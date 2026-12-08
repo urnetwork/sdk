@@ -1332,8 +1332,15 @@ type DeviceLocal struct {
 	// destination they were removed from, kept out of a rebuilt connection to
 	// the same destination (device_local_removed_providers.go). Guarded by
 	// stateLock
-	connectionRemovedProviders   map[connect.Id]bool
+	connectionRemovedProviders   map[connect.Id]time.Time
 	connectionRemovedFingerprint string
+	// orders the stores of the removals, and whether the kept ones were
+	// loaded. Guarded by stateLock
+	connectionRemovedGeneration uint64
+	removedProvidersLoaded      bool
+	// how long removals hold and how many are kept, and their clock
+	removedProvidersSettings *removedProvidersSettings
+	removedProvidersNow      func() time.Time
 	// set while the automatic network retry rebuilds the connection, which is
 	// the same connection again. Guarded by preferenceMutationLock
 	networkRetryRebuilding bool
@@ -2423,6 +2430,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	// a connect change wakes the transport delay watch, which reads both
 	deviceLocal.transportConnect = newTransportConnectWindow(ctx, settings, deviceLocal.notifyTransportDelay)
 	deviceLocal.networkRetry = deviceLocal.newNetworkRetry()
+	// the removed providers of the user's destination, kept for the day
+	// (device_local_removed_providers.go)
+	deviceLocal.removedProvidersSettings = defaultRemovedProvidersSettings()
+	deviceLocal.removedProvidersNow = time.Now
 	// Unique IP (device_local_unique_exit.go); a hosted device has none
 	if !settings.HostedIncompatible {
 		var uniqueExitHeldStore uniqueExitHeldStore
@@ -6293,8 +6304,7 @@ func (self *DeviceLocal) applyDestination(
 		} else {
 			// a disconnect ends the connection, and its removed providers
 			// with it (device_local_removed_providers.go)
-			self.connectionRemovedProviders = nil
-			self.connectionRemovedFingerprint = ""
+			self.storeRemovedProviders(self.forgetRemovedProvidersWithLock())
 			// else no specs, not an error. Auto stops providing publicly on
 			// disconnect but keeps Network provide, so the device stays a
 			// reachable/discoverable peer.
