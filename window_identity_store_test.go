@@ -2,7 +2,10 @@ package sdk
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -174,5 +177,47 @@ func TestDohServerScoresPersistence(t *testing.T) {
 	}
 	if scores := localState.getDohServerScores(); scores != nil {
 		t.Fatalf("cleared scores must read nil, got %v", scores)
+	}
+}
+
+// A provider's location persists with its window identity, so the provider
+// resumed after a restart shows where it is; a snapshot saved before
+// locations were kept still loads, with no location (owner, 2026-12-07: two
+// providers read "Location unknown" after a restart).
+func TestWindowIdentityStoreKeepsTheLocation(t *testing.T) {
+	store, _, ownerClientId := newTestIdentityStore(t)
+	scoped := store.ForSpecsFingerprint("specs-a")
+	located := testWindowIdentity(t)
+	located.Location = &connect.ProviderLocation{
+		Country:         "Testland",
+		CountryCode:     "tl",
+		Region:          "North",
+		City:            "Savedville",
+		CityCoordinates: &connect.LocationCoordinates{Lat: 12.5, Lon: -45.25},
+	}
+	unlocated := testWindowIdentity(t)
+	scoped.StoreWindowClientIdentities([]*connect.WindowClientIdentity{located, unlocated})
+	loaded := scoped.LoadWindowClientIdentities()
+	if len(loaded) != 2 {
+		t.Fatalf("loaded %d identities", len(loaded))
+	}
+	location := loaded[0].Location
+	if location == nil || *location.CityCoordinates != *located.Location.CityCoordinates ||
+		location.Country != "Testland" || location.CountryCode != "tl" || location.Region != "North" || location.City != "Savedville" {
+		t.Fatalf("loaded location %+v", location)
+	}
+	if loaded[1].Location != nil {
+		t.Fatalf("an identity without a location loaded %+v", loaded[1].Location)
+	}
+
+	// a snapshot from before locations were kept
+	older := fmt.Sprintf(`{"owner_client_id":%q,"specs_fingerprint":"specs-a","saved_at":%q,"identities":[{"client_id":%q,"by_jwt":"test.jwt.value","instance_id":%q,"destination":[%q]}]}`,
+		ownerClientId.String(), time.Now().UTC().Format(time.RFC3339Nano), connect.NewId().String(), connect.NewId().String(), connect.NewId().String())
+	if err := os.WriteFile(store.path(), []byte(older), LocalStorageFilePermissions); err != nil {
+		t.Fatal(err)
+	}
+	loaded = scoped.LoadWindowClientIdentities()
+	if len(loaded) != 1 || loaded[0].Location != nil {
+		t.Fatalf("an older snapshot loaded %+v", loaded)
 	}
 }

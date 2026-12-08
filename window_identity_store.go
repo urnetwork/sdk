@@ -51,6 +51,11 @@ type persistedWindowIdentity struct {
 	InstanceId string `json:"instance_id"`
 	// Destination is the multi-hop id as an ordered id string list.
 	Destination []string `json:"destination"`
+	// Location is the destination provider's location as discovery answered
+	// it, so the provider resumed after a restart shows where it is (connect
+	// WindowClientIdentity.Location). Absent from a snapshot saved before
+	// locations were kept, which loads with none.
+	Location *connect.ProviderLocation `json:"location,omitempty"`
 }
 
 // persistedWindowIdentities is the on-disk snapshot: the owning device client id and the
@@ -141,6 +146,7 @@ func (self *scopedLocalStateWindowIdentityStore) StoreWindowClientIdentities(ide
 			ByJwt:       identity.ByJwt,
 			InstanceId:  identity.InstanceId.String(),
 			Destination: destination,
+			Location:    identity.Location,
 		})
 	}
 
@@ -206,6 +212,7 @@ func (self *scopedLocalStateWindowIdentityStore) LoadWindowClientIdentities() []
 			ByJwt:       p.ByJwt,
 			InstanceId:  instanceId,
 			Destination: destination,
+			Location:    p.Location,
 		})
 	}
 	return identities
