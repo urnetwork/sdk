@@ -527,6 +527,7 @@ export interface StripePricesResult {
   yearly_usd: number;
   monthly_usd: number;
   publishable_key: string;
+  yearly_trial_days: number;
   onboarding_coupon_id?: string;
   offer_eligible: boolean;
   error?: OnboardingError | null;

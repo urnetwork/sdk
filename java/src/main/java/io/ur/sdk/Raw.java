@@ -2097,6 +2097,7 @@ public interface Raw extends Library {
   byte urnet_sn_wallet_has_wallet(String a0);
   Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2);
   Pointer urnet_store_paywall_for(byte a0, byte a1, String a2);
+  long urnet_stripe_yearly_trial_days(String a0);
   Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3);
   Pointer urnet_suggest_emoji_tag(long a0);
   Pointer urnet_transport_settings_auto_modes(String a0);

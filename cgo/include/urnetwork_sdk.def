@@ -1741,6 +1741,7 @@ EXPORTS
 	urnet_socket_write
 	urnet_solana_wallet_failure_for
 	urnet_store_paywall_for
+	urnet_stripe_yearly_trial_days
 	urnet_sub_close
 	urnet_subscription_balance_view_controller_add_purchase_confirmation_listener
 	urnet_subscription_balance_view_controller_add_subscription_balance_change_listener
