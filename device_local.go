@@ -7914,7 +7914,10 @@ func addConnectPacketStats(out *connect.PacketStats, add *connect.PacketStats) {
 // route override is the one client-reachable way to reach the multi client's
 // LocalUserNat, so it is neutralized here — the single translation point every
 // override source (rpc, sync-replay, persisted state, config) passes through on
-// its way to the live client. Block overrides are unaffected.
+// its way to the live client. Block overrides are unaffected, except the allow
+// of a "Route locally" rule (NewRouteLocallyOverride): connect routes an
+// allowed safety drop locally, and that allow exists only for the rule's local
+// route, so it goes with the route.
 func connectBlockActionOverrides(overrides []*BlockActionOverride, hostedIncompatible bool) []*connect.BlockActionOverride {
 	connectOverrides := []*connect.BlockActionOverride{}
 	for _, override := range overrides {
@@ -7925,7 +7928,7 @@ func connectBlockActionOverrides(overrides []*BlockActionOverride, hostedIncompa
 			OverrideId: override.OverrideId.toConnectId(),
 			Hosts:      override.Hosts.getAll(),
 		}
-		if override.BlockOverride != nil {
+		if override.BlockOverride != nil && !(hostedIncompatible && isRouteLocallyOverride(override)) {
 			connectOverride.BlockOverride = &connect.BlockOverride{Block: override.BlockOverride.Block}
 		}
 		if override.RouteOverride != nil {

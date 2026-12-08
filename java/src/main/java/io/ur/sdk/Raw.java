@@ -1925,6 +1925,7 @@ public interface Raw extends Library {
   Pointer urnet_bittensor_wallet_id_list();
   Pointer urnet_bittensor_wallet_injected_name(String a0);
   Pointer urnet_bittensor_wallet_transport_for(String a0, String a1);
+  Pointer urnet_block_action_override_with_route(String a0, String a1);
   Pointer urnet_browser_sign_in_error_code_of(String a0);
   Pointer urnet_browser_sign_in_refusal_text(String a0);
   Pointer urnet_build_checkout_bridge_url(String a0);
@@ -2143,6 +2144,7 @@ public interface Raw extends Library {
   long urnet_new_reengage_in_app(long a0, String a1, long a2);
   long urnet_new_reengage_in_app_in_dir(String a0, String a1, long a2);
   long urnet_new_referral_code_entry(long a0);
+  Pointer urnet_new_route_locally_override(String a0, String a1);
   long urnet_new_sign_in_manage_devices_view_controller(long a0, String a1, urnet_manage_devices_sign_in_retry_cb a2, Pointer a3);
   Pointer urnet_new_signup_optout_changed_event(byte a0);
   Pointer urnet_new_sn_chain_settings();
