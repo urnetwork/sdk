@@ -2150,6 +2150,20 @@ func (self *cAdapterNetworkMenuChangeListener) NetworkMenuChanged(snapshot *sdk.
 	}
 }
 
+type cAdapterNetworkNameCheckListener struct {
+	cbNetworkNameCheckChanged C.urnet_network_name_check_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterNetworkNameCheckListener) NetworkNameCheckChanged(snapshot *sdk.NetworkNameCheckSnapshot) {
+	defer cgoGuard("urnet_network_name_check_cb")
+	snapshot_ := cJson(snapshot, "urnet_network_name_check_cb")
+	C.urnet_invoke_network_name_check(self.cbNetworkNameCheckChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterNetworkPeersChangeListener struct {
 	cbNetworkPeersChanged C.urnet_network_peers_change_cb
 	userData              unsafe.Pointer
@@ -21394,6 +21408,21 @@ func urnet_network_menu_view_controller_menu_opened(self C.uint64_t) {
 	self_.MenuOpened()
 }
 
+//export urnet_network_name_validation_view_controller_add_network_name_check_listener
+func urnet_network_name_validation_view_controller_add_network_name_check_listener(self C.uint64_t, listener_network_name_check_changed C.urnet_network_name_check_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_network_name_validation_view_controller_add_network_name_check_listener")
+	self_, ok := resolveHandle[*sdk.NetworkNameValidationViewController](uint64(self), "urnet_network_name_validation_view_controller_add_network_name_check_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.NetworkNameCheckListener
+	if listener_network_name_check_changed != nil {
+		listener_ = &cAdapterNetworkNameCheckListener{cbNetworkNameCheckChanged: listener_network_name_check_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddNetworkNameCheckListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_network_name_validation_view_controller_close
 func urnet_network_name_validation_view_controller_close(self C.uint64_t) {
 	defer cgoGuard("urnet_network_name_validation_view_controller_close")
@@ -21402,6 +21431,20 @@ func urnet_network_name_validation_view_controller_close(self C.uint64_t) {
 		return
 	}
 	self_.Close()
+}
+
+//export urnet_network_name_validation_view_controller_get_network_name_check
+func urnet_network_name_validation_view_controller_get_network_name_check(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_name_validation_view_controller_get_network_name_check")
+	self_, ok := resolveHandle[*sdk.NetworkNameValidationViewController](uint64(self), "urnet_network_name_validation_view_controller_get_network_name_check")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetNetworkNameCheck()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_network_name_validation_view_controller_get_network_name_check")
 }
 
 //export urnet_network_name_validation_view_controller_network_check
@@ -21416,6 +21459,16 @@ func urnet_network_name_validation_view_controller_network_check(self C.uint64_t
 		callback_ = &cAdapterNetworkCheckCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.NetworkCheck(goString(networkName), callback_)
+}
+
+//export urnet_network_name_validation_view_controller_set_network_name
+func urnet_network_name_validation_view_controller_set_network_name(self C.uint64_t, networkName *C.char) {
+	defer cgoGuard("urnet_network_name_validation_view_controller_set_network_name")
+	self_, ok := resolveHandle[*sdk.NetworkNameValidationViewController](uint64(self), "urnet_network_name_validation_view_controller_set_network_name")
+	if !ok {
+		return
+	}
+	self_.SetNetworkName(goString(networkName))
 }
 
 //export urnet_network_name_validation_view_controller_start
@@ -26656,6 +26709,13 @@ func urnet_sn_claims_for(settings *C.char, coldkeySs58 *C.char, fromEpoch C.int6
 		callback_ = &cAdapterSnClaimsCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	sdk.SnClaimsFor(settings_, goString(coldkeySs58), int64(fromEpoch), callback_)
+}
+
+//export urnet_sn_claims_read_error_kind
+func urnet_sn_claims_read_error_kind(code *C.char, message *C.char) *C.char {
+	defer cgoGuard("urnet_sn_claims_read_error_kind")
+	r0 := sdk.SnClaimsReadErrorKind(goString(code), goString(message))
+	return cString(string(r0))
 }
 
 //export urnet_sn_ctf_client_of

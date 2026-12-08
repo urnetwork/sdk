@@ -135,6 +135,7 @@ pub type urnet_network_clients_cb = Option<unsafe extern "C" fn(*mut c_void, *co
 pub type urnet_network_create_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_network_delete_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_network_menu_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_network_name_check_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_network_peers_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_network_sessions_change_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
 pub type urnet_network_space_update_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -1395,8 +1396,11 @@ pub struct Raw {
     pub urnet_network_menu_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_menu_view_controller_menu_closed: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_menu_view_controller_menu_opened: unsafe extern "C" fn(u64) -> (),
+    pub urnet_network_name_validation_view_controller_add_network_name_check_listener: unsafe extern "C" fn(u64, urnet_network_name_check_cb, *mut c_void) -> u64,
     pub urnet_network_name_validation_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_network_name_validation_view_controller_get_network_name_check: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_name_validation_view_controller_network_check: unsafe extern "C" fn(u64, *const c_char, urnet_network_check_cb, *mut c_void) -> (),
+    pub urnet_network_name_validation_view_controller_set_network_name: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_network_name_validation_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_name_validation_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_session_info_get_accept_until: unsafe extern "C" fn(u64) -> i64,
@@ -2098,6 +2102,7 @@ pub struct Raw {
     pub urnet_sn_claim_needs_gas: unsafe extern "C" fn(bool, bool, f64) -> bool,
     pub urnet_sn_claim_transactions_for: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sn_claims_for: unsafe extern "C" fn(*const c_char, *const c_char, i64, urnet_sn_claims_cb, *mut c_void) -> (),
+    pub urnet_sn_claims_read_error_kind: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
     pub urnet_sn_ctf_client_of: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_sn_ctf_client_of_response: unsafe extern "C" fn(i64, *const c_char, bool) -> *mut c_char,
     pub urnet_sn_fleet_binding_digest: unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> *mut c_char,
@@ -3270,8 +3275,11 @@ impl Raw {
             urnet_network_menu_view_controller_get_snapshot: unsafe { *library.get(b"urnet_network_menu_view_controller_get_snapshot\0")? },
             urnet_network_menu_view_controller_menu_closed: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_closed\0")? },
             urnet_network_menu_view_controller_menu_opened: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_opened\0")? },
+            urnet_network_name_validation_view_controller_add_network_name_check_listener: unsafe { *library.get(b"urnet_network_name_validation_view_controller_add_network_name_check_listener\0")? },
             urnet_network_name_validation_view_controller_close: unsafe { *library.get(b"urnet_network_name_validation_view_controller_close\0")? },
+            urnet_network_name_validation_view_controller_get_network_name_check: unsafe { *library.get(b"urnet_network_name_validation_view_controller_get_network_name_check\0")? },
             urnet_network_name_validation_view_controller_network_check: unsafe { *library.get(b"urnet_network_name_validation_view_controller_network_check\0")? },
+            urnet_network_name_validation_view_controller_set_network_name: unsafe { *library.get(b"urnet_network_name_validation_view_controller_set_network_name\0")? },
             urnet_network_name_validation_view_controller_start: unsafe { *library.get(b"urnet_network_name_validation_view_controller_start\0")? },
             urnet_network_name_validation_view_controller_stop: unsafe { *library.get(b"urnet_network_name_validation_view_controller_stop\0")? },
             urnet_network_session_info_get_accept_until: unsafe { *library.get(b"urnet_network_session_info_get_accept_until\0")? },
@@ -3973,6 +3981,7 @@ impl Raw {
             urnet_sn_claim_needs_gas: unsafe { *library.get(b"urnet_sn_claim_needs_gas\0")? },
             urnet_sn_claim_transactions_for: unsafe { *library.get(b"urnet_sn_claim_transactions_for\0")? },
             urnet_sn_claims_for: unsafe { *library.get(b"urnet_sn_claims_for\0")? },
+            urnet_sn_claims_read_error_kind: unsafe { *library.get(b"urnet_sn_claims_read_error_kind\0")? },
             urnet_sn_ctf_client_of: unsafe { *library.get(b"urnet_sn_ctf_client_of\0")? },
             urnet_sn_ctf_client_of_response: unsafe { *library.get(b"urnet_sn_ctf_client_of_response\0")? },
             urnet_sn_fleet_binding_digest: unsafe { *library.get(b"urnet_sn_fleet_binding_digest\0")? },

@@ -671,6 +671,12 @@ inline constexpr const char* NetworkMenuListenersLoading = "loading";
 inline constexpr const char* NetworkMenuListenersReviewInApp = "review_in_app";
 inline constexpr const char* NetworkMenuListenersShown = "shown";
 inline constexpr const char* NetworkMenuListenersUnavailable = "unavailable";
+inline constexpr const char* NetworkNameCheckStateAvailable = "available";
+inline constexpr const char* NetworkNameCheckStateChecking = "checking";
+inline constexpr const char* NetworkNameCheckStateEmpty = "empty";
+inline constexpr const char* NetworkNameCheckStateFailed = "failed";
+inline constexpr const char* NetworkNameCheckStateTooShort = "too_short";
+inline constexpr const char* NetworkNameCheckStateUnavailable = "unavailable";
 inline constexpr const char* OAuthPlatformAndroid = "android";
 inline constexpr const char* OAuthPlatformIos = "ios";
 inline constexpr const char* OAuthPlatformLinux = "linux";
@@ -904,6 +910,9 @@ inline constexpr const char* SnClaimStatusClaimed = "claimed";
 inline constexpr const char* SnClaimStatusExpired = "expired";
 inline constexpr const char* SnClaimStatusNotFinalized = "not-finalized";
 inline constexpr const char* SnClaimStatusOpen = "open";
+inline constexpr const char* SnClaimsReadErrorKindConnectWallet = "connect_wallet";
+inline constexpr const char* SnClaimsReadErrorKindOther = "other";
+inline constexpr const char* SnClaimsReadErrorKindUnreachable = "unreachable";
 inline constexpr const char* SnCtfReasonCountryChanged = "country_changed";
 inline constexpr const char* SnCtfReasonDuplicateAddress = "duplicate_address";
 inline constexpr const char* SnCtfReasonHeadBound = "head_bound";
@@ -1494,6 +1503,7 @@ struct NetworkMenuDevice;
 struct NetworkMenuListenerEntry;
 struct NetworkMenuListenerGroup;
 struct NetworkMenuSnapshot;
+struct NetworkNameCheckSnapshot;
 struct NetworkPeer;
 struct NetworkPeers;
 struct NetworkSpaceKey;
@@ -4352,6 +4362,12 @@ struct NetworkMenuSnapshot {
 	int64_t ListenerOverflowCount{};
 };
 
+struct NetworkNameCheckSnapshot {
+	std::string network_name{};
+	std::string state{};
+	bool allows_create{};
+};
+
 struct NetworkPeer {
 	std::optional<std::string> ClientId;
 	bool ProvideEnabled{};
@@ -6824,6 +6840,8 @@ inline void to_json(nlohmann::json& j, const NetworkMenuListenerGroup& v);
 inline void from_json(const nlohmann::json& j, NetworkMenuListenerGroup& v);
 inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v);
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v);
+inline void to_json(nlohmann::json& j, const NetworkNameCheckSnapshot& v);
+inline void from_json(const nlohmann::json& j, NetworkNameCheckSnapshot& v);
 inline void to_json(nlohmann::json& j, const NetworkPeer& v);
 inline void from_json(const nlohmann::json& j, NetworkPeer& v);
 inline void to_json(nlohmann::json& j, const NetworkPeers& v);
@@ -18887,6 +18905,27 @@ inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const NetworkNameCheckSnapshot& v) {
+	j = nlohmann::json::object();
+	j["network_name"] = v.network_name;
+	j["state"] = v.state;
+	j["allows_create"] = v.allows_create;
+}
+inline void from_json(const nlohmann::json& j, NetworkNameCheckSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("network_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.network_name);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("allows_create"); it != j.end() && !it->is_null()) {
+		it->get_to(v.allows_create);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const NetworkPeer& v) {
 	j = nlohmann::json::object();
 	if (v.ClientId) {
@@ -27849,6 +27888,7 @@ using NetworkClientsListener = std::function<void(std::optional<NetworkClientInf
 using NetworkCreateCallback = std::function<void(std::optional<NetworkCreateResult> result, std::optional<std::string> err_param)>;
 using NetworkDeleteCallback = std::function<void(std::optional<NetworkDeleteResult> result, std::optional<std::string> err_param)>;
 using NetworkMenuChangeListener = std::function<void(std::optional<NetworkMenuSnapshot> snapshot)>;
+using NetworkNameCheckListener = std::function<void(std::optional<NetworkNameCheckSnapshot> snapshot)>;
 using NetworkPeersChangeListener = std::function<void(std::optional<NetworkPeers> network_peers)>;
 using NetworkSessionsChangeListener = std::function<void(NetworkSessionsRevision revision)>;
 using NetworkSpaceUpdate = std::function<void(std::optional<NetworkSpaceValues> values)>;
@@ -29413,8 +29453,11 @@ class NetworkNameValidationViewController final : public detail::Handle {
 public:
 	NetworkNameValidationViewController() = default;
 	explicit NetworkNameValidationViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addNetworkNameCheckListener(NetworkNameCheckListener listener) const;
 	void close() const;
+	std::optional<NetworkNameCheckSnapshot> getNetworkNameCheck() const;
 	void networkCheck(const std::string& network_name, NetworkCheckCallback callback) const;
+	void setNetworkName(const std::string& network_name) const;
 	void start() const;
 	void stop() const;
 };
@@ -33822,6 +33865,34 @@ inline void oneshot_network_menu_change(void* user_data, const char* snapshot_js
 		std::optional<NetworkMenuSnapshot> snapshot_v;
 		if (snapshot_json) {
 			snapshot_v = parseJson<NetworkMenuSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_network_name_check(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<NetworkNameCheckListener*>(user_data);
+	try {
+		std::optional<NetworkNameCheckSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<NetworkNameCheckSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_network_name_check(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<NetworkNameCheckListener*>(user_data);
+	try {
+		std::optional<NetworkNameCheckSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<NetworkNameCheckSnapshot>(snapshot_json);
 		}
 		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
@@ -44770,12 +44841,34 @@ inline void NetworkMenuViewController::menuClosed() const {
 inline void NetworkMenuViewController::menuOpened() const {
 	urnet_network_menu_view_controller_menu_opened(handle());
 }
+inline Sub NetworkNameValidationViewController::addNetworkNameCheckListener(NetworkNameCheckListener listener) const {
+	std::shared_ptr<NetworkNameCheckListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<NetworkNameCheckListener>(std::move(listener));
+	}
+	Sub r(urnet_network_name_validation_view_controller_add_network_name_check_listener(handle(), listener_fn ? &detail::retained_network_name_check : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline void NetworkNameValidationViewController::close() const {
 	urnet_network_name_validation_view_controller_close(handle());
+}
+inline std::optional<NetworkNameCheckSnapshot> NetworkNameValidationViewController::getNetworkNameCheck() const {
+	char* r_c = urnet_network_name_validation_view_controller_get_network_name_check(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkNameCheckSnapshot>(r_s->c_str());
 }
 inline void NetworkNameValidationViewController::networkCheck(const std::string& network_name, NetworkCheckCallback callback) const {
 	auto* callback_fn = callback ? new NetworkCheckCallback(std::move(callback)) : nullptr;
 	urnet_network_name_validation_view_controller_network_check(handle(), network_name.c_str(), callback_fn ? &detail::oneshot_network_check : nullptr, callback_fn);
+}
+inline void NetworkNameValidationViewController::setNetworkName(const std::string& network_name) const {
+	urnet_network_name_validation_view_controller_set_network_name(handle(), network_name.c_str());
 }
 inline void NetworkNameValidationViewController::start() const {
 	urnet_network_name_validation_view_controller_start(handle());
@@ -49123,6 +49216,10 @@ inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const st
 	}
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
 	urnet_sn_claims_for(settings_c, coldkey_ss58.c_str(), from_epoch, callback_fn ? &detail::oneshot_sn_claims : nullptr, callback_fn);
+}
+inline std::string snClaimsReadErrorKind(const std::string& code, const std::string& message) {
+	char* r_c = urnet_sn_claims_read_error_kind(code.c_str(), message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<SnCtfClientResult> snCtfClientOf(const std::string& answer_json) {
 	char* r_c = urnet_sn_ctf_client_of(answer_json.c_str());

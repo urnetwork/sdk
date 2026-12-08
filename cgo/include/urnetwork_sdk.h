@@ -625,6 +625,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_NETWORK_MENU_LISTENERS_REVIEW_IN_APP "review_in_app"
 #define URNET_NETWORK_MENU_LISTENERS_SHOWN "shown"
 #define URNET_NETWORK_MENU_LISTENERS_UNAVAILABLE "unavailable"
+#define URNET_NETWORK_NAME_CHECK_STATE_AVAILABLE "available"
+#define URNET_NETWORK_NAME_CHECK_STATE_CHECKING "checking"
+#define URNET_NETWORK_NAME_CHECK_STATE_EMPTY "empty"
+#define URNET_NETWORK_NAME_CHECK_STATE_FAILED "failed"
+#define URNET_NETWORK_NAME_CHECK_STATE_TOO_SHORT "too_short"
+#define URNET_NETWORK_NAME_CHECK_STATE_UNAVAILABLE "unavailable"
 #define URNET_OFFER_DECLINE_CONTROL_BACK "back"
 #define URNET_OFFER_DECLINE_CONTROL_FREE_PLAN_LINK "free_plan_link"
 #define URNET_OFFER_DECLINE_CONTROL_SYSTEM_DISMISS "system_dismiss"
@@ -836,6 +842,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_ALPHA_SYMBOL "SN25α"
 #define URNET_SN_CHAIN_ID_MAINNET 964
 #define URNET_SN_CHAIN_ID_TESTNET 945
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_CONNECT_WALLET "connect_wallet"
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_OTHER "other"
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_UNREACHABLE "unreachable"
 #define URNET_SN_CLAIM_ACTION_CLAIM_NOW "claim_now"
 #define URNET_SN_CLAIM_ACTION_NONE "none"
 #define URNET_SN_CLAIM_ACTION_SELF_CLAIM "self_claim"
@@ -1347,6 +1356,8 @@ typedef void (*urnet_network_create_cb)(void* user_data, const char* result_json
 typedef void (*urnet_network_delete_cb)(void* user_data, const char* result_json, const char* err_param);
 /* NetworkMenuChangeListener */
 typedef void (*urnet_network_menu_change_cb)(void* user_data, const char* snapshot_json);
+/* NetworkNameCheckListener */
+typedef void (*urnet_network_name_check_cb)(void* user_data, const char* snapshot_json);
 /* NetworkPeersChangeListener */
 typedef void (*urnet_network_peers_change_cb)(void* user_data, const char* network_peers_json);
 /* NetworkSessionsChangeListener */
@@ -2842,8 +2853,11 @@ void urnet_network_menu_view_controller_menu_opened(uint64_t self);
 
 /* ----- NetworkNameValidationViewController ----- */
 
+uint64_t urnet_network_name_validation_view_controller_add_network_name_check_listener(uint64_t self, urnet_network_name_check_cb listener_network_name_check_changed, void* listener_user_data);
 void urnet_network_name_validation_view_controller_close(uint64_t self);
+char* urnet_network_name_validation_view_controller_get_network_name_check(uint64_t self);
 void urnet_network_name_validation_view_controller_network_check(uint64_t self, const char* network_name, urnet_network_check_cb callback_result, void* callback_user_data);
+void urnet_network_name_validation_view_controller_set_network_name(uint64_t self, const char* network_name);
 void urnet_network_name_validation_view_controller_start(uint64_t self);
 void urnet_network_name_validation_view_controller_stop(uint64_t self);
 
@@ -3658,6 +3672,7 @@ double urnet_sn_claim_gas_top_up_tao(int64_t pending_claim_count);
 bool urnet_sn_claim_needs_gas(bool claim_needed_gas, bool balance_known, double balance_tao);
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
+char* urnet_sn_claims_read_error_kind(const char* code, const char* message);
 char* urnet_sn_ctf_client_of(const char* answer_json);
 char* urnet_sn_ctf_client_of_response(int64_t status_code, const char* answer_json, bool network_credential);
 char* urnet_sn_fleet_binding_digest(const char* binding_json, char** out_error);
@@ -6215,6 +6230,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ListenersState: string
  *   ListenerGroups: NetworkMenuListenerGroupList | null
  *   ListenerOverflowCount: number
+ */
+
+/* NetworkNameCheckSnapshot (json):
+ *   network_name: string
+ *   state: string
+ *   allows_create: boolean
  */
 
 /* NetworkPeer (json):
