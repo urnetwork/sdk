@@ -3,16 +3,83 @@
 // view controller for the post quantum identity ui.
 // Surfaces the device's own public identity key (and its canonical display
 // hash) and the providers with an established, identity-verified e2e session,
-// re-emitting the device's provider identity changes to the ui.
+// re-emitting the device's provider identity changes to the ui. The rows
+// (GetOwnIdentity, GetProviderIdentityRows) carry the hash in the forms the
+// screens show, so every app draws the same grouping rather than its own.
 // All methods are safe for concurrent use.
 package sdk
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/connect"
 )
+
+// How the screens group an identity key hash: 4 characters a group, and a row
+// shows the first 4 groups, an ellipsis and the last 2 once there are more
+// than 6. Display format, the same on every platform.
+const (
+	identityKeyHashGroupLength       = 4
+	identityKeyHashDisplayHeadGroups = 4
+	identityKeyHashDisplayTailGroups = 2
+	identityKeyHashDisplayEllipsis   = "\u2026"
+)
+
+// One identity row of the post quantum identity screens: the device's own
+// (GetOwnIdentity) or a provider's with an established, identity-verified e2e
+// session (GetProviderIdentityRows), the same shape and layout for both.
+type PostQuantumIdentityRow struct {
+	ClientId *Id
+	// the long-lived Ed25519 public identity key, which the identicon renders
+	// from
+	PublicKey []byte
+	// the canonical display hash of the key (PublicIdentityKeyHash), 52
+	// characters. A copy puts this on the clipboard, never a grouped form.
+	PublicKeyHash string
+	// the hash as a row shows it: groups of 4 characters, the first 4 groups,
+	// an ellipsis, then the last 2
+	DisplayHash string
+	// every group of the hash, for a view made to read it out, compare it and
+	// take a screenshot of it
+	GroupedHash string
+}
+
+type PostQuantumIdentityRowList struct {
+	exportedList[*PostQuantumIdentityRow]
+}
+
+func NewPostQuantumIdentityRowList() *PostQuantumIdentityRowList {
+	return &PostQuantumIdentityRowList{
+		exportedList: *newExportedList[*PostQuantumIdentityRow](),
+	}
+}
+
+// The row for one identity key, with its hash in every form the screens show.
+func newPostQuantumIdentityRow(clientId *Id, publicKey []byte) *PostQuantumIdentityRow {
+	publicKeyHash := PublicIdentityKeyHash(publicKey)
+	groups := []string{}
+	for i := 0; i < len(publicKeyHash); i += identityKeyHashGroupLength {
+		groups = append(groups, publicKeyHash[i:min(i+identityKeyHashGroupLength, len(publicKeyHash))])
+	}
+	displayGroups := groups
+	if identityKeyHashDisplayHeadGroups+identityKeyHashDisplayTailGroups < len(groups) {
+		displayGroups = slices.Concat(
+			groups[:identityKeyHashDisplayHeadGroups],
+			[]string{identityKeyHashDisplayEllipsis},
+			groups[len(groups)-identityKeyHashDisplayTailGroups:],
+		)
+	}
+	return &PostQuantumIdentityRow{
+		ClientId:      clientId,
+		PublicKey:     publicKey,
+		PublicKeyHash: publicKeyHash,
+		DisplayHash:   strings.Join(displayGroups, " "),
+		GroupedHash:   strings.Join(groups, " "),
+	}
+}
 
 type PostQuantumIdentityListener interface {
 	ProviderIdentitiesChanged()
@@ -59,6 +126,35 @@ func (self *PostQuantumIdentityViewController) GetPublicIdentityKeyHash() string
 // identity-verified e2e session. Empty (never nil) when disconnected
 func (self *PostQuantumIdentityViewController) GetProviderIdentities() *ProviderIdentityList {
 	return self.device.GetProviderIdentities()
+}
+
+// GetOwnIdentity returns the device's own identity as a row, the same shape as
+// a provider's, with this device's client id; nil while the device has no
+// identity key
+func (self *PostQuantumIdentityViewController) GetOwnIdentity() *PostQuantumIdentityRow {
+	publicKey := self.device.GetPublicIdentityKey()
+	if len(publicKey) == 0 {
+		return nil
+	}
+	return newPostQuantumIdentityRow(self.device.GetClientId(), publicKey)
+}
+
+// GetProviderIdentityRows returns GetProviderIdentities as rows, in its order.
+// A provider with no client id or no key is left out. Empty (never nil) when
+// disconnected
+func (self *PostQuantumIdentityViewController) GetProviderIdentityRows() *PostQuantumIdentityRowList {
+	rows := NewPostQuantumIdentityRowList()
+	providerIdentities := self.device.GetProviderIdentities()
+	if providerIdentities == nil {
+		return rows
+	}
+	for _, providerIdentity := range providerIdentities.getAll() {
+		if providerIdentity == nil || providerIdentity.ClientId == nil || len(providerIdentity.PublicKey) == 0 {
+			continue
+		}
+		rows.Add(newPostQuantumIdentityRow(providerIdentity.ClientId, providerIdentity.PublicKey))
+	}
+	return rows
 }
 
 // ProviderIdentityChangeListener. re-emitted to the ui listeners
