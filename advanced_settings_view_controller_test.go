@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -909,4 +910,167 @@ func TestAdvancedSettingsSnapshotRightAfterOpenHasTheStoredSettings(t *testing.T
 	if kinds := testingSummaryKinds(snapshot.Chips); len(kinds) != 2 || kinds[0] != AdvancedSummaryKindProviders || kinds[1] != AdvancedSummaryKindResidentialOnly {
 		t.Fatalf("the chips right after the open: %v", kinds)
 	}
+}
+
+// The first snapshot heard from now that the condition holds of. Each one heard
+// on the way is a change from the one before it, from drawn on, through a
+// binding's generated equals (bindingEqual): an app that keeps the snapshot it
+// holds when the next one is equal to it, as Android's Compose state does,
+// draws every change.
+func (self *testingAdvancedSettingsListener) untilChange(
+	t *testing.T,
+	what string,
+	drawn *AdvancedSettingsSnapshot,
+	condition func(snapshot *AdvancedSettingsSnapshot) bool,
+) *AdvancedSettingsSnapshot {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case snapshot := <-self.snapshots:
+			if bindingEqual(t, drawn, snapshot) {
+				t.Fatalf("%s: the binding takes %s for the %s before it", what, testingAdvancedDrawn(snapshot), testingAdvancedDrawn(drawn))
+			}
+			drawn = snapshot
+			if condition(snapshot) {
+				return snapshot
+			}
+		case <-deadline:
+			t.Fatalf("%s did not come", what)
+			return nil
+		}
+	}
+}
+
+// What a snapshot draws, in short, for a failure's message.
+func testingAdvancedDrawn(snapshot *AdvancedSettingsSnapshot) string {
+	rows := []string{}
+	for _, row := range snapshot.SpeedRows.getAll() {
+		rows = append(rows, fmt.Sprintf("%s/%s/%.2f/%d", row.State, row.Indicator, row.IndicatorProgress, row.LatencyMillis))
+	}
+	return fmt.Sprintf(
+		"version %d (providers %d to %d, chips %v, running %t, rows %v)",
+		snapshot.Version, snapshot.MinProviders, snapshot.MaxProviders,
+		testingSummaryKinds(snapshot.Chips), snapshot.SpeedRunning, rows,
+	)
+}
+
+// Each step of a running test reaches an app that tells a change by the
+// snapshot's equals, a row's ring and then its latency while the test runs.
+// Without the snapshot's version a change of the rows alone was equal through
+// gomobile's equals to the snapshot before, and Android drew every row waiting
+// until the test ended, then every result at once (owner's phone, 2026-12-08).
+func TestAdvancedSettingsSpeedRowsReachTheBindingAsTheTestRuns(t *testing.T) {
+	a, b := NewId(), NewId()
+	device := newTestingAdvancedSettingsDevice(a, b)
+	device.steps = [][]*Exit{{
+		testingProgressExit(a, 200, ProviderSpeedStateWaiting, 0, 0),
+		testingProgressExit(b, 200, ProviderSpeedStateWaiting, 0, 0),
+	}}
+	panel := newTestingAdvancedSettings(t, device)
+	drawn := panel.load(t)
+
+	panel.vc.TestConnectedProviders()
+	drawn = panel.listener.untilChange(t, "the test, every row waiting", drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+		return snapshot.SpeedRunning && testingAdvancedRow(snapshot, a) != nil &&
+			testingAdvancedRow(snapshot, a).Indicator == ProviderSpeedIndicatorSpinner
+	})
+
+	measuring := testingProgressExit(a, 200, ProviderSpeedStateTestingLatency, 0, 0)
+	measuring.TestLatencyProgress = 0.4
+	device.setSteps([][]*Exit{{measuring, testingProgressExit(b, 200, ProviderSpeedStateWaiting, 0, 0)}})
+	drawn = panel.listener.untilChange(t, "a's ring", drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+		row := testingAdvancedRow(snapshot, a)
+		return row != nil && row.State == ProviderSpeedStateTestingLatency
+	})
+	if row := testingAdvancedRow(drawn, a); !drawn.SpeedRunning || row.Indicator != ProviderSpeedIndicatorRing || row.IndicatorProgress != 0.4 {
+		t.Fatalf("a's ring: %s", testingAdvancedDrawn(drawn))
+	}
+
+	latency := testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 41.6, 0)
+	latency.TestLatencyProgress = 1
+	latency.TestSpeedProgress = 0.5
+	device.setSteps([][]*Exit{{latency, testingProgressExit(b, 200, ProviderSpeedStateWaiting, 0, 0)}})
+	drawn = panel.listener.untilChange(t, "a's latency", drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+		row := testingAdvancedRow(snapshot, a)
+		return row != nil && row.HasLatency
+	})
+	if row := testingAdvancedRow(drawn, a); !drawn.SpeedRunning || row.LatencyMillis != 42 {
+		t.Fatalf("a's latency before the test ends: %s", testingAdvancedDrawn(drawn))
+	}
+
+	device.setSteps([][]*Exit{{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 41.6, 3_000_000),
+		testingProgressExit(b, 200, ProviderSpeedStateDone, 80, 1_000_000),
+	}})
+	panel.listener.untilChange(t, "the end of the test", drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+		return !snapshot.SpeedRunning && snapshot.SpeedTested
+	})
+}
+
+// The chip clears whenever the values return to their defaults: the most
+// stepped up and back down, and Reset to defaults after a step (owner,
+// 2026-12-08: "the chip must clear when values return to defaults"). A most
+// back at 4 had stayed a choice, the chip "2–4 providers" over the editor's
+// defaults. Each change reaches an app that tells one by the snapshot's
+// equals.
+func TestAdvancedSettingsChipClearsWhenTheValuesReturnToTheirDefaults(t *testing.T) {
+	panel := newTestingAdvancedSettings(t, newTestingAdvancedSettingsDevice())
+	drawn := panel.load(t)
+	if kinds := testingSummaryKinds(drawn.Chips); len(kinds) != 0 {
+		t.Fatalf("chips before a change: %v", kinds)
+	}
+
+	stepped := func(what string, step int, maxProviders int) {
+		t.Helper()
+		panel.vc.StepMaxProviders(step)
+		drawn = panel.listener.untilChange(t, what, drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+			return snapshot.MaxProviders == maxProviders
+		})
+	}
+	stepped("the most up", 1, 5)
+	if items := drawn.Chips.getAll(); len(items) != 1 || items[0].Kind != AdvancedSummaryKindProviders ||
+		items[0].MinProviders != 2 || items[0].MaxProviders != 5 {
+		t.Fatalf("the most up: %s", testingAdvancedDrawn(drawn))
+	}
+	stepped("the most back down", -1, 4)
+	if kinds := testingSummaryKinds(drawn.Chips); len(kinds) != 0 {
+		t.Fatalf("the most back at its default: %s", testingAdvancedDrawn(drawn))
+	}
+
+	stepped("the most up again", 1, 5)
+	panel.vc.ResetToDefaults()
+	drawn = panel.listener.untilChange(t, "the reset", drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+		return snapshot.MaxProviders == 4
+	})
+	if kinds := testingSummaryKinds(drawn.Chips); len(kinds) != 0 {
+		t.Fatalf("after the reset: %s", testingAdvancedDrawn(drawn))
+	}
+}
+
+// A change of the chips alone, an excluded location added and removed,
+// reaches an app that tells a change by the snapshot's equals. Without the
+// snapshot's version it was equal there to the snapshot before: Android kept a
+// chip a reset had cleared until a cold start (owner's phone, 2026-12-08).
+func TestAdvancedSettingsAChangeOfTheChipsAloneReachesTheBinding(t *testing.T) {
+	panel := newTestingAdvancedSettings(t, newTestingAdvancedSettingsDevice())
+	drawn := panel.load(t)
+	place := testingNewExitPlaces().region
+
+	if err := panel.localState.AddExcludedExitLocation(place); err != nil {
+		t.Fatal(err)
+	}
+	drawn = panel.listener.untilChange(t, "the excluded location's chip", drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+		return len(snapshot.Chips.getAll()) == 1
+	})
+	if items := drawn.Chips.getAll(); items[0].Kind != AdvancedSummaryKindExcludedLocations || items[0].Count != 1 {
+		t.Fatalf("the excluded location's chip: %s", testingAdvancedDrawn(drawn))
+	}
+
+	if err := panel.localState.RemoveExcludedExitLocation(place); err != nil {
+		t.Fatal(err)
+	}
+	panel.listener.untilChange(t, "no chip", drawn, func(snapshot *AdvancedSettingsSnapshot) bool {
+		return len(snapshot.Chips.getAll()) == 0
+	})
 }

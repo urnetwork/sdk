@@ -2173,6 +2173,7 @@ struct ConnectLocation {
 };
 
 struct AdvancedSettingsSnapshot {
+	int64_t Version{};
 	bool Loaded{};
 	int64_t MinProviders{};
 	int64_t MinProvidersLowerBound{};
@@ -8720,6 +8721,7 @@ inline void from_json(const nlohmann::json& j, ConnectLocation& v) {
 
 inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	j = nlohmann::json::object();
+	j["Version"] = v.Version;
 	j["Loaded"] = v.Loaded;
 	j["MinProviders"] = v.MinProviders;
 	j["MinProvidersLowerBound"] = v.MinProvidersLowerBound;
@@ -8760,6 +8762,9 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	if (!j.is_object()) {
 		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
 	}
 	if (auto it = j.find("Loaded"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Loaded);
