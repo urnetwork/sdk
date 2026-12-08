@@ -597,6 +597,8 @@ def bind(lib):
     lib.urnet_api_onboarding_offer_issue.restype = None
     lib.urnet_api_open_client_session_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_client_session_view_controller.restype = c_uint64
+    lib.urnet_api_open_locations_view_controller.argtypes = [c_uint64]
+    lib.urnet_api_open_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_manage_devices_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_manage_devices_view_controller.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller.argtypes = [c_uint64]
@@ -2451,6 +2453,8 @@ def bind(lib):
     lib.urnet_locations_view_controller_get_filtered_location_state.restype = c_void_p
     lib.urnet_locations_view_controller_get_filtered_locations.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_get_filtered_locations.restype = c_void_p
+    lib.urnet_locations_view_controller_set_post_quantum_encryption.argtypes = [c_uint64, c_bool]
+    lib.urnet_locations_view_controller_set_post_quantum_encryption.restype = None
     lib.urnet_locations_view_controller_start.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_start.restype = None
     lib.urnet_locations_view_controller_stop.argtypes = [c_uint64]

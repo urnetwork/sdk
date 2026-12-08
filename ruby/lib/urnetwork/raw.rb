@@ -436,6 +436,7 @@ module URnetwork
       attach_function :urnet_api_onboarding_feedback_token, [:uint64, :string, :int64, :string, :urnet_onboarding_feedback_token_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_network_menu_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_pro_features_view_controller, [:uint64], :uint64, blocking: true
@@ -1363,6 +1364,7 @@ module URnetwork
       attach_function :urnet_locations_view_controller_get_color_hex, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_locations_view_controller_get_filtered_location_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_locations_view_controller_get_filtered_locations, [:uint64], :pointer, blocking: true
+      attach_function :urnet_locations_view_controller_set_post_quantum_encryption, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_locations_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_locations_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_login_view_controller_close, [:uint64], :void, blocking: true
