@@ -517,6 +517,26 @@ func (self *testingFixedIpDevice) windowClientIds(clientId connect.Id) []connect
 	return windowClientIds
 }
 
+// The provider leaves the platform and every window client of the
+// connection that reaches it loses its routes, the ones in evaluation too: a
+// candidate the window dialed while the provider was still reachable has a
+// route to it. The bubble settles first, so every candidate dialed by then
+// is in the window's events.
+func (self *testingFixedIpDevice) loseProvider(clientId connect.Id) {
+	self.network.setOffline(clientId)
+	synctest.Wait()
+	_, providerEvents := self.device.windowMonitor().Events()
+	for windowClientId, providerEvent := range providerEvents {
+		if providerEvent.EgressClientId != clientId {
+			continue
+		}
+		switch providerEvent.State {
+		case connect.ProviderStateAdded, connect.ProviderStateInEvaluation:
+			self.network.cutWindowClient(windowClientId)
+		}
+	}
+}
+
 // The one window client the connection reaches the provider with.
 func (self *testingFixedIpDevice) windowClientId(t *testing.T, clientId connect.Id) connect.Id {
 	t.Helper()
@@ -827,11 +847,7 @@ func TestFixedIpOffIgnoresTheBackup(t *testing.T) {
 		device.applyProfile(testingFixedIpWindowType, false)
 		device.waitConnectedToProviders(t, "web's providers", testingFixedIpReplaceBound(), device.fixedExit, device.other)
 
-		// every window client of the former fixed exit loses its route
-		network.setOffline(device.fixedExit)
-		for _, windowClientId := range device.windowClientIds(device.fixedExit) {
-			network.cutWindowClient(windowClientId)
-		}
+		device.loseProvider(device.fixedExit)
 		device.waitConnectedToProviders(t, "web's other provider", testingFixedIpFailoverBound(), device.other)
 		namedClientIds, placeIds := network.requests()
 		if slices.Contains(namedClientIds, device.backup) || 0 < len(placeIds) {
