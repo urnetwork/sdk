@@ -170,6 +170,8 @@ func newOwnFlagsTest(t *testing.T) (*ownFlagsTestServer, *PointsLeaderboardViewC
 	server := &ownFlagsTestServer{emojiTag: "🐬"}
 	t.Cleanup(server.releasePages)
 	ctx, api := newTestApi(t, server.handler())
+	// the two changes administer the network: they need its credential
+	api.SetByJwt("synthetic-own-flags-network-token")
 	vc := NewPointsLeaderboardViewControllerWithApi(ctx, api)
 	t.Cleanup(vc.Close)
 	recorder := &ownFlagsRecorder{vc: vc, changed: make(chan struct{}, 1)}
