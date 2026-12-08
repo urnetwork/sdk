@@ -1669,6 +1669,7 @@ module URnetwork
       attach_function :urnet_provider_status_view_controller_get_appearance_total, [:uint64], :int64, blocking: true
       attach_function :urnet_provider_status_view_controller_get_appearances, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_status_view_controller_get_appearances_per_minute, [:uint64], :pointer, blocking: true
+      attach_function :urnet_provider_status_view_controller_get_demand_view, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_status_view_controller_get_is_loaded, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_status_view_controller_get_is_loading, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_status_view_controller_get_last_fetch_error, [:uint64], :pointer, blocking: true
@@ -2162,6 +2163,7 @@ module URnetwork
       attach_function :urnet_pro_features_status_for, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_email_problem, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_set_result_error, [:string], :pointer, blocking: true
+      attach_function :urnet_provider_demand_view_for, [:bool, :bool, :string], :pointer, blocking: true
       attach_function :urnet_public_identity_key_hash, [:pointer, :int32], :pointer, blocking: true
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true

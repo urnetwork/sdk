@@ -801,6 +801,10 @@ inline constexpr int64_t ProvideModePublic = 3;
 inline constexpr int64_t ProvideModeStream = 4;
 inline constexpr const char* ProvideNetworkModeAll = "all";
 inline constexpr const char* ProvideNetworkModeWiFi = "wifi";
+inline constexpr const char* ProviderDemandAreaBars = "bars";
+inline constexpr const char* ProviderDemandAreaEmpty = "empty";
+inline constexpr const char* ProviderDemandAreaLoading = "loading";
+inline constexpr const char* ProviderDemandAreaUnavailable = "unavailable";
 inline constexpr const char* ProviderEgressFail = "fail";
 inline constexpr const char* ProviderEgressPass = "pass";
 inline constexpr const char* ProviderEgressUnprobed = "unprobed";
@@ -1621,6 +1625,7 @@ struct ProvideShareStatus;
 struct ProviderAdmission;
 struct ProviderAppearanceHistogram;
 struct ProviderCarrier;
+struct ProviderDemandView;
 struct ProviderFamilyTransportStatus;
 struct ProviderGridPoint;
 struct ProviderIdentity;
@@ -4868,6 +4873,12 @@ struct ProviderCarrier {
 	int64_t provider_count{};
 };
 
+struct ProviderDemandView {
+	std::string Area{};
+	bool ShowsWhy{};
+	bool OffersRetry{};
+};
+
 struct ProviderFamilyTransportStatus {
 	bool HasIpv4{};
 	std::string Ipv4State{};
@@ -7116,6 +7127,8 @@ inline void to_json(nlohmann::json& j, const ProviderAppearanceHistogram& v);
 inline void from_json(const nlohmann::json& j, ProviderAppearanceHistogram& v);
 inline void to_json(nlohmann::json& j, const ProviderCarrier& v);
 inline void from_json(const nlohmann::json& j, ProviderCarrier& v);
+inline void to_json(nlohmann::json& j, const ProviderDemandView& v);
+inline void from_json(const nlohmann::json& j, ProviderDemandView& v);
 inline void to_json(nlohmann::json& j, const ProviderFamilyTransportStatus& v);
 inline void from_json(const nlohmann::json& j, ProviderFamilyTransportStatus& v);
 inline void to_json(nlohmann::json& j, const ProviderGridPoint& v);
@@ -21197,6 +21210,27 @@ inline void from_json(const nlohmann::json& j, ProviderCarrier& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ProviderDemandView& v) {
+	j = nlohmann::json::object();
+	j["Area"] = v.Area;
+	j["ShowsWhy"] = v.ShowsWhy;
+	j["OffersRetry"] = v.OffersRetry;
+}
+inline void from_json(const nlohmann::json& j, ProviderDemandView& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Area"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Area);
+	}
+	if (auto it = j.find("ShowsWhy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowsWhy);
+	}
+	if (auto it = j.find("OffersRetry"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OffersRetry);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ProviderFamilyTransportStatus& v) {
 	j = nlohmann::json::object();
 	j["HasIpv4"] = v.HasIpv4;
@@ -30446,6 +30480,7 @@ public:
 	int64_t getAppearanceTotal() const;
 	std::optional<ProviderAppearanceHistogram> getAppearances() const;
 	std::optional<Int64List> getAppearancesPerMinute() const;
+	std::optional<ProviderDemandView> getDemandView() const;
 	bool getIsLoaded() const;
 	bool getIsLoading() const;
 	std::string getLastFetchError() const;
@@ -47157,6 +47192,14 @@ inline std::optional<Int64List> ProviderStatusViewController::getAppearancesPerM
 	}
 	return detail::parseJson<Int64List>(r_s->c_str());
 }
+inline std::optional<ProviderDemandView> ProviderStatusViewController::getDemandView() const {
+	char* r_c = urnet_provider_status_view_controller_get_demand_view(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProviderDemandView>(r_s->c_str());
+}
 inline bool ProviderStatusViewController::getIsLoaded() const {
 	bool r = urnet_provider_status_view_controller_get_is_loaded(handle());
 	return r;
@@ -50403,6 +50446,20 @@ inline std::string productUpdatesSetResultError(const std::optional<AccountPrefe
 	}
 	char* r_c = urnet_product_updates_set_result_error(result_c);
 	return detail::takeString(r_c);
+}
+inline std::optional<ProviderDemandView> providerDemandViewFor(bool loaded, bool fetch_failed, const std::optional<ProviderStatus>& status) {
+	std::string status_json;
+	const char* status_c = nullptr;
+	if (status) {
+		status_json = nlohmann::json(*status).dump();
+		status_c = status_json.c_str();
+	}
+	char* r_c = urnet_provider_demand_view_for(loaded, fetch_failed, status_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProviderDemandView>(r_s->c_str());
 }
 inline std::string publicIdentityKeyHash(const uint8_t* public_key, int32_t public_key_len) {
 	char* r_c = urnet_public_identity_key_hash(public_key, public_key_len);
