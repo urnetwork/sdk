@@ -144,6 +144,13 @@ func apiCredentialCases() []apiCredentialCase {
 				api.FindProviderLocations(&FindLocationsArgs{}, cb)
 			})
 		}},
+		// public on the server (route_authz.go: an aggregate of carriers with at
+		// least five providers in a location), as the provider location routes
+		{"FindProviderCarriers", "POST /network/find-provider-carriers", "/network/find-provider-carriers", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*FindProviderCarriersResult]) {
+				api.FindProviderCarriers(&FindProviderCarriersArgs{}, cb)
+			})
+		}},
 		{"FindProviders2", "POST /network/find-providers2", "/network/find-providers2", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*FindProviders2Result]) {
 				api.FindProviders2(&FindProviders2Args{}, cb)

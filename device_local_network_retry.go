@@ -80,6 +80,12 @@ func (self *DeviceLocal) networkRetryConnect(generation int64) bool {
 		if location == nil {
 			return nil
 		}
+		// the same connection again: the providers the user removed stay
+		// out (device_local_removed_providers.go)
+		self.networkRetryRebuilding = true
+		defer func() {
+			self.networkRetryRebuilding = false
+		}()
 		notify, err := self.applyDestination(location, locationProviderSpecs(location), true)
 		if err != nil {
 			return nil

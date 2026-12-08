@@ -19,6 +19,13 @@ type ViewControllerManager interface {
 
 	OpenProviderLocationsViewController() *ProviderLocationsViewController
 
+	// the Advanced editor's speed check (provider_speed_check.go)
+	OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController
+
+	// the connect drawer's Advanced panel, its settings, carriers, exit filter
+	// status and speed check in one (advanced_settings_view_controller.go)
+	OpenAdvancedSettingsViewController() *AdvancedSettingsViewController
+
 	OpenConnectViewController() *ConnectViewController
 
 	OpenWalletViewController() *WalletViewController
@@ -44,6 +51,9 @@ type ViewControllerManager interface {
 	OpenReferralCodeViewController() *ReferralCodeViewController
 
 	OpenPointsLeaderboardViewController() *PointsLeaderboardViewController
+
+	// the leaderboard's Data tab (data_leaderboard_view_controller.go)
+	OpenDataLeaderboardViewController() *DataLeaderboardViewController
 
 	OpenBlockActionViewController() *BlockActionViewController
 
@@ -124,6 +134,18 @@ func (self *viewControllerManager) OpenProviderLocationsViewController() *Provid
 	return vc
 }
 
+func (self *viewControllerManager) OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController {
+	vc := newProviderSpeedCheckViewController(self.ctx, self.device, defaultProviderSpeedCheckSettings())
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenAdvancedSettingsViewController() *AdvancedSettingsViewController {
+	vc := newAdvancedSettingsViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
 func (self *viewControllerManager) OpenConnectViewController() *ConnectViewController {
 	vm := newConnectViewController(self.ctx, self.device)
 	self.openViewController(vm)
@@ -192,6 +214,12 @@ func (self *viewControllerManager) OpenReferralCodeViewController() *ReferralCod
 
 func (self *viewControllerManager) OpenPointsLeaderboardViewController() *PointsLeaderboardViewController {
 	vc := newPointsLeaderboardViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenDataLeaderboardViewController() *DataLeaderboardViewController {
+	vc := newDataLeaderboardViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }

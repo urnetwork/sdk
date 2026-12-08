@@ -183,11 +183,12 @@ type ReliabilitySettings struct {
 	// slow and requires positive evidence. false selects on the static
 	// platform tier alone, the A/B comparison point.
 	EffectiveTierSelection bool
-	// MinBlackholeDestinations is how many distinct send destinations the
-	// stats window must contain before the no-receive-ack blackhole verdict
-	// can fire, so one dead website's silence cannot convict an exit that is
-	// demonstrably alive. 0 or 1 restores the single-destination behavior,
-	// the A/B comparison point.
+	// MinBlackholeDestinations is how many distinct destinations the silence
+	// verdicts need before they can fire: the stats window's sends for the
+	// no-receive-ack verdict, and the connect attempt's unanswered connects
+	// for the no-receive-syn verdict, so one dead or refusing website cannot
+	// convict an exit. 0 or 1 restores the single-destination behavior, the
+	// A/B comparison point.
 	MinBlackholeDestinations int32
 	// BlackholeLoadCorroboration widens the corroboration with load: the
 	// effective distinct-destination requirement for the soft no-receive
@@ -525,6 +526,45 @@ type Exit struct {
 	ProviderBlockEgressPacketCount  int64
 	ProviderBlockEgressByteCount    int64
 	ProviderDiagnosticsSequence     int64
+
+	// The exit's provider: its egress client id, the id the provider list
+	// shows and Device.RemoveConnectedProvider takes.
+	ProviderClientId *Id
+	// What connect's scorer measured from the exit's traffic: the smoothed
+	// round trip of its sends and its deviation, in milliseconds, and the
+	// bytes per second it carried lately. HasRtt and HasJitter are false while
+	// unmeasured; 0 goodput is an exit that carried nothing.
+	RttMillis             float64
+	HasRtt                bool
+	JitterMillis          float64
+	HasJitter             bool
+	GoodputBytesPerSecond int64
+	// The last speed check of the exit's provider
+	// (Device.TestConnectedProviders): when it completed, in unix epoch
+	// milliseconds, 0 for none; how many of its timed pings came back and how
+	// many did not; and their median round trip and the mean distance from it,
+	// in milliseconds, meaningful only with a ping back.
+	TestedMillis      int64
+	TestSampleCount   int32
+	TestLostCount     int32
+	TestLatencyMillis float64
+	TestJitterMillis  float64
+	// The download through the exit in the same check, in bytes per second;
+	// 0 when it did not measure (device_local_speed_download.go).
+	TestSpeedBytesPerSecond int64
+	// The exit's provider in the latest check, which reports as it goes
+	// (device_local_speed_check.go): its state, a ProviderSpeedState* value, ""
+	// when no check covers it, and when the check started, in Unix
+	// milliseconds, 0 for none. TestedMillis is 0 while the check runs; the
+	// latency fields fill once its latency is measured, the speed once it
+	// downloaded.
+	TestState         string
+	TestStartedMillis int64
+	// How far along the latency and the download of the exit's provider are
+	// in the latest check, 0 to 1, never back (device_local_speed_check.go): 1
+	// once each is measured.
+	TestLatencyProgress float64
+	TestSpeedProgress   float64
 }
 
 type ExitList struct {
@@ -744,7 +784,21 @@ func exitFromConnect(exit *connect.ExitInfo) *Exit {
 		ProviderBlockEgressPacketCount:   exit.ProviderBlockEgressPackets,
 		ProviderBlockEgressByteCount:     exit.ProviderBlockEgressBytes,
 		ProviderDiagnosticsSequence:      exit.ProviderDiagnosticsSequence,
+		ProviderClientId:                 providerClientIdFromConnect(exit.ProviderClientId),
+		RttMillis:                        exit.RttMillis,
+		HasRtt:                           exit.RttOk,
+		JitterMillis:                     exit.JitterMillis,
+		HasJitter:                        exit.JitterOk,
+		GoodputBytesPerSecond:            int64(exit.GoodputBytesPerSecond),
 	}
+}
+
+// nil for the zero id: a bare exit with no destination.
+func providerClientIdFromConnect(clientId connect.Id) *Id {
+	if clientId == (connect.Id{}) {
+		return nil
+	}
+	return newId(clientId)
 }
 
 // Lists the current provider channels with the flow count pinned to each.
@@ -755,6 +809,11 @@ func (self *DeviceLocal) GetExits() *ExitList {
 		for _, exit := range multi.Exits() {
 			exits.Add(exitFromConnect(exit))
 		}
+	}
+	if self.speedCheck != nil {
+		// the last speed check of each exit's provider
+		// (device_local_speed_check.go)
+		self.speedCheck.annotate(exits)
 	}
 	return exits
 }
@@ -1040,6 +1099,32 @@ type ReliabilityMetrics struct {
 	AffinityPerformanceSamples            int64
 	AffinityPerformanceDonorBypasses      int64
 	AffinityPerformanceCandidatesFiltered int64
+
+	// The exits blackhole verdicts removed (connect VerdictRemovalCounts), by
+	// verdict, by the distinct destinations of the verdict's evidence (1: one
+	// or none, 2: two, 3: three or more) and by whether the provider signaled
+	// a dial failure on the exit while the evidence built up (Signaled) or
+	// said nothing (Silent). No-receive-syn counts the destinations of the
+	// unanswered connect attempt, no-receive-ack those of the stats window's
+	// unanswered offers, no-send-ack those of its sends.
+	NoSendAckRemovals1Silent      int64
+	NoSendAckRemovals1Signaled    int64
+	NoSendAckRemovals2Silent      int64
+	NoSendAckRemovals2Signaled    int64
+	NoSendAckRemovals3Silent      int64
+	NoSendAckRemovals3Signaled    int64
+	NoReceiveAckRemovals1Silent   int64
+	NoReceiveAckRemovals1Signaled int64
+	NoReceiveAckRemovals2Silent   int64
+	NoReceiveAckRemovals2Signaled int64
+	NoReceiveAckRemovals3Silent   int64
+	NoReceiveAckRemovals3Signaled int64
+	NoReceiveSynRemovals1Silent   int64
+	NoReceiveSynRemovals1Signaled int64
+	NoReceiveSynRemovals2Silent   int64
+	NoReceiveSynRemovals2Signaled int64
+	NoReceiveSynRemovals3Silent   int64
+	NoReceiveSynRemovals3Signaled int64
 }
 
 // GetReliabilityMetrics reports what provider failures have cost since the
@@ -1082,6 +1167,24 @@ func reliabilityMetricsFromConnect(s *connect.ReliabilityMetricsSnapshot) *Relia
 		AffinityPerformanceSamples:            int64(s.AffinityPerformanceSamples),
 		AffinityPerformanceDonorBypasses:      int64(s.AffinityPerformanceDonorBypasses),
 		AffinityPerformanceCandidatesFiltered: int64(s.AffinityPerformanceCandidatesFiltered),
+		NoSendAckRemovals1Silent:              int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoSendAck, 1, false)),
+		NoSendAckRemovals1Signaled:            int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoSendAck, 1, true)),
+		NoSendAckRemovals2Silent:              int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoSendAck, 2, false)),
+		NoSendAckRemovals2Signaled:            int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoSendAck, 2, true)),
+		NoSendAckRemovals3Silent:              int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoSendAck, 3, false)),
+		NoSendAckRemovals3Signaled:            int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoSendAck, 3, true)),
+		NoReceiveAckRemovals1Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveAck, 1, false)),
+		NoReceiveAckRemovals1Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveAck, 1, true)),
+		NoReceiveAckRemovals2Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveAck, 2, false)),
+		NoReceiveAckRemovals2Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveAck, 2, true)),
+		NoReceiveAckRemovals3Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveAck, 3, false)),
+		NoReceiveAckRemovals3Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveAck, 3, true)),
+		NoReceiveSynRemovals1Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 1, false)),
+		NoReceiveSynRemovals1Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 1, true)),
+		NoReceiveSynRemovals2Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 2, false)),
+		NoReceiveSynRemovals2Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 2, true)),
+		NoReceiveSynRemovals3Silent:           int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 3, false)),
+		NoReceiveSynRemovals3Signaled:         int64(s.VerdictRemovals.Count(connect.VerdictRemovalNoReceiveSyn, 3, true)),
 	}
 }
 

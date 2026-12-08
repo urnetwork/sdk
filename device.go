@@ -269,6 +269,21 @@ type BlockAction struct {
 	// what decided a blocked or locally routed action, one of the
 	// BlockActionReason values; empty for ordinary provider-routed traffic
 	Reason string
+
+	// The split rules activity row's reading of the action, set on the rows
+	// BlockActionViewController returns and false on an action read from the
+	// device itself. Fields rather than methods, so the c abi carries them.
+
+	// the URnetwork safety rules decided the action (IsSecurity): the row's
+	// "Safety rule" chip
+	SafetyRule bool
+	// the row offers "Route locally", a new local split rule with the action's
+	// host values: the safety rules blocked the action, its reason is one a
+	// route-local rule is offered for (RouteLocalOverridable), no override
+	// decided it or matched any of its hosts, and it has a host value for the
+	// rule. With the kill switch off, the default, the same traffic is routed
+	// locally already, so it is not offered.
+	OffersRouteLocal bool
 }
 
 // BlockAction reasons. The security reasons mean the URnetwork safety rules kept
@@ -308,10 +323,13 @@ func (self *BlockAction) IsSecurity() bool {
 	}
 }
 
-// RouteLocalOverridable reports whether a route-local override (a host or app
-// rule) can make the blocked traffic work outside the tunnel. BitTorrent and
-// non-public destinations are never overridable, so only the reasons that are
-// always a plain drop qualify.
+// RouteLocalOverridable reports whether the apps offer a route-local override
+// (a host or app rule) for the reason: an unrecognized encrypted protocol, or
+// a port that is not allowed. The safety rules drop that traffic rather than
+// refuse it outright: it never goes to a provider, and it is routed from the
+// device's own address with the kill switch off and blocked with it on.
+// BitTorrent and non-public destinations are refused whatever an override
+// says, and the other security reasons are not offered.
 func (self *BlockAction) RouteLocalOverridable() bool {
 	switch self.Reason {
 	case BlockActionReasonSecurityEncrypted, BlockActionReasonSecurityPort:
@@ -886,6 +904,41 @@ type Device interface {
 	// fires on every change of the notice, with the new value, and on a
 	// remote device once more each time it syncs with the device process
 	AddPostQuantumUnavailableChangeListener(listener PostQuantumUnavailableChangeListener) Sub
+
+	// GetExitFilterStatus is what the server said about the exit filter of the
+	// connection, the advanced settings' residential exits only and carrier
+	// (device_local_advanced.go), for the apps to show:
+	// ExitFilterStatusUpgradeRequired (offer UR Pro),
+	// ExitFilterStatusNoResidentialSupply (no residential exit for the
+	// destination right now; there is no fallback), or
+	// ExitFilterStatusCarrierUnsupported (the server does not filter by carrier
+	// yet). ExitFilterStatusNone otherwise. A remote device reads through to
+	// the device process, with the last value it answered or pushed while it
+	// cannot be reached, and none from a device process too old to have it.
+	GetExitFilterStatus() string
+
+	// fires on every change of the exit filter status, with the new value
+	AddExitFilterStatusChangeListener(listener ExitFilterStatusChangeListener) Sub
+
+	// TestConnectedProviders starts one speed check pass over the connection's
+	// exits in the background and returns how many exits it measures, 0 while
+	// disconnected (device_local_speed_check.go). The Advanced editor uses it
+	// through ProviderSpeedCheckViewController, which reads the results.
+	TestConnectedProviders() int32
+
+	// RotateUniqueIp moves the device's unique exit to a new one in its
+	// destination, once a minute and 60 times a day
+	// (device_local_unique_exit.go). The new exit arrives as a new connection,
+	// a refusal as the exit filter status. Returns false, doing nothing, while
+	// Unique IP is not on.
+	RotateUniqueIp() bool
+
+	// StopTestingConnectedProviders stops the running speed check pass at
+	// once (device_local_speed_check.go): its pings and downloads cancel, a
+	// provider whose test completed keeps it, and one it did not complete
+	// waits again with what it had measured. Returns whether a pass was
+	// running.
+	StopTestingConnectedProviders() bool
 
 	// RetryClientLimit ends the device's client limit hold so its platform
 	// connection dials again at once, for an app whose user acted on the

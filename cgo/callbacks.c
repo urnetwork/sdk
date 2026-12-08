@@ -29,12 +29,24 @@ void urnet_invoke_add_auth(urnet_add_auth_cb cb, void* user_data, const char* re
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_advanced_provider_settings_change(urnet_advanced_provider_settings_change_cb cb, void* user_data) {
+	cb(user_data);
+}
+
+void urnet_invoke_advanced_settings(urnet_advanced_settings_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_allow_foreground_change(urnet_allow_foreground_change_cb cb, void* user_data, bool allow_foreground) {
 	cb(user_data, allow_foreground);
 }
 
 void urnet_invoke_allow_product_updates(urnet_allow_product_updates_cb cb, void* user_data, bool p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_appearance_change(urnet_appearance_change_cb cb, void* user_data, const char* appearance) {
+	cb(user_data, appearance);
 }
 
 void urnet_invoke_auth_code_create(urnet_auth_code_create_cb cb, void* user_data, const char* result_json, const char* err_param) {
@@ -157,6 +169,10 @@ void urnet_invoke_block_stats_change(urnet_block_stats_change_cb cb, void* user_
 	cb(user_data, block_stats_json);
 }
 
+void urnet_invoke_blocked_locations(urnet_blocked_locations_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_blocker_enabled_change(urnet_blocker_enabled_change_cb cb, void* user_data, bool blocker_enabled) {
 	cb(user_data, blocker_enabled);
 }
@@ -205,12 +221,24 @@ void urnet_invoke_commit(urnet_commit_cb cb, void* user_data, bool success) {
 	cb(user_data, success);
 }
 
+void urnet_invoke_connect_admission(urnet_connect_admission_cb cb, void* user_data, const char* admission) {
+	cb(user_data, admission);
+}
+
 void urnet_invoke_connect_change(urnet_connect_change_cb cb, void* user_data, bool connect_enabled) {
 	cb(user_data, connect_enabled);
 }
 
 void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, void* user_data, const char* location_json) {
 	cb(user_data, location_json);
+}
+
+void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_connect_start_gate(urnet_connect_start_gate_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_connected_provider_location_change(urnet_connected_provider_location_change_cb cb, void* user_data) {
@@ -235,6 +263,10 @@ void urnet_invoke_contract_stats_change(urnet_contract_stats_change_cb cb, void*
 
 void urnet_invoke_contract_status_change(urnet_contract_status_change_cb cb, void* user_data, const char* contract_status_json) {
 	cb(user_data, contract_status_json);
+}
+
+void urnet_invoke_crash_report(urnet_crash_report_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_create_account_wallet(urnet_create_account_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {
@@ -263,6 +295,10 @@ void urnet_invoke_crypto_payment_intent(urnet_crypto_payment_intent_cb cb, void*
 
 void urnet_invoke_crypto_payment_status(urnet_crypto_payment_status_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_data_leaderboard(urnet_data_leaderboard_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_default_location_change(urnet_default_location_change_cb cb, void* user_data, const char* location_json) {
@@ -301,6 +337,10 @@ void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb
 	cb(user_data, dns_resolver_status_json);
 }
 
+void urnet_invoke_exit_filter_status_change(urnet_exit_filter_status_change_cb cb, void* user_data, const char* exit_filter_status) {
+	cb(user_data, exit_filter_status);
+}
+
 void urnet_invoke_extender_provide_status_change(urnet_extender_provide_status_change_cb cb, void* user_data, const char* status_json) {
 	cb(user_data, status_json);
 }
@@ -326,6 +366,10 @@ void urnet_invoke_filtered_locations(urnet_filtered_locations_cb cb, void* user_
 }
 
 void urnet_invoke_find_locations(urnet_find_locations_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_find_provider_carriers(urnet_find_provider_carriers_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
 
@@ -517,6 +561,10 @@ void urnet_invoke_network_menu_change(urnet_network_menu_change_cb cb, void* use
 	cb(user_data, snapshot_json);
 }
 
+void urnet_invoke_network_name_check(urnet_network_name_check_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_network_peers_change(urnet_network_peers_change_cb cb, void* user_data, const char* network_peers_json) {
 	cb(user_data, network_peers_json);
 }
@@ -645,6 +693,10 @@ void urnet_invoke_provider_identity_change(urnet_provider_identity_change_cb cb,
 	cb(user_data);
 }
 
+void urnet_invoke_provider_speed_check(urnet_provider_speed_check_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_provider_status(urnet_provider_status_cb cb, void* user_data) {
 	cb(user_data);
 }
@@ -681,8 +733,16 @@ void urnet_invoke_receive_packets(urnet_receive_packets_cb cb, void* user_data, 
 	cb(user_data, packet_batch);
 }
 
+void urnet_invoke_redeem_balance_code_and_classify(urnet_redeem_balance_code_and_classify_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_referral_code_entry(urnet_referral_code_entry_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb cb, void* user_data, const char* p0) {
@@ -691,6 +751,14 @@ void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb c
 
 void urnet_invoke_referral_code(urnet_referral_code_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_referral_network_update(urnet_referral_network_update_cb cb, void* user_data, const char* outcome) {
+	cb(user_data, outcome);
+}
+
+void urnet_invoke_referral_snapshot(urnet_referral_snapshot_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_refresh_jwt(urnet_refresh_jwt_cb cb, void* user_data, const char* result_json, const char* err_param) {
@@ -959,6 +1027,10 @@ void urnet_invoke_subscription_balance_change(urnet_subscription_balance_change_
 
 void urnet_invoke_subscription_balance_fetch_error(urnet_subscription_balance_fetch_error_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_subscription_balance_refresh(urnet_subscription_balance_refresh_cb cb, void* user_data, bool ok_param) {
+	cb(user_data, ok_param);
 }
 
 void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payment_id_cb cb, void* user_data, const char* result_json, const char* err_param) {

@@ -25,6 +25,12 @@ var citationIsNotACase = map[string]string{
 	"TestMain": "go's own per-package entry point, named as a mechanism rather than as a case; " +
 		"a repository has one per package and the count is meaningless",
 	"TestFlight": "Apple’s beta distribution service, named in App Store sandbox purchase prose",
+	"TestConnectedProviders": "the Device method that starts a speed check pass (device.go), named in its own " +
+		"doc comments and in the speed check's prose: an API method, not a case",
+	"TestSpeedBytesPerSecond": "the Exit field with a speed check's download speed (reliability_controls.go), " +
+		"named in the speed check's prose: an API field, not a case",
+	"TestState": "the Exit field with a provider's state in a speed check pass (reliability_controls.go), " +
+		"named in the speed check's prose: an API field, not a case",
 }
 
 // Directory names the walk does not enter, with why. None of them may hold this repository's

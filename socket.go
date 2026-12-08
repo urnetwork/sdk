@@ -68,6 +68,9 @@ type deviceSockets struct {
 	closed bool
 	conns  map[*deviceSocketConn]struct{}
 	done   chan struct{}
+	// stops the close at the device's end, so an owner closed before the
+	// device (the speed check's, each pass) is not kept until then
+	stopCloseWithDevice func() bool
 }
 
 func (s *deviceSockets) close() {
@@ -82,7 +85,12 @@ func (s *deviceSockets) close() {
 	for c := range s.conns {
 		conns = append(conns, c)
 	}
+	stopCloseWithDevice := s.stopCloseWithDevice
+	s.stopCloseWithDevice = nil
 	s.mu.Unlock()
+	if stopCloseWithDevice != nil {
+		stopCloseWithDevice()
+	}
 	for _, c := range conns {
 		_ = c.Close()
 	}
@@ -134,7 +142,7 @@ func (d *DeviceLocal) privateSocketTun(
 	unsub := d.AddReceivePacketsCallback(func(_ connect.TransferPath, _ protocol.ProvideMode, _ *connect.IpPath, packets [][]byte) {
 		receiveSocketTunPackets(tun, local, packets)
 	})
-	context.AfterFunc(d.ctx, s.close)
+	s.stopCloseWithDevice = context.AfterFunc(d.ctx, s.close)
 	s.done = make(chan struct{})
 	go func() {
 		defer close(s.done)

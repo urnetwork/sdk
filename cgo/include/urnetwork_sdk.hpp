@@ -146,6 +146,15 @@ protected:
 /* what a function whose result is an error id answers when the call could not run */
 inline constexpr const char* ErrorIdInternal = URNET_ERROR_ID_INTERNAL;
 
+inline constexpr const char* AdvancedRowReasonFixedIpOff = "fixed_ip_off";
+inline constexpr const char* AdvancedRowReasonNone = "";
+inline constexpr const char* AdvancedRowReasonUniqueIp = "unique_ip";
+inline constexpr const char* AdvancedSummaryKindCarrier = "carrier";
+inline constexpr const char* AdvancedSummaryKindExcludedLocations = "excluded_locations";
+inline constexpr const char* AdvancedSummaryKindFixedIpBackup = "fixed_ip_backup";
+inline constexpr const char* AdvancedSummaryKindProviders = "providers";
+inline constexpr const char* AdvancedSummaryKindResidentialOnly = "residential_only";
+inline constexpr const char* AdvancedSummaryKindUniqueIp = "unique_ip";
 inline constexpr const char* AppProviderStatusOff = "off";
 inline constexpr const char* AppProviderStatusRunning = "running";
 inline constexpr const char* AppProviderStatusStarting = "starting";
@@ -158,6 +167,9 @@ inline constexpr const char* AppProviderTunnelStatusDisconnecting = "disconnecti
 inline constexpr const char* AppProviderTunnelStatusInvalid = "invalid";
 inline constexpr const char* AppProviderTunnelStatusReasserting = "reasserting";
 inline constexpr const char* AppProviderTunnelStatusUnknown = "unknown";
+inline constexpr const char* AppearanceAuto = "auto";
+inline constexpr const char* AppearanceDark = "dark";
+inline constexpr const char* AppearanceLight = "light";
 inline constexpr const char* ApprovalPageFetchBadStatus = "bad-status";
 inline constexpr const char* ApprovalPageFetchBadUrl = "bad-url";
 inline constexpr const char* ApprovalPageFetchFetched = "fetched";
@@ -315,6 +327,13 @@ inline constexpr const char* BlockActionReasonSecurityEncrypted = "security-encr
 inline constexpr const char* BlockActionReasonSecurityIp = "security-ip";
 inline constexpr const char* BlockActionReasonSecurityPort = "security-port";
 inline constexpr const char* BlockActionReasonSecuritySmtp = "security-smtp";
+inline constexpr const char* BlockedLocationsErrorBlockFailed = "block_failed";
+inline constexpr const char* BlockedLocationsErrorLoadFailed = "load_failed";
+inline constexpr const char* BlockedLocationsErrorNone = "";
+inline constexpr const char* BlockedLocationsErrorUnblockFailed = "unblock_failed";
+inline constexpr const char* BlockedLocationsStateFailed = "failed";
+inline constexpr const char* BlockedLocationsStateLoaded = "loaded";
+inline constexpr const char* BlockedLocationsStateLoading = "loading";
 inline constexpr const char* BrowserSignInErrorCodeCancelled = "cancelled";
 inline constexpr const char* BrowserSignInErrorCodeExpired = "expired";
 inline constexpr const char* BrowserSignInErrorCodeFailed = "failed";
@@ -359,7 +378,26 @@ inline constexpr const char* ClientSessionGroupHostedProxies = "hosted_proxies";
 inline constexpr const char* ClientSessionGroupOtherClients = "other_clients";
 inline constexpr const char* ClientSessionGroupPairedDevices = "paired_devices";
 inline constexpr const char* ClientSessionGroupSignIns = "sign_ins";
+inline constexpr const char* ConnectAdmissionAdmitted = "ADMITTED";
+inline constexpr const char* ConnectAdmissionBlocked = "BLOCKED";
+inline constexpr const char* ConnectAdmissionEnded = "ENDED";
+inline constexpr const char* ConnectAdmissionWaiting = "WAITING";
+inline constexpr const char* ConnectDisplayConnected = "CONNECTED";
+inline constexpr const char* ConnectDisplayConnecting = "CONNECTING";
+inline constexpr const char* ConnectDisplayDegraded = "DEGRADED";
+inline constexpr const char* ConnectDisplayDisconnected = "DISCONNECTED";
+inline constexpr const char* ConnectDisplayFailed = "FAILED";
+inline constexpr const char* ConnectDisplayFindingProviders = "FINDING_PROVIDERS";
 inline constexpr const char* ConnectFailed = "CONNECT_FAILED";
+inline constexpr const char* ConnectGestureConnectButton = "CONNECT_BUTTON";
+inline constexpr const char* ConnectGestureDisconnect = "DISCONNECT";
+inline constexpr const char* ConnectGestureHero = "HERO";
+inline constexpr const char* ConnectGestureLocation = "LOCATION";
+inline constexpr const char* ConnectGestureRetry = "RETRY";
+inline constexpr const char* ConnectGestureTray = "TRAY";
+inline constexpr const char* ConnectMainActionConnect = "CONNECT";
+inline constexpr const char* ConnectMainActionDisconnect = "DISCONNECT";
+inline constexpr const char* ConnectMainActionRetry = "RETRY";
 inline constexpr const char* Connected = "CONNECTED";
 inline constexpr const char* Connecting = "CONNECTING";
 inline constexpr const char* ContractStatusClosed = "closed";
@@ -368,6 +406,8 @@ inline constexpr const char* ControlDohErrorHttpsRequired = "control_doh_error_h
 inline constexpr const char* ControlDohErrorIpRequired = "control_doh_error_ip_required";
 inline constexpr const char* ControlDohErrorTooMany = "control_doh_error_too_many";
 inline constexpr const char* ControlDohErrorUrlInvalid = "control_doh_error_url_invalid";
+inline constexpr const char* CrashReportKindCrash = "crash";
+inline constexpr const char* CrashReportKindHang = "hang";
 inline constexpr const char* CryptoAssetBtc = "btc";
 inline constexpr const char* CryptoAssetEth = "eth";
 inline constexpr const char* CryptoAssetSol = "sol";
@@ -402,6 +442,9 @@ inline constexpr const char* CryptoPaymentStepCurrent = "current";
 inline constexpr const char* CryptoPaymentStepDone = "done";
 inline constexpr const char* CryptoPaymentStepUpcoming = "upcoming";
 inline constexpr const char* CryptoPaymentTabMoreCoins = "more_coins";
+inline constexpr const char* DataLeaderboardLoadFailed = "failed";
+inline constexpr const char* DataLeaderboardLoadLoaded = "loaded";
+inline constexpr const char* DataLeaderboardLoadLoading = "loading";
 inline constexpr const char* DefaultTunnelDnsAddressIpv6 = "2001:db8::65:49:70:65";
 inline constexpr const char* DestinationSet = "DESTINATION_SET";
 inline constexpr int64_t DeviceRpcVersion = 3;
@@ -494,6 +537,12 @@ inline constexpr const char* EventStoreSolana = "solana";
 inline constexpr const char* EventStoreStripe = "stripe";
 inline constexpr const char* EventStoreZcash = "zcash";
 inline constexpr const char* EventWidgetAdded = "widget.added";
+inline constexpr const char* ExitFilterStatusCarrierUnsupported = "carrier_unsupported";
+inline constexpr const char* ExitFilterStatusNoResidentialSupply = "no_residential_supply";
+inline constexpr const char* ExitFilterStatusNoUniqueSupply = "no_unique_supply";
+inline constexpr const char* ExitFilterStatusNone = "";
+inline constexpr const char* ExitFilterStatusUniqueRateLimited = "unique_rate_limited";
+inline constexpr const char* ExitFilterStatusUpgradeRequired = "upgrade_required";
 inline constexpr const char* ExitWindowTypeLimited = "limited";
 inline constexpr const char* ExperimentSurfaceEmailSequence = "email.sequence";
 inline constexpr const char* ExperimentSurfaceOfferAccount = "offer.account";
@@ -552,6 +601,7 @@ inline constexpr const char* ExtenderSeedSourceEmbedded = "embedded";
 inline constexpr const char* ExtenderSeedSourceImport = "import";
 inline constexpr const char* ExtenderSeedSourceMirror = "mirror";
 inline constexpr const char* ExtenderSeedSourceStore = "store";
+inline constexpr const char* FeedbackSendErrorKindFailed = "failed";
 inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID_TOKEN_PARSING";
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
 inline constexpr const char* GoogleSignInFailureSourceAndroidCredential = "android_credential";
@@ -600,6 +650,10 @@ inline constexpr const char* LocationTypeCity = "city";
 inline constexpr const char* LocationTypeCountry = "country";
 inline constexpr const char* LocationTypeRegion = "region";
 inline constexpr const char* LocationsError = "LOCATIONS_ERROR";
+inline constexpr const char* LocationsFeedNoticeFailed = "failed";
+inline constexpr const char* LocationsFeedNoticeLoading = "loading";
+inline constexpr const char* LocationsFeedNoticeNoResults = "no_results";
+inline constexpr const char* LocationsFeedNoticeNone = "none";
 inline constexpr const char* LocationsLoaded = "LOCATIONS_LOADED";
 inline constexpr const char* LocationsLoading = "LOCATIONS_LOADING";
 inline constexpr int64_t LogVerbosityDefault = 0;
@@ -642,6 +696,12 @@ inline constexpr const char* NetworkMenuListenersLoading = "loading";
 inline constexpr const char* NetworkMenuListenersReviewInApp = "review_in_app";
 inline constexpr const char* NetworkMenuListenersShown = "shown";
 inline constexpr const char* NetworkMenuListenersUnavailable = "unavailable";
+inline constexpr const char* NetworkNameCheckStateAvailable = "available";
+inline constexpr const char* NetworkNameCheckStateChecking = "checking";
+inline constexpr const char* NetworkNameCheckStateEmpty = "empty";
+inline constexpr const char* NetworkNameCheckStateFailed = "failed";
+inline constexpr const char* NetworkNameCheckStateTooShort = "too_short";
+inline constexpr const char* NetworkNameCheckStateUnavailable = "unavailable";
 inline constexpr const char* OAuthPlatformAndroid = "android";
 inline constexpr const char* OAuthPlatformIos = "ios";
 inline constexpr const char* OAuthPlatformLinux = "linux";
@@ -661,6 +721,7 @@ inline constexpr const char* OnboardingDestinationWidgets = "onboarding/widgets"
 inline constexpr const char* OnboardingOfferStateActive = "active";
 inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
+inline constexpr int64_t PasswordMinLength = 12;
 inline constexpr const char* PaySheetDisclosureCharge = "charge";
 inline constexpr const char* PaySheetDisclosureNone = "";
 inline constexpr const char* PaySheetDisclosureTrial = "trial";
@@ -740,6 +801,21 @@ inline constexpr const char* ProviderEgressFail = "fail";
 inline constexpr const char* ProviderEgressPass = "pass";
 inline constexpr const char* ProviderEgressUnprobed = "unprobed";
 inline constexpr const char* ProviderFamilyTransportStateUnknown = "unknown";
+inline constexpr const char* ProviderSpeedButtonDisabled = "disabled";
+inline constexpr const char* ProviderSpeedButtonStop = "stop";
+inline constexpr const char* ProviderSpeedButtonTest = "test";
+inline constexpr const char* ProviderSpeedIndicatorDash = "dash";
+inline constexpr const char* ProviderSpeedIndicatorNone = "none";
+inline constexpr const char* ProviderSpeedIndicatorRing = "ring";
+inline constexpr const char* ProviderSpeedIndicatorSpinner = "spinner";
+inline constexpr const char* ProviderSpeedStateDone = "done";
+inline constexpr const char* ProviderSpeedStateNoAnswer = "no_answer";
+inline constexpr const char* ProviderSpeedStateTestingLatency = "testing_latency";
+inline constexpr const char* ProviderSpeedStateTestingSpeed = "testing_speed";
+inline constexpr const char* ProviderSpeedStateWaiting = "waiting";
+inline constexpr const char* ProviderSpeedToneFaint = "faint";
+inline constexpr const char* ProviderSpeedToneNormal = "normal";
+inline constexpr const char* ProviderSpeedToneWarning = "warning";
 inline constexpr const char* ProviderStateAdded = "Added";
 inline constexpr const char* ProviderStateEvaluationFailed = "EvaluationFailed";
 inline constexpr const char* ProviderStateInEvaluation = "InEvaluation";
@@ -823,6 +899,25 @@ inline constexpr const char* ReengageReasonOther = "other";
 inline constexpr const char* ReengageReasonSlow = "slow";
 inline constexpr const char* ReengageReasonStopped = "stopped";
 inline constexpr const char* ReengageReasonSwitched = "switched";
+inline constexpr int64_t ReferralCodeLength = 6;
+inline constexpr const char* ReferralCodeVerdictCapped = "capped";
+inline constexpr const char* ReferralCodeVerdictCheckFailed = "check_failed";
+inline constexpr const char* ReferralCodeVerdictChecking = "checking";
+inline constexpr const char* ReferralCodeVerdictInvalid = "invalid";
+inline constexpr const char* ReferralCodeVerdictUnchecked = "unchecked";
+inline constexpr const char* ReferralCodeVerdictValid = "valid";
+inline constexpr const char* ReferralLoadFailed = "failed";
+inline constexpr const char* ReferralLoadLoaded = "loaded";
+inline constexpr const char* ReferralLoadLoading = "loading";
+inline constexpr const char* ReferralNetworkStateFailed = "failed";
+inline constexpr const char* ReferralNetworkStateLinked = "linked";
+inline constexpr const char* ReferralNetworkStateLoading = "loading";
+inline constexpr const char* ReferralNetworkStateNone = "none";
+inline constexpr const char* ReferralNetworkUpdateOutcomeCapped = "capped";
+inline constexpr const char* ReferralNetworkUpdateOutcomeFailed = "failed";
+inline constexpr const char* ReferralNetworkUpdateOutcomeInvalid = "invalid";
+inline constexpr const char* ReferralNetworkUpdateOutcomeLinked = "linked";
+inline constexpr const char* ReferralNetworkUpdateOutcomeUnlinked = "unlinked";
 inline constexpr int64_t RoutingTierFull = 2;
 inline constexpr int64_t RoutingTierLight = 1;
 inline constexpr int64_t RoutingTierOff = 0;
@@ -860,6 +955,9 @@ inline constexpr const char* SnClaimStatusClaimed = "claimed";
 inline constexpr const char* SnClaimStatusExpired = "expired";
 inline constexpr const char* SnClaimStatusNotFinalized = "not-finalized";
 inline constexpr const char* SnClaimStatusOpen = "open";
+inline constexpr const char* SnClaimsReadErrorKindConnectWallet = "connect_wallet";
+inline constexpr const char* SnClaimsReadErrorKindOther = "other";
+inline constexpr const char* SnClaimsReadErrorKindUnreachable = "unreachable";
 inline constexpr const char* SnCtfReasonCountryChanged = "country_changed";
 inline constexpr const char* SnCtfReasonDuplicateAddress = "duplicate_address";
 inline constexpr const char* SnCtfReasonHeadBound = "head_bound";
@@ -965,6 +1063,13 @@ inline constexpr const char* SnTopNotMeasurableReasonNone = "";
 inline constexpr const char* SnTopNotMeasurableReasonNotInCohort = "not_in_cohort";
 inline constexpr const char* SnTopNotMeasurableReasonNotProviding = "not_providing";
 inline constexpr const char* SnTopNotMeasurableReasonSharedEgress = "shared_egress";
+inline constexpr const char* SnTopTileActionClaim = "claim";
+inline constexpr const char* SnTopTileActionClaimingSoon = "claiming_soon";
+inline constexpr const char* SnTopTileActionNone = "none";
+inline constexpr const char* SnTopTileActionSign = "sign";
+inline constexpr const char* SnTopTileKindClaim = "claim";
+inline constexpr const char* SnTopTileKindClaimed = "claimed";
+inline constexpr const char* SnTopTileKindNone = "none";
 inline constexpr const char* SnTxTypeEip1559 = "eip1559";
 inline constexpr const char* SnTxTypeLegacy = "legacy";
 inline constexpr const char* SnWalletConsentScopeHotkey = "hotkey";
@@ -1004,6 +1109,9 @@ inline constexpr const char* SolanaWalletFailureSourceWalletApp = "wallet_app";
 inline constexpr const char* SolanaWalletFailureUserRejected = "user_rejected";
 inline constexpr const char* SolanaWalletFailureWallet = "wallet_error";
 inline constexpr const char* SolanaWalletFailureWalletAppNotFound = "wallet_app_not_found";
+inline constexpr const char* StayOnExitNone = "none";
+inline constexpr const char* StayOnExitOffer = "offer";
+inline constexpr const char* StayOnExitStaying = "staying";
 inline constexpr const char* StorePaywallRussia = "russia";
 inline constexpr const char* StorePaywallSell = "sell";
 inline constexpr const char* StorePaywallUnavailable = "unavailable";
@@ -1053,6 +1161,14 @@ inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
 inline constexpr const char* TrialStatusMessageThenMonthly = "trial_status_then_monthly";
 inline constexpr const char* TrialStatusMessageThenYearly = "trial_status_then_yearly";
 inline constexpr int64_t TunnelLocalPrefixLengthIpv6 = 64;
+inline constexpr const char* UserAuthKindEmail = "email";
+inline constexpr const char* UserAuthKindEmpty = "empty";
+inline constexpr const char* UserAuthKindInvalid = "invalid";
+inline constexpr const char* UserAuthKindInvalidPhone = "invalid_phone";
+inline constexpr const char* UserAuthKindPhone = "phone";
+inline constexpr const char* VerifyRefusalKindCode = "code";
+inline constexpr const char* VerifyRefusalKindFailed = "failed";
+inline constexpr const char* VerifyRefusalKindSessionLimit = "session_limit";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeInvalidSignature = "seeker_invalid_signature";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeLookupFailed = "seeker_lookup_failed";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeTokenNotFound = "seeker_token_not_found";
@@ -1085,11 +1201,13 @@ class Sub;
 class Device;
 class AccountPreferencesViewController;
 class AccountViewController;
+class AdvancedSettingsViewController;
 class Api;
 class AsyncLocalState;
 class BittensorLocalKeyFlow;
 class BittensorWalletSession;
 class BlockActionViewController;
+class BlockedLocationsViewController;
 class ClientEventQueue;
 class ClientLimitNoticeTracker;
 class ClientRefreshIntegrityNotice;
@@ -1101,10 +1219,14 @@ class ClientSessionGroupList;
 class ClientSessionSnapshot;
 class ClientSessionViewController;
 class ConnectGrid;
+class ConnectStartGate;
 class ConnectViewController;
 class ContractDetailsViewController;
 class ContractViewController;
+class CrashReportStore;
+class CrashReportViewController;
 class CryptoInvoiceViewController;
+class DataLeaderboardViewController;
 class DeviceLocal;
 class DeviceLocalKeyMaterial;
 class DeviceLocalLoadResult;
@@ -1143,11 +1265,13 @@ class ProFeaturesNoticeTracker;
 class ProFeaturesViewController;
 class ProvideViewController;
 class ProviderLocationsViewController;
+class ProviderSpeedCheckViewController;
 class ProviderStatusViewController;
 class ProxyDevice;
 class ProxyViewController;
 class PurchaseAttempt;
 class ReengageInApp;
+class ReferralCodeEntry;
 class ReferralCodeViewController;
 class SessionLastUsed;
 class SessionOperationResult;
@@ -1188,6 +1312,12 @@ struct WalletAuthArgs;
 struct AddAuthArgs;
 struct AddAuthError;
 struct AddAuthResult;
+struct AdvancedCarrier;
+struct ConnectLocationId;
+struct ConnectLocation;
+struct AdvancedSettingsSnapshot;
+struct AdvancedSpeedRow;
+struct AdvancedSummaryItem;
 struct ApiError;
 struct ApprovalPageFetch;
 struct AuthCodeCreateArgs;
@@ -1211,8 +1341,7 @@ struct AuthLoginWithPasswordResultNetwork;
 struct AuthVerifySendError;
 struct AuthLoginWithPasswordResultVerification;
 struct AuthLoginWithPasswordResult;
-struct ConnectLocationId;
-struct ConnectLocation;
+struct FixedIpBackupSpec;
 struct WindowSizeSettings;
 struct PerformanceProfile;
 struct ProxyDeviceState;
@@ -1233,6 +1362,8 @@ struct AuthVerifySendArgs;
 struct AuthVerifySendResult;
 struct AuthWalletChallengeArgs;
 struct AuthWalletChallengeResult;
+struct RedeemBalanceCodePro;
+struct BalanceCodeRedeemClassification;
 struct BittensorChallengeMessage;
 struct BittensorConvertEstimateResult;
 struct BittensorConvertReceipt;
@@ -1253,6 +1384,7 @@ struct BlockActionOverride;
 struct BlockActionWindow;
 struct BlockStats;
 struct BlockedLocation;
+struct BlockedLocationsSnapshot;
 struct ByJwt;
 struct ChangeNetworkNameArgs;
 struct ChangeNetworkNameError;
@@ -1273,6 +1405,8 @@ struct ClientEventsSendArgs;
 struct ClientEventsSendResult;
 struct ClientInfo;
 struct ClientLimitStatus;
+struct ConnectMainControl;
+struct ConnectSnapshot;
 struct ConnectedProviderLocation;
 struct ContractClientRow;
 struct TransferPath;
@@ -1282,6 +1416,7 @@ struct ContractPeerRow;
 struct ContractStats;
 struct ContractStatus;
 struct CountryMultiplier;
+struct CrashReportSnapshot;
 struct CreateAccountWalletArgs;
 struct CreateAccountWalletResult;
 struct CreateApiKeyArgs;
@@ -1345,6 +1480,8 @@ struct FeedbackSendResult;
 struct FilteredLocations;
 struct FindLocationsArgs;
 struct FindLocationsResult;
+struct FindProviderCarriersArgs;
+struct FindProviderCarriersResult;
 struct FindProviders2Args;
 struct FindProviders2Error;
 struct FindProviders2Result;
@@ -1402,6 +1539,7 @@ struct LocationDeviceResult;
 struct LocationGroupResult;
 struct LocationMatch;
 struct LocationResult;
+struct LocationsSnapshot;
 struct LogFileInfo;
 struct LogTail;
 struct LowDataWarning;
@@ -1433,6 +1571,7 @@ struct NetworkMenuDevice;
 struct NetworkMenuListenerEntry;
 struct NetworkMenuListenerGroup;
 struct NetworkMenuSnapshot;
+struct NetworkNameCheckSnapshot;
 struct NetworkPeer;
 struct NetworkPeers;
 struct NetworkSpaceKey;
@@ -1464,6 +1603,7 @@ struct PointsLeaderboardRow;
 struct PointsLeaderboardMe;
 struct PointsLeaderboardResult;
 struct PointsLeaderboardScrollLabelParts;
+struct PostQuantumIdentityRow;
 struct PostQuantumUnavailable;
 struct PriceEquivalent;
 struct PriceTier;
@@ -1476,11 +1616,13 @@ struct ProvideShareLimits;
 struct ProvideShareStatus;
 struct ProviderAdmission;
 struct ProviderAppearanceHistogram;
+struct ProviderCarrier;
 struct ProviderFamilyTransportStatus;
 struct ProviderGridPoint;
 struct ProviderIdentity;
 struct ProviderRankingNumber;
 struct ProviderSpec;
+struct ProviderSpeedResult;
 struct ProviderStatusCountry;
 struct ProviderStatusProvided;
 struct ProviderStatus;
@@ -1489,12 +1631,13 @@ struct ProxyDeviceSettings;
 struct PublicAccountApiKey;
 struct RedeemBalanceCodeArgs;
 struct RedeemBalanceCodeError;
-struct RedeemBalanceCodePro;
 struct RedeemBalanceCodeTransferBalance;
 struct RedeemBalanceCodeResult;
 struct RedeemedBalanceCode;
 struct ReengageHighlight;
 struct ReengageWelcomeBack;
+struct ReferralCodeEntrySnapshot;
+struct ReferralSnapshot;
 struct RefreshJwtResultError;
 struct RefreshJwtResult;
 struct RegenerateSeedphraseArgs;
@@ -1576,6 +1719,7 @@ struct SnTopHistoryPoint;
 struct SnTopRow;
 struct SnTopMe;
 struct SnTopSnapshot;
+struct SnTopTile;
 struct SnTopMeResult;
 struct SnTopResult;
 struct SnUnsignedTx;
@@ -1592,6 +1736,7 @@ struct SolanaPaymentIntentError;
 struct SolanaPaymentIntentResult;
 struct SolanaPaymentUrlArgs;
 struct SolanaWalletFailure;
+struct StayOnExit;
 struct StripeCreateCheckoutSessionArgs;
 struct StripeCreateCheckoutSessionError;
 struct StripeCreateCheckoutSessionResult;
@@ -1646,6 +1791,7 @@ struct UpgradeGuestResult;
 struct UploadLogsError;
 struct UploadLogsFile;
 struct UploadLogsResult;
+struct UserAuthClassification;
 struct ValidateReferralCodeArgs;
 struct ValidateReferralCodeResult;
 struct VerifyAppleTransactionArgs;
@@ -1675,6 +1821,9 @@ using AccountEpochList = std::vector<AccountEpoch>;
 using AccountPaymentsList = std::vector<AccountPayment>;
 using AccountPointsList = std::vector<AccountPoint>;
 using AccountWalletsList = std::vector<AccountWallet>;
+using AdvancedCarrierList = std::vector<AdvancedCarrier>;
+using AdvancedSpeedRowList = std::vector<AdvancedSpeedRow>;
+using AdvancedSummaryItemList = std::vector<AdvancedSummaryItem>;
 using BlockActionList = std::vector<BlockAction>;
 using BlockActionOverrideList = std::vector<BlockActionOverride>;
 using BlockedLocationsList = std::vector<BlockedLocation>;
@@ -1727,12 +1876,15 @@ using NetworkPeerList = std::vector<NetworkPeer>;
 using NetworkSpaceList = std::vector<nlohmann::json>;
 using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
 using PointsLeaderboardRowList = std::vector<PointsLeaderboardRow>;
+using PostQuantumIdentityRowList = std::vector<PostQuantumIdentityRow>;
 using ProbeResultList = std::vector<ProbeResult>;
 using ProvideSecretKeyList = std::vector<ProvideSecretKey>;
+using ProviderCarrierList = std::vector<ProviderCarrier>;
 using ProviderGridPointList = std::vector<ProviderGridPoint>;
 using ProviderIdentityList = std::vector<ProviderIdentity>;
 using ProviderRankingNumberList = std::vector<ProviderRankingNumber>;
 using ProviderSpecList = std::vector<ProviderSpec>;
+using ProviderSpeedResultList = std::vector<ProviderSpeedResult>;
 using ProviderStatusList = std::vector<ProviderStatus>;
 using ProviderStatusReasonLineList = std::vector<ProviderStatusReasonLine>;
 using PublicAccountApiKeyList = std::vector<PublicAccountApiKey>;
@@ -1919,6 +2071,97 @@ struct AddAuthResult {
 	std::optional<AddAuthError> error;
 };
 
+struct AdvancedCarrier {
+	std::string CarrierId{};
+	std::string Name{};
+	int64_t ProviderCount{};
+	bool Selected{};
+};
+
+struct ConnectLocationId {
+	std::optional<std::string> client_id;
+	std::optional<std::string> location_id;
+	std::optional<std::string> location_group_id;
+	std::optional<bool> best_available;
+};
+
+struct ConnectLocation {
+	std::optional<ConnectLocationId> connect_location_id;
+	std::optional<std::string> name;
+	std::optional<int32_t> provider_count;
+	std::optional<bool> promoted;
+	std::optional<int32_t> match_distance;
+	std::optional<std::string> location_type;
+	std::optional<std::string> city;
+	std::optional<std::string> region;
+	std::optional<std::string> country;
+	std::optional<std::string> country_code;
+	std::optional<std::string> city_location_id;
+	std::optional<std::string> region_location_id;
+	std::optional<std::string> country_location_id;
+	bool stable{};
+	bool strong_privacy{};
+	std::optional<bool> network_peer;
+	std::optional<std::string> extender_ip;
+	std::optional<IdList> exclude_location_ids;
+};
+
+struct AdvancedSettingsSnapshot {
+	bool Loaded{};
+	int64_t MinProviders{};
+	int64_t MinProvidersLowerBound{};
+	int64_t MinProvidersUpperBound{};
+	int64_t MaxProviders{};
+	int64_t MaxProvidersLowerBound{};
+	int64_t MaxProvidersUpperBound{};
+	bool ResidentialOnly{};
+	bool UniqueIp{};
+	std::optional<AdvancedSummaryItemList> Chips;
+	std::string CarrierId{};
+	std::string CarrierName{};
+	bool CarrierEnabled{};
+	std::string CarrierReason{};
+	std::optional<AdvancedCarrierList> Carriers;
+	bool CarriersLoading{};
+	bool CarriersFailed{};
+	std::optional<ConnectLocation> FixedIpBackup;
+	bool FixedIpBackupAvailable{};
+	bool FixedIpBackupEnabled{};
+	std::string FixedIpBackupReason{};
+	std::string ExitFilterStatus{};
+	bool SpeedConnected{};
+	bool SpeedRunning{};
+	bool SpeedTested{};
+	bool SpeedHasSlowProviders{};
+	std::string SpeedButton{};
+	std::optional<AdvancedSpeedRowList> SpeedRows;
+};
+
+struct AdvancedSpeedRow {
+	std::optional<std::string> ClientId;
+	std::string Place{};
+	std::string State{};
+	bool HasLatency{};
+	int64_t LatencyMillis{};
+	bool HasSpeed{};
+	int64_t SpeedMbps{};
+	bool Slow{};
+	bool Removable{};
+	std::string Indicator{};
+	double IndicatorProgress{};
+	std::string Tone{};
+};
+
+struct AdvancedSummaryItem {
+	std::string kind{};
+	std::optional<int64_t> min_providers;
+	std::optional<int64_t> max_providers;
+	std::optional<int64_t> count;
+	std::optional<std::string> carrier_id;
+	std::optional<std::string> carrier_name;
+	std::optional<ConnectLocation> fixed_ip_backup;
+};
+
 struct ApiError {
 	std::optional<std::string> code;
 	std::string message{};
@@ -2065,32 +2308,10 @@ struct AuthLoginWithPasswordResult {
 	std::optional<ApiError> error;
 };
 
-struct ConnectLocationId {
+struct FixedIpBackupSpec {
 	std::optional<std::string> client_id;
 	std::optional<std::string> location_id;
 	std::optional<std::string> location_group_id;
-	std::optional<bool> best_available;
-};
-
-struct ConnectLocation {
-	std::optional<ConnectLocationId> connect_location_id;
-	std::optional<std::string> name;
-	std::optional<int32_t> provider_count;
-	std::optional<bool> promoted;
-	std::optional<int32_t> match_distance;
-	std::optional<std::string> location_type;
-	std::optional<std::string> city;
-	std::optional<std::string> region;
-	std::optional<std::string> country;
-	std::optional<std::string> country_code;
-	std::optional<std::string> city_location_id;
-	std::optional<std::string> region_location_id;
-	std::optional<std::string> country_location_id;
-	bool stable{};
-	bool strong_privacy{};
-	std::optional<bool> network_peer;
-	std::optional<std::string> extender_ip;
-	std::optional<IdList> exclude_location_ids;
 };
 
 struct WindowSizeSettings {
@@ -2108,6 +2329,11 @@ struct PerformanceProfile {
 	std::optional<WindowSizeSettings> window_size;
 	bool allow_direct{};
 	bool post_quantum_encryption{};
+	std::optional<int64_t> auto_window_size_limit;
+	std::optional<bool> residential_only;
+	std::optional<std::string> carrier_id;
+	std::optional<FixedIpBackupSpec> fixed_ip_backup;
+	std::optional<bool> unique_ip;
 };
 
 struct ProxyDeviceState {
@@ -2267,6 +2493,19 @@ struct AuthWalletChallengeResult {
 	std::optional<int64_t> expires_in;
 	std::optional<std::string> message_template;
 	std::optional<ApiError> error;
+};
+
+struct RedeemBalanceCodePro {
+	std::optional<std::string> start_time;
+	std::optional<std::string> end_time;
+	bool queued{};
+};
+
+struct BalanceCodeRedeemClassification {
+	std::string outcome{};
+	int64_t added_byte_count{};
+	std::optional<RedeemBalanceCodePro> pro;
+	std::optional<std::string> refusal_message;
 };
 
 struct BittensorChallengeMessage {
@@ -2449,6 +2688,8 @@ struct BlockAction {
 	int64_t PacketCount{};
 	int64_t ByteCount{};
 	std::string Reason{};
+	bool SafetyRule{};
+	bool OffersRouteLocal{};
 };
 
 struct BlockActionOverride {
@@ -2473,6 +2714,16 @@ struct BlockedLocation {
 	std::string location_name{};
 	std::string location_type{};
 	std::string country_code{};
+};
+
+struct BlockedLocationsSnapshot {
+	std::optional<BlockedLocationsList> BlockedLocations;
+	std::string BlockedState{};
+	std::optional<ConnectLocationList> Candidates;
+	std::string CandidatesNotice{};
+	bool Processing{};
+	std::string Error{};
+	std::string ErrorLocationName{};
 };
 
 struct ByJwt {
@@ -2592,6 +2843,20 @@ struct ClientLimitStatus {
 	std::string Prompt{};
 };
 
+struct ConnectMainControl {
+	std::string Action{};
+	bool Enabled{};
+	bool DisconnectBeside{};
+};
+
+struct ConnectSnapshot {
+	std::string DisplayState{};
+	int32_t ProviderCount{};
+	std::optional<ConnectMainControl> MainControl;
+	bool OutOfBalance{};
+	bool StartWaiting{};
+};
+
 struct ConnectedProviderLocation {
 	std::optional<std::string> ClientId;
 	std::string Country{};
@@ -2680,6 +2945,12 @@ struct CountryMultiplier {
 	std::string country{};
 	std::string country_code{};
 	double reliability_multiplier{};
+};
+
+struct CrashReportSnapshot {
+	bool ShowPrompt{};
+	int64_t ReportCount{};
+	int64_t SendingCount{};
 };
 
 struct CreateAccountWalletArgs {
@@ -3216,6 +3487,22 @@ struct Exit {
 	int64_t ProviderBlockEgressPacketCount{};
 	int64_t ProviderBlockEgressByteCount{};
 	int64_t ProviderDiagnosticsSequence{};
+	std::optional<std::string> ProviderClientId;
+	double RttMillis{};
+	bool HasRtt{};
+	double JitterMillis{};
+	bool HasJitter{};
+	int64_t GoodputBytesPerSecond{};
+	int64_t TestedMillis{};
+	int32_t TestSampleCount{};
+	int32_t TestLostCount{};
+	double TestLatencyMillis{};
+	double TestJitterMillis{};
+	int64_t TestSpeedBytesPerSecond{};
+	std::string TestState{};
+	int64_t TestStartedMillis{};
+	double TestLatencyProgress{};
+	double TestSpeedProgress{};
 };
 
 struct ExperimentAssignment {
@@ -3451,6 +3738,15 @@ struct FindLocationsResult {
 	int64_t city_count{};
 	int64_t stable_count{};
 	int64_t strong_privacy_count{};
+};
+
+struct FindProviderCarriersArgs {
+	std::optional<std::string> location_id;
+	std::optional<std::string> location_group_id;
+};
+
+struct FindProviderCarriersResult {
+	std::optional<ProviderCarrierList> carriers;
 };
 
 struct FindProviders2Args {
@@ -3862,6 +4158,14 @@ struct LocationResult {
 	bool strong_privacy{};
 };
 
+struct LocationsSnapshot {
+	std::string Query{};
+	std::string State{};
+	bool ShowLocations{};
+	std::optional<FilteredLocations> Locations;
+	std::string FeedNotice{};
+};
+
 struct LogFileInfo {
 	std::string Name{};
 	std::string Path{};
@@ -4168,6 +4472,12 @@ struct NetworkMenuSnapshot {
 	int64_t ListenerOverflowCount{};
 };
 
+struct NetworkNameCheckSnapshot {
+	std::string network_name{};
+	std::string state{};
+	bool allows_create{};
+};
+
 struct NetworkPeer {
 	std::optional<std::string> ClientId;
 	bool ProvideEnabled{};
@@ -4440,6 +4750,14 @@ struct PointsLeaderboardScrollLabelParts {
 	int64_t tier_percent{};
 };
 
+struct PostQuantumIdentityRow {
+	std::optional<std::string> ClientId;
+	std::string PublicKey{};
+	std::string PublicKeyHash{};
+	std::string DisplayHash{};
+	std::string GroupedHash{};
+};
+
 struct PostQuantumUnavailable {
 	std::optional<ConnectLocation> location;
 };
@@ -4538,6 +4856,12 @@ struct ProviderAppearanceHistogram {
 	std::optional<Int64List> appearances_per_minute;
 };
 
+struct ProviderCarrier {
+	std::string carrier_id{};
+	std::string name{};
+	int64_t provider_count{};
+};
+
 struct ProviderFamilyTransportStatus {
 	bool HasIpv4{};
 	std::string Ipv4State{};
@@ -4588,6 +4912,26 @@ struct ProviderSpec {
 	std::optional<std::string> location_group_id;
 	std::optional<std::string> client_id;
 	std::optional<bool> best_available;
+};
+
+struct ProviderSpeedResult {
+	std::optional<std::string> ClientId;
+	std::string Country{};
+	std::string CountryCode{};
+	std::string Region{};
+	std::string City{};
+	std::string State{};
+	bool HasLatency{};
+	double LatencyMillis{};
+	bool HasSpeed{};
+	int64_t SpeedBytesPerSecond{};
+	bool Slow{};
+	double LatencyProgress{};
+	double SpeedProgress{};
+	bool InTest{};
+	std::string Indicator{};
+	double IndicatorProgress{};
+	std::string Tone{};
 };
 
 struct ProviderStatusCountry {
@@ -4641,12 +4985,6 @@ struct RedeemBalanceCodeError {
 	std::optional<std::string> code;
 };
 
-struct RedeemBalanceCodePro {
-	std::optional<std::string> start_time;
-	std::optional<std::string> end_time;
-	bool queued{};
-};
-
 struct RedeemBalanceCodeTransferBalance {
 	std::optional<std::string> transfer_balance_id;
 	std::optional<std::string> start_time;
@@ -4682,6 +5020,28 @@ struct ReengageHighlight {
 struct ReengageWelcomeBack {
 	int64_t quiet_days{};
 	std::optional<StringList> highlights;
+};
+
+struct ReferralCodeEntrySnapshot {
+	std::string code{};
+	std::string verdict{};
+	std::string create_code{};
+};
+
+struct ReferralSnapshot {
+	std::string load_state{};
+	std::string referral_code{};
+	int64_t total_referrals{};
+	int64_t paid_referrals{};
+	int64_t earned_gib_per_day{};
+	int64_t max_referrals{};
+	int64_t bonus_gib_per_day{};
+	int64_t referred_bonus_gib_per_day{};
+	bool capped{};
+	bool has_referral_network{};
+	std::string referral_network_state{};
+	std::string referral_network_name{};
+	bool referral_network_updating{};
 };
 
 struct RefreshJwtResultError {
@@ -4754,6 +5114,24 @@ struct ReliabilityMetrics {
 	int64_t AffinityPerformanceSamples{};
 	int64_t AffinityPerformanceDonorBypasses{};
 	int64_t AffinityPerformanceCandidatesFiltered{};
+	int64_t NoSendAckRemovals1Silent{};
+	int64_t NoSendAckRemovals1Signaled{};
+	int64_t NoSendAckRemovals2Silent{};
+	int64_t NoSendAckRemovals2Signaled{};
+	int64_t NoSendAckRemovals3Silent{};
+	int64_t NoSendAckRemovals3Signaled{};
+	int64_t NoReceiveAckRemovals1Silent{};
+	int64_t NoReceiveAckRemovals1Signaled{};
+	int64_t NoReceiveAckRemovals2Silent{};
+	int64_t NoReceiveAckRemovals2Signaled{};
+	int64_t NoReceiveAckRemovals3Silent{};
+	int64_t NoReceiveAckRemovals3Signaled{};
+	int64_t NoReceiveSynRemovals1Silent{};
+	int64_t NoReceiveSynRemovals1Signaled{};
+	int64_t NoReceiveSynRemovals2Silent{};
+	int64_t NoReceiveSynRemovals2Signaled{};
+	int64_t NoReceiveSynRemovals3Silent{};
+	int64_t NoReceiveSynRemovals3Signaled{};
 };
 
 struct ReliabilitySettings {
@@ -5396,6 +5774,7 @@ struct SnTopRow {
 	bool measurable{};
 	bool verify_eligible{};
 	bool claim_prompt{};
+	bool close_to_line{};
 	bool is_me{};
 	std::optional<SnTopFleetList> fleets;
 };
@@ -5434,9 +5813,16 @@ struct SnTopSnapshot {
 	bool stale{};
 };
 
+struct SnTopTile {
+	std::string kind{};
+	std::string action{};
+	bool close_to_line{};
+};
+
 struct SnTopMeResult {
 	std::optional<SnTopSnapshot> snapshot;
 	std::optional<SnTopMe> me;
+	std::optional<SnTopTile> tile;
 	std::optional<ApiError> error;
 };
 
@@ -5543,6 +5929,11 @@ struct SolanaWalletFailure {
 	std::optional<std::string> wallet_name;
 };
 
+struct StayOnExit {
+	std::string State{};
+	std::string ExtenderIp{};
+};
+
 struct StripeCreateCheckoutSessionArgs {
 	std::string item_id{};
 	std::optional<std::string> ui_mode;
@@ -5632,6 +6023,7 @@ struct StripePricesResult {
 	double yearly_usd{};
 	double monthly_usd{};
 	std::string publishable_key{};
+	int64_t yearly_trial_days{};
 	std::optional<std::string> onboarding_coupon_id;
 	bool offer_eligible{};
 	std::optional<OnboardingError> error;
@@ -5921,6 +6313,13 @@ struct UploadLogsResult {
 	std::optional<UploadLogsError> error;
 };
 
+struct UserAuthClassification {
+	std::string kind{};
+	bool valid{};
+	bool can_continue{};
+	bool continue_shows_phone_format{};
+};
+
 struct ValidateReferralCodeArgs {
 	std::string referral_code{};
 };
@@ -6096,6 +6495,18 @@ inline void to_json(nlohmann::json& j, const AddAuthError& v);
 inline void from_json(const nlohmann::json& j, AddAuthError& v);
 inline void to_json(nlohmann::json& j, const AddAuthResult& v);
 inline void from_json(const nlohmann::json& j, AddAuthResult& v);
+inline void to_json(nlohmann::json& j, const AdvancedCarrier& v);
+inline void from_json(const nlohmann::json& j, AdvancedCarrier& v);
+inline void to_json(nlohmann::json& j, const ConnectLocationId& v);
+inline void from_json(const nlohmann::json& j, ConnectLocationId& v);
+inline void to_json(nlohmann::json& j, const ConnectLocation& v);
+inline void from_json(const nlohmann::json& j, ConnectLocation& v);
+inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v);
+inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v);
+inline void to_json(nlohmann::json& j, const AdvancedSpeedRow& v);
+inline void from_json(const nlohmann::json& j, AdvancedSpeedRow& v);
+inline void to_json(nlohmann::json& j, const AdvancedSummaryItem& v);
+inline void from_json(const nlohmann::json& j, AdvancedSummaryItem& v);
 inline void to_json(nlohmann::json& j, const ApiError& v);
 inline void from_json(const nlohmann::json& j, ApiError& v);
 inline void to_json(nlohmann::json& j, const ApprovalPageFetch& v);
@@ -6142,10 +6553,8 @@ inline void to_json(nlohmann::json& j, const AuthLoginWithPasswordResultVerifica
 inline void from_json(const nlohmann::json& j, AuthLoginWithPasswordResultVerification& v);
 inline void to_json(nlohmann::json& j, const AuthLoginWithPasswordResult& v);
 inline void from_json(const nlohmann::json& j, AuthLoginWithPasswordResult& v);
-inline void to_json(nlohmann::json& j, const ConnectLocationId& v);
-inline void from_json(const nlohmann::json& j, ConnectLocationId& v);
-inline void to_json(nlohmann::json& j, const ConnectLocation& v);
-inline void from_json(const nlohmann::json& j, ConnectLocation& v);
+inline void to_json(nlohmann::json& j, const FixedIpBackupSpec& v);
+inline void from_json(const nlohmann::json& j, FixedIpBackupSpec& v);
 inline void to_json(nlohmann::json& j, const WindowSizeSettings& v);
 inline void from_json(const nlohmann::json& j, WindowSizeSettings& v);
 inline void to_json(nlohmann::json& j, const PerformanceProfile& v);
@@ -6186,6 +6595,10 @@ inline void to_json(nlohmann::json& j, const AuthWalletChallengeArgs& v);
 inline void from_json(const nlohmann::json& j, AuthWalletChallengeArgs& v);
 inline void to_json(nlohmann::json& j, const AuthWalletChallengeResult& v);
 inline void from_json(const nlohmann::json& j, AuthWalletChallengeResult& v);
+inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v);
+inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v);
+inline void to_json(nlohmann::json& j, const BalanceCodeRedeemClassification& v);
+inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& v);
 inline void to_json(nlohmann::json& j, const BittensorChallengeMessage& v);
 inline void from_json(const nlohmann::json& j, BittensorChallengeMessage& v);
 inline void to_json(nlohmann::json& j, const BittensorConvertEstimateResult& v);
@@ -6226,6 +6639,8 @@ inline void to_json(nlohmann::json& j, const BlockStats& v);
 inline void from_json(const nlohmann::json& j, BlockStats& v);
 inline void to_json(nlohmann::json& j, const BlockedLocation& v);
 inline void from_json(const nlohmann::json& j, BlockedLocation& v);
+inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v);
+inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v);
 inline void to_json(nlohmann::json& j, const ByJwt& v);
 inline void from_json(const nlohmann::json& j, ByJwt& v);
 inline void to_json(nlohmann::json& j, const ChangeNetworkNameArgs& v);
@@ -6266,6 +6681,10 @@ inline void to_json(nlohmann::json& j, const ClientInfo& v);
 inline void from_json(const nlohmann::json& j, ClientInfo& v);
 inline void to_json(nlohmann::json& j, const ClientLimitStatus& v);
 inline void from_json(const nlohmann::json& j, ClientLimitStatus& v);
+inline void to_json(nlohmann::json& j, const ConnectMainControl& v);
+inline void from_json(const nlohmann::json& j, ConnectMainControl& v);
+inline void to_json(nlohmann::json& j, const ConnectSnapshot& v);
+inline void from_json(const nlohmann::json& j, ConnectSnapshot& v);
 inline void to_json(nlohmann::json& j, const ConnectedProviderLocation& v);
 inline void from_json(const nlohmann::json& j, ConnectedProviderLocation& v);
 inline void to_json(nlohmann::json& j, const ContractClientRow& v);
@@ -6284,6 +6703,8 @@ inline void to_json(nlohmann::json& j, const ContractStatus& v);
 inline void from_json(const nlohmann::json& j, ContractStatus& v);
 inline void to_json(nlohmann::json& j, const CountryMultiplier& v);
 inline void from_json(const nlohmann::json& j, CountryMultiplier& v);
+inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v);
+inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletArgs& v);
 inline void from_json(const nlohmann::json& j, CreateAccountWalletArgs& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletResult& v);
@@ -6410,6 +6831,10 @@ inline void to_json(nlohmann::json& j, const FindLocationsArgs& v);
 inline void from_json(const nlohmann::json& j, FindLocationsArgs& v);
 inline void to_json(nlohmann::json& j, const FindLocationsResult& v);
 inline void from_json(const nlohmann::json& j, FindLocationsResult& v);
+inline void to_json(nlohmann::json& j, const FindProviderCarriersArgs& v);
+inline void from_json(const nlohmann::json& j, FindProviderCarriersArgs& v);
+inline void to_json(nlohmann::json& j, const FindProviderCarriersResult& v);
+inline void from_json(const nlohmann::json& j, FindProviderCarriersResult& v);
 inline void to_json(nlohmann::json& j, const FindProviders2Args& v);
 inline void from_json(const nlohmann::json& j, FindProviders2Args& v);
 inline void to_json(nlohmann::json& j, const FindProviders2Error& v);
@@ -6524,6 +6949,8 @@ inline void to_json(nlohmann::json& j, const LocationMatch& v);
 inline void from_json(const nlohmann::json& j, LocationMatch& v);
 inline void to_json(nlohmann::json& j, const LocationResult& v);
 inline void from_json(const nlohmann::json& j, LocationResult& v);
+inline void to_json(nlohmann::json& j, const LocationsSnapshot& v);
+inline void from_json(const nlohmann::json& j, LocationsSnapshot& v);
 inline void to_json(nlohmann::json& j, const LogFileInfo& v);
 inline void from_json(const nlohmann::json& j, LogFileInfo& v);
 inline void to_json(nlohmann::json& j, const LogTail& v);
@@ -6586,6 +7013,8 @@ inline void to_json(nlohmann::json& j, const NetworkMenuListenerGroup& v);
 inline void from_json(const nlohmann::json& j, NetworkMenuListenerGroup& v);
 inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v);
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v);
+inline void to_json(nlohmann::json& j, const NetworkNameCheckSnapshot& v);
+inline void from_json(const nlohmann::json& j, NetworkNameCheckSnapshot& v);
 inline void to_json(nlohmann::json& j, const NetworkPeer& v);
 inline void from_json(const nlohmann::json& j, NetworkPeer& v);
 inline void to_json(nlohmann::json& j, const NetworkPeers& v);
@@ -6648,6 +7077,8 @@ inline void to_json(nlohmann::json& j, const PointsLeaderboardResult& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardResult& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardScrollLabelParts& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardScrollLabelParts& v);
+inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v);
+inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v);
 inline void to_json(nlohmann::json& j, const PostQuantumUnavailable& v);
 inline void from_json(const nlohmann::json& j, PostQuantumUnavailable& v);
 inline void to_json(nlohmann::json& j, const PriceEquivalent& v);
@@ -6672,6 +7103,8 @@ inline void to_json(nlohmann::json& j, const ProviderAdmission& v);
 inline void from_json(const nlohmann::json& j, ProviderAdmission& v);
 inline void to_json(nlohmann::json& j, const ProviderAppearanceHistogram& v);
 inline void from_json(const nlohmann::json& j, ProviderAppearanceHistogram& v);
+inline void to_json(nlohmann::json& j, const ProviderCarrier& v);
+inline void from_json(const nlohmann::json& j, ProviderCarrier& v);
 inline void to_json(nlohmann::json& j, const ProviderFamilyTransportStatus& v);
 inline void from_json(const nlohmann::json& j, ProviderFamilyTransportStatus& v);
 inline void to_json(nlohmann::json& j, const ProviderGridPoint& v);
@@ -6682,6 +7115,8 @@ inline void to_json(nlohmann::json& j, const ProviderRankingNumber& v);
 inline void from_json(const nlohmann::json& j, ProviderRankingNumber& v);
 inline void to_json(nlohmann::json& j, const ProviderSpec& v);
 inline void from_json(const nlohmann::json& j, ProviderSpec& v);
+inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v);
+inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v);
 inline void to_json(nlohmann::json& j, const ProviderStatusCountry& v);
 inline void from_json(const nlohmann::json& j, ProviderStatusCountry& v);
 inline void to_json(nlohmann::json& j, const ProviderStatusProvided& v);
@@ -6698,8 +7133,6 @@ inline void to_json(nlohmann::json& j, const RedeemBalanceCodeArgs& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeArgs& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeError& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v);
-inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v);
-inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeTransferBalance& v);
 inline void from_json(const nlohmann::json& j, RedeemBalanceCodeTransferBalance& v);
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeResult& v);
@@ -6710,6 +7143,10 @@ inline void to_json(nlohmann::json& j, const ReengageHighlight& v);
 inline void from_json(const nlohmann::json& j, ReengageHighlight& v);
 inline void to_json(nlohmann::json& j, const ReengageWelcomeBack& v);
 inline void from_json(const nlohmann::json& j, ReengageWelcomeBack& v);
+inline void to_json(nlohmann::json& j, const ReferralCodeEntrySnapshot& v);
+inline void from_json(const nlohmann::json& j, ReferralCodeEntrySnapshot& v);
+inline void to_json(nlohmann::json& j, const ReferralSnapshot& v);
+inline void from_json(const nlohmann::json& j, ReferralSnapshot& v);
 inline void to_json(nlohmann::json& j, const RefreshJwtResultError& v);
 inline void from_json(const nlohmann::json& j, RefreshJwtResultError& v);
 inline void to_json(nlohmann::json& j, const RefreshJwtResult& v);
@@ -6872,6 +7309,8 @@ inline void to_json(nlohmann::json& j, const SnTopMe& v);
 inline void from_json(const nlohmann::json& j, SnTopMe& v);
 inline void to_json(nlohmann::json& j, const SnTopSnapshot& v);
 inline void from_json(const nlohmann::json& j, SnTopSnapshot& v);
+inline void to_json(nlohmann::json& j, const SnTopTile& v);
+inline void from_json(const nlohmann::json& j, SnTopTile& v);
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v);
 inline void from_json(const nlohmann::json& j, SnTopMeResult& v);
 inline void to_json(nlohmann::json& j, const SnTopResult& v);
@@ -6904,6 +7343,8 @@ inline void to_json(nlohmann::json& j, const SolanaPaymentUrlArgs& v);
 inline void from_json(const nlohmann::json& j, SolanaPaymentUrlArgs& v);
 inline void to_json(nlohmann::json& j, const SolanaWalletFailure& v);
 inline void from_json(const nlohmann::json& j, SolanaWalletFailure& v);
+inline void to_json(nlohmann::json& j, const StayOnExit& v);
+inline void from_json(const nlohmann::json& j, StayOnExit& v);
 inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionArgs& v);
 inline void from_json(const nlohmann::json& j, StripeCreateCheckoutSessionArgs& v);
 inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionError& v);
@@ -7012,6 +7453,8 @@ inline void to_json(nlohmann::json& j, const UploadLogsFile& v);
 inline void from_json(const nlohmann::json& j, UploadLogsFile& v);
 inline void to_json(nlohmann::json& j, const UploadLogsResult& v);
 inline void from_json(const nlohmann::json& j, UploadLogsResult& v);
+inline void to_json(nlohmann::json& j, const UserAuthClassification& v);
+inline void from_json(const nlohmann::json& j, UserAuthClassification& v);
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeArgs& v);
 inline void from_json(const nlohmann::json& j, ValidateReferralCodeArgs& v);
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeResult& v);
@@ -7844,6 +8287,476 @@ inline void from_json(const nlohmann::json& j, AddAuthResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const AdvancedCarrier& v) {
+	j = nlohmann::json::object();
+	j["CarrierId"] = v.CarrierId;
+	j["Name"] = v.Name;
+	j["ProviderCount"] = v.ProviderCount;
+	j["Selected"] = v.Selected;
+}
+inline void from_json(const nlohmann::json& j, AdvancedCarrier& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("CarrierId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierId);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("ProviderCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderCount);
+	}
+	if (auto it = j.find("Selected"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Selected);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectLocationId& v) {
+	j = nlohmann::json::object();
+	if (v.client_id) {
+		j["client_id"] = *v.client_id;
+	}
+	if (v.location_id) {
+		j["location_id"] = *v.location_id;
+	}
+	if (v.location_group_id) {
+		j["location_group_id"] = *v.location_group_id;
+	}
+	if (v.best_available) {
+		j["best_available"] = *v.best_available;
+	}
+}
+inline void from_json(const nlohmann::json& j, ConnectLocationId& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("client_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_id = std::move(tmp);
+	}
+	if (auto it = j.find("location_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_id = std::move(tmp);
+	}
+	if (auto it = j.find("location_group_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_group_id = std::move(tmp);
+	}
+	if (auto it = j.find("best_available"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.best_available = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectLocation& v) {
+	j = nlohmann::json::object();
+	if (v.connect_location_id) {
+		j["connect_location_id"] = *v.connect_location_id;
+	}
+	if (v.name) {
+		j["name"] = *v.name;
+	}
+	if (v.provider_count) {
+		j["provider_count"] = *v.provider_count;
+	}
+	if (v.promoted) {
+		j["promoted"] = *v.promoted;
+	}
+	if (v.match_distance) {
+		j["match_distance"] = *v.match_distance;
+	}
+	if (v.location_type) {
+		j["location_type"] = *v.location_type;
+	}
+	if (v.city) {
+		j["city"] = *v.city;
+	}
+	if (v.region) {
+		j["region"] = *v.region;
+	}
+	if (v.country) {
+		j["country"] = *v.country;
+	}
+	if (v.country_code) {
+		j["country_code"] = *v.country_code;
+	}
+	if (v.city_location_id) {
+		j["city_location_id"] = *v.city_location_id;
+	}
+	if (v.region_location_id) {
+		j["region_location_id"] = *v.region_location_id;
+	}
+	if (v.country_location_id) {
+		j["country_location_id"] = *v.country_location_id;
+	}
+	j["stable"] = v.stable;
+	j["strong_privacy"] = v.strong_privacy;
+	if (v.network_peer) {
+		j["network_peer"] = *v.network_peer;
+	}
+	if (v.extender_ip) {
+		j["extender_ip"] = *v.extender_ip;
+	}
+	if (v.exclude_location_ids) {
+		j["exclude_location_ids"] = *v.exclude_location_ids;
+	}
+}
+inline void from_json(const nlohmann::json& j, ConnectLocation& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("connect_location_id"); it != j.end() && !it->is_null()) {
+		ConnectLocationId tmp{};
+		it->get_to(tmp);
+		v.connect_location_id = std::move(tmp);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.name = std::move(tmp);
+	}
+	if (auto it = j.find("provider_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.provider_count = std::move(tmp);
+	}
+	if (auto it = j.find("promoted"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.promoted = std::move(tmp);
+	}
+	if (auto it = j.find("match_distance"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.match_distance = std::move(tmp);
+	}
+	if (auto it = j.find("location_type"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_type = std::move(tmp);
+	}
+	if (auto it = j.find("city"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.city = std::move(tmp);
+	}
+	if (auto it = j.find("region"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.region = std::move(tmp);
+	}
+	if (auto it = j.find("country"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.country = std::move(tmp);
+	}
+	if (auto it = j.find("country_code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.country_code = std::move(tmp);
+	}
+	if (auto it = j.find("city_location_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.city_location_id = std::move(tmp);
+	}
+	if (auto it = j.find("region_location_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.region_location_id = std::move(tmp);
+	}
+	if (auto it = j.find("country_location_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.country_location_id = std::move(tmp);
+	}
+	if (auto it = j.find("stable"); it != j.end() && !it->is_null()) {
+		it->get_to(v.stable);
+	}
+	if (auto it = j.find("strong_privacy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.strong_privacy);
+	}
+	if (auto it = j.find("network_peer"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.network_peer = std::move(tmp);
+	}
+	if (auto it = j.find("extender_ip"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.extender_ip = std::move(tmp);
+	}
+	if (auto it = j.find("exclude_location_ids"); it != j.end() && !it->is_null()) {
+		IdList tmp{};
+		it->get_to(tmp);
+		v.exclude_location_ids = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Loaded"] = v.Loaded;
+	j["MinProviders"] = v.MinProviders;
+	j["MinProvidersLowerBound"] = v.MinProvidersLowerBound;
+	j["MinProvidersUpperBound"] = v.MinProvidersUpperBound;
+	j["MaxProviders"] = v.MaxProviders;
+	j["MaxProvidersLowerBound"] = v.MaxProvidersLowerBound;
+	j["MaxProvidersUpperBound"] = v.MaxProvidersUpperBound;
+	j["ResidentialOnly"] = v.ResidentialOnly;
+	j["UniqueIp"] = v.UniqueIp;
+	if (v.Chips) {
+		j["Chips"] = *v.Chips;
+	}
+	j["CarrierId"] = v.CarrierId;
+	j["CarrierName"] = v.CarrierName;
+	j["CarrierEnabled"] = v.CarrierEnabled;
+	j["CarrierReason"] = v.CarrierReason;
+	if (v.Carriers) {
+		j["Carriers"] = *v.Carriers;
+	}
+	j["CarriersLoading"] = v.CarriersLoading;
+	j["CarriersFailed"] = v.CarriersFailed;
+	if (v.FixedIpBackup) {
+		j["FixedIpBackup"] = *v.FixedIpBackup;
+	}
+	j["FixedIpBackupAvailable"] = v.FixedIpBackupAvailable;
+	j["FixedIpBackupEnabled"] = v.FixedIpBackupEnabled;
+	j["FixedIpBackupReason"] = v.FixedIpBackupReason;
+	j["ExitFilterStatus"] = v.ExitFilterStatus;
+	j["SpeedConnected"] = v.SpeedConnected;
+	j["SpeedRunning"] = v.SpeedRunning;
+	j["SpeedTested"] = v.SpeedTested;
+	j["SpeedHasSlowProviders"] = v.SpeedHasSlowProviders;
+	j["SpeedButton"] = v.SpeedButton;
+	if (v.SpeedRows) {
+		j["SpeedRows"] = *v.SpeedRows;
+	}
+}
+inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Loaded"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Loaded);
+	}
+	if (auto it = j.find("MinProviders"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MinProviders);
+	}
+	if (auto it = j.find("MinProvidersLowerBound"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MinProvidersLowerBound);
+	}
+	if (auto it = j.find("MinProvidersUpperBound"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MinProvidersUpperBound);
+	}
+	if (auto it = j.find("MaxProviders"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MaxProviders);
+	}
+	if (auto it = j.find("MaxProvidersLowerBound"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MaxProvidersLowerBound);
+	}
+	if (auto it = j.find("MaxProvidersUpperBound"); it != j.end() && !it->is_null()) {
+		it->get_to(v.MaxProvidersUpperBound);
+	}
+	if (auto it = j.find("ResidentialOnly"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ResidentialOnly);
+	}
+	if (auto it = j.find("UniqueIp"); it != j.end() && !it->is_null()) {
+		it->get_to(v.UniqueIp);
+	}
+	if (auto it = j.find("Chips"); it != j.end() && !it->is_null()) {
+		AdvancedSummaryItemList tmp{};
+		it->get_to(tmp);
+		v.Chips = std::move(tmp);
+	}
+	if (auto it = j.find("CarrierId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierId);
+	}
+	if (auto it = j.find("CarrierName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierName);
+	}
+	if (auto it = j.find("CarrierEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierEnabled);
+	}
+	if (auto it = j.find("CarrierReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierReason);
+	}
+	if (auto it = j.find("Carriers"); it != j.end() && !it->is_null()) {
+		AdvancedCarrierList tmp{};
+		it->get_to(tmp);
+		v.Carriers = std::move(tmp);
+	}
+	if (auto it = j.find("CarriersLoading"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarriersLoading);
+	}
+	if (auto it = j.find("CarriersFailed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarriersFailed);
+	}
+	if (auto it = j.find("FixedIpBackup"); it != j.end() && !it->is_null()) {
+		ConnectLocation tmp{};
+		it->get_to(tmp);
+		v.FixedIpBackup = std::move(tmp);
+	}
+	if (auto it = j.find("FixedIpBackupAvailable"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FixedIpBackupAvailable);
+	}
+	if (auto it = j.find("FixedIpBackupEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FixedIpBackupEnabled);
+	}
+	if (auto it = j.find("FixedIpBackupReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FixedIpBackupReason);
+	}
+	if (auto it = j.find("ExitFilterStatus"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ExitFilterStatus);
+	}
+	if (auto it = j.find("SpeedConnected"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedConnected);
+	}
+	if (auto it = j.find("SpeedRunning"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedRunning);
+	}
+	if (auto it = j.find("SpeedTested"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedTested);
+	}
+	if (auto it = j.find("SpeedHasSlowProviders"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedHasSlowProviders);
+	}
+	if (auto it = j.find("SpeedButton"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedButton);
+	}
+	if (auto it = j.find("SpeedRows"); it != j.end() && !it->is_null()) {
+		AdvancedSpeedRowList tmp{};
+		it->get_to(tmp);
+		v.SpeedRows = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AdvancedSpeedRow& v) {
+	j = nlohmann::json::object();
+	if (v.ClientId) {
+		j["ClientId"] = *v.ClientId;
+	}
+	j["Place"] = v.Place;
+	j["State"] = v.State;
+	j["HasLatency"] = v.HasLatency;
+	j["LatencyMillis"] = v.LatencyMillis;
+	j["HasSpeed"] = v.HasSpeed;
+	j["SpeedMbps"] = v.SpeedMbps;
+	j["Slow"] = v.Slow;
+	j["Removable"] = v.Removable;
+	j["Indicator"] = v.Indicator;
+	j["IndicatorProgress"] = v.IndicatorProgress;
+	j["Tone"] = v.Tone;
+}
+inline void from_json(const nlohmann::json& j, AdvancedSpeedRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ClientId = std::move(tmp);
+	}
+	if (auto it = j.find("Place"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Place);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("HasLatency"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasLatency);
+	}
+	if (auto it = j.find("LatencyMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LatencyMillis);
+	}
+	if (auto it = j.find("HasSpeed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasSpeed);
+	}
+	if (auto it = j.find("SpeedMbps"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedMbps);
+	}
+	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Slow);
+	}
+	if (auto it = j.find("Removable"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Removable);
+	}
+	if (auto it = j.find("Indicator"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Indicator);
+	}
+	if (auto it = j.find("IndicatorProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IndicatorProgress);
+	}
+	if (auto it = j.find("Tone"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Tone);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AdvancedSummaryItem& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	if (v.min_providers) {
+		j["min_providers"] = *v.min_providers;
+	}
+	if (v.max_providers) {
+		j["max_providers"] = *v.max_providers;
+	}
+	if (v.count) {
+		j["count"] = *v.count;
+	}
+	if (v.carrier_id) {
+		j["carrier_id"] = *v.carrier_id;
+	}
+	if (v.carrier_name) {
+		j["carrier_name"] = *v.carrier_name;
+	}
+	if (v.fixed_ip_backup) {
+		j["fixed_ip_backup"] = *v.fixed_ip_backup;
+	}
+}
+inline void from_json(const nlohmann::json& j, AdvancedSummaryItem& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("min_providers"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.min_providers = std::move(tmp);
+	}
+	if (auto it = j.find("max_providers"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.max_providers = std::move(tmp);
+	}
+	if (auto it = j.find("count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.count = std::move(tmp);
+	}
+	if (auto it = j.find("carrier_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.carrier_id = std::move(tmp);
+	}
+	if (auto it = j.find("carrier_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.carrier_name = std::move(tmp);
+	}
+	if (auto it = j.find("fixed_ip_backup"); it != j.end() && !it->is_null()) {
+		ConnectLocation tmp{};
+		it->get_to(tmp);
+		v.fixed_ip_backup = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ApiError& v) {
 	j = nlohmann::json::object();
 	if (v.code) {
@@ -8587,7 +9500,7 @@ inline void from_json(const nlohmann::json& j, AuthLoginWithPasswordResult& v) {
 	}
 }
 
-inline void to_json(nlohmann::json& j, const ConnectLocationId& v) {
+inline void to_json(nlohmann::json& j, const FixedIpBackupSpec& v) {
 	j = nlohmann::json::object();
 	if (v.client_id) {
 		j["client_id"] = *v.client_id;
@@ -8598,11 +9511,8 @@ inline void to_json(nlohmann::json& j, const ConnectLocationId& v) {
 	if (v.location_group_id) {
 		j["location_group_id"] = *v.location_group_id;
 	}
-	if (v.best_available) {
-		j["best_available"] = *v.best_available;
-	}
 }
-inline void from_json(const nlohmann::json& j, ConnectLocationId& v) {
+inline void from_json(const nlohmann::json& j, FixedIpBackupSpec& v) {
 	if (!j.is_object()) {
 		return;
 	}
@@ -8620,156 +9530,6 @@ inline void from_json(const nlohmann::json& j, ConnectLocationId& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.location_group_id = std::move(tmp);
-	}
-	if (auto it = j.find("best_available"); it != j.end() && !it->is_null()) {
-		bool tmp{};
-		it->get_to(tmp);
-		v.best_available = std::move(tmp);
-	}
-}
-
-inline void to_json(nlohmann::json& j, const ConnectLocation& v) {
-	j = nlohmann::json::object();
-	if (v.connect_location_id) {
-		j["connect_location_id"] = *v.connect_location_id;
-	}
-	if (v.name) {
-		j["name"] = *v.name;
-	}
-	if (v.provider_count) {
-		j["provider_count"] = *v.provider_count;
-	}
-	if (v.promoted) {
-		j["promoted"] = *v.promoted;
-	}
-	if (v.match_distance) {
-		j["match_distance"] = *v.match_distance;
-	}
-	if (v.location_type) {
-		j["location_type"] = *v.location_type;
-	}
-	if (v.city) {
-		j["city"] = *v.city;
-	}
-	if (v.region) {
-		j["region"] = *v.region;
-	}
-	if (v.country) {
-		j["country"] = *v.country;
-	}
-	if (v.country_code) {
-		j["country_code"] = *v.country_code;
-	}
-	if (v.city_location_id) {
-		j["city_location_id"] = *v.city_location_id;
-	}
-	if (v.region_location_id) {
-		j["region_location_id"] = *v.region_location_id;
-	}
-	if (v.country_location_id) {
-		j["country_location_id"] = *v.country_location_id;
-	}
-	j["stable"] = v.stable;
-	j["strong_privacy"] = v.strong_privacy;
-	if (v.network_peer) {
-		j["network_peer"] = *v.network_peer;
-	}
-	if (v.extender_ip) {
-		j["extender_ip"] = *v.extender_ip;
-	}
-	if (v.exclude_location_ids) {
-		j["exclude_location_ids"] = *v.exclude_location_ids;
-	}
-}
-inline void from_json(const nlohmann::json& j, ConnectLocation& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("connect_location_id"); it != j.end() && !it->is_null()) {
-		ConnectLocationId tmp{};
-		it->get_to(tmp);
-		v.connect_location_id = std::move(tmp);
-	}
-	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.name = std::move(tmp);
-	}
-	if (auto it = j.find("provider_count"); it != j.end() && !it->is_null()) {
-		int32_t tmp{};
-		it->get_to(tmp);
-		v.provider_count = std::move(tmp);
-	}
-	if (auto it = j.find("promoted"); it != j.end() && !it->is_null()) {
-		bool tmp{};
-		it->get_to(tmp);
-		v.promoted = std::move(tmp);
-	}
-	if (auto it = j.find("match_distance"); it != j.end() && !it->is_null()) {
-		int32_t tmp{};
-		it->get_to(tmp);
-		v.match_distance = std::move(tmp);
-	}
-	if (auto it = j.find("location_type"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.location_type = std::move(tmp);
-	}
-	if (auto it = j.find("city"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.city = std::move(tmp);
-	}
-	if (auto it = j.find("region"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.region = std::move(tmp);
-	}
-	if (auto it = j.find("country"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.country = std::move(tmp);
-	}
-	if (auto it = j.find("country_code"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.country_code = std::move(tmp);
-	}
-	if (auto it = j.find("city_location_id"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.city_location_id = std::move(tmp);
-	}
-	if (auto it = j.find("region_location_id"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.region_location_id = std::move(tmp);
-	}
-	if (auto it = j.find("country_location_id"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.country_location_id = std::move(tmp);
-	}
-	if (auto it = j.find("stable"); it != j.end() && !it->is_null()) {
-		it->get_to(v.stable);
-	}
-	if (auto it = j.find("strong_privacy"); it != j.end() && !it->is_null()) {
-		it->get_to(v.strong_privacy);
-	}
-	if (auto it = j.find("network_peer"); it != j.end() && !it->is_null()) {
-		bool tmp{};
-		it->get_to(tmp);
-		v.network_peer = std::move(tmp);
-	}
-	if (auto it = j.find("extender_ip"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.extender_ip = std::move(tmp);
-	}
-	if (auto it = j.find("exclude_location_ids"); it != j.end() && !it->is_null()) {
-		IdList tmp{};
-		it->get_to(tmp);
-		v.exclude_location_ids = std::move(tmp);
 	}
 }
 
@@ -8818,6 +9578,21 @@ inline void to_json(nlohmann::json& j, const PerformanceProfile& v) {
 	}
 	j["allow_direct"] = v.allow_direct;
 	j["post_quantum_encryption"] = v.post_quantum_encryption;
+	if (v.auto_window_size_limit) {
+		j["auto_window_size_limit"] = *v.auto_window_size_limit;
+	}
+	if (v.residential_only) {
+		j["residential_only"] = *v.residential_only;
+	}
+	if (v.carrier_id) {
+		j["carrier_id"] = *v.carrier_id;
+	}
+	if (v.fixed_ip_backup) {
+		j["fixed_ip_backup"] = *v.fixed_ip_backup;
+	}
+	if (v.unique_ip) {
+		j["unique_ip"] = *v.unique_ip;
+	}
 }
 inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 	if (!j.is_object()) {
@@ -8836,6 +9611,31 @@ inline void from_json(const nlohmann::json& j, PerformanceProfile& v) {
 	}
 	if (auto it = j.find("post_quantum_encryption"); it != j.end() && !it->is_null()) {
 		it->get_to(v.post_quantum_encryption);
+	}
+	if (auto it = j.find("auto_window_size_limit"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.auto_window_size_limit = std::move(tmp);
+	}
+	if (auto it = j.find("residential_only"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.residential_only = std::move(tmp);
+	}
+	if (auto it = j.find("carrier_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.carrier_id = std::move(tmp);
+	}
+	if (auto it = j.find("fixed_ip_backup"); it != j.end() && !it->is_null()) {
+		FixedIpBackupSpec tmp{};
+		it->get_to(tmp);
+		v.fixed_ip_backup = std::move(tmp);
+	}
+	if (auto it = j.find("unique_ip"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.unique_ip = std::move(tmp);
 	}
 }
 
@@ -9721,6 +10521,68 @@ inline void from_json(const nlohmann::json& j, AuthWalletChallengeResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v) {
+	j = nlohmann::json::object();
+	if (v.start_time) {
+		j["start_time"] = *v.start_time;
+	}
+	if (v.end_time) {
+		j["end_time"] = *v.end_time;
+	}
+	j["queued"] = v.queued;
+}
+inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("start_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.start_time = std::move(tmp);
+	}
+	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.end_time = std::move(tmp);
+	}
+	if (auto it = j.find("queued"); it != j.end() && !it->is_null()) {
+		it->get_to(v.queued);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BalanceCodeRedeemClassification& v) {
+	j = nlohmann::json::object();
+	j["outcome"] = v.outcome;
+	j["added_byte_count"] = v.added_byte_count;
+	if (v.pro) {
+		j["pro"] = *v.pro;
+	}
+	if (v.refusal_message) {
+		j["refusal_message"] = *v.refusal_message;
+	}
+}
+inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
+		it->get_to(v.outcome);
+	}
+	if (auto it = j.find("added_byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.added_byte_count);
+	}
+	if (auto it = j.find("pro"); it != j.end() && !it->is_null()) {
+		RedeemBalanceCodePro tmp{};
+		it->get_to(tmp);
+		v.pro = std::move(tmp);
+	}
+	if (auto it = j.find("refusal_message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refusal_message = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const BittensorChallengeMessage& v) {
 	j = nlohmann::json::object();
 	j["Challenge"] = v.Challenge;
@@ -10436,6 +11298,8 @@ inline void to_json(nlohmann::json& j, const BlockAction& v) {
 	j["PacketCount"] = v.PacketCount;
 	j["ByteCount"] = v.ByteCount;
 	j["Reason"] = v.Reason;
+	j["SafetyRule"] = v.SafetyRule;
+	j["OffersRouteLocal"] = v.OffersRouteLocal;
 }
 inline void from_json(const nlohmann::json& j, BlockAction& v) {
 	if (!j.is_object()) {
@@ -10498,6 +11362,12 @@ inline void from_json(const nlohmann::json& j, BlockAction& v) {
 	}
 	if (auto it = j.find("Reason"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Reason);
+	}
+	if (auto it = j.find("SafetyRule"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SafetyRule);
+	}
+	if (auto it = j.find("OffersRouteLocal"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OffersRouteLocal);
 	}
 }
 
@@ -10610,6 +11480,51 @@ inline void from_json(const nlohmann::json& j, BlockedLocation& v) {
 	}
 	if (auto it = j.find("country_code"); it != j.end() && !it->is_null()) {
 		it->get_to(v.country_code);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v) {
+	j = nlohmann::json::object();
+	if (v.BlockedLocations) {
+		j["BlockedLocations"] = *v.BlockedLocations;
+	}
+	j["BlockedState"] = v.BlockedState;
+	if (v.Candidates) {
+		j["Candidates"] = *v.Candidates;
+	}
+	j["CandidatesNotice"] = v.CandidatesNotice;
+	j["Processing"] = v.Processing;
+	j["Error"] = v.Error;
+	j["ErrorLocationName"] = v.ErrorLocationName;
+}
+inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("BlockedLocations"); it != j.end() && !it->is_null()) {
+		BlockedLocationsList tmp{};
+		it->get_to(tmp);
+		v.BlockedLocations = std::move(tmp);
+	}
+	if (auto it = j.find("BlockedState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BlockedState);
+	}
+	if (auto it = j.find("Candidates"); it != j.end() && !it->is_null()) {
+		ConnectLocationList tmp{};
+		it->get_to(tmp);
+		v.Candidates = std::move(tmp);
+	}
+	if (auto it = j.find("CandidatesNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CandidatesNotice);
+	}
+	if (auto it = j.find("Processing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Processing);
+	}
+	if (auto it = j.find("Error"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Error);
+	}
+	if (auto it = j.find("ErrorLocationName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ErrorLocationName);
 	}
 }
 
@@ -11109,6 +12024,60 @@ inline void from_json(const nlohmann::json& j, ClientLimitStatus& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ConnectMainControl& v) {
+	j = nlohmann::json::object();
+	j["Action"] = v.Action;
+	j["Enabled"] = v.Enabled;
+	j["DisconnectBeside"] = v.DisconnectBeside;
+}
+inline void from_json(const nlohmann::json& j, ConnectMainControl& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Action);
+	}
+	if (auto it = j.find("Enabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Enabled);
+	}
+	if (auto it = j.find("DisconnectBeside"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DisconnectBeside);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ConnectSnapshot& v) {
+	j = nlohmann::json::object();
+	j["DisplayState"] = v.DisplayState;
+	j["ProviderCount"] = v.ProviderCount;
+	if (v.MainControl) {
+		j["MainControl"] = *v.MainControl;
+	}
+	j["OutOfBalance"] = v.OutOfBalance;
+	j["StartWaiting"] = v.StartWaiting;
+}
+inline void from_json(const nlohmann::json& j, ConnectSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("DisplayState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DisplayState);
+	}
+	if (auto it = j.find("ProviderCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProviderCount);
+	}
+	if (auto it = j.find("MainControl"); it != j.end() && !it->is_null()) {
+		ConnectMainControl tmp{};
+		it->get_to(tmp);
+		v.MainControl = std::move(tmp);
+	}
+	if (auto it = j.find("OutOfBalance"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OutOfBalance);
+	}
+	if (auto it = j.find("StartWaiting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StartWaiting);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ConnectedProviderLocation& v) {
 	j = nlohmann::json::object();
 	if (v.ClientId) {
@@ -11475,6 +12444,27 @@ inline void from_json(const nlohmann::json& j, CountryMultiplier& v) {
 	}
 	if (auto it = j.find("reliability_multiplier"); it != j.end() && !it->is_null()) {
 		it->get_to(v.reliability_multiplier);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v) {
+	j = nlohmann::json::object();
+	j["ShowPrompt"] = v.ShowPrompt;
+	j["ReportCount"] = v.ReportCount;
+	j["SendingCount"] = v.SendingCount;
+}
+inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ShowPrompt"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowPrompt);
+	}
+	if (auto it = j.find("ReportCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ReportCount);
+	}
+	if (auto it = j.find("SendingCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SendingCount);
 	}
 }
 
@@ -13752,6 +14742,24 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["ProviderBlockEgressPacketCount"] = v.ProviderBlockEgressPacketCount;
 	j["ProviderBlockEgressByteCount"] = v.ProviderBlockEgressByteCount;
 	j["ProviderDiagnosticsSequence"] = v.ProviderDiagnosticsSequence;
+	if (v.ProviderClientId) {
+		j["ProviderClientId"] = *v.ProviderClientId;
+	}
+	j["RttMillis"] = v.RttMillis;
+	j["HasRtt"] = v.HasRtt;
+	j["JitterMillis"] = v.JitterMillis;
+	j["HasJitter"] = v.HasJitter;
+	j["GoodputBytesPerSecond"] = v.GoodputBytesPerSecond;
+	j["TestedMillis"] = v.TestedMillis;
+	j["TestSampleCount"] = v.TestSampleCount;
+	j["TestLostCount"] = v.TestLostCount;
+	j["TestLatencyMillis"] = v.TestLatencyMillis;
+	j["TestJitterMillis"] = v.TestJitterMillis;
+	j["TestSpeedBytesPerSecond"] = v.TestSpeedBytesPerSecond;
+	j["TestState"] = v.TestState;
+	j["TestStartedMillis"] = v.TestStartedMillis;
+	j["TestLatencyProgress"] = v.TestLatencyProgress;
+	j["TestSpeedProgress"] = v.TestSpeedProgress;
 }
 inline void from_json(const nlohmann::json& j, Exit& v) {
 	if (!j.is_object()) {
@@ -13833,6 +14841,56 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("ProviderDiagnosticsSequence"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProviderDiagnosticsSequence);
+	}
+	if (auto it = j.find("ProviderClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ProviderClientId = std::move(tmp);
+	}
+	if (auto it = j.find("RttMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RttMillis);
+	}
+	if (auto it = j.find("HasRtt"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasRtt);
+	}
+	if (auto it = j.find("JitterMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.JitterMillis);
+	}
+	if (auto it = j.find("HasJitter"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasJitter);
+	}
+	if (auto it = j.find("GoodputBytesPerSecond"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GoodputBytesPerSecond);
+	}
+	if (auto it = j.find("TestedMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestedMillis);
+	}
+	if (auto it = j.find("TestSampleCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSampleCount);
+	}
+	if (auto it = j.find("TestLostCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLostCount);
+	}
+	if (auto it = j.find("TestLatencyMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLatencyMillis);
+	}
+	if (auto it = j.find("TestJitterMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestJitterMillis);
+	}
+	if (auto it = j.find("TestSpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedBytesPerSecond);
+	}
+	if (auto it = j.find("TestState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestState);
+	}
+	if (auto it = j.find("TestStartedMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestStartedMillis);
+	}
+	if (auto it = j.find("TestLatencyProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLatencyProgress);
+	}
+	if (auto it = j.find("TestSpeedProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedProgress);
 	}
 }
 
@@ -14814,6 +15872,48 @@ inline void from_json(const nlohmann::json& j, FindLocationsResult& v) {
 	}
 	if (auto it = j.find("strong_privacy_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.strong_privacy_count);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const FindProviderCarriersArgs& v) {
+	j = nlohmann::json::object();
+	if (v.location_id) {
+		j["location_id"] = *v.location_id;
+	}
+	if (v.location_group_id) {
+		j["location_group_id"] = *v.location_group_id;
+	}
+}
+inline void from_json(const nlohmann::json& j, FindProviderCarriersArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("location_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_id = std::move(tmp);
+	}
+	if (auto it = j.find("location_group_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.location_group_id = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const FindProviderCarriersResult& v) {
+	j = nlohmann::json::object();
+	if (v.carriers) {
+		j["carriers"] = *v.carriers;
+	}
+}
+inline void from_json(const nlohmann::json& j, FindProviderCarriersResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("carriers"); it != j.end() && !it->is_null()) {
+		ProviderCarrierList tmp{};
+		it->get_to(tmp);
+		v.carriers = std::move(tmp);
 	}
 }
 
@@ -16694,6 +17794,39 @@ inline void from_json(const nlohmann::json& j, LocationResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const LocationsSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Query"] = v.Query;
+	j["State"] = v.State;
+	j["ShowLocations"] = v.ShowLocations;
+	if (v.Locations) {
+		j["Locations"] = *v.Locations;
+	}
+	j["FeedNotice"] = v.FeedNotice;
+}
+inline void from_json(const nlohmann::json& j, LocationsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Query"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Query);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("ShowLocations"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowLocations);
+	}
+	if (auto it = j.find("Locations"); it != j.end() && !it->is_null()) {
+		FilteredLocations tmp{};
+		it->get_to(tmp);
+		v.Locations = std::move(tmp);
+	}
+	if (auto it = j.find("FeedNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FeedNotice);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const LogFileInfo& v) {
 	j = nlohmann::json::object();
 	j["Name"] = v.Name;
@@ -18113,6 +19246,27 @@ inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const NetworkNameCheckSnapshot& v) {
+	j = nlohmann::json::object();
+	j["network_name"] = v.network_name;
+	j["state"] = v.state;
+	j["allows_create"] = v.allows_create;
+}
+inline void from_json(const nlohmann::json& j, NetworkNameCheckSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("network_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.network_name);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("allows_create"); it != j.end() && !it->is_null()) {
+		it->get_to(v.allows_create);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const NetworkPeer& v) {
 	j = nlohmann::json::object();
 	if (v.ClientId) {
@@ -19480,6 +20634,39 @@ inline void from_json(const nlohmann::json& j, PointsLeaderboardScrollLabelParts
 	}
 }
 
+inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v) {
+	j = nlohmann::json::object();
+	if (v.ClientId) {
+		j["ClientId"] = *v.ClientId;
+	}
+	j["PublicKey"] = v.PublicKey;
+	j["PublicKeyHash"] = v.PublicKeyHash;
+	j["DisplayHash"] = v.DisplayHash;
+	j["GroupedHash"] = v.GroupedHash;
+}
+inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ClientId = std::move(tmp);
+	}
+	if (auto it = j.find("PublicKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PublicKey);
+	}
+	if (auto it = j.find("PublicKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PublicKeyHash);
+	}
+	if (auto it = j.find("DisplayHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DisplayHash);
+	}
+	if (auto it = j.find("GroupedHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GroupedHash);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const PostQuantumUnavailable& v) {
 	j = nlohmann::json::object();
 	if (v.location) {
@@ -19972,6 +21159,27 @@ inline void from_json(const nlohmann::json& j, ProviderAppearanceHistogram& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ProviderCarrier& v) {
+	j = nlohmann::json::object();
+	j["carrier_id"] = v.carrier_id;
+	j["name"] = v.name;
+	j["provider_count"] = v.provider_count;
+}
+inline void from_json(const nlohmann::json& j, ProviderCarrier& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("carrier_id"); it != j.end() && !it->is_null()) {
+		it->get_to(v.carrier_id);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("provider_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.provider_count);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ProviderFamilyTransportStatus& v) {
 	j = nlohmann::json::object();
 	j["HasIpv4"] = v.HasIpv4;
@@ -20209,6 +21417,87 @@ inline void from_json(const nlohmann::json& j, ProviderSpec& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
+	j = nlohmann::json::object();
+	if (v.ClientId) {
+		j["ClientId"] = *v.ClientId;
+	}
+	j["Country"] = v.Country;
+	j["CountryCode"] = v.CountryCode;
+	j["Region"] = v.Region;
+	j["City"] = v.City;
+	j["State"] = v.State;
+	j["HasLatency"] = v.HasLatency;
+	j["LatencyMillis"] = v.LatencyMillis;
+	j["HasSpeed"] = v.HasSpeed;
+	j["SpeedBytesPerSecond"] = v.SpeedBytesPerSecond;
+	j["Slow"] = v.Slow;
+	j["LatencyProgress"] = v.LatencyProgress;
+	j["SpeedProgress"] = v.SpeedProgress;
+	j["InTest"] = v.InTest;
+	j["Indicator"] = v.Indicator;
+	j["IndicatorProgress"] = v.IndicatorProgress;
+	j["Tone"] = v.Tone;
+}
+inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ClientId = std::move(tmp);
+	}
+	if (auto it = j.find("Country"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Country);
+	}
+	if (auto it = j.find("CountryCode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CountryCode);
+	}
+	if (auto it = j.find("Region"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Region);
+	}
+	if (auto it = j.find("City"); it != j.end() && !it->is_null()) {
+		it->get_to(v.City);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("HasLatency"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasLatency);
+	}
+	if (auto it = j.find("LatencyMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LatencyMillis);
+	}
+	if (auto it = j.find("HasSpeed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasSpeed);
+	}
+	if (auto it = j.find("SpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedBytesPerSecond);
+	}
+	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Slow);
+	}
+	if (auto it = j.find("LatencyProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LatencyProgress);
+	}
+	if (auto it = j.find("SpeedProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedProgress);
+	}
+	if (auto it = j.find("InTest"); it != j.end() && !it->is_null()) {
+		it->get_to(v.InTest);
+	}
+	if (auto it = j.find("Indicator"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Indicator);
+	}
+	if (auto it = j.find("IndicatorProgress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.IndicatorProgress);
+	}
+	if (auto it = j.find("Tone"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Tone);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ProviderStatusCountry& v) {
 	j = nlohmann::json::object();
 	j["country_code"] = v.country_code;
@@ -20437,35 +21726,6 @@ inline void from_json(const nlohmann::json& j, RedeemBalanceCodeError& v) {
 	}
 }
 
-inline void to_json(nlohmann::json& j, const RedeemBalanceCodePro& v) {
-	j = nlohmann::json::object();
-	if (v.start_time) {
-		j["start_time"] = *v.start_time;
-	}
-	if (v.end_time) {
-		j["end_time"] = *v.end_time;
-	}
-	j["queued"] = v.queued;
-}
-inline void from_json(const nlohmann::json& j, RedeemBalanceCodePro& v) {
-	if (!j.is_object()) {
-		return;
-	}
-	if (auto it = j.find("start_time"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.start_time = std::move(tmp);
-	}
-	if (auto it = j.find("end_time"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.end_time = std::move(tmp);
-	}
-	if (auto it = j.find("queued"); it != j.end() && !it->is_null()) {
-		it->get_to(v.queued);
-	}
-}
-
 inline void to_json(nlohmann::json& j, const RedeemBalanceCodeTransferBalance& v) {
 	j = nlohmann::json::object();
 	if (v.transfer_balance_id) {
@@ -20651,6 +21911,88 @@ inline void from_json(const nlohmann::json& j, ReengageWelcomeBack& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ReferralCodeEntrySnapshot& v) {
+	j = nlohmann::json::object();
+	j["code"] = v.code;
+	j["verdict"] = v.verdict;
+	j["create_code"] = v.create_code;
+}
+inline void from_json(const nlohmann::json& j, ReferralCodeEntrySnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.code);
+	}
+	if (auto it = j.find("verdict"); it != j.end() && !it->is_null()) {
+		it->get_to(v.verdict);
+	}
+	if (auto it = j.find("create_code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.create_code);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ReferralSnapshot& v) {
+	j = nlohmann::json::object();
+	j["load_state"] = v.load_state;
+	j["referral_code"] = v.referral_code;
+	j["total_referrals"] = v.total_referrals;
+	j["paid_referrals"] = v.paid_referrals;
+	j["earned_gib_per_day"] = v.earned_gib_per_day;
+	j["max_referrals"] = v.max_referrals;
+	j["bonus_gib_per_day"] = v.bonus_gib_per_day;
+	j["referred_bonus_gib_per_day"] = v.referred_bonus_gib_per_day;
+	j["capped"] = v.capped;
+	j["has_referral_network"] = v.has_referral_network;
+	j["referral_network_state"] = v.referral_network_state;
+	j["referral_network_name"] = v.referral_network_name;
+	j["referral_network_updating"] = v.referral_network_updating;
+}
+inline void from_json(const nlohmann::json& j, ReferralSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("load_state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.load_state);
+	}
+	if (auto it = j.find("referral_code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.referral_code);
+	}
+	if (auto it = j.find("total_referrals"); it != j.end() && !it->is_null()) {
+		it->get_to(v.total_referrals);
+	}
+	if (auto it = j.find("paid_referrals"); it != j.end() && !it->is_null()) {
+		it->get_to(v.paid_referrals);
+	}
+	if (auto it = j.find("earned_gib_per_day"); it != j.end() && !it->is_null()) {
+		it->get_to(v.earned_gib_per_day);
+	}
+	if (auto it = j.find("max_referrals"); it != j.end() && !it->is_null()) {
+		it->get_to(v.max_referrals);
+	}
+	if (auto it = j.find("bonus_gib_per_day"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bonus_gib_per_day);
+	}
+	if (auto it = j.find("referred_bonus_gib_per_day"); it != j.end() && !it->is_null()) {
+		it->get_to(v.referred_bonus_gib_per_day);
+	}
+	if (auto it = j.find("capped"); it != j.end() && !it->is_null()) {
+		it->get_to(v.capped);
+	}
+	if (auto it = j.find("has_referral_network"); it != j.end() && !it->is_null()) {
+		it->get_to(v.has_referral_network);
+	}
+	if (auto it = j.find("referral_network_state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.referral_network_state);
+	}
+	if (auto it = j.find("referral_network_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.referral_network_name);
+	}
+	if (auto it = j.find("referral_network_updating"); it != j.end() && !it->is_null()) {
+		it->get_to(v.referral_network_updating);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const RefreshJwtResultError& v) {
 	j = nlohmann::json::object();
 	j["message"] = v.message;
@@ -20829,6 +22171,24 @@ inline void to_json(nlohmann::json& j, const ReliabilityMetrics& v) {
 	j["AffinityPerformanceSamples"] = v.AffinityPerformanceSamples;
 	j["AffinityPerformanceDonorBypasses"] = v.AffinityPerformanceDonorBypasses;
 	j["AffinityPerformanceCandidatesFiltered"] = v.AffinityPerformanceCandidatesFiltered;
+	j["NoSendAckRemovals1Silent"] = v.NoSendAckRemovals1Silent;
+	j["NoSendAckRemovals1Signaled"] = v.NoSendAckRemovals1Signaled;
+	j["NoSendAckRemovals2Silent"] = v.NoSendAckRemovals2Silent;
+	j["NoSendAckRemovals2Signaled"] = v.NoSendAckRemovals2Signaled;
+	j["NoSendAckRemovals3Silent"] = v.NoSendAckRemovals3Silent;
+	j["NoSendAckRemovals3Signaled"] = v.NoSendAckRemovals3Signaled;
+	j["NoReceiveAckRemovals1Silent"] = v.NoReceiveAckRemovals1Silent;
+	j["NoReceiveAckRemovals1Signaled"] = v.NoReceiveAckRemovals1Signaled;
+	j["NoReceiveAckRemovals2Silent"] = v.NoReceiveAckRemovals2Silent;
+	j["NoReceiveAckRemovals2Signaled"] = v.NoReceiveAckRemovals2Signaled;
+	j["NoReceiveAckRemovals3Silent"] = v.NoReceiveAckRemovals3Silent;
+	j["NoReceiveAckRemovals3Signaled"] = v.NoReceiveAckRemovals3Signaled;
+	j["NoReceiveSynRemovals1Silent"] = v.NoReceiveSynRemovals1Silent;
+	j["NoReceiveSynRemovals1Signaled"] = v.NoReceiveSynRemovals1Signaled;
+	j["NoReceiveSynRemovals2Silent"] = v.NoReceiveSynRemovals2Silent;
+	j["NoReceiveSynRemovals2Signaled"] = v.NoReceiveSynRemovals2Signaled;
+	j["NoReceiveSynRemovals3Silent"] = v.NoReceiveSynRemovals3Silent;
+	j["NoReceiveSynRemovals3Signaled"] = v.NoReceiveSynRemovals3Signaled;
 }
 inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	if (!j.is_object()) {
@@ -20932,6 +22292,60 @@ inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v) {
 	}
 	if (auto it = j.find("AffinityPerformanceCandidatesFiltered"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AffinityPerformanceCandidatesFiltered);
+	}
+	if (auto it = j.find("NoSendAckRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals1Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals1Signaled);
+	}
+	if (auto it = j.find("NoSendAckRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals2Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals2Signaled);
+	}
+	if (auto it = j.find("NoSendAckRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals3Silent);
+	}
+	if (auto it = j.find("NoSendAckRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoSendAckRemovals3Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals1Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals1Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals2Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals2Signaled);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals3Silent);
+	}
+	if (auto it = j.find("NoReceiveAckRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveAckRemovals3Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals1Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals1Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals1Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals1Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals2Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals2Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals2Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals2Signaled);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals3Silent"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals3Silent);
+	}
+	if (auto it = j.find("NoReceiveSynRemovals3Signaled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoReceiveSynRemovals3Signaled);
 	}
 }
 
@@ -23761,6 +25175,7 @@ inline void to_json(nlohmann::json& j, const SnTopRow& v) {
 	j["measurable"] = v.measurable;
 	j["verify_eligible"] = v.verify_eligible;
 	j["claim_prompt"] = v.claim_prompt;
+	j["close_to_line"] = v.close_to_line;
 	j["is_me"] = v.is_me;
 	if (v.fleets) {
 		j["fleets"] = *v.fleets;
@@ -23811,6 +25226,9 @@ inline void from_json(const nlohmann::json& j, SnTopRow& v) {
 	}
 	if (auto it = j.find("claim_prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.claim_prompt);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
 	}
 	if (auto it = j.find("is_me"); it != j.end() && !it->is_null()) {
 		it->get_to(v.is_me);
@@ -23972,6 +25390,27 @@ inline void from_json(const nlohmann::json& j, SnTopSnapshot& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SnTopTile& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["action"] = v.action;
+	j["close_to_line"] = v.close_to_line;
+}
+inline void from_json(const nlohmann::json& j, SnTopTile& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	j = nlohmann::json::object();
 	if (v.snapshot) {
@@ -23979,6 +25418,9 @@ inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	}
 	if (v.me) {
 		j["me"] = *v.me;
+	}
+	if (v.tile) {
+		j["tile"] = *v.tile;
 	}
 	if (v.error) {
 		j["error"] = *v.error;
@@ -23997,6 +25439,11 @@ inline void from_json(const nlohmann::json& j, SnTopMeResult& v) {
 		SnTopMe tmp{};
 		it->get_to(tmp);
 		v.me = std::move(tmp);
+	}
+	if (auto it = j.find("tile"); it != j.end() && !it->is_null()) {
+		SnTopTile tmp{};
+		it->get_to(tmp);
+		v.tile = std::move(tmp);
 	}
 	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
 		ApiError tmp{};
@@ -24488,6 +25935,23 @@ inline void from_json(const nlohmann::json& j, SolanaWalletFailure& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const StayOnExit& v) {
+	j = nlohmann::json::object();
+	j["State"] = v.State;
+	j["ExtenderIp"] = v.ExtenderIp;
+}
+inline void from_json(const nlohmann::json& j, StayOnExit& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("ExtenderIp"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ExtenderIp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const StripeCreateCheckoutSessionArgs& v) {
 	j = nlohmann::json::object();
 	j["item_id"] = v.item_id;
@@ -24921,6 +26385,7 @@ inline void to_json(nlohmann::json& j, const StripePricesResult& v) {
 	j["yearly_usd"] = v.yearly_usd;
 	j["monthly_usd"] = v.monthly_usd;
 	j["publishable_key"] = v.publishable_key;
+	j["yearly_trial_days"] = v.yearly_trial_days;
 	if (v.onboarding_coupon_id) {
 		j["onboarding_coupon_id"] = *v.onboarding_coupon_id;
 	}
@@ -24953,6 +26418,9 @@ inline void from_json(const nlohmann::json& j, StripePricesResult& v) {
 	}
 	if (auto it = j.find("publishable_key"); it != j.end() && !it->is_null()) {
 		it->get_to(v.publishable_key);
+	}
+	if (auto it = j.find("yearly_trial_days"); it != j.end() && !it->is_null()) {
+		it->get_to(v.yearly_trial_days);
 	}
 	if (auto it = j.find("onboarding_coupon_id"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -26226,6 +27694,31 @@ inline void from_json(const nlohmann::json& j, UploadLogsResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const UserAuthClassification& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["valid"] = v.valid;
+	j["can_continue"] = v.can_continue;
+	j["continue_shows_phone_format"] = v.continue_shows_phone_format;
+}
+inline void from_json(const nlohmann::json& j, UserAuthClassification& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("valid"); it != j.end() && !it->is_null()) {
+		it->get_to(v.valid);
+	}
+	if (auto it = j.find("can_continue"); it != j.end() && !it->is_null()) {
+		it->get_to(v.can_continue);
+	}
+	if (auto it = j.find("continue_shows_phone_format"); it != j.end() && !it->is_null()) {
+		it->get_to(v.continue_shows_phone_format);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ValidateReferralCodeArgs& v) {
 	j = nlohmann::json::object();
 	j["referral_code"] = v.referral_code;
@@ -26815,8 +28308,11 @@ using AccountSignInRequiredListener = std::function<void()>;
 using AccountWalletsListener = std::function<void()>;
 using ActiveNetworkSpaceChangeListener = std::function<void(NetworkSpace network_space)>;
 using AddAuthCallback = std::function<void(std::optional<AddAuthResult> result, std::optional<std::string> err_param)>;
+using AdvancedProviderSettingsChangeListener = std::function<void()>;
+using AdvancedSettingsListener = std::function<void(std::optional<AdvancedSettingsSnapshot> snapshot)>;
 using AllowForegroundChangeListener = std::function<void(bool allow_foreground)>;
 using AllowProductUpdatesListener = std::function<void(bool p0)>;
+using AppearanceChangeListener = std::function<void(std::string appearance)>;
 using AuthCodeCreateCallback = std::function<void(std::optional<AuthCodeCreateResult> result, std::optional<std::string> err_param)>;
 using AuthCodeLoginCallback = std::function<void(std::optional<AuthCodeLoginResult> result, std::optional<std::string> err_param)>;
 using AuthEmailChangeCallback = std::function<void(std::optional<AuthEmailChangeResult> result, std::optional<std::string> err_param)>;
@@ -26849,6 +28345,7 @@ using BlockActionStatsListener = std::function<void()>;
 using BlockActionWindowChangeListener = std::function<void(std::optional<BlockActionWindow> block_action_window)>;
 using BlockActionsListener = std::function<void()>;
 using BlockStatsChangeListener = std::function<void(std::optional<BlockStats> block_stats)>;
+using BlockedLocationsListener = std::function<void()>;
 using BlockerEnabledChangeListener = std::function<void(bool blocker_enabled)>;
 using CanPromptIntroFunnelChangeListener = std::function<void(bool can_prompt_intro_funnel)>;
 using CanReferChangeListener = std::function<void(bool can_refer)>;
@@ -26861,14 +28358,18 @@ using ClientLimitStatusChangeListener = std::function<void(std::optional<ClientL
 using ClientRefreshIntegrityListener = std::function<void(ClientRefreshIntegrityNotice notice)>;
 using ClientSessionListener = std::function<void(ClientSessionSnapshot snapshot)>;
 using CommitCallback = std::function<void(bool success)>;
+using ConnectAdmissionCallback = std::function<void(std::string admission)>;
 using ConnectChangeListener = std::function<void(bool connect_enabled)>;
 using ConnectLocationChangeListener = std::function<void(std::optional<ConnectLocation> location)>;
+using ConnectSnapshotListener = std::function<void(std::optional<ConnectSnapshot> snapshot)>;
+using ConnectStartGateListener = std::function<void()>;
 using ConnectedProviderLocationChangeListener = std::function<void()>;
 using ConnectionStatusListener = std::function<void()>;
 using ContractDetailsChangeListener = std::function<void(std::optional<ContractDetails> contract_details)>;
 using ContractRowsListener = std::function<void()>;
 using ContractStatsChangeListener = std::function<void(std::optional<ContractStats> contract_stats)>;
 using ContractStatusChangeListener = std::function<void(std::optional<ContractStatus> contract_status)>;
+using CrashReportListener = std::function<void(std::optional<CrashReportSnapshot> snapshot)>;
 using CreateAccountWalletCallback = std::function<void(std::optional<CreateAccountWalletResult> result, std::optional<std::string> err_param)>;
 using CreateApiKeyCallback = std::function<void(std::optional<CreateApiKeyResult> result, std::optional<std::string> err_param)>;
 using CreateProxyWgConfigCallback = std::function<void(std::optional<CreateProxyWgConfigResult> result, std::optional<std::string> err_param)>;
@@ -26876,6 +28377,7 @@ using CryptoInvoiceListener = std::function<void()>;
 using CryptoPaymentAssetsCallback = std::function<void(std::optional<CryptoPaymentAssetsResult> result, std::optional<std::string> err_param)>;
 using CryptoPaymentIntentCallback = std::function<void(std::optional<CryptoPaymentIntentResult> result, std::optional<std::string> err_param)>;
 using CryptoPaymentStatusCallback = std::function<void(std::optional<CryptoPaymentStatusResult> result, std::optional<std::string> err_param)>;
+using DataLeaderboardListener = std::function<void()>;
 using DefaultLocationChangeListener = std::function<void(std::optional<ConnectLocation> location)>;
 using DeleteApiKeyCallback = std::function<void(std::optional<DeleteApiKeyResult> result, std::optional<std::string> err_param)>;
 using DeviceConfigurationChangedListener = std::function<void()>;
@@ -26885,6 +28387,7 @@ using DnsLookupWindowChangeListener = std::function<void(std::optional<DnsLookup
 using DnsLookupsListener = std::function<void()>;
 using DnsResolverSettingsChangeListener = std::function<void(std::optional<DnsResolverSettings> dns_resolver_settings)>;
 using DnsResolverStatusChangeListener = std::function<void(std::optional<DnsResolverStatus> dns_resolver_status)>;
+using ExitFilterStatusChangeListener = std::function<void(std::string exit_filter_status)>;
 using ExtenderProvideStatusChangeListener = std::function<void(std::optional<ExtenderProvideStatus> status)>;
 using ExtenderStatusChangeListener = std::function<void(std::optional<ExtenderStatus> status)>;
 using ExtenderViewControllerListener = std::function<void(std::optional<ExtenderStatus> status)>;
@@ -26892,6 +28395,7 @@ using FeedbackSendErrorListener = std::function<void(std::string p0)>;
 using FeedbackSendSuccessListener = std::function<void()>;
 using FilteredLocationsListener = std::function<void(std::optional<FilteredLocations> locations, std::string state)>;
 using FindLocationsCallback = std::function<void(std::optional<FindLocationsResult> result, std::optional<std::string> err_param)>;
+using FindProviderCarriersCallback = std::function<void(std::optional<FindProviderCarriersResult> result, std::optional<std::string> err_param)>;
 using FindProviders2Callback = std::function<void(std::optional<FindProviders2Result> result, std::optional<std::string> err_param)>;
 using FindProvidersCallback = std::function<void(std::optional<FindProvidersResult> result, std::optional<std::string> err_param)>;
 using FlowOwnerLookup = std::function<std::string(int64_t version, int64_t protocol, std::string source_ip, int64_t source_port, std::string destination_ip, int64_t destination_port)>;
@@ -26938,6 +28442,7 @@ using NetworkClientsListener = std::function<void(std::optional<NetworkClientInf
 using NetworkCreateCallback = std::function<void(std::optional<NetworkCreateResult> result, std::optional<std::string> err_param)>;
 using NetworkDeleteCallback = std::function<void(std::optional<NetworkDeleteResult> result, std::optional<std::string> err_param)>;
 using NetworkMenuChangeListener = std::function<void(std::optional<NetworkMenuSnapshot> snapshot)>;
+using NetworkNameCheckListener = std::function<void(std::optional<NetworkNameCheckSnapshot> snapshot)>;
 using NetworkPeersChangeListener = std::function<void(std::optional<NetworkPeers> network_peers)>;
 using NetworkSessionsChangeListener = std::function<void(NetworkSessionsRevision revision)>;
 using NetworkSpaceUpdate = std::function<void(std::optional<NetworkSpaceValues> values)>;
@@ -26970,6 +28475,7 @@ using ProvidePausedChangeListener = std::function<void(bool provide_paused)>;
 using ProvideSecretKeysListener = std::function<void(std::optional<ProvideSecretKeyList> provide_secret_key_list)>;
 using ProvideShareStatusChangeListener = std::function<void(std::optional<ProvideShareStatus> status)>;
 using ProviderIdentityChangeListener = std::function<void()>;
+using ProviderSpeedCheckListener = std::function<void()>;
 using ProviderStatusListener = std::function<void()>;
 using ProviderTransportSettingsChangeListener = std::function<void(std::optional<TransportSettings> transport_settings)>;
 using ProviderTransportStatusChangeListener = std::function<void(std::optional<TransportStatus> transport_status)>;
@@ -26979,9 +28485,13 @@ using PurchaseConfirmationListener = std::function<void(std::string state)>;
 using ReceivePacket = std::function<void(int64_t ip_version, int64_t ip_protocol, const uint8_t* packet, int32_t packet_len)>;
 using ReceivePacketBatch = std::function<void(const uint8_t* packet_batch_bytes, int32_t packet_batch_bytes_len)>;
 using ReceivePackets = std::function<void(PacketBatch packet_batch)>;
+using RedeemBalanceCodeAndClassifyCallback = std::function<void(std::optional<BalanceCodeRedeemClassification> result, std::optional<std::string> err_param)>;
 using RedeemBalanceCodeCallback = std::function<void(std::optional<RedeemBalanceCodeResult> result, std::optional<std::string> err_param)>;
+using ReferralCodeEntryListener = std::function<void(std::optional<ReferralCodeEntrySnapshot> snapshot)>;
 using ReferralCodeFetchErrorListener = std::function<void(std::string p0)>;
 using ReferralCodeListener = std::function<void(std::string p0)>;
+using ReferralNetworkUpdateCallback = std::function<void(std::string outcome)>;
+using ReferralSnapshotListener = std::function<void(std::optional<ReferralSnapshot> snapshot)>;
 using RefreshJwtCallback = std::function<void(std::optional<RefreshJwtResult> result, std::optional<std::string> err_param)>;
 using RegenerateSeedphraseCallback = std::function<void(std::optional<RegenerateSeedphraseResult> result, std::optional<std::string> err_param)>;
 using RemoteChangeListener = std::function<void(bool remote_connected)>;
@@ -27057,6 +28567,7 @@ using SubprotocolsQueryCallback = std::function<void(std::optional<IntList> subp
 using SubscriptionBalanceCallback = std::function<void(std::optional<SubscriptionBalanceResult> result, std::optional<std::string> err_param)>;
 using SubscriptionBalanceChangeListener = std::function<void()>;
 using SubscriptionBalanceFetchErrorListener = std::function<void(std::string p0)>;
+using SubscriptionBalanceRefreshCallback = std::function<void(bool ok_param)>;
 using SubscriptionCreatePaymentIdCallback = std::function<void(std::optional<SubscriptionCreatePaymentIdResult> result, std::optional<std::string> err_param)>;
 using SubscriptionDetailsCallback = std::function<void(std::optional<SubscriptionDetailsResult> result, std::optional<std::string> err_param)>;
 using SubscriptionJwtOutOfSyncListener = std::function<void(bool server_is_pro)>;
@@ -27138,6 +28649,7 @@ public:
 	Sub addDnsResolverStatusChangeListener(DnsResolverStatusChangeListener listener) const;
 	Sub addEgressContractDetailsChangeListener(ContractDetailsChangeListener listener) const;
 	Sub addEgressContractStatsChangeListener(ContractStatsChangeListener listener) const;
+	Sub addExitFilterStatusChangeListener(ExitFilterStatusChangeListener listener) const;
 	Sub addExtenderProvideStatusChangeListener(ExtenderProvideStatusChangeListener listener) const;
 	Sub addExtenderStatusChangeListener(ExtenderStatusChangeListener listener) const;
 	Sub addHotspotProxyDeviceEventListener(HotspotProxyDeviceEventListener listener) const;
@@ -27206,6 +28718,7 @@ public:
 	bool getDone() const;
 	std::optional<ContractDetailsList> getEgressContractDetails() const;
 	std::optional<ContractStats> getEgressContractStats() const;
+	std::string getExitFilterStatus() const;
 	std::optional<ExtenderProvideStatus> getExtenderProvideStatus() const;
 	std::optional<ExtenderStats> getExtenderStats() const;
 	std::optional<ExtenderStatus> getExtenderStatus() const;
@@ -27265,6 +28778,7 @@ public:
 	void resetExtenders() const;
 	bool retryClientLimit() const;
 	bool retryClientLimitAfterChange() const;
+	bool rotateUniqueIp() const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
 	void setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const;
@@ -27297,6 +28811,8 @@ public:
 	void setTunnelStarted(bool tunnel_started) const;
 	void setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const;
 	void shuffle() const;
+	bool stopTestingConnectedProviders() const;
+	int64_t testConnectedProviders() const;
 	void uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const;
 };
 
@@ -27326,6 +28842,32 @@ public:
 	void start() const;
 	void stop() const;
 	void walletValidateAddress(const std::string& address, WalletValidateAddressCallback callback) const;
+};
+
+class AdvancedSettingsViewController final : public detail::Handle {
+public:
+	AdvancedSettingsViewController() = default;
+	explicit AdvancedSettingsViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(AdvancedSettingsListener listener) const;
+	void close() const;
+	std::optional<AdvancedSettingsSnapshot> getSnapshot() const;
+	void reloadCarriers() const;
+	void removeProvider(const std::string& client_id) const;
+	void removeSlowProviders() const;
+	void resetToDefaults() const;
+	void setCarrier(const std::string& carrier_id, const std::string& carrier_name) const;
+	void setCarriersWanted(bool wanted) const;
+	void setFixedIpBackup(const std::optional<ConnectLocation>& location) const;
+	void setMaxProviders(int64_t max_providers) const;
+	void setMinProviders(int64_t min_providers) const;
+	void setResidentialOnly(bool residential_only) const;
+	void setUniqueIp(bool unique_ip) const;
+	void start() const;
+	void stepMaxProviders(int64_t step) const;
+	void stepMinProviders(int64_t step) const;
+	void stop() const;
+	void stopTest() const;
+	void testConnectedProviders() const;
 };
 
 class Api final : public detail::Handle {
@@ -27375,6 +28917,7 @@ public:
 	void deviceSetName(const std::optional<DeviceSetNameArgs>& device_set_name, DeviceSetNameCallback callback) const;
 	void dismissAccountSignInNotice() const;
 	void findLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
+	void findProviderCarriers(const std::optional<FindProviderCarriersArgs>& args, FindProviderCarriersCallback callback) const;
 	void findProviderLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
 	void findProviders(const std::optional<FindProvidersArgs>& find_providers, FindProvidersCallback callback) const;
 	void findProviders2(const std::optional<FindProviders2Args>& find_providers2, FindProviders2Callback callback) const;
@@ -27421,11 +28964,17 @@ public:
 	void onboardingClick(const std::optional<OnboardingClickArgs>& args, OnboardingClickCallback callback) const;
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
+	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
+	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
+	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
+	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
+	ReferralCodeViewController openReferralCodeViewController() const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
+	void redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const;
 	void refreshJwt(RefreshJwtCallback callback) const;
 	std::optional<RefreshJwtResult> refreshJwtSync() const;
 	void regenerateSeedphrase(const std::optional<RegenerateSeedphraseArgs>& args, RegenerateSeedphraseCallback callback) const;
@@ -27600,6 +29149,22 @@ public:
 	void stop() const;
 };
 
+class BlockedLocationsViewController final : public detail::Handle {
+public:
+	BlockedLocationsViewController() = default;
+	explicit BlockedLocationsViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addBlockedLocationsListener(BlockedLocationsListener listener) const;
+	void block(const std::optional<ConnectLocation>& location) const;
+	void clearError() const;
+	void close() const;
+	std::optional<BlockedLocationsSnapshot> getSnapshot() const;
+	void refresh() const;
+	void setCandidateQuery(const std::string& query) const;
+	void start() const;
+	void stop() const;
+	void unblock(const std::optional<BlockedLocation>& location) const;
+};
+
 class ClientEventQueue final : public detail::Handle {
 public:
 	ClientEventQueue() = default;
@@ -27742,6 +29307,22 @@ public:
 	int64_t getWindowTargetSize() const;
 };
 
+class ConnectStartGate final : public detail::Handle {
+public:
+	ConnectStartGate() = default;
+	explicit ConnectStartGate(uint64_t h) : detail::Handle(h) {}
+	Sub addChangeListener(ConnectStartGateListener listener) const;
+	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
+	void cancelStartWait() const;
+	bool getInsufficientBalance() const;
+	bool getOutOfBalance() const;
+	bool getStartWaiting() const;
+	void setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const;
+	void setAccountPro(bool pro) const;
+	void setConfirmingPurchase(bool confirming_purchase) const;
+	void setContractInsufficientBalance(bool insufficient_balance) const;
+};
+
 class ConnectViewController final : public detail::Handle {
 public:
 	ConnectViewController() = default;
@@ -27752,6 +29333,8 @@ public:
 	Sub addLocationMatchListener(LocationMatchListener listener) const;
 	Sub addPostQuantumUnavailableListener(PostQuantumUnavailableListener listener) const;
 	Sub addSelectedLocationListener(SelectedLocationListener listener) const;
+	Sub addSnapshotListener(ConnectSnapshotListener listener) const;
+	std::string admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const;
 	void close() const;
 	void connect(const std::optional<ConnectLocation>& location) const;
 	void connectBestAvailable() const;
@@ -27765,6 +29348,7 @@ public:
 	std::optional<LocationMatch> getLocationMatch() const;
 	std::optional<PostQuantumUnavailable> getPostQuantumUnavailable() const;
 	std::optional<ConnectLocation> getSelectedLocation() const;
+	std::optional<ConnectSnapshot> getSnapshot() const;
 	void start() const;
 	void stop() const;
 };
@@ -27805,6 +29389,25 @@ public:
 	void stop() const;
 };
 
+class CrashReportStore final : public detail::Handle {
+public:
+	CrashReportStore() = default;
+	explicit CrashReportStore(uint64_t h) : detail::Handle(h) {}
+};
+
+class CrashReportViewController final : public detail::Handle {
+public:
+	CrashReportViewController() = default;
+	explicit CrashReportViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addCrashReportListener(CrashReportListener listener) const;
+	void close() const;
+	void dontSend() const;
+	std::optional<CrashReportSnapshot> getSnapshot() const;
+	void send() const;
+	void start() const;
+	void stop() const;
+};
+
 class CryptoInvoiceViewController final : public detail::Handle {
 public:
 	CryptoInvoiceViewController() = default;
@@ -27819,6 +29422,20 @@ public:
 	void setPaymentMethod(const std::string& method) const;
 	void start() const;
 	void startInvoice(const std::string& asset, const std::string& plan, const std::string& item_id, const std::string& storefront_country) const;
+	void stop() const;
+};
+
+class DataLeaderboardViewController final : public detail::Handle {
+public:
+	DataLeaderboardViewController() = default;
+	explicit DataLeaderboardViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addDataLeaderboardListener(DataLeaderboardListener listener) const;
+	void close() const;
+	std::optional<LeaderboardEarnersList> getEarners() const;
+	std::string getLoad() const;
+	bool isRefreshing() const;
+	void refresh() const;
+	void start() const;
 	void stop() const;
 };
 
@@ -27839,6 +29456,7 @@ public:
 	void closeContractDetailsViewController(const ContractDetailsViewController& vc) const;
 	void closeContractViewController(const ContractViewController& vc) const;
 	void closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const;
+	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
@@ -27849,6 +29467,7 @@ public:
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
 	void closeProxyViewController(const ProxyViewController& vc) const;
+	void closeReferralCodeViewController(const ReferralCodeViewController& vc) const;
 	void closeRpcServer() const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
@@ -27887,6 +29506,7 @@ public:
 	void notifyNetworkChange() const;
 	AccountPreferencesViewController openAccountPreferencesViewController() const;
 	AccountViewController openAccountViewController() const;
+	AdvancedSettingsViewController openAdvancedSettingsViewController() const;
 	BlockActionViewController openBlockActionViewController() const;
 	ContractDetailsViewController openClientContractDetailsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
@@ -27894,6 +29514,7 @@ public:
 	ContractDetailsViewController openContractDetailsViewController() const;
 	ContractViewController openContractViewController() const;
 	CryptoInvoiceViewController openCryptoInvoiceViewController() const;
+	DataLeaderboardViewController openDataLeaderboardViewController() const;
 	DevicesViewController openDevicesViewController() const;
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
@@ -27907,6 +29528,7 @@ public:
 	ProvideViewController openProvideViewController() const;
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
+	ProviderSpeedCheckViewController openProviderSpeedCheckViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
@@ -28041,6 +29663,7 @@ public:
 	void closeContractDetailsViewController(const ContractDetailsViewController& vc) const;
 	void closeContractViewController(const ContractViewController& vc) const;
 	void closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const;
+	void closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const;
 	void closeDevicesViewController(const DevicesViewController& vc) const;
 	void closeDnsLookupViewController(const DnsLookupViewController& vc) const;
 	void closeLocationsViewController(const LocationsViewController& vc) const;
@@ -28051,6 +29674,7 @@ public:
 	void closeProviderLocationsViewController(const ProviderLocationsViewController& vc) const;
 	void closeProviderStatusViewController(const ProviderStatusViewController& vc) const;
 	void closeProxyViewController(const ProxyViewController& vc) const;
+	void closeReferralCodeViewController(const ReferralCodeViewController& vc) const;
 	void closeViewController(ViewController vc) const;
 	void connectSnWallet(const std::string& coldkey_ss58, const std::string& signature, const std::string& message, SnConnectWalletCallback callback) const;
 	bool dropExit(const std::string& exit_client_id) const;
@@ -28071,6 +29695,7 @@ public:
 	int64_t migrateExit(const std::string& exit_client_id) const;
 	AccountPreferencesViewController openAccountPreferencesViewController() const;
 	AccountViewController openAccountViewController() const;
+	AdvancedSettingsViewController openAdvancedSettingsViewController() const;
 	BlockActionViewController openBlockActionViewController() const;
 	ContractDetailsViewController openClientContractDetailsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
@@ -28078,6 +29703,7 @@ public:
 	ContractDetailsViewController openContractDetailsViewController() const;
 	ContractViewController openContractViewController() const;
 	CryptoInvoiceViewController openCryptoInvoiceViewController() const;
+	DataLeaderboardViewController openDataLeaderboardViewController() const;
 	DevicesViewController openDevicesViewController() const;
 	DnsLookupViewController openDnsLookupViewController() const;
 	ExtenderViewController openExtenderViewController() const;
@@ -28091,6 +29717,7 @@ public:
 	ProvideViewController openProvideViewController() const;
 	ContractDetailsViewController openProviderContractDetailsViewController() const;
 	ProviderLocationsViewController openProviderLocationsViewController() const;
+	ProviderSpeedCheckViewController openProviderSpeedCheckViewController() const;
 	ProviderStatusViewController openProviderStatusViewController() const;
 	ProxyViewController openProxyViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
@@ -28192,6 +29819,7 @@ public:
 	void close() const;
 	std::optional<ExtenderShareDecodeResult> decodeShare(const std::string& text) const;
 	void extenderStatusChanged(const std::optional<ExtenderStatus>& status) const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	std::optional<ExtenderSeedStatus> getSeedStatus() const;
 	std::optional<ExtenderSettings> getSettings() const;
 	std::optional<ExtenderStatus> getStatus() const;
@@ -28200,6 +29828,7 @@ public:
 	std::optional<ExtenderSeedImportResult> importSeedFile(const std::string& path) const;
 	std::optional<ExtenderImportResult> importShare(const std::string& text, bool use_settings) const;
 	std::optional<ExtenderSettings> resetExtenders() const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	std::optional<ExtenderSettings> setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const;
 	void start() const;
 	void stop() const;
@@ -28258,11 +29887,16 @@ class LocalState final : public detail::Handle {
 public:
 	LocalState() = default;
 	explicit LocalState(uint64_t h) : detail::Handle(h) {}
+	Sub addAdvancedProviderSettingsChangeListener(AdvancedProviderSettingsChangeListener listener) const;
+	Sub addAppearanceChangeListener(AppearanceChangeListener listener) const;
 	void addExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	void addFavoriteLocation(const std::optional<ConnectLocation>& location) const;
+	std::optional<PerformanceProfile> buildPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct, bool post_quantum_encryption) const;
 	void close() const;
+	std::optional<AdvancedSummaryItemList> getAdvancedSummary() const;
 	bool getAllowForeground() const;
 	bool getAlwaysUseExtenders() const;
+	std::string getAppearance() const;
 	LocalAuthStateSnapshot getAuthStateSnapshot() const;
 	std::optional<BlockActionOverrideList> getBlockActionOverrides() const;
 	bool getBlockerEnabled() const;
@@ -28271,6 +29905,8 @@ public:
 	bool getCanPromptIntroFunnel() const;
 	bool getCanRefer() const;
 	bool getCanShowRatingDialog() const;
+	std::string getCarrierId() const;
+	std::string getCarrierName() const;
 	std::optional<ConnectLocation> getConnectLocation() const;
 	int64_t getControlIpFamilyPolicy() const;
 	std::optional<ConnectLocation> getDefaultLocation() const;
@@ -28279,11 +29915,18 @@ public:
 	std::optional<ConnectLocationList> getExcludedExitLocations() const;
 	std::string getExtenderGossipMode() const;
 	std::optional<ConnectLocationList> getFavoriteLocations() const;
+	std::optional<ConnectLocation> getFixedIpBackup() const;
 	std::optional<HotspotProxyDevicePreferences> getHotspotProxyDevicePreferences() const;
 	std::optional<HotspotProxyPreferences> getHotspotProxyPreferences() const;
 	std::string getInstanceId() const;
 	int64_t getLogVerbosity() const;
+	int64_t getMaxProviders() const;
+	int64_t getMaxProvidersLowerBound() const;
+	int64_t getMaxProvidersUpperBound() const;
 	bool getMeasurementsEnabled() const;
+	int64_t getMinProviders() const;
+	int64_t getMinProvidersLowerBound() const;
+	int64_t getMinProvidersUpperBound() const;
 	std::optional<PerformanceProfile> getPerformanceProfile() const;
 	std::string getProvideControlMode() const;
 	bool getProvideExtender() const;
@@ -28292,11 +29935,13 @@ public:
 	std::string getProvideNetworkMode() const;
 	std::optional<ProvideSecretKeyList> getProvideSecretKeys() const;
 	std::optional<TransportSettings> getProviderTransportSettings() const;
+	bool getResidentialOnly() const;
 	bool getRouteLocal() const;
 	int64_t getRoutingTier() const;
 	std::optional<SnChainSettings> getSnChainSettings() const;
 	std::optional<SnWallet> getSnWallet() const;
 	std::optional<TransportSettings> getTransportSettings() const;
+	bool getUniqueIp() const;
 	bool getVpnInterfaceWhileOffline() const;
 	bool isExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	bool isFavoriteLocation(const std::optional<ConnectLocation>& location) const;
@@ -28311,9 +29956,11 @@ public:
 	LocalStateKeyMaterialReadResult readDeviceLocalKeyMaterial() const;
 	void removeExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	void removeFavoriteLocation(const std::optional<ConnectLocation>& location) const;
+	void resetAdvancedToDefaults() const;
 	std::string selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
+	void setAppearance(const std::string& appearance) const;
 	void setBlockActionOverrides(const std::optional<BlockActionOverrideList>& block_action_overrides) const;
 	void setBlockerEnabled(bool blocker_enabled) const;
 	void setByClientJwt(const std::string& by_client_jwt) const;
@@ -28322,18 +29969,22 @@ public:
 	void setCanPromptIntroFunnel(bool can_prompt) const;
 	void setCanRefer(bool can_refer) const;
 	void setCanShowRatingDialog(bool can_show_rating_dialog) const;
+	void setCarrier(const std::string& carrier_id, const std::string& carrier_name) const;
 	void setConnectLocation(const std::optional<ConnectLocation>& connect_location) const;
 	void setControlIpFamilyPolicy(int64_t policy) const;
 	void setDefaultLocation(const std::optional<ConnectLocation>& connect_location) const;
 	void setDeviceLocalKeyMaterial(const DeviceLocalKeyMaterial& key_material) const;
 	void setDnsResolverSettings(const std::optional<DnsResolverSettings>& dns_resolver_settings) const;
 	void setExtenderGossipMode(const std::string& mode) const;
+	void setFixedIpBackup(const std::optional<ConnectLocation>& location) const;
 	void setHotspotProxyDevicePreferences(const std::optional<HotspotProxyDevicePreferences>& preferences) const;
 	void setHotspotProxyPreferences(const std::optional<HotspotProxyPreferences>& preferences) const;
 	void setInstanceId(const std::string& instance_id) const;
 	void setIntroFunnelLastPrompted() const;
 	void setLogVerbosity(int64_t level) const;
+	void setMaxProviders(int64_t max_providers) const;
 	void setMeasurementsEnabled(bool measurements_enabled) const;
+	void setMinProviders(int64_t min_providers) const;
 	void setPerformanceProfile(const std::optional<PerformanceProfile>& profile) const;
 	void setProvideControlMode(const std::string& mode) const;
 	void setProvideExtender(bool provide_extender) const;
@@ -28342,11 +29993,13 @@ public:
 	void setProvideNetworkMode(const std::string& provide_network_mode) const;
 	void setProvideSecretKeys(const std::optional<ProvideSecretKeyList>& provide_secret_key_list) const;
 	void setProviderTransportSettings(const std::optional<TransportSettings>& settings) const;
+	void setResidentialOnly(bool residential_only) const;
 	void setRouteLocal(bool route_local) const;
 	void setRoutingTier(int64_t tier) const;
 	void setSnChainSettings(const std::optional<SnChainSettings>& settings) const;
 	void setSnWallet(const std::optional<SnWallet>& wallet) const;
 	void setTransportSettings(const std::optional<TransportSettings>& settings) const;
+	void setUniqueIp(bool unique_ip) const;
 	void setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const;
 };
 
@@ -28382,6 +30035,9 @@ public:
 	std::string getColorHex(const std::string& code) const;
 	std::string getFilteredLocationState() const;
 	std::optional<FilteredLocations> getFilteredLocations() const;
+	std::optional<LocationsSnapshot> getSnapshot() const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
+	void setQuery(const std::string& query) const;
 	void start() const;
 	void stop() const;
 };
@@ -28436,8 +30092,11 @@ class NetworkNameValidationViewController final : public detail::Handle {
 public:
 	NetworkNameValidationViewController() = default;
 	explicit NetworkNameValidationViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addNetworkNameCheckListener(NetworkNameCheckListener listener) const;
 	void close() const;
+	std::optional<NetworkNameCheckSnapshot> getNetworkNameCheck() const;
 	void networkCheck(const std::string& network_name, NetworkCheckCallback callback) const;
+	void setNetworkName(const std::string& network_name) const;
 	void start() const;
 	void stop() const;
 };
@@ -28511,6 +30170,7 @@ public:
 	bool getBundled() const;
 	std::string getConfiguredApiUrl() const;
 	std::string getConfiguredPlatformUrl() const;
+	ConnectStartGate getConnectStartGate() const;
 	std::optional<StringList> getControlDohUrls() const;
 	std::optional<StringList> getControlDohUrlsIpv4() const;
 	std::optional<StringList> getControlDohUrlsIpv6() const;
@@ -28535,6 +30195,7 @@ public:
 	std::string getPlatformUrl() const;
 	std::string getPlatformUrlV4() const;
 	std::string getPlatformUrlV6() const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	bool getSsoGoogle() const;
 	std::string getStore() const;
 	std::optional<VlessSettings> getVlessSettings() const;
@@ -28552,6 +30213,7 @@ public:
 	void setControlIpFamilyPolicy(int64_t policy) const;
 	void setExtenderGossipMode(const std::string& mode) const;
 	std::string setIngressCountryCode(const std::string& country_code) const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	/* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 	std::string setVlessSettings(const std::optional<VlessSettings>& settings) const;
 	std::string toJson() const;
@@ -28637,12 +30299,16 @@ public:
 	bool hasMoreBefore() const;
 	bool isEndReached() const;
 	bool isLoading() const;
+	bool isSavingEmojiTag() const;
+	bool isSettingPublic() const;
 	int64_t lastLoadedPosition() const;
 	void loadMore() const;
 	void loadMoreBefore() const;
 	void refresh() const;
 	void reloadFromTop() const;
 	void seekToRank(int64_t rank) const;
+	bool setEmojiTag(const std::string& tag, SetEmojiTagCallback callback) const;
+	bool setPublic(bool is_public, SetPointsLeaderboardPublicCallback callback) const;
 	void setSort(const std::string& sort) const;
 	void start() const;
 	void stop() const;
@@ -28655,7 +30321,9 @@ public:
 	explicit PostQuantumIdentityViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addPostQuantumIdentityListener(PostQuantumIdentityListener listener) const;
 	void close() const;
+	std::optional<PostQuantumIdentityRow> getOwnIdentity() const;
 	std::optional<ProviderIdentityList> getProviderIdentities() const;
+	std::optional<PostQuantumIdentityRowList> getProviderIdentityRows() const;
 	std::string getPublicIdentityKeyHash() const;
 	void providerIdentitiesChanged() const;
 	void start() const;
@@ -28703,11 +30371,34 @@ public:
 	void connectedProviderLocationsChanged() const;
 	std::optional<ConnectedProviderLocationList> getProviderLocations() const;
 	std::string getSelectedClientId() const;
+	std::optional<StayOnExit> getStayOnExit(const std::string& client_id) const;
+	std::optional<ConnectLocation> getStayOnExitLocation(const std::string& client_id) const;
+	std::string getStayingExtenderIp() const;
 	void removeProvider(const std::string& client_id) const;
 	void setSelectedClientId(const std::string& client_id) const;
 	void start() const;
 	void stepSelection(int64_t steps) const;
 	void stop() const;
+};
+
+class ProviderSpeedCheckViewController final : public detail::Handle {
+public:
+	ProviderSpeedCheckViewController() = default;
+	explicit ProviderSpeedCheckViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(ProviderSpeedCheckListener listener) const;
+	void close() const;
+	std::string getButton() const;
+	bool getConnected() const;
+	bool getHasSlowProviders() const;
+	std::optional<ProviderSpeedResultList> getResults() const;
+	bool getRunning() const;
+	bool getTested() const;
+	void removeProvider(const std::string& client_id) const;
+	int64_t removeSlowProviders() const;
+	void start() const;
+	void stop() const;
+	void stopTest() const;
+	void testConnectedProviders() const;
 };
 
 class ProviderStatusViewController final : public detail::Handle {
@@ -28825,16 +30516,33 @@ public:
 	void welcomeBackShown() const;
 };
 
+class ReferralCodeEntry final : public detail::Handle {
+public:
+	ReferralCodeEntry() = default;
+	explicit ReferralCodeEntry(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(ReferralCodeEntryListener listener) const;
+	void checkNow() const;
+	void close() const;
+	std::optional<ReferralCodeEntrySnapshot> getSnapshot() const;
+	void setCode(const std::string& code) const;
+};
+
 class ReferralCodeViewController final : public detail::Handle {
 public:
 	ReferralCodeViewController() = default;
 	explicit ReferralCodeViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addReferralCodeFetchErrorListener(ReferralCodeFetchErrorListener listener) const;
 	Sub addReferralCodeListener(ReferralCodeListener listener) const;
+	Sub addSnapshotListener(ReferralSnapshotListener listener) const;
 	void close() const;
 	std::optional<GetNetworkReferralCodeResult> getReferralCodeResult() const;
+	std::optional<ReferralSnapshot> getSnapshot() const;
+	void refreshReferralNetwork() const;
+	void retry() const;
 	void start() const;
 	void stop() const;
+	bool unlinkReferralNetwork(ReferralNetworkUpdateCallback callback) const;
+	bool updateReferralNetwork(const std::string& code, ReferralNetworkUpdateCallback callback) const;
 };
 
 class SessionLastUsed final : public detail::Handle {
@@ -28922,6 +30630,7 @@ public:
 	Sub addSubscriptionBalanceChangeListener(SubscriptionBalanceChangeListener listener) const;
 	Sub addSubscriptionBalanceFetchErrorListener(SubscriptionBalanceFetchErrorListener listener) const;
 	Sub addSubscriptionJwtOutOfSyncListener(SubscriptionJwtOutOfSyncListener listener) const;
+	void cancelPurchaseConfirmation() const;
 	void clearPurchaseConfirmation() const;
 	void close() const;
 	int64_t getAvailableByteCount() const;
@@ -28945,12 +30654,14 @@ public:
 	int64_t getUsedBalanceByteCount() const;
 	void jwtRefreshed() const;
 	void refresh() const;
+	void refreshThen(SubscriptionBalanceRefreshCallback callback) const;
 	void setBackgroundPollIntervalMillis(int64_t millis) const;
 	void setConfirmationBudgetMillis(int64_t millis) const;
 	void setConfirmationPollIntervalMillis(int64_t millis) const;
 	void setForeground(bool foreground) const;
 	void setStorefrontCountry(const std::string& storefront_country) const;
 	void start() const;
+	void startPlanPurchaseConfirmation() const;
 	void startPurchaseConfirmation() const;
 	void stop() const;
 };
@@ -29247,6 +30958,54 @@ inline void oneshot_add_auth(void* user_data, const char* result_json, const cha
 	delete f;
 }
 
+inline void retained_advanced_provider_settings_change(void* user_data) {
+	auto* f = static_cast<AdvancedProviderSettingsChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_advanced_provider_settings_change(void* user_data) {
+	auto* f = static_cast<AdvancedProviderSettingsChangeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_advanced_settings(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AdvancedSettingsListener*>(user_data);
+	try {
+		std::optional<AdvancedSettingsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AdvancedSettingsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_advanced_settings(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AdvancedSettingsListener*>(user_data);
+	try {
+		std::optional<AdvancedSettingsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AdvancedSettingsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_allow_foreground_change(void* user_data, bool allow_foreground) {
 	auto* f = static_cast<AllowForegroundChangeListener*>(user_data);
 	try {
@@ -29280,6 +31039,26 @@ inline void oneshot_allow_product_updates(void* user_data, bool p0) {
 	auto* f = static_cast<AllowProductUpdatesListener*>(user_data);
 	try {
 		(*f)(p0);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_appearance_change(void* user_data, const char* appearance) {
+	auto* f = static_cast<AppearanceChangeListener*>(user_data);
+	try {
+		(*f)(std::string(appearance ? appearance : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_appearance_change(void* user_data, const char* appearance) {
+	auto* f = static_cast<AppearanceChangeListener*>(user_data);
+	try {
+		(*f)(std::string(appearance ? appearance : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -30124,6 +31903,26 @@ inline void oneshot_block_stats_change(void* user_data, const char* block_stats_
 	delete f;
 }
 
+inline void retained_blocked_locations(void* user_data) {
+	auto* f = static_cast<BlockedLocationsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_blocked_locations(void* user_data) {
+	auto* f = static_cast<BlockedLocationsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_blocker_enabled_change(void* user_data, bool blocker_enabled) {
 	auto* f = static_cast<BlockerEnabledChangeListener*>(user_data);
 	try {
@@ -30440,6 +32239,26 @@ inline void oneshot_commit(void* user_data, bool success) {
 	delete f;
 }
 
+inline void retained_connect_admission(void* user_data, const char* admission) {
+	auto* f = static_cast<ConnectAdmissionCallback*>(user_data);
+	try {
+		(*f)(std::string(admission ? admission : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_admission(void* user_data, const char* admission) {
+	auto* f = static_cast<ConnectAdmissionCallback*>(user_data);
+	try {
+		(*f)(std::string(admission ? admission : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_connect_change(void* user_data, bool connect_enabled) {
 	auto* f = static_cast<ConnectChangeListener*>(user_data);
 	try {
@@ -30481,6 +32300,54 @@ inline void oneshot_connect_location_change(void* user_data, const char* locatio
 			location_v = parseJson<ConnectLocation>(location_json);
 		}
 		(*f)(std::move(location_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_connect_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ConnectSnapshotListener*>(user_data);
+	try {
+		std::optional<ConnectSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ConnectSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ConnectSnapshotListener*>(user_data);
+	try {
+		std::optional<ConnectSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ConnectSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_connect_start_gate(void* user_data) {
+	auto* f = static_cast<ConnectStartGateListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_connect_start_gate(void* user_data) {
+	auto* f = static_cast<ConnectStartGateListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -30625,6 +32492,34 @@ inline void oneshot_contract_status_change(void* user_data, const char* contract
 			contract_status_v = parseJson<ContractStatus>(contract_status_json);
 		}
 		(*f)(std::move(contract_status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_crash_report(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<CrashReportListener*>(user_data);
+	try {
+		std::optional<CrashReportSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<CrashReportSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_crash_report(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<CrashReportListener*>(user_data);
+	try {
+		std::optional<CrashReportSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<CrashReportSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -30861,6 +32756,26 @@ inline void oneshot_crypto_payment_status(void* user_data, const char* result_js
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_data_leaderboard(void* user_data) {
+	auto* f = static_cast<DataLeaderboardListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_data_leaderboard(void* user_data) {
+	auto* f = static_cast<DataLeaderboardListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -31112,6 +33027,26 @@ inline void oneshot_dns_resolver_status_change(void* user_data, const char* dns_
 	delete f;
 }
 
+inline void retained_exit_filter_status_change(void* user_data, const char* exit_filter_status) {
+	auto* f = static_cast<ExitFilterStatusChangeListener*>(user_data);
+	try {
+		(*f)(std::string(exit_filter_status ? exit_filter_status : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_exit_filter_status_change(void* user_data, const char* exit_filter_status) {
+	auto* f = static_cast<ExitFilterStatusChangeListener*>(user_data);
+	try {
+		(*f)(std::string(exit_filter_status ? exit_filter_status : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_extender_provide_status_change(void* user_data, const char* status_json) {
 	auto* f = static_cast<ExtenderProvideStatusChangeListener*>(user_data);
 	try {
@@ -31287,6 +33222,42 @@ inline void oneshot_find_locations(void* user_data, const char* result_json, con
 		std::optional<FindLocationsResult> result_v;
 		if (result_json) {
 			result_v = parseJson<FindLocationsResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_find_provider_carriers(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<FindProviderCarriersCallback*>(user_data);
+	try {
+		std::optional<FindProviderCarriersResult> result_v;
+		if (result_json) {
+			result_v = parseJson<FindProviderCarriersResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_find_provider_carriers(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<FindProviderCarriersCallback*>(user_data);
+	try {
+		std::optional<FindProviderCarriersResult> result_v;
+		if (result_json) {
+			result_v = parseJson<FindProviderCarriersResult>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -32682,6 +34653,34 @@ inline void oneshot_network_menu_change(void* user_data, const char* snapshot_js
 	delete f;
 }
 
+inline void retained_network_name_check(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<NetworkNameCheckListener*>(user_data);
+	try {
+		std::optional<NetworkNameCheckSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<NetworkNameCheckSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_network_name_check(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<NetworkNameCheckListener*>(user_data);
+	try {
+		std::optional<NetworkNameCheckSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<NetworkNameCheckSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_network_peers_change(void* user_data, const char* network_peers_json) {
 	auto* f = static_cast<NetworkPeersChangeListener*>(user_data);
 	try {
@@ -33492,6 +35491,26 @@ inline void oneshot_provider_identity_change(void* user_data) {
 	delete f;
 }
 
+inline void retained_provider_speed_check(void* user_data) {
+	auto* f = static_cast<ProviderSpeedCheckListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_provider_speed_check(void* user_data) {
+	auto* f = static_cast<ProviderSpeedCheckListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_provider_status(void* user_data) {
 	auto* f = static_cast<ProviderStatusListener*>(user_data);
 	try {
@@ -33698,6 +35717,42 @@ inline void oneshot_receive_packets(void* user_data, uint64_t packet_batch) {
 	delete f;
 }
 
+inline void retained_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
+	try {
+		std::optional<BalanceCodeRedeemClassification> result_v;
+		if (result_json) {
+			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_redeem_balance_code_and_classify(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RedeemBalanceCodeAndClassifyCallback*>(user_data);
+	try {
+		std::optional<BalanceCodeRedeemClassification> result_v;
+		if (result_json) {
+			result_v = parseJson<BalanceCodeRedeemClassification>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_redeem_balance_code(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<RedeemBalanceCodeCallback*>(user_data);
 	try {
@@ -33727,6 +35782,34 @@ inline void oneshot_redeem_balance_code(void* user_data, const char* result_json
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_referral_code_entry(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ReferralCodeEntryListener*>(user_data);
+	try {
+		std::optional<ReferralCodeEntrySnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ReferralCodeEntrySnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_referral_code_entry(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ReferralCodeEntryListener*>(user_data);
+	try {
+		std::optional<ReferralCodeEntrySnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ReferralCodeEntrySnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -33767,6 +35850,54 @@ inline void oneshot_referral_code(void* user_data, const char* p0) {
 	auto* f = static_cast<ReferralCodeListener*>(user_data);
 	try {
 		(*f)(std::string(p0 ? p0 : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_referral_network_update(void* user_data, const char* outcome) {
+	auto* f = static_cast<ReferralNetworkUpdateCallback*>(user_data);
+	try {
+		(*f)(std::string(outcome ? outcome : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_referral_network_update(void* user_data, const char* outcome) {
+	auto* f = static_cast<ReferralNetworkUpdateCallback*>(user_data);
+	try {
+		(*f)(std::string(outcome ? outcome : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_referral_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ReferralSnapshotListener*>(user_data);
+	try {
+		std::optional<ReferralSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ReferralSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_referral_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<ReferralSnapshotListener*>(user_data);
+	try {
+		std::optional<ReferralSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<ReferralSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -35733,6 +37864,26 @@ inline void oneshot_subscription_balance_fetch_error(void* user_data, const char
 	delete f;
 }
 
+inline void retained_subscription_balance_refresh(void* user_data, bool ok_param) {
+	auto* f = static_cast<SubscriptionBalanceRefreshCallback*>(user_data);
+	try {
+		(*f)(ok_param);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_subscription_balance_refresh(void* user_data, bool ok_param) {
+	auto* f = static_cast<SubscriptionBalanceRefreshCallback*>(user_data);
+	try {
+		(*f)(ok_param);
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_subscription_create_payment_id(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SubscriptionCreatePaymentIdCallback*>(user_data);
 	try {
@@ -36795,6 +38946,17 @@ inline Sub Device::addEgressContractStatsChangeListener(ContractStatsChangeListe
 	}
 	return r;
 }
+inline Sub Device::addExitFilterStatusChangeListener(ExitFilterStatusChangeListener listener) const {
+	std::shared_ptr<ExitFilterStatusChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ExitFilterStatusChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_exit_filter_status_change_listener(handle(), listener_fn ? &detail::retained_exit_filter_status_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addExtenderProvideStatusChangeListener(ExtenderProvideStatusChangeListener listener) const {
 	std::shared_ptr<ExtenderProvideStatusChangeListener> listener_fn;
 	if (listener) {
@@ -37359,6 +39521,10 @@ inline std::optional<ContractStats> Device::getEgressContractStats() const {
 	}
 	return detail::parseJson<ContractStats>(r_s->c_str());
 }
+inline std::string Device::getExitFilterStatus() const {
+	char* r_c = urnet_device_get_exit_filter_status(handle());
+	return detail::takeString(r_c);
+}
 inline std::optional<ExtenderProvideStatus> Device::getExtenderProvideStatus() const {
 	char* r_c = urnet_device_get_extender_provide_status(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -37727,6 +39893,10 @@ inline bool Device::retryClientLimitAfterChange() const {
 	bool r = urnet_device_retry_client_limit_after_change(handle());
 	return r;
 }
+inline bool Device::rotateUniqueIp() const {
+	bool r = urnet_device_rotate_unique_ip(handle());
+	return r;
+}
 inline void Device::setAllowForeground(bool allow_foreground) const {
 	urnet_device_set_allow_foreground(handle(), allow_foreground);
 }
@@ -37883,6 +40053,14 @@ inline void Device::setVpnInterfaceWhileOffline(bool vpn_interface_while_offline
 inline void Device::shuffle() const {
 	urnet_device_shuffle(handle());
 }
+inline bool Device::stopTestingConnectedProviders() const {
+	bool r = urnet_device_stop_testing_connected_providers(handle());
+	return r;
+}
+inline int64_t Device::testConnectedProviders() const {
+	int64_t r = urnet_device_test_connected_providers(handle());
+	return r;
+}
 inline void Device::uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const {
 	auto* callback_fn = callback ? new UploadLogsCallback(std::move(callback)) : nullptr;
 	char* err_c = nullptr;
@@ -37965,6 +40143,85 @@ inline void AccountViewController::stop() const {
 inline void AccountViewController::walletValidateAddress(const std::string& address, WalletValidateAddressCallback callback) const {
 	auto* callback_fn = callback ? new WalletValidateAddressCallback(std::move(callback)) : nullptr;
 	urnet_account_view_controller_wallet_validate_address(handle(), address.c_str(), callback_fn ? &detail::oneshot_wallet_validate_address : nullptr, callback_fn);
+}
+inline Sub AdvancedSettingsViewController::addListener(AdvancedSettingsListener listener) const {
+	std::shared_ptr<AdvancedSettingsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<AdvancedSettingsListener>(std::move(listener));
+	}
+	Sub r(urnet_advanced_settings_view_controller_add_listener(handle(), listener_fn ? &detail::retained_advanced_settings : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void AdvancedSettingsViewController::close() const {
+	urnet_advanced_settings_view_controller_close(handle());
+}
+inline std::optional<AdvancedSettingsSnapshot> AdvancedSettingsViewController::getSnapshot() const {
+	char* r_c = urnet_advanced_settings_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AdvancedSettingsSnapshot>(r_s->c_str());
+}
+inline void AdvancedSettingsViewController::reloadCarriers() const {
+	urnet_advanced_settings_view_controller_reload_carriers(handle());
+}
+inline void AdvancedSettingsViewController::removeProvider(const std::string& client_id) const {
+	urnet_advanced_settings_view_controller_remove_provider(handle(), client_id.c_str());
+}
+inline void AdvancedSettingsViewController::removeSlowProviders() const {
+	urnet_advanced_settings_view_controller_remove_slow_providers(handle());
+}
+inline void AdvancedSettingsViewController::resetToDefaults() const {
+	urnet_advanced_settings_view_controller_reset_to_defaults(handle());
+}
+inline void AdvancedSettingsViewController::setCarrier(const std::string& carrier_id, const std::string& carrier_name) const {
+	urnet_advanced_settings_view_controller_set_carrier(handle(), carrier_id.c_str(), carrier_name.c_str());
+}
+inline void AdvancedSettingsViewController::setCarriersWanted(bool wanted) const {
+	urnet_advanced_settings_view_controller_set_carriers_wanted(handle(), wanted);
+}
+inline void AdvancedSettingsViewController::setFixedIpBackup(const std::optional<ConnectLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	urnet_advanced_settings_view_controller_set_fixed_ip_backup(handle(), location_c);
+}
+inline void AdvancedSettingsViewController::setMaxProviders(int64_t max_providers) const {
+	urnet_advanced_settings_view_controller_set_max_providers(handle(), max_providers);
+}
+inline void AdvancedSettingsViewController::setMinProviders(int64_t min_providers) const {
+	urnet_advanced_settings_view_controller_set_min_providers(handle(), min_providers);
+}
+inline void AdvancedSettingsViewController::setResidentialOnly(bool residential_only) const {
+	urnet_advanced_settings_view_controller_set_residential_only(handle(), residential_only);
+}
+inline void AdvancedSettingsViewController::setUniqueIp(bool unique_ip) const {
+	urnet_advanced_settings_view_controller_set_unique_ip(handle(), unique_ip);
+}
+inline void AdvancedSettingsViewController::start() const {
+	urnet_advanced_settings_view_controller_start(handle());
+}
+inline void AdvancedSettingsViewController::stepMaxProviders(int64_t step) const {
+	urnet_advanced_settings_view_controller_step_max_providers(handle(), step);
+}
+inline void AdvancedSettingsViewController::stepMinProviders(int64_t step) const {
+	urnet_advanced_settings_view_controller_step_min_providers(handle(), step);
+}
+inline void AdvancedSettingsViewController::stop() const {
+	urnet_advanced_settings_view_controller_stop(handle());
+}
+inline void AdvancedSettingsViewController::stopTest() const {
+	urnet_advanced_settings_view_controller_stop_test(handle());
+}
+inline void AdvancedSettingsViewController::testConnectedProviders() const {
+	urnet_advanced_settings_view_controller_test_connected_providers(handle());
 }
 inline void Api::accountEpochs(AccountEpochsCallback callback) const {
 	auto* callback_fn = callback ? new AccountEpochsCallback(std::move(callback)) : nullptr;
@@ -38388,6 +40645,16 @@ inline void Api::findLocations(const std::optional<FindLocationsArgs>& find_loca
 	auto* callback_fn = callback ? new FindLocationsCallback(std::move(callback)) : nullptr;
 	urnet_api_find_locations(handle(), find_locations_c, callback_fn ? &detail::oneshot_find_locations : nullptr, callback_fn);
 }
+inline void Api::findProviderCarriers(const std::optional<FindProviderCarriersArgs>& args, FindProviderCarriersCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new FindProviderCarriersCallback(std::move(callback)) : nullptr;
+	urnet_api_find_provider_carriers(handle(), args_c, callback_fn ? &detail::oneshot_find_provider_carriers : nullptr, callback_fn);
+}
 inline void Api::findProviderLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const {
 	std::string find_locations_json;
 	const char* find_locations_c = nullptr;
@@ -38674,8 +40941,20 @@ inline void Api::onboardingOfferIssue(const std::optional<OnboardingOfferIssueAr
 	auto* callback_fn = callback ? new OnboardingOfferIssueCallback(std::move(callback)) : nullptr;
 	urnet_api_onboarding_offer_issue(handle(), args_c, callback_fn ? &detail::oneshot_onboarding_offer_issue : nullptr, callback_fn);
 }
+inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {
+	BlockedLocationsViewController r(urnet_api_open_blocked_locations_view_controller(handle()));
+	return r;
+}
 inline ClientSessionViewController Api::openClientSessionViewController() const {
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
+	return r;
+}
+inline CrashReportViewController Api::openCrashReportViewController(const CrashReportStore& store) const {
+	CrashReportViewController r(urnet_api_open_crash_report_view_controller(handle(), store.handle()));
+	return r;
+}
+inline LocationsViewController Api::openLocationsViewController() const {
+	LocationsViewController r(urnet_api_open_locations_view_controller(handle()));
 	return r;
 }
 inline ManageDevicesViewController Api::openManageDevicesViewController() const {
@@ -38686,8 +40965,16 @@ inline NetworkMenuViewController Api::openNetworkMenuViewController() const {
 	NetworkMenuViewController r(urnet_api_open_network_menu_view_controller(handle()));
 	return r;
 }
+inline PointsLeaderboardViewController Api::openPointsLeaderboardViewController() const {
+	PointsLeaderboardViewController r(urnet_api_open_points_leaderboard_view_controller(handle()));
+	return r;
+}
 inline ProFeaturesViewController Api::openProFeaturesViewController() const {
 	ProFeaturesViewController r(urnet_api_open_pro_features_view_controller(handle()));
+	return r;
+}
+inline ReferralCodeViewController Api::openReferralCodeViewController() const {
+	ReferralCodeViewController r(urnet_api_open_referral_code_view_controller(handle()));
 	return r;
 }
 inline void Api::redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const {
@@ -38699,6 +40986,10 @@ inline void Api::redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& a
 	}
 	auto* callback_fn = callback ? new RedeemBalanceCodeCallback(std::move(callback)) : nullptr;
 	urnet_api_redeem_balance_code(handle(), args_c, callback_fn ? &detail::oneshot_redeem_balance_code : nullptr, callback_fn);
+}
+inline void Api::redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const {
+	auto* callback_fn = callback ? new RedeemBalanceCodeAndClassifyCallback(std::move(callback)) : nullptr;
+	urnet_api_redeem_balance_code_and_classify(handle(), secret.c_str(), callback_fn ? &detail::oneshot_redeem_balance_code_and_classify : nullptr, callback_fn);
 }
 inline void Api::refreshJwt(RefreshJwtCallback callback) const {
 	auto* callback_fn = callback ? new RefreshJwtCallback(std::move(callback)) : nullptr;
@@ -39736,6 +42027,61 @@ inline void BlockActionViewController::start() const {
 inline void BlockActionViewController::stop() const {
 	urnet_block_action_view_controller_stop(handle());
 }
+inline Sub BlockedLocationsViewController::addBlockedLocationsListener(BlockedLocationsListener listener) const {
+	std::shared_ptr<BlockedLocationsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<BlockedLocationsListener>(std::move(listener));
+	}
+	Sub r(urnet_blocked_locations_view_controller_add_blocked_locations_listener(handle(), listener_fn ? &detail::retained_blocked_locations : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void BlockedLocationsViewController::block(const std::optional<ConnectLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	urnet_blocked_locations_view_controller_block(handle(), location_c);
+}
+inline void BlockedLocationsViewController::clearError() const {
+	urnet_blocked_locations_view_controller_clear_error(handle());
+}
+inline void BlockedLocationsViewController::close() const {
+	urnet_blocked_locations_view_controller_close(handle());
+}
+inline std::optional<BlockedLocationsSnapshot> BlockedLocationsViewController::getSnapshot() const {
+	char* r_c = urnet_blocked_locations_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BlockedLocationsSnapshot>(r_s->c_str());
+}
+inline void BlockedLocationsViewController::refresh() const {
+	urnet_blocked_locations_view_controller_refresh(handle());
+}
+inline void BlockedLocationsViewController::setCandidateQuery(const std::string& query) const {
+	urnet_blocked_locations_view_controller_set_candidate_query(handle(), query.c_str());
+}
+inline void BlockedLocationsViewController::start() const {
+	urnet_blocked_locations_view_controller_start(handle());
+}
+inline void BlockedLocationsViewController::stop() const {
+	urnet_blocked_locations_view_controller_stop(handle());
+}
+inline void BlockedLocationsViewController::unblock(const std::optional<BlockedLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	urnet_blocked_locations_view_controller_unblock(handle(), location_c);
+}
 inline void ClientEventQueue::add(const std::optional<ClientEvent>& event) const {
 	std::string event_json;
 	const char* event_c = nullptr;
@@ -40064,6 +42410,55 @@ inline int64_t ConnectGrid::getWindowTargetSize() const {
 	int64_t r = urnet_connect_grid_get_window_target_size(handle());
 	return r;
 }
+inline Sub ConnectStartGate::addChangeListener(ConnectStartGateListener listener) const {
+	std::shared_ptr<ConnectStartGateListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ConnectStartGateListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_start_gate_add_change_listener(handle(), listener_fn ? &detail::retained_connect_start_gate : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline std::string ConnectStartGate::admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const {
+	std::shared_ptr<ConnectAdmissionCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ConnectAdmissionCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	char* r_c = urnet_connect_start_gate_admit_connect(handle(), gesture.c_str(), callback_fn ? &detail::retained_connect_admission : nullptr, callback_fn.get());
+	return detail::takeString(r_c);
+}
+inline void ConnectStartGate::cancelStartWait() const {
+	urnet_connect_start_gate_cancel_start_wait(handle());
+}
+inline bool ConnectStartGate::getInsufficientBalance() const {
+	bool r = urnet_connect_start_gate_get_insufficient_balance(handle());
+	return r;
+}
+inline bool ConnectStartGate::getOutOfBalance() const {
+	bool r = urnet_connect_start_gate_get_out_of_balance(handle());
+	return r;
+}
+inline bool ConnectStartGate::getStartWaiting() const {
+	bool r = urnet_connect_start_gate_get_start_waiting(handle());
+	return r;
+}
+inline void ConnectStartGate::setAccountBalance(int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis) const {
+	urnet_connect_start_gate_set_account_balance(handle(), available_byte_count, open_transfer_byte_count, pro, read_age_millis);
+}
+inline void ConnectStartGate::setAccountPro(bool pro) const {
+	urnet_connect_start_gate_set_account_pro(handle(), pro);
+}
+inline void ConnectStartGate::setConfirmingPurchase(bool confirming_purchase) const {
+	urnet_connect_start_gate_set_confirming_purchase(handle(), confirming_purchase);
+}
+inline void ConnectStartGate::setContractInsufficientBalance(bool insufficient_balance) const {
+	urnet_connect_start_gate_set_contract_insufficient_balance(handle(), insufficient_balance);
+}
 inline Sub ConnectViewController::addConnectionStatusListener(ConnectionStatusListener listener) const {
 	std::shared_ptr<ConnectionStatusListener> listener_fn;
 	if (listener) {
@@ -40129,6 +42524,28 @@ inline Sub ConnectViewController::addSelectedLocationListener(SelectedLocationLi
 		r.retain(listener_fn);
 	}
 	return r;
+}
+inline Sub ConnectViewController::addSnapshotListener(ConnectSnapshotListener listener) const {
+	std::shared_ptr<ConnectSnapshotListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ConnectSnapshotListener>(std::move(listener));
+	}
+	Sub r(urnet_connect_view_controller_add_snapshot_listener(handle(), listener_fn ? &detail::retained_connect_snapshot : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline std::string ConnectViewController::admitConnect(const std::string& gesture, ConnectAdmissionCallback callback) const {
+	std::shared_ptr<ConnectAdmissionCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ConnectAdmissionCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	char* r_c = urnet_connect_view_controller_admit_connect(handle(), gesture.c_str(), callback_fn ? &detail::retained_connect_admission : nullptr, callback_fn.get());
+	return detail::takeString(r_c);
 }
 inline void ConnectViewController::close() const {
 	urnet_connect_view_controller_close(handle());
@@ -40199,6 +42616,14 @@ inline std::optional<ConnectLocation> ConnectViewController::getSelectedLocation
 		return std::nullopt;
 	}
 	return detail::parseJson<ConnectLocation>(r_s->c_str());
+}
+inline std::optional<ConnectSnapshot> ConnectViewController::getSnapshot() const {
+	char* r_c = urnet_connect_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectSnapshot>(r_s->c_str());
 }
 inline void ConnectViewController::start() const {
 	urnet_connect_view_controller_start(handle());
@@ -40357,6 +42782,40 @@ inline void ContractViewController::start() const {
 inline void ContractViewController::stop() const {
 	urnet_contract_view_controller_stop(handle());
 }
+inline Sub CrashReportViewController::addCrashReportListener(CrashReportListener listener) const {
+	std::shared_ptr<CrashReportListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<CrashReportListener>(std::move(listener));
+	}
+	Sub r(urnet_crash_report_view_controller_add_crash_report_listener(handle(), listener_fn ? &detail::retained_crash_report : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void CrashReportViewController::close() const {
+	urnet_crash_report_view_controller_close(handle());
+}
+inline void CrashReportViewController::dontSend() const {
+	urnet_crash_report_view_controller_dont_send(handle());
+}
+inline std::optional<CrashReportSnapshot> CrashReportViewController::getSnapshot() const {
+	char* r_c = urnet_crash_report_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<CrashReportSnapshot>(r_s->c_str());
+}
+inline void CrashReportViewController::send() const {
+	urnet_crash_report_view_controller_send(handle());
+}
+inline void CrashReportViewController::start() const {
+	urnet_crash_report_view_controller_start(handle());
+}
+inline void CrashReportViewController::stop() const {
+	urnet_crash_report_view_controller_stop(handle());
+}
 inline Sub CryptoInvoiceViewController::addCryptoInvoiceListener(CryptoInvoiceListener listener) const {
 	std::shared_ptr<CryptoInvoiceListener> listener_fn;
 	if (listener) {
@@ -40404,6 +42863,45 @@ inline void CryptoInvoiceViewController::startInvoice(const std::string& asset, 
 }
 inline void CryptoInvoiceViewController::stop() const {
 	urnet_crypto_invoice_view_controller_stop(handle());
+}
+inline Sub DataLeaderboardViewController::addDataLeaderboardListener(DataLeaderboardListener listener) const {
+	std::shared_ptr<DataLeaderboardListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<DataLeaderboardListener>(std::move(listener));
+	}
+	Sub r(urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(handle(), listener_fn ? &detail::retained_data_leaderboard : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void DataLeaderboardViewController::close() const {
+	urnet_data_leaderboard_view_controller_close(handle());
+}
+inline std::optional<LeaderboardEarnersList> DataLeaderboardViewController::getEarners() const {
+	char* r_c = urnet_data_leaderboard_view_controller_get_earners(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LeaderboardEarnersList>(r_s->c_str());
+}
+inline std::string DataLeaderboardViewController::getLoad() const {
+	char* r_c = urnet_data_leaderboard_view_controller_get_load(handle());
+	return detail::takeString(r_c);
+}
+inline bool DataLeaderboardViewController::isRefreshing() const {
+	bool r = urnet_data_leaderboard_view_controller_is_refreshing(handle());
+	return r;
+}
+inline void DataLeaderboardViewController::refresh() const {
+	urnet_data_leaderboard_view_controller_refresh(handle());
+}
+inline void DataLeaderboardViewController::start() const {
+	urnet_data_leaderboard_view_controller_start(handle());
+}
+inline void DataLeaderboardViewController::stop() const {
+	urnet_data_leaderboard_view_controller_stop(handle());
 }
 inline Sub DeviceLocal::addLocalStateSaveListener(LocalStateSaveListener listener) const {
 	std::shared_ptr<LocalStateSaveListener> listener_fn;
@@ -40493,6 +42991,9 @@ inline void DeviceLocal::closeContractViewController(const ContractViewControlle
 inline void DeviceLocal::closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const {
 	urnet_device_local_close_crypto_invoice_view_controller(handle(), vc.handle());
 }
+inline void DeviceLocal::closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const {
+	urnet_device_local_close_data_leaderboard_view_controller(handle(), vc.handle());
+}
 inline void DeviceLocal::closeDevicesViewController(const DevicesViewController& vc) const {
 	urnet_device_local_close_devices_view_controller(handle(), vc.handle());
 }
@@ -40522,6 +43023,9 @@ inline void DeviceLocal::closeProviderStatusViewController(const ProviderStatusV
 }
 inline void DeviceLocal::closeProxyViewController(const ProxyViewController& vc) const {
 	urnet_device_local_close_proxy_view_controller(handle(), vc.handle());
+}
+inline void DeviceLocal::closeReferralCodeViewController(const ReferralCodeViewController& vc) const {
+	urnet_device_local_close_referral_code_view_controller(handle(), vc.handle());
 }
 inline void DeviceLocal::closeRpcServer() const {
 	urnet_device_local_close_rpc_server(handle());
@@ -40743,6 +43247,10 @@ inline AccountViewController DeviceLocal::openAccountViewController() const {
 	AccountViewController r(urnet_device_local_open_account_view_controller(handle()));
 	return r;
 }
+inline AdvancedSettingsViewController DeviceLocal::openAdvancedSettingsViewController() const {
+	AdvancedSettingsViewController r(urnet_device_local_open_advanced_settings_view_controller(handle()));
+	return r;
+}
 inline BlockActionViewController DeviceLocal::openBlockActionViewController() const {
 	BlockActionViewController r(urnet_device_local_open_block_action_view_controller(handle()));
 	return r;
@@ -40769,6 +43277,10 @@ inline ContractViewController DeviceLocal::openContractViewController() const {
 }
 inline CryptoInvoiceViewController DeviceLocal::openCryptoInvoiceViewController() const {
 	CryptoInvoiceViewController r(urnet_device_local_open_crypto_invoice_view_controller(handle()));
+	return r;
+}
+inline DataLeaderboardViewController DeviceLocal::openDataLeaderboardViewController() const {
+	DataLeaderboardViewController r(urnet_device_local_open_data_leaderboard_view_controller(handle()));
 	return r;
 }
 inline DevicesViewController DeviceLocal::openDevicesViewController() const {
@@ -40821,6 +43333,10 @@ inline ContractDetailsViewController DeviceLocal::openProviderContractDetailsVie
 }
 inline ProviderLocationsViewController DeviceLocal::openProviderLocationsViewController() const {
 	ProviderLocationsViewController r(urnet_device_local_open_provider_locations_view_controller(handle()));
+	return r;
+}
+inline ProviderSpeedCheckViewController DeviceLocal::openProviderSpeedCheckViewController() const {
+	ProviderSpeedCheckViewController r(urnet_device_local_open_provider_speed_check_view_controller(handle()));
 	return r;
 }
 inline ProviderStatusViewController DeviceLocal::openProviderStatusViewController() const {
@@ -41399,6 +43915,9 @@ inline void DeviceRemote::closeContractViewController(const ContractViewControll
 inline void DeviceRemote::closeCryptoInvoiceViewController(const CryptoInvoiceViewController& vc) const {
 	urnet_device_remote_close_crypto_invoice_view_controller(handle(), vc.handle());
 }
+inline void DeviceRemote::closeDataLeaderboardViewController(const DataLeaderboardViewController& vc) const {
+	urnet_device_remote_close_data_leaderboard_view_controller(handle(), vc.handle());
+}
 inline void DeviceRemote::closeDevicesViewController(const DevicesViewController& vc) const {
 	urnet_device_remote_close_devices_view_controller(handle(), vc.handle());
 }
@@ -41428,6 +43947,9 @@ inline void DeviceRemote::closeProviderStatusViewController(const ProviderStatus
 }
 inline void DeviceRemote::closeProxyViewController(const ProxyViewController& vc) const {
 	urnet_device_remote_close_proxy_view_controller(handle(), vc.handle());
+}
+inline void DeviceRemote::closeReferralCodeViewController(const ReferralCodeViewController& vc) const {
+	urnet_device_remote_close_referral_code_view_controller(handle(), vc.handle());
 }
 inline void DeviceRemote::closeViewController(ViewController vc) const {
 	std::shared_ptr<ViewController> vc_fn;
@@ -41555,6 +44077,10 @@ inline AccountViewController DeviceRemote::openAccountViewController() const {
 	AccountViewController r(urnet_device_remote_open_account_view_controller(handle()));
 	return r;
 }
+inline AdvancedSettingsViewController DeviceRemote::openAdvancedSettingsViewController() const {
+	AdvancedSettingsViewController r(urnet_device_remote_open_advanced_settings_view_controller(handle()));
+	return r;
+}
 inline BlockActionViewController DeviceRemote::openBlockActionViewController() const {
 	BlockActionViewController r(urnet_device_remote_open_block_action_view_controller(handle()));
 	return r;
@@ -41581,6 +44107,10 @@ inline ContractViewController DeviceRemote::openContractViewController() const {
 }
 inline CryptoInvoiceViewController DeviceRemote::openCryptoInvoiceViewController() const {
 	CryptoInvoiceViewController r(urnet_device_remote_open_crypto_invoice_view_controller(handle()));
+	return r;
+}
+inline DataLeaderboardViewController DeviceRemote::openDataLeaderboardViewController() const {
+	DataLeaderboardViewController r(urnet_device_remote_open_data_leaderboard_view_controller(handle()));
 	return r;
 }
 inline DevicesViewController DeviceRemote::openDevicesViewController() const {
@@ -41633,6 +44163,10 @@ inline ContractDetailsViewController DeviceRemote::openProviderContractDetailsVi
 }
 inline ProviderLocationsViewController DeviceRemote::openProviderLocationsViewController() const {
 	ProviderLocationsViewController r(urnet_device_remote_open_provider_locations_view_controller(handle()));
+	return r;
+}
+inline ProviderSpeedCheckViewController DeviceRemote::openProviderSpeedCheckViewController() const {
+	ProviderSpeedCheckViewController r(urnet_device_remote_open_provider_speed_check_view_controller(handle()));
 	return r;
 }
 inline ProviderStatusViewController DeviceRemote::openProviderStatusViewController() const {
@@ -42020,6 +44554,14 @@ inline void ExtenderViewController::extenderStatusChanged(const std::optional<Ex
 	}
 	urnet_extender_view_controller_extender_status_changed(handle(), status_c);
 }
+inline std::optional<NetExtender> ExtenderViewController::getPrivateExtender() const {
+	char* r_c = urnet_extender_view_controller_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline std::optional<ExtenderSeedStatus> ExtenderViewController::getSeedStatus() const {
 	char* r_c = urnet_extender_view_controller_get_seed_status(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -42083,6 +44625,10 @@ inline std::optional<ExtenderSettings> ExtenderViewController::resetExtenders() 
 		return std::nullopt;
 	}
 	return detail::parseJson<ExtenderSettings>(r_s->c_str());
+}
+inline bool ExtenderViewController::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_extender_view_controller_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::optional<ExtenderSettings> ExtenderViewController::setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const {
 	std::string hosts_json;
@@ -42268,6 +44814,28 @@ inline void LocalAuthStateSnapshot::setDefaultLocation(const std::optional<Conne
 		throw Error("urnet: urnet_local_auth_state_snapshot_set_default_location failed");
 	}
 }
+inline Sub LocalState::addAdvancedProviderSettingsChangeListener(AdvancedProviderSettingsChangeListener listener) const {
+	std::shared_ptr<AdvancedProviderSettingsChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<AdvancedProviderSettingsChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_local_state_add_advanced_provider_settings_change_listener(handle(), listener_fn ? &detail::retained_advanced_provider_settings_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub LocalState::addAppearanceChangeListener(AppearanceChangeListener listener) const {
+	std::shared_ptr<AppearanceChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<AppearanceChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_local_state_add_appearance_change_listener(handle(), listener_fn ? &detail::retained_appearance_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline void LocalState::addExcludedExitLocation(const std::optional<ConnectLocation>& location) const {
 	std::string location_json;
 	const char* location_c = nullptr;
@@ -42300,8 +44868,24 @@ inline void LocalState::addFavoriteLocation(const std::optional<ConnectLocation>
 		throw Error("urnet: urnet_local_state_add_favorite_location failed");
 	}
 }
+inline std::optional<PerformanceProfile> LocalState::buildPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct, bool post_quantum_encryption) const {
+	char* r_c = urnet_local_state_build_performance_profile(handle(), window_type.c_str(), fixed_ip, allow_direct, post_quantum_encryption);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PerformanceProfile>(r_s->c_str());
+}
 inline void LocalState::close() const {
 	urnet_local_state_close(handle());
+}
+inline std::optional<AdvancedSummaryItemList> LocalState::getAdvancedSummary() const {
+	char* r_c = urnet_local_state_get_advanced_summary(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AdvancedSummaryItemList>(r_s->c_str());
 }
 inline bool LocalState::getAllowForeground() const {
 	bool r = urnet_local_state_get_allow_foreground(handle());
@@ -42310,6 +44894,10 @@ inline bool LocalState::getAllowForeground() const {
 inline bool LocalState::getAlwaysUseExtenders() const {
 	bool r = urnet_local_state_get_always_use_extenders(handle());
 	return r;
+}
+inline std::string LocalState::getAppearance() const {
+	char* r_c = urnet_local_state_get_appearance(handle());
+	return detail::takeString(r_c);
 }
 inline LocalAuthStateSnapshot LocalState::getAuthStateSnapshot() const {
 	char* err_c = nullptr;
@@ -42350,6 +44938,14 @@ inline bool LocalState::getCanRefer() const {
 inline bool LocalState::getCanShowRatingDialog() const {
 	bool r = urnet_local_state_get_can_show_rating_dialog(handle());
 	return r;
+}
+inline std::string LocalState::getCarrierId() const {
+	char* r_c = urnet_local_state_get_carrier_id(handle());
+	return detail::takeString(r_c);
+}
+inline std::string LocalState::getCarrierName() const {
+	char* r_c = urnet_local_state_get_carrier_name(handle());
+	return detail::takeString(r_c);
 }
 inline std::optional<ConnectLocation> LocalState::getConnectLocation() const {
 	char* r_c = urnet_local_state_get_connect_location(handle());
@@ -42403,6 +44999,14 @@ inline std::optional<ConnectLocationList> LocalState::getFavoriteLocations() con
 	}
 	return detail::parseJson<ConnectLocationList>(r_s->c_str());
 }
+inline std::optional<ConnectLocation> LocalState::getFixedIpBackup() const {
+	char* r_c = urnet_local_state_get_fixed_ip_backup(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectLocation>(r_s->c_str());
+}
 inline std::optional<HotspotProxyDevicePreferences> LocalState::getHotspotProxyDevicePreferences() const {
 	char* r_c = urnet_local_state_get_hotspot_proxy_device_preferences(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -42427,8 +45031,32 @@ inline int64_t LocalState::getLogVerbosity() const {
 	int64_t r = urnet_local_state_get_log_verbosity(handle());
 	return r;
 }
+inline int64_t LocalState::getMaxProviders() const {
+	int64_t r = urnet_local_state_get_max_providers(handle());
+	return r;
+}
+inline int64_t LocalState::getMaxProvidersLowerBound() const {
+	int64_t r = urnet_local_state_get_max_providers_lower_bound(handle());
+	return r;
+}
+inline int64_t LocalState::getMaxProvidersUpperBound() const {
+	int64_t r = urnet_local_state_get_max_providers_upper_bound(handle());
+	return r;
+}
 inline bool LocalState::getMeasurementsEnabled() const {
 	bool r = urnet_local_state_get_measurements_enabled(handle());
+	return r;
+}
+inline int64_t LocalState::getMinProviders() const {
+	int64_t r = urnet_local_state_get_min_providers(handle());
+	return r;
+}
+inline int64_t LocalState::getMinProvidersLowerBound() const {
+	int64_t r = urnet_local_state_get_min_providers_lower_bound(handle());
+	return r;
+}
+inline int64_t LocalState::getMinProvidersUpperBound() const {
+	int64_t r = urnet_local_state_get_min_providers_upper_bound(handle());
 	return r;
 }
 inline std::optional<PerformanceProfile> LocalState::getPerformanceProfile() const {
@@ -42475,6 +45103,10 @@ inline std::optional<TransportSettings> LocalState::getProviderTransportSettings
 	}
 	return detail::parseJson<TransportSettings>(r_s->c_str());
 }
+inline bool LocalState::getResidentialOnly() const {
+	bool r = urnet_local_state_get_residential_only(handle());
+	return r;
+}
 inline bool LocalState::getRouteLocal() const {
 	bool r = urnet_local_state_get_route_local(handle());
 	return r;
@@ -42506,6 +45138,10 @@ inline std::optional<TransportSettings> LocalState::getTransportSettings() const
 		return std::nullopt;
 	}
 	return detail::parseJson<TransportSettings>(r_s->c_str());
+}
+inline bool LocalState::getUniqueIp() const {
+	bool r = urnet_local_state_get_unique_ip(handle());
+	return r;
 }
 inline bool LocalState::getVpnInterfaceWhileOffline() const {
 	bool r = urnet_local_state_get_vpn_interface_while_offline(handle());
@@ -42653,6 +45289,16 @@ inline void LocalState::removeFavoriteLocation(const std::optional<ConnectLocati
 		throw Error("urnet: urnet_local_state_remove_favorite_location failed");
 	}
 }
+inline void LocalState::resetAdvancedToDefaults() const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_reset_advanced_to_defaults(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_reset_advanced_to_defaults failed");
+	}
+}
 inline std::string LocalState::selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_local_state_select_client_jwt_for_instance(handle(), by_client_jwt.c_str(), instance_id.c_str(), &err_c);
@@ -42679,6 +45325,16 @@ inline void LocalState::setAlwaysUseExtenders(bool always_use_extenders) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_set_always_use_extenders failed");
+	}
+}
+inline void LocalState::setAppearance(const std::string& appearance) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_appearance(handle(), appearance.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_appearance failed");
 	}
 }
 inline void LocalState::setBlockActionOverrides(const std::optional<BlockActionOverrideList>& block_action_overrides) const {
@@ -42767,6 +45423,16 @@ inline void LocalState::setCanShowRatingDialog(bool can_show_rating_dialog) cons
 		throw Error("urnet: urnet_local_state_set_can_show_rating_dialog failed");
 	}
 }
+inline void LocalState::setCarrier(const std::string& carrier_id, const std::string& carrier_name) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_carrier(handle(), carrier_id.c_str(), carrier_name.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_carrier failed");
+	}
+}
 inline void LocalState::setConnectLocation(const std::optional<ConnectLocation>& connect_location) const {
 	std::string connect_location_json;
 	const char* connect_location_c = nullptr;
@@ -42845,6 +45511,22 @@ inline void LocalState::setExtenderGossipMode(const std::string& mode) const {
 		throw Error("urnet: urnet_local_state_set_extender_gossip_mode failed");
 	}
 }
+inline void LocalState::setFixedIpBackup(const std::optional<ConnectLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_fixed_ip_backup(handle(), location_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_fixed_ip_backup failed");
+	}
+}
 inline void LocalState::setHotspotProxyDevicePreferences(const std::optional<HotspotProxyDevicePreferences>& preferences) const {
 	std::string preferences_json;
 	const char* preferences_c = nullptr;
@@ -42907,6 +45589,16 @@ inline void LocalState::setLogVerbosity(int64_t level) const {
 		throw Error("urnet: urnet_local_state_set_log_verbosity failed");
 	}
 }
+inline void LocalState::setMaxProviders(int64_t max_providers) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_max_providers(handle(), max_providers, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_max_providers failed");
+	}
+}
 inline void LocalState::setMeasurementsEnabled(bool measurements_enabled) const {
 	char* err_c = nullptr;
 	bool ok = urnet_local_state_set_measurements_enabled(handle(), measurements_enabled, &err_c);
@@ -42915,6 +45607,16 @@ inline void LocalState::setMeasurementsEnabled(bool measurements_enabled) const 
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_set_measurements_enabled failed");
+	}
+}
+inline void LocalState::setMinProviders(int64_t min_providers) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_min_providers(handle(), min_providers, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_min_providers failed");
 	}
 }
 inline void LocalState::setPerformanceProfile(const std::optional<PerformanceProfile>& profile) const {
@@ -43015,6 +45717,16 @@ inline void LocalState::setProviderTransportSettings(const std::optional<Transpo
 		throw Error("urnet: urnet_local_state_set_provider_transport_settings failed");
 	}
 }
+inline void LocalState::setResidentialOnly(bool residential_only) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_residential_only(handle(), residential_only, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_residential_only failed");
+	}
+}
 inline void LocalState::setRouteLocal(bool route_local) const {
 	char* err_c = nullptr;
 	bool ok = urnet_local_state_set_route_local(handle(), route_local, &err_c);
@@ -43083,6 +45795,16 @@ inline void LocalState::setTransportSettings(const std::optional<TransportSettin
 		throw Error("urnet: urnet_local_state_set_transport_settings failed");
 	}
 }
+inline void LocalState::setUniqueIp(bool unique_ip) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_unique_ip(handle(), unique_ip, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_unique_ip failed");
+	}
+}
 inline void LocalState::setVpnInterfaceWhileOffline(bool vpn_interface_while_offline) const {
 	char* err_c = nullptr;
 	bool ok = urnet_local_state_set_vpn_interface_while_offline(handle(), vpn_interface_while_offline, &err_c);
@@ -43145,6 +45867,20 @@ inline std::optional<FilteredLocations> LocationsViewController::getFilteredLoca
 		return std::nullopt;
 	}
 	return detail::parseJson<FilteredLocations>(r_s->c_str());
+}
+inline std::optional<LocationsSnapshot> LocationsViewController::getSnapshot() const {
+	char* r_c = urnet_locations_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LocationsSnapshot>(r_s->c_str());
+}
+inline void LocationsViewController::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	urnet_locations_view_controller_set_post_quantum_encryption(handle(), post_quantum_encryption);
+}
+inline void LocationsViewController::setQuery(const std::string& query) const {
+	urnet_locations_view_controller_set_query(handle(), query.c_str());
 }
 inline void LocationsViewController::start() const {
 	urnet_locations_view_controller_start(handle());
@@ -43259,12 +45995,34 @@ inline void NetworkMenuViewController::menuClosed() const {
 inline void NetworkMenuViewController::menuOpened() const {
 	urnet_network_menu_view_controller_menu_opened(handle());
 }
+inline Sub NetworkNameValidationViewController::addNetworkNameCheckListener(NetworkNameCheckListener listener) const {
+	std::shared_ptr<NetworkNameCheckListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<NetworkNameCheckListener>(std::move(listener));
+	}
+	Sub r(urnet_network_name_validation_view_controller_add_network_name_check_listener(handle(), listener_fn ? &detail::retained_network_name_check : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline void NetworkNameValidationViewController::close() const {
 	urnet_network_name_validation_view_controller_close(handle());
+}
+inline std::optional<NetworkNameCheckSnapshot> NetworkNameValidationViewController::getNetworkNameCheck() const {
+	char* r_c = urnet_network_name_validation_view_controller_get_network_name_check(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetworkNameCheckSnapshot>(r_s->c_str());
 }
 inline void NetworkNameValidationViewController::networkCheck(const std::string& network_name, NetworkCheckCallback callback) const {
 	auto* callback_fn = callback ? new NetworkCheckCallback(std::move(callback)) : nullptr;
 	urnet_network_name_validation_view_controller_network_check(handle(), network_name.c_str(), callback_fn ? &detail::oneshot_network_check : nullptr, callback_fn);
+}
+inline void NetworkNameValidationViewController::setNetworkName(const std::string& network_name) const {
+	urnet_network_name_validation_view_controller_set_network_name(handle(), network_name.c_str());
 }
 inline void NetworkNameValidationViewController::start() const {
 	urnet_network_name_validation_view_controller_start(handle());
@@ -43451,6 +46209,10 @@ inline std::string NetworkSpace::getConfiguredPlatformUrl() const {
 	char* r_c = urnet_network_space_get_configured_platform_url(handle());
 	return detail::takeString(r_c);
 }
+inline ConnectStartGate NetworkSpace::getConnectStartGate() const {
+	ConnectStartGate r(urnet_network_space_get_connect_start_gate(handle()));
+	return r;
+}
 inline std::optional<StringList> NetworkSpace::getControlDohUrls() const {
 	char* r_c = urnet_network_space_get_control_doh_urls(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -43583,6 +46345,14 @@ inline std::string NetworkSpace::getPlatformUrlV6() const {
 	char* r_c = urnet_network_space_get_platform_url_v6(handle());
 	return detail::takeString(r_c);
 }
+inline std::optional<NetExtender> NetworkSpace::getPrivateExtender() const {
+	char* r_c = urnet_network_space_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline bool NetworkSpace::getSsoGoogle() const {
 	bool r = urnet_network_space_get_sso_google(handle());
 	return r;
@@ -43670,6 +46440,10 @@ inline void NetworkSpace::setExtenderGossipMode(const std::string& mode) const {
 inline std::string NetworkSpace::setIngressCountryCode(const std::string& country_code) const {
 	char* r_c = urnet_network_space_set_ingress_country_code(handle(), country_code.c_str());
 	return detail::takeString(r_c);
+}
+inline bool NetworkSpace::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_network_space_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::string NetworkSpace::setVlessSettings(const std::optional<VlessSettings>& settings) const {
 	std::string settings_json;
@@ -44012,6 +46786,14 @@ inline bool PointsLeaderboardViewController::isLoading() const {
 	bool r = urnet_points_leaderboard_view_controller_is_loading(handle());
 	return r;
 }
+inline bool PointsLeaderboardViewController::isSavingEmojiTag() const {
+	bool r = urnet_points_leaderboard_view_controller_is_saving_emoji_tag(handle());
+	return r;
+}
+inline bool PointsLeaderboardViewController::isSettingPublic() const {
+	bool r = urnet_points_leaderboard_view_controller_is_setting_public(handle());
+	return r;
+}
 inline int64_t PointsLeaderboardViewController::lastLoadedPosition() const {
 	int64_t r = urnet_points_leaderboard_view_controller_last_loaded_position(handle());
 	return r;
@@ -44030,6 +46812,16 @@ inline void PointsLeaderboardViewController::reloadFromTop() const {
 }
 inline void PointsLeaderboardViewController::seekToRank(int64_t rank) const {
 	urnet_points_leaderboard_view_controller_seek_to_rank(handle(), rank);
+}
+inline bool PointsLeaderboardViewController::setEmojiTag(const std::string& tag, SetEmojiTagCallback callback) const {
+	auto* callback_fn = callback ? new SetEmojiTagCallback(std::move(callback)) : nullptr;
+	bool r = urnet_points_leaderboard_view_controller_set_emoji_tag(handle(), tag.c_str(), callback_fn ? &detail::oneshot_set_emoji_tag : nullptr, callback_fn);
+	return r;
+}
+inline bool PointsLeaderboardViewController::setPublic(bool is_public, SetPointsLeaderboardPublicCallback callback) const {
+	auto* callback_fn = callback ? new SetPointsLeaderboardPublicCallback(std::move(callback)) : nullptr;
+	bool r = urnet_points_leaderboard_view_controller_set_public(handle(), is_public, callback_fn ? &detail::oneshot_set_points_leaderboard_public : nullptr, callback_fn);
+	return r;
 }
 inline void PointsLeaderboardViewController::setSort(const std::string& sort) const {
 	urnet_points_leaderboard_view_controller_set_sort(handle(), sort.c_str());
@@ -44058,6 +46850,14 @@ inline Sub PostQuantumIdentityViewController::addPostQuantumIdentityListener(Pos
 inline void PostQuantumIdentityViewController::close() const {
 	urnet_post_quantum_identity_view_controller_close(handle());
 }
+inline std::optional<PostQuantumIdentityRow> PostQuantumIdentityViewController::getOwnIdentity() const {
+	char* r_c = urnet_post_quantum_identity_view_controller_get_own_identity(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PostQuantumIdentityRow>(r_s->c_str());
+}
 inline std::optional<ProviderIdentityList> PostQuantumIdentityViewController::getProviderIdentities() const {
 	char* r_c = urnet_post_quantum_identity_view_controller_get_provider_identities(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44065,6 +46865,14 @@ inline std::optional<ProviderIdentityList> PostQuantumIdentityViewController::ge
 		return std::nullopt;
 	}
 	return detail::parseJson<ProviderIdentityList>(r_s->c_str());
+}
+inline std::optional<PostQuantumIdentityRowList> PostQuantumIdentityViewController::getProviderIdentityRows() const {
+	char* r_c = urnet_post_quantum_identity_view_controller_get_provider_identity_rows(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PostQuantumIdentityRowList>(r_s->c_str());
 }
 inline std::string PostQuantumIdentityViewController::getPublicIdentityKeyHash() const {
 	char* r_c = urnet_post_quantum_identity_view_controller_get_public_identity_key_hash(handle());
@@ -44173,6 +46981,26 @@ inline std::string ProviderLocationsViewController::getSelectedClientId() const 
 	char* r_c = urnet_provider_locations_view_controller_get_selected_client_id(handle());
 	return detail::takeString(r_c);
 }
+inline std::optional<StayOnExit> ProviderLocationsViewController::getStayOnExit(const std::string& client_id) const {
+	char* r_c = urnet_provider_locations_view_controller_get_stay_on_exit(handle(), client_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StayOnExit>(r_s->c_str());
+}
+inline std::optional<ConnectLocation> ProviderLocationsViewController::getStayOnExitLocation(const std::string& client_id) const {
+	char* r_c = urnet_provider_locations_view_controller_get_stay_on_exit_location(handle(), client_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectLocation>(r_s->c_str());
+}
+inline std::string ProviderLocationsViewController::getStayingExtenderIp() const {
+	char* r_c = urnet_provider_locations_view_controller_get_staying_extender_ip(handle());
+	return detail::takeString(r_c);
+}
 inline void ProviderLocationsViewController::removeProvider(const std::string& client_id) const {
 	urnet_provider_locations_view_controller_remove_provider(handle(), client_id.c_str());
 }
@@ -44187,6 +47015,67 @@ inline void ProviderLocationsViewController::stepSelection(int64_t steps) const 
 }
 inline void ProviderLocationsViewController::stop() const {
 	urnet_provider_locations_view_controller_stop(handle());
+}
+inline Sub ProviderSpeedCheckViewController::addListener(ProviderSpeedCheckListener listener) const {
+	std::shared_ptr<ProviderSpeedCheckListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ProviderSpeedCheckListener>(std::move(listener));
+	}
+	Sub r(urnet_provider_speed_check_view_controller_add_listener(handle(), listener_fn ? &detail::retained_provider_speed_check : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void ProviderSpeedCheckViewController::close() const {
+	urnet_provider_speed_check_view_controller_close(handle());
+}
+inline std::string ProviderSpeedCheckViewController::getButton() const {
+	char* r_c = urnet_provider_speed_check_view_controller_get_button(handle());
+	return detail::takeString(r_c);
+}
+inline bool ProviderSpeedCheckViewController::getConnected() const {
+	bool r = urnet_provider_speed_check_view_controller_get_connected(handle());
+	return r;
+}
+inline bool ProviderSpeedCheckViewController::getHasSlowProviders() const {
+	bool r = urnet_provider_speed_check_view_controller_get_has_slow_providers(handle());
+	return r;
+}
+inline std::optional<ProviderSpeedResultList> ProviderSpeedCheckViewController::getResults() const {
+	char* r_c = urnet_provider_speed_check_view_controller_get_results(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProviderSpeedResultList>(r_s->c_str());
+}
+inline bool ProviderSpeedCheckViewController::getRunning() const {
+	bool r = urnet_provider_speed_check_view_controller_get_running(handle());
+	return r;
+}
+inline bool ProviderSpeedCheckViewController::getTested() const {
+	bool r = urnet_provider_speed_check_view_controller_get_tested(handle());
+	return r;
+}
+inline void ProviderSpeedCheckViewController::removeProvider(const std::string& client_id) const {
+	urnet_provider_speed_check_view_controller_remove_provider(handle(), client_id.c_str());
+}
+inline int64_t ProviderSpeedCheckViewController::removeSlowProviders() const {
+	int64_t r = urnet_provider_speed_check_view_controller_remove_slow_providers(handle());
+	return r;
+}
+inline void ProviderSpeedCheckViewController::start() const {
+	urnet_provider_speed_check_view_controller_start(handle());
+}
+inline void ProviderSpeedCheckViewController::stop() const {
+	urnet_provider_speed_check_view_controller_stop(handle());
+}
+inline void ProviderSpeedCheckViewController::stopTest() const {
+	urnet_provider_speed_check_view_controller_stop_test(handle());
+}
+inline void ProviderSpeedCheckViewController::testConnectedProviders() const {
+	urnet_provider_speed_check_view_controller_test_connected_providers(handle());
 }
 inline Sub ProviderStatusViewController::addProviderStatusListener(ProviderStatusListener listener) const {
 	std::shared_ptr<ProviderStatusListener> listener_fn;
@@ -44603,6 +47492,34 @@ inline void ReengageInApp::welcomeBackDismissed() const {
 inline void ReengageInApp::welcomeBackShown() const {
 	urnet_reengage_in_app_welcome_back_shown(handle());
 }
+inline Sub ReferralCodeEntry::addListener(ReferralCodeEntryListener listener) const {
+	std::shared_ptr<ReferralCodeEntryListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ReferralCodeEntryListener>(std::move(listener));
+	}
+	Sub r(urnet_referral_code_entry_add_listener(handle(), listener_fn ? &detail::retained_referral_code_entry : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void ReferralCodeEntry::checkNow() const {
+	urnet_referral_code_entry_check_now(handle());
+}
+inline void ReferralCodeEntry::close() const {
+	urnet_referral_code_entry_close(handle());
+}
+inline std::optional<ReferralCodeEntrySnapshot> ReferralCodeEntry::getSnapshot() const {
+	char* r_c = urnet_referral_code_entry_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReferralCodeEntrySnapshot>(r_s->c_str());
+}
+inline void ReferralCodeEntry::setCode(const std::string& code) const {
+	urnet_referral_code_entry_set_code(handle(), code.c_str());
+}
 inline Sub ReferralCodeViewController::addReferralCodeFetchErrorListener(ReferralCodeFetchErrorListener listener) const {
 	std::shared_ptr<ReferralCodeFetchErrorListener> listener_fn;
 	if (listener) {
@@ -44625,6 +47542,17 @@ inline Sub ReferralCodeViewController::addReferralCodeListener(ReferralCodeListe
 	}
 	return r;
 }
+inline Sub ReferralCodeViewController::addSnapshotListener(ReferralSnapshotListener listener) const {
+	std::shared_ptr<ReferralSnapshotListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<ReferralSnapshotListener>(std::move(listener));
+	}
+	Sub r(urnet_referral_code_view_controller_add_snapshot_listener(handle(), listener_fn ? &detail::retained_referral_snapshot : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline void ReferralCodeViewController::close() const {
 	urnet_referral_code_view_controller_close(handle());
 }
@@ -44636,11 +47564,47 @@ inline std::optional<GetNetworkReferralCodeResult> ReferralCodeViewController::g
 	}
 	return detail::parseJson<GetNetworkReferralCodeResult>(r_s->c_str());
 }
+inline std::optional<ReferralSnapshot> ReferralCodeViewController::getSnapshot() const {
+	char* r_c = urnet_referral_code_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReferralSnapshot>(r_s->c_str());
+}
+inline void ReferralCodeViewController::refreshReferralNetwork() const {
+	urnet_referral_code_view_controller_refresh_referral_network(handle());
+}
+inline void ReferralCodeViewController::retry() const {
+	urnet_referral_code_view_controller_retry(handle());
+}
 inline void ReferralCodeViewController::start() const {
 	urnet_referral_code_view_controller_start(handle());
 }
 inline void ReferralCodeViewController::stop() const {
 	urnet_referral_code_view_controller_stop(handle());
+}
+inline bool ReferralCodeViewController::unlinkReferralNetwork(ReferralNetworkUpdateCallback callback) const {
+	std::shared_ptr<ReferralNetworkUpdateCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ReferralNetworkUpdateCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	bool r = urnet_referral_code_view_controller_unlink_referral_network(handle(), callback_fn ? &detail::retained_referral_network_update : nullptr, callback_fn.get());
+	return r;
+}
+inline bool ReferralCodeViewController::updateReferralNetwork(const std::string& code, ReferralNetworkUpdateCallback callback) const {
+	std::shared_ptr<ReferralNetworkUpdateCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<ReferralNetworkUpdateCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	bool r = urnet_referral_code_view_controller_update_referral_network(handle(), code.c_str(), callback_fn ? &detail::retained_referral_network_update : nullptr, callback_fn.get());
+	return r;
 }
 inline std::string SessionLastUsed::getAppVersion() const {
 	char* r_c = urnet_session_last_used_get_app_version(handle());
@@ -44909,6 +47873,9 @@ inline Sub SubscriptionBalanceViewController::addSubscriptionJwtOutOfSyncListene
 	}
 	return r;
 }
+inline void SubscriptionBalanceViewController::cancelPurchaseConfirmation() const {
+	urnet_subscription_balance_view_controller_cancel_purchase_confirmation(handle());
+}
 inline void SubscriptionBalanceViewController::clearPurchaseConfirmation() const {
 	urnet_subscription_balance_view_controller_clear_purchase_confirmation(handle());
 }
@@ -45009,6 +47976,16 @@ inline void SubscriptionBalanceViewController::jwtRefreshed() const {
 inline void SubscriptionBalanceViewController::refresh() const {
 	urnet_subscription_balance_view_controller_refresh(handle());
 }
+inline void SubscriptionBalanceViewController::refreshThen(SubscriptionBalanceRefreshCallback callback) const {
+	std::shared_ptr<SubscriptionBalanceRefreshCallback> callback_fn;
+	if (callback) {
+		callback_fn = std::make_shared<SubscriptionBalanceRefreshCallback>(std::move(callback));
+	}
+	if (callback_fn) {
+		retain(callback_fn);
+	}
+	urnet_subscription_balance_view_controller_refresh_then(handle(), callback_fn ? &detail::retained_subscription_balance_refresh : nullptr, callback_fn.get());
+}
 inline void SubscriptionBalanceViewController::setBackgroundPollIntervalMillis(int64_t millis) const {
 	urnet_subscription_balance_view_controller_set_background_poll_interval_millis(handle(), millis);
 }
@@ -45026,6 +48003,9 @@ inline void SubscriptionBalanceViewController::setStorefrontCountry(const std::s
 }
 inline void SubscriptionBalanceViewController::start() const {
 	urnet_subscription_balance_view_controller_start(handle());
+}
+inline void SubscriptionBalanceViewController::startPlanPurchaseConfirmation() const {
+	urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(handle());
 }
 inline void SubscriptionBalanceViewController::startPurchaseConfirmation() const {
 	urnet_subscription_balance_view_controller_start_purchase_confirmation(handle());
@@ -45297,6 +48277,26 @@ inline bool authEmailChangeErrorEndsRequest(const std::optional<AuthEmailChangeE
 	bool r = urnet_auth_email_change_error_ends_request(err_param_c);
 	return r;
 }
+inline std::optional<BalanceCodeRedeemClassification> balanceCodeRedeemClassificationFor(const std::optional<RedeemBalanceCodeResult>& result, const std::optional<RedeemedBalanceCodeList>& redeemed_codes, const std::string& secret) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	std::string redeemed_codes_json;
+	const char* redeemed_codes_c = nullptr;
+	if (redeemed_codes) {
+		redeemed_codes_json = nlohmann::json(*redeemed_codes).dump();
+		redeemed_codes_c = redeemed_codes_json.c_str();
+	}
+	char* r_c = urnet_balance_code_redeem_classification_for(result_c, redeemed_codes_c, secret.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BalanceCodeRedeemClassification>(r_s->c_str());
+}
 inline void bittensorConvertEstimate(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, int64_t amount_rao, BittensorConvertEstimateCallback callback) {
 	std::string settings_json;
 	const char* settings_c = nullptr;
@@ -45445,6 +48445,16 @@ inline std::string buildSolanaPaymentUrl(const std::optional<SolanaPaymentUrlArg
 	}
 	return detail::takeString(r_c);
 }
+inline bool canBeFixedIpBackup(const std::optional<ConnectLocation>& location) {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	bool r = urnet_can_be_fixed_ip_backup(location_c);
+	return r;
+}
 inline bool canExcludeExitLocation(const std::optional<ConnectLocation>& location) {
 	std::string location_json;
 	const char* location_c = nullptr;
@@ -45463,6 +48473,10 @@ inline bool canFavoriteLocation(const std::optional<ConnectLocation>& location) 
 		location_c = location_json.c_str();
 	}
 	bool r = urnet_can_favorite_location(location_c);
+	return r;
+}
+inline bool canUseFixedIp(const std::string& window_type) {
+	bool r = urnet_can_use_fixed_ip(window_type.c_str());
 	return r;
 }
 inline bool cantReachOnStall(const std::string& previous_stall_reason, const std::string& stall_reason) {
@@ -45504,6 +48518,14 @@ inline std::string classifyBalanceCodeRedeem(const std::optional<RedeemBalanceCo
 inline std::string classifySubscriptionStore(const std::string& store) {
 	char* r_c = urnet_classify_subscription_store(store.c_str());
 	return detail::takeString(r_c);
+}
+inline std::optional<UserAuthClassification> classifyUserAuth(const std::string& user_auth) {
+	char* r_c = urnet_classify_user_auth(user_auth.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<UserAuthClassification>(r_s->c_str());
 }
 inline std::optional<StringList> clientEventNames() {
 	char* r_c = urnet_client_event_names();
@@ -45607,6 +48629,34 @@ inline std::string connectLinkUrl(const std::optional<NetworkSpaceKey>& key, con
 	}
 	char* r_c = urnet_connect_link_url(key_c, values_c, target.c_str());
 	return detail::takeString(r_c);
+}
+inline std::optional<ConnectMainControl> connectMainControlFor(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase) {
+	char* r_c = urnet_connect_main_control_for(failed, session_up, disconnect_requested, out_of_balance, confirming_purchase);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ConnectMainControl>(r_s->c_str());
+}
+inline std::optional<StringList> connectionRegionOrder(const std::optional<StringList>& codes, const std::optional<StringList>& names, const std::string& language_tag) {
+	std::string codes_json;
+	const char* codes_c = nullptr;
+	if (codes) {
+		codes_json = nlohmann::json(*codes).dump();
+		codes_c = codes_json.c_str();
+	}
+	std::string names_json;
+	const char* names_c = nullptr;
+	if (names) {
+		names_json = nlohmann::json(*names).dump();
+		names_c = names_json.c_str();
+	}
+	char* r_c = urnet_connection_region_order(codes_c, names_c, language_tag.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
 }
 inline std::optional<DnsResolverSettings> copyDnsResolverSettings(const std::optional<DnsResolverSettings>& settings) {
 	std::string settings_json;
@@ -46056,6 +49106,32 @@ inline std::vector<std::string> extenderRootPublicKeys(const std::optional<Netwo
 	}
 	return detail::parseJson<std::vector<std::string>>(r_s->c_str());
 }
+inline std::string feedbackEmailReasonAfterSend(const std::string& email_reason, const std::string& sent_email_reason) {
+	char* r_c = urnet_feedback_email_reason_after_send(email_reason.c_str(), sent_email_reason.c_str());
+	return detail::takeString(r_c);
+}
+inline std::optional<FeedbackSendArgs> feedbackSendArgsForForm(const std::string& message, int64_t rating, const std::string& email_reason) {
+	char* r_c = urnet_feedback_send_args_for_form(message.c_str(), rating, email_reason.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FeedbackSendArgs>(r_s->c_str());
+}
+inline bool feedbackSendEnabled(const std::string& message, int64_t rating) {
+	bool r = urnet_feedback_send_enabled(message.c_str(), rating);
+	return r;
+}
+inline std::string feedbackSendErrorKindFor(const std::optional<FeedbackSendResult>& result, const std::string& error_message) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_feedback_send_error_kind_for(result_c, error_message.c_str());
+	return detail::takeString(r_c);
+}
 inline std::optional<ApprovalPageFetch> fetchApprovalPageDescriptor(const std::string& descriptor_url, const std::string& user_agent, int64_t timeout_millis, int64_t max_body_bytes) {
 	char* r_c = urnet_fetch_approval_page_descriptor(descriptor_url.c_str(), user_agent.c_str(), timeout_millis, max_body_bytes);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -46063,6 +49139,20 @@ inline std::optional<ApprovalPageFetch> fetchApprovalPageDescriptor(const std::s
 		return std::nullopt;
 	}
 	return detail::parseJson<ApprovalPageFetch>(r_s->c_str());
+}
+inline std::optional<FindProviderCarriersArgs> findProviderCarriersArgsForLocation(const std::optional<ConnectLocation>& location) {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	char* r_c = urnet_find_provider_carriers_args_for_location(location_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FindProviderCarriersArgs>(r_s->c_str());
 }
 inline void flushGlog() {
 	urnet_flush_glog();
@@ -46392,6 +49482,16 @@ inline bool isFavoriteExit(const std::optional<ConnectLocation>& location) {
 	bool r = urnet_is_favorite_exit(location_c);
 	return r;
 }
+inline bool isFixedIpPerformanceProfile(const std::optional<PerformanceProfile>& performance_profile) {
+	std::string performance_profile_json;
+	const char* performance_profile_c = nullptr;
+	if (performance_profile) {
+		performance_profile_json = nlohmann::json(*performance_profile).dump();
+		performance_profile_c = performance_profile_json.c_str();
+	}
+	bool r = urnet_is_fixed_ip_performance_profile(performance_profile_c);
+	return r;
+}
 inline bool isInvalidUserAuthPhone(const std::string& user_auth) {
 	bool r = urnet_is_invalid_user_auth_phone(user_auth.c_str());
 	return r;
@@ -46567,6 +49667,10 @@ inline std::optional<ClientEvent> newConnectFirstEvent() {
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline CrashReportStore newCrashReportStore(const std::string& dir, const std::string& platform) {
+	CrashReportStore r(urnet_new_crash_report_store(dir.c_str(), platform.c_str()));
+	return r;
 }
 inline CryptoInvoiceViewController newCryptoInvoiceViewController(const Api& api, const std::string& storage_dir) {
 	CryptoInvoiceViewController r(urnet_new_crypto_invoice_view_controller(api.handle(), storage_dir.c_str()));
@@ -46886,6 +49990,10 @@ inline ReengageInApp newReengageInAppInDir(const std::string& state_dir, const s
 	ReengageInApp r(urnet_new_reengage_in_app_in_dir(state_dir.c_str(), platform.c_str(), event_queue.handle()));
 	return r;
 }
+inline ReferralCodeEntry newReferralCodeEntry(const Api& api) {
+	ReferralCodeEntry r(urnet_new_referral_code_entry(api.handle()));
+	return r;
+}
 inline ManageDevicesViewController newSignInManageDevicesViewController(const Api& api, const std::string& network_by_jwt, ManageDevicesSignInRetry retry) {
 	std::shared_ptr<ManageDevicesSignInRetry> retry_fn;
 	if (retry) {
@@ -47024,6 +50132,10 @@ inline std::string normalExtenderGossipMode(const std::string& mode) {
 	char* r_c = urnet_normal_extender_gossip_mode(mode.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string normalizeBalanceCodeSecret(const std::string& secret) {
+	char* r_c = urnet_normalize_balance_code_secret(secret.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string normalizeBittensorSignature(const std::string& signature) {
 	char* r_c = urnet_normalize_bittensor_signature(signature.c_str());
 	return detail::takeString(r_c);
@@ -47038,6 +50150,10 @@ inline std::string normalizeEmailChangeCode(const std::string& code) {
 }
 inline std::string normalizeProductUpdatesEmail(const std::string& email) {
 	char* r_c = urnet_normalize_product_updates_email(email.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string normalizeReferralCode(const std::string& code) {
+	char* r_c = urnet_normalize_referral_code(code.c_str());
 	return detail::takeString(r_c);
 }
 inline std::optional<ConnectedProviderLocationList> orderConnectedProviderLocations(const std::optional<ConnectedProviderLocationList>& locations) {
@@ -47133,6 +50249,10 @@ inline std::optional<VlessLinkResult> parseVlessLink(const std::string& link) {
 		return std::nullopt;
 	}
 	return detail::parseJson<VlessLinkResult>(r_s->c_str());
+}
+inline bool passwordLongEnough(const std::string& password) {
+	bool r = urnet_password_long_enough(password.c_str());
+	return r;
 }
 inline std::optional<PaySheetDisclosure> paySheetDisclosureFor(const std::optional<StripePaymentSheetResult>& result) {
 	std::string result_json;
@@ -47278,6 +50398,10 @@ inline std::optional<StringList> reengageReminderKeys() {
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
 }
+inline bool referralCodeComplete(const std::string& code) {
+	bool r = urnet_referral_code_complete(code.c_str());
+	return r;
+}
 inline std::optional<StringList> regionalControlDohUrls(const std::string& country_code) {
 	char* r_c = urnet_regional_control_doh_urls(country_code.c_str());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -47398,8 +50522,16 @@ inline bool setTransferDiagnosticSnapshotsEnabled(bool enabled) {
 	bool r = urnet_set_transfer_diagnostic_snapshots_enabled(enabled);
 	return r;
 }
+inline std::string shortClientId(const std::string& client_id) {
+	char* r_c = urnet_short_client_id(client_id.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string signInErrorText(const std::string& call_error, const std::string& refusal) {
+	char* r_c = urnet_sign_in_error_text(call_error.c_str(), refusal.c_str());
 	return detail::takeString(r_c);
 }
 inline std::string signInRefusalText(const std::string& message) {
@@ -47425,6 +50557,14 @@ inline std::optional<StringList> signInStack(const std::optional<StringList>& ap
 		return std::nullopt;
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline double snClaimGasTopUpTao(int64_t pending_claim_count) {
+	double r = urnet_sn_claim_gas_top_up_tao(pending_claim_count);
+	return r;
+}
+inline bool snClaimNeedsGas(bool claim_needed_gas, bool balance_known, double balance_tao) {
+	bool r = urnet_sn_claim_needs_gas(claim_needed_gas, balance_known, balance_tao);
+	return r;
 }
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {
 	std::string settings_json;
@@ -47459,6 +50599,10 @@ inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const st
 	}
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
 	urnet_sn_claims_for(settings_c, coldkey_ss58.c_str(), from_epoch, callback_fn ? &detail::oneshot_sn_claims : nullptr, callback_fn);
+}
+inline std::string snClaimsReadErrorKind(const std::string& code, const std::string& message) {
+	char* r_c = urnet_sn_claims_read_error_kind(code.c_str(), message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<SnCtfClientResult> snCtfClientOf(const std::string& answer_json) {
 	char* r_c = urnet_sn_ctf_client_of(answer_json.c_str());
@@ -47594,6 +50738,10 @@ inline std::optional<SnChainSettings> snTestnetChainSettings() {
 	}
 	return detail::parseJson<SnChainSettings>(r_s->c_str());
 }
+inline bool snTopCloseToLine(const std::string& label, double margin) {
+	bool r = urnet_sn_top_close_to_line(label.c_str(), margin);
+	return r;
+}
 inline bool snWalletDisconnectable(const std::optional<SnGetWalletResult>& result) {
 	std::string result_json;
 	const char* result_c = nullptr;
@@ -47625,6 +50773,16 @@ inline std::optional<SolanaWalletFailure> solanaWalletFailureFor(const std::stri
 inline std::string storePaywallFor(bool billing_unavailable, bool product_unavailable, const std::string& billing_country) {
 	char* r_c = urnet_store_paywall_for(billing_unavailable, product_unavailable, billing_country.c_str());
 	return detail::takeString(r_c);
+}
+inline int64_t stripeYearlyTrialDays(const std::optional<StripePricesResult>& prices) {
+	std::string prices_json;
+	const char* prices_c = nullptr;
+	if (prices) {
+		prices_json = nlohmann::json(*prices).dump();
+		prices_c = prices_json.c_str();
+	}
+	int64_t r = urnet_stripe_yearly_trial_days(prices_c);
+	return r;
 }
 inline std::optional<SubscriptionState> subscriptionStateFor(const std::optional<SubscriptionBalanceResult>& balance, const std::optional<SubscriptionDetailsResult>& details, bool crypto_pay_supported, int64_t now_millis) {
 	std::string balance_json;
@@ -47773,6 +50931,16 @@ inline int64_t usdToNanoCents(double usd) {
 	int64_t r = urnet_usd_to_nano_cents(usd);
 	return r;
 }
+inline int64_t usedBalanceByteCount(const std::optional<SubscriptionBalanceResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	int64_t r = urnet_used_balance_byte_count(result_c);
+	return r;
+}
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 inline std::string validateControlDohUrl(const std::string& doh_url) {
 	char* r_c = urnet_validate_control_doh_url(doh_url.c_str());
@@ -47819,6 +50987,10 @@ inline bool verifyPayoutProofHex(const std::string& root_hex, const std::string&
 	}
 	bool r = urnet_verify_payout_proof_hex(root_hex.c_str(), leaf_hex.c_str(), proof_hex_c);
 	return r;
+}
+inline std::string verifyRefusalKindFor(const std::string& call_error, bool has_result, const std::string& refusal_code, const std::string& refusal_message) {
+	char* r_c = urnet_verify_refusal_kind_for(call_error.c_str(), has_result, refusal_code.c_str(), refusal_message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<StringList> vlessFingerprints() {
 	char* r_c = urnet_vless_fingerprints();

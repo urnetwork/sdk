@@ -151,6 +151,8 @@ func TestExitFromConnectCarriesEveryExitInfoField(t *testing.T) {
 				value.SetUint(1)
 			case reflect.String:
 				value.SetString("v")
+			case reflect.Float32, reflect.Float64:
+				value.SetFloat(1)
 			default:
 				t.Fatalf("ExitInfo.%s: no non-zero value for %s here, add one", field.Name, field.Type)
 			}
@@ -977,4 +979,42 @@ func TestDeviceRemoteReliabilityOfflineQueueAndRestartReapply(t *testing.T) {
 	}
 	connect.AssertNotEqual(t, resetSettings.HeartbeatIntervalMillis, int64(123456))
 	connect.AssertEqual(t, resetSettings.AffinityMaxTimeMillis, int64(60_000))
+}
+
+// The verdict removal counters reach the sdk's metrics cell for cell: each of
+// the 18 (verdict, destinations, signal) cells lands in its own field.
+func TestReliabilityMetricsCarryVerdictRemovals(t *testing.T) {
+	snapshot := &connect.ReliabilityMetricsSnapshot{}
+	reasons := []connect.VerdictRemovalReason{
+		connect.VerdictRemovalNoSendAck,
+		connect.VerdictRemovalNoReceiveAck,
+		connect.VerdictRemovalNoReceiveSyn,
+	}
+	// a distinct value per cell
+	value := uint64(1)
+	for _, reason := range reasons {
+		for bucket := range 3 {
+			for signal := range 2 {
+				snapshot.VerdictRemovals[reason][bucket][signal] = value
+				value += 1
+			}
+		}
+	}
+	metrics := reliabilityMetricsFromConnect(snapshot)
+	got := []int64{
+		metrics.NoSendAckRemovals1Silent, metrics.NoSendAckRemovals1Signaled,
+		metrics.NoSendAckRemovals2Silent, metrics.NoSendAckRemovals2Signaled,
+		metrics.NoSendAckRemovals3Silent, metrics.NoSendAckRemovals3Signaled,
+		metrics.NoReceiveAckRemovals1Silent, metrics.NoReceiveAckRemovals1Signaled,
+		metrics.NoReceiveAckRemovals2Silent, metrics.NoReceiveAckRemovals2Signaled,
+		metrics.NoReceiveAckRemovals3Silent, metrics.NoReceiveAckRemovals3Signaled,
+		metrics.NoReceiveSynRemovals1Silent, metrics.NoReceiveSynRemovals1Signaled,
+		metrics.NoReceiveSynRemovals2Silent, metrics.NoReceiveSynRemovals2Signaled,
+		metrics.NoReceiveSynRemovals3Silent, metrics.NoReceiveSynRemovals3Signaled,
+	}
+	for i, count := range got {
+		if count != int64(i+1) {
+			t.Fatalf("verdict removal field %d = %d, want %d: %+v", i, count, i+1, metrics)
+		}
+	}
 }

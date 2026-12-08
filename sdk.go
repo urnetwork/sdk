@@ -1254,8 +1254,9 @@ type WindowType = string
 
 const (
 	// no fixed window type: traffic balances across the window types and the
-	// window size settings are ignored. The default profile's window type
-	// (DefaultPerformanceProfile).
+	// window size settings are ignored, but for Fixed IP, a window of exactly
+	// one exit (IsFixedIpPerformanceProfile). The default profile's window
+	// type (DefaultPerformanceProfile).
 	WindowTypeAuto    string = "auto"
 	WindowTypeQuality string = "quality"
 	WindowTypeSpeed   string = "speed"
@@ -1278,6 +1279,44 @@ type PerformanceProfile struct {
 	// unset, no session is opened to the provider. A hosted device always
 	// runs it unset (DeviceLocal.hostedSafePerformanceProfile).
 	PostQuantumEncryption bool `json:"post_quantum_encryption"`
+
+	// The user's advanced provider settings (advanced_provider_settings.go),
+	// as LocalState.BuildPerformanceProfile puts them on the profile it builds.
+	// Each zero value is the behavior before the settings existed.
+
+	// Auto only: the most providers its windows keep, the user's chosen most
+	// (LocalState.SetMaxProviders). The device applies the smaller of it and
+	// its carrier capacity (publicH3WindowSizeLimitWithLock) as the window
+	// size limit. 0 keeps Auto's own sizes. Web and Streaming carry their
+	// counts in WindowSize and ignore it.
+	AutoWindowSizeLimit int `json:"auto_window_size_limit,omitempty"`
+	// Every exit must be a home internet connection: discovery asks
+	// find-providers2 for exit class "residential" (UR Pro). There is no
+	// fallback to other exits (server HOSTED-PROXY-RESIDENTIAL-LOCK.md §3.5).
+	ResidentialOnly bool `json:"residential_only,omitempty"`
+	// One mobile carrier's id, as the carrier list gives it: discovery asks
+	// find-providers2 for exits on that carrier. "" is any carrier.
+	CarrierId string `json:"carrier_id,omitempty"`
+	// Fixed IP only: the exit or place the window falls back to while its
+	// fixed exit is offline. nil is none. Unique IP has no backup: the device
+	// keeps its unique exit (device_local_unique_exit.go).
+	FixedIpBackup *FixedIpBackupSpec `json:"fixed_ip_backup,omitempty"`
+	// The device exits through a unique exit: one provider whose exit IP no
+	// other device of the network holds (POST /network/client-exit, UR Pro),
+	// for a destination that is a place. ResidentialOnly is its exit class;
+	// the carrier does not apply (device_local_unique_exit.go).
+	UniqueIp bool `json:"unique_ip,omitempty"`
+}
+
+// Fixed IP's backup as a profile carries it to the device: one of its ids, in
+// the uuid string form, so the profile crosses the device rpc as it is.
+type FixedIpBackupSpec struct {
+	// an exit: one member's device
+	ClientId string `json:"client_id,omitempty"`
+	// a country, region or city
+	LocationId string `json:"location_id,omitempty"`
+	// a collection
+	LocationGroupId string `json:"location_group_id,omitempty"`
 }
 
 // Post-quantum encryption in the default profile (DefaultPerformanceProfile):

@@ -11,7 +11,9 @@ package sdk
 // host rule and the settings write all live here, so android, apple, windows
 // and linux each render a payload they never parse themselves. The bootstrap
 // DoH servers the same screen edits are the space's (control_doh_ui.go); the
-// share carries them in its settings block.
+// share carries them in its settings block. So is the legacy private
+// extender behind the section's advanced expander, which the controller
+// reads and saves on the device's space (extender_private_ui.go).
 //
 // The status reads the DEVICE, not the space: on ios the packet tunnel
 // extension holds the directory whose dials the panel describes, and
@@ -209,6 +211,29 @@ func (self *ExtenderViewController) SetSettings(
 		values.ExtenderHosts = extenderHosts
 	})
 	return extenderSettings(self.device.GetNetworkSpace())
+}
+
+// The legacy private extender of the device's space (K6), both fields empty
+// for none. Never nil.
+func (self *ExtenderViewController) GetPrivateExtender() *NetExtender {
+	networkSpace := self.device.GetNetworkSpace()
+	if networkSpace == nil {
+		return &NetExtender{}
+	}
+	return networkSpace.GetPrivateExtender()
+}
+
+// SetPrivateExtender saves the legacy private extender on the device's space
+// (NetworkSpace.SetPrivateExtender): a blank address clears it, its secret
+// with it, and a save that changes nothing writes nothing, so the space, this
+// controller and the device bound to it stay valid. Returns whether the value
+// changed; false with no space to save on.
+func (self *ExtenderViewController) SetPrivateExtender(ip string, secret string) bool {
+	networkSpace := self.device.GetNetworkSpace()
+	if networkSpace == nil {
+		return false
+	}
+	return networkSpace.SetPrivateExtender(ip, secret)
 }
 
 // ResetExtenders returns the device's extender state to a fresh install's and

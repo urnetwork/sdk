@@ -64,6 +64,13 @@ type LocalState struct {
 	// with no lock held (device_local_extender_always.go). The space's strategy
 	// and a device running in this process follow it. Never nil once built.
 	alwaysUseExtendersListeners *connect.CallbackList[func(bool)]
+	// Told of each change of the appearance made in this process
+	// (local_state_appearance.go), with no lock held. Never nil once built.
+	appearanceListeners *connect.CallbackList[AppearanceChangeListener]
+	// Told of each change of the advanced provider settings or their summary
+	// made in this process, and of a sign-out (advanced_provider_settings.go),
+	// with no lock held. Never nil once built.
+	advancedProviderSettingsListeners *connect.CallbackList[AdvancedProviderSettingsChangeListener]
 	// Test-only storage barriers, installed before concurrent work. They run
 	// under authStateLock; production never installs callbacks here.
 	testingAfterAuthSnapshotRead  func()
@@ -232,7 +239,9 @@ func newLocalState(ctx context.Context, localStorageHome string) *LocalState {
 		localStorageDir:         localStorageDir,
 		providerPriorsRetention: providerPriorsStaleAfter,
 
-		alwaysUseExtendersListeners: connect.NewCallbackList[func(bool)](),
+		alwaysUseExtendersListeners:       connect.NewCallbackList[func(bool)](),
+		appearanceListeners:               connect.NewCallbackList[AppearanceChangeListener](),
+		advancedProviderSettingsListeners: connect.NewCallbackList[AdvancedProviderSettingsChangeListener](),
 	}
 	// Best-effort eager migration. Reads remain compatible with legacy state if
 	// the first write cannot complete (for example, a temporarily read-only
@@ -1754,9 +1763,16 @@ func (self *LocalState) Logout() error {
 		defer self.authStateLock.Unlock()
 		return self.logoutWithLock()
 	}()
-	// the account's always use extenders setting went with the account
-	self.alwaysUseExtendersStored()
+	// the account's settings went with the account
+	self.accountSettingsRemoved()
 	return err
+}
+
+// Tells this process's listeners of the account's settings that a sign-out
+// removed them. Called with no lock held, after the removal.
+func (self *LocalState) accountSettingsRemoved() {
+	self.alwaysUseExtendersStored()
+	self.advancedProviderSettingsChanged()
 }
 
 // Preserves explicit logout's deliberately destructive whole-store semantics,
@@ -1792,9 +1808,14 @@ const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 // hosts and the private extender live in the space's values, which a sign-out
 // never touches. The accepted seed bundles and their sequence floors
 // (.extender_seeds, extender_seed_store.go) are extender state too.
+//
+// Also the app's appearance (.appearance, local_state_appearance.go): a
+// device-level display preference that identifies nobody, which the sign-in
+// screens draw with.
 func keptAcrossSignOut(name string) bool {
 	switch name {
-	case extenderStoreFileName,
+	case appearanceFileName,
+		extenderStoreFileName,
 		extenderSeedStoreFileName,
 		extenderGossipModeFileName,
 		extenderKeyFileName,

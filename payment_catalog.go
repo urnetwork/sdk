@@ -307,22 +307,22 @@ func ParseCheckoutRedirect(uri string) (*CheckoutRedirect, error) {
 const BalanceCodeLength = 26
 
 // IsBalanceCodeFormatValid reports whether the secret, read as the server
-// reads a typed code (normalizeBalanceCodeSecret: in groups, with dashes or
+// reads a typed code (NormalizeBalanceCodeSecret: in groups, with dashes or
 // dots, in any case), has the exact balance-code length. It is a cheap
 // pre-submit gate only; the server is the authority on whether the code
 // exists. Send the code as typed.
 func IsBalanceCodeFormatValid(secret string) bool {
-	return len(normalizeBalanceCodeSecret(secret)) == BalanceCodeLength
+	return len(NormalizeBalanceCodeSecret(secret)) == BalanceCodeLength
 }
 
-// normalizeBalanceCodeSecret is a typed code as the server's fallback lookup
-// reads it (server model balanceCodeSecretCandidates): without whitespace,
-// dashes or dots, in upper case, and with the digits base32 (A-Z, 2-7) never
-// has read as the letters they pass for on a card: 0 as O, 1 as I, 8 as B.
-// Gift cards print a code in groups. It is for comparing and classifying
-// only: a client sends the code exactly as typed, which the server tries
-// first.
-func normalizeBalanceCodeSecret(secret string) string {
+// A typed code as the server's fallback lookup reads it (server model
+// balanceCodeSecretCandidates): without whitespace, dashes or dots, in upper
+// case, and with the digits base32 (A-Z, 2-7) never has read as the letters
+// they pass for on a card: 0 as O, 1 as I, 8 as B. Gift cards print a code in
+// groups. It is for comparing and classifying only: a client sends the code
+// exactly as typed, which the server tries first. Exported so no app keeps a
+// port of it (Windows and Linux carried Go's unicode tables for it).
+func NormalizeBalanceCodeSecret(secret string) string {
 	var normalized strings.Builder
 	for _, r := range secret {
 		if unicode.IsSpace(r) || unicode.Is(unicode.Pd, r) || r == '.' {
@@ -386,7 +386,10 @@ const (
 )
 
 // ClassifyBalanceCodeRedeem classifies the outcome of a RedeemBalanceCode
-// call into one of the BalanceCodeRedeemOutcome* values.
+// call into one of the BalanceCodeRedeemOutcome* values. The apps read a
+// redeem through Api.RedeemBalanceCodeAndClassify instead, whose rule
+// (BalanceCodeRedeemClassificationFor) also confirms a gift on the network's
+// list as redeemed and calls another network's code already redeemed.
 //
 //   - result is the callback's result; nil when the call failed in transport.
 //   - redeemedCodes is the network's own redeemed-code list
@@ -394,7 +397,7 @@ const (
 //     redeemed by this network" from "invalid". Pass nil if unavailable; the
 //     classification then cannot detect already_redeemed.
 //   - secret is the code the user submitted. It is compared with the list
-//     as the server reads a typed code (normalizeBalanceCodeSecret), so a
+//     as the server reads a typed code (NormalizeBalanceCodeSecret), so a
 //     code typed in groups, with dashes, in lower case or with 0, 1 or 8 for
 //     O, I or B still finds its own earlier redeem.
 //
@@ -410,10 +413,10 @@ func ClassifyBalanceCodeRedeem(
 	if result != nil && result.TransferBalance != nil {
 		return BalanceCodeRedeemOutcomeRedeemed
 	}
-	if typed := normalizeBalanceCodeSecret(secret); redeemedCodes != nil && typed != "" {
+	if typed := NormalizeBalanceCodeSecret(secret); redeemedCodes != nil && typed != "" {
 		for i := 0; i < redeemedCodes.Len(); i += 1 {
 			code := redeemedCodes.Get(i)
-			if code != nil && normalizeBalanceCodeSecret(code.Secret) == typed {
+			if code != nil && NormalizeBalanceCodeSecret(code.Secret) == typed {
 				return BalanceCodeRedeemOutcomeAlreadyRedeemed
 			}
 		}

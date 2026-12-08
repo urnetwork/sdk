@@ -390,6 +390,7 @@ type DeviceRemote struct {
 	extenderStatusChangeListeners            map[connect.Id]ExtenderStatusChangeListener
 	extenderProvideStatusChangeListeners     map[connect.Id]ExtenderProvideStatusChangeListener
 	clientLimitStatusChangeListeners         map[connect.Id]ClientLimitStatusChangeListener
+	exitFilterStatusChangeListeners          map[connect.Id]ExitFilterStatusChangeListener
 	provideShareStatusChangeListeners        map[connect.Id]ProvideShareStatusChangeListener
 	hotspotProxyStatusChangeListeners        map[connect.Id]HotspotProxyStatusChangeListener
 	hotspotProxyDevicesChangeListeners       map[connect.Id]HotspotProxyDevicesChangeListener
@@ -427,6 +428,10 @@ type DeviceRemote struct {
 	// bridged window-monitor events (see providerLocationsMonitor), so no
 	// dedicated rpc listener methods exist for it
 	connectedProviderLocationChangeListeners *connect.CallbackList[ConnectedProviderLocationChangeListener]
+	// the providers the user removed through this remote, left out of the
+	// connected provider locations until the bridged window reports them gone
+	// (device_provider_locations.go)
+	removedProviders *removedProviderHold
 
 	httpResponseChannels map[connect.Id]chan *DeviceRemoteHttpResponse
 	// Set by tests to pause a request after it registers and before it receives.
@@ -482,6 +487,9 @@ type DeviceRemote struct {
 	// the last client limit status the local device answered or pushed, so
 	// a status read while the rpc is down still says when the device retries
 	lastClientLimitStatus *ClientLimitStatus
+	// the last exit filter status the local device answered or pushed
+	// (device_local_advanced.go)
+	lastExitFilterStatus string
 	// the last provide share status the local device answered or pushed, so
 	// a status read while the rpc is down still shows this month's sharing
 	lastProvideShareStatus *ProvideShareStatus
@@ -690,6 +698,7 @@ func newDeviceRemoteWithOverrides(
 		extenderStatusChangeListeners:            map[connect.Id]ExtenderStatusChangeListener{},
 		extenderProvideStatusChangeListeners:     map[connect.Id]ExtenderProvideStatusChangeListener{},
 		clientLimitStatusChangeListeners:         map[connect.Id]ClientLimitStatusChangeListener{},
+		exitFilterStatusChangeListeners:          map[connect.Id]ExitFilterStatusChangeListener{},
 		provideShareStatusChangeListeners:        map[connect.Id]ProvideShareStatusChangeListener{},
 		hotspotProxyStatusChangeListeners:        map[connect.Id]HotspotProxyStatusChangeListener{},
 		hotspotProxyDevicesChangeListeners:       map[connect.Id]HotspotProxyDevicesChangeListener{},
@@ -714,6 +723,7 @@ func newDeviceRemoteWithOverrides(
 		networkPeersChangeListeners:              map[connect.Id]NetworkPeersChangeListener{},
 		jwtRefreshListeners:                      connect.NewCallbackList[JwtRefreshListener](),
 		connectedProviderLocationChangeListeners: connect.NewCallbackList[ConnectedProviderLocationChangeListener](),
+		removedProviders:                         newRemovedProviderHold(defaultRemovedProviderHoldSettings()),
 		deviceConfigurationChangedListeners:      connect.NewCallbackList[DeviceConfigurationChangedListener](),
 		authLogoutListeners:                      connect.NewCallbackList[AuthLogoutListener](),
 		authPublication:                          authPublication,
@@ -903,6 +913,7 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		ExtenderStatusChangeListenerIds:           slices.Collect(maps.Keys(self.extenderStatusChangeListeners)),
 		ExtenderProvideStatusChangeListenerIds:    slices.Collect(maps.Keys(self.extenderProvideStatusChangeListeners)),
 		ClientLimitStatusChangeListenerIds:        slices.Collect(maps.Keys(self.clientLimitStatusChangeListeners)),
+		ExitFilterStatusChangeListenerIds:         slices.Collect(maps.Keys(self.exitFilterStatusChangeListeners)),
 		ProvideShareStatusChangeListenerIds:       slices.Collect(maps.Keys(self.provideShareStatusChangeListeners)),
 		HotspotProxyStatusChangeListenerIds:       slices.Collect(maps.Keys(self.hotspotProxyStatusChangeListeners)),
 		HotspotProxyDevicesChangeListenerIds:      slices.Collect(maps.Keys(self.hotspotProxyDevicesChangeListeners)),
@@ -2942,9 +2953,13 @@ func (self *DeviceRemote) GetConnectedProviderLocations() *ConnectedProviderLoca
 	defer self.stateLock.Unlock()
 
 	self.refreshConnectedProviderLocationsWithLock()
-	connectedProviderLocations := NewConnectedProviderLocationList()
-	connectedProviderLocations.addAll(self.lastConnectedProviderLocations...)
-	return connectedProviderLocations
+	if self.removedProviders == nil {
+		connectedProviderLocations := NewConnectedProviderLocationList()
+		connectedProviderLocations.addAll(self.lastConnectedProviderLocations...)
+		return connectedProviderLocations
+	}
+	// a provider the user removed stays out until the window reports it gone
+	return self.removedProviders.visible(self.lastConnectedProviderLocations, time.Now())
 }
 
 // Registers the provider locations monitor and reads its events, in the
@@ -2965,6 +2980,10 @@ func (self *DeviceRemote) refreshConnectedProviderLocationsWithLock() {
 		}
 		if !available {
 			return
+		}
+		if self.removedProviders != nil {
+			// release the removed providers the window reports gone
+			self.removedProviders.observe(providerEvents, time.Now())
 		}
 		connectedProviderLocations := deriveConnectedProviderLocations(providerEvents).getAll()
 		changed := func() bool {
@@ -3190,6 +3209,63 @@ func (self *DeviceRemote) AddClientLimitStatusChangeListener(listener ClientLimi
 		"DeviceLocalRpc.AddClientLimitStatusChangeListener",
 		"DeviceLocalRpc.RemoveClientLimitStatusChangeListener",
 	)
+}
+
+// The exit filter status mirrors the same way (device_local_advanced.go), and
+// is compatible for the same reason: an app attached to a device process
+// without the listener keeps its session and degrades to the getter.
+func (self *DeviceRemote) AddExitFilterStatusChangeListener(listener ExitFilterStatusChangeListener) Sub {
+	return addCompatibleListener(
+		self,
+		listener,
+		self.exitFilterStatusChangeListeners,
+		"DeviceLocalRpc.AddExitFilterStatusChangeListener",
+		"DeviceLocalRpc.RemoveExitFilterStatusChangeListener",
+	)
+}
+
+// GetExitFilterStatus answers the last exit filter status of the local device,
+// whose discovery hears the server (on ios that is the packet tunnel
+// extension); its reports and a read in the background refresh it
+// (device_remote_getter_read.go). A device process too old to answer reads
+// none.
+func (self *DeviceRemote) GetExitFilterStatus() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetExitFilterStatus",
+		func(status *DeviceRemoteExitFilterStatus) func() {
+			if status == nil || status.ExitFilterStatus == self.lastExitFilterStatus {
+				return nil
+			}
+			self.lastExitFilterStatus = status.ExitFilterStatus
+			return deviceRemoteTellWithLock(
+				self,
+				self.exitFilterStatusChangeListeners,
+				func() string { return self.lastExitFilterStatus },
+				ExitFilterStatusChangeListener.ExitFilterStatusChanged,
+			)
+		},
+		nil,
+	)
+	return self.lastExitFilterStatus
+}
+
+// The pushed exit filter status replaces the cached last value, so a getter
+// called right after a disconnect answers what the device last said.
+func (self *DeviceRemote) exitFilterStatusChanged(status string) {
+	listeners := func() []ExitFilterStatusChangeListener {
+		defer self.lockCommand()()
+		self.lastExitFilterStatus = status
+		return listenerList(self.exitFilterStatusChangeListeners)
+	}()
+	for _, listener := range listeners {
+		connect.HandleError(func() {
+			listener.ExitFilterStatusChanged(status)
+		})
+	}
 }
 
 // The transport quality mirrors the same way, and is compatible for the same
@@ -4032,6 +4108,22 @@ func (self *DeviceRemote) Shuffle() {
 func (self *DeviceRemote) RemoveConnectedProvider(clientId *Id) {
 	if clientId == nil {
 		return
+	}
+	if self.removedProviders != nil {
+		// out of the list at once, and until the device's window reports it
+		// gone, so a read before the device acts does not bring the row back
+		// (support inbox 10222)
+		self.removedProviders.hold(clientId.toConnectId(), time.Now())
+		listed := func() bool {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			return slices.ContainsFunc(self.lastConnectedProviderLocations, func(location *ConnectedProviderLocation) bool {
+				return location != nil && location.ClientId != nil && location.ClientId.toConnectId() == clientId.toConnectId()
+			})
+		}()
+		if listed {
+			self.connectedProviderLocationsChanged()
+		}
 	}
 
 	if !self.settings.BrowserStateOnly {
@@ -7160,6 +7252,61 @@ func (self *DeviceRemote) MigrateExit(exitClientId string) int32 {
 // the local side. Returns how many passes were scheduled, and 0 while the rpc
 // is down -- the same "nothing was scheduled" value `DeviceLocal` reports
 // while disconnected or while provider probing is off.
+// TestConnectedProviders starts one speed check pass in the device process
+// (DeviceLocal.TestConnectedProviders) and returns how many exits it measures;
+// 0 while the rpc is down or for a device process too old to measure, whose
+// rpc session stays up. The results arrive on GetExits.
+// StopTestingConnectedProviders stops the speed check pass in the device
+// process (DeviceLocal.StopTestingConnectedProviders). False while
+// disconnected from the device process, or from one that predates the stop.
+func (self *DeviceRemote) StopTestingConnectedProviders() bool {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return false
+	}
+	stopped, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.StopTestingConnectedProviders", rpcCleanup)
+	})
+	if err != nil {
+		return false
+	}
+	return stopped
+}
+
+// RotateUniqueIp asks the device process to move its unique exit
+// (DeviceLocal.RotateUniqueIp). False while disconnected from the device
+// process, or from one that predates Unique IP.
+func (self *DeviceRemote) RotateUniqueIp() bool {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return false
+	}
+	rotated, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.RotateUniqueIp", rpcCleanup)
+	})
+	if err != nil {
+		return false
+	}
+	return rotated
+}
+
+func (self *DeviceRemote) TestConnectedProviders() int32 {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return 0
+	}
+	exitCount, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (int32, error) {
+		return rpcCallNoArgAllowMissingMethod[int32](rpcService, "DeviceLocalRpc.TestConnectedProviders", rpcCleanup)
+	})
+	if err != nil {
+		return 0
+	}
+	return exitCount
+}
+
 func (self *DeviceRemote) ProbeAllExits() int32 {
 	defer self.lockCommandAfterWrites()()
 
@@ -8055,6 +8202,11 @@ type DevicePerformanceProfile struct {
 	PerformanceProfile *PerformanceProfile
 }
 
+// The exit filter status as it crosses the device rpc (device_local_advanced.go).
+type DeviceRemoteExitFilterStatus struct {
+	ExitFilterStatus string
+}
+
 // DeviceRemoteState is the state a DeviceRemote replays to the device process
 // on the next sync, for calls the rpc could not carry when they were made.
 //
@@ -8426,6 +8578,9 @@ type DeviceRemoteSyncRequest struct {
 	ExtenderStatusChangeListenerIds           []connect.Id
 	ExtenderProvideStatusChangeListenerIds    []connect.Id
 	ClientLimitStatusChangeListenerIds        []connect.Id
+	// the remote's exit filter status listeners; a device that predates them
+	// ignores the field
+	ExitFilterStatusChangeListenerIds []connect.Id
 	// the remote's provide share status listeners; a device that predates
 	// the share limits ignores them, and the remote reads the getter
 	ProvideShareStatusChangeListenerIds []connect.Id
@@ -9607,6 +9762,23 @@ type ExitRpc struct {
 	ProviderBlockEgressPacketCount   int64
 	ProviderBlockEgressByteCount     int64
 	ProviderDiagnosticsSequence      int64
+	// the zero id for none
+	ProviderClientId        connect.Id
+	RttMillis               float64
+	HasRtt                  bool
+	JitterMillis            float64
+	HasJitter               bool
+	GoodputBytesPerSecond   int64
+	TestedMillis            int64
+	TestSampleCount         int32
+	TestLostCount           int32
+	TestLatencyMillis       float64
+	TestJitterMillis        float64
+	TestSpeedBytesPerSecond int64
+	TestState               string
+	TestStartedMillis       int64
+	TestLatencyProgress     float64
+	TestSpeedProgress       float64
 }
 
 func newExitRpc(exit *Exit) *ExitRpc {
@@ -9638,9 +9810,27 @@ func newExitRpc(exit *Exit) *ExitRpc {
 		ProviderBlockEgressPacketCount:   exit.ProviderBlockEgressPacketCount,
 		ProviderBlockEgressByteCount:     exit.ProviderBlockEgressByteCount,
 		ProviderDiagnosticsSequence:      exit.ProviderDiagnosticsSequence,
+		RttMillis:                        exit.RttMillis,
+		HasRtt:                           exit.HasRtt,
+		JitterMillis:                     exit.JitterMillis,
+		HasJitter:                        exit.HasJitter,
+		GoodputBytesPerSecond:            exit.GoodputBytesPerSecond,
+		TestedMillis:                     exit.TestedMillis,
+		TestSampleCount:                  exit.TestSampleCount,
+		TestLostCount:                    exit.TestLostCount,
+		TestLatencyMillis:                exit.TestLatencyMillis,
+		TestJitterMillis:                 exit.TestJitterMillis,
+		TestSpeedBytesPerSecond:          exit.TestSpeedBytesPerSecond,
+		TestState:                        exit.TestState,
+		TestStartedMillis:                exit.TestStartedMillis,
+		TestLatencyProgress:              exit.TestLatencyProgress,
+		TestSpeedProgress:                exit.TestSpeedProgress,
 	}
 	if exit.ClientId != nil {
 		exitRpc.ClientId = exit.ClientId.toConnectId()
+	}
+	if exit.ProviderClientId != nil {
+		exitRpc.ProviderClientId = exit.ProviderClientId.toConnectId()
 	}
 	return exitRpc
 }
@@ -9675,6 +9865,22 @@ func (self *ExitRpc) toExit() *Exit {
 		ProviderBlockEgressPacketCount:   self.ProviderBlockEgressPacketCount,
 		ProviderBlockEgressByteCount:     self.ProviderBlockEgressByteCount,
 		ProviderDiagnosticsSequence:      self.ProviderDiagnosticsSequence,
+		ProviderClientId:                 providerClientIdFromConnect(self.ProviderClientId),
+		RttMillis:                        self.RttMillis,
+		HasRtt:                           self.HasRtt,
+		JitterMillis:                     self.JitterMillis,
+		HasJitter:                        self.HasJitter,
+		GoodputBytesPerSecond:            self.GoodputBytesPerSecond,
+		TestedMillis:                     self.TestedMillis,
+		TestSampleCount:                  self.TestSampleCount,
+		TestLostCount:                    self.TestLostCount,
+		TestLatencyMillis:                self.TestLatencyMillis,
+		TestJitterMillis:                 self.TestJitterMillis,
+		TestSpeedBytesPerSecond:          self.TestSpeedBytesPerSecond,
+		TestState:                        self.TestState,
+		TestStartedMillis:                self.TestStartedMillis,
+		TestLatencyProgress:              self.TestLatencyProgress,
+		TestSpeedProgress:                self.TestSpeedProgress,
 	}
 }
 
@@ -10372,6 +10578,7 @@ type DeviceLocalRpc struct {
 	extenderStatusChangeListenerIds            map[connect.Id]bool
 	extenderProvideStatusChangeListenerIds     map[connect.Id]bool
 	clientLimitStatusChangeListenerIds         map[connect.Id]bool
+	exitFilterStatusChangeListenerIds          map[connect.Id]bool
 	provideShareStatusChangeListenerIds        map[connect.Id]bool
 	hotspotProxyStatusChangeListenerIds        map[connect.Id]bool
 	hotspotProxyDevicesChangeListenerIds       map[connect.Id]bool
@@ -10436,6 +10643,7 @@ type DeviceLocalRpc struct {
 	extenderStatusChangeListenerSub            Sub
 	extenderProvideStatusChangeListenerSub     Sub
 	clientLimitStatusChangeListenerSub         Sub
+	exitFilterStatusChangeListenerSub          Sub
 	provideShareStatusChangeListenerSub        Sub
 	hotspotProxyStatusChangeListenerSub        Sub
 	hotspotProxyDevicesChangeListenerSub       Sub
@@ -10531,6 +10739,7 @@ func newDeviceLocalRpc(
 		extenderStatusChangeListenerIds:            map[connect.Id]bool{},
 		extenderProvideStatusChangeListenerIds:     map[connect.Id]bool{},
 		clientLimitStatusChangeListenerIds:         map[connect.Id]bool{},
+		exitFilterStatusChangeListenerIds:          map[connect.Id]bool{},
 		provideShareStatusChangeListenerIds:        map[connect.Id]bool{},
 		hotspotProxyStatusChangeListenerIds:        map[connect.Id]bool{},
 		hotspotProxyDevicesChangeListenerIds:       map[connect.Id]bool{},
@@ -10776,6 +10985,9 @@ func (self *DeviceLocalRpc) closeService() {
 	}
 	for clientLimitStatusChangeListenerId := range self.clientLimitStatusChangeListenerIds {
 		self.removeClientLimitStatusChangeListenerWithLock(clientLimitStatusChangeListenerId)
+	}
+	for exitFilterStatusChangeListenerId := range self.exitFilterStatusChangeListenerIds {
+		self.removeExitFilterStatusChangeListenerWithLock(exitFilterStatusChangeListenerId)
 	}
 	for provideShareStatusChangeListenerId := range self.provideShareStatusChangeListenerIds {
 		self.removeProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
@@ -11505,6 +11717,9 @@ func (self *DeviceLocalRpc) Sync(
 	for _, clientLimitStatusChangeListenerId := range syncRequest.ClientLimitStatusChangeListenerIds {
 		self.addClientLimitStatusChangeListenerWithLock(clientLimitStatusChangeListenerId)
 	}
+	for _, exitFilterStatusChangeListenerId := range syncRequest.ExitFilterStatusChangeListenerIds {
+		self.addExitFilterStatusChangeListenerWithLock(exitFilterStatusChangeListenerId)
+	}
 	for _, provideShareStatusChangeListenerId := range syncRequest.ProvideShareStatusChangeListenerIds {
 		self.addProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
 	}
@@ -11715,6 +11930,9 @@ func (self *DeviceLocalRpc) SyncReverse(_ RpcNoArg, _ RpcVoid) error {
 	}
 	if self.clientLimitStatusChangeListenerSub != nil {
 		self.clientLimitStatusChangedWithLock(self.deviceLocal.GetClientLimitStatus())
+	}
+	if self.exitFilterStatusChangeListenerSub != nil {
+		self.exitFilterStatusChangedWithLock(self.deviceLocal.GetExitFilterStatus())
 	}
 	if self.provideShareStatusChangeListenerSub != nil {
 		self.provideShareStatusChangedWithLock(self.deviceLocal.GetProvideShareStatus())
@@ -12055,6 +12273,41 @@ func (self *DeviceLocalRpc) RemoveClientLimitStatusChangeListener(listenerId con
 	return nil
 }
 
+// AddExitFilterStatusChangeListener forwards the device's exit filter status
+// to the remote listener listenerId.
+func (self *DeviceLocalRpc) AddExitFilterStatusChangeListener(listenerId connect.Id, _ RpcVoid) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.addExitFilterStatusChangeListenerWithLock(listenerId)
+	return nil
+}
+
+// Subscribes to the device once, for the first remote listener.
+func (self *DeviceLocalRpc) addExitFilterStatusChangeListenerWithLock(listenerId connect.Id) {
+	self.exitFilterStatusChangeListenerIds[listenerId] = true
+	if self.exitFilterStatusChangeListenerSub == nil {
+		self.exitFilterStatusChangeListenerSub = self.deviceLocal.AddExitFilterStatusChangeListener(self)
+	}
+}
+
+// Unsubscribes from the device with the last remote listener.
+func (self *DeviceLocalRpc) removeExitFilterStatusChangeListenerWithLock(listenerId connect.Id) {
+	delete(self.exitFilterStatusChangeListenerIds, listenerId)
+	if len(self.exitFilterStatusChangeListenerIds) == 0 && self.exitFilterStatusChangeListenerSub != nil {
+		self.exitFilterStatusChangeListenerSub.Close()
+		self.exitFilterStatusChangeListenerSub = nil
+	}
+}
+
+// RemoveExitFilterStatusChangeListener stops forwarding to the remote listener
+// listenerId.
+func (self *DeviceLocalRpc) RemoveExitFilterStatusChangeListener(listenerId connect.Id, _ RpcVoid) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.removeExitFilterStatusChangeListenerWithLock(listenerId)
+	return nil
+}
+
 // AddTransportDelayChangeListener forwards the device's transport quality to
 // the remote listener listenerId.
 func (self *DeviceLocalRpc) AddTransportDelayChangeListener(listenerId connect.Id, _ RpcVoid) error {
@@ -12179,6 +12432,20 @@ func (self *DeviceLocalRpc) clientLimitStatusChangedWithLock(status *ClientLimit
 		status = noneClientLimitStatus()
 	}
 	self.reverseNotify("DeviceRemoteRpc.ClientLimitStatusChanged", status)
+}
+
+// ExitFilterStatusChanged is the device's ExitFilterStatusChangeListener.
+func (self *DeviceLocalRpc) ExitFilterStatusChanged(exitFilterStatus string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.exitFilterStatusChangedWithLock(exitFilterStatus)
+}
+
+// Enqueues an async, coalescing reverse notification (see sendLoop).
+func (self *DeviceLocalRpc) exitFilterStatusChangedWithLock(exitFilterStatus string) {
+	self.reverseNotify("DeviceRemoteRpc.ExitFilterStatusChanged", &DeviceRemoteExitFilterStatus{
+		ExitFilterStatus: exitFilterStatus,
+	})
 }
 
 // TransportDelayChanged is the device's TransportDelayChangeListener.
@@ -13325,6 +13592,21 @@ func (self *DeviceLocalRpc) ProbeAllExits(_ RpcNoArg, probeCount *int32) error {
 	return nil
 }
 
+func (self *DeviceLocalRpc) TestConnectedProviders(_ RpcNoArg, exitCount *int32) error {
+	*exitCount = self.deviceLocal.TestConnectedProviders()
+	return nil
+}
+
+func (self *DeviceLocalRpc) RotateUniqueIp(_ RpcNoArg, rotated *bool) error {
+	*rotated = self.deviceLocal.RotateUniqueIp()
+	return nil
+}
+
+func (self *DeviceLocalRpc) StopTestingConnectedProviders(_ RpcNoArg, stopped *bool) error {
+	*stopped = self.deviceLocal.StopTestingConnectedProviders()
+	return nil
+}
+
 func (self *DeviceLocalRpc) DropExit(exitClientId connect.Id, dropped *bool) error {
 	*dropped = self.deviceLocal.DropExit(newId(exitClientId))
 	return nil
@@ -13736,6 +14018,12 @@ func (self *DeviceLocalRpc) GetExtenderProvideStatus(_ RpcNoArg, status **Extend
 // GetClientLimitStatus answers the device's client limit status.
 func (self *DeviceLocalRpc) GetClientLimitStatus(_ RpcNoArg, status **ClientLimitStatus) error {
 	*status = self.deviceLocal.GetClientLimitStatus()
+	return nil
+}
+
+// GetExitFilterStatus answers the device's exit filter status.
+func (self *DeviceLocalRpc) GetExitFilterStatus(_ RpcNoArg, status **DeviceRemoteExitFilterStatus) error {
+	*status = &DeviceRemoteExitFilterStatus{ExitFilterStatus: self.deviceLocal.GetExitFilterStatus()}
 	return nil
 }
 
@@ -15280,6 +15568,19 @@ func (self *DeviceRemoteRpc) ClientLimitStatusChanged(status *ClientLimitStatus,
 	self.deviceRemote.log.Infof("[drrpc]ClientLimitStatusChanged")
 	self.dispatch(func() {
 		self.deviceRemote.clientLimitStatusChanged(status)
+	})
+	return nil
+}
+
+// ExitFilterStatusChanged re-emits an exit filter status the device process
+// pushed.
+func (self *DeviceRemoteRpc) ExitFilterStatusChanged(status *DeviceRemoteExitFilterStatus, _ RpcVoid) error {
+	self.deviceRemote.log.Infof("[drrpc]ExitFilterStatusChanged")
+	if status == nil {
+		return nil
+	}
+	self.dispatch(func() {
+		self.deviceRemote.exitFilterStatusChanged(status.ExitFilterStatus)
 	})
 	return nil
 }

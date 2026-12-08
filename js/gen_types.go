@@ -151,6 +151,7 @@ func generateTypes() ([]byte, error) {
 		sdk.ConnectLocation{},
 		sdk.ProxyDeviceState{},
 		sdk.PerformanceProfile{},
+		sdk.FixedIpBackupSpec{},
 		sdk.WindowSizeSettings{},
 		sdk.RemoveNetworkClientArgs{},
 		sdk.RemoveNetworkClientResult{},
