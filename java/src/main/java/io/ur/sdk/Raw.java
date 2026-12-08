@@ -59,6 +59,7 @@ public interface Raw extends Library {
   interface urnet_commit_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_connect_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_connect_location_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_connect_snapshot_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_connected_provider_location_change_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_connection_status_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_contract_details_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -673,6 +674,7 @@ public interface Raw extends Library {
   long urnet_connect_view_controller_add_location_match_listener(long a0, urnet_location_match_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_post_quantum_unavailable_listener(long a0, urnet_post_quantum_unavailable_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_selected_location_listener(long a0, urnet_selected_location_cb a1, Pointer a2);
+  long urnet_connect_view_controller_add_snapshot_listener(long a0, urnet_connect_snapshot_cb a1, Pointer a2);
   void urnet_connect_view_controller_close(long a0);
   void urnet_connect_view_controller_connect(long a0, String a1);
   void urnet_connect_view_controller_connect_best_available(long a0);
@@ -686,6 +688,7 @@ public interface Raw extends Library {
   Pointer urnet_connect_view_controller_get_location_match(long a0);
   Pointer urnet_connect_view_controller_get_post_quantum_unavailable(long a0);
   Pointer urnet_connect_view_controller_get_selected_location(long a0);
+  Pointer urnet_connect_view_controller_get_snapshot(long a0);
   void urnet_connect_view_controller_start(long a0);
   void urnet_connect_view_controller_stop(long a0);
   long urnet_contract_details_view_controller_add_contract_rows_listener(long a0, urnet_contract_rows_cb a1, Pointer a2);
@@ -1837,6 +1840,7 @@ public interface Raw extends Library {
   long urnet_compare_points_leaderboard_values(String a0, String a1, String a2);
   Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
   Pointer urnet_connect_link_url(String a0, String a1, String a2);
+  Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
   Pointer urnet_copy_dns_resolver_settings(String a0);
   Pointer urnet_create_payment_reference();
   long urnet_crypto_asset_decimals(String a0);

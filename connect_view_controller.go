@@ -192,9 +192,34 @@ type ConnectViewController struct {
 	notifiedKillSwitchNoticeVisible bool
 	routeLocalChangedSub            Sub
 	killSwitchNoticeListeners       *connect.CallbackList[KillSwitchNoticeListener]
+
+	// The connect screen's snapshot (connect_view_controller_snapshot.go):
+	// the tunables, the degrade hold's clock (time.Now, a manual clock in
+	// tests), the active providers of the last status write, the degrade
+	// hold of the current connection and the end of its running hold (zero
+	// with none), and the snapshot as last computed with the count of its
+	// changes, which the goroutine delivers once each.
+	settings            *connectViewControllerSettings
+	nowFunc             func() time.Time
+	activeProviderCount int
+	degradeHold         connectDegradeHold
+	holdEndTime         time.Time
+	snapshotState       connectSnapshotState
+	snapshotVersion     uint64
+	snapshotMonitor     *connect.Monitor
+	snapshotListeners   *connect.CallbackList[ConnectSnapshotListener]
 }
 
 func newConnectViewController(ctx context.Context, device Device) *ConnectViewController {
+	return newConnectViewControllerWithSettings(ctx, device, defaultConnectViewControllerSettings(), time.Now)
+}
+
+func newConnectViewControllerWithSettings(
+	ctx context.Context,
+	device Device,
+	settings *connectViewControllerSettings,
+	nowFunc func() time.Time,
+) *ConnectViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
 
 	vc := &ConnectViewController{
@@ -216,6 +241,11 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 
 		postQuantumUnavailableListeners: connect.NewCallbackList[PostQuantumUnavailableListener](),
 		killSwitchNoticeListeners:       connect.NewCallbackList[KillSwitchNoticeListener](),
+
+		settings:          settings,
+		nowFunc:           nowFunc,
+		snapshotMonitor:   connect.NewMonitor(),
+		snapshotListeners: connect.NewCallbackList[ConnectSnapshotListener](),
 	}
 	// if location := device.GetConnectLocation(); location != nil {
 	// 	vc.setConnected(true)
@@ -236,6 +266,9 @@ func newConnectViewController(ctx context.Context, device Device) *ConnectViewCo
 	// the kill switch notice, once the status above describes the device
 	vc.listenToKillSwitch()
 
+	// the snapshot's listeners, and the degrade hold's clock
+	go connect.HandleError(vc.run, cancel)
+
 	return vc
 }
 
@@ -249,6 +282,7 @@ func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocat
 
 		if location == nil {
 			self.connected = false
+			self.updateSnapshotWithLock()
 			// keep the previous selected location
 			return
 		}
@@ -267,9 +301,18 @@ func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocat
 		if browserRemote && self.connected && self.grid != nil && self.grid.generation == self.generation {
 			retainRemoteGrid = connectLocationTransportEqual(self.selectedLocation, location)
 		}
+		// A connection to another destination is a new one, from whichever
+		// surface it came: its window building up is no loss of the last
+		// one's, so the degrade hold starts over. The same destination again
+		// (a remote device's sync, or the echo of this controller's own
+		// Connect, which reset it already) keeps it.
+		if !self.connected || !connectLocationTransportEqual(self.selectedLocation, location) {
+			self.degradeHold.reset()
+		}
 		self.connected = true
 		self.selectedLocation = location
 		selectedLocationChanged = true
+		self.updateSnapshotWithLock()
 	}()
 
 	if selectedLocationChanged {
@@ -330,6 +373,8 @@ func (self *ConnectViewController) setConnectionStatus(status ConnectionStatus) 
 			self.connectionStatus = status
 			changed = true
 		}
+		self.degradeHold.report(status, self.nowFunc())
+		self.updateSnapshotWithLock()
 	}()
 	if changed {
 		self.connectionStatusChanged()
@@ -471,7 +516,9 @@ func (self *ConnectViewController) setConnected(connected bool) {
 // asynchronous device callback arrives lets observers combine the outgoing
 // status with the newly selected destination and mistake a switch for a live
 // connection. The location match returns to exact for the same reason: the
-// outgoing connection's fallback must not read as the new selection's.
+// outgoing connection's fallback must not read as the new selection's, and so
+// does the degrade hold: the gesture's connection is a new one, whose window
+// building up is no loss.
 func (self *ConnectViewController) beginGeneration(status ConnectionStatus) {
 	changed := false
 	locationMatchChanged := false
@@ -487,6 +534,9 @@ func (self *ConnectViewController) beginGeneration(status ConnectionStatus) {
 			self.locationMatch = connect.WindowLocationMatch{}
 			locationMatchChanged = true
 		}
+		self.degradeHold.reset()
+		self.activeProviderCount = 0
+		self.updateSnapshotWithLock()
 	}()
 	if changed {
 		self.connectionStatusChanged()
@@ -513,16 +563,19 @@ func (self *ConnectViewController) generationCurrent(generation uint64) bool {
 // by that event's stale status. The entry gate alone leaves exactly that seam
 // open, and the seam is the original defect in miniature. A status written
 // without a window (a grid set or cleared, a disconnect) carries an exact
-// location match.
+// location match and no active provider.
 func (self *ConnectViewController) setConnectionStatusForGeneration(status ConnectionStatus, generation uint64) {
-	self.setConnectionForGeneration(status, connect.WindowLocationMatch{}, generation)
+	self.setConnectionForGeneration(status, 0, connect.WindowLocationMatch{}, generation)
 }
 
-// Writes the status and the location match of one window snapshot together, under the gate of
-// setConnectionStatusForGeneration: a stale event changes neither, and a
-// listener of either never sees one from a newer snapshot than the other.
+// Writes the status, the active providers and the location match of one
+// window snapshot together, under the gate of
+// setConnectionStatusForGeneration: a stale event changes none of them, and a
+// listener of one never sees it from a newer snapshot than the others. The
+// snapshot follows in the same critical section.
 func (self *ConnectViewController) setConnectionForGeneration(
 	status ConnectionStatus,
+	activeProviderCount int,
 	windowLocationMatch connect.WindowLocationMatch,
 	generation uint64,
 ) {
@@ -543,6 +596,9 @@ func (self *ConnectViewController) setConnectionForGeneration(
 			self.locationMatch = windowLocationMatch
 			locationMatchChanged = true
 		}
+		self.activeProviderCount = activeProviderCount
+		self.degradeHold.report(status, self.nowFunc())
+		self.updateSnapshotWithLock()
 	}()
 	if changed {
 		self.connectionStatusChanged()
@@ -725,6 +781,8 @@ func (self *ConnectViewController) localStateSignIn() localStateSignIn {
 // Retire outgoing gesture events without claiming a successful write. A failed
 // mutation rebinds the retained live consumer to a new grid for this generation;
 // it never changes an exposed grid's immutable generation or freezes its truth.
+// The gesture's connection is a new one, so the degrade hold starts over; the
+// status stays until the device answers, and the snapshot follows it then.
 func (self *ConnectViewController) beginLocalPreferenceGesture() (uint64, bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -732,6 +790,7 @@ func (self *ConnectViewController) beginLocalPreferenceGesture() (uint64, bool) 
 		return 0, false
 	}
 	self.generation += 1
+	self.degradeHold.reset()
 	return self.generation, true
 }
 
@@ -1351,6 +1410,7 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 	windowSizeChanged := false
 	providerGridPointChanged := false
 	var connectionStatus ConnectionStatus
+	activeProviderCount := 0
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -1500,6 +1560,7 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 			self.windowTargetSize = windowExpandEvent.TargetSize
 			windowSizeChanged = true
 		}
+		activeProviderCount = windowCurrentSize
 
 		// note the callback is only active while the device is connected
 		connectionStatus = gridConnectionStatus(
@@ -1543,6 +1604,7 @@ func (self *ConnectGrid) windowMonitorEventCallback(windowExpandEvent *connect.W
 	// the windows, so the grid keeps no per-provider copy of it
 	self.connectViewController.setConnectionForGeneration(
 		connectionStatus,
+		activeProviderCount,
 		windowExpandEvent.LocationMatch,
 		self.generation,
 	)
