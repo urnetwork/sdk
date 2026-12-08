@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -531,6 +532,57 @@ func TestExtenderCamouflageReportBodyHoldsNoIdentity(t *testing.T) {
 		if strings.Contains(capturedBody, identifier) {
 			t.Errorf("the body holds %q: %s", identifier, capturedBody)
 		}
+	}
+	post.reply <- nil
+	seams.requireParked("after it")
+}
+
+// The sender's first look straddles the bind: it subscribed to the account before
+// the device bound its identity and reads the bound token after. It parks once, for
+// the bound identity, and the timer it set brings the report. Before, the stale look
+// parked and the bind's account change started the sender over with a second park,
+// so the timer the test fired brought a park, not a post ("a park of 5m0s, want a
+// post"): the order the scheduler ran the two goroutines in decided.
+func TestExtenderCamouflageReportParksOnceForABindDuringItsLook(t *testing.T) {
+	seams := newTestCamouflageSpaceSeams(t)
+	held := make(chan struct{})
+	release := make(chan struct{})
+	releaseOnce := sync.Once{}
+	releaseLook := func() {
+		releaseOnce.Do(func() { close(release) })
+	}
+	var armed atomic.Bool
+	armed.Store(true)
+	seamsConfigure := extenderCamouflageReportConfigure
+	extenderCamouflageReportConfigure = func(settings *connect.ExtenderCamouflageReporterSettings) {
+		seamsConfigure(settings)
+		now := settings.Now
+		settings.Now = func() time.Time {
+			// the sender reads its clock first in each look, after it subscribed
+			// to the account and the control
+			if armed.CompareAndSwap(true, false) {
+				held <- struct{}{}
+				<-release
+			}
+			return now()
+		}
+	}
+	space := newTestCamouflageSpace(t, true)
+	// a failing test lets the look go, so the sender can close
+	t.Cleanup(releaseLook)
+	select {
+	case <-held:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the sender took no look")
+	}
+	space.setExtenderCamouflageReportSource(&testCamouflageSpaceSource{})
+	byJwt := testReleaseByJwt(t, connect.NewId(), connect.NewId())
+	defer space.bindExtenderRelease(func() string { return byJwt })()
+	releaseLook()
+
+	post := seams.postAfter(seams.requireParked("bound"), "the report")
+	if post.byJwt != byJwt {
+		t.Errorf("the report went under another credential")
 	}
 	post.reply <- nil
 	seams.requireParked("after it")
