@@ -16,10 +16,12 @@
 // costs no pushes across the device rpc.
 //
 // A join notification opens the screen through its link (OpenLink), which
-// names the device to show first (GetFocusDeviceId). The app reports whether
-// the system lets it post notifications (SetSystemNotificationsAllowed), and
-// the screen warns while the setting is on and they are blocked
-// (GetNotificationsBlocked).
+// names the device to show first and mark (GetFocusDeviceId). The mark lasts
+// the showing in which the screen showed the device: Stop, the screen hiding,
+// clears a focus it showed while started, and a focus it never showed waits
+// for a showing. The app reports whether the system lets it post
+// notifications (SetSystemNotificationsAllowed), and the screen warns while
+// the setting is on and they are blocked (GetNotificationsBlocked).
 //
 // Safe for concurrent use. Listeners are called outside the controller's lock,
 // on the device's goroutine or the controller's; they may call the getters.
@@ -58,6 +60,9 @@ type ProxyViewController struct {
 	devices *HotspotProxyDevices
 	// the device a link named, which the screen shows first; "" for none
 	focusDeviceId string
+	// the screen showed the focus device while started (in GetDevices or
+	// GetBlockedDevices), so the next Stop clears the focus
+	focusSeen bool
 	// the system lets the app post notifications, as the app last reported;
 	// allowed until it reports otherwise
 	systemNotificationsAllowed bool
@@ -167,18 +172,50 @@ func (self *ProxyViewController) Start() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.started = true
+		self.markFocusSeenWithLock()
 	}()
 	self.wakeRun()
 }
 
-// Stops following the usage; the getters keep the last answer.
+// Stops following the usage; the getters keep the last answer. The screen hid,
+// so a focus it showed is seen and clears (GetFocusDeviceId).
 func (self *ProxyViewController) Stop() {
-	func() {
+	focusCleared := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.started = false
+		if !self.focusSeen {
+			return false
+		}
+		self.focusDeviceId = ""
+		self.focusSeen = false
+		return true
 	}()
 	self.wakeRun()
+	if focusCleared {
+		self.devicesChanged()
+	}
+}
+
+// Must be called with `stateLock`. The screen shows the focus device while
+// started and the device is in one of the lists: one that left before the
+// screen showed it is not seen.
+func (self *ProxyViewController) markFocusSeenWithLock() {
+	if !self.started || self.focusDeviceId == "" || self.focusSeen {
+		return
+	}
+	for _, device := range self.devices.Connected.getAll() {
+		if device.DeviceId == self.focusDeviceId {
+			self.focusSeen = true
+			return
+		}
+	}
+	for _, device := range self.devices.Blocked.getAll() {
+		if device.DeviceId == self.focusDeviceId {
+			self.focusSeen = true
+			return
+		}
+	}
 }
 
 // Ends the controller and its subscriptions to the device.
@@ -227,6 +264,7 @@ func (self *ProxyViewController) setDevices(devices *HotspotProxyDevices) {
 			return false
 		}
 		self.devices = devices
+		self.markFocusSeenWithLock()
 		return true
 	}()
 	if changed {
@@ -330,7 +368,9 @@ func (self *ProxyViewController) OpenLink(link string) bool {
 }
 
 // The device the screen shows first and marks, as a link named it: one of
-// GetDevices or GetBlockedDevices, or none of them once it has left. "" for
+// GetDevices or GetBlockedDevices, or none of them once it has left. It
+// clears at the Stop after a showing in which the screen showed it, so the
+// mark lasts that showing; a focus never shown stays for the next. "" for
 // none.
 func (self *ProxyViewController) GetFocusDeviceId() string {
 	self.stateLock.Lock()
@@ -338,8 +378,7 @@ func (self *ProxyViewController) GetFocusDeviceId() string {
 	return self.focusDeviceId
 }
 
-// Sets the device in focus; "" clears it, as the screen does once the user
-// has seen it.
+// Sets the device in focus, not yet seen; "" clears it at once.
 func (self *ProxyViewController) SetFocusDeviceId(deviceId string) {
 	changed := func() bool {
 		self.stateLock.Lock()
@@ -348,6 +387,8 @@ func (self *ProxyViewController) SetFocusDeviceId(deviceId string) {
 			return false
 		}
 		self.focusDeviceId = deviceId
+		self.focusSeen = false
+		self.markFocusSeenWithLock()
 		return true
 	}()
 	if changed {

@@ -1691,11 +1691,14 @@ public final class RawImpl implements Raw {
     Pointer urnet_default_provider_transport_settings();
     Pointer urnet_default_proxy_config();
     Pointer urnet_default_proxy_device_settings();
+    Pointer urnet_default_referral_snapshot();
     Pointer urnet_default_sign_in_methods();
     Pointer urnet_default_sn_chain_settings();
     long urnet_default_transport_mode_priority(String a0);
     Pointer urnet_default_transport_settings();
     Pointer urnet_default_tunnel_dns_setting();
+    Pointer urnet_default_verify_resend_settings();
+    Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2);
     Pointer urnet_describe_dns_lookup(String a0);
     Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
     Pointer urnet_describe_dns_resolver_status(String a0, String a1);
@@ -1817,11 +1820,11 @@ public final class RawImpl implements Raw {
     long urnet_new_insufficient_balance_notice_quiet_time();
     long urnet_new_login_view_controller(long a0);
     long urnet_new_microsoft_sign_in_attempt(String a0, PointerByReference a1);
+  }
+  public interface Part6 extends Library {
     long urnet_new_network_name_validation_view_controller(long a0);
     Pointer urnet_new_network_space_key(String a0, String a1);
     long urnet_new_network_space_manager(String a0);
-  }
-  public interface Part6 extends Library {
     long urnet_new_network_space_manager_no_storage();
     long urnet_new_network_space_manager_with_api_alt(String a0, byte a1);
     Pointer urnet_new_offer_card_tapped_event(String a0);
@@ -1897,6 +1900,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_purchase_report_error_code(String a0);
     Pointer urnet_purchase_report_store_id(String a0, String a1);
     Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
+    Pointer urnet_redeemed_balance_codes_of(String a0);
     Pointer urnet_reengage_reasons();
     Pointer urnet_reengage_reminder_keys();
     byte urnet_referral_code_complete(String a0);
@@ -3672,11 +3676,14 @@ public final class RawImpl implements Raw {
   public Pointer urnet_default_provider_transport_settings() { return part5.urnet_default_provider_transport_settings(); }
   public Pointer urnet_default_proxy_config() { return part5.urnet_default_proxy_config(); }
   public Pointer urnet_default_proxy_device_settings() { return part5.urnet_default_proxy_device_settings(); }
+  public Pointer urnet_default_referral_snapshot() { return part5.urnet_default_referral_snapshot(); }
   public Pointer urnet_default_sign_in_methods() { return part5.urnet_default_sign_in_methods(); }
   public Pointer urnet_default_sn_chain_settings() { return part5.urnet_default_sn_chain_settings(); }
   public long urnet_default_transport_mode_priority(String a0) { return part5.urnet_default_transport_mode_priority(a0); }
   public Pointer urnet_default_transport_settings() { return part5.urnet_default_transport_settings(); }
   public Pointer urnet_default_tunnel_dns_setting() { return part5.urnet_default_tunnel_dns_setting(); }
+  public Pointer urnet_default_verify_resend_settings() { return part5.urnet_default_verify_resend_settings(); }
+  public Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2) { return part5.urnet_delete_account_error_kind_for(a0, a1, a2); }
   public Pointer urnet_describe_dns_lookup(String a0) { return part5.urnet_describe_dns_lookup(a0); }
   public Pointer urnet_describe_dns_resolver_settings(String a0, String a1) { return part5.urnet_describe_dns_resolver_settings(a0, a1); }
   public Pointer urnet_describe_dns_resolver_status(String a0, String a1) { return part5.urnet_describe_dns_resolver_status(a0, a1); }
@@ -3798,9 +3805,9 @@ public final class RawImpl implements Raw {
   public long urnet_new_insufficient_balance_notice_quiet_time() { return part5.urnet_new_insufficient_balance_notice_quiet_time(); }
   public long urnet_new_login_view_controller(long a0) { return part5.urnet_new_login_view_controller(a0); }
   public long urnet_new_microsoft_sign_in_attempt(String a0, PointerByReference a1) { return part5.urnet_new_microsoft_sign_in_attempt(a0, a1); }
-  public long urnet_new_network_name_validation_view_controller(long a0) { return part5.urnet_new_network_name_validation_view_controller(a0); }
-  public Pointer urnet_new_network_space_key(String a0, String a1) { return part5.urnet_new_network_space_key(a0, a1); }
-  public long urnet_new_network_space_manager(String a0) { return part5.urnet_new_network_space_manager(a0); }
+  public long urnet_new_network_name_validation_view_controller(long a0) { return part6.urnet_new_network_name_validation_view_controller(a0); }
+  public Pointer urnet_new_network_space_key(String a0, String a1) { return part6.urnet_new_network_space_key(a0, a1); }
+  public long urnet_new_network_space_manager(String a0) { return part6.urnet_new_network_space_manager(a0); }
   public long urnet_new_network_space_manager_no_storage() { return part6.urnet_new_network_space_manager_no_storage(); }
   public long urnet_new_network_space_manager_with_api_alt(String a0, byte a1) { return part6.urnet_new_network_space_manager_with_api_alt(a0, a1); }
   public Pointer urnet_new_offer_card_tapped_event(String a0) { return part6.urnet_new_offer_card_tapped_event(a0); }
@@ -3876,6 +3883,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_purchase_report_error_code(String a0) { return part6.urnet_purchase_report_error_code(a0); }
   public Pointer urnet_purchase_report_store_id(String a0, String a1) { return part6.urnet_purchase_report_store_id(a0, a1); }
   public Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6) { return part6.urnet_record_tunnel_recovery_stage(a0, a1, a2, a3, a4, a5, a6); }
+  public Pointer urnet_redeemed_balance_codes_of(String a0) { return part6.urnet_redeemed_balance_codes_of(a0); }
   public Pointer urnet_reengage_reasons() { return part6.urnet_reengage_reasons(); }
   public Pointer urnet_reengage_reminder_keys() { return part6.urnet_reengage_reminder_keys(); }
   public byte urnet_referral_code_complete(String a0) { return part6.urnet_referral_code_complete(a0); }

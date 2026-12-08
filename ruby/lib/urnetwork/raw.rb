@@ -1960,11 +1960,14 @@ module URnetwork
       attach_function :urnet_default_provider_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_config, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_device_settings, [], :pointer, blocking: true
+      attach_function :urnet_default_referral_snapshot, [], :pointer, blocking: true
       attach_function :urnet_default_sign_in_methods, [], :pointer, blocking: true
       attach_function :urnet_default_sn_chain_settings, [], :pointer, blocking: true
       attach_function :urnet_default_transport_mode_priority, [:string], :int64, blocking: true
       attach_function :urnet_default_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_tunnel_dns_setting, [], :pointer, blocking: true
+      attach_function :urnet_default_verify_resend_settings, [], :pointer, blocking: true
+      attach_function :urnet_delete_account_error_kind_for, [:string, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_describe_dns_lookup, [:string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_settings, [:string, :string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_status, [:string, :string], :pointer, blocking: true
@@ -2164,6 +2167,7 @@ module URnetwork
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
       attach_function :urnet_purchase_report_store_id, [:string, :string], :pointer, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
+      attach_function :urnet_redeemed_balance_codes_of, [:string], :pointer, blocking: true
       attach_function :urnet_reengage_reasons, [], :pointer, blocking: true
       attach_function :urnet_reengage_reminder_keys, [], :pointer, blocking: true
       attach_function :urnet_referral_code_complete, [:string], :bool, blocking: true

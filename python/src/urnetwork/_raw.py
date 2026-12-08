@@ -3633,6 +3633,8 @@ def bind(lib):
     lib.urnet_default_proxy_config.restype = c_void_p
     lib.urnet_default_proxy_device_settings.argtypes = []
     lib.urnet_default_proxy_device_settings.restype = c_void_p
+    lib.urnet_default_referral_snapshot.argtypes = []
+    lib.urnet_default_referral_snapshot.restype = c_void_p
     lib.urnet_default_sign_in_methods.argtypes = []
     lib.urnet_default_sign_in_methods.restype = c_void_p
     lib.urnet_default_sn_chain_settings.argtypes = []
@@ -3643,6 +3645,10 @@ def bind(lib):
     lib.urnet_default_transport_settings.restype = c_void_p
     lib.urnet_default_tunnel_dns_setting.argtypes = []
     lib.urnet_default_tunnel_dns_setting.restype = c_void_p
+    lib.urnet_default_verify_resend_settings.argtypes = []
+    lib.urnet_default_verify_resend_settings.restype = c_void_p
+    lib.urnet_delete_account_error_kind_for.argtypes = [c_char_p, c_bool, c_bool]
+    lib.urnet_delete_account_error_kind_for.restype = c_void_p
     lib.urnet_describe_dns_lookup.argtypes = [c_char_p]
     lib.urnet_describe_dns_lookup.restype = c_void_p
     lib.urnet_describe_dns_resolver_settings.argtypes = [c_char_p, c_char_p]
@@ -4041,6 +4047,8 @@ def bind(lib):
     lib.urnet_purchase_report_store_id.restype = c_void_p
     lib.urnet_record_tunnel_recovery_stage.argtypes = [c_char_p, c_char_p, c_bool, c_bool, c_bool, c_int64, c_int64]
     lib.urnet_record_tunnel_recovery_stage.restype = c_void_p
+    lib.urnet_redeemed_balance_codes_of.argtypes = [c_char_p]
+    lib.urnet_redeemed_balance_codes_of.restype = c_void_p
     lib.urnet_reengage_reasons.argtypes = []
     lib.urnet_reengage_reasons.restype = c_void_p
     lib.urnet_reengage_reminder_keys.argtypes = []
