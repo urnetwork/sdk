@@ -2682,6 +2682,8 @@ struct BlockAction {
 	int64_t PacketCount{};
 	int64_t ByteCount{};
 	std::string Reason{};
+	bool SafetyRule{};
+	bool OffersRouteLocal{};
 };
 
 struct BlockActionOverride {
@@ -11262,6 +11264,8 @@ inline void to_json(nlohmann::json& j, const BlockAction& v) {
 	j["PacketCount"] = v.PacketCount;
 	j["ByteCount"] = v.ByteCount;
 	j["Reason"] = v.Reason;
+	j["SafetyRule"] = v.SafetyRule;
+	j["OffersRouteLocal"] = v.OffersRouteLocal;
 }
 inline void from_json(const nlohmann::json& j, BlockAction& v) {
 	if (!j.is_object()) {
@@ -11324,6 +11328,12 @@ inline void from_json(const nlohmann::json& j, BlockAction& v) {
 	}
 	if (auto it = j.find("Reason"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Reason);
+	}
+	if (auto it = j.find("SafetyRule"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SafetyRule);
+	}
+	if (auto it = j.find("OffersRouteLocal"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OffersRouteLocal);
 	}
 }
 
