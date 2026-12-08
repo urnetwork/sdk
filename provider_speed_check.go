@@ -57,11 +57,14 @@ package sdk
 //     slow, so RemoveSlowProviders acts only on them.
 //   - RemoveProvider removes one provider from the connection, as the provider
 //     list's remove does, and its row goes at once; during a test the device
-//     skips the rest of its test. RemoveSlowProviders removes the slow ones,
-//     keeping at least the connection's fewest providers: Web and Streaming's
-//     minimum window, else the default fewest (2). The ones that do not work
-//     go first, no answer before no speed, then the slowest: the furthest
-//     above the latency median, then the furthest under the speed median.
+//     skips the rest of its test. RemoveSlowProviders removes the slow ones:
+//     every one that does not work (no answer, or done with no download
+//     speed), even below the connection's fewest providers, as the window
+//     refills at once (owner, 2026-12-07: "Remove dead ones anyway"); and the
+//     merely slow ones, which work, only down to the connection's fewest: Web
+//     and Streaming's minimum window, else the default fewest (2). No answer
+//     goes first, then no speed, then the slowest: the furthest above the
+//     latency median, then the furthest under the speed median.
 //
 // Rows show where a provider is, never its carrier, address or network.
 
@@ -1015,8 +1018,8 @@ func speedJudged(result *ProviderSpeedResult, anyTested bool) bool {
 	return result.HasSpeed && (result.testedSpeed || !anyTested)
 }
 
-// The slow providers to remove, the slowest first, leaving at least minKeep of
-// the rows.
+// The slow providers to remove, the slowest first: every one that does not
+// work, and the merely slow ones while at least minKeep rows remain.
 func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings *providerSpeedCheckSettings) []*Id {
 	slow := []*ProviderSpeedResult{}
 	for _, result := range results {
@@ -1054,7 +1057,15 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 			return 0
 		}
 	})
-	removeCount := min(len(slow), max(0, len(results)-max(1, minKeep)))
+	// every row that does not work goes, the fewest regardless; the merely
+	// slow ones keep the fewest of what remains
+	deadCount := 0
+	for _, result := range slow {
+		if providerSpeedNotWorking(result) {
+			deadCount += 1
+		}
+	}
+	removeCount := deadCount + min(len(slow)-deadCount, max(0, len(results)-deadCount-max(1, minKeep)))
 	clientIds := make([]*Id, 0, removeCount)
 	for _, result := range slow[:removeCount] {
 		clientIds = append(clientIds, cloneId(result.ClientId))

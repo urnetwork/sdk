@@ -658,6 +658,102 @@ func TestProviderSpeedCheckRemovesAProviderWhoseSpeedTestFailed(t *testing.T) {
 	}
 }
 
+// Runs a test whose pass completes with the exits, and returns the view
+// controller with its rows done.
+func testingCompletedSpeedCheck(t *testing.T, device *testingSpeedCheckDevice, exits []*Exit) *ProviderSpeedCheckViewController {
+	t.Helper()
+	device.steps = [][]*Exit{testingCompleted(exits, 300)}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	t.Cleanup(vc.Close)
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	t.Cleanup(sub.Close)
+	vc.TestConnectedProviders()
+	testingSpeedCheckCompletes(t, vc, listener)
+	return vc
+}
+
+// The client ids the device was asked to remove, in order.
+func (self *testingSpeedCheckDevice) removedIds() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	ids := []string{}
+	for _, clientId := range self.removed {
+		ids = append(ids, clientId.String())
+	}
+	return ids
+}
+
+// Owner, 2026-12-07: "Remove dead ones anyway". With the connection's fewest
+// at 2 and two of its three providers dead, one with no answer and one done
+// with no speed, Remove slow providers removes both, below the fewest: the
+// window refills at once. No answer goes first. Before, the fewest kept one of
+// them.
+func TestRemoveSlowProvidersRemovesDeadBelowTheFloor(t *testing.T) {
+	working, silent, noSpeed := NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(working, silent, noSpeed)
+	device.profile = &PerformanceProfile{WindowType: WindowTypeQuality, WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4}}
+	vc := testingCompletedSpeedCheck(t, device, []*Exit{
+		testingProgressExit(working, 200, ProviderSpeedStateDone, 30, 5_000_000),
+		testingProgressExit(silent, 200, ProviderSpeedStateNoAnswer, 0, 0),
+		testingProgressExit(noSpeed, 200, ProviderSpeedStateDone, 31, 0),
+	})
+	if removed := vc.RemoveSlowProviders(); removed != 2 {
+		t.Fatalf("removed %d", removed)
+	}
+	if got := device.removedIds(); !slices.Equal(got, []string{silent.String(), noSpeed.String()}) {
+		t.Fatalf("the device was asked to remove %v", got)
+	}
+	if got := testingResultIds(vc.GetResults().getAll()); !slices.Equal(got, []string{working.String()}) {
+		t.Fatalf("rows %v", got)
+	}
+}
+
+// The merely slow rows, which work, stop at the connection's fewest, after
+// every dead row went: no answer first, then the slowest of the working ones.
+func TestRemoveSlowProvidersKeepsTheFloorForMerelySlow(t *testing.T) {
+	a, b, c, slower, slowest, silent := NewId(), NewId(), NewId(), NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(a, b, c, slower, slowest, silent)
+	device.profile = &PerformanceProfile{WindowType: WindowTypeQuality, WindowSize: &WindowSizeSettings{WindowSizeMin: 4, WindowSizeMax: 6}}
+	vc := testingCompletedSpeedCheck(t, device, []*Exit{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000),
+		testingProgressExit(b, 200, ProviderSpeedStateDone, 31, 5_000_000),
+		testingProgressExit(c, 200, ProviderSpeedStateDone, 32, 5_000_000),
+		testingProgressExit(slower, 200, ProviderSpeedStateDone, 400, 5_000_000),
+		testingProgressExit(slowest, 200, ProviderSpeedStateDone, 410, 5_000_000),
+		testingProgressExit(silent, 200, ProviderSpeedStateNoAnswer, 0, 0),
+	})
+	// six rows, the fewest four: the dead row, then one slow row
+	if removed := vc.RemoveSlowProviders(); removed != 2 {
+		t.Fatalf("removed %d", removed)
+	}
+	if got := device.removedIds(); !slices.Equal(got, []string{silent.String(), slowest.String()}) {
+		t.Fatalf("the device was asked to remove %v", got)
+	}
+	if got := testingResultIds(vc.GetResults().getAll()); !slices.Equal(got, []string{a.String(), b.String(), c.String(), slower.String()}) {
+		t.Fatalf("rows %v", got)
+	}
+}
+
+// With no row dead or slow nothing is removed.
+func TestRemoveSlowProvidersRemovesNothingWhenNoneIsSlow(t *testing.T) {
+	a, b, c := NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(a, b, c)
+	vc := testingCompletedSpeedCheck(t, device, []*Exit{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000),
+		testingProgressExit(b, 200, ProviderSpeedStateDone, 31, 6_000_000),
+		testingProgressExit(c, 200, ProviderSpeedStateDone, 32, 5_500_000),
+	})
+	if vc.GetHasSlowProviders() {
+		t.Fatal("a row is slow")
+	}
+	if removed := vc.RemoveSlowProviders(); removed != 0 || len(device.removedIds()) != 0 {
+		t.Fatalf("removed %d, the device asked to remove %v", removed, device.removedIds())
+	}
+}
+
 // Connected with no provider yet, there is nothing to test either: a test does
 // not start and the list is not marked tested, while GetConnected stays true
 // (the apps show conn_finding_providers). Before, the test completed at once
