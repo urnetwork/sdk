@@ -696,9 +696,11 @@ module URnetwork
       attach_function :urnet_connect_start_gate_add_change_listener, [:uint64, :urnet_connect_start_gate_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_start_gate_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
       attach_function :urnet_connect_start_gate_cancel_start_wait, [:uint64], :void, blocking: true
+      attach_function :urnet_connect_start_gate_get_balance_exhausted, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_start_gate_get_insufficient_balance, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_start_gate_get_out_of_balance, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_start_gate_get_start_waiting, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_refresh_balance_if_stale, [:uint64], :void, blocking: true
       attach_function :urnet_connect_start_gate_set_account_balance, [:uint64, :int64, :int64, :bool, :int64], :void, blocking: true
       attach_function :urnet_connect_start_gate_set_account_pro, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_connect_start_gate_set_confirming_purchase, [:uint64, :bool], :void, blocking: true

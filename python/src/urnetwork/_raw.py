@@ -1105,12 +1105,16 @@ def bind(lib):
     lib.urnet_connect_start_gate_admit_connect.restype = c_void_p
     lib.urnet_connect_start_gate_cancel_start_wait.argtypes = [c_uint64]
     lib.urnet_connect_start_gate_cancel_start_wait.restype = None
+    lib.urnet_connect_start_gate_get_balance_exhausted.argtypes = [c_uint64]
+    lib.urnet_connect_start_gate_get_balance_exhausted.restype = c_bool
     lib.urnet_connect_start_gate_get_insufficient_balance.argtypes = [c_uint64]
     lib.urnet_connect_start_gate_get_insufficient_balance.restype = c_bool
     lib.urnet_connect_start_gate_get_out_of_balance.argtypes = [c_uint64]
     lib.urnet_connect_start_gate_get_out_of_balance.restype = c_bool
     lib.urnet_connect_start_gate_get_start_waiting.argtypes = [c_uint64]
     lib.urnet_connect_start_gate_get_start_waiting.restype = c_bool
+    lib.urnet_connect_start_gate_refresh_balance_if_stale.argtypes = [c_uint64]
+    lib.urnet_connect_start_gate_refresh_balance_if_stale.restype = None
     lib.urnet_connect_start_gate_set_account_balance.argtypes = [c_uint64, c_int64, c_int64, c_bool, c_int64]
     lib.urnet_connect_start_gate_set_account_balance.restype = None
     lib.urnet_connect_start_gate_set_account_pro.argtypes = [c_uint64, c_bool]

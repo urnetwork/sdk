@@ -129,12 +129,16 @@ func TestConnectMainControlFor(t *testing.T) {
 		{"a disconnect in flight holds the press", false, true, true, false, false, ConnectMainActionDisconnect, false, false},
 		{"a disconnect in flight over a session already down", false, false, true, false, false, ConnectMainActionDisconnect, false, false},
 		{"out of balance a session still disconnects", false, true, false, true, false, ConnectMainActionDisconnect, true, false},
-		{"out of balance a connect is refused", false, false, false, true, false, ConnectMainActionConnect, false, false},
+		// owner, 2026-12-08: the upgrade in place of a connect, never a
+		// disabled Connect (windows drew it disabled, linux and apple enabled)
+		{"out of balance with no session upgrades", false, false, false, true, false, ConnectMainActionUpgrade, true, false},
+		{"out of balance a purchase being confirmed is processing", false, false, false, true, true, ConnectMainActionConnect, false, false},
 		{"confirming a purchase a session still disconnects", false, true, false, false, true, ConnectMainActionDisconnect, true, false},
 		{"confirming a purchase a connect is refused", false, false, false, false, true, ConnectMainActionConnect, false, false},
 		{"a failure retries with a disconnect beside", true, true, false, false, false, ConnectMainActionRetry, true, true},
 		{"a failure with no session retries alone", true, false, false, false, false, ConnectMainActionRetry, true, false},
 		{"a failure out of balance offers the disconnect", true, true, false, true, false, ConnectMainActionDisconnect, true, false},
+		{"a failure out of balance with no session upgrades", true, false, false, true, false, ConnectMainActionUpgrade, true, false},
 		{"a failure while confirming refuses the retry", true, true, false, false, true, ConnectMainActionRetry, false, true},
 		{"a failure with a disconnect in flight waits for it", true, true, true, false, false, ConnectMainActionDisconnect, false, false},
 	}

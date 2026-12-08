@@ -356,6 +356,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONNECT_MAIN_ACTION_CONNECT "CONNECT"
 #define URNET_CONNECT_MAIN_ACTION_DISCONNECT "DISCONNECT"
 #define URNET_CONNECT_MAIN_ACTION_RETRY "RETRY"
+#define URNET_CONNECT_MAIN_ACTION_UPGRADE "UPGRADE"
 #define URNET_CONTRACT_STATUS_CLOSED "closed"
 #define URNET_CONTRACT_STATUS_OPEN "open"
 #define URNET_CONTROL_DOH_ERROR_HTTPS_REQUIRED "control_doh_error_https_required"
@@ -2152,9 +2153,11 @@ int64_t urnet_connect_grid_get_window_target_size(uint64_t self);
 uint64_t urnet_connect_start_gate_add_change_listener(uint64_t self, urnet_connect_start_gate_cb listener_connect_start_gate_changed, void* listener_user_data);
 char* urnet_connect_start_gate_admit_connect(uint64_t self, const char* gesture, urnet_connect_admission_cb callback_connect_admission_answered, void* callback_user_data);
 void urnet_connect_start_gate_cancel_start_wait(uint64_t self);
+bool urnet_connect_start_gate_get_balance_exhausted(uint64_t self);
 bool urnet_connect_start_gate_get_insufficient_balance(uint64_t self);
 bool urnet_connect_start_gate_get_out_of_balance(uint64_t self);
 bool urnet_connect_start_gate_get_start_waiting(uint64_t self);
+void urnet_connect_start_gate_refresh_balance_if_stale(uint64_t self);
 void urnet_connect_start_gate_set_account_balance(uint64_t self, int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis);
 void urnet_connect_start_gate_set_account_pro(uint64_t self, bool pro);
 void urnet_connect_start_gate_set_confirming_purchase(uint64_t self, bool confirming_purchase);

@@ -697,9 +697,11 @@ public interface Raw extends Library {
   long urnet_connect_start_gate_add_change_listener(long a0, urnet_connect_start_gate_cb a1, Pointer a2);
   Pointer urnet_connect_start_gate_admit_connect(long a0, String a1, urnet_connect_admission_cb a2, Pointer a3);
   void urnet_connect_start_gate_cancel_start_wait(long a0);
+  byte urnet_connect_start_gate_get_balance_exhausted(long a0);
   byte urnet_connect_start_gate_get_insufficient_balance(long a0);
   byte urnet_connect_start_gate_get_out_of_balance(long a0);
   byte urnet_connect_start_gate_get_start_waiting(long a0);
+  void urnet_connect_start_gate_refresh_balance_if_stale(long a0);
   void urnet_connect_start_gate_set_account_balance(long a0, long a1, long a2, byte a3, long a4);
   void urnet_connect_start_gate_set_account_pro(long a0, byte a1);
   void urnet_connect_start_gate_set_confirming_purchase(long a0, byte a1);
