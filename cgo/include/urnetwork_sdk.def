@@ -108,6 +108,7 @@ EXPORTS
 	urnet_api_get_provider_locations
 	urnet_api_get_provider_status
 	urnet_api_get_referral_network
+	urnet_api_get_sidecar_availability
 	urnet_api_get_transfer_stats
 	urnet_api_has_account_sign_in_notice
 	urnet_api_has_network_credential
@@ -1674,6 +1675,7 @@ EXPORTS
 	urnet_sidecar_get_approvals
 	urnet_sidecar_get_auth_features
 	urnet_sidecar_get_carried_config_records
+	urnet_sidecar_get_component_state
 	urnet_sidecar_get_directory
 	urnet_sidecar_get_discovery
 	urnet_sidecar_get_enrollment
@@ -1804,6 +1806,7 @@ EXPORTS
 	urnet_sidecar_support
 	urnet_sidecar_support_add_listener
 	urnet_sidecar_support_add_notification_listener
+	urnet_sidecar_support_add_state_listener
 	urnet_sidecar_support_conversation
 	urnet_sidecar_support_delete
 	urnet_sidecar_support_logs

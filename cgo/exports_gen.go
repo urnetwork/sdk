@@ -1762,6 +1762,27 @@ func (self *cAdapterGetReferralNetworkCallback) Result(result *sdk.GetReferralNe
 	}
 }
 
+type cAdapterGetSidecarAvailabilityCallback struct {
+	cbResult C.urnet_get_sidecar_availability_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterGetSidecarAvailabilityCallback) Result(result *sdk.SidecarAvailabilityResult, errParam error) {
+	defer cgoGuard("urnet_get_sidecar_availability_cb")
+	result_ := cJson(result, "urnet_get_sidecar_availability_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_get_sidecar_availability(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterGetTransferStatsCallback struct {
 	cbResult C.urnet_get_transfer_stats_cb
 	userData unsafe.Pointer
@@ -3539,6 +3560,18 @@ func (self *cAdapterSidecarSupportNotificationListener) OnNotification(notificat
 	notificationJson_ := cString(string(notificationJson))
 	C.urnet_invoke_sidecar_support_notification(self.cbOnNotification, self.userData, notificationJson_)
 	cStringFree(notificationJson_)
+}
+
+type cAdapterSidecarSupportStateListener struct {
+	cbOnStateChanged C.urnet_sidecar_support_state_cb
+	userData         unsafe.Pointer
+}
+
+func (self *cAdapterSidecarSupportStateListener) OnStateChanged(stateJson string) {
+	defer cgoGuard("urnet_sidecar_support_state_cb")
+	stateJson_ := cString(string(stateJson))
+	C.urnet_invoke_sidecar_support_state(self.cbOnStateChanged, self.userData, stateJson_)
+	cStringFree(stateJson_)
 }
 
 type cAdapterSidecarTeamListener struct {
@@ -6717,6 +6750,20 @@ func urnet_api_get_referral_network(self C.uint64_t, callback_result C.urnet_get
 		callback_ = &cAdapterGetReferralNetworkCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GetReferralNetwork(callback_)
+}
+
+//export urnet_api_get_sidecar_availability
+func urnet_api_get_sidecar_availability(self C.uint64_t, callback_result C.urnet_get_sidecar_availability_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_get_sidecar_availability")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_sidecar_availability")
+	if !ok {
+		return
+	}
+	var callback_ sdk.GetSidecarAvailabilityCallback
+	if callback_result != nil {
+		callback_ = &cAdapterGetSidecarAvailabilityCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetSidecarAvailability(callback_)
 }
 
 //export urnet_api_get_transfer_stats
@@ -26111,6 +26158,21 @@ func urnet_sidecar_get_carried_config_records(self C.uint64_t, outError **C.char
 	return cJson(r0, "urnet_sidecar_get_carried_config_records")
 }
 
+//export urnet_sidecar_get_component_state
+func urnet_sidecar_get_component_state(self C.uint64_t, name *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_get_component_state")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_get_component_state")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.GetComponentState(goString(name))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_get_directory
 func urnet_sidecar_get_directory(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_get_directory")
@@ -29033,6 +29095,25 @@ func urnet_sidecar_support_add_notification_listener(self C.uint64_t, listener_o
 		listener_ = &cAdapterSidecarSupportNotificationListener{cbOnNotification: listener_on_notification, userData: listener_user_data}
 	}
 	r0, err := self_.AddNotificationListener(listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_support_add_state_listener
+func urnet_sidecar_support_add_state_listener(self C.uint64_t, listener_on_state_changed C.urnet_sidecar_support_state_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_support_add_state_listener")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_add_state_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarSupportStateListener
+	if listener_on_state_changed != nil {
+		listener_ = &cAdapterSidecarSupportStateListener{cbOnStateChanged: listener_on_state_changed, userData: listener_user_data}
+	}
+	r0, err := self_.AddStateListener(listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0

@@ -823,6 +823,10 @@ inline constexpr const char* SidecarApprovalKindRecoveryUnseen = "recovery_unsee
 inline constexpr const char* SidecarApprovalKindRecoveryWindow = "recovery_window";
 inline constexpr const char* SidecarApprovalKindRequest = "request";
 inline constexpr const char* SidecarApprovalKindRevocationProposal = "revocation_proposal";
+inline constexpr const char* SidecarAvailabilityReasonClientUnsupported = "client_unsupported";
+inline constexpr const char* SidecarAvailabilityReasonGateClosed = "gate_closed";
+inline constexpr const char* SidecarAvailabilityReasonNotPreview = "not_preview";
+inline constexpr int64_t SidecarAvailabilityVersion = 1;
 inline constexpr const char* SidecarBridgeAlarmForwardingRevoked = "forwarding_revoked";
 inline constexpr const char* SidecarCarriedExpired = "expired";
 inline constexpr const char* SidecarCarriedParked = "parked";
@@ -1671,6 +1675,7 @@ struct SidecarCalendarApprovalCards;
 struct SidecarCleanupList;
 struct SidecarApprovalItem;
 struct SidecarAuthFeature;
+struct SidecarAvailabilityResult;
 struct SidecarBurner;
 struct SidecarBytes;
 struct SidecarCalendarApprovalBefore;
@@ -5177,6 +5182,13 @@ struct SidecarAuthFeature {
 	bool pausing_more{};
 };
 
+struct SidecarAvailabilityResult {
+	int32_t v{};
+	bool available{};
+	std::string reason{};
+	std::optional<StringList> components;
+};
+
 struct SidecarBurner {
 	bool ok{};
 	std::optional<std::string> address;
@@ -7524,6 +7536,8 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v);
 inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v);
 inline void to_json(nlohmann::json& j, const SidecarAuthFeature& v);
 inline void from_json(const nlohmann::json& j, SidecarAuthFeature& v);
+inline void to_json(nlohmann::json& j, const SidecarAvailabilityResult& v);
+inline void from_json(const nlohmann::json& j, SidecarAvailabilityResult& v);
 inline void to_json(nlohmann::json& j, const SidecarBurner& v);
 inline void from_json(const nlohmann::json& j, SidecarBurner& v);
 inline void to_json(nlohmann::json& j, const SidecarBytes& v);
@@ -22882,6 +22896,35 @@ inline void from_json(const nlohmann::json& j, SidecarAuthFeature& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarAvailabilityResult& v) {
+	j = nlohmann::json::object();
+	j["v"] = v.v;
+	j["available"] = v.available;
+	j["reason"] = v.reason;
+	if (v.components) {
+		j["components"] = *v.components;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarAvailabilityResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("v"); it != j.end() && !it->is_null()) {
+		it->get_to(v.v);
+	}
+	if (auto it = j.find("available"); it != j.end() && !it->is_null()) {
+		it->get_to(v.available);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("components"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.components = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarBurner& v) {
 	j = nlohmann::json::object();
 	j["ok"] = v.ok;
@@ -31197,6 +31240,7 @@ using GetNetworkUserCallback = std::function<void(std::optional<GetNetworkUserRe
 using GetPointsLeaderboardCallback = std::function<void(std::optional<PointsLeaderboardResult> result, std::optional<std::string> err_param)>;
 using GetProviderStatusCallback = std::function<void(std::optional<GetProviderStatusResult> result, std::optional<std::string> err_param)>;
 using GetReferralNetworkCallback = std::function<void(std::optional<GetReferralNetworkResult> result, std::optional<std::string> err_param)>;
+using GetSidecarAvailabilityCallback = std::function<void(std::optional<SidecarAvailabilityResult> result, std::optional<std::string> err_param)>;
 using GetTransferStatsCallback = std::function<void(std::optional<TransferStatsResult> result, std::optional<std::string> err_param)>;
 using GridListener = std::function<void()>;
 using HotspotProxyStatusChangeListener = std::function<void()>;
@@ -31332,6 +31376,7 @@ using SidecarSendResultCallback = std::function<void(std::optional<SidecarSendRe
 using SidecarSshListener = std::function<void(std::string event_json)>;
 using SidecarSupportListener = std::function<void(std::string update_json)>;
 using SidecarSupportNotificationListener = std::function<void(std::string notification_json)>;
+using SidecarSupportStateListener = std::function<void(std::string state_json)>;
 using SidecarTeamListener = std::function<void()>;
 using SidecarUsedAtCallback = std::function<void(std::optional<SidecarUsedAtResult> result, std::optional<std::string> err_param)>;
 using SidecarVaultEntriesCallback = std::function<void(std::optional<SidecarVaultEntries> result, std::optional<std::string> err_param)>;
@@ -31750,6 +31795,7 @@ public:
 	void getProviderLocations(FindLocationsCallback callback) const;
 	void getProviderStatus(GetProviderStatusCallback callback) const;
 	void getReferralNetwork(GetReferralNetworkCallback callback) const;
+	void getSidecarAvailability(GetSidecarAvailabilityCallback callback) const;
 	void getTransferStats(GetTransferStatsCallback callback) const;
 	bool hasAccountSignInNotice() const;
 	bool hasNetworkCredential() const;
@@ -33205,6 +33251,7 @@ public:
 	SidecarApprovals getApprovals() const;
 	std::optional<SidecarAuthFeatures> getAuthFeatures() const;
 	std::optional<SidecarCarriedConfigRecordList> getCarriedConfigRecords() const;
+	std::string getComponentState(const std::string& name) const;
 	SidecarDirectory getDirectory() const;
 	SidecarDiscovery getDiscovery() const;
 	std::string getEnrollment() const;
@@ -33552,6 +33599,7 @@ public:
 	explicit SidecarSupport(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarSupportListener listener) const;
 	Sub addNotificationListener(SidecarSupportNotificationListener listener) const;
+	Sub addStateListener(SidecarSupportStateListener listener) const;
 	std::string conversation(const std::string& request_json) const;
 	void delete_(const std::string& entry) const;
 	std::string logs(const std::string& request_json) const;
@@ -36803,6 +36851,42 @@ inline void oneshot_get_referral_network(void* user_data, const char* result_jso
 	delete f;
 }
 
+inline void retained_get_sidecar_availability(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetSidecarAvailabilityCallback*>(user_data);
+	try {
+		std::optional<SidecarAvailabilityResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarAvailabilityResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_get_sidecar_availability(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<GetSidecarAvailabilityCallback*>(user_data);
+	try {
+		std::optional<SidecarAvailabilityResult> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarAvailabilityResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_get_transfer_stats(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<GetTransferStatsCallback*>(user_data);
 	try {
@@ -39926,6 +40010,26 @@ inline void oneshot_sidecar_support_notification(void* user_data, const char* no
 	auto* f = static_cast<SidecarSupportNotificationListener*>(user_data);
 	try {
 		(*f)(std::string(notification_json ? notification_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_support_state(void* user_data, const char* state_json) {
+	auto* f = static_cast<SidecarSupportStateListener*>(user_data);
+	try {
+		(*f)(std::string(state_json ? state_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_support_state(void* user_data, const char* state_json) {
+	auto* f = static_cast<SidecarSupportStateListener*>(user_data);
+	try {
+		(*f)(std::string(state_json ? state_json : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -44410,6 +44514,10 @@ inline void Api::getProviderStatus(GetProviderStatusCallback callback) const {
 inline void Api::getReferralNetwork(GetReferralNetworkCallback callback) const {
 	auto* callback_fn = callback ? new GetReferralNetworkCallback(std::move(callback)) : nullptr;
 	urnet_api_get_referral_network(handle(), callback_fn ? &detail::oneshot_get_referral_network : nullptr, callback_fn);
+}
+inline void Api::getSidecarAvailability(GetSidecarAvailabilityCallback callback) const {
+	auto* callback_fn = callback ? new GetSidecarAvailabilityCallback(std::move(callback)) : nullptr;
+	urnet_api_get_sidecar_availability(handle(), callback_fn ? &detail::oneshot_get_sidecar_availability : nullptr, callback_fn);
 }
 inline void Api::getTransferStats(GetTransferStatsCallback callback) const {
 	auto* callback_fn = callback ? new GetTransferStatsCallback(std::move(callback)) : nullptr;
@@ -50533,6 +50641,14 @@ inline std::optional<SidecarCarriedConfigRecordList> Sidecar::getCarriedConfigRe
 	}
 	return detail::parseJson<SidecarCarriedConfigRecordList>(r_s->c_str());
 }
+inline std::string Sidecar::getComponentState(const std::string& name) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_get_component_state(handle(), name.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline SidecarDirectory Sidecar::getDirectory() const {
 	SidecarDirectory r(urnet_sidecar_get_directory(handle()));
 	return r;
@@ -51991,6 +52107,21 @@ inline Sub SidecarSupport::addNotificationListener(SidecarSupportNotificationLis
 	}
 	char* err_c = nullptr;
 	Sub r(urnet_sidecar_support_add_notification_listener(handle(), listener_fn ? &detail::retained_sidecar_support_notification : nullptr, listener_fn.get(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub SidecarSupport::addStateListener(SidecarSupportStateListener listener) const {
+	std::shared_ptr<SidecarSupportStateListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarSupportStateListener>(std::move(listener));
+	}
+	char* err_c = nullptr;
+	Sub r(urnet_sidecar_support_add_state_listener(handle(), listener_fn ? &detail::retained_sidecar_support_state : nullptr, listener_fn.get(), &err_c));
 	if (err_c) {
 		detail::throwError(err_c);
 	}
