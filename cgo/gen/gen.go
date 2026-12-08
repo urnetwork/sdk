@@ -133,6 +133,7 @@ var behavioralTypes = map[string]bool{
 	"SubscriptionBalanceViewController":   true,
 	"ContractDetailsViewController":       true,
 	"ClientSessionViewController":         true,
+	"DataLeaderboardViewController":       true,
 	"DevicesViewController":               true,
 	"ManageDevicesViewController":         true,
 	"NetworkMenuViewController":           true,
@@ -148,11 +149,15 @@ var behavioralTypes = map[string]bool{
 	"ProviderLocationsViewController":     true,
 	"ProviderSpeedCheckViewController":    true,
 	"ReferralCodeViewController":          true,
+	"ReferralCodeEntry":                   true,
 	"PointsLeaderboardViewController":     true,
 	"ProviderStatusViewController":        true,
 	"ProFeaturesViewController":           true,
 	"ProxyViewController":                 true,
 	"WalletViewController":                true,
+	// the crash report prompt and its store (crash_reports.go)
+	"CrashReportViewController": true,
+	"CrashReportStore":          true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -234,6 +239,9 @@ var skipFuncPatterns = []*regexp.Regexp{
 }
 
 var skipMethods = map[string]string{
+	// the apple apps' MetricKit payloads (crash_reports.go): the store's
+	// other methods and its prompt are in the c abi for the other apps
+	"CrashReportStore.AddMetricKitDiagnosticPayload": "apple MetricKit payloads (gomobile only): no MetricKit on windows or linux",
 	"Device.Dial":                                    "manual export urnet_device_dial",
 	"Device.DialContext":                             "manual export urnet_device_dial",
 	"Device.DialTls":                                 "manual export urnet_device_dial_tls",
