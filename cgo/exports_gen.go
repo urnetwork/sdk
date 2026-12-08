@@ -27903,6 +27903,23 @@ func urnet_sn_claims_read_error_kind(code *C.char, message *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_sn_claims_total_after_read
+func urnet_sn_claims_total_after_read(before *C.char, answered C.bool, claimableRao C.int64_t) *C.char {
+	defer cgoGuard("urnet_sn_claims_total_after_read")
+	var before_ *sdk.SnClaimsTotal
+	if before != nil {
+		before_ = &sdk.SnClaimsTotal{}
+		if !goJson(before, before_, "urnet_sn_claims_total_after_read") {
+			return nil
+		}
+	}
+	r0 := sdk.SnClaimsTotalAfterRead(before_, bool(answered), int64(claimableRao))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_claims_total_after_read")
+}
+
 //export urnet_sn_ctf_client_of
 func urnet_sn_ctf_client_of(answerJson *C.char) *C.char {
 	defer cgoGuard("urnet_sn_ctf_client_of")

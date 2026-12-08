@@ -3855,6 +3855,7 @@ bool urnet_sn_claim_needs_gas(bool claim_needed_gas, bool balance_known, double 
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
 char* urnet_sn_claims_read_error_kind(const char* code, const char* message);
+char* urnet_sn_claims_total_after_read(const char* before_json, bool answered, int64_t claimable_rao);
 char* urnet_sn_ctf_client_of(const char* answer_json);
 char* urnet_sn_ctf_client_of_response(int64_t status_code, const char* answer_json, bool network_credential);
 char* urnet_sn_fleet_binding_digest(const char* binding_json, char** out_error);
@@ -7634,6 +7635,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   coldkey_ss58?: string
  *   schedule?: SnEpochSchedule | null
  *   error?: SnError | null
+ */
+
+/* SnClaimsTotal (json):
+ *   known: boolean
+ *   claimable_rao: number
  */
 
 /* SnConnectWalletResult (json):
