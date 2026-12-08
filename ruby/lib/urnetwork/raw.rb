@@ -1545,6 +1545,7 @@ module URnetwork
       attach_function :urnet_provider_locations_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_add_listener, [:uint64, :urnet_provider_speed_check_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_get_button, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_connected, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_has_slow_providers, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_results, [:uint64], :pointer, blocking: true

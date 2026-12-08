@@ -60,6 +60,13 @@ package sdk
 //   - Connected with no provider yet (no rows): nothing to test either. The
 //     apps show conn_finding_providers in place of the rows and disable the
 //     test; a test asked for does not start and leaves the list untested.
+//   - What each row and the button draw is decided here, so the apps draw it
+//     and derive nothing (CODESTYLE, SDK): a row's indicator, its ring's
+//     progress and its second line's tone (ProviderSpeedResult.Indicator,
+//     IndicatorProgress, Tone), and the button (GetButton). See
+//     providerSpeedRowDrawing for the rule, which every app drew the same
+//     way, and which a test's rows that joined during it extend: a dash, and
+//     the faint line of a row never tested.
 //   - StopTest stops a running test at once (the "Stop testing" button): the
 //     device's pings and downloads cancel; a row whose test completed keeps
 //     it, and is judged slow or not with the other completed rows; a row the
@@ -94,6 +101,44 @@ import (
 type ProviderSpeedCheckListener interface {
 	ProviderSpeedCheckChanged()
 }
+
+// A speed check row's indicator, at its right edge (ProviderSpeedResult.
+// Indicator). Keep these untyped so gomobile exports them on every app
+// platform.
+const (
+	// nothing: no test it is in runs, or it has its result
+	ProviderSpeedIndicatorNone = "none"
+	// a measurement in progress, filling from 0 to 1 (IndicatorProgress): its
+	// latency, then its speed
+	ProviderSpeedIndicatorRing = "ring"
+	// in the running test, waiting for a measurement
+	ProviderSpeedIndicatorSpinner = "spinner"
+	// not in the running test: it joined during it, or the test's pass does
+	// not measure it
+	ProviderSpeedIndicatorDash = "dash"
+)
+
+// The tone of a speed check row's second line, its latency and speed
+// (ProviderSpeedResult.Tone).
+const (
+	// the secondary text
+	ProviderSpeedToneNormal = "normal"
+	// never tested: it waits with no latency and no speed, and no test it is
+	// in runs
+	ProviderSpeedToneFaint = "faint"
+	// it answered no ping, or a test found it slow
+	ProviderSpeedToneWarning = "warning"
+)
+
+// The speed check's button (ProviderSpeedCheckViewController.GetButton).
+const (
+	// "Test connected providers"
+	ProviderSpeedButtonTest = "test"
+	// "Stop testing": a test runs
+	ProviderSpeedButtonStop = "stop"
+	// nothing to test: not connected, or no provider yet
+	ProviderSpeedButtonDisabled = "disabled"
+)
 
 // One provider's row.
 type ProviderSpeedResult struct {
@@ -130,6 +175,14 @@ type ProviderSpeedResult struct {
 	// test runs. The apps show a spinner for a row in the test with no result
 	// yet, and a dash for a waiting row that is not in it.
 	InTest bool
+	// What the row draws (providerSpeedRowDrawing): its indicator, a
+	// ProviderSpeedIndicator* value; the ring's progress, 0 to 1, of the
+	// measurement in progress, its latency's then its speed's, and 0 for any
+	// other indicator; and its second line's tone, a ProviderSpeedTone*
+	// value.
+	Indicator         string
+	IndicatorProgress float64
+	Tone              string
 
 	// whether the speed is the test's download rather than goodput
 	testedSpeed bool
@@ -371,9 +424,72 @@ func (self *ProviderSpeedCheckViewController) GetResults() *ProviderSpeedResultL
 	for _, row := range self.orderedRowsWithLock() {
 		cloned := *row
 		cloned.ClientId = cloneId(row.ClientId)
+		cloned.Indicator, cloned.IndicatorProgress, cloned.Tone = providerSpeedRowDrawing(row, self.running)
 		results.Add(&cloned)
 	}
 	return results
+}
+
+// What a row draws, with a test running or not; the same rule Android,
+// Apple, Windows and Linux each drew (owner, 2026-12-07: "when any
+// meausrement is in progress, show the spinner for that measurement. when
+// there is no active measurement and a pending value, show the indefinite
+// spinner"), with a test's rows that joined during it:
+//
+//   - the indicator: the ring while its latency, then its speed, is measured,
+//     at that measurement's progress; the spinner while a test it is in runs
+//     and it waits with a value to come; the dash while a test runs that it
+//     is not in; else none. A state this build does not know waits.
+//   - the tone: warning when it answered no ping, or its test is done and it
+//     is slow; faint when it was never tested, waiting with no latency and no
+//     speed while no test it is in runs; else normal.
+func providerSpeedRowDrawing(row *ProviderSpeedResult, running bool) (indicator string, indicatorProgress float64, tone string) {
+	indicator = ProviderSpeedIndicatorNone
+	waiting := false
+	switch row.State {
+	case ProviderSpeedStateTestingLatency:
+		indicator = ProviderSpeedIndicatorRing
+		indicatorProgress = min(max(row.LatencyProgress, 0), 1)
+	case ProviderSpeedStateTestingSpeed:
+		indicator = ProviderSpeedIndicatorRing
+		indicatorProgress = min(max(row.SpeedProgress, 0), 1)
+	case ProviderSpeedStateDone, ProviderSpeedStateNoAnswer:
+	default:
+		waiting = true
+		switch {
+		case !running:
+		case !row.InTest:
+			indicator = ProviderSpeedIndicatorDash
+		case !row.HasLatency || !row.HasSpeed:
+			indicator = ProviderSpeedIndicatorSpinner
+		}
+	}
+	switch {
+	case row.State == ProviderSpeedStateNoAnswer,
+		row.State == ProviderSpeedStateDone && row.Slow:
+		tone = ProviderSpeedToneWarning
+	case waiting && !row.HasLatency && !row.HasSpeed && !(running && row.InTest):
+		tone = ProviderSpeedToneFaint
+	default:
+		tone = ProviderSpeedToneNormal
+	}
+	return
+}
+
+// The button, a ProviderSpeedButton* value: stop while a test runs, so the
+// moment every row of the test has a result it reads test again; disabled with
+// nothing to test, not connected or no provider yet; else test.
+func (self *ProviderSpeedCheckViewController) GetButton() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	switch {
+	case self.running:
+		return ProviderSpeedButtonStop
+	case self.device == nil || !self.connected || len(self.order) == 0:
+		return ProviderSpeedButtonDisabled
+	default:
+		return ProviderSpeedButtonTest
+	}
 }
 
 // Must be called with stateLock.
