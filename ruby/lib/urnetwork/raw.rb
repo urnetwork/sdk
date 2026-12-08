@@ -1614,7 +1614,9 @@ module URnetwork
       attach_function :urnet_points_leaderboard_view_controller_total_ranked, [:uint64], :int64, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener, [:uint64, :urnet_post_quantum_identity_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_post_quantum_identity_view_controller_get_own_identity, [:uint64], :pointer, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_get_provider_identities, [:uint64], :pointer, blocking: true
+      attach_function :urnet_post_quantum_identity_view_controller_get_provider_identity_rows, [:uint64], :pointer, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_get_public_identity_key_hash, [:uint64], :pointer, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_provider_identities_changed, [:uint64], :void, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_start, [:uint64], :void, blocking: true

@@ -25506,6 +25506,20 @@ func urnet_post_quantum_identity_view_controller_close(self C.uint64_t) {
 	self_.Close()
 }
 
+//export urnet_post_quantum_identity_view_controller_get_own_identity
+func urnet_post_quantum_identity_view_controller_get_own_identity(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_own_identity")
+	self_, ok := resolveHandle[*sdk.PostQuantumIdentityViewController](uint64(self), "urnet_post_quantum_identity_view_controller_get_own_identity")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetOwnIdentity()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_own_identity")
+}
+
 //export urnet_post_quantum_identity_view_controller_get_provider_identities
 func urnet_post_quantum_identity_view_controller_get_provider_identities(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_provider_identities")
@@ -25518,6 +25532,20 @@ func urnet_post_quantum_identity_view_controller_get_provider_identities(self C.
 		return nil
 	}
 	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_provider_identities")
+}
+
+//export urnet_post_quantum_identity_view_controller_get_provider_identity_rows
+func urnet_post_quantum_identity_view_controller_get_provider_identity_rows(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
+	self_, ok := resolveHandle[*sdk.PostQuantumIdentityViewController](uint64(self), "urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProviderIdentityRows()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
 }
 
 //export urnet_post_quantum_identity_view_controller_get_public_identity_key_hash
