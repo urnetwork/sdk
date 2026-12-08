@@ -367,6 +367,10 @@ typedef void (*urnet_referral_code_fetch_error_cb)(void* user_data, const char* 
 void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb cb, void* user_data, const char* p0);
 typedef void (*urnet_referral_code_cb)(void* user_data, const char* p0);
 void urnet_invoke_referral_code(urnet_referral_code_cb cb, void* user_data, const char* p0);
+typedef void (*urnet_referral_network_update_cb)(void* user_data, const char* outcome);
+void urnet_invoke_referral_network_update(urnet_referral_network_update_cb cb, void* user_data, const char* outcome);
+typedef void (*urnet_referral_snapshot_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_referral_snapshot(urnet_referral_snapshot_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_refresh_jwt_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_refresh_jwt(urnet_refresh_jwt_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_regenerate_seedphrase_cb)(void* user_data, const char* result_json, const char* err_param);

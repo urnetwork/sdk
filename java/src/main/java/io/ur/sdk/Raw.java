@@ -183,6 +183,8 @@ public interface Raw extends Library {
   interface urnet_redeem_balance_code_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_referral_code_fetch_error_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_referral_code_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_referral_network_update_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_referral_snapshot_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_refresh_jwt_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_regenerate_seedphrase_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_remote_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
@@ -444,6 +446,7 @@ public interface Raw extends Library {
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
+  long urnet_api_open_referral_code_view_controller(long a0);
   void urnet_api_redeem_balance_code(long a0, String a1, urnet_redeem_balance_code_cb a2, Pointer a3);
   void urnet_api_refresh_jwt(long a0, urnet_refresh_jwt_cb a1, Pointer a2);
   Pointer urnet_api_refresh_jwt_sync(long a0, PointerByReference a1);
@@ -936,6 +939,7 @@ public interface Raw extends Library {
   void urnet_device_local_close_provider_locations_view_controller(long a0, long a1);
   void urnet_device_local_close_provider_status_view_controller(long a0, long a1);
   void urnet_device_local_close_proxy_view_controller(long a0, long a1);
+  void urnet_device_local_close_referral_code_view_controller(long a0, long a1);
   void urnet_device_local_close_rpc_server(long a0);
   void urnet_device_local_close_view_controller(long a0, urnet_view_controller_close_cb a1, urnet_view_controller_start_cb a2, urnet_view_controller_stop_cb a3, Pointer a4);
   void urnet_device_local_connect_sn_wallet(long a0, String a1, String a2, String a3, urnet_sn_connect_wallet_cb a4, Pointer a5);
@@ -1102,6 +1106,7 @@ public interface Raw extends Library {
   void urnet_device_remote_close_provider_locations_view_controller(long a0, long a1);
   void urnet_device_remote_close_provider_status_view_controller(long a0, long a1);
   void urnet_device_remote_close_proxy_view_controller(long a0, long a1);
+  void urnet_device_remote_close_referral_code_view_controller(long a0, long a1);
   void urnet_device_remote_close_view_controller(long a0, urnet_view_controller_close_cb a1, urnet_view_controller_start_cb a2, urnet_view_controller_stop_cb a3, Pointer a4);
   void urnet_device_remote_connect_sn_wallet(long a0, String a1, String a2, String a3, urnet_sn_connect_wallet_cb a4, Pointer a5);
   byte urnet_device_remote_drop_exit(long a0, String a1);
@@ -1679,10 +1684,16 @@ public interface Raw extends Library {
   void urnet_reengage_in_app_welcome_back_shown(long a0);
   long urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(long a0, urnet_referral_code_fetch_error_cb a1, Pointer a2);
   long urnet_referral_code_view_controller_add_referral_code_listener(long a0, urnet_referral_code_cb a1, Pointer a2);
+  long urnet_referral_code_view_controller_add_snapshot_listener(long a0, urnet_referral_snapshot_cb a1, Pointer a2);
   void urnet_referral_code_view_controller_close(long a0);
   Pointer urnet_referral_code_view_controller_get_referral_code_result(long a0);
+  Pointer urnet_referral_code_view_controller_get_snapshot(long a0);
+  void urnet_referral_code_view_controller_refresh_referral_network(long a0);
+  void urnet_referral_code_view_controller_retry(long a0);
   void urnet_referral_code_view_controller_start(long a0);
   void urnet_referral_code_view_controller_stop(long a0);
+  byte urnet_referral_code_view_controller_unlink_referral_network(long a0, urnet_referral_network_update_cb a1, Pointer a2);
+  byte urnet_referral_code_view_controller_update_referral_network(long a0, String a1, urnet_referral_network_update_cb a2, Pointer a3);
   Pointer urnet_session_last_used_get_app_version(long a0);
   Pointer urnet_session_last_used_get_city(long a0);
   Pointer urnet_session_last_used_get_country(long a0);
@@ -2049,6 +2060,7 @@ public interface Raw extends Library {
   Pointer urnet_normalize_dns_preset_personal_id(String a0, String a1);
   Pointer urnet_normalize_email_change_code(String a0);
   Pointer urnet_normalize_product_updates_email(String a0);
+  Pointer urnet_normalize_referral_code(String a0);
   Pointer urnet_order_connected_provider_locations(String a0);
   Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1);
   Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2);
@@ -2075,6 +2087,7 @@ public interface Raw extends Library {
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
   Pointer urnet_reengage_reasons();
   Pointer urnet_reengage_reminder_keys();
+  byte urnet_referral_code_complete(String a0);
   Pointer urnet_regional_control_doh_urls(String a0);
   void urnet_report_memory_trim_level(long a0);
   long urnet_saving_percent(double a0, double a1, long a2);
