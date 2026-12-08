@@ -3619,6 +3619,7 @@ char* urnet_default_sn_chain_settings(void);
 int64_t urnet_default_transport_mode_priority(const char* mode);
 char* urnet_default_transport_settings(void);
 char* urnet_default_tunnel_dns_setting(void);
+char* urnet_default_verify_resend_settings(void);
 char* urnet_describe_dns_lookup(const char* dns_lookup_json);
 char* urnet_describe_dns_resolver_settings(const char* settings_json, const char* exit_country_code);
 char* urnet_describe_dns_resolver_status(const char* settings_json, const char* status_json);
@@ -8686,6 +8687,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   package_name?: string
  *   product_id: string
  *   purchase_token: string
+ */
+
+/* VerifyResendSettings (json):
+ *   resend_hold_millis: number
  */
 
 /* VerifySeekerNftHolderArgs (json):
