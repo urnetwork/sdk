@@ -1021,6 +1021,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SOLANA_WALLET_FAILURE_USER_REJECTED "user_rejected"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET "wallet_error"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET_APP_NOT_FOUND "wallet_app_not_found"
+#define URNET_STAY_ON_EXIT_NONE "none"
+#define URNET_STAY_ON_EXIT_OFFER "offer"
+#define URNET_STAY_ON_EXIT_STAYING "staying"
 #define URNET_STORE_PAYWALL_RUSSIA "russia"
 #define URNET_STORE_PAYWALL_SELL "sell"
 #define URNET_STORE_PAYWALL_UNAVAILABLE "unavailable"
@@ -3106,6 +3109,9 @@ void urnet_provider_locations_view_controller_close(uint64_t self);
 void urnet_provider_locations_view_controller_connected_provider_locations_changed(uint64_t self);
 char* urnet_provider_locations_view_controller_get_provider_locations(uint64_t self);
 char* urnet_provider_locations_view_controller_get_selected_client_id(uint64_t self);
+char* urnet_provider_locations_view_controller_get_stay_on_exit(uint64_t self, const char* client_id);
+char* urnet_provider_locations_view_controller_get_stay_on_exit_location(uint64_t self, const char* client_id);
+char* urnet_provider_locations_view_controller_get_staying_extender_ip(uint64_t self);
 void urnet_provider_locations_view_controller_remove_provider(uint64_t self, const char* client_id);
 void urnet_provider_locations_view_controller_set_selected_client_id(uint64_t self, const char* client_id);
 void urnet_provider_locations_view_controller_start(uint64_t self);
@@ -3696,6 +3702,7 @@ void urnet_set_memory_profile_rate(int64_t byte_count);
 void urnet_set_message_pool_memory_targets(int64_t packet_pool_byte_count, int64_t large_object_pool_byte_count);
 void urnet_set_network_country_code(const char* country_code);
 bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
+char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
 char* urnet_sign_in_refusal_text(const char* message);
@@ -8003,6 +8010,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   failure: string
  *   message_key: string
  *   wallet_name?: string
+ */
+
+/* StayOnExit (json):
+ *   State: string
+ *   ExtenderIp: string
  */
 
 /* StringList (json):

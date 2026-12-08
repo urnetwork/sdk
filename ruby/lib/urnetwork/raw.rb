@@ -1586,6 +1586,9 @@ module URnetwork
       attach_function :urnet_provider_locations_view_controller_connected_provider_locations_changed, [:uint64], :void, blocking: true
       attach_function :urnet_provider_locations_view_controller_get_provider_locations, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_locations_view_controller_get_selected_client_id, [:uint64], :pointer, blocking: true
+      attach_function :urnet_provider_locations_view_controller_get_stay_on_exit, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_provider_locations_view_controller_get_stay_on_exit_location, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_provider_locations_view_controller_get_staying_extender_ip, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_locations_view_controller_remove_provider, [:uint64, :string], :void, blocking: true
       attach_function :urnet_provider_locations_view_controller_set_selected_client_id, [:uint64, :string], :void, blocking: true
       attach_function :urnet_provider_locations_view_controller_start, [:uint64], :void, blocking: true
@@ -2110,6 +2113,7 @@ module URnetwork
       attach_function :urnet_set_message_pool_memory_targets, [:int64, :int64], :void, blocking: true
       attach_function :urnet_set_network_country_code, [:string], :void, blocking: true
       attach_function :urnet_set_transfer_diagnostic_snapshots_enabled, [:bool], :bool, blocking: true
+      attach_function :urnet_short_client_id, [:string], :pointer, blocking: true
       attach_function :urnet_short_ss58, [:string], :pointer, blocking: true
       attach_function :urnet_sign_in_error_text, [:string, :string], :pointer, blocking: true
       attach_function :urnet_sign_in_refusal_text, [:string], :pointer, blocking: true
