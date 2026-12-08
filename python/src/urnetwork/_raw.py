@@ -3997,6 +3997,8 @@ def bind(lib):
     lib.urnet_parse_play_install_referrer.restype = c_void_p
     lib.urnet_parse_vless_link.argtypes = [c_char_p]
     lib.urnet_parse_vless_link.restype = c_void_p
+    lib.urnet_password_long_enough.argtypes = [c_char_p]
+    lib.urnet_password_long_enough.restype = c_bool
     lib.urnet_pay_sheet_disclosure_for.argtypes = [c_char_p]
     lib.urnet_pay_sheet_disclosure_for.restype = c_void_p
     lib.urnet_payment_method_allows_plan.argtypes = [c_char_p, c_char_p]
