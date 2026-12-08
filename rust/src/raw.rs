@@ -43,6 +43,7 @@ pub type urnet_block_action_stats_cb = Option<unsafe extern "C" fn(*mut c_void) 
 pub type urnet_block_action_window_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_block_actions_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_block_stats_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_blocked_locations_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_blocker_enabled_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_can_prompt_intro_funnel_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_can_refer_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
@@ -438,6 +439,7 @@ pub struct Raw {
     pub urnet_api_onboarding_click: unsafe extern "C" fn(u64, *const c_char, urnet_onboarding_click_cb, *mut c_void) -> (),
     pub urnet_api_onboarding_feedback_token: unsafe extern "C" fn(u64, *const c_char, i64, *const c_char, urnet_onboarding_feedback_token_cb, *mut c_void) -> (),
     pub urnet_api_onboarding_offer_issue: unsafe extern "C" fn(u64, *const c_char, urnet_onboarding_offer_issue_cb, *mut c_void) -> (),
+    pub urnet_api_open_blocked_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_client_session_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_manage_devices_view_controller: unsafe extern "C" fn(u64) -> u64,
@@ -592,6 +594,16 @@ pub struct Raw {
     pub urnet_block_action_view_controller_set_window_duration_seconds: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_block_action_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_block_action_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_add_blocked_locations_listener: unsafe extern "C" fn(u64, urnet_blocked_locations_cb, *mut c_void) -> u64,
+    pub urnet_blocked_locations_view_controller_block: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_blocked_locations_view_controller_clear_error: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_blocked_locations_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_set_candidate_query: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_blocked_locations_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_blocked_locations_view_controller_unblock: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_client_event_queue_add: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_client_event_queue_add_all: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_client_event_queue_close: unsafe extern "C" fn(u64) -> (),
@@ -2316,6 +2328,7 @@ impl Raw {
             urnet_api_onboarding_click: unsafe { *library.get(b"urnet_api_onboarding_click\0")? },
             urnet_api_onboarding_feedback_token: unsafe { *library.get(b"urnet_api_onboarding_feedback_token\0")? },
             urnet_api_onboarding_offer_issue: unsafe { *library.get(b"urnet_api_onboarding_offer_issue\0")? },
+            urnet_api_open_blocked_locations_view_controller: unsafe { *library.get(b"urnet_api_open_blocked_locations_view_controller\0")? },
             urnet_api_open_client_session_view_controller: unsafe { *library.get(b"urnet_api_open_client_session_view_controller\0")? },
             urnet_api_open_locations_view_controller: unsafe { *library.get(b"urnet_api_open_locations_view_controller\0")? },
             urnet_api_open_manage_devices_view_controller: unsafe { *library.get(b"urnet_api_open_manage_devices_view_controller\0")? },
@@ -2470,6 +2483,16 @@ impl Raw {
             urnet_block_action_view_controller_set_window_duration_seconds: unsafe { *library.get(b"urnet_block_action_view_controller_set_window_duration_seconds\0")? },
             urnet_block_action_view_controller_start: unsafe { *library.get(b"urnet_block_action_view_controller_start\0")? },
             urnet_block_action_view_controller_stop: unsafe { *library.get(b"urnet_block_action_view_controller_stop\0")? },
+            urnet_blocked_locations_view_controller_add_blocked_locations_listener: unsafe { *library.get(b"urnet_blocked_locations_view_controller_add_blocked_locations_listener\0")? },
+            urnet_blocked_locations_view_controller_block: unsafe { *library.get(b"urnet_blocked_locations_view_controller_block\0")? },
+            urnet_blocked_locations_view_controller_clear_error: unsafe { *library.get(b"urnet_blocked_locations_view_controller_clear_error\0")? },
+            urnet_blocked_locations_view_controller_close: unsafe { *library.get(b"urnet_blocked_locations_view_controller_close\0")? },
+            urnet_blocked_locations_view_controller_get_snapshot: unsafe { *library.get(b"urnet_blocked_locations_view_controller_get_snapshot\0")? },
+            urnet_blocked_locations_view_controller_refresh: unsafe { *library.get(b"urnet_blocked_locations_view_controller_refresh\0")? },
+            urnet_blocked_locations_view_controller_set_candidate_query: unsafe { *library.get(b"urnet_blocked_locations_view_controller_set_candidate_query\0")? },
+            urnet_blocked_locations_view_controller_start: unsafe { *library.get(b"urnet_blocked_locations_view_controller_start\0")? },
+            urnet_blocked_locations_view_controller_stop: unsafe { *library.get(b"urnet_blocked_locations_view_controller_stop\0")? },
+            urnet_blocked_locations_view_controller_unblock: unsafe { *library.get(b"urnet_blocked_locations_view_controller_unblock\0")? },
             urnet_client_event_queue_add: unsafe { *library.get(b"urnet_client_event_queue_add\0")? },
             urnet_client_event_queue_add_all: unsafe { *library.get(b"urnet_client_event_queue_add_all\0")? },
             urnet_client_event_queue_close: unsafe { *library.get(b"urnet_client_event_queue_close\0")? },

@@ -700,6 +700,16 @@ func (self *cAdapterBlockStatsChangeListener) BlockStatsChanged(blockStats *sdk.
 	}
 }
 
+type cAdapterBlockedLocationsListener struct {
+	cbBlockedLocationsChanged C.urnet_blocked_locations_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterBlockedLocationsListener) BlockedLocationsChanged() {
+	defer cgoGuard("urnet_blocked_locations_cb")
+	C.urnet_invoke_blocked_locations(self.cbBlockedLocationsChanged, self.userData)
+}
+
 type cAdapterBlockerEnabledChangeListener struct {
 	cbBlockerEnabledChanged C.urnet_blocker_enabled_change_cb
 	userData                unsafe.Pointer
@@ -6361,6 +6371,20 @@ func urnet_api_onboarding_offer_issue(self C.uint64_t, args *C.char, callback_re
 	self_.OnboardingOfferIssue(args_, callback_)
 }
 
+//export urnet_api_open_blocked_locations_view_controller
+func urnet_api_open_blocked_locations_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_blocked_locations_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_blocked_locations_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenBlockedLocationsViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_client_session_view_controller
 func urnet_api_open_client_session_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_client_session_view_controller")
@@ -8873,6 +8897,129 @@ func urnet_block_action_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
+}
+
+//export urnet_blocked_locations_view_controller_add_blocked_locations_listener
+func urnet_blocked_locations_view_controller_add_blocked_locations_listener(self C.uint64_t, listener_blocked_locations_changed C.urnet_blocked_locations_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_blocked_locations_view_controller_add_blocked_locations_listener")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_add_blocked_locations_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.BlockedLocationsListener
+	if listener_blocked_locations_changed != nil {
+		listener_ = &cAdapterBlockedLocationsListener{cbBlockedLocationsChanged: listener_blocked_locations_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddBlockedLocationsListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_blocked_locations_view_controller_block
+func urnet_blocked_locations_view_controller_block(self C.uint64_t, location *C.char) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_block")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_block")
+	if !ok {
+		return
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_blocked_locations_view_controller_block") {
+			return
+		}
+	}
+	self_.Block(location_)
+}
+
+//export urnet_blocked_locations_view_controller_clear_error
+func urnet_blocked_locations_view_controller_clear_error(self C.uint64_t) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_clear_error")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_clear_error")
+	if !ok {
+		return
+	}
+	self_.ClearError()
+}
+
+//export urnet_blocked_locations_view_controller_close
+func urnet_blocked_locations_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_close")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_blocked_locations_view_controller_get_snapshot
+func urnet_blocked_locations_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_blocked_locations_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_blocked_locations_view_controller_get_snapshot")
+}
+
+//export urnet_blocked_locations_view_controller_refresh
+func urnet_blocked_locations_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_blocked_locations_view_controller_set_candidate_query
+func urnet_blocked_locations_view_controller_set_candidate_query(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_set_candidate_query")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_set_candidate_query")
+	if !ok {
+		return
+	}
+	self_.SetCandidateQuery(goString(query))
+}
+
+//export urnet_blocked_locations_view_controller_start
+func urnet_blocked_locations_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_start")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_blocked_locations_view_controller_stop
+func urnet_blocked_locations_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_blocked_locations_view_controller_unblock
+func urnet_blocked_locations_view_controller_unblock(self C.uint64_t, location *C.char) {
+	defer cgoGuard("urnet_blocked_locations_view_controller_unblock")
+	self_, ok := resolveHandle[*sdk.BlockedLocationsViewController](uint64(self), "urnet_blocked_locations_view_controller_unblock")
+	if !ok {
+		return
+	}
+	var location_ *sdk.BlockedLocation
+	if location != nil {
+		location_ = &sdk.BlockedLocation{}
+		if !goJson(location, location_, "urnet_blocked_locations_view_controller_unblock") {
+			return
+		}
+	}
+	self_.Unblock(location_)
 }
 
 //export urnet_browser_sign_in_error_code_of

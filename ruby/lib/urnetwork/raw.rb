@@ -44,6 +44,7 @@ module URnetwork
       callback :urnet_block_action_window_change_cb, [:pointer, :string], :void
       callback :urnet_block_actions_cb, [:pointer], :void
       callback :urnet_block_stats_change_cb, [:pointer, :string], :void
+      callback :urnet_blocked_locations_cb, [:pointer], :void
       callback :urnet_blocker_enabled_change_cb, [:pointer, :bool], :void
       callback :urnet_can_prompt_intro_funnel_change_cb, [:pointer, :bool], :void
       callback :urnet_can_refer_change_cb, [:pointer, :bool], :void
@@ -437,6 +438,7 @@ module URnetwork
       attach_function :urnet_api_onboarding_click, [:uint64, :string, :urnet_onboarding_click_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_onboarding_feedback_token, [:uint64, :string, :int64, :string, :urnet_onboarding_feedback_token_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_open_blocked_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
@@ -591,6 +593,16 @@ module URnetwork
       attach_function :urnet_block_action_view_controller_set_window_duration_seconds, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_block_action_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_block_action_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_add_blocked_locations_listener, [:uint64, :urnet_blocked_locations_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_block, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_clear_error, [:uint64], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_set_candidate_query, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_blocked_locations_view_controller_unblock, [:uint64, :string], :void, blocking: true
       attach_function :urnet_client_event_queue_add, [:uint64, :string], :void, blocking: true
       attach_function :urnet_client_event_queue_add_all, [:uint64, :string], :void, blocking: true
       attach_function :urnet_client_event_queue_close, [:uint64], :void, blocking: true

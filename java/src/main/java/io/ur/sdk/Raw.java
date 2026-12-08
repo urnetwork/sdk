@@ -45,6 +45,7 @@ public interface Raw extends Library {
   interface urnet_block_action_window_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_block_actions_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_block_stats_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_blocked_locations_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_blocker_enabled_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_can_prompt_intro_funnel_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_can_refer_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
@@ -438,6 +439,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_click(long a0, String a1, urnet_onboarding_click_cb a2, Pointer a3);
   void urnet_api_onboarding_feedback_token(long a0, String a1, long a2, String a3, urnet_onboarding_feedback_token_cb a4, Pointer a5);
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
+  long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_locations_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
@@ -592,6 +594,16 @@ public interface Raw extends Library {
   void urnet_block_action_view_controller_set_window_duration_seconds(long a0, long a1);
   void urnet_block_action_view_controller_start(long a0);
   void urnet_block_action_view_controller_stop(long a0);
+  long urnet_blocked_locations_view_controller_add_blocked_locations_listener(long a0, urnet_blocked_locations_cb a1, Pointer a2);
+  void urnet_blocked_locations_view_controller_block(long a0, String a1);
+  void urnet_blocked_locations_view_controller_clear_error(long a0);
+  void urnet_blocked_locations_view_controller_close(long a0);
+  Pointer urnet_blocked_locations_view_controller_get_snapshot(long a0);
+  void urnet_blocked_locations_view_controller_refresh(long a0);
+  void urnet_blocked_locations_view_controller_set_candidate_query(long a0, String a1);
+  void urnet_blocked_locations_view_controller_start(long a0);
+  void urnet_blocked_locations_view_controller_stop(long a0);
+  void urnet_blocked_locations_view_controller_unblock(long a0, String a1);
   void urnet_client_event_queue_add(long a0, String a1);
   void urnet_client_event_queue_add_all(long a0, String a1);
   void urnet_client_event_queue_close(long a0);

@@ -324,6 +324,13 @@ inline constexpr const char* BlockActionReasonSecurityEncrypted = "security-encr
 inline constexpr const char* BlockActionReasonSecurityIp = "security-ip";
 inline constexpr const char* BlockActionReasonSecurityPort = "security-port";
 inline constexpr const char* BlockActionReasonSecuritySmtp = "security-smtp";
+inline constexpr const char* BlockedLocationsErrorBlockFailed = "block_failed";
+inline constexpr const char* BlockedLocationsErrorLoadFailed = "load_failed";
+inline constexpr const char* BlockedLocationsErrorNone = "";
+inline constexpr const char* BlockedLocationsErrorUnblockFailed = "unblock_failed";
+inline constexpr const char* BlockedLocationsStateFailed = "failed";
+inline constexpr const char* BlockedLocationsStateLoaded = "loaded";
+inline constexpr const char* BlockedLocationsStateLoading = "loading";
 inline constexpr const char* BrowserSignInErrorCodeCancelled = "cancelled";
 inline constexpr const char* BrowserSignInErrorCodeExpired = "expired";
 inline constexpr const char* BrowserSignInErrorCodeFailed = "failed";
@@ -1146,6 +1153,7 @@ class AsyncLocalState;
 class BittensorLocalKeyFlow;
 class BittensorWalletSession;
 class BlockActionViewController;
+class BlockedLocationsViewController;
 class ClientEventQueue;
 class ClientLimitNoticeTracker;
 class ClientRefreshIntegrityNotice;
@@ -1315,6 +1323,7 @@ struct BlockActionOverride;
 struct BlockActionWindow;
 struct BlockStats;
 struct BlockedLocation;
+struct BlockedLocationsSnapshot;
 struct ByJwt;
 struct ChangeNetworkNameArgs;
 struct ChangeNetworkNameError;
@@ -2619,6 +2628,16 @@ struct BlockedLocation {
 	std::string location_name{};
 	std::string location_type{};
 	std::string country_code{};
+};
+
+struct BlockedLocationsSnapshot {
+	std::optional<BlockedLocationsList> BlockedLocations;
+	std::string BlockedState{};
+	std::optional<ConnectLocationList> Candidates;
+	std::string CandidatesNotice{};
+	bool Processing{};
+	std::string Error{};
+	std::string ErrorLocationName{};
 };
 
 struct ByJwt {
@@ -6467,6 +6486,8 @@ inline void to_json(nlohmann::json& j, const BlockStats& v);
 inline void from_json(const nlohmann::json& j, BlockStats& v);
 inline void to_json(nlohmann::json& j, const BlockedLocation& v);
 inline void from_json(const nlohmann::json& j, BlockedLocation& v);
+inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v);
+inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v);
 inline void to_json(nlohmann::json& j, const ByJwt& v);
 inline void from_json(const nlohmann::json& j, ByJwt& v);
 inline void to_json(nlohmann::json& j, const ChangeNetworkNameArgs& v);
@@ -11210,6 +11231,51 @@ inline void from_json(const nlohmann::json& j, BlockedLocation& v) {
 	}
 	if (auto it = j.find("country_code"); it != j.end() && !it->is_null()) {
 		it->get_to(v.country_code);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v) {
+	j = nlohmann::json::object();
+	if (v.BlockedLocations) {
+		j["BlockedLocations"] = *v.BlockedLocations;
+	}
+	j["BlockedState"] = v.BlockedState;
+	if (v.Candidates) {
+		j["Candidates"] = *v.Candidates;
+	}
+	j["CandidatesNotice"] = v.CandidatesNotice;
+	j["Processing"] = v.Processing;
+	j["Error"] = v.Error;
+	j["ErrorLocationName"] = v.ErrorLocationName;
+}
+inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("BlockedLocations"); it != j.end() && !it->is_null()) {
+		BlockedLocationsList tmp{};
+		it->get_to(tmp);
+		v.BlockedLocations = std::move(tmp);
+	}
+	if (auto it = j.find("BlockedState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.BlockedState);
+	}
+	if (auto it = j.find("Candidates"); it != j.end() && !it->is_null()) {
+		ConnectLocationList tmp{};
+		it->get_to(tmp);
+		v.Candidates = std::move(tmp);
+	}
+	if (auto it = j.find("CandidatesNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CandidatesNotice);
+	}
+	if (auto it = j.find("Processing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Processing);
+	}
+	if (auto it = j.find("Error"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Error);
+	}
+	if (auto it = j.find("ErrorLocationName"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ErrorLocationName);
 	}
 }
 
@@ -27793,6 +27859,7 @@ using BlockActionStatsListener = std::function<void()>;
 using BlockActionWindowChangeListener = std::function<void(std::optional<BlockActionWindow> block_action_window)>;
 using BlockActionsListener = std::function<void()>;
 using BlockStatsChangeListener = std::function<void(std::optional<BlockStats> block_stats)>;
+using BlockedLocationsListener = std::function<void()>;
 using BlockerEnabledChangeListener = std::function<void(bool blocker_enabled)>;
 using CanPromptIntroFunnelChangeListener = std::function<void(bool can_prompt_intro_funnel)>;
 using CanReferChangeListener = std::function<void(bool can_refer)>;
@@ -28401,6 +28468,7 @@ public:
 	void onboardingClick(const std::optional<OnboardingClickArgs>& args, OnboardingClickCallback callback) const;
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
+	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
@@ -28579,6 +28647,22 @@ public:
 	void setWindowDurationSeconds(int64_t seconds) const;
 	void start() const;
 	void stop() const;
+};
+
+class BlockedLocationsViewController final : public detail::Handle {
+public:
+	BlockedLocationsViewController() = default;
+	explicit BlockedLocationsViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addBlockedLocationsListener(BlockedLocationsListener listener) const;
+	void block(const std::optional<ConnectLocation>& location) const;
+	void clearError() const;
+	void close() const;
+	std::optional<BlockedLocationsSnapshot> getSnapshot() const;
+	void refresh() const;
+	void setCandidateQuery(const std::string& query) const;
+	void start() const;
+	void stop() const;
+	void unblock(const std::optional<BlockedLocation>& location) const;
 };
 
 class ClientEventQueue final : public detail::Handle {
@@ -31222,6 +31306,26 @@ inline void oneshot_block_stats_change(void* user_data, const char* block_stats_
 			block_stats_v = parseJson<BlockStats>(block_stats_json);
 		}
 		(*f)(std::move(block_stats_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_blocked_locations(void* user_data) {
+	auto* f = static_cast<BlockedLocationsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_blocked_locations(void* user_data) {
+	auto* f = static_cast<BlockedLocationsListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -40024,6 +40128,10 @@ inline void Api::onboardingOfferIssue(const std::optional<OnboardingOfferIssueAr
 	auto* callback_fn = callback ? new OnboardingOfferIssueCallback(std::move(callback)) : nullptr;
 	urnet_api_onboarding_offer_issue(handle(), args_c, callback_fn ? &detail::oneshot_onboarding_offer_issue : nullptr, callback_fn);
 }
+inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {
+	BlockedLocationsViewController r(urnet_api_open_blocked_locations_view_controller(handle()));
+	return r;
+}
 inline ClientSessionViewController Api::openClientSessionViewController() const {
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
 	return r;
@@ -41089,6 +41197,61 @@ inline void BlockActionViewController::start() const {
 }
 inline void BlockActionViewController::stop() const {
 	urnet_block_action_view_controller_stop(handle());
+}
+inline Sub BlockedLocationsViewController::addBlockedLocationsListener(BlockedLocationsListener listener) const {
+	std::shared_ptr<BlockedLocationsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<BlockedLocationsListener>(std::move(listener));
+	}
+	Sub r(urnet_blocked_locations_view_controller_add_blocked_locations_listener(handle(), listener_fn ? &detail::retained_blocked_locations : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void BlockedLocationsViewController::block(const std::optional<ConnectLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	urnet_blocked_locations_view_controller_block(handle(), location_c);
+}
+inline void BlockedLocationsViewController::clearError() const {
+	urnet_blocked_locations_view_controller_clear_error(handle());
+}
+inline void BlockedLocationsViewController::close() const {
+	urnet_blocked_locations_view_controller_close(handle());
+}
+inline std::optional<BlockedLocationsSnapshot> BlockedLocationsViewController::getSnapshot() const {
+	char* r_c = urnet_blocked_locations_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BlockedLocationsSnapshot>(r_s->c_str());
+}
+inline void BlockedLocationsViewController::refresh() const {
+	urnet_blocked_locations_view_controller_refresh(handle());
+}
+inline void BlockedLocationsViewController::setCandidateQuery(const std::string& query) const {
+	urnet_blocked_locations_view_controller_set_candidate_query(handle(), query.c_str());
+}
+inline void BlockedLocationsViewController::start() const {
+	urnet_blocked_locations_view_controller_start(handle());
+}
+inline void BlockedLocationsViewController::stop() const {
+	urnet_blocked_locations_view_controller_stop(handle());
+}
+inline void BlockedLocationsViewController::unblock(const std::optional<BlockedLocation>& location) const {
+	std::string location_json;
+	const char* location_c = nullptr;
+	if (location) {
+		location_json = nlohmann::json(*location).dump();
+		location_c = location_json.c_str();
+	}
+	urnet_blocked_locations_view_controller_unblock(handle(), location_c);
 }
 inline void ClientEventQueue::add(const std::optional<ClientEvent>& event) const {
 	std::string event_json;
