@@ -444,6 +444,7 @@ export interface DeviceRemote extends SocketDevice, SubprotocolDevice {
   openProviderContractDetailsViewController(): ContractDetailsViewController;
   openContractViewController(): ContractViewController;
   openBlockActionViewController(): BlockActionViewController;
+  openPostQuantumIdentityViewController(): PostQuantumIdentityViewController;
   openLocationsViewController(): LocationsViewController;
   openDevicesViewController(): DevicesViewController;
   openClientSessionViewController(): ClientSessionViewController;
@@ -719,6 +720,34 @@ export interface BlockAction {
    */
   matchedIps: string[];
   matchedHosts: string[];
+  /**
+   * what decided a blocked or locally routed action: security-encrypted,
+   * security-bittorrent, security-port, security-ip, security-smtp, security,
+   * blocker or override; "" for ordinary provider-routed traffic
+   */
+  reason: string;
+  /**
+   * the URnetwork safety rules decided the action: the row's "Safety rule"
+   * chip. Set on the rows the view controller returns.
+   */
+  safetyRule: boolean;
+  /**
+   * the row offers "Route locally", a new local split rule with the action's
+   * host values: the safety rules blocked it, its reason is one a route-local
+   * rule is offered for, no override decided it or matched its hosts, and it
+   * has a host value. With the kill switch off, the default, the same traffic
+   * is routed locally already, so it is not offered. Set on the rows the view
+   * controller returns.
+   */
+  offersRouteLocal: boolean;
+  /** the override that decided the action, when one did; it may have been removed since */
+  overrideId?: string;
+  /** a block override took part in the decision */
+  hasBlockOverride: boolean;
+  /** a route override took part in the decision */
+  hasRouteOverride: boolean;
+  packetCount: number;
+  byteCount: number;
 }
 
 /**
@@ -742,6 +771,41 @@ export interface BlockActionViewController {
 
   addBlockActionsListener(cb: () => void): Unsubscribe;
   addBlockActionStatsListener(cb: () => void): Unsubscribe;
+}
+
+/**
+ * One identity row of the post quantum identity screens, the device's own or a
+ * provider's, with the hash in every form the screens show, so every app draws
+ * the same grouping rather than its own.
+ */
+export interface PostQuantumIdentityRow {
+  clientId: string;
+  /** the long-lived Ed25519 public identity key, which the identicon renders from */
+  publicKey: Uint8Array;
+  /** the canonical hash of the key, 52 characters: what a copy takes, never a grouped form */
+  publicKeyHash: string;
+  /** the hash as a row shows it: groups of 4, the first 4 groups, an ellipsis, then the last 2 */
+  displayHash: string;
+  /** every group of the hash, for a view made to read it out, compare it and screenshot it */
+  groupedHash: string;
+}
+
+/**
+ * PostQuantumIdentityViewController — the device's own identity and the
+ * providers with an established, identity-verified e2e session. The listener
+ * is signal-only: re-read the rows on notify.
+ */
+export interface PostQuantumIdentityViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  /** the device's own row; null while the device has no identity key */
+  getOwnIdentity(): PostQuantumIdentityRow | null;
+  /** the providers' rows, in order; empty when disconnected */
+  getProviderIdentityRows(): PostQuantumIdentityRow[];
+  addPostQuantumIdentityListener(cb: () => void): Unsubscribe;
 }
 
 /** LOCATIONS_LOADING | LOCATIONS_LOADED | LOCATIONS_ERROR */

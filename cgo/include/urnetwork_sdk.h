@@ -3611,6 +3611,7 @@ char* urnet_bittensor_wallet_display_name(const char* wallet_id);
 char* urnet_bittensor_wallet_id_list(void);
 char* urnet_bittensor_wallet_injected_name(const char* wallet_id);
 char* urnet_bittensor_wallet_transport_for(const char* wallet_id, const char* platform);
+char* urnet_block_action_override_with_route(const char* override_json, const char* route_override_json);
 char* urnet_browser_sign_in_error_code_of(const char* error_message);
 char* urnet_browser_sign_in_refusal_text(const char* error_message);
 char* urnet_build_checkout_bridge_url(const char* client_secret);
@@ -3829,6 +3830,7 @@ char* urnet_new_purchase_started_event(const char* store, const char* product, c
 uint64_t urnet_new_reengage_in_app(uint64_t network_space, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_reengage_in_app_in_dir(const char* state_dir, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_referral_code_entry(uint64_t api);
+char* urnet_new_route_locally_override(const char* override_id, const char* hosts_json);
 uint64_t urnet_new_sign_in_manage_devices_view_controller(uint64_t api, const char* network_by_jwt, urnet_manage_devices_sign_in_retry_cb retry_retry_sign_in, void* retry_user_data);
 char* urnet_new_signup_optout_changed_event(bool product_updates);
 char* urnet_new_sn_chain_settings(void);

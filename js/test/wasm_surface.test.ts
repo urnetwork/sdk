@@ -156,6 +156,26 @@ test("block-action declarations match WASM runtime keys", () => {
     assert.match(declarations, new RegExp(`\\b${field}\\s*:`));
     assert.match(controllerRuntime, new RegExp(`\"${field}\"\\s*:`));
   }
+
+  // the row's reading, the sdk's one rule for every app (sdk 9203a138): the
+  // "Safety rule" chip, the "Route locally" offer and what decided the action,
+  // declared on BlockAction itself and set by jsBlockAction
+  const blockAction = declarations.match(/export interface BlockAction \{[\s\S]*?\n}/)?.[0] || "";
+  const jsBlockAction = controllerRuntime.match(/func jsBlockAction\([\s\S]*?\n}\n/)?.[0] || "";
+  for (const [field, runtime] of [
+    ["reason", "a.Reason"],
+    ["safetyRule", "a.SafetyRule"],
+    ["offersRouteLocal", "a.OffersRouteLocal"],
+    ["hasBlockOverride", "a.BlockOverride != nil"],
+    ["hasRouteOverride", "a.RouteOverride != nil"],
+    ["packetCount", "a.PacketCount"],
+    ["byteCount", "a.ByteCount"],
+  ]) {
+    assert.match(blockAction, new RegExp(`\\b${field}: (string|boolean|number);`), field);
+    assert.ok(jsBlockAction.includes(`"${field}":`) && jsBlockAction.includes(runtime), field);
+  }
+  assert.match(blockAction, /\boverrideId\?: string;/);
+  assert.match(jsBlockAction, /m\["overrideId"\] = a.OverrideId.String\(\)/);
 });
 
 test("hosted DeviceRemote requires the server instance and surfaces sync refusals", () => {
@@ -319,6 +339,30 @@ test("referral code entry declarations match WASM runtime keys", () => {
   const snapshot = source("../src/generated/types.ts").match(/export interface ReferralCodeEntrySnapshot \{[\s\S]*?\n}/)?.[0] || "";
   for (const field of ["code", "verdict", "create_code"]) {
     assert.match(snapshot, new RegExp(`\\b${field}: string;`), field);
+  }
+});
+
+// The post quantum identity rows (sdk f828a7a0), the device's own and the
+// providers', carry the hash in the forms the screens show, so a page draws
+// the sdk's grouping rather than its own.
+test("post quantum identity declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../post_quantum_identity.go");
+  assert.match(source("../device_remote.go"), /m\["openPostQuantumIdentityViewController"\] = js.FuncOf\(/);
+  const deviceRemote = declarations.match(/export interface DeviceRemote extends[\s\S]*?\n}/)?.[0] || "";
+  assert.match(deviceRemote, /openPostQuantumIdentityViewController\(\): PostQuantumIdentityViewController;/);
+  const controller = declarations.match(/export interface PostQuantumIdentityViewController \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "start", "stop", "getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(controller, new RegExp(`\\b${method}\\(`), method);
+  }
+  assert.match(runtime, /lifecycle\(m, vc.Start, vc.Stop, closeController\)/);
+  for (const method of ["getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = js.FuncOf\\(`), method);
+  }
+  const row = declarations.match(/export interface PostQuantumIdentityRow \{[\s\S]*?\n}/)?.[0] || "";
+  for (const [field, type] of [["clientId", "string"], ["publicKey", "Uint8Array"], ["publicKeyHash", "string"], ["displayHash", "string"], ["groupedHash", "string"]]) {
+    assert.match(row, new RegExp(`\\b${field}: ${type};`), field);
+    assert.match(runtime, new RegExp(`"${field}":`), field);
   }
 });
 

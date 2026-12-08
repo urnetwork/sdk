@@ -9161,6 +9161,30 @@ func urnet_bittensor_wallet_transport_for(walletId *C.char, platform *C.char) *C
 	return cString(string(r0))
 }
 
+//export urnet_block_action_override_with_route
+func urnet_block_action_override_with_route(override *C.char, routeOverride *C.char) *C.char {
+	defer cgoGuard("urnet_block_action_override_with_route")
+	var override_ *sdk.BlockActionOverride
+	if override != nil {
+		override_ = &sdk.BlockActionOverride{}
+		if !goJson(override, override_, "urnet_block_action_override_with_route") {
+			return nil
+		}
+	}
+	var routeOverride_ *sdk.RouteOverride
+	if routeOverride != nil {
+		routeOverride_ = &sdk.RouteOverride{}
+		if !goJson(routeOverride, routeOverride_, "urnet_block_action_override_with_route") {
+			return nil
+		}
+	}
+	r0 := sdk.BlockActionOverrideWithRoute(override_, routeOverride_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_block_action_override_with_route")
+}
+
 //export urnet_block_action_view_controller_add_block_action_stats_listener
 func urnet_block_action_view_controller_add_block_action_stats_listener(self C.uint64_t, listener_block_action_stats_changed C.urnet_block_action_stats_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_block_action_view_controller_add_block_action_stats_listener")
@@ -24807,6 +24831,23 @@ func urnet_new_referral_code_entry(api C.uint64_t) C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_route_locally_override
+func urnet_new_route_locally_override(overrideId *C.char, hosts *C.char) *C.char {
+	defer cgoGuard("urnet_new_route_locally_override")
+	var hosts_ *sdk.StringList
+	if hosts != nil {
+		hosts_ = &sdk.StringList{}
+		if !goJson(hosts, hosts_, "urnet_new_route_locally_override") {
+			return nil
+		}
+	}
+	r0 := sdk.NewRouteLocallyOverride(goId(overrideId, "urnet_new_route_locally_override"), hosts_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_route_locally_override")
 }
 
 //export urnet_new_sign_in_manage_devices_view_controller
