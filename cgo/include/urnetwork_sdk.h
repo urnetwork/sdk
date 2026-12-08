@@ -838,6 +838,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_REENGAGE_REASON_STOPPED "stopped"
 #define URNET_REENGAGE_REASON_SWITCHED "switched"
 #define URNET_REFERRAL_CODE_LENGTH 6
+#define URNET_REFERRAL_CODE_VERDICT_CAPPED "capped"
+#define URNET_REFERRAL_CODE_VERDICT_CHECKING "checking"
+#define URNET_REFERRAL_CODE_VERDICT_CHECK_FAILED "check_failed"
+#define URNET_REFERRAL_CODE_VERDICT_INVALID "invalid"
+#define URNET_REFERRAL_CODE_VERDICT_UNCHECKED "unchecked"
+#define URNET_REFERRAL_CODE_VERDICT_VALID "valid"
 #define URNET_REFERRAL_LOAD_FAILED "failed"
 #define URNET_REFERRAL_LOAD_LOADED "loaded"
 #define URNET_REFERRAL_LOAD_LOADING "loading"
@@ -1481,6 +1487,8 @@ typedef void (*urnet_receive_packets_cb)(void* user_data, uint64_t packet_batch)
 typedef void (*urnet_redeem_balance_code_and_classify_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RedeemBalanceCodeCallback */
 typedef void (*urnet_redeem_balance_code_cb)(void* user_data, const char* result_json, const char* err_param);
+/* ReferralCodeEntryListener */
+typedef void (*urnet_referral_code_entry_cb)(void* user_data, const char* snapshot_json);
 /* ReferralCodeFetchErrorListener */
 typedef void (*urnet_referral_code_fetch_error_cb)(void* user_data, const char* p0);
 /* ReferralCodeListener */
@@ -3264,6 +3272,14 @@ void urnet_reengage_in_app_welcome_back_connect(uint64_t self);
 void urnet_reengage_in_app_welcome_back_dismissed(uint64_t self);
 void urnet_reengage_in_app_welcome_back_shown(uint64_t self);
 
+/* ----- ReferralCodeEntry ----- */
+
+uint64_t urnet_referral_code_entry_add_listener(uint64_t self, urnet_referral_code_entry_cb listener_referral_code_entry_changed, void* listener_user_data);
+void urnet_referral_code_entry_check_now(uint64_t self);
+void urnet_referral_code_entry_close(uint64_t self);
+char* urnet_referral_code_entry_get_snapshot(uint64_t self);
+void urnet_referral_code_entry_set_code(uint64_t self, const char* code);
+
 /* ----- ReferralCodeViewController ----- */
 
 uint64_t urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(uint64_t self, urnet_referral_code_fetch_error_cb listener_message, void* listener_user_data);
@@ -3670,6 +3686,7 @@ char* urnet_new_purchase_failed_event(const char* store, const char* product, co
 char* urnet_new_purchase_started_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 uint64_t urnet_new_reengage_in_app(uint64_t network_space, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_reengage_in_app_in_dir(const char* state_dir, const char* platform, uint64_t event_queue);
+uint64_t urnet_new_referral_code_entry(uint64_t api);
 uint64_t urnet_new_sign_in_manage_devices_view_controller(uint64_t api, const char* network_by_jwt, urnet_manage_devices_sign_in_retry_cb retry_retry_sign_in, void* retry_user_data);
 char* urnet_new_signup_optout_changed_event(bool product_updates);
 char* urnet_new_sn_chain_settings(void);
@@ -7085,6 +7102,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ReengageWelcomeBack (json):
  *   quiet_days: number
  *   highlights: StringList | null
+ */
+
+/* ReferralCodeEntrySnapshot (json):
+ *   code: string
+ *   verdict: string
+ *   create_code: string
  */
 
 /* ReferralNetwork (json):

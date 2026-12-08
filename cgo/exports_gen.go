@@ -2767,6 +2767,20 @@ func (self *cAdapterRedeemBalanceCodeCallback) Result(result *sdk.RedeemBalanceC
 	}
 }
 
+type cAdapterReferralCodeEntryListener struct {
+	cbReferralCodeEntryChanged C.urnet_referral_code_entry_cb
+	userData                   unsafe.Pointer
+}
+
+func (self *cAdapterReferralCodeEntryListener) ReferralCodeEntryChanged(snapshot *sdk.ReferralCodeEntrySnapshot) {
+	defer cgoGuard("urnet_referral_code_entry_cb")
+	snapshot_ := cJson(snapshot, "urnet_referral_code_entry_cb")
+	C.urnet_invoke_referral_code_entry(self.cbReferralCodeEntryChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterReferralCodeFetchErrorListener struct {
 	cbMessage C.urnet_referral_code_fetch_error_cb
 	userData  unsafe.Pointer
@@ -23916,6 +23930,24 @@ func urnet_new_reengage_in_app_in_dir(stateDir *C.char, platform *C.char, eventQ
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_referral_code_entry
+func urnet_new_referral_code_entry(api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_referral_code_entry")
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_new_referral_code_entry")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewReferralCodeEntry(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_sign_in_manage_devices_view_controller
 func urnet_new_sign_in_manage_devices_view_controller(api C.uint64_t, networkByJwt *C.char, retry_retry_sign_in C.urnet_manage_devices_sign_in_retry_cb, retry_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_new_sign_in_manage_devices_view_controller")
@@ -26486,6 +26518,65 @@ func urnet_referral_code_complete(code *C.char) C.bool {
 	defer cgoGuard("urnet_referral_code_complete")
 	r0 := sdk.ReferralCodeComplete(goString(code))
 	return C.bool(r0)
+}
+
+//export urnet_referral_code_entry_add_listener
+func urnet_referral_code_entry_add_listener(self C.uint64_t, listener_referral_code_entry_changed C.urnet_referral_code_entry_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_referral_code_entry_add_listener")
+	self_, ok := resolveHandle[*sdk.ReferralCodeEntry](uint64(self), "urnet_referral_code_entry_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ReferralCodeEntryListener
+	if listener_referral_code_entry_changed != nil {
+		listener_ = &cAdapterReferralCodeEntryListener{cbReferralCodeEntryChanged: listener_referral_code_entry_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_referral_code_entry_check_now
+func urnet_referral_code_entry_check_now(self C.uint64_t) {
+	defer cgoGuard("urnet_referral_code_entry_check_now")
+	self_, ok := resolveHandle[*sdk.ReferralCodeEntry](uint64(self), "urnet_referral_code_entry_check_now")
+	if !ok {
+		return
+	}
+	self_.CheckNow()
+}
+
+//export urnet_referral_code_entry_close
+func urnet_referral_code_entry_close(self C.uint64_t) {
+	defer cgoGuard("urnet_referral_code_entry_close")
+	self_, ok := resolveHandle[*sdk.ReferralCodeEntry](uint64(self), "urnet_referral_code_entry_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_referral_code_entry_get_snapshot
+func urnet_referral_code_entry_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_referral_code_entry_get_snapshot")
+	self_, ok := resolveHandle[*sdk.ReferralCodeEntry](uint64(self), "urnet_referral_code_entry_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_referral_code_entry_get_snapshot")
+}
+
+//export urnet_referral_code_entry_set_code
+func urnet_referral_code_entry_set_code(self C.uint64_t, code *C.char) {
+	defer cgoGuard("urnet_referral_code_entry_set_code")
+	self_, ok := resolveHandle[*sdk.ReferralCodeEntry](uint64(self), "urnet_referral_code_entry_set_code")
+	if !ok {
+		return
+	}
+	self_.SetCode(goString(code))
 }
 
 //export urnet_referral_code_view_controller_add_referral_code_fetch_error_listener

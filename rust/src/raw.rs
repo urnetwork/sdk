@@ -181,6 +181,7 @@ pub type urnet_receive_packet_batch_cb = Option<unsafe extern "C" fn(*mut c_void
 pub type urnet_receive_packets_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
 pub type urnet_redeem_balance_code_and_classify_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_redeem_balance_code_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_referral_code_entry_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_referral_code_fetch_error_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_referral_code_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_referral_network_update_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -1700,6 +1701,11 @@ pub struct Raw {
     pub urnet_reengage_in_app_welcome_back_connect: unsafe extern "C" fn(u64) -> (),
     pub urnet_reengage_in_app_welcome_back_dismissed: unsafe extern "C" fn(u64) -> (),
     pub urnet_reengage_in_app_welcome_back_shown: unsafe extern "C" fn(u64) -> (),
+    pub urnet_referral_code_entry_add_listener: unsafe extern "C" fn(u64, urnet_referral_code_entry_cb, *mut c_void) -> u64,
+    pub urnet_referral_code_entry_check_now: unsafe extern "C" fn(u64) -> (),
+    pub urnet_referral_code_entry_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_referral_code_entry_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_referral_code_entry_set_code: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_referral_code_view_controller_add_referral_code_fetch_error_listener: unsafe extern "C" fn(u64, urnet_referral_code_fetch_error_cb, *mut c_void) -> u64,
     pub urnet_referral_code_view_controller_add_referral_code_listener: unsafe extern "C" fn(u64, urnet_referral_code_cb, *mut c_void) -> u64,
     pub urnet_referral_code_view_controller_add_snapshot_listener: unsafe extern "C" fn(u64, urnet_referral_snapshot_cb, *mut c_void) -> u64,
@@ -2059,6 +2065,7 @@ pub struct Raw {
     pub urnet_new_purchase_started_event: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, bool, f64, *const c_char) -> *mut c_char,
     pub urnet_new_reengage_in_app: unsafe extern "C" fn(u64, *const c_char, u64) -> u64,
     pub urnet_new_reengage_in_app_in_dir: unsafe extern "C" fn(*const c_char, *const c_char, u64) -> u64,
+    pub urnet_new_referral_code_entry: unsafe extern "C" fn(u64) -> u64,
     pub urnet_new_sign_in_manage_devices_view_controller: unsafe extern "C" fn(u64, *const c_char, urnet_manage_devices_sign_in_retry_cb, *mut c_void) -> u64,
     pub urnet_new_signup_optout_changed_event: unsafe extern "C" fn(bool) -> *mut c_char,
     pub urnet_new_sn_chain_settings: unsafe extern "C" fn() -> *mut c_char,
@@ -3614,6 +3621,11 @@ impl Raw {
             urnet_reengage_in_app_welcome_back_connect: unsafe { *library.get(b"urnet_reengage_in_app_welcome_back_connect\0")? },
             urnet_reengage_in_app_welcome_back_dismissed: unsafe { *library.get(b"urnet_reengage_in_app_welcome_back_dismissed\0")? },
             urnet_reengage_in_app_welcome_back_shown: unsafe { *library.get(b"urnet_reengage_in_app_welcome_back_shown\0")? },
+            urnet_referral_code_entry_add_listener: unsafe { *library.get(b"urnet_referral_code_entry_add_listener\0")? },
+            urnet_referral_code_entry_check_now: unsafe { *library.get(b"urnet_referral_code_entry_check_now\0")? },
+            urnet_referral_code_entry_close: unsafe { *library.get(b"urnet_referral_code_entry_close\0")? },
+            urnet_referral_code_entry_get_snapshot: unsafe { *library.get(b"urnet_referral_code_entry_get_snapshot\0")? },
+            urnet_referral_code_entry_set_code: unsafe { *library.get(b"urnet_referral_code_entry_set_code\0")? },
             urnet_referral_code_view_controller_add_referral_code_fetch_error_listener: unsafe { *library.get(b"urnet_referral_code_view_controller_add_referral_code_fetch_error_listener\0")? },
             urnet_referral_code_view_controller_add_referral_code_listener: unsafe { *library.get(b"urnet_referral_code_view_controller_add_referral_code_listener\0")? },
             urnet_referral_code_view_controller_add_snapshot_listener: unsafe { *library.get(b"urnet_referral_code_view_controller_add_snapshot_listener\0")? },
@@ -3973,6 +3985,7 @@ impl Raw {
             urnet_new_purchase_started_event: unsafe { *library.get(b"urnet_new_purchase_started_event\0")? },
             urnet_new_reengage_in_app: unsafe { *library.get(b"urnet_new_reengage_in_app\0")? },
             urnet_new_reengage_in_app_in_dir: unsafe { *library.get(b"urnet_new_reengage_in_app_in_dir\0")? },
+            urnet_new_referral_code_entry: unsafe { *library.get(b"urnet_new_referral_code_entry\0")? },
             urnet_new_sign_in_manage_devices_view_controller: unsafe { *library.get(b"urnet_new_sign_in_manage_devices_view_controller\0")? },
             urnet_new_signup_optout_changed_event: unsafe { *library.get(b"urnet_new_signup_optout_changed_event\0")? },
             urnet_new_sn_chain_settings: unsafe { *library.get(b"urnet_new_sn_chain_settings\0")? },

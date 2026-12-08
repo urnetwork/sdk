@@ -725,6 +725,10 @@ void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* use
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_referral_code_entry(urnet_referral_code_entry_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
 }

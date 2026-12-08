@@ -182,6 +182,7 @@ module URnetwork
       callback :urnet_receive_packets_cb, [:pointer, :uint64], :void
       callback :urnet_redeem_balance_code_and_classify_cb, [:pointer, :string, :string], :void
       callback :urnet_redeem_balance_code_cb, [:pointer, :string, :string], :void
+      callback :urnet_referral_code_entry_cb, [:pointer, :string], :void
       callback :urnet_referral_code_fetch_error_cb, [:pointer, :string], :void
       callback :urnet_referral_code_cb, [:pointer, :string], :void
       callback :urnet_referral_network_update_cb, [:pointer, :string], :void
@@ -1699,6 +1700,11 @@ module URnetwork
       attach_function :urnet_reengage_in_app_welcome_back_connect, [:uint64], :void, blocking: true
       attach_function :urnet_reengage_in_app_welcome_back_dismissed, [:uint64], :void, blocking: true
       attach_function :urnet_reengage_in_app_welcome_back_shown, [:uint64], :void, blocking: true
+      attach_function :urnet_referral_code_entry_add_listener, [:uint64, :urnet_referral_code_entry_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_referral_code_entry_check_now, [:uint64], :void, blocking: true
+      attach_function :urnet_referral_code_entry_close, [:uint64], :void, blocking: true
+      attach_function :urnet_referral_code_entry_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_referral_code_entry_set_code, [:uint64, :string], :void, blocking: true
       attach_function :urnet_referral_code_view_controller_add_referral_code_fetch_error_listener, [:uint64, :urnet_referral_code_fetch_error_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_referral_code_view_controller_add_referral_code_listener, [:uint64, :urnet_referral_code_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_referral_code_view_controller_add_snapshot_listener, [:uint64, :urnet_referral_snapshot_cb, :pointer], :uint64, blocking: true
@@ -2058,6 +2064,7 @@ module URnetwork
       attach_function :urnet_new_purchase_started_event, [:string, :string, :string, :bool, :double, :string], :pointer, blocking: true
       attach_function :urnet_new_reengage_in_app, [:uint64, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_reengage_in_app_in_dir, [:string, :string, :uint64], :uint64, blocking: true
+      attach_function :urnet_new_referral_code_entry, [:uint64], :uint64, blocking: true
       attach_function :urnet_new_sign_in_manage_devices_view_controller, [:uint64, :string, :urnet_manage_devices_sign_in_retry_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_signup_optout_changed_event, [:bool], :pointer, blocking: true
       attach_function :urnet_new_sn_chain_settings, [], :pointer, blocking: true
