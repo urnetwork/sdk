@@ -1691,6 +1691,7 @@ struct SnClaimRelayResult;
 struct SnClaimStatusResult;
 struct SnEpochSchedule;
 struct SnClaimsResult;
+struct SnClaimsTotal;
 struct SnWallet;
 struct SnConnectWalletResult;
 struct SnCtfClientRole;
@@ -5426,6 +5427,11 @@ struct SnClaimsResult {
 	std::optional<SnError> error;
 };
 
+struct SnClaimsTotal {
+	bool known{};
+	int64_t claimable_rao{};
+};
+
 struct SnWallet {
 	std::string coldkey_ss58{};
 	std::optional<std::string> client_id;
@@ -7259,6 +7265,8 @@ inline void to_json(nlohmann::json& j, const SnEpochSchedule& v);
 inline void from_json(const nlohmann::json& j, SnEpochSchedule& v);
 inline void to_json(nlohmann::json& j, const SnClaimsResult& v);
 inline void from_json(const nlohmann::json& j, SnClaimsResult& v);
+inline void to_json(nlohmann::json& j, const SnClaimsTotal& v);
+inline void from_json(const nlohmann::json& j, SnClaimsTotal& v);
 inline void to_json(nlohmann::json& j, const SnWallet& v);
 inline void from_json(const nlohmann::json& j, SnWallet& v);
 inline void to_json(nlohmann::json& j, const SnConnectWalletResult& v);
@@ -23577,6 +23585,23 @@ inline void from_json(const nlohmann::json& j, SnClaimsResult& v) {
 		SnError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SnClaimsTotal& v) {
+	j = nlohmann::json::object();
+	j["known"] = v.known;
+	j["claimable_rao"] = v.claimable_rao;
+}
+inline void from_json(const nlohmann::json& j, SnClaimsTotal& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("known"); it != j.end() && !it->is_null()) {
+		it->get_to(v.known);
+	}
+	if (auto it = j.find("claimable_rao"); it != j.end() && !it->is_null()) {
+		it->get_to(v.claimable_rao);
 	}
 }
 
@@ -50728,6 +50753,20 @@ inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const st
 inline std::string snClaimsReadErrorKind(const std::string& code, const std::string& message) {
 	char* r_c = urnet_sn_claims_read_error_kind(code.c_str(), message.c_str());
 	return detail::takeString(r_c);
+}
+inline std::optional<SnClaimsTotal> snClaimsTotalAfterRead(const std::optional<SnClaimsTotal>& before, bool answered, int64_t claimable_rao) {
+	std::string before_json;
+	const char* before_c = nullptr;
+	if (before) {
+		before_json = nlohmann::json(*before).dump();
+		before_c = before_json.c_str();
+	}
+	char* r_c = urnet_sn_claims_total_after_read(before_c, answered, claimable_rao);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SnClaimsTotal>(r_s->c_str());
 }
 inline std::optional<SnCtfClientResult> snCtfClientOf(const std::string& answer_json) {
 	char* r_c = urnet_sn_ctf_client_of(answer_json.c_str());

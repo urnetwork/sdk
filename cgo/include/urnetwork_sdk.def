@@ -1813,6 +1813,7 @@ EXPORTS
 	urnet_sn_claim_transactions_for
 	urnet_sn_claims_for
 	urnet_sn_claims_read_error_kind
+	urnet_sn_claims_total_after_read
 	urnet_sn_ctf_client_of
 	urnet_sn_ctf_client_of_response
 	urnet_sn_fleet_binding_digest
