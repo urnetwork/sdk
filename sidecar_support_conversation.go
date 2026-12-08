@@ -225,6 +225,9 @@ func (self *SidecarSupport) State() (string, error) {
 // Conversation's request.
 type sidecarSupportConversationRequest struct {
 	Status string `json:"status,omitempty"`
+	// An explicit null or zero still requests paging.
+	After json.RawMessage `json:"after,omitempty"`
+	Limit json.RawMessage `json:"limit,omitempty"`
 }
 
 // Conversation's answer: each item with its messages and replies.
@@ -246,6 +249,10 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 			if err := json.Unmarshal([]byte(requestJson), request); err != nil {
 				return "", err
 			}
+		}
+		// The legacy read marks replies read. An explicit page needs a person-bound passive read.
+		if request.After != nil || request.Limit != nil {
+			return "", sidecar.ErrSupportUnavailable
 		}
 		client, remote, err := self.backend()
 		if err != nil {
