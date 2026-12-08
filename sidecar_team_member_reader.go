@@ -10,15 +10,17 @@
 //
 // Before anything is sent it captures the Api's network credential with its generation and backing LocalState (that
 // store's observation of the credential and its sign-in epochs), the Api's installed GET and that installation's epoch,
-// and this Sidecar's core, and refuses (credential, wrong_member, wrong_network) unless the credential names the expected
-// member in this Sidecar's network. It then captures the core's scope for that member, which the call's deadline lets
-// wait for a write in flight on the same keychain; closing the Api, the Team, the Sidecar or the backing store ends that
-// wait. The GET carries the captured credential over the captured transport, and the whole capture is checked again,
-// taking no busy lock, at dispatch, after the reply and before an answer leaves: any change (a sign-in, even with the
-// same bytes, a new GET, a store closed or replaced, a moved config, an ended enrollment or generation) refuses with
-// session_changed, closed or unavailable and publishes nothing. A confirmed 401 ends exactly the captured credential, as
-// any admin call's does, and only while the capture holds. A read changes no Team state and tells no listener, and
-// nothing here logs a request, an answer or a credential (I-7, I-13).
+// and this Sidecar's core, and refuses (credential, wrong_member, wrong_network) unless the credential names the
+// expected member in this Sidecar's network. It then captures the core's scope for that member, which the call's
+// deadline lets wait for a write in flight on the same keychain; closing the Api, the Team, the Sidecar or the backing
+// store ends that wait. The GET carries the captured credential over the captured transport, and the whole capture is
+// checked again, taking no busy lock, at dispatch, after the reply and before an answer leaves: any change (a sign-in,
+// even with the same bytes, a new GET, a store closed or replaced, a moved config, an ended enrollment or generation)
+// refuses with session_changed, closed or unavailable and publishes nothing. So does a lock another call holds at that
+// instant, in the SDK or the core, with session_changed or unavailable: nothing changed then, and the caller can read
+// again. A confirmed 401 ends exactly the captured credential, as any admin call's does, and only while the capture
+// holds. A read changes no Team state and tells no listener, and nothing here logs a request, an answer or a credential
+// (I-7, I-13).
 
 package sdk
 

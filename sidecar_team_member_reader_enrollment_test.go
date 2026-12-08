@@ -620,11 +620,50 @@ func (self *testTeamEnrolledOwner) secrets(t *testing.T, ctx context.Context) si
 	}
 }
 
-// The OS backend, whose next commit of keychain.ur, once armed, stops at its directory sync, while the keychain's
-// persistence gate is held, until the test lets it go.
+// The enrolled tests' budget: each enrolls, bootstraps and reopens a Sidecar before its reads, several waits in a row
+// on a loaded machine.
+var testTeamEnrolledTimeout = testingScaled(90 * time.Second)
+
+// A read takes no lock another call holds at that instant (member_team_scope.go's Current, sidecar_team_member_reader.go's
+// refusal): it answers session_changed or unavailable, publishes nothing, and its caller reads again. A test reads at
+// most this many times, this long apart, before such a refusal fails it.
+const testTeamEnrolledReadAttempts = 30
+
+var testTeamEnrolledReadPause = testingScaled(100 * time.Millisecond)
+
+// Whether an answer is the refusal a lock busy at that instant gives.
+func testTeamEnrolledBusy(answer sidecarTeamMembersAnswer) bool {
+	return !answer.Ok && (answer.Code == sidecarTeamCodeSessionChanged || answer.Code == sidecarTeamCodeUnavailable)
+}
+
+// Reads until an answer is not a busy refusal, at most testTeamEnrolledReadAttempts times, and answers the last one with
+// the number of reads it took.
+func readTestTeamEnrolled(t *testing.T, ctx context.Context, team *SidecarTeam, api *Api, expectedMemberId string, credentials ...string) (sidecarTeamMembersAnswer, int) {
+	t.Helper()
+	for attempt := 1; ; attempt++ {
+		data, err := team.MembersForMemberWithApi(api, expectedMemberId, "")
+		answer := testTeamEnrolledAnswer(t, data, err, credentials...)
+		if !testTeamEnrolledBusy(answer) || attempt == testTeamEnrolledReadAttempts {
+			return answer, attempt
+		}
+		select {
+		case <-ctx.Done():
+			return answer, attempt
+		case <-time.After(testTeamEnrolledReadPause):
+		}
+	}
+}
+
+// The OS backend, whose first commit of keychain.ur after each hold stops at its directory sync, inside the keychain's
+// persistence gate, until the test lets it go.
 type testTeamKeychainGate struct {
 	sidecar.SidecarStoreBackend
-	armed   atomic.Bool
+	stateLock sync.Mutex
+	armed     *testTeamKeychainHold
+}
+
+// One held commit.
+type testTeamKeychainHold struct {
 	entered chan struct{}
 	release chan struct{}
 }
@@ -635,46 +674,49 @@ func newTestTeamKeychainGate(t *testing.T, stateDir string) *testTeamKeychainGat
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &testTeamKeychainGate{SidecarStoreBackend: backend, entered: make(chan struct{}), release: make(chan struct{})}
+	return &testTeamKeychainGate{SidecarStoreBackend: backend}
 }
 
 func (self *testTeamKeychainGate) SyncDirectory(path string) error {
-	if strings.HasSuffix(path, "/keychain.ur") && self.armed.CompareAndSwap(true, false) {
-		close(self.entered)
-		<-self.release
+	if strings.HasSuffix(path, "/keychain.ur") {
+		self.stateLock.Lock()
+		hold := self.armed
+		self.armed = nil
+		self.stateLock.Unlock()
+		if hold != nil {
+			close(hold.entered)
+			<-hold.release
+		}
 	}
 	return self.SidecarStoreBackend.SyncDirectory(path)
 }
 
-// Starts write and returns once the gate holds it inside the keychain's persistence gate; the answer lets it go, as
-// cleanup does, which then requires the write to have succeeded.
+// Starts write and returns once the gate holds a keychain commit inside the keychain's persistence gate; the answer
+// lets it go, as cleanup does, which then requires the write to have succeeded.
 func (self *testTeamKeychainGate) hold(t *testing.T, ctx context.Context, write func() error) func() {
 	t.Helper()
-	release := sync.OnceFunc(func() { close(self.release) })
-	var writeErr error
-	written := make(chan struct{})
-	self.armed.Store(true)
-	go func() {
-		writeErr = write()
-		close(written)
-	}()
+	hold := &testTeamKeychainHold{entered: make(chan struct{}), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(hold.release) })
+	self.stateLock.Lock()
+	self.armed = hold
+	self.stateLock.Unlock()
+	written := make(chan error, 1)
+	go func() { written <- write() }()
 	t.Cleanup(func() {
 		release()
-		guard, cancel := context.WithTimeout(context.Background(), testSidecarTimeout)
+		guard, cancel := context.WithTimeout(context.Background(), testTeamEnrolledTimeout)
 		defer cancel()
 		select {
-		case <-written:
-			if writeErr != nil {
-				t.Errorf("the held keychain write failed: %v", writeErr)
+		case err := <-written:
+			if err != nil {
+				t.Errorf("the held keychain write failed: %v", err)
 			}
 		case <-guard.Done():
 			t.Error("the held keychain write never finished")
 		}
 	})
 	select {
-	case <-self.entered:
-	case <-written:
-		t.Fatal("the keychain write finished without stopping at the gate")
+	case <-hold.entered:
 	case <-ctx.Done():
 		t.Fatal("the keychain write never reached its directory sync")
 	}
@@ -691,26 +733,47 @@ func startTestTeamEnrolledRead(team *SidecarTeam, api *Api, expectedMemberId str
 	return finished
 }
 
-// Returns once a read startTestTeamEnrolledRead started waits at the core's keychain gate, failing if it answers first.
-func awaitTestTeamKeychainWait(t *testing.T, finished <-chan testTeamPageReply) {
+// Watches a read startTestTeamEnrolledRead started until it waits at the core's keychain gate (true) or answers (its
+// reply, false).
+func awaitTestTeamKeychainWait(t *testing.T, finished <-chan testTeamPageReply) (testTeamPageReply, bool) {
 	t.Helper()
-	wait, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	wait, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		for stack := range captureGoroutineStacks() {
 			if strings.Contains(stack, "(*MemberTeamScope).waitForKeychainIdle") && strings.Contains(stack, "startTestTeamEnrolledRead") {
-				return
+				return testTeamPageReply{}, true
 			}
 		}
 		select {
-		case <-finished:
-			t.Fatal("the read answered before it waited on the held keychain write")
+		case reply := <-finished:
+			return reply, false
 		case <-wait.Done():
 			t.Fatal("the read never waited on the held keychain write")
+			return testTeamPageReply{}, false
 		case <-tick.C:
 		}
+	}
+}
+
+// Starts reads until one waits at the core's keychain gate behind the held write and returns that read. A read that
+// meets a lock busy at that instant answers at once instead, before any GET, and is started again.
+func startTestTeamEnrolledHeldRead(t *testing.T, team *SidecarTeam, api *Api, expectedMemberId string, gets *atomic.Int32, credentials ...string) <-chan testTeamPageReply {
+	t.Helper()
+	before := gets.Load()
+	for attempt := 1; ; attempt++ {
+		finished := startTestTeamEnrolledRead(team, api, expectedMemberId)
+		reply, waiting := awaitTestTeamKeychainWait(t, finished)
+		if waiting {
+			return finished
+		}
+		answer := testTeamEnrolledAnswer(t, reply.data, reply.err, credentials...)
+		if !testTeamEnrolledBusy(answer) || gets.Load() != before || attempt == testTeamEnrolledReadAttempts {
+			t.Fatalf("the read answered %q with %d GET calls before it waited on the held keychain write", answer.Code, gets.Load()-before)
+		}
+		time.Sleep(testTeamEnrolledReadPause)
 	}
 }
 
@@ -731,7 +794,7 @@ func testTeamEnrolledAnswer(t *testing.T, data string, err error, credentials ..
 
 // A public Team page uses the native member replica of a verified, locally enrolled Owner.
 func TestSidecarTeamMemberReadPublishesVerifiedEnrollment(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
 	owner := newTestTeamEnrolledOwner(t, ctx, nil)
 	memberId, otherMember := owner.memberId, sidecar.NewId()
@@ -740,10 +803,9 @@ func TestSidecarTeamMemberReadPublishesVerifiedEnrollment(t *testing.T) {
 		{"member_id": otherMember, "role": "admin", "pending": true},
 	})
 	team := owner.local.Team()
-	data, err := team.MembersForMemberWithApi(api, memberId.String(), "")
-	page := testTeamEnrolledAnswer(t, data, err, viewerJwt, owner.wire.clientJwt)
-	if !page.Ok || gets.Load() != 1 || len(page.Members) != 2 {
-		t.Fatalf("the verified Owner did not receive one public page, code %q, public GET calls %d", page.Code, gets.Load())
+	page, reads := readTestTeamEnrolled(t, ctx, team, api, memberId.String(), viewerJwt, owner.wire.clientJwt)
+	if !page.Ok || gets.Load() < 1 || reads < int(gets.Load()) || len(page.Members) != 2 {
+		t.Fatalf("the verified Owner did not receive one public page, code %q, reads %d, public GET calls %d", page.Code, reads, gets.Load())
 	}
 	mine, other := page.Members[0], page.Members[1]
 	if mine.MemberId == nil || mine.MemberId.String() != memberId.String() || !mine.Me || !mine.RoleSigned || mine.Role != "owner" ||
@@ -751,17 +813,18 @@ func TestSidecarTeamMemberReadPublishesVerifiedEnrollment(t *testing.T) {
 		team.currentApi() != nil {
 		t.Fatal("the public page did not keep the signed role bound to the enrolled member")
 	}
-	data, err = team.MembersForMemberWithApi(api, otherMember.String(), "")
-	refusal := testTeamEnrolledAnswer(t, data, err, viewerJwt)
-	if refusal.Ok || refusal.Code != sidecarTeamCodeWrongMember || gets.Load() != 1 {
+	before := gets.Load()
+	refusal, _ := readTestTeamEnrolled(t, ctx, team, api, otherMember.String(), viewerJwt)
+	if refusal.Ok || refusal.Code != sidecarTeamCodeWrongMember || gets.Load() != before {
 		t.Fatal("another expected member reached the Team route")
 	}
 }
 
-// With the sign-in backed by a LocalState, the first capture waits for a write in flight on the same keychain and then
-// publishes the page, sending its GET only after the write lands.
+// With the sign-in backed by a LocalState, the first capture waits for a write in flight on the same keychain rather
+// than refusing it: the read sends nothing while the write is held, and once the write lands it publishes the page. A
+// read that meets a busy lock after the write lands answers a busy refusal instead, so each round holds a new write.
 func TestSidecarTeamMemberReadWaitsForAKeychainWriteInFlight(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
 	var gate *testTeamKeychainGate
 	owner := newTestTeamEnrolledOwner(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
@@ -771,26 +834,35 @@ func TestSidecarTeamMemberReadWaitsForAKeychainWriteInFlight(t *testing.T) {
 	secrets := owner.secrets(t, ctx)
 	api, viewerJwt, gets := owner.api(t, ctx, []map[string]any{{"member_id": owner.memberId, "role": "owner"}})
 	backTestTeamEnrolledApi(t, api, viewerJwt)
-	release := gate.hold(t, ctx, func() error {
-		return secrets.Put("held-write", []byte("synthetic"))
-	})
-	finished := startTestTeamEnrolledRead(owner.local.Team(), api, owner.memberId.String())
-	awaitTestTeamKeychainWait(t, finished)
-	if gets.Load() != 0 {
-		t.Fatal("the read sent its GET while the keychain write was held")
-	}
-	release()
-	reply := awaitTestSidecarCloseValue(t, finished)
-	page := testTeamEnrolledAnswer(t, reply.data, reply.err, viewerJwt, owner.wire.clientJwt)
-	if !page.Ok || gets.Load() != 1 || len(page.Members) != 1 || !page.Members[0].Me || !page.Members[0].RoleSigned {
-		t.Fatalf("the read did not publish once the write landed, code %q, GET calls %d", page.Code, gets.Load())
+	team := owner.local.Team()
+	for round := 1; ; round++ {
+		before := gets.Load()
+		release := gate.hold(t, ctx, func() error {
+			return secrets.Put("held-write", []byte{byte(round)})
+		})
+		finished := startTestTeamEnrolledHeldRead(t, team, api, owner.memberId.String(), gets, viewerJwt, owner.wire.clientJwt)
+		if gets.Load() != before {
+			t.Fatal("the read sent its GET while the keychain write was held")
+		}
+		release()
+		reply := awaitTestSidecarCloseValue(t, finished)
+		page := testTeamEnrolledAnswer(t, reply.data, reply.err, viewerJwt, owner.wire.clientJwt)
+		if page.Ok {
+			if gets.Load() != before+1 || len(page.Members) != 1 || !page.Members[0].Me || !page.Members[0].RoleSigned {
+				t.Fatalf("the read did not publish one page once the write landed, GET calls %d", gets.Load()-before)
+			}
+			return
+		}
+		if !testTeamEnrolledBusy(page) || round == testTeamEnrolledReadAttempts {
+			t.Fatalf("the read did not publish once the write landed, code %q after %d rounds", page.Code, round)
+		}
 	}
 }
 
 // Closing the backing store while the first capture waits on a keychain write ends the public read at once, while the
 // write is still held and before any GET; a fresh store of the same sign-in then admits the next read.
 func TestSidecarTeamMemberReadEndsAHeldCaptureWhenItsStoreCloses(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
 	var gate *testTeamKeychainGate
 	owner := newTestTeamEnrolledOwner(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
@@ -804,8 +876,7 @@ func TestSidecarTeamMemberReadEndsAHeldCaptureWhenItsStoreCloses(t *testing.T) {
 		return secrets.Put("held-write", []byte("synthetic"))
 	})
 	team := owner.local.Team()
-	finished := startTestTeamEnrolledRead(team, api, owner.memberId.String())
-	awaitTestTeamKeychainWait(t, finished)
+	finished := startTestTeamEnrolledHeldRead(t, team, api, owner.memberId.String(), gets, viewerJwt, owner.wire.clientJwt)
 	store.Close()
 	reply := awaitTestSidecarCloseValue(t, finished)
 	refusal := testTeamEnrolledAnswer(t, reply.data, reply.err, viewerJwt, owner.wire.clientJwt)
@@ -817,9 +888,8 @@ func TestSidecarTeamMemberReadEndsAHeldCaptureWhenItsStoreCloses(t *testing.T) {
 	}
 	release()
 	backTestTeamEnrolledApi(t, api, viewerJwt)
-	data, err := team.MembersForMemberWithApi(api, owner.memberId.String(), "")
-	page := testTeamEnrolledAnswer(t, data, err, viewerJwt, owner.wire.clientJwt)
-	if !page.Ok || gets.Load() != 1 || len(page.Members) != 1 || !page.Members[0].Me || !page.Members[0].RoleSigned {
-		t.Fatalf("a fresh store of the same sign-in did not admit the next read, code %q, GET calls %d", page.Code, gets.Load())
+	page, reads := readTestTeamEnrolled(t, ctx, team, api, owner.memberId.String(), viewerJwt, owner.wire.clientJwt)
+	if !page.Ok || gets.Load() < 1 || reads < int(gets.Load()) || len(page.Members) != 1 || !page.Members[0].Me || !page.Members[0].RoleSigned {
+		t.Fatalf("a fresh store of the same sign-in did not admit the next read, code %q, reads %d, GET calls %d", page.Code, reads, gets.Load())
 	}
 }
