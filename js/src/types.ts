@@ -444,6 +444,7 @@ export interface DeviceRemote extends SocketDevice, SubprotocolDevice {
   openProviderContractDetailsViewController(): ContractDetailsViewController;
   openContractViewController(): ContractViewController;
   openBlockActionViewController(): BlockActionViewController;
+  openPostQuantumIdentityViewController(): PostQuantumIdentityViewController;
   openLocationsViewController(): LocationsViewController;
   openDevicesViewController(): DevicesViewController;
   openClientSessionViewController(): ClientSessionViewController;
@@ -770,6 +771,41 @@ export interface BlockActionViewController {
 
   addBlockActionsListener(cb: () => void): Unsubscribe;
   addBlockActionStatsListener(cb: () => void): Unsubscribe;
+}
+
+/**
+ * One identity row of the post quantum identity screens, the device's own or a
+ * provider's, with the hash in every form the screens show, so every app draws
+ * the same grouping rather than its own.
+ */
+export interface PostQuantumIdentityRow {
+  clientId: string;
+  /** the long-lived Ed25519 public identity key, which the identicon renders from */
+  publicKey: Uint8Array;
+  /** the canonical hash of the key, 52 characters: what a copy takes, never a grouped form */
+  publicKeyHash: string;
+  /** the hash as a row shows it: groups of 4, the first 4 groups, an ellipsis, then the last 2 */
+  displayHash: string;
+  /** every group of the hash, for a view made to read it out, compare it and screenshot it */
+  groupedHash: string;
+}
+
+/**
+ * PostQuantumIdentityViewController — the device's own identity and the
+ * providers with an established, identity-verified e2e session. The listener
+ * is signal-only: re-read the rows on notify.
+ */
+export interface PostQuantumIdentityViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  /** the device's own row; null while the device has no identity key */
+  getOwnIdentity(): PostQuantumIdentityRow | null;
+  /** the providers' rows, in order; empty when disconnected */
+  getProviderIdentityRows(): PostQuantumIdentityRow[];
+  addPostQuantumIdentityListener(cb: () => void): Unsubscribe;
 }
 
 /** LOCATIONS_LOADING | LOCATIONS_LOADED | LOCATIONS_ERROR */

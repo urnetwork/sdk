@@ -342,6 +342,30 @@ test("referral code entry declarations match WASM runtime keys", () => {
   }
 });
 
+// The post quantum identity rows (sdk f828a7a0), the device's own and the
+// providers', carry the hash in the forms the screens show, so a page draws
+// the sdk's grouping rather than its own.
+test("post quantum identity declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../post_quantum_identity.go");
+  assert.match(source("../device_remote.go"), /m\["openPostQuantumIdentityViewController"\] = js.FuncOf\(/);
+  const deviceRemote = declarations.match(/export interface DeviceRemote extends[\s\S]*?\n}/)?.[0] || "";
+  assert.match(deviceRemote, /openPostQuantumIdentityViewController\(\): PostQuantumIdentityViewController;/);
+  const controller = declarations.match(/export interface PostQuantumIdentityViewController \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "start", "stop", "getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(controller, new RegExp(`\\b${method}\\(`), method);
+  }
+  assert.match(runtime, /lifecycle\(m, vc.Start, vc.Stop, closeController\)/);
+  for (const method of ["getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = js.FuncOf\\(`), method);
+  }
+  const row = declarations.match(/export interface PostQuantumIdentityRow \{[\s\S]*?\n}/)?.[0] || "";
+  for (const [field, type] of [["clientId", "string"], ["publicKey", "Uint8Array"], ["publicKeyHash", "string"], ["displayHash", "string"], ["groupedHash", "string"]]) {
+    assert.match(row, new RegExp(`\\b${field}: ${type};`), field);
+    assert.match(runtime, new RegExp(`"${field}":`), field);
+  }
+});
+
 test("suggestEmojiTag declarations match WASM runtime keys", () => {
   const declarations = source("../src/types.ts");
   const main = source("../main.go");

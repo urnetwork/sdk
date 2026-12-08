@@ -620,6 +620,14 @@ func jsDeviceRemote(device *sdk.DeviceRemote) js.Value {
 			device.CloseBlockActionViewController(vc)
 		})
 	})
+	// the post quantum identity rows, the device's own and the providers', with
+	// the hash in the forms the screens show (post_quantum_identity.go)
+	m["openPostQuantumIdentityViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc := device.OpenPostQuantumIdentityViewController()
+		return jsPostQuantumIdentityViewController(vc, func() {
+			device.CloseViewController(vc)
+		})
+	})
 	m["openLocationsViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		vc := device.OpenLocationsViewController()
 		return jsLocationsViewController(vc, func() {
