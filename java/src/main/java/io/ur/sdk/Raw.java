@@ -1615,7 +1615,9 @@ public interface Raw extends Library {
   long urnet_points_leaderboard_view_controller_total_ranked(long a0);
   long urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener(long a0, urnet_post_quantum_identity_cb a1, Pointer a2);
   void urnet_post_quantum_identity_view_controller_close(long a0);
+  Pointer urnet_post_quantum_identity_view_controller_get_own_identity(long a0);
   Pointer urnet_post_quantum_identity_view_controller_get_provider_identities(long a0);
+  Pointer urnet_post_quantum_identity_view_controller_get_provider_identity_rows(long a0);
   Pointer urnet_post_quantum_identity_view_controller_get_public_identity_key_hash(long a0);
   void urnet_post_quantum_identity_view_controller_provider_identities_changed(long a0);
   void urnet_post_quantum_identity_view_controller_start(long a0);
@@ -1966,6 +1968,8 @@ public interface Raw extends Library {
   long urnet_default_transport_mode_priority(String a0);
   Pointer urnet_default_transport_settings();
   Pointer urnet_default_tunnel_dns_setting();
+  Pointer urnet_default_verify_resend_settings();
+  Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2);
   Pointer urnet_describe_dns_lookup(String a0);
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);

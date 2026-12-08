@@ -93,9 +93,9 @@ func TestSnTopTile(t *testing.T) {
 		// the server's flag decides: fleets listed beside the prompt are not active any more
 		{name: "prompted with fleets: the claim flow", me: testingSnTopMe(150, true, 1, SnTopLabelEstimate, 0.5), snapshot: open,
 			want: SnTopTile{Kind: SnTopTileKindClaim, Action: SnTopTileActionClaim}},
-		{name: "claimed, binding open: sign", me: testingSnTopMe(320, false, 2, SnTopLabelEstimate, -0.6), snapshot: open,
+		{name: "claimed, binding open: sign", me: testingSnTopMe(120, false, 2, SnTopLabelEstimate, 0.6), snapshot: open,
 			want: SnTopTile{Kind: SnTopTileKindClaimed, Action: SnTopTileActionSign}},
-		{name: "claimed, binding closed: nothing to do", me: testingSnTopMe(320, false, 1, SnTopLabelEstimate, -0.6), snapshot: closed,
+		{name: "claimed, binding closed: nothing to do", me: testingSnTopMe(120, false, 1, SnTopLabelEstimate, 0.6), snapshot: closed,
 			want: SnTopTile{Kind: SnTopTileKindClaimed, Action: SnTopTileActionNone}},
 		{name: "neither prompted nor claimed: no tile", me: testingSnTopMe(150, false, 0, SnTopLabelEstimate, 0.5), snapshot: open,
 			want: SnTopTile{Kind: SnTopTileKindNone, Action: SnTopTileActionNone}},
@@ -111,11 +111,42 @@ func TestSnTopTile(t *testing.T) {
 		{name: "prompted, close to the line", me: testingSnTopMe(190, true, 0, SnTopLabelEstimate, 0.04), snapshot: open,
 			want: SnTopTile{Kind: SnTopTileKindClaim, Action: SnTopTileActionClaim, CloseToLine: true}},
 		{name: "claimed, close to the line", me: testingSnTopMe(205, false, 1, SnTopLabelBorderline, -0.04), snapshot: closed,
-			want: SnTopTile{Kind: SnTopTileKindClaimed, Action: SnTopTileActionNone, CloseToLine: true}},
+			want: SnTopTile{Kind: SnTopTileKindClaimed, Action: SnTopTileActionNone, CloseToLine: true, DemotionWarning: true}},
+		{name: "claimed, far below the line", me: testingSnTopMe(320, false, 2, SnTopLabelEstimate, -0.6), snapshot: open,
+			want: SnTopTile{Kind: SnTopTileKindClaimed, Action: SnTopTileActionSign, DemotionWarning: true}},
 	}
 	for _, c := range cases {
 		if got := snTopTileFor(c.me, c.snapshot); *got != c.want {
 			t.Errorf("%s: tile = %+v, want %+v", c.name, *got, c.want)
+		}
+	}
+}
+
+// A claimed tile warns that its spot is at risk close to the line, by the one
+// rule, and M or more below it, whatever the label (owner, 2026-12-08: "Show
+// the warning"); a claim tile never does, wherever it stands.
+func TestSnTopTileDemotionWarning(t *testing.T) {
+	open := &SnTopSnapshot{Id: "snapshot-7", BindingOpen: true}
+	cases := []struct {
+		name string
+		me   *SnTopMe
+		want bool
+	}{
+		{name: "claimed, an estimate inside M of the line", me: testingSnTopMe(190, false, 1, SnTopLabelEstimate, 0.19), want: true},
+		{name: "claimed, an estimate M above the line", me: testingSnTopMe(150, false, 1, SnTopLabelEstimate, 0.2), want: false},
+		{name: "claimed, likely", me: testingSnTopMe(40, false, 1, SnTopLabelLikely, 0.6), want: false},
+		{name: "claimed, borderline", me: testingSnTopMe(198, false, 1, SnTopLabelBorderline, 0.1), want: true},
+		{name: "claimed, M below the line", me: testingSnTopMe(260, false, 1, SnTopLabelUnlikely, -0.2), want: true},
+		{name: "claimed, unlikely, far below", me: testingSnTopMe(900, false, 1, SnTopLabelUnlikely, -0.7), want: true},
+		{name: "claimed, not measurable, far below", me: testingSnTopMe(900, false, 1, SnTopLabelNotMeasurable, -0.5), want: true},
+		{name: "claimed, not measurable, near the line", me: testingSnTopMe(210, false, 1, SnTopLabelNotMeasurable, -0.05), want: false},
+		{name: "prompted, close to the line", me: testingSnTopMe(195, true, 0, SnTopLabelBorderline, 0.05), want: false},
+		{name: "prompted with fleets, far below", me: testingSnTopMe(300, true, 1, SnTopLabelEstimate, -0.5), want: false},
+		{name: "neither prompted nor claimed, far below", me: testingSnTopMe(300, false, 0, SnTopLabelEstimate, -0.5), want: false},
+	}
+	for _, c := range cases {
+		if got := snTopTileFor(c.me, open).DemotionWarning; got != c.want {
+			t.Errorf("%s: demotion warning = %v, want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -133,6 +164,15 @@ func TestSnTopMeResultDecodesItsTile(t *testing.T) {
 		t.Fatal("tile = nil")
 	}
 	connect.AssertEqual(t, *result.Tile, SnTopTile{Kind: SnTopTileKindClaim, Action: SnTopTileActionClaim, CloseToLine: true})
+
+	var claimed SnTopMeResult
+	if err := json.Unmarshal([]byte(`{
+		"snapshot": {"id": "snapshot-7", "binding_open": false},
+		"me": {"row": {"position": 240, "label": "unlikely", "margin": -0.3, "fleets": [{"uid": 81}]}}
+	}`), &claimed); err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, *claimed.Tile, SnTopTile{Kind: SnTopTileKindClaimed, Action: SnTopTileActionNone, DemotionWarning: true})
 
 	var failed SnTopMeResult
 	if err := json.Unmarshal([]byte(`{"error": {"message": "unavailable"}}`), &failed); err != nil {

@@ -2941,8 +2941,12 @@ def bind(lib):
     lib.urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener.restype = c_uint64
     lib.urnet_post_quantum_identity_view_controller_close.argtypes = [c_uint64]
     lib.urnet_post_quantum_identity_view_controller_close.restype = None
+    lib.urnet_post_quantum_identity_view_controller_get_own_identity.argtypes = [c_uint64]
+    lib.urnet_post_quantum_identity_view_controller_get_own_identity.restype = c_void_p
     lib.urnet_post_quantum_identity_view_controller_get_provider_identities.argtypes = [c_uint64]
     lib.urnet_post_quantum_identity_view_controller_get_provider_identities.restype = c_void_p
+    lib.urnet_post_quantum_identity_view_controller_get_provider_identity_rows.argtypes = [c_uint64]
+    lib.urnet_post_quantum_identity_view_controller_get_provider_identity_rows.restype = c_void_p
     lib.urnet_post_quantum_identity_view_controller_get_public_identity_key_hash.argtypes = [c_uint64]
     lib.urnet_post_quantum_identity_view_controller_get_public_identity_key_hash.restype = c_void_p
     lib.urnet_post_quantum_identity_view_controller_provider_identities_changed.argtypes = [c_uint64]
@@ -3643,6 +3647,10 @@ def bind(lib):
     lib.urnet_default_transport_settings.restype = c_void_p
     lib.urnet_default_tunnel_dns_setting.argtypes = []
     lib.urnet_default_tunnel_dns_setting.restype = c_void_p
+    lib.urnet_default_verify_resend_settings.argtypes = []
+    lib.urnet_default_verify_resend_settings.restype = c_void_p
+    lib.urnet_delete_account_error_kind_for.argtypes = [c_char_p, c_bool, c_bool]
+    lib.urnet_delete_account_error_kind_for.restype = c_void_p
     lib.urnet_describe_dns_lookup.argtypes = [c_char_p]
     lib.urnet_describe_dns_lookup.restype = c_void_p
     lib.urnet_describe_dns_resolver_settings.argtypes = [c_char_p, c_char_p]
