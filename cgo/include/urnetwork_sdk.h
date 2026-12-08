@@ -3187,7 +3187,9 @@ int64_t urnet_points_leaderboard_view_controller_total_ranked(uint64_t self);
 
 uint64_t urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener(uint64_t self, urnet_post_quantum_identity_cb listener_provider_identities_changed, void* listener_user_data);
 void urnet_post_quantum_identity_view_controller_close(uint64_t self);
+char* urnet_post_quantum_identity_view_controller_get_own_identity(uint64_t self);
 char* urnet_post_quantum_identity_view_controller_get_provider_identities(uint64_t self);
+char* urnet_post_quantum_identity_view_controller_get_provider_identity_rows(uint64_t self);
 char* urnet_post_quantum_identity_view_controller_get_public_identity_key_hash(uint64_t self);
 void urnet_post_quantum_identity_view_controller_provider_identities_changed(uint64_t self);
 void urnet_post_quantum_identity_view_controller_start(uint64_t self);
@@ -6740,6 +6742,18 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   rank_text: string
  *   tier: number
  *   tier_percent: number
+ */
+
+/* PostQuantumIdentityRow (json):
+ *   ClientId: string (uuid) | null
+ *   PublicKey: string (base64)
+ *   PublicKeyHash: string
+ *   DisplayHash: string
+ *   GroupedHash: string
+ */
+
+/* PostQuantumIdentityRowList (json):
+ *   = PostQuantumIdentityRow | null[]
  */
 
 /* PostQuantumUnavailable (json):
