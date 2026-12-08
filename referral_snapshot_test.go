@@ -4,7 +4,9 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -486,6 +488,45 @@ func TestReferralSnapshotListenerHearsChanges(t *testing.T) {
 			}
 		case <-deadline:
 			t.Fatal("the listener never heard the loaded snapshot")
+		}
+	}
+}
+
+// An app with no device while disconnected opens the controller on its api;
+// the reads go through that api.
+func TestReferralApiOpenerReadsThroughTheApi(t *testing.T) {
+	_, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/account/referral-code":
+			json.NewEncoder(w).Encode(map[string]any{"referral_code": "ABC123", "total_referrals": 2})
+		case "/account/referral-network":
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "No referral network found"}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	vc := api.OpenReferralCodeViewController()
+	defer vc.Close()
+	recorder := &referralSnapshotRecorder{snapshots: make(chan *ReferralSnapshot, 16)}
+	sub := vc.AddSnapshotListener(recorder)
+	defer sub.Close()
+
+	vc.Start()
+	vc.RefreshReferralNetwork()
+	deadline := time.After(5 * time.Second)
+	for {
+		snapshot := vc.GetSnapshot()
+		if snapshot.LoadState == ReferralLoadLoaded && snapshot.ReferralNetworkState == ReferralNetworkStateNone {
+			if snapshot.ReferralCode != "ABC123" || snapshot.TotalReferrals != 2 {
+				t.Fatalf("read through the api: %+v", snapshot)
+			}
+			return
+		}
+		select {
+		case <-recorder.snapshots:
+		case <-time.After(20 * time.Millisecond):
+		case <-deadline:
+			t.Fatalf("the reads never landed: %+v", vc.GetSnapshot())
 		}
 	}
 }

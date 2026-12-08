@@ -251,6 +251,14 @@ func NewReferralCodeViewControllerWithApi(ctx context.Context, api *Api) *Referr
 	return vc
 }
 
+// OpenReferralCodeViewController opens the referral controller on this api
+// alone, for an app that holds no device while it is disconnected (the Linux
+// app's device exists only while its daemon connects). An app opens one per
+// sign-in and closes it at sign out; it ends with the api.
+func (self *Api) OpenReferralCodeViewController() *ReferralCodeViewController {
+	return NewReferralCodeViewControllerWithApi(self.ctx, self)
+}
+
 func newReferralCodeViewController(ctx context.Context, device Device) *ReferralCodeViewController {
 	return newReferralCodeViewControllerWithSettings(ctx, device, defaultReferralSettings())
 }
