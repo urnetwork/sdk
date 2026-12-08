@@ -446,6 +446,8 @@ inline constexpr const char* DataLeaderboardLoadFailed = "failed";
 inline constexpr const char* DataLeaderboardLoadLoaded = "loaded";
 inline constexpr const char* DataLeaderboardLoadLoading = "loading";
 inline constexpr const char* DefaultTunnelDnsAddressIpv6 = "2001:db8::65:49:70:65";
+inline constexpr const char* DeleteAccountErrorKindFailed = "failed";
+inline constexpr const char* DeleteAccountErrorKindRefused = "refused";
 inline constexpr const char* DestinationSet = "DESTINATION_SET";
 inline constexpr int64_t DeviceRpcVersion = 3;
 inline constexpr int64_t DeviceRpcWsBinary = 2;
@@ -48952,6 +48954,10 @@ inline std::optional<VerifyResendSettings> defaultVerifyResendSettings() {
 		return std::nullopt;
 	}
 	return detail::parseJson<VerifyResendSettings>(r_s->c_str());
+}
+inline std::string deleteAccountErrorKindFor(const std::string& call_error, bool has_result, bool has_error) {
+	char* r_c = urnet_delete_account_error_kind_for(call_error.c_str(), has_result, has_error);
+	return detail::takeString(r_c);
 }
 inline std::optional<DnsLookupSummary> describeDnsLookup(const std::optional<DnsLookup>& dns_lookup) {
 	std::string dns_lookup_json;
