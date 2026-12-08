@@ -67,6 +67,7 @@ public interface Raw extends Library {
   interface urnet_contract_rows_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_contract_stats_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_contract_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_crash_report_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_create_account_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_create_api_key_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_create_proxy_wg_config_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -448,6 +449,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
+  long urnet_api_open_crash_report_view_controller(long a0, long a1);
   long urnet_api_open_locations_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
@@ -737,6 +739,13 @@ public interface Raw extends Library {
   void urnet_contract_view_controller_set_window_duration_seconds(long a0, long a1);
   void urnet_contract_view_controller_start(long a0);
   void urnet_contract_view_controller_stop(long a0);
+  long urnet_crash_report_view_controller_add_crash_report_listener(long a0, urnet_crash_report_cb a1, Pointer a2);
+  void urnet_crash_report_view_controller_close(long a0);
+  void urnet_crash_report_view_controller_dont_send(long a0);
+  Pointer urnet_crash_report_view_controller_get_snapshot(long a0);
+  void urnet_crash_report_view_controller_send(long a0);
+  void urnet_crash_report_view_controller_start(long a0);
+  void urnet_crash_report_view_controller_stop(long a0);
   long urnet_crypto_invoice_view_controller_add_crypto_invoice_listener(long a0, urnet_crypto_invoice_cb a1, Pointer a2);
   void urnet_crypto_invoice_view_controller_close(long a0);
   void urnet_crypto_invoice_view_controller_dismiss(long a0);
@@ -2041,6 +2050,7 @@ public interface Raw extends Library {
   Pointer urnet_new_client_info_with_distribution(String a0, String a1, String a2);
   long urnet_new_client_limit_notice_tracker();
   Pointer urnet_new_connect_first_event();
+  long urnet_new_crash_report_store(String a0, String a1);
   long urnet_new_crypto_invoice_view_controller(long a0, String a1);
   long urnet_new_device_local(long a0, String a1, String a2, String a3, String a4, String a5, String a6, PointerByReference a7);
   long urnet_new_device_local_key_material(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5);

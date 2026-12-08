@@ -66,6 +66,7 @@ module URnetwork
       callback :urnet_contract_rows_cb, [:pointer], :void
       callback :urnet_contract_stats_change_cb, [:pointer, :string], :void
       callback :urnet_contract_status_change_cb, [:pointer, :string], :void
+      callback :urnet_crash_report_cb, [:pointer, :string], :void
       callback :urnet_create_account_wallet_cb, [:pointer, :string, :string], :void
       callback :urnet_create_api_key_cb, [:pointer, :string, :string], :void
       callback :urnet_create_proxy_wg_config_cb, [:pointer, :string, :string], :void
@@ -447,6 +448,7 @@ module URnetwork
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_open_blocked_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_crash_report_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_api_open_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_network_menu_view_controller, [:uint64], :uint64, blocking: true
@@ -736,6 +738,13 @@ module URnetwork
       attach_function :urnet_contract_view_controller_set_window_duration_seconds, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_contract_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_contract_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_crash_report_view_controller_add_crash_report_listener, [:uint64, :urnet_crash_report_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_crash_report_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_crash_report_view_controller_dont_send, [:uint64], :void, blocking: true
+      attach_function :urnet_crash_report_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_crash_report_view_controller_send, [:uint64], :void, blocking: true
+      attach_function :urnet_crash_report_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_crash_report_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_add_crypto_invoice_listener, [:uint64, :urnet_crypto_invoice_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_dismiss, [:uint64], :void, blocking: true
@@ -2040,6 +2049,7 @@ module URnetwork
       attach_function :urnet_new_client_info_with_distribution, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_client_limit_notice_tracker, [], :uint64, blocking: true
       attach_function :urnet_new_connect_first_event, [], :pointer, blocking: true
+      attach_function :urnet_new_crash_report_store, [:string, :string], :uint64, blocking: true
       attach_function :urnet_new_crypto_invoice_view_controller, [:uint64, :string], :uint64, blocking: true
       attach_function :urnet_new_device_local, [:uint64, :string, :string, :string, :string, :string, :string, :pointer], :uint64, blocking: true
       attach_function :urnet_new_device_local_key_material, [:pointer, :int32, :pointer, :int32, :pointer, :int32], :uint64, blocking: true

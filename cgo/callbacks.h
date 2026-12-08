@@ -133,6 +133,8 @@ typedef void (*urnet_contract_stats_change_cb)(void* user_data, const char* cont
 void urnet_invoke_contract_stats_change(urnet_contract_stats_change_cb cb, void* user_data, const char* contract_stats_json);
 typedef void (*urnet_contract_status_change_cb)(void* user_data, const char* contract_status_json);
 void urnet_invoke_contract_status_change(urnet_contract_status_change_cb cb, void* user_data, const char* contract_status_json);
+typedef void (*urnet_crash_report_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_crash_report(urnet_crash_report_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_create_account_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_create_account_wallet(urnet_create_account_wallet_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_create_api_key_cb)(void* user_data, const char* result_json, const char* err_param);

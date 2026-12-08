@@ -131,6 +131,7 @@ EXPORTS
 	urnet_api_onboarding_offer_issue
 	urnet_api_open_blocked_locations_view_controller
 	urnet_api_open_client_session_view_controller
+	urnet_api_open_crash_report_view_controller
 	urnet_api_open_locations_view_controller
 	urnet_api_open_manage_devices_view_controller
 	urnet_api_open_network_menu_view_controller
@@ -472,6 +473,13 @@ EXPORTS
 	urnet_contract_view_controller_stop
 	urnet_copy_dns_resolver_settings
 	urnet_copy_string
+	urnet_crash_report_view_controller_add_crash_report_listener
+	urnet_crash_report_view_controller_close
+	urnet_crash_report_view_controller_dont_send
+	urnet_crash_report_view_controller_get_snapshot
+	urnet_crash_report_view_controller_send
+	urnet_crash_report_view_controller_start
+	urnet_crash_report_view_controller_stop
 	urnet_create_payment_reference
 	urnet_crypto_asset_decimals
 	urnet_crypto_asset_icon_key
@@ -1438,6 +1446,7 @@ EXPORTS
 	urnet_new_client_info_with_distribution
 	urnet_new_client_limit_notice_tracker
 	urnet_new_connect_first_event
+	urnet_new_crash_report_store
 	urnet_new_crypto_invoice_view_controller
 	urnet_new_device_local
 	urnet_new_device_local_key_material
