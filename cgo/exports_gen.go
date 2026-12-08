@@ -25814,6 +25814,23 @@ func urnet_provide_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_provider_demand_view_for
+func urnet_provider_demand_view_for(loaded C.bool, fetchFailed C.bool, status *C.char) *C.char {
+	defer cgoGuard("urnet_provider_demand_view_for")
+	var status_ *sdk.ProviderStatus
+	if status != nil {
+		status_ = &sdk.ProviderStatus{}
+		if !goJson(status, status_, "urnet_provider_demand_view_for") {
+			return nil
+		}
+	}
+	r0 := sdk.ProviderDemandViewFor(bool(loaded), bool(fetchFailed), status_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_provider_demand_view_for")
+}
+
 //export urnet_provider_locations_view_controller_add_selected_provider_location_change_listener
 func urnet_provider_locations_view_controller_add_selected_provider_location_change_listener(self C.uint64_t, listener_selected_provider_location_changed C.urnet_selected_provider_location_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_provider_locations_view_controller_add_selected_provider_location_change_listener")
@@ -26205,6 +26222,20 @@ func urnet_provider_status_view_controller_get_appearances_per_minute(self C.uin
 		return nil
 	}
 	return cJson(r0, "urnet_provider_status_view_controller_get_appearances_per_minute")
+}
+
+//export urnet_provider_status_view_controller_get_demand_view
+func urnet_provider_status_view_controller_get_demand_view(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_provider_status_view_controller_get_demand_view")
+	self_, ok := resolveHandle[*sdk.ProviderStatusViewController](uint64(self), "urnet_provider_status_view_controller_get_demand_view")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetDemandView()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_provider_status_view_controller_get_demand_view")
 }
 
 //export urnet_provider_status_view_controller_get_is_loaded

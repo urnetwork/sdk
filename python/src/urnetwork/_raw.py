@@ -3051,6 +3051,8 @@ def bind(lib):
     lib.urnet_provider_status_view_controller_get_appearances.restype = c_void_p
     lib.urnet_provider_status_view_controller_get_appearances_per_minute.argtypes = [c_uint64]
     lib.urnet_provider_status_view_controller_get_appearances_per_minute.restype = c_void_p
+    lib.urnet_provider_status_view_controller_get_demand_view.argtypes = [c_uint64]
+    lib.urnet_provider_status_view_controller_get_demand_view.restype = c_void_p
     lib.urnet_provider_status_view_controller_get_is_loaded.argtypes = [c_uint64]
     lib.urnet_provider_status_view_controller_get_is_loaded.restype = c_bool
     lib.urnet_provider_status_view_controller_get_is_loading.argtypes = [c_uint64]
@@ -4037,6 +4039,8 @@ def bind(lib):
     lib.urnet_product_updates_email_problem.restype = c_void_p
     lib.urnet_product_updates_set_result_error.argtypes = [c_char_p]
     lib.urnet_product_updates_set_result_error.restype = c_void_p
+    lib.urnet_provider_demand_view_for.argtypes = [c_bool, c_bool, c_char_p]
+    lib.urnet_provider_demand_view_for.restype = c_void_p
     lib.urnet_public_identity_key_hash.argtypes = [POINTER(c_uint8), c_int32]
     lib.urnet_public_identity_key_hash.restype = c_void_p
     lib.urnet_purchase_report_backoff_millis.argtypes = [c_int64]
