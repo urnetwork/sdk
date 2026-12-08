@@ -84,7 +84,18 @@ type deviceRpcSettings struct {
 	RpcCallTimeout      time.Duration
 	RpcConnectTimeout   time.Duration
 	RpcReconnectTimeout time.Duration
-	KeepAliveTimeout    time.Duration
+	// The longest wait between attempts that fail in a row: each failure
+	// doubles the wait from RpcReconnectTimeout up to this
+	// (deviceRemoteReconnectBackoff). Not above RpcReconnectTimeout keeps the
+	// fixed pace.
+	RpcReconnectFailureMaxTimeout time.Duration
+	// The wait after the host refuses a dial for good (deviceRpcDialRefused),
+	// doubling with each refusal in a row up to RpcRefusedReconnectMaxTimeout.
+	// Only a new dialer ends it early. Non-positive waits a refusal out like
+	// any failure.
+	RpcRefusedReconnectTimeout    time.Duration
+	RpcRefusedReconnectMaxTimeout time.Duration
+	KeepAliveTimeout              time.Duration
 	// max number of keep alive pings after first. Must be at least 1
 	KeepAliveRetryCount int
 	Address             *DeviceRemoteAddress
@@ -223,6 +234,13 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 		// second but allowed millisecond retry clusters. A fixed half-second
 		// pace preserves that work rate while bounding resume detection sooner.
 		RpcReconnectTimeout: 500 * time.Millisecond,
+		// A remote that cannot reach its host for long, such as a browser whose
+		// hosted proxy is gone (a browser cannot read the refusal), backs off to
+		// one attempt in 15s. A sync or a new dialer still retries at once.
+		RpcReconnectFailureMaxTimeout: 15 * time.Second,
+		// A refused dial gets the same answer until the dialer changes.
+		RpcRefusedReconnectTimeout:    1 * time.Minute,
+		RpcRefusedReconnectMaxTimeout: 30 * time.Minute,
 		// 5s ping; the read side tears down only after KeepAliveTimeout *
 		// (KeepAliveRetryCount+1) = 30s of silence, so normal iOS app suspension
 		// (the app process is frozen while backgrounded) does not flap the rpc,
@@ -979,6 +997,9 @@ func deviceRpcAttemptErrorResult(err error) string {
 	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.ErrClosedPipe) {
 		return "closed"
 	}
+	if deviceRpcDialRefused(err) {
+		return "refused"
+	}
 	var rpcError deviceRpcServerError
 	if errors.As(err, &rpcError) {
 		return "rpc-error"
@@ -1006,14 +1027,21 @@ func logDeviceRpcAttempt(log connect.Logger, stage string, result string) {
 }
 
 func (self *DeviceRemote) run() {
+	// Paces attempts: at least RpcReconnectTimeout between attempt starts,
+	// longer after failures in a row, and a refused dial waited out
+	// (deviceRemoteReconnectBackoff). Sync and transport replacement still wake
+	// the loop at once, except that only a new transport ends a refusal's wait.
+	backoff := newDeviceRemoteReconnectBackoff(self.settings)
 	for {
-		// Rate-limit local reconnects: ensure at least RpcReconnectTimeout
-		// between attempt starts. Sync and transport replacement still wake the
-		// loop immediately, so explicit recovery never waits for the pace.
-		syncReconnect := connect.NewPacedReconnect(self.settings.RpcReconnectTimeout)
+		attemptStart := time.Now()
 		handleCtx, handleCancel := context.WithCancel(self.ctx)
 		notify := self.reconnectMonitor.NotifyChannel()
 		var resetNotify <-chan struct{}
+		// what the attempt came to: none without a dialer, else refused,
+		// synced, or failed
+		attempted := false
+		refused := false
+		attemptSynced := false
 
 		func() {
 			defer handleCancel()
@@ -1029,9 +1057,11 @@ func (self *DeviceRemote) run() {
 			if dialer == nil {
 				return
 			}
+			attempted = true
 			forwardConn, reverseConn, err := dialer.Dial(handleCtx)
 			if err != nil {
 				logDeviceRpcAttempt(self.log, "dial", deviceRpcAttemptErrorResult(err))
+				refused = deviceRpcDialRefused(err)
 				return
 			}
 			if forwardConn == nil || reverseConn == nil {
@@ -1196,6 +1226,7 @@ func (self *DeviceRemote) run() {
 			}()
 			restoreState = false
 			synced = true
+			attemptSynced = true
 
 			if !self.settings.BrowserStateOnly || self.settings.RequireRemoteApi {
 				// The API switched from its pre-service direct fallback to this
@@ -1258,12 +1289,28 @@ func (self *DeviceRemote) run() {
 			self.tunnelChanged(false)
 		}()
 
+		switch {
+		case !attempted:
+		case attemptSynced:
+			backoff.synced()
+		case refused:
+			backoff.refused()
+		default:
+			backoff.failed()
+		}
+		wait, stateWakes := backoff.wait()
+		if !stateWakes {
+			// a retry with the same dialer gets the same answer
+			self.log.Infof("[dr]device rpc dial refused; next attempt in %s", wait)
+			notify = nil
+		}
 		select {
 		case <-self.ctx.Done():
 			return
-		case <-syncReconnect.After():
+		case <-deviceRemoteWaitAfter(attemptStart, wait):
 		case <-notify:
 		case <-resetNotify:
+			backoff.reset()
 		}
 	}
 }
