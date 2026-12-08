@@ -235,3 +235,69 @@ func TestRedeemBalanceCodeOutcomeTypedInGroups(t *testing.T) {
 		}
 	}
 }
+
+// The outcome is the sdk's classification, the rule every app reads
+// (sdk.BalanceCodeRedeemClassificationFor), so the web words what the apps
+// word: another network's code is redeemed_elsewhere, by the refusal's code
+// or, from a server before it, its words (before: "invalid"); a gift this
+// network holds whose answer was lost is redeemed, with the year its list
+// gives (before: "already redeemed", whose line speaks of data); and a data
+// code's bytes come with the outcome.
+func TestRedeemBalanceCodeOutcomeReadsTheSdkClassification(t *testing.T) {
+	lost := errors.New("http request failed")
+	redeemedByCode := &sdk.RedeemBalanceCodeResult{Error: &sdk.RedeemBalanceCodeError{Code: sdk.BalanceCodeRedeemErrorCodeAlreadyRedeemed, Message: "Balance code already redeemed."}}
+	redeemedInWords := &sdk.RedeemBalanceCodeResult{Error: &sdk.RedeemBalanceCodeError{Message: "Balance code already redeemed."}}
+	notListed := &sdk.GetNetworkRedeemedBalanceCodesResult{BalanceCodes: redeemedList("ZYXWVUTSRQPONMLKJIHGFEDCBA")}
+	// a network with no codes, as a server may send them
+	noCodes := &sdk.GetNetworkRedeemedBalanceCodesResult{}
+
+	for _, c := range []struct {
+		name    string
+		result  *sdk.RedeemBalanceCodeResult
+		list    *sdk.GetNetworkRedeemedBalanceCodesResult
+		listErr error
+		want    string
+	}{
+		{"another network's gift", redeemedByCode, notListed, nil, sdk.BalanceCodeRedeemOutcomeRedeemedElsewhere},
+		{"another network's gift, in words", redeemedInWords, notListed, nil, sdk.BalanceCodeRedeemOutcomeRedeemedElsewhere},
+		{"another network's gift, no codes here", redeemedByCode, noCodes, nil, sdk.BalanceCodeRedeemOutcomeRedeemedElsewhere},
+		// the list did not load: who holds the code is not known
+		{"a redeemed code, list unreachable", redeemedByCode, nil, lost, sdk.BalanceCodeRedeemOutcomeAlreadyRedeemed},
+	} {
+		listCalls := 0
+		outcome := redeemBalanceCodeOutcome(testBalanceCodeSecret, fakeRedeem(c.result, nil), fakeRedeemedCodes(c.list, c.listErr, &listCalls))
+		if outcome.Outcome != c.want || listCalls != 1 {
+			t.Fatalf("%s: outcome %q after %d list reads, want %q", c.name, outcome.Outcome, listCalls, c.want)
+		}
+		if outcome.Error == nil || outcome.Error.Message != c.result.Error.Message {
+			t.Fatalf("%s: the refusal is not passed on: %+v", c.name, outcome.Error)
+		}
+	}
+
+	// a gift this network holds, its answer lost: the year from the list
+	end := time.Now().UTC().Add(400 * 24 * time.Hour).Truncate(time.Second)
+	gifts := sdk.NewRedeemedBalanceCodeList()
+	gifts.Add(&sdk.RedeemedBalanceCode{Secret: testBalanceCodeSecret, Kind: sdk.BalanceCodeKindProGift, ProDays: 365, EndTime: sdk.NewTimeUnixMilli(end.UnixMilli())})
+	listCalls := 0
+	outcome := redeemBalanceCodeOutcome(testBalanceCodeSecret, fakeRedeem(nil, lost), fakeRedeemedCodes(&sdk.GetNetworkRedeemedBalanceCodesResult{BalanceCodes: gifts}, nil, &listCalls))
+	if outcome.Outcome != sdk.BalanceCodeRedeemOutcomeRedeemed || outcome.TransportError == nil {
+		t.Fatalf("held gift: outcome %q, transport error %v", outcome.Outcome, outcome.TransportError)
+	}
+	pro := jsJson(outcome).Get("pro")
+	if pro.IsUndefined() || !pro.Get("queued").Truthy() {
+		t.Fatalf("held gift: pro on the page = %v, want a queued year", pro)
+	}
+	for name, want := range map[string]time.Time{"start_time": end.Add(-365 * 24 * time.Hour), "end_time": end} {
+		got, err := time.Parse(time.RFC3339, pro.Get(name).String())
+		if err != nil || !got.Equal(want) {
+			t.Fatalf("held gift: pro.%s = %q, want %s", name, pro.Get(name).String(), want.Format(time.RFC3339))
+		}
+	}
+
+	// a data code's bytes come with the outcome
+	data := &sdk.RedeemBalanceCodeResult{TransferBalance: &sdk.RedeemBalanceCodeTransferBalance{BalanceByteCount: 1 << 30}}
+	page := jsJson(redeemBalanceCodeOutcome(testBalanceCodeSecret, fakeRedeem(data, nil), fakeRedeemedCodes(notListed, nil, &listCalls)))
+	if page.Get("added_byte_count").Int() != 1<<30 {
+		t.Fatalf("data code: added_byte_count = %v", page.Get("added_byte_count"))
+	}
+}
