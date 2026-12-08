@@ -114,9 +114,12 @@ type ManageDevicesSnapshot struct {
 	// the last failure, a ManageDevicesError constant; ManageDevicesErrorNone
 	// after a success
 	ErrorId string
-	// the removals that freed a slot and added this device again, so an app
-	// can say it is connecting this device
+	// the removals that freed a slot and added this device again
 	AddRetryCount int
+	// a removal just added this device again, so the screen says it is
+	// connecting this device: set with each AddRetryCount step and cleared
+	// ConnectingThisDeviceDuration later
+	ConnectingThisDevice bool
 	// the network's Pro features in use, from the same proxies list: the list
 	// shows its Prompt (pro_features_status.go). Never nil; it has no prompt
 	// before the first load, or when the proxies could not be read.
@@ -156,16 +159,25 @@ type manageDevicesSettings struct {
 	RetryAddAttempts int
 	// bounds each request
 	RequestTimeout time.Duration
+	// how long the snapshot says this device is connecting after a removal
+	// added it again (ConnectingThisDevice): long enough to read, and about
+	// as long as the dial the retry starts. Zero or less never says it.
+	ConnectingThisDeviceDuration time.Duration
 	// the delay of RetryAddDelay; time.After, replaced only by tests
 	after func(timeout time.Duration) <-chan time.Time
+	// the delay of ConnectingThisDeviceDuration; time.After, replaced only by
+	// tests
+	connectingAfter func(timeout time.Duration) <-chan time.Time
 }
 
 func defaultManageDevicesSettings() *manageDevicesSettings {
 	return &manageDevicesSettings{
-		RetryAddDelay:    31 * time.Second,
-		RetryAddAttempts: 8,
-		RequestTimeout:   30 * time.Second,
-		after:            time.After,
+		RetryAddDelay:                31 * time.Second,
+		RetryAddAttempts:             8,
+		RequestTimeout:               30 * time.Second,
+		ConnectingThisDeviceDuration: 10 * time.Second,
+		after:                        time.After,
+		connectingAfter:              time.After,
 	}
 }
 
@@ -192,7 +204,11 @@ type ManageDevicesViewController struct {
 	removingClientId *Id
 	errorId          string
 	addRetryCount    int
-	proFeatures      *ProFeaturesStatus
+	// ConnectingThisDevice, and the add retry it is for, so the clear of an
+	// earlier one leaves a later one shown
+	connectingThisDevice bool
+	connectingRetryCount int
+	proFeatures          *ProFeaturesStatus
 }
 
 func newManageDevicesViewController(ctx context.Context, device Device) *ManageDevicesViewController {
@@ -278,13 +294,14 @@ func (self *ManageDevicesViewController) snapshotWithLock() *ManageDevicesSnapsh
 		devices.Add(&copied)
 	}
 	return &ManageDevicesSnapshot{
-		Devices:          devices,
-		Loaded:           self.loaded,
-		Loading:          self.loading,
-		RemovingClientId: self.removingClientId,
-		ErrorId:          self.errorId,
-		AddRetryCount:    self.addRetryCount,
-		ProFeatures:      cloneProFeaturesStatus(self.proFeatures),
+		Devices:              devices,
+		Loaded:               self.loaded,
+		Loading:              self.loading,
+		RemovingClientId:     self.removingClientId,
+		ErrorId:              self.errorId,
+		AddRetryCount:        self.addRetryCount,
+		ConnectingThisDevice: self.connectingThisDevice,
+		ProFeatures:          cloneProFeaturesStatus(self.proFeatures),
 	}
 }
 
@@ -579,11 +596,47 @@ func (self *ManageDevicesViewController) retryAdd() {
 	}
 }
 
+// Counts an add retry, and says this device is connecting for
+// ConnectingThisDeviceDuration. A later retry restarts the time.
 func (self *ManageDevicesViewController) countAddRetry() {
-	func() {
+	connectingDuration := self.settings.ConnectingThisDeviceDuration
+	retryCount := func() int {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.addRetryCount += 1
+		if 0 < connectingDuration {
+			self.connectingThisDevice = true
+			self.connectingRetryCount = self.addRetryCount
+		}
+		return self.addRetryCount
 	}()
 	self.publish()
+	if connectingDuration <= 0 {
+		return
+	}
+	go connect.HandleError(func() {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.settings.connectingAfter(connectingDuration):
+		}
+		self.endConnectingThisDevice(retryCount)
+	})
+}
+
+// Ends ConnectingThisDevice when its time for the add retry `retryCount`
+// passed, unless a later retry restarted it.
+func (self *ManageDevicesViewController) endConnectingThisDevice(retryCount int) {
+	ended := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if !self.connectingThisDevice || self.connectingRetryCount != retryCount {
+			return false
+		}
+		self.connectingThisDevice = false
+		return true
+	}()
+	if ended {
+		self.publish()
+	}
 }
