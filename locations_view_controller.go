@@ -19,6 +19,38 @@ const (
 	LocationsError   string = "LOCATIONS_ERROR"
 )
 
+// What the location list says over its rows (LocationsSnapshot.FeedNotice).
+const (
+	// the rows answer the query
+	LocationsFeedNoticeNone string = "none"
+	// the query's answer is on its way, and no rows answer it yet
+	LocationsFeedNoticeLoading string = "loading"
+	// the query's request failed, and no rows answer it
+	LocationsFeedNoticeFailed string = "failed"
+	// the query's answer has no rows
+	LocationsFeedNoticeNoResults string = "no_results"
+)
+
+// One view of the location list, as every app draws it: the rows that show and
+// what the list says over them. The rows of the last answer keep showing while
+// a new query's answer is on its way, so the list does not blank between
+// keystrokes; once that request failed they do not, since they answer another
+// query. A failed refresh of the query the rows answer keeps them, with no
+// notice: the list is still usable.
+type LocationsSnapshot struct {
+	// the query the latest request asked, as trimmed
+	Query string
+	// the latest request's state: LocationsLoading, LocationsLoaded or
+	// LocationsError
+	State string
+	// whether rows show; Locations is nil when they do not
+	ShowLocations bool
+	// the rows that show: the sections of the last answer
+	Locations *FilteredLocations
+	// what the list says over the rows, one of LocationsFeedNotice*
+	FeedNotice string
+}
+
 type FilteredLocations struct {
 	BestMatches *ConnectLocationList
 	Promoted    *ConnectLocationList
@@ -150,10 +182,12 @@ type LocationsViewController struct {
 	requireModernProviderNotified bool
 	performanceProfileSub         Sub
 
-	filteredLocations     *FilteredLocations
-	filteredLocationState FilterLocationsState
-	notifying             bool
-	pendingNotification   *locationsNotification
+	filteredLocations *FilteredLocations
+	// the filter of the request that answered filteredLocations
+	filteredLocationsFilter string
+	filteredLocationState   FilterLocationsState
+	notifying               bool
+	pendingNotification     *locationsNotification
 
 	filteredLocationListeners *connect.CallbackList[FilteredLocationsListener]
 	// filteredLocationsStateListeners *connect.CallbackList[FilteredLocationsStateListener]
@@ -303,6 +337,57 @@ func (self *LocationsViewController) GetFilteredLocationState() FilterLocationsS
 	return self.filteredLocationState
 }
 
+// GetSnapshot returns the list as it shows now: its rows and its notice (see
+// LocationsSnapshot). The filtered locations listener says when it changed.
+func (self *LocationsViewController) GetSnapshot() *LocationsSnapshot {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+
+	snapshot := &LocationsSnapshot{
+		Query: self.filter,
+		State: self.filteredLocationState,
+	}
+	requested := 0 < self.nextFilterSequenceNumber
+	locations := self.filteredLocations
+	hasRows := locations != nil && filteredLocationsHaveRows(locations)
+	if requested && locations != nil && self.filteredLocationsFilter == self.filter {
+		// the rows answer the query, while a refresh is on its way and after
+		// one failed too
+		snapshot.ShowLocations = true
+		if hasRows {
+			snapshot.FeedNotice = LocationsFeedNoticeNone
+		} else {
+			snapshot.FeedNotice = LocationsFeedNoticeNoResults
+		}
+	} else if !requested || self.filteredLocationState != LocationsError {
+		// the answer is on its way: the rows of another query keep showing
+		snapshot.ShowLocations = hasRows
+		snapshot.FeedNotice = LocationsFeedNoticeLoading
+	} else {
+		snapshot.FeedNotice = LocationsFeedNoticeFailed
+	}
+	if snapshot.ShowLocations {
+		snapshot.Locations = locations
+	}
+	return snapshot
+}
+
+// Whether a list has a row in the sections the apps draw.
+func filteredLocationsHaveRows(locations *FilteredLocations) bool {
+	for _, list := range []*ConnectLocationList{
+		locations.BestMatches,
+		locations.Countries,
+		locations.Regions,
+		locations.Cities,
+		locations.Devices,
+	} {
+		if list != nil && 0 < list.Len() {
+			return true
+		}
+	}
+	return false
+}
+
 func (self *LocationsViewController) filteredLocationsChanged(sequenceNumber int64, locations *FilteredLocations, state FilterLocationsState) {
 	self.stateLock.Lock()
 	if self.ctx.Err() != nil || self.nextFilterSequenceNumber != sequenceNumber {
@@ -361,19 +446,30 @@ func (self *LocationsViewController) AddFilteredLocationsListener(listener Filte
 // 	})
 // }
 
+// FilterLocations asks for the list of a filter, as trimmed, always.
 func (self *LocationsViewController) FilterLocations(filter string) {
-	self.filterLocations(strings.TrimSpace(filter), false)
+	self.filterLocations(strings.TrimSpace(filter), false, false)
+}
+
+// SetQuery asks for the list of a query when it moved from the latest
+// request's, as trimmed, or the latest request failed. Each showing of the
+// list sets its query; since nothing retries a failed request by itself, that
+// showing is the retry. A query the controller answers or is asking for asks
+// nothing.
+func (self *LocationsViewController) SetQuery(query string) {
+	self.filterLocations(strings.TrimSpace(query), false, true)
 }
 
 // Asks again with the latest request's filter, under the current
 // post-quantum setting.
 func (self *LocationsViewController) repeatFilterLocations() {
-	self.filterLocations("", true)
+	self.filterLocations("", true, false)
 }
 
 // The filter a repeat asks with is read in the same locked scope that orders
 // the request, so a repeat never replaces a newer filter with an older one.
-func (self *LocationsViewController) filterLocations(filter string, repeat bool) {
+// `ifMoved` asks only when the filter moved or the latest request failed.
+func (self *LocationsViewController) filterLocations(filter string, repeat bool, ifMoved bool) {
 	self.stateLock.Lock()
 	if self.ctx.Err() != nil {
 		self.stateLock.Unlock()
@@ -381,6 +477,11 @@ func (self *LocationsViewController) filterLocations(filter string, repeat bool)
 	}
 	if repeat {
 		filter = self.filter
+	}
+	if ifMoved && 0 < self.nextFilterSequenceNumber && self.filter == filter &&
+		self.filteredLocationState != LocationsError {
+		self.stateLock.Unlock()
+		return
 	}
 	self.filter = filter
 	requireModernProvider := self.requireModernProvider
@@ -576,6 +677,7 @@ func (self *LocationsViewController) setFilteredLocationsFromResult(result *Find
 	filteredLocations := GetFilteredLocationsFromResult(result, filter)
 
 	self.filteredLocations = filteredLocations
+	self.filteredLocationsFilter = filter
 	self.filteredLocationState = LocationsLoaded
 
 }
