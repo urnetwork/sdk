@@ -354,6 +354,9 @@ func NewSimClient(ctx context.Context, config *SimClientConfig) (*SimClient, err
 	}
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 
+	// the simulated device's own carrier budget, which its windows share
+	platformBudget := newSimPlatformTransportBudget()
+
 	generator := connect.NewApiMultiClientGenerator(
 		cancelCtx,
 		config.Specs,
@@ -368,7 +371,7 @@ func NewSimClient(ctx context.Context, config *SimClientConfig) (*SimClient, err
 		config.AppVersion,
 		&config.ClientId,
 		connect.DefaultClientSettings,
-		newSimClientGeneratorSettings(),
+		newSimClientGeneratorSettingsWithBudget(platformBudget),
 	)
 
 	tunSettings := config.TunSettings
@@ -386,6 +389,12 @@ func NewSimClient(ctx context.Context, config *SimClientConfig) (*SimClient, err
 
 	multiClientSettings := cloneSimMultiClientSettings(config.MultiClientSettings)
 	multiClientSettings.Log = log
+	// the carriers the windows share, counted from the simulated device's
+	// budget as a device counts its own (device_local_window_carriers.go),
+	// unless the simulation sets its own
+	if multiClientSettings.WindowCarrierCapacity <= 0 {
+		multiClientSettings.WindowCarrierCapacity = simWindowCarrierCapacity(platformBudget)
+	}
 	if config.DisableSecurityPolicy {
 		multiClientSettings.SecurityPolicyGenerator = connect.DisableSecurityPolicyWithStats
 	}
@@ -445,12 +454,17 @@ func NewSimClient(ctx context.Context, config *SimClientConfig) (*SimClient, err
 // endpoints are local WebSockets, so production Auto probes to UDP ports 443
 // and 53 are outside both the exchange shards and the simulated impairment.
 func newSimClientGeneratorSettings() *connect.ApiMultiClientGeneratorSettings {
+	return newSimClientGeneratorSettingsWithBudget(newSimPlatformTransportBudget())
+}
+
+// newSimClientGeneratorSettings over the simulated device's own budget.
+func newSimClientGeneratorSettingsWithBudget(platformBudget *connect.PlatformTransportBudget) *connect.ApiMultiClientGeneratorSettings {
 	settings := connect.DefaultApiMultiClientGeneratorSettings()
 	settings.PlatformTransportMode = connect.TransportModeH1
 	// One headless client represents one independent device. Preserve the
 	// production budget within its window set without making every simulated
 	// device in this process compete for the same global transport slots.
-	if platformBudget := newSimPlatformTransportBudget(); platformBudget != nil {
+	if platformBudget != nil {
 		settings.PlatformTransportSettingsGenerator = func() *connect.PlatformTransportSettings {
 			platformSettings := connect.DefaultPlatformTransportSettings()
 			platformSettings.PlatformTransportBudget = platformBudget
@@ -458,6 +472,19 @@ func newSimClientGeneratorSettings() *connect.ApiMultiClientGeneratorSettings {
 		}
 	}
 	return settings
+}
+
+// The carriers the simulated device's windows may hold: the h1 claims of its
+// window transports (newSimClientGeneratorSettingsWithBudget) that its budget
+// holds. Its provider has a budget of its own
+// (newSimProviderPlatformTransportSettings), so no control carrier is beside
+// them. 0 without a budget, which leaves the windows unbounded.
+func simWindowCarrierCapacity(platformBudget *connect.PlatformTransportBudget) int {
+	if platformBudget == nil {
+		return 0
+	}
+	claim := connect.DefaultPlatformTransportSettings().H1MemoryReservationByteCount()
+	return windowCarrierCapacityForBudget(platformBudget.Stats(), claim, 0, 0)
 }
 
 func newSimProviderPlatformTransportSettings(log connect.Logger) *connect.PlatformTransportSettings {
