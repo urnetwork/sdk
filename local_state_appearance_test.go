@@ -33,17 +33,19 @@ func testingAppearanceLocalState(t *testing.T) *LocalState {
 }
 
 // A new install, a record nobody can read and a record that names no
-// appearance all read auto, the default.
-func TestAppearanceDefaultsToAuto(t *testing.T) {
+// appearance all read dark, the default (owner, 2026-12-07: "The default app
+// should be dark mode"); before, they read auto. A saved auto still reads
+// auto, and a choice of dark is saved.
+func TestAppearanceDefaultsToDark(t *testing.T) {
 	localState := testingAppearanceLocalState(t)
-	if appearance := localState.GetAppearance(); appearance != AppearanceAuto {
+	if appearance := localState.GetAppearance(); appearance != AppearanceDark {
 		t.Fatalf("a new install reads %q", appearance)
 	}
 	path := filepath.Join(localState.localStorageDir, appearanceFileName)
 	if err := os.WriteFile(path, []byte("sepia"), LocalStorageFilePermissions); err != nil {
 		t.Fatal(err)
 	}
-	if appearance := localState.GetAppearance(); appearance != AppearanceAuto {
+	if appearance := localState.GetAppearance(); appearance != AppearanceDark {
 		t.Fatalf("a record naming no appearance reads %q", appearance)
 	}
 	if err := os.Remove(path); err != nil {
@@ -52,8 +54,27 @@ func TestAppearanceDefaultsToAuto(t *testing.T) {
 	if err := os.Mkdir(path, LocalStorageDirectoryPermissions); err != nil {
 		t.Fatal(err)
 	}
-	if appearance := localState.GetAppearance(); appearance != AppearanceAuto {
+	if appearance := localState.GetAppearance(); appearance != AppearanceDark {
 		t.Fatalf("an unreadable record reads %q", appearance)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+
+	// a saved auto reads auto
+	if err := localState.SetAppearance(AppearanceAuto); err != nil {
+		t.Fatal(err)
+	}
+	if appearance := localState.GetAppearance(); appearance != AppearanceAuto {
+		t.Fatalf("a saved auto reads %q", appearance)
+	}
+	// a choice of dark is saved, though it is the default
+	fresh := testingAppearanceLocalState(t)
+	if err := fresh.SetAppearance(AppearanceDark); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(fresh.localStorageDir, appearanceFileName)); err != nil || string(data) != AppearanceDark {
+		t.Fatalf("a choice of dark saved %q, %v", data, err)
 	}
 }
 
@@ -76,7 +97,8 @@ func TestAppearanceSetSavesAndNotifiesEachChange(t *testing.T) {
 	if appearance := localState.GetAppearance(); appearance != AppearanceAuto {
 		t.Fatalf("reads %q after the last change to auto", appearance)
 	}
-	if heard := listener.heard(); !slices.Equal(heard, []string{AppearanceDark, AppearanceLight, AppearanceAuto}) {
+	// dark is what a new install reads: choosing it changes nothing heard
+	if heard := listener.heard(); !slices.Equal(heard, []string{AppearanceLight, AppearanceAuto}) {
 		t.Fatalf("heard %v", heard)
 	}
 
@@ -94,7 +116,7 @@ func TestAppearanceSetSavesAndNotifiesEachChange(t *testing.T) {
 	if err := localState.SetAppearance(AppearanceDark); err != nil {
 		t.Fatal(err)
 	}
-	if heard := listener.heard(); len(heard) != 4 {
+	if heard := listener.heard(); len(heard) != 3 {
 		t.Fatalf("a closed subscription still heard: %v", heard)
 	}
 }
@@ -121,5 +143,15 @@ func TestAppearanceSurvivesSignOutAndIsSetWhileSignedOut(t *testing.T) {
 	}
 	if appearance := localState.GetAppearance(); appearance != AppearanceDark {
 		t.Fatalf("a change while signed out reads %q", appearance)
+	}
+	// a saved auto survives a sign-out as auto, not the dark default
+	if err := localState.SetAppearance(AppearanceAuto); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if appearance := localState.GetAppearance(); appearance != AppearanceAuto {
+		t.Fatalf("a saved auto after a sign-out reads %q", appearance)
 	}
 }
