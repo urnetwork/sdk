@@ -13391,6 +13391,17 @@ func urnet_device_shuffle(self C.uint64_t) {
 	self_.Shuffle()
 }
 
+//export urnet_device_stop_testing_connected_providers
+func urnet_device_stop_testing_connected_providers(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_stop_testing_connected_providers")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_stop_testing_connected_providers")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.StopTestingConnectedProviders()
+	return C.bool(r0)
+}
+
 //export urnet_device_test_connected_providers
 func urnet_device_test_connected_providers(self C.uint64_t) C.int64_t {
 	defer cgoGuard("urnet_device_test_connected_providers")
@@ -24574,6 +24585,16 @@ func urnet_provider_speed_check_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
+}
+
+//export urnet_provider_speed_check_view_controller_stop_test
+func urnet_provider_speed_check_view_controller_stop_test(self C.uint64_t) {
+	defer cgoGuard("urnet_provider_speed_check_view_controller_stop_test")
+	self_, ok := resolveHandle[*sdk.ProviderSpeedCheckViewController](uint64(self), "urnet_provider_speed_check_view_controller_stop_test")
+	if !ok {
+		return
+	}
+	self_.StopTest()
 }
 
 //export urnet_provider_speed_check_view_controller_test_connected_providers
