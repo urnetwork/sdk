@@ -356,18 +356,16 @@ func TestSidecarSupportRemoteSettingsPreserveDaemonFields(t *testing.T) {
 			want:  `{"agents":false,"agent_logs":true}`,
 		},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			daemon := newTestSupportDaemon(map[string]any{sidecarControlMethodSupportSettings: test.reply})
-			support := (&Sidecar{remote: daemon}).Support()
-			if got, err := support.Settings(); err != nil || got != test.want {
-				t.Fatalf("Settings = %q, %v, want %s", got, err, test.want)
-			}
-			calls := daemon.taken()
-			if len(calls) != 1 || calls[0].method != sidecarControlMethodSupportSettings || calls[0].confirmed ||
-				testSupportParamsOf(t, calls[0]).Network != daemon.network() {
-				t.Fatalf("support.settings calls = %+v", calls)
-			}
-		})
+		daemon := newTestSupportDaemon(map[string]any{sidecarControlMethodSupportSettings: test.reply})
+		support := (&Sidecar{remote: daemon}).Support()
+		if got, err := support.Settings(); err != nil || got != test.want {
+			t.Errorf("%s: Settings = %q, %v, want %s", test.name, got, err, test.want)
+		}
+		calls := daemon.taken()
+		if len(calls) != 1 || calls[0].method != sidecarControlMethodSupportSettings || calls[0].confirmed ||
+			testSupportParamsOf(t, calls[0]).Network != daemon.network() {
+			t.Errorf("%s: support.settings calls = %+v", test.name, calls)
+		}
 	}
 }
 
