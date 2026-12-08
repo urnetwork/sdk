@@ -145,6 +145,7 @@ func TestMobileLifecycleJoinPolicyDoesNotPrefixMatch(t *testing.T) {
 func TestMobileApiOnlyControllerOmissionsAreExplicit(t *testing.T) {
 	root := t.TempDir()
 	source := strings.Join([]string{
+		"// skipped constructor AccountDeletionViewController.NewAccountDeletionViewControllerWithApi with unsupported parameter or return types",
 		"// skipped constructor AccountPreferencesViewController.NewAccountPreferencesViewControllerWithApi with unsupported parameter or return types",
 		"// skipped constructor ClientSessionViewController.NewClientSessionViewControllerWithApi with unsupported parameter or return types",
 		"// skipped constructor ClientSessionViewController.NewClientSessionViewControllerWithDevice with unsupported parameter or return types",
@@ -153,6 +154,7 @@ func TestMobileApiOnlyControllerOmissionsAreExplicit(t *testing.T) {
 		"// skipped constructor LocationsViewController.NewLocationsViewControllerWithApi with unsupported parameter or return types",
 		"// skipped constructor NetworkUserViewController.NewNetworkUserViewControllerWithApi with unsupported parameter or return types",
 		"// skipped constructor ReferralCodeViewController.NewReferralCodeViewControllerWithApi with unsupported parameter or return types",
+		"// skipped function NewAccountDeletionViewControllerWithApi with unsupported parameter or return types",
 		"// skipped function NewAccountPreferencesViewControllerWithApi with unsupported parameter or return types",
 		"// skipped function NewClientSessionViewControllerWithApi with unsupported parameter or return types",
 		"// skipped function NewClientSessionViewControllerWithDevice with unsupported parameter or return types",
