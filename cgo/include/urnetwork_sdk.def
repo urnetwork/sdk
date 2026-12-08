@@ -1067,6 +1067,7 @@ EXPORTS
 	urnet_extender_view_controller_close
 	urnet_extender_view_controller_decode_share
 	urnet_extender_view_controller_extender_status_changed
+	urnet_extender_view_controller_get_private_extender
 	urnet_extender_view_controller_get_seed_status
 	urnet_extender_view_controller_get_settings
 	urnet_extender_view_controller_get_status
@@ -1075,6 +1076,7 @@ EXPORTS
 	urnet_extender_view_controller_import_seed_file
 	urnet_extender_view_controller_import_share
 	urnet_extender_view_controller_reset_extenders
+	urnet_extender_view_controller_set_private_extender
 	urnet_extender_view_controller_set_settings
 	urnet_extender_view_controller_start
 	urnet_extender_view_controller_stop
@@ -1409,6 +1411,7 @@ EXPORTS
 	urnet_network_space_get_platform_url
 	urnet_network_space_get_platform_url_v4
 	urnet_network_space_get_platform_url_v6
+	urnet_network_space_get_private_extender
 	urnet_network_space_get_sso_google
 	urnet_network_space_get_store
 	urnet_network_space_get_vless_settings
@@ -1437,6 +1440,7 @@ EXPORTS
 	urnet_network_space_set_control_ip_family_policy
 	urnet_network_space_set_extender_gossip_mode
 	urnet_network_space_set_ingress_country_code
+	urnet_network_space_set_private_extender
 	urnet_network_space_set_vless_settings
 	urnet_network_space_to_json
 	urnet_network_user_email_sign_in
@@ -1541,6 +1545,7 @@ EXPORTS
 	urnet_parse_id
 	urnet_parse_play_install_referrer
 	urnet_parse_vless_link
+	urnet_password_long_enough
 	urnet_pay_sheet_disclosure_for
 	urnet_payment_method_allows_plan
 	urnet_payment_methods
@@ -1915,6 +1920,7 @@ EXPORTS
 	urnet_validate_ss58
 	urnet_validate_vless_settings
 	urnet_verify_payout_proof_hex
+	urnet_verify_refusal_kind_for
 	urnet_version
 	urnet_vless_fingerprints
 	urnet_vless_flows

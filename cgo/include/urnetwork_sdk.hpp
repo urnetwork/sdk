@@ -721,6 +721,7 @@ inline constexpr const char* OnboardingDestinationWidgets = "onboarding/widgets"
 inline constexpr const char* OnboardingOfferStateActive = "active";
 inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
+inline constexpr int64_t PasswordMinLength = 12;
 inline constexpr const char* PaySheetDisclosureCharge = "charge";
 inline constexpr const char* PaySheetDisclosureNone = "";
 inline constexpr const char* PaySheetDisclosureTrial = "trial";
@@ -1165,6 +1166,9 @@ inline constexpr const char* UserAuthKindEmpty = "empty";
 inline constexpr const char* UserAuthKindInvalid = "invalid";
 inline constexpr const char* UserAuthKindInvalidPhone = "invalid_phone";
 inline constexpr const char* UserAuthKindPhone = "phone";
+inline constexpr const char* VerifyRefusalKindCode = "code";
+inline constexpr const char* VerifyRefusalKindFailed = "failed";
+inline constexpr const char* VerifyRefusalKindSessionLimit = "session_limit";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeInvalidSignature = "seeker_invalid_signature";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeLookupFailed = "seeker_lookup_failed";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeTokenNotFound = "seeker_token_not_found";
@@ -29770,6 +29774,7 @@ public:
 	void close() const;
 	std::optional<ExtenderShareDecodeResult> decodeShare(const std::string& text) const;
 	void extenderStatusChanged(const std::optional<ExtenderStatus>& status) const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	std::optional<ExtenderSeedStatus> getSeedStatus() const;
 	std::optional<ExtenderSettings> getSettings() const;
 	std::optional<ExtenderStatus> getStatus() const;
@@ -29778,6 +29783,7 @@ public:
 	std::optional<ExtenderSeedImportResult> importSeedFile(const std::string& path) const;
 	std::optional<ExtenderImportResult> importShare(const std::string& text, bool use_settings) const;
 	std::optional<ExtenderSettings> resetExtenders() const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	std::optional<ExtenderSettings> setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const;
 	void start() const;
 	void stop() const;
@@ -30144,6 +30150,7 @@ public:
 	std::string getPlatformUrl() const;
 	std::string getPlatformUrlV4() const;
 	std::string getPlatformUrlV6() const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	bool getSsoGoogle() const;
 	std::string getStore() const;
 	std::optional<VlessSettings> getVlessSettings() const;
@@ -30161,6 +30168,7 @@ public:
 	void setControlIpFamilyPolicy(int64_t policy) const;
 	void setExtenderGossipMode(const std::string& mode) const;
 	std::string setIngressCountryCode(const std::string& country_code) const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	/* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 	std::string setVlessSettings(const std::optional<VlessSettings>& settings) const;
 	std::string toJson() const;
@@ -44499,6 +44507,14 @@ inline void ExtenderViewController::extenderStatusChanged(const std::optional<Ex
 	}
 	urnet_extender_view_controller_extender_status_changed(handle(), status_c);
 }
+inline std::optional<NetExtender> ExtenderViewController::getPrivateExtender() const {
+	char* r_c = urnet_extender_view_controller_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline std::optional<ExtenderSeedStatus> ExtenderViewController::getSeedStatus() const {
 	char* r_c = urnet_extender_view_controller_get_seed_status(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44562,6 +44578,10 @@ inline std::optional<ExtenderSettings> ExtenderViewController::resetExtenders() 
 		return std::nullopt;
 	}
 	return detail::parseJson<ExtenderSettings>(r_s->c_str());
+}
+inline bool ExtenderViewController::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_extender_view_controller_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::optional<ExtenderSettings> ExtenderViewController::setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const {
 	std::string hosts_json;
@@ -46278,6 +46298,14 @@ inline std::string NetworkSpace::getPlatformUrlV6() const {
 	char* r_c = urnet_network_space_get_platform_url_v6(handle());
 	return detail::takeString(r_c);
 }
+inline std::optional<NetExtender> NetworkSpace::getPrivateExtender() const {
+	char* r_c = urnet_network_space_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline bool NetworkSpace::getSsoGoogle() const {
 	bool r = urnet_network_space_get_sso_google(handle());
 	return r;
@@ -46365,6 +46393,10 @@ inline void NetworkSpace::setExtenderGossipMode(const std::string& mode) const {
 inline std::string NetworkSpace::setIngressCountryCode(const std::string& country_code) const {
 	char* r_c = urnet_network_space_set_ingress_country_code(handle(), country_code.c_str());
 	return detail::takeString(r_c);
+}
+inline bool NetworkSpace::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_network_space_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::string NetworkSpace::setVlessSettings(const std::optional<VlessSettings>& settings) const {
 	std::string settings_json;
@@ -50155,6 +50187,10 @@ inline std::optional<VlessLinkResult> parseVlessLink(const std::string& link) {
 	}
 	return detail::parseJson<VlessLinkResult>(r_s->c_str());
 }
+inline bool passwordLongEnough(const std::string& password) {
+	bool r = urnet_password_long_enough(password.c_str());
+	return r;
+}
 inline std::optional<PaySheetDisclosure> paySheetDisclosureFor(const std::optional<StripePaymentSheetResult>& result) {
 	std::string result_json;
 	const char* result_c = nullptr;
@@ -50888,6 +50924,10 @@ inline bool verifyPayoutProofHex(const std::string& root_hex, const std::string&
 	}
 	bool r = urnet_verify_payout_proof_hex(root_hex.c_str(), leaf_hex.c_str(), proof_hex_c);
 	return r;
+}
+inline std::string verifyRefusalKindFor(const std::string& call_error, bool has_result, const std::string& refusal_code, const std::string& refusal_message) {
+	char* r_c = urnet_verify_refusal_kind_for(call_error.c_str(), has_result, refusal_code.c_str(), refusal_message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<StringList> vlessFingerprints() {
 	char* r_c = urnet_vless_fingerprints();
