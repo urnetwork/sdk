@@ -3624,6 +3624,7 @@ void urnet_set_message_pool_memory_targets(int64_t packet_pool_byte_count, int64
 void urnet_set_network_country_code(const char* country_code);
 bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
 char* urnet_short_ss58(const char* address);
+char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
 char* urnet_sign_in_refusal_text(const char* message);
 char* urnet_sign_in_stack(const char* api_methods_json, const char* build_methods_json);
 double urnet_sn_claim_gas_top_up_tao(int64_t pending_claim_count);

@@ -1703,6 +1703,7 @@ EXPORTS
 	urnet_set_network_country_code
 	urnet_set_transfer_diagnostic_snapshots_enabled
 	urnet_short_ss58
+	urnet_sign_in_error_text
 	urnet_sign_in_refusal_text
 	urnet_sign_in_stack
 	urnet_sn_claim_gas_top_up_tao
