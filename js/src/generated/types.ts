@@ -798,6 +798,17 @@ export interface PerformanceProfile {
   window_size: WindowSizeSettings | null;
   allow_direct: boolean;
   post_quantum_encryption: boolean;
+  auto_window_size_limit?: number;
+  residential_only?: boolean;
+  carrier_id?: string;
+  fixed_ip_backup?: FixedIpBackupSpec | null;
+  unique_ip?: boolean;
+}
+
+export interface FixedIpBackupSpec {
+  client_id?: string;
+  location_id?: string;
+  location_group_id?: string;
 }
 
 export interface WindowSizeSettings {
