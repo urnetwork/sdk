@@ -396,6 +396,8 @@ inline constexpr const char* ControlDohErrorHttpsRequired = "control_doh_error_h
 inline constexpr const char* ControlDohErrorIpRequired = "control_doh_error_ip_required";
 inline constexpr const char* ControlDohErrorTooMany = "control_doh_error_too_many";
 inline constexpr const char* ControlDohErrorUrlInvalid = "control_doh_error_url_invalid";
+inline constexpr const char* CrashReportKindCrash = "crash";
+inline constexpr const char* CrashReportKindHang = "hang";
 inline constexpr const char* CryptoAssetBtc = "btc";
 inline constexpr const char* CryptoAssetEth = "eth";
 inline constexpr const char* CryptoAssetSol = "sol";
@@ -1206,6 +1208,8 @@ class ConnectGrid;
 class ConnectViewController;
 class ContractDetailsViewController;
 class ContractViewController;
+class CrashReportStore;
+class CrashReportViewController;
 class CryptoInvoiceViewController;
 class DataLeaderboardViewController;
 class DeviceLocal;
@@ -1397,6 +1401,7 @@ struct ContractPeerRow;
 struct ContractStats;
 struct ContractStatus;
 struct CountryMultiplier;
+struct CrashReportSnapshot;
 struct CreateAccountWalletArgs;
 struct CreateAccountWalletResult;
 struct CreateApiKeyArgs;
@@ -2919,6 +2924,12 @@ struct CountryMultiplier {
 	std::string country{};
 	std::string country_code{};
 	double reliability_multiplier{};
+};
+
+struct CrashReportSnapshot {
+	bool ShowPrompt{};
+	int64_t ReportCount{};
+	int64_t SendingCount{};
 };
 
 struct CreateAccountWalletArgs {
@@ -6645,6 +6656,8 @@ inline void to_json(nlohmann::json& j, const ContractStatus& v);
 inline void from_json(const nlohmann::json& j, ContractStatus& v);
 inline void to_json(nlohmann::json& j, const CountryMultiplier& v);
 inline void from_json(const nlohmann::json& j, CountryMultiplier& v);
+inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v);
+inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletArgs& v);
 inline void from_json(const nlohmann::json& j, CreateAccountWalletArgs& v);
 inline void to_json(nlohmann::json& j, const CreateAccountWalletResult& v);
@@ -12366,6 +12379,27 @@ inline void from_json(const nlohmann::json& j, CountryMultiplier& v) {
 	}
 	if (auto it = j.find("reliability_multiplier"); it != j.end() && !it->is_null()) {
 		it->get_to(v.reliability_multiplier);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CrashReportSnapshot& v) {
+	j = nlohmann::json::object();
+	j["ShowPrompt"] = v.ShowPrompt;
+	j["ReportCount"] = v.ReportCount;
+	j["SendingCount"] = v.SendingCount;
+}
+inline void from_json(const nlohmann::json& j, CrashReportSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ShowPrompt"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowPrompt);
+	}
+	if (auto it = j.find("ReportCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ReportCount);
+	}
+	if (auto it = j.find("SendingCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SendingCount);
 	}
 }
 
@@ -28163,6 +28197,7 @@ using ContractDetailsChangeListener = std::function<void(std::optional<ContractD
 using ContractRowsListener = std::function<void()>;
 using ContractStatsChangeListener = std::function<void(std::optional<ContractStats> contract_stats)>;
 using ContractStatusChangeListener = std::function<void(std::optional<ContractStatus> contract_status)>;
+using CrashReportListener = std::function<void(std::optional<CrashReportSnapshot> snapshot)>;
 using CreateAccountWalletCallback = std::function<void(std::optional<CreateAccountWalletResult> result, std::optional<std::string> err_param)>;
 using CreateApiKeyCallback = std::function<void(std::optional<CreateApiKeyResult> result, std::optional<std::string> err_param)>;
 using CreateProxyWgConfigCallback = std::function<void(std::optional<CreateProxyWgConfigResult> result, std::optional<std::string> err_param)>;
@@ -28759,6 +28794,7 @@ public:
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
+	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
@@ -29160,6 +29196,25 @@ public:
 	int64_t getWindowDurationSeconds() const;
 	void packetStatsChanged(const std::optional<PacketStats>& packet_stats) const;
 	void setWindowDurationSeconds(int64_t seconds) const;
+	void start() const;
+	void stop() const;
+};
+
+class CrashReportStore final : public detail::Handle {
+public:
+	CrashReportStore() = default;
+	explicit CrashReportStore(uint64_t h) : detail::Handle(h) {}
+};
+
+class CrashReportViewController final : public detail::Handle {
+public:
+	CrashReportViewController() = default;
+	explicit CrashReportViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addCrashReportListener(CrashReportListener listener) const;
+	void close() const;
+	void dontSend() const;
+	std::optional<CrashReportSnapshot> getSnapshot() const;
+	void send() const;
 	void start() const;
 	void stop() const;
 };
@@ -32201,6 +32256,34 @@ inline void oneshot_contract_status_change(void* user_data, const char* contract
 			contract_status_v = parseJson<ContractStatus>(contract_status_json);
 		}
 		(*f)(std::move(contract_status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_crash_report(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<CrashReportListener*>(user_data);
+	try {
+		std::optional<CrashReportSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<CrashReportSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_crash_report(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<CrashReportListener*>(user_data);
+	try {
+		std::optional<CrashReportSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<CrashReportSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -40630,6 +40713,10 @@ inline ClientSessionViewController Api::openClientSessionViewController() const 
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
 	return r;
 }
+inline CrashReportViewController Api::openCrashReportViewController(const CrashReportStore& store) const {
+	CrashReportViewController r(urnet_api_open_crash_report_view_controller(handle(), store.handle()));
+	return r;
+}
 inline LocationsViewController Api::openLocationsViewController() const {
 	LocationsViewController r(urnet_api_open_locations_view_controller(handle()));
 	return r;
@@ -42398,6 +42485,40 @@ inline void ContractViewController::start() const {
 }
 inline void ContractViewController::stop() const {
 	urnet_contract_view_controller_stop(handle());
+}
+inline Sub CrashReportViewController::addCrashReportListener(CrashReportListener listener) const {
+	std::shared_ptr<CrashReportListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<CrashReportListener>(std::move(listener));
+	}
+	Sub r(urnet_crash_report_view_controller_add_crash_report_listener(handle(), listener_fn ? &detail::retained_crash_report : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void CrashReportViewController::close() const {
+	urnet_crash_report_view_controller_close(handle());
+}
+inline void CrashReportViewController::dontSend() const {
+	urnet_crash_report_view_controller_dont_send(handle());
+}
+inline std::optional<CrashReportSnapshot> CrashReportViewController::getSnapshot() const {
+	char* r_c = urnet_crash_report_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<CrashReportSnapshot>(r_s->c_str());
+}
+inline void CrashReportViewController::send() const {
+	urnet_crash_report_view_controller_send(handle());
+}
+inline void CrashReportViewController::start() const {
+	urnet_crash_report_view_controller_start(handle());
+}
+inline void CrashReportViewController::stop() const {
+	urnet_crash_report_view_controller_stop(handle());
 }
 inline Sub CryptoInvoiceViewController::addCryptoInvoiceListener(CryptoInvoiceListener listener) const {
 	std::shared_ptr<CryptoInvoiceListener> listener_fn;
@@ -49186,6 +49307,10 @@ inline std::optional<ClientEvent> newConnectFirstEvent() {
 		return std::nullopt;
 	}
 	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline CrashReportStore newCrashReportStore(const std::string& dir, const std::string& platform) {
+	CrashReportStore r(urnet_new_crash_report_store(dir.c_str(), platform.c_str()));
+	return r;
 }
 inline CryptoInvoiceViewController newCryptoInvoiceViewController(const Api& api, const std::string& storage_dir) {
 	CryptoInvoiceViewController r(urnet_new_crypto_invoice_view_controller(api.handle(), storage_dir.c_str()));

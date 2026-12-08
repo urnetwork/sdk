@@ -257,6 +257,10 @@ void urnet_invoke_contract_status_change(urnet_contract_status_change_cb cb, voi
 	cb(user_data, contract_status_json);
 }
 
+void urnet_invoke_crash_report(urnet_crash_report_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_create_account_wallet(urnet_create_account_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
