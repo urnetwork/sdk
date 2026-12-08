@@ -2227,6 +2227,8 @@ def bind(lib):
     lib.urnet_extender_view_controller_decode_share.restype = c_void_p
     lib.urnet_extender_view_controller_extender_status_changed.argtypes = [c_uint64, c_char_p]
     lib.urnet_extender_view_controller_extender_status_changed.restype = None
+    lib.urnet_extender_view_controller_get_private_extender.argtypes = [c_uint64]
+    lib.urnet_extender_view_controller_get_private_extender.restype = c_void_p
     lib.urnet_extender_view_controller_get_seed_status.argtypes = [c_uint64]
     lib.urnet_extender_view_controller_get_seed_status.restype = c_void_p
     lib.urnet_extender_view_controller_get_settings.argtypes = [c_uint64]
@@ -2243,6 +2245,8 @@ def bind(lib):
     lib.urnet_extender_view_controller_import_share.restype = c_void_p
     lib.urnet_extender_view_controller_reset_extenders.argtypes = [c_uint64]
     lib.urnet_extender_view_controller_reset_extenders.restype = c_void_p
+    lib.urnet_extender_view_controller_set_private_extender.argtypes = [c_uint64, c_char_p, c_char_p]
+    lib.urnet_extender_view_controller_set_private_extender.restype = c_bool
     lib.urnet_extender_view_controller_set_settings.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p]
     lib.urnet_extender_view_controller_set_settings.restype = c_void_p
     lib.urnet_extender_view_controller_start.argtypes = [c_uint64]
@@ -2739,6 +2743,8 @@ def bind(lib):
     lib.urnet_network_space_get_platform_url_v4.restype = c_void_p
     lib.urnet_network_space_get_platform_url_v6.argtypes = [c_uint64]
     lib.urnet_network_space_get_platform_url_v6.restype = c_void_p
+    lib.urnet_network_space_get_private_extender.argtypes = [c_uint64]
+    lib.urnet_network_space_get_private_extender.restype = c_void_p
     lib.urnet_network_space_get_sso_google.argtypes = [c_uint64]
     lib.urnet_network_space_get_sso_google.restype = c_bool
     lib.urnet_network_space_get_store.argtypes = [c_uint64]
@@ -2771,6 +2777,8 @@ def bind(lib):
     lib.urnet_network_space_set_extender_gossip_mode.restype = None
     lib.urnet_network_space_set_ingress_country_code.argtypes = [c_uint64, c_char_p]
     lib.urnet_network_space_set_ingress_country_code.restype = c_void_p
+    lib.urnet_network_space_set_private_extender.argtypes = [c_uint64, c_char_p, c_char_p]
+    lib.urnet_network_space_set_private_extender.restype = c_bool
     lib.urnet_network_space_set_vless_settings.argtypes = [c_uint64, c_char_p]
     lib.urnet_network_space_set_vless_settings.restype = c_void_p
     lib.urnet_network_space_to_json.argtypes = [c_uint64, POINTER(c_void_p)]

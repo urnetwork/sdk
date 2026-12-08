@@ -29640,6 +29640,7 @@ public:
 	void close() const;
 	std::optional<ExtenderShareDecodeResult> decodeShare(const std::string& text) const;
 	void extenderStatusChanged(const std::optional<ExtenderStatus>& status) const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	std::optional<ExtenderSeedStatus> getSeedStatus() const;
 	std::optional<ExtenderSettings> getSettings() const;
 	std::optional<ExtenderStatus> getStatus() const;
@@ -29648,6 +29649,7 @@ public:
 	std::optional<ExtenderSeedImportResult> importSeedFile(const std::string& path) const;
 	std::optional<ExtenderImportResult> importShare(const std::string& text, bool use_settings) const;
 	std::optional<ExtenderSettings> resetExtenders() const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	std::optional<ExtenderSettings> setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const;
 	void start() const;
 	void stop() const;
@@ -30013,6 +30015,7 @@ public:
 	std::string getPlatformUrl() const;
 	std::string getPlatformUrlV4() const;
 	std::string getPlatformUrlV6() const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	bool getSsoGoogle() const;
 	std::string getStore() const;
 	std::optional<VlessSettings> getVlessSettings() const;
@@ -30030,6 +30033,7 @@ public:
 	void setControlIpFamilyPolicy(int64_t policy) const;
 	void setExtenderGossipMode(const std::string& mode) const;
 	std::string setIngressCountryCode(const std::string& country_code) const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	/* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 	std::string setVlessSettings(const std::optional<VlessSettings>& settings) const;
 	std::string toJson() const;
@@ -44268,6 +44272,14 @@ inline void ExtenderViewController::extenderStatusChanged(const std::optional<Ex
 	}
 	urnet_extender_view_controller_extender_status_changed(handle(), status_c);
 }
+inline std::optional<NetExtender> ExtenderViewController::getPrivateExtender() const {
+	char* r_c = urnet_extender_view_controller_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline std::optional<ExtenderSeedStatus> ExtenderViewController::getSeedStatus() const {
 	char* r_c = urnet_extender_view_controller_get_seed_status(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44331,6 +44343,10 @@ inline std::optional<ExtenderSettings> ExtenderViewController::resetExtenders() 
 		return std::nullopt;
 	}
 	return detail::parseJson<ExtenderSettings>(r_s->c_str());
+}
+inline bool ExtenderViewController::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_extender_view_controller_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::optional<ExtenderSettings> ExtenderViewController::setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const {
 	std::string hosts_json;
@@ -46043,6 +46059,14 @@ inline std::string NetworkSpace::getPlatformUrlV6() const {
 	char* r_c = urnet_network_space_get_platform_url_v6(handle());
 	return detail::takeString(r_c);
 }
+inline std::optional<NetExtender> NetworkSpace::getPrivateExtender() const {
+	char* r_c = urnet_network_space_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline bool NetworkSpace::getSsoGoogle() const {
 	bool r = urnet_network_space_get_sso_google(handle());
 	return r;
@@ -46130,6 +46154,10 @@ inline void NetworkSpace::setExtenderGossipMode(const std::string& mode) const {
 inline std::string NetworkSpace::setIngressCountryCode(const std::string& country_code) const {
 	char* r_c = urnet_network_space_set_ingress_country_code(handle(), country_code.c_str());
 	return detail::takeString(r_c);
+}
+inline bool NetworkSpace::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_network_space_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::string NetworkSpace::setVlessSettings(const std::optional<VlessSettings>& settings) const {
 	std::string settings_json;
