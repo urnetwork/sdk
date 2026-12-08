@@ -564,6 +564,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_LOCAL_STORAGE_DIRECTORY_PERMISSIONS 448
 #define URNET_LOCAL_STORAGE_FILE_PERMISSIONS 384
 #define URNET_LOCATIONS_ERROR "LOCATIONS_ERROR"
+#define URNET_LOCATIONS_FEED_NOTICE_FAILED "failed"
+#define URNET_LOCATIONS_FEED_NOTICE_LOADING "loading"
+#define URNET_LOCATIONS_FEED_NOTICE_NONE "none"
+#define URNET_LOCATIONS_FEED_NOTICE_NO_RESULTS "no_results"
 #define URNET_LOCATIONS_LOADED "LOCATIONS_LOADED"
 #define URNET_LOCATIONS_LOADING "LOCATIONS_LOADING"
 #define URNET_LOCATION_MATCH_COUNTRY "country"
@@ -2783,7 +2787,9 @@ void urnet_locations_view_controller_filter_locations(uint64_t self, const char*
 char* urnet_locations_view_controller_get_color_hex(uint64_t self, const char* code);
 char* urnet_locations_view_controller_get_filtered_location_state(uint64_t self);
 char* urnet_locations_view_controller_get_filtered_locations(uint64_t self);
+char* urnet_locations_view_controller_get_snapshot(uint64_t self);
 void urnet_locations_view_controller_set_post_quantum_encryption(uint64_t self, bool post_quantum_encryption);
+void urnet_locations_view_controller_set_query(uint64_t self, const char* query);
 void urnet_locations_view_controller_start(uint64_t self);
 void urnet_locations_view_controller_stop(uint64_t self);
 
@@ -5867,6 +5873,14 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* LocationResultList (json):
  *   = LocationResult | null[]
+ */
+
+/* LocationsSnapshot (json):
+ *   Query: string
+ *   State: string
+ *   ShowLocations: boolean
+ *   Locations: FilteredLocations | null
+ *   FeedNotice: string
  */
 
 /* LogFileInfo (json):

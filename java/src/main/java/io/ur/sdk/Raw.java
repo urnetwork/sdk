@@ -1365,7 +1365,9 @@ public interface Raw extends Library {
   Pointer urnet_locations_view_controller_get_color_hex(long a0, String a1);
   Pointer urnet_locations_view_controller_get_filtered_location_state(long a0);
   Pointer urnet_locations_view_controller_get_filtered_locations(long a0);
+  Pointer urnet_locations_view_controller_get_snapshot(long a0);
   void urnet_locations_view_controller_set_post_quantum_encryption(long a0, byte a1);
+  void urnet_locations_view_controller_set_query(long a0, String a1);
   void urnet_locations_view_controller_start(long a0);
   void urnet_locations_view_controller_stop(long a0);
   void urnet_login_view_controller_close(long a0);
