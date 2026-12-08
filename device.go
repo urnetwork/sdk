@@ -269,6 +269,21 @@ type BlockAction struct {
 	// what decided a blocked or locally routed action, one of the
 	// BlockActionReason values; empty for ordinary provider-routed traffic
 	Reason string
+
+	// The split rules activity row's reading of the action, set on the rows
+	// BlockActionViewController returns and false on an action read from the
+	// device itself. Fields rather than methods, so the c abi carries them.
+
+	// the URnetwork safety rules decided the action (IsSecurity): the row's
+	// "Safety rule" chip
+	SafetyRule bool
+	// the row offers "Route locally", a new local split rule with the action's
+	// host values: the safety rules blocked the action, its reason is one a
+	// route-local rule is offered for (RouteLocalOverridable), no override
+	// decided it or matched any of its hosts, and it has a host value for the
+	// rule. With the kill switch off, the default, the same traffic is routed
+	// locally already, so it is not offered.
+	OffersRouteLocal bool
 }
 
 // BlockAction reasons. The security reasons mean the URnetwork safety rules kept
@@ -308,10 +323,13 @@ func (self *BlockAction) IsSecurity() bool {
 	}
 }
 
-// RouteLocalOverridable reports whether a route-local override (a host or app
-// rule) can make the blocked traffic work outside the tunnel. BitTorrent and
-// non-public destinations are never overridable, so only the reasons that are
-// always a plain drop qualify.
+// RouteLocalOverridable reports whether the apps offer a route-local override
+// (a host or app rule) for the reason: an unrecognized encrypted protocol, or
+// a port that is not allowed. The safety rules drop that traffic rather than
+// refuse it outright: it never goes to a provider, and it is routed from the
+// device's own address with the kill switch off and blocked with it on.
+// BitTorrent and non-public destinations are refused whatever an override
+// says, and the other security reasons are not offered.
 func (self *BlockAction) RouteLocalOverridable() bool {
 	switch self.Reason {
 	case BlockActionReasonSecurityEncrypted, BlockActionReasonSecurityPort:

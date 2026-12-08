@@ -11,6 +11,7 @@ import (
 	"math"
 	mathrand "math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -208,6 +209,19 @@ type ConnectViewController struct {
 	snapshotVersion     uint64
 	snapshotMonitor     *connect.Monitor
 	snapshotListeners   *connect.CallbackList[ConnectSnapshotListener]
+
+	// The network space's start gate (connect_start_gate.go), shared by every
+	// controller of the space, nil for a device with no space; its state as it
+	// last told this controller, with that state's count; the count of this
+	// controller's reports of providers attached; and, once closed, that its
+	// reports are no longer taken (the gate reads it with no lock of this
+	// controller's).
+	startGate              *ConnectStartGate
+	startGateSub           Sub
+	startGateState         connectStartGateState
+	startGateStateVersion  uint64
+	startGateReportVersion uint64
+	startGateDetached      atomic.Bool
 }
 
 func newConnectViewController(ctx context.Context, device Device) *ConnectViewController {
@@ -253,6 +267,8 @@ func newConnectViewControllerWithSettings(
 	// 	vc.setConnectionStatus(DestinationSet)
 	// 	vc.setGrid()
 	// }
+	// the space's start gate, before the connection below reports to it
+	vc.listenToStartGate()
 	vc.connectLocationChangedSub = device.AddConnectLocationChangeListener(vc)
 	// the device's notice that the selection has no post-quantum exits
 	vc.listenToPostQuantumUnavailable()
@@ -314,6 +330,9 @@ func (self *ConnectViewController) ConnectLocationChanged(location *ConnectLocat
 		selectedLocationChanged = true
 		self.updateSnapshotWithLock()
 	}()
+	// before the device's contract status for the new destination reaches
+	// the gate
+	self.reportStartGate()
 
 	if selectedLocationChanged {
 		self.selectedLocationChanged(location)
@@ -346,6 +365,7 @@ func (self *ConnectViewController) Close() {
 		self.performanceProfileChangedSub.Close()
 		self.postQuantumUnavailableChangedSub.Close()
 		self.routeLocalChangedSub.Close()
+		self.stopListeningToStartGate()
 		if grid != nil {
 			grid.close()
 		}
@@ -376,6 +396,7 @@ func (self *ConnectViewController) setConnectionStatus(status ConnectionStatus) 
 		self.degradeHold.report(status, self.nowFunc())
 		self.updateSnapshotWithLock()
 	}()
+	self.reportStartGate()
 	if changed {
 		self.connectionStatusChanged()
 		self.postQuantumUnavailableUpdated()
@@ -538,6 +559,8 @@ func (self *ConnectViewController) beginGeneration(status ConnectionStatus) {
 		self.activeProviderCount = 0
 		self.updateSnapshotWithLock()
 	}()
+	// before the gesture's device call clears the contract status
+	self.reportStartGate()
 	if changed {
 		self.connectionStatusChanged()
 		self.postQuantumUnavailableUpdated()
@@ -600,6 +623,7 @@ func (self *ConnectViewController) setConnectionForGeneration(
 		self.degradeHold.report(status, self.nowFunc())
 		self.updateSnapshotWithLock()
 	}()
+	self.reportStartGate()
 	if changed {
 		self.connectionStatusChanged()
 	}
