@@ -1962,6 +1962,7 @@ public final class RawImpl implements Raw {
     byte urnet_validate_ss58(String a0);
     Pointer urnet_validate_vless_settings(String a0);
     byte urnet_verify_payout_proof_hex(String a0, String a1, String a2);
+    Pointer urnet_verify_refusal_kind_for(String a0, byte a1, String a2, String a3);
     Pointer urnet_vless_fingerprints();
     Pointer urnet_vless_flows();
     Pointer urnet_vless_networks();
@@ -3934,6 +3935,7 @@ public final class RawImpl implements Raw {
   public byte urnet_validate_ss58(String a0) { return part6.urnet_validate_ss58(a0); }
   public Pointer urnet_validate_vless_settings(String a0) { return part6.urnet_validate_vless_settings(a0); }
   public byte urnet_verify_payout_proof_hex(String a0, String a1, String a2) { return part6.urnet_verify_payout_proof_hex(a0, a1, a2); }
+  public Pointer urnet_verify_refusal_kind_for(String a0, byte a1, String a2, String a3) { return part6.urnet_verify_refusal_kind_for(a0, a1, a2, a3); }
   public Pointer urnet_vless_fingerprints() { return part6.urnet_vless_fingerprints(); }
   public Pointer urnet_vless_flows() { return part6.urnet_vless_flows(); }
   public Pointer urnet_vless_networks() { return part6.urnet_vless_networks(); }

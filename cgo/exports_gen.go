@@ -29276,6 +29276,13 @@ func urnet_verify_payout_proof_hex(rootHex *C.char, leafHex *C.char, proofHex *C
 	return C.bool(r0)
 }
 
+//export urnet_verify_refusal_kind_for
+func urnet_verify_refusal_kind_for(callError *C.char, hasResult C.bool, refusalCode *C.char, refusalMessage *C.char) *C.char {
+	defer cgoGuard("urnet_verify_refusal_kind_for")
+	r0 := sdk.VerifyRefusalKindFor(goString(callError), bool(hasResult), goString(refusalCode), goString(refusalMessage))
+	return cString(string(r0))
+}
+
 //export urnet_vless_fingerprints
 func urnet_vless_fingerprints() *C.char {
 	defer cgoGuard("urnet_vless_fingerprints")

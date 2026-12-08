@@ -1916,6 +1916,7 @@ EXPORTS
 	urnet_validate_ss58
 	urnet_validate_vless_settings
 	urnet_verify_payout_proof_hex
+	urnet_verify_refusal_kind_for
 	urnet_version
 	urnet_vless_fingerprints
 	urnet_vless_flows
