@@ -148,6 +148,7 @@ var behavioralTypes = map[string]bool{
 	"ProviderLocationsViewController":     true,
 	"ProviderSpeedCheckViewController":    true,
 	"ReferralCodeViewController":          true,
+	"ReferralCodeEntry":                   true,
 	"PointsLeaderboardViewController":     true,
 	"ProviderStatusViewController":        true,
 	"ProFeaturesViewController":           true,
