@@ -1652,6 +1652,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_bittensor_wallet_id_list();
     Pointer urnet_bittensor_wallet_injected_name(String a0);
     Pointer urnet_bittensor_wallet_transport_for(String a0, String a1);
+    Pointer urnet_block_action_override_with_route(String a0, String a1);
     Pointer urnet_browser_sign_in_error_code_of(String a0);
     Pointer urnet_browser_sign_in_refusal_text(String a0);
     Pointer urnet_build_checkout_bridge_url(String a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     void urnet_network_changed();
     Pointer urnet_network_user_email_sign_in(String a0);
     long urnet_new_async_local_state(String a0);
-    long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8);
   }
   public interface Part6 extends Library {
+    long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8);
     long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4);
     long urnet_new_client_event_queue(long a0, String a1, String a2, String a3);
     Pointer urnet_new_client_info(String a0, String a1);
@@ -1872,6 +1873,7 @@ public final class RawImpl implements Raw {
     long urnet_new_reengage_in_app(long a0, String a1, long a2);
     long urnet_new_reengage_in_app_in_dir(String a0, String a1, long a2);
     long urnet_new_referral_code_entry(long a0);
+    Pointer urnet_new_route_locally_override(String a0, String a1);
     long urnet_new_sign_in_manage_devices_view_controller(long a0, String a1, Raw.urnet_manage_devices_sign_in_retry_cb a2, Pointer a3);
     Pointer urnet_new_signup_optout_changed_event(byte a0);
     Pointer urnet_new_sn_chain_settings();
@@ -3662,6 +3664,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_bittensor_wallet_id_list() { return part5.urnet_bittensor_wallet_id_list(); }
   public Pointer urnet_bittensor_wallet_injected_name(String a0) { return part5.urnet_bittensor_wallet_injected_name(a0); }
   public Pointer urnet_bittensor_wallet_transport_for(String a0, String a1) { return part5.urnet_bittensor_wallet_transport_for(a0, a1); }
+  public Pointer urnet_block_action_override_with_route(String a0, String a1) { return part5.urnet_block_action_override_with_route(a0, a1); }
   public Pointer urnet_browser_sign_in_error_code_of(String a0) { return part5.urnet_browser_sign_in_error_code_of(a0); }
   public Pointer urnet_browser_sign_in_refusal_text(String a0) { return part5.urnet_browser_sign_in_refusal_text(a0); }
   public Pointer urnet_build_checkout_bridge_url(String a0) { return part5.urnet_build_checkout_bridge_url(a0); }
@@ -3829,7 +3832,7 @@ public final class RawImpl implements Raw {
   public void urnet_network_changed() { part5.urnet_network_changed(); }
   public Pointer urnet_network_user_email_sign_in(String a0) { return part5.urnet_network_user_email_sign_in(a0); }
   public long urnet_new_async_local_state(String a0) { return part5.urnet_new_async_local_state(a0); }
-  public long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8) { return part5.urnet_new_bittensor_local_key_flow(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
+  public long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8) { return part6.urnet_new_bittensor_local_key_flow(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
   public long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4) { return part6.urnet_new_bittensor_wallet_session(a0, a1, a2, a3, a4); }
   public long urnet_new_client_event_queue(long a0, String a1, String a2, String a3) { return part6.urnet_new_client_event_queue(a0, a1, a2, a3); }
   public Pointer urnet_new_client_info(String a0, String a1) { return part6.urnet_new_client_info(a0, a1); }
@@ -3880,6 +3883,7 @@ public final class RawImpl implements Raw {
   public long urnet_new_reengage_in_app(long a0, String a1, long a2) { return part6.urnet_new_reengage_in_app(a0, a1, a2); }
   public long urnet_new_reengage_in_app_in_dir(String a0, String a1, long a2) { return part6.urnet_new_reengage_in_app_in_dir(a0, a1, a2); }
   public long urnet_new_referral_code_entry(long a0) { return part6.urnet_new_referral_code_entry(a0); }
+  public Pointer urnet_new_route_locally_override(String a0, String a1) { return part6.urnet_new_route_locally_override(a0, a1); }
   public long urnet_new_sign_in_manage_devices_view_controller(long a0, String a1, Raw.urnet_manage_devices_sign_in_retry_cb a2, Pointer a3) { return part6.urnet_new_sign_in_manage_devices_view_controller(a0, a1, a2, a3); }
   public Pointer urnet_new_signup_optout_changed_event(byte a0) { return part6.urnet_new_signup_optout_changed_event(a0); }
   public Pointer urnet_new_sn_chain_settings() { return part6.urnet_new_sn_chain_settings(); }

@@ -48923,6 +48923,26 @@ inline std::string bittensorWalletTransportFor(const std::string& wallet_id, con
 	char* r_c = urnet_bittensor_wallet_transport_for(wallet_id.c_str(), platform.c_str());
 	return detail::takeString(r_c);
 }
+inline std::optional<BlockActionOverride> blockActionOverrideWithRoute(const std::optional<BlockActionOverride>& override, const std::optional<RouteOverride>& route_override) {
+	std::string override_json;
+	const char* override_c = nullptr;
+	if (override) {
+		override_json = nlohmann::json(*override).dump();
+		override_c = override_json.c_str();
+	}
+	std::string route_override_json;
+	const char* route_override_c = nullptr;
+	if (route_override) {
+		route_override_json = nlohmann::json(*route_override).dump();
+		route_override_c = route_override_json.c_str();
+	}
+	char* r_c = urnet_block_action_override_with_route(override_c, route_override_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BlockActionOverride>(r_s->c_str());
+}
 inline std::string browserSignInErrorCodeOf(const std::string& error_message) {
 	char* r_c = urnet_browser_sign_in_error_code_of(error_message.c_str());
 	return detail::takeString(r_c);
@@ -50543,6 +50563,20 @@ inline ReengageInApp newReengageInAppInDir(const std::string& state_dir, const s
 inline ReferralCodeEntry newReferralCodeEntry(const Api& api) {
 	ReferralCodeEntry r(urnet_new_referral_code_entry(api.handle()));
 	return r;
+}
+inline std::optional<BlockActionOverride> newRouteLocallyOverride(const std::string& override_id, const std::optional<StringList>& hosts) {
+	std::string hosts_json;
+	const char* hosts_c = nullptr;
+	if (hosts) {
+		hosts_json = nlohmann::json(*hosts).dump();
+		hosts_c = hosts_json.c_str();
+	}
+	char* r_c = urnet_new_route_locally_override(override_id.c_str(), hosts_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<BlockActionOverride>(r_s->c_str());
 }
 inline ManageDevicesViewController newSignInManageDevicesViewController(const Api& api, const std::string& network_by_jwt, ManageDevicesSignInRetry retry) {
 	std::shared_ptr<ManageDevicesSignInRetry> retry_fn;

@@ -1924,6 +1924,7 @@ module URnetwork
       attach_function :urnet_bittensor_wallet_id_list, [], :pointer, blocking: true
       attach_function :urnet_bittensor_wallet_injected_name, [:string], :pointer, blocking: true
       attach_function :urnet_bittensor_wallet_transport_for, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_block_action_override_with_route, [:string, :string], :pointer, blocking: true
       attach_function :urnet_browser_sign_in_error_code_of, [:string], :pointer, blocking: true
       attach_function :urnet_browser_sign_in_refusal_text, [:string], :pointer, blocking: true
       attach_function :urnet_build_checkout_bridge_url, [:string], :pointer, blocking: true
@@ -2142,6 +2143,7 @@ module URnetwork
       attach_function :urnet_new_reengage_in_app, [:uint64, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_reengage_in_app_in_dir, [:string, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_referral_code_entry, [:uint64], :uint64, blocking: true
+      attach_function :urnet_new_route_locally_override, [:string, :string], :pointer, blocking: true
       attach_function :urnet_new_sign_in_manage_devices_view_controller, [:uint64, :string, :urnet_manage_devices_sign_in_retry_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_signup_optout_changed_event, [:bool], :pointer, blocking: true
       attach_function :urnet_new_sn_chain_settings, [], :pointer, blocking: true
