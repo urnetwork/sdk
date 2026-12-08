@@ -74,8 +74,15 @@ func speedDownloadAddress(index int) (netip.Addr, bool) {
 }
 
 // Asks the synthetic speed server for settings.ByteCount bytes over conn and
-// reads the body, returning its speed in bytes per second. now is the clock.
-func measureSpeedDownload(conn net.Conn, settings *speedDownloadSettings, now func() time.Time) (bytesPerSecond float64, byteCount int64, err error) {
+// reads the body, returning its speed in bytes per second. now is the clock;
+// onRead, when set, hears the body's bytes so far and the time of its first
+// read after each read.
+func measureSpeedDownload(
+	conn net.Conn,
+	settings *speedDownloadSettings,
+	now func() time.Time,
+	onRead func(bodyByteCount int64, firstReadTime time.Time),
+) (bytesPerSecond float64, byteCount int64, err error) {
 	if settings.ByteCount <= 0 {
 		return 0, 0, errors.New("nothing to download")
 	}
@@ -119,10 +126,13 @@ func measureSpeedDownload(conn net.Conn, settings *speedDownloadSettings, now fu
 	buffer := make([]byte, 32*1024)
 	var firstTime, lastTime time.Time
 	var readEnd time.Time
+	// every byte of the body read, the first read's too
+	var bodyByteCount int64
 	for byteCount < settings.ByteCount {
 		n, readErr := reader.Read(buffer)
 		if 0 < n {
 			readTime := now()
+			bodyByteCount += int64(n)
 			if firstTime.IsZero() {
 				firstTime = readTime
 				if 0 < settings.ReadDuration {
@@ -133,6 +143,9 @@ func measureSpeedDownload(conn net.Conn, settings *speedDownloadSettings, now fu
 				byteCount += int64(n)
 			}
 			lastTime = readTime
+			if onRead != nil {
+				onRead(bodyByteCount, firstTime)
+			}
 			if !readEnd.IsZero() && !readTime.Before(readEnd) {
 				break
 			}
@@ -155,7 +168,8 @@ func measureSpeedDownload(conn net.Conn, settings *speedDownloadSettings, now fu
 }
 
 // Downloads through one exit: pins the address to the exit (pin returns the
-// unpin), dials it and measures. The pin holds until the download ends.
+// unpin), dials it and measures. The pin holds until the download ends. onRead
+// may be nil (measureSpeedDownload).
 func speedDownload(
 	ctx context.Context,
 	pin func(netip.Addr) func(),
@@ -163,6 +177,7 @@ func speedDownload(
 	address netip.Addr,
 	settings *speedDownloadSettings,
 	now func() time.Time,
+	onRead func(bodyByteCount int64, firstReadTime time.Time),
 ) (float64, error) {
 	unpin := pin(address)
 	defer unpin()
@@ -179,7 +194,7 @@ func speedDownload(
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
-	bytesPerSecond, _, err := measureSpeedDownload(conn, settings, now)
+	bytesPerSecond, _, err := measureSpeedDownload(conn, settings, now, onRead)
 	return bytesPerSecond, err
 }
 

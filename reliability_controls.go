@@ -559,6 +559,11 @@ type Exit struct {
 	// downloaded.
 	TestState         string
 	TestStartedMillis int64
+	// How far along the latency and the download of the exit's provider are
+	// in the latest check, 0 to 1, never back (device_local_speed_check.go): 1
+	// once each is measured.
+	TestLatencyProgress float64
+	TestSpeedProgress   float64
 }
 
 type ExitList struct {
