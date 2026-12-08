@@ -3449,6 +3449,7 @@ int64_t urnet_compare_points_leaderboard_values(const char* sort, const char* a_
 char* urnet_compute_price_equivalent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
 char* urnet_connect_link_url(const char* key_json, const char* values_json, const char* target);
 char* urnet_connect_main_control_for(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase);
+char* urnet_connection_region_order(const char* codes_json, const char* names_json, const char* language_tag);
 char* urnet_copy_dns_resolver_settings(const char* settings_json);
 char* urnet_create_payment_reference(void);
 int64_t urnet_crypto_asset_decimals(const char* asset);

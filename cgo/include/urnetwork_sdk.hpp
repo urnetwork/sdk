@@ -47649,6 +47649,26 @@ inline std::optional<ConnectMainControl> connectMainControlFor(bool failed, bool
 	}
 	return detail::parseJson<ConnectMainControl>(r_s->c_str());
 }
+inline std::optional<StringList> connectionRegionOrder(const std::optional<StringList>& codes, const std::optional<StringList>& names, const std::string& language_tag) {
+	std::string codes_json;
+	const char* codes_c = nullptr;
+	if (codes) {
+		codes_json = nlohmann::json(*codes).dump();
+		codes_c = codes_json.c_str();
+	}
+	std::string names_json;
+	const char* names_c = nullptr;
+	if (names) {
+		names_json = nlohmann::json(*names).dump();
+		names_c = names_json.c_str();
+	}
+	char* r_c = urnet_connection_region_order(codes_c, names_c, language_tag.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
 inline std::optional<DnsResolverSettings> copyDnsResolverSettings(const std::optional<DnsResolverSettings>& settings) {
 	std::string settings_json;
 	const char* settings_c = nullptr;

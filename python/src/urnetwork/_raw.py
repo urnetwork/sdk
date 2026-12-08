@@ -3433,6 +3433,8 @@ def bind(lib):
     lib.urnet_connect_link_url.restype = c_void_p
     lib.urnet_connect_main_control_for.argtypes = [c_bool, c_bool, c_bool, c_bool, c_bool]
     lib.urnet_connect_main_control_for.restype = c_void_p
+    lib.urnet_connection_region_order.argtypes = [c_char_p, c_char_p, c_char_p]
+    lib.urnet_connection_region_order.restype = c_void_p
     lib.urnet_copy_dns_resolver_settings.argtypes = [c_char_p]
     lib.urnet_copy_dns_resolver_settings.restype = c_void_p
     lib.urnet_create_payment_reference.argtypes = []

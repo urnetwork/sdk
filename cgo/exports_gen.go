@@ -10641,6 +10641,30 @@ func urnet_connect_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_connection_region_order
+func urnet_connection_region_order(codes *C.char, names *C.char, languageTag *C.char) *C.char {
+	defer cgoGuard("urnet_connection_region_order")
+	var codes_ *sdk.StringList
+	if codes != nil {
+		codes_ = &sdk.StringList{}
+		if !goJson(codes, codes_, "urnet_connection_region_order") {
+			return nil
+		}
+	}
+	var names_ *sdk.StringList
+	if names != nil {
+		names_ = &sdk.StringList{}
+		if !goJson(names, names_, "urnet_connection_region_order") {
+			return nil
+		}
+	}
+	r0 := sdk.ConnectionRegionOrder(codes_, names_, goString(languageTag))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connection_region_order")
+}
+
 //export urnet_contract_details_view_controller_add_contract_rows_listener
 func urnet_contract_details_view_controller_add_contract_rows_listener(self C.uint64_t, listener_contract_rows_changed C.urnet_contract_rows_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_contract_details_view_controller_add_contract_rows_listener")
