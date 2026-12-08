@@ -3893,6 +3893,8 @@ def bind(lib):
     lib.urnet_set_transfer_diagnostic_snapshots_enabled.restype = c_bool
     lib.urnet_short_ss58.argtypes = [c_char_p]
     lib.urnet_short_ss58.restype = c_void_p
+    lib.urnet_sign_in_error_text.argtypes = [c_char_p, c_char_p]
+    lib.urnet_sign_in_error_text.restype = c_void_p
     lib.urnet_sign_in_refusal_text.argtypes = [c_char_p]
     lib.urnet_sign_in_refusal_text.restype = c_void_p
     lib.urnet_sign_in_stack.argtypes = [c_char_p, c_char_p]

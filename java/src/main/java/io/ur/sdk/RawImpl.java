@@ -1829,6 +1829,7 @@ public final class RawImpl implements Raw {
     void urnet_set_network_country_code(String a0);
     byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
     Pointer urnet_short_ss58(String a0);
+    Pointer urnet_sign_in_error_text(String a0, String a1);
     Pointer urnet_sign_in_refusal_text(String a0);
     Pointer urnet_sign_in_stack(String a0, String a1);
     double urnet_sn_claim_gas_top_up_tao(long a0);
@@ -3710,6 +3711,7 @@ public final class RawImpl implements Raw {
   public void urnet_set_network_country_code(String a0) { part6.urnet_set_network_country_code(a0); }
   public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part6.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
   public Pointer urnet_short_ss58(String a0) { return part6.urnet_short_ss58(a0); }
+  public Pointer urnet_sign_in_error_text(String a0, String a1) { return part6.urnet_sign_in_error_text(a0, a1); }
   public Pointer urnet_sign_in_refusal_text(String a0) { return part6.urnet_sign_in_refusal_text(a0); }
   public Pointer urnet_sign_in_stack(String a0, String a1) { return part6.urnet_sign_in_stack(a0, a1); }
   public double urnet_sn_claim_gas_top_up_tao(long a0) { return part6.urnet_sn_claim_gas_top_up_tao(a0); }
