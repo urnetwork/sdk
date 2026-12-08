@@ -17,7 +17,18 @@ package sdk
 //     testing_latency while its pings run, waiting again with its latency
 //     until its download, testing_speed during the download, then done, or
 //     no_answer when it answered no ping. Before any test every row waits; a
-//     provider that joins during a test waits through it.
+//     provider that joins during a test is not in it (InTest false): it waits
+//     untested, and the next test measures it.
+//   - What you see is the current state (owner, 2026-12-08: "once all the
+//     providers you see have a result, the button should change from 'stop
+//     testing' to 'test connected providers'"). A test measures the rows
+//     present when it starts (InTest), and it ends the moment each of them
+//     still present has a result, done or no_answer: GetRunning goes false
+//     and the listener hears it. A row that leaves is not waited for, and
+//     neither is one the device's pass does not measure, which leaves the
+//     test, untested. The device's pass covers its window's exits as they
+//     were when it started, some the rows do not show, and it is stopped
+//     when the test ends, so nothing past the rows holds the test open.
 //   - A test is one pass of the device's measurement
 //     (Device.TestConnectedProviders): timed pings through each exit, whose
 //     median round trip is the provider's latency, then a download through
@@ -113,6 +124,12 @@ type ProviderSpeedResult struct {
 	// a provider with no answer.
 	LatencyProgress float64
 	SpeedProgress   float64
+	// Whether the running test measures it: true for the rows present when
+	// the test started, while it runs; false for a row that joined during the
+	// test, which waits untested for the next one, and for every row while no
+	// test runs. The apps show a spinner for a row in the test with no result
+	// yet, and a dash for a waiting row that is not in it.
+	InTest bool
 
 	// whether the speed is the test's download rather than goodput
 	testedSpeed bool
@@ -187,10 +204,14 @@ type ProviderSpeedCheckViewController struct {
 	// whether a test has completed
 	tested bool
 	// the running test: the device's latest pass start and completion before
-	// it, which its own pass reads after, and the providers it covers
+	// it, which its own pass reads after, and the rows it measures (InTest):
+	// those present when it started, less any that left or that its pass does
+	// not measure
 	baselineStartedMillis int64
 	baselineTestedMillis  int64
 	testClientIds         map[connect.Id]bool
+	// whether the running test's pass has shown which providers it measures
+	passSeen bool
 	// the rows' providers in their order, and the rows
 	order []connect.Id
 	rows  map[connect.Id]*ProviderSpeedResult
@@ -325,8 +346,9 @@ func (self *ProviderSpeedCheckViewController) GetConnected() bool {
 	return self.connected
 }
 
-// Whether a test is running, from its start to its pass's end: the button
-// reads "Testing…".
+// Whether a test is running: from its start until every row in it has a
+// result, it is stopped, or the device's pass ends. The button reads "Stop
+// testing" while it runs.
 func (self *ProviderSpeedCheckViewController) GetRunning() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -411,8 +433,10 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 		self.rows = map[connect.Id]*ProviderSpeedResult{}
 		self.applyLocationsWithLock(locations)
 		self.testClientIds = map[connect.Id]bool{}
+		self.passSeen = false
 		for _, providerId := range self.order {
 			self.testClientIds[providerId] = true
+			self.rows[providerId].InTest = true
 		}
 		return true
 	}()
@@ -450,13 +474,45 @@ func (self *ProviderSpeedCheckViewController) abandon(generation uint64) {
 		if !self.running || self.testGeneration != generation {
 			return false
 		}
-		self.running = false
-		self.testClientIds = nil
+		self.endTestWithLock()
 		return true
 	}()
 	if abandoned {
 		self.changed()
 	}
+}
+
+// Ends the running test: no row is in a test. Must be called with stateLock.
+func (self *ProviderSpeedCheckViewController) endTestWithLock() {
+	self.running = false
+	self.testClientIds = nil
+	self.passSeen = false
+	for _, row := range self.rows {
+		row.InTest = false
+	}
+}
+
+// Whether every row of the test of generation still present has a result,
+// done or no_answer, so the test is over: what you see is the current state.
+// True for a test none of whose rows is left.
+func (self *ProviderSpeedCheckViewController) testRowsAnswered(generation uint64) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.running || self.testGeneration != generation {
+		return false
+	}
+	for providerId := range self.testClientIds {
+		row := self.rows[providerId]
+		if row == nil {
+			continue
+		}
+		switch row.State {
+		case ProviderSpeedStateDone, ProviderSpeedStateNoAnswer:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // Whether the test of generation runs.
@@ -505,6 +561,11 @@ func (self *ProviderSpeedCheckViewController) poll(generation uint64) {
 		if self.refreshExits(exits, false) {
 			self.changed()
 		}
+		if self.testRowsAnswered(generation) {
+			// every row of the test has a result: it ends now
+			self.completeAnswered(generation, exits)
+			return
+		}
 	}
 }
 
@@ -523,11 +584,11 @@ func (self *ProviderSpeedCheckViewController) complete(generation uint64, exits 
 		if !self.running || self.testGeneration != generation {
 			return false
 		}
-		self.running = false
-		self.tested = true
-		self.testClientIds = nil
 		// what the test did not reach did not answer it
 		for _, row := range self.rows {
+			if !row.InTest {
+				continue
+			}
 			switch row.State {
 			case ProviderSpeedStateTestingLatency, ProviderSpeedStateTestingSpeed:
 				row.LatencyProgress = 1
@@ -539,6 +600,36 @@ func (self *ProviderSpeedCheckViewController) complete(generation uint64, exits 
 				}
 			}
 		}
+		self.endTestWithLock()
+		self.tested = true
+		self.judgeWithLock()
+		return true
+	}()
+	if completed {
+		self.changed()
+	}
+}
+
+// Ends the test of generation, every row of which has a result. The device's
+// pass stops first, so what it measures past the rows ends with the test and a
+// next test starts a pass of its own. The rows take the exits' reading as the
+// test's last: a row whose download measured nothing shows the goodput its
+// provider carried, as at the end of a pass.
+func (self *ProviderSpeedCheckViewController) completeAnswered(generation uint64, exits []*Exit) {
+	self.device.StopTestingConnectedProviders()
+	completed := func() bool {
+		self.refreshLock.Lock()
+		defer self.refreshLock.Unlock()
+		locations := self.device.GetConnectedProviderLocations().getAll()
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if !self.running || self.testGeneration != generation {
+			return false
+		}
+		self.applyLocationsWithLock(locations)
+		self.applyExitsWithLock(exits, false, true)
+		self.endTestWithLock()
+		self.tested = true
 		self.judgeWithLock()
 		return true
 	}()
@@ -579,7 +670,7 @@ func (self *ProviderSpeedCheckViewController) refreshExitsWithRefreshLock(exits 
 	before := providerSpeedRowsSnapshot(self.orderedRowsWithLock())
 	self.applyLocationsWithLock(locations)
 	if self.running {
-		self.applyExitsWithLock(exits, final)
+		self.applyExitsWithLock(exits, final, final)
 	}
 	return !slices.Equal(before, providerSpeedRowsSnapshot(self.orderedRowsWithLock()))
 }
@@ -621,11 +712,19 @@ func (self *ProviderSpeedCheckViewController) applyLocationsWithLock(locations [
 			inOrder[providerId] = true
 		}
 	}
+	// a row of the test that leaves is not waited for, and comes back as a
+	// row that joined
+	for providerId := range self.testClientIds {
+		if !inOrder[providerId] {
+			delete(self.testClientIds, providerId)
+		}
+	}
 	rows := map[connect.Id]*ProviderSpeedResult{}
 	for _, providerId := range order {
 		location := listed[providerId]
 		row := self.rows[providerId]
 		if row == nil {
+			// not in a running test: it joined during it
 			row = &ProviderSpeedResult{
 				ClientId: cloneId(location.ClientId),
 				State:    ProviderSpeedStateWaiting,
@@ -641,21 +740,46 @@ func (self *ProviderSpeedCheckViewController) applyLocationsWithLock(locations [
 	self.rows = rows
 }
 
-// Takes the running test's progress from the exits into the rows: the pass
-// that started after the test's baseline, or with final, the pass that
-// completed after it. A provider the test covers with no progress yet waits;
-// final, it did not answer. Must be called with stateLock.
-func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, final bool) {
+// Takes the running test's progress from the exits into the rows of the test:
+// the pass that started after the test's baseline, or with final, the pass
+// that completed after it. A provider the test covers with no progress yet
+// waits; final, it did not answer. With goodputFallback, a row whose download
+// measured nothing shows the goodput its provider carried. Must be called with
+// stateLock.
+func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, final bool, goodputFallback bool) {
 	byProvider := map[connect.Id][]*Exit{}
+	measured := map[connect.Id]bool{}
 	for _, exit := range exits {
 		if exit == nil || exit.ProviderClientId == nil {
 			continue
 		}
 		providerId := exit.ProviderClientId.toConnectId()
 		byProvider[providerId] = append(byProvider[providerId], exit)
+		if self.baselineStartedMillis < exit.TestStartedMillis {
+			measured[providerId] = true
+		}
+	}
+	if !self.passSeen && 0 < len(measured) {
+		// the pass shows every provider it measures at once, from its start:
+		// a row of the test it does not measure would wait for it forever,
+		// so it leaves the test, untested
+		self.passSeen = true
+		for providerId := range self.testClientIds {
+			if !measured[providerId] {
+				delete(self.testClientIds, providerId)
+				if row := self.rows[providerId]; row != nil {
+					row.InTest = false
+				}
+			}
+		}
 	}
 	for _, providerId := range self.order {
 		row := self.rows[providerId]
+		if !self.testClientIds[providerId] {
+			// not in the test: untested, whatever the pass measures of it
+			row.InTest = false
+			continue
+		}
 		values := &ProviderSpeedResult{}
 		state := ""
 		for _, exit := range byProvider[providerId] {
@@ -671,7 +795,7 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 			}
 			values.LatencyProgress = max(values.LatencyProgress, min(1, exit.TestLatencyProgress))
 			values.SpeedProgress = max(values.SpeedProgress, min(1, exit.TestSpeedProgress))
-			addProviderSpeedExit(values, exit, true, final)
+			addProviderSpeedExit(values, exit, true, goodputFallback)
 		}
 		switch {
 		case state != "":
@@ -739,9 +863,10 @@ func (self *ProviderSpeedCheckViewController) StopTest() {
 		if !self.running || self.testGeneration != generation {
 			return false
 		}
-		self.running = false
-		self.testClientIds = nil
 		for _, row := range self.rows {
+			if !row.InTest {
+				continue
+			}
 			switch row.State {
 			case ProviderSpeedStateDone, ProviderSpeedStateNoAnswer:
 				continue
@@ -759,6 +884,7 @@ func (self *ProviderSpeedCheckViewController) StopTest() {
 			row.testedSpeed = false
 			row.SpeedProgress = 0
 		}
+		self.endTestWithLock()
 		self.judgeWithLock()
 		return true
 	}()
@@ -876,6 +1002,7 @@ type providerSpeedRowSnapshot struct {
 	slow                bool
 	latencyProgress     float64
 	speedProgress       float64
+	inTest              bool
 }
 
 func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSnapshot {
@@ -895,6 +1022,7 @@ func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSn
 			slow:                row.Slow,
 			latencyProgress:     row.LatencyProgress,
 			speedProgress:       row.SpeedProgress,
+			inTest:              row.InTest,
 		})
 	}
 	return snapshot
