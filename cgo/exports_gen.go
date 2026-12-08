@@ -11856,6 +11856,16 @@ func urnet_default_proxy_device_settings() *C.char {
 	return cJson(r0, "urnet_default_proxy_device_settings")
 }
 
+//export urnet_default_referral_snapshot
+func urnet_default_referral_snapshot() *C.char {
+	defer cgoGuard("urnet_default_referral_snapshot")
+	r0 := sdk.DefaultReferralSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_referral_snapshot")
+}
+
 //export urnet_default_sign_in_methods
 func urnet_default_sign_in_methods() *C.char {
 	defer cgoGuard("urnet_default_sign_in_methods")

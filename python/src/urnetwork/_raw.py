@@ -3633,6 +3633,8 @@ def bind(lib):
     lib.urnet_default_proxy_config.restype = c_void_p
     lib.urnet_default_proxy_device_settings.argtypes = []
     lib.urnet_default_proxy_device_settings.restype = c_void_p
+    lib.urnet_default_referral_snapshot.argtypes = []
+    lib.urnet_default_referral_snapshot.restype = c_void_p
     lib.urnet_default_sign_in_methods.argtypes = []
     lib.urnet_default_sign_in_methods.restype = c_void_p
     lib.urnet_default_sn_chain_settings.argtypes = []

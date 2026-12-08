@@ -1961,6 +1961,7 @@ public interface Raw extends Library {
   Pointer urnet_default_provider_transport_settings();
   Pointer urnet_default_proxy_config();
   Pointer urnet_default_proxy_device_settings();
+  Pointer urnet_default_referral_snapshot();
   Pointer urnet_default_sign_in_methods();
   Pointer urnet_default_sn_chain_settings();
   long urnet_default_transport_mode_priority(String a0);

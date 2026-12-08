@@ -48911,6 +48911,14 @@ inline std::optional<ProxyDeviceSettings> defaultProxyDeviceSettings() {
 	}
 	return detail::parseJson<ProxyDeviceSettings>(r_s->c_str());
 }
+inline std::optional<ReferralSnapshot> defaultReferralSnapshot() {
+	char* r_c = urnet_default_referral_snapshot();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReferralSnapshot>(r_s->c_str());
+}
 inline std::optional<StringList> defaultSignInMethods() {
 	char* r_c = urnet_default_sign_in_methods();
 	auto r_s = detail::takeStringOpt(r_c);
