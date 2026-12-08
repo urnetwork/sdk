@@ -3487,6 +3487,14 @@ def bind(lib):
     lib.urnet_extender_hosts.restype = c_void_p
     lib.urnet_extender_root_public_keys.argtypes = [c_char_p, c_char_p]
     lib.urnet_extender_root_public_keys.restype = c_void_p
+    lib.urnet_feedback_email_reason_after_send.argtypes = [c_char_p, c_char_p]
+    lib.urnet_feedback_email_reason_after_send.restype = c_void_p
+    lib.urnet_feedback_send_args_for_form.argtypes = [c_char_p, c_int64, c_char_p]
+    lib.urnet_feedback_send_args_for_form.restype = c_void_p
+    lib.urnet_feedback_send_enabled.argtypes = [c_char_p, c_int64]
+    lib.urnet_feedback_send_enabled.restype = c_bool
+    lib.urnet_feedback_send_error_kind_for.argtypes = [c_char_p, c_char_p]
+    lib.urnet_feedback_send_error_kind_for.restype = c_void_p
     lib.urnet_fetch_approval_page_descriptor.argtypes = [c_char_p, c_char_p, c_int64, c_int64]
     lib.urnet_fetch_approval_page_descriptor.restype = c_void_p
     lib.urnet_find_provider_carriers_args_for_location.argtypes = [c_char_p]

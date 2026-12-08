@@ -567,6 +567,7 @@ inline constexpr const char* ExtenderSeedSourceEmbedded = "embedded";
 inline constexpr const char* ExtenderSeedSourceImport = "import";
 inline constexpr const char* ExtenderSeedSourceMirror = "mirror";
 inline constexpr const char* ExtenderSeedSourceStore = "store";
+inline constexpr const char* FeedbackSendErrorKindFailed = "failed";
 inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID_TOKEN_PARSING";
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
 inline constexpr const char* GoogleSignInFailureSourceAndroidCredential = "android_credential";
@@ -47464,6 +47465,32 @@ inline std::vector<std::string> extenderRootPublicKeys(const std::optional<Netwo
 		return std::vector<std::string>{};
 	}
 	return detail::parseJson<std::vector<std::string>>(r_s->c_str());
+}
+inline std::string feedbackEmailReasonAfterSend(const std::string& email_reason, const std::string& sent_email_reason) {
+	char* r_c = urnet_feedback_email_reason_after_send(email_reason.c_str(), sent_email_reason.c_str());
+	return detail::takeString(r_c);
+}
+inline std::optional<FeedbackSendArgs> feedbackSendArgsForForm(const std::string& message, int64_t rating, const std::string& email_reason) {
+	char* r_c = urnet_feedback_send_args_for_form(message.c_str(), rating, email_reason.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FeedbackSendArgs>(r_s->c_str());
+}
+inline bool feedbackSendEnabled(const std::string& message, int64_t rating) {
+	bool r = urnet_feedback_send_enabled(message.c_str(), rating);
+	return r;
+}
+inline std::string feedbackSendErrorKindFor(const std::optional<FeedbackSendResult>& result, const std::string& error_message) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_feedback_send_error_kind_for(result_c, error_message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<ApprovalPageFetch> fetchApprovalPageDescriptor(const std::string& descriptor_url, const std::string& user_agent, int64_t timeout_millis, int64_t max_body_bytes) {
 	char* r_c = urnet_fetch_approval_page_descriptor(descriptor_url.c_str(), user_agent.c_str(), timeout_millis, max_body_bytes);
