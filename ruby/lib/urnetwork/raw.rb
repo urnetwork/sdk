@@ -337,6 +337,7 @@ module URnetwork
       attach_function :urnet_advanced_settings_view_controller_remove_slow_providers, [:uint64], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_reset_to_defaults, [:uint64], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_carrier, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_carriers_wanted, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_fixed_ip_backup, [:uint64, :string], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_max_providers, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_min_providers, [:uint64, :int64], :void, blocking: true

@@ -146,6 +146,9 @@ protected:
 /* what a function whose result is an error id answers when the call could not run */
 inline constexpr const char* ErrorIdInternal = URNET_ERROR_ID_INTERNAL;
 
+inline constexpr const char* AdvancedRowReasonFixedIpOff = "fixed_ip_off";
+inline constexpr const char* AdvancedRowReasonNone = "";
+inline constexpr const char* AdvancedRowReasonUniqueIp = "unique_ip";
 inline constexpr const char* AdvancedSummaryKindCarrier = "carrier";
 inline constexpr const char* AdvancedSummaryKindExcludedLocations = "excluded_locations";
 inline constexpr const char* AdvancedSummaryKindFixedIpBackup = "fixed_ip_backup";
@@ -2047,11 +2050,15 @@ struct AdvancedSettingsSnapshot {
 	std::optional<AdvancedSummaryItemList> Chips;
 	std::string CarrierId{};
 	std::string CarrierName{};
+	bool CarrierEnabled{};
+	std::string CarrierReason{};
 	std::optional<AdvancedCarrierList> Carriers;
 	bool CarriersLoading{};
 	bool CarriersFailed{};
 	std::optional<ConnectLocation> FixedIpBackup;
 	bool FixedIpBackupAvailable{};
+	bool FixedIpBackupEnabled{};
+	std::string FixedIpBackupReason{};
 	std::string ExitFilterStatus{};
 	bool SpeedConnected{};
 	bool SpeedRunning{};
@@ -8343,6 +8350,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	}
 	j["CarrierId"] = v.CarrierId;
 	j["CarrierName"] = v.CarrierName;
+	j["CarrierEnabled"] = v.CarrierEnabled;
+	j["CarrierReason"] = v.CarrierReason;
 	if (v.Carriers) {
 		j["Carriers"] = *v.Carriers;
 	}
@@ -8352,6 +8361,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 		j["FixedIpBackup"] = *v.FixedIpBackup;
 	}
 	j["FixedIpBackupAvailable"] = v.FixedIpBackupAvailable;
+	j["FixedIpBackupEnabled"] = v.FixedIpBackupEnabled;
+	j["FixedIpBackupReason"] = v.FixedIpBackupReason;
 	j["ExitFilterStatus"] = v.ExitFilterStatus;
 	j["SpeedConnected"] = v.SpeedConnected;
 	j["SpeedRunning"] = v.SpeedRunning;
@@ -8404,6 +8415,12 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	if (auto it = j.find("CarrierName"); it != j.end() && !it->is_null()) {
 		it->get_to(v.CarrierName);
 	}
+	if (auto it = j.find("CarrierEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierEnabled);
+	}
+	if (auto it = j.find("CarrierReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CarrierReason);
+	}
 	if (auto it = j.find("Carriers"); it != j.end() && !it->is_null()) {
 		AdvancedCarrierList tmp{};
 		it->get_to(tmp);
@@ -8422,6 +8439,12 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	}
 	if (auto it = j.find("FixedIpBackupAvailable"); it != j.end() && !it->is_null()) {
 		it->get_to(v.FixedIpBackupAvailable);
+	}
+	if (auto it = j.find("FixedIpBackupEnabled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FixedIpBackupEnabled);
+	}
+	if (auto it = j.find("FixedIpBackupReason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FixedIpBackupReason);
 	}
 	if (auto it = j.find("ExitFilterStatus"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExitFilterStatus);
@@ -28341,6 +28364,7 @@ public:
 	void removeSlowProviders() const;
 	void resetToDefaults() const;
 	void setCarrier(const std::string& carrier_id, const std::string& carrier_name) const;
+	void setCarriersWanted(bool wanted) const;
 	void setFixedIpBackup(const std::optional<ConnectLocation>& location) const;
 	void setMaxProviders(int64_t max_providers) const;
 	void setMinProviders(int64_t min_providers) const;
@@ -39350,6 +39374,9 @@ inline void AdvancedSettingsViewController::resetToDefaults() const {
 }
 inline void AdvancedSettingsViewController::setCarrier(const std::string& carrier_id, const std::string& carrier_name) const {
 	urnet_advanced_settings_view_controller_set_carrier(handle(), carrier_id.c_str(), carrier_name.c_str());
+}
+inline void AdvancedSettingsViewController::setCarriersWanted(bool wanted) const {
+	urnet_advanced_settings_view_controller_set_carriers_wanted(handle(), wanted);
 }
 inline void AdvancedSettingsViewController::setFixedIpBackup(const std::optional<ConnectLocation>& location) const {
 	std::string location_json;

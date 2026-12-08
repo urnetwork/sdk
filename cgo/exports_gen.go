@@ -4685,6 +4685,16 @@ func urnet_advanced_settings_view_controller_set_carrier(self C.uint64_t, carrie
 	self_.SetCarrier(goString(carrierId), goString(carrierName))
 }
 
+//export urnet_advanced_settings_view_controller_set_carriers_wanted
+func urnet_advanced_settings_view_controller_set_carriers_wanted(self C.uint64_t, wanted C.bool) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_carriers_wanted")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_carriers_wanted")
+	if !ok {
+		return
+	}
+	self_.SetCarriersWanted(bool(wanted))
+}
+
 //export urnet_advanced_settings_view_controller_set_fixed_ip_backup
 func urnet_advanced_settings_view_controller_set_fixed_ip_backup(self C.uint64_t, location *C.char) {
 	defer cgoGuard("urnet_advanced_settings_view_controller_set_fixed_ip_backup")
