@@ -11903,6 +11903,23 @@ func urnet_default_tunnel_dns_setting() *C.char {
 	return cJson(r0, "urnet_default_tunnel_dns_setting")
 }
 
+//export urnet_default_verify_resend_settings
+func urnet_default_verify_resend_settings() *C.char {
+	defer cgoGuard("urnet_default_verify_resend_settings")
+	r0 := sdk.DefaultVerifyResendSettings()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_verify_resend_settings")
+}
+
+//export urnet_delete_account_error_kind_for
+func urnet_delete_account_error_kind_for(callError *C.char, hasResult C.bool, hasError C.bool) *C.char {
+	defer cgoGuard("urnet_delete_account_error_kind_for")
+	r0 := sdk.DeleteAccountErrorKindFor(goString(callError), bool(hasResult), bool(hasError))
+	return cString(string(r0))
+}
+
 //export urnet_describe_dns_lookup
 func urnet_describe_dns_lookup(dnsLookup *C.char) *C.char {
 	defer cgoGuard("urnet_describe_dns_lookup")

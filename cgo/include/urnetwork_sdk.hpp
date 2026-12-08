@@ -448,6 +448,8 @@ inline constexpr const char* DataLeaderboardLoadFailed = "failed";
 inline constexpr const char* DataLeaderboardLoadLoaded = "loaded";
 inline constexpr const char* DataLeaderboardLoadLoading = "loading";
 inline constexpr const char* DefaultTunnelDnsAddressIpv6 = "2001:db8::65:49:70:65";
+inline constexpr const char* DeleteAccountErrorKindFailed = "failed";
+inline constexpr const char* DeleteAccountErrorKindRefused = "refused";
 inline constexpr const char* DestinationSet = "DESTINATION_SET";
 inline constexpr int64_t DeviceRpcVersion = 3;
 inline constexpr int64_t DeviceRpcWsBinary = 2;
@@ -1799,6 +1801,7 @@ struct ValidateReferralCodeResult;
 struct VerifyAppleTransactionArgs;
 struct VerifyKeysResult;
 struct VerifyPlayPurchaseArgs;
+struct VerifyResendSettings;
 struct VerifySeekerNftHolderArgs;
 struct VerifySeekerNftHolderError;
 struct VerifySeekerNftHolderResult;
@@ -5820,6 +5823,7 @@ struct SnTopTile {
 	std::string kind{};
 	std::string action{};
 	bool close_to_line{};
+	bool demotion_warning{};
 };
 
 struct SnTopMeResult {
@@ -6345,6 +6349,10 @@ struct VerifyPlayPurchaseArgs {
 	std::optional<std::string> package_name;
 	std::string product_id{};
 	std::string purchase_token{};
+};
+
+struct VerifyResendSettings {
+	int64_t resend_hold_millis{};
 };
 
 struct VerifySeekerNftHolderArgs {
@@ -7468,6 +7476,8 @@ inline void to_json(nlohmann::json& j, const VerifyKeysResult& v);
 inline void from_json(const nlohmann::json& j, VerifyKeysResult& v);
 inline void to_json(nlohmann::json& j, const VerifyPlayPurchaseArgs& v);
 inline void from_json(const nlohmann::json& j, VerifyPlayPurchaseArgs& v);
+inline void to_json(nlohmann::json& j, const VerifyResendSettings& v);
+inline void from_json(const nlohmann::json& j, VerifyResendSettings& v);
 inline void to_json(nlohmann::json& j, const VerifySeekerNftHolderArgs& v);
 inline void from_json(const nlohmann::json& j, VerifySeekerNftHolderArgs& v);
 inline void to_json(nlohmann::json& j, const VerifySeekerNftHolderError& v);
@@ -25402,6 +25412,7 @@ inline void to_json(nlohmann::json& j, const SnTopTile& v) {
 	j["kind"] = v.kind;
 	j["action"] = v.action;
 	j["close_to_line"] = v.close_to_line;
+	j["demotion_warning"] = v.demotion_warning;
 }
 inline void from_json(const nlohmann::json& j, SnTopTile& v) {
 	if (!j.is_object()) {
@@ -25415,6 +25426,9 @@ inline void from_json(const nlohmann::json& j, SnTopTile& v) {
 	}
 	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
 		it->get_to(v.close_to_line);
+	}
+	if (auto it = j.find("demotion_warning"); it != j.end() && !it->is_null()) {
+		it->get_to(v.demotion_warning);
 	}
 }
 
@@ -27812,6 +27826,19 @@ inline void from_json(const nlohmann::json& j, VerifyPlayPurchaseArgs& v) {
 	}
 	if (auto it = j.find("purchase_token"); it != j.end() && !it->is_null()) {
 		it->get_to(v.purchase_token);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const VerifyResendSettings& v) {
+	j = nlohmann::json::object();
+	j["resend_hold_millis"] = v.resend_hold_millis;
+}
+inline void from_json(const nlohmann::json& j, VerifyResendSettings& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("resend_hold_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.resend_hold_millis);
 	}
 }
 
@@ -48926,6 +48953,18 @@ inline std::optional<TunnelDnsSetting> defaultTunnelDnsSetting() {
 		return std::nullopt;
 	}
 	return detail::parseJson<TunnelDnsSetting>(r_s->c_str());
+}
+inline std::optional<VerifyResendSettings> defaultVerifyResendSettings() {
+	char* r_c = urnet_default_verify_resend_settings();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<VerifyResendSettings>(r_s->c_str());
+}
+inline std::string deleteAccountErrorKindFor(const std::string& call_error, bool has_result, bool has_error) {
+	char* r_c = urnet_delete_account_error_kind_for(call_error.c_str(), has_result, has_error);
+	return detail::takeString(r_c);
 }
 inline std::optional<DnsLookupSummary> describeDnsLookup(const std::optional<DnsLookup>& dns_lookup) {
 	std::string dns_lookup_json;
