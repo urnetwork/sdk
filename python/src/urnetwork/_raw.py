@@ -3558,6 +3558,8 @@ def bind(lib):
     lib.urnet_bittensor_wallet_injected_name.restype = c_void_p
     lib.urnet_bittensor_wallet_transport_for.argtypes = [c_char_p, c_char_p]
     lib.urnet_bittensor_wallet_transport_for.restype = c_void_p
+    lib.urnet_block_action_override_with_route.argtypes = [c_char_p, c_char_p]
+    lib.urnet_block_action_override_with_route.restype = c_void_p
     lib.urnet_browser_sign_in_error_code_of.argtypes = [c_char_p]
     lib.urnet_browser_sign_in_error_code_of.restype = c_void_p
     lib.urnet_browser_sign_in_refusal_text.argtypes = [c_char_p]
@@ -3994,6 +3996,8 @@ def bind(lib):
     lib.urnet_new_reengage_in_app_in_dir.restype = c_uint64
     lib.urnet_new_referral_code_entry.argtypes = [c_uint64]
     lib.urnet_new_referral_code_entry.restype = c_uint64
+    lib.urnet_new_route_locally_override.argtypes = [c_char_p, c_char_p]
+    lib.urnet_new_route_locally_override.restype = c_void_p
     lib.urnet_new_sign_in_manage_devices_view_controller.argtypes = [c_uint64, c_char_p, urnet_manage_devices_sign_in_retry_cb, c_void_p]
     lib.urnet_new_sign_in_manage_devices_view_controller.restype = c_uint64
     lib.urnet_new_signup_optout_changed_event.argtypes = [c_bool]
