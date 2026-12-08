@@ -100,6 +100,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 /* ----- constants ----- */
 
+#define URNET_ADVANCED_ROW_REASON_FIXED_IP_OFF "fixed_ip_off"
+#define URNET_ADVANCED_ROW_REASON_NONE ""
+#define URNET_ADVANCED_ROW_REASON_UNIQUE_IP "unique_ip"
 #define URNET_ADVANCED_SUMMARY_KIND_CARRIER "carrier"
 #define URNET_ADVANCED_SUMMARY_KIND_EXCLUDED_LOCATIONS "excluded_locations"
 #define URNET_ADVANCED_SUMMARY_KIND_FIXED_IP_BACKUP "fixed_ip_backup"
@@ -1662,6 +1665,7 @@ void urnet_advanced_settings_view_controller_remove_provider(uint64_t self, cons
 void urnet_advanced_settings_view_controller_remove_slow_providers(uint64_t self);
 void urnet_advanced_settings_view_controller_reset_to_defaults(uint64_t self);
 void urnet_advanced_settings_view_controller_set_carrier(uint64_t self, const char* carrier_id, const char* carrier_name);
+void urnet_advanced_settings_view_controller_set_carriers_wanted(uint64_t self, bool wanted);
 void urnet_advanced_settings_view_controller_set_fixed_ip_backup(uint64_t self, const char* location_json);
 void urnet_advanced_settings_view_controller_set_max_providers(uint64_t self, int64_t max_providers);
 void urnet_advanced_settings_view_controller_set_min_providers(uint64_t self, int64_t min_providers);
@@ -3902,11 +3906,15 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Chips: AdvancedSummaryItemList | null
  *   CarrierId: string
  *   CarrierName: string
+ *   CarrierEnabled: boolean
+ *   CarrierReason: string
  *   Carriers: AdvancedCarrierList | null
  *   CarriersLoading: boolean
  *   CarriersFailed: boolean
  *   FixedIpBackup: ConnectLocation | null
  *   FixedIpBackupAvailable: boolean
+ *   FixedIpBackupEnabled: boolean
+ *   FixedIpBackupReason: string
  *   ExitFilterStatus: string
  *   SpeedConnected: boolean
  *   SpeedRunning: boolean
