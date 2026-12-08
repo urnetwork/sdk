@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,7 +41,7 @@ type testing_hostedNeverLocalDevice struct {
 	received chan []byte
 }
 
-func testing_newHostedNeverLocalDevice(t *testing.T, hosted bool) *testing_hostedNeverLocalDevice {
+func testing_newHostedNeverLocalDevice(t *testing.T, hosted bool, configure ...func(*DeviceLocalSettings)) *testing_hostedNeverLocalDevice {
 	t.Helper()
 	fixture := testingPairedAuthSpace(t)
 	fixture.seedDistinctLogin(t)
@@ -60,6 +61,9 @@ func testing_newHostedNeverLocalDevice(t *testing.T, hosted bool) *testing_hoste
 			}
 			return nil, errors.New("the test dials nothing")
 		},
+	}
+	for _, apply := range configure {
+		apply(settings)
 	}
 	device, err := newDeviceLocalWithOverrides(
 		fixture.networkSpace,
@@ -206,5 +210,53 @@ func TestDeviceKeepsAllowedSafetyDropAndSmtpLocal(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("the local route did not dial %v", want)
 		}
+	}
+}
+
+// A hosted device's host learns of a refused port 25 packet through
+// HostedSmtpAttempt, once per multi client, with nothing of the packet; the
+// packets stay blocked. The window client settings carry the hook for a hosted
+// device only.
+func TestHostedDeviceSmtpAttemptCallsTheHost(t *testing.T) {
+	attemptCount := atomic.Int64{}
+	hosted := testing_newHostedNeverLocalDevice(t, true, func(settings *DeviceLocalSettings) {
+		settings.HostedSmtpAttempt = func() {
+			attemptCount.Add(1)
+		}
+	})
+	for i, destinationIp := range []net.IP{testing_hostedNeverLocalSmtpIp, net.ParseIP("10.0.0.25"), net.ParseIP("127.0.0.1")} {
+		if hosted.sendSyn(destinationIp, 25) {
+			t.Fatalf("the hosted device took smtp to %s", destinationIp)
+		}
+		if count := attemptCount.Load(); count != 1 {
+			t.Fatalf("smtp %d: the host was called %d times, want once", i, count)
+		}
+	}
+	if stats := hosted.device.GetPacketStats(); stats.LocalEgressPacketCount != 0 || stats.BlockEgressPacketCount != 3 {
+		t.Fatalf("local %d block %d, want the three blocked", stats.LocalEgressPacketCount, stats.BlockEgressPacketCount)
+	}
+
+	app := DefaultDeviceLocalSettings()
+	app.HostedSmtpAttempt = func() {}
+	settings := connect.DefaultMultiClientSettings()
+	applyDeviceLocalWindowClientSettings(settings, app)
+	if settings.NeverLocalSmtpAttempt != nil {
+		t.Fatal("an app device's multi client carries the hosted smtp hook")
+	}
+}
+
+// A device that is not hosted routes port 25 locally and never calls the hook.
+func TestDeviceSmtpCallsNoHostedAttempt(t *testing.T) {
+	attemptCount := atomic.Int64{}
+	app := testing_newHostedNeverLocalDevice(t, false, func(settings *DeviceLocalSettings) {
+		settings.HostedSmtpAttempt = func() {
+			attemptCount.Add(1)
+		}
+	})
+	if !app.sendSyn(testing_hostedNeverLocalSmtpIp, 25) {
+		t.Fatal("smtp was not routed locally")
+	}
+	if count := attemptCount.Load(); count != 0 {
+		t.Fatalf("a device that is not hosted called the hook %d times", count)
 	}
 }
