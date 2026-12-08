@@ -58,6 +58,7 @@ urnet_client_session_cb = CFUNCTYPE(None, c_void_p, c_uint64)
 urnet_commit_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_connect_change_cb = CFUNCTYPE(None, c_void_p, c_bool)
 urnet_connect_location_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
+urnet_connect_snapshot_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_connected_provider_location_change_cb = CFUNCTYPE(None, c_void_p)
 urnet_connection_status_cb = CFUNCTYPE(None, c_void_p)
 urnet_contract_details_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
@@ -1067,6 +1068,8 @@ def bind(lib):
     lib.urnet_connect_view_controller_add_post_quantum_unavailable_listener.restype = c_uint64
     lib.urnet_connect_view_controller_add_selected_location_listener.argtypes = [c_uint64, urnet_selected_location_cb, c_void_p]
     lib.urnet_connect_view_controller_add_selected_location_listener.restype = c_uint64
+    lib.urnet_connect_view_controller_add_snapshot_listener.argtypes = [c_uint64, urnet_connect_snapshot_cb, c_void_p]
+    lib.urnet_connect_view_controller_add_snapshot_listener.restype = c_uint64
     lib.urnet_connect_view_controller_close.argtypes = [c_uint64]
     lib.urnet_connect_view_controller_close.restype = None
     lib.urnet_connect_view_controller_connect.argtypes = [c_uint64, c_char_p]
@@ -1093,6 +1096,8 @@ def bind(lib):
     lib.urnet_connect_view_controller_get_post_quantum_unavailable.restype = c_void_p
     lib.urnet_connect_view_controller_get_selected_location.argtypes = [c_uint64]
     lib.urnet_connect_view_controller_get_selected_location.restype = c_void_p
+    lib.urnet_connect_view_controller_get_snapshot.argtypes = [c_uint64]
+    lib.urnet_connect_view_controller_get_snapshot.restype = c_void_p
     lib.urnet_connect_view_controller_start.argtypes = [c_uint64]
     lib.urnet_connect_view_controller_start.restype = None
     lib.urnet_connect_view_controller_stop.argtypes = [c_uint64]
@@ -3389,6 +3394,8 @@ def bind(lib):
     lib.urnet_compute_price_equivalent.restype = c_void_p
     lib.urnet_connect_link_url.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_connect_link_url.restype = c_void_p
+    lib.urnet_connect_main_control_for.argtypes = [c_bool, c_bool, c_bool, c_bool, c_bool]
+    lib.urnet_connect_main_control_for.restype = c_void_p
     lib.urnet_copy_dns_resolver_settings.argtypes = [c_char_p]
     lib.urnet_copy_dns_resolver_settings.restype = c_void_p
     lib.urnet_create_payment_reference.argtypes = []

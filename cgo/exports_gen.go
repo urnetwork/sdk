@@ -894,6 +894,20 @@ func (self *cAdapterConnectLocationChangeListener) ConnectLocationChanged(locati
 	}
 }
 
+type cAdapterConnectSnapshotListener struct {
+	cbConnectSnapshotChanged C.urnet_connect_snapshot_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterConnectSnapshotListener) ConnectSnapshotChanged(snapshot *sdk.ConnectSnapshot) {
+	defer cgoGuard("urnet_connect_snapshot_cb")
+	snapshot_ := cJson(snapshot, "urnet_connect_snapshot_cb")
+	C.urnet_invoke_connect_snapshot(self.cbConnectSnapshotChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterConnectedProviderLocationChangeListener struct {
 	cbConnectedProviderLocationsChanged C.urnet_connected_provider_location_change_cb
 	userData                            unsafe.Pointer
@@ -10085,6 +10099,16 @@ func urnet_connect_link_url(key *C.char, values *C.char, target *C.char) *C.char
 	return cString(string(r0))
 }
 
+//export urnet_connect_main_control_for
+func urnet_connect_main_control_for(failed C.bool, sessionUp C.bool, disconnectRequested C.bool, outOfBalance C.bool, confirmingPurchase C.bool) *C.char {
+	defer cgoGuard("urnet_connect_main_control_for")
+	r0 := sdk.ConnectMainControlFor(bool(failed), bool(sessionUp), bool(disconnectRequested), bool(outOfBalance), bool(confirmingPurchase))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connect_main_control_for")
+}
+
 //export urnet_connect_view_controller_add_connection_status_listener
 func urnet_connect_view_controller_add_connection_status_listener(self C.uint64_t, listener_connection_status_changed C.urnet_connection_status_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_connect_view_controller_add_connection_status_listener")
@@ -10172,6 +10196,21 @@ func urnet_connect_view_controller_add_selected_location_listener(self C.uint64_
 		listener_ = &cAdapterSelectedLocationListener{cbSelectedLocationChanged: listener_selected_location_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSelectedLocationListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_connect_view_controller_add_snapshot_listener
+func urnet_connect_view_controller_add_snapshot_listener(self C.uint64_t, listener_connect_snapshot_changed C.urnet_connect_snapshot_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_connect_view_controller_add_snapshot_listener")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_add_snapshot_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ConnectSnapshotListener
+	if listener_connect_snapshot_changed != nil {
+		listener_ = &cAdapterConnectSnapshotListener{cbConnectSnapshotChanged: listener_connect_snapshot_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddSnapshotListener(listener_)
 	return C.uint64_t(newHandle(r0))
 }
 
@@ -10336,6 +10375,20 @@ func urnet_connect_view_controller_get_selected_location(self C.uint64_t) *C.cha
 		return nil
 	}
 	return cJson(r0, "urnet_connect_view_controller_get_selected_location")
+}
+
+//export urnet_connect_view_controller_get_snapshot
+func urnet_connect_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_connect_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connect_view_controller_get_snapshot")
 }
 
 //export urnet_connect_view_controller_start
