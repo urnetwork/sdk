@@ -2142,6 +2142,7 @@ module URnetwork
       attach_function :urnet_parse_id, [:string, :pointer], :pointer, blocking: true
       attach_function :urnet_parse_play_install_referrer, [:string], :pointer, blocking: true
       attach_function :urnet_parse_vless_link, [:string], :pointer, blocking: true
+      attach_function :urnet_password_long_enough, [:string], :bool, blocking: true
       attach_function :urnet_pay_sheet_disclosure_for, [:string], :pointer, blocking: true
       attach_function :urnet_payment_method_allows_plan, [:string, :string], :bool, blocking: true
       attach_function :urnet_payment_methods, [:string, :string], :pointer, blocking: true

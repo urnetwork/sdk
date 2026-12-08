@@ -1541,6 +1541,7 @@ EXPORTS
 	urnet_parse_id
 	urnet_parse_play_install_referrer
 	urnet_parse_vless_link
+	urnet_password_long_enough
 	urnet_pay_sheet_disclosure_for
 	urnet_payment_method_allows_plan
 	urnet_payment_methods

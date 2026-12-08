@@ -675,6 +675,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_O_AUTH_PLATFORM_LINUX "linux"
 #define URNET_O_AUTH_PLATFORM_MACOS "macos"
 #define URNET_O_AUTH_PLATFORM_WINDOWS "windows"
+#define URNET_PASSWORD_MIN_LENGTH 12
 #define URNET_PAYMENT_FAILED_ACTION_PAY_WITH_CRYPTO "payment_failed_pay_with_crypto"
 #define URNET_PAYMENT_FAILED_ACTION_RETRY "payment_failed_retry"
 #define URNET_PAYMENT_FAILED_ACTION_UPDATE_PAYMENT "payment_past_due_update_payment"
@@ -3792,6 +3793,7 @@ char* urnet_parse_hotspot_proxy_devices_link(const char* link);
 char* urnet_parse_id(const char* src, char** out_error);
 char* urnet_parse_play_install_referrer(const char* referrer);
 char* urnet_parse_vless_link(const char* link);
+bool urnet_password_long_enough(const char* password);
 char* urnet_pay_sheet_disclosure_for(const char* result_json);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
 char* urnet_payment_methods(const char* assets_json, const char* items_json);
