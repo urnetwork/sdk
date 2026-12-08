@@ -29,7 +29,8 @@
 // an auth key, an OAuth client's secret, a SCIM bearer, a webhook's signing key, a switched network's sign-in token, a
 // checkout's client secret), are in that action's answer alone: the state never holds one, and nothing here logs an
 // answer, a request or a credential (I-7, I-13). An action's error is for a request that does not parse alone; a
-// refusal is an answer.
+// refusal is an answer. MembersForMemberWithApi (sidecar_team_member_reader.go) reads one page of the people on an Api
+// the caller passes, under this Sidecar's verified enrollment of the member the app expects.
 //
 // No MCP session, hook or harness reaches this: it is the app's own, its every call the person's act in the app's UI,
 // so a removal's MemberRevoke goes confirmed (D-CORE-13). The server's role gate decides what each route answers; a role
@@ -155,7 +156,9 @@ type SidecarTeam struct {
 	cancel   context.CancelFunc
 	settings *sidecarTeamSettings
 	core     sidecarTeamCore
-	owner    *Sidecar
+	// the Sidecar whose Team() made this, whose core a member-bound read captures (sidecar_team_member_reader.go); nil
+	// for a team a test made, whose member-bound reads answer unavailable
+	owner *Sidecar
 	// takes one word that the state should be read again, dropped while one waits
 	wake chan struct{}
 	// the refresh's wait, time.After but where a test drives it

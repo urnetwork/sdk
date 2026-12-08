@@ -1,5 +1,25 @@
 //go:build !ios_extension && !sidecar_http && !js
 
+// The Team People page's member-bound read (AN-86 of the Android needs; android-ui-account-team's TM1), on an Api the
+// caller passes rather than the one SetApi set, for the member the app expects, under this Sidecar's own verified
+// enrollment (the core's CaptureMemberTeamScope):
+//
+//	MembersForMemberWithApi(api, expectedMemberId, json)   {"after"}: a page of the team's people as Members answers it,
+//	                          {"ok", "members", "more"} or {"ok": false, "code", "message"}, each role the signed one
+//	                          where the captured config signs it, and me on the expected member's own row alone
+//
+// Before anything is sent it captures the Api's network credential with its generation and backing LocalState (that
+// store's observation of the credential and its sign-in epochs), the Api's installed GET and that installation's epoch,
+// and this Sidecar's core, and refuses (credential, wrong_member, wrong_network) unless the credential names the expected
+// member in this Sidecar's network. It then captures the core's scope for that member, which the call's deadline lets
+// wait for a write in flight on the same keychain; closing the Api, the Team, the Sidecar or the backing store ends that
+// wait. The GET carries the captured credential over the captured transport, and the whole capture is checked again,
+// taking no busy lock, at dispatch, after the reply and before an answer leaves: any change (a sign-in, even with the
+// same bytes, a new GET, a store closed or replaced, a moved config, an ended enrollment or generation) refuses with
+// session_changed, closed or unavailable and publishes nothing. A confirmed 401 ends exactly the captured credential, as
+// any admin call's does, and only while the capture holds. A read changes no Team state and tells no listener, and
+// nothing here logs a request, an answer or a credential (I-7, I-13).
+
 package sdk
 
 import (
@@ -35,7 +55,7 @@ type sidecarTeamMemberRead struct {
 	clientStrategy *connect.ClientStrategy
 }
 
-// MembersForMemberWithApi reads one page on the opening member's API and local verified enrollment.
+// One page on the opening member's API and this Sidecar's verified local enrollment (the file's comment).
 func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId string, requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
@@ -272,7 +292,7 @@ type teamMemberDispatchRefusal struct {
 	refusal *sidecarTeamRefusal
 }
 
-// Error supplies the bounded local refusal.
+// The bounded local refusal.
 func (self *teamMemberDispatchRefusal) Error() string {
 	return self.refusal.Message
 }
