@@ -1271,6 +1271,7 @@ module URnetwork
       attach_function :urnet_extender_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_extender_view_controller_decode_share, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_extender_view_controller_extender_status_changed, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_extender_view_controller_get_private_extender, [:uint64], :pointer, blocking: true
       attach_function :urnet_extender_view_controller_get_seed_status, [:uint64], :pointer, blocking: true
       attach_function :urnet_extender_view_controller_get_settings, [:uint64], :pointer, blocking: true
       attach_function :urnet_extender_view_controller_get_status, [:uint64], :pointer, blocking: true
@@ -1279,6 +1280,7 @@ module URnetwork
       attach_function :urnet_extender_view_controller_import_seed_file, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_extender_view_controller_import_share, [:uint64, :string, :bool], :pointer, blocking: true
       attach_function :urnet_extender_view_controller_reset_extenders, [:uint64], :pointer, blocking: true
+      attach_function :urnet_extender_view_controller_set_private_extender, [:uint64, :string, :string], :bool, blocking: true
       attach_function :urnet_extender_view_controller_set_settings, [:uint64, :string, :string, :string], :pointer, blocking: true
       attach_function :urnet_extender_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_extender_view_controller_stop, [:uint64], :void, blocking: true
@@ -1528,6 +1530,7 @@ module URnetwork
       attach_function :urnet_network_space_get_platform_url, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_platform_url_v4, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_platform_url_v6, [:uint64], :pointer, blocking: true
+      attach_function :urnet_network_space_get_private_extender, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_sso_google, [:uint64], :bool, blocking: true
       attach_function :urnet_network_space_get_store, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_vless_settings, [:uint64], :pointer, blocking: true
@@ -1544,6 +1547,7 @@ module URnetwork
       attach_function :urnet_network_space_set_control_ip_family_policy, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_network_space_set_extender_gossip_mode, [:uint64, :string], :void, blocking: true
       attach_function :urnet_network_space_set_ingress_country_code, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_network_space_set_private_extender, [:uint64, :string, :string], :bool, blocking: true
       attach_function :urnet_network_space_set_vless_settings, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_network_space_to_json, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_network_space_manager_add_active_network_space_change_listener, [:uint64, :urnet_active_network_space_change_cb, :pointer], :uint64, blocking: true
@@ -1612,7 +1616,9 @@ module URnetwork
       attach_function :urnet_points_leaderboard_view_controller_total_ranked, [:uint64], :int64, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener, [:uint64, :urnet_post_quantum_identity_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_post_quantum_identity_view_controller_get_own_identity, [:uint64], :pointer, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_get_provider_identities, [:uint64], :pointer, blocking: true
+      attach_function :urnet_post_quantum_identity_view_controller_get_provider_identity_rows, [:uint64], :pointer, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_get_public_identity_key_hash, [:uint64], :pointer, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_provider_identities_changed, [:uint64], :void, blocking: true
       attach_function :urnet_post_quantum_identity_view_controller_start, [:uint64], :void, blocking: true
@@ -1665,6 +1671,7 @@ module URnetwork
       attach_function :urnet_provider_status_view_controller_get_appearance_total, [:uint64], :int64, blocking: true
       attach_function :urnet_provider_status_view_controller_get_appearances, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_status_view_controller_get_appearances_per_minute, [:uint64], :pointer, blocking: true
+      attach_function :urnet_provider_status_view_controller_get_demand_view, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_status_view_controller_get_is_loaded, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_status_view_controller_get_is_loading, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_status_view_controller_get_last_fetch_error, [:uint64], :pointer, blocking: true
@@ -1956,11 +1963,14 @@ module URnetwork
       attach_function :urnet_default_provider_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_config, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_device_settings, [], :pointer, blocking: true
+      attach_function :urnet_default_referral_snapshot, [], :pointer, blocking: true
       attach_function :urnet_default_sign_in_methods, [], :pointer, blocking: true
       attach_function :urnet_default_sn_chain_settings, [], :pointer, blocking: true
       attach_function :urnet_default_transport_mode_priority, [:string], :int64, blocking: true
       attach_function :urnet_default_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_tunnel_dns_setting, [], :pointer, blocking: true
+      attach_function :urnet_default_verify_resend_settings, [], :pointer, blocking: true
+      attach_function :urnet_delete_account_error_kind_for, [:string, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_describe_dns_lookup, [:string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_settings, [:string, :string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_status, [:string, :string], :pointer, blocking: true
@@ -2155,11 +2165,13 @@ module URnetwork
       attach_function :urnet_pro_features_status_for, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_email_problem, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_set_result_error, [:string], :pointer, blocking: true
+      attach_function :urnet_provider_demand_view_for, [:bool, :bool, :string], :pointer, blocking: true
       attach_function :urnet_public_identity_key_hash, [:pointer, :int32], :pointer, blocking: true
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
       attach_function :urnet_purchase_report_store_id, [:string, :string], :pointer, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
+      attach_function :urnet_redeemed_balance_codes_of, [:string], :pointer, blocking: true
       attach_function :urnet_reengage_reasons, [], :pointer, blocking: true
       attach_function :urnet_reengage_reminder_keys, [], :pointer, blocking: true
       attach_function :urnet_referral_code_complete, [:string], :bool, blocking: true
@@ -2193,6 +2205,7 @@ module URnetwork
       attach_function :urnet_sn_claim_transactions_for, [:string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_claims_for, [:string, :string, :int64, :urnet_sn_claims_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_claims_read_error_kind, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_sn_claims_total_after_read, [:string, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_sn_ctf_client_of, [:string], :pointer, blocking: true
       attach_function :urnet_sn_ctf_client_of_response, [:int64, :string, :bool], :pointer, blocking: true
       attach_function :urnet_sn_fleet_binding_digest, [:string, :pointer], :pointer, blocking: true

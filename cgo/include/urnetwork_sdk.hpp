@@ -196,12 +196,14 @@ inline constexpr const char* AuthVerifySendErrorCodeSendFailed = "verify_send_fa
 inline constexpr const char* BalanceCodeKindData = "data";
 inline constexpr const char* BalanceCodeKindProGift = "pro_gift";
 inline constexpr int64_t BalanceCodeLength = 26;
+inline constexpr const char* BalanceCodeRedeemErrorCodeAlreadyRedeemed = "already_redeemed";
 inline constexpr const char* BalanceCodeRedeemErrorCodeOwnGift = "gift_own_gift";
 inline constexpr const char* BalanceCodeRedeemErrorCodeWelcomeOffer = "gift_welcome_offer";
 inline constexpr const char* BalanceCodeRedeemOutcomeAlreadyRedeemed = "already_redeemed";
 inline constexpr const char* BalanceCodeRedeemOutcomeInvalid = "invalid";
 inline constexpr const char* BalanceCodeRedeemOutcomeOwnGift = "own_gift";
 inline constexpr const char* BalanceCodeRedeemOutcomeRedeemed = "redeemed";
+inline constexpr const char* BalanceCodeRedeemOutcomeRedeemedElsewhere = "redeemed_elsewhere";
 inline constexpr const char* BalanceCodeRedeemOutcomeUnknown = "unknown";
 inline constexpr const char* BalanceCodeRedeemOutcomeWelcomeOffer = "welcome_offer";
 inline constexpr const char* BittensorChainErrorWrongChain = "bittensor_wrong_chain";
@@ -447,6 +449,8 @@ inline constexpr const char* DataLeaderboardLoadFailed = "failed";
 inline constexpr const char* DataLeaderboardLoadLoaded = "loaded";
 inline constexpr const char* DataLeaderboardLoadLoading = "loading";
 inline constexpr const char* DefaultTunnelDnsAddressIpv6 = "2001:db8::65:49:70:65";
+inline constexpr const char* DeleteAccountErrorKindFailed = "failed";
+inline constexpr const char* DeleteAccountErrorKindRefused = "refused";
 inline constexpr const char* DestinationSet = "DESTINATION_SET";
 inline constexpr int64_t DeviceRpcVersion = 3;
 inline constexpr int64_t DeviceRpcWsBinary = 2;
@@ -798,6 +802,10 @@ inline constexpr int64_t ProvideModePublic = 3;
 inline constexpr int64_t ProvideModeStream = 4;
 inline constexpr const char* ProvideNetworkModeAll = "all";
 inline constexpr const char* ProvideNetworkModeWiFi = "wifi";
+inline constexpr const char* ProviderDemandAreaBars = "bars";
+inline constexpr const char* ProviderDemandAreaEmpty = "empty";
+inline constexpr const char* ProviderDemandAreaLoading = "loading";
+inline constexpr const char* ProviderDemandAreaUnavailable = "unavailable";
 inline constexpr const char* ProviderEgressFail = "fail";
 inline constexpr const char* ProviderEgressPass = "pass";
 inline constexpr const char* ProviderEgressUnprobed = "unprobed";
@@ -1604,6 +1612,7 @@ struct PointsLeaderboardRow;
 struct PointsLeaderboardMe;
 struct PointsLeaderboardResult;
 struct PointsLeaderboardScrollLabelParts;
+struct PostQuantumIdentityRow;
 struct PostQuantumUnavailable;
 struct PriceEquivalent;
 struct PriceTier;
@@ -1617,6 +1626,7 @@ struct ProvideShareStatus;
 struct ProviderAdmission;
 struct ProviderAppearanceHistogram;
 struct ProviderCarrier;
+struct ProviderDemandView;
 struct ProviderFamilyTransportStatus;
 struct ProviderGridPoint;
 struct ProviderIdentity;
@@ -1682,6 +1692,7 @@ struct SnClaimRelayResult;
 struct SnClaimStatusResult;
 struct SnEpochSchedule;
 struct SnClaimsResult;
+struct SnClaimsTotal;
 struct SnWallet;
 struct SnConnectWalletResult;
 struct SnCtfClientRole;
@@ -1797,6 +1808,7 @@ struct ValidateReferralCodeResult;
 struct VerifyAppleTransactionArgs;
 struct VerifyKeysResult;
 struct VerifyPlayPurchaseArgs;
+struct VerifyResendSettings;
 struct VerifySeekerNftHolderArgs;
 struct VerifySeekerNftHolderError;
 struct VerifySeekerNftHolderResult;
@@ -1876,6 +1888,7 @@ using NetworkPeerList = std::vector<NetworkPeer>;
 using NetworkSpaceList = std::vector<nlohmann::json>;
 using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
 using PointsLeaderboardRowList = std::vector<PointsLeaderboardRow>;
+using PostQuantumIdentityRowList = std::vector<PostQuantumIdentityRow>;
 using ProbeResultList = std::vector<ProbeResult>;
 using ProvideSecretKeyList = std::vector<ProvideSecretKey>;
 using ProviderCarrierList = std::vector<ProviderCarrier>;
@@ -4204,6 +4217,7 @@ struct ManageDevicesSnapshot {
 	std::optional<std::string> RemovingClientId;
 	std::string ErrorId{};
 	int64_t AddRetryCount{};
+	bool ConnectingThisDevice{};
 	std::optional<ProFeaturesStatus> ProFeatures;
 };
 
@@ -4749,6 +4763,14 @@ struct PointsLeaderboardScrollLabelParts {
 	int64_t tier_percent{};
 };
 
+struct PostQuantumIdentityRow {
+	std::optional<std::string> ClientId;
+	std::string PublicKey{};
+	std::string PublicKeyHash{};
+	std::string DisplayHash{};
+	std::string GroupedHash{};
+};
+
 struct PostQuantumUnavailable {
 	std::optional<ConnectLocation> location;
 };
@@ -4851,6 +4873,12 @@ struct ProviderCarrier {
 	std::string carrier_id{};
 	std::string name{};
 	int64_t provider_count{};
+};
+
+struct ProviderDemandView {
+	std::string Area{};
+	bool ShowsWhy{};
+	bool OffersRetry{};
 };
 
 struct ProviderFamilyTransportStatus {
@@ -5400,6 +5428,11 @@ struct SnClaimsResult {
 	std::optional<SnError> error;
 };
 
+struct SnClaimsTotal {
+	bool known{};
+	int64_t claimable_rao{};
+};
+
 struct SnWallet {
 	std::string coldkey_ss58{};
 	std::optional<std::string> client_id;
@@ -5808,6 +5841,7 @@ struct SnTopTile {
 	std::string kind{};
 	std::string action{};
 	bool close_to_line{};
+	bool demotion_warning{};
 };
 
 struct SnTopMeResult {
@@ -6333,6 +6367,10 @@ struct VerifyPlayPurchaseArgs {
 	std::optional<std::string> package_name;
 	std::string product_id{};
 	std::string purchase_token{};
+};
+
+struct VerifyResendSettings {
+	int64_t resend_hold_millis{};
 };
 
 struct VerifySeekerNftHolderArgs {
@@ -7068,6 +7106,8 @@ inline void to_json(nlohmann::json& j, const PointsLeaderboardResult& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardResult& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardScrollLabelParts& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardScrollLabelParts& v);
+inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v);
+inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v);
 inline void to_json(nlohmann::json& j, const PostQuantumUnavailable& v);
 inline void from_json(const nlohmann::json& j, PostQuantumUnavailable& v);
 inline void to_json(nlohmann::json& j, const PriceEquivalent& v);
@@ -7094,6 +7134,8 @@ inline void to_json(nlohmann::json& j, const ProviderAppearanceHistogram& v);
 inline void from_json(const nlohmann::json& j, ProviderAppearanceHistogram& v);
 inline void to_json(nlohmann::json& j, const ProviderCarrier& v);
 inline void from_json(const nlohmann::json& j, ProviderCarrier& v);
+inline void to_json(nlohmann::json& j, const ProviderDemandView& v);
+inline void from_json(const nlohmann::json& j, ProviderDemandView& v);
 inline void to_json(nlohmann::json& j, const ProviderFamilyTransportStatus& v);
 inline void from_json(const nlohmann::json& j, ProviderFamilyTransportStatus& v);
 inline void to_json(nlohmann::json& j, const ProviderGridPoint& v);
@@ -7224,6 +7266,8 @@ inline void to_json(nlohmann::json& j, const SnEpochSchedule& v);
 inline void from_json(const nlohmann::json& j, SnEpochSchedule& v);
 inline void to_json(nlohmann::json& j, const SnClaimsResult& v);
 inline void from_json(const nlohmann::json& j, SnClaimsResult& v);
+inline void to_json(nlohmann::json& j, const SnClaimsTotal& v);
+inline void from_json(const nlohmann::json& j, SnClaimsTotal& v);
 inline void to_json(nlohmann::json& j, const SnWallet& v);
 inline void from_json(const nlohmann::json& j, SnWallet& v);
 inline void to_json(nlohmann::json& j, const SnConnectWalletResult& v);
@@ -7454,6 +7498,8 @@ inline void to_json(nlohmann::json& j, const VerifyKeysResult& v);
 inline void from_json(const nlohmann::json& j, VerifyKeysResult& v);
 inline void to_json(nlohmann::json& j, const VerifyPlayPurchaseArgs& v);
 inline void from_json(const nlohmann::json& j, VerifyPlayPurchaseArgs& v);
+inline void to_json(nlohmann::json& j, const VerifyResendSettings& v);
+inline void from_json(const nlohmann::json& j, VerifyResendSettings& v);
 inline void to_json(nlohmann::json& j, const VerifySeekerNftHolderArgs& v);
 inline void from_json(const nlohmann::json& j, VerifySeekerNftHolderArgs& v);
 inline void to_json(nlohmann::json& j, const VerifySeekerNftHolderError& v);
@@ -17948,6 +17994,7 @@ inline void to_json(nlohmann::json& j, const ManageDevicesSnapshot& v) {
 	}
 	j["ErrorId"] = v.ErrorId;
 	j["AddRetryCount"] = v.AddRetryCount;
+	j["ConnectingThisDevice"] = v.ConnectingThisDevice;
 	if (v.ProFeatures) {
 		j["ProFeatures"] = *v.ProFeatures;
 	}
@@ -17977,6 +18024,9 @@ inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 	}
 	if (auto it = j.find("AddRetryCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.AddRetryCount);
+	}
+	if (auto it = j.find("ConnectingThisDevice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ConnectingThisDevice);
 	}
 	if (auto it = j.find("ProFeatures"); it != j.end() && !it->is_null()) {
 		ProFeaturesStatus tmp{};
@@ -20623,6 +20673,39 @@ inline void from_json(const nlohmann::json& j, PointsLeaderboardScrollLabelParts
 	}
 }
 
+inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v) {
+	j = nlohmann::json::object();
+	if (v.ClientId) {
+		j["ClientId"] = *v.ClientId;
+	}
+	j["PublicKey"] = v.PublicKey;
+	j["PublicKeyHash"] = v.PublicKeyHash;
+	j["DisplayHash"] = v.DisplayHash;
+	j["GroupedHash"] = v.GroupedHash;
+}
+inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ClientId"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ClientId = std::move(tmp);
+	}
+	if (auto it = j.find("PublicKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PublicKey);
+	}
+	if (auto it = j.find("PublicKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PublicKeyHash);
+	}
+	if (auto it = j.find("DisplayHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DisplayHash);
+	}
+	if (auto it = j.find("GroupedHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.GroupedHash);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const PostQuantumUnavailable& v) {
 	j = nlohmann::json::object();
 	if (v.location) {
@@ -21133,6 +21216,27 @@ inline void from_json(const nlohmann::json& j, ProviderCarrier& v) {
 	}
 	if (auto it = j.find("provider_count"); it != j.end() && !it->is_null()) {
 		it->get_to(v.provider_count);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ProviderDemandView& v) {
+	j = nlohmann::json::object();
+	j["Area"] = v.Area;
+	j["ShowsWhy"] = v.ShowsWhy;
+	j["OffersRetry"] = v.OffersRetry;
+}
+inline void from_json(const nlohmann::json& j, ProviderDemandView& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Area"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Area);
+	}
+	if (auto it = j.find("ShowsWhy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowsWhy);
+	}
+	if (auto it = j.find("OffersRetry"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OffersRetry);
 	}
 }
 
@@ -23485,6 +23589,23 @@ inline void from_json(const nlohmann::json& j, SnClaimsResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SnClaimsTotal& v) {
+	j = nlohmann::json::object();
+	j["known"] = v.known;
+	j["claimable_rao"] = v.claimable_rao;
+}
+inline void from_json(const nlohmann::json& j, SnClaimsTotal& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("known"); it != j.end() && !it->is_null()) {
+		it->get_to(v.known);
+	}
+	if (auto it = j.find("claimable_rao"); it != j.end() && !it->is_null()) {
+		it->get_to(v.claimable_rao);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnWallet& v) {
 	j = nlohmann::json::object();
 	j["coldkey_ss58"] = v.coldkey_ss58;
@@ -25351,6 +25472,7 @@ inline void to_json(nlohmann::json& j, const SnTopTile& v) {
 	j["kind"] = v.kind;
 	j["action"] = v.action;
 	j["close_to_line"] = v.close_to_line;
+	j["demotion_warning"] = v.demotion_warning;
 }
 inline void from_json(const nlohmann::json& j, SnTopTile& v) {
 	if (!j.is_object()) {
@@ -25364,6 +25486,9 @@ inline void from_json(const nlohmann::json& j, SnTopTile& v) {
 	}
 	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
 		it->get_to(v.close_to_line);
+	}
+	if (auto it = j.find("demotion_warning"); it != j.end() && !it->is_null()) {
+		it->get_to(v.demotion_warning);
 	}
 }
 
@@ -27764,6 +27889,19 @@ inline void from_json(const nlohmann::json& j, VerifyPlayPurchaseArgs& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const VerifyResendSettings& v) {
+	j = nlohmann::json::object();
+	j["resend_hold_millis"] = v.resend_hold_millis;
+}
+inline void from_json(const nlohmann::json& j, VerifyResendSettings& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("resend_hold_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.resend_hold_millis);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const VerifySeekerNftHolderArgs& v) {
 	j = nlohmann::json::object();
 	if (v.wallet_address) {
@@ -29777,6 +29915,7 @@ public:
 	void close() const;
 	std::optional<ExtenderShareDecodeResult> decodeShare(const std::string& text) const;
 	void extenderStatusChanged(const std::optional<ExtenderStatus>& status) const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	std::optional<ExtenderSeedStatus> getSeedStatus() const;
 	std::optional<ExtenderSettings> getSettings() const;
 	std::optional<ExtenderStatus> getStatus() const;
@@ -29785,6 +29924,7 @@ public:
 	std::optional<ExtenderSeedImportResult> importSeedFile(const std::string& path) const;
 	std::optional<ExtenderImportResult> importShare(const std::string& text, bool use_settings) const;
 	std::optional<ExtenderSettings> resetExtenders() const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	std::optional<ExtenderSettings> setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const;
 	void start() const;
 	void stop() const;
@@ -30151,6 +30291,7 @@ public:
 	std::string getPlatformUrl() const;
 	std::string getPlatformUrlV4() const;
 	std::string getPlatformUrlV6() const;
+	std::optional<NetExtender> getPrivateExtender() const;
 	bool getSsoGoogle() const;
 	std::string getStore() const;
 	std::optional<VlessSettings> getVlessSettings() const;
@@ -30168,6 +30309,7 @@ public:
 	void setControlIpFamilyPolicy(int64_t policy) const;
 	void setExtenderGossipMode(const std::string& mode) const;
 	std::string setIngressCountryCode(const std::string& country_code) const;
+	bool setPrivateExtender(const std::string& ip, const std::string& secret) const;
 	/* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 	std::string setVlessSettings(const std::optional<VlessSettings>& settings) const;
 	std::string toJson() const;
@@ -30275,7 +30417,9 @@ public:
 	explicit PostQuantumIdentityViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addPostQuantumIdentityListener(PostQuantumIdentityListener listener) const;
 	void close() const;
+	std::optional<PostQuantumIdentityRow> getOwnIdentity() const;
 	std::optional<ProviderIdentityList> getProviderIdentities() const;
+	std::optional<PostQuantumIdentityRowList> getProviderIdentityRows() const;
 	std::string getPublicIdentityKeyHash() const;
 	void providerIdentitiesChanged() const;
 	void start() const;
@@ -30364,6 +30508,7 @@ public:
 	int64_t getAppearanceTotal() const;
 	std::optional<ProviderAppearanceHistogram> getAppearances() const;
 	std::optional<Int64List> getAppearancesPerMinute() const;
+	std::optional<ProviderDemandView> getDemandView() const;
 	bool getIsLoaded() const;
 	bool getIsLoading() const;
 	std::string getLastFetchError() const;
@@ -44513,6 +44658,14 @@ inline void ExtenderViewController::extenderStatusChanged(const std::optional<Ex
 	}
 	urnet_extender_view_controller_extender_status_changed(handle(), status_c);
 }
+inline std::optional<NetExtender> ExtenderViewController::getPrivateExtender() const {
+	char* r_c = urnet_extender_view_controller_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline std::optional<ExtenderSeedStatus> ExtenderViewController::getSeedStatus() const {
 	char* r_c = urnet_extender_view_controller_get_seed_status(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -44576,6 +44729,10 @@ inline std::optional<ExtenderSettings> ExtenderViewController::resetExtenders() 
 		return std::nullopt;
 	}
 	return detail::parseJson<ExtenderSettings>(r_s->c_str());
+}
+inline bool ExtenderViewController::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_extender_view_controller_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::optional<ExtenderSettings> ExtenderViewController::setSettings(const std::string& dns_name, const std::string& gossip_url, const std::optional<StringList>& hosts) const {
 	std::string hosts_json;
@@ -46292,6 +46449,14 @@ inline std::string NetworkSpace::getPlatformUrlV6() const {
 	char* r_c = urnet_network_space_get_platform_url_v6(handle());
 	return detail::takeString(r_c);
 }
+inline std::optional<NetExtender> NetworkSpace::getPrivateExtender() const {
+	char* r_c = urnet_network_space_get_private_extender(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<NetExtender>(r_s->c_str());
+}
 inline bool NetworkSpace::getSsoGoogle() const {
 	bool r = urnet_network_space_get_sso_google(handle());
 	return r;
@@ -46379,6 +46544,10 @@ inline void NetworkSpace::setExtenderGossipMode(const std::string& mode) const {
 inline std::string NetworkSpace::setIngressCountryCode(const std::string& country_code) const {
 	char* r_c = urnet_network_space_set_ingress_country_code(handle(), country_code.c_str());
 	return detail::takeString(r_c);
+}
+inline bool NetworkSpace::setPrivateExtender(const std::string& ip, const std::string& secret) const {
+	bool r = urnet_network_space_set_private_extender(handle(), ip.c_str(), secret.c_str());
+	return r;
 }
 inline std::string NetworkSpace::setVlessSettings(const std::optional<VlessSettings>& settings) const {
 	std::string settings_json;
@@ -46785,6 +46954,14 @@ inline Sub PostQuantumIdentityViewController::addPostQuantumIdentityListener(Pos
 inline void PostQuantumIdentityViewController::close() const {
 	urnet_post_quantum_identity_view_controller_close(handle());
 }
+inline std::optional<PostQuantumIdentityRow> PostQuantumIdentityViewController::getOwnIdentity() const {
+	char* r_c = urnet_post_quantum_identity_view_controller_get_own_identity(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PostQuantumIdentityRow>(r_s->c_str());
+}
 inline std::optional<ProviderIdentityList> PostQuantumIdentityViewController::getProviderIdentities() const {
 	char* r_c = urnet_post_quantum_identity_view_controller_get_provider_identities(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -46792,6 +46969,14 @@ inline std::optional<ProviderIdentityList> PostQuantumIdentityViewController::ge
 		return std::nullopt;
 	}
 	return detail::parseJson<ProviderIdentityList>(r_s->c_str());
+}
+inline std::optional<PostQuantumIdentityRowList> PostQuantumIdentityViewController::getProviderIdentityRows() const {
+	char* r_c = urnet_post_quantum_identity_view_controller_get_provider_identity_rows(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PostQuantumIdentityRowList>(r_s->c_str());
 }
 inline std::string PostQuantumIdentityViewController::getPublicIdentityKeyHash() const {
 	char* r_c = urnet_post_quantum_identity_view_controller_get_public_identity_key_hash(handle());
@@ -47041,6 +47226,14 @@ inline std::optional<Int64List> ProviderStatusViewController::getAppearancesPerM
 		return std::nullopt;
 	}
 	return detail::parseJson<Int64List>(r_s->c_str());
+}
+inline std::optional<ProviderDemandView> ProviderStatusViewController::getDemandView() const {
+	char* r_c = urnet_provider_status_view_controller_get_demand_view(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProviderDemandView>(r_s->c_str());
 }
 inline bool ProviderStatusViewController::getIsLoaded() const {
 	bool r = urnet_provider_status_view_controller_get_is_loaded(handle());
@@ -48803,6 +48996,14 @@ inline std::optional<ProxyDeviceSettings> defaultProxyDeviceSettings() {
 	}
 	return detail::parseJson<ProxyDeviceSettings>(r_s->c_str());
 }
+inline std::optional<ReferralSnapshot> defaultReferralSnapshot() {
+	char* r_c = urnet_default_referral_snapshot();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReferralSnapshot>(r_s->c_str());
+}
 inline std::optional<StringList> defaultSignInMethods() {
 	char* r_c = urnet_default_sign_in_methods();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -48838,6 +49039,18 @@ inline std::optional<TunnelDnsSetting> defaultTunnelDnsSetting() {
 		return std::nullopt;
 	}
 	return detail::parseJson<TunnelDnsSetting>(r_s->c_str());
+}
+inline std::optional<VerifyResendSettings> defaultVerifyResendSettings() {
+	char* r_c = urnet_default_verify_resend_settings();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<VerifyResendSettings>(r_s->c_str());
+}
+inline std::string deleteAccountErrorKindFor(const std::string& call_error, bool has_result, bool has_error) {
+	char* r_c = urnet_delete_account_error_kind_for(call_error.c_str(), has_result, has_error);
+	return detail::takeString(r_c);
 }
 inline std::optional<DnsLookupSummary> describeDnsLookup(const std::optional<DnsLookup>& dns_lookup) {
 	std::string dns_lookup_json;
@@ -50269,6 +50482,20 @@ inline std::string productUpdatesSetResultError(const std::optional<AccountPrefe
 	char* r_c = urnet_product_updates_set_result_error(result_c);
 	return detail::takeString(r_c);
 }
+inline std::optional<ProviderDemandView> providerDemandViewFor(bool loaded, bool fetch_failed, const std::optional<ProviderStatus>& status) {
+	std::string status_json;
+	const char* status_c = nullptr;
+	if (status) {
+		status_json = nlohmann::json(*status).dump();
+		status_c = status_json.c_str();
+	}
+	char* r_c = urnet_provider_demand_view_for(loaded, fetch_failed, status_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProviderDemandView>(r_s->c_str());
+}
 inline std::string publicIdentityKeyHash(const uint8_t* public_key, int32_t public_key_len) {
 	char* r_c = urnet_public_identity_key_hash(public_key, public_key_len);
 	return detail::takeString(r_c);
@@ -50300,6 +50527,20 @@ inline std::string purchaseReportStoreId(const std::optional<VerifyStorePurchase
 inline std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {
 	char* r_c = urnet_record_tunnel_recovery_stage(stage.c_str(), result.c_str(), intended, consumer_present, has_location, provider_count, generation);
 	return detail::takeString(r_c);
+}
+inline std::optional<RedeemedBalanceCodeList> redeemedBalanceCodesOf(const std::optional<GetNetworkRedeemedBalanceCodesResult>& list_result) {
+	std::string list_result_json;
+	const char* list_result_c = nullptr;
+	if (list_result) {
+		list_result_json = nlohmann::json(*list_result).dump();
+		list_result_c = list_result_json.c_str();
+	}
+	char* r_c = urnet_redeemed_balance_codes_of(list_result_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<RedeemedBalanceCodeList>(r_s->c_str());
 }
 inline std::optional<StringList> reengageReasons() {
 	char* r_c = urnet_reengage_reasons();
@@ -50522,6 +50763,20 @@ inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const st
 inline std::string snClaimsReadErrorKind(const std::string& code, const std::string& message) {
 	char* r_c = urnet_sn_claims_read_error_kind(code.c_str(), message.c_str());
 	return detail::takeString(r_c);
+}
+inline std::optional<SnClaimsTotal> snClaimsTotalAfterRead(const std::optional<SnClaimsTotal>& before, bool answered, int64_t claimable_rao) {
+	std::string before_json;
+	const char* before_c = nullptr;
+	if (before) {
+		before_json = nlohmann::json(*before).dump();
+		before_c = before_json.c_str();
+	}
+	char* r_c = urnet_sn_claims_total_after_read(before_c, answered, claimable_rao);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SnClaimsTotal>(r_s->c_str());
 }
 inline std::optional<SnCtfClientResult> snCtfClientOf(const std::string& answer_json) {
 	char* r_c = urnet_sn_ctf_client_of(answer_json.c_str());

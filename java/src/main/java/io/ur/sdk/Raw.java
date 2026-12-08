@@ -1272,6 +1272,7 @@ public interface Raw extends Library {
   void urnet_extender_view_controller_close(long a0);
   Pointer urnet_extender_view_controller_decode_share(long a0, String a1);
   void urnet_extender_view_controller_extender_status_changed(long a0, String a1);
+  Pointer urnet_extender_view_controller_get_private_extender(long a0);
   Pointer urnet_extender_view_controller_get_seed_status(long a0);
   Pointer urnet_extender_view_controller_get_settings(long a0);
   Pointer urnet_extender_view_controller_get_status(long a0);
@@ -1280,6 +1281,7 @@ public interface Raw extends Library {
   Pointer urnet_extender_view_controller_import_seed_file(long a0, String a1);
   Pointer urnet_extender_view_controller_import_share(long a0, String a1, byte a2);
   Pointer urnet_extender_view_controller_reset_extenders(long a0);
+  byte urnet_extender_view_controller_set_private_extender(long a0, String a1, String a2);
   Pointer urnet_extender_view_controller_set_settings(long a0, String a1, String a2, String a3);
   void urnet_extender_view_controller_start(long a0);
   void urnet_extender_view_controller_stop(long a0);
@@ -1529,6 +1531,7 @@ public interface Raw extends Library {
   Pointer urnet_network_space_get_platform_url(long a0);
   Pointer urnet_network_space_get_platform_url_v4(long a0);
   Pointer urnet_network_space_get_platform_url_v6(long a0);
+  Pointer urnet_network_space_get_private_extender(long a0);
   byte urnet_network_space_get_sso_google(long a0);
   Pointer urnet_network_space_get_store(long a0);
   Pointer urnet_network_space_get_vless_settings(long a0);
@@ -1545,6 +1548,7 @@ public interface Raw extends Library {
   void urnet_network_space_set_control_ip_family_policy(long a0, long a1);
   void urnet_network_space_set_extender_gossip_mode(long a0, String a1);
   Pointer urnet_network_space_set_ingress_country_code(long a0, String a1);
+  byte urnet_network_space_set_private_extender(long a0, String a1, String a2);
   Pointer urnet_network_space_set_vless_settings(long a0, String a1);
   Pointer urnet_network_space_to_json(long a0, PointerByReference a1);
   long urnet_network_space_manager_add_active_network_space_change_listener(long a0, urnet_active_network_space_change_cb a1, Pointer a2);
@@ -1613,7 +1617,9 @@ public interface Raw extends Library {
   long urnet_points_leaderboard_view_controller_total_ranked(long a0);
   long urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener(long a0, urnet_post_quantum_identity_cb a1, Pointer a2);
   void urnet_post_quantum_identity_view_controller_close(long a0);
+  Pointer urnet_post_quantum_identity_view_controller_get_own_identity(long a0);
   Pointer urnet_post_quantum_identity_view_controller_get_provider_identities(long a0);
+  Pointer urnet_post_quantum_identity_view_controller_get_provider_identity_rows(long a0);
   Pointer urnet_post_quantum_identity_view_controller_get_public_identity_key_hash(long a0);
   void urnet_post_quantum_identity_view_controller_provider_identities_changed(long a0);
   void urnet_post_quantum_identity_view_controller_start(long a0);
@@ -1666,6 +1672,7 @@ public interface Raw extends Library {
   long urnet_provider_status_view_controller_get_appearance_total(long a0);
   Pointer urnet_provider_status_view_controller_get_appearances(long a0);
   Pointer urnet_provider_status_view_controller_get_appearances_per_minute(long a0);
+  Pointer urnet_provider_status_view_controller_get_demand_view(long a0);
   byte urnet_provider_status_view_controller_get_is_loaded(long a0);
   byte urnet_provider_status_view_controller_get_is_loading(long a0);
   Pointer urnet_provider_status_view_controller_get_last_fetch_error(long a0);
@@ -1957,11 +1964,14 @@ public interface Raw extends Library {
   Pointer urnet_default_provider_transport_settings();
   Pointer urnet_default_proxy_config();
   Pointer urnet_default_proxy_device_settings();
+  Pointer urnet_default_referral_snapshot();
   Pointer urnet_default_sign_in_methods();
   Pointer urnet_default_sn_chain_settings();
   long urnet_default_transport_mode_priority(String a0);
   Pointer urnet_default_transport_settings();
   Pointer urnet_default_tunnel_dns_setting();
+  Pointer urnet_default_verify_resend_settings();
+  Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2);
   Pointer urnet_describe_dns_lookup(String a0);
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);
@@ -2156,11 +2166,13 @@ public interface Raw extends Library {
   Pointer urnet_pro_features_status_for(String a0);
   Pointer urnet_product_updates_email_problem(String a0);
   Pointer urnet_product_updates_set_result_error(String a0);
+  Pointer urnet_provider_demand_view_for(byte a0, byte a1, String a2);
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);
   Pointer urnet_purchase_report_store_id(String a0, String a1);
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
+  Pointer urnet_redeemed_balance_codes_of(String a0);
   Pointer urnet_reengage_reasons();
   Pointer urnet_reengage_reminder_keys();
   byte urnet_referral_code_complete(String a0);
@@ -2194,6 +2206,7 @@ public interface Raw extends Library {
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
   Pointer urnet_sn_claims_read_error_kind(String a0, String a1);
+  Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2);
   Pointer urnet_sn_ctf_client_of(String a0);
   Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2);
   Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1);

@@ -2255,6 +2255,8 @@ def bind(lib):
     lib.urnet_extender_view_controller_decode_share.restype = c_void_p
     lib.urnet_extender_view_controller_extender_status_changed.argtypes = [c_uint64, c_char_p]
     lib.urnet_extender_view_controller_extender_status_changed.restype = None
+    lib.urnet_extender_view_controller_get_private_extender.argtypes = [c_uint64]
+    lib.urnet_extender_view_controller_get_private_extender.restype = c_void_p
     lib.urnet_extender_view_controller_get_seed_status.argtypes = [c_uint64]
     lib.urnet_extender_view_controller_get_seed_status.restype = c_void_p
     lib.urnet_extender_view_controller_get_settings.argtypes = [c_uint64]
@@ -2271,6 +2273,8 @@ def bind(lib):
     lib.urnet_extender_view_controller_import_share.restype = c_void_p
     lib.urnet_extender_view_controller_reset_extenders.argtypes = [c_uint64]
     lib.urnet_extender_view_controller_reset_extenders.restype = c_void_p
+    lib.urnet_extender_view_controller_set_private_extender.argtypes = [c_uint64, c_char_p, c_char_p]
+    lib.urnet_extender_view_controller_set_private_extender.restype = c_bool
     lib.urnet_extender_view_controller_set_settings.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p]
     lib.urnet_extender_view_controller_set_settings.restype = c_void_p
     lib.urnet_extender_view_controller_start.argtypes = [c_uint64]
@@ -2769,6 +2773,8 @@ def bind(lib):
     lib.urnet_network_space_get_platform_url_v4.restype = c_void_p
     lib.urnet_network_space_get_platform_url_v6.argtypes = [c_uint64]
     lib.urnet_network_space_get_platform_url_v6.restype = c_void_p
+    lib.urnet_network_space_get_private_extender.argtypes = [c_uint64]
+    lib.urnet_network_space_get_private_extender.restype = c_void_p
     lib.urnet_network_space_get_sso_google.argtypes = [c_uint64]
     lib.urnet_network_space_get_sso_google.restype = c_bool
     lib.urnet_network_space_get_store.argtypes = [c_uint64]
@@ -2801,6 +2807,8 @@ def bind(lib):
     lib.urnet_network_space_set_extender_gossip_mode.restype = None
     lib.urnet_network_space_set_ingress_country_code.argtypes = [c_uint64, c_char_p]
     lib.urnet_network_space_set_ingress_country_code.restype = c_void_p
+    lib.urnet_network_space_set_private_extender.argtypes = [c_uint64, c_char_p, c_char_p]
+    lib.urnet_network_space_set_private_extender.restype = c_bool
     lib.urnet_network_space_set_vless_settings.argtypes = [c_uint64, c_char_p]
     lib.urnet_network_space_set_vless_settings.restype = c_void_p
     lib.urnet_network_space_to_json.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -2937,8 +2945,12 @@ def bind(lib):
     lib.urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener.restype = c_uint64
     lib.urnet_post_quantum_identity_view_controller_close.argtypes = [c_uint64]
     lib.urnet_post_quantum_identity_view_controller_close.restype = None
+    lib.urnet_post_quantum_identity_view_controller_get_own_identity.argtypes = [c_uint64]
+    lib.urnet_post_quantum_identity_view_controller_get_own_identity.restype = c_void_p
     lib.urnet_post_quantum_identity_view_controller_get_provider_identities.argtypes = [c_uint64]
     lib.urnet_post_quantum_identity_view_controller_get_provider_identities.restype = c_void_p
+    lib.urnet_post_quantum_identity_view_controller_get_provider_identity_rows.argtypes = [c_uint64]
+    lib.urnet_post_quantum_identity_view_controller_get_provider_identity_rows.restype = c_void_p
     lib.urnet_post_quantum_identity_view_controller_get_public_identity_key_hash.argtypes = [c_uint64]
     lib.urnet_post_quantum_identity_view_controller_get_public_identity_key_hash.restype = c_void_p
     lib.urnet_post_quantum_identity_view_controller_provider_identities_changed.argtypes = [c_uint64]
@@ -3043,6 +3055,8 @@ def bind(lib):
     lib.urnet_provider_status_view_controller_get_appearances.restype = c_void_p
     lib.urnet_provider_status_view_controller_get_appearances_per_minute.argtypes = [c_uint64]
     lib.urnet_provider_status_view_controller_get_appearances_per_minute.restype = c_void_p
+    lib.urnet_provider_status_view_controller_get_demand_view.argtypes = [c_uint64]
+    lib.urnet_provider_status_view_controller_get_demand_view.restype = c_void_p
     lib.urnet_provider_status_view_controller_get_is_loaded.argtypes = [c_uint64]
     lib.urnet_provider_status_view_controller_get_is_loaded.restype = c_bool
     lib.urnet_provider_status_view_controller_get_is_loading.argtypes = [c_uint64]
@@ -3625,6 +3639,8 @@ def bind(lib):
     lib.urnet_default_proxy_config.restype = c_void_p
     lib.urnet_default_proxy_device_settings.argtypes = []
     lib.urnet_default_proxy_device_settings.restype = c_void_p
+    lib.urnet_default_referral_snapshot.argtypes = []
+    lib.urnet_default_referral_snapshot.restype = c_void_p
     lib.urnet_default_sign_in_methods.argtypes = []
     lib.urnet_default_sign_in_methods.restype = c_void_p
     lib.urnet_default_sn_chain_settings.argtypes = []
@@ -3635,6 +3651,10 @@ def bind(lib):
     lib.urnet_default_transport_settings.restype = c_void_p
     lib.urnet_default_tunnel_dns_setting.argtypes = []
     lib.urnet_default_tunnel_dns_setting.restype = c_void_p
+    lib.urnet_default_verify_resend_settings.argtypes = []
+    lib.urnet_default_verify_resend_settings.restype = c_void_p
+    lib.urnet_delete_account_error_kind_for.argtypes = [c_char_p, c_bool, c_bool]
+    lib.urnet_delete_account_error_kind_for.restype = c_void_p
     lib.urnet_describe_dns_lookup.argtypes = [c_char_p]
     lib.urnet_describe_dns_lookup.restype = c_void_p
     lib.urnet_describe_dns_resolver_settings.argtypes = [c_char_p, c_char_p]
@@ -4023,6 +4043,8 @@ def bind(lib):
     lib.urnet_product_updates_email_problem.restype = c_void_p
     lib.urnet_product_updates_set_result_error.argtypes = [c_char_p]
     lib.urnet_product_updates_set_result_error.restype = c_void_p
+    lib.urnet_provider_demand_view_for.argtypes = [c_bool, c_bool, c_char_p]
+    lib.urnet_provider_demand_view_for.restype = c_void_p
     lib.urnet_public_identity_key_hash.argtypes = [POINTER(c_uint8), c_int32]
     lib.urnet_public_identity_key_hash.restype = c_void_p
     lib.urnet_purchase_report_backoff_millis.argtypes = [c_int64]
@@ -4033,6 +4055,8 @@ def bind(lib):
     lib.urnet_purchase_report_store_id.restype = c_void_p
     lib.urnet_record_tunnel_recovery_stage.argtypes = [c_char_p, c_char_p, c_bool, c_bool, c_bool, c_int64, c_int64]
     lib.urnet_record_tunnel_recovery_stage.restype = c_void_p
+    lib.urnet_redeemed_balance_codes_of.argtypes = [c_char_p]
+    lib.urnet_redeemed_balance_codes_of.restype = c_void_p
     lib.urnet_reengage_reasons.argtypes = []
     lib.urnet_reengage_reasons.restype = c_void_p
     lib.urnet_reengage_reminder_keys.argtypes = []
@@ -4099,6 +4123,8 @@ def bind(lib):
     lib.urnet_sn_claims_for.restype = None
     lib.urnet_sn_claims_read_error_kind.argtypes = [c_char_p, c_char_p]
     lib.urnet_sn_claims_read_error_kind.restype = c_void_p
+    lib.urnet_sn_claims_total_after_read.argtypes = [c_char_p, c_bool, c_int64]
+    lib.urnet_sn_claims_total_after_read.restype = c_void_p
     lib.urnet_sn_ctf_client_of.argtypes = [c_char_p]
     lib.urnet_sn_ctf_client_of.restype = c_void_p
     lib.urnet_sn_ctf_client_of_response.argtypes = [c_int64, c_char_p, c_bool]

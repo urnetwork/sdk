@@ -11877,6 +11877,16 @@ func urnet_default_proxy_device_settings() *C.char {
 	return cJson(r0, "urnet_default_proxy_device_settings")
 }
 
+//export urnet_default_referral_snapshot
+func urnet_default_referral_snapshot() *C.char {
+	defer cgoGuard("urnet_default_referral_snapshot")
+	r0 := sdk.DefaultReferralSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_referral_snapshot")
+}
+
 //export urnet_default_sign_in_methods
 func urnet_default_sign_in_methods() *C.char {
 	defer cgoGuard("urnet_default_sign_in_methods")
@@ -11922,6 +11932,23 @@ func urnet_default_tunnel_dns_setting() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_default_tunnel_dns_setting")
+}
+
+//export urnet_default_verify_resend_settings
+func urnet_default_verify_resend_settings() *C.char {
+	defer cgoGuard("urnet_default_verify_resend_settings")
+	r0 := sdk.DefaultVerifyResendSettings()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_verify_resend_settings")
+}
+
+//export urnet_delete_account_error_kind_for
+func urnet_delete_account_error_kind_for(callError *C.char, hasResult C.bool, hasError C.bool) *C.char {
+	defer cgoGuard("urnet_delete_account_error_kind_for")
+	r0 := sdk.DeleteAccountErrorKindFor(goString(callError), bool(hasResult), bool(hasError))
+	return cString(string(r0))
 }
 
 //export urnet_describe_dns_lookup
@@ -18857,6 +18884,20 @@ func urnet_extender_view_controller_extender_status_changed(self C.uint64_t, sta
 	self_.ExtenderStatusChanged(status_)
 }
 
+//export urnet_extender_view_controller_get_private_extender
+func urnet_extender_view_controller_get_private_extender(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_extender_view_controller_get_private_extender")
+	self_, ok := resolveHandle[*sdk.ExtenderViewController](uint64(self), "urnet_extender_view_controller_get_private_extender")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPrivateExtender()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_extender_view_controller_get_private_extender")
+}
+
 //export urnet_extender_view_controller_get_seed_status
 func urnet_extender_view_controller_get_seed_status(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_extender_view_controller_get_seed_status")
@@ -18967,6 +19008,17 @@ func urnet_extender_view_controller_reset_extenders(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_extender_view_controller_reset_extenders")
+}
+
+//export urnet_extender_view_controller_set_private_extender
+func urnet_extender_view_controller_set_private_extender(self C.uint64_t, ip *C.char, secret *C.char) C.bool {
+	defer cgoGuard("urnet_extender_view_controller_set_private_extender")
+	self_, ok := resolveHandle[*sdk.ExtenderViewController](uint64(self), "urnet_extender_view_controller_set_private_extender")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SetPrivateExtender(goString(ip), goString(secret))
+	return C.bool(r0)
 }
 
 //export urnet_extender_view_controller_set_settings
@@ -23096,6 +23148,20 @@ func urnet_network_space_get_platform_url_v6(self C.uint64_t) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_network_space_get_private_extender
+func urnet_network_space_get_private_extender(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_space_get_private_extender")
+	self_, ok := resolveHandle[*sdk.NetworkSpace](uint64(self), "urnet_network_space_get_private_extender")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPrivateExtender()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_network_space_get_private_extender")
+}
+
 //export urnet_network_space_get_sso_google
 func urnet_network_space_get_sso_google(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_network_space_get_sso_google")
@@ -23315,6 +23381,17 @@ func urnet_network_space_set_ingress_country_code(self C.uint64_t, countryCode *
 	}
 	r0 := self_.SetIngressCountryCode(goString(countryCode))
 	return cString(string(r0))
+}
+
+//export urnet_network_space_set_private_extender
+func urnet_network_space_set_private_extender(self C.uint64_t, ip *C.char, secret *C.char) C.bool {
+	defer cgoGuard("urnet_network_space_set_private_extender")
+	self_, ok := resolveHandle[*sdk.NetworkSpace](uint64(self), "urnet_network_space_set_private_extender")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.SetPrivateExtender(goString(ip), goString(secret))
+	return C.bool(r0)
 }
 
 //export urnet_network_space_set_vless_settings
@@ -25477,6 +25554,20 @@ func urnet_post_quantum_identity_view_controller_close(self C.uint64_t) {
 	self_.Close()
 }
 
+//export urnet_post_quantum_identity_view_controller_get_own_identity
+func urnet_post_quantum_identity_view_controller_get_own_identity(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_own_identity")
+	self_, ok := resolveHandle[*sdk.PostQuantumIdentityViewController](uint64(self), "urnet_post_quantum_identity_view_controller_get_own_identity")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetOwnIdentity()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_own_identity")
+}
+
 //export urnet_post_quantum_identity_view_controller_get_provider_identities
 func urnet_post_quantum_identity_view_controller_get_provider_identities(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_provider_identities")
@@ -25489,6 +25580,20 @@ func urnet_post_quantum_identity_view_controller_get_provider_identities(self C.
 		return nil
 	}
 	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_provider_identities")
+}
+
+//export urnet_post_quantum_identity_view_controller_get_provider_identity_rows
+func urnet_post_quantum_identity_view_controller_get_provider_identity_rows(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
+	self_, ok := resolveHandle[*sdk.PostQuantumIdentityViewController](uint64(self), "urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProviderIdentityRows()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_post_quantum_identity_view_controller_get_provider_identity_rows")
 }
 
 //export urnet_post_quantum_identity_view_controller_get_public_identity_key_hash
@@ -25728,6 +25833,23 @@ func urnet_provide_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
+}
+
+//export urnet_provider_demand_view_for
+func urnet_provider_demand_view_for(loaded C.bool, fetchFailed C.bool, status *C.char) *C.char {
+	defer cgoGuard("urnet_provider_demand_view_for")
+	var status_ *sdk.ProviderStatus
+	if status != nil {
+		status_ = &sdk.ProviderStatus{}
+		if !goJson(status, status_, "urnet_provider_demand_view_for") {
+			return nil
+		}
+	}
+	r0 := sdk.ProviderDemandViewFor(bool(loaded), bool(fetchFailed), status_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_provider_demand_view_for")
 }
 
 //export urnet_provider_locations_view_controller_add_selected_provider_location_change_listener
@@ -26121,6 +26243,20 @@ func urnet_provider_status_view_controller_get_appearances_per_minute(self C.uin
 		return nil
 	}
 	return cJson(r0, "urnet_provider_status_view_controller_get_appearances_per_minute")
+}
+
+//export urnet_provider_status_view_controller_get_demand_view
+func urnet_provider_status_view_controller_get_demand_view(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_provider_status_view_controller_get_demand_view")
+	self_, ok := resolveHandle[*sdk.ProviderStatusViewController](uint64(self), "urnet_provider_status_view_controller_get_demand_view")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetDemandView()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_provider_status_view_controller_get_demand_view")
 }
 
 //export urnet_provider_status_view_controller_get_is_loaded
@@ -26794,6 +26930,23 @@ func urnet_record_tunnel_recovery_stage(stage *C.char, result *C.char, intended 
 	defer cgoGuard("urnet_record_tunnel_recovery_stage")
 	r0 := sdk.RecordTunnelRecoveryStage(goString(stage), goString(result), bool(intended), bool(consumerPresent), bool(hasLocation), int64(providerCount), int64(generation))
 	return cString(string(r0))
+}
+
+//export urnet_redeemed_balance_codes_of
+func urnet_redeemed_balance_codes_of(listResult *C.char) *C.char {
+	defer cgoGuard("urnet_redeemed_balance_codes_of")
+	var listResult_ *sdk.GetNetworkRedeemedBalanceCodesResult
+	if listResult != nil {
+		listResult_ = &sdk.GetNetworkRedeemedBalanceCodesResult{}
+		if !goJson(listResult, listResult_, "urnet_redeemed_balance_codes_of") {
+			return nil
+		}
+	}
+	r0 := sdk.RedeemedBalanceCodesOf(listResult_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_redeemed_balance_codes_of")
 }
 
 //export urnet_reengage_in_app_auto_connect_offer_accepted
@@ -27827,6 +27980,23 @@ func urnet_sn_claims_read_error_kind(code *C.char, message *C.char) *C.char {
 	defer cgoGuard("urnet_sn_claims_read_error_kind")
 	r0 := sdk.SnClaimsReadErrorKind(goString(code), goString(message))
 	return cString(string(r0))
+}
+
+//export urnet_sn_claims_total_after_read
+func urnet_sn_claims_total_after_read(before *C.char, answered C.bool, claimableRao C.int64_t) *C.char {
+	defer cgoGuard("urnet_sn_claims_total_after_read")
+	var before_ *sdk.SnClaimsTotal
+	if before != nil {
+		before_ = &sdk.SnClaimsTotal{}
+		if !goJson(before, before_, "urnet_sn_claims_total_after_read") {
+			return nil
+		}
+	}
+	r0 := sdk.SnClaimsTotalAfterRead(before_, bool(answered), int64(claimableRao))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_claims_total_after_read")
 }
 
 //export urnet_sn_ctf_client_of
