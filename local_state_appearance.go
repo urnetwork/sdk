@@ -1,8 +1,11 @@
 package sdk
 
 // The app's appearance (owner, 2026-12-07): dark, light, or auto, which
-// follows the device's own light or dark setting. Auto is the default, so a
-// new install and a missing or unreadable record read auto.
+// follows the device's own light or dark setting. Dark is the default (owner,
+// 2026-12-07: "The default app should be dark mode"), so a new install and a
+// missing or unreadable record read dark. A saved appearance, auto included,
+// reads as it was saved, and a choice of dark is saved too, so it stays dark
+// whatever the default.
 //
 // It is a device-level display preference, kept across a sign-out
 // (keptAcrossSignOut), as the apps keep their other device-level interface
@@ -32,8 +35,9 @@ type Appearance = string
 // type is an alias, and the android build's export check then fails
 // (build/cmd/mobileexports, TestMobileApiAvoidsAliasesGobindMishandles).
 const (
-	// follows the device's light or dark setting; the default
-	AppearanceAuto  string = "auto"
+	// follows the device's light or dark setting
+	AppearanceAuto string = "auto"
+	// the default
 	AppearanceDark  string = "dark"
 	AppearanceLight string = "light"
 )
@@ -61,21 +65,27 @@ func normalAppearance(appearance string) (Appearance, bool) {
 	}
 }
 
-// The saved appearance. AppearanceAuto when none is saved, and when the
-// record is unreadable or names no appearance. Never empty.
+// The saved appearance. AppearanceDark, the default, when none is saved, and
+// when the record is unreadable or names no appearance. Never empty.
 func (self *LocalState) GetAppearance() string {
-	data, err := os.ReadFile(filepath.Join(self.localStorageDir, appearanceFileName))
-	if err != nil {
-		return AppearanceAuto
-	}
-	if appearance, ok := normalAppearance(string(data)); ok {
+	if appearance, ok := self.savedAppearance(); ok {
 		return appearance
 	}
-	return AppearanceAuto
+	return AppearanceDark
 }
 
-// Saves the appearance, signed in or not, and notifies the listeners when it
-// changed. A value that is not an appearance is refused and changes nothing.
+// The appearance the record names, and whether it names one.
+func (self *LocalState) savedAppearance() (Appearance, bool) {
+	data, err := os.ReadFile(filepath.Join(self.localStorageDir, appearanceFileName))
+	if err != nil {
+		return "", false
+	}
+	return normalAppearance(string(data))
+}
+
+// Saves the appearance, signed in or not, and notifies the listeners when the
+// appearance read changed. A choice of the default is saved too. A value that
+// is not an appearance is refused and changes nothing.
 func (self *LocalState) SetAppearance(appearance string) error {
 	normal, ok := normalAppearance(appearance)
 	if !ok {
@@ -85,13 +95,14 @@ func (self *LocalState) SetAppearance(appearance string) error {
 	err := func() error {
 		self.authStateLock.Lock()
 		defer self.authStateLock.Unlock()
-		if self.GetAppearance() == normal {
+		if saved, ok := self.savedAppearance(); ok && saved == normal {
 			return nil
 		}
+		previous := self.GetAppearance()
 		if err := self.writePreferenceBytesWithLock(appearanceFileName, []byte(normal)); err != nil {
 			return err
 		}
-		changed = true
+		changed = previous != normal
 		return nil
 	}()
 	if changed {
