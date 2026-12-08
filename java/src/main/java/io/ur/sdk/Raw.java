@@ -1791,6 +1791,7 @@ public interface Raw extends Library {
   byte urnet_can_be_fixed_ip_backup(String a0);
   byte urnet_can_exclude_exit_location(String a0);
   byte urnet_can_favorite_location(String a0);
+  byte urnet_can_use_fixed_ip(String a0);
   byte urnet_cant_reach_on_stall(String a0, String a1);
   byte urnet_check_crypto_payment_uri(String a0, String a1, String a2);
   Pointer urnet_check_release_signatures(String a0, String a1, Pointer a2, int a3, Pointer a4, int a5, Pointer a6, int a7, PointerByReference a8);

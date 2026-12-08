@@ -3317,6 +3317,7 @@ char* urnet_build_solana_payment_url(const char* args_json, char** out_error);
 bool urnet_can_be_fixed_ip_backup(const char* location_json);
 bool urnet_can_exclude_exit_location(const char* location_json);
 bool urnet_can_favorite_location(const char* location_json);
+bool urnet_can_use_fixed_ip(const char* window_type);
 bool urnet_cant_reach_on_stall(const char* previous_stall_reason, const char* stall_reason);
 bool urnet_check_crypto_payment_uri(const char* asset, const char* uri, const char* address);
 char* urnet_check_release_signatures(const char* version, const char* file_name, const uint8_t* sha256_sums, int32_t sha256_sums_len, const uint8_t* sig, int32_t sig_len, const uint8_t* sigs, int32_t sigs_len, char** out_error);

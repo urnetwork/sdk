@@ -1790,6 +1790,7 @@ module URnetwork
       attach_function :urnet_can_be_fixed_ip_backup, [:string], :bool, blocking: true
       attach_function :urnet_can_exclude_exit_location, [:string], :bool, blocking: true
       attach_function :urnet_can_favorite_location, [:string], :bool, blocking: true
+      attach_function :urnet_can_use_fixed_ip, [:string], :bool, blocking: true
       attach_function :urnet_cant_reach_on_stall, [:string, :string], :bool, blocking: true
       attach_function :urnet_check_crypto_payment_uri, [:string, :string, :string], :bool, blocking: true
       attach_function :urnet_check_release_signatures, [:string, :string, :pointer, :int32, :pointer, :int32, :pointer, :int32, :pointer], :pointer, blocking: true
