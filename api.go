@@ -4058,10 +4058,10 @@ type RedeemBalanceCodeCallback connect.ApiCallback[*RedeemBalanceCodeResult]
 
 // RedeemBalanceCode redeems a balance code into this network. Note the
 // server reports the SAME error payload ({"error":{"message":"Unknown
-// balance code."}}) for a nonexistent code and an already-redeemed one; use
-// ClassifyBalanceCodeRedeem (with GetNetworkRedeemedBalanceCodes) to
-// distinguish transport failure / invalid / already-redeemed before telling
-// the user anything.
+// balance code."}}) for a nonexistent code and an already-redeemed one; an
+// app redeems through RedeemBalanceCodeAndClassify, which reads the
+// network's redeemed-code list to tell transport failure, invalid and
+// already-redeemed apart before the user is told anything.
 func (self *Api) RedeemBalanceCode(args *RedeemBalanceCodeArgs, callback RedeemBalanceCodeCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(

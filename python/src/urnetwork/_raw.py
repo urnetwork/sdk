@@ -177,6 +177,7 @@ urnet_purchase_confirmation_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_receive_packet_cb = CFUNCTYPE(None, c_void_p, c_int64, c_int64, POINTER(c_uint8), c_int32)
 urnet_receive_packet_batch_cb = CFUNCTYPE(None, c_void_p, POINTER(c_uint8), c_int32)
 urnet_receive_packets_cb = CFUNCTYPE(None, c_void_p, c_uint64)
+urnet_redeem_balance_code_and_classify_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_redeem_balance_code_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_referral_code_fetch_error_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_referral_code_cb = CFUNCTYPE(None, c_void_p, c_char_p)
@@ -607,6 +608,8 @@ def bind(lib):
     lib.urnet_api_open_pro_features_view_controller.restype = c_uint64
     lib.urnet_api_redeem_balance_code.argtypes = [c_uint64, c_char_p, urnet_redeem_balance_code_cb, c_void_p]
     lib.urnet_api_redeem_balance_code.restype = None
+    lib.urnet_api_redeem_balance_code_and_classify.argtypes = [c_uint64, c_char_p, urnet_redeem_balance_code_and_classify_cb, c_void_p]
+    lib.urnet_api_redeem_balance_code_and_classify.restype = None
     lib.urnet_api_refresh_jwt.argtypes = [c_uint64, urnet_refresh_jwt_cb, c_void_p]
     lib.urnet_api_refresh_jwt.restype = None
     lib.urnet_api_refresh_jwt_sync.argtypes = [c_uint64, POINTER(c_void_p)]
@@ -3315,6 +3318,8 @@ def bind(lib):
     lib.urnet_alpha_from_rao.restype = c_double
     lib.urnet_auth_email_change_error_ends_request.argtypes = [c_char_p]
     lib.urnet_auth_email_change_error_ends_request.restype = c_bool
+    lib.urnet_balance_code_redeem_classification_for.argtypes = [c_char_p, c_char_p, c_char_p]
+    lib.urnet_balance_code_redeem_classification_for.restype = c_void_p
     lib.urnet_bittensor_convert_estimate.argtypes = [c_char_p, c_char_p, c_int64, urnet_bittensor_convert_estimate_cb, c_void_p]
     lib.urnet_bittensor_convert_estimate.restype = None
     lib.urnet_bittensor_convert_estimate_for_burn.argtypes = [c_char_p, c_char_p, urnet_bittensor_convert_estimate_cb, c_void_p]
@@ -3795,6 +3800,8 @@ def bind(lib):
     lib.urnet_normal_env_name.restype = c_void_p
     lib.urnet_normal_extender_gossip_mode.argtypes = [c_char_p]
     lib.urnet_normal_extender_gossip_mode.restype = c_void_p
+    lib.urnet_normalize_balance_code_secret.argtypes = [c_char_p]
+    lib.urnet_normalize_balance_code_secret.restype = c_void_p
     lib.urnet_normalize_bittensor_signature.argtypes = [c_char_p]
     lib.urnet_normalize_bittensor_signature.restype = c_void_p
     lib.urnet_normalize_dns_preset_personal_id.argtypes = [c_char_p, c_char_p]

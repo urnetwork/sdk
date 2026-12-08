@@ -176,6 +176,7 @@ pub type urnet_purchase_confirmation_cb = Option<unsafe extern "C" fn(*mut c_voi
 pub type urnet_receive_packet_cb = Option<unsafe extern "C" fn(*mut c_void, i64, i64, *const u8, i32) -> ()>;
 pub type urnet_receive_packet_batch_cb = Option<unsafe extern "C" fn(*mut c_void, *const u8, i32) -> ()>;
 pub type urnet_receive_packets_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
+pub type urnet_redeem_balance_code_and_classify_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_redeem_balance_code_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_referral_code_fetch_error_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_referral_code_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -442,6 +443,7 @@ pub struct Raw {
     pub urnet_api_open_network_menu_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_pro_features_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_redeem_balance_code: unsafe extern "C" fn(u64, *const c_char, urnet_redeem_balance_code_cb, *mut c_void) -> (),
+    pub urnet_api_redeem_balance_code_and_classify: unsafe extern "C" fn(u64, *const c_char, urnet_redeem_balance_code_and_classify_cb, *mut c_void) -> (),
     pub urnet_api_refresh_jwt: unsafe extern "C" fn(u64, urnet_refresh_jwt_cb, *mut c_void) -> (),
     pub urnet_api_refresh_jwt_sync: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_regenerate_seedphrase: unsafe extern "C" fn(u64, *const c_char, urnet_regenerate_seedphrase_cb, *mut c_void) -> (),
@@ -1796,6 +1798,7 @@ pub struct Raw {
     pub urnet_x_sign_in_attempt_start_url: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
     pub urnet_alpha_from_rao: unsafe extern "C" fn(i64) -> f64,
     pub urnet_auth_email_change_error_ends_request: unsafe extern "C" fn(*const c_char) -> bool,
+    pub urnet_balance_code_redeem_classification_for: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
     pub urnet_bittensor_convert_estimate: unsafe extern "C" fn(*const c_char, *const c_char, i64, urnet_bittensor_convert_estimate_cb, *mut c_void) -> (),
     pub urnet_bittensor_convert_estimate_for_burn: unsafe extern "C" fn(*const c_char, *const c_char, urnet_bittensor_convert_estimate_cb, *mut c_void) -> (),
     pub urnet_bittensor_convert_submit: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, urnet_bittensor_convert_submit_cb, *mut c_void) -> (),
@@ -2036,6 +2039,7 @@ pub struct Raw {
     pub urnet_new_x_sign_in_attempt: unsafe extern "C" fn(*const c_char, *mut *mut c_char) -> u64,
     pub urnet_normal_env_name: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_normal_extender_gossip_mode: unsafe extern "C" fn(*const c_char) -> *mut c_char,
+    pub urnet_normalize_balance_code_secret: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_normalize_bittensor_signature: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_normalize_dns_preset_personal_id: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
     pub urnet_normalize_email_change_code: unsafe extern "C" fn(*const c_char) -> *mut c_char,
@@ -2314,6 +2318,7 @@ impl Raw {
             urnet_api_open_network_menu_view_controller: unsafe { *library.get(b"urnet_api_open_network_menu_view_controller\0")? },
             urnet_api_open_pro_features_view_controller: unsafe { *library.get(b"urnet_api_open_pro_features_view_controller\0")? },
             urnet_api_redeem_balance_code: unsafe { *library.get(b"urnet_api_redeem_balance_code\0")? },
+            urnet_api_redeem_balance_code_and_classify: unsafe { *library.get(b"urnet_api_redeem_balance_code_and_classify\0")? },
             urnet_api_refresh_jwt: unsafe { *library.get(b"urnet_api_refresh_jwt\0")? },
             urnet_api_refresh_jwt_sync: unsafe { *library.get(b"urnet_api_refresh_jwt_sync\0")? },
             urnet_api_regenerate_seedphrase: unsafe { *library.get(b"urnet_api_regenerate_seedphrase\0")? },
@@ -3668,6 +3673,7 @@ impl Raw {
             urnet_x_sign_in_attempt_start_url: unsafe { *library.get(b"urnet_x_sign_in_attempt_start_url\0")? },
             urnet_alpha_from_rao: unsafe { *library.get(b"urnet_alpha_from_rao\0")? },
             urnet_auth_email_change_error_ends_request: unsafe { *library.get(b"urnet_auth_email_change_error_ends_request\0")? },
+            urnet_balance_code_redeem_classification_for: unsafe { *library.get(b"urnet_balance_code_redeem_classification_for\0")? },
             urnet_bittensor_convert_estimate: unsafe { *library.get(b"urnet_bittensor_convert_estimate\0")? },
             urnet_bittensor_convert_estimate_for_burn: unsafe { *library.get(b"urnet_bittensor_convert_estimate_for_burn\0")? },
             urnet_bittensor_convert_submit: unsafe { *library.get(b"urnet_bittensor_convert_submit\0")? },
@@ -3908,6 +3914,7 @@ impl Raw {
             urnet_new_x_sign_in_attempt: unsafe { *library.get(b"urnet_new_x_sign_in_attempt\0")? },
             urnet_normal_env_name: unsafe { *library.get(b"urnet_normal_env_name\0")? },
             urnet_normal_extender_gossip_mode: unsafe { *library.get(b"urnet_normal_extender_gossip_mode\0")? },
+            urnet_normalize_balance_code_secret: unsafe { *library.get(b"urnet_normalize_balance_code_secret\0")? },
             urnet_normalize_bittensor_signature: unsafe { *library.get(b"urnet_normalize_bittensor_signature\0")? },
             urnet_normalize_dns_preset_personal_id: unsafe { *library.get(b"urnet_normalize_dns_preset_personal_id\0")? },
             urnet_normalize_email_change_code: unsafe { *library.get(b"urnet_normalize_email_change_code\0")? },
