@@ -28197,6 +28197,7 @@ public:
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	ClientSessionViewController openClientSessionViewController() const;
+	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
@@ -29185,6 +29186,7 @@ public:
 	std::string getColorHex(const std::string& code) const;
 	std::string getFilteredLocationState() const;
 	std::optional<FilteredLocations> getFilteredLocations() const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
 	void start() const;
 	void stop() const;
 };
@@ -39758,6 +39760,10 @@ inline ClientSessionViewController Api::openClientSessionViewController() const 
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
 	return r;
 }
+inline LocationsViewController Api::openLocationsViewController() const {
+	LocationsViewController r(urnet_api_open_locations_view_controller(handle()));
+	return r;
+}
 inline ManageDevicesViewController Api::openManageDevicesViewController() const {
 	ManageDevicesViewController r(urnet_api_open_manage_devices_view_controller(handle()));
 	return r;
@@ -44417,6 +44423,9 @@ inline std::optional<FilteredLocations> LocationsViewController::getFilteredLoca
 		return std::nullopt;
 	}
 	return detail::parseJson<FilteredLocations>(r_s->c_str());
+}
+inline void LocationsViewController::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	urnet_locations_view_controller_set_post_quantum_encryption(handle(), post_quantum_encryption);
 }
 inline void LocationsViewController::start() const {
 	urnet_locations_view_controller_start(handle());
