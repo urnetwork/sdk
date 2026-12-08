@@ -310,6 +310,7 @@ urnet_check_crypto_payment_uri <- CheckCryptoPaymentUri
 urnet_check_release_signatures <- CheckReleaseSignatures
 urnet_classify_balance_code_redeem <- ClassifyBalanceCodeRedeem
 urnet_classify_subscription_store <- ClassifySubscriptionStore
+urnet_classify_user_auth <- ClassifyUserAuth
 urnet_client_event_names <- ClientEventNames
 urnet_client_event_queue_add <- ClientEventQueue.Add
 urnet_client_event_queue_add_all <- ClientEventQueue.AddAll
@@ -1821,7 +1822,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1611) ==
+== skipped (1612) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountEpoch: data: crosses as json
@@ -3385,6 +3386,7 @@ UploadLogsError: data: crosses as json
 UploadLogsFile: data: crosses as json
 UploadLogsFileList: data: crosses as json
 UploadLogsResult: data: crosses as json
+UserAuthClassification: data: crosses as json
 ValidateAddressCallback: callback interface: crosses as c function pointer
 ValidateReferralCodeArgs: data: crosses as json
 ValidateReferralCodeCallback: callback interface: crosses as c function pointer
