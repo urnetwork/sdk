@@ -4697,6 +4697,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Processing: boolean
  *   Error: string
  *   ErrorLocationName: string
+ *   Version: number
  */
 
 /* ByJwt (json):
@@ -6241,6 +6242,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ShowLocations: boolean
  *   Locations: FilteredLocations | null
  *   FeedNotice: string
+ *   Version: number
  */
 
 /* LogFileInfo (json):
@@ -6283,6 +6285,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   AddRetryCount: number
  *   ConnectingThisDevice: boolean
  *   ProFeatures: ProFeaturesStatus | null
+ *   Version: number
  */
 
 /* ManagedDevice (json):
@@ -6549,6 +6552,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ListenersState: string
  *   ListenerGroups: NetworkMenuListenerGroupList | null
  *   ListenerOverflowCount: number
+ *   Version: number
  */
 
 /* NetworkNameCheckSnapshot (json):

@@ -2791,6 +2791,7 @@ struct BlockedLocationsSnapshot {
 	bool Processing{};
 	std::string Error{};
 	std::string ErrorLocationName{};
+	int64_t Version{};
 };
 
 struct ByJwt {
@@ -4233,6 +4234,7 @@ struct LocationsSnapshot {
 	bool ShowLocations{};
 	std::optional<FilteredLocations> Locations;
 	std::string FeedNotice{};
+	int64_t Version{};
 };
 
 struct LogFileInfo {
@@ -4276,6 +4278,7 @@ struct ManageDevicesSnapshot {
 	int64_t AddRetryCount{};
 	bool ConnectingThisDevice{};
 	std::optional<ProFeaturesStatus> ProFeatures;
+	int64_t Version{};
 };
 
 struct ManagedDevice {
@@ -4540,6 +4543,7 @@ struct NetworkMenuSnapshot {
 	std::string ListenersState{};
 	std::optional<NetworkMenuListenerGroupList> ListenerGroups;
 	int64_t ListenerOverflowCount{};
+	int64_t Version{};
 };
 
 struct NetworkNameCheckSnapshot {
@@ -11721,6 +11725,7 @@ inline void to_json(nlohmann::json& j, const BlockedLocationsSnapshot& v) {
 	j["Processing"] = v.Processing;
 	j["Error"] = v.Error;
 	j["ErrorLocationName"] = v.ErrorLocationName;
+	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v) {
 	if (!j.is_object()) {
@@ -11750,6 +11755,9 @@ inline void from_json(const nlohmann::json& j, BlockedLocationsSnapshot& v) {
 	}
 	if (auto it = j.find("ErrorLocationName"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ErrorLocationName);
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
 	}
 }
 
@@ -18036,6 +18044,7 @@ inline void to_json(nlohmann::json& j, const LocationsSnapshot& v) {
 		j["Locations"] = *v.Locations;
 	}
 	j["FeedNotice"] = v.FeedNotice;
+	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, LocationsSnapshot& v) {
 	if (!j.is_object()) {
@@ -18057,6 +18066,9 @@ inline void from_json(const nlohmann::json& j, LocationsSnapshot& v) {
 	}
 	if (auto it = j.find("FeedNotice"); it != j.end() && !it->is_null()) {
 		it->get_to(v.FeedNotice);
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
 	}
 }
 
@@ -18196,6 +18208,7 @@ inline void to_json(nlohmann::json& j, const ManageDevicesSnapshot& v) {
 	if (v.ProFeatures) {
 		j["ProFeatures"] = *v.ProFeatures;
 	}
+	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 	if (!j.is_object()) {
@@ -18230,6 +18243,9 @@ inline void from_json(const nlohmann::json& j, ManageDevicesSnapshot& v) {
 		ProFeaturesStatus tmp{};
 		it->get_to(tmp);
 		v.ProFeatures = std::move(tmp);
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
 	}
 }
 
@@ -19440,6 +19456,7 @@ inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 		j["ListenerGroups"] = *v.ListenerGroups;
 	}
 	j["ListenerOverflowCount"] = v.ListenerOverflowCount;
+	j["Version"] = v.Version;
 }
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	if (!j.is_object()) {
@@ -19480,6 +19497,9 @@ inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	}
 	if (auto it = j.find("ListenerOverflowCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ListenerOverflowCount);
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
 	}
 }
 

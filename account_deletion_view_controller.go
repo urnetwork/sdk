@@ -115,6 +115,10 @@ type AccountDeletionSnapshot struct {
 	// the App Store's first (deleting the account does not stop it), then
 	// Google Play's, then Stripe's. Never nil; empty while no check answered.
 	Subscriptions *AccountDeletionSubscriptionList `json:"subscriptions"`
+	// later whenever the snapshot changes, its subscriptions alone included
+	// (snapshot_versions.go). For the bindings that compare the snapshot by
+	// its generated equals; the json the web reads stays as it was.
+	Version int64 `json:"-"`
 }
 
 // Hears every change of the delete-account sheet's warning, coalesced: the
@@ -165,6 +169,8 @@ type AccountDeletionViewController struct {
 	subscriptions []*AccountDeletionSubscription
 	// the check whose end the state takes; a later Refresh replaces it
 	checkGeneration uint64
+	// the snapshots' versions
+	snapshotVersions snapshotVersions
 
 	// called after each check's end is applied (or dropped); set only by
 	// tests, before Start
@@ -229,12 +235,14 @@ func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapsho
 			subscriptions.Add(&copied)
 		}
 	}
-	return &AccountDeletionSnapshot{
+	snapshot := &AccountDeletionSnapshot{
 		Checking:      !self.answered && !self.failed,
 		CheckFailed:   !self.answered && self.failed,
 		ShowWarning:   0 < subscriptions.Len(),
 		Subscriptions: subscriptions,
 	}
+	snapshot.Version = self.snapshotVersions.of(snapshot)
+	return snapshot
 }
 
 // Calls the listeners with the latest snapshot after each change. A burst of

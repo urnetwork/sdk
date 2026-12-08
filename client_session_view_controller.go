@@ -267,16 +267,22 @@ type ClientSessionSnapshot struct {
 	BulkAction       *ClientSessionAction     `json:"bulk_action"`
 	Actions          *ClientSessionActionList `json:"actions"`
 	Error            *ClientSessionError      `json:"error"`
+	// later whenever the snapshot changes, its lists alone included
+	// (snapshot_versions.go). For the bindings that compare the snapshot by
+	// its generated equals; the json the web reads stays as it was.
+	Version int64 `json:"-"`
 }
 type ClientSessionListener interface {
 	ClientSessionsChanged(snapshot *ClientSessionSnapshot)
 }
 
 // Snapshot copies own their nested typed metadata; callers cannot mutate state.
+// The version, which the json leaves out, goes with the copy.
 func cloneClientSessionSnapshot(value *ClientSessionSnapshot) *ClientSessionSnapshot {
 	encoded, _ := json.Marshal(value)
 	copy := &ClientSessionSnapshot{}
 	_ = json.Unmarshal(encoded, copy)
+	copy.Version = value.Version
 	return copy
 }
 
@@ -308,6 +314,8 @@ type ClientSessionViewController struct {
 	subscription        Sub
 	testingBeforeSubmit func()
 	testingAfterAction  func()
+	// the snapshots' versions
+	snapshotVersions snapshotVersions
 }
 
 func newClientSessionViewController(ctx context.Context, device Device) *ClientSessionViewController {
@@ -512,10 +520,15 @@ func (self *ClientSessionViewController) GetSnapshot() *ClientSessionSnapshot {
 	generation := self.api.sessionCredentialGeneration()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	var snapshot *ClientSessionSnapshot
 	if generation != self.credentialGeneration {
-		return emptyClientSessionSnapshot()
+		snapshot = emptyClientSessionSnapshot()
+	} else {
+		snapshot = cloneClientSessionSnapshot(self.state)
 	}
-	return cloneClientSessionSnapshot(self.state)
+	snapshot.Version = 0
+	snapshot.Version = self.snapshotVersions.of(snapshot)
+	return snapshot
 }
 func (self *ClientSessionViewController) AddClientSessionListener(listener ClientSessionListener) Sub {
 	id := self.listeners.Add(listener)

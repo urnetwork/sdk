@@ -51,6 +51,9 @@ type NetworkUser struct {
 	// Change password is offered at one of their addresses. Absent when the
 	// account has none.
 	UserAuths *NetworkUserUserAuthList `json:"user_auths,omitempty"`
+	// as the controller publishes the user: later whenever the user changes,
+	// its sign-ins alone included (snapshot_versions.go); 0 from the api
+	Version int64 `json:"-"`
 }
 
 type NetworkUserViewController struct {
@@ -66,6 +69,8 @@ type NetworkUserViewController struct {
 	networkUser *NetworkUser
 	isLoading   bool
 	isUpdating  bool
+	// the published users' versions
+	networkUserVersions snapshotVersions
 
 	isLoadingListener                *connect.CallbackList[IsNetworkUserLoadingListener]
 	networkUserListener              *connect.CallbackList[NetworkUserListener]
@@ -166,6 +171,9 @@ func (vc *NetworkUserViewController) AddNetworkUserListener(listener NetworkUser
 }
 
 func (self *NetworkUserViewController) setNetworkUser(nu *NetworkUser) {
+	if nu != nil {
+		nu.Version = self.networkUserVersions.of(nu)
+	}
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
