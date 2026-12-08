@@ -3889,6 +3889,10 @@ def bind(lib):
     lib.urnet_sign_in_refusal_text.restype = c_void_p
     lib.urnet_sign_in_stack.argtypes = [c_char_p, c_char_p]
     lib.urnet_sign_in_stack.restype = c_void_p
+    lib.urnet_sn_claim_gas_top_up_tao.argtypes = [c_int64]
+    lib.urnet_sn_claim_gas_top_up_tao.restype = c_double
+    lib.urnet_sn_claim_needs_gas.argtypes = [c_bool, c_bool, c_double]
+    lib.urnet_sn_claim_needs_gas.restype = c_bool
     lib.urnet_sn_claim_transactions_for.argtypes = [c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sn_claim_transactions_for.restype = c_void_p
     lib.urnet_sn_claims_for.argtypes = [c_char_p, c_char_p, c_int64, urnet_sn_claims_cb, c_void_p]
