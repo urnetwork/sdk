@@ -52,6 +52,9 @@ type ViewControllerManager interface {
 
 	OpenPointsLeaderboardViewController() *PointsLeaderboardViewController
 
+	// the leaderboard's Data tab (data_leaderboard_view_controller.go)
+	OpenDataLeaderboardViewController() *DataLeaderboardViewController
+
 	OpenBlockActionViewController() *BlockActionViewController
 
 	// the dns screen's live lookup list (dns_lookup_view_controller.go)
@@ -211,6 +214,12 @@ func (self *viewControllerManager) OpenReferralCodeViewController() *ReferralCod
 
 func (self *viewControllerManager) OpenPointsLeaderboardViewController() *PointsLeaderboardViewController {
 	vc := newPointsLeaderboardViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenDataLeaderboardViewController() *DataLeaderboardViewController {
+	vc := newDataLeaderboardViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }

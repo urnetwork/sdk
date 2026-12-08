@@ -334,6 +334,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CLIENT_SESSION_GROUP_SIGN_INS "sign_ins"
 #define URNET_CONNECTED "CONNECTED"
 #define URNET_CONNECTING "CONNECTING"
+#define URNET_CONNECT_ADMISSION_ADMITTED "ADMITTED"
+#define URNET_CONNECT_ADMISSION_BLOCKED "BLOCKED"
+#define URNET_CONNECT_ADMISSION_ENDED "ENDED"
+#define URNET_CONNECT_ADMISSION_WAITING "WAITING"
 #define URNET_CONNECT_DISPLAY_CONNECTED "CONNECTED"
 #define URNET_CONNECT_DISPLAY_CONNECTING "CONNECTING"
 #define URNET_CONNECT_DISPLAY_DEGRADED "DEGRADED"
@@ -341,6 +345,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONNECT_DISPLAY_FAILED "FAILED"
 #define URNET_CONNECT_DISPLAY_FINDING_PROVIDERS "FINDING_PROVIDERS"
 #define URNET_CONNECT_FAILED "CONNECT_FAILED"
+#define URNET_CONNECT_GESTURE_CONNECT_BUTTON "CONNECT_BUTTON"
+#define URNET_CONNECT_GESTURE_DISCONNECT "DISCONNECT"
+#define URNET_CONNECT_GESTURE_HERO "HERO"
+#define URNET_CONNECT_GESTURE_LOCATION "LOCATION"
+#define URNET_CONNECT_GESTURE_RETRY "RETRY"
+#define URNET_CONNECT_GESTURE_TRAY "TRAY"
 #define URNET_CONNECT_MAIN_ACTION_CONNECT "CONNECT"
 #define URNET_CONNECT_MAIN_ACTION_DISCONNECT "DISCONNECT"
 #define URNET_CONNECT_MAIN_ACTION_RETRY "RETRY"
@@ -350,6 +360,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONTROL_DOH_ERROR_IP_REQUIRED "control_doh_error_ip_required"
 #define URNET_CONTROL_DOH_ERROR_TOO_MANY "control_doh_error_too_many"
 #define URNET_CONTROL_DOH_ERROR_URL_INVALID "control_doh_error_url_invalid"
+#define URNET_CRASH_REPORT_KIND_CRASH "crash"
+#define URNET_CRASH_REPORT_KIND_HANG "hang"
 #define URNET_CRYPTO_ASSET_BTC "btc"
 #define URNET_CRYPTO_ASSET_ETH "eth"
 #define URNET_CRYPTO_ASSET_SOL "sol"
@@ -384,6 +396,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CRYPTO_PAYMENT_STEP_DONE "done"
 #define URNET_CRYPTO_PAYMENT_STEP_UPCOMING "upcoming"
 #define URNET_CRYPTO_PAYMENT_TAB_MORE_COINS "more_coins"
+#define URNET_DATA_LEADERBOARD_LOAD_FAILED "failed"
+#define URNET_DATA_LEADERBOARD_LOAD_LOADED "loaded"
+#define URNET_DATA_LEADERBOARD_LOAD_LOADING "loading"
 #define URNET_DEFAULT_TUNNEL_DNS_ADDRESS_IPV6 "2001:db8::65:49:70:65"
 #define URNET_DESTINATION_SET "DESTINATION_SET"
 #define URNET_DEVICE_RPC_VERSION 3
@@ -1237,12 +1252,16 @@ typedef void (*urnet_client_refresh_integrity_cb)(void* user_data, uint64_t noti
 typedef void (*urnet_client_session_cb)(void* user_data, uint64_t snapshot);
 /* CommitCallback */
 typedef void (*urnet_commit_cb)(void* user_data, bool success);
+/* ConnectAdmissionCallback */
+typedef void (*urnet_connect_admission_cb)(void* user_data, const char* admission);
 /* ConnectChangeListener */
 typedef void (*urnet_connect_change_cb)(void* user_data, bool connect_enabled);
 /* ConnectLocationChangeListener */
 typedef void (*urnet_connect_location_change_cb)(void* user_data, const char* location_json);
 /* ConnectSnapshotListener */
 typedef void (*urnet_connect_snapshot_cb)(void* user_data, const char* snapshot_json);
+/* ConnectStartGateListener */
+typedef void (*urnet_connect_start_gate_cb)(void* user_data);
 /* ConnectedProviderLocationChangeListener */
 typedef void (*urnet_connected_provider_location_change_cb)(void* user_data);
 /* ConnectionStatusListener */
@@ -1255,6 +1274,8 @@ typedef void (*urnet_contract_rows_cb)(void* user_data);
 typedef void (*urnet_contract_stats_change_cb)(void* user_data, const char* contract_stats_json);
 /* ContractStatusChangeListener */
 typedef void (*urnet_contract_status_change_cb)(void* user_data, const char* contract_status_json);
+/* CrashReportListener */
+typedef void (*urnet_crash_report_cb)(void* user_data, const char* snapshot_json);
 /* CreateAccountWalletCallback */
 typedef void (*urnet_create_account_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CreateApiKeyCallback */
@@ -1269,6 +1290,8 @@ typedef void (*urnet_crypto_payment_assets_cb)(void* user_data, const char* resu
 typedef void (*urnet_crypto_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CryptoPaymentStatusCallback */
 typedef void (*urnet_crypto_payment_status_cb)(void* user_data, const char* result_json, const char* err_param);
+/* DataLeaderboardListener */
+typedef void (*urnet_data_leaderboard_cb)(void* user_data);
 /* DefaultLocationChangeListener */
 typedef void (*urnet_default_location_change_cb)(void* user_data, const char* location_json);
 /* DeleteApiKeyCallback */
@@ -1820,9 +1843,11 @@ void urnet_api_onboarding_feedback_token(uint64_t self, const char* token, int64
 void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urnet_onboarding_offer_issue_cb callback_result, void* callback_user_data);
 uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
+uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t store);
 uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
+uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
@@ -2110,6 +2135,19 @@ int64_t urnet_connect_grid_get_width(uint64_t self);
 int64_t urnet_connect_grid_get_window_current_size(uint64_t self);
 int64_t urnet_connect_grid_get_window_target_size(uint64_t self);
 
+/* ----- ConnectStartGate ----- */
+
+uint64_t urnet_connect_start_gate_add_change_listener(uint64_t self, urnet_connect_start_gate_cb listener_connect_start_gate_changed, void* listener_user_data);
+char* urnet_connect_start_gate_admit_connect(uint64_t self, const char* gesture, urnet_connect_admission_cb callback_connect_admission_answered, void* callback_user_data);
+void urnet_connect_start_gate_cancel_start_wait(uint64_t self);
+bool urnet_connect_start_gate_get_insufficient_balance(uint64_t self);
+bool urnet_connect_start_gate_get_out_of_balance(uint64_t self);
+bool urnet_connect_start_gate_get_start_waiting(uint64_t self);
+void urnet_connect_start_gate_set_account_balance(uint64_t self, int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis);
+void urnet_connect_start_gate_set_account_pro(uint64_t self, bool pro);
+void urnet_connect_start_gate_set_confirming_purchase(uint64_t self, bool confirming_purchase);
+void urnet_connect_start_gate_set_contract_insufficient_balance(uint64_t self, bool insufficient_balance);
+
 /* ----- ConnectViewController ----- */
 
 uint64_t urnet_connect_view_controller_add_connection_status_listener(uint64_t self, urnet_connection_status_cb listener_connection_status_changed, void* listener_user_data);
@@ -2119,6 +2157,7 @@ uint64_t urnet_connect_view_controller_add_location_match_listener(uint64_t self
 uint64_t urnet_connect_view_controller_add_post_quantum_unavailable_listener(uint64_t self, urnet_post_quantum_unavailable_cb listener_post_quantum_unavailable_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_selected_location_listener(uint64_t self, urnet_selected_location_cb listener_selected_location_changed, void* listener_user_data);
 uint64_t urnet_connect_view_controller_add_snapshot_listener(uint64_t self, urnet_connect_snapshot_cb listener_connect_snapshot_changed, void* listener_user_data);
+char* urnet_connect_view_controller_admit_connect(uint64_t self, const char* gesture, urnet_connect_admission_cb callback_connect_admission_answered, void* callback_user_data);
 void urnet_connect_view_controller_close(uint64_t self);
 void urnet_connect_view_controller_connect(uint64_t self, const char* location_json);
 void urnet_connect_view_controller_connect_best_available(uint64_t self);
@@ -2166,6 +2205,16 @@ void urnet_contract_view_controller_set_window_duration_seconds(uint64_t self, i
 void urnet_contract_view_controller_start(uint64_t self);
 void urnet_contract_view_controller_stop(uint64_t self);
 
+/* ----- CrashReportViewController ----- */
+
+uint64_t urnet_crash_report_view_controller_add_crash_report_listener(uint64_t self, urnet_crash_report_cb listener_crash_report_changed, void* listener_user_data);
+void urnet_crash_report_view_controller_close(uint64_t self);
+void urnet_crash_report_view_controller_dont_send(uint64_t self);
+char* urnet_crash_report_view_controller_get_snapshot(uint64_t self);
+void urnet_crash_report_view_controller_send(uint64_t self);
+void urnet_crash_report_view_controller_start(uint64_t self);
+void urnet_crash_report_view_controller_stop(uint64_t self);
+
 /* ----- CryptoInvoiceViewController ----- */
 
 uint64_t urnet_crypto_invoice_view_controller_add_crypto_invoice_listener(uint64_t self, urnet_crypto_invoice_cb listener_crypto_invoice_changed, void* listener_user_data);
@@ -2179,6 +2228,17 @@ void urnet_crypto_invoice_view_controller_set_payment_method(uint64_t self, cons
 void urnet_crypto_invoice_view_controller_start(uint64_t self);
 void urnet_crypto_invoice_view_controller_start_invoice(uint64_t self, const char* asset, const char* plan, const char* item_id, const char* storefront_country);
 void urnet_crypto_invoice_view_controller_stop(uint64_t self);
+
+/* ----- DataLeaderboardViewController ----- */
+
+uint64_t urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(uint64_t self, urnet_data_leaderboard_cb listener_data_leaderboard_changed, void* listener_user_data);
+void urnet_data_leaderboard_view_controller_close(uint64_t self);
+char* urnet_data_leaderboard_view_controller_get_earners(uint64_t self);
+char* urnet_data_leaderboard_view_controller_get_load(uint64_t self);
+bool urnet_data_leaderboard_view_controller_is_refreshing(uint64_t self);
+void urnet_data_leaderboard_view_controller_refresh(uint64_t self);
+void urnet_data_leaderboard_view_controller_start(uint64_t self);
+void urnet_data_leaderboard_view_controller_stop(uint64_t self);
 
 /* ----- Device ----- */
 
@@ -2384,6 +2444,7 @@ void urnet_device_local_close_connect_view_controller(uint64_t self, uint64_t vc
 void urnet_device_local_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_locations_view_controller(uint64_t self, uint64_t vc);
@@ -2441,6 +2502,7 @@ uint64_t urnet_device_local_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_crypto_invoice_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_data_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_extender_view_controller(uint64_t self);
@@ -2563,6 +2625,7 @@ void urnet_device_remote_close_connect_view_controller(uint64_t self, uint64_t v
 void urnet_device_remote_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_locations_view_controller(uint64_t self, uint64_t vc);
@@ -2602,6 +2665,7 @@ uint64_t urnet_device_remote_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_crypto_invoice_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_data_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_extender_view_controller(uint64_t self);
@@ -2986,6 +3050,7 @@ uint64_t urnet_network_space_get_auth_state_snapshot(uint64_t self, char** out_e
 bool urnet_network_space_get_bundled(uint64_t self);
 char* urnet_network_space_get_configured_api_url(uint64_t self);
 char* urnet_network_space_get_configured_platform_url(uint64_t self);
+uint64_t urnet_network_space_get_connect_start_gate(uint64_t self);
 char* urnet_network_space_get_control_doh_urls(uint64_t self);
 char* urnet_network_space_get_control_doh_urls_ipv4(uint64_t self);
 char* urnet_network_space_get_control_doh_urls_ipv6(uint64_t self);
@@ -3095,12 +3160,16 @@ bool urnet_points_leaderboard_view_controller_has_more_after(uint64_t self);
 bool urnet_points_leaderboard_view_controller_has_more_before(uint64_t self);
 bool urnet_points_leaderboard_view_controller_is_end_reached(uint64_t self);
 bool urnet_points_leaderboard_view_controller_is_loading(uint64_t self);
+bool urnet_points_leaderboard_view_controller_is_saving_emoji_tag(uint64_t self);
+bool urnet_points_leaderboard_view_controller_is_setting_public(uint64_t self);
 int64_t urnet_points_leaderboard_view_controller_last_loaded_position(uint64_t self);
 void urnet_points_leaderboard_view_controller_load_more(uint64_t self);
 void urnet_points_leaderboard_view_controller_load_more_before(uint64_t self);
 void urnet_points_leaderboard_view_controller_refresh(uint64_t self);
 void urnet_points_leaderboard_view_controller_reload_from_top(uint64_t self);
 void urnet_points_leaderboard_view_controller_seek_to_rank(uint64_t self, int64_t rank);
+bool urnet_points_leaderboard_view_controller_set_emoji_tag(uint64_t self, const char* tag, urnet_set_emoji_tag_cb callback_result, void* callback_user_data);
+bool urnet_points_leaderboard_view_controller_set_public(uint64_t self, bool is_public, urnet_set_points_leaderboard_public_cb callback_result, void* callback_user_data);
 void urnet_points_leaderboard_view_controller_set_sort(uint64_t self, const char* sort);
 void urnet_points_leaderboard_view_controller_start(uint64_t self);
 void urnet_points_leaderboard_view_controller_stop(uint64_t self);
@@ -3502,6 +3571,7 @@ int64_t urnet_compare_points_leaderboard_values(const char* sort, const char* a_
 char* urnet_compute_price_equivalent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
 char* urnet_connect_link_url(const char* key_json, const char* values_json, const char* target);
 char* urnet_connect_main_control_for(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase);
+char* urnet_connection_region_order(const char* codes_json, const char* names_json, const char* language_tag);
 char* urnet_copy_dns_resolver_settings(const char* settings_json);
 char* urnet_create_payment_reference(void);
 int64_t urnet_crypto_asset_decimals(const char* asset);
@@ -3644,6 +3714,7 @@ char* urnet_new_client_info(const char* device_type, const char* app_version);
 char* urnet_new_client_info_with_distribution(const char* device_type, const char* app_version, const char* distribution);
 uint64_t urnet_new_client_limit_notice_tracker(void);
 char* urnet_new_connect_first_event(void);
+uint64_t urnet_new_crash_report_store(const char* dir, const char* platform);
 uint64_t urnet_new_crypto_invoice_view_controller(uint64_t api, const char* storage_dir);
 uint64_t urnet_new_device_local(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, const char* settings_json, char** out_error);
 uint64_t urnet_new_device_local_key_material(const uint8_t* client_key_seed, int32_t client_key_seed_len, const uint8_t* provide_tls_certificate_pem, int32_t provide_tls_certificate_pem_len, const uint8_t* provide_tls_private_key_pem, int32_t provide_tls_private_key_pem_len);
@@ -4458,6 +4529,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PacketCount: number
  *   ByteCount: number
  *   Reason: string
+ *   SafetyRule: boolean
+ *   OffersRouteLocal: boolean
  */
 
 /* BlockActionList (json):
@@ -4677,6 +4750,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   DisplayState: string
  *   ProviderCount: number
  *   MainControl: ConnectMainControl | null
+ *   OutOfBalance: boolean
+ *   StartWaiting: boolean
  */
 
 /* ConnectedProviderLocation (json):
@@ -4785,6 +4860,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* CountryMultiplierList (json):
  *   = CountryMultiplier | null[]
+ */
+
+/* CrashReportSnapshot (json):
+ *   ShowPrompt: boolean
+ *   ReportCount: number
+ *   SendingCount: number
  */
 
 /* CreateAccountWalletArgs (json):
