@@ -1654,8 +1654,10 @@ public final class RawImpl implements Raw {
     long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2);
     long urnet_compare_points_leaderboard_values(String a0, String a1, String a2);
     Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
+    Pointer urnet_connect_dot_tone_for(String a0, String a1);
     Pointer urnet_connect_link_url(String a0, String a1, String a2);
     Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+    Pointer urnet_connect_status_notice_for(byte a0);
     Pointer urnet_connection_region_order(String a0, String a1, String a2);
     Pointer urnet_copy_dns_resolver_settings(String a0);
     Pointer urnet_create_payment_reference();
@@ -1818,10 +1820,10 @@ public final class RawImpl implements Raw {
     long urnet_new_network_name_validation_view_controller(long a0);
     Pointer urnet_new_network_space_key(String a0, String a1);
     long urnet_new_network_space_manager(String a0);
-    long urnet_new_network_space_manager_no_storage();
-    long urnet_new_network_space_manager_with_api_alt(String a0, byte a1);
   }
   public interface Part6 extends Library {
+    long urnet_new_network_space_manager_no_storage();
+    long urnet_new_network_space_manager_with_api_alt(String a0, byte a1);
     Pointer urnet_new_offer_card_tapped_event(String a0);
     Pointer urnet_new_offer_cta_tapped_event(String a0, String a1);
     Pointer urnet_new_offer_declined_event(String a0, long a1);
@@ -3633,8 +3635,10 @@ public final class RawImpl implements Raw {
   public long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2) { return part5.urnet_compare_points_leaderboard_rows(a0, a1, a2); }
   public long urnet_compare_points_leaderboard_values(String a0, String a1, String a2) { return part5.urnet_compare_points_leaderboard_values(a0, a1, a2); }
   public Pointer urnet_compute_price_equivalent(double a0, double a1, long a2) { return part5.urnet_compute_price_equivalent(a0, a1, a2); }
+  public Pointer urnet_connect_dot_tone_for(String a0, String a1) { return part5.urnet_connect_dot_tone_for(a0, a1); }
   public Pointer urnet_connect_link_url(String a0, String a1, String a2) { return part5.urnet_connect_link_url(a0, a1, a2); }
   public Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4) { return part5.urnet_connect_main_control_for(a0, a1, a2, a3, a4); }
+  public Pointer urnet_connect_status_notice_for(byte a0) { return part5.urnet_connect_status_notice_for(a0); }
   public Pointer urnet_connection_region_order(String a0, String a1, String a2) { return part5.urnet_connection_region_order(a0, a1, a2); }
   public Pointer urnet_copy_dns_resolver_settings(String a0) { return part5.urnet_copy_dns_resolver_settings(a0); }
   public Pointer urnet_create_payment_reference() { return part5.urnet_create_payment_reference(); }
@@ -3797,8 +3801,8 @@ public final class RawImpl implements Raw {
   public long urnet_new_network_name_validation_view_controller(long a0) { return part5.urnet_new_network_name_validation_view_controller(a0); }
   public Pointer urnet_new_network_space_key(String a0, String a1) { return part5.urnet_new_network_space_key(a0, a1); }
   public long urnet_new_network_space_manager(String a0) { return part5.urnet_new_network_space_manager(a0); }
-  public long urnet_new_network_space_manager_no_storage() { return part5.urnet_new_network_space_manager_no_storage(); }
-  public long urnet_new_network_space_manager_with_api_alt(String a0, byte a1) { return part5.urnet_new_network_space_manager_with_api_alt(a0, a1); }
+  public long urnet_new_network_space_manager_no_storage() { return part6.urnet_new_network_space_manager_no_storage(); }
+  public long urnet_new_network_space_manager_with_api_alt(String a0, byte a1) { return part6.urnet_new_network_space_manager_with_api_alt(a0, a1); }
   public Pointer urnet_new_offer_card_tapped_event(String a0) { return part6.urnet_new_offer_card_tapped_event(a0); }
   public Pointer urnet_new_offer_cta_tapped_event(String a0, String a1) { return part6.urnet_new_offer_cta_tapped_event(a0, a1); }
   public Pointer urnet_new_offer_declined_event(String a0, long a1) { return part6.urnet_new_offer_declined_event(a0, a1); }

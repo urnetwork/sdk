@@ -3559,10 +3559,14 @@ def bind(lib):
     lib.urnet_compare_points_leaderboard_values.restype = c_int64
     lib.urnet_compute_price_equivalent.argtypes = [c_double, c_double, c_int64]
     lib.urnet_compute_price_equivalent.restype = c_void_p
+    lib.urnet_connect_dot_tone_for.argtypes = [c_char_p, c_char_p]
+    lib.urnet_connect_dot_tone_for.restype = c_void_p
     lib.urnet_connect_link_url.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_connect_link_url.restype = c_void_p
     lib.urnet_connect_main_control_for.argtypes = [c_bool, c_bool, c_bool, c_bool, c_bool]
     lib.urnet_connect_main_control_for.restype = c_void_p
+    lib.urnet_connect_status_notice_for.argtypes = [c_bool]
+    lib.urnet_connect_status_notice_for.restype = c_void_p
     lib.urnet_connection_region_order.argtypes = [c_char_p, c_char_p, c_char_p]
     lib.urnet_connection_region_order.restype = c_void_p
     lib.urnet_copy_dns_resolver_settings.argtypes = [c_char_p]

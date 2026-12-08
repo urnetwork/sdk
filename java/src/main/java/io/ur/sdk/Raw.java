@@ -1924,8 +1924,10 @@ public interface Raw extends Library {
   long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2);
   long urnet_compare_points_leaderboard_values(String a0, String a1, String a2);
   Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
+  Pointer urnet_connect_dot_tone_for(String a0, String a1);
   Pointer urnet_connect_link_url(String a0, String a1, String a2);
   Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+  Pointer urnet_connect_status_notice_for(byte a0);
   Pointer urnet_connection_region_order(String a0, String a1, String a2);
   Pointer urnet_copy_dns_resolver_settings(String a0);
   Pointer urnet_create_payment_reference();

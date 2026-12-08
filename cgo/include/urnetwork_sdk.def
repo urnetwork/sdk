@@ -416,6 +416,7 @@ EXPORTS
 	urnet_conn_set_read_deadline
 	urnet_conn_set_write_deadline
 	urnet_conn_write
+	urnet_connect_dot_tone_for
 	urnet_connect_grid_get_height
 	urnet_connect_grid_get_provider_grid_point_by_client_id
 	urnet_connect_grid_get_provider_grid_point_list
@@ -434,6 +435,7 @@ EXPORTS
 	urnet_connect_start_gate_set_account_pro
 	urnet_connect_start_gate_set_confirming_purchase
 	urnet_connect_start_gate_set_contract_insufficient_balance
+	urnet_connect_status_notice_for
 	urnet_connect_view_controller_add_connection_status_listener
 	urnet_connect_view_controller_add_grid_listener
 	urnet_connect_view_controller_add_kill_switch_notice_listener

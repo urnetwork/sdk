@@ -344,6 +344,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONNECT_DISPLAY_DISCONNECTED "DISCONNECTED"
 #define URNET_CONNECT_DISPLAY_FAILED "FAILED"
 #define URNET_CONNECT_DISPLAY_FINDING_PROVIDERS "FINDING_PROVIDERS"
+#define URNET_CONNECT_DOT_TONE_CONNECTED "CONNECTED"
+#define URNET_CONNECT_DOT_TONE_CONNECTING "CONNECTING"
+#define URNET_CONNECT_DOT_TONE_FAILURE "FAILURE"
+#define URNET_CONNECT_DOT_TONE_IDLE "IDLE"
 #define URNET_CONNECT_FAILED "CONNECT_FAILED"
 #define URNET_CONNECT_GESTURE_CONNECT_BUTTON "CONNECT_BUTTON"
 #define URNET_CONNECT_GESTURE_DISCONNECT "DISCONNECT"
@@ -354,6 +358,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONNECT_MAIN_ACTION_CONNECT "CONNECT"
 #define URNET_CONNECT_MAIN_ACTION_DISCONNECT "DISCONNECT"
 #define URNET_CONNECT_MAIN_ACTION_RETRY "RETRY"
+#define URNET_CONNECT_STATUS_NOTICE_NONE ""
+#define URNET_CONNECT_STATUS_NOTICE_PROCESSING "PROCESSING"
 #define URNET_CONTRACT_STATUS_CLOSED "closed"
 #define URNET_CONTRACT_STATUS_OPEN "open"
 #define URNET_CONTROL_DOH_ERROR_HTTPS_REQUIRED "control_doh_error_https_required"
@@ -3577,8 +3583,10 @@ int64_t urnet_compare_points_leaderboard_keys(const char* sort, const char* a_js
 int64_t urnet_compare_points_leaderboard_rows(const char* sort, const char* a_json, const char* b_json);
 int64_t urnet_compare_points_leaderboard_values(const char* sort, const char* a_json, const char* b_json);
 char* urnet_compute_price_equivalent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
+char* urnet_connect_dot_tone_for(const char* display_state, const char* status_notice);
 char* urnet_connect_link_url(const char* key_json, const char* values_json, const char* target);
 char* urnet_connect_main_control_for(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase);
+char* urnet_connect_status_notice_for(bool confirming_purchase);
 char* urnet_connection_region_order(const char* codes_json, const char* names_json, const char* language_tag);
 char* urnet_copy_dns_resolver_settings(const char* settings_json);
 char* urnet_create_payment_reference(void);
@@ -4759,6 +4767,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ConnectSnapshot (json):
  *   DisplayState: string
  *   ProviderCount: number
+ *   StatusNotice: string
+ *   DotTone: string
  *   MainControl: ConnectMainControl | null
  *   OutOfBalance: boolean
  *   StartWaiting: boolean

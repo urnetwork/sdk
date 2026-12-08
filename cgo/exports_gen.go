@@ -10382,6 +10382,13 @@ func urnet_compute_price_equivalent(yearlyAmount C.double, monthlyAmount C.doubl
 	return cJson(r0, "urnet_compute_price_equivalent")
 }
 
+//export urnet_connect_dot_tone_for
+func urnet_connect_dot_tone_for(displayState *C.char, statusNotice *C.char) *C.char {
+	defer cgoGuard("urnet_connect_dot_tone_for")
+	r0 := sdk.ConnectDotToneFor(goString(displayState), goString(statusNotice))
+	return cString(string(r0))
+}
+
 //export urnet_connect_grid_get_height
 func urnet_connect_grid_get_height(self C.uint64_t) C.int64_t {
 	defer cgoGuard("urnet_connect_grid_get_height")
@@ -10596,6 +10603,13 @@ func urnet_connect_start_gate_set_contract_insufficient_balance(self C.uint64_t,
 		return
 	}
 	self_.SetContractInsufficientBalance(bool(insufficientBalance))
+}
+
+//export urnet_connect_status_notice_for
+func urnet_connect_status_notice_for(confirmingPurchase C.bool) *C.char {
+	defer cgoGuard("urnet_connect_status_notice_for")
+	r0 := sdk.ConnectStatusNoticeFor(bool(confirmingPurchase))
+	return cString(string(r0))
 }
 
 //export urnet_connect_view_controller_add_connection_status_listener
