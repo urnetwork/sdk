@@ -109,6 +109,9 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesNoticeTracker": true,
 	// the out of data notice's quiet time: lock-guarded private state and methods
 	"InsufficientBalanceNoticeQuietTime": true,
+	// the network space's start gate: lock-guarded private state, a balance
+	// read in flight, and listeners
+	"ConnectStartGate": true,
 	// the balance's Pro and jwt refresh decision: lock-guarded private state
 	"SubscriptionProTracker": true,
 	// the subscription notices and the trial reminder: lock-guarded private
