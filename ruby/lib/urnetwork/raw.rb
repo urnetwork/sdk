@@ -251,6 +251,7 @@ module URnetwork
       callback :urnet_subscription_balance_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_balance_change_cb, [:pointer], :void
       callback :urnet_subscription_balance_fetch_error_cb, [:pointer, :string], :void
+      callback :urnet_subscription_balance_refresh_cb, [:pointer, :bool], :void
       callback :urnet_subscription_create_payment_id_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_details_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_jwt_out_of_sync_cb, [:pointer, :bool], :void
@@ -1742,6 +1743,7 @@ module URnetwork
       attach_function :urnet_subscription_balance_view_controller_add_subscription_balance_change_listener, [:uint64, :urnet_subscription_balance_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener, [:uint64, :urnet_subscription_balance_fetch_error_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener, [:uint64, :urnet_subscription_jwt_out_of_sync_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_subscription_balance_view_controller_cancel_purchase_confirmation, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_clear_purchase_confirmation, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_get_available_byte_count, [:uint64], :int64, blocking: true
@@ -1765,12 +1767,14 @@ module URnetwork
       attach_function :urnet_subscription_balance_view_controller_get_used_balance_byte_count, [:uint64], :int64, blocking: true
       attach_function :urnet_subscription_balance_view_controller_jwt_refreshed, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_balance_view_controller_refresh_then, [:uint64, :urnet_subscription_balance_refresh_cb, :pointer], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_background_poll_interval_millis, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_confirmation_budget_millis, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_foreground, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_storefront_country, [:uint64, :string], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_balance_view_controller_start_plan_purchase_confirmation, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_start_purchase_confirmation, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_pro_tracker_balance_failed, [:uint64], :bool, blocking: true

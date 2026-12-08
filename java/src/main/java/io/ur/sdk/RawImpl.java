@@ -1479,6 +1479,7 @@ public final class RawImpl implements Raw {
     long urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(long a0, Raw.urnet_subscription_balance_change_cb a1, Pointer a2);
     long urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(long a0, Raw.urnet_subscription_balance_fetch_error_cb a1, Pointer a2);
     long urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(long a0, Raw.urnet_subscription_jwt_out_of_sync_cb a1, Pointer a2);
+    void urnet_subscription_balance_view_controller_cancel_purchase_confirmation(long a0);
     void urnet_subscription_balance_view_controller_clear_purchase_confirmation(long a0);
     void urnet_subscription_balance_view_controller_close(long a0);
     long urnet_subscription_balance_view_controller_get_available_byte_count(long a0);
@@ -1502,12 +1503,14 @@ public final class RawImpl implements Raw {
     long urnet_subscription_balance_view_controller_get_used_balance_byte_count(long a0);
     void urnet_subscription_balance_view_controller_jwt_refreshed(long a0);
     void urnet_subscription_balance_view_controller_refresh(long a0);
+    void urnet_subscription_balance_view_controller_refresh_then(long a0, Raw.urnet_subscription_balance_refresh_cb a1, Pointer a2);
     void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(long a0, long a1);
     void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(long a0, long a1);
     void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1);
     void urnet_subscription_balance_view_controller_set_foreground(long a0, byte a1);
     void urnet_subscription_balance_view_controller_set_storefront_country(long a0, String a1);
     void urnet_subscription_balance_view_controller_start(long a0);
+    void urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(long a0);
     void urnet_subscription_balance_view_controller_start_purchase_confirmation(long a0);
     void urnet_subscription_balance_view_controller_stop(long a0);
     byte urnet_subscription_pro_tracker_balance_failed(long a0);
@@ -1515,11 +1518,11 @@ public final class RawImpl implements Raw {
     byte urnet_subscription_pro_tracker_get_is_pro(long a0);
     byte urnet_subscription_pro_tracker_get_last_read_failed(long a0);
     Pointer urnet_subscription_pro_tracker_get_shown_plan(long a0);
+  }
+  public interface Part5 extends Library {
     void urnet_subscription_pro_tracker_reset(long a0);
     byte urnet_subscription_pro_tracker_set_jwt(long a0, String a1);
     long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, Raw.urnet_subscription_state_cb a1, Pointer a2);
-  }
-  public interface Part5 extends Library {
     void urnet_subscription_state_tracker_close(long a0);
     Pointer urnet_subscription_state_tracker_get_payment_failed_notice(long a0);
     Pointer urnet_subscription_state_tracker_get_state(long a0);
@@ -1817,11 +1820,11 @@ public final class RawImpl implements Raw {
     Pointer urnet_payment_methods(String a0, String a1);
     Pointer urnet_plan_account_name(String a0, byte a1);
     Pointer urnet_points_leaderboard_key_of(String a0);
+  }
+  public interface Part6 extends Library {
     Pointer urnet_points_leaderboard_scroll_label(long a0, long a1);
     long urnet_points_to_nano_points(double a0);
     Pointer urnet_pro_features_status_for(String a0);
-  }
-  public interface Part6 extends Library {
     Pointer urnet_product_updates_email_problem(String a0);
     Pointer urnet_product_updates_set_result_error(String a0);
     Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
@@ -3391,6 +3394,7 @@ public final class RawImpl implements Raw {
   public long urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(long a0, Raw.urnet_subscription_balance_change_cb a1, Pointer a2) { return part4.urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(a0, a1, a2); }
   public long urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(long a0, Raw.urnet_subscription_balance_fetch_error_cb a1, Pointer a2) { return part4.urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(a0, a1, a2); }
   public long urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(long a0, Raw.urnet_subscription_jwt_out_of_sync_cb a1, Pointer a2) { return part4.urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(a0, a1, a2); }
+  public void urnet_subscription_balance_view_controller_cancel_purchase_confirmation(long a0) { part4.urnet_subscription_balance_view_controller_cancel_purchase_confirmation(a0); }
   public void urnet_subscription_balance_view_controller_clear_purchase_confirmation(long a0) { part4.urnet_subscription_balance_view_controller_clear_purchase_confirmation(a0); }
   public void urnet_subscription_balance_view_controller_close(long a0) { part4.urnet_subscription_balance_view_controller_close(a0); }
   public long urnet_subscription_balance_view_controller_get_available_byte_count(long a0) { return part4.urnet_subscription_balance_view_controller_get_available_byte_count(a0); }
@@ -3414,12 +3418,14 @@ public final class RawImpl implements Raw {
   public long urnet_subscription_balance_view_controller_get_used_balance_byte_count(long a0) { return part4.urnet_subscription_balance_view_controller_get_used_balance_byte_count(a0); }
   public void urnet_subscription_balance_view_controller_jwt_refreshed(long a0) { part4.urnet_subscription_balance_view_controller_jwt_refreshed(a0); }
   public void urnet_subscription_balance_view_controller_refresh(long a0) { part4.urnet_subscription_balance_view_controller_refresh(a0); }
+  public void urnet_subscription_balance_view_controller_refresh_then(long a0, Raw.urnet_subscription_balance_refresh_cb a1, Pointer a2) { part4.urnet_subscription_balance_view_controller_refresh_then(a0, a1, a2); }
   public void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(long a0, long a1) { part4.urnet_subscription_balance_view_controller_set_background_poll_interval_millis(a0, a1); }
   public void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(long a0, long a1) { part4.urnet_subscription_balance_view_controller_set_confirmation_budget_millis(a0, a1); }
   public void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1) { part4.urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(a0, a1); }
   public void urnet_subscription_balance_view_controller_set_foreground(long a0, byte a1) { part4.urnet_subscription_balance_view_controller_set_foreground(a0, a1); }
   public void urnet_subscription_balance_view_controller_set_storefront_country(long a0, String a1) { part4.urnet_subscription_balance_view_controller_set_storefront_country(a0, a1); }
   public void urnet_subscription_balance_view_controller_start(long a0) { part4.urnet_subscription_balance_view_controller_start(a0); }
+  public void urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(long a0) { part4.urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(a0); }
   public void urnet_subscription_balance_view_controller_start_purchase_confirmation(long a0) { part4.urnet_subscription_balance_view_controller_start_purchase_confirmation(a0); }
   public void urnet_subscription_balance_view_controller_stop(long a0) { part4.urnet_subscription_balance_view_controller_stop(a0); }
   public byte urnet_subscription_pro_tracker_balance_failed(long a0) { return part4.urnet_subscription_pro_tracker_balance_failed(a0); }
@@ -3427,9 +3433,9 @@ public final class RawImpl implements Raw {
   public byte urnet_subscription_pro_tracker_get_is_pro(long a0) { return part4.urnet_subscription_pro_tracker_get_is_pro(a0); }
   public byte urnet_subscription_pro_tracker_get_last_read_failed(long a0) { return part4.urnet_subscription_pro_tracker_get_last_read_failed(a0); }
   public Pointer urnet_subscription_pro_tracker_get_shown_plan(long a0) { return part4.urnet_subscription_pro_tracker_get_shown_plan(a0); }
-  public void urnet_subscription_pro_tracker_reset(long a0) { part4.urnet_subscription_pro_tracker_reset(a0); }
-  public byte urnet_subscription_pro_tracker_set_jwt(long a0, String a1) { return part4.urnet_subscription_pro_tracker_set_jwt(a0, a1); }
-  public long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, Raw.urnet_subscription_state_cb a1, Pointer a2) { return part4.urnet_subscription_state_tracker_add_subscription_state_listener(a0, a1, a2); }
+  public void urnet_subscription_pro_tracker_reset(long a0) { part5.urnet_subscription_pro_tracker_reset(a0); }
+  public byte urnet_subscription_pro_tracker_set_jwt(long a0, String a1) { return part5.urnet_subscription_pro_tracker_set_jwt(a0, a1); }
+  public long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, Raw.urnet_subscription_state_cb a1, Pointer a2) { return part5.urnet_subscription_state_tracker_add_subscription_state_listener(a0, a1, a2); }
   public void urnet_subscription_state_tracker_close(long a0) { part5.urnet_subscription_state_tracker_close(a0); }
   public Pointer urnet_subscription_state_tracker_get_payment_failed_notice(long a0) { return part5.urnet_subscription_state_tracker_get_payment_failed_notice(a0); }
   public Pointer urnet_subscription_state_tracker_get_state(long a0) { return part5.urnet_subscription_state_tracker_get_state(a0); }
@@ -3727,9 +3733,9 @@ public final class RawImpl implements Raw {
   public Pointer urnet_payment_methods(String a0, String a1) { return part5.urnet_payment_methods(a0, a1); }
   public Pointer urnet_plan_account_name(String a0, byte a1) { return part5.urnet_plan_account_name(a0, a1); }
   public Pointer urnet_points_leaderboard_key_of(String a0) { return part5.urnet_points_leaderboard_key_of(a0); }
-  public Pointer urnet_points_leaderboard_scroll_label(long a0, long a1) { return part5.urnet_points_leaderboard_scroll_label(a0, a1); }
-  public long urnet_points_to_nano_points(double a0) { return part5.urnet_points_to_nano_points(a0); }
-  public Pointer urnet_pro_features_status_for(String a0) { return part5.urnet_pro_features_status_for(a0); }
+  public Pointer urnet_points_leaderboard_scroll_label(long a0, long a1) { return part6.urnet_points_leaderboard_scroll_label(a0, a1); }
+  public long urnet_points_to_nano_points(double a0) { return part6.urnet_points_to_nano_points(a0); }
+  public Pointer urnet_pro_features_status_for(String a0) { return part6.urnet_pro_features_status_for(a0); }
   public Pointer urnet_product_updates_email_problem(String a0) { return part6.urnet_product_updates_email_problem(a0); }
   public Pointer urnet_product_updates_set_result_error(String a0) { return part6.urnet_product_updates_set_result_error(a0); }
   public Pointer urnet_public_identity_key_hash(Pointer a0, int a1) { return part6.urnet_public_identity_key_hash(a0, a1); }
