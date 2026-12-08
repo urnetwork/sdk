@@ -24,6 +24,9 @@ type androidBindCheckFixture struct {
 	env          []string
 }
 
+// Copies the Makefile, the script and the declared exceptions from this
+// directory, writes the stubs, and holds an environment whose module settings
+// are a caller's that the target must override.
 func newAndroidBindCheckFixture(t *testing.T) *androidBindCheckFixture {
 	t.Helper()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {

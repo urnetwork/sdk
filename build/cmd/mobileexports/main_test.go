@@ -430,6 +430,9 @@ type testingKeptAccessorFixture struct {
 	exceptionsPath string
 }
 
+// Writes sdkSource as the sdk package beside an empty hotspot package, the
+// binding's DeviceLocalSettings class as javaLines, and the declaration file
+// holding exceptions.
 func newTestingKeptAccessorFixture(t *testing.T, sdkSource string, javaLines []string, exceptions string) *testingKeptAccessorFixture {
 	t.Helper()
 	fixture := &testingKeptAccessorFixture{
