@@ -1958,6 +1958,7 @@ public final class RawImpl implements Raw {
     void urnet_sn_claims_for(String a0, String a1, long a2, Raw.urnet_sn_claims_cb a3, Pointer a4);
     Pointer urnet_sn_claims_read_error_kind(String a0, String a1);
     Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2);
+    Pointer urnet_sn_claims_total_read_started(String a0);
     Pointer urnet_sn_ctf_client_of(String a0);
     Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2);
     Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1);
@@ -3965,6 +3966,7 @@ public final class RawImpl implements Raw {
   public void urnet_sn_claims_for(String a0, String a1, long a2, Raw.urnet_sn_claims_cb a3, Pointer a4) { part6.urnet_sn_claims_for(a0, a1, a2, a3, a4); }
   public Pointer urnet_sn_claims_read_error_kind(String a0, String a1) { return part6.urnet_sn_claims_read_error_kind(a0, a1); }
   public Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2) { return part6.urnet_sn_claims_total_after_read(a0, a1, a2); }
+  public Pointer urnet_sn_claims_total_read_started(String a0) { return part6.urnet_sn_claims_total_read_started(a0); }
   public Pointer urnet_sn_ctf_client_of(String a0) { return part6.urnet_sn_ctf_client_of(a0); }
   public Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2) { return part6.urnet_sn_ctf_client_of_response(a0, a1, a2); }
   public Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1) { return part6.urnet_sn_fleet_binding_digest(a0, a1); }

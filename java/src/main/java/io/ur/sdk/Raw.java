@@ -2229,6 +2229,7 @@ public interface Raw extends Library {
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
   Pointer urnet_sn_claims_read_error_kind(String a0, String a1);
   Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2);
+  Pointer urnet_sn_claims_total_read_started(String a0);
   Pointer urnet_sn_ctf_client_of(String a0);
   Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2);
   Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1);

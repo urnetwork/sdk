@@ -62,3 +62,37 @@ func TestSnClaimsTotalAfterRead(t *testing.T) {
 		t.Errorf("the total before changed: %+v", *known)
 	}
 }
+
+// A re-read keeps the last total while it is out, so no app blanks it: Linux
+// drew "-" while every read was out. Before any answer the total stays
+// unknown, "-", whatever reads are out.
+func TestSnClaimsTotalReReadKeepsTheLastTotal(t *testing.T) {
+	known := &SnClaimsTotal{Known: true, ClaimableRao: 3_241_000_000}
+	cases := []struct {
+		name   string
+		before *SnClaimsTotal
+		want   SnClaimsTotal
+	}{
+		{name: "a re-read", before: known, want: SnClaimsTotal{Known: true, ClaimableRao: 3_241_000_000, Reading: true}},
+		{name: "a re-read of nothing claimable", before: &SnClaimsTotal{Known: true}, want: SnClaimsTotal{Known: true, Reading: true}},
+		{name: "a re-read while one is out", before: &SnClaimsTotal{Known: true, ClaimableRao: 5, Reading: true}, want: SnClaimsTotal{Known: true, ClaimableRao: 5, Reading: true}},
+		{name: "the first read", before: nil, want: SnClaimsTotal{Reading: true}},
+		{name: "a read before any answer", before: &SnClaimsTotal{ClaimableRao: 7}, want: SnClaimsTotal{Reading: true}},
+	}
+	for _, c := range cases {
+		if got := SnClaimsTotalReadStarted(c.before); *got != c.want {
+			t.Errorf("%s: total while it is out = %+v, want %+v", c.name, *got, c.want)
+		}
+	}
+	// the read ends: its answer, or, failed, the total kept; no read is out
+	reading := SnClaimsTotalReadStarted(known)
+	if got := *SnClaimsTotalAfterRead(reading, false, 0); got != (SnClaimsTotal{Known: true, ClaimableRao: 3_241_000_000}) {
+		t.Errorf("a failed re-read: total = %+v", got)
+	}
+	if got := *SnClaimsTotalAfterRead(reading, true, 1_000); got != (SnClaimsTotal{Known: true, ClaimableRao: 1_000}) {
+		t.Errorf("an answered re-read: total = %+v", got)
+	}
+	if *known != (SnClaimsTotal{Known: true, ClaimableRao: 3_241_000_000}) {
+		t.Errorf("the total before changed: %+v", *known)
+	}
+}
