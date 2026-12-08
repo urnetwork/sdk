@@ -114,7 +114,11 @@ func TestDeviceWindowSizeLimitComposesAutoAndCarrier(t *testing.T) {
 // (quality 3, speed 1) and return when the most is no longer chosen, without a
 // new connection.
 func TestDeviceAppliesAutosMostToTheLiveWindows(t *testing.T) {
-	device := newH3PolicyDevice(t, 32*1024*1024)
+	testingH3PolicyBubble(t, testingDeviceAppliesAutosMostToTheLiveWindows)
+}
+
+func testingDeviceAppliesAutosMostToTheLiveWindows(t *testing.T) {
+	device := newH3PolicyBubbleDevice(t, 32*1024*1024)
 	device.SetTransportSettings(&TransportSettings{Mode: TransportModeH1})
 	location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
 	if err := device.SetConnectLocationChecked(location); err != nil {

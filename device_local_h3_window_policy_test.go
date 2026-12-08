@@ -8,6 +8,7 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -38,7 +39,99 @@ func newH3PolicyDevice(t *testing.T, target ByteCount) *DeviceLocal {
 	return device
 }
 
+// Runs a window policy test in a synctest bubble, where it reads only what it
+// builds. The windows' resize targets are capped at their current size while
+// the process-wide backend gate reads degraded (connect degradedWindowTarget,
+// isBackendDegraded): three failed platform or contract round trips anywhere
+// in the process within two minutes, which earlier tests' fixtures leave on
+// the real clock. Every stamp they leave is after the bubble's start, so not
+// recent, and nothing in a body reaches the platform: discovery is held and
+// there is no provider. The windows' acquisition budgets and the watchdog in
+// requireH3PolicyTarget run on the bubble's clock. The shared message pools
+// start their workers outside the bubble.
+func testingH3PolicyBubble(t *testing.T, body func(t *testing.T)) {
+	connect.MessagePoolReturn(connect.MessagePoolGet(1))
+	synctest.Test(t, body)
+}
+
+// Real backend round trips through a client's contract manager, each answered
+// by control at once: failures with connect.NewNoContractClientOob, a success
+// with reraceSuccessfulOob. They move the process-wide backend gate as any
+// client's would.
+func testingBackendRoundTrips(t *testing.T, control connect.OutOfBandControl, count int, wantFailures int64) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	observed := &reraceObservedOob{control: control}
+	settings := connect.DefaultClientSettings()
+	settings.Log = connect.NewNoopLogger()
+	client := connect.NewClient(ctx, connect.NewId(), observed, settings)
+	defer func() {
+		cancel()
+		join, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if err := client.CloseAndWait(join); err != nil {
+			t.Errorf("backend round trip client retirement: %v", err)
+		}
+	}()
+	for i := 0; i < count; i++ {
+		key := connect.ContractKey{Destination: connect.DestinationId(connect.NewId())}
+		client.ContractManager().CreateContract(key, uint64(i), connect.ByteCount(1024))
+		if got := observed.completed.Load(); got != int64(i+1) {
+			t.Fatalf("a backend round trip did not complete synchronously: %d, want %d", got, i+1)
+		}
+	}
+	if got := observed.failures.Load(); got != wantFailures {
+		t.Fatalf("backend round trip failures = %d, want %d", got, wantFailures)
+	}
+}
+
+// Leaves the process-wide backend gate degraded, as an earlier test's
+// unreachable platform does, and clears it at cleanup, so no later test
+// inherits it.
+func testingSeedBackendOutage(t *testing.T) {
+	t.Helper()
+	testingBackendRoundTrips(t, connect.NewNoContractClientOob(), 3, 3)
+	t.Cleanup(func() {
+		testingClearBackendOutage(t)
+	})
+}
+
+// Clears the process-wide backend gate with one successful round trip, for a
+// test that reads windows on the real clock.
+func testingClearBackendOutage(t *testing.T) {
+	t.Helper()
+	testingBackendRoundTrips(t, reraceSuccessfulOob{}, 1, 0)
+}
+
+// A provider dial seam that holds every dial and packet socket until its
+// context ends, so a device's provider never fails a platform dial, which
+// would count toward the process-wide backend gate.
+func testingHeldProviderDial() *connect.DialContextSettings {
+	return &connect.DialContextSettings{
+		DialContext: func(ctx context.Context, _ string, _ string) (net.Conn, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+		PacketConnFactory: func(ctx context.Context) (net.PacketConn, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	}
+}
+
+// newH3PolicyDevice for a bubble (testingH3PolicyBubble): with no upgrade
+// mux, whose netstack parks outside the bubble's durable waits and whose first
+// load timeline starts a process-wide worker. The window policy never reads
+// the mux.
+func newH3PolicyBubbleDevice(t *testing.T, target ByteCount) *DeviceLocal {
+	t.Helper()
+	device := newH3PolicyDevice(t, target)
+	device.SetUpgradeMuxSettings(nil)
+	return device
+}
+
 // Monitor callbacks, not sleeps, witness the actual production resize loop.
+// In a bubble (testingH3PolicyBubble) the watchdog is the bubble's clock.
 func requireH3PolicyTarget(t *testing.T, device *DeviceLocal, want int) *connect.RemoteUserNatMultiClient {
 	t.Helper()
 	device.stateLock.Lock()
@@ -90,8 +183,12 @@ func h3PolicyWindowTarget(target ByteCount) int {
 }
 
 func TestDeviceH3WindowPolicyTracksLiveModeAndColdReconnect(t *testing.T) {
+	testingH3PolicyBubble(t, testingDeviceH3WindowPolicyTracksLiveModeAndColdReconnect)
+}
+
+func testingDeviceH3WindowPolicyTracksLiveModeAndColdReconnect(t *testing.T) {
 	for _, target := range []ByteCount{32 * 1024 * 1024, 64 * 1024 * 1024} {
-		device := newH3PolicyDevice(t, target)
+		device := newH3PolicyBubbleDevice(t, target)
 		device.SetTransportSettings(&TransportSettings{Mode: TransportModeH3})
 		location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
 		if err := device.SetConnectLocationChecked(location); err != nil {
@@ -142,8 +239,12 @@ func TestDeviceH3WindowPolicyTracksLiveModeAndColdReconnect(t *testing.T) {
 }
 
 func TestDeviceH3WindowPolicyPreservesExplicitProfileAndOtherOwner(t *testing.T) {
-	first := newH3PolicyDevice(t, 32*1024*1024)
-	second := newH3PolicyDevice(t, 64*1024*1024)
+	testingH3PolicyBubble(t, testingDeviceH3WindowPolicyPreservesExplicitProfileAndOtherOwner)
+}
+
+func testingDeviceH3WindowPolicyPreservesExplicitProfileAndOtherOwner(t *testing.T) {
+	first := newH3PolicyBubbleDevice(t, 32*1024*1024)
+	second := newH3PolicyBubbleDevice(t, 64*1024*1024)
 	location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
 	for _, device := range []*DeviceLocal{first, second} {
 		device.SetTransportSettings(&TransportSettings{Mode: TransportModeH3})
@@ -180,6 +281,24 @@ func TestDeviceH3WindowPolicyPreservesExplicitProfileAndOtherOwner(t *testing.T)
 		t.Fatal("closing one owner canceled another")
 	}
 	requireH3PolicyTarget(t, second, h3PolicyWindowTarget(64*1024*1024))
+}
+
+// The root cause of a flake under load ("resize watchdog: target=2 want=6"):
+// the window policy tests read their windows' targets with the process-wide
+// backend gate as whatever earlier tests left it. Three failed backend round
+// trips within two minutes, as any fixture with an unreachable platform
+// leaves, cap every empty window at one exit (connect degradedWindowTarget,
+// by design during an outage, connect issue 181), and nothing in these tests
+// succeeds to clear it, so the targets read quality one and speed one until
+// the watchdog. Each test now reads only its own bubble's round trips.
+func TestDeviceH3WindowPolicyIgnoresAnEarlierBackendOutage(t *testing.T) {
+	testingSeedBackendOutage(t)
+	TestDeviceH3WindowPolicyPreservesExplicitProfileAndOtherOwner(t)
+	TestDeviceH3WindowPolicyTracksLiveModeAndColdReconnect(t)
+	// the siblings that read the windows' targets the same way
+	TestDeviceAppliesAutosMostToTheLiveWindows(t)
+	// last: it clears the gate itself, on the real clock
+	TestSyntheticFastPublicClient32FactoryParity(t)
 }
 
 // The persistent control reserve is derived from configured family topology,

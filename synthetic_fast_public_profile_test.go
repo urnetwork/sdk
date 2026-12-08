@@ -28,6 +28,11 @@ func assertSyntheticFastPublicClientFactoryParity(t *testing.T, target ByteCount
 	if connect.MemoryBudget() != 0 {
 		t.Fatal("profile parity requires an unscaled host process")
 	}
+	// the windows' targets below read the process-wide backend gate, which
+	// an earlier test's unreachable platform can leave degraded, so it starts
+	// clear, and these devices' providers hold their dials so they cannot
+	// trip it (testingClearBackendOutage, testingHeldProviderDial)
+	testingClearBackendOutage(t)
 	publicSettings := DefaultLowMemoryDeviceLocalSettings()
 	if target != LowMemoryDeviceTargetByteCount {
 		publicSettings = DefaultDeviceLocalSettings()
@@ -133,6 +138,7 @@ func newSyntheticFastParityDevice(t *testing.T, settings *DeviceLocalSettings) *
 	settings.DefaultTunnelStarted = true
 	settings.DisableLogging = true
 	settings.ProviderDiscovery = &heldH3PolicyDiscovery{}
+	settings.ProviderDialContextSettings = testingHeldProviderDial()
 	device, err := NewDeviceLocal(fixture.networkSpace, fixture.initialJwt, "fast-profile-parity", "test", "0", fixture.instanceId, settings)
 	if err != nil {
 		t.Fatal(err)
