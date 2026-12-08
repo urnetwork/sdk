@@ -1922,6 +1922,7 @@ public interface Raw extends Library {
   Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
   Pointer urnet_connect_link_url(String a0, String a1, String a2);
   Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+  Pointer urnet_connection_region_order(String a0, String a1, String a2);
   Pointer urnet_copy_dns_resolver_settings(String a0);
   Pointer urnet_create_payment_reference();
   long urnet_crypto_asset_decimals(String a0);

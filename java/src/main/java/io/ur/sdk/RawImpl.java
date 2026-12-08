@@ -1652,6 +1652,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
     Pointer urnet_connect_link_url(String a0, String a1, String a2);
     Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+    Pointer urnet_connection_region_order(String a0, String a1, String a2);
     Pointer urnet_copy_dns_resolver_settings(String a0);
     Pointer urnet_create_payment_reference();
     long urnet_crypto_asset_decimals(String a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_new_offer_cta_tapped_event(String a0, String a1);
     Pointer urnet_new_offer_declined_event(String a0, long a1);
     Pointer urnet_new_offer_screen_eligible_event(String a0, String a1, String a2, byte a3);
-    Pointer urnet_new_offer_screen_shown_event(String a0, String a1, String a2, String a3, double a4, String a5, long a6);
   }
   public interface Part6 extends Library {
+    Pointer urnet_new_offer_screen_shown_event(String a0, String a1, String a2, String a3, double a4, String a5, long a6);
     Pointer urnet_new_onboarding_step_completed_event(String a0, long a1, long a2);
     Pointer urnet_new_onboarding_step_shown_event(String a0, long a1, long a2);
     Pointer urnet_new_onboarding_step_skipped_event(String a0, long a1, long a2);
@@ -3624,6 +3625,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_compute_price_equivalent(double a0, double a1, long a2) { return part5.urnet_compute_price_equivalent(a0, a1, a2); }
   public Pointer urnet_connect_link_url(String a0, String a1, String a2) { return part5.urnet_connect_link_url(a0, a1, a2); }
   public Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4) { return part5.urnet_connect_main_control_for(a0, a1, a2, a3, a4); }
+  public Pointer urnet_connection_region_order(String a0, String a1, String a2) { return part5.urnet_connection_region_order(a0, a1, a2); }
   public Pointer urnet_copy_dns_resolver_settings(String a0) { return part5.urnet_copy_dns_resolver_settings(a0); }
   public Pointer urnet_create_payment_reference() { return part5.urnet_create_payment_reference(); }
   public long urnet_crypto_asset_decimals(String a0) { return part5.urnet_crypto_asset_decimals(a0); }
@@ -3791,7 +3793,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_new_offer_cta_tapped_event(String a0, String a1) { return part5.urnet_new_offer_cta_tapped_event(a0, a1); }
   public Pointer urnet_new_offer_declined_event(String a0, long a1) { return part5.urnet_new_offer_declined_event(a0, a1); }
   public Pointer urnet_new_offer_screen_eligible_event(String a0, String a1, String a2, byte a3) { return part5.urnet_new_offer_screen_eligible_event(a0, a1, a2, a3); }
-  public Pointer urnet_new_offer_screen_shown_event(String a0, String a1, String a2, String a3, double a4, String a5, long a6) { return part5.urnet_new_offer_screen_shown_event(a0, a1, a2, a3, a4, a5, a6); }
+  public Pointer urnet_new_offer_screen_shown_event(String a0, String a1, String a2, String a3, double a4, String a5, long a6) { return part6.urnet_new_offer_screen_shown_event(a0, a1, a2, a3, a4, a5, a6); }
   public Pointer urnet_new_onboarding_step_completed_event(String a0, long a1, long a2) { return part6.urnet_new_onboarding_step_completed_event(a0, a1, a2); }
   public Pointer urnet_new_onboarding_step_shown_event(String a0, long a1, long a2) { return part6.urnet_new_onboarding_step_shown_event(a0, a1, a2); }
   public Pointer urnet_new_onboarding_step_skipped_event(String a0, long a1, long a2) { return part6.urnet_new_onboarding_step_skipped_event(a0, a1, a2); }
