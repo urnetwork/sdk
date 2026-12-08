@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -103,7 +104,59 @@ func (self *LocalState) loadAuthState() (persistedLocalAuthState, error) {
 	return self.loadAuthStateLocked()
 }
 
-// loadAuthStateLocked prefers the atomic envelope. Legacy files are consulted
+// A digest of the effective credential from the existing loader or atomic writer.
+type localNetworkCredentialObservation struct {
+	digest   [sha256.Size]byte
+	revision uint64
+	known    bool
+}
+
+// The in-process store ownership and credential observed for a scoped API call.
+type localNetworkCredentialStamp struct {
+	observation localNetworkCredentialObservation
+	device      uint64
+	signIn      uint64
+	signedOut   bool
+}
+
+// Keeps a monotone observation across credential replacement and failed loads.
+// The caller holds authStateLock.
+func (self *LocalState) observeNetworkCredentialWithLock(byJwt string, known bool) {
+	observed := &self.networkCredentialObservation
+	var digest [sha256.Size]byte
+	if known {
+		digest = sha256.Sum256([]byte(byJwt))
+	}
+	if observed.known != known || observed.digest != digest {
+		observed.revision++
+		observed.digest = digest
+		observed.known = known
+	}
+}
+
+// Samples the credential observation and both store epochs under authStateLock.
+func (self *LocalState) networkCredentialStampWithLock() localNetworkCredentialStamp {
+	return localNetworkCredentialStamp{
+		observation: self.networkCredentialObservation,
+		device:      self.deviceAuthGeneration,
+		signIn:      self.signInGeneration,
+		signedOut:   self.signedOut,
+	}
+}
+
+// Checks the store's lifetime and exact captured state under authStateLock.
+func (self *LocalState) networkCredentialStampCurrentWithLock(stamp localNetworkCredentialStamp) bool {
+	return self.ctx != nil && self.ctx.Err() == nil && self.networkCredentialStampWithLock() == stamp
+}
+
+// Updates the observation after the established durable loader returns.
+func (self *LocalState) loadAuthStateLocked() (persistedLocalAuthState, error) {
+	state, err := self.readAuthStateLocked()
+	self.observeNetworkCredentialWithLock(self.persistedAuthState(state).ByJwt, err == nil)
+	return state, err
+}
+
+// The durable loader prefers the atomic envelope. Legacy files are consulted
 // only when the envelope is genuinely absent; a corrupt/unknown envelope must
 // never fall back to older credentials that may describe a different device,
 // and neither may a sealed one this local state cannot open
@@ -112,7 +165,7 @@ func (self *LocalState) loadAuthState() (persistedLocalAuthState, error) {
 // client under SessionOnlyNetworkCredential or a plaintext one with a sealer
 // installed, is rewritten as they keep it, best effort, and what this returns
 // is what the file holds. Caller holds authStateLock.
-func (self *LocalState) loadAuthStateLocked() (persistedLocalAuthState, error) {
+func (self *LocalState) readAuthStateLocked() (persistedLocalAuthState, error) {
 	path := self.authStatePath()
 	info, err := os.Lstat(path)
 	if err == nil {
@@ -358,6 +411,7 @@ func (self *LocalState) writeAuthStateFileLocked(state persistedLocalAuthState) 
 
 	self.removeLegacyAuthStateLocked()
 	self.cleanupAuthStateTempsLocked()
+	self.observeNetworkCredentialWithLock(self.persistedAuthState(state).ByJwt, true)
 	return nil
 }
 
