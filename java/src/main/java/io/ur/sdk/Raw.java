@@ -1967,6 +1967,7 @@ public interface Raw extends Library {
   Pointer urnet_default_transport_settings();
   Pointer urnet_default_tunnel_dns_setting();
   Pointer urnet_default_verify_resend_settings();
+  Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2);
   Pointer urnet_describe_dns_lookup(String a0);
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);
