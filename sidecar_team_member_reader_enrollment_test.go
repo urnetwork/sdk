@@ -1,0 +1,567 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base32"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
+	"github.com/urnetwork/sidecar/protocol/bridge"
+)
+
+const (
+	teamEnrollmentApiHost  = "team-enrollment-api.example"
+	teamEnrollmentAuthHost = "team-enrollment-auth.example"
+	teamEnrollmentEvsHost  = "team-enrollment-evs.example"
+	teamEnrollmentGkmHost  = "team-enrollment-gkm.example"
+	teamEnrollmentEvsToken = "synthetic-team-config-read"
+	teamEnrollmentGkmToken = "synthetic-team-config-group"
+)
+
+// A first top-level Owner and the in-process wire for its signed config.
+type testTeamEnrollment struct {
+	networkId, memberId, clientId, repoId sidecar.Id
+	authKey, clientJwt                    string
+	mintedKey                            atomic.Pointer[[]byte]
+	binding                              atomic.Pointer[sidecar.SidecarIdentityBinding]
+	landed                               atomic.Pointer[sidecar.ConfigState]
+	config                               atomic.Pointer[testTeamEnrollmentConfig]
+	groups, logs, heads                   atomic.Int32
+}
+
+// The exact projection and encrypted EVS replies served after the bootstrap commits.
+type testTeamEnrollmentConfig struct {
+	ref, push                     []byte
+	projection, tail, log, frames []byte
+}
+
+// Gives the native client no contracts and carries every service request in-process.
+func (self *testTeamEnrollment) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
+	client := connect.NewClient(ctx, args.ClientId, connect.NewNoContractClientOob(), args.ClientSettings)
+	args.ApplyProvide(client)
+	unchanged := make(chan struct{})
+	return &sidecar.SidecarPlatformClient{
+		Client:       client,
+		SetAuth:      func(*connect.ClientAuth) {},
+		Connected:   func() (bool, <-chan struct{}) { return false, unchanged },
+		CloseAndWait: client.CloseAndWait,
+	}, nil
+}
+
+func (self *testTeamEnrollment) ApiTransport() http.RoundTripper { return self }
+
+// Opens the ordinary SDK host with local test services and an in-memory OS key-store fixture.
+func (self *testTeamEnrollment) options(built func()) *sidecarLocalOptions {
+	return &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			settings.ApiUrl = "https://" + teamEnrollmentApiHost
+			settings.AuthUrl = "https://" + teamEnrollmentAuthHost
+			settings.EvsUrl = "https://" + teamEnrollmentEvsHost
+			settings.GkmUrl = "https://" + teamEnrollmentGkmHost
+			settings.PlatformUrl = "wss://team-enrollment-platform.example"
+			settings.Connect.Platform = self
+		},
+		hostCredentialStores:    func() []sidecar.SidecarHostCredentialStore { return nil },
+		deferredComponentsBuilt: built,
+	}
+}
+
+// Serves only the fixture's expected method, host, resource and credential combinations.
+func (self *testTeamEnrollment) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.Body != nil {
+		defer request.Body.Close()
+	}
+	if request.URL.Scheme != "https" || request.URL.User != nil {
+		return nil, errors.New("the enrollment fixture refused a service origin")
+	}
+	if request.Method == http.MethodPost && request.Body == nil {
+		return nil, errors.New("the enrollment fixture expected a request body")
+	}
+	recorder := httptest.NewRecorder()
+	path := request.URL.Path
+	bearer := request.Header.Get("Authorization")
+	switch request.URL.Host {
+	case teamEnrollmentApiHost:
+		self.serveApi(recorder, request)
+	case teamEnrollmentAuthHost:
+		self.exchange(recorder, request)
+	case teamEnrollmentGkmHost:
+		if request.Method == http.MethodPost && path == "/gkm/groups" && bearer == "Bearer "+teamEnrollmentGkmToken &&
+			self.acceptConfigGroup(request.Body) {
+			recorder.WriteHeader(http.StatusOK)
+		} else {
+			recorder.WriteHeader(http.StatusForbidden)
+		}
+	case teamEnrollmentEvsHost:
+		self.serveConfigHead(recorder, request)
+	default:
+		return nil, errors.New("the enrollment fixture refused an unknown service")
+	}
+	return recorder.Result(), nil
+}
+
+// Enrolls a top-level client, verifies its binding and serves the committed config pin.
+func (self *testTeamEnrollment) serveApi(writer http.ResponseWriter, request *http.Request) {
+	bearer := request.Header.Get("Authorization")
+	switch request.Method + " " + request.URL.Path {
+	case "POST /network/enroll":
+		var enrollment struct {
+			AuthKey         string `json:"auth_key"`
+			ClientPublicKey []byte `json:"client_public_key"`
+			AdminRefused    bool   `json:"admin_refused"`
+			StrictExp       bool   `json:"strict_exp"`
+		}
+		err := json.NewDecoder(request.Body).Decode(&enrollment)
+		if err == nil && bearer == "" && enrollment.AuthKey == self.authKey && enrollment.AdminRefused &&
+			enrollment.StrictExp && len(enrollment.ClientPublicKey) == ed25519.PublicKeySize &&
+			self.mintedKey.CompareAndSwap(nil, &enrollment.ClientPublicKey) {
+			_ = json.NewEncoder(writer).Encode(map[string]any{
+				"by_client_jwt": self.clientJwt, "client_id": self.clientId, "admin_refused": true, "approval_state": "pending",
+			})
+			return
+		}
+	case "POST /sidecar/bind":
+		var body struct {
+			Binding []byte `json:"binding"`
+		}
+		if bearer != "Bearer "+self.clientJwt || json.NewDecoder(request.Body).Decode(&body) != nil {
+			break
+		}
+		identity, err := sidecar.VerifySidecarIdentityBinding(body.Binding)
+		key := self.mintedKey.Load()
+		if err == nil && key != nil && bytes.Equal(identity.ClientPublicKey, *key) && identity.NetworkId == self.networkId &&
+			identity.ClientId == self.clientId && identity.Generation == 1 && self.binding.CompareAndSwap(nil, identity) {
+			_, _ = io.WriteString(writer, "{\"generation\":1}")
+			return
+		}
+	case "GET /network/config/projection":
+		config := self.config.Load()
+		if config != nil && bearer == "Bearer "+self.clientJwt {
+			switch request.URL.Query().Get("after") {
+			case "0":
+				_, _ = writer.Write(config.projection)
+				return
+			case "1":
+				_, _ = writer.Write(config.tail)
+				return
+			}
+		}
+	}
+	writer.WriteHeader(http.StatusForbidden)
+}
+
+// Grants the config repo's exact scope to the bound fixture client.
+func (self *testTeamEnrollment) exchange(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodPost || request.URL.Path != "/oauth/token" || request.Header.Get("DPoP") == "" ||
+		request.ParseForm() != nil || request.Form.Get("subject_token") != self.clientJwt ||
+		self.binding.Load() == nil || self.landed.Load() == nil {
+		writer.WriteHeader(http.StatusForbidden)
+		return
+	}
+	resource, scope := request.Form.Get("resource"), request.Form.Get("scope")
+	repoScope := "repo:" + self.repoId.String() + ":"
+	var token string
+	switch {
+	case resource == "https://"+teamEnrollmentEvsHost && scope == repoScope+"r" && self.config.Load() != nil:
+		token = teamEnrollmentEvsToken
+	case resource == "https://"+teamEnrollmentGkmHost && scope == repoScope+sidecar.GkmScopeRoleAdmin:
+		token = teamEnrollmentGkmToken
+	default:
+		writer.WriteHeader(http.StatusForbidden)
+		return
+	}
+	_ = json.NewEncoder(writer).Encode(map[string]any{
+		"access_token": token, "token_type": "Bearer", "expires_in": 600, "scope": scope,
+	})
+}
+
+// Accepts the one generation signed by the enrolled Owner at the compiled base.
+func (self *testTeamEnrollment) acceptConfigGroup(reader io.Reader) bool {
+	state, owner := self.landed.Load(), self.binding.Load()
+	if state == nil || owner == nil {
+		return false
+	}
+	data, err := io.ReadAll(reader)
+	var request protocol.GkmGroupCreateRequest
+	if err != nil || proto.Unmarshal(data, &request) != nil ||
+		!bytes.Equal(request.GetForm().GetSignerId(), owner.SidecarId.Bytes()) || !bytes.Equal(request.GetGenRotate().GetSignerId(), owner.SidecarId.Bytes()) ||
+		sidecar.GkmFormSignerAllowed(state, self.repoId, owner.SidecarId) != nil {
+		return false
+	}
+	form, err := proto.Marshal(request.GetForm())
+	if err != nil {
+		return false
+	}
+	verified, err := sidecar.GkmVerifyGroupForm(state, self.repoId, form)
+	if err != nil || verified.Generation != 1 || verified.PreviousGroupId != (sidecar.Id{}) {
+		return false
+	}
+	var formBody protocol.GroupForm
+	if proto.Unmarshal(request.GetForm().GetBody(), &formBody) != nil || !proto.Equal(formBody.GetAuth(), state.Pin()) {
+		return false
+	}
+	rotate, err := proto.Marshal(request.GetGenRotate())
+	if err != nil {
+		return false
+	}
+	generation, err := sidecar.ParseGenRotate(rotate, verified.GroupId, 1, func(signer sidecar.Id) ([]byte, error) {
+		if signer != owner.SidecarId {
+			return nil, errors.New("the fixture group names another owner")
+		}
+		return state.IdentityKey(signer), nil
+	})
+	if err != nil || !proto.Equal(generation.Rotate.GetAuth(), state.Pin()) ||
+		!bytes.Equal(generation.Rotate.GetRepoId(), self.repoId.Bytes()) || generation.Rotate.GetWrapCount() != 0 {
+		return false
+	}
+	holders, err := sidecar.KeyHolders(state, self.repoId, time.UnixMilli(generation.Rotate.GetTimeMs()))
+	return err == nil && holders.Contains(sidecar.GkmHolderLeaf, owner.SidecarId.Bytes()) &&
+		bytes.Equal(generation.Rotate.GetHoldersSha256(), holders.Sha256()) && self.groups.CompareAndSwap(0, 1)
+}
+
+// Serves the exact log statement and its encrypted batch record, without a plaintext head reader.
+func (self *testTeamEnrollment) serveConfigHead(writer http.ResponseWriter, request *http.Request) {
+	config := self.config.Load()
+	if config == nil || request.Header.Get("Authorization") != "Bearer "+teamEnrollmentEvsToken {
+		writer.WriteHeader(http.StatusForbidden)
+		return
+	}
+	path := "/evs/v1/repos/" + hex.EncodeToString(self.repoId.Bytes())
+	switch request.Method + " " + request.URL.Path {
+	case "GET " + path + "/log":
+		query := request.URL.Query()
+		if query.Get("ref") == hex.EncodeToString(config.ref) && query.Get("since") == "1" {
+			self.logs.Add(1)
+			_, _ = writer.Write(config.log)
+			return
+		}
+	case "POST " + path + "/read":
+		body, err := io.ReadAll(request.Body)
+		var read protocol.EvsReadRequest
+		if err == nil && proto.Unmarshal(body, &read) == nil && bytes.Equal(read.GetRefId(), config.ref) &&
+			read.GetPinVersion() == 1 && len(read.GetPushes()) == 1 && read.GetPushes()[0].GetVersion() == 1 &&
+			bytes.Equal(read.GetPushes()[0].GetPushId(), config.push) {
+			self.heads.Add(1)
+			_, _ = writer.Write(config.frames)
+			return
+		}
+	}
+	writer.WriteHeader(http.StatusForbidden)
+}
+
+// Retains entry 1 as a fixture server would. BootstrapNetwork reapplies and verifies the signed entry.
+type testTeamEnrollmentBase struct {
+	projection *sidecar.ConfigProjection
+	push       []byte
+}
+
+func (self *testTeamEnrollmentBase) PublishConfigBase(_ context.Context, base *sidecar.ConfigBasePublish) (*bridge.AuthPin, error) {
+	if self.projection != nil || len(base.ConfigPushes) != 1 {
+		return nil, errors.New("the fixture expected one initial base and head")
+	}
+	log, err := sidecar.NewConfigLog(sidecar.DefaultConfigLogSettings(), base.Genesis)
+	if err != nil {
+		return nil, err
+	}
+	genesis := log.State().Genesis()
+	entry := &bridge.AuthEntry{
+		NetworkId: genesis.GetNetworkId(), N: 1, PrevChain: log.Pin().GetChain(),
+		TimeMs: genesis.GetTimeMs() + 1, Kind: bridge.AuthEntryKindBase, Body: base.SignedHeader,
+	}
+	data, err := proto.Marshal(entry)
+	if err != nil {
+		return nil, err
+	}
+	chain, err := bridge.AuthChainDigest(entry.GetN(), entry.GetPrevChain(), entry.GetKind(), entry.GetTimeMs(), entry.GetBody())
+	if err != nil {
+		return nil, err
+	}
+	pin := &bridge.AuthPin{Version: 1, Chain: chain[:]}
+	self.projection = &sidecar.ConfigProjection{
+		SignedGenesis: base.Genesis, Entries: [][]byte{data}, Rows: [][]byte{base.Rows}, Tip: pin,
+	}
+	self.push = base.ConfigPushes[0]
+	return pin, nil
+}
+
+func (self *testTeamEnrollmentBase) ReadConfigProjection(_ context.Context, after uint64) (*sidecar.ConfigProjection, error) {
+	if after != 0 || self.projection == nil {
+		return nil, errors.New("the fixture base is unavailable")
+	}
+	return self.projection, nil
+}
+
+// Serves the compiled base and the exact head prepared before that base was signed.
+func (self *testTeamEnrollment) commitConfigHead(base *testTeamEnrollmentBase, head *sidecar.ConfigHeadPush) error {
+	if base.projection == nil || head == nil || head.Version != 1 || self.groups.Load() != 1 || !bytes.Equal(head.SignedPush, base.push) {
+		return errors.New("the fixture config group is unavailable")
+	}
+	statement, err := sidecar.ParseEvsStatement(head.SignedPush)
+	if err != nil {
+		return err
+	}
+	push := statement.Push
+	payload, err := sidecar.EvsRecordPayload(head.Payload)
+	if err != nil {
+		return err
+	}
+	batch := sidecar.NewEvsBatchWriter(1, uint32(push.GetTimeMs()/60_000), 1, push.GetTimeMs())
+	place, err := batch.Add(&sidecar.EvsBatchRecord{
+		Type: protocol.EvsBatchRecordType_EVS_BATCH_PUSH, RepoId: self.repoId, RefId: sidecar.Id(push.GetRefId()),
+		PushId: sidecar.Id(push.GetPushId()), SignerSidecarId: sidecar.Id(push.GetSignerSidecarId()),
+		TimeMs: push.GetTimeMs(), Body: sidecar.EvsPushRecordBody(head.SignedPush, payload),
+	})
+	if err != nil {
+		return err
+	}
+	batchBytes, err := batch.Bytes()
+	if err != nil {
+		return err
+	}
+	record := batchBytes[place.GetOffset():place.GetOffset()+place.GetLength()]
+	config := &testTeamEnrollmentConfig{ref: push.GetRefId(), push: push.GetPushId()}
+	reply := &protocol.EvsHeadSummary{
+		RefId: config.ref, Version: 1, Chain: head.Chain[:], GroupId: push.GetGroupId(),
+	}
+	frames := []*protocol.EvsReadFrame{{Head: reply}}
+	for offset := 0; offset < len(record); offset += 64 * 1024 {
+		frames = append(frames, &protocol.EvsReadFrame{Object: &protocol.EvsReadObject{
+			Kind: protocol.EvsReadObjectKind_EVS_READ_OBJECT_BATCH_RECORD, Id: config.push,
+			Offset: uint32(offset), Body: record[offset:min(len(record), offset+64*1024)],
+		}})
+	}
+	frames = append(frames, &protocol.EvsReadFrame{End: true})
+	for _, frame := range frames {
+		data, err := sidecar.EncodeEvsReadFrame(frame)
+		if err != nil {
+			return err
+		}
+		config.frames = append(config.frames, data...)
+	}
+	config.log, err = proto.Marshal(&protocol.EvsLogReply{Statements: []*protocol.EvsReadStatement{
+		{Version: 1, Statement: head.SignedPush},
+	}})
+	if err != nil {
+		return err
+	}
+	projection := base.projection
+	tip := map[string]any{"n": projection.Tip.GetVersion(), "chain": projection.Tip.GetChain()}
+	config.projection, err = json.Marshal(map[string]any{
+		"genesis": projection.SignedGenesis, "entries": projection.Entries, "rows": projection.Rows, "tip": tip,
+	})
+	if err != nil {
+		return err
+	}
+	config.tail, err = json.Marshal(map[string]any{"tip": tip})
+	if err == nil {
+		self.config.Store(config)
+	}
+	return err
+}
+
+// Produces the first config with Core's signer, compiler, GKM keychain and EVS encryption.
+func (self *testTeamEnrollment) bootstrap(ctx context.Context, core *sidecar.Sidecar, owner *sidecar.SidecarIdentity) (*sidecar.ConfigBootstrapResult, error) {
+	apiArgs, err := core.GkmApiArgs()
+	if err != nil {
+		return nil, err
+	}
+	api, err := sidecar.NewGkmApi(apiArgs)
+	if err != nil {
+		return nil, err
+	}
+	groupArgs, err := core.GkmGroupClientArgs(api, nil)
+	if err != nil {
+		return nil, err
+	}
+	gkm, err := sidecar.NewGkmGroupClient(groupArgs)
+	if err != nil {
+		return nil, err
+	}
+	evsArgs, err := core.EvsClientArgs(gkm, func() sidecar.GkmAuthView { return self.landed.Load() }, nil)
+	if err != nil {
+		return nil, err
+	}
+	evs, err := sidecar.NewEvsClient(evsArgs)
+	if err != nil {
+		return nil, err
+	}
+	defer evs.Close()
+	group := &sidecar.GkmCreateGroupArgs{
+		NetworkId: self.networkId, RepoId: self.repoId, Kind: protocol.RepoKind_REPO_KIND_CONFIG,
+	}
+	base := &testTeamEnrollmentBase{}
+	now := time.Now()
+	return sidecar.BootstrapNetwork(ctx, &sidecar.ConfigBootstrapArgs{
+		NetworkId: self.networkId, OwnerMemberId: self.memberId, ConfigRepoId: self.repoId,
+		SidecarId: owner.SidecarId, IdentityPublicKey: owner.IdentityPublicKey, GenesisTime: now.Add(-time.Second),
+		Sign: func(purpose string, typ bridge.SignedType, body []byte) (*bridge.Signed, error) {
+			return core.Sign(purpose, typ, body, nil)
+		},
+		Projection: base, Publisher: base,
+		First: &sidecar.ConfigFirstHead{
+			Initialize: func(ctx context.Context, genesis *sidecar.ConfigState, head *sidecar.ConfigHead) (*sidecar.ConfigHead, error) {
+				settings, _, err := head.ServiceSettings()
+				if err != nil {
+					return nil, err
+				}
+				policy := sidecar.AclTeamStartDocumentFor(sidecar.AuthFeature(settings.GetAuthFeatures()))
+				plan, err := sidecar.PlanAclSave(ctx, &sidecar.AclSaveInput{Policy: policy, Head: head, State: genesis, Now: now})
+				if err != nil {
+					return nil, err
+				}
+				return plan.Head, plan.Tests.Err()
+			},
+			Draft: func(ctx context.Context, genesis *sidecar.ConfigState) (*sidecar.EvsRepoKey, error) {
+				gkm.AuthUnconfirmed(genesis, self.repoId)
+				return gkm.DraftGroup(ctx, group)
+			},
+			Prepare: evs.PrepareConfigHead,
+			Commit: func(_ context.Context, head *sidecar.ConfigHeadPush) error {
+				return self.commitConfigHead(base, head)
+			},
+		},
+		BaseLanded: func(_ context.Context, state *sidecar.ConfigState) error {
+			self.landed.Store(state)
+			gkm.AuthAdvanced(state)
+			api.SetRepoScopes([]sidecar.GkmRepoScope{{RepoId: self.repoId, Role: sidecar.GkmScopeRoleAdmin}})
+			return nil
+		},
+		CreateRepo: func(ctx context.Context) error {
+			_, err := gkm.CreateGroup(ctx, group)
+			return err
+		},
+	})
+}
+
+// A public Team page uses the native member replica of a verified, locally enrolled Owner.
+func TestSidecarTeamMemberReadPublishesVerifiedEnrollment(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	networkId, memberId := sidecar.NewId(), sidecar.NewId()
+	clientId, userId := sidecar.NewId(), sidecar.NewId()
+	_, jwtKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal("a fixture issuer could not start")
+	}
+	defer clear(jwtKey)
+	now := time.Now()
+	sign := func(claims gojwt.MapClaims) string {
+		claims["network_id"], claims["member_id"], claims["user_id"] = networkId.String(), memberId.String(), userId.String()
+		claims["iat"], claims["exp"] = now.Unix(), now.Add(24*time.Hour).Unix()
+		token, err := gojwt.NewWithClaims(gojwt.SigningMethodEdDSA, claims).SignedString(jwtKey)
+		if err != nil {
+			t.Fatal("a fixture credential could not be signed")
+		}
+		return token
+	}
+	b32 := base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+	wire := &testTeamEnrollment{
+		networkId: networkId, memberId: memberId, clientId: clientId, repoId: sidecar.NewEvsRepoId(),
+		authKey:   "ur-authkey-" + b32.EncodeToString(userId.Bytes()) + "-" + b32.EncodeToString(bytes.Repeat([]byte{0x2d}, 32)),
+		clientJwt: sign(gojwt.MapClaims{"client_id": clientId.String(), "device_id": sidecar.NewId().String(), "strict_exp": true}),
+	}
+	world := newTestSidecarWorld(t)
+	settings := DefaultSidecarSettings()
+	settings.HostClass, settings.Instance = SidecarHostClassIos, "team-enrollment"
+	first := world.openWith(t, settings, wire.options(nil))
+	awaitTestSidecarState(t, first, sidecar.SidecarStateUnenrolled, "")
+	if err := first.Core().Enroll(ctx, &sidecar.SidecarEnrollCredential{AuthKey: wire.authKey}); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := awaitSidecarIdentity(ctx, first.Core())
+	if err != nil || identity.NetworkId != networkId || identity.ClientId != clientId || first.Core().Paired() {
+		t.Fatal("the fixture did not enroll a top-level Owner device")
+	}
+	awaitTestSidecarStatus(t, first, func(status sidecar.SidecarStatus) bool {
+		return status.State == sidecar.SidecarStateOffline && status.Generation == identity.Generation
+	})
+	bootstrap, err := wire.bootstrap(ctx, first.Core(), identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bootstrap.Won || !first.Core().GkmRepoKeyHeld(wire.repoId) {
+		t.Fatal("the fixture did not commit the first config group and base")
+	}
+	if err := first.Core().TrustFirstUse(bootstrap.GenesisChain[:]); err != nil {
+		t.Fatal(err)
+	}
+	world.close(t, first)
+	logsBeforeReopen, headsBeforeReopen := wire.logs.Load(), wire.heads.Load()
+
+	built := make(chan struct{}, 1)
+	local := world.openWith(t, settings, wire.options(func() { built <- struct{}{} }))
+	select {
+	case <-built:
+	case <-ctx.Done():
+		t.Fatal("the enrolled SDK owner did not reopen")
+	}
+	follower := local.Core().ConfigFollower()
+	if follower == nil || local.Core().MemberReplica() == nil {
+		t.Fatal("the SDK did not attach its member replica")
+	}
+	config, err := follower.WaitStanding(ctx)
+	if err != nil {
+		t.Fatalf("the native config did not stand: %v", err)
+	}
+	reopenedIdentity := local.Core().Identity()
+	if reopenedIdentity == nil || reopenedIdentity.SidecarId != identity.SidecarId || reopenedIdentity.Generation != identity.Generation ||
+		!proto.Equal(config.Pin(), bootstrap.Pin) || !local.Core().Admitted() ||
+		wire.logs.Load() <= logsBeforeReopen || wire.heads.Load() <= headsBeforeReopen {
+		t.Fatal("the replica did not verify the encrypted config at its enrolled pin")
+	}
+
+	api := newApi(ctx, nil, teamMemberTestApiUrl)
+	t.Cleanup(func() { testingCloseAndJoin(t, "Team page API", api) })
+	viewerJwt, otherMember := sign(gojwt.MapClaims{}), sidecar.NewId()
+	api.SetByJwt(viewerJwt)
+	var gets int
+	api.setHttpGetRaw(func(_ context.Context, requestUrl string, jwt string) ([]byte, error) {
+		gets++
+		if requestUrl != teamMemberTestApiUrl+"/network/members" || jwt != viewerJwt {
+			return nil, errors.New("the Team read did not use the fixture's member route")
+		}
+		return json.Marshal(map[string]any{"members": []map[string]any{
+			{"member_id": memberId, "role": "owner"},
+			{"member_id": otherMember, "role": "admin", "pending": true},
+		}})
+	})
+	api.setHttpPostRaw(func(context.Context, string, []byte, string) ([]byte, error) {
+		t.Error("the Team listing reached POST")
+		return nil, errors.New("unexpected Team write")
+	})
+	team := local.Team()
+	data, err := team.MembersForMemberWithApi(api, memberId.String(), "")
+	var page sidecarTeamMembersAnswer
+	if err != nil || json.Unmarshal([]byte(data), &page) != nil || !page.Ok || gets != 1 || len(page.Members) != 2 {
+		t.Fatalf("the verified Owner did not receive one public page, code %q, public GET calls %d", page.Code, gets)
+	}
+	mine, other := page.Members[0], page.Members[1]
+	if mine.MemberId == nil || mine.MemberId.String() != memberId.String() || !mine.Me || !mine.RoleSigned || mine.Role != "owner" ||
+		other.MemberId == nil || other.MemberId.String() != otherMember.String() || other.Me || other.RoleSigned || other.Role != "admin" || !other.Pending ||
+		team.currentApi() != nil || bytes.Contains([]byte(data), []byte(viewerJwt)) || bytes.Contains([]byte(data), []byte(wire.clientJwt)) {
+		t.Fatal("the public page did not keep the signed role bound to the enrolled member")
+	}
+	data, err = team.MembersForMemberWithApi(api, otherMember.String(), "")
+	var refusal sidecarTeamMembersAnswer
+	if err != nil || json.Unmarshal([]byte(data), &refusal) != nil || refusal.Ok || refusal.Code != sidecarTeamCodeWrongMember || gets != 1 {
+		t.Fatal("another expected member reached the Team route")
+	}
+}
