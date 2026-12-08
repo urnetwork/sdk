@@ -720,6 +720,34 @@ export interface BlockAction {
    */
   matchedIps: string[];
   matchedHosts: string[];
+  /**
+   * what decided a blocked or locally routed action: security-encrypted,
+   * security-bittorrent, security-port, security-ip, security-smtp, security,
+   * blocker or override; "" for ordinary provider-routed traffic
+   */
+  reason: string;
+  /**
+   * the URnetwork safety rules decided the action: the row's "Safety rule"
+   * chip. Set on the rows the view controller returns.
+   */
+  safetyRule: boolean;
+  /**
+   * the row offers "Route locally", a new local split rule with the action's
+   * host values: the safety rules blocked it, its reason is one a route-local
+   * rule is offered for, no override decided it or matched its hosts, and it
+   * has a host value. With the kill switch off, the default, the same traffic
+   * is routed locally already, so it is not offered. Set on the rows the view
+   * controller returns.
+   */
+  offersRouteLocal: boolean;
+  /** the override that decided the action, when one did; it may have been removed since */
+  overrideId?: string;
+  /** a block override took part in the decision */
+  hasBlockOverride: boolean;
+  /** a route override took part in the decision */
+  hasRouteOverride: boolean;
+  packetCount: number;
+  byteCount: number;
 }
 
 /**
