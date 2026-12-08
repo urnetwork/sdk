@@ -42,6 +42,14 @@ func TestAutoFixedIpBuildsAFixedIpProfile(t *testing.T) {
 			t.Fatalf("%q: installed %+v, want one exit in the quality window", windowType, installed)
 		}
 	}
+	// a Fixed IP profile in Auto that carries Auto's limit anyway, as a
+	// caller that builds its own could: one exit takes no window size limit
+	// from the profile, as Web's and Streaming's windows take none
+	limited := localState.BuildPerformanceProfile(WindowTypeAuto, true, false, true)
+	limited.AutoWindowSizeLimit = 3
+	if limit := deviceWindowSizeLimit(9, limited); limit != 9 {
+		t.Fatalf("Auto's Fixed IP took a window size limit of %d from the profile", limit)
+	}
 	// without Fixed IP Auto stays Auto, limited by the chosen most
 	auto := localState.BuildPerformanceProfile(WindowTypeAuto, false, false, true)
 	if IsFixedIpPerformanceProfile(auto) || auto.AutoWindowSizeLimit != 6 {
