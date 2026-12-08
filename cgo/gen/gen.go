@@ -125,6 +125,7 @@ var behavioralTypes = map[string]bool{
 	"PurchaseAttempt": true,
 
 	"AccountDeletionViewController":       true,
+	"AccountPointsViewController":         true,
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,
 	"AdvancedSettingsViewController":      true,

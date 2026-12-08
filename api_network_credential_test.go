@@ -365,6 +365,11 @@ func apiCredentialCases() []apiCredentialCase {
 				api.ClientEventsSend(&ClientEventsSendArgs{}, cb)
 			})
 		}},
+		// a crash or hang report the user chose to send
+		// (crash_report_view_controller.go): a Client route on the server
+		{"sendCrashReport", "POST /client/crash-reports", "/client/crash-reports", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return api.sendCrashReport(ctx, []byte("{}"))
+		}},
 		{"AccountEpochs", "GET /account/epochs", "/account/epochs", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AccountEpochsResult]) { api.AccountEpochs(cb) })
 		}},

@@ -69,6 +69,20 @@ func (self *cAdapterAccountEpochsCallback) Result(result *sdk.AccountEpochsResul
 	}
 }
 
+type cAdapterAccountPointsSnapshotListener struct {
+	cbAccountPointsSnapshotChanged C.urnet_account_points_snapshot_cb
+	userData                       unsafe.Pointer
+}
+
+func (self *cAdapterAccountPointsSnapshotListener) AccountPointsSnapshotChanged(snapshot *sdk.AccountPointsSnapshot) {
+	defer cgoGuard("urnet_account_points_snapshot_cb")
+	snapshot_ := cJson(snapshot, "urnet_account_points_snapshot_cb")
+	C.urnet_invoke_account_points_snapshot(self.cbAccountPointsSnapshotChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterAccountPreferencesGetCallback struct {
 	cbResult C.urnet_account_preferences_get_cb
 	userData unsafe.Pointer
@@ -4633,6 +4647,110 @@ func urnet_account_deletion_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_account_points_load_after_read
+func urnet_account_points_load_after_read(before *C.char, answered C.bool) *C.char {
+	defer cgoGuard("urnet_account_points_load_after_read")
+	r0 := sdk.AccountPointsLoadAfterRead(goString(before), bool(answered))
+	return cString(string(r0))
+}
+
+//export urnet_account_points_payment_sums_of
+func urnet_account_points_payment_sums_of(points *C.char, accountPaymentId *C.char) *C.char {
+	defer cgoGuard("urnet_account_points_payment_sums_of")
+	var points_ *sdk.AccountPointsList
+	if points != nil {
+		points_ = &sdk.AccountPointsList{}
+		if !goJson(points, points_, "urnet_account_points_payment_sums_of") {
+			return nil
+		}
+	}
+	r0 := sdk.AccountPointsPaymentSumsOf(points_, goId(accountPaymentId, "urnet_account_points_payment_sums_of"))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_account_points_payment_sums_of")
+}
+
+//export urnet_account_points_sums_of
+func urnet_account_points_sums_of(points *C.char) *C.char {
+	defer cgoGuard("urnet_account_points_sums_of")
+	var points_ *sdk.AccountPointsList
+	if points != nil {
+		points_ = &sdk.AccountPointsList{}
+		if !goJson(points, points_, "urnet_account_points_sums_of") {
+			return nil
+		}
+	}
+	r0 := sdk.AccountPointsSumsOf(points_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_account_points_sums_of")
+}
+
+//export urnet_account_points_view_controller_add_snapshot_listener
+func urnet_account_points_view_controller_add_snapshot_listener(self C.uint64_t, listener_account_points_snapshot_changed C.urnet_account_points_snapshot_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_account_points_view_controller_add_snapshot_listener")
+	self_, ok := resolveHandle[*sdk.AccountPointsViewController](uint64(self), "urnet_account_points_view_controller_add_snapshot_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.AccountPointsSnapshotListener
+	if listener_account_points_snapshot_changed != nil {
+		listener_ = &cAdapterAccountPointsSnapshotListener{cbAccountPointsSnapshotChanged: listener_account_points_snapshot_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddSnapshotListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_account_points_view_controller_close
+func urnet_account_points_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_account_points_view_controller_close")
+	self_, ok := resolveHandle[*sdk.AccountPointsViewController](uint64(self), "urnet_account_points_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_account_points_view_controller_get_payment_points
+func urnet_account_points_view_controller_get_payment_points(self C.uint64_t, accountPaymentId *C.char) *C.char {
+	defer cgoGuard("urnet_account_points_view_controller_get_payment_points")
+	self_, ok := resolveHandle[*sdk.AccountPointsViewController](uint64(self), "urnet_account_points_view_controller_get_payment_points")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetPaymentPoints(goId(accountPaymentId, "urnet_account_points_view_controller_get_payment_points"))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_account_points_view_controller_get_payment_points")
+}
+
+//export urnet_account_points_view_controller_get_snapshot
+func urnet_account_points_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_account_points_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.AccountPointsViewController](uint64(self), "urnet_account_points_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_account_points_view_controller_get_snapshot")
+}
+
+//export urnet_account_points_view_controller_refresh
+func urnet_account_points_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_account_points_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.AccountPointsViewController](uint64(self), "urnet_account_points_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
 //export urnet_account_preferences_view_controller_add_allow_product_updates_listener
 func urnet_account_preferences_view_controller_add_allow_product_updates_listener(self C.uint64_t, listener_state_changed C.urnet_allow_product_updates_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_account_preferences_view_controller_add_allow_product_updates_listener")
@@ -6617,6 +6735,20 @@ func urnet_api_open_account_deletion_view_controller(self C.uint64_t) C.uint64_t
 		return 0
 	}
 	r0 := self_.OpenAccountDeletionViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_account_points_view_controller
+func urnet_api_open_account_points_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_account_points_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_account_points_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAccountPointsViewController()
 	if r0 == nil {
 		return 0
 	}

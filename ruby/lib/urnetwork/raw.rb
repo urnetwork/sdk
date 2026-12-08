@@ -5,6 +5,7 @@ module URnetwork
       callback :urnet_account_deletion_cancel_page_cb, [:pointer, :string, :string], :void
       callback :urnet_account_deletion_cb, [:pointer, :string], :void
       callback :urnet_account_epochs_cb, [:pointer, :string, :string], :void
+      callback :urnet_account_points_snapshot_cb, [:pointer, :string], :void
       callback :urnet_account_preferences_get_cb, [:pointer, :string, :string], :void
       callback :urnet_account_preferences_set_cb, [:pointer, :string, :string], :void
       callback :urnet_account_sign_in_required_cb, [:pointer], :void
@@ -331,6 +332,11 @@ module URnetwork
       attach_function :urnet_account_deletion_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_account_deletion_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_account_deletion_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_account_points_view_controller_add_snapshot_listener, [:uint64, :urnet_account_points_snapshot_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_account_points_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_account_points_view_controller_get_payment_points, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_account_points_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_account_points_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_add_allow_product_updates_listener, [:uint64, :urnet_allow_product_updates_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_preferences_view_controller_add_product_updates_view_listener, [:uint64, :urnet_product_updates_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_preferences_view_controller_close, [:uint64], :void, blocking: true
@@ -458,6 +464,7 @@ module URnetwork
       attach_function :urnet_api_onboarding_feedback_token, [:uint64, :string, :int64, :string, :urnet_onboarding_feedback_token_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_open_account_deletion_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_account_points_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_blocked_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_crash_report_view_controller, [:uint64, :uint64], :uint64, blocking: true
@@ -1899,6 +1906,9 @@ module URnetwork
       attach_function :urnet_x_sign_in_attempt_get_return_scheme, [:uint64], :pointer, blocking: true
       attach_function :urnet_x_sign_in_attempt_get_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_x_sign_in_attempt_start_url, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_account_points_load_after_read, [:string, :bool], :pointer, blocking: true
+      attach_function :urnet_account_points_payment_sums_of, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_account_points_sums_of, [:string], :pointer, blocking: true
       attach_function :urnet_alpha_from_rao, [:int64], :double, blocking: true
       attach_function :urnet_auth_email_change_error_ends_request, [:string], :bool, blocking: true
       attach_function :urnet_balance_code_redeem_classification_for, [:string, :string, :string], :pointer, blocking: true

@@ -4,6 +4,7 @@ use std::ffi::{c_char, c_void};
 pub type urnet_account_deletion_cancel_page_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_account_deletion_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_account_epochs_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_account_points_snapshot_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_account_preferences_get_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_account_preferences_set_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_account_sign_in_required_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -332,6 +333,11 @@ pub struct Raw {
     pub urnet_account_deletion_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
     pub urnet_account_deletion_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_account_deletion_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_account_points_view_controller_add_snapshot_listener: unsafe extern "C" fn(u64, urnet_account_points_snapshot_cb, *mut c_void) -> u64,
+    pub urnet_account_points_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_account_points_view_controller_get_payment_points: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
+    pub urnet_account_points_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_account_points_view_controller_refresh: unsafe extern "C" fn(u64) -> (),
     pub urnet_account_preferences_view_controller_add_allow_product_updates_listener: unsafe extern "C" fn(u64, urnet_allow_product_updates_cb, *mut c_void) -> u64,
     pub urnet_account_preferences_view_controller_add_product_updates_view_listener: unsafe extern "C" fn(u64, urnet_product_updates_view_cb, *mut c_void) -> u64,
     pub urnet_account_preferences_view_controller_close: unsafe extern "C" fn(u64) -> (),
@@ -459,6 +465,7 @@ pub struct Raw {
     pub urnet_api_onboarding_feedback_token: unsafe extern "C" fn(u64, *const c_char, i64, *const c_char, urnet_onboarding_feedback_token_cb, *mut c_void) -> (),
     pub urnet_api_onboarding_offer_issue: unsafe extern "C" fn(u64, *const c_char, urnet_onboarding_offer_issue_cb, *mut c_void) -> (),
     pub urnet_api_open_account_deletion_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_api_open_account_points_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_blocked_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_client_session_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_crash_report_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
@@ -1900,6 +1907,9 @@ pub struct Raw {
     pub urnet_x_sign_in_attempt_get_return_scheme: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_x_sign_in_attempt_get_state: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_x_sign_in_attempt_start_url: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
+    pub urnet_account_points_load_after_read: unsafe extern "C" fn(*const c_char, bool) -> *mut c_char,
+    pub urnet_account_points_payment_sums_of: unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_char,
+    pub urnet_account_points_sums_of: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_alpha_from_rao: unsafe extern "C" fn(i64) -> f64,
     pub urnet_auth_email_change_error_ends_request: unsafe extern "C" fn(*const c_char) -> bool,
     pub urnet_balance_code_redeem_classification_for: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
@@ -2318,6 +2328,11 @@ impl Raw {
             urnet_account_deletion_view_controller_refresh: unsafe { *library.get(b"urnet_account_deletion_view_controller_refresh\0")? },
             urnet_account_deletion_view_controller_start: unsafe { *library.get(b"urnet_account_deletion_view_controller_start\0")? },
             urnet_account_deletion_view_controller_stop: unsafe { *library.get(b"urnet_account_deletion_view_controller_stop\0")? },
+            urnet_account_points_view_controller_add_snapshot_listener: unsafe { *library.get(b"urnet_account_points_view_controller_add_snapshot_listener\0")? },
+            urnet_account_points_view_controller_close: unsafe { *library.get(b"urnet_account_points_view_controller_close\0")? },
+            urnet_account_points_view_controller_get_payment_points: unsafe { *library.get(b"urnet_account_points_view_controller_get_payment_points\0")? },
+            urnet_account_points_view_controller_get_snapshot: unsafe { *library.get(b"urnet_account_points_view_controller_get_snapshot\0")? },
+            urnet_account_points_view_controller_refresh: unsafe { *library.get(b"urnet_account_points_view_controller_refresh\0")? },
             urnet_account_preferences_view_controller_add_allow_product_updates_listener: unsafe { *library.get(b"urnet_account_preferences_view_controller_add_allow_product_updates_listener\0")? },
             urnet_account_preferences_view_controller_add_product_updates_view_listener: unsafe { *library.get(b"urnet_account_preferences_view_controller_add_product_updates_view_listener\0")? },
             urnet_account_preferences_view_controller_close: unsafe { *library.get(b"urnet_account_preferences_view_controller_close\0")? },
@@ -2445,6 +2460,7 @@ impl Raw {
             urnet_api_onboarding_feedback_token: unsafe { *library.get(b"urnet_api_onboarding_feedback_token\0")? },
             urnet_api_onboarding_offer_issue: unsafe { *library.get(b"urnet_api_onboarding_offer_issue\0")? },
             urnet_api_open_account_deletion_view_controller: unsafe { *library.get(b"urnet_api_open_account_deletion_view_controller\0")? },
+            urnet_api_open_account_points_view_controller: unsafe { *library.get(b"urnet_api_open_account_points_view_controller\0")? },
             urnet_api_open_blocked_locations_view_controller: unsafe { *library.get(b"urnet_api_open_blocked_locations_view_controller\0")? },
             urnet_api_open_client_session_view_controller: unsafe { *library.get(b"urnet_api_open_client_session_view_controller\0")? },
             urnet_api_open_crash_report_view_controller: unsafe { *library.get(b"urnet_api_open_crash_report_view_controller\0")? },
@@ -3886,6 +3902,9 @@ impl Raw {
             urnet_x_sign_in_attempt_get_return_scheme: unsafe { *library.get(b"urnet_x_sign_in_attempt_get_return_scheme\0")? },
             urnet_x_sign_in_attempt_get_state: unsafe { *library.get(b"urnet_x_sign_in_attempt_get_state\0")? },
             urnet_x_sign_in_attempt_start_url: unsafe { *library.get(b"urnet_x_sign_in_attempt_start_url\0")? },
+            urnet_account_points_load_after_read: unsafe { *library.get(b"urnet_account_points_load_after_read\0")? },
+            urnet_account_points_payment_sums_of: unsafe { *library.get(b"urnet_account_points_payment_sums_of\0")? },
+            urnet_account_points_sums_of: unsafe { *library.get(b"urnet_account_points_sums_of\0")? },
             urnet_alpha_from_rao: unsafe { *library.get(b"urnet_alpha_from_rao\0")? },
             urnet_auth_email_change_error_ends_request: unsafe { *library.get(b"urnet_auth_email_change_error_ends_request\0")? },
             urnet_balance_code_redeem_classification_for: unsafe { *library.get(b"urnet_balance_code_redeem_classification_for\0")? },

@@ -102,6 +102,13 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 #define URNET_ACCOUNT_DELETION_CANCEL_PAGE_ERROR_FAILED "failed"
 #define URNET_ACCOUNT_DELETION_CANCEL_PAGE_ERROR_NONE ""
+#define URNET_ACCOUNT_POINTS_LOAD_FAILED "failed"
+#define URNET_ACCOUNT_POINTS_LOAD_LOADED "loaded"
+#define URNET_ACCOUNT_POINTS_LOAD_LOADING "loading"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT "payout"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT_LINKED_ACCOUNT "payout_linked_account"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT_MULTIPLIER "payout_multiplier"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT_RELIABILITY "payout_reliability"
 #define URNET_ADVANCED_ROW_REASON_FIXED_IP_OFF "fixed_ip_off"
 #define URNET_ADVANCED_ROW_REASON_NONE ""
 #define URNET_ADVANCED_ROW_REASON_UNIQUE_IP "unique_ip"
@@ -1174,6 +1181,8 @@ typedef void (*urnet_account_deletion_cancel_page_cb)(void* user_data, const cha
 typedef void (*urnet_account_deletion_cb)(void* user_data, const char* snapshot_json);
 /* AccountEpochsCallback */
 typedef void (*urnet_account_epochs_cb)(void* user_data, const char* result_json, const char* err_param);
+/* AccountPointsSnapshotListener */
+typedef void (*urnet_account_points_snapshot_cb)(void* user_data, const char* snapshot_json);
 /* AccountPreferencesGetCallback */
 typedef void (*urnet_account_preferences_get_cb)(void* user_data, const char* result_json, const char* err_param);
 /* AccountPreferencesSetCallback */
@@ -1739,6 +1748,14 @@ void urnet_account_deletion_view_controller_refresh(uint64_t self);
 void urnet_account_deletion_view_controller_start(uint64_t self);
 void urnet_account_deletion_view_controller_stop(uint64_t self);
 
+/* ----- AccountPointsViewController ----- */
+
+uint64_t urnet_account_points_view_controller_add_snapshot_listener(uint64_t self, urnet_account_points_snapshot_cb listener_account_points_snapshot_changed, void* listener_user_data);
+void urnet_account_points_view_controller_close(uint64_t self);
+char* urnet_account_points_view_controller_get_payment_points(uint64_t self, const char* account_payment_id);
+char* urnet_account_points_view_controller_get_snapshot(uint64_t self);
+void urnet_account_points_view_controller_refresh(uint64_t self);
+
 /* ----- AccountPreferencesViewController ----- */
 
 uint64_t urnet_account_preferences_view_controller_add_allow_product_updates_listener(uint64_t self, urnet_allow_product_updates_cb listener_state_changed, void* listener_user_data);
@@ -1877,6 +1894,7 @@ void urnet_api_onboarding_click(uint64_t self, const char* args_json, urnet_onbo
 void urnet_api_onboarding_feedback_token(uint64_t self, const char* token, int64_t rating, const char* reason, urnet_onboarding_feedback_token_cb callback_result, void* callback_user_data);
 void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urnet_onboarding_offer_issue_cb callback_result, void* callback_user_data);
 uint64_t urnet_api_open_account_deletion_view_controller(uint64_t self);
+uint64_t urnet_api_open_account_points_view_controller(uint64_t self);
 uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t store);
@@ -3575,6 +3593,9 @@ char* urnet_x_sign_in_attempt_start_url(uint64_t self, const char* api_url);
 
 /* ----- functions ----- */
 
+char* urnet_account_points_load_after_read(const char* before, bool answered);
+char* urnet_account_points_payment_sums_of(const char* points_json, const char* account_payment_id);
+char* urnet_account_points_sums_of(const char* points_json);
 double urnet_alpha_from_rao(int64_t rao);
 bool urnet_auth_email_change_error_ends_request(const char* err_param_json);
 char* urnet_balance_code_redeem_classification_for(const char* result_json, const char* redeemed_codes_json, const char* secret);
@@ -4063,6 +4084,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* AccountPointsResult (json):
  *   network_points: AccountPointsList | null
+ */
+
+/* AccountPointsSnapshot (json):
+ *   load_state: string
+ *   refreshing: boolean
+ *   net: number
+ *   payout: number
+ *   linked_account: number
+ *   multiplier: number
+ *   reliability: number
+ */
+
+/* AccountPointsSums (json):
+ *   net: number
+ *   payout: number
+ *   linked_account: number
+ *   multiplier: number
+ *   reliability: number
  */
 
 /* AccountPreferencesGetResult (json):
