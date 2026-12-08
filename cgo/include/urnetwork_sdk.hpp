@@ -390,6 +390,10 @@ inline constexpr const char* ConnectDisplayDegraded = "DEGRADED";
 inline constexpr const char* ConnectDisplayDisconnected = "DISCONNECTED";
 inline constexpr const char* ConnectDisplayFailed = "FAILED";
 inline constexpr const char* ConnectDisplayFindingProviders = "FINDING_PROVIDERS";
+inline constexpr const char* ConnectDotToneConnected = "CONNECTED";
+inline constexpr const char* ConnectDotToneConnecting = "CONNECTING";
+inline constexpr const char* ConnectDotToneFailure = "FAILURE";
+inline constexpr const char* ConnectDotToneIdle = "IDLE";
 inline constexpr const char* ConnectFailed = "CONNECT_FAILED";
 inline constexpr const char* ConnectGestureConnectButton = "CONNECT_BUTTON";
 inline constexpr const char* ConnectGestureDisconnect = "DISCONNECT";
@@ -401,6 +405,8 @@ inline constexpr const char* ConnectMainActionConnect = "CONNECT";
 inline constexpr const char* ConnectMainActionDisconnect = "DISCONNECT";
 inline constexpr const char* ConnectMainActionRetry = "RETRY";
 inline constexpr const char* ConnectMainActionUpgrade = "UPGRADE";
+inline constexpr const char* ConnectStatusNoticeNone = "";
+inline constexpr const char* ConnectStatusNoticeProcessing = "PROCESSING";
 inline constexpr const char* Connected = "CONNECTED";
 inline constexpr const char* Connecting = "CONNECTING";
 inline constexpr const char* ContractStatusClosed = "closed";
@@ -2864,6 +2870,8 @@ struct ConnectMainControl {
 struct ConnectSnapshot {
 	std::string DisplayState{};
 	int32_t ProviderCount{};
+	std::string StatusNotice{};
+	std::string DotTone{};
 	std::optional<ConnectMainControl> MainControl;
 	bool OutOfBalance{};
 	bool StartWaiting{};
@@ -12084,6 +12092,8 @@ inline void to_json(nlohmann::json& j, const ConnectSnapshot& v) {
 	j = nlohmann::json::object();
 	j["DisplayState"] = v.DisplayState;
 	j["ProviderCount"] = v.ProviderCount;
+	j["StatusNotice"] = v.StatusNotice;
+	j["DotTone"] = v.DotTone;
 	if (v.MainControl) {
 		j["MainControl"] = *v.MainControl;
 	}
@@ -12099,6 +12109,12 @@ inline void from_json(const nlohmann::json& j, ConnectSnapshot& v) {
 	}
 	if (auto it = j.find("ProviderCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ProviderCount);
+	}
+	if (auto it = j.find("StatusNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StatusNotice);
+	}
+	if (auto it = j.find("DotTone"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DotTone);
 	}
 	if (auto it = j.find("MainControl"); it != j.end() && !it->is_null()) {
 		ConnectMainControl tmp{};
@@ -48726,6 +48742,10 @@ inline std::optional<PriceEquivalent> computePriceEquivalent(double yearly_amoun
 	}
 	return detail::parseJson<PriceEquivalent>(r_s->c_str());
 }
+inline std::string connectDotToneFor(const std::string& display_state, const std::string& status_notice) {
+	char* r_c = urnet_connect_dot_tone_for(display_state.c_str(), status_notice.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string connectLinkUrl(const std::optional<NetworkSpaceKey>& key, const std::optional<NetworkSpaceValues>& values, const std::string& target) {
 	std::string key_json;
 	const char* key_c = nullptr;
@@ -48749,6 +48769,10 @@ inline std::optional<ConnectMainControl> connectMainControlFor(bool failed, bool
 		return std::nullopt;
 	}
 	return detail::parseJson<ConnectMainControl>(r_s->c_str());
+}
+inline std::string connectStatusNoticeFor(bool confirming_purchase) {
+	char* r_c = urnet_connect_status_notice_for(confirming_purchase);
+	return detail::takeString(r_c);
 }
 inline std::optional<StringList> connectionRegionOrder(const std::optional<StringList>& codes, const std::optional<StringList>& names, const std::string& language_tag) {
 	std::string codes_json;

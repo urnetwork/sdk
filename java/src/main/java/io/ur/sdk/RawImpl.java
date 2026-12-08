@@ -1659,8 +1659,10 @@ public final class RawImpl implements Raw {
     long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2);
     long urnet_compare_points_leaderboard_values(String a0, String a1, String a2);
     Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
+    Pointer urnet_connect_dot_tone_for(String a0, String a1);
     Pointer urnet_connect_link_url(String a0, String a1, String a2);
     Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+    Pointer urnet_connect_status_notice_for(byte a0);
     Pointer urnet_connection_region_order(String a0, String a1, String a2);
     Pointer urnet_copy_dns_resolver_settings(String a0);
     Pointer urnet_create_payment_reference();
@@ -1818,10 +1820,10 @@ public final class RawImpl implements Raw {
     long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_new_export_options();
     Pointer urnet_new_feedback_submitted_event(long a0, String a1, String a2);
-    Pointer urnet_new_hotspot_proxy_device_preferences();
-    Pointer urnet_new_id();
   }
   public interface Part6 extends Library {
+    Pointer urnet_new_hotspot_proxy_device_preferences();
+    Pointer urnet_new_id();
     long urnet_new_insufficient_balance_notice_quiet_time();
     long urnet_new_login_view_controller(long a0);
     long urnet_new_microsoft_sign_in_attempt(String a0, PointerByReference a1);
@@ -3649,8 +3651,10 @@ public final class RawImpl implements Raw {
   public long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2) { return part5.urnet_compare_points_leaderboard_rows(a0, a1, a2); }
   public long urnet_compare_points_leaderboard_values(String a0, String a1, String a2) { return part5.urnet_compare_points_leaderboard_values(a0, a1, a2); }
   public Pointer urnet_compute_price_equivalent(double a0, double a1, long a2) { return part5.urnet_compute_price_equivalent(a0, a1, a2); }
+  public Pointer urnet_connect_dot_tone_for(String a0, String a1) { return part5.urnet_connect_dot_tone_for(a0, a1); }
   public Pointer urnet_connect_link_url(String a0, String a1, String a2) { return part5.urnet_connect_link_url(a0, a1, a2); }
   public Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4) { return part5.urnet_connect_main_control_for(a0, a1, a2, a3, a4); }
+  public Pointer urnet_connect_status_notice_for(byte a0) { return part5.urnet_connect_status_notice_for(a0); }
   public Pointer urnet_connection_region_order(String a0, String a1, String a2) { return part5.urnet_connection_region_order(a0, a1, a2); }
   public Pointer urnet_copy_dns_resolver_settings(String a0) { return part5.urnet_copy_dns_resolver_settings(a0); }
   public Pointer urnet_create_payment_reference() { return part5.urnet_create_payment_reference(); }
@@ -3808,8 +3812,8 @@ public final class RawImpl implements Raw {
   public long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_new_device_remote_with_defaults(a0, a1, a2, a3); }
   public Pointer urnet_new_export_options() { return part5.urnet_new_export_options(); }
   public Pointer urnet_new_feedback_submitted_event(long a0, String a1, String a2) { return part5.urnet_new_feedback_submitted_event(a0, a1, a2); }
-  public Pointer urnet_new_hotspot_proxy_device_preferences() { return part5.urnet_new_hotspot_proxy_device_preferences(); }
-  public Pointer urnet_new_id() { return part5.urnet_new_id(); }
+  public Pointer urnet_new_hotspot_proxy_device_preferences() { return part6.urnet_new_hotspot_proxy_device_preferences(); }
+  public Pointer urnet_new_id() { return part6.urnet_new_id(); }
   public long urnet_new_insufficient_balance_notice_quiet_time() { return part6.urnet_new_insufficient_balance_notice_quiet_time(); }
   public long urnet_new_login_view_controller(long a0) { return part6.urnet_new_login_view_controller(a0); }
   public long urnet_new_microsoft_sign_in_attempt(String a0, PointerByReference a1) { return part6.urnet_new_microsoft_sign_in_attempt(a0, a1); }
