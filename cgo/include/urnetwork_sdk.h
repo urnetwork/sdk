@@ -3742,6 +3742,7 @@ char* urnet_trial_reminder_plan_for(const char* state_json, bool enabled, const 
 void urnet_trim_memory(void);
 char* urnet_upload_logs_inventory(void);
 int64_t urnet_usd_to_nano_cents(double usd);
+int64_t urnet_used_balance_byte_count(const char* result_json);
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 char* urnet_validate_control_doh_url(const char* doh_url);
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */

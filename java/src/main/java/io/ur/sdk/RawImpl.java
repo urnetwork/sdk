@@ -1890,6 +1890,7 @@ public final class RawImpl implements Raw {
     void urnet_trim_memory();
     Pointer urnet_upload_logs_inventory();
     long urnet_usd_to_nano_cents(double a0);
+    long urnet_used_balance_byte_count(String a0);
     Pointer urnet_validate_control_doh_url(String a0);
     Pointer urnet_validate_dns_preset_personal_id(String a0, String a1);
     Pointer urnet_validate_email_change_address(String a0);
@@ -3797,6 +3798,7 @@ public final class RawImpl implements Raw {
   public void urnet_trim_memory() { part6.urnet_trim_memory(); }
   public Pointer urnet_upload_logs_inventory() { return part6.urnet_upload_logs_inventory(); }
   public long urnet_usd_to_nano_cents(double a0) { return part6.urnet_usd_to_nano_cents(a0); }
+  public long urnet_used_balance_byte_count(String a0) { return part6.urnet_used_balance_byte_count(a0); }
   public Pointer urnet_validate_control_doh_url(String a0) { return part6.urnet_validate_control_doh_url(a0); }
   public Pointer urnet_validate_dns_preset_personal_id(String a0, String a1) { return part6.urnet_validate_dns_preset_personal_id(a0, a1); }
   public Pointer urnet_validate_email_change_address(String a0) { return part6.urnet_validate_email_change_address(a0); }

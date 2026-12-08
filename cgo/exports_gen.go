@@ -28280,6 +28280,20 @@ func urnet_usd_to_nano_cents(usd C.double) C.int64_t {
 	return C.int64_t(r0)
 }
 
+//export urnet_used_balance_byte_count
+func urnet_used_balance_byte_count(result *C.char) C.int64_t {
+	defer cgoGuard("urnet_used_balance_byte_count")
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_used_balance_byte_count") {
+			return 0
+		}
+	}
+	r0 := sdk.UsedBalanceByteCount(result_)
+	return C.int64_t(r0)
+}
+
 //export urnet_validate_control_doh_url
 func urnet_validate_control_doh_url(dohUrl *C.char) (errorId *C.char) {
 	defer func() {
