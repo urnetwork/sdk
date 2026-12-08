@@ -109,6 +109,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /network/client-data-caps":         apiRouteAccessNetwork,
 	"POST /network/client-acl-group":        apiRouteAccessNetwork,
 	"GET /network/embed":                    apiRouteAccessNetwork,
+	"POST /network/embed/request":           apiRouteAccessNetwork,
+	"POST /network/embed/accept":            apiRouteAccessNetwork,
 	"GET /wallet/balance":                   apiRouteAccessNetwork,
 	"POST /wallet/circle-init":              apiRouteAccessNetwork,
 	"POST /wallet/circle-transfer-out":      apiRouteAccessNetwork,
