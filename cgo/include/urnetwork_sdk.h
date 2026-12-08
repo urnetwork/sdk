@@ -4174,6 +4174,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* AdvancedSettingsSnapshot (json):
+ *   Version: number
  *   Loaded: boolean
  *   MinProviders: number
  *   MinProvidersLowerBound: number
