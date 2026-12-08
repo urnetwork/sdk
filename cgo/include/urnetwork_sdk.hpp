@@ -625,6 +625,10 @@ inline constexpr const char* LocationTypeCity = "city";
 inline constexpr const char* LocationTypeCountry = "country";
 inline constexpr const char* LocationTypeRegion = "region";
 inline constexpr const char* LocationsError = "LOCATIONS_ERROR";
+inline constexpr const char* LocationsFeedNoticeFailed = "failed";
+inline constexpr const char* LocationsFeedNoticeLoading = "loading";
+inline constexpr const char* LocationsFeedNoticeNoResults = "no_results";
+inline constexpr const char* LocationsFeedNoticeNone = "none";
 inline constexpr const char* LocationsLoaded = "LOCATIONS_LOADED";
 inline constexpr const char* LocationsLoading = "LOCATIONS_LOADING";
 inline constexpr int64_t LogVerbosityDefault = 0;
@@ -1458,6 +1462,7 @@ struct LocationDeviceResult;
 struct LocationGroupResult;
 struct LocationMatch;
 struct LocationResult;
+struct LocationsSnapshot;
 struct LogFileInfo;
 struct LogTail;
 struct LowDataWarning;
@@ -4031,6 +4036,14 @@ struct LocationResult {
 	std::optional<int64_t> match_distance;
 	bool stable{};
 	bool strong_privacy{};
+};
+
+struct LocationsSnapshot {
+	std::string Query{};
+	std::string State{};
+	bool ShowLocations{};
+	std::optional<FilteredLocations> Locations;
+	std::string FeedNotice{};
 };
 
 struct LogFileInfo {
@@ -6747,6 +6760,8 @@ inline void to_json(nlohmann::json& j, const LocationMatch& v);
 inline void from_json(const nlohmann::json& j, LocationMatch& v);
 inline void to_json(nlohmann::json& j, const LocationResult& v);
 inline void from_json(const nlohmann::json& j, LocationResult& v);
+inline void to_json(nlohmann::json& j, const LocationsSnapshot& v);
+inline void from_json(const nlohmann::json& j, LocationsSnapshot& v);
 inline void to_json(nlohmann::json& j, const LogFileInfo& v);
 inline void from_json(const nlohmann::json& j, LogFileInfo& v);
 inline void to_json(nlohmann::json& j, const LogTail& v);
@@ -17417,6 +17432,39 @@ inline void from_json(const nlohmann::json& j, LocationResult& v) {
 	}
 	if (auto it = j.find("strong_privacy"); it != j.end() && !it->is_null()) {
 		it->get_to(v.strong_privacy);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const LocationsSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Query"] = v.Query;
+	j["State"] = v.State;
+	j["ShowLocations"] = v.ShowLocations;
+	if (v.Locations) {
+		j["Locations"] = *v.Locations;
+	}
+	j["FeedNotice"] = v.FeedNotice;
+}
+inline void from_json(const nlohmann::json& j, LocationsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Query"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Query);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("ShowLocations"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowLocations);
+	}
+	if (auto it = j.find("Locations"); it != j.end() && !it->is_null()) {
+		FilteredLocations tmp{};
+		it->get_to(tmp);
+		v.Locations = std::move(tmp);
+	}
+	if (auto it = j.find("FeedNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FeedNotice);
 	}
 }
 
@@ -29308,7 +29356,9 @@ public:
 	std::string getColorHex(const std::string& code) const;
 	std::string getFilteredLocationState() const;
 	std::optional<FilteredLocations> getFilteredLocations() const;
+	std::optional<LocationsSnapshot> getSnapshot() const;
 	void setPostQuantumEncryption(bool post_quantum_encryption) const;
+	void setQuery(const std::string& query) const;
 	void start() const;
 	void stop() const;
 };
@@ -44593,8 +44643,19 @@ inline std::optional<FilteredLocations> LocationsViewController::getFilteredLoca
 	}
 	return detail::parseJson<FilteredLocations>(r_s->c_str());
 }
+inline std::optional<LocationsSnapshot> LocationsViewController::getSnapshot() const {
+	char* r_c = urnet_locations_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LocationsSnapshot>(r_s->c_str());
+}
 inline void LocationsViewController::setPostQuantumEncryption(bool post_quantum_encryption) const {
 	urnet_locations_view_controller_set_post_quantum_encryption(handle(), post_quantum_encryption);
+}
+inline void LocationsViewController::setQuery(const std::string& query) const {
+	urnet_locations_view_controller_set_query(handle(), query.c_str());
 }
 inline void LocationsViewController::start() const {
 	urnet_locations_view_controller_start(handle());

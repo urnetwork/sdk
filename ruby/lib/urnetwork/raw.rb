@@ -1367,7 +1367,9 @@ module URnetwork
       attach_function :urnet_locations_view_controller_get_color_hex, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_locations_view_controller_get_filtered_location_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_locations_view_controller_get_filtered_locations, [:uint64], :pointer, blocking: true
+      attach_function :urnet_locations_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_locations_view_controller_set_post_quantum_encryption, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_locations_view_controller_set_query, [:uint64, :string], :void, blocking: true
       attach_function :urnet_locations_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_locations_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_login_view_controller_close, [:uint64], :void, blocking: true

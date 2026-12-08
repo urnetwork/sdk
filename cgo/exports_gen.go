@@ -20968,6 +20968,20 @@ func urnet_locations_view_controller_get_filtered_locations(self C.uint64_t) *C.
 	return cJson(r0, "urnet_locations_view_controller_get_filtered_locations")
 }
 
+//export urnet_locations_view_controller_get_snapshot
+func urnet_locations_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_locations_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.LocationsViewController](uint64(self), "urnet_locations_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_locations_view_controller_get_snapshot")
+}
+
 //export urnet_locations_view_controller_set_post_quantum_encryption
 func urnet_locations_view_controller_set_post_quantum_encryption(self C.uint64_t, postQuantumEncryption C.bool) {
 	defer cgoGuard("urnet_locations_view_controller_set_post_quantum_encryption")
@@ -20976,6 +20990,16 @@ func urnet_locations_view_controller_set_post_quantum_encryption(self C.uint64_t
 		return
 	}
 	self_.SetPostQuantumEncryption(bool(postQuantumEncryption))
+}
+
+//export urnet_locations_view_controller_set_query
+func urnet_locations_view_controller_set_query(self C.uint64_t, query *C.char) {
+	defer cgoGuard("urnet_locations_view_controller_set_query")
+	self_, ok := resolveHandle[*sdk.LocationsViewController](uint64(self), "urnet_locations_view_controller_set_query")
+	if !ok {
+		return
+	}
+	self_.SetQuery(goString(query))
 }
 
 //export urnet_locations_view_controller_start

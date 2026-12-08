@@ -2458,8 +2458,12 @@ def bind(lib):
     lib.urnet_locations_view_controller_get_filtered_location_state.restype = c_void_p
     lib.urnet_locations_view_controller_get_filtered_locations.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_get_filtered_locations.restype = c_void_p
+    lib.urnet_locations_view_controller_get_snapshot.argtypes = [c_uint64]
+    lib.urnet_locations_view_controller_get_snapshot.restype = c_void_p
     lib.urnet_locations_view_controller_set_post_quantum_encryption.argtypes = [c_uint64, c_bool]
     lib.urnet_locations_view_controller_set_post_quantum_encryption.restype = None
+    lib.urnet_locations_view_controller_set_query.argtypes = [c_uint64, c_char_p]
+    lib.urnet_locations_view_controller_set_query.restype = None
     lib.urnet_locations_view_controller_start.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_start.restype = None
     lib.urnet_locations_view_controller_stop.argtypes = [c_uint64]
