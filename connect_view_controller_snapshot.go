@@ -52,6 +52,63 @@ const (
 	ConnectDisplayFailed string = "FAILED"
 )
 
+// The values of ConnectSnapshot.StatusNotice: what the status row says in
+// place of the display state's words. Later slices add the other notices of
+// the row here, in the order the sdk decides.
+const (
+	// none: the row says the display state's words
+	ConnectStatusNoticeNone string = ""
+	// a purchase is being confirmed (the poll after a checkout): the row says
+	// "Processing subscription balance..." and the hero shows processing, over
+	// the connection and the balance states, on every app (owner, 2026-12-08)
+	ConnectStatusNoticeProcessing string = "PROCESSING"
+)
+
+// The values of ConnectSnapshot.DotTone: the status dot's tone, which each app
+// draws in its own colour for it.
+const (
+	// nothing is asked for
+	ConnectDotToneIdle string = "IDLE"
+	// a connection is being made, providers are being found, or a purchase is
+	// being confirmed
+	ConnectDotToneConnecting string = "CONNECTING"
+	// connected, the degrade hold included: the green of a provider added
+	ConnectDotToneConnected string = "CONNECTED"
+	// the connection degraded or failed: each app's failure colour
+	ConnectDotToneFailure string = "FAILURE"
+)
+
+// The status row's notice in place of the display state's words (owner,
+// 2026-12-08: every app shows the same line while a purchase is confirmed). A
+// host that keeps no controller applies it to its own word on the poll.
+func ConnectStatusNoticeFor(confirmingPurchase bool) string {
+	if confirmingPurchase {
+		return ConnectStatusNoticeProcessing
+	}
+	return ConnectStatusNoticeNone
+}
+
+// The status dot's tone for a display state and the row's notice (owner,
+// 2026-12-08: degraded takes the failure colour on every app, as failed does).
+// A host applies it to the display state it shows: a tap's, while one is
+// pending, or the platform's own word on a state this vocabulary shares. A
+// display state this build does not know is idle.
+func ConnectDotToneFor(displayState string, statusNotice string) string {
+	if statusNotice == ConnectStatusNoticeProcessing {
+		return ConnectDotToneConnecting
+	}
+	switch displayState {
+	case ConnectDisplayConnected:
+		return ConnectDotToneConnected
+	case ConnectDisplayConnecting, ConnectDisplayFindingProviders:
+		return ConnectDotToneConnecting
+	case ConnectDisplayDegraded, ConnectDisplayFailed:
+		return ConnectDotToneFailure
+	default:
+		return ConnectDotToneIdle
+	}
+}
+
 // The values of ConnectMainControl.Action.
 const (
 	ConnectMainActionConnect    string = "CONNECT"
@@ -140,6 +197,12 @@ type ConnectSnapshot struct {
 	// the providers in use, the window's active providers ("Connected to N
 	// providers")
 	ProviderCount int32
+	// what the status row says in place of the display state's words: a
+	// ConnectStatusNotice* value, from the space's start gate's word on a
+	// purchase being confirmed (ConnectStatusNoticeFor)
+	StatusNotice string
+	// the status dot's tone: a ConnectDotTone* value (ConnectDotToneFor)
+	DotTone string
 	// The main control from the controller's own facts: its display state,
 	// its connection, and the space's start gate (out of balance, the last
 	// balance with nothing left, a purchase being confirmed). The platform's
@@ -274,9 +337,12 @@ func (self *ConnectViewController) snapshotWithLock() *ConnectSnapshot {
 		// before the first status write
 		state.displayState = ConnectDisplayDisconnected
 	}
+	statusNotice := ConnectStatusNoticeFor(state.startGate.confirmingPurchase)
 	return &ConnectSnapshot{
 		DisplayState:  state.displayState,
 		ProviderCount: int32(state.providerCount),
+		StatusNotice:  statusNotice,
+		DotTone:       ConnectDotToneFor(state.displayState, statusNotice),
 		MainControl: ConnectMainControlFor(
 			state.displayState == ConnectDisplayFailed,
 			state.connected,

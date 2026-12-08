@@ -148,7 +148,8 @@ type connectStartGateState struct {
 	// not a supporter, with no purchase being confirmed and no gesture waiting
 	// on a read
 	balanceExhausted bool
-	// the app's word that a purchase is being confirmed
+	// the app's word that a purchase is being confirmed, for the controller's
+	// status row (ConnectStatusNoticeFor) and its main control
 	confirmingPurchase bool
 }
 
