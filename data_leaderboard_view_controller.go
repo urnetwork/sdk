@@ -47,9 +47,6 @@ type DataLeaderboardViewController struct {
 	cancel context.CancelFunc
 
 	device Device
-	// api-only (NewDataLeaderboardViewControllerWithApi): no device, the same
-	// controller over the network space api. Exactly one of device / api.
-	api *Api
 	// replaces the api call when set (tests drive the answers without a network)
 	leaderboardRequest func(callback GetLeaderboardCallback)
 
@@ -72,20 +69,6 @@ func newDataLeaderboardViewController(ctx context.Context, device Device) *DataL
 		load:      DataLeaderboardLoadLoading,
 		listeners: connect.NewCallbackList[DataLeaderboardListener](),
 	}
-}
-
-// Opens the Data tab over an api with no device; the caller owns Close.
-func NewDataLeaderboardViewControllerWithApi(ctx context.Context, api *Api) *DataLeaderboardViewController {
-	vc := newDataLeaderboardViewController(ctx, nil)
-	vc.api = api
-	return vc
-}
-
-func (self *DataLeaderboardViewController) getApi() *Api {
-	if self.api != nil {
-		return self.api
-	}
-	return self.device.GetApi()
 }
 
 // Reads the list, unless it is loaded or a read is out.
@@ -185,7 +168,7 @@ func (self *DataLeaderboardViewController) Refresh() {
 		self.leaderboardRequest(callback)
 		return
 	}
-	self.getApi().GetLeaderboard(&GetLeaderboardArgs{}, callback)
+	self.device.GetApi().GetLeaderboard(&GetLeaderboardArgs{}, callback)
 }
 
 // DataLeaderboardLoad*: what the list shows.
