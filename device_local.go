@@ -5800,8 +5800,10 @@ func (self *DeviceLocal) applyDestination(
 	uniqueIpWant, uniqueIpPin := self.uniqueExitPinFor(connectSpecs)
 	connectSpecs, specsFingerprint := uniqueExitConnectSpecs(location, uniqueIpPin, connectSpecs)
 	windowSizeLimit := 0
+	windowCarrierCapacity := 0
 	if 0 < len(connectSpecs) {
 		windowSizeLimit = self.publicH3WindowSizeLimitWithLock()
+		windowCarrierCapacity = self.windowCarrierCapacityWithLock()
 	}
 
 	provideChanged := false
@@ -6107,6 +6109,8 @@ func (self *DeviceLocal) applyDestination(
 			// Auto's limit from the profile, under the carrier capacity
 			// (device_local_advanced.go)
 			settings.WindowSizeLimit = deviceWindowSizeLimit(windowSizeLimit, self.performanceProfile)
+			// the carriers the windows share (device_local_window_carriers.go)
+			settings.WindowCarrierCapacity = windowCarrierCapacity
 			settings.Log = self.log
 			settings.LocalDialContextSettings = self.settings.LocalDialContextSettings
 			settings.DefaultPerformanceProfile = self.installedPerformanceProfile(self.performanceProfile)
@@ -7672,8 +7676,10 @@ func (self *DeviceLocal) applyTransportSettingsWithLock(transportSettings *Trans
 		return nil, nil
 	}
 	windowSizeLimit := self.windowSizeLimitWithLock()
+	windowCarrierCapacity := self.windowCarrierCapacityWithLock()
 	if multiClient != nil {
 		multiClient.SetWindowSizeLimit(windowSizeLimit)
+		multiClient.SetWindowCarrierCapacity(windowCarrierCapacity)
 	}
 	if apiGenerator != nil {
 		mode, preferences := windowTransportPolicy(transportSettings, self.alwaysUseExtenders.Load())
@@ -7785,8 +7791,10 @@ func (self *DeviceLocal) applyProviderTransportSettingsWithLock(transportSetting
 		return nil, nil
 	}
 	windowSizeLimit := self.windowSizeLimitWithLock()
+	windowCarrierCapacity := self.windowCarrierCapacityWithLock()
 	if multiClient != nil {
 		multiClient.SetWindowSizeLimit(windowSizeLimit)
+		multiClient.SetWindowCarrierCapacity(windowCarrierCapacity)
 	}
 	if provider != nil {
 		mode, preferences := toConnectTransportPolicy(transportSettings, true)
