@@ -31376,6 +31376,7 @@ using SidecarSendResultCallback = std::function<void(std::optional<SidecarSendRe
 using SidecarSshListener = std::function<void(std::string event_json)>;
 using SidecarSupportListener = std::function<void(std::string update_json)>;
 using SidecarSupportNotificationListener = std::function<void(std::string notification_json)>;
+using SidecarSupportStateListener = std::function<void(std::string state_json)>;
 using SidecarTeamListener = std::function<void()>;
 using SidecarUsedAtCallback = std::function<void(std::optional<SidecarUsedAtResult> result, std::optional<std::string> err_param)>;
 using SidecarVaultEntriesCallback = std::function<void(std::optional<SidecarVaultEntries> result, std::optional<std::string> err_param)>;
@@ -33598,6 +33599,7 @@ public:
 	explicit SidecarSupport(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarSupportListener listener) const;
 	Sub addNotificationListener(SidecarSupportNotificationListener listener) const;
+	Sub addStateListener(SidecarSupportStateListener listener) const;
 	std::string conversation(const std::string& request_json) const;
 	void delete_(const std::string& entry) const;
 	std::string logs(const std::string& request_json) const;
@@ -40009,6 +40011,26 @@ inline void oneshot_sidecar_support_notification(void* user_data, const char* no
 	auto* f = static_cast<SidecarSupportNotificationListener*>(user_data);
 	try {
 		(*f)(std::string(notification_json ? notification_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_support_state(void* user_data, const char* state_json) {
+	auto* f = static_cast<SidecarSupportStateListener*>(user_data);
+	try {
+		(*f)(std::string(state_json ? state_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_support_state(void* user_data, const char* state_json) {
+	auto* f = static_cast<SidecarSupportStateListener*>(user_data);
+	try {
+		(*f)(std::string(state_json ? state_json : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -52086,6 +52108,21 @@ inline Sub SidecarSupport::addNotificationListener(SidecarSupportNotificationLis
 	}
 	char* err_c = nullptr;
 	Sub r(urnet_sidecar_support_add_notification_listener(handle(), listener_fn ? &detail::retained_sidecar_support_notification : nullptr, listener_fn.get(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub SidecarSupport::addStateListener(SidecarSupportStateListener listener) const {
+	std::shared_ptr<SidecarSupportStateListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarSupportStateListener>(std::move(listener));
+	}
+	char* err_c = nullptr;
+	Sub r(urnet_sidecar_support_add_state_listener(handle(), listener_fn ? &detail::retained_sidecar_support_state : nullptr, listener_fn.get(), &err_c));
 	if (err_c) {
 		detail::throwError(err_c);
 	}

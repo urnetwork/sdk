@@ -233,6 +233,7 @@ module URnetwork
       callback :urnet_sidecar_ssh_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_notification_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_support_state_cb, [:pointer, :string], :void
       callback :urnet_sidecar_team_cb, [:pointer], :void
       callback :urnet_sidecar_used_at_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_vault_entries_cb, [:pointer, :string, :string], :void
@@ -1857,6 +1858,7 @@ module URnetwork
       attach_function :urnet_sidecar_sockets_listen_expires, [:uint64, :string, :int64, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_support_add_listener, [:uint64, :urnet_sidecar_support_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_support_add_notification_listener, [:uint64, :urnet_sidecar_support_notification_cb, :pointer, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_support_add_state_listener, [:uint64, :urnet_sidecar_support_state_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_support_conversation, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_delete, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_logs, [:uint64, :string, :pointer], :pointer, blocking: true

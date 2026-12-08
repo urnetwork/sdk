@@ -1602,6 +1602,8 @@ typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_support_cb)(void* user_data, const char* update_json);
 /* SidecarSupportNotificationListener */
 typedef void (*urnet_sidecar_support_notification_cb)(void* user_data, const char* notification_json);
+/* SidecarSupportStateListener */
+typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 /* SidecarTeamListener */
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
 /* SidecarUsedAtCallback */
@@ -3550,6 +3552,7 @@ uint64_t urnet_sidecar_sockets_listen_expires(uint64_t self, const char* address
 
 uint64_t urnet_sidecar_support_add_listener(uint64_t self, urnet_sidecar_support_cb listener_on_update, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_support_add_notification_listener(uint64_t self, urnet_sidecar_support_notification_cb listener_on_notification, void* listener_user_data, char** out_error);
+uint64_t urnet_sidecar_support_add_state_listener(uint64_t self, urnet_sidecar_support_state_cb listener_on_state_changed, void* listener_user_data, char** out_error);
 char* urnet_sidecar_support_conversation(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_error);
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);

@@ -233,6 +233,7 @@ urnet_sidecar_send_result_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_ssh_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_support_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_support_notification_cb = CFUNCTYPE(None, c_void_p, c_char_p)
+urnet_sidecar_support_state_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_team_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_used_at_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_vault_entries_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
@@ -3400,6 +3401,8 @@ def bind(lib):
     lib.urnet_sidecar_support_add_listener.restype = c_uint64
     lib.urnet_sidecar_support_add_notification_listener.argtypes = [c_uint64, urnet_sidecar_support_notification_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_add_notification_listener.restype = c_uint64
+    lib.urnet_sidecar_support_add_state_listener.argtypes = [c_uint64, urnet_sidecar_support_state_cb, c_void_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_support_add_state_listener.restype = c_uint64
     lib.urnet_sidecar_support_conversation.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_conversation.restype = c_void_p
     lib.urnet_sidecar_support_delete.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

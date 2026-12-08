@@ -3562,6 +3562,18 @@ func (self *cAdapterSidecarSupportNotificationListener) OnNotification(notificat
 	cStringFree(notificationJson_)
 }
 
+type cAdapterSidecarSupportStateListener struct {
+	cbOnStateChanged C.urnet_sidecar_support_state_cb
+	userData         unsafe.Pointer
+}
+
+func (self *cAdapterSidecarSupportStateListener) OnStateChanged(stateJson string) {
+	defer cgoGuard("urnet_sidecar_support_state_cb")
+	stateJson_ := cString(string(stateJson))
+	C.urnet_invoke_sidecar_support_state(self.cbOnStateChanged, self.userData, stateJson_)
+	cStringFree(stateJson_)
+}
+
 type cAdapterSidecarTeamListener struct {
 	cbOnTeamChanged C.urnet_sidecar_team_cb
 	userData        unsafe.Pointer
@@ -29083,6 +29095,25 @@ func urnet_sidecar_support_add_notification_listener(self C.uint64_t, listener_o
 		listener_ = &cAdapterSidecarSupportNotificationListener{cbOnNotification: listener_on_notification, userData: listener_user_data}
 	}
 	r0, err := self_.AddNotificationListener(listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_support_add_state_listener
+func urnet_sidecar_support_add_state_listener(self C.uint64_t, listener_on_state_changed C.urnet_sidecar_support_state_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_support_add_state_listener")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_add_state_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarSupportStateListener
+	if listener_on_state_changed != nil {
+		listener_ = &cAdapterSidecarSupportStateListener{cbOnStateChanged: listener_on_state_changed, userData: listener_user_data}
+	}
+	r0, err := self_.AddStateListener(listener_)
 	if err != nil {
 		setErrorOut(outError, err)
 		return 0

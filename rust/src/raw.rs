@@ -232,6 +232,7 @@ pub type urnet_sidecar_send_result_cb = Option<unsafe extern "C" fn(*mut c_void,
 pub type urnet_sidecar_ssh_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_support_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_support_notification_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_sidecar_support_state_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_team_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_used_at_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_vault_entries_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -1858,6 +1859,7 @@ pub struct Raw {
     pub urnet_sidecar_sockets_listen_expires: unsafe extern "C" fn(u64, *const c_char, i64, i64, *mut *mut c_char) -> u64,
     pub urnet_sidecar_support_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_support_cb, *mut c_void, *mut *mut c_char) -> u64,
     pub urnet_sidecar_support_add_notification_listener: unsafe extern "C" fn(u64, urnet_sidecar_support_notification_cb, *mut c_void, *mut *mut c_char) -> u64,
+    pub urnet_sidecar_support_add_state_listener: unsafe extern "C" fn(u64, urnet_sidecar_support_state_cb, *mut c_void, *mut *mut c_char) -> u64,
     pub urnet_sidecar_support_conversation: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_support_delete: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_support_logs: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
@@ -3860,6 +3862,7 @@ impl Raw {
             urnet_sidecar_sockets_listen_expires: unsafe { *library.get(b"urnet_sidecar_sockets_listen_expires\0")? },
             urnet_sidecar_support_add_listener: unsafe { *library.get(b"urnet_sidecar_support_add_listener\0")? },
             urnet_sidecar_support_add_notification_listener: unsafe { *library.get(b"urnet_sidecar_support_add_notification_listener\0")? },
+            urnet_sidecar_support_add_state_listener: unsafe { *library.get(b"urnet_sidecar_support_add_state_listener\0")? },
             urnet_sidecar_support_conversation: unsafe { *library.get(b"urnet_sidecar_support_conversation\0")? },
             urnet_sidecar_support_delete: unsafe { *library.get(b"urnet_sidecar_support_delete\0")? },
             urnet_sidecar_support_logs: unsafe { *library.get(b"urnet_sidecar_support_logs\0")? },
