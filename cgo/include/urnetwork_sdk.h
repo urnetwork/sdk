@@ -1594,6 +1594,8 @@ typedef void (*urnet_subscription_balance_cb)(void* user_data, const char* resul
 typedef void (*urnet_subscription_balance_change_cb)(void* user_data);
 /* SubscriptionBalanceFetchErrorListener */
 typedef void (*urnet_subscription_balance_fetch_error_cb)(void* user_data, const char* p0);
+/* SubscriptionBalanceRefreshCallback */
+typedef void (*urnet_subscription_balance_refresh_cb)(void* user_data, bool ok_param);
 /* SubscriptionCreatePaymentIdCallback */
 typedef void (*urnet_subscription_create_payment_id_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SubscriptionDetailsCallback */
@@ -3314,6 +3316,7 @@ uint64_t urnet_subscription_balance_view_controller_add_purchase_confirmation_li
 uint64_t urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(uint64_t self, urnet_subscription_balance_change_cb listener_subscription_balance_changed, void* listener_user_data);
 uint64_t urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(uint64_t self, urnet_subscription_balance_fetch_error_cb listener_message, void* listener_user_data);
 uint64_t urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(uint64_t self, urnet_subscription_jwt_out_of_sync_cb listener_subscription_jwt_out_of_sync, void* listener_user_data);
+void urnet_subscription_balance_view_controller_cancel_purchase_confirmation(uint64_t self);
 void urnet_subscription_balance_view_controller_clear_purchase_confirmation(uint64_t self);
 void urnet_subscription_balance_view_controller_close(uint64_t self);
 int64_t urnet_subscription_balance_view_controller_get_available_byte_count(uint64_t self);
@@ -3337,12 +3340,14 @@ char* urnet_subscription_balance_view_controller_get_subscriptions(uint64_t self
 int64_t urnet_subscription_balance_view_controller_get_used_balance_byte_count(uint64_t self);
 void urnet_subscription_balance_view_controller_jwt_refreshed(uint64_t self);
 void urnet_subscription_balance_view_controller_refresh(uint64_t self);
+void urnet_subscription_balance_view_controller_refresh_then(uint64_t self, urnet_subscription_balance_refresh_cb callback_balance_refreshed, void* callback_user_data);
 void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(uint64_t self, int64_t millis);
 void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(uint64_t self, int64_t millis);
 void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(uint64_t self, int64_t millis);
 void urnet_subscription_balance_view_controller_set_foreground(uint64_t self, bool foreground);
 void urnet_subscription_balance_view_controller_set_storefront_country(uint64_t self, const char* storefront_country);
 void urnet_subscription_balance_view_controller_start(uint64_t self);
+void urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(uint64_t self);
 void urnet_subscription_balance_view_controller_start_purchase_confirmation(uint64_t self);
 void urnet_subscription_balance_view_controller_stop(uint64_t self);
 
@@ -3742,6 +3747,7 @@ char* urnet_trial_reminder_plan_for(const char* state_json, bool enabled, const 
 void urnet_trim_memory(void);
 char* urnet_upload_logs_inventory(void);
 int64_t urnet_usd_to_nano_cents(double usd);
+int64_t urnet_used_balance_byte_count(const char* result_json);
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */
 char* urnet_validate_control_doh_url(const char* doh_url);
 /* error id: "" on success, else the refusal's id or URNET_ERROR_ID_INTERNAL */

@@ -3963,6 +3963,16 @@ func (self *cAdapterSubscriptionBalanceFetchErrorListener) Message(p0 string) {
 	cStringFree(p0_)
 }
 
+type cAdapterSubscriptionBalanceRefreshCallback struct {
+	cbBalanceRefreshed C.urnet_subscription_balance_refresh_cb
+	userData           unsafe.Pointer
+}
+
+func (self *cAdapterSubscriptionBalanceRefreshCallback) BalanceRefreshed(okParam bool) {
+	defer cgoGuard("urnet_subscription_balance_refresh_cb")
+	C.urnet_invoke_subscription_balance_refresh(self.cbBalanceRefreshed, self.userData, C.bool(bool(okParam)))
+}
+
 type cAdapterSubscriptionCreatePaymentIdCallback struct {
 	cbResult C.urnet_subscription_create_payment_id_cb
 	userData unsafe.Pointer
@@ -27540,6 +27550,16 @@ func urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_subscription_balance_view_controller_cancel_purchase_confirmation
+func urnet_subscription_balance_view_controller_cancel_purchase_confirmation(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_balance_view_controller_cancel_purchase_confirmation")
+	self_, ok := resolveHandle[*sdk.SubscriptionBalanceViewController](uint64(self), "urnet_subscription_balance_view_controller_cancel_purchase_confirmation")
+	if !ok {
+		return
+	}
+	self_.CancelPurchaseConfirmation()
+}
+
 //export urnet_subscription_balance_view_controller_clear_purchase_confirmation
 func urnet_subscription_balance_view_controller_clear_purchase_confirmation(self C.uint64_t) {
 	defer cgoGuard("urnet_subscription_balance_view_controller_clear_purchase_confirmation")
@@ -27798,6 +27818,20 @@ func urnet_subscription_balance_view_controller_refresh(self C.uint64_t) {
 	self_.Refresh()
 }
 
+//export urnet_subscription_balance_view_controller_refresh_then
+func urnet_subscription_balance_view_controller_refresh_then(self C.uint64_t, callback_balance_refreshed C.urnet_subscription_balance_refresh_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_subscription_balance_view_controller_refresh_then")
+	self_, ok := resolveHandle[*sdk.SubscriptionBalanceViewController](uint64(self), "urnet_subscription_balance_view_controller_refresh_then")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SubscriptionBalanceRefreshCallback
+	if callback_balance_refreshed != nil {
+		callback_ = &cAdapterSubscriptionBalanceRefreshCallback{cbBalanceRefreshed: callback_balance_refreshed, userData: callback_user_data}
+	}
+	self_.RefreshThen(callback_)
+}
+
 //export urnet_subscription_balance_view_controller_set_background_poll_interval_millis
 func urnet_subscription_balance_view_controller_set_background_poll_interval_millis(self C.uint64_t, millis C.int64_t) {
 	defer cgoGuard("urnet_subscription_balance_view_controller_set_background_poll_interval_millis")
@@ -27856,6 +27890,16 @@ func urnet_subscription_balance_view_controller_start(self C.uint64_t) {
 		return
 	}
 	self_.Start()
+}
+
+//export urnet_subscription_balance_view_controller_start_plan_purchase_confirmation
+func urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(self C.uint64_t) {
+	defer cgoGuard("urnet_subscription_balance_view_controller_start_plan_purchase_confirmation")
+	self_, ok := resolveHandle[*sdk.SubscriptionBalanceViewController](uint64(self), "urnet_subscription_balance_view_controller_start_plan_purchase_confirmation")
+	if !ok {
+		return
+	}
+	self_.StartPlanPurchaseConfirmation()
 }
 
 //export urnet_subscription_balance_view_controller_start_purchase_confirmation
@@ -28277,6 +28321,20 @@ func urnet_upload_logs_inventory() *C.char {
 func urnet_usd_to_nano_cents(usd C.double) C.int64_t {
 	defer cgoGuard("urnet_usd_to_nano_cents")
 	r0 := sdk.UsdToNanoCents(float64(usd))
+	return C.int64_t(r0)
+}
+
+//export urnet_used_balance_byte_count
+func urnet_used_balance_byte_count(result *C.char) C.int64_t {
+	defer cgoGuard("urnet_used_balance_byte_count")
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_used_balance_byte_count") {
+			return 0
+		}
+	}
+	r0 := sdk.UsedBalanceByteCount(result_)
 	return C.int64_t(r0)
 }
 
