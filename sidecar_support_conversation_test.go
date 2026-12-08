@@ -12,6 +12,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -69,6 +71,102 @@ func TestSidecarSupportLocalStateReadsTheReleaseGate(t *testing.T) {
 	got, err := support.State()
 	if err != nil || got != `{"v":1,"open":false,"reason":"release_off","reached":false,"reached_at_ms":0}` {
 		t.Fatalf("State: %q, %v", got, err)
+	}
+}
+
+// The installed network policy for a local settings fixture.
+type testSidecarSupportNetwork sidecar.SupportNetworkSettings
+
+// Reads the fixture's policy.
+func (self *testSidecarSupportNetwork) SupportNetwork() (*sidecar.SupportNetworkSettings, error) {
+	return (*sidecar.SupportNetworkSettings)(self), nil
+}
+
+// The in-process enrollment API for a Sidecar whose client stays offline.
+type testSupportEnrollmentPlatform struct {
+	api http.Handler
+}
+
+// Keeps the enrolled client offline.
+func (self testSupportEnrollmentPlatform) OpenClient(context.Context, *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
+	return nil, errors.New("the test platform has no live client")
+}
+
+// Supplies the transport to the Core's API client.
+func (self testSupportEnrollmentPlatform) ApiTransport() http.RoundTripper {
+	return self
+}
+
+// Serves the request directly through the fixture's handler.
+func (self testSupportEnrollmentPlatform) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.Body != nil {
+		defer request.Body.Close()
+	}
+	reply := httptest.NewRecorder()
+	self.api.ServeHTTP(reply, request)
+	return reply.Result(), nil
+}
+
+// Enrolls a local Sidecar through its signed identity binding so settings use the network's sealed keychain.
+func newTestSupportEnrolledSidecar(t *testing.T) *Sidecar {
+	t.Helper()
+	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	api := http.NewServeMux()
+	api.Handle("POST /sidecar/bind", newTestSessionServer(func(request testSessionRequest) (int, any) {
+		if request.authorization != "Bearer "+childToken {
+			return http.StatusUnauthorized, nil
+		}
+		var args struct {
+			Binding []byte `json:"binding"`
+		}
+		if err := json.Unmarshal(request.body, &args); err != nil {
+			return http.StatusBadRequest, nil
+		}
+		binding, err := sidecar.VerifySidecarIdentityBinding(args.Binding)
+		if err != nil || binding == nil || binding.NetworkId != networkId || binding.ClientId != childId {
+			return http.StatusBadRequest, nil
+		}
+		return http.StatusOK, map[string]int64{"generation": binding.Generation}
+	}))
+	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			settings.Connect.Platform = testSupportEnrollmentPlatform{api: api}
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+	})
+	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
+	if err := local.Core().Enroll(t.Context(), &sidecar.SidecarEnrollCredential{
+		ParentClientId: parentId,
+		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
+			return &sidecar.SidecarAuthClientResult{
+				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: parentId.String(), Generation: 1})
+	return local
+}
+
+// The local SDK reports network restrictions alongside the person's own switches.
+func TestSidecarSupportLocalSettingsIncludeNetworkRestrictions(t *testing.T) {
+	local := newTestSupportEnrolledSidecar(t)
+	client, err := local.Core().Support()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.SetSources(&sidecar.SupportSources{
+		Network: &testSidecarSupportNetwork{Egress: sidecar.SupportEgressOn, Agents: true},
+	})
+	support := local.Support()
+	if err := support.SetSettings(`{"agents":false,"agent_logs":true}`); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"agents":false,"agent_logs":true,"network_agents":true,"network_logs":false}`
+	if got, err := support.Settings(); err != nil || got != want {
+		t.Fatalf("Settings = %q, %v, want %s", got, err, want)
 	}
 }
 
@@ -236,6 +334,40 @@ func TestSidecarSupportRemoteStateReadsThePairedNetwork(t *testing.T) {
 	call := daemon.last(t)
 	if call.method != sidecarControlMethodSupportState || call.confirmed || testSupportParamsOf(t, call).Network != daemon.network() {
 		t.Fatalf("support.state call: %+v", call)
+	}
+}
+
+// The paired daemon supplies the same settings as the local core. An older daemon's reply retains its original fields.
+func TestSidecarSupportRemoteSettingsPreserveDaemonFields(t *testing.T) {
+	person := sidecar.SupportPersonKey{AgentLogs: true}
+	for _, test := range []struct {
+		name  string
+		reply any
+		want  string
+	}{
+		{
+			name:  "current daemon",
+			reply: &sidecar.SupportSettingsView{SupportPersonKey: person, NetworkAgents: true},
+			want:  `{"agents":false,"agent_logs":true,"network_agents":true,"network_logs":false}`,
+		},
+		{
+			name:  "older daemon",
+			reply: &person,
+			want:  `{"agents":false,"agent_logs":true}`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			daemon := newTestSupportDaemon(map[string]any{sidecarControlMethodSupportSettings: test.reply})
+			support := (&Sidecar{remote: daemon}).Support()
+			if got, err := support.Settings(); err != nil || got != test.want {
+				t.Fatalf("Settings = %q, %v, want %s", got, err, test.want)
+			}
+			calls := daemon.taken()
+			if len(calls) != 1 || calls[0].method != sidecarControlMethodSupportSettings || calls[0].confirmed ||
+				testSupportParamsOf(t, calls[0]).Network != daemon.network() {
+				t.Fatalf("support.settings calls = %+v", calls)
+			}
+		})
 	}
 }
 
