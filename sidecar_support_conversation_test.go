@@ -49,14 +49,18 @@ func TestSidecarSupportOnNoCoreAnswersAnError(t *testing.T) {
 	}
 }
 
-// Until G-SUP-service passes the release's switch is off, and the person's message answers that support is reached
-// through the app's form (§28.21); the app's support log still renders whole.
+// Until G-SUP-service passes the release's switch is off, and the person's message is refused release_off, State's
+// reason, its detail the words that say support is reached through the app's form (§28.21); the app's support log
+// still renders whole.
 func TestSidecarSupportSendAnswersUnavailableWhileTheSwitchIsOff(t *testing.T) {
 	world := newTestSidecarWorld(t)
 	local := world.open(t)
 	support := local.Support()
-	if _, err := support.Send(`{"text":"the app's VPN drops"}`); !errors.Is(err, sidecar.ErrSupportUnavailable) {
-		t.Fatalf("Send: %v", err)
+	answer, err := support.Send(`{"text":"the app's VPN drops"}`)
+	want := `{"refusal":"release_off","detail":` + strconv.Quote(sidecar.ErrSupportUnavailable.Error()) +
+		`,"refused":{"code":"release_off","reason":"release_off"}}`
+	if err != nil || answer != want {
+		t.Fatalf("Send: %s, %v", answer, err)
 	}
 	logs, err := support.Logs("")
 	if err != nil || logs == "" {
@@ -110,6 +114,12 @@ func (self testSupportEnrollmentPlatform) RoundTrip(request *http.Request) (*htt
 // Enrolls a local Sidecar through its signed identity binding so settings use the network's sealed keychain.
 func newTestSupportEnrolledSidecar(t *testing.T) *Sidecar {
 	t.Helper()
+	return newTestSupportEnrolledSidecarWith(t, nil)
+}
+
+// newTestSupportEnrolledSidecar's Sidecar, its core's support settings adjusted first where adjust is given.
+func newTestSupportEnrolledSidecarWith(t *testing.T, adjust func(settings *sidecar.SupportSettings)) *Sidecar {
+	t.Helper()
 	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
 	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
 	api := http.NewServeMux()
@@ -132,6 +142,9 @@ func newTestSupportEnrolledSidecar(t *testing.T) *Sidecar {
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 			settings.Connect.Platform = testSupportEnrollmentPlatform{api: api}
+			if adjust != nil {
+				adjust(settings.Support)
+			}
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
@@ -147,6 +160,8 @@ func newTestSupportEnrolledSidecar(t *testing.T) *Sidecar {
 		t.Fatal(err)
 	}
 	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: parentId.String(), Generation: 1})
+	// the core adopts the identity a moment after Enroll answers, and Send's secret scan reads it
+	awaitTestSidecarStateMoved(t, local, sidecar.SidecarStateUnenrolled)
 	return local
 }
 
@@ -189,6 +204,86 @@ type testSupportDaemon struct {
 	updates chan []*sidecar.SupportUpdate
 	// told once each of its own sessions closes
 	sessionClosed chan struct{}
+	// methods answered from a core, as ur daemon's handlers answer them (testSupportLiveMethods), on the call session
+	// and on the daemon's own sessions alike
+	live map[string]testSupportLiveMethod
+}
+
+// A method answered from a core: the call's context and params, and the reply.
+type testSupportLiveMethod func(ctx context.Context, params *sidecarControlSupportParams) (any, error)
+
+// Answers a live method's call into result, its params decoded as the daemon decodes them.
+func testSupportLiveAnswer(ctx context.Context, method testSupportLiveMethod, params any, result any) error {
+	paramsJson, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	decoded := &sidecarControlSupportParams{}
+	if err := json.Unmarshal(paramsJson, decoded); err != nil {
+		return err
+	}
+	reply, err := method(ctx, decoded)
+	if err != nil {
+		return &sidecarControlError{Code: -32000, Message: err.Error()}
+	}
+	if result == nil {
+		return nil
+	}
+	replyJson, err := json.Marshal(reply)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(replyJson, result)
+}
+
+// The daemon's support methods over client, each as cli/cmd_support_conversation.go's handler answers it from the same
+// core calls: the person's send and set, the reads, the passive wake and the state watch's long poll.
+func testSupportLiveMethods(client *sidecar.SupportClient) map[string]testSupportLiveMethod {
+	return map[string]testSupportLiveMethod{
+		sidecarControlMethodSupportState: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			return client.State()
+		},
+		sidecarControlMethodSupportList: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			items, err := client.List(&sidecar.SupportListArgs{Status: params.Status})
+			if err != nil {
+				return nil, err
+			}
+			return &sidecarControlSupportListReply{Items: items}, nil
+		},
+		sidecarControlMethodSupportWake: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			return client.PassiveWakeView(), nil
+		},
+		sidecarControlMethodSupportSettings: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			return client.PersonSettings()
+		},
+		sidecarControlMethodSupportSet: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			key, err := client.PersonKey()
+			if err != nil {
+				return nil, err
+			}
+			if params.Agents != "" {
+				key.Agents = params.Agents == "on"
+			}
+			if params.AgentLogs != "" {
+				key.AgentLogs = params.AgentLogs == "on"
+			}
+			return key, client.SetPersonKey(key)
+		},
+		sidecarControlMethodSupportStateWatch: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			return client.AwaitStateChange(ctx, params.Revision)
+		},
+		sidecarControlMethodSupportSend: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			args := &sidecar.SupportSendArgs{
+				Surface: sidecar.SupportSurfacePerson, Text: params.Text, Entry: params.Entry, Kind: params.Kind, Logs: params.Logs,
+				SecretConfirmed: params.SecretConfirmed,
+			}
+			for _, file := range params.Files {
+				args.Files = append(args.Files, &sidecar.SupportFile{Name: file.Name, Data: file.Data})
+			}
+			result, err := client.Send(ctx, args)
+			return client.SendAnswer(sidecar.SupportSurfacePerson, result, err)
+		},
+	}
 }
 
 func newTestSupportDaemon(replies map[string]any) *testSupportDaemon {
@@ -237,7 +332,11 @@ func (self *testSupportDaemon) call(ctx context.Context, method string, params a
 	}
 	self.stateLock.Lock()
 	reply, ok := self.replies[method]
+	live := self.live[method]
 	self.stateLock.Unlock()
+	if live != nil {
+		return testSupportLiveAnswer(ctx, live, params, result)
+	}
 	if !ok {
 		return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
 	}
@@ -277,6 +376,12 @@ type testSupportDaemonSession struct {
 func (self *testSupportDaemonSession) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
 	if err := self.daemon.record(method, params, confirmed); err != nil {
 		return err
+	}
+	self.daemon.stateLock.Lock()
+	live := self.daemon.live[method]
+	self.daemon.stateLock.Unlock()
+	if live != nil {
+		return testSupportLiveAnswer(ctx, live, params, result)
 	}
 	if method != sidecarControlMethodSupportWatch {
 		return &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
@@ -520,25 +625,31 @@ func TestSidecarSupportRemoteListenerWatchesOnItsOwnSession(t *testing.T) {
 		t.Fatalf("the listener heard %v", heard)
 	}
 	sub.Close()
-	select {
-	case <-daemon.sessionClosed:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the watch's session stayed open after its Sub closed")
+	// the settings' follower polls support.state_watch on a second session of its own, which this daemon lacks, so it
+	// closes its session at once; the watch's closes with the Sub
+	for range 2 {
+		select {
+		case <-daemon.sessionClosed:
+		case <-time.After(30 * time.Second):
+			t.Fatal("a session stayed open after its Sub closed")
+		}
 	}
 	calls := daemon.taken()
 	watches := 0
 	for _, call := range calls {
+		if call.method == sidecarControlMethodSupportWatch || call.method == sidecarControlMethodSupportStateWatch {
+			if call.confirmed || testSupportParamsOf(t, call).Network != "the paired network" {
+				t.Fatalf("%s took %+v", call.method, call)
+			}
+		}
 		if call.method == sidecarControlMethodSupportWatch {
 			watches += 1
-			if call.confirmed || testSupportParamsOf(t, call).Network != "the paired network" {
-				t.Fatalf("support.watch took %+v", call)
-			}
 		}
 	}
 	daemon.stateLock.Lock()
 	sessions := daemon.sessions
 	daemon.stateLock.Unlock()
-	if watches < 1 || sessions != 1 || calls[0].method != sidecarControlMethodSupportSettings {
+	if watches < 1 || sessions != 2 || calls[0].method != sidecarControlMethodSupportSettings {
 		t.Fatalf("%d watches on %d sessions after %+v", watches, sessions, calls)
 	}
 }
@@ -549,15 +660,17 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 	cliDirectory := filepath.Join("..", "sidecar", "cli")
 	cli := testSidecarDeclarations(t, filepath.Join(cliDirectory, "cmd_support_conversation.go"), filepath.Join(cliDirectory, "cmd_support.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodSupportList:     "urMethodSupportList",
-		sidecarControlMethodSupportShow:     "urMethodSupportShow",
-		sidecarControlMethodSupportSend:     "urMethodSupportSend",
-		sidecarControlMethodSupportDelete:   "urMethodSupportDelete",
-		sidecarControlMethodSupportState:    "urMethodSupportState",
-		sidecarControlMethodSupportSettings: "urMethodSupportSettings",
-		sidecarControlMethodSupportSet:      "urMethodSupportSet",
-		sidecarControlMethodSupportWatch:    "urMethodSupportWatch",
-		sidecarControlMethodSupportLogs:     "urMethodSupportLogs",
+		sidecarControlMethodSupportList:       "urMethodSupportList",
+		sidecarControlMethodSupportShow:       "urMethodSupportShow",
+		sidecarControlMethodSupportSend:       "urMethodSupportSend",
+		sidecarControlMethodSupportDelete:     "urMethodSupportDelete",
+		sidecarControlMethodSupportState:      "urMethodSupportState",
+		sidecarControlMethodSupportSettings:   "urMethodSupportSettings",
+		sidecarControlMethodSupportSet:        "urMethodSupportSet",
+		sidecarControlMethodSupportWatch:      "urMethodSupportWatch",
+		sidecarControlMethodSupportLogs:       "urMethodSupportLogs",
+		sidecarControlMethodSupportWake:       "urMethodSupportWake",
+		sidecarControlMethodSupportStateWatch: "urMethodSupportStateWatch",
 	} {
 		if !strings.Contains(cli[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, cli[name])
@@ -566,14 +679,15 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 	for declaration, fields := range map[string][]string{
 		"urSupportParams": {`json:"network,omitempty"`, `json:"entry,omitempty"`, `json:"status,omitempty"`, `json:"text,omitempty"`,
 			`json:"kind,omitempty"`, `json:"logs,omitempty"`, `json:"files,omitempty"`, `json:"secret_confirmed,omitempty"`,
-			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`},
+			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`, `json:"revision,omitempty"`},
 		"urSupportFile":       {`json:"name"`, `json:"data"`},
 		"urSupportLogsParams": {`json:"network,omitempty"`, `json:"sent,omitempty"`},
 		"urSupportLogsReply":  {`json:"manifest"`, `json:"document"`},
 		"urSupportListReply":  {`json:"items"`},
 		"urSupportWatchReply": {`json:"updates"`},
 		"urSupportWatchLine":  {`json:"update"`},
-		"urSupportSendReply":  {`json:"result,omitempty"`, `json:"refusal,omitempty"`, `json:"detail,omitempty"`},
+		// the send's answer is the core's own type on both sides, which sidecarSupportSendAnswer aliases too
+		"urSupportSendReply": {`= sidecar.SupportSendAnswer`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(cli[declaration], field) {

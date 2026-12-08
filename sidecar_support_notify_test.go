@@ -105,10 +105,11 @@ func TestSidecarSupportWakeAnswersUnavailableWhileTheSwitchIsOff(t *testing.T) {
 	}
 }
 
-// On the remote backend the daemon holds its own push and reads on it: Wake answers at once and asks the daemon
-// nothing; Unread sums the person's unread replies across the daemon's stubs.
+// On the remote backend the daemon holds its own push and reads on it: Wake asks only the daemon's passive support.wake,
+// unconfirmed, and with support open answers at once; Unread sums the person's unread replies across the daemon's stubs.
 func TestSidecarSupportRemoteWakeAndUnread(t *testing.T) {
 	daemon := newTestSupportDaemon(map[string]any{
+		sidecarControlMethodSupportWake: &sidecar.SupportWakeView{Code: sidecar.SupportWakeReadUnsupported},
 		sidecarControlMethodSupportList: &sidecarControlSupportListReply{Items: []*sidecar.SupportItemStub{
 			{Entry: "100171", Status: "in_progress", Replies: 2, UnreadReplies: 1},
 			{Entry: "100172", Status: "fixed", Replies: 3, UnreadReplies: 2},
@@ -121,7 +122,8 @@ func TestSidecarSupportRemoteWakeAndUnread(t *testing.T) {
 	if result := callback.await(t); !result.Ok || result.Value != "0" {
 		t.Fatalf("Wake answered %+v", result)
 	}
-	if calls := daemon.taken(); len(calls) != 0 {
+	if calls := daemon.taken(); len(calls) != 1 || calls[0].method != sidecarControlMethodSupportWake || calls[0].confirmed ||
+		testSupportParamsOf(t, calls[0]).Network != "the paired network" {
 		t.Fatalf("Wake called the daemon: %+v", calls)
 	}
 	unread, err := support.Unread()
