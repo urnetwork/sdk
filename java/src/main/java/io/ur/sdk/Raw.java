@@ -136,6 +136,7 @@ public interface Raw extends Library {
   interface urnet_network_create_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_network_delete_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_network_menu_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_network_name_check_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_network_peers_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_network_sessions_change_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_network_space_update_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -1388,8 +1389,11 @@ public interface Raw extends Library {
   Pointer urnet_network_menu_view_controller_get_snapshot(long a0);
   void urnet_network_menu_view_controller_menu_closed(long a0);
   void urnet_network_menu_view_controller_menu_opened(long a0);
+  long urnet_network_name_validation_view_controller_add_network_name_check_listener(long a0, urnet_network_name_check_cb a1, Pointer a2);
   void urnet_network_name_validation_view_controller_close(long a0);
+  Pointer urnet_network_name_validation_view_controller_get_network_name_check(long a0);
   void urnet_network_name_validation_view_controller_network_check(long a0, String a1, urnet_network_check_cb a2, Pointer a3);
+  void urnet_network_name_validation_view_controller_set_network_name(long a0, String a1);
   void urnet_network_name_validation_view_controller_start(long a0);
   void urnet_network_name_validation_view_controller_stop(long a0);
   long urnet_network_session_info_get_accept_until(long a0);
