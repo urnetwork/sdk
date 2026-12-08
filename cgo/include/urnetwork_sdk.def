@@ -310,6 +310,7 @@ EXPORTS
 	urnet_check_release_signatures
 	urnet_classify_balance_code_redeem
 	urnet_classify_subscription_store
+	urnet_classify_user_auth
 	urnet_client_event_names
 	urnet_client_event_queue_add
 	urnet_client_event_queue_add_all
