@@ -31,6 +31,9 @@ type Api struct {
 
 	apiUrl string
 
+	// the versions of the reliability windows it answers (GetNetworkReliability)
+	reliabilityWindowVersions snapshotVersions
+
 	// Serializes credential mutations through a durable startup commit without
 	// holding mutex across I/O. Never held during callback delivery or joins.
 	// Lock order: authMutationLock -> LocalState.authStateLock -> mutex.
@@ -3418,6 +3421,10 @@ type ReliabilityWindow struct {
 	ClientCounts       *IntList               `json:"client_counts"`
 	TotalClientCounts  *IntList               `json:"total_client_counts"`
 	CountryMultipliers *CountryMultiplierList `json:"country_multipliers"`
+
+	// as the api answers the window: later whenever the window changes, its
+	// lists alone included (snapshot_versions.go)
+	Version int64 `json:"-"`
 }
 
 type GetNetworkReliabilityError struct {
@@ -3439,7 +3446,12 @@ func (self *Api) GetNetworkReliability(callback GetNetworkReliabilityCallback) {
 			fmt.Sprintf("%s/network/reliability", self.apiUrl),
 			self.GetByJwt(),
 			&GetNetworkReliabilityResult{},
-			callback,
+			connect.NewApiCallback[*GetNetworkReliabilityResult](func(result *GetNetworkReliabilityResult, err error) {
+				if result != nil && result.ReliabilityWindow != nil {
+					result.ReliabilityWindow.Version = self.reliabilityWindowVersions.of(result.ReliabilityWindow)
+				}
+				callback.Result(result, err)
+			}),
 		)
 	})
 }

@@ -275,6 +275,9 @@ type NetworkMenuSnapshot struct {
 	ListenerGroups *NetworkMenuListenerGroupList
 	// entries past the cap, not listed
 	ListenerOverflowCount int
+	// the state's version: later for each change, its lists alone included
+	// (snapshot_versions.go)
+	Version int64
 }
 
 // Receives every change of the snapshot.
@@ -584,6 +587,7 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		ListenersState:        self.listenersState,
 		ListenerGroups:        listenerGroups,
 		ListenerOverflowCount: self.listenerOverflowCount,
+		Version:               int64(self.stateVersion),
 	}
 }
 

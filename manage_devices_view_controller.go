@@ -124,6 +124,9 @@ type ManageDevicesSnapshot struct {
 	// shows its Prompt (pro_features_status.go). Never nil; it has no prompt
 	// before the first load, or when the proxies could not be read.
 	ProFeatures *ProFeaturesStatus
+	// later whenever the snapshot changes, its devices alone included
+	// (snapshot_versions.go)
+	Version int64
 }
 
 // ManageDevicesListener receives every change of the snapshot.
@@ -209,6 +212,8 @@ type ManageDevicesViewController struct {
 	connectingThisDevice bool
 	connectingRetryCount int
 	proFeatures          *ProFeaturesStatus
+	// the snapshots' versions
+	snapshotVersions snapshotVersions
 }
 
 func newManageDevicesViewController(ctx context.Context, device Device) *ManageDevicesViewController {
@@ -293,7 +298,7 @@ func (self *ManageDevicesViewController) snapshotWithLock() *ManageDevicesSnapsh
 		copied := *device
 		devices.Add(&copied)
 	}
-	return &ManageDevicesSnapshot{
+	snapshot := &ManageDevicesSnapshot{
 		Devices:              devices,
 		Loaded:               self.loaded,
 		Loading:              self.loading,
@@ -303,6 +308,8 @@ func (self *ManageDevicesViewController) snapshotWithLock() *ManageDevicesSnapsh
 		ConnectingThisDevice: self.connectingThisDevice,
 		ProFeatures:          cloneProFeaturesStatus(self.proFeatures),
 	}
+	snapshot.Version = self.snapshotVersions.of(snapshot)
+	return snapshot
 }
 
 func (self *ManageDevicesViewController) publish() {
