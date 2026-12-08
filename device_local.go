@@ -1324,6 +1324,10 @@ type DeviceLocal struct {
 	// pin replaces on the connection (device_local_unique_exit.go). Guarded by
 	// stateLock
 	destinationUserSpecs *ProviderSpecList
+	// the fingerprint of the user's own specs of the installed destination,
+	// whatever Unique IP pins (device_local_removed_providers.go). Guarded by
+	// stateLock
+	destinationUserFingerprint string
 	// the providers the user removed from this connection, and the
 	// destination they were removed from, kept out of a rebuilt connection to
 	// the same destination (device_local_removed_providers.go). Guarded by
@@ -5774,6 +5778,9 @@ func (self *DeviceLocal) applyDestination(
 	// Unique IP connects through its exit's provider, or holds the connection
 	// until there is one (device_local_unique_exit.go)
 	userSpecs := cloneProviderSpecList(specs)
+	// the user's own destination, whatever the connection pins: the providers
+	// removed from it stay out of it (device_local_removed_providers.go)
+	userSpecsFingerprint := providerSpecsFingerprint(toConnectProviderSpecs(userSpecs))
 	uniqueIpWant, uniqueIpPin := self.uniqueExitPinFor(connectSpecs)
 	connectSpecs, specsFingerprint := uniqueExitConnectSpecs(location, uniqueIpPin, connectSpecs)
 	windowSizeLimit := 0
@@ -5804,6 +5811,7 @@ func (self *DeviceLocal) applyDestination(
 			locationChanged = !connectLocationValuesEqual(self.connectLocation, location)
 			self.connectLocation = location
 			self.destinationUserSpecs = userSpecs
+			self.destinationUserFingerprint = userSpecsFingerprint
 			sameTransport = true
 			return
 		}
@@ -5813,6 +5821,7 @@ func (self *DeviceLocal) applyDestination(
 		self.destinationSpecsFingerprint = specsFingerprint
 		self.connectLocation = location
 		self.destinationUserSpecs = userSpecs
+		self.destinationUserFingerprint = userSpecsFingerprint
 		// the removed providers were the old connection's, and so was what
 		// the server said about its exit filter (device_local_advanced.go)
 		if self.removedProviders != nil {
@@ -6054,7 +6063,7 @@ func (self *DeviceLocal) applyDestination(
 				apiGenerator.SetDestinationHold(uniqueIpPin.held())
 				// the providers the user removed from this connection stay out
 				// of it rebuilt (device_local_removed_providers.go)
-				self.excludeRemovedProvidersWithLock(apiGenerator, specsFingerprint, rebuild)
+				self.excludeRemovedProvidersWithLock(apiGenerator, userSpecsFingerprint, rebuild)
 				self.apiMultiClientGenerator = apiGenerator
 				generator = apiGenerator
 			}
