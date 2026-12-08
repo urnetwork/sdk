@@ -146,6 +146,8 @@ protected:
 /* what a function whose result is an error id answers when the call could not run */
 inline constexpr const char* ErrorIdInternal = URNET_ERROR_ID_INTERNAL;
 
+inline constexpr const char* AccountDeletionCancelPageErrorFailed = "failed";
+inline constexpr const char* AccountDeletionCancelPageErrorNone = "";
 inline constexpr const char* AccountPointEventPayout = "payout";
 inline constexpr const char* AccountPointEventPayoutLinkedAccount = "payout_linked_account";
 inline constexpr const char* AccountPointEventPayoutMultiplier = "payout_multiplier";
@@ -1221,6 +1223,7 @@ inline constexpr const char* WindowTypeSpeed = "speed";
 
 class Sub;
 class Device;
+class AccountDeletionViewController;
 class AccountPointsViewController;
 class AccountPreferencesViewController;
 class AccountViewController;
@@ -1318,6 +1321,8 @@ class IoLoop;
 
 struct AccountCurrentBlock;
 struct AccountCurrentEpoch;
+struct AccountDeletionSnapshot;
+struct AccountDeletionSubscription;
 struct AccountEpoch;
 struct SnError;
 struct AccountEpochsResult;
@@ -1845,6 +1850,7 @@ struct WidgetUnpaidDataProvided;
 struct WindowStatus;
 struct XSignInResult;
 
+using AccountDeletionSubscriptionList = std::vector<AccountDeletionSubscription>;
 using AccountEpochList = std::vector<AccountEpoch>;
 using AccountPaymentsList = std::vector<AccountPayment>;
 using AccountPointsList = std::vector<AccountPoint>;
@@ -1960,6 +1966,20 @@ struct AccountCurrentEpoch {
 	int64_t end_millis{};
 	int64_t served_byte_count{};
 	int64_t as_of_millis{};
+};
+
+struct AccountDeletionSnapshot {
+	bool checking{};
+	bool check_failed{};
+	bool show_warning{};
+	std::optional<AccountDeletionSubscriptionList> subscriptions;
+};
+
+struct AccountDeletionSubscription {
+	std::string store{};
+	int64_t period_end_time{};
+	bool deletion_cancels{};
+	std::string cancel_url{};
 };
 
 struct AccountEpoch {
@@ -6527,6 +6547,10 @@ inline void to_json(nlohmann::json& j, const AccountCurrentBlock& v);
 inline void from_json(const nlohmann::json& j, AccountCurrentBlock& v);
 inline void to_json(nlohmann::json& j, const AccountCurrentEpoch& v);
 inline void from_json(const nlohmann::json& j, AccountCurrentEpoch& v);
+inline void to_json(nlohmann::json& j, const AccountDeletionSnapshot& v);
+inline void from_json(const nlohmann::json& j, AccountDeletionSnapshot& v);
+inline void to_json(nlohmann::json& j, const AccountDeletionSubscription& v);
+inline void from_json(const nlohmann::json& j, AccountDeletionSubscription& v);
 inline void to_json(nlohmann::json& j, const AccountEpoch& v);
 inline void from_json(const nlohmann::json& j, AccountEpoch& v);
 inline void to_json(nlohmann::json& j, const SnError& v);
@@ -7639,6 +7663,60 @@ inline void from_json(const nlohmann::json& j, AccountCurrentEpoch& v) {
 	}
 	if (auto it = j.find("as_of_millis"); it != j.end() && !it->is_null()) {
 		it->get_to(v.as_of_millis);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AccountDeletionSnapshot& v) {
+	j = nlohmann::json::object();
+	j["checking"] = v.checking;
+	j["check_failed"] = v.check_failed;
+	j["show_warning"] = v.show_warning;
+	if (v.subscriptions) {
+		j["subscriptions"] = *v.subscriptions;
+	}
+}
+inline void from_json(const nlohmann::json& j, AccountDeletionSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("checking"); it != j.end() && !it->is_null()) {
+		it->get_to(v.checking);
+	}
+	if (auto it = j.find("check_failed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.check_failed);
+	}
+	if (auto it = j.find("show_warning"); it != j.end() && !it->is_null()) {
+		it->get_to(v.show_warning);
+	}
+	if (auto it = j.find("subscriptions"); it != j.end() && !it->is_null()) {
+		AccountDeletionSubscriptionList tmp{};
+		it->get_to(tmp);
+		v.subscriptions = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AccountDeletionSubscription& v) {
+	j = nlohmann::json::object();
+	j["store"] = v.store;
+	j["period_end_time"] = v.period_end_time;
+	j["deletion_cancels"] = v.deletion_cancels;
+	j["cancel_url"] = v.cancel_url;
+}
+inline void from_json(const nlohmann::json& j, AccountDeletionSubscription& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.store);
+	}
+	if (auto it = j.find("period_end_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.period_end_time);
+	}
+	if (auto it = j.find("deletion_cancels"); it != j.end() && !it->is_null()) {
+		it->get_to(v.deletion_cancels);
+	}
+	if (auto it = j.find("cancel_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.cancel_url);
 	}
 }
 
@@ -28514,6 +28592,8 @@ inline void from_json(const nlohmann::json& j, XSignInResult& v) {
 
 /* ----- callbacks (fire on arbitrary threads) ----- */
 
+using AccountDeletionCancelPageCallback = std::function<void(std::string url, std::string error_id)>;
+using AccountDeletionListener = std::function<void(std::optional<AccountDeletionSnapshot> snapshot)>;
 using AccountEpochsCallback = std::function<void(std::optional<AccountEpochsResult> result, std::optional<std::string> err_param)>;
 using AccountPointsSnapshotListener = std::function<void(std::optional<AccountPointsSnapshot> snapshot)>;
 using AccountPreferencesGetCallback = std::function<void(std::optional<AccountPreferencesGetResult> result, std::optional<std::string> err_param)>;
@@ -29030,6 +29110,19 @@ public:
 	void uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const;
 };
 
+class AccountDeletionViewController final : public detail::Handle {
+public:
+	AccountDeletionViewController() = default;
+	explicit AccountDeletionViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addAccountDeletionListener(AccountDeletionListener listener) const;
+	void cancelPage(const std::string& store, AccountDeletionCancelPageCallback callback) const;
+	void close() const;
+	std::optional<AccountDeletionSnapshot> getSnapshot() const;
+	void refresh() const;
+	void start() const;
+	void stop() const;
+};
+
 class AccountPointsViewController final : public detail::Handle {
 public:
 	AccountPointsViewController() = default;
@@ -29189,6 +29282,7 @@ public:
 	void onboardingClick(const std::optional<OnboardingClickArgs>& args, OnboardingClickCallback callback) const;
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
+	AccountDeletionViewController openAccountDeletionViewController() const;
 	AccountPointsViewController openAccountPointsViewController() const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
@@ -30980,6 +31074,54 @@ public:
 };
 
 namespace detail {
+
+inline void retained_account_deletion_cancel_page(void* user_data, const char* url, const char* error_id) {
+	auto* f = static_cast<AccountDeletionCancelPageCallback*>(user_data);
+	try {
+		(*f)(std::string(url ? url : ""), std::string(error_id ? error_id : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_account_deletion_cancel_page(void* user_data, const char* url, const char* error_id) {
+	auto* f = static_cast<AccountDeletionCancelPageCallback*>(user_data);
+	try {
+		(*f)(std::string(url ? url : ""), std::string(error_id ? error_id : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_account_deletion(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AccountDeletionListener*>(user_data);
+	try {
+		std::optional<AccountDeletionSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AccountDeletionSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_account_deletion(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AccountDeletionListener*>(user_data);
+	try {
+		std::optional<AccountDeletionSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AccountDeletionSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
 
 inline void retained_account_epochs(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<AccountEpochsCallback*>(user_data);
@@ -40329,6 +40471,41 @@ inline void Device::uploadLogs(const std::string& feedback_id, UploadLogsCallbac
 		throw Error("urnet: urnet_device_upload_logs failed");
 	}
 }
+inline Sub AccountDeletionViewController::addAccountDeletionListener(AccountDeletionListener listener) const {
+	std::shared_ptr<AccountDeletionListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<AccountDeletionListener>(std::move(listener));
+	}
+	Sub r(urnet_account_deletion_view_controller_add_account_deletion_listener(handle(), listener_fn ? &detail::retained_account_deletion : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void AccountDeletionViewController::cancelPage(const std::string& store, AccountDeletionCancelPageCallback callback) const {
+	auto* callback_fn = callback ? new AccountDeletionCancelPageCallback(std::move(callback)) : nullptr;
+	urnet_account_deletion_view_controller_cancel_page(handle(), store.c_str(), callback_fn ? &detail::oneshot_account_deletion_cancel_page : nullptr, callback_fn);
+}
+inline void AccountDeletionViewController::close() const {
+	urnet_account_deletion_view_controller_close(handle());
+}
+inline std::optional<AccountDeletionSnapshot> AccountDeletionViewController::getSnapshot() const {
+	char* r_c = urnet_account_deletion_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AccountDeletionSnapshot>(r_s->c_str());
+}
+inline void AccountDeletionViewController::refresh() const {
+	urnet_account_deletion_view_controller_refresh(handle());
+}
+inline void AccountDeletionViewController::start() const {
+	urnet_account_deletion_view_controller_start(handle());
+}
+inline void AccountDeletionViewController::stop() const {
+	urnet_account_deletion_view_controller_stop(handle());
+}
 inline Sub AccountPointsViewController::addSnapshotListener(AccountPointsSnapshotListener listener) const {
 	std::shared_ptr<AccountPointsSnapshotListener> listener_fn;
 	if (listener) {
@@ -41230,6 +41407,10 @@ inline void Api::onboardingOfferIssue(const std::optional<OnboardingOfferIssueAr
 	}
 	auto* callback_fn = callback ? new OnboardingOfferIssueCallback(std::move(callback)) : nullptr;
 	urnet_api_onboarding_offer_issue(handle(), args_c, callback_fn ? &detail::oneshot_onboarding_offer_issue : nullptr, callback_fn);
+}
+inline AccountDeletionViewController Api::openAccountDeletionViewController() const {
+	AccountDeletionViewController r(urnet_api_open_account_deletion_view_controller(handle()));
+	return r;
 }
 inline AccountPointsViewController Api::openAccountPointsViewController() const {
 	AccountPointsViewController r(urnet_api_open_account_points_view_controller(handle()));
