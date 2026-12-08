@@ -624,6 +624,12 @@ type extenderReleaseFetcher struct {
 	credential func() string
 	bindToken  uint64
 	identity   extenderReleaseIdentity
+	// the identity the space's other parts are offered (boundCredential): the
+	// one the account monitor has announced. It changes with the account
+	// generation in one step, after `identity` and after the records the last
+	// identity owned are forgotten, so a part that reads a new identity's token
+	// reads the generation that announced it too.
+	offeredIdentity extenderReleaseIdentity
 	// advances with every account change; a request carries the one it
 	// started in
 	identityGeneration uint64
@@ -798,9 +804,19 @@ func (self *extenderReleaseFetcher) credentialChanged() {
 			self.log.Infof("[extender]release account changed; %d gated records forgotten\n", count)
 		}
 	}
-	self.accountMonitor.Update(func(generation uint64) uint64 {
-		return generation + 1
-	})
+	// offered with the generation that announces it, in one step: until now a
+	// token of the new identity is offered to no one, and from now the
+	// generation is out, so nothing goes out under an identity the account
+	// monitor has not announced (the camouflage report compares the generation
+	// it looked with against the token it reads)
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.offeredIdentity = identity
+		self.accountMonitor.Update(func(generation uint64) uint64 {
+			return generation + 1
+		})
+	}()
 	self.saveState()
 	self.wake.NotifyAll()
 }
@@ -851,10 +867,13 @@ func (self *extenderReleaseFetcher) networkChanged() {
 }
 
 // The bound credential and identity, which the block report sender reads.
+// The bound token source and the identity offered with it: the one the account
+// monitor has announced. A token of another identity, the next one before its
+// generation is out included, is not this identity's.
 func (self *extenderReleaseFetcher) boundCredential() (func() string, extenderReleaseIdentity) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.credential, self.identity
+	return self.credential, self.offeredIdentity
 }
 
 func (self *extenderReleaseFetcher) statsValue() extenderReleaseStats {

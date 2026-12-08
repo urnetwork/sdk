@@ -105,6 +105,8 @@ type testReleaseHarness struct {
 	settings       *extenderReleaseSettings
 	store          *testReleaseMemoryStore
 	fetcher        *extenderReleaseFetcher
+	// the fetcher's logger, the default when nil; set in configure
+	log connect.Logger
 
 	events chan testReleaseEvent
 	// every park waits on this one timer, so a fire reaches whichever park is
@@ -209,7 +211,7 @@ func newTestReleaseHarness(t *testing.T, configure func(harness *testReleaseHarn
 		nil,
 		harness.store,
 		settings,
-		nil,
+		harness.log,
 	)
 	harness.fetcher.setEnabled(true)
 	t.Cleanup(func() {
