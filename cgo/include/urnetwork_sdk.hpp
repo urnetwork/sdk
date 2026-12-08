@@ -5467,6 +5467,7 @@ struct SnClaimsResult {
 struct SnClaimsTotal {
 	bool known{};
 	int64_t claimable_rao{};
+	bool reading{};
 };
 
 struct SnWallet {
@@ -23707,6 +23708,7 @@ inline void to_json(nlohmann::json& j, const SnClaimsTotal& v) {
 	j = nlohmann::json::object();
 	j["known"] = v.known;
 	j["claimable_rao"] = v.claimable_rao;
+	j["reading"] = v.reading;
 }
 inline void from_json(const nlohmann::json& j, SnClaimsTotal& v) {
 	if (!j.is_object()) {
@@ -23717,6 +23719,9 @@ inline void from_json(const nlohmann::json& j, SnClaimsTotal& v) {
 	}
 	if (auto it = j.find("claimable_rao"); it != j.end() && !it->is_null()) {
 		it->get_to(v.claimable_rao);
+	}
+	if (auto it = j.find("reading"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reading);
 	}
 }
 
@@ -51004,6 +51009,20 @@ inline std::optional<SnClaimsTotal> snClaimsTotalAfterRead(const std::optional<S
 		before_c = before_json.c_str();
 	}
 	char* r_c = urnet_sn_claims_total_after_read(before_c, answered, claimable_rao);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SnClaimsTotal>(r_s->c_str());
+}
+inline std::optional<SnClaimsTotal> snClaimsTotalReadStarted(const std::optional<SnClaimsTotal>& before) {
+	std::string before_json;
+	const char* before_c = nullptr;
+	if (before) {
+		before_json = nlohmann::json(*before).dump();
+		before_c = before_json.c_str();
+	}
+	char* r_c = urnet_sn_claims_total_read_started(before_c);
 	auto r_s = detail::takeStringOpt(r_c);
 	if (!r_s) {
 		return std::nullopt;

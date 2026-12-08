@@ -28145,6 +28145,23 @@ func urnet_sn_claims_total_after_read(before *C.char, answered C.bool, claimable
 	return cJson(r0, "urnet_sn_claims_total_after_read")
 }
 
+//export urnet_sn_claims_total_read_started
+func urnet_sn_claims_total_read_started(before *C.char) *C.char {
+	defer cgoGuard("urnet_sn_claims_total_read_started")
+	var before_ *sdk.SnClaimsTotal
+	if before != nil {
+		before_ = &sdk.SnClaimsTotal{}
+		if !goJson(before, before_, "urnet_sn_claims_total_read_started") {
+			return nil
+		}
+	}
+	r0 := sdk.SnClaimsTotalReadStarted(before_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sn_claims_total_read_started")
+}
+
 //export urnet_sn_ctf_client_of
 func urnet_sn_ctf_client_of(answerJson *C.char) *C.char {
 	defer cgoGuard("urnet_sn_ctf_client_of")
