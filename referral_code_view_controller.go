@@ -59,7 +59,7 @@ type ReferralCodeFetchErrorListener interface {
 	Message(string)
 }
 
-// The load states of the code and its counts (ReferralSnapshot.Load). Keep
+// The load states of the code and its counts (ReferralSnapshot.LoadState). Keep
 // these untyped so gomobile exports them on every app platform.
 const (
 	// no read has answered since the controller opened, or since Retry
@@ -119,7 +119,7 @@ func ReferralCodeComplete(code string) bool {
 // The referral program as the screens draw it.
 type ReferralSnapshot struct {
 	// ReferralLoad*: the code and the counts below
-	Load string `json:"load"`
+	LoadState string `json:"load_state"`
 	// the network's own code; "" until a read lands
 	ReferralCode string `json:"referral_code"`
 	// the networks that signed up with the code
@@ -368,7 +368,7 @@ func (self *ReferralCodeViewController) referralCodeChanged(code string) {
 // any value the server reports as zero.
 func (self *ReferralCodeViewController) snapshotWithLock() ReferralSnapshot {
 	snapshot := ReferralSnapshot{
-		Load:                    self.load,
+		LoadState:               self.load,
 		MaxReferrals:            self.settings.defaultMaxReferrals,
 		BonusGibPerDay:          self.settings.defaultBonusGibPerDay,
 		ReferredBonusGibPerDay:  self.settings.defaultReferredBonusGibPerDay,

@@ -136,24 +136,24 @@ func (self *referralOutcomeRecorder) ReferralNetworkUpdated(outcome string) {
 func TestReferralLoadKeepsShownValuesOnFailedPoll(t *testing.T) {
 	vc, testApi := newReferralTest(t)
 
-	if snapshot := vc.GetSnapshot(); snapshot.Load != ReferralLoadLoading || snapshot.ReferralCode != "" {
+	if snapshot := vc.GetSnapshot(); snapshot.LoadState != ReferralLoadLoading || snapshot.ReferralCode != "" {
 		t.Fatalf("before any read: %+v", snapshot)
 	}
 
 	vc.Start()
 	testApi.takeCode(t).Result(nil, errors.New("503 Service Unavailable"))
-	if snapshot := vc.GetSnapshot(); snapshot.Load != ReferralLoadFailed {
+	if snapshot := vc.GetSnapshot(); snapshot.LoadState != ReferralLoadFailed {
 		t.Fatalf("a failed first read must be failed, not zero referrals: %+v", snapshot)
 	}
 
 	// Try again shows loading while its read is out
 	vc.Retry()
-	if snapshot := vc.GetSnapshot(); snapshot.Load != ReferralLoadLoading {
+	if snapshot := vc.GetSnapshot(); snapshot.LoadState != ReferralLoadLoading {
 		t.Fatalf("Retry must show loading: %+v", snapshot)
 	}
 	testApi.takeCode(t).Result(&GetNetworkReferralCodeResult{ReferralCode: "ABC123", TotalReferrals: 4}, nil)
 	snapshot := vc.GetSnapshot()
-	if snapshot.Load != ReferralLoadLoaded || snapshot.ReferralCode != "ABC123" || snapshot.TotalReferrals != 4 {
+	if snapshot.LoadState != ReferralLoadLoaded || snapshot.ReferralCode != "ABC123" || snapshot.TotalReferrals != 4 {
 		t.Fatalf("after the read: %+v", snapshot)
 	}
 
@@ -161,7 +161,7 @@ func TestReferralLoadKeepsShownValuesOnFailedPoll(t *testing.T) {
 	vc.Retry()
 	testApi.takeCode(t).Result(nil, errors.New("timeout"))
 	snapshot = vc.GetSnapshot()
-	if snapshot.Load != ReferralLoadLoaded || snapshot.ReferralCode != "ABC123" || snapshot.TotalReferrals != 4 {
+	if snapshot.LoadState != ReferralLoadLoaded || snapshot.ReferralCode != "ABC123" || snapshot.TotalReferrals != 4 {
 		t.Fatalf("a failed poll must keep the shown values: %+v", snapshot)
 	}
 
@@ -169,7 +169,7 @@ func TestReferralLoadKeepsShownValuesOnFailedPoll(t *testing.T) {
 	vc2, testApi2 := newReferralTest(t)
 	vc2.Start()
 	testApi2.takeCode(t).Result(&GetNetworkReferralCodeResult{}, nil)
-	if snapshot := vc2.GetSnapshot(); snapshot.Load != ReferralLoadFailed {
+	if snapshot := vc2.GetSnapshot(); snapshot.LoadState != ReferralLoadFailed {
 		t.Fatalf("an answer without a code: %+v", snapshot)
 	}
 }
@@ -481,7 +481,7 @@ func TestReferralSnapshotListenerHearsChanges(t *testing.T) {
 	for {
 		select {
 		case snapshot := <-recorder.snapshots:
-			if snapshot.Load == ReferralLoadLoaded && snapshot.ReferralCode == "ABC123" {
+			if snapshot.LoadState == ReferralLoadLoaded && snapshot.ReferralCode == "ABC123" {
 				return
 			}
 		case <-deadline:
