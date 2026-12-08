@@ -1686,6 +1686,7 @@ urnet_purchase_report_backoff_millis <- PurchaseReportBackoffMillis
 urnet_purchase_report_error_code <- PurchaseReportErrorCode
 urnet_purchase_report_store_id <- PurchaseReportStoreId
 urnet_record_tunnel_recovery_stage <- RecordTunnelRecoveryStage
+urnet_redeemed_balance_codes_of <- RedeemedBalanceCodesOf
 urnet_reengage_in_app_auto_connect_offer_accepted <- ReengageInApp.AutoConnectOfferAccepted
 urnet_reengage_in_app_auto_connect_offer_dismissed <- ReengageInApp.AutoConnectOfferDismissed
 urnet_reengage_in_app_auto_connect_offer_shown <- ReengageInApp.AutoConnectOfferShown

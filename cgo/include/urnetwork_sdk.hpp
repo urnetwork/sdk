@@ -196,12 +196,14 @@ inline constexpr const char* AuthVerifySendErrorCodeSendFailed = "verify_send_fa
 inline constexpr const char* BalanceCodeKindData = "data";
 inline constexpr const char* BalanceCodeKindProGift = "pro_gift";
 inline constexpr int64_t BalanceCodeLength = 26;
+inline constexpr const char* BalanceCodeRedeemErrorCodeAlreadyRedeemed = "already_redeemed";
 inline constexpr const char* BalanceCodeRedeemErrorCodeOwnGift = "gift_own_gift";
 inline constexpr const char* BalanceCodeRedeemErrorCodeWelcomeOffer = "gift_welcome_offer";
 inline constexpr const char* BalanceCodeRedeemOutcomeAlreadyRedeemed = "already_redeemed";
 inline constexpr const char* BalanceCodeRedeemOutcomeInvalid = "invalid";
 inline constexpr const char* BalanceCodeRedeemOutcomeOwnGift = "own_gift";
 inline constexpr const char* BalanceCodeRedeemOutcomeRedeemed = "redeemed";
+inline constexpr const char* BalanceCodeRedeemOutcomeRedeemedElsewhere = "redeemed_elsewhere";
 inline constexpr const char* BalanceCodeRedeemOutcomeUnknown = "unknown";
 inline constexpr const char* BalanceCodeRedeemOutcomeWelcomeOffer = "welcome_offer";
 inline constexpr const char* BittensorChainErrorWrongChain = "bittensor_wrong_chain";
@@ -50433,6 +50435,20 @@ inline std::string purchaseReportStoreId(const std::optional<VerifyStorePurchase
 inline std::string recordTunnelRecoveryStage(const std::string& stage, const std::string& result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation) {
 	char* r_c = urnet_record_tunnel_recovery_stage(stage.c_str(), result.c_str(), intended, consumer_present, has_location, provider_count, generation);
 	return detail::takeString(r_c);
+}
+inline std::optional<RedeemedBalanceCodeList> redeemedBalanceCodesOf(const std::optional<GetNetworkRedeemedBalanceCodesResult>& list_result) {
+	std::string list_result_json;
+	const char* list_result_c = nullptr;
+	if (list_result) {
+		list_result_json = nlohmann::json(*list_result).dump();
+		list_result_c = list_result_json.c_str();
+	}
+	char* r_c = urnet_redeemed_balance_codes_of(list_result_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<RedeemedBalanceCodeList>(r_s->c_str());
 }
 inline std::optional<StringList> reengageReasons() {
 	char* r_c = urnet_reengage_reasons();

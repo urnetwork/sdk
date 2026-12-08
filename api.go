@@ -4049,8 +4049,8 @@ type RedeemBalanceCodeError struct {
 	Message string `json:"message"`
 	// the refusal's code when the apps word it themselves
 	// (BalanceCodeRedeemErrorCode*: a discounted gift pack's year on its
-	// buyer's account or on a welcome-offer account); "" for every other
-	// refusal, and from an older server
+	// buyer's account or on a welcome-offer account, a code already
+	// redeemed); "" for every other refusal, and from an older server
 	Code string `json:"code,omitempty"`
 }
 
