@@ -393,6 +393,8 @@ def bind(lib):
     lib.urnet_advanced_settings_view_controller_reset_to_defaults.restype = None
     lib.urnet_advanced_settings_view_controller_set_carrier.argtypes = [c_uint64, c_char_p, c_char_p]
     lib.urnet_advanced_settings_view_controller_set_carrier.restype = None
+    lib.urnet_advanced_settings_view_controller_set_carriers_wanted.argtypes = [c_uint64, c_bool]
+    lib.urnet_advanced_settings_view_controller_set_carriers_wanted.restype = None
     lib.urnet_advanced_settings_view_controller_set_fixed_ip_backup.argtypes = [c_uint64, c_char_p]
     lib.urnet_advanced_settings_view_controller_set_fixed_ip_backup.restype = None
     lib.urnet_advanced_settings_view_controller_set_max_providers.argtypes = [c_uint64, c_int64]

@@ -335,6 +335,7 @@ public interface Raw extends Library {
   void urnet_advanced_settings_view_controller_remove_slow_providers(long a0);
   void urnet_advanced_settings_view_controller_reset_to_defaults(long a0);
   void urnet_advanced_settings_view_controller_set_carrier(long a0, String a1, String a2);
+  void urnet_advanced_settings_view_controller_set_carriers_wanted(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_fixed_ip_backup(long a0, String a1);
   void urnet_advanced_settings_view_controller_set_max_providers(long a0, long a1);
   void urnet_advanced_settings_view_controller_set_min_providers(long a0, long a1);
