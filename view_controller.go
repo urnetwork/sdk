@@ -22,6 +22,10 @@ type ViewControllerManager interface {
 	// the Advanced editor's speed check (provider_speed_check.go)
 	OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController
 
+	// the connect drawer's Advanced panel, its settings, carriers, exit filter
+	// status and speed check in one (advanced_settings_view_controller.go)
+	OpenAdvancedSettingsViewController() *AdvancedSettingsViewController
+
 	OpenConnectViewController() *ConnectViewController
 
 	OpenWalletViewController() *WalletViewController
@@ -129,6 +133,12 @@ func (self *viewControllerManager) OpenProviderLocationsViewController() *Provid
 
 func (self *viewControllerManager) OpenProviderSpeedCheckViewController() *ProviderSpeedCheckViewController {
 	vc := newProviderSpeedCheckViewController(self.ctx, self.device, defaultProviderSpeedCheckSettings())
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenAdvancedSettingsViewController() *AdvancedSettingsViewController {
+	vc := newAdvancedSettingsViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }

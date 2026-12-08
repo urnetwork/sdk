@@ -10,6 +10,7 @@ module URnetwork
       callback :urnet_active_network_space_change_cb, [:pointer, :uint64], :void
       callback :urnet_add_auth_cb, [:pointer, :string, :string], :void
       callback :urnet_advanced_provider_settings_change_cb, [:pointer], :void
+      callback :urnet_advanced_settings_cb, [:pointer, :string], :void
       callback :urnet_allow_foreground_change_cb, [:pointer, :bool], :void
       callback :urnet_allow_product_updates_cb, [:pointer, :bool], :void
       callback :urnet_appearance_change_cb, [:pointer, :string], :void
@@ -325,6 +326,25 @@ module URnetwork
       attach_function :urnet_account_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_account_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_account_view_controller_wallet_validate_address, [:uint64, :string, :urnet_wallet_validate_address_cb, :pointer], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_add_listener, [:uint64, :urnet_advanced_settings_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_reload_carriers, [:uint64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_remove_provider, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_remove_slow_providers, [:uint64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_reset_to_defaults, [:uint64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_carrier, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_fixed_ip_backup, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_max_providers, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_min_providers, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_residential_only, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_unique_ip, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_step_max_providers, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_step_min_providers, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_stop_test, [:uint64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_test_connected_providers, [:uint64], :void, blocking: true
       attach_function :urnet_api_account_epochs, [:uint64, :urnet_account_epochs_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_account_preferences_get, [:uint64, :urnet_account_preferences_get_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_account_preferences_update, [:uint64, :string, :urnet_account_preferences_set_cb, :pointer], :void, blocking: true
@@ -947,6 +967,7 @@ module URnetwork
       attach_function :urnet_device_local_notify_network_change, [:uint64], :void, blocking: true
       attach_function :urnet_device_local_open_account_preferences_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_account_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_local_open_advanced_settings_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_block_action_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_client_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_local_open_client_session_view_controller, [:uint64], :uint64, blocking: true
@@ -1094,6 +1115,7 @@ module URnetwork
       attach_function :urnet_device_remote_migrate_exit, [:uint64, :string], :int64, blocking: true
       attach_function :urnet_device_remote_open_account_preferences_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_account_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_device_remote_open_advanced_settings_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_block_action_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_client_contract_details_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_device_remote_open_client_session_view_controller, [:uint64], :uint64, blocking: true
@@ -1545,6 +1567,7 @@ module URnetwork
       attach_function :urnet_provider_locations_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_add_listener, [:uint64, :urnet_provider_speed_check_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_provider_speed_check_view_controller_get_button, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_connected, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_has_slow_providers, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_speed_check_view_controller_get_results, [:uint64], :pointer, blocking: true

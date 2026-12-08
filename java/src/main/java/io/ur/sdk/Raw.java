@@ -11,6 +11,7 @@ public interface Raw extends Library {
   interface urnet_active_network_space_change_cb extends Callback { void invoke(Pointer a0, long a1); }
   interface urnet_add_auth_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_advanced_provider_settings_change_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_advanced_settings_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_allow_foreground_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_allow_product_updates_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_appearance_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -326,6 +327,25 @@ public interface Raw extends Library {
   void urnet_account_view_controller_start(long a0);
   void urnet_account_view_controller_stop(long a0);
   void urnet_account_view_controller_wallet_validate_address(long a0, String a1, urnet_wallet_validate_address_cb a2, Pointer a3);
+  long urnet_advanced_settings_view_controller_add_listener(long a0, urnet_advanced_settings_cb a1, Pointer a2);
+  void urnet_advanced_settings_view_controller_close(long a0);
+  Pointer urnet_advanced_settings_view_controller_get_snapshot(long a0);
+  void urnet_advanced_settings_view_controller_reload_carriers(long a0);
+  void urnet_advanced_settings_view_controller_remove_provider(long a0, String a1);
+  void urnet_advanced_settings_view_controller_remove_slow_providers(long a0);
+  void urnet_advanced_settings_view_controller_reset_to_defaults(long a0);
+  void urnet_advanced_settings_view_controller_set_carrier(long a0, String a1, String a2);
+  void urnet_advanced_settings_view_controller_set_fixed_ip_backup(long a0, String a1);
+  void urnet_advanced_settings_view_controller_set_max_providers(long a0, long a1);
+  void urnet_advanced_settings_view_controller_set_min_providers(long a0, long a1);
+  void urnet_advanced_settings_view_controller_set_residential_only(long a0, byte a1);
+  void urnet_advanced_settings_view_controller_set_unique_ip(long a0, byte a1);
+  void urnet_advanced_settings_view_controller_start(long a0);
+  void urnet_advanced_settings_view_controller_step_max_providers(long a0, long a1);
+  void urnet_advanced_settings_view_controller_step_min_providers(long a0, long a1);
+  void urnet_advanced_settings_view_controller_stop(long a0);
+  void urnet_advanced_settings_view_controller_stop_test(long a0);
+  void urnet_advanced_settings_view_controller_test_connected_providers(long a0);
   void urnet_api_account_epochs(long a0, urnet_account_epochs_cb a1, Pointer a2);
   void urnet_api_account_preferences_get(long a0, urnet_account_preferences_get_cb a1, Pointer a2);
   void urnet_api_account_preferences_update(long a0, String a1, urnet_account_preferences_set_cb a2, Pointer a3);
@@ -948,6 +968,7 @@ public interface Raw extends Library {
   void urnet_device_local_notify_network_change(long a0);
   long urnet_device_local_open_account_preferences_view_controller(long a0);
   long urnet_device_local_open_account_view_controller(long a0);
+  long urnet_device_local_open_advanced_settings_view_controller(long a0);
   long urnet_device_local_open_block_action_view_controller(long a0);
   long urnet_device_local_open_client_contract_details_view_controller(long a0);
   long urnet_device_local_open_client_session_view_controller(long a0);
@@ -1095,6 +1116,7 @@ public interface Raw extends Library {
   long urnet_device_remote_migrate_exit(long a0, String a1);
   long urnet_device_remote_open_account_preferences_view_controller(long a0);
   long urnet_device_remote_open_account_view_controller(long a0);
+  long urnet_device_remote_open_advanced_settings_view_controller(long a0);
   long urnet_device_remote_open_block_action_view_controller(long a0);
   long urnet_device_remote_open_client_contract_details_view_controller(long a0);
   long urnet_device_remote_open_client_session_view_controller(long a0);
@@ -1546,6 +1568,7 @@ public interface Raw extends Library {
   void urnet_provider_locations_view_controller_stop(long a0);
   long urnet_provider_speed_check_view_controller_add_listener(long a0, urnet_provider_speed_check_cb a1, Pointer a2);
   void urnet_provider_speed_check_view_controller_close(long a0);
+  Pointer urnet_provider_speed_check_view_controller_get_button(long a0);
   byte urnet_provider_speed_check_view_controller_get_connected(long a0);
   byte urnet_provider_speed_check_view_controller_get_has_slow_providers(long a0);
   Pointer urnet_provider_speed_check_view_controller_get_results(long a0);

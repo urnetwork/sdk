@@ -13,6 +13,7 @@ import (
 var generatedBindingPaths = []string{
 	"python/src/urnetwork/_raw.py",
 	"java/src/main/java/io/ur/sdk/Raw.java",
+	"java/src/main/java/io/ur/sdk/RawImpl.java",
 	"csharp/Raw.g.cs",
 	"rust/src/raw.rs",
 	"ruby/lib/urnetwork/raw.rb",

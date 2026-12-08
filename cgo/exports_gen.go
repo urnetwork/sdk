@@ -145,6 +145,20 @@ func (self *cAdapterAdvancedProviderSettingsChangeListener) AdvancedProviderSett
 	C.urnet_invoke_advanced_provider_settings_change(self.cbAdvancedProviderSettingsChanged, self.userData)
 }
 
+type cAdapterAdvancedSettingsListener struct {
+	cbAdvancedSettingsChanged C.urnet_advanced_settings_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterAdvancedSettingsListener) AdvancedSettingsChanged(snapshot *sdk.AdvancedSettingsSnapshot) {
+	defer cgoGuard("urnet_advanced_settings_cb")
+	snapshot_ := cJson(snapshot, "urnet_advanced_settings_cb")
+	C.urnet_invoke_advanced_settings(self.cbAdvancedSettingsChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterAllowForegroundChangeListener struct {
 	cbAllowForegroundChanged C.urnet_allow_foreground_change_cb
 	userData                 unsafe.Pointer
@@ -4531,6 +4545,212 @@ func urnet_account_view_controller_wallet_validate_address(self C.uint64_t, addr
 		callback_ = &cAdapterWalletValidateAddressCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.WalletValidateAddress(goString(address), callback_)
+}
+
+//export urnet_advanced_settings_view_controller_add_listener
+func urnet_advanced_settings_view_controller_add_listener(self C.uint64_t, listener_advanced_settings_changed C.urnet_advanced_settings_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_advanced_settings_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.AdvancedSettingsListener
+	if listener_advanced_settings_changed != nil {
+		listener_ = &cAdapterAdvancedSettingsListener{cbAdvancedSettingsChanged: listener_advanced_settings_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_advanced_settings_view_controller_close
+func urnet_advanced_settings_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_close")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_advanced_settings_view_controller_get_snapshot
+func urnet_advanced_settings_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_advanced_settings_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_advanced_settings_view_controller_get_snapshot")
+}
+
+//export urnet_advanced_settings_view_controller_reload_carriers
+func urnet_advanced_settings_view_controller_reload_carriers(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_reload_carriers")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_reload_carriers")
+	if !ok {
+		return
+	}
+	self_.ReloadCarriers()
+}
+
+//export urnet_advanced_settings_view_controller_remove_provider
+func urnet_advanced_settings_view_controller_remove_provider(self C.uint64_t, clientId *C.char) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_remove_provider")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_remove_provider")
+	if !ok {
+		return
+	}
+	self_.RemoveProvider(goString(clientId))
+}
+
+//export urnet_advanced_settings_view_controller_remove_slow_providers
+func urnet_advanced_settings_view_controller_remove_slow_providers(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_remove_slow_providers")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_remove_slow_providers")
+	if !ok {
+		return
+	}
+	self_.RemoveSlowProviders()
+}
+
+//export urnet_advanced_settings_view_controller_reset_to_defaults
+func urnet_advanced_settings_view_controller_reset_to_defaults(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_reset_to_defaults")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_reset_to_defaults")
+	if !ok {
+		return
+	}
+	self_.ResetToDefaults()
+}
+
+//export urnet_advanced_settings_view_controller_set_carrier
+func urnet_advanced_settings_view_controller_set_carrier(self C.uint64_t, carrierId *C.char, carrierName *C.char) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_carrier")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_carrier")
+	if !ok {
+		return
+	}
+	self_.SetCarrier(goString(carrierId), goString(carrierName))
+}
+
+//export urnet_advanced_settings_view_controller_set_fixed_ip_backup
+func urnet_advanced_settings_view_controller_set_fixed_ip_backup(self C.uint64_t, location *C.char) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_fixed_ip_backup")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_fixed_ip_backup")
+	if !ok {
+		return
+	}
+	var location_ *sdk.ConnectLocation
+	if location != nil {
+		location_ = &sdk.ConnectLocation{}
+		if !goJson(location, location_, "urnet_advanced_settings_view_controller_set_fixed_ip_backup") {
+			return
+		}
+	}
+	self_.SetFixedIpBackup(location_)
+}
+
+//export urnet_advanced_settings_view_controller_set_max_providers
+func urnet_advanced_settings_view_controller_set_max_providers(self C.uint64_t, maxProviders C.int64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_max_providers")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_max_providers")
+	if !ok {
+		return
+	}
+	self_.SetMaxProviders(int(int64(maxProviders)))
+}
+
+//export urnet_advanced_settings_view_controller_set_min_providers
+func urnet_advanced_settings_view_controller_set_min_providers(self C.uint64_t, minProviders C.int64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_min_providers")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_min_providers")
+	if !ok {
+		return
+	}
+	self_.SetMinProviders(int(int64(minProviders)))
+}
+
+//export urnet_advanced_settings_view_controller_set_residential_only
+func urnet_advanced_settings_view_controller_set_residential_only(self C.uint64_t, residentialOnly C.bool) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_residential_only")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_residential_only")
+	if !ok {
+		return
+	}
+	self_.SetResidentialOnly(bool(residentialOnly))
+}
+
+//export urnet_advanced_settings_view_controller_set_unique_ip
+func urnet_advanced_settings_view_controller_set_unique_ip(self C.uint64_t, uniqueIp C.bool) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_unique_ip")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_unique_ip")
+	if !ok {
+		return
+	}
+	self_.SetUniqueIp(bool(uniqueIp))
+}
+
+//export urnet_advanced_settings_view_controller_start
+func urnet_advanced_settings_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_start")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_advanced_settings_view_controller_step_max_providers
+func urnet_advanced_settings_view_controller_step_max_providers(self C.uint64_t, step C.int64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_step_max_providers")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_step_max_providers")
+	if !ok {
+		return
+	}
+	self_.StepMaxProviders(int(int64(step)))
+}
+
+//export urnet_advanced_settings_view_controller_step_min_providers
+func urnet_advanced_settings_view_controller_step_min_providers(self C.uint64_t, step C.int64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_step_min_providers")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_step_min_providers")
+	if !ok {
+		return
+	}
+	self_.StepMinProviders(int(int64(step)))
+}
+
+//export urnet_advanced_settings_view_controller_stop
+func urnet_advanced_settings_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_advanced_settings_view_controller_stop_test
+func urnet_advanced_settings_view_controller_stop_test(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_stop_test")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_stop_test")
+	if !ok {
+		return
+	}
+	self_.StopTest()
+}
+
+//export urnet_advanced_settings_view_controller_test_connected_providers
+func urnet_advanced_settings_view_controller_test_connected_providers(self C.uint64_t) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_test_connected_providers")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_test_connected_providers")
+	if !ok {
+		return
+	}
+	self_.TestConnectedProviders()
 }
 
 //export urnet_alpha_from_rao
@@ -14315,6 +14535,20 @@ func urnet_device_local_open_account_view_controller(self C.uint64_t) C.uint64_t
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_local_open_advanced_settings_view_controller
+func urnet_device_local_open_advanced_settings_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_advanced_settings_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_advanced_settings_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAdvancedSettingsViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_local_open_block_action_view_controller
 func urnet_device_local_open_block_action_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_device_local_open_block_action_view_controller")
@@ -16357,6 +16591,20 @@ func urnet_device_remote_open_account_view_controller(self C.uint64_t) C.uint64_
 		return 0
 	}
 	r0 := self_.OpenAccountViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_advanced_settings_view_controller
+func urnet_device_remote_open_advanced_settings_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_advanced_settings_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_advanced_settings_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAdvancedSettingsViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -24493,6 +24741,17 @@ func urnet_provider_speed_check_view_controller_close(self C.uint64_t) {
 		return
 	}
 	self_.Close()
+}
+
+//export urnet_provider_speed_check_view_controller_get_button
+func urnet_provider_speed_check_view_controller_get_button(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_provider_speed_check_view_controller_get_button")
+	self_, ok := resolveHandle[*sdk.ProviderSpeedCheckViewController](uint64(self), "urnet_provider_speed_check_view_controller_get_button")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetButton()
+	return cString(string(r0))
 }
 
 //export urnet_provider_speed_check_view_controller_get_connected
