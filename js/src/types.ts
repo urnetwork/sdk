@@ -787,6 +787,12 @@ export interface LocationsViewController {
   getFilteredLocations(): FilteredLocations | null;
   getFilteredLocationState(): FilterLocationsState;
   filterLocations(filter: string): void;
+  /**
+   * For a controller with no device: whether the profile the page connects
+   * with has post-quantum encryption on. While on, only the locations with
+   * post-quantum supply are listed; a change asks again with the latest filter.
+   */
+  setPostQuantumEncryption(postQuantumEncryption: boolean): void;
 
   addFilteredLocationsListener(
     cb: (locations: FilteredLocations | null, state: FilterLocationsState) => void,

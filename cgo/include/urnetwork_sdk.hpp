@@ -567,6 +567,7 @@ inline constexpr const char* ExtenderSeedSourceEmbedded = "embedded";
 inline constexpr const char* ExtenderSeedSourceImport = "import";
 inline constexpr const char* ExtenderSeedSourceMirror = "mirror";
 inline constexpr const char* ExtenderSeedSourceStore = "store";
+inline constexpr const char* FeedbackSendErrorKindFailed = "failed";
 inline constexpr const char* GoogleSignInCredentialParsingType = "TYPE_GOOGLE_ID_TOKEN_PARSING";
 inline constexpr const char* GoogleSignInFailureSourceAndroid = "android";
 inline constexpr const char* GoogleSignInFailureSourceAndroidCredential = "android_credential";
@@ -615,6 +616,10 @@ inline constexpr const char* LocationTypeCity = "city";
 inline constexpr const char* LocationTypeCountry = "country";
 inline constexpr const char* LocationTypeRegion = "region";
 inline constexpr const char* LocationsError = "LOCATIONS_ERROR";
+inline constexpr const char* LocationsFeedNoticeFailed = "failed";
+inline constexpr const char* LocationsFeedNoticeLoading = "loading";
+inline constexpr const char* LocationsFeedNoticeNoResults = "no_results";
+inline constexpr const char* LocationsFeedNoticeNone = "none";
 inline constexpr const char* LocationsLoaded = "LOCATIONS_LOADED";
 inline constexpr const char* LocationsLoading = "LOCATIONS_LOADING";
 inline constexpr int64_t LogVerbosityDefault = 0;
@@ -1452,6 +1457,7 @@ struct LocationDeviceResult;
 struct LocationGroupResult;
 struct LocationMatch;
 struct LocationResult;
+struct LocationsSnapshot;
 struct LogFileInfo;
 struct LogTail;
 struct LowDataWarning;
@@ -4014,6 +4020,14 @@ struct LocationResult {
 	std::optional<int64_t> match_distance;
 	bool stable{};
 	bool strong_privacy{};
+};
+
+struct LocationsSnapshot {
+	std::string Query{};
+	std::string State{};
+	bool ShowLocations{};
+	std::optional<FilteredLocations> Locations;
+	std::string FeedNotice{};
 };
 
 struct LogFileInfo {
@@ -6732,6 +6746,8 @@ inline void to_json(nlohmann::json& j, const LocationMatch& v);
 inline void from_json(const nlohmann::json& j, LocationMatch& v);
 inline void to_json(nlohmann::json& j, const LocationResult& v);
 inline void from_json(const nlohmann::json& j, LocationResult& v);
+inline void to_json(nlohmann::json& j, const LocationsSnapshot& v);
+inline void from_json(const nlohmann::json& j, LocationsSnapshot& v);
 inline void to_json(nlohmann::json& j, const LogFileInfo& v);
 inline void from_json(const nlohmann::json& j, LogFileInfo& v);
 inline void to_json(nlohmann::json& j, const LogTail& v);
@@ -17358,6 +17374,39 @@ inline void from_json(const nlohmann::json& j, LocationResult& v) {
 	}
 	if (auto it = j.find("strong_privacy"); it != j.end() && !it->is_null()) {
 		it->get_to(v.strong_privacy);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const LocationsSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Query"] = v.Query;
+	j["State"] = v.State;
+	j["ShowLocations"] = v.ShowLocations;
+	if (v.Locations) {
+		j["Locations"] = *v.Locations;
+	}
+	j["FeedNotice"] = v.FeedNotice;
+}
+inline void from_json(const nlohmann::json& j, LocationsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Query"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Query);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("ShowLocations"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ShowLocations);
+	}
+	if (auto it = j.find("Locations"); it != j.end() && !it->is_null()) {
+		FilteredLocations tmp{};
+		it->get_to(tmp);
+		v.Locations = std::move(tmp);
+	}
+	if (auto it = j.find("FeedNotice"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FeedNotice);
 	}
 }
 
@@ -28279,6 +28328,7 @@ public:
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	ClientSessionViewController openClientSessionViewController() const;
+	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkMenuViewController openNetworkMenuViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
@@ -29267,6 +29317,9 @@ public:
 	std::string getColorHex(const std::string& code) const;
 	std::string getFilteredLocationState() const;
 	std::optional<FilteredLocations> getFilteredLocations() const;
+	std::optional<LocationsSnapshot> getSnapshot() const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
+	void setQuery(const std::string& query) const;
 	void start() const;
 	void stop() const;
 };
@@ -39871,6 +39924,10 @@ inline ClientSessionViewController Api::openClientSessionViewController() const 
 	ClientSessionViewController r(urnet_api_open_client_session_view_controller(handle()));
 	return r;
 }
+inline LocationsViewController Api::openLocationsViewController() const {
+	LocationsViewController r(urnet_api_open_locations_view_controller(handle()));
+	return r;
+}
 inline ManageDevicesViewController Api::openManageDevicesViewController() const {
 	ManageDevicesViewController r(urnet_api_open_manage_devices_view_controller(handle()));
 	return r;
@@ -44531,6 +44588,20 @@ inline std::optional<FilteredLocations> LocationsViewController::getFilteredLoca
 	}
 	return detail::parseJson<FilteredLocations>(r_s->c_str());
 }
+inline std::optional<LocationsSnapshot> LocationsViewController::getSnapshot() const {
+	char* r_c = urnet_locations_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<LocationsSnapshot>(r_s->c_str());
+}
+inline void LocationsViewController::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	urnet_locations_view_controller_set_post_quantum_encryption(handle(), post_quantum_encryption);
+}
+inline void LocationsViewController::setQuery(const std::string& query) const {
+	urnet_locations_view_controller_set_query(handle(), query.c_str());
+}
 inline void LocationsViewController::start() const {
 	urnet_locations_view_controller_start(handle());
 }
@@ -47546,6 +47617,32 @@ inline std::vector<std::string> extenderRootPublicKeys(const std::optional<Netwo
 	}
 	return detail::parseJson<std::vector<std::string>>(r_s->c_str());
 }
+inline std::string feedbackEmailReasonAfterSend(const std::string& email_reason, const std::string& sent_email_reason) {
+	char* r_c = urnet_feedback_email_reason_after_send(email_reason.c_str(), sent_email_reason.c_str());
+	return detail::takeString(r_c);
+}
+inline std::optional<FeedbackSendArgs> feedbackSendArgsForForm(const std::string& message, int64_t rating, const std::string& email_reason) {
+	char* r_c = urnet_feedback_send_args_for_form(message.c_str(), rating, email_reason.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<FeedbackSendArgs>(r_s->c_str());
+}
+inline bool feedbackSendEnabled(const std::string& message, int64_t rating) {
+	bool r = urnet_feedback_send_enabled(message.c_str(), rating);
+	return r;
+}
+inline std::string feedbackSendErrorKindFor(const std::optional<FeedbackSendResult>& result, const std::string& error_message) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_feedback_send_error_kind_for(result_c, error_message.c_str());
+	return detail::takeString(r_c);
+}
 inline std::optional<ApprovalPageFetch> fetchApprovalPageDescriptor(const std::string& descriptor_url, const std::string& user_agent, int64_t timeout_millis, int64_t max_body_bytes) {
 	char* r_c = urnet_fetch_approval_page_descriptor(descriptor_url.c_str(), user_agent.c_str(), timeout_millis, max_body_bytes);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -48916,6 +49013,10 @@ inline std::string shortSs58(const std::string& address) {
 	char* r_c = urnet_short_ss58(address.c_str());
 	return detail::takeString(r_c);
 }
+inline std::string signInErrorText(const std::string& call_error, const std::string& refusal) {
+	char* r_c = urnet_sign_in_error_text(call_error.c_str(), refusal.c_str());
+	return detail::takeString(r_c);
+}
 inline std::string signInRefusalText(const std::string& message) {
 	char* r_c = urnet_sign_in_refusal_text(message.c_str());
 	return detail::takeString(r_c);
@@ -48939,6 +49040,14 @@ inline std::optional<StringList> signInStack(const std::optional<StringList>& ap
 		return std::nullopt;
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline double snClaimGasTopUpTao(int64_t pending_claim_count) {
+	double r = urnet_sn_claim_gas_top_up_tao(pending_claim_count);
+	return r;
+}
+inline bool snClaimNeedsGas(bool claim_needed_gas, bool balance_known, double balance_tao) {
+	bool r = urnet_sn_claim_needs_gas(claim_needed_gas, balance_known, balance_tao);
+	return r;
 }
 inline std::optional<SnUnsignedTxList> snClaimTransactionsFor(const std::optional<SnChainSettings>& settings, const std::string& coldkey_ss58, const std::optional<Int64List>& epochs) {
 	std::string settings_json;
