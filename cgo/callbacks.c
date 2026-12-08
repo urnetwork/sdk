@@ -217,6 +217,10 @@ void urnet_invoke_commit(urnet_commit_cb cb, void* user_data, bool success) {
 	cb(user_data, success);
 }
 
+void urnet_invoke_connect_admission(urnet_connect_admission_cb cb, void* user_data, const char* admission) {
+	cb(user_data, admission);
+}
+
 void urnet_invoke_connect_change(urnet_connect_change_cb cb, void* user_data, bool connect_enabled) {
 	cb(user_data, connect_enabled);
 }
@@ -227,6 +231,10 @@ void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, v
 
 void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json) {
 	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_connect_start_gate(urnet_connect_start_gate_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_connected_provider_location_change(urnet_connected_provider_location_change_cb cb, void* user_data) {

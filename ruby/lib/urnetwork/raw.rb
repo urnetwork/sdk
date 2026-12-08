@@ -56,9 +56,11 @@ module URnetwork
       callback :urnet_client_refresh_integrity_cb, [:pointer, :uint64], :void
       callback :urnet_client_session_cb, [:pointer, :uint64], :void
       callback :urnet_commit_cb, [:pointer, :bool], :void
+      callback :urnet_connect_admission_cb, [:pointer, :string], :void
       callback :urnet_connect_change_cb, [:pointer, :bool], :void
       callback :urnet_connect_location_change_cb, [:pointer, :string], :void
       callback :urnet_connect_snapshot_cb, [:pointer, :string], :void
+      callback :urnet_connect_start_gate_cb, [:pointer], :void
       callback :urnet_connected_provider_location_change_cb, [:pointer], :void
       callback :urnet_connection_status_cb, [:pointer], :void
       callback :urnet_contract_details_change_cb, [:pointer, :string], :void
@@ -667,6 +669,16 @@ module URnetwork
       attach_function :urnet_connect_grid_get_width, [:uint64], :int64, blocking: true
       attach_function :urnet_connect_grid_get_window_current_size, [:uint64], :int64, blocking: true
       attach_function :urnet_connect_grid_get_window_target_size, [:uint64], :int64, blocking: true
+      attach_function :urnet_connect_start_gate_add_change_listener, [:uint64, :urnet_connect_start_gate_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_connect_start_gate_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
+      attach_function :urnet_connect_start_gate_cancel_start_wait, [:uint64], :void, blocking: true
+      attach_function :urnet_connect_start_gate_get_insufficient_balance, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_get_out_of_balance, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_get_start_waiting, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_set_account_balance, [:uint64, :int64, :int64, :bool, :int64], :void, blocking: true
+      attach_function :urnet_connect_start_gate_set_account_pro, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_connect_start_gate_set_confirming_purchase, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_connect_start_gate_set_contract_insufficient_balance, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_connect_view_controller_add_connection_status_listener, [:uint64, :urnet_connection_status_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_grid_listener, [:uint64, :urnet_grid_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_kill_switch_notice_listener, [:uint64, :urnet_kill_switch_notice_cb, :pointer], :uint64, blocking: true
@@ -674,6 +686,7 @@ module URnetwork
       attach_function :urnet_connect_view_controller_add_post_quantum_unavailable_listener, [:uint64, :urnet_post_quantum_unavailable_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_selected_location_listener, [:uint64, :urnet_selected_location_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_snapshot_listener, [:uint64, :urnet_connect_snapshot_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_connect_view_controller_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_connect_view_controller_connect, [:uint64, :string], :void, blocking: true
       attach_function :urnet_connect_view_controller_connect_best_available, [:uint64], :void, blocking: true
@@ -1443,6 +1456,7 @@ module URnetwork
       attach_function :urnet_network_space_get_bundled, [:uint64], :bool, blocking: true
       attach_function :urnet_network_space_get_configured_api_url, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_configured_platform_url, [:uint64], :pointer, blocking: true
+      attach_function :urnet_network_space_get_connect_start_gate, [:uint64], :uint64, blocking: true
       attach_function :urnet_network_space_get_control_doh_urls, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_control_doh_urls_ipv4, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_space_get_control_doh_urls_ipv6, [:uint64], :pointer, blocking: true
