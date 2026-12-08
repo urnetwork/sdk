@@ -1761,6 +1761,7 @@ EXPORTS
 	urnet_sn_ledger_claim_transactions_for_payer
 	urnet_sn_payout_leaf_hex
 	urnet_sn_testnet_chain_settings
+	urnet_sn_top_close_to_line
 	urnet_sn_wallet_disconnectable
 	urnet_sn_wallet_has_wallet
 	urnet_socket_close

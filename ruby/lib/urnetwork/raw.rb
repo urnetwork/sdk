@@ -2130,6 +2130,7 @@ module URnetwork
       attach_function :urnet_sn_ledger_claim_transactions_for_payer, [:string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_payout_leaf_hex, [:string, :int64], :pointer, blocking: true
       attach_function :urnet_sn_testnet_chain_settings, [], :pointer, blocking: true
+      attach_function :urnet_sn_top_close_to_line, [:string, :double], :bool, blocking: true
       attach_function :urnet_sn_wallet_disconnectable, [:string], :bool, blocking: true
       attach_function :urnet_sn_wallet_has_wallet, [:string], :bool, blocking: true
       attach_function :urnet_solana_wallet_failure_for, [:string, :string, :string], :pointer, blocking: true

@@ -1028,6 +1028,13 @@ inline constexpr const char* SnTopNotMeasurableReasonNone = "";
 inline constexpr const char* SnTopNotMeasurableReasonNotInCohort = "not_in_cohort";
 inline constexpr const char* SnTopNotMeasurableReasonNotProviding = "not_providing";
 inline constexpr const char* SnTopNotMeasurableReasonSharedEgress = "shared_egress";
+inline constexpr const char* SnTopTileActionClaim = "claim";
+inline constexpr const char* SnTopTileActionClaimingSoon = "claiming_soon";
+inline constexpr const char* SnTopTileActionNone = "none";
+inline constexpr const char* SnTopTileActionSign = "sign";
+inline constexpr const char* SnTopTileKindClaim = "claim";
+inline constexpr const char* SnTopTileKindClaimed = "claimed";
+inline constexpr const char* SnTopTileKindNone = "none";
 inline constexpr const char* SnTxTypeEip1559 = "eip1559";
 inline constexpr const char* SnTxTypeLegacy = "legacy";
 inline constexpr const char* SnWalletConsentScopeHotkey = "hotkey";
@@ -1662,6 +1669,7 @@ struct SnTopHistoryPoint;
 struct SnTopRow;
 struct SnTopMe;
 struct SnTopSnapshot;
+struct SnTopTile;
 struct SnTopMeResult;
 struct SnTopResult;
 struct SnUnsignedTx;
@@ -5656,6 +5664,7 @@ struct SnTopRow {
 	bool measurable{};
 	bool verify_eligible{};
 	bool claim_prompt{};
+	bool close_to_line{};
 	bool is_me{};
 	std::optional<SnTopFleetList> fleets;
 };
@@ -5694,9 +5703,16 @@ struct SnTopSnapshot {
 	bool stale{};
 };
 
+struct SnTopTile {
+	std::string kind{};
+	std::string action{};
+	bool close_to_line{};
+};
+
 struct SnTopMeResult {
 	std::optional<SnTopSnapshot> snapshot;
 	std::optional<SnTopMe> me;
+	std::optional<SnTopTile> tile;
 	std::optional<ApiError> error;
 };
 
@@ -7170,6 +7186,8 @@ inline void to_json(nlohmann::json& j, const SnTopMe& v);
 inline void from_json(const nlohmann::json& j, SnTopMe& v);
 inline void to_json(nlohmann::json& j, const SnTopSnapshot& v);
 inline void from_json(const nlohmann::json& j, SnTopSnapshot& v);
+inline void to_json(nlohmann::json& j, const SnTopTile& v);
+inline void from_json(const nlohmann::json& j, SnTopTile& v);
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v);
 inline void from_json(const nlohmann::json& j, SnTopMeResult& v);
 inline void to_json(nlohmann::json& j, const SnTopResult& v);
@@ -24808,6 +24826,7 @@ inline void to_json(nlohmann::json& j, const SnTopRow& v) {
 	j["measurable"] = v.measurable;
 	j["verify_eligible"] = v.verify_eligible;
 	j["claim_prompt"] = v.claim_prompt;
+	j["close_to_line"] = v.close_to_line;
 	j["is_me"] = v.is_me;
 	if (v.fleets) {
 		j["fleets"] = *v.fleets;
@@ -24858,6 +24877,9 @@ inline void from_json(const nlohmann::json& j, SnTopRow& v) {
 	}
 	if (auto it = j.find("claim_prompt"); it != j.end() && !it->is_null()) {
 		it->get_to(v.claim_prompt);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
 	}
 	if (auto it = j.find("is_me"); it != j.end() && !it->is_null()) {
 		it->get_to(v.is_me);
@@ -25019,6 +25041,27 @@ inline void from_json(const nlohmann::json& j, SnTopSnapshot& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SnTopTile& v) {
+	j = nlohmann::json::object();
+	j["kind"] = v.kind;
+	j["action"] = v.action;
+	j["close_to_line"] = v.close_to_line;
+}
+inline void from_json(const nlohmann::json& j, SnTopTile& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.kind);
+	}
+	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
+		it->get_to(v.action);
+	}
+	if (auto it = j.find("close_to_line"); it != j.end() && !it->is_null()) {
+		it->get_to(v.close_to_line);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	j = nlohmann::json::object();
 	if (v.snapshot) {
@@ -25026,6 +25069,9 @@ inline void to_json(nlohmann::json& j, const SnTopMeResult& v) {
 	}
 	if (v.me) {
 		j["me"] = *v.me;
+	}
+	if (v.tile) {
+		j["tile"] = *v.tile;
 	}
 	if (v.error) {
 		j["error"] = *v.error;
@@ -25044,6 +25090,11 @@ inline void from_json(const nlohmann::json& j, SnTopMeResult& v) {
 		SnTopMe tmp{};
 		it->get_to(tmp);
 		v.me = std::move(tmp);
+	}
+	if (auto it = j.find("tile"); it != j.end() && !it->is_null()) {
+		SnTopTile tmp{};
+		it->get_to(tmp);
+		v.tile = std::move(tmp);
 	}
 	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
 		ApiError tmp{};
@@ -49653,6 +49704,10 @@ inline std::optional<SnChainSettings> snTestnetChainSettings() {
 		return std::nullopt;
 	}
 	return detail::parseJson<SnChainSettings>(r_s->c_str());
+}
+inline bool snTopCloseToLine(const std::string& label, double margin) {
+	bool r = urnet_sn_top_close_to_line(label.c_str(), margin);
+	return r;
 }
 inline bool snWalletDisconnectable(const std::optional<SnGetWalletResult>& result) {
 	std::string result_json;

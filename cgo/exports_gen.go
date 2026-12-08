@@ -27259,6 +27259,13 @@ func urnet_sn_testnet_chain_settings() *C.char {
 	return cJson(r0, "urnet_sn_testnet_chain_settings")
 }
 
+//export urnet_sn_top_close_to_line
+func urnet_sn_top_close_to_line(label *C.char, margin C.double) C.bool {
+	defer cgoGuard("urnet_sn_top_close_to_line")
+	r0 := sdk.SnTopCloseToLine(goString(label), float64(margin))
+	return C.bool(r0)
+}
+
 //export urnet_sn_wallet_disconnectable
 func urnet_sn_wallet_disconnectable(result *C.char) C.bool {
 	defer cgoGuard("urnet_sn_wallet_disconnectable")
