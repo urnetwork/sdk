@@ -41,37 +41,8 @@ func (self *DeviceLocal) publicH3WindowSizeLimitWithLock() int {
 		return 0
 	}
 	budget := owner.Stats()
-	controlBytes := connect.ByteCount(0)
-	controlSlots := 0
-	if provider != nil {
-		// Providing none folds transfer capacity, not the provider's control
-		// carriers. Preserve its standby and every configured family path.
-		controlSlots = 1
-		if provider.platformUrlV4 != "" {
-			controlSlots++
-		}
-		if provider.platformUrlV6 != "" {
-			controlSlots++
-		}
-		providerMode, preferences := toConnectTransportPolicy(providerTransportSettings, true)
-		providerTransport := newDeviceLocalPlatformTransportSettingsForProfile(
-			settings.MemoryTargetByteCount, owner,
-			settings.ProviderDialContextSettings, networkSpace.GetAltUrl(),
-			settings.DnsPumpHost, true, nil)
-		providerTransport.ModePreferences = preferences
-		if providerMode == connect.TransportModeH1 ||
-			(providerMode == connect.TransportModeAuto && preferences[connect.TransportModeH1] > 0) {
-			// Auto H3 is revocable; its required H1 control paths are not.
-			controlBytes = connect.ByteCount(controlSlots) * providerTransport.H1MemoryReservationByteCount()
-		} else {
-			// Pinned family paths do not use an extender. The standby may,
-			// and therefore retains its own complete configured graph.
-			controlBytes = connect.ByteCount(controlSlots-1) *
-				providerTransport.H3MemoryReservationByteCount(providerMode, nil)
-			controlBytes += providerTransport.H3MemoryReservationByteCount(
-				providerMode, provider.clientStrategy)
-		}
-	}
+	controlBytes, controlSlots := deviceProviderControlCarriers(
+		settings, providerTransportSettings, owner, networkSpace.GetAltUrl(), provider, true)
 	limit := int(max(connect.ByteCount(0), budget.TotalByteCount-controlBytes) / claim)
 	if budget.MaxTransportCount > 0 {
 		limit = min(limit, max(0, budget.MaxTransportCount-controlSlots))
@@ -82,4 +53,48 @@ func (self *DeviceLocal) publicH3WindowSizeLimitWithLock() int {
 	// family path leaves room, and which otherwise carries the device on its
 	// h1 fallback (connect transport_h3_budget_fallback.go).
 	return max(1, limit)
+}
+
+// The bytes and slots of the provider's control carriers: its standby and
+// each configured family path. Providing none folds transfer capacity, not
+// the provider's control carriers. None without a provider. lowMemoryProfile
+// is the profile the provider's transports were built with.
+func deviceProviderControlCarriers(
+	settings *DeviceLocalSettings,
+	providerTransportSettings *TransportSettings,
+	owner *connect.PlatformTransportBudget,
+	altUrl string,
+	provider *deviceLocalProvider,
+	lowMemoryProfile bool,
+) (controlBytes connect.ByteCount, controlSlots int) {
+	if provider == nil {
+		return 0, 0
+	}
+	// Preserve its standby and every configured family path.
+	controlSlots = 1
+	if provider.platformUrlV4 != "" {
+		controlSlots++
+	}
+	if provider.platformUrlV6 != "" {
+		controlSlots++
+	}
+	providerMode, preferences := toConnectTransportPolicy(providerTransportSettings, true)
+	providerTransport := newDeviceLocalPlatformTransportSettingsForProfile(
+		settings.MemoryTargetByteCount, owner,
+		settings.ProviderDialContextSettings, altUrl,
+		settings.DnsPumpHost, lowMemoryProfile, nil)
+	providerTransport.ModePreferences = preferences
+	if providerMode == connect.TransportModeH1 ||
+		(providerMode == connect.TransportModeAuto && preferences[connect.TransportModeH1] > 0) {
+		// Auto H3 is revocable; its required H1 control paths are not.
+		controlBytes = connect.ByteCount(controlSlots) * providerTransport.H1MemoryReservationByteCount()
+	} else {
+		// Pinned family paths do not use an extender. The standby may,
+		// and therefore retains its own complete configured graph.
+		controlBytes = connect.ByteCount(controlSlots-1) *
+			providerTransport.H3MemoryReservationByteCount(providerMode, nil)
+		controlBytes += providerTransport.H3MemoryReservationByteCount(
+			providerMode, provider.clientStrategy)
+	}
+	return controlBytes, controlSlots
 }
