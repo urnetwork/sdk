@@ -1,20 +1,124 @@
 //go:build !ios_extension
 
+// The feedback form: its rules, which every app's form follows, and the
+// controller that sends it.
+//
+// The rules (owner, 2026-12-08: "Fix now, through the SDK"):
+//   - Send is enabled for some text or a rating (FeedbackSendEnabled). The
+//     Windows and Linux forms sent empty feedback, with no text and no stars.
+//   - a rating is 1 to 5 stars, and anything else goes out as star_count 0,
+//     the server's no rating (FeedbackSendArgsForForm). The Windows and Linux
+//     forms sent their rating control's -1.
+//   - a failed send has a kind, which each app words with its own line
+//     (FeedbackSendErrorKindFor), never the error's text. The Windows and
+//     Linux forms showed the raw transport error.
+//   - the email reason clears after a sent feedback only if no newer link set
+//     another (FeedbackEmailReasonAfterSend). The Apple form cleared it
+//     unconditionally.
+//
+// The apps that send through the api themselves (Api.SendFeedback, for the
+// feedback id their log upload needs) call the same functions the controller
+// sends with.
+
 package sdk
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/connect"
 )
 
+// The star rating's scale: a rating is 1 to 5 stars.
+const (
+	feedbackRatingMin = 1
+	feedbackRatingMax = 5
+)
+
+// The kinds of a failed feedback send (FeedbackSendErrorKindFor), each worded
+// by the app with its own line.
+const (
+	// URnetwork refused the send or did not answer. The form keeps its text,
+	// so Send is the retry. Every failure is this kind today, and an app
+	// words a kind it does not know as this one.
+	FeedbackSendErrorKindFailed = "failed"
+)
+
+// The star_count a feedback carries for the form's rating: 1 to 5 stars as
+// they are, and anything else, such as a cleared rating control's -1, as 0.
+// The server stores star_count as sent, and 0 is its no rating: the column's
+// default, which every feedback sent before the rating existed carries
+// (account_feedback.star_count). The feedback.submitted event reads 0 as none
+// too.
+func feedbackStarCount(rating int) int {
+	if rating < feedbackRatingMin || feedbackRatingMax < rating {
+		return 0
+	}
+	return rating
+}
+
+// Whether the feedback form's Send is enabled for its text and rating: some
+// text that is not only whitespace, or a rating of 1 to 5 stars. A form with
+// neither has nothing to send. The form also disables Send while a send is
+// out.
+// Exported to gomobile and the c abi.
+func FeedbackSendEnabled(message string, rating int) bool {
+	return strings.TrimSpace(message) != "" || feedbackStarCount(rating) != 0
+}
+
+// The feedback the form sends for its text, its rating and the why= of the
+// email link that opened it: the text as written, the rating's star_count (0
+// for no rating), and only an email's reason id (feedback_email_reason.go).
+// nil when Send is not enabled for the form (FeedbackSendEnabled), since
+// there is nothing to send.
+// Exported to gomobile and the c abi.
+func FeedbackSendArgsForForm(message string, rating int, emailReason string) *FeedbackSendArgs {
+	if !FeedbackSendEnabled(message, rating) {
+		return nil
+	}
+	return &FeedbackSendArgs{
+		Needs: &FeedbackSendNeeds{
+			Other: message,
+		},
+		StarCount:   feedbackStarCount(rating),
+		EmailReason: feedbackEmailReason(emailReason),
+	}
+}
+
+// The kind of a feedback send's answer (Api.SendFeedback): "" when the server
+// accepted it, which is a result and no error (FeedbackSendResult carries no
+// error of its own, only the feedback id), else a FeedbackSendErrorKind*. The
+// error's text is never the line a person reads: a transport error or an http
+// status says nothing they can act on.
+// Exported to gomobile and the c abi.
+func FeedbackSendErrorKindFor(result *FeedbackSendResult, errorMessage string) string {
+	if result == nil || errorMessage != "" {
+		return FeedbackSendErrorKindFailed
+	}
+	return ""
+}
+
+// The email reason the form keeps once a feedback that carried
+// `sentEmailReason` was sent: none when the form's reason is still that one,
+// since the email's one answer went with that feedback, else the newer link's,
+// which goes with the next feedback. A failed send keeps the reason for the
+// retry.
+// Exported to gomobile and the c abi.
+func FeedbackEmailReasonAfterSend(emailReason string, sentEmailReason string) string {
+	if emailReason == sentEmailReason {
+		return ""
+	}
+	return emailReason
+}
+
 type IsSendingFeedbackListener interface {
 	StateChanged(bool)
 }
 
-// The send failed; the message is the api error. The form keeps its text so
-// the user can send again.
+// The send failed; the argument is its FeedbackSendErrorKind*, which the app
+// words with its own line. The form keeps its text so the user can send
+// again.
 type FeedbackSendErrorListener interface {
 	Message(string)
 }
@@ -116,10 +220,10 @@ func (vc *FeedbackViewController) AddFeedbackSendSuccessListener(listener Feedba
 	})
 }
 
-func (vc *FeedbackViewController) feedbackSendFailed(message string) {
+func (vc *FeedbackViewController) feedbackSendFailed(kind string) {
 	for _, listener := range vc.feedbackSendErrorListeners.Get() {
 		connect.HandleError(func() {
-			listener.Message(message)
+			listener.Message(kind)
 		})
 	}
 }
@@ -151,9 +255,10 @@ func (vc *FeedbackViewController) setIsSendingFeedback(isSending bool) {
 
 // Records the why= of the campaign email's feedback link that opened the
 // form. The next feedback this controller sends carries it as its email
-// reason (FeedbackSendArgs.EmailReason), and a sent feedback clears it:
-// the email's one answer goes with the first feedback sent after the link, and
-// a failed send keeps it for the retry. Only an email's reason id is kept
+// reason (FeedbackSendArgs.EmailReason), and a sent feedback clears it unless
+// another link set a newer one meanwhile (FeedbackEmailReasonAfterSend): the
+// email's one answer goes with the first feedback sent after the link, and a
+// failed send keeps it for the retry. Only an email's reason id is kept
 // (feedback_email_reason.go); anything else clears it.
 func (vc *FeedbackViewController) SetEmailReason(why string) {
 	emailReason := feedbackEmailReason(why)
@@ -164,10 +269,18 @@ func (vc *FeedbackViewController) SetEmailReason(why string) {
 	}()
 }
 
+// Sends the form's text and rating (FeedbackSendArgsForForm) with the email
+// reason. A form Send is not enabled for (FeedbackSendEnabled) sends nothing,
+// as does a call while a send is out. Each send ends with one result: a
+// success, or a failure's kind (FeedbackSendErrorKindFor).
 func (vc *FeedbackViewController) SendFeedback(
 	msg string,
 	starCount int,
 ) {
+	if !FeedbackSendEnabled(msg, starCount) {
+		return
+	}
+
 	// check-and-set under the lock so concurrent callers don't both proceed
 	enter := false
 	emailReason := ""
@@ -185,34 +298,31 @@ func (vc *FeedbackViewController) SendFeedback(
 	}
 	vc.isSendingFeedbackChanged(true)
 
-	args := &FeedbackSendArgs{
-		Needs: &FeedbackSendNeeds{
-			Other: msg,
-		},
-		StarCount:   starCount,
-		EmailReason: emailReason,
-	}
+	args := FeedbackSendArgsForForm(msg, starCount, emailReason)
 
 	vc.requestSendFeedback(args, SendFeedbackCallback(connect.NewApiCallback[*FeedbackSendResult](
 		func(result *FeedbackSendResult, err error) {
-			// the result goes out before the sending state clears
+			errorMessage := ""
 			if err != nil {
-				deviceLog(vc.device).Infof("[fbvc]error sending feedback: %s", err)
-				vc.feedbackSendFailed(err.Error())
+				// a call that failed has no answer, whatever it returned
+				result = nil
+				errorMessage = err.Error()
+			}
+			// the result goes out before the sending state clears
+			if kind := FeedbackSendErrorKindFor(result, errorMessage); kind != "" {
+				deviceLog(vc.device).Infof("[fbvc]error sending feedback: %s (%s)", kind, errorMessage)
+				vc.feedbackSendFailed(kind)
 			} else {
 				// the email's answer went with this feedback; a reason set by
 				// another link meanwhile stays for the next one
 				func() {
 					vc.stateLock.Lock()
 					defer vc.stateLock.Unlock()
-					if vc.emailReason == emailReason {
-						vc.emailReason = ""
-					}
+					vc.emailReason = FeedbackEmailReasonAfterSend(vc.emailReason, emailReason)
 				}()
 				vc.feedbackSendSucceeded()
 			}
 			vc.setIsSendingFeedback(false)
 		},
 	)))
-
 }

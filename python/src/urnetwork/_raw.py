@@ -597,6 +597,8 @@ def bind(lib):
     lib.urnet_api_onboarding_offer_issue.restype = None
     lib.urnet_api_open_client_session_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_client_session_view_controller.restype = c_uint64
+    lib.urnet_api_open_locations_view_controller.argtypes = [c_uint64]
+    lib.urnet_api_open_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_manage_devices_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_manage_devices_view_controller.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller.argtypes = [c_uint64]
@@ -2451,6 +2453,8 @@ def bind(lib):
     lib.urnet_locations_view_controller_get_filtered_location_state.restype = c_void_p
     lib.urnet_locations_view_controller_get_filtered_locations.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_get_filtered_locations.restype = c_void_p
+    lib.urnet_locations_view_controller_set_post_quantum_encryption.argtypes = [c_uint64, c_bool]
+    lib.urnet_locations_view_controller_set_post_quantum_encryption.restype = None
     lib.urnet_locations_view_controller_start.argtypes = [c_uint64]
     lib.urnet_locations_view_controller_start.restype = None
     lib.urnet_locations_view_controller_stop.argtypes = [c_uint64]
@@ -3483,6 +3487,14 @@ def bind(lib):
     lib.urnet_extender_hosts.restype = c_void_p
     lib.urnet_extender_root_public_keys.argtypes = [c_char_p, c_char_p]
     lib.urnet_extender_root_public_keys.restype = c_void_p
+    lib.urnet_feedback_email_reason_after_send.argtypes = [c_char_p, c_char_p]
+    lib.urnet_feedback_email_reason_after_send.restype = c_void_p
+    lib.urnet_feedback_send_args_for_form.argtypes = [c_char_p, c_int64, c_char_p]
+    lib.urnet_feedback_send_args_for_form.restype = c_void_p
+    lib.urnet_feedback_send_enabled.argtypes = [c_char_p, c_int64]
+    lib.urnet_feedback_send_enabled.restype = c_bool
+    lib.urnet_feedback_send_error_kind_for.argtypes = [c_char_p, c_char_p]
+    lib.urnet_feedback_send_error_kind_for.restype = c_void_p
     lib.urnet_fetch_approval_page_descriptor.argtypes = [c_char_p, c_char_p, c_int64, c_int64]
     lib.urnet_fetch_approval_page_descriptor.restype = c_void_p
     lib.urnet_find_provider_carriers_args_for_location.argtypes = [c_char_p]

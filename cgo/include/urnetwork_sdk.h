@@ -521,6 +521,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EXTENDER_SEED_SOURCE_IMPORT "import"
 #define URNET_EXTENDER_SEED_SOURCE_MIRROR "mirror"
 #define URNET_EXTENDER_SEED_SOURCE_STORE "store"
+#define URNET_FEEDBACK_SEND_ERROR_KIND_FAILED "failed"
 #define URNET_GOOGLE_SIGN_IN_CREDENTIAL_PARSING_TYPE "TYPE_GOOGLE_ID_TOKEN_PARSING"
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_ANDROID "android"
 #define URNET_GOOGLE_SIGN_IN_FAILURE_SOURCE_ANDROID_CREDENTIAL "android_credential"
@@ -1740,6 +1741,7 @@ void urnet_api_onboarding_click(uint64_t self, const char* args_json, urnet_onbo
 void urnet_api_onboarding_feedback_token(uint64_t self, const char* token, int64_t rating, const char* reason, urnet_onboarding_feedback_token_cb callback_result, void* callback_user_data);
 void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urnet_onboarding_offer_issue_cb callback_result, void* callback_user_data);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
+uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
@@ -2781,6 +2783,7 @@ void urnet_locations_view_controller_filter_locations(uint64_t self, const char*
 char* urnet_locations_view_controller_get_color_hex(uint64_t self, const char* code);
 char* urnet_locations_view_controller_get_filtered_location_state(uint64_t self);
 char* urnet_locations_view_controller_get_filtered_locations(uint64_t self);
+void urnet_locations_view_controller_set_post_quantum_encryption(uint64_t self, bool post_quantum_encryption);
 void urnet_locations_view_controller_start(uint64_t self);
 void urnet_locations_view_controller_stop(uint64_t self);
 
@@ -3425,6 +3428,10 @@ char* urnet_export_upload_logs(const char* dest_path, char** out_error);
 char* urnet_extender_dns_name(const char* key_json, const char* values_json);
 char* urnet_extender_hosts(const char* values_json);
 char* urnet_extender_root_public_keys(const char* key_json, const char* values_json);
+char* urnet_feedback_email_reason_after_send(const char* email_reason, const char* sent_email_reason);
+char* urnet_feedback_send_args_for_form(const char* message, int64_t rating, const char* email_reason);
+bool urnet_feedback_send_enabled(const char* message, int64_t rating);
+char* urnet_feedback_send_error_kind_for(const char* result_json, const char* error_message);
 char* urnet_fetch_approval_page_descriptor(const char* descriptor_url, const char* user_agent, int64_t timeout_millis, int64_t max_body_bytes);
 char* urnet_find_provider_carriers_args_for_location(const char* location_json);
 void urnet_flush_glog(void);

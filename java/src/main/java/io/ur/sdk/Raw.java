@@ -437,6 +437,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_feedback_token(long a0, String a1, long a2, String a3, urnet_onboarding_feedback_token_cb a4, Pointer a5);
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
   long urnet_api_open_client_session_view_controller(long a0);
+  long urnet_api_open_locations_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
@@ -1364,6 +1365,7 @@ public interface Raw extends Library {
   Pointer urnet_locations_view_controller_get_color_hex(long a0, String a1);
   Pointer urnet_locations_view_controller_get_filtered_location_state(long a0);
   Pointer urnet_locations_view_controller_get_filtered_locations(long a0);
+  void urnet_locations_view_controller_set_post_quantum_encryption(long a0, byte a1);
   void urnet_locations_view_controller_start(long a0);
   void urnet_locations_view_controller_stop(long a0);
   void urnet_login_view_controller_close(long a0);
@@ -1880,6 +1882,10 @@ public interface Raw extends Library {
   Pointer urnet_extender_dns_name(String a0, String a1);
   Pointer urnet_extender_hosts(String a0);
   Pointer urnet_extender_root_public_keys(String a0, String a1);
+  Pointer urnet_feedback_email_reason_after_send(String a0, String a1);
+  Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
+  byte urnet_feedback_send_enabled(String a0, long a1);
+  Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
   Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
   Pointer urnet_find_provider_carriers_args_for_location(String a0);
   void urnet_flush_glog();
