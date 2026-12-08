@@ -3,6 +3,7 @@ from ctypes import *
 import os
 
 urnet_account_epochs_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
+urnet_account_points_snapshot_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_account_preferences_get_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_account_preferences_set_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_account_sign_in_required_cb = CFUNCTYPE(None, c_void_p)
@@ -357,6 +358,16 @@ def bind(lib):
     lib.urnet_packet_batch_get.restype = c_bool
     lib.urnet_device_local_start_hotspot_proxy.argtypes = [c_uint64]
     lib.urnet_device_local_start_hotspot_proxy.restype = None
+    lib.urnet_account_points_view_controller_add_snapshot_listener.argtypes = [c_uint64, urnet_account_points_snapshot_cb, c_void_p]
+    lib.urnet_account_points_view_controller_add_snapshot_listener.restype = c_uint64
+    lib.urnet_account_points_view_controller_close.argtypes = [c_uint64]
+    lib.urnet_account_points_view_controller_close.restype = None
+    lib.urnet_account_points_view_controller_get_payment_points.argtypes = [c_uint64, c_char_p]
+    lib.urnet_account_points_view_controller_get_payment_points.restype = c_void_p
+    lib.urnet_account_points_view_controller_get_snapshot.argtypes = [c_uint64]
+    lib.urnet_account_points_view_controller_get_snapshot.restype = c_void_p
+    lib.urnet_account_points_view_controller_refresh.argtypes = [c_uint64]
+    lib.urnet_account_points_view_controller_refresh.restype = None
     lib.urnet_account_preferences_view_controller_add_allow_product_updates_listener.argtypes = [c_uint64, urnet_allow_product_updates_cb, c_void_p]
     lib.urnet_account_preferences_view_controller_add_allow_product_updates_listener.restype = c_uint64
     lib.urnet_account_preferences_view_controller_add_product_updates_view_listener.argtypes = [c_uint64, urnet_product_updates_view_cb, c_void_p]
@@ -609,6 +620,8 @@ def bind(lib):
     lib.urnet_api_onboarding_feedback_token.restype = None
     lib.urnet_api_onboarding_offer_issue.argtypes = [c_uint64, c_char_p, urnet_onboarding_offer_issue_cb, c_void_p]
     lib.urnet_api_onboarding_offer_issue.restype = None
+    lib.urnet_api_open_account_points_view_controller.argtypes = [c_uint64]
+    lib.urnet_api_open_account_points_view_controller.restype = c_uint64
     lib.urnet_api_open_blocked_locations_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_blocked_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_client_session_view_controller.argtypes = [c_uint64]
@@ -3491,6 +3504,12 @@ def bind(lib):
     lib.urnet_x_sign_in_attempt_get_state.restype = c_void_p
     lib.urnet_x_sign_in_attempt_start_url.argtypes = [c_uint64, c_char_p]
     lib.urnet_x_sign_in_attempt_start_url.restype = c_void_p
+    lib.urnet_account_points_load_after_read.argtypes = [c_char_p, c_bool]
+    lib.urnet_account_points_load_after_read.restype = c_void_p
+    lib.urnet_account_points_payment_sums_of.argtypes = [c_char_p, c_char_p]
+    lib.urnet_account_points_payment_sums_of.restype = c_void_p
+    lib.urnet_account_points_sums_of.argtypes = [c_char_p]
+    lib.urnet_account_points_sums_of.restype = c_void_p
     lib.urnet_alpha_from_rao.argtypes = [c_int64]
     lib.urnet_alpha_from_rao.restype = c_double
     lib.urnet_auth_email_change_error_ends_request.argtypes = [c_char_p]

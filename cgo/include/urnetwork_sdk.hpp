@@ -146,6 +146,13 @@ protected:
 /* what a function whose result is an error id answers when the call could not run */
 inline constexpr const char* ErrorIdInternal = URNET_ERROR_ID_INTERNAL;
 
+inline constexpr const char* AccountPointEventPayout = "payout";
+inline constexpr const char* AccountPointEventPayoutLinkedAccount = "payout_linked_account";
+inline constexpr const char* AccountPointEventPayoutMultiplier = "payout_multiplier";
+inline constexpr const char* AccountPointEventPayoutReliability = "payout_reliability";
+inline constexpr const char* AccountPointsLoadFailed = "failed";
+inline constexpr const char* AccountPointsLoadLoaded = "loaded";
+inline constexpr const char* AccountPointsLoadLoading = "loading";
 inline constexpr const char* AdvancedRowReasonFixedIpOff = "fixed_ip_off";
 inline constexpr const char* AdvancedRowReasonNone = "";
 inline constexpr const char* AdvancedRowReasonUniqueIp = "unique_ip";
@@ -1214,6 +1221,7 @@ inline constexpr const char* WindowTypeSpeed = "speed";
 
 class Sub;
 class Device;
+class AccountPointsViewController;
 class AccountPreferencesViewController;
 class AccountViewController;
 class AdvancedSettingsViewController;
@@ -1316,6 +1324,8 @@ struct AccountEpochsResult;
 struct AccountPayment;
 struct AccountPoint;
 struct AccountPointsResult;
+struct AccountPointsSnapshot;
+struct AccountPointsSums;
 struct ProductUpdatesEmailState;
 struct AccountPreferencesGetResult;
 struct ProductUpdatesConsent;
@@ -2013,6 +2023,24 @@ struct AccountPoint {
 
 struct AccountPointsResult {
 	std::optional<AccountPointsList> network_points;
+};
+
+struct AccountPointsSnapshot {
+	std::string load_state{};
+	bool refreshing{};
+	double net{};
+	double payout{};
+	double linked_account{};
+	double multiplier{};
+	double reliability{};
+};
+
+struct AccountPointsSums {
+	double net{};
+	double payout{};
+	double linked_account{};
+	double multiplier{};
+	double reliability{};
 };
 
 struct ProductUpdatesEmailState {
@@ -6510,6 +6538,10 @@ inline void to_json(nlohmann::json& j, const AccountPoint& v);
 inline void from_json(const nlohmann::json& j, AccountPoint& v);
 inline void to_json(nlohmann::json& j, const AccountPointsResult& v);
 inline void from_json(const nlohmann::json& j, AccountPointsResult& v);
+inline void to_json(nlohmann::json& j, const AccountPointsSnapshot& v);
+inline void from_json(const nlohmann::json& j, AccountPointsSnapshot& v);
+inline void to_json(nlohmann::json& j, const AccountPointsSums& v);
+inline void from_json(const nlohmann::json& j, AccountPointsSums& v);
 inline void to_json(nlohmann::json& j, const ProductUpdatesEmailState& v);
 inline void from_json(const nlohmann::json& j, ProductUpdatesEmailState& v);
 inline void to_json(nlohmann::json& j, const AccountPreferencesGetResult& v);
@@ -7956,6 +7988,72 @@ inline void from_json(const nlohmann::json& j, AccountPointsResult& v) {
 		AccountPointsList tmp{};
 		it->get_to(tmp);
 		v.network_points = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AccountPointsSnapshot& v) {
+	j = nlohmann::json::object();
+	j["load_state"] = v.load_state;
+	j["refreshing"] = v.refreshing;
+	j["net"] = v.net;
+	j["payout"] = v.payout;
+	j["linked_account"] = v.linked_account;
+	j["multiplier"] = v.multiplier;
+	j["reliability"] = v.reliability;
+}
+inline void from_json(const nlohmann::json& j, AccountPointsSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("load_state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.load_state);
+	}
+	if (auto it = j.find("refreshing"); it != j.end() && !it->is_null()) {
+		it->get_to(v.refreshing);
+	}
+	if (auto it = j.find("net"); it != j.end() && !it->is_null()) {
+		it->get_to(v.net);
+	}
+	if (auto it = j.find("payout"); it != j.end() && !it->is_null()) {
+		it->get_to(v.payout);
+	}
+	if (auto it = j.find("linked_account"); it != j.end() && !it->is_null()) {
+		it->get_to(v.linked_account);
+	}
+	if (auto it = j.find("multiplier"); it != j.end() && !it->is_null()) {
+		it->get_to(v.multiplier);
+	}
+	if (auto it = j.find("reliability"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reliability);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AccountPointsSums& v) {
+	j = nlohmann::json::object();
+	j["net"] = v.net;
+	j["payout"] = v.payout;
+	j["linked_account"] = v.linked_account;
+	j["multiplier"] = v.multiplier;
+	j["reliability"] = v.reliability;
+}
+inline void from_json(const nlohmann::json& j, AccountPointsSums& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("net"); it != j.end() && !it->is_null()) {
+		it->get_to(v.net);
+	}
+	if (auto it = j.find("payout"); it != j.end() && !it->is_null()) {
+		it->get_to(v.payout);
+	}
+	if (auto it = j.find("linked_account"); it != j.end() && !it->is_null()) {
+		it->get_to(v.linked_account);
+	}
+	if (auto it = j.find("multiplier"); it != j.end() && !it->is_null()) {
+		it->get_to(v.multiplier);
+	}
+	if (auto it = j.find("reliability"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reliability);
 	}
 }
 
@@ -28412,6 +28510,7 @@ inline void from_json(const nlohmann::json& j, XSignInResult& v) {
 /* ----- callbacks (fire on arbitrary threads) ----- */
 
 using AccountEpochsCallback = std::function<void(std::optional<AccountEpochsResult> result, std::optional<std::string> err_param)>;
+using AccountPointsSnapshotListener = std::function<void(std::optional<AccountPointsSnapshot> snapshot)>;
 using AccountPreferencesGetCallback = std::function<void(std::optional<AccountPreferencesGetResult> result, std::optional<std::string> err_param)>;
 using AccountPreferencesSetCallback = std::function<void(std::optional<AccountPreferencesSetResult> result, std::optional<std::string> err_param)>;
 using AccountSignInRequiredListener = std::function<void()>;
@@ -28926,6 +29025,17 @@ public:
 	void uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const;
 };
 
+class AccountPointsViewController final : public detail::Handle {
+public:
+	AccountPointsViewController() = default;
+	explicit AccountPointsViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addSnapshotListener(AccountPointsSnapshotListener listener) const;
+	void close() const;
+	std::optional<AccountPointsSums> getPaymentPoints(const std::string& account_payment_id) const;
+	std::optional<AccountPointsSnapshot> getSnapshot() const;
+	void refresh() const;
+};
+
 class AccountPreferencesViewController final : public detail::Handle {
 public:
 	AccountPreferencesViewController() = default;
@@ -29074,6 +29184,7 @@ public:
 	void onboardingClick(const std::optional<OnboardingClickArgs>& args, OnboardingClickCallback callback) const;
 	void onboardingFeedbackToken(const std::string& token, int64_t rating, const std::string& reason, OnboardingFeedbackTokenCallback callback) const;
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
+	AccountPointsViewController openAccountPointsViewController() const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
@@ -30894,6 +31005,34 @@ inline void oneshot_account_epochs(void* user_data, const char* result_json, con
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_account_points_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AccountPointsSnapshotListener*>(user_data);
+	try {
+		std::optional<AccountPointsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AccountPointsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_account_points_snapshot(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<AccountPointsSnapshotListener*>(user_data);
+	try {
+		std::optional<AccountPointsSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<AccountPointsSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -40185,6 +40324,39 @@ inline void Device::uploadLogs(const std::string& feedback_id, UploadLogsCallbac
 		throw Error("urnet: urnet_device_upload_logs failed");
 	}
 }
+inline Sub AccountPointsViewController::addSnapshotListener(AccountPointsSnapshotListener listener) const {
+	std::shared_ptr<AccountPointsSnapshotListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<AccountPointsSnapshotListener>(std::move(listener));
+	}
+	Sub r(urnet_account_points_view_controller_add_snapshot_listener(handle(), listener_fn ? &detail::retained_account_points_snapshot : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void AccountPointsViewController::close() const {
+	urnet_account_points_view_controller_close(handle());
+}
+inline std::optional<AccountPointsSums> AccountPointsViewController::getPaymentPoints(const std::string& account_payment_id) const {
+	char* r_c = urnet_account_points_view_controller_get_payment_points(handle(), account_payment_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AccountPointsSums>(r_s->c_str());
+}
+inline std::optional<AccountPointsSnapshot> AccountPointsViewController::getSnapshot() const {
+	char* r_c = urnet_account_points_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AccountPointsSnapshot>(r_s->c_str());
+}
+inline void AccountPointsViewController::refresh() const {
+	urnet_account_points_view_controller_refresh(handle());
+}
 inline Sub AccountPreferencesViewController::addAllowProductUpdatesListener(AllowProductUpdatesListener listener) const {
 	std::shared_ptr<AllowProductUpdatesListener> listener_fn;
 	if (listener) {
@@ -41053,6 +41225,10 @@ inline void Api::onboardingOfferIssue(const std::optional<OnboardingOfferIssueAr
 	}
 	auto* callback_fn = callback ? new OnboardingOfferIssueCallback(std::move(callback)) : nullptr;
 	urnet_api_onboarding_offer_issue(handle(), args_c, callback_fn ? &detail::oneshot_onboarding_offer_issue : nullptr, callback_fn);
+}
+inline AccountPointsViewController Api::openAccountPointsViewController() const {
+	AccountPointsViewController r(urnet_api_open_account_points_view_controller(handle()));
+	return r;
 }
 inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {
 	BlockedLocationsViewController r(urnet_api_open_blocked_locations_view_controller(handle()));
@@ -48391,6 +48567,38 @@ inline std::string version() { return detail::takeString(urnet_version()); }
 /* number of live handles, for leak checks */
 inline int64_t liveHandleCount() { return urnet_live_handle_count(); }
 
+inline std::string accountPointsLoadAfterRead(const std::string& before, bool answered) {
+	char* r_c = urnet_account_points_load_after_read(before.c_str(), answered);
+	return detail::takeString(r_c);
+}
+inline std::optional<AccountPointsSums> accountPointsPaymentSumsOf(const std::optional<AccountPointsList>& points, const std::string& account_payment_id) {
+	std::string points_json;
+	const char* points_c = nullptr;
+	if (points) {
+		points_json = nlohmann::json(*points).dump();
+		points_c = points_json.c_str();
+	}
+	char* r_c = urnet_account_points_payment_sums_of(points_c, account_payment_id.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AccountPointsSums>(r_s->c_str());
+}
+inline std::optional<AccountPointsSums> accountPointsSumsOf(const std::optional<AccountPointsList>& points) {
+	std::string points_json;
+	const char* points_c = nullptr;
+	if (points) {
+		points_json = nlohmann::json(*points).dump();
+		points_c = points_json.c_str();
+	}
+	char* r_c = urnet_account_points_sums_of(points_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<AccountPointsSums>(r_s->c_str());
+}
 inline double alphaFromRao(int64_t rao) {
 	double r = urnet_alpha_from_rao(rao);
 	return r;
