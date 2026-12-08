@@ -27259,6 +27259,13 @@ func urnet_sn_testnet_chain_settings() *C.char {
 	return cJson(r0, "urnet_sn_testnet_chain_settings")
 }
 
+//export urnet_sn_top_close_to_line
+func urnet_sn_top_close_to_line(label *C.char, margin C.double) C.bool {
+	defer cgoGuard("urnet_sn_top_close_to_line")
+	r0 := sdk.SnTopCloseToLine(goString(label), float64(margin))
+	return C.bool(r0)
+}
+
 //export urnet_sn_wallet_disconnectable
 func urnet_sn_wallet_disconnectable(result *C.char) C.bool {
 	defer cgoGuard("urnet_sn_wallet_disconnectable")
@@ -28270,6 +28277,20 @@ func urnet_upload_logs_inventory() *C.char {
 func urnet_usd_to_nano_cents(usd C.double) C.int64_t {
 	defer cgoGuard("urnet_usd_to_nano_cents")
 	r0 := sdk.UsdToNanoCents(float64(usd))
+	return C.int64_t(r0)
+}
+
+//export urnet_used_balance_byte_count
+func urnet_used_balance_byte_count(result *C.char) C.int64_t {
+	defer cgoGuard("urnet_used_balance_byte_count")
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_used_balance_byte_count") {
+			return 0
+		}
+	}
+	r0 := sdk.UsedBalanceByteCount(result_)
 	return C.int64_t(r0)
 }
 

@@ -3981,6 +3981,8 @@ def bind(lib):
     lib.urnet_sn_payout_leaf_hex.restype = c_void_p
     lib.urnet_sn_testnet_chain_settings.argtypes = []
     lib.urnet_sn_testnet_chain_settings.restype = c_void_p
+    lib.urnet_sn_top_close_to_line.argtypes = [c_char_p, c_double]
+    lib.urnet_sn_top_close_to_line.restype = c_bool
     lib.urnet_sn_wallet_disconnectable.argtypes = [c_char_p]
     lib.urnet_sn_wallet_disconnectable.restype = c_bool
     lib.urnet_sn_wallet_has_wallet.argtypes = [c_char_p]
@@ -4017,6 +4019,8 @@ def bind(lib):
     lib.urnet_upload_logs_inventory.restype = c_void_p
     lib.urnet_usd_to_nano_cents.argtypes = [c_double]
     lib.urnet_usd_to_nano_cents.restype = c_int64
+    lib.urnet_used_balance_byte_count.argtypes = [c_char_p]
+    lib.urnet_used_balance_byte_count.restype = c_int64
     lib.urnet_validate_control_doh_url.argtypes = [c_char_p]
     lib.urnet_validate_control_doh_url.restype = c_void_p
     lib.urnet_validate_dns_preset_personal_id.argtypes = [c_char_p, c_char_p]

@@ -733,15 +733,12 @@ func (self *SubscriptionBalanceViewController) GetPendingByteCount() ByteCount {
 
 // GetUsedBalanceByteCount is the derived used balance:
 // start - available - pending, clamped at 0 (the server values are sampled
-// independently, so the raw difference can transiently go negative).
+// independently, so the raw difference can transiently go negative; the
+// rule is UsedBalanceByteCount's).
 func (self *SubscriptionBalanceViewController) GetUsedBalanceByteCount() ByteCount {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	used := self.startBalance - self.available - self.pending
-	if used < 0 {
-		used = 0
-	}
-	return used
+	return usedBalanceByteCount(self.startBalance, self.available, self.pending)
 }
 
 // GetCurrentSubscription is ONE of the active subscriptions, or nil (the
