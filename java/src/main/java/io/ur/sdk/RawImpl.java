@@ -1875,6 +1875,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_parse_id(String a0, PointerByReference a1);
     Pointer urnet_parse_play_install_referrer(String a0);
     Pointer urnet_parse_vless_link(String a0);
+    byte urnet_password_long_enough(String a0);
     Pointer urnet_pay_sheet_disclosure_for(String a0);
     byte urnet_payment_method_allows_plan(String a0, String a1);
     Pointer urnet_payment_methods(String a0, String a1);
@@ -3846,6 +3847,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_parse_id(String a0, PointerByReference a1) { return part6.urnet_parse_id(a0, a1); }
   public Pointer urnet_parse_play_install_referrer(String a0) { return part6.urnet_parse_play_install_referrer(a0); }
   public Pointer urnet_parse_vless_link(String a0) { return part6.urnet_parse_vless_link(a0); }
+  public byte urnet_password_long_enough(String a0) { return part6.urnet_password_long_enough(a0); }
   public Pointer urnet_pay_sheet_disclosure_for(String a0) { return part6.urnet_pay_sheet_disclosure_for(a0); }
   public byte urnet_payment_method_allows_plan(String a0, String a1) { return part6.urnet_payment_method_allows_plan(a0, a1); }
   public Pointer urnet_payment_methods(String a0, String a1) { return part6.urnet_payment_methods(a0, a1); }

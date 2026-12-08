@@ -24901,6 +24901,13 @@ func urnet_parse_vless_link(link *C.char) *C.char {
 	return cJson(r0, "urnet_parse_vless_link")
 }
 
+//export urnet_password_long_enough
+func urnet_password_long_enough(password *C.char) C.bool {
+	defer cgoGuard("urnet_password_long_enough")
+	r0 := sdk.PasswordLongEnough(goString(password))
+	return C.bool(r0)
+}
+
 //export urnet_pay_sheet_disclosure_for
 func urnet_pay_sheet_disclosure_for(result *C.char) *C.char {
 	defer cgoGuard("urnet_pay_sheet_disclosure_for")
