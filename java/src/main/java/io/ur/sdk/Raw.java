@@ -2150,6 +2150,7 @@ public interface Raw extends Library {
   void urnet_trim_memory();
   Pointer urnet_upload_logs_inventory();
   long urnet_usd_to_nano_cents(double a0);
+  long urnet_used_balance_byte_count(String a0);
   Pointer urnet_validate_control_doh_url(String a0);
   Pointer urnet_validate_dns_preset_personal_id(String a0, String a1);
   Pointer urnet_validate_email_change_address(String a0);

@@ -1844,6 +1844,7 @@ EXPORTS
 	urnet_tunnel_get_done
 	urnet_upload_logs_inventory
 	urnet_usd_to_nano_cents
+	urnet_used_balance_byte_count
 	urnet_validate_control_doh_url
 	urnet_validate_dns_preset_personal_id
 	urnet_validate_email_change_address
