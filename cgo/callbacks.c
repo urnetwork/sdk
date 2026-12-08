@@ -733,6 +733,14 @@ void urnet_invoke_referral_code(urnet_referral_code_cb cb, void* user_data, cons
 	cb(user_data, p0);
 }
 
+void urnet_invoke_referral_network_update(urnet_referral_network_update_cb cb, void* user_data, const char* outcome) {
+	cb(user_data, outcome);
+}
+
+void urnet_invoke_referral_snapshot(urnet_referral_snapshot_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_refresh_jwt(urnet_refresh_jwt_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
