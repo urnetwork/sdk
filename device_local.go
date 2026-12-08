@@ -1324,6 +1324,15 @@ type DeviceLocal struct {
 	// pin replaces on the connection (device_local_unique_exit.go). Guarded by
 	// stateLock
 	destinationUserSpecs *ProviderSpecList
+	// the providers the user removed from this connection, and the
+	// destination they were removed from, kept out of a rebuilt connection to
+	// the same destination (device_local_removed_providers.go). Guarded by
+	// stateLock
+	connectionRemovedProviders   map[connect.Id]bool
+	connectionRemovedFingerprint string
+	// set while the automatic network retry rebuilds the connection, which is
+	// the same connection again. Guarded by preferenceMutationLock
+	networkRetryRebuilding bool
 	// Changes only when SetDestination actually replaces the destination
 	// transport. An equivalent state replay leaves it untouched; an explicit
 	// Reconnect advances it even when the location is the same. Guarded by
@@ -6043,6 +6052,9 @@ func (self *DeviceLocal) applyDestination(
 				}
 				// held until Unique IP's exit comes (device_local_unique_exit.go)
 				apiGenerator.SetDestinationHold(uniqueIpPin.held())
+				// the providers the user removed from this connection stay out
+				// of it rebuilt (device_local_removed_providers.go)
+				self.excludeRemovedProvidersWithLock(apiGenerator, specsFingerprint, rebuild)
 				self.apiMultiClientGenerator = apiGenerator
 				generator = apiGenerator
 			}
@@ -6270,6 +6282,10 @@ func (self *DeviceLocal) applyDestination(
 				provideChanged = self.setProvideModeWithLock(ProvideModePublic)
 			}
 		} else {
+			// a disconnect ends the connection, and its removed providers
+			// with it (device_local_removed_providers.go)
+			self.connectionRemovedProviders = nil
+			self.connectionRemovedFingerprint = ""
 			// else no specs, not an error. Auto stops providing publicly on
 			// disconnect but keeps Network provide, so the device stays a
 			// reachable/discoverable peer.
@@ -6477,6 +6493,9 @@ func (self *DeviceLocal) RemoveConnectedProvider(clientId *Id) {
 	if self.speedCheck != nil {
 		self.speedCheck.skip(clientId.toConnectId())
 	}
+	// out of this connection for good, a rebuild of it included
+	// (device_local_removed_providers.go)
+	self.rememberRemovedProvider(clientId.toConnectId())
 
 	var remoteUserNatClient connect.UserNatClient
 	func() {
