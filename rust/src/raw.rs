@@ -57,6 +57,7 @@ pub type urnet_client_session_cb = Option<unsafe extern "C" fn(*mut c_void, u64)
 pub type urnet_commit_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_connect_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_connect_location_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_connect_snapshot_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_connected_provider_location_change_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_connection_status_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_contract_details_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -134,6 +135,7 @@ pub type urnet_network_clients_cb = Option<unsafe extern "C" fn(*mut c_void, *co
 pub type urnet_network_create_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_network_delete_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_network_menu_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_network_name_check_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_network_peers_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_network_sessions_change_cb = Option<unsafe extern "C" fn(*mut c_void, u64) -> ()>;
 pub type urnet_network_space_update_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -674,6 +676,7 @@ pub struct Raw {
     pub urnet_connect_view_controller_add_location_match_listener: unsafe extern "C" fn(u64, urnet_location_match_cb, *mut c_void) -> u64,
     pub urnet_connect_view_controller_add_post_quantum_unavailable_listener: unsafe extern "C" fn(u64, urnet_post_quantum_unavailable_cb, *mut c_void) -> u64,
     pub urnet_connect_view_controller_add_selected_location_listener: unsafe extern "C" fn(u64, urnet_selected_location_cb, *mut c_void) -> u64,
+    pub urnet_connect_view_controller_add_snapshot_listener: unsafe extern "C" fn(u64, urnet_connect_snapshot_cb, *mut c_void) -> u64,
     pub urnet_connect_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_connect_view_controller_connect: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_connect_view_controller_connect_best_available: unsafe extern "C" fn(u64) -> (),
@@ -687,6 +690,7 @@ pub struct Raw {
     pub urnet_connect_view_controller_get_location_match: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_connect_view_controller_get_post_quantum_unavailable: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_connect_view_controller_get_selected_location: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_connect_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_connect_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_connect_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_contract_details_view_controller_add_contract_rows_listener: unsafe extern "C" fn(u64, urnet_contract_rows_cb, *mut c_void) -> u64,
@@ -1394,8 +1398,11 @@ pub struct Raw {
     pub urnet_network_menu_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_menu_view_controller_menu_closed: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_menu_view_controller_menu_opened: unsafe extern "C" fn(u64) -> (),
+    pub urnet_network_name_validation_view_controller_add_network_name_check_listener: unsafe extern "C" fn(u64, urnet_network_name_check_cb, *mut c_void) -> u64,
     pub urnet_network_name_validation_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_network_name_validation_view_controller_get_network_name_check: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_network_name_validation_view_controller_network_check: unsafe extern "C" fn(u64, *const c_char, urnet_network_check_cb, *mut c_void) -> (),
+    pub urnet_network_name_validation_view_controller_set_network_name: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_network_name_validation_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_name_validation_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_network_session_info_get_accept_until: unsafe extern "C" fn(u64) -> i64,
@@ -1836,6 +1843,7 @@ pub struct Raw {
     pub urnet_compare_points_leaderboard_values: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> i64,
     pub urnet_compute_price_equivalent: unsafe extern "C" fn(f64, f64, i64) -> *mut c_char,
     pub urnet_connect_link_url: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
+    pub urnet_connect_main_control_for: unsafe extern "C" fn(bool, bool, bool, bool, bool) -> *mut c_char,
     pub urnet_copy_dns_resolver_settings: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_create_payment_reference: unsafe extern "C" fn() -> *mut c_char,
     pub urnet_crypto_asset_decimals: unsafe extern "C" fn(*const c_char) -> i64,
@@ -2549,6 +2557,7 @@ impl Raw {
             urnet_connect_view_controller_add_location_match_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_location_match_listener\0")? },
             urnet_connect_view_controller_add_post_quantum_unavailable_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_post_quantum_unavailable_listener\0")? },
             urnet_connect_view_controller_add_selected_location_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_selected_location_listener\0")? },
+            urnet_connect_view_controller_add_snapshot_listener: unsafe { *library.get(b"urnet_connect_view_controller_add_snapshot_listener\0")? },
             urnet_connect_view_controller_close: unsafe { *library.get(b"urnet_connect_view_controller_close\0")? },
             urnet_connect_view_controller_connect: unsafe { *library.get(b"urnet_connect_view_controller_connect\0")? },
             urnet_connect_view_controller_connect_best_available: unsafe { *library.get(b"urnet_connect_view_controller_connect_best_available\0")? },
@@ -2562,6 +2571,7 @@ impl Raw {
             urnet_connect_view_controller_get_location_match: unsafe { *library.get(b"urnet_connect_view_controller_get_location_match\0")? },
             urnet_connect_view_controller_get_post_quantum_unavailable: unsafe { *library.get(b"urnet_connect_view_controller_get_post_quantum_unavailable\0")? },
             urnet_connect_view_controller_get_selected_location: unsafe { *library.get(b"urnet_connect_view_controller_get_selected_location\0")? },
+            urnet_connect_view_controller_get_snapshot: unsafe { *library.get(b"urnet_connect_view_controller_get_snapshot\0")? },
             urnet_connect_view_controller_start: unsafe { *library.get(b"urnet_connect_view_controller_start\0")? },
             urnet_connect_view_controller_stop: unsafe { *library.get(b"urnet_connect_view_controller_stop\0")? },
             urnet_contract_details_view_controller_add_contract_rows_listener: unsafe { *library.get(b"urnet_contract_details_view_controller_add_contract_rows_listener\0")? },
@@ -3269,8 +3279,11 @@ impl Raw {
             urnet_network_menu_view_controller_get_snapshot: unsafe { *library.get(b"urnet_network_menu_view_controller_get_snapshot\0")? },
             urnet_network_menu_view_controller_menu_closed: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_closed\0")? },
             urnet_network_menu_view_controller_menu_opened: unsafe { *library.get(b"urnet_network_menu_view_controller_menu_opened\0")? },
+            urnet_network_name_validation_view_controller_add_network_name_check_listener: unsafe { *library.get(b"urnet_network_name_validation_view_controller_add_network_name_check_listener\0")? },
             urnet_network_name_validation_view_controller_close: unsafe { *library.get(b"urnet_network_name_validation_view_controller_close\0")? },
+            urnet_network_name_validation_view_controller_get_network_name_check: unsafe { *library.get(b"urnet_network_name_validation_view_controller_get_network_name_check\0")? },
             urnet_network_name_validation_view_controller_network_check: unsafe { *library.get(b"urnet_network_name_validation_view_controller_network_check\0")? },
+            urnet_network_name_validation_view_controller_set_network_name: unsafe { *library.get(b"urnet_network_name_validation_view_controller_set_network_name\0")? },
             urnet_network_name_validation_view_controller_start: unsafe { *library.get(b"urnet_network_name_validation_view_controller_start\0")? },
             urnet_network_name_validation_view_controller_stop: unsafe { *library.get(b"urnet_network_name_validation_view_controller_stop\0")? },
             urnet_network_session_info_get_accept_until: unsafe { *library.get(b"urnet_network_session_info_get_accept_until\0")? },
@@ -3711,6 +3724,7 @@ impl Raw {
             urnet_compare_points_leaderboard_values: unsafe { *library.get(b"urnet_compare_points_leaderboard_values\0")? },
             urnet_compute_price_equivalent: unsafe { *library.get(b"urnet_compute_price_equivalent\0")? },
             urnet_connect_link_url: unsafe { *library.get(b"urnet_connect_link_url\0")? },
+            urnet_connect_main_control_for: unsafe { *library.get(b"urnet_connect_main_control_for\0")? },
             urnet_copy_dns_resolver_settings: unsafe { *library.get(b"urnet_copy_dns_resolver_settings\0")? },
             urnet_create_payment_reference: unsafe { *library.get(b"urnet_create_payment_reference\0")? },
             urnet_crypto_asset_decimals: unsafe { *library.get(b"urnet_crypto_asset_decimals\0")? },

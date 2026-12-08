@@ -3,12 +3,14 @@ package sdk
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
 
 // newTestingConnectViewController builds the bare view controller the grid
-// tests use (see connect_grid_reconcile_test.go).
+// tests use (see connect_grid_reconcile_test.go), without a device or a
+// goroutine.
 func newTestingConnectViewController(ctx context.Context) *ConnectViewController {
 	return &ConnectViewController{
 		ctx:                       ctx,
@@ -17,6 +19,10 @@ func newTestingConnectViewController(ctx context.Context) *ConnectViewController
 		connectionStatusListeners: connect.NewCallbackList[ConnectionStatusListener](),
 		locationMatchListeners:    connect.NewCallbackList[LocationMatchListener](),
 		gridListeners:             connect.NewCallbackList[GridListener](),
+		settings:                  defaultConnectViewControllerSettings(),
+		nowFunc:                   time.Now,
+		snapshotMonitor:           connect.NewMonitor(),
+		snapshotListeners:         connect.NewCallbackList[ConnectSnapshotListener](),
 	}
 }
 

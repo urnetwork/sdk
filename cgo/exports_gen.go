@@ -894,6 +894,20 @@ func (self *cAdapterConnectLocationChangeListener) ConnectLocationChanged(locati
 	}
 }
 
+type cAdapterConnectSnapshotListener struct {
+	cbConnectSnapshotChanged C.urnet_connect_snapshot_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterConnectSnapshotListener) ConnectSnapshotChanged(snapshot *sdk.ConnectSnapshot) {
+	defer cgoGuard("urnet_connect_snapshot_cb")
+	snapshot_ := cJson(snapshot, "urnet_connect_snapshot_cb")
+	C.urnet_invoke_connect_snapshot(self.cbConnectSnapshotChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterConnectedProviderLocationChangeListener struct {
 	cbConnectedProviderLocationsChanged C.urnet_connected_provider_location_change_cb
 	userData                            unsafe.Pointer
@@ -2131,6 +2145,20 @@ func (self *cAdapterNetworkMenuChangeListener) NetworkMenuChanged(snapshot *sdk.
 	defer cgoGuard("urnet_network_menu_change_cb")
 	snapshot_ := cJson(snapshot, "urnet_network_menu_change_cb")
 	C.urnet_invoke_network_menu_change(self.cbNetworkMenuChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
+type cAdapterNetworkNameCheckListener struct {
+	cbNetworkNameCheckChanged C.urnet_network_name_check_cb
+	userData                  unsafe.Pointer
+}
+
+func (self *cAdapterNetworkNameCheckListener) NetworkNameCheckChanged(snapshot *sdk.NetworkNameCheckSnapshot) {
+	defer cgoGuard("urnet_network_name_check_cb")
+	snapshot_ := cJson(snapshot, "urnet_network_name_check_cb")
+	C.urnet_invoke_network_name_check(self.cbNetworkNameCheckChanged, self.userData, snapshot_)
 	if snapshot_ != nil {
 		cStringFree(snapshot_)
 	}
@@ -10144,6 +10172,16 @@ func urnet_connect_link_url(key *C.char, values *C.char, target *C.char) *C.char
 	return cString(string(r0))
 }
 
+//export urnet_connect_main_control_for
+func urnet_connect_main_control_for(failed C.bool, sessionUp C.bool, disconnectRequested C.bool, outOfBalance C.bool, confirmingPurchase C.bool) *C.char {
+	defer cgoGuard("urnet_connect_main_control_for")
+	r0 := sdk.ConnectMainControlFor(bool(failed), bool(sessionUp), bool(disconnectRequested), bool(outOfBalance), bool(confirmingPurchase))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connect_main_control_for")
+}
+
 //export urnet_connect_view_controller_add_connection_status_listener
 func urnet_connect_view_controller_add_connection_status_listener(self C.uint64_t, listener_connection_status_changed C.urnet_connection_status_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_connect_view_controller_add_connection_status_listener")
@@ -10231,6 +10269,21 @@ func urnet_connect_view_controller_add_selected_location_listener(self C.uint64_
 		listener_ = &cAdapterSelectedLocationListener{cbSelectedLocationChanged: listener_selected_location_changed, userData: listener_user_data}
 	}
 	r0 := self_.AddSelectedLocationListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_connect_view_controller_add_snapshot_listener
+func urnet_connect_view_controller_add_snapshot_listener(self C.uint64_t, listener_connect_snapshot_changed C.urnet_connect_snapshot_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_connect_view_controller_add_snapshot_listener")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_add_snapshot_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.ConnectSnapshotListener
+	if listener_connect_snapshot_changed != nil {
+		listener_ = &cAdapterConnectSnapshotListener{cbConnectSnapshotChanged: listener_connect_snapshot_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddSnapshotListener(listener_)
 	return C.uint64_t(newHandle(r0))
 }
 
@@ -10395,6 +10448,20 @@ func urnet_connect_view_controller_get_selected_location(self C.uint64_t) *C.cha
 		return nil
 	}
 	return cJson(r0, "urnet_connect_view_controller_get_selected_location")
+}
+
+//export urnet_connect_view_controller_get_snapshot
+func urnet_connect_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_connect_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.ConnectViewController](uint64(self), "urnet_connect_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_connect_view_controller_get_snapshot")
 }
 
 //export urnet_connect_view_controller_start
@@ -21400,6 +21467,21 @@ func urnet_network_menu_view_controller_menu_opened(self C.uint64_t) {
 	self_.MenuOpened()
 }
 
+//export urnet_network_name_validation_view_controller_add_network_name_check_listener
+func urnet_network_name_validation_view_controller_add_network_name_check_listener(self C.uint64_t, listener_network_name_check_changed C.urnet_network_name_check_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_network_name_validation_view_controller_add_network_name_check_listener")
+	self_, ok := resolveHandle[*sdk.NetworkNameValidationViewController](uint64(self), "urnet_network_name_validation_view_controller_add_network_name_check_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.NetworkNameCheckListener
+	if listener_network_name_check_changed != nil {
+		listener_ = &cAdapterNetworkNameCheckListener{cbNetworkNameCheckChanged: listener_network_name_check_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddNetworkNameCheckListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_network_name_validation_view_controller_close
 func urnet_network_name_validation_view_controller_close(self C.uint64_t) {
 	defer cgoGuard("urnet_network_name_validation_view_controller_close")
@@ -21408,6 +21490,20 @@ func urnet_network_name_validation_view_controller_close(self C.uint64_t) {
 		return
 	}
 	self_.Close()
+}
+
+//export urnet_network_name_validation_view_controller_get_network_name_check
+func urnet_network_name_validation_view_controller_get_network_name_check(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_network_name_validation_view_controller_get_network_name_check")
+	self_, ok := resolveHandle[*sdk.NetworkNameValidationViewController](uint64(self), "urnet_network_name_validation_view_controller_get_network_name_check")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetNetworkNameCheck()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_network_name_validation_view_controller_get_network_name_check")
 }
 
 //export urnet_network_name_validation_view_controller_network_check
@@ -21422,6 +21518,16 @@ func urnet_network_name_validation_view_controller_network_check(self C.uint64_t
 		callback_ = &cAdapterNetworkCheckCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.NetworkCheck(goString(networkName), callback_)
+}
+
+//export urnet_network_name_validation_view_controller_set_network_name
+func urnet_network_name_validation_view_controller_set_network_name(self C.uint64_t, networkName *C.char) {
+	defer cgoGuard("urnet_network_name_validation_view_controller_set_network_name")
+	self_, ok := resolveHandle[*sdk.NetworkNameValidationViewController](uint64(self), "urnet_network_name_validation_view_controller_set_network_name")
+	if !ok {
+		return
+	}
+	self_.SetNetworkName(goString(networkName))
 }
 
 //export urnet_network_name_validation_view_controller_start

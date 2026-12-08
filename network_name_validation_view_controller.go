@@ -10,6 +10,9 @@ import (
 	"github.com/urnetwork/connect"
 )
 
+// The create network form's network name: the name check the form draws
+// (SetNetworkName, GetNetworkNameCheck, AddNetworkNameCheckListener; the rule
+// is in network_name_check.go), and a one-off check of a name (NetworkCheck).
 type NetworkNameValidationViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -22,6 +25,7 @@ type NetworkNameValidationViewController struct {
 
 	isValidating bool
 	networkCheck *networkCheck
+	nameCheck    *networkNameCheck
 }
 
 func NewNetworkNameValidationViewController(api *Api) *NetworkNameValidationViewController {
@@ -29,6 +33,15 @@ func NewNetworkNameValidationViewController(api *Api) *NetworkNameValidationView
 }
 
 func newNetworkNameValidationViewController(ctx context.Context, api *Api) *NetworkNameValidationViewController {
+	return newNetworkNameValidationViewControllerWithSettings(ctx, api, defaultNetworkNameCheckSettings(), apiNetworkNameCheckFunc(api))
+}
+
+func newNetworkNameValidationViewControllerWithSettings(
+	ctx context.Context,
+	api *Api,
+	nameCheckSettings *networkNameCheckSettings,
+	check networkNameCheckFunc,
+) *NetworkNameValidationViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	vc := &NetworkNameValidationViewController{
 		ctx:    cancelCtx,
@@ -37,6 +50,7 @@ func newNetworkNameValidationViewController(ctx context.Context, api *Api) *Netw
 
 		isValidating: false,
 		networkCheck: newNetworkCheck(cancelCtx, api, defaultNetworkCheckTimeout),
+		nameCheck:    newNetworkNameCheck(cancelCtx, nameCheckSettings, check),
 	}
 	return vc
 }
@@ -52,9 +66,33 @@ func (self *NetworkNameValidationViewController) Stop() {
 func (self *NetworkNameValidationViewController) Close() {
 	connect.DefaultLogger().Info("[nnvvc]close")
 
+	self.nameCheck.close()
 	self.cancel()
 }
 
+// The text of the form's network name field changed, or the form set it (a
+// suggested name, or "" for a form opened again). Call it on every edit: the
+// check debounces, runs, times out and re-runs a failed check itself, and an
+// unchanged name keeps its state.
+func (self *NetworkNameValidationViewController) SetNetworkName(networkName string) {
+	self.nameCheck.setNetworkName(networkName)
+}
+
+// The network name check as the form draws it now: its state, and whether the
+// name may go to network create.
+func (self *NetworkNameValidationViewController) GetNetworkNameCheck() *NetworkNameCheckSnapshot {
+	return self.nameCheck.getSnapshot()
+}
+
+// Each later change of the network name check, coalesced, on an sdk goroutine.
+// Read GetNetworkNameCheck for the state when the listener is added.
+func (self *NetworkNameValidationViewController) AddNetworkNameCheckListener(listener NetworkNameCheckListener) Sub {
+	return self.nameCheck.addListener(listener)
+}
+
+// One check of a name, answered to the callback when no later check was queued
+// meanwhile. The create form draws GetNetworkNameCheck instead, which decides
+// what a failed or unanswered check means.
 func (self *NetworkNameValidationViewController) NetworkCheck(networkName string, callback NetworkCheckCallback) {
 	self.networkCheck.Queue(networkName, callback)
 }
