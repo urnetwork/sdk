@@ -294,6 +294,31 @@ test("account host and controller declarations match WASM runtime keys", () => {
   }
 });
 
+// ur.io's create forms draw the sign-up referral code field from the sdk
+// ReferralCodeEntry, opened with no session, as the apps' create forms do.
+test("referral code entry declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../referral_code_entry.go");
+  assert.match(source("../main.go"), /js.Global\(\).Set\("URnetworkNewReferralCodeEntry", js.FuncOf\(NewReferralCodeEntry\)\)/);
+  const loader = source("../src/loader.ts");
+  assert.match(loader, /URnetworkNewReferralCodeEntry: any;/);
+  assert.match(loader, /URnetworkNewReferralCodeEntry: runtimeGlobal.URnetworkNewReferralCodeEntry,/);
+  const index = source("../src/index.ts");
+  assert.match(index, /createReferralCodeEntry\(options: ReferralCodeEntryOptions\): ReferralCodeEntry \{/);
+  assert.match(index, /URnetworkNewReferralCodeEntry\(options.apiUrl, options.platformUrl\)/);
+  const entry = declarations.match(/export interface ReferralCodeEntry \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "getSnapshot", "addListener", "setCode", "checkNow"]) {
+    assert.match(entry, new RegExp(`\\b${method}\\(`), method);
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = `), method);
+  }
+  assert.match(declarations, /export type ReferralCodeVerdict = "unchecked" \| "checking" \| "valid" \| "invalid" \| "capped" \| "check_failed";/);
+  assert.match(declarations, /export type \{[^}]*\bReferralCodeEntrySnapshot\b[^}]*\} from "\.\/generated\/types"/);
+  const snapshot = source("../src/generated/types.ts").match(/export interface ReferralCodeEntrySnapshot \{[\s\S]*?\n}/)?.[0] || "";
+  for (const field of ["code", "verdict", "create_code"]) {
+    assert.match(snapshot, new RegExp(`\\b${field}: string;`), field);
+  }
+});
+
 test("suggestEmojiTag declarations match WASM runtime keys", () => {
   const declarations = source("../src/types.ts");
   const main = source("../main.go");

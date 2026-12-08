@@ -13,6 +13,8 @@ import type {
   ExtensionDeviceRemoteOptions,
   LocationsViewControllerOptions,
   LocationsViewController,
+  ReferralCodeEntryOptions,
+  ReferralCodeEntry,
   AccountHostOptions,
   AccountHost,
   LicenseApp,
@@ -161,6 +163,29 @@ export class URNetwork {
       throw new Error(String(vc.error));
     }
     return vc as LocationsViewController;
+  }
+
+  /**
+   * Open the sign-up form's referral code field (the sdk ReferralCodeEntry)
+   * over the network space api with no session, as each app's create forms
+   * open it: the code as the server reads it, its check's verdict and the code
+   * network create carries. close() releases it.
+   */
+  createReferralCodeEntry(options: ReferralCodeEntryOptions): ReferralCodeEntry {
+    const { URnetworkNewReferralCodeEntry } = getWasmGlobals();
+    if (typeof URnetworkNewReferralCodeEntry !== "function") {
+      throw new Error(
+        "URnetworkNewReferralCodeEntry is not exported by the loaded wasm. Rebuild the sdk wasm.",
+      );
+    }
+    const entry = URnetworkNewReferralCodeEntry(options.apiUrl, options.platformUrl);
+    if (!entry) {
+      throw new Error("Could not open the referral code entry.");
+    }
+    if (entry.error) {
+      throw new Error(String(entry.error));
+    }
+    return entry as ReferralCodeEntry;
   }
 
   /**

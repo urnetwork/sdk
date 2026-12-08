@@ -1,5 +1,5 @@
-import type { ClientSessionSnapshot, ReferralSnapshot, SessionSignOutResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
-export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 import type { SocketDevice } from "./socket";
 import type { SubprotocolDevice } from "./subprotocol";
 import type { ClientDistribution } from "./client_info";
@@ -1339,6 +1339,39 @@ export interface ReferralCodeViewController {
   unlinkReferralNetwork(outcome?: (outcome: ReferralNetworkUpdateOutcome) => void): boolean;
   /** The update form's gate: a code of 6 characters once trimmed and upper-cased. */
   referralCodeComplete(code: string): boolean;
+}
+
+/**
+ * The verdict of the sign-up form's referral code field: unchecked (an empty
+ * field, or a code waiting out the check delay), checking, valid, invalid,
+ * capped (valid, at its referral cap) or check_failed (the check did not
+ * answer: no verdict, so the code still goes with network create).
+ */
+export type ReferralCodeVerdict = "unchecked" | "checking" | "valid" | "invalid" | "capped" | "check_failed";
+
+/** The sign-up form's referral code field, over the api with no session. */
+export interface ReferralCodeEntryOptions {
+  apiUrl: string;
+  platformUrl: string;
+}
+
+/**
+ * ReferralCodeEntry — the sign-up form's optional referral code field, one
+ * rule for every app: a typed code is trimmed and upper-cased as the server
+ * reads it, and checked once left unedited for the check delay; only the
+ * latest edit's answer counts. The snapshot's create_code is the code network
+ * create carries: the code, unless its check said it is invalid or capped.
+ */
+export interface ReferralCodeEntry {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  getSnapshot(): ReferralCodeEntrySnapshot;
+  /** Each change, coalesced; a listener added later hears only later changes. */
+  addListener(cb: (snapshot: ReferralCodeEntrySnapshot) => void): Unsubscribe;
+  /** Each edit of the field. */
+  setCode(code: string): void;
+  /** Checks the code at once (the form's Enter or submit). */
+  checkNow(): void;
 }
 
 export interface SubscriptionInfo {

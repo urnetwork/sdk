@@ -14,7 +14,10 @@ import (
 func TestReferralWasmBindsTheSnapshotAndActions(t *testing.T) {
 	// loopback urls: a request the test did not mean to send fails there
 	host := NewAccountHost(js.Null(), []js.Value{js.ValueOf("http://127.0.0.1:9"), js.ValueOf("ws://127.0.0.1:9"), js.ValueOf("")}).(js.Value)
-	defer awaitApiPromise(t, host.Call("close"))
+	// closed at the end (a deferred call's arguments are evaluated at once)
+	defer func() {
+		awaitApiPromise(t, host.Call("close"))
+	}()
 	vc := host.Call("openReferralCodeViewController")
 	defer vc.Call("close")
 	for _, method := range []string{"getSnapshot", "addSnapshotListener", "retry", "refreshReferralNetwork", "updateReferralNetwork", "unlinkReferralNetwork", "referralCodeComplete"} {
