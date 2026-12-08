@@ -4686,6 +4686,7 @@ struct ProviderSpeedResult {
 	bool Slow{};
 	double LatencyProgress{};
 	double SpeedProgress{};
+	bool InTest{};
 };
 
 struct ProviderStatusCountry {
@@ -20601,6 +20602,7 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["Slow"] = v.Slow;
 	j["LatencyProgress"] = v.LatencyProgress;
 	j["SpeedProgress"] = v.SpeedProgress;
+	j["InTest"] = v.InTest;
 }
 inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	if (!j.is_object()) {
@@ -20646,6 +20648,9 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("SpeedProgress"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SpeedProgress);
+	}
+	if (auto it = j.find("InTest"); it != j.end() && !it->is_null()) {
+		it->get_to(v.InTest);
 	}
 }
 
