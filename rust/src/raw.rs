@@ -65,6 +65,7 @@ pub type urnet_contract_details_change_cb = Option<unsafe extern "C" fn(*mut c_v
 pub type urnet_contract_rows_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_contract_stats_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_contract_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_crash_report_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_create_account_wallet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_create_api_key_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_create_proxy_wg_config_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -444,6 +445,7 @@ pub struct Raw {
     pub urnet_api_onboarding_offer_issue: unsafe extern "C" fn(u64, *const c_char, urnet_onboarding_offer_issue_cb, *mut c_void) -> (),
     pub urnet_api_open_blocked_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_client_session_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_api_open_crash_report_view_controller: unsafe extern "C" fn(u64, u64) -> u64,
     pub urnet_api_open_locations_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_manage_devices_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_api_open_network_menu_view_controller: unsafe extern "C" fn(u64) -> u64,
@@ -731,6 +733,13 @@ pub struct Raw {
     pub urnet_contract_view_controller_set_window_duration_seconds: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_contract_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_contract_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_crash_report_view_controller_add_crash_report_listener: unsafe extern "C" fn(u64, urnet_crash_report_cb, *mut c_void) -> u64,
+    pub urnet_crash_report_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_crash_report_view_controller_dont_send: unsafe extern "C" fn(u64) -> (),
+    pub urnet_crash_report_view_controller_get_snapshot: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_crash_report_view_controller_send: unsafe extern "C" fn(u64) -> (),
+    pub urnet_crash_report_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_crash_report_view_controller_stop: unsafe extern "C" fn(u64) -> (),
     pub urnet_crypto_invoice_view_controller_add_crypto_invoice_listener: unsafe extern "C" fn(u64, urnet_crypto_invoice_cb, *mut c_void) -> u64,
     pub urnet_crypto_invoice_view_controller_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_crypto_invoice_view_controller_dismiss: unsafe extern "C" fn(u64) -> (),
@@ -2003,6 +2012,7 @@ pub struct Raw {
     pub urnet_new_client_info_with_distribution: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
     pub urnet_new_client_limit_notice_tracker: unsafe extern "C" fn() -> u64,
     pub urnet_new_connect_first_event: unsafe extern "C" fn() -> *mut c_char,
+    pub urnet_new_crash_report_store: unsafe extern "C" fn(*const c_char, *const c_char) -> u64,
     pub urnet_new_crypto_invoice_view_controller: unsafe extern "C" fn(u64, *const c_char) -> u64,
     pub urnet_new_device_local: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, *const c_char, *const c_char, *const c_char, *mut *mut c_char) -> u64,
     pub urnet_new_device_local_key_material: unsafe extern "C" fn(*const u8, i32, *const u8, i32, *const u8, i32) -> u64,
@@ -2343,6 +2353,7 @@ impl Raw {
             urnet_api_onboarding_offer_issue: unsafe { *library.get(b"urnet_api_onboarding_offer_issue\0")? },
             urnet_api_open_blocked_locations_view_controller: unsafe { *library.get(b"urnet_api_open_blocked_locations_view_controller\0")? },
             urnet_api_open_client_session_view_controller: unsafe { *library.get(b"urnet_api_open_client_session_view_controller\0")? },
+            urnet_api_open_crash_report_view_controller: unsafe { *library.get(b"urnet_api_open_crash_report_view_controller\0")? },
             urnet_api_open_locations_view_controller: unsafe { *library.get(b"urnet_api_open_locations_view_controller\0")? },
             urnet_api_open_manage_devices_view_controller: unsafe { *library.get(b"urnet_api_open_manage_devices_view_controller\0")? },
             urnet_api_open_network_menu_view_controller: unsafe { *library.get(b"urnet_api_open_network_menu_view_controller\0")? },
@@ -2630,6 +2641,13 @@ impl Raw {
             urnet_contract_view_controller_set_window_duration_seconds: unsafe { *library.get(b"urnet_contract_view_controller_set_window_duration_seconds\0")? },
             urnet_contract_view_controller_start: unsafe { *library.get(b"urnet_contract_view_controller_start\0")? },
             urnet_contract_view_controller_stop: unsafe { *library.get(b"urnet_contract_view_controller_stop\0")? },
+            urnet_crash_report_view_controller_add_crash_report_listener: unsafe { *library.get(b"urnet_crash_report_view_controller_add_crash_report_listener\0")? },
+            urnet_crash_report_view_controller_close: unsafe { *library.get(b"urnet_crash_report_view_controller_close\0")? },
+            urnet_crash_report_view_controller_dont_send: unsafe { *library.get(b"urnet_crash_report_view_controller_dont_send\0")? },
+            urnet_crash_report_view_controller_get_snapshot: unsafe { *library.get(b"urnet_crash_report_view_controller_get_snapshot\0")? },
+            urnet_crash_report_view_controller_send: unsafe { *library.get(b"urnet_crash_report_view_controller_send\0")? },
+            urnet_crash_report_view_controller_start: unsafe { *library.get(b"urnet_crash_report_view_controller_start\0")? },
+            urnet_crash_report_view_controller_stop: unsafe { *library.get(b"urnet_crash_report_view_controller_stop\0")? },
             urnet_crypto_invoice_view_controller_add_crypto_invoice_listener: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_add_crypto_invoice_listener\0")? },
             urnet_crypto_invoice_view_controller_close: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_close\0")? },
             urnet_crypto_invoice_view_controller_dismiss: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_dismiss\0")? },
@@ -3902,6 +3920,7 @@ impl Raw {
             urnet_new_client_info_with_distribution: unsafe { *library.get(b"urnet_new_client_info_with_distribution\0")? },
             urnet_new_client_limit_notice_tracker: unsafe { *library.get(b"urnet_new_client_limit_notice_tracker\0")? },
             urnet_new_connect_first_event: unsafe { *library.get(b"urnet_new_connect_first_event\0")? },
+            urnet_new_crash_report_store: unsafe { *library.get(b"urnet_new_crash_report_store\0")? },
             urnet_new_crypto_invoice_view_controller: unsafe { *library.get(b"urnet_new_crypto_invoice_view_controller\0")? },
             urnet_new_device_local: unsafe { *library.get(b"urnet_new_device_local\0")? },
             urnet_new_device_local_key_material: unsafe { *library.get(b"urnet_new_device_local_key_material\0")? },

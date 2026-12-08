@@ -153,6 +153,9 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesViewController":           true,
 	"ProxyViewController":                 true,
 	"WalletViewController":                true,
+	// the crash report prompt and its store (crash_reports.go)
+	"CrashReportViewController": true,
+	"CrashReportStore":          true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions

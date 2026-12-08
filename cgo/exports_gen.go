@@ -990,6 +990,20 @@ func (self *cAdapterContractStatusChangeListener) ContractStatusChanged(contract
 	}
 }
 
+type cAdapterCrashReportListener struct {
+	cbCrashReportChanged C.urnet_crash_report_cb
+	userData             unsafe.Pointer
+}
+
+func (self *cAdapterCrashReportListener) CrashReportChanged(snapshot *sdk.CrashReportSnapshot) {
+	defer cgoGuard("urnet_crash_report_cb")
+	snapshot_ := cJson(snapshot, "urnet_crash_report_cb")
+	C.urnet_invoke_crash_report(self.cbCrashReportChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
 type cAdapterCreateAccountWalletCallback struct {
 	cbResult C.urnet_create_account_wallet_cb
 	userData unsafe.Pointer
@@ -6440,6 +6454,28 @@ func urnet_api_open_client_session_view_controller(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_crash_report_view_controller
+func urnet_api_open_crash_report_view_controller(self C.uint64_t, store C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_crash_report_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_crash_report_view_controller")
+	if !ok {
+		return 0
+	}
+	var store_ *sdk.CrashReportStore
+	if store != 0 {
+		var ok bool
+		store_, ok = resolveHandle[*sdk.CrashReportStore](uint64(store), "urnet_api_open_crash_report_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenCrashReportViewController(store_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_locations_view_controller
 func urnet_api_open_locations_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_locations_view_controller")
@@ -10969,6 +11005,85 @@ func urnet_copy_dns_resolver_settings(settings *C.char) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_copy_dns_resolver_settings")
+}
+
+//export urnet_crash_report_view_controller_add_crash_report_listener
+func urnet_crash_report_view_controller_add_crash_report_listener(self C.uint64_t, listener_crash_report_changed C.urnet_crash_report_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_crash_report_view_controller_add_crash_report_listener")
+	self_, ok := resolveHandle[*sdk.CrashReportViewController](uint64(self), "urnet_crash_report_view_controller_add_crash_report_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.CrashReportListener
+	if listener_crash_report_changed != nil {
+		listener_ = &cAdapterCrashReportListener{cbCrashReportChanged: listener_crash_report_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddCrashReportListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_crash_report_view_controller_close
+func urnet_crash_report_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_crash_report_view_controller_close")
+	self_, ok := resolveHandle[*sdk.CrashReportViewController](uint64(self), "urnet_crash_report_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_crash_report_view_controller_dont_send
+func urnet_crash_report_view_controller_dont_send(self C.uint64_t) {
+	defer cgoGuard("urnet_crash_report_view_controller_dont_send")
+	self_, ok := resolveHandle[*sdk.CrashReportViewController](uint64(self), "urnet_crash_report_view_controller_dont_send")
+	if !ok {
+		return
+	}
+	self_.DontSend()
+}
+
+//export urnet_crash_report_view_controller_get_snapshot
+func urnet_crash_report_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_crash_report_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.CrashReportViewController](uint64(self), "urnet_crash_report_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_crash_report_view_controller_get_snapshot")
+}
+
+//export urnet_crash_report_view_controller_send
+func urnet_crash_report_view_controller_send(self C.uint64_t) {
+	defer cgoGuard("urnet_crash_report_view_controller_send")
+	self_, ok := resolveHandle[*sdk.CrashReportViewController](uint64(self), "urnet_crash_report_view_controller_send")
+	if !ok {
+		return
+	}
+	self_.Send()
+}
+
+//export urnet_crash_report_view_controller_start
+func urnet_crash_report_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_crash_report_view_controller_start")
+	self_, ok := resolveHandle[*sdk.CrashReportViewController](uint64(self), "urnet_crash_report_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_crash_report_view_controller_stop
+func urnet_crash_report_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_crash_report_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.CrashReportViewController](uint64(self), "urnet_crash_report_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_create_payment_reference
@@ -23239,6 +23354,16 @@ func urnet_new_connect_first_event() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_new_connect_first_event")
+}
+
+//export urnet_new_crash_report_store
+func urnet_new_crash_report_store(dir *C.char, platform *C.char) C.uint64_t {
+	defer cgoGuard("urnet_new_crash_report_store")
+	r0 := sdk.NewCrashReportStore(goString(dir), goString(platform))
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_new_crypto_invoice_view_controller
