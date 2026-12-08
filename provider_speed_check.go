@@ -49,6 +49,12 @@ package sdk
 //   - Connected with no provider yet (no rows): nothing to test either. The
 //     apps show conn_finding_providers in place of the rows and disable the
 //     test; a test asked for does not start and leaves the list untested.
+//   - StopTest stops a running test at once (the "Stop testing" button): the
+//     device's pings and downloads cancel; a row whose test completed keeps
+//     it, and is judged slow or not with the other completed rows; a row the
+//     test did not complete waits again, with its latency when that was
+//     measured and nothing it had not measured. Only completed rows are ever
+//     slow, so RemoveSlowProviders acts only on them.
 //   - RemoveProvider removes one provider from the connection, as the provider
 //     list's remove does, and its row goes at once; during a test the device
 //     skips the rest of its test. RemoveSlowProviders removes the slow ones,
@@ -149,6 +155,7 @@ func defaultProviderSpeedCheckSettings() *providerSpeedCheckSettings {
 // DeviceRemote both have it.
 type providerSpeedCheckDevice interface {
 	TestConnectedProviders() int32
+	StopTestingConnectedProviders() bool
 	GetExits() *ExitList
 	GetConnectedProviderLocations() *ConnectedProviderLocationList
 	AddConnectedProviderLocationChangeListener(listener ConnectedProviderLocationChangeListener) Sub
@@ -683,10 +690,78 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 	}
 }
 
-// Marks the slow rows of a done test (see the file comment). Must be called
-// with stateLock.
+// Marks the slow rows among the completed ones (see the file comment); no
+// other row is slow. Must be called with stateLock.
 func (self *ProviderSpeedCheckViewController) judgeWithLock() {
-	judgeProviderSpeedRows(self.orderedRowsWithLock(), self.settings)
+	completed := []*ProviderSpeedResult{}
+	for _, row := range self.orderedRowsWithLock() {
+		switch row.State {
+		case ProviderSpeedStateDone, ProviderSpeedStateNoAnswer:
+			completed = append(completed, row)
+		default:
+			row.Slow = false
+		}
+	}
+	judgeProviderSpeedRows(completed, self.settings)
+}
+
+// Stops the running test at once: the "Stop testing" button. The device's
+// pings and downloads cancel (Device.StopTestingConnectedProviders), and the
+// rows take what the device had measured: a row whose test completed keeps
+// it; a row the test did not complete waits again, with its latency when that
+// was measured and nothing it had not measured. GetRunning goes false and the
+// listener hears it once. Nothing happens while no test runs.
+func (self *ProviderSpeedCheckViewController) StopTest() {
+	if self.device == nil {
+		return
+	}
+	self.stateLock.Lock()
+	generation := self.testGeneration
+	running := self.running
+	self.stateLock.Unlock()
+	if !running {
+		return
+	}
+	self.device.StopTestingConnectedProviders()
+	exits := self.device.GetExits().getAll()
+	stopped := func() bool {
+		self.refreshLock.Lock()
+		defer self.refreshLock.Unlock()
+		if !self.testRunning(generation) {
+			return false
+		}
+		self.refreshExitsWithRefreshLock(exits, false)
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if !self.running || self.testGeneration != generation {
+			return false
+		}
+		self.running = false
+		self.testClientIds = nil
+		for _, row := range self.rows {
+			switch row.State {
+			case ProviderSpeedStateDone, ProviderSpeedStateNoAnswer:
+				continue
+			}
+			// not completed: waits again, with only what it had measured
+			row.State = ProviderSpeedStateWaiting
+			if row.HasLatency {
+				row.LatencyProgress = 1
+			} else {
+				row.LatencyMillis = 0
+				row.LatencyProgress = 0
+			}
+			row.HasSpeed = false
+			row.SpeedBytesPerSecond = 0
+			row.testedSpeed = false
+			row.SpeedProgress = 0
+		}
+		self.judgeWithLock()
+		return true
+	}()
+	if stopped {
+		self.changed()
+	}
 }
 
 // Marks each slow row (see the file comment).
