@@ -26777,6 +26777,13 @@ func urnet_sn_claims_for(settings *C.char, coldkeySs58 *C.char, fromEpoch C.int6
 	sdk.SnClaimsFor(settings_, goString(coldkeySs58), int64(fromEpoch), callback_)
 }
 
+//export urnet_sn_claims_read_error_kind
+func urnet_sn_claims_read_error_kind(code *C.char, message *C.char) *C.char {
+	defer cgoGuard("urnet_sn_claims_read_error_kind")
+	r0 := sdk.SnClaimsReadErrorKind(goString(code), goString(message))
+	return cString(string(r0))
+}
+
 //export urnet_sn_ctf_client_of
 func urnet_sn_ctf_client_of(answerJson *C.char) *C.char {
 	defer cgoGuard("urnet_sn_ctf_client_of")

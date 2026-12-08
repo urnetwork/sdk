@@ -842,6 +842,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_ALPHA_SYMBOL "SN25α"
 #define URNET_SN_CHAIN_ID_MAINNET 964
 #define URNET_SN_CHAIN_ID_TESTNET 945
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_CONNECT_WALLET "connect_wallet"
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_OTHER "other"
+#define URNET_SN_CLAIMS_READ_ERROR_KIND_UNREACHABLE "unreachable"
 #define URNET_SN_CLAIM_ACTION_CLAIM_NOW "claim_now"
 #define URNET_SN_CLAIM_ACTION_NONE "none"
 #define URNET_SN_CLAIM_ACTION_SELF_CLAIM "self_claim"
@@ -3674,6 +3677,7 @@ double urnet_sn_claim_gas_top_up_tao(int64_t pending_claim_count);
 bool urnet_sn_claim_needs_gas(bool claim_needed_gas, bool balance_known, double balance_tao);
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
+char* urnet_sn_claims_read_error_kind(const char* code, const char* message);
 char* urnet_sn_ctf_client_of(const char* answer_json);
 char* urnet_sn_ctf_client_of_response(int64_t status_code, const char* answer_json, bool network_credential);
 char* urnet_sn_fleet_binding_digest(const char* binding_json, char** out_error);

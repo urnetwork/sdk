@@ -910,6 +910,9 @@ inline constexpr const char* SnClaimStatusClaimed = "claimed";
 inline constexpr const char* SnClaimStatusExpired = "expired";
 inline constexpr const char* SnClaimStatusNotFinalized = "not-finalized";
 inline constexpr const char* SnClaimStatusOpen = "open";
+inline constexpr const char* SnClaimsReadErrorKindConnectWallet = "connect_wallet";
+inline constexpr const char* SnClaimsReadErrorKindOther = "other";
+inline constexpr const char* SnClaimsReadErrorKindUnreachable = "unreachable";
 inline constexpr const char* SnCtfReasonCountryChanged = "country_changed";
 inline constexpr const char* SnCtfReasonDuplicateAddress = "duplicate_address";
 inline constexpr const char* SnCtfReasonHeadBound = "head_bound";
@@ -49322,6 +49325,10 @@ inline void snClaimsFor(const std::optional<SnChainSettings>& settings, const st
 	}
 	auto* callback_fn = callback ? new SnClaimsCallback(std::move(callback)) : nullptr;
 	urnet_sn_claims_for(settings_c, coldkey_ss58.c_str(), from_epoch, callback_fn ? &detail::oneshot_sn_claims : nullptr, callback_fn);
+}
+inline std::string snClaimsReadErrorKind(const std::string& code, const std::string& message) {
+	char* r_c = urnet_sn_claims_read_error_kind(code.c_str(), message.c_str());
+	return detail::takeString(r_c);
 }
 inline std::optional<SnCtfClientResult> snCtfClientOf(const std::string& answer_json) {
 	char* r_c = urnet_sn_ctf_client_of(answer_json.c_str());
