@@ -35,6 +35,14 @@ package sdk
 // never lifts a latch. A supporter (Pro) and a purchase being confirmed are
 // never blocked.
 //
+// What the connect screen shows follows the gate too (owner, 2026-12-08: with
+// nothing connected, out of balance replaces Connect with the upgrade, never a
+// disabled Connect; ConnectMainControlFor). It shows the upgrade on the last
+// balance read whatever its age, as android did: a balance with nothing left
+// says so until a read shows otherwise. A surface showing it, or about to be
+// tapped, has a stale balance read again (RefreshBalanceIfStale), so a stale
+// zero does not hide a connect for long.
+//
 // One gate per network space (NetworkSpace.GetConnectStartGate), shared by
 // every surface that connects: the connect screen's ConnectViewController,
 // whose snapshot carries the gate's state, and the surfaces with no controller
@@ -136,6 +144,13 @@ var errConnectStartGateFetchTimeout = errors.New("balance read timed out")
 type connectStartGateState struct {
 	outOfBalance bool
 	startWaiting bool
+	// the last balance read, of any age, has nothing left, and the network is
+	// not a supporter, with no purchase being confirmed and no gesture waiting
+	// on a read
+	balanceExhausted bool
+	// the app's word that a purchase is being confirmed, for the controller's
+	// status row (ConnectStatusNoticeFor) and its main control
+	confirmingPurchase bool
 }
 
 // A connect view controller of the space, told each change of the gate's state
@@ -447,6 +462,41 @@ func (self *ConnectStartGate) GetStartWaiting() bool {
 	return state.startWaiting
 }
 
+// The last balance read has nothing left, none available and none held in open
+// transfers, whatever its age, and the network is not a supporter, with no
+// purchase being confirmed and no gesture waiting on a read of it. With
+// GetOutOfBalance, what a connect control shows the upgrade for
+// (ConnectMainControlFor); a gesture is blocked on it only while it is fresh.
+func (self *ConnectStartGate) GetBalanceExhausted() bool {
+	state, _ := self.stateAndVersion()
+	return state.balanceExhausted
+}
+
+// Reads the account balance again when the last read is older than
+// BalanceMaxAge, or there is none: for a surface that shows the upgrade on it,
+// or is about to be tapped (a tray or tile opening). Nothing while a read runs,
+// or for BalanceMaxAge after one failed. No gesture waits on it; the balance
+// reaches the state and the listeners.
+func (self *ConnectStartGate) RefreshBalanceIfStale() {
+	var fetchGeneration uint64
+	var fetchSignInGeneration uint64
+	startFetch := false
+	self.update(func(now time.Time) (*connectStartWaiter, bool) {
+		if self.fetchInFlight || self.balanceFreshWithLock(now) || self.readFailedRecentlyWithLock(now) {
+			return nil, false
+		}
+		self.fetchInFlight = true
+		self.fetchGeneration += 1
+		fetchGeneration = self.fetchGeneration
+		fetchSignInGeneration = self.signInGeneration
+		startFetch = true
+		return nil, false
+	})
+	if startFetch {
+		self.fetch(fetchGeneration, fetchSignInGeneration)
+	}
+}
+
 // The contract status refuses, or refused and nothing has shown it over since
 // (the latch), whatever the plan: what a notice of the refusal follows, where
 // GetOutOfBalance is what a gesture meets.
@@ -510,8 +560,9 @@ func (self *ConnectStartGate) removeReporter(reporter *ConnectViewController) {
 	})
 }
 
-// Reads the balance for the waiting gesture, bounded by the timeout. A read
-// that ends after its timeout still counts as a balance of its sign-in.
+// Reads the balance, for the waiting gesture or a refresh, bounded by the
+// timeout. A read that ends after its timeout still counts as a balance of its
+// sign-in.
 func (self *ConnectStartGate) fetch(generation uint64, signInGeneration uint64) {
 	stopTimeout := self.afterFunc(self.settings.BalanceFetchTimeout, func() {
 		self.fetchSettled(generation, signInGeneration, nil, errConnectStartGateFetchTimeout)
@@ -668,22 +719,34 @@ func (self *ConnectStartGate) decideWithLock(now time.Time, settled bool) (admis
 	if self.insufficientBalance {
 		return ConnectAdmissionBlocked, false
 	}
-	balanceFresh := self.balanceKnown &&
-		connectStartGateWithin(self.balanceTime, now, self.settings.BalanceMaxAge)
-	readFailedRecently := !self.fetchFailTime.IsZero() &&
-		connectStartGateWithin(self.fetchFailTime, now, self.settings.BalanceMaxAge)
-	if !settled && !balanceFresh && !readFailedRecently {
+	balanceFresh := self.balanceFreshWithLock(now)
+	if !settled && !balanceFresh && !self.readFailedRecentlyWithLock(now) {
 		return "", true
 	}
 	if self.latch.latched {
 		return ConnectAdmissionBlocked, false
 	}
-	// nothing available and nothing held in open transfers, read lately: an
-	// old zero never blocks
-	if balanceFresh && self.availableByteCount <= 0 && self.openTransferByteCount <= 0 {
+	// nothing left, read lately: an old zero never blocks
+	if balanceFresh && self.balanceEmptyWithLock() {
 		return ConnectAdmissionBlocked, false
 	}
 	return ConnectAdmissionAdmitted, false
+}
+
+// A balance read in the last BalanceMaxAge.
+func (self *ConnectStartGate) balanceFreshWithLock(now time.Time) bool {
+	return self.balanceKnown && connectStartGateWithin(self.balanceTime, now, self.settings.BalanceMaxAge)
+}
+
+// The gate's own read failed or timed out in the last BalanceMaxAge.
+func (self *ConnectStartGate) readFailedRecentlyWithLock(now time.Time) bool {
+	return !self.fetchFailTime.IsZero() && connectStartGateWithin(self.fetchFailTime, now, self.settings.BalanceMaxAge)
+}
+
+// The last balance read has nothing available and nothing held in open
+// transfers, whatever its age.
+func (self *ConnectStartGate) balanceEmptyWithLock() bool {
+	return self.balanceKnown && self.availableByteCount <= 0 && self.openTransferByteCount <= 0
 }
 
 // A balance read at `readTime`. One older than the balance the gate has is
@@ -715,6 +778,14 @@ func (self *ConnectStartGate) outOfBalanceWithLock() bool {
 	return self.insufficientBalance || self.latch.latched
 }
 
+func (self *ConnectStartGate) balanceExhaustedWithLock() bool {
+	// a gesture waiting on the read is decided by it, and shows connecting
+	if self.supporterWithLock() || self.confirmingPurchase || self.waiter != nil {
+		return false
+	}
+	return self.balanceEmptyWithLock()
+}
+
 func (self *ConnectStartGate) providersConnectedWithLock() bool {
 	for _, report := range self.providersReports {
 		if report.providersConnected {
@@ -727,8 +798,10 @@ func (self *ConnectStartGate) providersConnectedWithLock() bool {
 // The state now, and whether it changed since the listeners last heard it.
 func (self *ConnectStartGate) stateChangedWithLock() (connectStartGateState, uint64, bool) {
 	state := connectStartGateState{
-		outOfBalance: self.outOfBalanceWithLock(),
-		startWaiting: self.waiter != nil,
+		outOfBalance:       self.outOfBalanceWithLock(),
+		startWaiting:       self.waiter != nil,
+		balanceExhausted:   self.balanceExhaustedWithLock(),
+		confirmingPurchase: self.confirmingPurchase,
 	}
 	if state == self.notifiedState {
 		return state, self.version, false

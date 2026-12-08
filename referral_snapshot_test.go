@@ -530,3 +530,25 @@ func TestReferralApiOpenerReadsThroughTheApi(t *testing.T) {
 		}
 	}
 }
+
+// A screen with no controller (signed out, or a preview) drew a zero value,
+// "0 GiB/day" and "0 / 0", on Linux. The default snapshot is the one a
+// controller starts with: loading, with the default terms.
+func TestDefaultReferralSnapshotHasTheDefaultTerms(t *testing.T) {
+	snapshot := DefaultReferralSnapshot()
+	if snapshot.LoadState != ReferralLoadLoading || snapshot.ReferralNetworkState != ReferralNetworkStateLoading {
+		t.Fatalf("states: %+v", snapshot)
+	}
+	if snapshot.MaxReferrals != 20 || snapshot.BonusGibPerDay != 3 || snapshot.ReferredBonusGibPerDay != 3 {
+		t.Fatalf("terms: %+v", snapshot)
+	}
+	if snapshot.ReferralCode != "" || snapshot.TotalReferrals != 0 || snapshot.PaidReferrals != 0 ||
+		snapshot.EarnedGibPerDay != 0 || snapshot.Capped {
+		t.Fatalf("counts: %+v", snapshot)
+	}
+
+	vc, _ := newReferralTest(t)
+	if *snapshot != *vc.GetSnapshot() {
+		t.Fatalf("default %+v, a new controller's %+v", snapshot, vc.GetSnapshot())
+	}
+}

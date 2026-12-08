@@ -1241,14 +1241,28 @@ export interface FeedbackViewController {
   addFeedbackSendSuccessListener(cb: () => void): Unsubscribe;
 }
 
-/** AccountHost.redeemBalanceCodeOutcome result through its json tags */
+/**
+ * AccountHost.redeemBalanceCodeOutcome result through its json tags: the
+ * sdk's classification of the redeem (BalanceCodeRedeemClassificationFor, the
+ * rule every app reads) and the answer it read
+ */
 export interface BalanceCodeRedeemOutcome {
   /**
+   * redeemed: credited now, or a gift this network already holds (a lost
+   * answer, a retry), with its year in `pro`.
+   * already_redeemed: a data code on this network's list (its data is on the
+   * balance), or a redeemed code when the list did not load.
+   * redeemed_elsewhere: the server says the code is redeemed and it is not on
+   * this network's list: another network holds it (in practice a gift code).
    * own_gift and welcome_offer: a discounted gift pack's year the server
    * refused on the buyer's account or on a welcome-offer account; nothing was
-   * used up (owner, 2026-11-30)
+   * used up (owner, 2026-11-30).
+   * invalid: refused; the page words it, never with the server's words.
+   * unknown: no answer, and not on the list: the redeem may have committed.
    */
-  outcome: "redeemed" | "already_redeemed" | "invalid" | "unknown" | "own_gift" | "welcome_offer";
+  outcome: "redeemed" | "already_redeemed" | "redeemed_elsewhere" | "invalid" | "unknown" | "own_gift" | "welcome_offer";
+  /** the data a redeemed data code added, in bytes; 0 otherwise */
+  added_byte_count: number;
   transfer_balance?: {
     transfer_balance_id: string;
     start_time: string;
@@ -1256,13 +1270,15 @@ export interface BalanceCodeRedeemOutcome {
     balance_byte_count: number;
   };
   /**
-   * a gift code's year of Pro, when the redeem granted one (the code's kind is
-   * pro_gift, and transfer_balance carries 0 bytes over the same window).
-   * queued: the year starts after the network's current paid Pro period, at
-   * start_time, instead of now.
+   * a redeemed gift code's year of Pro (the code's kind is pro_gift, and a
+   * redeem's transfer_balance carries 0 bytes over the same window): the
+   * redeem's, or, for a gift this network already holds, the year its list
+   * gives. queued: the year starts after the network's current paid Pro
+   * period, at start_time, instead of now. A held gift the list gives no days
+   * for has a null start_time.
    */
-  pro?: { start_time: string; end_time: string; queued: boolean };
-  /** the server's rejection, when it answered; code names a refusal the apps word themselves (gift_own_gift, gift_welcome_offer) */
+  pro?: { start_time: string | null; end_time: string; queued: boolean };
+  /** the server's rejection, when it answered; code names a refusal the apps word themselves (gift_own_gift, gift_welcome_offer, already_redeemed) */
   error?: { message: string; code?: string };
   /** the redeem call's own failure, when it got no answer */
   transport_error?: { message: string; kind: "http" | "network" | "timeout" | "parse"; is_timeout: boolean };
