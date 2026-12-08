@@ -3925,6 +3925,8 @@ def bind(lib):
     lib.urnet_sn_claim_transactions_for.restype = c_void_p
     lib.urnet_sn_claims_for.argtypes = [c_char_p, c_char_p, c_int64, urnet_sn_claims_cb, c_void_p]
     lib.urnet_sn_claims_for.restype = None
+    lib.urnet_sn_claims_read_error_kind.argtypes = [c_char_p, c_char_p]
+    lib.urnet_sn_claims_read_error_kind.restype = c_void_p
     lib.urnet_sn_ctf_client_of.argtypes = [c_char_p]
     lib.urnet_sn_ctf_client_of.restype = c_void_p
     lib.urnet_sn_ctf_client_of_response.argtypes = [c_int64, c_char_p, c_bool]
