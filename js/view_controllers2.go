@@ -42,21 +42,35 @@ func jsBlockStats(s *sdk.BlockStats) js.Value {
 
 // jsBlockAction is one aggregated routing decision (a cluster of ips/hosts and
 // whether it was blocked). This is what the "block ads & trackers" feed shows.
+// A row from BlockActionViewController carries the row's reading, the sdk's
+// one rule for every app: safetyRule (the "Safety rule" chip) and
+// offersRouteLocal (the row offers "Route locally"), with what decided the
+// action (reason, and the override that decided it, if any).
 func jsBlockAction(a *sdk.BlockAction) js.Value {
 	if a == nil {
 		return js.Null()
 	}
 	m := map[string]any{
-		"time":         a.Time,
-		"block":        a.Block,
-		"local":        a.Local,
-		"ips":          jsStringList(a.Ips),
-		"hosts":        jsStringList(a.Hosts),
-		"matchedIps":   jsStringList(a.MatchedIps),
-		"matchedHosts": jsStringList(a.MatchedHosts),
+		"time":             a.Time,
+		"block":            a.Block,
+		"local":            a.Local,
+		"ips":              jsStringList(a.Ips),
+		"hosts":            jsStringList(a.Hosts),
+		"matchedIps":       jsStringList(a.MatchedIps),
+		"matchedHosts":     jsStringList(a.MatchedHosts),
+		"reason":           a.Reason,
+		"safetyRule":       a.SafetyRule,
+		"offersRouteLocal": a.OffersRouteLocal,
+		"hasBlockOverride": a.BlockOverride != nil,
+		"hasRouteOverride": a.RouteOverride != nil,
+		"packetCount":      a.PacketCount,
+		"byteCount":        a.ByteCount,
 	}
 	if a.BlockActionId != nil {
 		m["blockActionId"] = a.BlockActionId.String()
+	}
+	if a.OverrideId != nil {
+		m["overrideId"] = a.OverrideId.String()
 	}
 	return js.ValueOf(m)
 }
