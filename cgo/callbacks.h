@@ -21,6 +21,8 @@ typedef void (*urnet_add_auth_cb)(void* user_data, const char* result_json, cons
 void urnet_invoke_add_auth(urnet_add_auth_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_advanced_provider_settings_change_cb)(void* user_data);
 void urnet_invoke_advanced_provider_settings_change(urnet_advanced_provider_settings_change_cb cb, void* user_data);
+typedef void (*urnet_advanced_settings_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_advanced_settings(urnet_advanced_settings_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_allow_foreground_change_cb)(void* user_data, bool allow_foreground);
 void urnet_invoke_allow_foreground_change(urnet_allow_foreground_change_cb cb, void* user_data, bool allow_foreground);
 typedef void (*urnet_allow_product_updates_cb)(void* user_data, bool p0);

@@ -33,6 +33,10 @@ void urnet_invoke_advanced_provider_settings_change(urnet_advanced_provider_sett
 	cb(user_data);
 }
 
+void urnet_invoke_advanced_settings(urnet_advanced_settings_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_allow_foreground_change(urnet_allow_foreground_change_cb cb, void* user_data, bool allow_foreground) {
 	cb(user_data, allow_foreground);
 }

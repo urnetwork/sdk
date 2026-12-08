@@ -1081,6 +1081,8 @@ typedef void (*urnet_active_network_space_change_cb)(void* user_data, uint64_t n
 typedef void (*urnet_add_auth_cb)(void* user_data, const char* result_json, const char* err_param);
 /* AdvancedProviderSettingsChangeListener */
 typedef void (*urnet_advanced_provider_settings_change_cb)(void* user_data);
+/* AdvancedSettingsListener */
+typedef void (*urnet_advanced_settings_cb)(void* user_data, const char* snapshot_json);
 /* AllowForegroundChangeListener */
 typedef void (*urnet_allow_foreground_change_cb)(void* user_data, bool allow_foreground);
 /* AllowProductUpdatesListener */
@@ -1617,6 +1619,28 @@ void urnet_account_view_controller_close(uint64_t self);
 void urnet_account_view_controller_start(uint64_t self);
 void urnet_account_view_controller_stop(uint64_t self);
 void urnet_account_view_controller_wallet_validate_address(uint64_t self, const char* address, urnet_wallet_validate_address_cb callback_result, void* callback_user_data);
+
+/* ----- AdvancedSettingsViewController ----- */
+
+uint64_t urnet_advanced_settings_view_controller_add_listener(uint64_t self, urnet_advanced_settings_cb listener_advanced_settings_changed, void* listener_user_data);
+void urnet_advanced_settings_view_controller_close(uint64_t self);
+char* urnet_advanced_settings_view_controller_get_snapshot(uint64_t self);
+void urnet_advanced_settings_view_controller_reload_carriers(uint64_t self);
+void urnet_advanced_settings_view_controller_remove_provider(uint64_t self, const char* client_id);
+void urnet_advanced_settings_view_controller_remove_slow_providers(uint64_t self);
+void urnet_advanced_settings_view_controller_reset_to_defaults(uint64_t self);
+void urnet_advanced_settings_view_controller_set_carrier(uint64_t self, const char* carrier_id, const char* carrier_name);
+void urnet_advanced_settings_view_controller_set_fixed_ip_backup(uint64_t self, const char* location_json);
+void urnet_advanced_settings_view_controller_set_max_providers(uint64_t self, int64_t max_providers);
+void urnet_advanced_settings_view_controller_set_min_providers(uint64_t self, int64_t min_providers);
+void urnet_advanced_settings_view_controller_set_residential_only(uint64_t self, bool residential_only);
+void urnet_advanced_settings_view_controller_set_unique_ip(uint64_t self, bool unique_ip);
+void urnet_advanced_settings_view_controller_start(uint64_t self);
+void urnet_advanced_settings_view_controller_step_max_providers(uint64_t self, int64_t step);
+void urnet_advanced_settings_view_controller_step_min_providers(uint64_t self, int64_t step);
+void urnet_advanced_settings_view_controller_stop(uint64_t self);
+void urnet_advanced_settings_view_controller_stop_test(uint64_t self);
+void urnet_advanced_settings_view_controller_test_connected_providers(uint64_t self);
 
 /* ----- Api ----- */
 
@@ -2305,6 +2329,7 @@ void urnet_device_local_network_quality_changed(uint64_t self);
 void urnet_device_local_notify_network_change(uint64_t self);
 uint64_t urnet_device_local_open_account_preferences_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_account_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_advanced_settings_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_block_action_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_client_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_client_session_view_controller(uint64_t self);
@@ -2464,6 +2489,7 @@ char* urnet_device_remote_get_sync_error(uint64_t self);
 int64_t urnet_device_remote_migrate_exit(uint64_t self, const char* exit_client_id);
 uint64_t urnet_device_remote_open_account_preferences_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_account_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_advanced_settings_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_block_action_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_client_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_client_session_view_controller(uint64_t self);
@@ -3798,6 +3824,63 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* AddAuthResult (json):
  *   error?: AddAuthError | null
+ */
+
+/* AdvancedCarrier (json):
+ *   CarrierId: string
+ *   Name: string
+ *   ProviderCount: number
+ *   Selected: boolean
+ */
+
+/* AdvancedCarrierList (json):
+ *   = AdvancedCarrier | null[]
+ */
+
+/* AdvancedSettingsSnapshot (json):
+ *   Loaded: boolean
+ *   MinProviders: number
+ *   MinProvidersLowerBound: number
+ *   MinProvidersUpperBound: number
+ *   MaxProviders: number
+ *   MaxProvidersLowerBound: number
+ *   MaxProvidersUpperBound: number
+ *   ResidentialOnly: boolean
+ *   UniqueIp: boolean
+ *   Chips: AdvancedSummaryItemList | null
+ *   CarrierId: string
+ *   CarrierName: string
+ *   Carriers: AdvancedCarrierList | null
+ *   CarriersLoading: boolean
+ *   CarriersFailed: boolean
+ *   FixedIpBackup: ConnectLocation | null
+ *   FixedIpBackupAvailable: boolean
+ *   ExitFilterStatus: string
+ *   SpeedConnected: boolean
+ *   SpeedRunning: boolean
+ *   SpeedTested: boolean
+ *   SpeedHasSlowProviders: boolean
+ *   SpeedButton: string
+ *   SpeedRows: AdvancedSpeedRowList | null
+ */
+
+/* AdvancedSpeedRow (json):
+ *   ClientId: string (uuid) | null
+ *   Place: string
+ *   State: string
+ *   HasLatency: boolean
+ *   LatencyMillis: number
+ *   HasSpeed: boolean
+ *   SpeedMbps: number
+ *   Slow: boolean
+ *   Removable: boolean
+ *   Indicator: string
+ *   IndicatorProgress: number
+ *   Tone: string
+ */
+
+/* AdvancedSpeedRowList (json):
+ *   = AdvancedSpeedRow | null[]
  */
 
 /* AdvancedSummaryItem (json):

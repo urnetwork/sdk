@@ -123,6 +123,7 @@ var behavioralTypes = map[string]bool{
 
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,
+	"AdvancedSettingsViewController":      true,
 	"BlockActionViewController":           true,
 	"DnsLookupViewController":             true,
 	"ConnectViewController":               true,
