@@ -1126,6 +1126,16 @@ func (self *cAdapterCryptoPaymentStatusCallback) Result(result *sdk.CryptoPaymen
 	}
 }
 
+type cAdapterDataLeaderboardListener struct {
+	cbDataLeaderboardChanged C.urnet_data_leaderboard_cb
+	userData                 unsafe.Pointer
+}
+
+func (self *cAdapterDataLeaderboardListener) DataLeaderboardChanged() {
+	defer cgoGuard("urnet_data_leaderboard_cb")
+	C.urnet_invoke_data_leaderboard(self.cbDataLeaderboardChanged, self.userData)
+}
+
 type cAdapterDefaultLocationChangeListener struct {
 	cbDefaultLocationChanged C.urnet_default_location_change_cb
 	userData                 unsafe.Pointer
@@ -6522,6 +6532,20 @@ func urnet_api_open_network_menu_view_controller(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_points_leaderboard_view_controller
+func urnet_api_open_points_leaderboard_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_points_leaderboard_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_points_leaderboard_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenPointsLeaderboardViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_pro_features_view_controller
 func urnet_api_open_pro_features_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_pro_features_view_controller")
@@ -11354,6 +11378,97 @@ func urnet_crypto_wallet_suggestions(asset *C.char) *C.char {
 	return cJson(r0, "urnet_crypto_wallet_suggestions")
 }
 
+//export urnet_data_leaderboard_view_controller_add_data_leaderboard_listener
+func urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(self C.uint64_t, listener_data_leaderboard_changed C.urnet_data_leaderboard_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_add_data_leaderboard_listener")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_add_data_leaderboard_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.DataLeaderboardListener
+	if listener_data_leaderboard_changed != nil {
+		listener_ = &cAdapterDataLeaderboardListener{cbDataLeaderboardChanged: listener_data_leaderboard_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddDataLeaderboardListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_data_leaderboard_view_controller_close
+func urnet_data_leaderboard_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_close")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_data_leaderboard_view_controller_get_earners
+func urnet_data_leaderboard_view_controller_get_earners(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_get_earners")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_get_earners")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetEarners()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_data_leaderboard_view_controller_get_earners")
+}
+
+//export urnet_data_leaderboard_view_controller_get_load
+func urnet_data_leaderboard_view_controller_get_load(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_get_load")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_get_load")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetLoad()
+	return cString(string(r0))
+}
+
+//export urnet_data_leaderboard_view_controller_is_refreshing
+func urnet_data_leaderboard_view_controller_is_refreshing(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_is_refreshing")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_is_refreshing")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsRefreshing()
+	return C.bool(r0)
+}
+
+//export urnet_data_leaderboard_view_controller_refresh
+func urnet_data_leaderboard_view_controller_refresh(self C.uint64_t) {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_refresh")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_refresh")
+	if !ok {
+		return
+	}
+	self_.Refresh()
+}
+
+//export urnet_data_leaderboard_view_controller_start
+func urnet_data_leaderboard_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_start")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_data_leaderboard_view_controller_stop
+func urnet_data_leaderboard_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_data_leaderboard_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.DataLeaderboardViewController](uint64(self), "urnet_data_leaderboard_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
 //export urnet_decode_microsoft_sign_in_attempt
 func urnet_decode_microsoft_sign_in_attempt(encoded *C.char, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_decode_microsoft_sign_in_attempt")
@@ -14241,6 +14356,24 @@ func urnet_device_local_close_crypto_invoice_view_controller(self C.uint64_t, vc
 	self_.CloseCryptoInvoiceViewController(vc_)
 }
 
+//export urnet_device_local_close_data_leaderboard_view_controller
+func urnet_device_local_close_data_leaderboard_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_local_close_data_leaderboard_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_close_data_leaderboard_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.DataLeaderboardViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.DataLeaderboardViewController](uint64(vc), "urnet_device_local_close_data_leaderboard_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseDataLeaderboardViewController(vc_)
+}
+
 //export urnet_device_local_close_devices_view_controller
 func urnet_device_local_close_devices_view_controller(self C.uint64_t, vc C.uint64_t) {
 	defer cgoGuard("urnet_device_local_close_devices_view_controller")
@@ -15030,6 +15163,20 @@ func urnet_device_local_open_crypto_invoice_view_controller(self C.uint64_t) C.u
 		return 0
 	}
 	r0 := self_.OpenCryptoInvoiceViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_local_open_data_leaderboard_view_controller
+func urnet_device_local_open_data_leaderboard_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_data_leaderboard_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_data_leaderboard_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenDataLeaderboardViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -16543,6 +16690,24 @@ func urnet_device_remote_close_crypto_invoice_view_controller(self C.uint64_t, v
 	self_.CloseCryptoInvoiceViewController(vc_)
 }
 
+//export urnet_device_remote_close_data_leaderboard_view_controller
+func urnet_device_remote_close_data_leaderboard_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_remote_close_data_leaderboard_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_close_data_leaderboard_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.DataLeaderboardViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.DataLeaderboardViewController](uint64(vc), "urnet_device_remote_close_data_leaderboard_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseDataLeaderboardViewController(vc_)
+}
+
 //export urnet_device_remote_close_devices_view_controller
 func urnet_device_remote_close_devices_view_controller(self C.uint64_t, vc C.uint64_t) {
 	defer cgoGuard("urnet_device_remote_close_devices_view_controller")
@@ -17110,6 +17275,20 @@ func urnet_device_remote_open_crypto_invoice_view_controller(self C.uint64_t) C.
 		return 0
 	}
 	r0 := self_.OpenCryptoInvoiceViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_data_leaderboard_view_controller
+func urnet_device_remote_open_data_leaderboard_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_data_leaderboard_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_data_leaderboard_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenDataLeaderboardViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -24771,6 +24950,28 @@ func urnet_points_leaderboard_view_controller_is_loading(self C.uint64_t) C.bool
 	return C.bool(r0)
 }
 
+//export urnet_points_leaderboard_view_controller_is_saving_emoji_tag
+func urnet_points_leaderboard_view_controller_is_saving_emoji_tag(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_points_leaderboard_view_controller_is_saving_emoji_tag")
+	self_, ok := resolveHandle[*sdk.PointsLeaderboardViewController](uint64(self), "urnet_points_leaderboard_view_controller_is_saving_emoji_tag")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsSavingEmojiTag()
+	return C.bool(r0)
+}
+
+//export urnet_points_leaderboard_view_controller_is_setting_public
+func urnet_points_leaderboard_view_controller_is_setting_public(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_points_leaderboard_view_controller_is_setting_public")
+	self_, ok := resolveHandle[*sdk.PointsLeaderboardViewController](uint64(self), "urnet_points_leaderboard_view_controller_is_setting_public")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsSettingPublic()
+	return C.bool(r0)
+}
+
 //export urnet_points_leaderboard_view_controller_last_loaded_position
 func urnet_points_leaderboard_view_controller_last_loaded_position(self C.uint64_t) C.int64_t {
 	defer cgoGuard("urnet_points_leaderboard_view_controller_last_loaded_position")
@@ -24830,6 +25031,36 @@ func urnet_points_leaderboard_view_controller_seek_to_rank(self C.uint64_t, rank
 		return
 	}
 	self_.SeekToRank(int(int64(rank)))
+}
+
+//export urnet_points_leaderboard_view_controller_set_emoji_tag
+func urnet_points_leaderboard_view_controller_set_emoji_tag(self C.uint64_t, tag *C.char, callback_result C.urnet_set_emoji_tag_cb, callback_user_data unsafe.Pointer) C.bool {
+	defer cgoGuard("urnet_points_leaderboard_view_controller_set_emoji_tag")
+	self_, ok := resolveHandle[*sdk.PointsLeaderboardViewController](uint64(self), "urnet_points_leaderboard_view_controller_set_emoji_tag")
+	if !ok {
+		return C.bool(false)
+	}
+	var callback_ sdk.SetEmojiTagCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSetEmojiTagCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	r0 := self_.SetEmojiTag(goString(tag), callback_)
+	return C.bool(r0)
+}
+
+//export urnet_points_leaderboard_view_controller_set_public
+func urnet_points_leaderboard_view_controller_set_public(self C.uint64_t, isPublic C.bool, callback_result C.urnet_set_points_leaderboard_public_cb, callback_user_data unsafe.Pointer) C.bool {
+	defer cgoGuard("urnet_points_leaderboard_view_controller_set_public")
+	self_, ok := resolveHandle[*sdk.PointsLeaderboardViewController](uint64(self), "urnet_points_leaderboard_view_controller_set_public")
+	if !ok {
+		return C.bool(false)
+	}
+	var callback_ sdk.SetPointsLeaderboardPublicCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSetPointsLeaderboardPublicCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	r0 := self_.SetPublic(bool(isPublic), callback_)
+	return C.bool(r0)
 }
 
 //export urnet_points_leaderboard_view_controller_set_sort

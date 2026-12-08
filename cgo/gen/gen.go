@@ -133,6 +133,7 @@ var behavioralTypes = map[string]bool{
 	"SubscriptionBalanceViewController":   true,
 	"ContractDetailsViewController":       true,
 	"ClientSessionViewController":         true,
+	"DataLeaderboardViewController":       true,
 	"DevicesViewController":               true,
 	"ManageDevicesViewController":         true,
 	"NetworkMenuViewController":           true,
