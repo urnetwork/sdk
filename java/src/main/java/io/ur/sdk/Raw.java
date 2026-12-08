@@ -697,9 +697,11 @@ public interface Raw extends Library {
   long urnet_connect_start_gate_add_change_listener(long a0, urnet_connect_start_gate_cb a1, Pointer a2);
   Pointer urnet_connect_start_gate_admit_connect(long a0, String a1, urnet_connect_admission_cb a2, Pointer a3);
   void urnet_connect_start_gate_cancel_start_wait(long a0);
+  byte urnet_connect_start_gate_get_balance_exhausted(long a0);
   byte urnet_connect_start_gate_get_insufficient_balance(long a0);
   byte urnet_connect_start_gate_get_out_of_balance(long a0);
   byte urnet_connect_start_gate_get_start_waiting(long a0);
+  void urnet_connect_start_gate_refresh_balance_if_stale(long a0);
   void urnet_connect_start_gate_set_account_balance(long a0, long a1, long a2, byte a3, long a4);
   void urnet_connect_start_gate_set_account_pro(long a0, byte a1);
   void urnet_connect_start_gate_set_confirming_purchase(long a0, byte a1);
@@ -1670,6 +1672,7 @@ public interface Raw extends Library {
   long urnet_provider_status_view_controller_get_appearance_total(long a0);
   Pointer urnet_provider_status_view_controller_get_appearances(long a0);
   Pointer urnet_provider_status_view_controller_get_appearances_per_minute(long a0);
+  Pointer urnet_provider_status_view_controller_get_demand_view(long a0);
   byte urnet_provider_status_view_controller_get_is_loaded(long a0);
   byte urnet_provider_status_view_controller_get_is_loading(long a0);
   Pointer urnet_provider_status_view_controller_get_last_fetch_error(long a0);
@@ -1926,8 +1929,10 @@ public interface Raw extends Library {
   long urnet_compare_points_leaderboard_rows(String a0, String a1, String a2);
   long urnet_compare_points_leaderboard_values(String a0, String a1, String a2);
   Pointer urnet_compute_price_equivalent(double a0, double a1, long a2);
+  Pointer urnet_connect_dot_tone_for(String a0, String a1);
   Pointer urnet_connect_link_url(String a0, String a1, String a2);
   Pointer urnet_connect_main_control_for(byte a0, byte a1, byte a2, byte a3, byte a4);
+  Pointer urnet_connect_status_notice_for(byte a0);
   Pointer urnet_connection_region_order(String a0, String a1, String a2);
   Pointer urnet_copy_dns_resolver_settings(String a0);
   Pointer urnet_create_payment_reference();
@@ -1961,11 +1966,14 @@ public interface Raw extends Library {
   Pointer urnet_default_provider_transport_settings();
   Pointer urnet_default_proxy_config();
   Pointer urnet_default_proxy_device_settings();
+  Pointer urnet_default_referral_snapshot();
   Pointer urnet_default_sign_in_methods();
   Pointer urnet_default_sn_chain_settings();
   long urnet_default_transport_mode_priority(String a0);
   Pointer urnet_default_transport_settings();
   Pointer urnet_default_tunnel_dns_setting();
+  Pointer urnet_default_verify_resend_settings();
+  Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2);
   Pointer urnet_describe_dns_lookup(String a0);
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);
@@ -2160,11 +2168,13 @@ public interface Raw extends Library {
   Pointer urnet_pro_features_status_for(String a0);
   Pointer urnet_product_updates_email_problem(String a0);
   Pointer urnet_product_updates_set_result_error(String a0);
+  Pointer urnet_provider_demand_view_for(byte a0, byte a1, String a2);
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);
   Pointer urnet_purchase_report_error_code(String a0);
   Pointer urnet_purchase_report_store_id(String a0, String a1);
   Pointer urnet_record_tunnel_recovery_stage(String a0, String a1, byte a2, byte a3, byte a4, long a5, long a6);
+  Pointer urnet_redeemed_balance_codes_of(String a0);
   Pointer urnet_reengage_reasons();
   Pointer urnet_reengage_reminder_keys();
   byte urnet_referral_code_complete(String a0);
@@ -2198,6 +2208,7 @@ public interface Raw extends Library {
   Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3);
   void urnet_sn_claims_for(String a0, String a1, long a2, urnet_sn_claims_cb a3, Pointer a4);
   Pointer urnet_sn_claims_read_error_kind(String a0, String a1);
+  Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2);
   Pointer urnet_sn_ctf_client_of(String a0);
   Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2);
   Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1);

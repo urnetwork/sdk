@@ -372,7 +372,72 @@ func jsReferralCodeViewController(
 		}
 		return jsSub(vc.AddReferralCodeFetchErrorListener(&jsMessageListener{cb}))
 	})
+
+	// The referral program as the screens draw it, through its json tags:
+	// load_state (loading, loaded, failed), the code and the counts
+	// (referral_code, total_referrals, paid_referrals, earned_gib_per_day,
+	// capped), the terms with the display defaults (max_referrals,
+	// bonus_gib_per_day, referred_bonus_gib_per_day), has_referral_network,
+	// and the referral network (referral_network_state: loading, none, linked
+	// or failed; referral_network_name; referral_network_updating). start()
+	// polls it every 30 s until stop().
+	m["getSnapshot"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetSnapshot())
+	})
+	m["addSnapshotListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddSnapshotListener(&jsReferralSnapshotListener{cb}))
+	})
+	// Try again for the code and counts: a failure shows loading while it reads
+	m["retry"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.Retry()
+		return js.Null()
+	})
+	// looks the referral network up: when its screen opens, and its Try again
+	m["refreshReferralNetwork"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.RefreshReferralNetwork()
+		return js.Null()
+	})
+	// (code, outcome => {}) links the referral network whose code it is;
+	// false, and no outcome, for an incomplete code or while a change is in
+	// flight. The outcome is linked, invalid, capped or failed.
+	m["updateReferralNetwork"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		var callback sdk.ReferralNetworkUpdateCallback
+		if 1 < len(args) && args[1].Type() == js.TypeFunction {
+			callback = &jsReferralNetworkUpdateCallback{args[1]}
+		}
+		return vc.UpdateReferralNetwork(stringArg(args, 0), callback)
+	})
+	// (outcome => {}) unlinks the referral network while one is linked; the
+	// outcome is unlinked or failed
+	m["unlinkReferralNetwork"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		var callback sdk.ReferralNetworkUpdateCallback
+		if cb, ok := funcArg(args); ok {
+			callback = &jsReferralNetworkUpdateCallback{cb}
+		}
+		return vc.UnlinkReferralNetwork(callback)
+	})
+	// the update form's gate: a code of 6 characters once trimmed and
+	// upper-cased
+	m["referralCodeComplete"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return sdk.ReferralCodeComplete(stringArg(args, 0))
+	})
 	return js.ValueOf(m)
+}
+
+type jsReferralSnapshotListener struct{ cb js.Value }
+
+func (self *jsReferralSnapshotListener) ReferralSnapshotChanged(snapshot *sdk.ReferralSnapshot) {
+	self.cb.Invoke(jsJson(snapshot))
+}
+
+type jsReferralNetworkUpdateCallback struct{ cb js.Value }
+
+func (self *jsReferralNetworkUpdateCallback) ReferralNetworkUpdated(outcome string) {
+	self.cb.Invoke(outcome)
 }
 
 type jsReferralCodeListener struct{ cb js.Value }
