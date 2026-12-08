@@ -4,6 +4,7 @@ import com.sun.jna.*;
 import com.sun.jna.ptr.*;
 public interface Raw extends Library {
   interface urnet_account_epochs_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_account_points_snapshot_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_account_preferences_get_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_account_preferences_set_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_account_sign_in_required_cb extends Callback { void invoke(Pointer a0); }
@@ -323,6 +324,11 @@ public interface Raw extends Library {
   byte urnet_device_get_public_identity_key(long a0, Pointer a1, IntByReference a2);
   byte urnet_packet_batch_get(long a0, long a1, Pointer a2, IntByReference a3);
   void urnet_device_local_start_hotspot_proxy(long a0);
+  long urnet_account_points_view_controller_add_snapshot_listener(long a0, urnet_account_points_snapshot_cb a1, Pointer a2);
+  void urnet_account_points_view_controller_close(long a0);
+  Pointer urnet_account_points_view_controller_get_payment_points(long a0, String a1);
+  Pointer urnet_account_points_view_controller_get_snapshot(long a0);
+  void urnet_account_points_view_controller_refresh(long a0);
   long urnet_account_preferences_view_controller_add_allow_product_updates_listener(long a0, urnet_allow_product_updates_cb a1, Pointer a2);
   long urnet_account_preferences_view_controller_add_product_updates_view_listener(long a0, urnet_product_updates_view_cb a1, Pointer a2);
   void urnet_account_preferences_view_controller_close(long a0);
@@ -449,6 +455,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_click(long a0, String a1, urnet_onboarding_click_cb a2, Pointer a3);
   void urnet_api_onboarding_feedback_token(long a0, String a1, long a2, String a3, urnet_onboarding_feedback_token_cb a4, Pointer a5);
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
+  long urnet_api_open_account_points_view_controller(long a0);
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_crash_report_view_controller(long a0, long a1);
@@ -1890,6 +1897,9 @@ public interface Raw extends Library {
   Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0);
   Pointer urnet_x_sign_in_attempt_get_state(long a0);
   Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1);
+  Pointer urnet_account_points_load_after_read(String a0, byte a1);
+  Pointer urnet_account_points_payment_sums_of(String a0, String a1);
+  Pointer urnet_account_points_sums_of(String a0);
   double urnet_alpha_from_rao(long a0);
   byte urnet_auth_email_change_error_ends_request(String a0);
   Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2);

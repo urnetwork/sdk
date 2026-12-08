@@ -7,6 +7,8 @@
 
 typedef void (*urnet_account_epochs_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_account_epochs(urnet_account_epochs_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_account_points_snapshot_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_account_points_snapshot(urnet_account_points_snapshot_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_account_preferences_get_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_account_preferences_get(urnet_account_preferences_get_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_account_preferences_set_cb)(void* user_data, const char* result_json, const char* err_param);
