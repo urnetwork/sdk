@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -36,13 +37,17 @@ const (
 	// prints it, in groups and in lower case
 	balanceCodeRedeemTestSecret = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	balanceCodeRedeemTestTyped  = "abcd efgh-ijkl mnop qrst uvwx yz"
-	// the server's refusals
-	balanceCodeRedeemTestUnknown  = `{"error":{"message":"Unknown balance code."}}`
-	balanceCodeRedeemTestRedeemed = `{"error":{"message":"Balance code already redeemed."}}`
+	// the server's refusals: a redeemed code's with its code, and as a
+	// server before the code words it
+	balanceCodeRedeemTestUnknown         = `{"error":{"message":"Unknown balance code."}}`
+	balanceCodeRedeemTestRedeemed        = `{"error":{"code":"already_redeemed","message":"Balance code already redeemed."}}`
+	balanceCodeRedeemTestRedeemedInWords = `{"error":{"message":"Balance code already redeemed."}}`
 	// the network's list with the code as a data code, and as a gift's year
 	balanceCodeRedeemTestDataList = `{"balance_codes":[{"secret":"ABCDEFGHIJKLMNOPQRSTUVWXYZ","kind":"data","balance_byte_count":1000000000}]}`
 	balanceCodeRedeemTestGiftList = `{"balance_codes":[{"secret":"ABCDEFGHIJKLMNOPQRSTUVWXYZ","kind":"pro_gift","balance_byte_count":0,"end_time":"2027-12-08T00:00:00Z","pro_days":365}]}`
 	balanceCodeRedeemTestNoList   = `{"balance_codes":[]}`
+	// no codes, as a server may send them
+	balanceCodeRedeemTestNullList = `{"balance_codes":null}`
 )
 
 // A credited redeem: a data code's bytes, or a gift code's year with no bytes.
@@ -75,19 +80,42 @@ func TestBalanceCodeRedeemClassificationForADataCodeAlreadyHeld(t *testing.T) {
 }
 
 // A gift code this network already holds, after a refusal or a lost answer,
-// is redeemed: its year of Pro is this network's, with only its end known.
+// is redeemed: its year of Pro is this network's, the year the list gives
+// (its end, and its start pro_days before), queued while that start is
+// ahead. Before, the year had only its end, so a queued year read as one
+// that starts now.
 func TestBalanceCodeRedeemClassificationForAGiftAlreadyHeld(t *testing.T) {
 	list := balanceCodeRedeemList(t, balanceCodeRedeemTestGiftList)
-	for _, answer := range []*RedeemBalanceCodeResult{
-		balanceCodeRedeemAnswer(t, balanceCodeRedeemTestRedeemed),
-		nil,
+	end := time.Date(2027, 12, 8, 0, 0, 0, 0, time.UTC)
+	start := end.Add(-365 * 24 * time.Hour)
+	for _, c := range []struct {
+		now    time.Time
+		queued bool
+	}{
+		{start.Add(time.Hour), false},
+		// a minute's slack: a year that starts now is not queued
+		{start.Add(-30 * time.Second), false},
+		{start.Add(-30 * 24 * time.Hour), true},
 	} {
-		classification := BalanceCodeRedeemClassificationFor(answer, list, balanceCodeRedeemTestTyped)
-		if classification.Outcome != BalanceCodeRedeemOutcomeRedeemed || classification.Pro == nil ||
-			classification.Pro.StartTime != nil || classification.Pro.EndTime == nil || classification.Pro.Queued ||
-			classification.AddedByteCount != 0 {
-			t.Errorf("answer %+v: %+v", answer, classification)
+		for _, answer := range []*RedeemBalanceCodeResult{
+			balanceCodeRedeemAnswer(t, balanceCodeRedeemTestRedeemed),
+			balanceCodeRedeemAnswer(t, balanceCodeRedeemTestRedeemedInWords),
+			nil,
+		} {
+			classification := balanceCodeRedeemClassificationAt(answer, list, balanceCodeRedeemTestTyped, c.now)
+			if classification.Outcome != BalanceCodeRedeemOutcomeRedeemed || classification.Pro == nil ||
+				classification.Pro.StartTime == nil || !classification.Pro.StartTime.toTime().Equal(start) ||
+				classification.Pro.EndTime == nil || !classification.Pro.EndTime.toTime().Equal(end) ||
+				classification.Pro.Queued != c.queued || classification.AddedByteCount != 0 {
+				t.Errorf("now %s, answer %+v: %+v", c.now, answer, classification)
+			}
 		}
+	}
+	// a gift the list gives no days for has its end alone, and is not queued
+	noDays := balanceCodeRedeemList(t, `{"balance_codes":[{"secret":"ABCDEFGHIJKLMNOPQRSTUVWXYZ","kind":"pro_gift","end_time":"2027-12-08T00:00:00Z"}]}`)
+	if classification := balanceCodeRedeemClassificationAt(nil, noDays, balanceCodeRedeemTestTyped, start.Add(-30*24*time.Hour)); classification.Pro == nil ||
+		classification.Pro.StartTime != nil || classification.Pro.EndTime == nil || classification.Pro.Queued {
+		t.Errorf("no days: %+v", classification)
 	}
 }
 
@@ -107,13 +135,66 @@ func TestBalanceCodeRedeemClassificationForATransportFailure(t *testing.T) {
 }
 
 // A code the server says is redeemed that is not on this network's list
-// (another network redeemed the gift) is "already redeemed". Apple called it
-// invalid.
+// (another network redeemed the gift) is its own outcome, redeemed_elsewhere,
+// which the apps word as another account's code. Before, it was "already
+// redeemed", whose line says the data is already on the balance; Apple called
+// it invalid. The refusal is read by its code, and by its words from a server
+// before the code. When the list did not load, who holds the code is not
+// known: "already redeemed".
 func TestBalanceCodeRedeemClassificationForAnotherNetworksCode(t *testing.T) {
-	for _, list := range []*RedeemedBalanceCodeList{nil, balanceCodeRedeemList(t, balanceCodeRedeemTestNoList)} {
-		classification := BalanceCodeRedeemClassificationFor(balanceCodeRedeemAnswer(t, balanceCodeRedeemTestRedeemed), list, balanceCodeRedeemTestTyped)
-		if classification.Outcome != BalanceCodeRedeemOutcomeAlreadyRedeemed {
-			t.Errorf("list %v: %+v", list, classification)
+	read := []*RedeemedBalanceCodeList{
+		balanceCodeRedeemList(t, balanceCodeRedeemTestNoList),
+		balanceCodeRedeemList(t, balanceCodeRedeemTestDataList),
+	}
+	other := `{"balance_codes":[{"secret":"ZZZZZZZZZZZZZZZZZZZZZZZZZZ","kind":"pro_gift","end_time":"2027-12-08T00:00:00Z","pro_days":365}]}`
+	read = append(read, balanceCodeRedeemList(t, other))
+	for _, body := range []string{
+		balanceCodeRedeemTestRedeemed,
+		balanceCodeRedeemTestRedeemedInWords,
+		// the code is read, whatever the words
+		`{"error":{"code":"already_redeemed","message":"Code utilisé."}}`,
+	} {
+		for _, list := range read[:1] {
+			classification := BalanceCodeRedeemClassificationFor(balanceCodeRedeemAnswer(t, body), list, balanceCodeRedeemTestTyped)
+			if classification.Outcome != BalanceCodeRedeemOutcomeRedeemedElsewhere || classification.Pro != nil || classification.AddedByteCount != 0 {
+				t.Errorf("%s, list %v: %+v", body, list, classification)
+			}
+		}
+		if classification := BalanceCodeRedeemClassificationFor(balanceCodeRedeemAnswer(t, body), read[2], balanceCodeRedeemTestTyped); classification.Outcome != BalanceCodeRedeemOutcomeRedeemedElsewhere {
+			t.Errorf("%s, another code on the list: %+v", body, classification)
+		}
+		if classification := BalanceCodeRedeemClassificationFor(balanceCodeRedeemAnswer(t, body), nil, balanceCodeRedeemTestTyped); classification.Outcome != BalanceCodeRedeemOutcomeAlreadyRedeemed {
+			t.Errorf("%s, no list: %+v", body, classification)
+		}
+	}
+	// this network's own data code stays "already redeemed"
+	if classification := BalanceCodeRedeemClassificationFor(balanceCodeRedeemAnswer(t, balanceCodeRedeemTestRedeemed), read[1], balanceCodeRedeemTestTyped); classification.Outcome != BalanceCodeRedeemOutcomeAlreadyRedeemed {
+		t.Errorf("this network's data code: %+v", classification)
+	}
+	// a refusal with another code is never read by its words
+	if classification := BalanceCodeRedeemClassificationFor(balanceCodeRedeemAnswer(t, `{"error":{"code":"some_future_code","message":"Balance code already redeemed."}}`), read[0], balanceCodeRedeemTestTyped); classification.Outcome != BalanceCodeRedeemOutcomeInvalid {
+		t.Errorf("another code: %+v", classification)
+	}
+}
+
+// The list a read answers, as the classification takes it: none for no
+// answer or a refusal, and a list, empty too, for an answer, whether the
+// server sends no codes as [] or as null.
+func TestRedeemedBalanceCodesOf(t *testing.T) {
+	if RedeemedBalanceCodesOf(nil) != nil {
+		t.Error("no answer has a list")
+	}
+	refused := &GetNetworkRedeemedBalanceCodesResult{Error: &GetNetworkRedeemedBalanceCodesError{Message: "no"}}
+	if RedeemedBalanceCodesOf(refused) != nil {
+		t.Error("a refusal has a list")
+	}
+	for _, body := range []string{balanceCodeRedeemTestNoList, balanceCodeRedeemTestNullList, `{}`} {
+		var result GetNetworkRedeemedBalanceCodesResult
+		if err := json.Unmarshal([]byte(body), &result); err != nil {
+			t.Fatal(err)
+		}
+		if list := RedeemedBalanceCodesOf(&result); list == nil || list.Len() != 0 {
+			t.Errorf("%s: list %v", body, list)
 		}
 	}
 }
@@ -166,7 +247,10 @@ func TestRedeemBalanceCodeAndClassify(t *testing.T) {
 	}{
 		{"credited", http.StatusOK, `{"transfer_balance":{"balance_byte_count":1000000000}}`, balanceCodeRedeemTestNoList, BalanceCodeRedeemOutcomeRedeemed, false},
 		{"a data code already held", http.StatusOK, balanceCodeRedeemTestUnknown, balanceCodeRedeemTestDataList, BalanceCodeRedeemOutcomeAlreadyRedeemed, true},
-		{"another network's gift", http.StatusOK, balanceCodeRedeemTestRedeemed, balanceCodeRedeemTestNoList, BalanceCodeRedeemOutcomeAlreadyRedeemed, true},
+		{"another network's gift", http.StatusOK, balanceCodeRedeemTestRedeemed, balanceCodeRedeemTestNoList, BalanceCodeRedeemOutcomeRedeemedElsewhere, true},
+		{"another network's gift, from a server before the code", http.StatusOK, balanceCodeRedeemTestRedeemedInWords, balanceCodeRedeemTestNoList, BalanceCodeRedeemOutcomeRedeemedElsewhere, true},
+		{"another network's gift, no codes as null", http.StatusOK, balanceCodeRedeemTestRedeemed, balanceCodeRedeemTestNullList, BalanceCodeRedeemOutcomeRedeemedElsewhere, true},
+		{"a redeemed code, the list unread", http.StatusOK, balanceCodeRedeemTestRedeemed, `boom`, BalanceCodeRedeemOutcomeAlreadyRedeemed, true},
 		{"a lost answer for a gift", http.StatusInternalServerError, `boom`, balanceCodeRedeemTestGiftList, BalanceCodeRedeemOutcomeRedeemed, true},
 		{"a lost answer", http.StatusInternalServerError, `boom`, balanceCodeRedeemTestNoList, BalanceCodeRedeemOutcomeUnknown, true},
 		{"an unknown code", http.StatusOK, balanceCodeRedeemTestUnknown, balanceCodeRedeemTestNoList, BalanceCodeRedeemOutcomeInvalid, true},

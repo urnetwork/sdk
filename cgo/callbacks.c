@@ -221,6 +221,10 @@ void urnet_invoke_commit(urnet_commit_cb cb, void* user_data, bool success) {
 	cb(user_data, success);
 }
 
+void urnet_invoke_connect_admission(urnet_connect_admission_cb cb, void* user_data, const char* admission) {
+	cb(user_data, admission);
+}
+
 void urnet_invoke_connect_change(urnet_connect_change_cb cb, void* user_data, bool connect_enabled) {
 	cb(user_data, connect_enabled);
 }
@@ -231,6 +235,10 @@ void urnet_invoke_connect_location_change(urnet_connect_location_change_cb cb, v
 
 void urnet_invoke_connect_snapshot(urnet_connect_snapshot_cb cb, void* user_data, const char* snapshot_json) {
 	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_connect_start_gate(urnet_connect_start_gate_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_connected_provider_location_change(urnet_connected_provider_location_change_cb cb, void* user_data) {
@@ -255,6 +263,10 @@ void urnet_invoke_contract_stats_change(urnet_contract_stats_change_cb cb, void*
 
 void urnet_invoke_contract_status_change(urnet_contract_status_change_cb cb, void* user_data, const char* contract_status_json) {
 	cb(user_data, contract_status_json);
+}
+
+void urnet_invoke_crash_report(urnet_crash_report_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_create_account_wallet(urnet_create_account_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {
@@ -283,6 +295,10 @@ void urnet_invoke_crypto_payment_intent(urnet_crypto_payment_intent_cb cb, void*
 
 void urnet_invoke_crypto_payment_status(urnet_crypto_payment_status_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_data_leaderboard(urnet_data_leaderboard_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_default_location_change(urnet_default_location_change_cb cb, void* user_data, const char* location_json) {
@@ -725,12 +741,24 @@ void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* use
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_referral_code_entry(urnet_referral_code_entry_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
 }
 
 void urnet_invoke_referral_code(urnet_referral_code_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_referral_network_update(urnet_referral_network_update_cb cb, void* user_data, const char* outcome) {
+	cb(user_data, outcome);
+}
+
+void urnet_invoke_referral_snapshot(urnet_referral_snapshot_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_refresh_jwt(urnet_refresh_jwt_cb cb, void* user_data, const char* result_json, const char* err_param) {
@@ -999,6 +1027,10 @@ void urnet_invoke_subscription_balance_change(urnet_subscription_balance_change_
 
 void urnet_invoke_subscription_balance_fetch_error(urnet_subscription_balance_fetch_error_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_subscription_balance_refresh(urnet_subscription_balance_refresh_cb cb, void* user_data, bool ok_param) {
+	cb(user_data, ok_param);
 }
 
 void urnet_invoke_subscription_create_payment_id(urnet_subscription_create_payment_id_cb cb, void* user_data, const char* result_json, const char* err_param) {

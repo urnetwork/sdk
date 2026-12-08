@@ -3,6 +3,7 @@ package sdk
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 
@@ -37,6 +38,33 @@ const (
 	// the validator cannot measure the network, whatever its projection
 	SnTopLabelNotMeasurable = "not_measurable"
 )
+
+// M of server LEADERTOP.md Q13: the band either side of the Top 200 line in
+// which a network is close to it. The server labels a network borderline
+// within it (SnTopLabelMargin), so the two must agree: a fact of the board's
+// contract, not a tunable. A claimed fleet M or more below the line is at risk
+// as well (SnTopTile.DemotionWarning).
+const snTopCloseToLineMargin = 0.20
+
+// Whether a network is close to the Top 200 line, the one rule of every app's
+// claim prompt and Earnings tile (apple LEADERTOP.md §12; server LEADERTOP.md
+// Q13, Q17; owner, 2026-12-08: "Fix now, through the SDK"): its label says
+// borderline, or, while labels read "estimate" (before the board's measured
+// precision reaches 90%), its margin is within M of the line either way. A
+// label this sdk does not know reads as an estimate, the most cautious. Likely,
+// unlikely and not measurable are not close. Linux showed the claim prompt's
+// "close to the line" warning only on the borderline label, so never while
+// every row read "estimate".
+func SnTopCloseToLine(label string, margin float64) bool {
+	switch label {
+	case SnTopLabelBorderline:
+		return true
+	case SnTopLabelLikely, SnTopLabelUnlikely, SnTopLabelNotMeasurable:
+		return false
+	default:
+		return math.Abs(margin) < snTopCloseToLineMargin
+	}
+}
 
 // Why the validator cannot measure the caller's network (SnTopMe).
 const (
@@ -268,6 +296,10 @@ type SnTopRow struct {
 	// prompt the network to claim: measurable, position 200 or better, and no
 	// active claimed fleet. Apps use this flag rather than computing it.
 	ClaimPrompt bool `json:"claim_prompt"`
+	// close to the Top 200 line (SnTopCloseToLine): the claim prompt says so.
+	// The sdk decides it from Label and Margin as it decodes the row; the
+	// server does not send it.
+	CloseToLine bool `json:"close_to_line"`
 	// the caller's own network
 	IsMe bool `json:"is_me"`
 	// the network's claimed fleets; empty when it has not claimed. An
@@ -285,6 +317,7 @@ func (self *SnTopRow) UnmarshalJSON(b []byte) error {
 	if self.Fleets == nil {
 		self.Fleets = NewSnTopFleetList()
 	}
+	self.CloseToLine = SnTopCloseToLine(self.Label, self.Margin)
 	return nil
 }
 
@@ -417,11 +450,105 @@ func snTopUrl(apiUrl string, args *SnTopArgs) string {
 	return requestUrl
 }
 
+// The kind of the Earnings Top 200 tile (SnTopTile.Kind).
+const (
+	// no tile: no ranked standing, or neither prompted to claim nor claimed
+	SnTopTileKindNone = "none"
+	// the server prompts the network to claim (SnTopRow.ClaimPrompt)
+	SnTopTileKindClaim = "claim"
+	// the network holds a claimed fleet, at any position
+	SnTopTileKindClaimed = "claimed"
+)
+
+// What the Earnings Top 200 tile offers (SnTopTile.Action).
+const (
+	// nothing: no tile, or a claimed tile while fleet binding is closed
+	SnTopTileActionNone = "none"
+	// binding open, a claim tile: the claim flow, Claim your spot and Sign
+	// fleet binding, with the warning every claim prompt carries
+	SnTopTileActionClaim = "claim"
+	// binding closed, a claim tile: the note that claiming opens soon, and
+	// nothing that invites registering early (server LEADERTOP.md Q16)
+	SnTopTileActionClaimingSoon = "claiming_soon"
+	// binding open, a claimed tile: Sign fleet binding, which renews the
+	// binding each epoch window and lets new devices join
+	SnTopTileActionSign = "sign"
+)
+
+// What the Earnings Top 200 tile shows (apple LEADERTOP.md §8, §12; owner,
+// 2026-12-08: "Fix now, through the SDK"), decided from the caller's standing
+// as it is decoded (SnTopMeResult). Apple put a row with both the claim prompt
+// and fleets on the claim flow, and the other apps on its fleets; the server's
+// flag decides now, as the contract says apps use it.
+type SnTopTile struct {
+	// one of the SnTopTileKind* values
+	Kind string `json:"kind"`
+	// one of the SnTopTileAction* values
+	Action string `json:"action"`
+	// the network is close to the Top 200 line (SnTopRow.CloseToLine): a claim
+	// tile's claim flow says so
+	CloseToLine bool `json:"close_to_line"`
+	// a claimed tile warns that the spot is at risk: the network is close to
+	// the line, or M or more below it (owner, 2026-12-08: "Show the
+	// warning"); a claim tile never does
+	DemotionWarning bool `json:"demotion_warning"`
+}
+
+// The tile for the caller's standing `me` on `snapshot`: none without a ranked
+// row (position 0 is no rank) or with a board that has no snapshot yet. A row
+// the server prompts to claim is a claim tile, whatever fleets it lists: the
+// prompt means no active claimed fleet, so fleets listed beside it are not
+// active any more (apple LEADERTOP.md §12). Else a row with fleets is a claimed
+// tile, at any position, which warns while the spot is at risk. Android and
+// Apple warned only close to the line, Windows and Linux below it too.
+func snTopTileFor(me *SnTopMe, snapshot *SnTopSnapshot) *SnTopTile {
+	tile := &SnTopTile{Kind: SnTopTileKindNone, Action: SnTopTileActionNone}
+	if me == nil || me.Row == nil || me.Row.Position < 1 || snapshot == nil || snapshot.Id == "" {
+		return tile
+	}
+	row := me.Row
+	switch {
+	case row.ClaimPrompt:
+		tile.Kind = SnTopTileKindClaim
+		if snapshot.BindingOpen {
+			tile.Action = SnTopTileActionClaim
+		} else {
+			tile.Action = SnTopTileActionClaimingSoon
+		}
+	case row.Fleets != nil && 0 < row.Fleets.Len():
+		tile.Kind = SnTopTileKindClaimed
+		if snapshot.BindingOpen {
+			tile.Action = SnTopTileActionSign
+		}
+	default:
+		return tile
+	}
+	tile.CloseToLine = row.CloseToLine
+	if tile.Kind == SnTopTileKindClaimed {
+		tile.DemotionWarning = row.CloseToLine || row.Margin <= -snTopCloseToLineMargin
+	}
+	return tile
+}
+
 // SnTopMeResult is the caller's detail (GET /sn/top/me).
 type SnTopMeResult struct {
 	Snapshot *SnTopSnapshot `json:"snapshot"`
 	Me       *SnTopMe       `json:"me"`
-	Error    *ApiError      `json:"error,omitempty"`
+	// the Earnings tile for Me on Snapshot (snTopTileFor), which the sdk
+	// decides as it decodes the answer; never nil once decoded
+	Tile  *SnTopTile `json:"tile"`
+	Error *ApiError  `json:"error,omitempty"`
+}
+
+func (self *SnTopMeResult) UnmarshalJSON(b []byte) error {
+	type plain SnTopMeResult
+	var wire plain
+	if err := json.Unmarshal(b, &wire); err != nil {
+		return err
+	}
+	*self = SnTopMeResult(wire)
+	self.Tile = snTopTileFor(self.Me, self.Snapshot)
+	return nil
 }
 
 type SnTopMeCallback connect.ApiCallback[*SnTopMeResult]

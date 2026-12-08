@@ -49,6 +49,15 @@ const PointsLeaderboardPageSize = 50
 // after the check: a check-then-claim split let two LoadMore calls both pass
 // the "not loading" test and request the same cursor twice, appending the
 // page twice.
+//
+// The network's own flags, "show my network name" (the opt-in) and the emoji
+// tag, change through SetPublic and SetEmojiTag, which hold the changed value
+// in `GetMe` from the tap until a page asked after the change lands (owner
+// 2026-12-08: "Fix now, through the SDK"). Every app used to call the api
+// itself and then Refresh, and Refresh's first change event still carried the
+// old `me`, so the switch snapped back for one round trip; each app guarded
+// that with its own edit clock. A change that fails puts the server's value
+// back. The opt-in is the one source of the switch on every leaderboard tab.
 type PointsLeaderboardViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -85,6 +94,18 @@ type PointsLeaderboardViewController struct {
 	snapshotTime          *Time
 	errorMessage          string
 
+	// the opt-in and the emoji tag as SetPublic and SetEmojiTag set them, shown
+	// in `GetMe` over `me`'s until a page asked at or after the override
+	// generation lands; nil when `me` is the truth
+	publicOverride   *bool
+	emojiTagOverride *string
+	// the generation of the first page asked after the change was stored; 0
+	// while the change is in flight
+	publicOverrideGeneration   int
+	emojiTagOverrideGeneration int
+	settingPublic              bool
+	savingEmojiTag             bool
+
 	listeners *connect.CallbackList[PointsLeaderboardListener]
 }
 
@@ -107,6 +128,15 @@ func NewPointsLeaderboardViewControllerWithApi(ctx context.Context, api *Api) *P
 	vc := newPointsLeaderboardViewController(ctx, nil)
 	vc.api = api
 	return vc
+}
+
+// OpenPointsLeaderboardViewController opens the points leaderboard on this api
+// alone, for an app that holds no device while it is signed in without a
+// session (the Windows and Linux apps), so the board and the "show my network
+// name" switch it owns work from sign-in. An app opens one per sign-in and
+// closes it at sign out; it ends with the api.
+func (self *Api) OpenPointsLeaderboardViewController() *PointsLeaderboardViewController {
+	return NewPointsLeaderboardViewControllerWithApi(self.ctx, self)
 }
 
 func (self *PointsLeaderboardViewController) getApi() *Api {
@@ -481,6 +511,17 @@ func (self *PointsLeaderboardViewController) handlePage(
 	if request.mode == pointsLeaderboardReplace || result.Me != nil {
 		self.me = result.Me
 	}
+	if result.Me != nil {
+		// a page asked after a stored change carries it: `me` is the truth again
+		if !self.settingPublic && 0 < self.publicOverrideGeneration && self.publicOverrideGeneration <= generation {
+			self.publicOverride = nil
+			self.publicOverrideGeneration = 0
+		}
+		if !self.savingEmojiTag && 0 < self.emojiTagOverrideGeneration && self.emojiTagOverrideGeneration <= generation {
+			self.emojiTagOverride = nil
+			self.emojiTagOverrideGeneration = 0
+		}
+	}
 	self.totalRanked = result.TotalRanked
 	self.latestEpoch = result.LatestEpoch
 	self.epochMetricsKnown = true
@@ -526,11 +567,161 @@ func (self *PointsLeaderboardViewController) IsEndReached() bool {
 
 // GetMe is the caller's own row and opt-in state, nil when the api holds no
 // jwt or before the first page lands. It is set whether or not the network
-// opted in, so the header can always show its own stats.
+// opted in, so the header can always show its own stats. The opt-in and the
+// emoji tag are the ones SetPublic and SetEmojiTag set, from the tap until a
+// page asked after the change lands.
 func (self *PointsLeaderboardViewController) GetMe() *PointsLeaderboardMe {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.me
+	if self.me == nil || (self.publicOverride == nil && self.emojiTagOverride == nil) {
+		return self.me
+	}
+	me := *self.me
+	if self.publicOverride != nil {
+		me.PointsLeaderboardPublic = *self.publicOverride
+	}
+	if self.emojiTagOverride != nil && me.Row != nil {
+		row := *me.Row
+		row.EmojiTag = *self.emojiTagOverride
+		me.Row = &row
+	}
+	return &me
+}
+
+// IsSettingPublic is true while a SetPublic is in flight: the switch takes no
+// other change meanwhile.
+func (self *PointsLeaderboardViewController) IsSettingPublic() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.settingPublic
+}
+
+// IsSavingEmojiTag is true while a SetEmojiTag is in flight.
+func (self *PointsLeaderboardViewController) IsSavingEmojiTag() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.savingEmojiTag
+}
+
+// SetPublic opts the network in to the points leaderboard, or out: the "show
+// my network name" switch, on every leaderboard tab. `GetMe` shows the new
+// value from now on; on success the rows and `me` are read again and the value
+// stays until a page asked after the change lands, and on failure the server's
+// value comes back. Returns false, without a request or a callback, while
+// another SetPublic is in flight. The callback gets the api's answer after the
+// state has changed.
+func (self *PointsLeaderboardViewController) SetPublic(isPublic bool, callback SetPointsLeaderboardPublicCallback) bool {
+	begin := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.ctx.Err() != nil || self.settingPublic {
+			return false
+		}
+		self.settingPublic = true
+		self.publicOverride = &isPublic
+		self.publicOverrideGeneration = 0
+		return true
+	}()
+	if !begin {
+		return false
+	}
+	self.pointsLeaderboardChanged()
+
+	self.getApi().SetPointsLeaderboardPublic(
+		&SetPointsLeaderboardPublicArgs{
+			Public: isPublic,
+		},
+		SetPointsLeaderboardPublicCallback(connect.NewApiCallback[*SetPointsLeaderboardPublicResult](
+			func(result *SetPointsLeaderboardPublicResult, err error) {
+				ok := err == nil && result != nil && result.Error == nil
+				func() {
+					self.stateLock.Lock()
+					defer self.stateLock.Unlock()
+					self.settingPublic = false
+					if ok {
+						// the opt-in the server stored; the refresh below asks
+						// the first page that carries it
+						stored := result.PointsLeaderboardPublic
+						self.publicOverride = &stored
+						self.publicOverrideGeneration = self.generation + 1
+					} else {
+						self.publicOverride = nil
+						self.publicOverrideGeneration = 0
+					}
+				}()
+				if ok {
+					// the lists show or hide the own row's name
+					self.Refresh()
+				} else {
+					self.pointsLeaderboardChanged()
+				}
+				if callback != nil {
+					connect.HandleError(func() {
+						callback.Result(result, err)
+					})
+				}
+			},
+		)),
+	)
+	return true
+}
+
+// SetEmojiTag stores the network's emoji tag: one already normalized by
+// ValidateEmojiTag, or "" to clear it. Like SetPublic, `GetMe` shows the new
+// tag from now on, keeps the stored one until a page asked after the change
+// lands, and puts the server's tag back on failure. Returns false, without a
+// request or a callback, while another SetEmojiTag is in flight.
+func (self *PointsLeaderboardViewController) SetEmojiTag(tag string, callback SetEmojiTagCallback) bool {
+	begin := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.ctx.Err() != nil || self.savingEmojiTag {
+			return false
+		}
+		self.savingEmojiTag = true
+		self.emojiTagOverride = &tag
+		self.emojiTagOverrideGeneration = 0
+		return true
+	}()
+	if !begin {
+		return false
+	}
+	self.pointsLeaderboardChanged()
+
+	self.getApi().SetEmojiTag(
+		&SetEmojiTagArgs{
+			EmojiTag: tag,
+		},
+		SetEmojiTagCallback(connect.NewApiCallback[*SetEmojiTagResult](
+			func(result *SetEmojiTagResult, err error) {
+				ok := err == nil && result != nil && result.Error == nil
+				func() {
+					self.stateLock.Lock()
+					defer self.stateLock.Unlock()
+					self.savingEmojiTag = false
+					if ok {
+						stored := result.EmojiTag
+						self.emojiTagOverride = &stored
+						self.emojiTagOverrideGeneration = self.generation + 1
+					} else {
+						self.emojiTagOverride = nil
+						self.emojiTagOverrideGeneration = 0
+					}
+				}()
+				if ok {
+					self.Refresh()
+				} else {
+					self.pointsLeaderboardChanged()
+				}
+				if callback != nil {
+					connect.HandleError(func() {
+						callback.Result(result, err)
+					})
+				}
+			},
+		)),
+	)
+	return true
 }
 
 // GetErrorMessage is the last page's error, empty when the last page landed.
