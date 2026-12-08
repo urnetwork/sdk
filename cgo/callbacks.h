@@ -149,6 +149,8 @@ typedef void (*urnet_crypto_payment_intent_cb)(void* user_data, const char* resu
 void urnet_invoke_crypto_payment_intent(urnet_crypto_payment_intent_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_crypto_payment_status_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_crypto_payment_status(urnet_crypto_payment_status_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_data_leaderboard_cb)(void* user_data);
+void urnet_invoke_data_leaderboard(urnet_data_leaderboard_cb cb, void* user_data);
 typedef void (*urnet_default_location_change_cb)(void* user_data, const char* location_json);
 void urnet_invoke_default_location_change(urnet_default_location_change_cb cb, void* user_data, const char* location_json);
 typedef void (*urnet_delete_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -369,10 +371,16 @@ typedef void (*urnet_redeem_balance_code_and_classify_cb)(void* user_data, const
 void urnet_invoke_redeem_balance_code_and_classify(urnet_redeem_balance_code_and_classify_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_redeem_balance_code_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_referral_code_entry_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_referral_code_entry(urnet_referral_code_entry_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_referral_code_fetch_error_cb)(void* user_data, const char* p0);
 void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb cb, void* user_data, const char* p0);
 typedef void (*urnet_referral_code_cb)(void* user_data, const char* p0);
 void urnet_invoke_referral_code(urnet_referral_code_cb cb, void* user_data, const char* p0);
+typedef void (*urnet_referral_network_update_cb)(void* user_data, const char* outcome);
+void urnet_invoke_referral_network_update(urnet_referral_network_update_cb cb, void* user_data, const char* outcome);
+typedef void (*urnet_referral_snapshot_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_referral_snapshot(urnet_referral_snapshot_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_refresh_jwt_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_refresh_jwt(urnet_refresh_jwt_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_regenerate_seedphrase_cb)(void* user_data, const char* result_json, const char* err_param);

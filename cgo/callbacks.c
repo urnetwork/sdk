@@ -289,6 +289,10 @@ void urnet_invoke_crypto_payment_status(urnet_crypto_payment_status_cb cb, void*
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_data_leaderboard(urnet_data_leaderboard_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_default_location_change(urnet_default_location_change_cb cb, void* user_data, const char* location_json) {
 	cb(user_data, location_json);
 }
@@ -729,12 +733,24 @@ void urnet_invoke_redeem_balance_code(urnet_redeem_balance_code_cb cb, void* use
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_referral_code_entry(urnet_referral_code_entry_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_referral_code_fetch_error(urnet_referral_code_fetch_error_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
 }
 
 void urnet_invoke_referral_code(urnet_referral_code_cb cb, void* user_data, const char* p0) {
 	cb(user_data, p0);
+}
+
+void urnet_invoke_referral_network_update(urnet_referral_network_update_cb cb, void* user_data, const char* outcome) {
+	cb(user_data, outcome);
+}
+
+void urnet_invoke_referral_snapshot(urnet_referral_snapshot_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
 }
 
 void urnet_invoke_refresh_jwt(urnet_refresh_jwt_cb cb, void* user_data, const char* result_json, const char* err_param) {

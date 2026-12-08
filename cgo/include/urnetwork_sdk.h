@@ -386,6 +386,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CRYPTO_PAYMENT_STEP_DONE "done"
 #define URNET_CRYPTO_PAYMENT_STEP_UPCOMING "upcoming"
 #define URNET_CRYPTO_PAYMENT_TAB_MORE_COINS "more_coins"
+#define URNET_DATA_LEADERBOARD_LOAD_FAILED "failed"
+#define URNET_DATA_LEADERBOARD_LOAD_LOADED "loaded"
+#define URNET_DATA_LEADERBOARD_LOAD_LOADING "loading"
 #define URNET_DEFAULT_TUNNEL_DNS_ADDRESS_IPV6 "2001:db8::65:49:70:65"
 #define URNET_DESTINATION_SET "DESTINATION_SET"
 #define URNET_DEVICE_RPC_VERSION 3
@@ -839,6 +842,25 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_REENGAGE_REASON_SLOW "slow"
 #define URNET_REENGAGE_REASON_STOPPED "stopped"
 #define URNET_REENGAGE_REASON_SWITCHED "switched"
+#define URNET_REFERRAL_CODE_LENGTH 6
+#define URNET_REFERRAL_CODE_VERDICT_CAPPED "capped"
+#define URNET_REFERRAL_CODE_VERDICT_CHECKING "checking"
+#define URNET_REFERRAL_CODE_VERDICT_CHECK_FAILED "check_failed"
+#define URNET_REFERRAL_CODE_VERDICT_INVALID "invalid"
+#define URNET_REFERRAL_CODE_VERDICT_UNCHECKED "unchecked"
+#define URNET_REFERRAL_CODE_VERDICT_VALID "valid"
+#define URNET_REFERRAL_LOAD_FAILED "failed"
+#define URNET_REFERRAL_LOAD_LOADED "loaded"
+#define URNET_REFERRAL_LOAD_LOADING "loading"
+#define URNET_REFERRAL_NETWORK_STATE_FAILED "failed"
+#define URNET_REFERRAL_NETWORK_STATE_LINKED "linked"
+#define URNET_REFERRAL_NETWORK_STATE_LOADING "loading"
+#define URNET_REFERRAL_NETWORK_STATE_NONE "none"
+#define URNET_REFERRAL_NETWORK_UPDATE_OUTCOME_CAPPED "capped"
+#define URNET_REFERRAL_NETWORK_UPDATE_OUTCOME_FAILED "failed"
+#define URNET_REFERRAL_NETWORK_UPDATE_OUTCOME_INVALID "invalid"
+#define URNET_REFERRAL_NETWORK_UPDATE_OUTCOME_LINKED "linked"
+#define URNET_REFERRAL_NETWORK_UPDATE_OUTCOME_UNLINKED "unlinked"
 #define URNET_ROUTING_TIER_FULL 2
 #define URNET_ROUTING_TIER_LIGHT 1
 #define URNET_ROUTING_TIER_OFF 0
@@ -1030,6 +1052,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SOLANA_WALLET_FAILURE_USER_REJECTED "user_rejected"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET "wallet_error"
 #define URNET_SOLANA_WALLET_FAILURE_WALLET_APP_NOT_FOUND "wallet_app_not_found"
+#define URNET_STAY_ON_EXIT_NONE "none"
+#define URNET_STAY_ON_EXIT_OFFER "offer"
+#define URNET_STAY_ON_EXIT_STAYING "staying"
 #define URNET_STORE_PAYWALL_RUSSIA "russia"
 #define URNET_STORE_PAYWALL_SELL "sell"
 #define URNET_STORE_PAYWALL_UNAVAILABLE "unavailable"
@@ -1251,6 +1276,8 @@ typedef void (*urnet_crypto_payment_assets_cb)(void* user_data, const char* resu
 typedef void (*urnet_crypto_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CryptoPaymentStatusCallback */
 typedef void (*urnet_crypto_payment_status_cb)(void* user_data, const char* result_json, const char* err_param);
+/* DataLeaderboardListener */
+typedef void (*urnet_data_leaderboard_cb)(void* user_data);
 /* DefaultLocationChangeListener */
 typedef void (*urnet_default_location_change_cb)(void* user_data, const char* location_json);
 /* DeleteApiKeyCallback */
@@ -1469,10 +1496,16 @@ typedef void (*urnet_receive_packets_cb)(void* user_data, uint64_t packet_batch)
 typedef void (*urnet_redeem_balance_code_and_classify_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RedeemBalanceCodeCallback */
 typedef void (*urnet_redeem_balance_code_cb)(void* user_data, const char* result_json, const char* err_param);
+/* ReferralCodeEntryListener */
+typedef void (*urnet_referral_code_entry_cb)(void* user_data, const char* snapshot_json);
 /* ReferralCodeFetchErrorListener */
 typedef void (*urnet_referral_code_fetch_error_cb)(void* user_data, const char* p0);
 /* ReferralCodeListener */
 typedef void (*urnet_referral_code_cb)(void* user_data, const char* p0);
+/* ReferralNetworkUpdateCallback */
+typedef void (*urnet_referral_network_update_cb)(void* user_data, const char* outcome);
+/* ReferralSnapshotListener */
+typedef void (*urnet_referral_snapshot_cb)(void* user_data, const char* snapshot_json);
 /* RefreshJwtCallback */
 typedef void (*urnet_refresh_jwt_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RegenerateSeedphraseCallback */
@@ -1800,7 +1833,9 @@ uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t sto
 uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
+uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
+uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
 void urnet_api_redeem_balance_code_and_classify(uint64_t self, const char* secret, urnet_redeem_balance_code_and_classify_cb callback_result, void* callback_user_data);
 void urnet_api_refresh_jwt(uint64_t self, urnet_refresh_jwt_cb callback_result, void* callback_user_data);
@@ -2166,6 +2201,17 @@ void urnet_crypto_invoice_view_controller_start(uint64_t self);
 void urnet_crypto_invoice_view_controller_start_invoice(uint64_t self, const char* asset, const char* plan, const char* item_id, const char* storefront_country);
 void urnet_crypto_invoice_view_controller_stop(uint64_t self);
 
+/* ----- DataLeaderboardViewController ----- */
+
+uint64_t urnet_data_leaderboard_view_controller_add_data_leaderboard_listener(uint64_t self, urnet_data_leaderboard_cb listener_data_leaderboard_changed, void* listener_user_data);
+void urnet_data_leaderboard_view_controller_close(uint64_t self);
+char* urnet_data_leaderboard_view_controller_get_earners(uint64_t self);
+char* urnet_data_leaderboard_view_controller_get_load(uint64_t self);
+bool urnet_data_leaderboard_view_controller_is_refreshing(uint64_t self);
+void urnet_data_leaderboard_view_controller_refresh(uint64_t self);
+void urnet_data_leaderboard_view_controller_start(uint64_t self);
+void urnet_data_leaderboard_view_controller_stop(uint64_t self);
+
 /* ----- Device ----- */
 
 uint64_t urnet_device_add_allow_foreground_change_listener(uint64_t self, urnet_allow_foreground_change_cb listener_allow_foreground_changed, void* listener_user_data);
@@ -2370,6 +2416,7 @@ void urnet_device_local_close_connect_view_controller(uint64_t self, uint64_t vc
 void urnet_device_local_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_locations_view_controller(uint64_t self, uint64_t vc);
@@ -2380,6 +2427,7 @@ void urnet_device_local_close_post_quantum_identity_view_controller(uint64_t sel
 void urnet_device_local_close_provider_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_provider_status_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_proxy_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_local_close_referral_code_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_rpc_server(uint64_t self);
 void urnet_device_local_close_view_controller(uint64_t self, urnet_view_controller_close_cb vc_close, urnet_view_controller_start_cb vc_start, urnet_view_controller_stop_cb vc_stop, void* vc_user_data);
 void urnet_device_local_connect_sn_wallet(uint64_t self, const char* coldkey_ss58, const char* signature, const char* message, urnet_sn_connect_wallet_cb callback_result, void* callback_user_data);
@@ -2426,6 +2474,7 @@ uint64_t urnet_device_local_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_crypto_invoice_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_data_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_extender_view_controller(uint64_t self);
@@ -2548,6 +2597,7 @@ void urnet_device_remote_close_connect_view_controller(uint64_t self, uint64_t v
 void urnet_device_remote_close_contract_details_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_contract_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_crypto_invoice_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_data_leaderboard_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_devices_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_dns_lookup_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_locations_view_controller(uint64_t self, uint64_t vc);
@@ -2558,6 +2608,7 @@ void urnet_device_remote_close_post_quantum_identity_view_controller(uint64_t se
 void urnet_device_remote_close_provider_locations_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_provider_status_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_proxy_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_referral_code_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_view_controller(uint64_t self, urnet_view_controller_close_cb vc_close, urnet_view_controller_start_cb vc_start, urnet_view_controller_stop_cb vc_stop, void* vc_user_data);
 void urnet_device_remote_connect_sn_wallet(uint64_t self, const char* coldkey_ss58, const char* signature, const char* message, urnet_sn_connect_wallet_cb callback_result, void* callback_user_data);
 bool urnet_device_remote_drop_exit(uint64_t self, const char* exit_client_id);
@@ -2586,6 +2637,7 @@ uint64_t urnet_device_remote_open_connect_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_details_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_contract_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_crypto_invoice_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_data_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_dns_lookup_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_extender_view_controller(uint64_t self);
@@ -3079,12 +3131,16 @@ bool urnet_points_leaderboard_view_controller_has_more_after(uint64_t self);
 bool urnet_points_leaderboard_view_controller_has_more_before(uint64_t self);
 bool urnet_points_leaderboard_view_controller_is_end_reached(uint64_t self);
 bool urnet_points_leaderboard_view_controller_is_loading(uint64_t self);
+bool urnet_points_leaderboard_view_controller_is_saving_emoji_tag(uint64_t self);
+bool urnet_points_leaderboard_view_controller_is_setting_public(uint64_t self);
 int64_t urnet_points_leaderboard_view_controller_last_loaded_position(uint64_t self);
 void urnet_points_leaderboard_view_controller_load_more(uint64_t self);
 void urnet_points_leaderboard_view_controller_load_more_before(uint64_t self);
 void urnet_points_leaderboard_view_controller_refresh(uint64_t self);
 void urnet_points_leaderboard_view_controller_reload_from_top(uint64_t self);
 void urnet_points_leaderboard_view_controller_seek_to_rank(uint64_t self, int64_t rank);
+bool urnet_points_leaderboard_view_controller_set_emoji_tag(uint64_t self, const char* tag, urnet_set_emoji_tag_cb callback_result, void* callback_user_data);
+bool urnet_points_leaderboard_view_controller_set_public(uint64_t self, bool is_public, urnet_set_points_leaderboard_public_cb callback_result, void* callback_user_data);
 void urnet_points_leaderboard_view_controller_set_sort(uint64_t self, const char* sort);
 void urnet_points_leaderboard_view_controller_start(uint64_t self);
 void urnet_points_leaderboard_view_controller_stop(uint64_t self);
@@ -3130,6 +3186,9 @@ void urnet_provider_locations_view_controller_close(uint64_t self);
 void urnet_provider_locations_view_controller_connected_provider_locations_changed(uint64_t self);
 char* urnet_provider_locations_view_controller_get_provider_locations(uint64_t self);
 char* urnet_provider_locations_view_controller_get_selected_client_id(uint64_t self);
+char* urnet_provider_locations_view_controller_get_stay_on_exit(uint64_t self, const char* client_id);
+char* urnet_provider_locations_view_controller_get_stay_on_exit_location(uint64_t self, const char* client_id);
+char* urnet_provider_locations_view_controller_get_staying_extender_ip(uint64_t self);
 void urnet_provider_locations_view_controller_remove_provider(uint64_t self, const char* client_id);
 void urnet_provider_locations_view_controller_set_selected_client_id(uint64_t self, const char* client_id);
 void urnet_provider_locations_view_controller_start(uint64_t self);
@@ -3253,14 +3312,28 @@ void urnet_reengage_in_app_welcome_back_connect(uint64_t self);
 void urnet_reengage_in_app_welcome_back_dismissed(uint64_t self);
 void urnet_reengage_in_app_welcome_back_shown(uint64_t self);
 
+/* ----- ReferralCodeEntry ----- */
+
+uint64_t urnet_referral_code_entry_add_listener(uint64_t self, urnet_referral_code_entry_cb listener_referral_code_entry_changed, void* listener_user_data);
+void urnet_referral_code_entry_check_now(uint64_t self);
+void urnet_referral_code_entry_close(uint64_t self);
+char* urnet_referral_code_entry_get_snapshot(uint64_t self);
+void urnet_referral_code_entry_set_code(uint64_t self, const char* code);
+
 /* ----- ReferralCodeViewController ----- */
 
 uint64_t urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(uint64_t self, urnet_referral_code_fetch_error_cb listener_message, void* listener_user_data);
 uint64_t urnet_referral_code_view_controller_add_referral_code_listener(uint64_t self, urnet_referral_code_cb listener_referral_code_updated, void* listener_user_data);
+uint64_t urnet_referral_code_view_controller_add_snapshot_listener(uint64_t self, urnet_referral_snapshot_cb listener_referral_snapshot_changed, void* listener_user_data);
 void urnet_referral_code_view_controller_close(uint64_t self);
 char* urnet_referral_code_view_controller_get_referral_code_result(uint64_t self);
+char* urnet_referral_code_view_controller_get_snapshot(uint64_t self);
+void urnet_referral_code_view_controller_refresh_referral_network(uint64_t self);
+void urnet_referral_code_view_controller_retry(uint64_t self);
 void urnet_referral_code_view_controller_start(uint64_t self);
 void urnet_referral_code_view_controller_stop(uint64_t self);
+bool urnet_referral_code_view_controller_unlink_referral_network(uint64_t self, urnet_referral_network_update_cb callback_referral_network_updated, void* callback_user_data);
+bool urnet_referral_code_view_controller_update_referral_network(uint64_t self, const char* code, urnet_referral_network_update_cb callback_referral_network_updated, void* callback_user_data);
 
 /* ----- SessionLastUsed ----- */
 
@@ -3654,6 +3727,7 @@ char* urnet_new_purchase_failed_event(const char* store, const char* product, co
 char* urnet_new_purchase_started_event(const char* store, const char* product, const char* plan, bool trial, double price, const char* currency);
 uint64_t urnet_new_reengage_in_app(uint64_t network_space, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_reengage_in_app_in_dir(const char* state_dir, const char* platform, uint64_t event_queue);
+uint64_t urnet_new_referral_code_entry(uint64_t api);
 uint64_t urnet_new_sign_in_manage_devices_view_controller(uint64_t api, const char* network_by_jwt, urnet_manage_devices_sign_in_retry_cb retry_retry_sign_in, void* retry_user_data);
 char* urnet_new_signup_optout_changed_event(bool product_updates);
 char* urnet_new_sn_chain_settings(void);
@@ -3678,6 +3752,7 @@ char* urnet_normalize_bittensor_signature(const char* signature);
 char* urnet_normalize_dns_preset_personal_id(const char* preset_id, const char* input);
 char* urnet_normalize_email_change_code(const char* code);
 char* urnet_normalize_product_updates_email(const char* email);
+char* urnet_normalize_referral_code(const char* code);
 char* urnet_order_connected_provider_locations(const char* locations_json);
 char* urnet_parse_bittensor_challenge_message(const char* message, char** out_error);
 char* urnet_parse_bittensor_wallet_return(const char* uri, const char* redirect_link, char** out_error);
@@ -3704,6 +3779,7 @@ char* urnet_purchase_report_store_id(const char* result_json, const char* report
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
 char* urnet_reengage_reasons(void);
 char* urnet_reengage_reminder_keys(void);
+bool urnet_referral_code_complete(const char* code);
 char* urnet_regional_control_doh_urls(const char* country_code);
 void urnet_report_memory_trim_level(int64_t level);
 int64_t urnet_saving_percent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
@@ -3724,6 +3800,7 @@ void urnet_set_memory_profile_rate(int64_t byte_count);
 void urnet_set_message_pool_memory_targets(int64_t packet_pool_byte_count, int64_t large_object_pool_byte_count);
 void urnet_set_network_country_code(const char* country_code);
 bool urnet_set_transfer_diagnostic_snapshots_enabled(bool enabled);
+char* urnet_short_client_id(const char* client_id);
 char* urnet_short_ss58(const char* address);
 char* urnet_sign_in_error_text(const char* call_error, const char* refusal);
 char* urnet_sign_in_refusal_text(const char* message);
@@ -7074,9 +7151,31 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   highlights: StringList | null
  */
 
+/* ReferralCodeEntrySnapshot (json):
+ *   code: string
+ *   verdict: string
+ *   create_code: string
+ */
+
 /* ReferralNetwork (json):
  *   id: string (uuid) | null
  *   name: string
+ */
+
+/* ReferralSnapshot (json):
+ *   load_state: string
+ *   referral_code: string
+ *   total_referrals: number
+ *   paid_referrals: number
+ *   earned_gib_per_day: number
+ *   max_referrals: number
+ *   bonus_gib_per_day: number
+ *   referred_bonus_gib_per_day: number
+ *   capped: boolean
+ *   has_referral_network: boolean
+ *   referral_network_state: string
+ *   referral_network_name: string
+ *   referral_network_updating: boolean
  */
 
 /* RefreshJwtResult (json):
@@ -8047,6 +8146,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   failure: string
  *   message_key: string
  *   wallet_name?: string
+ */
+
+/* StayOnExit (json):
+ *   State: string
+ *   ExtenderIp: string
  */
 
 /* StringList (json):
