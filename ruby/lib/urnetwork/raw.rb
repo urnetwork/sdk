@@ -136,6 +136,7 @@ module URnetwork
       callback :urnet_network_create_cb, [:pointer, :string, :string], :void
       callback :urnet_network_delete_cb, [:pointer, :string, :string], :void
       callback :urnet_network_menu_change_cb, [:pointer, :string], :void
+      callback :urnet_network_name_check_cb, [:pointer, :string], :void
       callback :urnet_network_peers_change_cb, [:pointer, :string], :void
       callback :urnet_network_sessions_change_cb, [:pointer, :uint64], :void
       callback :urnet_network_space_update_cb, [:pointer, :string], :void
@@ -1394,8 +1395,11 @@ module URnetwork
       attach_function :urnet_network_menu_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_menu_view_controller_menu_closed, [:uint64], :void, blocking: true
       attach_function :urnet_network_menu_view_controller_menu_opened, [:uint64], :void, blocking: true
+      attach_function :urnet_network_name_validation_view_controller_add_network_name_check_listener, [:uint64, :urnet_network_name_check_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_network_name_validation_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_network_name_validation_view_controller_get_network_name_check, [:uint64], :pointer, blocking: true
       attach_function :urnet_network_name_validation_view_controller_network_check, [:uint64, :string, :urnet_network_check_cb, :pointer], :void, blocking: true
+      attach_function :urnet_network_name_validation_view_controller_set_network_name, [:uint64, :string], :void, blocking: true
       attach_function :urnet_network_name_validation_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_network_name_validation_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_network_session_info_get_accept_until, [:uint64], :int64, blocking: true
