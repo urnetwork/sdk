@@ -20,6 +20,13 @@ type ProductUpdatesViewListener interface {
 	ProductUpdatesViewChanged(view *ProductUpdatesView, errorCode string)
 }
 
+// EarningsEmailViewListener hears every change of the account Settings
+// earnings email row (earnings_email.go): the view, and the last change's
+// error (EarningsEmailError*, "" for none).
+type EarningsEmailViewListener interface {
+	EarningsEmailViewChanged(view *EarningsEmailView, errorCode string)
+}
+
 type AccountPreferencesViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -46,8 +53,20 @@ type AccountPreferencesViewController struct {
 	consentAppVersion string
 	consentLocale     string
 
+	// the earnings email row (earnings_email.go): the server's last answer
+	// (nil before the first, and from a server that predates the setting),
+	// the change on its way, the read on its way, and the last change's error
+	earningsEmailSetting  *EpochEarningsEmailResult
+	earningsEmailUpdating bool
+	earningsEmailFetching bool
+	earningsEmailError    string
+	// called after each read of the earnings email setting ends, applied or
+	// not; set only by tests, before Start
+	testingEarningsEmailFetchEnded func()
+
 	allowProductUpdatesListeners *connect.CallbackList[AllowProductUpdatesListener]
 	productUpdatesViewListeners  *connect.CallbackList[ProductUpdatesViewListener]
+	earningsEmailViewListeners   *connect.CallbackList[EarningsEmailViewListener]
 }
 
 func newAccountPreferencesViewController(ctx context.Context, device Device) *AccountPreferencesViewController {
@@ -62,6 +81,7 @@ func newAccountPreferencesViewController(ctx context.Context, device Device) *Ac
 
 		allowProductUpdatesListeners: connect.NewCallbackList[AllowProductUpdatesListener](),
 		productUpdatesViewListeners:  connect.NewCallbackList[ProductUpdatesViewListener](),
+		earningsEmailViewListeners:   connect.NewCallbackList[EarningsEmailViewListener](),
 	}
 	return vc
 }
@@ -74,6 +94,14 @@ func NewAccountPreferencesViewControllerWithApi(ctx context.Context, api *Api) *
 	return vc
 }
 
+// OpenAccountPreferencesViewController opens the preferences controller on
+// this api, with or without a device: the desktop apps' Settings draw the
+// earnings email row while signed in, connected or not. Start reads. The
+// caller closes it; it ends with the api.
+func (self *Api) OpenAccountPreferencesViewController() *AccountPreferencesViewController {
+	return NewAccountPreferencesViewControllerWithApi(self.ctx, self)
+}
+
 func (self *AccountPreferencesViewController) getApi() *Api {
 	if self.api != nil {
 		return self.api
@@ -83,6 +111,7 @@ func (self *AccountPreferencesViewController) getApi() *Api {
 
 func (self *AccountPreferencesViewController) Start() {
 	go connect.HandleError(self.fetchAllowProductUpdates)
+	go connect.HandleError(self.fetchEarningsEmail)
 }
 
 func (self *AccountPreferencesViewController) Stop() {
@@ -355,7 +384,156 @@ func (self *AccountPreferencesViewController) fetchAllowProductUpdates() {
 }
 
 // Refresh reads the preferences again, as when the app returns to the
-// foreground: a confirmation may have landed meanwhile.
+// foreground: a confirmation may have landed meanwhile, and the earnings
+// email may have been stopped from its unsubscribe link.
 func (self *AccountPreferencesViewController) Refresh() {
 	go connect.HandleError(self.fetchAllowProductUpdates)
+	go connect.HandleError(self.fetchEarningsEmail)
+}
+
+// AddEarningsEmailViewListener hears the earnings email row's changes
+// (EarningsEmailViewListener).
+func (self *AccountPreferencesViewController) AddEarningsEmailViewListener(listener EarningsEmailViewListener) Sub {
+	callbackId := self.earningsEmailViewListeners.Add(listener)
+	return newSub(func() {
+		self.earningsEmailViewListeners.Remove(callbackId)
+	})
+}
+
+func (self *AccountPreferencesViewController) earningsEmailViewChanged(view *EarningsEmailView, errorCode string) {
+	for _, listener := range self.earningsEmailViewListeners.Get() {
+		connect.HandleError(func() {
+			viewCopy := *view
+			listener.EarningsEmailViewChanged(&viewCopy, errorCode)
+		})
+	}
+}
+
+// GetEarningsEmailView is the earnings email row now (EarningsEmailView).
+func (self *AccountPreferencesViewController) GetEarningsEmailView() *EarningsEmailView {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return NewEarningsEmailView(self.earningsEmailSetting, self.earningsEmailUpdating)
+}
+
+// GetEarningsEmailError is the earnings email row's last change's error
+// (EarningsEmailError*), "" for none.
+func (self *AccountPreferencesViewController) GetEarningsEmailError() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.earningsEmailError
+}
+
+// UpdateEarningsEmail turns the earnings email on or off. One change at a
+// time, and only for a row that is drawn: anything else changes nothing. The
+// row shows Updating until the server answers, then the setting the server
+// answered. A change that does not reach the server leaves the switch where
+// it was and reports EarningsEmailErrorFailed; a network with no email login
+// reports EarningsEmailErrorNoEmailLogin and its row is no longer drawn.
+func (self *AccountPreferencesViewController) UpdateEarningsEmail(checked bool) {
+	// check-and-set under the lock so concurrent callers don't both proceed
+	var view *EarningsEmailView
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.earningsEmailUpdating || self.earningsEmailSetting == nil || !self.earningsEmailSetting.EmailLogin {
+			return
+		}
+		self.earningsEmailUpdating = true
+		self.earningsEmailError = ""
+		view = NewEarningsEmailView(self.earningsEmailSetting, true)
+	}()
+	if view == nil {
+		return
+	}
+	self.earningsEmailViewChanged(view, "")
+
+	self.getApi().EpochEarningsEmailUpdate(
+		&EpochEarningsEmailSetArgs{
+			EpochEarningsEmail: checked,
+		},
+		connect.NewApiCallback[*EpochEarningsEmailSetResult](
+			func(result *EpochEarningsEmailSetResult, err error) {
+				errorCode := EarningsEmailErrorFailed
+				var setting *EpochEarningsEmailResult
+				if err != nil {
+					deviceLog(self.device).Infof("[apvc]error updating the earnings email: %s", err)
+				} else if result != nil {
+					errorCode = EarningsEmailSetResultError(result)
+					// the setting after the change, or as it is with a refusal
+					setting = &EpochEarningsEmailResult{
+						EmailLogin:         result.EmailLogin,
+						EpochEarningsEmail: result.EpochEarningsEmail,
+					}
+				}
+				var view *EarningsEmailView
+				func() {
+					self.stateLock.Lock()
+					defer self.stateLock.Unlock()
+					self.earningsEmailUpdating = false
+					self.earningsEmailError = errorCode
+					if setting != nil {
+						self.earningsEmailSetting = setting
+					}
+					view = NewEarningsEmailView(self.earningsEmailSetting, false)
+				}()
+				self.earningsEmailViewChanged(view, errorCode)
+			}))
+}
+
+// fetchEarningsEmail reads the earnings email setting. A read clears the last
+// change's error, as the product-updates row's does. A failed read, and a
+// server that predates the setting (it answers 404), leave the row as it was:
+// not drawn before the first answer. A read that lands while a change is on
+// its way is dropped: the change's answer is the newer one.
+func (self *AccountPreferencesViewController) fetchEarningsEmail() {
+	// check-and-set under the lock so concurrent callers don't both proceed
+	enter := false
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if !self.earningsEmailFetching {
+			self.earningsEmailFetching = true
+			enter = true
+		}
+	}()
+	if !enter {
+		return
+	}
+
+	self.getApi().EpochEarningsEmailGet(connect.NewApiCallback[*EpochEarningsEmailResult](
+		func(result *EpochEarningsEmailResult, err error) {
+			defer func() {
+				if self.testingEarningsEmailFetchEnded != nil {
+					self.testingEarningsEmailFetchEnded()
+				}
+			}()
+			if err != nil || result == nil {
+				if err != nil {
+					deviceLog(self.device).Infof("[apvc]error fetching the earnings email setting: %s", err)
+				}
+				func() {
+					self.stateLock.Lock()
+					defer self.stateLock.Unlock()
+					self.earningsEmailFetching = false
+				}()
+				return
+			}
+			var view *EarningsEmailView
+			func() {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				self.earningsEmailFetching = false
+				if self.earningsEmailUpdating {
+					return
+				}
+				setting := *result
+				self.earningsEmailSetting = &setting
+				self.earningsEmailError = ""
+				view = NewEarningsEmailView(self.earningsEmailSetting, false)
+			}()
+			if view != nil {
+				self.earningsEmailViewChanged(view, "")
+			}
+		}))
 }

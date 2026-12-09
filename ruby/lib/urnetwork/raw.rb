@@ -89,6 +89,9 @@ module URnetwork
       callback :urnet_dns_lookups_cb, [:pointer], :void
       callback :urnet_dns_resolver_settings_change_cb, [:pointer, :string], :void
       callback :urnet_dns_resolver_status_change_cb, [:pointer, :string], :void
+      callback :urnet_earnings_email_view_cb, [:pointer, :string, :string], :void
+      callback :urnet_epoch_earnings_email_get_cb, [:pointer, :string, :string], :void
+      callback :urnet_epoch_earnings_email_set_cb, [:pointer, :string, :string], :void
       callback :urnet_exit_filter_status_change_cb, [:pointer, :string], :void
       callback :urnet_extender_provide_status_change_cb, [:pointer, :string], :void
       callback :urnet_extender_status_change_cb, [:pointer, :string], :void
@@ -338,9 +341,12 @@ module URnetwork
       attach_function :urnet_account_points_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_account_points_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_add_allow_product_updates_listener, [:uint64, :urnet_allow_product_updates_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_account_preferences_view_controller_add_earnings_email_view_listener, [:uint64, :urnet_earnings_email_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_preferences_view_controller_add_product_updates_view_listener, [:uint64, :urnet_product_updates_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_preferences_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_get_allow_product_updates, [:uint64], :bool, blocking: true
+      attach_function :urnet_account_preferences_view_controller_get_earnings_email_error, [:uint64], :pointer, blocking: true
+      attach_function :urnet_account_preferences_view_controller_get_earnings_email_view, [:uint64], :pointer, blocking: true
       attach_function :urnet_account_preferences_view_controller_get_product_updates_error, [:uint64], :pointer, blocking: true
       attach_function :urnet_account_preferences_view_controller_get_product_updates_view, [:uint64], :pointer, blocking: true
       attach_function :urnet_account_preferences_view_controller_refresh, [:uint64], :void, blocking: true
@@ -348,6 +354,7 @@ module URnetwork
       attach_function :urnet_account_preferences_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_update_allow_product_updates, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_account_preferences_view_controller_update_earnings_email, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_update_product_updates, [:uint64, :bool, :string, :string], :void, blocking: true
       attach_function :urnet_account_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_account_view_controller_start, [:uint64], :void, blocking: true
@@ -415,6 +422,8 @@ module URnetwork
       attach_function :urnet_api_delete_api_key, [:uint64, :string, :urnet_delete_api_key_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_device_set_name, [:uint64, :string, :urnet_device_set_name_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_dismiss_account_sign_in_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_api_epoch_earnings_email_get, [:uint64, :urnet_epoch_earnings_email_get_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_epoch_earnings_email_update, [:uint64, :string, :urnet_epoch_earnings_email_set_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_locations, [:uint64, :string, :urnet_find_locations_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_provider_carriers, [:uint64, :string, :urnet_find_provider_carriers_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_provider_locations, [:uint64, :string, :urnet_find_locations_cb, :pointer], :void, blocking: true
@@ -465,6 +474,7 @@ module URnetwork
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_open_account_deletion_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_account_points_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_account_preferences_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_blocked_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_crash_report_view_controller, [:uint64, :uint64], :uint64, blocking: true
@@ -2000,6 +2010,7 @@ module URnetwork
       attach_function :urnet_dns_resolver_settings_as_custom, [:string], :pointer, blocking: true
       attach_function :urnet_dns_resolver_settings_with_fallback, [:string, :bool], :pointer, blocking: true
       attach_function :urnet_dns_resolver_settings_with_preset, [:string, :string, :string], :pointer, blocking: true
+      attach_function :urnet_earnings_email_set_result_error, [:string], :pointer, blocking: true
       attach_function :urnet_encode_base58, [:pointer, :int32], :pointer, blocking: true
       attach_function :urnet_encrypt_data, [:pointer, :int32, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_evm_mirror_ss58, [:string], :pointer, blocking: true
@@ -2108,6 +2119,7 @@ module URnetwork
       attach_function :urnet_new_device_local_with_memory_target, [:uint64, :string, :string, :string, :string, :string, :bool, :uint64, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_new_device_local_with_provide_extender, [:uint64, :string, :string, :string, :string, :string, :bool, :uint64, :bool, :bool, :pointer], :uint64, blocking: true
       attach_function :urnet_new_device_remote_with_defaults, [:uint64, :string, :string, :pointer], :uint64, blocking: true
+      attach_function :urnet_new_earnings_email_view, [:string, :bool], :pointer, blocking: true
       attach_function :urnet_new_export_options, [], :pointer, blocking: true
       attach_function :urnet_new_feedback_submitted_event, [:int64, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_hotspot_proxy_device_preferences, [], :pointer, blocking: true

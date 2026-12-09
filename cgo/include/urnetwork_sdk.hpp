@@ -507,6 +507,8 @@ inline constexpr const char* DnsResolverVerificationNone = "none";
 inline constexpr const char* DnsResolverVerificationNotFiltering = "notFiltering";
 inline constexpr const char* DnsResolverVerificationRejected = "rejected";
 inline constexpr const char* DnsResolverVerificationUnconfirmed = "unconfirmed";
+inline constexpr const char* EarningsEmailErrorFailed = "failed";
+inline constexpr const char* EarningsEmailErrorNoEmailLogin = "no_email_login";
 inline constexpr int64_t EmojiTagMaxCount = 6;
 inline constexpr const char* EmojiTagReasonEmpty = "empty";
 inline constexpr const char* EmojiTagReasonNotEmoji = "not_emoji";
@@ -1496,7 +1498,12 @@ struct DnsResolverSettings;
 struct DnsResolverStatus;
 struct DnsSelectionSummary;
 struct DnsStatusSummary;
+struct EarningsEmailView;
 struct EmojiTagValidation;
+struct EpochEarningsEmailResult;
+struct EpochEarningsEmailSetArgs;
+struct EpochEarningsEmailSetError;
+struct EpochEarningsEmailSetResult;
 struct Exit;
 struct ExperimentAssignment;
 struct ExportOptions;
@@ -3532,12 +3539,38 @@ struct DnsStatusSummary {
 	int64_t BlockedCount{};
 };
 
+struct EarningsEmailView {
+	bool Shown{};
+	bool Checked{};
+	bool Updating{};
+};
+
 struct EmojiTagValidation {
 	bool ok{};
 	int64_t count{};
 	std::string normalized{};
 	std::string reason{};
 	std::string message{};
+};
+
+struct EpochEarningsEmailResult {
+	std::optional<bool> email_login;
+	std::optional<bool> epoch_earnings_email;
+};
+
+struct EpochEarningsEmailSetArgs {
+	bool epoch_earnings_email{};
+};
+
+struct EpochEarningsEmailSetError {
+	std::string code{};
+	std::optional<std::string> message;
+};
+
+struct EpochEarningsEmailSetResult {
+	std::optional<bool> email_login;
+	std::optional<bool> epoch_earnings_email;
+	std::optional<EpochEarningsEmailSetError> error;
 };
 
 struct Exit {
@@ -6893,8 +6926,18 @@ inline void to_json(nlohmann::json& j, const DnsSelectionSummary& v);
 inline void from_json(const nlohmann::json& j, DnsSelectionSummary& v);
 inline void to_json(nlohmann::json& j, const DnsStatusSummary& v);
 inline void from_json(const nlohmann::json& j, DnsStatusSummary& v);
+inline void to_json(nlohmann::json& j, const EarningsEmailView& v);
+inline void from_json(const nlohmann::json& j, EarningsEmailView& v);
 inline void to_json(nlohmann::json& j, const EmojiTagValidation& v);
 inline void from_json(const nlohmann::json& j, EmojiTagValidation& v);
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailResult& v);
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailResult& v);
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailSetArgs& v);
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailSetArgs& v);
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailSetError& v);
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailSetError& v);
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailSetResult& v);
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailSetResult& v);
 inline void to_json(nlohmann::json& j, const Exit& v);
 inline void from_json(const nlohmann::json& j, Exit& v);
 inline void to_json(nlohmann::json& j, const ExperimentAssignment& v);
@@ -14934,6 +14977,27 @@ inline void from_json(const nlohmann::json& j, DnsStatusSummary& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const EarningsEmailView& v) {
+	j = nlohmann::json::object();
+	j["Shown"] = v.Shown;
+	j["Checked"] = v.Checked;
+	j["Updating"] = v.Updating;
+}
+inline void from_json(const nlohmann::json& j, EarningsEmailView& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Shown"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Shown);
+	}
+	if (auto it = j.find("Checked"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Checked);
+	}
+	if (auto it = j.find("Updating"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Updating);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const EmojiTagValidation& v) {
 	j = nlohmann::json::object();
 	j["ok"] = v.ok;
@@ -14960,6 +15024,98 @@ inline void from_json(const nlohmann::json& j, EmojiTagValidation& v) {
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailResult& v) {
+	j = nlohmann::json::object();
+	if (v.email_login) {
+		j["email_login"] = *v.email_login;
+	}
+	if (v.epoch_earnings_email) {
+		j["epoch_earnings_email"] = *v.epoch_earnings_email;
+	}
+}
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("email_login"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.email_login = std::move(tmp);
+	}
+	if (auto it = j.find("epoch_earnings_email"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.epoch_earnings_email = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailSetArgs& v) {
+	j = nlohmann::json::object();
+	j["epoch_earnings_email"] = v.epoch_earnings_email;
+}
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailSetArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("epoch_earnings_email"); it != j.end() && !it->is_null()) {
+		it->get_to(v.epoch_earnings_email);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailSetError& v) {
+	j = nlohmann::json::object();
+	j["code"] = v.code;
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+}
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailSetError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.code);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EpochEarningsEmailSetResult& v) {
+	j = nlohmann::json::object();
+	if (v.email_login) {
+		j["email_login"] = *v.email_login;
+	}
+	if (v.epoch_earnings_email) {
+		j["epoch_earnings_email"] = *v.epoch_earnings_email;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, EpochEarningsEmailSetResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("email_login"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.email_login = std::move(tmp);
+	}
+	if (auto it = j.find("epoch_earnings_email"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.epoch_earnings_email = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		EpochEarningsEmailSetError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
@@ -28715,6 +28871,9 @@ using DnsLookupWindowChangeListener = std::function<void(std::optional<DnsLookup
 using DnsLookupsListener = std::function<void()>;
 using DnsResolverSettingsChangeListener = std::function<void(std::optional<DnsResolverSettings> dns_resolver_settings)>;
 using DnsResolverStatusChangeListener = std::function<void(std::optional<DnsResolverStatus> dns_resolver_status)>;
+using EarningsEmailViewListener = std::function<void(std::optional<EarningsEmailView> view, std::string error_code)>;
+using EpochEarningsEmailGetCallback = std::function<void(std::optional<EpochEarningsEmailResult> result, std::optional<std::string> err_param)>;
+using EpochEarningsEmailSetCallback = std::function<void(std::optional<EpochEarningsEmailSetResult> result, std::optional<std::string> err_param)>;
 using ExitFilterStatusChangeListener = std::function<void(std::string exit_filter_status)>;
 using ExtenderProvideStatusChangeListener = std::function<void(std::optional<ExtenderProvideStatus> status)>;
 using ExtenderStatusChangeListener = std::function<void(std::optional<ExtenderStatus> status)>;
@@ -29173,9 +29332,12 @@ public:
 	AccountPreferencesViewController() = default;
 	explicit AccountPreferencesViewController(uint64_t h) : detail::Handle(h) {}
 	Sub addAllowProductUpdatesListener(AllowProductUpdatesListener listener) const;
+	Sub addEarningsEmailViewListener(EarningsEmailViewListener listener) const;
 	Sub addProductUpdatesViewListener(ProductUpdatesViewListener listener) const;
 	void close() const;
 	bool getAllowProductUpdates() const;
+	std::string getEarningsEmailError() const;
+	std::optional<EarningsEmailView> getEarningsEmailView() const;
 	std::string getProductUpdatesError() const;
 	std::optional<ProductUpdatesView> getProductUpdatesView() const;
 	void refresh() const;
@@ -29183,6 +29345,7 @@ public:
 	void start() const;
 	void stop() const;
 	void updateAllowProductUpdates(bool allow) const;
+	void updateEarningsEmail(bool checked) const;
 	void updateProductUpdates(bool checked, const std::string& email, const std::string& surface) const;
 };
 
@@ -29268,6 +29431,8 @@ public:
 	void deleteApiKey(const std::optional<DeleteApiKeyArgs>& args, DeleteApiKeyCallback callback) const;
 	void deviceSetName(const std::optional<DeviceSetNameArgs>& device_set_name, DeviceSetNameCallback callback) const;
 	void dismissAccountSignInNotice() const;
+	void epochEarningsEmailGet(EpochEarningsEmailGetCallback callback) const;
+	void epochEarningsEmailUpdate(const std::optional<EpochEarningsEmailSetArgs>& args, EpochEarningsEmailSetCallback callback) const;
 	void findLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
 	void findProviderCarriers(const std::optional<FindProviderCarriersArgs>& args, FindProviderCarriersCallback callback) const;
 	void findProviderLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
@@ -29318,6 +29483,7 @@ public:
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	AccountDeletionViewController openAccountDeletionViewController() const;
 	AccountPointsViewController openAccountPointsViewController() const;
+	AccountPreferencesViewController openAccountPreferencesViewController() const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
@@ -33453,6 +33619,106 @@ inline void oneshot_dns_resolver_status_change(void* user_data, const char* dns_
 			dns_resolver_status_v = parseJson<DnsResolverStatus>(dns_resolver_status_json);
 		}
 		(*f)(std::move(dns_resolver_status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_earnings_email_view(void* user_data, const char* view_json, const char* error_code) {
+	auto* f = static_cast<EarningsEmailViewListener*>(user_data);
+	try {
+		std::optional<EarningsEmailView> view_v;
+		if (view_json) {
+			view_v = parseJson<EarningsEmailView>(view_json);
+		}
+		(*f)(std::move(view_v), std::string(error_code ? error_code : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_earnings_email_view(void* user_data, const char* view_json, const char* error_code) {
+	auto* f = static_cast<EarningsEmailViewListener*>(user_data);
+	try {
+		std::optional<EarningsEmailView> view_v;
+		if (view_json) {
+			view_v = parseJson<EarningsEmailView>(view_json);
+		}
+		(*f)(std::move(view_v), std::string(error_code ? error_code : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_epoch_earnings_email_get(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EpochEarningsEmailGetCallback*>(user_data);
+	try {
+		std::optional<EpochEarningsEmailResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EpochEarningsEmailResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_epoch_earnings_email_get(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EpochEarningsEmailGetCallback*>(user_data);
+	try {
+		std::optional<EpochEarningsEmailResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EpochEarningsEmailResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_epoch_earnings_email_set(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EpochEarningsEmailSetCallback*>(user_data);
+	try {
+		std::optional<EpochEarningsEmailSetResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EpochEarningsEmailSetResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_epoch_earnings_email_set(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EpochEarningsEmailSetCallback*>(user_data);
+	try {
+		std::optional<EpochEarningsEmailSetResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EpochEarningsEmailSetResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -40584,6 +40850,17 @@ inline Sub AccountPreferencesViewController::addAllowProductUpdatesListener(Allo
 	}
 	return r;
 }
+inline Sub AccountPreferencesViewController::addEarningsEmailViewListener(EarningsEmailViewListener listener) const {
+	std::shared_ptr<EarningsEmailViewListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<EarningsEmailViewListener>(std::move(listener));
+	}
+	Sub r(urnet_account_preferences_view_controller_add_earnings_email_view_listener(handle(), listener_fn ? &detail::retained_earnings_email_view : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub AccountPreferencesViewController::addProductUpdatesViewListener(ProductUpdatesViewListener listener) const {
 	std::shared_ptr<ProductUpdatesViewListener> listener_fn;
 	if (listener) {
@@ -40601,6 +40878,18 @@ inline void AccountPreferencesViewController::close() const {
 inline bool AccountPreferencesViewController::getAllowProductUpdates() const {
 	bool r = urnet_account_preferences_view_controller_get_allow_product_updates(handle());
 	return r;
+}
+inline std::string AccountPreferencesViewController::getEarningsEmailError() const {
+	char* r_c = urnet_account_preferences_view_controller_get_earnings_email_error(handle());
+	return detail::takeString(r_c);
+}
+inline std::optional<EarningsEmailView> AccountPreferencesViewController::getEarningsEmailView() const {
+	char* r_c = urnet_account_preferences_view_controller_get_earnings_email_view(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<EarningsEmailView>(r_s->c_str());
 }
 inline std::string AccountPreferencesViewController::getProductUpdatesError() const {
 	char* r_c = urnet_account_preferences_view_controller_get_product_updates_error(handle());
@@ -40628,6 +40917,9 @@ inline void AccountPreferencesViewController::stop() const {
 }
 inline void AccountPreferencesViewController::updateAllowProductUpdates(bool allow) const {
 	urnet_account_preferences_view_controller_update_allow_product_updates(handle(), allow);
+}
+inline void AccountPreferencesViewController::updateEarningsEmail(bool checked) const {
+	urnet_account_preferences_view_controller_update_earnings_email(handle(), checked);
 }
 inline void AccountPreferencesViewController::updateProductUpdates(bool checked, const std::string& email, const std::string& surface) const {
 	urnet_account_preferences_view_controller_update_product_updates(handle(), checked, email.c_str(), surface.c_str());
@@ -41136,6 +41428,20 @@ inline void Api::deviceSetName(const std::optional<DeviceSetNameArgs>& device_se
 inline void Api::dismissAccountSignInNotice() const {
 	urnet_api_dismiss_account_sign_in_notice(handle());
 }
+inline void Api::epochEarningsEmailGet(EpochEarningsEmailGetCallback callback) const {
+	auto* callback_fn = callback ? new EpochEarningsEmailGetCallback(std::move(callback)) : nullptr;
+	urnet_api_epoch_earnings_email_get(handle(), callback_fn ? &detail::oneshot_epoch_earnings_email_get : nullptr, callback_fn);
+}
+inline void Api::epochEarningsEmailUpdate(const std::optional<EpochEarningsEmailSetArgs>& args, EpochEarningsEmailSetCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new EpochEarningsEmailSetCallback(std::move(callback)) : nullptr;
+	urnet_api_epoch_earnings_email_update(handle(), args_c, callback_fn ? &detail::oneshot_epoch_earnings_email_set : nullptr, callback_fn);
+}
 inline void Api::findLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const {
 	std::string find_locations_json;
 	const char* find_locations_c = nullptr;
@@ -41448,6 +41754,10 @@ inline AccountDeletionViewController Api::openAccountDeletionViewController() co
 }
 inline AccountPointsViewController Api::openAccountPointsViewController() const {
 	AccountPointsViewController r(urnet_api_open_account_points_view_controller(handle()));
+	return r;
+}
+inline AccountPreferencesViewController Api::openAccountPreferencesViewController() const {
+	AccountPreferencesViewController r(urnet_api_open_account_preferences_view_controller(handle()));
 	return r;
 }
 inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {
@@ -49614,6 +49924,16 @@ inline std::optional<DnsResolverSettings> dnsResolverSettingsWithPreset(const st
 	}
 	return detail::parseJson<DnsResolverSettings>(r_s->c_str());
 }
+inline std::string earningsEmailSetResultError(const std::optional<EpochEarningsEmailSetResult>& result) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_earnings_email_set_result_error(result_c);
+	return detail::takeString(r_c);
+}
 inline std::string encodeBase58(const uint8_t* data, int32_t data_len) {
 	char* r_c = urnet_encode_base58(data, data_len);
 	return detail::takeString(r_c);
@@ -50337,6 +50657,20 @@ inline DeviceRemote newDeviceRemoteWithDefaults(const NetworkSpace& network_spac
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline std::optional<EarningsEmailView> newEarningsEmailView(const std::optional<EpochEarningsEmailResult>& setting, bool updating) {
+	std::string setting_json;
+	const char* setting_c = nullptr;
+	if (setting) {
+		setting_json = nlohmann::json(*setting).dump();
+		setting_c = setting_json.c_str();
+	}
+	char* r_c = urnet_new_earnings_email_view(setting_c, updating);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<EarningsEmailView>(r_s->c_str());
 }
 inline std::optional<ExportOptions> newExportOptions() {
 	char* r_c = urnet_new_export_options();
