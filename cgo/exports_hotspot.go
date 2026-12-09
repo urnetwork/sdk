@@ -6,8 +6,8 @@ package main
 import "C"
 
 import (
-	"github.com/urnetwork/sdk"
-	"github.com/urnetwork/sdk/hotspot"
+	"github.com/urnetwork/sdk/v2026"
+	"github.com/urnetwork/sdk/v2026/hotspot"
 )
 
 // the hotspot proxy of a desktop device process (sdk/hotspot): the windows
