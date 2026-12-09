@@ -18,6 +18,8 @@ import (
 //   - FeedbackViewController            send feedback
 //   - ReferralCodeViewController        the referral code and its terms
 //   - SubscriptionBalanceViewController balance, plan, purchase confirmation
+//   - AccountDeletionViewController     the delete-account sheet's warning
+//     about store subscriptions
 // Opened from a DeviceRemote where one exists (peers need the device's live
 // stream) or from an account host (account_host.go) over the api alone.
 
@@ -372,13 +374,133 @@ func jsReferralCodeViewController(
 		}
 		return jsSub(vc.AddReferralCodeFetchErrorListener(&jsMessageListener{cb}))
 	})
+
+	// The referral program as the screens draw it, through its json tags:
+	// load_state (loading, loaded, failed), the code and the counts
+	// (referral_code, total_referrals, paid_referrals, earned_gib_per_day,
+	// capped), the terms with the display defaults (max_referrals,
+	// bonus_gib_per_day, referred_bonus_gib_per_day), has_referral_network,
+	// and the referral network (referral_network_state: loading, none, linked
+	// or failed; referral_network_name; referral_network_updating). start()
+	// polls it every 30 s until stop().
+	m["getSnapshot"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetSnapshot())
+	})
+	m["addSnapshotListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddSnapshotListener(&jsReferralSnapshotListener{cb}))
+	})
+	// Try again for the code and counts: a failure shows loading while it reads
+	m["retry"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.Retry()
+		return js.Null()
+	})
+	// looks the referral network up: when its screen opens, and its Try again
+	m["refreshReferralNetwork"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.RefreshReferralNetwork()
+		return js.Null()
+	})
+	// (code, outcome => {}) links the referral network whose code it is;
+	// false, and no outcome, for an incomplete code or while a change is in
+	// flight. The outcome is linked, invalid, capped or failed.
+	m["updateReferralNetwork"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		var callback sdk.ReferralNetworkUpdateCallback
+		if 1 < len(args) && args[1].Type() == js.TypeFunction {
+			callback = &jsReferralNetworkUpdateCallback{args[1]}
+		}
+		return vc.UpdateReferralNetwork(stringArg(args, 0), callback)
+	})
+	// (outcome => {}) unlinks the referral network while one is linked; the
+	// outcome is unlinked or failed
+	m["unlinkReferralNetwork"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		var callback sdk.ReferralNetworkUpdateCallback
+		if cb, ok := funcArg(args); ok {
+			callback = &jsReferralNetworkUpdateCallback{cb}
+		}
+		return vc.UnlinkReferralNetwork(callback)
+	})
+	// the update form's gate: a code of 6 characters once trimmed and
+	// upper-cased
+	m["referralCodeComplete"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return sdk.ReferralCodeComplete(stringArg(args, 0))
+	})
 	return js.ValueOf(m)
+}
+
+type jsReferralSnapshotListener struct{ cb js.Value }
+
+func (self *jsReferralSnapshotListener) ReferralSnapshotChanged(snapshot *sdk.ReferralSnapshot) {
+	self.cb.Invoke(jsJson(snapshot))
+}
+
+type jsReferralNetworkUpdateCallback struct{ cb js.Value }
+
+func (self *jsReferralNetworkUpdateCallback) ReferralNetworkUpdated(outcome string) {
+	self.cb.Invoke(outcome)
 }
 
 type jsReferralCodeListener struct{ cb js.Value }
 
 func (self *jsReferralCodeListener) ReferralCodeUpdated(code string) {
 	self.cb.Invoke(code)
+}
+
+// ── AccountDeletionViewController ────────────────────────────────────────────
+
+func jsAccountDeletionViewController(
+	vc *sdk.AccountDeletionViewController,
+	closeController func(),
+) js.Value {
+	if vc == nil {
+		return js.Null()
+	}
+	m := map[string]any{}
+	lifecycle(m, vc.Start, vc.Stop, closeController)
+
+	// The warning as the sheet draws it, through its json tags: checking,
+	// check_failed, show_warning, and subscriptions (store, period_end_time
+	// in unix milliseconds, deletion_cancels, cancel_url). start() checks.
+	m["getSnapshot"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetSnapshot())
+	})
+	m["addAccountDeletionListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddAccountDeletionListener(&jsAccountDeletionListener{cb}))
+	})
+	// checks again: when the sheet shows again, and the caution's Try again
+	m["refresh"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.Refresh()
+		return js.Null()
+	})
+	// (store) => Promise<{url, error_id}>: the page that cancels the store's
+	// subscription. Stripe's is a billing portal link made now, which expires
+	// minutes later, so the page opens it at once; error_id "failed" when none
+	// could be made.
+	m["cancelPage"] = promiseMethod(func(args []js.Value) js.Value {
+		store := stringArg(args, 0)
+		return jsPromise(func(resolve func(any), reject func(error)) {
+			vc.CancelPage(store, &jsAccountDeletionCancelPageCallback{resolve: resolve})
+		})
+	})
+	return js.ValueOf(m)
+}
+
+type jsAccountDeletionListener struct{ cb js.Value }
+
+func (self *jsAccountDeletionListener) AccountDeletionChanged(snapshot *sdk.AccountDeletionSnapshot) {
+	self.cb.Invoke(jsJson(snapshot))
+}
+
+type jsAccountDeletionCancelPageCallback struct{ resolve func(any) }
+
+func (self *jsAccountDeletionCancelPageCallback) Result(url string, errorId string) {
+	self.resolve(map[string]any{"url": url, "error_id": errorId})
 }
 
 // ── SubscriptionBalanceViewController ────────────────────────────────────────

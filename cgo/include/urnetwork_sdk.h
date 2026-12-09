@@ -100,6 +100,15 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 /* ----- constants ----- */
 
+#define URNET_ACCOUNT_DELETION_CANCEL_PAGE_ERROR_FAILED "failed"
+#define URNET_ACCOUNT_DELETION_CANCEL_PAGE_ERROR_NONE ""
+#define URNET_ACCOUNT_POINTS_LOAD_FAILED "failed"
+#define URNET_ACCOUNT_POINTS_LOAD_LOADED "loaded"
+#define URNET_ACCOUNT_POINTS_LOAD_LOADING "loading"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT "payout"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT_LINKED_ACCOUNT "payout_linked_account"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT_MULTIPLIER "payout_multiplier"
+#define URNET_ACCOUNT_POINT_EVENT_PAYOUT_RELIABILITY "payout_reliability"
 #define URNET_ADVANCED_ROW_REASON_FIXED_IP_OFF "fixed_ip_off"
 #define URNET_ADVANCED_ROW_REASON_NONE ""
 #define URNET_ADVANCED_ROW_REASON_UNIQUE_IP "unique_ip"
@@ -150,12 +159,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_BALANCE_CODE_KIND_DATA "data"
 #define URNET_BALANCE_CODE_KIND_PRO_GIFT "pro_gift"
 #define URNET_BALANCE_CODE_LENGTH 26
+#define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_ALREADY_REDEEMED "already_redeemed"
 #define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_OWN_GIFT "gift_own_gift"
 #define URNET_BALANCE_CODE_REDEEM_ERROR_CODE_WELCOME_OFFER "gift_welcome_offer"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_ALREADY_REDEEMED "already_redeemed"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_INVALID "invalid"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_OWN_GIFT "own_gift"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_REDEEMED "redeemed"
+#define URNET_BALANCE_CODE_REDEEM_OUTCOME_REDEEMED_ELSEWHERE "redeemed_elsewhere"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_UNKNOWN "unknown"
 #define URNET_BALANCE_CODE_REDEEM_OUTCOME_WELCOME_OFFER "welcome_offer"
 #define URNET_BITTENSOR_CHAIN_ERROR_WRONG_CHAIN "bittensor_wrong_chain"
@@ -344,6 +355,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONNECT_DISPLAY_DISCONNECTED "DISCONNECTED"
 #define URNET_CONNECT_DISPLAY_FAILED "FAILED"
 #define URNET_CONNECT_DISPLAY_FINDING_PROVIDERS "FINDING_PROVIDERS"
+#define URNET_CONNECT_DOT_TONE_CONNECTED "CONNECTED"
+#define URNET_CONNECT_DOT_TONE_CONNECTING "CONNECTING"
+#define URNET_CONNECT_DOT_TONE_FAILURE "FAILURE"
+#define URNET_CONNECT_DOT_TONE_IDLE "IDLE"
 #define URNET_CONNECT_FAILED "CONNECT_FAILED"
 #define URNET_CONNECT_GESTURE_CONNECT_BUTTON "CONNECT_BUTTON"
 #define URNET_CONNECT_GESTURE_DISCONNECT "DISCONNECT"
@@ -354,6 +369,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_CONNECT_MAIN_ACTION_CONNECT "CONNECT"
 #define URNET_CONNECT_MAIN_ACTION_DISCONNECT "DISCONNECT"
 #define URNET_CONNECT_MAIN_ACTION_RETRY "RETRY"
+#define URNET_CONNECT_MAIN_ACTION_UPGRADE "UPGRADE"
+#define URNET_CONNECT_STATUS_NOTICE_NONE ""
+#define URNET_CONNECT_STATUS_NOTICE_PROCESSING "PROCESSING"
 #define URNET_CONTRACT_STATUS_CLOSED "closed"
 #define URNET_CONTRACT_STATUS_OPEN "open"
 #define URNET_CONTROL_DOH_ERROR_HTTPS_REQUIRED "control_doh_error_https_required"
@@ -400,6 +418,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_DATA_LEADERBOARD_LOAD_LOADED "loaded"
 #define URNET_DATA_LEADERBOARD_LOAD_LOADING "loading"
 #define URNET_DEFAULT_TUNNEL_DNS_ADDRESS_IPV6 "2001:db8::65:49:70:65"
+#define URNET_DELETE_ACCOUNT_ERROR_KIND_FAILED "failed"
+#define URNET_DELETE_ACCOUNT_ERROR_KIND_REFUSED "refused"
 #define URNET_DESTINATION_SET "DESTINATION_SET"
 #define URNET_DEVICE_RPC_VERSION 3
 #define URNET_DEVICE_RPC_WS_BINARY 2
@@ -701,6 +721,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PLAN_MONTHLY "monthly"
 #define URNET_PLAN_YEARLY "yearly"
 #define URNET_PLAN_YEARLY_ONBOARDING "yearly_onboarding"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_NONE "none"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_REPORT "report"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_REPORT_AND_ACKNOWLEDGE "report_and_acknowledge"
 #define URNET_POINTS_LEADERBOARD_NANO_POINTS_PER_POINT 1000000
 #define URNET_POINTS_LEADERBOARD_PAGE_SIZE 50
 #define URNET_POINTS_LEADERBOARD_SORT_BLOCKS "blocks"
@@ -727,6 +750,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PRODUCT_UPDATES_EMAIL_ERROR_RATE_LIMITED "rate_limited"
 #define URNET_PRODUCT_UPDATES_SURFACE_PROMPT "prompt"
 #define URNET_PRODUCT_UPDATES_SURFACE_SETTINGS "settings"
+#define URNET_PROVIDER_DEMAND_AREA_BARS "bars"
+#define URNET_PROVIDER_DEMAND_AREA_EMPTY "empty"
+#define URNET_PROVIDER_DEMAND_AREA_LOADING "loading"
+#define URNET_PROVIDER_DEMAND_AREA_UNAVAILABLE "unavailable"
 #define URNET_PROVIDER_EGRESS_FAIL "fail"
 #define URNET_PROVIDER_EGRESS_PASS "pass"
 #define URNET_PROVIDER_EGRESS_UNPROBED "unprobed"
@@ -835,6 +862,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PURCHASE_ERROR_CODE_QUOTE_EXPIRED "quote_expired"
 #define URNET_PURCHASE_ERROR_CODE_SANDBOX_PURCHASE "sandbox_purchase"
 #define URNET_PURCHASE_ERROR_CODE_UNDERPAID "underpaid"
+#define URNET_PURCHASE_REPORT_GENERATION 2
+#define URNET_PURCHASE_REPORT_OUTCOME_CREDITED "credited"
+#define URNET_PURCHASE_REPORT_OUTCOME_DEFERRED "deferred"
+#define URNET_PURCHASE_REPORT_OUTCOME_INVALID "invalid"
+#define URNET_PURCHASE_REPORT_OUTCOME_NOT_THIS_NETWORK "not_this_network"
+#define URNET_PURCHASE_REPORT_OUTCOME_WRONG_NETWORK "wrong_network"
 #define URNET_PURCHASE_REPORT_STATUS_ALREADY_CREDITED "already_credited"
 #define URNET_PURCHASE_REPORT_STATUS_CREDITED "credited"
 #define URNET_PURCHASE_REPORT_STATUS_INVALID "invalid"
@@ -1151,8 +1184,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 
 /* ----- callback types ----- */
 
+/* AccountDeletionCancelPageCallback */
+typedef void (*urnet_account_deletion_cancel_page_cb)(void* user_data, const char* url, const char* error_id);
+/* AccountDeletionListener */
+typedef void (*urnet_account_deletion_cb)(void* user_data, const char* snapshot_json);
 /* AccountEpochsCallback */
 typedef void (*urnet_account_epochs_cb)(void* user_data, const char* result_json, const char* err_param);
+/* AccountPointsSnapshotListener */
+typedef void (*urnet_account_points_snapshot_cb)(void* user_data, const char* snapshot_json);
 /* AccountPreferencesGetCallback */
 typedef void (*urnet_account_preferences_get_cb)(void* user_data, const char* result_json, const char* err_param);
 /* AccountPreferencesSetCallback */
@@ -1708,6 +1747,24 @@ typedef void (*urnet_wallet_validate_address_cb)(void* user_data, const char* re
 /* WindowStatusChangeListener */
 typedef void (*urnet_window_status_change_cb)(void* user_data, const char* window_status_json);
 
+/* ----- AccountDeletionViewController ----- */
+
+uint64_t urnet_account_deletion_view_controller_add_account_deletion_listener(uint64_t self, urnet_account_deletion_cb listener_account_deletion_changed, void* listener_user_data);
+void urnet_account_deletion_view_controller_cancel_page(uint64_t self, const char* store, urnet_account_deletion_cancel_page_cb callback_result, void* callback_user_data);
+void urnet_account_deletion_view_controller_close(uint64_t self);
+char* urnet_account_deletion_view_controller_get_snapshot(uint64_t self);
+void urnet_account_deletion_view_controller_refresh(uint64_t self);
+void urnet_account_deletion_view_controller_start(uint64_t self);
+void urnet_account_deletion_view_controller_stop(uint64_t self);
+
+/* ----- AccountPointsViewController ----- */
+
+uint64_t urnet_account_points_view_controller_add_snapshot_listener(uint64_t self, urnet_account_points_snapshot_cb listener_account_points_snapshot_changed, void* listener_user_data);
+void urnet_account_points_view_controller_close(uint64_t self);
+char* urnet_account_points_view_controller_get_payment_points(uint64_t self, const char* account_payment_id);
+char* urnet_account_points_view_controller_get_snapshot(uint64_t self);
+void urnet_account_points_view_controller_refresh(uint64_t self);
+
 /* ----- AccountPreferencesViewController ----- */
 
 uint64_t urnet_account_preferences_view_controller_add_allow_product_updates_listener(uint64_t self, urnet_allow_product_updates_cb listener_state_changed, void* listener_user_data);
@@ -1845,6 +1902,8 @@ void urnet_api_network_user_update(uint64_t self, const char* update_network_use
 void urnet_api_onboarding_click(uint64_t self, const char* args_json, urnet_onboarding_click_cb callback_result, void* callback_user_data);
 void urnet_api_onboarding_feedback_token(uint64_t self, const char* token, int64_t rating, const char* reason, urnet_onboarding_feedback_token_cb callback_result, void* callback_user_data);
 void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urnet_onboarding_offer_issue_cb callback_result, void* callback_user_data);
+uint64_t urnet_api_open_account_deletion_view_controller(uint64_t self);
+uint64_t urnet_api_open_account_points_view_controller(uint64_t self);
 uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t store);
@@ -2144,9 +2203,11 @@ int64_t urnet_connect_grid_get_window_target_size(uint64_t self);
 uint64_t urnet_connect_start_gate_add_change_listener(uint64_t self, urnet_connect_start_gate_cb listener_connect_start_gate_changed, void* listener_user_data);
 char* urnet_connect_start_gate_admit_connect(uint64_t self, const char* gesture, urnet_connect_admission_cb callback_connect_admission_answered, void* callback_user_data);
 void urnet_connect_start_gate_cancel_start_wait(uint64_t self);
+bool urnet_connect_start_gate_get_balance_exhausted(uint64_t self);
 bool urnet_connect_start_gate_get_insufficient_balance(uint64_t self);
 bool urnet_connect_start_gate_get_out_of_balance(uint64_t self);
 bool urnet_connect_start_gate_get_start_waiting(uint64_t self);
+void urnet_connect_start_gate_refresh_balance_if_stale(uint64_t self);
 void urnet_connect_start_gate_set_account_balance(uint64_t self, int64_t available_byte_count, int64_t open_transfer_byte_count, bool pro, int64_t read_age_millis);
 void urnet_connect_start_gate_set_account_pro(uint64_t self, bool pro);
 void urnet_connect_start_gate_set_confirming_purchase(uint64_t self, bool confirming_purchase);
@@ -3260,6 +3321,7 @@ int64_t urnet_provider_status_view_controller_get_appearance_max_count(uint64_t 
 int64_t urnet_provider_status_view_controller_get_appearance_total(uint64_t self);
 char* urnet_provider_status_view_controller_get_appearances(uint64_t self);
 char* urnet_provider_status_view_controller_get_appearances_per_minute(uint64_t self);
+char* urnet_provider_status_view_controller_get_demand_view(uint64_t self);
 bool urnet_provider_status_view_controller_get_is_loaded(uint64_t self);
 bool urnet_provider_status_view_controller_get_is_loading(uint64_t self);
 char* urnet_provider_status_view_controller_get_last_fetch_error(uint64_t self);
@@ -3540,6 +3602,9 @@ char* urnet_x_sign_in_attempt_start_url(uint64_t self, const char* api_url);
 
 /* ----- functions ----- */
 
+char* urnet_account_points_load_after_read(const char* before, bool answered);
+char* urnet_account_points_payment_sums_of(const char* points_json, const char* account_payment_id);
+char* urnet_account_points_sums_of(const char* points_json);
 double urnet_alpha_from_rao(int64_t rao);
 bool urnet_auth_email_change_error_ends_request(const char* err_param_json);
 char* urnet_balance_code_redeem_classification_for(const char* result_json, const char* redeemed_codes_json, const char* secret);
@@ -3555,6 +3620,7 @@ char* urnet_bittensor_wallet_display_name(const char* wallet_id);
 char* urnet_bittensor_wallet_id_list(void);
 char* urnet_bittensor_wallet_injected_name(const char* wallet_id);
 char* urnet_bittensor_wallet_transport_for(const char* wallet_id, const char* platform);
+char* urnet_block_action_override_with_route(const char* override_json, const char* route_override_json);
 char* urnet_browser_sign_in_error_code_of(const char* error_message);
 char* urnet_browser_sign_in_refusal_text(const char* error_message);
 char* urnet_build_checkout_bridge_url(const char* client_secret);
@@ -3579,8 +3645,10 @@ int64_t urnet_compare_points_leaderboard_keys(const char* sort, const char* a_js
 int64_t urnet_compare_points_leaderboard_rows(const char* sort, const char* a_json, const char* b_json);
 int64_t urnet_compare_points_leaderboard_values(const char* sort, const char* a_json, const char* b_json);
 char* urnet_compute_price_equivalent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
+char* urnet_connect_dot_tone_for(const char* display_state, const char* status_notice);
 char* urnet_connect_link_url(const char* key_json, const char* values_json, const char* target);
 char* urnet_connect_main_control_for(bool failed, bool session_up, bool disconnect_requested, bool out_of_balance, bool confirming_purchase);
+char* urnet_connect_status_notice_for(bool confirming_purchase);
 char* urnet_connection_region_order(const char* codes_json, const char* names_json, const char* language_tag);
 char* urnet_copy_dns_resolver_settings(const char* settings_json);
 char* urnet_create_payment_reference(void);
@@ -3614,11 +3682,14 @@ char* urnet_default_performance_profile(void);
 char* urnet_default_provider_transport_settings(void);
 char* urnet_default_proxy_config(void);
 char* urnet_default_proxy_device_settings(void);
+char* urnet_default_referral_snapshot(void);
 char* urnet_default_sign_in_methods(void);
 char* urnet_default_sn_chain_settings(void);
 int64_t urnet_default_transport_mode_priority(const char* mode);
 char* urnet_default_transport_settings(void);
 char* urnet_default_tunnel_dns_setting(void);
+char* urnet_default_verify_resend_settings(void);
+char* urnet_delete_account_error_kind_for(const char* call_error, bool has_result, bool has_error);
 char* urnet_describe_dns_lookup(const char* dns_lookup_json);
 char* urnet_describe_dns_resolver_settings(const char* settings_json, const char* exit_country_code);
 char* urnet_describe_dns_resolver_status(const char* settings_json, const char* status_json);
@@ -3768,6 +3839,7 @@ char* urnet_new_purchase_started_event(const char* store, const char* product, c
 uint64_t urnet_new_reengage_in_app(uint64_t network_space, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_reengage_in_app_in_dir(const char* state_dir, const char* platform, uint64_t event_queue);
 uint64_t urnet_new_referral_code_entry(uint64_t api);
+char* urnet_new_route_locally_override(const char* override_id, const char* hosts_json);
 uint64_t urnet_new_sign_in_manage_devices_view_controller(uint64_t api, const char* network_by_jwt, urnet_manage_devices_sign_in_retry_cb retry_retry_sign_in, void* retry_user_data);
 char* urnet_new_signup_optout_changed_event(bool product_updates);
 char* urnet_new_sn_chain_settings(void);
@@ -3807,17 +3879,21 @@ char* urnet_pay_sheet_disclosure_for(const char* result_json);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
 char* urnet_payment_methods(const char* assets_json, const char* items_json);
 char* urnet_plan_account_name(const char* network_name, bool guest);
+char* urnet_play_purchase_report_action(bool purchased, bool acknowledged, bool linked_to_account, bool has_persisted_proof, const char* reported_terminal_status, int64_t reported_generation);
+char* urnet_play_purchase_report_outcome(const char* status, bool linked_to_account);
 char* urnet_points_leaderboard_key_of(const char* row_json);
 char* urnet_points_leaderboard_scroll_label(int64_t rank, int64_t total);
 int64_t urnet_points_to_nano_points(double points);
 char* urnet_pro_features_status_for(const char* result_json);
 char* urnet_product_updates_email_problem(const char* email);
 char* urnet_product_updates_set_result_error(const char* result_json);
+char* urnet_provider_demand_view_for(bool loaded, bool fetch_failed, const char* status_json);
 char* urnet_public_identity_key_hash(const uint8_t* public_key, int32_t public_key_len);
 int64_t urnet_purchase_report_backoff_millis(int64_t attempt);
 char* urnet_purchase_report_error_code(const char* result_json);
 char* urnet_purchase_report_store_id(const char* result_json, const char* reported_id);
 char* urnet_record_tunnel_recovery_stage(const char* stage, const char* result, bool intended, bool consumer_present, bool has_location, int64_t provider_count, int64_t generation);
+char* urnet_redeemed_balance_codes_of(const char* list_result_json);
 char* urnet_reengage_reasons(void);
 char* urnet_reengage_reminder_keys(void);
 bool urnet_referral_code_complete(const char* code);
@@ -3851,6 +3927,8 @@ bool urnet_sn_claim_needs_gas(bool claim_needed_gas, bool balance_known, double 
 char* urnet_sn_claim_transactions_for(const char* settings_json, const char* coldkey_ss58, const char* epochs_json, char** out_error);
 void urnet_sn_claims_for(const char* settings_json, const char* coldkey_ss58, int64_t from_epoch, urnet_sn_claims_cb callback_result, void* callback_user_data);
 char* urnet_sn_claims_read_error_kind(const char* code, const char* message);
+char* urnet_sn_claims_total_after_read(const char* before_json, bool answered, int64_t claimable_rao);
+char* urnet_sn_claims_total_read_started(const char* before_json);
 char* urnet_sn_ctf_client_of(const char* answer_json);
 char* urnet_sn_ctf_client_of_response(int64_t status_code, const char* answer_json, bool network_credential);
 char* urnet_sn_fleet_binding_digest(const char* binding_json, char** out_error);
@@ -3898,6 +3976,7 @@ char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
 char* urnet_vless_securities(void);
 char* urnet_vless_settings_link(const char* settings_json);
+char* urnet_welcome_offer_apple_redeem_code(const char* apple_offer_code, int64_t expires_at_unix_millis, int64_t now_unix_millis);
 bool urnet_welcome_offer_shows(const char* variant, bool available);
 char* urnet_widget_unpaid_data_provided_for_provider_status(const char* result_json);
 bool urnet_write_heap_profile(const char* path, char** out_error);
@@ -3932,6 +4011,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   end_millis: number
  *   served_byte_count: number
  *   as_of_millis: number
+ */
+
+/* AccountDeletionSnapshot (json):
+ *   checking: boolean
+ *   check_failed: boolean
+ *   show_warning: boolean
+ *   subscriptions: AccountDeletionSubscriptionList | null
+ */
+
+/* AccountDeletionSubscription (json):
+ *   store: string
+ *   period_end_time: number
+ *   deletion_cancels: boolean
+ *   cancel_url: string
+ */
+
+/* AccountDeletionSubscriptionList (json):
+ *   = AccountDeletionSubscription | null[]
  */
 
 /* AccountEpoch (json):
@@ -4004,6 +4101,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   network_points: AccountPointsList | null
  */
 
+/* AccountPointsSnapshot (json):
+ *   load_state: string
+ *   refreshing: boolean
+ *   net: number
+ *   payout: number
+ *   linked_account: number
+ *   multiplier: number
+ *   reliability: number
+ */
+
+/* AccountPointsSums (json):
+ *   net: number
+ *   payout: number
+ *   linked_account: number
+ *   multiplier: number
+ *   reliability: number
+ */
+
 /* AccountPreferencesGetResult (json):
  *   product_updates?: boolean
  *   product_updates_email?: ProductUpdatesEmailState | null
@@ -4071,6 +4186,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* AdvancedSettingsSnapshot (json):
+ *   Version: number
  *   Loaded: boolean
  *   MinProviders: number
  *   MinProvidersLowerBound: number
@@ -4593,6 +4709,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Processing: boolean
  *   Error: string
  *   ErrorLocationName: string
+ *   Version: number
  */
 
 /* ByJwt (json):
@@ -4761,6 +4878,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ConnectSnapshot (json):
  *   DisplayState: string
  *   ProviderCount: number
+ *   StatusNotice: string
+ *   DotTone: string
  *   MainControl: ConnectMainControl | null
  *   OutOfBalance: boolean
  *   StartWaiting: boolean
@@ -6135,6 +6254,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ShowLocations: boolean
  *   Locations: FilteredLocations | null
  *   FeedNotice: string
+ *   Version: number
  */
 
 /* LogFileInfo (json):
@@ -6177,6 +6297,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   AddRetryCount: number
  *   ConnectingThisDevice: boolean
  *   ProFeatures: ProFeaturesStatus | null
+ *   Version: number
  */
 
 /* ManagedDevice (json):
@@ -6443,6 +6564,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ListenersState: string
  *   ListenerGroups: NetworkMenuListenerGroupList | null
  *   ListenerOverflowCount: number
+ *   Version: number
  */
 
 /* NetworkNameCheckSnapshot (json):
@@ -6899,6 +7021,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* ProviderCarrierList (json):
  *   = ProviderCarrier | null[]
+ */
+
+/* ProviderDemandView (json):
+ *   Area: string
+ *   ShowsWhy: boolean
+ *   OffersRetry: boolean
  */
 
 /* ProviderFamilyTransportStatus (json):
@@ -7632,6 +7760,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: SnError | null
  */
 
+/* SnClaimsTotal (json):
+ *   known: boolean
+ *   claimable_rao: number
+ *   reading: boolean
+ */
+
 /* SnConnectWalletResult (json):
  *   wallet?: SnWallet | null
  *   exists_on_chain: boolean
@@ -8106,6 +8240,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   kind: string
  *   action: string
  *   close_to_line: boolean
+ *   demotion_warning: boolean
  */
 
 /* SnUnsignedTx (json):
@@ -8686,6 +8821,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   package_name?: string
  *   product_id: string
  *   purchase_token: string
+ */
+
+/* VerifyResendSettings (json):
+ *   resend_hold_millis: number
  */
 
 /* VerifySeekerNftHolderArgs (json):

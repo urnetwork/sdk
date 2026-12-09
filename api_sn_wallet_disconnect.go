@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // Disconnecting the network's payout wallet (server POST

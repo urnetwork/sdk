@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The claim dialogs' gas: when a v1 or v2 claim dialog shows the gas key's

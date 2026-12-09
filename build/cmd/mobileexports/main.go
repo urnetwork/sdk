@@ -29,6 +29,7 @@ var mobileLifecycleJoinIds = map[string]bool{
 // Keep both gobind records explicit: it emits one on the return type and one
 // on the package facade for each unsupported constructor.
 var mobileApiOnlyControllerIds = map[string]bool{
+	"AccountDeletionViewController.NewAccountDeletionViewControllerWithApi":       true,
 	"AccountPreferencesViewController.NewAccountPreferencesViewControllerWithApi": true,
 	"ClientSessionViewController.NewClientSessionViewControllerWithApi":           true,
 	"ClientSessionViewController.NewClientSessionViewControllerWithDevice":        true,
@@ -38,6 +39,7 @@ var mobileApiOnlyControllerIds = map[string]bool{
 	"NetworkUserViewController.NewNetworkUserViewControllerWithApi":               true,
 	"ReferralCodeViewController.NewReferralCodeViewControllerWithApi":             true,
 	"PointsLeaderboardViewController.NewPointsLeaderboardViewControllerWithApi":   true,
+	"NewAccountDeletionViewControllerWithApi":                                     true,
 	"NewAccountPreferencesViewControllerWithApi":                                  true,
 	"NewClientSessionViewControllerWithApi":                                       true,
 	"NewClientSessionViewControllerWithDevice":                                    true,

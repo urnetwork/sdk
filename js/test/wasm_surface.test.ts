@@ -13,7 +13,7 @@ test("owned WASM close promises do not change caller-supplied transport callback
     "ContractViewController", "BlockActionViewController", "LocationsViewController", "DevicesViewController",
     "PointsLeaderboardViewController", "ProviderLocationsViewController", "PeerViewController",
     "AccountPreferencesViewController", "NetworkUserViewController", "FeedbackViewController", "ReferralCodeViewController",
-    "SubscriptionBalanceViewController", "AccountHost"]) {
+    "SubscriptionBalanceViewController", "AccountDeletionViewController", "AccountHost"]) {
     const body = declarations.match(new RegExp(`export interface ${name}\\b[\\s\\S]*?\\n}`))?.[0];
     assert.match(body || "", /close\(\): Promise<void>/, name);
   }
@@ -156,6 +156,26 @@ test("block-action declarations match WASM runtime keys", () => {
     assert.match(declarations, new RegExp(`\\b${field}\\s*:`));
     assert.match(controllerRuntime, new RegExp(`\"${field}\"\\s*:`));
   }
+
+  // the row's reading, the sdk's one rule for every app (sdk 9203a138): the
+  // "Safety rule" chip, the "Route locally" offer and what decided the action,
+  // declared on BlockAction itself and set by jsBlockAction
+  const blockAction = declarations.match(/export interface BlockAction \{[\s\S]*?\n}/)?.[0] || "";
+  const jsBlockAction = controllerRuntime.match(/func jsBlockAction\([\s\S]*?\n}\n/)?.[0] || "";
+  for (const [field, runtime] of [
+    ["reason", "a.Reason"],
+    ["safetyRule", "a.SafetyRule"],
+    ["offersRouteLocal", "a.OffersRouteLocal"],
+    ["hasBlockOverride", "a.BlockOverride != nil"],
+    ["hasRouteOverride", "a.RouteOverride != nil"],
+    ["packetCount", "a.PacketCount"],
+    ["byteCount", "a.ByteCount"],
+  ]) {
+    assert.match(blockAction, new RegExp(`\\b${field}: (string|boolean|number);`), field);
+    assert.ok(jsBlockAction.includes(`"${field}":`) && jsBlockAction.includes(runtime), field);
+  }
+  assert.match(blockAction, /\boverrideId\?: string;/);
+  assert.match(jsBlockAction, /m\["overrideId"\] = a.OverrideId.String\(\)/);
 });
 
 test("hosted DeviceRemote requires the server instance and surfaces sync refusals", () => {
@@ -230,10 +250,31 @@ test("account host and controller declarations match WASM runtime keys", () => {
     "jwtRefreshed",
     "addSubscriptionBalanceChangeListener",
     "addPurchaseConfirmationListener",
+    "addAccountDeletionListener",
+    "cancelPage",
   ]) {
     assert.match(declarations, new RegExp(`\\b${method}\\s*\\(`));
     assert.match(controllerRuntime, new RegExp(`m\\[\"${method}\"\\]`));
   }
+
+  // the referral controller's snapshot and actions, which ur.io's referral
+  // panel and Refer and earn draw: declared on the referral controller itself
+  // and bound by its own constructor
+  const referralDeclaration = declarations.match(/export interface ReferralCodeViewController\b[\s\S]*?\n}/)?.[0] || "";
+  const referralRuntime = controllerRuntime.match(/func jsReferralCodeViewController\([\s\S]*?\n}\n/)?.[0] || "";
+  for (const method of [
+    "getSnapshot",
+    "addSnapshotListener",
+    "retry",
+    "refreshReferralNetwork",
+    "updateReferralNetwork",
+    "unlinkReferralNetwork",
+    "referralCodeComplete",
+  ]) {
+    assert.match(referralDeclaration, new RegExp(`\\b${method}\\s*\\(`), method);
+    assert.match(referralRuntime, new RegExp(`m\\[\"${method}\"\\]`), method);
+  }
+  assert.match(declarations, /export type \{[^}]*\bReferralSnapshot\b[^}]*\} from "\.\/generated\/types"/);
 
   for (const method of [
     "openLocationsViewController",
@@ -243,6 +284,7 @@ test("account host and controller declarations match WASM runtime keys", () => {
     "openFeedbackViewController",
     "openReferralCodeViewController",
     "openSubscriptionBalanceViewController",
+    "openAccountDeletionViewController",
     "getNetworkClients",
     "removeNetworkClient",
     "getNetworkReferralCode",
@@ -272,6 +314,55 @@ test("account host and controller declarations match WASM runtime keys", () => {
   for (const field of ["colorHex"]) {
     assert.match(declarations, new RegExp(`\\b${field}\\s*:`));
     assert.match(deviceRuntime, new RegExp(`\"${field}\"\\s*:`));
+  }
+});
+
+// ur.io's create forms draw the sign-up referral code field from the sdk
+// ReferralCodeEntry, opened with no session, as the apps' create forms do.
+test("referral code entry declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../referral_code_entry.go");
+  assert.match(source("../main.go"), /js.Global\(\).Set\("URnetworkNewReferralCodeEntry", js.FuncOf\(NewReferralCodeEntry\)\)/);
+  const loader = source("../src/loader.ts");
+  assert.match(loader, /URnetworkNewReferralCodeEntry: any;/);
+  assert.match(loader, /URnetworkNewReferralCodeEntry: runtimeGlobal.URnetworkNewReferralCodeEntry,/);
+  const index = source("../src/index.ts");
+  assert.match(index, /createReferralCodeEntry\(options: ReferralCodeEntryOptions\): ReferralCodeEntry \{/);
+  assert.match(index, /URnetworkNewReferralCodeEntry\(options.apiUrl, options.platformUrl\)/);
+  const entry = declarations.match(/export interface ReferralCodeEntry \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "getSnapshot", "addListener", "setCode", "checkNow"]) {
+    assert.match(entry, new RegExp(`\\b${method}\\(`), method);
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = `), method);
+  }
+  assert.match(declarations, /export type ReferralCodeVerdict = "unchecked" \| "checking" \| "valid" \| "invalid" \| "capped" \| "check_failed";/);
+  assert.match(declarations, /export type \{[^}]*\bReferralCodeEntrySnapshot\b[^}]*\} from "\.\/generated\/types"/);
+  const snapshot = source("../src/generated/types.ts").match(/export interface ReferralCodeEntrySnapshot \{[\s\S]*?\n}/)?.[0] || "";
+  for (const field of ["code", "verdict", "create_code"]) {
+    assert.match(snapshot, new RegExp(`\\b${field}: string;`), field);
+  }
+});
+
+// The post quantum identity rows (sdk f828a7a0), the device's own and the
+// providers', carry the hash in the forms the screens show, so a page draws
+// the sdk's grouping rather than its own.
+test("post quantum identity declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../post_quantum_identity.go");
+  assert.match(source("../device_remote.go"), /m\["openPostQuantumIdentityViewController"\] = js.FuncOf\(/);
+  const deviceRemote = declarations.match(/export interface DeviceRemote extends[\s\S]*?\n}/)?.[0] || "";
+  assert.match(deviceRemote, /openPostQuantumIdentityViewController\(\): PostQuantumIdentityViewController;/);
+  const controller = declarations.match(/export interface PostQuantumIdentityViewController \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "start", "stop", "getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(controller, new RegExp(`\\b${method}\\(`), method);
+  }
+  assert.match(runtime, /lifecycle\(m, vc.Start, vc.Stop, closeController\)/);
+  for (const method of ["getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = js.FuncOf\\(`), method);
+  }
+  const row = declarations.match(/export interface PostQuantumIdentityRow \{[\s\S]*?\n}/)?.[0] || "";
+  for (const [field, type] of [["clientId", "string"], ["publicKey", "Uint8Array"], ["publicKeyHash", "string"], ["displayHash", "string"], ["groupedHash", "string"]]) {
+    assert.match(row, new RegExp(`\\b${field}: ${type};`), field);
+    assert.match(runtime, new RegExp(`"${field}":`), field);
   }
 });
 

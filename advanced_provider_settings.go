@@ -115,8 +115,11 @@ type advancedProviderSettings struct {
 }
 
 // Brings a record inside the bounds: a chosen count outside them is moved to
-// the nearest bound, a fewest equal to the default is none, and a backup that
-// cannot be one is dropped.
+// the nearest bound, a count equal to its default is none, and a backup that
+// cannot be one is dropped. A most back at its default is none as the fewest
+// is (owner, 2026-12-08: the chip must clear when the values return to their
+// defaults), so it limits Auto no more than the default does, and a record an
+// earlier sdk saved with it reads as none.
 func (self advancedProviderSettings) normal(settings *advancedProviderSettingsSettings) advancedProviderSettings {
 	if self.MinProviders != 0 {
 		self.MinProviders = min(max(self.MinProviders, advancedMinProvidersLowerBound), settings.MaxProvidersUpperBound)
@@ -129,6 +132,10 @@ func (self advancedProviderSettings) normal(settings *advancedProviderSettingsSe
 	}
 	if self.MinProviders == settings.DefaultMinProviders {
 		self.MinProviders = 0
+	}
+	if self.MaxProviders == settings.DefaultMaxProviders {
+		// none reads as the same most (maxProviders): the fewest is at most it
+		self.MaxProviders = 0
 	}
 	if self.CarrierId == "" {
 		self.CarrierName = ""
@@ -255,7 +262,8 @@ func (self *LocalState) GetMinProviders() int {
 }
 
 // The most providers Web and Streaming keep: the user's choice, else the
-// default, 4. Auto applies it only once the user chose one.
+// default, 4. Auto applies it only once the user chose one other than 4: a
+// most back at its default is no choice (normal).
 func (self *LocalState) GetMaxProviders() int {
 	return self.loadAdvancedProviderSettings().maxProviders(defaultAdvancedProviderSettingsSettings())
 }
@@ -399,8 +407,9 @@ func (self *LocalState) advancedProviderSettingsChanged() {
 // settings, which every app sets on its device and saves in place of building
 // its own, and builds again when the settings change:
 //
-//   - Auto (or an unset window type): no fixed window, and a chosen most is
-//     Auto's window size limit (AutoWindowSizeLimit). With Fixed IP (owner,
+//   - Auto (or an unset window type): no fixed window, and a chosen most, one
+//     other than the default 4, is Auto's window size limit
+//     (AutoWindowSizeLimit). With Fixed IP (owner,
 //     2026-12-08: "Allow it in Auto") a window of exactly one exit, which
 //     carries its backup (FixedIpBackup); the profile stays Auto for the
 //     drawer, and the device runs the exit as Auto would choose it

@@ -49,6 +49,9 @@ type BlockedLocationsViewController struct {
 	errorKind         string
 	errorLocationName string
 
+	// the snapshots' versions
+	snapshotVersions snapshotVersions
+
 	listeners *connect.CallbackList[BlockedLocationsListener]
 }
 
@@ -87,6 +90,9 @@ type BlockedLocationsSnapshot struct {
 	Error string
 	// the location the failed block or unblock named
 	ErrorLocationName string
+	// later whenever the snapshot changes, its lists alone included
+	// (snapshot_versions.go)
+	Version int64
 }
 
 type BlockedLocationsListener interface {
@@ -390,7 +396,7 @@ func (self *BlockedLocationsViewController) GetSnapshot() *BlockedLocationsSnaps
 		candidatesNotice = LocationsFeedNoticeNoResults
 	}
 
-	return &BlockedLocationsSnapshot{
+	snapshot := &BlockedLocationsSnapshot{
 		BlockedLocations:  blockedLocations,
 		BlockedState:      self.blockedState,
 		Candidates:        candidates,
@@ -399,6 +405,8 @@ func (self *BlockedLocationsViewController) GetSnapshot() *BlockedLocationsSnaps
 		Error:             self.errorKind,
 		ErrorLocationName: self.errorLocationName,
 	}
+	snapshot.Version = self.snapshotVersions.of(snapshot)
+	return snapshot
 }
 
 // The index of the blocked location with the id, or -1. Must be called with

@@ -52,6 +52,63 @@ const (
 	ConnectDisplayFailed string = "FAILED"
 )
 
+// The values of ConnectSnapshot.StatusNotice: what the status row says in
+// place of the display state's words. Later slices add the other notices of
+// the row here, in the order the sdk decides.
+const (
+	// none: the row says the display state's words
+	ConnectStatusNoticeNone string = ""
+	// a purchase is being confirmed (the poll after a checkout): the row says
+	// "Processing subscription balance..." and the hero shows processing, over
+	// the connection and the balance states, on every app (owner, 2026-12-08)
+	ConnectStatusNoticeProcessing string = "PROCESSING"
+)
+
+// The values of ConnectSnapshot.DotTone: the status dot's tone, which each app
+// draws in its own colour for it.
+const (
+	// nothing is asked for
+	ConnectDotToneIdle string = "IDLE"
+	// a connection is being made, providers are being found, or a purchase is
+	// being confirmed
+	ConnectDotToneConnecting string = "CONNECTING"
+	// connected, the degrade hold included: the green of a provider added
+	ConnectDotToneConnected string = "CONNECTED"
+	// the connection degraded or failed: each app's failure colour
+	ConnectDotToneFailure string = "FAILURE"
+)
+
+// The status row's notice in place of the display state's words (owner,
+// 2026-12-08: every app shows the same line while a purchase is confirmed). A
+// host that keeps no controller applies it to its own word on the poll.
+func ConnectStatusNoticeFor(confirmingPurchase bool) string {
+	if confirmingPurchase {
+		return ConnectStatusNoticeProcessing
+	}
+	return ConnectStatusNoticeNone
+}
+
+// The status dot's tone for a display state and the row's notice (owner,
+// 2026-12-08: degraded takes the failure colour on every app, as failed does).
+// A host applies it to the display state it shows: a tap's, while one is
+// pending, or the platform's own word on a state this vocabulary shares. A
+// display state this build does not know is idle.
+func ConnectDotToneFor(displayState string, statusNotice string) string {
+	if statusNotice == ConnectStatusNoticeProcessing {
+		return ConnectDotToneConnecting
+	}
+	switch displayState {
+	case ConnectDisplayConnected:
+		return ConnectDotToneConnected
+	case ConnectDisplayConnecting, ConnectDisplayFindingProviders:
+		return ConnectDotToneConnecting
+	case ConnectDisplayDegraded, ConnectDisplayFailed:
+		return ConnectDotToneFailure
+	default:
+		return ConnectDotToneIdle
+	}
+}
+
 // The values of ConnectMainControl.Action.
 const (
 	ConnectMainActionConnect    string = "CONNECT"
@@ -59,6 +116,10 @@ const (
 	// connects again to the selection; a failed connection still stands, so
 	// the press stops it first
 	ConnectMainActionRetry string = "RETRY"
+	// out of balance with nothing connected: the press opens the app's upgrade
+	// or top-up path in place of a connect, under the words "Insufficient
+	// balance" (owner, 2026-12-08: every app, never a disabled Connect)
+	ConnectMainActionUpgrade string = "UPGRADE"
 )
 
 // The connect screen's main control: what a press does and whether a press is
@@ -78,20 +139,26 @@ type ConnectMainControl struct {
 //     platform's own failure to bring the tunnel up).
 //   - sessionUp: there is a session for a disconnect to stop.
 //   - disconnectRequested: a disconnect the user asked for is still running.
-//   - outOfBalance, confirmingPurchase: the account is out of balance; a
-//     purchase is being confirmed (the poll after a checkout).
+//   - outOfBalance: the account is out of balance, or its last balance read
+//     has nothing left (ConnectStartGate.GetOutOfBalance and
+//     GetBalanceExhausted).
+//   - confirmingPurchase: a purchase is being confirmed (the poll after a
+//     checkout).
 //
 // A failure offers Retry, with a Disconnect beside it while there is a
 // session, since Retry alone would hold the traffic in the tunnel again. Out
-// of balance a failure offers the Disconnect instead: a retry cannot succeed
-// there. Otherwise the control disconnects while there is a session or a
-// disconnect is running, and connects when there is neither.
+// of balance a failure offers no Retry: a retry cannot succeed there.
+// Otherwise the control disconnects while there is a session or a disconnect
+// is running. With neither, out of balance it is the upgrade in place of a
+// connect (owner, 2026-12-08: the upgrade action, never a disabled Connect),
+// and it connects otherwise.
 //
 // A press that disconnects is always taken, except while a disconnect the
 // user asked for is still running, so a second press cannot start a tunnel
-// out of the first. A press that connects, Retry included, is refused while
-// out of balance or while a purchase is being confirmed. Nothing else holds a
-// press: a connection still being made can be disconnected at once.
+// out of the first. The upgrade is always taken. A press that connects, Retry
+// included, is refused while a purchase is being confirmed: the purchase's
+// processing, over the upgrade too. Nothing else holds a press: a connection
+// still being made can be disconnected at once.
 func ConnectMainControlFor(
 	failed bool,
 	sessionUp bool,
@@ -106,13 +173,18 @@ func ConnectMainControlFor(
 		control.DisconnectBeside = sessionUp
 	case sessionUp || disconnectRequested:
 		control.Action = ConnectMainActionDisconnect
+	case outOfBalance && !confirmingPurchase:
+		control.Action = ConnectMainActionUpgrade
 	default:
 		control.Action = ConnectMainActionConnect
 	}
-	if control.Action == ConnectMainActionDisconnect {
+	switch control.Action {
+	case ConnectMainActionDisconnect:
 		control.Enabled = !disconnectRequested
-	} else {
-		control.Enabled = !outOfBalance && !confirmingPurchase
+	case ConnectMainActionUpgrade:
+		control.Enabled = true
+	default:
+		control.Enabled = !confirmingPurchase
 	}
 	return control
 }
@@ -125,10 +197,17 @@ type ConnectSnapshot struct {
 	// the providers in use, the window's active providers ("Connected to N
 	// providers")
 	ProviderCount int32
-	// The main control from the controller's own facts: its display state
-	// and its connection. The account's balance and the platform's own facts
-	// (the windows service's capture, the linux daemon's tunnel and a
-	// disconnect in flight) are not the controller's yet, so a host that has
+	// what the status row says in place of the display state's words: a
+	// ConnectStatusNotice* value, from the space's start gate's word on a
+	// purchase being confirmed (ConnectStatusNoticeFor)
+	StatusNotice string
+	// the status dot's tone: a ConnectDotTone* value (ConnectDotToneFor)
+	DotTone string
+	// The main control from the controller's own facts: its display state,
+	// its connection, and the space's start gate (out of balance, the last
+	// balance with nothing left, a purchase being confirmed). The platform's
+	// own facts (the windows service's capture, the linux daemon's tunnel and
+	// a disconnect in flight) are not the controller's, so a host that has
 	// them applies ConnectMainControlFor with them. Never nil.
 	MainControl *ConnectMainControl
 	// The account is out of balance as the network space's start gate knows it
@@ -258,15 +337,18 @@ func (self *ConnectViewController) snapshotWithLock() *ConnectSnapshot {
 		// before the first status write
 		state.displayState = ConnectDisplayDisconnected
 	}
+	statusNotice := ConnectStatusNoticeFor(state.startGate.confirmingPurchase)
 	return &ConnectSnapshot{
 		DisplayState:  state.displayState,
 		ProviderCount: int32(state.providerCount),
+		StatusNotice:  statusNotice,
+		DotTone:       ConnectDotToneFor(state.displayState, statusNotice),
 		MainControl: ConnectMainControlFor(
 			state.displayState == ConnectDisplayFailed,
 			state.connected,
 			false,
-			false,
-			false,
+			state.startGate.outOfBalance || state.startGate.balanceExhausted,
+			state.startGate.confirmingPurchase,
 		),
 		OutOfBalance: state.startGate.outOfBalance,
 		StartWaiting: state.startGate.startWaiting,

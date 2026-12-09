@@ -349,16 +349,18 @@ func TestConnectStartGateStaleBalanceReadsFirst(t *testing.T) {
 
 	gate.SetAccountBalance(0, 0, false, 0)
 	clock.advance(61 * time.Second)
+	// the empty balance itself is a change (GetBalanceExhausted)
+	changes := listener.count()
 	answers := &testingAdmissionAnswers{}
 	testingAssertAdmission(t, gate.AdmitConnect(ConnectGestureConnectButton, answers), ConnectAdmissionWaiting)
-	if !gate.GetStartWaiting() || listener.count() != 1 {
-		t.Fatalf("waiting %t, changes %d", gate.GetStartWaiting(), listener.count())
+	if !gate.GetStartWaiting() || listener.count() != changes+1 {
+		t.Fatalf("waiting %t, changes %d", gate.GetStartWaiting(), listener.count()-changes)
 	}
 	// the account was funded on the web since
 	fetches.answer(0, &SubscriptionBalanceResult{BalanceByteCount: 2 * testingStartGateMib}, nil)
 	testingAssertAnswers(t, answers, ConnectAdmissionAdmitted)
-	if gate.GetStartWaiting() || listener.count() != 2 {
-		t.Fatalf("waiting %t, changes %d", gate.GetStartWaiting(), listener.count())
+	if gate.GetStartWaiting() || listener.count() != changes+2 {
+		t.Fatalf("waiting %t, changes %d", gate.GetStartWaiting(), listener.count()-changes)
 	}
 
 	// and an empty one read now blocks
@@ -659,4 +661,179 @@ func TestConnectViewControllerStartGateLocationSwitchWhileHeld(t *testing.T) {
 	}
 	// the held connection's Disconnect stays
 	testingAssertAdmission(t, controller.AdmitConnect(ConnectGestureDisconnect, nil), ConnectAdmissionAdmitted)
+}
+
+// The upgrade a connect control shows on the balance alone (owner, 2026-12-08:
+// android's "Insufficient balance" in place of Connect, on every app): the last
+// balance read with nothing left, whatever its age, never for a supporter or
+// while a purchase is confirmed. A gesture still reads a stale one first.
+func TestConnectStartGateBalanceExhausted(t *testing.T) {
+	clock := newTestingConnectClock()
+	gate, fetches, _, _ := testingNewConnectStartGate(clock)
+	defer gate.close()
+
+	if gate.GetBalanceExhausted() {
+		t.Fatalf("exhausted with no balance read")
+	}
+	gate.SetAccountBalance(0, 0, false, 0)
+	if !gate.GetBalanceExhausted() || gate.GetOutOfBalance() {
+		t.Fatalf("an empty account: exhausted %t, out of balance %t", gate.GetBalanceExhausted(), gate.GetOutOfBalance())
+	}
+	clock.advance(10 * time.Minute)
+	if !gate.GetBalanceExhausted() {
+		t.Fatalf("a stale zero no longer shows")
+	}
+	// the gesture reads the stale zero first, as before, and the read decides
+	// it: connecting meanwhile, not the upgrade
+	testingAssertAdmission(t, gate.AdmitConnect(ConnectGestureConnectButton, nil), ConnectAdmissionWaiting)
+	if gate.GetBalanceExhausted() {
+		t.Fatalf("exhausted while a gesture waits on the read")
+	}
+	fetches.answer(0, &SubscriptionBalanceResult{}, nil)
+	if !gate.GetBalanceExhausted() {
+		t.Fatalf("the read's zero does not show")
+	}
+	testingAssertAdmission(t, gate.AdmitConnect(ConnectGestureConnectButton, nil), ConnectAdmissionBlocked)
+
+	gate.SetConfirmingPurchase(true)
+	if gate.GetBalanceExhausted() {
+		t.Fatalf("exhausted while a purchase is confirmed")
+	}
+	gate.SetConfirmingPurchase(false)
+	gate.SetAccountPro(true)
+	if gate.GetBalanceExhausted() {
+		t.Fatalf("exhausted for a supporter")
+	}
+	gate.SetAccountPro(false)
+	gate.SetAccountBalance(0, 1, false, 0)
+	if gate.GetBalanceExhausted() {
+		t.Fatalf("exhausted with bytes held in open transfers")
+	}
+	gate.SetAccountBalance(1, 0, false, 0)
+	if gate.GetBalanceExhausted() {
+		t.Fatalf("exhausted with bytes available")
+	}
+}
+
+// A stale balance is read again for a surface that shows the upgrade on it or
+// is about to be tapped (android's 60 s re-read, now the gate's): once, not
+// while a read runs, and not for BalanceMaxAge after one failed. The read's
+// balance reaches the state, and a gesture asked meanwhile waits on that read.
+func TestConnectStartGateRefreshBalanceIfStale(t *testing.T) {
+	clock := newTestingConnectClock()
+	gate, fetches, timers, _ := testingNewConnectStartGate(clock)
+	defer gate.close()
+	listener := &testingStartGateListener{}
+	defer gate.AddChangeListener(listener).Close()
+
+	gate.SetAccountBalance(0, 0, false, 0)
+	gate.RefreshBalanceIfStale()
+	if fetches.count() != 0 {
+		t.Fatalf("a fresh balance read again")
+	}
+	clock.advance(61 * time.Second)
+	gate.RefreshBalanceIfStale()
+	gate.RefreshBalanceIfStale()
+	if fetches.count() != 1 || gate.GetStartWaiting() {
+		t.Fatalf("reads %d, waiting %t", fetches.count(), gate.GetStartWaiting())
+	}
+	// a gesture meanwhile waits on the same read
+	answers := &testingAdmissionAnswers{}
+	testingAssertAdmission(t, gate.AdmitConnect(ConnectGestureTray, answers), ConnectAdmissionWaiting)
+	if fetches.count() != 1 {
+		t.Fatalf("a second read for the gesture: %d", fetches.count())
+	}
+	changes := listener.count()
+	fetches.answer(0, &SubscriptionBalanceResult{BalanceByteCount: 5 * testingStartGateMib}, nil)
+	testingAssertAnswers(t, answers, ConnectAdmissionAdmitted)
+	if gate.GetBalanceExhausted() || listener.count() == changes {
+		t.Fatalf("the read's balance did not reach the state: exhausted %t", gate.GetBalanceExhausted())
+	}
+
+	// a failed read holds the next one off for BalanceMaxAge
+	clock.advance(61 * time.Second)
+	gate.RefreshBalanceIfStale()
+	if fetches.count() != 2 {
+		t.Fatalf("reads %d", fetches.count())
+	}
+	timers.fire(1)
+	gate.RefreshBalanceIfStale()
+	if fetches.count() != 2 {
+		t.Fatalf("read again right after a timeout: %d", fetches.count())
+	}
+	clock.advance(61 * time.Second)
+	gate.RefreshBalanceIfStale()
+	if fetches.count() != 3 {
+		t.Fatalf("no read a minute after the failure: %d", fetches.count())
+	}
+}
+
+// Waits for a delivered snapshot whose main control has `action`. The wait is
+// on the delivery, an event, with a bound only so a broken goroutine fails the
+// test.
+func (self *testingConnectSnapshotListener) awaitMainControl(t *testing.T, action string) *ConnectSnapshot {
+	t.Helper()
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case snapshot := <-self.snapshots:
+			if snapshot.MainControl.Action == action {
+				return snapshot
+			}
+		case <-timeout:
+			t.Fatalf("no snapshot with the main control %s was delivered", action)
+			return nil
+		}
+	}
+}
+
+// The main control on a real device (owner, 2026-12-08: with nothing connected,
+// out of balance shows the upgrade, never a disabled Connect): an empty
+// account's balance, the latch after the user's Disconnect of a held
+// connection, and a purchase being confirmed. A connection keeps its
+// Disconnect.
+func TestConnectViewControllerSnapshotUpgrade(t *testing.T) {
+	clock := newTestingConnectClock()
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	device := testingPreferenceDevice(t, fixture)
+	gate, _ := testingInstallConnectStartGate(t, device, clock)
+
+	controller := newConnectViewControllerWithSettings(device.Ctx(), device, defaultConnectViewControllerSettings(), clock.Now)
+	monitor := newTestingGridWindowMonitor()
+	controller.testingWindowMonitor = monitor
+	defer controller.Close()
+	listener := newTestingConnectSnapshotListener()
+	defer controller.AddSnapshotListener(listener).Close()
+
+	if control := controller.GetSnapshot().MainControl; control.Action != ConnectMainActionConnect || !control.Enabled {
+		t.Fatalf("no balance read: %+v", *control)
+	}
+	// an empty account, before any connection
+	gate.SetAccountBalance(0, 0, false, 0)
+	if control := listener.awaitMainControl(t, ConnectMainActionUpgrade).MainControl; !control.Enabled {
+		t.Fatalf("the upgrade is not taken: %+v", *control)
+	}
+	gate.SetAccountBalance(5*testingStartGateMib, 0, false, 0)
+	listener.awaitMainControl(t, ConnectMainActionConnect)
+
+	// held out of balance: the connection keeps its Disconnect
+	gate.SetAccountBalance(0, 200*testingStartGateMib, false, 0)
+	controller.Connect(testingSpecificPreferenceLocation())
+	device.updateContractStatus(testingContractErrorStatus(protocol.ContractError_InsufficientBalance))
+	if control := listener.awaitMainControl(t, ConnectMainActionDisconnect).MainControl; !control.Enabled {
+		t.Fatalf("a held connection's Disconnect is not taken: %+v", *control)
+	}
+	// the user's Disconnect: the latch shows the upgrade
+	controller.Disconnect()
+	snapshot := listener.awaitMainControl(t, ConnectMainActionUpgrade)
+	if !snapshot.OutOfBalance || !snapshot.MainControl.Enabled {
+		t.Fatalf("after the disconnect: %+v %+v", *snapshot, *snapshot.MainControl)
+	}
+
+	// a purchase being confirmed: processing, no upgrade
+	gate.SetConfirmingPurchase(true)
+	if control := listener.awaitMainControl(t, ConnectMainActionConnect).MainControl; control.Enabled {
+		t.Fatalf("a connect while a purchase is confirmed: %+v", *control)
+	}
 }

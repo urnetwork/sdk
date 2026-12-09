@@ -5,8 +5,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+typedef void (*urnet_account_deletion_cancel_page_cb)(void* user_data, const char* url, const char* error_id);
+void urnet_invoke_account_deletion_cancel_page(urnet_account_deletion_cancel_page_cb cb, void* user_data, const char* url, const char* error_id);
+typedef void (*urnet_account_deletion_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_account_deletion(urnet_account_deletion_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_account_epochs_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_account_epochs(urnet_account_epochs_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_account_points_snapshot_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_account_points_snapshot(urnet_account_points_snapshot_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_account_preferences_get_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_account_preferences_get(urnet_account_preferences_get_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_account_preferences_set_cb)(void* user_data, const char* result_json, const char* err_param);

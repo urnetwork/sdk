@@ -250,6 +250,28 @@ export interface ClientInfo {
   distribution?: string;
 }
 
+export interface ReferralSnapshot {
+  load_state: string;
+  referral_code: string;
+  total_referrals: number;
+  paid_referrals: number;
+  earned_gib_per_day: number;
+  max_referrals: number;
+  bonus_gib_per_day: number;
+  referred_bonus_gib_per_day: number;
+  capped: boolean;
+  has_referral_network: boolean;
+  referral_network_state: string;
+  referral_network_name: string;
+  referral_network_updating: boolean;
+}
+
+export interface ReferralCodeEntrySnapshot {
+  code: string;
+  verdict: string;
+  create_code: string;
+}
+
 export interface GetPointsLeaderboardArgs {
   sort: string;
   cursor?: string;

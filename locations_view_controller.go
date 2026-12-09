@@ -49,6 +49,9 @@ type LocationsSnapshot struct {
 	Locations *FilteredLocations
 	// what the list says over the rows, one of LocationsFeedNotice*
 	FeedNotice string
+	// later whenever the snapshot changes, its rows alone included
+	// (snapshot_versions.go)
+	Version int64
 }
 
 type FilteredLocations struct {
@@ -188,6 +191,8 @@ type LocationsViewController struct {
 	filteredLocationState   FilterLocationsState
 	notifying               bool
 	pendingNotification     *locationsNotification
+	// the snapshots' versions
+	snapshotVersions snapshotVersions
 
 	filteredLocationListeners *connect.CallbackList[FilteredLocationsListener]
 	// filteredLocationsStateListeners *connect.CallbackList[FilteredLocationsStateListener]
@@ -369,6 +374,7 @@ func (self *LocationsViewController) GetSnapshot() *LocationsSnapshot {
 	if snapshot.ShowLocations {
 		snapshot.Locations = locations
 	}
+	snapshot.Version = self.snapshotVersions.of(snapshot)
 	return snapshot
 }
 

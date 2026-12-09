@@ -349,8 +349,17 @@ const (
 	// important case is a network failure AFTER the server committed: the
 	// redeem call fails on the client, but the data was credited. The UI must
 	// say "already redeemed" -- never "invalid code" -- because the user has
-	// the data.
+	// the data (balance_code_already_redeemed_message). Also a code the server
+	// says is redeemed when the network's list could not be read, so who holds
+	// it is not known.
 	BalanceCodeRedeemOutcomeAlreadyRedeemed = "already_redeemed"
+	// BalanceCodeRedeemOutcomeRedeemedElsewhere: the server says the code is
+	// redeemed, and it is not on the network's list: another network redeemed
+	// it. In practice a gift code, since the server reads a data code another
+	// network redeemed as unknown (invalid). Nothing changed on this network;
+	// the UI says so (balance_code_redeemed_elsewhere_message), never that the
+	// data is on the balance.
+	BalanceCodeRedeemOutcomeRedeemedElsewhere = "redeemed_elsewhere"
 	// BalanceCodeRedeemOutcomeInvalid: the server rejected the code. The
 	// server's payload for this is {"error":{"message":"Unknown balance
 	// code."}} -- and it sends that SAME payload for a code redeemed by a
@@ -383,13 +392,21 @@ const (
 	BalanceCodeRedeemErrorCodeOwnGift = "gift_own_gift"
 	// an account that got the welcome offer redeeming a discounted pack's year
 	BalanceCodeRedeemErrorCodeWelcomeOffer = "gift_welcome_offer"
+	// a code already redeemed, by this network or another (server
+	// RedeemErrorCodeAlreadyRedeemed). A server before it says so in words
+	// only ("Balance code already redeemed.").
+	BalanceCodeRedeemErrorCodeAlreadyRedeemed = "already_redeemed"
 )
 
 // ClassifyBalanceCodeRedeem classifies the outcome of a RedeemBalanceCode
-// call into one of the BalanceCodeRedeemOutcome* values. The apps read a
-// redeem through Api.RedeemBalanceCodeAndClassify instead, whose rule
-// (BalanceCodeRedeemClassificationFor) also confirms a gift on the network's
-// list as redeemed and calls another network's code already redeemed.
+// call into one of the BalanceCodeRedeemOutcome* values. The apps and the web
+// read a redeem through Api.RedeemBalanceCodeAndClassify and
+// BalanceCodeRedeemClassificationFor instead, which also confirm a gift on
+// the network's list as redeemed and tell another network's code
+// (redeemed_elsewhere) from this network's; this older rule is kept for
+// callers outside them.
+//
+// Deprecated: use BalanceCodeRedeemClassificationFor.
 //
 //   - result is the callback's result; nil when the call failed in transport.
 //   - redeemedCodes is the network's own redeemed-code list

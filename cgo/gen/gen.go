@@ -124,6 +124,8 @@ var behavioralTypes = map[string]bool{
 	// methods that build each event once
 	"PurchaseAttempt": true,
 
+	"AccountDeletionViewController":       true,
+	"AccountPointsViewController":         true,
 	"AccountPreferencesViewController":    true,
 	"AccountViewController":               true,
 	"AdvancedSettingsViewController":      true,

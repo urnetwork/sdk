@@ -59,6 +59,10 @@ const (
 // a terminal status the client finalizes with the store (acknowledge/finish)
 // and drops the persisted proof. A transport failure has no status; it is
 // never terminal.
+//
+// A terminal answer is final for the server's crediting rules of its time.
+// When those rules start crediting proofs they refused, PurchaseReportGeneration
+// moves, and the apps report such a proof once more.
 func IsPurchaseReportTerminal(status string) bool {
 	switch status {
 	case PurchaseReportStatusCredited,

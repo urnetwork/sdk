@@ -31,6 +31,9 @@ type Api struct {
 
 	apiUrl string
 
+	// the versions of the reliability windows it answers (GetNetworkReliability)
+	reliabilityWindowVersions snapshotVersions
+
 	// Serializes credential mutations through a durable startup commit without
 	// holding mutex across I/O. Never held during callback delivery or joins.
 	// Lock order: authMutationLock -> LocalState.authStateLock -> mutex.
@@ -2141,9 +2144,11 @@ func (self *SubscriptionBalanceResult) IsHoldout(surface string) bool {
 	return self.Experiments.IsHoldout(surface)
 }
 
-// OfferActive reports whether the welcome offer can be redeemed now.
+// OfferActive reports whether the welcome offer can be redeemed now: the
+// server answered it active and it has not expired since on the device clock
+// (OnboardingOffer.IsRedeemable).
 func (self *SubscriptionBalanceResult) OfferActive() bool {
-	return self.OnboardingOffer != nil && self.OnboardingOffer.IsActive()
+	return self.OnboardingOffer != nil && self.OnboardingOffer.IsRedeemable()
 }
 
 func (self *Api) SubscriptionBalance(callback SubscriptionBalanceCallback) {
@@ -3418,6 +3423,10 @@ type ReliabilityWindow struct {
 	ClientCounts       *IntList               `json:"client_counts"`
 	TotalClientCounts  *IntList               `json:"total_client_counts"`
 	CountryMultipliers *CountryMultiplierList `json:"country_multipliers"`
+
+	// as the api answers the window: later whenever the window changes, its
+	// lists alone included (snapshot_versions.go)
+	Version int64 `json:"-"`
 }
 
 type GetNetworkReliabilityError struct {
@@ -3439,7 +3448,12 @@ func (self *Api) GetNetworkReliability(callback GetNetworkReliabilityCallback) {
 			fmt.Sprintf("%s/network/reliability", self.apiUrl),
 			self.GetByJwt(),
 			&GetNetworkReliabilityResult{},
-			callback,
+			connect.NewApiCallback[*GetNetworkReliabilityResult](func(result *GetNetworkReliabilityResult, err error) {
+				if result != nil && result.ReliabilityWindow != nil {
+					result.ReliabilityWindow.Version = self.reliabilityWindowVersions.of(result.ReliabilityWindow)
+				}
+				callback.Result(result, err)
+			}),
 		)
 	})
 }
@@ -4049,8 +4063,8 @@ type RedeemBalanceCodeError struct {
 	Message string `json:"message"`
 	// the refusal's code when the apps word it themselves
 	// (BalanceCodeRedeemErrorCode*: a discounted gift pack's year on its
-	// buyer's account or on a welcome-offer account); "" for every other
-	// refusal, and from an older server
+	// buyer's account or on a welcome-offer account, a code already
+	// redeemed); "" for every other refusal, and from an older server
 	Code string `json:"code,omitempty"`
 }
 

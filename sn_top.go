@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 import (
@@ -42,7 +44,8 @@ const (
 // M of server LEADERTOP.md Q13: the band either side of the Top 200 line in
 // which a network is close to it. The server labels a network borderline
 // within it (SnTopLabelMargin), so the two must agree: a fact of the board's
-// contract, not a tunable.
+// contract, not a tunable. A claimed fleet M or more below the line is at risk
+// as well (SnTopTile.DemotionWarning).
 const snTopCloseToLineMargin = 0.20
 
 // Whether a network is close to the Top 200 line, the one rule of every app's
@@ -485,9 +488,12 @@ type SnTopTile struct {
 	// one of the SnTopTileAction* values
 	Action string `json:"action"`
 	// the network is close to the Top 200 line (SnTopRow.CloseToLine): a claim
-	// tile's claim flow says so, and a claimed tile warns that the spot is at
-	// risk
+	// tile's claim flow says so
 	CloseToLine bool `json:"close_to_line"`
+	// a claimed tile warns that the spot is at risk: the network is close to
+	// the line, or M or more below it (owner, 2026-12-08: "Show the
+	// warning"); a claim tile never does
+	DemotionWarning bool `json:"demotion_warning"`
 }
 
 // The tile for the caller's standing `me` on `snapshot`: none without a ranked
@@ -495,7 +501,8 @@ type SnTopTile struct {
 // the server prompts to claim is a claim tile, whatever fleets it lists: the
 // prompt means no active claimed fleet, so fleets listed beside it are not
 // active any more (apple LEADERTOP.md §12). Else a row with fleets is a claimed
-// tile, at any position.
+// tile, at any position, which warns while the spot is at risk. Android and
+// Apple warned only close to the line, Windows and Linux below it too.
 func snTopTileFor(me *SnTopMe, snapshot *SnTopSnapshot) *SnTopTile {
 	tile := &SnTopTile{Kind: SnTopTileKindNone, Action: SnTopTileActionNone}
 	if me == nil || me.Row == nil || me.Row.Position < 1 || snapshot == nil || snapshot.Id == "" {
@@ -519,6 +526,9 @@ func snTopTileFor(me *SnTopMe, snapshot *SnTopSnapshot) *SnTopTile {
 		return tile
 	}
 	tile.CloseToLine = row.CloseToLine
+	if tile.Kind == SnTopTileKindClaimed {
+		tile.DemotionWarning = row.CloseToLine || row.Margin <= -snTopCloseToLineMargin
+	}
 	return tile
 }
 

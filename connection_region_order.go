@@ -3,21 +3,26 @@
 package sdk
 
 import (
+	"cmp"
 	"slices"
 	"strings"
-
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 )
+
+//go:generate sh -c "go run ./tools/ingresscodes | go -C tools/regionorder run . -store ../../../localizations/gen/store.mjs -out ../../connection_region_order_table.go"
 
 // ConnectionRegionOrder returns the connection region picker's codes in the
 // order every app shows them: Other / Undisclosed ("") first, then the regions
-// by their names in the app's language, collated for that language, a tie by
-// code. `codes` are the regions (IngressCountryCodes), lower cased, blanks and
-// repeats dropped; `names` their names in the app's language, paired by index,
-// and a missing or empty name sorts as its code. `languageTag` is the app's
-// language (BCP 47, "pt-BR"); an empty or unknown one collates as the root
-// language. The names stay the app's: only the order is the sdk's. Not in the
+// in the order of their names in the app's language, collated for it, from
+// the generated table (connectionRegionOrders, tools/regionorder); the table
+// holds CLDR's order of CLDR's names, so a library links no collation tables
+// (about 1.45 MiB each, sdk ca8cdbc1). `codes` are the regions
+// (IngressCountryCodes), lower cased, blanks and repeats dropped; a code the
+// table does not order goes after the others, by `names`, their names in the
+// app's language paired by index, compared plainly, a tie by code (a missing
+// or empty name reads as its code). `languageTag` is the app's language (BCP
+// 47, "pt-BR"): the table's order for the whole tag, else for the tag without
+// its script ("zh-Hant-HK" reads zh-HK), else for its base language, else
+// English's. The names stay the app's: only the order is the sdk's. Not in the
 // web build, which resolves no names itself and has no picker.
 func ConnectionRegionOrder(codes *StringList, names *StringList, languageTag string) *StringList {
 	type region struct {
@@ -42,13 +47,22 @@ func ConnectionRegionOrder(codes *StringList, names *StringList, languageTag str
 		}
 	}
 
-	tag, err := language.Parse(strings.TrimSpace(languageTag))
-	if err != nil {
-		tag = language.Und
+	rank := map[string]int{}
+	for i, code := range connectionRegionTableOrder(languageTag) {
+		rank[code] = i
 	}
-	collator := collate.New(tag)
 	slices.SortStableFunc(regions, func(a region, b region) int {
-		if c := collator.CompareString(a.name, b.name); c != 0 {
+		aRank, aOrdered := rank[a.code]
+		bRank, bOrdered := rank[b.code]
+		switch {
+		case aOrdered && bOrdered:
+			return cmp.Compare(aRank, bRank)
+		case aOrdered:
+			return -1
+		case bOrdered:
+			return 1
+		}
+		if c := strings.Compare(a.name, b.name); c != 0 {
 			return c
 		}
 		return strings.Compare(a.code, b.code)
@@ -60,4 +74,22 @@ func ConnectionRegionOrder(codes *StringList, names *StringList, languageTag str
 		order.Add(r.code)
 	}
 	return order
+}
+
+// connectionRegionTableOrder is the table's order for a language tag: the
+// whole tag, the tag without its script subtag, its base language, English.
+func connectionRegionTableOrder(languageTag string) []string {
+	tag := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(languageTag), "_", "-"))
+	subtags := strings.Split(tag, "-")
+	candidates := []string{tag}
+	if 3 <= len(subtags) && len(subtags[1]) == 4 {
+		candidates = append(candidates, strings.Join(append([]string{subtags[0]}, subtags[2:]...), "-"))
+	}
+	candidates = append(candidates, subtags[0], "en")
+	for _, candidate := range candidates {
+		if order, ok := connectionRegionOrders[candidate]; ok {
+			return order
+		}
+	}
+	return nil
 }

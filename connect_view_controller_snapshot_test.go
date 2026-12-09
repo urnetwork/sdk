@@ -129,12 +129,16 @@ func TestConnectMainControlFor(t *testing.T) {
 		{"a disconnect in flight holds the press", false, true, true, false, false, ConnectMainActionDisconnect, false, false},
 		{"a disconnect in flight over a session already down", false, false, true, false, false, ConnectMainActionDisconnect, false, false},
 		{"out of balance a session still disconnects", false, true, false, true, false, ConnectMainActionDisconnect, true, false},
-		{"out of balance a connect is refused", false, false, false, true, false, ConnectMainActionConnect, false, false},
+		// owner, 2026-12-08: the upgrade in place of a connect, never a
+		// disabled Connect (windows drew it disabled, linux and apple enabled)
+		{"out of balance with no session upgrades", false, false, false, true, false, ConnectMainActionUpgrade, true, false},
+		{"out of balance a purchase being confirmed is processing", false, false, false, true, true, ConnectMainActionConnect, false, false},
 		{"confirming a purchase a session still disconnects", false, true, false, false, true, ConnectMainActionDisconnect, true, false},
 		{"confirming a purchase a connect is refused", false, false, false, false, true, ConnectMainActionConnect, false, false},
 		{"a failure retries with a disconnect beside", true, true, false, false, false, ConnectMainActionRetry, true, true},
 		{"a failure with no session retries alone", true, false, false, false, false, ConnectMainActionRetry, true, false},
 		{"a failure out of balance offers the disconnect", true, true, false, true, false, ConnectMainActionDisconnect, true, false},
+		{"a failure out of balance with no session upgrades", true, false, false, true, false, ConnectMainActionUpgrade, true, false},
 		{"a failure while confirming refuses the retry", true, true, false, false, true, ConnectMainActionRetry, false, true},
 		{"a failure with a disconnect in flight waits for it", true, true, true, false, false, ConnectMainActionDisconnect, false, false},
 	}
@@ -289,7 +293,11 @@ func TestConnectSnapshotDegradeHold(t *testing.T) {
 	// the goroutine's wake at the hold's end, on the manual clock
 	clock.advance(time.Nanosecond)
 	controller.updateSnapshot()
-	listener.awaitDisplayState(t, ConnectDisplayDegraded)
+	degraded := listener.awaitDisplayState(t, ConnectDisplayDegraded)
+	// degraded takes the failure tone on every app, as failed does
+	if degraded.DotTone != ConnectDotToneFailure {
+		t.Fatalf("degraded dot tone %s", degraded.DotTone)
+	}
 	if control := controller.GetSnapshot().MainControl; control.Action != ConnectMainActionDisconnect || !control.Enabled {
 		t.Fatalf("degraded: %+v", *control)
 	}
@@ -420,5 +428,97 @@ func TestConnectSnapshotFailed(t *testing.T) {
 	}
 	if control := snapshot.MainControl; control.Action != ConnectMainActionConnect || !control.Enabled {
 		t.Fatalf("disconnected: %+v", *control)
+	}
+}
+
+// While a purchase is being confirmed every app's status row says the same
+// processing line (owner, 2026-12-08), with the connecting tone; the dot
+// otherwise follows the display state, degraded and failed in the failure
+// tone.
+func TestConnectStatusNoticeAndDotTone(t *testing.T) {
+	if notice := ConnectStatusNoticeFor(true); notice != ConnectStatusNoticeProcessing {
+		t.Fatalf("confirming: notice %q", notice)
+	}
+	if notice := ConnectStatusNoticeFor(false); notice != ConnectStatusNoticeNone {
+		t.Fatalf("not confirming: notice %q", notice)
+	}
+	cases := []struct {
+		displayState string
+		statusNotice string
+		dotTone      string
+	}{
+		{ConnectDisplayDisconnected, ConnectStatusNoticeNone, ConnectDotToneIdle},
+		{ConnectDisplayConnecting, ConnectStatusNoticeNone, ConnectDotToneConnecting},
+		{ConnectDisplayFindingProviders, ConnectStatusNoticeNone, ConnectDotToneConnecting},
+		{ConnectDisplayConnected, ConnectStatusNoticeNone, ConnectDotToneConnected},
+		{ConnectDisplayDegraded, ConnectStatusNoticeNone, ConnectDotToneFailure},
+		{ConnectDisplayFailed, ConnectStatusNoticeNone, ConnectDotToneFailure},
+		{"SOMETHING_NEW", ConnectStatusNoticeNone, ConnectDotToneIdle},
+		// the processing line is in flight, over any connection
+		{ConnectDisplayConnected, ConnectStatusNoticeProcessing, ConnectDotToneConnecting},
+		{ConnectDisplayDegraded, ConnectStatusNoticeProcessing, ConnectDotToneConnecting},
+		{ConnectDisplayDisconnected, ConnectStatusNoticeProcessing, ConnectDotToneConnecting},
+	}
+	for _, c := range cases {
+		if tone := ConnectDotToneFor(c.displayState, c.statusNotice); tone != c.dotTone {
+			t.Errorf("%s with notice %q: tone %s, expected %s", c.displayState, c.statusNotice, tone, c.dotTone)
+		}
+	}
+}
+
+// The controller's snapshot says processing while the space's start gate
+// hears that a purchase is being confirmed, refuses a connect meanwhile, and
+// goes back when the poll ends; the listeners hear both.
+func TestConnectSnapshotProcessing(t *testing.T) {
+	clock := newTestingConnectClock()
+	device, controller, _ := testingSnapshotController(t, 7*time.Second, clock)
+	listener := newTestingConnectSnapshotListener()
+	defer controller.AddSnapshotListener(listener).Close()
+	gate := connectStartGateOf(device)
+	if gate == nil {
+		t.Fatal("the device's network space has no start gate")
+	}
+
+	snapshot := controller.GetSnapshot()
+	if snapshot.StatusNotice != ConnectStatusNoticeNone || snapshot.DotTone != ConnectDotToneIdle {
+		t.Fatalf("idle: notice %q tone %s", snapshot.StatusNotice, snapshot.DotTone)
+	}
+	if control := snapshot.MainControl; control.Action != ConnectMainActionConnect || !control.Enabled {
+		t.Fatalf("idle: %+v", *control)
+	}
+
+	gate.SetConfirmingPurchase(true)
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case snapshot = <-listener.snapshots:
+		case <-timeout:
+			t.Fatal("no snapshot with the processing notice was delivered")
+		}
+		if snapshot.StatusNotice == ConnectStatusNoticeProcessing {
+			break
+		}
+	}
+	if snapshot.DotTone != ConnectDotToneConnecting {
+		t.Fatalf("processing: tone %s", snapshot.DotTone)
+	}
+	if control := snapshot.MainControl; control.Action != ConnectMainActionConnect || control.Enabled {
+		t.Fatalf("processing: a connect is not refused: %+v", *control)
+	}
+
+	gate.SetConfirmingPurchase(false)
+	timeout = time.After(10 * time.Second)
+	for {
+		select {
+		case snapshot = <-listener.snapshots:
+		case <-timeout:
+			t.Fatal("no snapshot without the processing notice was delivered")
+		}
+		if snapshot.StatusNotice == ConnectStatusNoticeNone {
+			break
+		}
+	}
+	if snapshot.DotTone != ConnectDotToneIdle || !snapshot.MainControl.Enabled {
+		t.Fatalf("after the poll: tone %s, %+v", snapshot.DotTone, *snapshot.MainControl)
 	}
 }

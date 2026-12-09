@@ -79,6 +79,8 @@ func generateTypes() ([]byte, error) {
 		sdk.RevokeNetworkSessionArgs{},
 		sdk.RevokeOtherNetworkSessionsArgs{},
 		sdk.ClientInfo{},
+		sdk.ReferralSnapshot{},
+		sdk.ReferralCodeEntrySnapshot{},
 
 		sdk.GetPointsLeaderboardArgs{},
 		sdk.PointsLeaderboardRow{},

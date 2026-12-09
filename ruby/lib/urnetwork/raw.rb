@@ -2,7 +2,10 @@
 module URnetwork
   module Raw
     def self.bind_functions
+      callback :urnet_account_deletion_cancel_page_cb, [:pointer, :string, :string], :void
+      callback :urnet_account_deletion_cb, [:pointer, :string], :void
       callback :urnet_account_epochs_cb, [:pointer, :string, :string], :void
+      callback :urnet_account_points_snapshot_cb, [:pointer, :string], :void
       callback :urnet_account_preferences_get_cb, [:pointer, :string, :string], :void
       callback :urnet_account_preferences_set_cb, [:pointer, :string, :string], :void
       callback :urnet_account_sign_in_required_cb, [:pointer], :void
@@ -322,6 +325,18 @@ module URnetwork
       attach_function :urnet_device_get_public_identity_key, [:uint64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_packet_batch_get, [:uint64, :int64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_start_hotspot_proxy, [:uint64], :void, blocking: true
+      attach_function :urnet_account_deletion_view_controller_add_account_deletion_listener, [:uint64, :urnet_account_deletion_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_account_deletion_view_controller_cancel_page, [:uint64, :string, :urnet_account_deletion_cancel_page_cb, :pointer], :void, blocking: true
+      attach_function :urnet_account_deletion_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_account_deletion_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_account_deletion_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_account_deletion_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_account_deletion_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_account_points_view_controller_add_snapshot_listener, [:uint64, :urnet_account_points_snapshot_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_account_points_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_account_points_view_controller_get_payment_points, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_account_points_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_account_points_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_account_preferences_view_controller_add_allow_product_updates_listener, [:uint64, :urnet_allow_product_updates_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_preferences_view_controller_add_product_updates_view_listener, [:uint64, :urnet_product_updates_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_account_preferences_view_controller_close, [:uint64], :void, blocking: true
@@ -448,6 +463,8 @@ module URnetwork
       attach_function :urnet_api_onboarding_click, [:uint64, :string, :urnet_onboarding_click_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_onboarding_feedback_token, [:uint64, :string, :int64, :string, :urnet_onboarding_feedback_token_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_open_account_deletion_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_account_points_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_blocked_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_crash_report_view_controller, [:uint64, :uint64], :uint64, blocking: true
@@ -696,9 +713,11 @@ module URnetwork
       attach_function :urnet_connect_start_gate_add_change_listener, [:uint64, :urnet_connect_start_gate_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_start_gate_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
       attach_function :urnet_connect_start_gate_cancel_start_wait, [:uint64], :void, blocking: true
+      attach_function :urnet_connect_start_gate_get_balance_exhausted, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_start_gate_get_insufficient_balance, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_start_gate_get_out_of_balance, [:uint64], :bool, blocking: true
       attach_function :urnet_connect_start_gate_get_start_waiting, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_start_gate_refresh_balance_if_stale, [:uint64], :void, blocking: true
       attach_function :urnet_connect_start_gate_set_account_balance, [:uint64, :int64, :int64, :bool, :int64], :void, blocking: true
       attach_function :urnet_connect_start_gate_set_account_pro, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_connect_start_gate_set_confirming_purchase, [:uint64, :bool], :void, blocking: true
@@ -1669,6 +1688,7 @@ module URnetwork
       attach_function :urnet_provider_status_view_controller_get_appearance_total, [:uint64], :int64, blocking: true
       attach_function :urnet_provider_status_view_controller_get_appearances, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_status_view_controller_get_appearances_per_minute, [:uint64], :pointer, blocking: true
+      attach_function :urnet_provider_status_view_controller_get_demand_view, [:uint64], :pointer, blocking: true
       attach_function :urnet_provider_status_view_controller_get_is_loaded, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_status_view_controller_get_is_loading, [:uint64], :bool, blocking: true
       attach_function :urnet_provider_status_view_controller_get_last_fetch_error, [:uint64], :pointer, blocking: true
@@ -1886,6 +1906,9 @@ module URnetwork
       attach_function :urnet_x_sign_in_attempt_get_return_scheme, [:uint64], :pointer, blocking: true
       attach_function :urnet_x_sign_in_attempt_get_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_x_sign_in_attempt_start_url, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_account_points_load_after_read, [:string, :bool], :pointer, blocking: true
+      attach_function :urnet_account_points_payment_sums_of, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_account_points_sums_of, [:string], :pointer, blocking: true
       attach_function :urnet_alpha_from_rao, [:int64], :double, blocking: true
       attach_function :urnet_auth_email_change_error_ends_request, [:string], :bool, blocking: true
       attach_function :urnet_balance_code_redeem_classification_for, [:string, :string, :string], :pointer, blocking: true
@@ -1901,6 +1924,7 @@ module URnetwork
       attach_function :urnet_bittensor_wallet_id_list, [], :pointer, blocking: true
       attach_function :urnet_bittensor_wallet_injected_name, [:string], :pointer, blocking: true
       attach_function :urnet_bittensor_wallet_transport_for, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_block_action_override_with_route, [:string, :string], :pointer, blocking: true
       attach_function :urnet_browser_sign_in_error_code_of, [:string], :pointer, blocking: true
       attach_function :urnet_browser_sign_in_refusal_text, [:string], :pointer, blocking: true
       attach_function :urnet_build_checkout_bridge_url, [:string], :pointer, blocking: true
@@ -1925,8 +1949,10 @@ module URnetwork
       attach_function :urnet_compare_points_leaderboard_rows, [:string, :string, :string], :int64, blocking: true
       attach_function :urnet_compare_points_leaderboard_values, [:string, :string, :string], :int64, blocking: true
       attach_function :urnet_compute_price_equivalent, [:double, :double, :int64], :pointer, blocking: true
+      attach_function :urnet_connect_dot_tone_for, [:string, :string], :pointer, blocking: true
       attach_function :urnet_connect_link_url, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_connect_main_control_for, [:bool, :bool, :bool, :bool, :bool], :pointer, blocking: true
+      attach_function :urnet_connect_status_notice_for, [:bool], :pointer, blocking: true
       attach_function :urnet_connection_region_order, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_copy_dns_resolver_settings, [:string], :pointer, blocking: true
       attach_function :urnet_create_payment_reference, [], :pointer, blocking: true
@@ -1960,11 +1986,14 @@ module URnetwork
       attach_function :urnet_default_provider_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_config, [], :pointer, blocking: true
       attach_function :urnet_default_proxy_device_settings, [], :pointer, blocking: true
+      attach_function :urnet_default_referral_snapshot, [], :pointer, blocking: true
       attach_function :urnet_default_sign_in_methods, [], :pointer, blocking: true
       attach_function :urnet_default_sn_chain_settings, [], :pointer, blocking: true
       attach_function :urnet_default_transport_mode_priority, [:string], :int64, blocking: true
       attach_function :urnet_default_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_tunnel_dns_setting, [], :pointer, blocking: true
+      attach_function :urnet_default_verify_resend_settings, [], :pointer, blocking: true
+      attach_function :urnet_delete_account_error_kind_for, [:string, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_describe_dns_lookup, [:string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_settings, [:string, :string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_status, [:string, :string], :pointer, blocking: true
@@ -2114,6 +2143,7 @@ module URnetwork
       attach_function :urnet_new_reengage_in_app, [:uint64, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_reengage_in_app_in_dir, [:string, :string, :uint64], :uint64, blocking: true
       attach_function :urnet_new_referral_code_entry, [:uint64], :uint64, blocking: true
+      attach_function :urnet_new_route_locally_override, [:string, :string], :pointer, blocking: true
       attach_function :urnet_new_sign_in_manage_devices_view_controller, [:uint64, :string, :urnet_manage_devices_sign_in_retry_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_signup_optout_changed_event, [:bool], :pointer, blocking: true
       attach_function :urnet_new_sn_chain_settings, [], :pointer, blocking: true
@@ -2153,17 +2183,21 @@ module URnetwork
       attach_function :urnet_payment_method_allows_plan, [:string, :string], :bool, blocking: true
       attach_function :urnet_payment_methods, [:string, :string], :pointer, blocking: true
       attach_function :urnet_plan_account_name, [:string, :bool], :pointer, blocking: true
+      attach_function :urnet_play_purchase_report_action, [:bool, :bool, :bool, :bool, :string, :int64], :pointer, blocking: true
+      attach_function :urnet_play_purchase_report_outcome, [:string, :bool], :pointer, blocking: true
       attach_function :urnet_points_leaderboard_key_of, [:string], :pointer, blocking: true
       attach_function :urnet_points_leaderboard_scroll_label, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_points_to_nano_points, [:double], :int64, blocking: true
       attach_function :urnet_pro_features_status_for, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_email_problem, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_set_result_error, [:string], :pointer, blocking: true
+      attach_function :urnet_provider_demand_view_for, [:bool, :bool, :string], :pointer, blocking: true
       attach_function :urnet_public_identity_key_hash, [:pointer, :int32], :pointer, blocking: true
       attach_function :urnet_purchase_report_backoff_millis, [:int64], :int64, blocking: true
       attach_function :urnet_purchase_report_error_code, [:string], :pointer, blocking: true
       attach_function :urnet_purchase_report_store_id, [:string, :string], :pointer, blocking: true
       attach_function :urnet_record_tunnel_recovery_stage, [:string, :string, :bool, :bool, :bool, :int64, :int64], :pointer, blocking: true
+      attach_function :urnet_redeemed_balance_codes_of, [:string], :pointer, blocking: true
       attach_function :urnet_reengage_reasons, [], :pointer, blocking: true
       attach_function :urnet_reengage_reminder_keys, [], :pointer, blocking: true
       attach_function :urnet_referral_code_complete, [:string], :bool, blocking: true
@@ -2197,6 +2231,8 @@ module URnetwork
       attach_function :urnet_sn_claim_transactions_for, [:string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sn_claims_for, [:string, :string, :int64, :urnet_sn_claims_cb, :pointer], :void, blocking: true
       attach_function :urnet_sn_claims_read_error_kind, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_sn_claims_total_after_read, [:string, :bool, :int64], :pointer, blocking: true
+      attach_function :urnet_sn_claims_total_read_started, [:string], :pointer, blocking: true
       attach_function :urnet_sn_ctf_client_of, [:string], :pointer, blocking: true
       attach_function :urnet_sn_ctf_client_of_response, [:int64, :string, :bool], :pointer, blocking: true
       attach_function :urnet_sn_fleet_binding_digest, [:string, :pointer], :pointer, blocking: true
@@ -2241,6 +2277,7 @@ module URnetwork
       attach_function :urnet_vless_networks, [], :pointer, blocking: true
       attach_function :urnet_vless_securities, [], :pointer, blocking: true
       attach_function :urnet_vless_settings_link, [:string], :pointer, blocking: true
+      attach_function :urnet_welcome_offer_apple_redeem_code, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_welcome_offer_shows, [:string, :bool], :bool, blocking: true
       attach_function :urnet_widget_unpaid_data_provided_for_provider_status, [:string], :pointer, blocking: true
       attach_function :urnet_write_heap_profile, [:string, :pointer], :bool, blocking: true
