@@ -1117,7 +1117,6 @@ EXPORTS
 	urnet_feedback_view_controller_set_email_reason
 	urnet_feedback_view_controller_start
 	urnet_feedback_view_controller_stop
-	urnet_fetch_approval_page_descriptor
 	urnet_find_provider_carriers_args_for_location
 	urnet_flush_glog
 	urnet_format_alpha

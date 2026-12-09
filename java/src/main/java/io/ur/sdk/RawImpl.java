@@ -1740,7 +1740,6 @@ public final class RawImpl implements Raw {
     Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
     byte urnet_feedback_send_enabled(String a0, long a1);
     Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
-    Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
     Pointer urnet_find_provider_carriers_args_for_location(String a0);
     void urnet_flush_glog();
     Pointer urnet_format_alpha(long a0);
@@ -1820,9 +1819,9 @@ public final class RawImpl implements Raw {
     void urnet_network_changed();
     Pointer urnet_network_user_email_sign_in(String a0);
     long urnet_new_async_local_state(String a0);
+    long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8);
   }
   public interface Part6 extends Library {
-    long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8);
     long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4);
     long urnet_new_client_event_queue(long a0, String a1, String a2, String a3);
     Pointer urnet_new_client_info(String a0, String a1);
@@ -3755,7 +3754,6 @@ public final class RawImpl implements Raw {
   public Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2) { return part5.urnet_feedback_send_args_for_form(a0, a1, a2); }
   public byte urnet_feedback_send_enabled(String a0, long a1) { return part5.urnet_feedback_send_enabled(a0, a1); }
   public Pointer urnet_feedback_send_error_kind_for(String a0, String a1) { return part5.urnet_feedback_send_error_kind_for(a0, a1); }
-  public Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3) { return part5.urnet_fetch_approval_page_descriptor(a0, a1, a2, a3); }
   public Pointer urnet_find_provider_carriers_args_for_location(String a0) { return part5.urnet_find_provider_carriers_args_for_location(a0); }
   public void urnet_flush_glog() { part5.urnet_flush_glog(); }
   public Pointer urnet_format_alpha(long a0) { return part5.urnet_format_alpha(a0); }
@@ -3835,7 +3833,7 @@ public final class RawImpl implements Raw {
   public void urnet_network_changed() { part5.urnet_network_changed(); }
   public Pointer urnet_network_user_email_sign_in(String a0) { return part5.urnet_network_user_email_sign_in(a0); }
   public long urnet_new_async_local_state(String a0) { return part5.urnet_new_async_local_state(a0); }
-  public long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8) { return part6.urnet_new_bittensor_local_key_flow(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
+  public long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8) { return part5.urnet_new_bittensor_local_key_flow(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
   public long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4) { return part6.urnet_new_bittensor_wallet_session(a0, a1, a2, a3, a4); }
   public long urnet_new_client_event_queue(long a0, String a1, String a2, String a3) { return part6.urnet_new_client_event_queue(a0, a1, a2, a3); }
   public Pointer urnet_new_client_info(String a0, String a1) { return part6.urnet_new_client_info(a0, a1); }

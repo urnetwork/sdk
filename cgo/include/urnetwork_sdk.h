@@ -121,12 +121,6 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_APPEARANCE_AUTO "auto"
 #define URNET_APPEARANCE_DARK "dark"
 #define URNET_APPEARANCE_LIGHT "light"
-#define URNET_APPROVAL_PAGE_FETCH_BAD_STATUS "bad-status"
-#define URNET_APPROVAL_PAGE_FETCH_BAD_URL "bad-url"
-#define URNET_APPROVAL_PAGE_FETCH_FETCHED "fetched"
-#define URNET_APPROVAL_PAGE_FETCH_NO_CONNECTION "no-connection"
-#define URNET_APPROVAL_PAGE_FETCH_TOO_SLOW "too-slow"
-#define URNET_APPROVAL_PAGE_FETCH_UNREADABLE "unreadable"
 #define URNET_APP_PROVIDER_STATUS_OFF "off"
 #define URNET_APP_PROVIDER_STATUS_RUNNING "running"
 #define URNET_APP_PROVIDER_STATUS_STARTING "starting"
@@ -3708,7 +3702,6 @@ char* urnet_feedback_email_reason_after_send(const char* email_reason, const cha
 char* urnet_feedback_send_args_for_form(const char* message, int64_t rating, const char* email_reason);
 bool urnet_feedback_send_enabled(const char* message, int64_t rating);
 char* urnet_feedback_send_error_kind_for(const char* result_json, const char* error_message);
-char* urnet_fetch_approval_page_descriptor(const char* descriptor_url, const char* user_agent, int64_t timeout_millis, int64_t max_body_bytes);
 char* urnet_find_provider_carriers_args_for_location(const char* location_json);
 void urnet_flush_glog(void);
 char* urnet_format_alpha(int64_t rao);
@@ -4253,12 +4246,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ApiError (json):
  *   code?: string
  *   message: string
- */
-
-/* ApprovalPageFetch (json):
- *   Outcome: string
- *   ContentType: string
- *   Body: string
  */
 
 /* AuthCodeCreateArgs (json):

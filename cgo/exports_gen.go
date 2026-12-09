@@ -19490,16 +19490,6 @@ func urnet_feedback_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
-//export urnet_fetch_approval_page_descriptor
-func urnet_fetch_approval_page_descriptor(descriptorUrl *C.char, userAgent *C.char, timeoutMillis C.int64_t, maxBodyBytes C.int64_t) *C.char {
-	defer cgoGuard("urnet_fetch_approval_page_descriptor")
-	r0 := sdk.FetchApprovalPageDescriptor(goString(descriptorUrl), goString(userAgent), int64(timeoutMillis), int64(maxBodyBytes))
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_fetch_approval_page_descriptor")
-}
-
 //export urnet_find_provider_carriers_args_for_location
 func urnet_find_provider_carriers_args_for_location(location *C.char) *C.char {
 	defer cgoGuard("urnet_find_provider_carriers_args_for_location")
