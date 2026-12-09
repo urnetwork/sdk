@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -50,37 +51,32 @@ func TestSpacePlatformAuthPolicyChecksThePlatformsOwnNames(t *testing.T) {
 	}
 }
 
-// A device checks only while its profile is PQ-on, and a hosted device never
-// does.
-func TestDevicePlatformAuthFollowsThePostQuantumProfile(t *testing.T) {
-	settings := connect.DefaultClientStrategySettings()
-	policy := connect.NewPlatformAuthPolicy(nil, []string{"api.space.example"}, []string{"connect.space.example"}, "", connect.DefaultPlatformAuthSettings())
-	settings.PlatformAuthPolicy = policy
-	strategy := connect.NewClientStrategy(t.Context(), settings)
-	defer strategy.Close()
-
-	device := &DeviceLocal{clientStrategy: strategy, settings: &DeviceLocalSettings{}}
-	device.applyPlatformAuthProfile(DefaultPerformanceProfile())
-	if !policy.PostQuantum() {
-		t.Fatal("the default profile is PQ-on, and the device does not check")
+// The space's check follows its devices' post quantum setting with its key
+// exchange policy: on while any device has it on, off when all are off, the
+// default's with no device (NetworkSpace.setDevicePostQuantumEncryption).
+func TestNetworkSpacePlatformAuthFollowsItsDevices(t *testing.T) {
+	testingPostQuantumHeldHosts(t, "held.invalid")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	space := newNetworkSpace(ctx, *NewNetworkSpaceKey("held.invalid", "main"), NetworkSpaceValues{}, t.TempDir())
+	policy := space.clientStrategy.PlatformAuthPolicy()
+	if policy == nil {
+		t.Fatal("the space has no platform-auth policy")
 	}
-	off := DefaultPerformanceProfile()
-	off.PostQuantumEncryption = false
-	device.applyPlatformAuthProfile(off)
-	if policy.PostQuantum() {
-		t.Fatal("a PQ-off profile checks")
+	check := func(when string, want bool) {
+		t.Helper()
+		if policy.PostQuantum() != want || policy.Applies("api.held.invalid") != want {
+			t.Errorf("%s: the check is on %t, want %t", when, policy.PostQuantum(), want)
+		}
 	}
-	device.applyPlatformAuthProfile(DefaultPerformanceProfile())
-	device.applyPlatformAuthProfile(nil)
-	if policy.PostQuantum() {
-		t.Fatal("no profile checks")
-	}
-
-	hosted := &DeviceLocal{clientStrategy: strategy, settings: &DeviceLocalSettings{HostedIncompatible: true}}
-	hosted.applyPlatformAuthProfile(DefaultPerformanceProfile())
-	if policy.PostQuantum() {
-		t.Fatal("a hosted device checks")
-	}
+	check("no device", DefaultPostQuantumEncryption)
+	offDevice, onDevice := new(int), new(int)
+	space.setDevicePostQuantumEncryption(offDevice, false)
+	check("one device off", false)
+	space.setDevicePostQuantumEncryption(onDevice, true)
+	check("one off, one on", true)
+	space.removeDevicePostQuantumEncryption(onDevice)
+	check("the one on closed", false)
 }
 
 // The line in the logs a user sends with feedback has every outcome count

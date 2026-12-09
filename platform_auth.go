@@ -19,8 +19,9 @@ import (
 // keyExchangeSpaceHosts are the platform's own). The api names are the api
 // url's host and its family names, the connect names the platform url's, each
 // only under the space's own host: a url a space overrides to another domain
-// may lead to another operator's server. The policy starts PQ-off; the device
-// sets it from its profile (DeviceLocal.applyPlatformAuthProfile).
+// may lead to another operator's server. The policy starts PQ-off; the space
+// sets it with its key exchange policy, on while any of its devices has post
+// quantum on (NetworkSpace.updatePostQuantumRequiredWithLock).
 func newSpacePlatformAuthPolicy(
 	key *NetworkSpaceKey,
 	values *NetworkSpaceValues,
@@ -79,15 +80,4 @@ func logPlatformAuthStats(clientStrategy *connect.ClientStrategy, log connect.Lo
 		}
 	}
 	log.Infof("[net]platform auth: post quantum=%t %s", policy.PostQuantum(), strings.Join(parts, " "))
-}
-
-// Sets the space's check from the device's profile: a PQ-on profile checks,
-// a PQ-off one, or none, does not. A hosted device's profile has post-quantum
-// encryption forced off (hostedSafePerformanceProfile), so it never checks.
-func (self *DeviceLocal) applyPlatformAuthProfile(performanceProfile *PerformanceProfile) {
-	if self.clientStrategy == nil {
-		return
-	}
-	postQuantum := performanceProfile != nil && performanceProfile.PostQuantumEncryption && !self.settings.HostedIncompatible
-	self.clientStrategy.PlatformAuthPolicy().SetPostQuantum(postQuantum)
 }

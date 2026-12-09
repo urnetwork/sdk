@@ -313,6 +313,10 @@ type NetworkSpace struct {
 	// at construction.
 	stateLock sync.Mutex
 	closed    bool
+	// The post quantum setting of each device of the space, by the device,
+	// which the space's key exchange policy follows (key_exchange.go,
+	// setDevicePostQuantumEncryption). Guarded by stateLock.
+	devicePostQuantumEncryptions map[any]bool
 	// The latest extender reset this space has applied (E7), which a values
 	// `ExtenderResetId` is compared with: what its storage recorded at
 	// construction, empty without one, and every reset applied since.
@@ -797,11 +801,15 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 		clientStrategySettings.Log,
 	)
 	// the dials to the platform's own names use a post-quantum key exchange
-	// (key_exchange.go)
+	// (key_exchange.go), with no fallback to a plain one while post quantum
+	// is on: the default's setting until a device of the space has one
 	clientStrategySettings.KeyExchangePolicy = newSpaceKeyExchangePolicy(&key, &values, apiUrl, platformUrl)
+	clientStrategySettings.KeyExchangePolicy.SetPostQuantumRequired(spaceDefaultPostQuantumEncryption(hostedIncompatible))
 	// a PQ-on app checks that they end at a server key the pinned post-quantum
-	// roots certified (platform_auth.go)
+	// roots certified (platform_auth.go), as post quantum is on for the space:
+	// the default's setting until a device of the space has one
 	clientStrategySettings.PlatformAuthPolicy = newSpacePlatformAuthPolicy(&key, &values, apiUrl, platformUrl, clientStrategySettings.Log)
+	clientStrategySettings.PlatformAuthPolicy.SetPostQuantum(spaceDefaultPostQuantumEncryption(hostedIncompatible))
 
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 

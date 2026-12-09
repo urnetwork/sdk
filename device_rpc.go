@@ -1224,6 +1224,9 @@ func (self *DeviceRemote) run() {
 				}
 				self.syncMonitor.NotifyAll()
 			}()
+			// the device's profile is known now: this process's dials and
+			// lookups follow its post quantum setting
+			self.syncSpacePostQuantumEncryption()
 			restoreState = false
 			synced = true
 			attemptSynced = true
@@ -1459,6 +1462,21 @@ func (self *DeviceRemote) SetPerformanceProfile(performanceProfile *PerformanceP
 			return nil
 		},
 	)
+	// the pending write is the known profile from here
+	self.syncSpacePostQuantumEncryption()
+}
+
+// Hands the post quantum setting of the profile the remote knows to its space,
+// whose key exchange policy holds this process's platform dials and
+// control-name lookups to it (NetworkSpace.setDevicePostQuantumEncryption).
+// Before the remote knows the device's profile, the space keeps its default.
+// Called with no lock held.
+func (self *DeviceRemote) syncSpacePostQuantumEncryption() {
+	performanceProfile, known := self.knownPerformanceProfile()
+	if !known {
+		return
+	}
+	self.networkSpace.setDevicePostQuantumEncryption(self, performanceProfile != nil && performanceProfile.PostQuantumEncryption)
 }
 
 // The profile the remote holds without asking the device: a pending write,
@@ -1500,7 +1518,7 @@ func (self *DeviceRemote) GetPerformanceProfile() *PerformanceProfile {
 			if !changed {
 				return nil
 			}
-			return deviceRemoteTellWithLock(
+			tell := deviceRemoteTellWithLock(
 				self,
 				self.performanceProfileChangeListeners,
 				self.performanceProfileWithLock,
@@ -1508,6 +1526,13 @@ func (self *DeviceRemote) GetPerformanceProfile() *PerformanceProfile {
 					listener.PerformanceProfileChanged(clonePerformanceProfile(performanceProfile))
 				},
 			)
+			// after the lock, as the tell
+			return func() {
+				self.syncSpacePostQuantumEncryption()
+				if tell != nil {
+					tell()
+				}
+			}
 		},
 	)
 	return self.performanceProfileWithLock()
@@ -4240,6 +4265,8 @@ func (self *DeviceRemote) Close() {
 		self.stateLock.Lock()
 		self.closed = true
 		self.stateLock.Unlock()
+		// the space's policy no longer follows this remote
+		self.networkSpace.removeDevicePostQuantumEncryption(self)
 		self.cancel()
 		if self.securityPolicyMonitor != nil {
 			self.securityPolicyMonitor.Close()
@@ -4828,6 +4855,7 @@ func (self *DeviceRemote) performanceProfileReported(performanceProfile *Perform
 		self.lastKnownState.PerformanceProfile.Set(performanceProfile)
 		return listenerList(self.performanceProfileChangeListeners)
 	}()
+	self.syncSpacePostQuantumEncryption()
 	for _, performanceProfileChangeListener := range listenerList {
 		connect.HandleError(func() {
 			performanceProfileChangeListener.PerformanceProfileChanged(
