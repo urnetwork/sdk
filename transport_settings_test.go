@@ -475,12 +475,16 @@ func TestDeviceRemoteTransportSettingsOfflineSyncAndConnectedRpc(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	deviceLocal, rpcSettings := testing_newRpcDeviceLocal(t, ctx)
-	deviceRemote := testing_newRpcDeviceRemote(
+	// the writes and the sync request are made before the remote can dial, so
+	// the first sync carries the writes and no second sync follows it
+	release := make(chan struct{})
+	deviceRemote := testing_newHeldRpcDeviceRemote(
 		t,
 		deviceLocal,
 		rpcSettings,
 		deviceLocal.GetInstanceId(),
 		DeviceRpcVersion,
+		release,
 	)
 
 	clientSettings := testingTransportSettings(
@@ -499,6 +503,7 @@ func TestDeviceRemoteTransportSettingsOfflineSyncAndConnectedRpc(t *testing.T) {
 	assertTransportSettings(t, deviceRemote.GetProviderTransportSettings(), providerSettings, true)
 
 	deviceRemote.Sync()
+	close(release)
 	connect.AssertEqual(t, deviceRemote.waitForSync(10*time.Second), true)
 	assertTransportSettings(t, deviceLocal.GetTransportSettings(), clientSettings, false)
 	assertTransportSettings(t, deviceLocal.GetProviderTransportSettings(), providerSettings, true)
