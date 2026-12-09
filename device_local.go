@@ -3453,8 +3453,10 @@ func (self *DeviceLocal) GetProviderIdentities() *ProviderIdentityList {
 	if multi, ok := remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
 		for _, peerIdentity := range multi.PeerIdentities() {
 			providerIdentities.Add(&ProviderIdentity{
-				ClientId:  newId(peerIdentity.PeerId),
-				PublicKey: bytes.Clone(peerIdentity.PublicKey),
+				ClientId:            newId(peerIdentity.PeerId),
+				PublicKey:           bytes.Clone(peerIdentity.PublicKey),
+				PostQuantumVerified: peerIdentity.IdentityMode == connect.PeerIdentityModeHybrid,
+				PostQuantumKeyHash:  bytes.Clone(peerIdentity.PostQuantumKeyHash),
 			})
 		}
 	}

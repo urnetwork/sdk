@@ -1584,6 +1584,16 @@ func newDeviceClientSettings(
 		}
 	}
 
+	// Install the post-quantum identity listing when none is configured, as
+	// connect.NewOperatorClientSettings does: under `EncryptionModeRequired` a
+	// session seals only once it holds the platform's listing for the peer's
+	// Ed25519 key, and checks the post-quantum key listed beside it
+	// (connect/PQ-IDENTITY.md). A failed read is retried, never read as "no key".
+	if clientSettings.EncryptionSettings != nil &&
+		clientSettings.EncryptionSettings.NewPeerClientKeyListingFetcher == nil {
+		clientSettings.EncryptionSettings.NewPeerClientKeyListingFetcher = connect.NewApiPeerClientKeyListingFetcher(apiUrl, clientStrategy)
+	}
+
 	return clientSettings
 }
 

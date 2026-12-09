@@ -9443,8 +9443,10 @@ func (self *NetworkPeersRpc) toNetworkPeers() *NetworkPeers {
 
 //gomobile:noexport
 type ProviderIdentityRpc struct {
-	ClientId  connect.Id
-	PublicKey []byte
+	ClientId            connect.Id
+	PublicKey           []byte
+	PostQuantumVerified bool
+	PostQuantumKeyHash  []byte
 }
 
 func newProviderIdentityRpc(providerIdentity *ProviderIdentity) *ProviderIdentityRpc {
@@ -9452,7 +9454,9 @@ func newProviderIdentityRpc(providerIdentity *ProviderIdentity) *ProviderIdentit
 		return nil
 	}
 	providerIdentityRpc := &ProviderIdentityRpc{
-		PublicKey: providerIdentity.PublicKey,
+		PublicKey:           providerIdentity.PublicKey,
+		PostQuantumVerified: providerIdentity.PostQuantumVerified,
+		PostQuantumKeyHash:  providerIdentity.PostQuantumKeyHash,
 	}
 	if providerIdentity.ClientId != nil {
 		providerIdentityRpc.ClientId = providerIdentity.ClientId.toConnectId()
@@ -9465,8 +9469,10 @@ func (self *ProviderIdentityRpc) toProviderIdentity() *ProviderIdentity {
 		return nil
 	}
 	return &ProviderIdentity{
-		ClientId:  newId(self.ClientId),
-		PublicKey: self.PublicKey,
+		ClientId:            newId(self.ClientId),
+		PublicKey:           self.PublicKey,
+		PostQuantumVerified: self.PostQuantumVerified,
+		PostQuantumKeyHash:  self.PostQuantumKeyHash,
 	}
 }
 

@@ -127,3 +127,52 @@ func TestPostQuantumIdentityViewControllerRows(t *testing.T) {
 		t.Fatal("rows without providers are not an empty list")
 	}
 }
+
+// A provider row shows the post-quantum key its session checked, by the hash
+// the platform lists, in the canonical encoding and the same groupings, apart
+// from the Ed25519 key's hash. A provider checked with Ed25519 alone shows
+// none (G1: the rows showed only the Ed25519 hash).
+func TestPostQuantumIdentityRowsShowTheCheckedPostQuantumKey(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	listedHash := testing_identityKey(0)
+	hybrid := &ProviderIdentity{ClientId: NewId(), PublicKey: testing_identityKey(1), PostQuantumVerified: true, PostQuantumKeyHash: listedHash}
+	classical := &ProviderIdentity{ClientId: NewId(), PublicKey: testing_identityKey(2)}
+	providerIdentities := NewProviderIdentityList()
+	providerIdentities.Add(hybrid)
+	providerIdentities.Add(classical)
+	vc := newPostQuantumIdentityViewController(ctx, &testing_postQuantumIdentityDevice{
+		clientId:           NewId(),
+		publicKey:          testing_identityKey(3),
+		providerIdentities: providerIdentities,
+	})
+
+	rows := vc.GetProviderIdentityRows()
+	if rows.Len() != 2 {
+		t.Fatalf("rows = %d", rows.Len())
+	}
+	hybridRow, classicalRow := rows.Get(0), rows.Get(1)
+	// the listed hash is encoded as it is, not hashed again
+	const encoded = "AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPQ"
+	if !hybridRow.PostQuantumVerified || hybridRow.PostQuantumKeyHash != encoded ||
+		hybridRow.PostQuantumDisplayHash != "AAAQ EAYE AUDA OCAJ … WHA5 DYPQ" ||
+		strings.ReplaceAll(hybridRow.PostQuantumGroupedHash, " ", "") != encoded {
+		t.Fatalf("hybrid row %+v", hybridRow)
+	}
+	if hybridRow.PublicKeyHash != hybrid.GetPublicKeyHash() || hybridRow.PostQuantumKeyHash == hybridRow.PublicKeyHash {
+		t.Fatal("the post-quantum hash replaced or equals the Ed25519 key's hash")
+	}
+	if classicalRow.PostQuantumVerified || classicalRow.PostQuantumKeyHash != "" || classicalRow.PostQuantumDisplayHash != "" {
+		t.Fatalf("classical row %+v", classicalRow)
+	}
+	if own := vc.GetOwnIdentity(); own.PostQuantumVerified || own.PostQuantumKeyHash != "" {
+		t.Fatalf("own row %+v", own)
+	}
+
+	// the remote device carries both fields over rpc
+	rpc := newProviderIdentityRpc(hybrid).toProviderIdentity()
+	if !rpc.PostQuantumVerified || string(rpc.PostQuantumKeyHash) != string(listedHash) {
+		t.Fatalf("rpc round trip %+v", rpc)
+	}
+}
