@@ -799,6 +799,9 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 	// the dials to the platform's own names use a post-quantum key exchange
 	// (key_exchange.go)
 	clientStrategySettings.KeyExchangePolicy = newSpaceKeyExchangePolicy(&key, &values, apiUrl, platformUrl)
+	// a PQ-on app checks that they end at a server key the pinned post-quantum
+	// roots certified (platform_auth.go)
+	clientStrategySettings.PlatformAuthPolicy = newSpacePlatformAuthPolicy(&key, &values, apiUrl, platformUrl, clientStrategySettings.Log)
 
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 

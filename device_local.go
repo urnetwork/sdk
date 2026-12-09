@@ -2445,6 +2445,9 @@ func newDeviceLocalWithOverridesForPlatform(
 	// always use extenders is the account's saved setting, else off, from
 	// before anything of this device dials (device_local_extender_always.go)
 	deviceLocal.applyStoredAlwaysUseExtenders(localState)
+	// only a PQ-on device checks the platform's post-quantum proof
+	// (platform_auth.go); a stored profile applied later updates it
+	deviceLocal.applyPlatformAuthProfile(defaultPerformanceProfile)
 	deviceLocal.tunnelStarted.Store(settings.DefaultTunnelStarted)
 	deviceLocal.netContractStatus.Store(&ContractStatus{})
 	// a connect change wakes the transport delay watch, which reads both
@@ -3358,6 +3361,7 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 		// An exactly equal value changes neither public state nor behavior.
 		return nil, nil
 	}
+	self.applyPlatformAuthProfile(performanceProfile)
 	if multiClient != nil {
 		// Auto's limit (device_local_advanced.go); a limit that did not
 		// change changes nothing
