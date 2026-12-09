@@ -127,6 +127,8 @@ func (self *NetworkSpace) updatePostQuantumRequiredWithLock() {
 		}
 	}
 	self.clientStrategy.KeyExchangePolicy().SetPostQuantumRequired(required)
+	// and the post-quantum check of the platform's servers (platform_auth.go)
+	self.clientStrategy.PlatformAuthPolicy().SetPostQuantum(required)
 }
 
 // Logs what the space's key exchange policy saw, for the logs a user sends with
