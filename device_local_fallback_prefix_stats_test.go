@@ -46,6 +46,10 @@ func localFallbackStatsAck(t *testing.T, ordinal, optionBytes int) []byte {
 // slot then secures exactly the first bounded chunk. This reaches the actual
 // concrete local-fallback branch without a private NAT admission hook.
 func TestDeviceLocalFallbackCountsAcceptedProtocolPrefixBytes(t *testing.T) {
+	// The root reconciliation reads process-wide pool counters.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	connect.MessagePoolReturn(connect.MessagePoolGet(256))
 	connect.GetMessagePoolAggregateStats()
 	baselineRoots := connect.MessagePoolOutstandingCount()
