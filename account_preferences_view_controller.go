@@ -94,6 +94,14 @@ func NewAccountPreferencesViewControllerWithApi(ctx context.Context, api *Api) *
 	return vc
 }
 
+// OpenAccountPreferencesViewController opens the preferences controller on
+// this api, with or without a device: the desktop apps' Settings draw the
+// earnings email row while signed in, connected or not. Start reads. The
+// caller closes it; it ends with the api.
+func (self *Api) OpenAccountPreferencesViewController() *AccountPreferencesViewController {
+	return NewAccountPreferencesViewControllerWithApi(self.ctx, self)
+}
+
 func (self *AccountPreferencesViewController) getApi() *Api {
 	if self.api != nil {
 		return self.api

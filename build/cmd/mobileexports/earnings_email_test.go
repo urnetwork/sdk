@@ -88,6 +88,16 @@ func TestMobileEarningsEmailIsBound(t *testing.T) {
 				}
 				requireBoundSignature("AccountPreferencesViewController."+name, selection.Obj().Type().(*types.Signature))
 			}
+			// the desktop apps open the controller on the api, connected or not
+			apiObject := scope.Lookup("Api")
+			if apiObject == nil {
+				t.Fatalf("%s %s: missing Api", view.goos, view.tags)
+			}
+			if selection := types.NewMethodSet(types.NewPointer(apiObject.Type())).Lookup(loaded.Types, "OpenAccountPreferencesViewController"); selection == nil {
+				t.Errorf("%s %s: Api lost OpenAccountPreferencesViewController", view.goos, view.tags)
+			} else {
+				requireBoundSignature("Api.OpenAccountPreferencesViewController", selection.Obj().Type().(*types.Signature))
+			}
 			listener, ok := scope.Lookup("EarningsEmailViewListener").Type().Underlying().(*types.Interface)
 			if !ok {
 				t.Fatalf("%s %s: EarningsEmailViewListener is not an interface", view.goos, view.tags)

@@ -162,7 +162,8 @@ func newTestingEarningsEmail(t *testing.T, server *testingEarningsEmailServer) *
 	})
 	api.SetByJwt(testingEarningsEmailNetworkJwt)
 	server.install(t, api)
-	vc := NewAccountPreferencesViewControllerWithApi(t.Context(), api)
+	// opened on the api, as the desktop apps open it, connected or not
+	vc := api.OpenAccountPreferencesViewController()
 	t.Cleanup(vc.Close)
 	fetched := make(chan struct{}, 16)
 	vc.testingEarningsEmailFetchEnded = func() {
