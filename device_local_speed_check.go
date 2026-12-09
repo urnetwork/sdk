@@ -25,6 +25,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"slices"
@@ -494,6 +495,16 @@ type speedDownloadProgress interface {
 // download fails has no speed. pin is connect
 // RemoteUserNatMultiClient.PinDestinationExit; now is the clock; progress may
 // be nil.
+//
+// The log gets one line for the pass at its default level, how its downloads
+// ended, by count and with no provider named: measured; no answer, a
+// connection the provider never answered before the download's timeout; refused;
+// cut off, connected but no measurable answer; too little, a body under
+// MinByteCount; ended with the pass, stopped or skipped. A provider that does
+// not serve the synthetic speed range answers no connection, and its row shows
+// no speed after a ring that filled on the download's timeout alone; the line
+// tells that apart from a slow or a refused provider in any log the apps
+// upload. Each failure, with its provider, is logged at level 1.
 func speedDownloadExits(
 	ctx context.Context,
 	measurements []*connect.ExitMeasurement,
@@ -505,6 +516,37 @@ func speedDownloadExits(
 	progress speedDownloadProgress,
 ) map[connect.Id]float64 {
 	speeds := map[connect.Id]float64{}
+	var downloadCount, measuredCount, noAnswerCount, refusedCount, cutOffCount, tooLittleCount, endedCount int
+	countOutcome := func(downloadCtx context.Context, err error) {
+		downloadCount += 1
+		var dialErr *speedDownloadDialError
+		var timeoutErr interface{ Timeout() bool }
+		switch {
+		case err == nil:
+			measuredCount += 1
+		case downloadCtx.Err() != nil:
+			endedCount += 1
+		case errors.As(err, &dialErr):
+			if errors.Is(dialErr.err, context.DeadlineExceeded) ||
+				(errors.As(dialErr.err, &timeoutErr) && timeoutErr.Timeout()) {
+				noAnswerCount += 1
+			} else {
+				refusedCount += 1
+			}
+		case errors.Is(err, errSpeedDownloadTooLittle):
+			tooLittleCount += 1
+		default:
+			cutOffCount += 1
+		}
+	}
+	defer func() {
+		if log != nil && 0 < downloadCount {
+			log.Infof(
+				"[speed]downloads=%d measured=%d no_answer=%d refused=%d cut_off=%d too_little=%d ended=%d\n",
+				downloadCount, measuredCount, noAnswerCount, refusedCount, cutOffCount, tooLittleCount, endedCount,
+			)
+		}
+	}()
 	for i, measurement := range measurements {
 		address, ok := speedDownloadAddress(i)
 		if !ok || ctx.Err() != nil {
@@ -532,6 +574,7 @@ func speedDownloadExits(
 			}
 		}
 		speed, err := speedDownload(downloadCtx, pinExit, dial, address, settings, now, onRead)
+		countOutcome(downloadCtx, err)
 		if progress != nil {
 			progress.downloadMeasured(providerClientId, speed, err == nil)
 		}
