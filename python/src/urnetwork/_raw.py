@@ -1689,6 +1689,8 @@ def bind(lib):
     lib.urnet_device_stop_testing_connected_providers.restype = c_bool
     lib.urnet_device_test_connected_providers.argtypes = [c_uint64]
     lib.urnet_device_test_connected_providers.restype = c_int64
+    lib.urnet_device_test_connected_providers_run.argtypes = [c_uint64, c_int64]
+    lib.urnet_device_test_connected_providers_run.restype = c_int64
     lib.urnet_device_upload_logs.argtypes = [c_uint64, c_char_p, urnet_upload_logs_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_device_upload_logs.restype = c_bool
     lib.urnet_device_local_add_local_state_save_listener.argtypes = [c_uint64, urnet_local_state_save_cb, c_void_p]

@@ -7354,6 +7354,34 @@ func (self *DeviceRemote) TestConnectedProviders() int32 {
 	return exitCount
 }
 
+// TestConnectedProvidersRun starts a speed check pass of the run in the device
+// process (DeviceLocal.TestConnectedProvidersRun) and returns the run whose
+// pass runs; -1 while the rpc is down or when none can run. A device process
+// too old to have runs starts a pass with none (TestConnectedProviders):
+// answered 0, a pass whose exits carry no run.
+func (self *DeviceRemote) TestConnectedProvidersRun(runId int64) int64 {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return speedCheckRunNone
+	}
+	run, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (int64, error) {
+		run, err := rpcCallAllowMissingMethod[int64](rpcService, "DeviceLocalRpc.TestConnectedProvidersRun", runId, rpcCleanup)
+		if err == nil || !rpcMissingMethodError(err) {
+			return run, err
+		}
+		exitCount, err := rpcCallNoArgAllowMissingMethod[int32](rpcService, "DeviceLocalRpc.TestConnectedProviders", rpcCleanup)
+		if err != nil || exitCount == 0 {
+			return speedCheckRunNone, err
+		}
+		return 0, nil
+	})
+	if err != nil {
+		return speedCheckRunNone
+	}
+	return run
+}
+
 func (self *DeviceRemote) ProbeAllExits() int32 {
 	defer self.lockCommandAfterWrites()()
 
@@ -9826,6 +9854,10 @@ type ExitRpc struct {
 	TestStartedMillis       int64
 	TestLatencyProgress     float64
 	TestSpeedProgress       float64
+	// absent from a device process too old to have them: 0 and false
+	TestRunId           int64
+	TestSpeedConnecting bool
+	TestLegacy          bool
 }
 
 func newExitRpc(exit *Exit) *ExitRpc {
@@ -9872,6 +9904,9 @@ func newExitRpc(exit *Exit) *ExitRpc {
 		TestStartedMillis:                exit.TestStartedMillis,
 		TestLatencyProgress:              exit.TestLatencyProgress,
 		TestSpeedProgress:                exit.TestSpeedProgress,
+		TestRunId:                        exit.TestRunId,
+		TestSpeedConnecting:              exit.TestSpeedConnecting,
+		TestLegacy:                       exit.TestLegacy,
 	}
 	if exit.ClientId != nil {
 		exitRpc.ClientId = exit.ClientId.toConnectId()
@@ -9928,6 +9963,9 @@ func (self *ExitRpc) toExit() *Exit {
 		TestStartedMillis:                self.TestStartedMillis,
 		TestLatencyProgress:              self.TestLatencyProgress,
 		TestSpeedProgress:                self.TestSpeedProgress,
+		TestRunId:                        self.TestRunId,
+		TestSpeedConnecting:              self.TestSpeedConnecting,
+		TestLegacy:                       self.TestLegacy,
 	}
 }
 
@@ -10265,6 +10303,26 @@ func rpcCallNoArgAllowMissingMethod[T any](
 	var r T
 	service.log.Infof("[rpc]%s", name)
 	err := service.Call(name, noarg, &r)
+	if err != nil {
+		service.log.Infof("[rpc]%s err = %s", name, err)
+		if !rpcMissingMethodError(err) {
+			cleanup()
+		}
+	}
+	return r, err
+}
+
+// rpcCall for a command an older peer may not have, whose caller falls back to
+// the older command it replaced (DeviceRemote.TestConnectedProvidersRun): the
+// missing method keeps the session, as in rpcCallNoArgAllowMissingMethod, and
+// every other error tears it down.
+func rpcCallAllowMissingMethod[T any](service *rpcClient, name string, arg any, cleanup func()) (T, error) {
+	if arg == nil {
+		panic("rpc cannot have nil args")
+	}
+	var r T
+	service.log.Infof("[rpc]%s", name)
+	err := service.Call(name, arg, &r)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
 		if !rpcMissingMethodError(err) {
@@ -13641,6 +13699,11 @@ func (self *DeviceLocalRpc) ProbeAllExits(_ RpcNoArg, probeCount *int32) error {
 
 func (self *DeviceLocalRpc) TestConnectedProviders(_ RpcNoArg, exitCount *int32) error {
 	*exitCount = self.deviceLocal.TestConnectedProviders()
+	return nil
+}
+
+func (self *DeviceLocalRpc) TestConnectedProvidersRun(runId int64, run *int64) error {
+	*run = self.deviceLocal.TestConnectedProvidersRun(runId)
 	return nil
 }
 

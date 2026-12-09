@@ -992,6 +992,7 @@ public interface Raw extends Library {
   void urnet_device_shuffle(long a0);
   byte urnet_device_stop_testing_connected_providers(long a0);
   long urnet_device_test_connected_providers(long a0);
+  long urnet_device_test_connected_providers_run(long a0, long a1);
   byte urnet_device_upload_logs(long a0, String a1, urnet_upload_logs_cb a2, Pointer a3, PointerByReference a4);
   long urnet_device_local_add_local_state_save_listener(long a0, urnet_local_state_save_cb a1, Pointer a2);
   long urnet_device_local_add_receive_packet(long a0, urnet_receive_packet_cb a1, Pointer a2);

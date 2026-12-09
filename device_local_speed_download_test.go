@@ -259,7 +259,7 @@ func TestSpeedDownloadSocketsDownloadThroughTheRemoteRoute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	sentBefore := network.nat.packets.Load()
-	speed, err := speedDownload(ctx, pin, sockets.dial, address, settings, time.Now, nil)
+	speed, err := speedDownload(ctx, pin, sockets.dial, address, settings, settings.ConnectTimeout, time.Now, nil)
 	if err != nil || speed <= 0 {
 		t.Fatalf("speed %v: %v", speed, err)
 	}
@@ -446,7 +446,7 @@ func TestSpeedDownloadExitsLogHowTheirDownloadsEnded(t *testing.T) {
 	if len(speeds) != 1 || speeds[measured] <= 0 {
 		t.Fatalf("speeds %v: only the first exit measures", speeds)
 	}
-	want := "[speed]downloads=7 measured=1 no_answer=2 refused=1 cut_off=1 too_little=1 ended=1\n"
+	want := "[speed]downloads=7 measured=1 no_answer=2 refused=1 cut_off=1 too_little=1 unrouted=0 ended=1\n"
 	if lines := logger.all(); !slices.Equal(lines, []string{want}) {
 		t.Fatalf("logged %q, want the one line %q", lines, want)
 	}

@@ -2501,6 +2501,7 @@ void urnet_device_set_vpn_interface_while_offline(uint64_t self, bool vpn_interf
 void urnet_device_shuffle(uint64_t self);
 bool urnet_device_stop_testing_connected_providers(uint64_t self);
 int64_t urnet_device_test_connected_providers(uint64_t self);
+int64_t urnet_device_test_connected_providers_run(uint64_t self, int64_t run_id);
 bool urnet_device_upload_logs(uint64_t self, const char* feedback_id, urnet_upload_logs_cb callback_result, void* callback_user_data, char** out_error);
 
 /* ----- DeviceLocal ----- */
@@ -4236,6 +4237,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   HasSpeed: boolean
  *   SpeedMbps: number
  *   Slow: boolean
+ *   Legacy: boolean
  *   Removable: boolean
  *   Indicator: string
  *   IndicatorProgress: number
@@ -5618,6 +5620,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   TestStartedMillis: number
  *   TestLatencyProgress: number
  *   TestSpeedProgress: number
+ *   TestRunId: number
+ *   TestSpeedConnecting: boolean
+ *   TestLegacy: boolean
  */
 
 /* ExitList (json):
@@ -7157,6 +7162,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Indicator: string
  *   IndicatorProgress: number
  *   Tone: string
+ *   Legacy: boolean
  */
 
 /* ProviderSpeedResultList (json):

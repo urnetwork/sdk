@@ -562,9 +562,20 @@ type Exit struct {
 	TestStartedMillis int64
 	// How far along the latency and the download of the exit's provider are
 	// in the latest check, 0 to 1, never back (device_local_speed_check.go): 1
-	// once each is measured.
+	// once each is measured. The download's moves only with the bytes it
+	// received.
 	TestLatencyProgress float64
 	TestSpeedProgress   float64
+	// The run that started the latest check (DeviceLocal.TestConnectedProvidersRun),
+	// 0 for none or a check started with no run.
+	TestRunId int64
+	// The exit's provider's download connects: it started, and its first byte
+	// has not come.
+	TestSpeedConnecting bool
+	// The exit's provider does not serve the synthetic speed range: its
+	// download's connection was not answered, or was refused, and its test is
+	// done with no speed (device_local_speed_check.go).
+	TestLegacy bool
 }
 
 type ExitList struct {

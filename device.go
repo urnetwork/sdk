@@ -926,6 +926,15 @@ type Device interface {
 	// through ProviderSpeedCheckViewController, which reads the results.
 	TestConnectedProviders() int32
 
+	// TestConnectedProvidersRun starts one speed check pass of the run runId,
+	// a positive id of the caller's, and returns the run whose pass runs: runId,
+	// or while a pass runs that pass's own run, 0 for a pass with none; -1 when
+	// none can run (device_local_speed_check.go). Each exit of the pass carries
+	// its run (Exit.TestRunId), so the caller takes only the results of its own.
+	// A remote device asks the device process; one too old to have runs starts
+	// a pass with none, answered 0.
+	TestConnectedProvidersRun(runId int64) int64
+
 	// RotateUniqueIp moves the device's unique exit to a new one in its
 	// destination, once a minute and 60 times a day
 	// (device_local_unique_exit.go). The new exit arrives as a new connection,

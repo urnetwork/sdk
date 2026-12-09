@@ -2222,6 +2222,7 @@ struct AdvancedSpeedRow {
 	bool HasSpeed{};
 	int64_t SpeedMbps{};
 	bool Slow{};
+	bool Legacy{};
 	bool Removable{};
 	std::string Indicator{};
 	double IndicatorProgress{};
@@ -3602,6 +3603,9 @@ struct Exit {
 	int64_t TestStartedMillis{};
 	double TestLatencyProgress{};
 	double TestSpeedProgress{};
+	int64_t TestRunId{};
+	bool TestSpeedConnecting{};
+	bool TestLegacy{};
 };
 
 struct ExperimentAssignment {
@@ -5041,6 +5045,7 @@ struct ProviderSpeedResult {
 	std::string Indicator{};
 	double IndicatorProgress{};
 	std::string Tone{};
+	bool Legacy{};
 };
 
 struct ProviderStatusCountry {
@@ -8913,6 +8918,7 @@ inline void to_json(nlohmann::json& j, const AdvancedSpeedRow& v) {
 	j["HasSpeed"] = v.HasSpeed;
 	j["SpeedMbps"] = v.SpeedMbps;
 	j["Slow"] = v.Slow;
+	j["Legacy"] = v.Legacy;
 	j["Removable"] = v.Removable;
 	j["Indicator"] = v.Indicator;
 	j["IndicatorProgress"] = v.IndicatorProgress;
@@ -8947,6 +8953,9 @@ inline void from_json(const nlohmann::json& j, AdvancedSpeedRow& v) {
 	}
 	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Slow);
+	}
+	if (auto it = j.find("Legacy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Legacy);
 	}
 	if (auto it = j.find("Removable"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Removable);
@@ -15130,6 +15139,9 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["TestStartedMillis"] = v.TestStartedMillis;
 	j["TestLatencyProgress"] = v.TestLatencyProgress;
 	j["TestSpeedProgress"] = v.TestSpeedProgress;
+	j["TestRunId"] = v.TestRunId;
+	j["TestSpeedConnecting"] = v.TestSpeedConnecting;
+	j["TestLegacy"] = v.TestLegacy;
 }
 inline void from_json(const nlohmann::json& j, Exit& v) {
 	if (!j.is_object()) {
@@ -15261,6 +15273,15 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("TestSpeedProgress"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestSpeedProgress);
+	}
+	if (auto it = j.find("TestRunId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestRunId);
+	}
+	if (auto it = j.find("TestSpeedConnecting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedConnecting);
+	}
+	if (auto it = j.find("TestLegacy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLegacy);
 	}
 }
 
@@ -21845,6 +21866,7 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["Indicator"] = v.Indicator;
 	j["IndicatorProgress"] = v.IndicatorProgress;
 	j["Tone"] = v.Tone;
+	j["Legacy"] = v.Legacy;
 }
 inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	if (!j.is_object()) {
@@ -21902,6 +21924,9 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("Tone"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Tone);
+	}
+	if (auto it = j.find("Legacy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Legacy);
 	}
 }
 
@@ -29264,6 +29289,7 @@ public:
 	void shuffle() const;
 	bool stopTestingConnectedProviders() const;
 	int64_t testConnectedProviders() const;
+	int64_t testConnectedProvidersRun(int64_t run_id) const;
 	void uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const;
 };
 
@@ -40722,6 +40748,10 @@ inline bool Device::stopTestingConnectedProviders() const {
 }
 inline int64_t Device::testConnectedProviders() const {
 	int64_t r = urnet_device_test_connected_providers(handle());
+	return r;
+}
+inline int64_t Device::testConnectedProvidersRun(int64_t run_id) const {
+	int64_t r = urnet_device_test_connected_providers_run(handle(), run_id);
 	return r;
 }
 inline void Device::uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const {
