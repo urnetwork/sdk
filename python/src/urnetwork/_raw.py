@@ -655,6 +655,8 @@ def bind(lib):
     lib.urnet_api_open_account_deletion_view_controller.restype = c_uint64
     lib.urnet_api_open_account_points_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_account_points_view_controller.restype = c_uint64
+    lib.urnet_api_open_account_preferences_view_controller.argtypes = [c_uint64]
+    lib.urnet_api_open_account_preferences_view_controller.restype = c_uint64
     lib.urnet_api_open_blocked_locations_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_blocked_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_client_session_view_controller.argtypes = [c_uint64]

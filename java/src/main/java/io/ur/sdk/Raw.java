@@ -475,6 +475,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
   long urnet_api_open_account_deletion_view_controller(long a0);
   long urnet_api_open_account_points_view_controller(long a0);
+  long urnet_api_open_account_preferences_view_controller(long a0);
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_crash_report_view_controller(long a0, long a1);

@@ -6898,6 +6898,20 @@ func urnet_api_open_account_points_view_controller(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_account_preferences_view_controller
+func urnet_api_open_account_preferences_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_account_preferences_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_account_preferences_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAccountPreferencesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_blocked_locations_view_controller
 func urnet_api_open_blocked_locations_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_blocked_locations_view_controller")

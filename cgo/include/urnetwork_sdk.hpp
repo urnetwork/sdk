@@ -29483,6 +29483,7 @@ public:
 	void onboardingOfferIssue(const std::optional<OnboardingOfferIssueArgs>& args, OnboardingOfferIssueCallback callback) const;
 	AccountDeletionViewController openAccountDeletionViewController() const;
 	AccountPointsViewController openAccountPointsViewController() const;
+	AccountPreferencesViewController openAccountPreferencesViewController() const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
@@ -41753,6 +41754,10 @@ inline AccountDeletionViewController Api::openAccountDeletionViewController() co
 }
 inline AccountPointsViewController Api::openAccountPointsViewController() const {
 	AccountPointsViewController r(urnet_api_open_account_points_view_controller(handle()));
+	return r;
+}
+inline AccountPreferencesViewController Api::openAccountPreferencesViewController() const {
+	AccountPreferencesViewController r(urnet_api_open_account_preferences_view_controller(handle()));
 	return r;
 }
 inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {

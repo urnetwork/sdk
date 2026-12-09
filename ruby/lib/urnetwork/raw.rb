@@ -474,6 +474,7 @@ module URnetwork
       attach_function :urnet_api_onboarding_offer_issue, [:uint64, :string, :urnet_onboarding_offer_issue_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_open_account_deletion_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_account_points_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_account_preferences_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_blocked_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_crash_report_view_controller, [:uint64, :uint64], :uint64, blocking: true
