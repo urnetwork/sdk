@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // sn_claim_relay.go — everything the apps draw about a network's settlement v2

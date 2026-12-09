@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // sn_ctf_client.go — a client's or a network's capture the flag wins, the
