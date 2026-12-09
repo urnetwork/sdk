@@ -135,6 +135,12 @@ type deviceRpcSettings struct {
 	// past it the oldest are dropped. Non-positive keeps every one.
 	HotspotProxyDeviceEventQueueSize int
 
+	// Called by each sync with no lock held, after the device's state is in
+	// and before the space takes the post quantum setting of the profile it
+	// synced (syncSpacePostQuantumEncryption). Tests hold the sync there. nil
+	// outside tests.
+	testingBeforeSyncSpacePostQuantum func()
+
 	// RpcVersion is the device rpc wire version a DeviceRemote puts on its
 	// sync request. Always DeviceRpcVersion in production; per-settings rather
 	// than a package global only so a test can stand up a remote from an
@@ -1192,7 +1198,8 @@ func (self *DeviceRemote) run() {
 				self.recordPendingSettingWritesWithLock()
 				self.contractStatusRevision++
 				self.syncError = ""
-				self.remoteConnected = true
+				// connected, and the waiters woken, only below, once the space
+				// holds to the profile this sync brought
 				if self.settings.BrowserStateOnly {
 					self.browserService = service
 				} else {
@@ -1222,11 +1229,28 @@ func (self *DeviceRemote) run() {
 					// during this sync stands (device_remote_ingress_dns.go)
 					self.state.IngressDns = syncRequest.State.IngressDns
 				}
-				self.syncMonitor.NotifyAll()
 			}()
 			// the device's profile is known now: this process's dials and
-			// lookups follow its post quantum setting
+			// lookups follow its post quantum setting, before the sync is
+			// published, so whoever it wakes (waitForSync, GetRemoteConnected)
+			// finds the space holding to it. The space is called with no lock
+			// held, which is why the sync is published in two steps.
+			if self.settings.testingBeforeSyncSpacePostQuantum != nil {
+				self.settings.testingBeforeSyncSpacePostQuantum()
+			}
 			self.syncSpacePostQuantumEncryption()
+			// published: connected, and its waiters woken, unless a close took
+			// this connection's service meanwhile (closeService,
+			// closeServiceInstance), which leaves it disconnected
+			func() {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				if self.service != service && self.browserService != service {
+					return
+				}
+				self.remoteConnected = true
+				self.syncMonitor.NotifyAll()
+			}()
 			restoreState = false
 			synced = true
 			attemptSynced = true

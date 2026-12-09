@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -158,5 +159,80 @@ func TestDeviceRemotePostQuantumSettingHoldsItsSpace(t *testing.T) {
 	deviceRemote.Close()
 	if !appPolicy.PostQuantumRequired() {
 		t.Error("the remote closed, and the app's space does not hold to the default")
+	}
+}
+
+// A sync publishes its connection only once the space holds to the profile it
+// synced: whoever the sync wakes (waitForSync, GetRemoteConnected) finds the
+// space's policy following the device's setting. The first sync is held just
+// before it hands the profile to the space: the remote must not read as
+// connected yet. Published before that, a check or a dial made as the sync
+// woke it met the space's default, which made
+// TestDeviceRemotePostQuantumSettingHoldsItsSpace fail at random.
+func TestDeviceRemoteSyncPublishesAfterItsSpaceHoldsToTheProfile(t *testing.T) {
+	testingPostQuantumHeldHosts(t, "preference-state.test")
+	_, extension := testingPreferenceSpaceAt(t, t.TempDir())
+	extension.seedDistinctLogin(t)
+	_, app := testingPreferenceSpaceAt(t, t.TempDir())
+	testingSignInAppSpace(t, app, extension)
+	running := testingPreferenceDevice(t, extension)
+	off := DefaultPerformanceProfile()
+	off.PostQuantumEncryption = false
+	running.SetPerformanceProfile(off)
+	appPolicy := app.networkSpace.clientStrategy.KeyExchangePolicy()
+	if appPolicy == nil || !appPolicy.PostQuantumRequired() {
+		t.Fatal("before its remote, the app's space does not hold to the default")
+	}
+
+	// the first sync waits at the space until released; later ones pass
+	reached := make(chan struct{})
+	release := make(chan struct{})
+	var reachedOnce sync.Once
+	var releaseOnce sync.Once
+	releaseSync := func() {
+		releaseOnce.Do(func() { close(release) })
+	}
+	t.Cleanup(releaseSync)
+	auth, err := app.localState.GetAuthStateSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := defaultDeviceRpcSettings()
+	settings.DisableLogging = true
+	settings.testingBeforeSyncSpacePostQuantum = func() {
+		reachedOnce.Do(func() { close(reached) })
+		<-release
+	}
+	deviceRemote, err := newDeviceRemoteWithOverrides(
+		app.networkSpace,
+		auth.GetByClientJwt(),
+		auth.GetInstanceId(),
+		settings,
+		connect.NewId(),
+		newTestingPipeDeviceRpcDialer(t, testingServeDeviceLocalRpc(t, running)),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(deviceRemote.Close)
+
+	select {
+	case <-reached:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the first sync never reached the space")
+	}
+	if deviceRemote.GetRemoteConnected() {
+		t.Error("the sync was published before the space held to the profile it synced")
+	}
+	if !appPolicy.PostQuantumRequired() {
+		t.Error("the space changed before the sync handed it the profile")
+	}
+
+	releaseSync()
+	if !deviceRemote.waitForSync(15 * time.Second) {
+		t.Fatal("the first sync did not complete")
+	}
+	if appPolicy.PostQuantumRequired() {
+		t.Error("the sync woke its waiter before the space held to the device's setting, off")
 	}
 }
