@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -63,22 +64,61 @@ func testing_newRpcDeviceRemote(
 	rpcVersion int,
 ) *DeviceRemote {
 	t.Helper()
+	return testing_newHeldRpcDeviceRemote(t, deviceLocal, settings, instanceId, rpcVersion, nil)
+}
+
+// testing_newHeldRpcDeviceRemote is testing_newRpcDeviceRemote with every dial
+// held until release is closed (nil: never held). The remote dials and syncs as
+// soon as it is built, so a write made after construction can miss that first
+// sync and cross later, by resync or the background writer. A write made
+// before the release is pending, and the first sync request carries it. A Sync
+// request made before the release cannot start a second generation after it.
+func testing_newHeldRpcDeviceRemote(
+	t *testing.T,
+	deviceLocal *DeviceLocal,
+	settings *deviceRpcSettings,
+	instanceId *Id,
+	rpcVersion int,
+	release <-chan struct{},
+) *DeviceRemote {
+	t.Helper()
 
 	remoteSettings := *settings
 	remoteSettings.RpcVersion = rpcVersion
 
+	var dialer deviceRpcDialer = testing_deviceRpcDialer(&remoteSettings)
+	if release != nil {
+		dialer = &testing_heldDeviceRpcDialer{deviceRpcDialer: dialer, release: release}
+	}
 	deviceRemote, err := newDeviceRemoteWithOverrides(
 		deviceLocal.networkSpace,
 		deviceLocal.byJwt,
 		instanceId,
 		&remoteSettings,
 		deviceLocal.clientId,
-		testing_deviceRpcDialer(&remoteSettings),
+		dialer,
 	)
 	connect.AssertEqual(t, err, nil)
 	t.Cleanup(deviceRemote.Close)
 
 	return deviceRemote
+}
+
+// Holds each dial of the test transport until release is closed, so the
+// remote's first sync cannot start before the test's writes are pending.
+type testing_heldDeviceRpcDialer struct {
+	deviceRpcDialer
+	release <-chan struct{}
+}
+
+// Waits for the release, then dials; a closed remote's attempt returns at once.
+func (self *testing_heldDeviceRpcDialer) Dial(ctx context.Context) (net.Conn, net.Conn, error) {
+	select {
+	case <-self.release:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
+	return self.deviceRpcDialer.Dial(ctx)
 }
 
 // TestDeviceRpcSyncRejectsVersionMismatch: DeviceRemote and DeviceLocal are
@@ -134,14 +174,18 @@ func TestDeviceRpcSyncMatchingVersionSyncs(t *testing.T) {
 
 	deviceLocal, settings := testing_newRpcDeviceLocal(t, ctx)
 
-	deviceRemote := testing_newRpcDeviceRemote(
-		t, deviceLocal, settings, deviceLocal.GetInstanceId(), DeviceRpcVersion,
+	// the write and the sync request are made before the remote can dial, so
+	// the first sync carries the write and no second sync follows it
+	release := make(chan struct{})
+	deviceRemote := testing_newHeldRpcDeviceRemote(
+		t, deviceLocal, settings, deviceLocal.GetInstanceId(), DeviceRpcVersion, release,
 	)
 
 	localRouteLocal := deviceLocal.GetRouteLocal()
 	deviceRemote.SetRouteLocal(!localRouteLocal)
 
 	deviceRemote.Sync()
+	close(release)
 	connect.AssertEqual(t, deviceRemote.waitForSync(10*time.Second), true)
 
 	// the state crossed and applied, and nothing was reported as rejected
@@ -160,15 +204,19 @@ func TestDeviceRpcSyncVersionZeroBackCompat(t *testing.T) {
 
 	deviceLocal, settings := testing_newRpcDeviceLocal(t, ctx)
 
-	// an older remote: no RpcVersion on the wire
-	deviceRemote := testing_newRpcDeviceRemote(
-		t, deviceLocal, settings, deviceLocal.GetInstanceId(), 0,
+	// an older remote: no RpcVersion on the wire. The write and the sync
+	// request are made before the remote can dial, so the first sync carries
+	// the write and no second sync follows it
+	release := make(chan struct{})
+	deviceRemote := testing_newHeldRpcDeviceRemote(
+		t, deviceLocal, settings, deviceLocal.GetInstanceId(), 0, release,
 	)
 
 	localRouteLocal := deviceLocal.GetRouteLocal()
 	deviceRemote.SetRouteLocal(!localRouteLocal)
 
 	deviceRemote.Sync()
+	close(release)
 	connect.AssertEqual(t, deviceRemote.waitForSync(10*time.Second), true)
 
 	connect.AssertEqual(t, deviceLocal.GetRouteLocal(), !localRouteLocal)
