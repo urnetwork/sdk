@@ -30090,7 +30090,7 @@ public:
 	std::vector<uint8_t> getProvideTlsCertificatePem() const;
 	std::vector<uint8_t> getProvideTlsPrivateKeyPem() const;
 	std::vector<uint8_t> getExtenderKeySeed() const;
-	/* the raw public identity key (post quantum identity) */
+	/* the raw public Ed25519 identity key (the identity key screens) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
 	/* starts the device's hotspot proxy, which lives as long as the device:
 	 * once, right after the device is made and before setRpcServer */
@@ -30238,7 +30238,7 @@ public:
 	void syncSnChainSettings(SnEpochCallback callback) const;
 	void syncSnWallet(SnGetWalletCallback callback) const;
 	bool waitForClose(int64_t timeout_milliseconds) const;
-	/* the raw public identity key (post quantum identity) */
+	/* the raw public Ed25519 identity key (the identity key screens) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
 };
 

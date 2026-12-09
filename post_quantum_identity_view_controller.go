@@ -1,11 +1,14 @@
 //go:build !ios_extension
 
-// view controller for the post quantum identity ui.
+// view controller for the identity key screens.
 // Surfaces the device's own public identity key (and its canonical display
 // hash) and the providers with an established, identity-verified e2e session,
 // re-emitting the device's provider identity changes to the ui. The rows
 // (GetOwnIdentity, GetProviderIdentityRows) carry the hash in the forms the
 // screens show, so every app draws the same grouping rather than its own.
+// The key is the long-lived Ed25519 identity key, a classical key: the hash is
+// its fingerprint, and the screens title it "Identity key", never post-quantum
+// (owner, 2026-12-09).
 // All methods are safe for concurrent use.
 package sdk
 
@@ -28,7 +31,7 @@ const (
 	identityKeyHashDisplayEllipsis   = "\u2026"
 )
 
-// One identity row of the post quantum identity screens: the device's own
+// One identity row of the identity key screens: the device's own
 // (GetOwnIdentity) or a provider's with an established, identity-verified e2e
 // session (GetProviderIdentityRows), the same shape and layout for both.
 type PostQuantumIdentityRow struct {
