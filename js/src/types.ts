@@ -1249,7 +1249,7 @@ export interface AccountDeletionViewController {
   cancelPage(store: string): Promise<{ url: string; error_id: string }>;
 }
 
-/** AccountPreferencesViewController — the product-updates preference. */
+/** AccountPreferencesViewController — the product-updates preference and the epoch earnings email switch. */
 export interface AccountPreferencesViewController {
   /** Releases ownership once; await to join teardown without blocking browser events. */
   close(): Promise<void>;
@@ -1272,6 +1272,24 @@ export interface AccountPreferencesViewController {
   /** reads the preferences again (a confirmation may have landed) */
   refresh(): void;
   addProductUpdatesViewListener(cb: (view: ProductUpdatesView, errorCode: string) => void): Unsubscribe;
+
+  // the epoch earnings email row beside it (sdk earnings_email.go)
+  getEarningsEmailView(): EarningsEmailView;
+  /** the last change's refusal (no_email_login, failed), "" for none */
+  getEarningsEmailError(): string;
+  /** turns the earnings email on or off; one change at a time, and only while the row is drawn */
+  updateEarningsEmail(checked: boolean): void;
+  addEarningsEmailViewListener(cb: (view: EarningsEmailView, errorCode: string) => void): Unsubscribe;
+}
+
+/** the account Settings epoch earnings email row, through sdk EarningsEmailView's Go field names */
+export interface EarningsEmailView {
+  /** draw the row: the server serves the setting and the network signs in with an email */
+  Shown: boolean;
+  /** the switch: the earnings email goes to the email login; it moves only with the server's answer */
+  Checked: boolean;
+  /** a change is on its way; the switch waits */
+  Updating: boolean;
 }
 
 /** the account Settings product-updates row, through sdk ProductUpdatesView's Go field names */
