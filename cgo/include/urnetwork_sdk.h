@@ -461,6 +461,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_DNS_RESOLVER_VERIFICATION_NOT_FILTERING "notFiltering"
 #define URNET_DNS_RESOLVER_VERIFICATION_REJECTED "rejected"
 #define URNET_DNS_RESOLVER_VERIFICATION_UNCONFIRMED "unconfirmed"
+#define URNET_EARNINGS_EMAIL_ERROR_FAILED "failed"
+#define URNET_EARNINGS_EMAIL_ERROR_NO_EMAIL_LOGIN "no_email_login"
 #define URNET_EMOJI_TAG_MAX_COUNT 6
 #define URNET_EMOJI_TAG_REASON_EMPTY "empty"
 #define URNET_EMOJI_TAG_REASON_NOT_EMOJI "not_emoji"
@@ -1353,6 +1355,12 @@ typedef void (*urnet_dns_lookups_cb)(void* user_data);
 typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const char* dns_resolver_settings_json);
 /* DnsResolverStatusChangeListener */
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
+/* EarningsEmailViewListener */
+typedef void (*urnet_earnings_email_view_cb)(void* user_data, const char* view_json, const char* error_code);
+/* EpochEarningsEmailGetCallback */
+typedef void (*urnet_epoch_earnings_email_get_cb)(void* user_data, const char* result_json, const char* err_param);
+/* EpochEarningsEmailSetCallback */
+typedef void (*urnet_epoch_earnings_email_set_cb)(void* user_data, const char* result_json, const char* err_param);
 /* ExitFilterStatusChangeListener */
 typedef void (*urnet_exit_filter_status_change_cb)(void* user_data, const char* exit_filter_status);
 /* ExtenderProvideStatusChangeListener */
@@ -1768,9 +1776,12 @@ void urnet_account_points_view_controller_refresh(uint64_t self);
 /* ----- AccountPreferencesViewController ----- */
 
 uint64_t urnet_account_preferences_view_controller_add_allow_product_updates_listener(uint64_t self, urnet_allow_product_updates_cb listener_state_changed, void* listener_user_data);
+uint64_t urnet_account_preferences_view_controller_add_earnings_email_view_listener(uint64_t self, urnet_earnings_email_view_cb listener_earnings_email_view_changed, void* listener_user_data);
 uint64_t urnet_account_preferences_view_controller_add_product_updates_view_listener(uint64_t self, urnet_product_updates_view_cb listener_product_updates_view_changed, void* listener_user_data);
 void urnet_account_preferences_view_controller_close(uint64_t self);
 bool urnet_account_preferences_view_controller_get_allow_product_updates(uint64_t self);
+char* urnet_account_preferences_view_controller_get_earnings_email_error(uint64_t self);
+char* urnet_account_preferences_view_controller_get_earnings_email_view(uint64_t self);
 char* urnet_account_preferences_view_controller_get_product_updates_error(uint64_t self);
 char* urnet_account_preferences_view_controller_get_product_updates_view(uint64_t self);
 void urnet_account_preferences_view_controller_refresh(uint64_t self);
@@ -1778,6 +1789,7 @@ void urnet_account_preferences_view_controller_set_consent_context(uint64_t self
 void urnet_account_preferences_view_controller_start(uint64_t self);
 void urnet_account_preferences_view_controller_stop(uint64_t self);
 void urnet_account_preferences_view_controller_update_allow_product_updates(uint64_t self, bool allow);
+void urnet_account_preferences_view_controller_update_earnings_email(uint64_t self, bool checked);
 void urnet_account_preferences_view_controller_update_product_updates(uint64_t self, bool checked, const char* email, const char* surface);
 
 /* ----- AccountViewController ----- */
@@ -1854,6 +1866,8 @@ void urnet_api_create_stripe_payment_intent(uint64_t self, const char* args_json
 void urnet_api_delete_api_key(uint64_t self, const char* args_json, urnet_delete_api_key_cb callback_result, void* callback_user_data);
 void urnet_api_device_set_name(uint64_t self, const char* device_set_name_json, urnet_device_set_name_cb callback_result, void* callback_user_data);
 void urnet_api_dismiss_account_sign_in_notice(uint64_t self);
+void urnet_api_epoch_earnings_email_get(uint64_t self, urnet_epoch_earnings_email_get_cb callback_result, void* callback_user_data);
+void urnet_api_epoch_earnings_email_update(uint64_t self, const char* args_json, urnet_epoch_earnings_email_set_cb callback_result, void* callback_user_data);
 void urnet_api_find_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
 void urnet_api_find_provider_carriers(uint64_t self, const char* args_json, urnet_find_provider_carriers_cb callback_result, void* callback_user_data);
 void urnet_api_find_provider_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
@@ -3696,6 +3710,7 @@ char* urnet_describe_dns_resolver_status(const char* settings_json, const char* 
 char* urnet_dns_resolver_settings_as_custom(const char* base_json);
 char* urnet_dns_resolver_settings_with_fallback(const char* base_json, bool enable_fallback);
 char* urnet_dns_resolver_settings_with_preset(const char* base_json, const char* preset_id, const char* personal_id);
+char* urnet_earnings_email_set_result_error(const char* result_json);
 char* urnet_encode_base58(const uint8_t* data, int32_t data_len);
 char* urnet_encrypt_data(const uint8_t* data, int32_t data_len, const char* nonce_base58, const char* shared_secret_base58, char** out_error);
 char* urnet_evm_mirror_ss58(const char* address);
@@ -3804,6 +3819,7 @@ uint64_t urnet_new_device_local_with_key_material(uint64_t network_space, const 
 uint64_t urnet_new_device_local_with_memory_target(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, int64_t memory_target_byte_count, char** out_error);
 uint64_t urnet_new_device_local_with_provide_extender(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, bool provide_extender_enabled, bool default_provide_extender, char** out_error);
 uint64_t urnet_new_device_remote_with_defaults(uint64_t network_space, const char* by_jwt, const char* instance_id, char** out_error);
+char* urnet_new_earnings_email_view(const char* setting_json, bool updating);
 char* urnet_new_export_options(void);
 char* urnet_new_feedback_submitted_event(int64_t rating, const char* reason, const char* text);
 char* urnet_new_hotspot_proxy_device_preferences(void);
@@ -5538,12 +5554,38 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   BlockedCount: number
  */
 
+/* EarningsEmailView (json):
+ *   Shown: boolean
+ *   Checked: boolean
+ *   Updating: boolean
+ */
+
 /* EmojiTagValidation (json):
  *   ok: boolean
  *   count: number
  *   normalized: string
  *   reason: string
  *   message: string
+ */
+
+/* EpochEarningsEmailResult (json):
+ *   email_login?: boolean
+ *   epoch_earnings_email?: boolean
+ */
+
+/* EpochEarningsEmailSetArgs (json):
+ *   epoch_earnings_email: boolean
+ */
+
+/* EpochEarningsEmailSetError (json):
+ *   code: string
+ *   message?: string
+ */
+
+/* EpochEarningsEmailSetResult (json):
+ *   email_login?: boolean
+ *   epoch_earnings_email?: boolean
+ *   error?: EpochEarningsEmailSetError | null
  */
 
 /* Exit (json):
