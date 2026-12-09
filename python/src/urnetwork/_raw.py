@@ -3753,8 +3753,6 @@ def bind(lib):
     lib.urnet_feedback_send_enabled.restype = c_bool
     lib.urnet_feedback_send_error_kind_for.argtypes = [c_char_p, c_char_p]
     lib.urnet_feedback_send_error_kind_for.restype = c_void_p
-    lib.urnet_fetch_approval_page_descriptor.argtypes = [c_char_p, c_char_p, c_int64, c_int64]
-    lib.urnet_fetch_approval_page_descriptor.restype = c_void_p
     lib.urnet_find_provider_carriers_args_for_location.argtypes = [c_char_p]
     lib.urnet_find_provider_carriers_args_for_location.restype = c_void_p
     lib.urnet_flush_glog.argtypes = []
