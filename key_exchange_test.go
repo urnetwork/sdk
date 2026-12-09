@@ -101,7 +101,11 @@ func TestLogKeyExchangeStats(t *testing.T) {
 	_ = policy.Check("api.space.example", tls.X25519MLKEM768)
 	_ = policy.Check("api.space.example", tls.X25519)
 	logKeyExchangeStats(strategy, log)
-	if len(lines) != 1 || !strings.Contains(lines[0], "hybrid=2 plain refused=1 allowed=0") || strings.Contains(lines[0], "space.example") {
+	// the second line says what post quantum held
+	if len(lines) != 2 ||
+		!strings.Contains(lines[0], "hybrid=2 plain refused=1 allowed=0") ||
+		!strings.Contains(lines[1], "post quantum on=false: plain refused past the fallback=0; doh refused host=") ||
+		strings.Contains(strings.Join(lines, " "), "space.example") {
 		t.Errorf("lines %q", lines)
 	}
 
@@ -110,7 +114,7 @@ func TestLogKeyExchangeStats(t *testing.T) {
 	defer plain.Close()
 	logKeyExchangeStats(plain, log)
 	logKeyExchangeStats(nil, log)
-	if len(lines) != 1 {
+	if len(lines) != 2 {
 		t.Errorf("lines %q", lines)
 	}
 }
