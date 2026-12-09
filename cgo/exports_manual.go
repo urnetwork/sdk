@@ -159,8 +159,8 @@ func urnet_device_local_key_material_get_provide_tls_private_key_pem(self C.uint
 	return copyOut(out, inoutLen, self_.GetProvideTlsPrivateKeyPem())
 }
 
-// post quantum identity: the canonical identicon raster and the raw public
-// identity key (see sdk.RenderIdenticonPng and Device.GetPublicIdentityKey)
+// identity key screens: the canonical identicon raster and the raw public
+// Ed25519 identity key (sdk.RenderIdenticonPng, Device.GetPublicIdentityKey)
 
 //export urnet_render_identicon_png
 func urnet_render_identicon_png(input *C.uint8_t, inputLen C.int32_t, size C.int32_t, out *C.uint8_t, inoutLen *C.int32_t, outError **C.char) C.bool {

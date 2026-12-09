@@ -52,13 +52,13 @@ var hppExtraClassDecls = map[string]string{
 	std::vector<uint8_t> getProvideTlsCertificatePem() const;
 	std::vector<uint8_t> getProvideTlsPrivateKeyPem() const;
 	std::vector<uint8_t> getExtenderKeySeed() const;
-	/* the raw public identity key (post quantum identity) */
+	/* the raw public Ed25519 identity key (the identity key screens) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
 	/* starts the device's hotspot proxy, which lives as long as the device:
 	 * once, right after the device is made and before setRpcServer */
 	void startHotspotProxy() const;
 `,
-	"DeviceRemote": `	/* the raw public identity key (post quantum identity) */
+	"DeviceRemote": `	/* the raw public Ed25519 identity key (the identity key screens) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
 `,
 	"DeviceLocalKeyMaterial": `	std::vector<uint8_t> getClientKeySeed() const;
