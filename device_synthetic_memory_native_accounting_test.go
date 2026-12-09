@@ -9,6 +9,9 @@ import "testing"
 // An actual compact native offer can refuse an unavailable window without a
 // security block or redundant TCP state. The source keeps retry ownership.
 func TestSyntheticPacketRejectionsAccountForNativeUnavailableRoute(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	f := newNativeIngressDeviceFixture(t)
 	packet, _ := nativeIngressDevicePackets(t)
 	accepted := f.device.SendPacketBatch(packetBatchTestEncode([][]byte{packet}))
