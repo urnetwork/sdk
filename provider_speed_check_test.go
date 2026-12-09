@@ -1679,20 +1679,14 @@ func TestProviderSpeedCheckShowsALegacyProviderNotSupportedAndRemovesIt(t *testi
 	legacyExit.TestLegacy = true
 	legacyExit.TestSpeedProgress = 1
 	legacyExit.GoodputBytesPerSecond = 2_000_000
-	device.steps = [][]*Exit{
-		{
-			testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0),
-			testingProgressExit(b, 200, ProviderSpeedStateWaiting, 31, 0),
-			testingProgressExit(slow, 200, ProviderSpeedStateWaiting, 32, 0),
-			legacyExit,
-		},
-		testingCompleted([]*Exit{
-			testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000),
-			testingProgressExit(b, 200, ProviderSpeedStateDone, 31, 6_000_000),
-			testingProgressExit(slow, 200, ProviderSpeedStateDone, 32, 500_000),
-			legacyExit,
-		}, 300),
-	}
+	// the pass runs, the legacy provider already known, until the test moves
+	// the device on
+	device.steps = [][]*Exit{{
+		testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0),
+		testingProgressExit(b, 200, ProviderSpeedStateWaiting, 31, 0),
+		testingProgressExit(slow, 200, ProviderSpeedStateWaiting, 32, 0),
+		legacyExit,
+	}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
@@ -1703,12 +1697,21 @@ func TestProviderSpeedCheckShowsALegacyProviderNotSupportedAndRemovesIt(t *testi
 
 	vc.TestConnectedProviders()
 	// legacy, not supported, while the test still runs
-	testingSpeedCheckRowState(t, vc, listener, a, ProviderSpeedStateTestingSpeed)
+	testingSpeedCheckRowState(t, vc, listener, legacy, ProviderSpeedStateDone)
+	if !vc.GetRunning() {
+		t.Fatal("the test ended with providers still being measured")
+	}
 	for _, row := range vc.GetResults().getAll() {
 		if row.ClientId.Cmp(legacy) == 0 && (!row.Legacy || row.State != ProviderSpeedStateDone || row.Tone != ProviderSpeedToneWarning) {
 			t.Fatalf("the legacy provider while the test runs: %+v", row)
 		}
 	}
+	device.setSteps([][]*Exit{testingCompleted([]*Exit{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000),
+		testingProgressExit(b, 200, ProviderSpeedStateDone, 31, 6_000_000),
+		testingProgressExit(slow, 200, ProviderSpeedStateDone, 32, 500_000),
+		legacyExit,
+	}, 300)})
 	testingSpeedCheckCompletes(t, vc, listener)
 	for _, row := range vc.GetResults().getAll() {
 		switch {
