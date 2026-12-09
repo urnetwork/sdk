@@ -2049,6 +2049,7 @@ public interface Raw extends Library {
   Pointer urnet_get_dns_preset(String a0);
   Pointer urnet_get_dns_preset_personal_id_for_edit(String a0, String a1);
   Pointer urnet_get_dns_preset_providers();
+  Pointer urnet_get_dns_resolver_post_quantum_key(String a0);
   Pointer urnet_get_extender_color_hex(String a0);
   byte urnet_get_extender_store_read_only();
   Pointer urnet_get_filtered_locations_from_result(String a0, String a1);

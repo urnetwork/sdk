@@ -1773,6 +1773,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_get_dns_preset(String a0);
     Pointer urnet_get_dns_preset_personal_id_for_edit(String a0, String a1);
     Pointer urnet_get_dns_preset_providers();
+    Pointer urnet_get_dns_resolver_post_quantum_key(String a0);
     Pointer urnet_get_extender_color_hex(String a0);
     byte urnet_get_extender_store_read_only();
     Pointer urnet_get_filtered_locations_from_result(String a0, String a1);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_log_tails();
     byte urnet_low_data_warning_ended_for_balance(long a0, String a1);
     Pointer urnet_low_data_warning_for_balance(long a0, String a1);
-    Pointer urnet_memory_classes_json_for_diag();
   }
   public interface Part6 extends Library {
+    Pointer urnet_memory_classes_json_for_diag();
     Pointer urnet_microsoft_sign_in_error_code_of(String a0);
     double urnet_monthly_equivalent_amount(double a0, long a1);
     double urnet_nano_cents_to_usd(long a0);
@@ -3796,6 +3797,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_get_dns_preset(String a0) { return part5.urnet_get_dns_preset(a0); }
   public Pointer urnet_get_dns_preset_personal_id_for_edit(String a0, String a1) { return part5.urnet_get_dns_preset_personal_id_for_edit(a0, a1); }
   public Pointer urnet_get_dns_preset_providers() { return part5.urnet_get_dns_preset_providers(); }
+  public Pointer urnet_get_dns_resolver_post_quantum_key(String a0) { return part5.urnet_get_dns_resolver_post_quantum_key(a0); }
   public Pointer urnet_get_extender_color_hex(String a0) { return part5.urnet_get_extender_color_hex(a0); }
   public byte urnet_get_extender_store_read_only() { return part5.urnet_get_extender_store_read_only(); }
   public Pointer urnet_get_filtered_locations_from_result(String a0, String a1) { return part5.urnet_get_filtered_locations_from_result(a0, a1); }
@@ -3842,7 +3844,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_log_tails() { return part5.urnet_log_tails(); }
   public byte urnet_low_data_warning_ended_for_balance(long a0, String a1) { return part5.urnet_low_data_warning_ended_for_balance(a0, a1); }
   public Pointer urnet_low_data_warning_for_balance(long a0, String a1) { return part5.urnet_low_data_warning_for_balance(a0, a1); }
-  public Pointer urnet_memory_classes_json_for_diag() { return part5.urnet_memory_classes_json_for_diag(); }
+  public Pointer urnet_memory_classes_json_for_diag() { return part6.urnet_memory_classes_json_for_diag(); }
   public Pointer urnet_microsoft_sign_in_error_code_of(String a0) { return part6.urnet_microsoft_sign_in_error_code_of(a0); }
   public double urnet_monthly_equivalent_amount(double a0, long a1) { return part6.urnet_monthly_equivalent_amount(a0, a1); }
   public double urnet_nano_cents_to_usd(long a0) { return part6.urnet_nano_cents_to_usd(a0); }
