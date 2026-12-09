@@ -162,9 +162,27 @@ func measureSpeedDownload(
 	}
 	elapsed := lastTime.Sub(firstTime)
 	if byteCount < max(1, settings.MinByteCount) || elapsed <= 0 {
-		return 0, byteCount, errors.New("too little to measure")
+		return 0, byteCount, errSpeedDownloadTooLittle
 	}
 	return float64(byteCount) / elapsed.Seconds(), byteCount, nil
+}
+
+// A download whose body brought fewer than MinByteCount bytes, or no time
+// between its first byte and its last.
+var errSpeedDownloadTooLittle = errors.New("too little to measure")
+
+// A download that never connected: the exit's provider refused the
+// connection, or answered nothing before the download's timeout.
+type speedDownloadDialError struct {
+	err error
+}
+
+func (self *speedDownloadDialError) Error() string {
+	return fmt.Sprintf("dial: %v", self.err)
+}
+
+func (self *speedDownloadDialError) Unwrap() error {
+	return self.err
 }
 
 // Downloads through one exit: pins the address to the exit (pin returns the
@@ -188,7 +206,7 @@ func speedDownload(
 	}
 	conn, err := dial(ctx, net.JoinHostPort(address.String(), strconv.Itoa(settings.Port)))
 	if err != nil {
-		return 0, err
+		return 0, &speedDownloadDialError{err: err}
 	}
 	defer conn.Close()
 	if deadline, ok := ctx.Deadline(); ok {
