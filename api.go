@@ -2669,6 +2669,80 @@ func (self *Api) AccountPreferencesGet(callback AccountPreferencesGetCallback) {
 }
 
 /**
+ * The epoch earnings email setting
+ **/
+
+// EpochEarningsEmailResult is the earnings email setting (GET
+// /preferences/epoch-earnings-email). The earnings email goes to the network
+// admin's email login after each epoch the network earned in, until the
+// address turns it off here or with the email's one-click unsubscribe link.
+type EpochEarningsEmailResult struct {
+	// the network signs in with an email, where the earnings email goes;
+	// without one no earnings email is sent and the setting does not apply
+	EmailLogin bool `json:"email_login,omitempty"`
+	// the earnings email goes to the email login
+	EpochEarningsEmail bool `json:"epoch_earnings_email,omitempty"`
+}
+
+type EpochEarningsEmailGetCallback connect.ApiCallback[*EpochEarningsEmailResult]
+
+// EpochEarningsEmailGet reads the earnings email setting. An api that
+// predates the setting answers 404, an error.
+func (self *Api) EpochEarningsEmailGet(callback EpochEarningsEmailGetCallback) {
+	go connect.HandleError(func() {
+		connect.HttpGetWithRawFunction(
+			self.ctx,
+			self.getHttpGetRaw(),
+			fmt.Sprintf("%s/preferences/epoch-earnings-email", self.apiUrl),
+			self.GetByJwt(),
+			&EpochEarningsEmailResult{},
+			callback,
+		)
+	})
+}
+
+type EpochEarningsEmailSetArgs struct {
+	// true turns the earnings email on, false turns it off
+	EpochEarningsEmail bool `json:"epoch_earnings_email"`
+}
+
+// EpochEarningsEmailSetResult is the setting after the change, or as it is
+// with a refusal.
+type EpochEarningsEmailSetResult struct {
+	EmailLogin         bool                        `json:"email_login,omitempty"`
+	EpochEarningsEmail bool                        `json:"epoch_earnings_email,omitempty"`
+	Error              *EpochEarningsEmailSetError `json:"error,omitempty"`
+}
+
+type EpochEarningsEmailSetError struct {
+	// EarningsEmailError*
+	Code    string `json:"code"`
+	Message string `json:"message,omitempty"`
+}
+
+type EpochEarningsEmailSetCallback connect.ApiCallback[*EpochEarningsEmailSetResult]
+
+// EpochEarningsEmailUpdate turns the earnings email on or off for the
+// network's email login (POST /preferences/set-epoch-earnings-email, an
+// account preference: it carries the network credential).
+func (self *Api) EpochEarningsEmailUpdate(
+	args *EpochEarningsEmailSetArgs,
+	callback EpochEarningsEmailSetCallback,
+) {
+	go connect.HandleError(func() {
+		connect.HttpPostWithRawFunction(
+			self.ctx,
+			self.getHttpPostRaw(),
+			fmt.Sprintf("%s/preferences/set-epoch-earnings-email", self.apiUrl),
+			args,
+			self.GetByJwt(),
+			&EpochEarningsEmailSetResult{},
+			callback,
+		)
+	})
+}
+
+/**
  * Fetch Provider Transfer Stats
  **/
 
