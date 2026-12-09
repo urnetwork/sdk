@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"net"
+	"os"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -32,8 +33,16 @@ type nativeIngressDeviceFixture struct {
 	workerDone <-chan struct{}
 }
 
+// The custody check reconciles the process-wide pool counters, so it can
+// charge a delta to the native adapter only while the test owns its process.
+// An earlier package test's teardown returns pooled roots after its Close (its
+// rpc mux reader, its transfer send sequences), inside this window. Each caller
+// starts with runIsolatedLoadTest; the comparison stays exact.
 func newNativeIngressDeviceFixture(t *testing.T, observePolicies ...func(connect.SecurityPolicy) connect.SecurityPolicy) *nativeIngressDeviceFixture {
 	t.Helper()
+	if os.Getenv(isolatedLoadTestEnv) != t.Name() {
+		t.Fatal("native ingress pool custody needs its own process: start the test with runIsolatedLoadTest")
+	}
 	for _, size := range []int{60, 256, 2048} {
 		connect.MessagePoolReturn(connect.MessagePoolGet(size))
 	}
@@ -136,6 +145,9 @@ func requireNativeIngressDnsReply(t *testing.T, packet []byte) {
 // The Apple entry's serialized next read is represented by a second packed
 // call made only after the first has returned, not by a parallel send worker.
 func TestDeviceLocalNativePackedNextReadDoesNotWaitForRemote(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	f := newNativeIngressDeviceFixture(t)
 	remotePacket, dnsPacket := nativeIngressDevicePackets(t)
 	first := packetBatchTestEncode([][]byte{remotePacket})
@@ -173,6 +185,9 @@ func TestDeviceLocalNativePackedNextReadDoesNotWaitForRemote(t *testing.T) {
 // native batch. The two-second watchdog is shorter than the unchanged remote
 // five-second wait; it bounds test failure, not production admission policy.
 func TestDeviceLocalNativeFdNextReadDoesNotWaitForRemote(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	f := newNativeIngressDeviceFixture(t)
 	remotePacket, dnsPacket := nativeIngressDevicePackets(t)
 	fd, peer := testingIoLoopSocketPair(t)
