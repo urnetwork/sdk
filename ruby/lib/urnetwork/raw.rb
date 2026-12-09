@@ -2183,6 +2183,8 @@ module URnetwork
       attach_function :urnet_payment_method_allows_plan, [:string, :string], :bool, blocking: true
       attach_function :urnet_payment_methods, [:string, :string], :pointer, blocking: true
       attach_function :urnet_plan_account_name, [:string, :bool], :pointer, blocking: true
+      attach_function :urnet_play_purchase_report_action, [:bool, :bool, :bool, :bool, :string, :int64], :pointer, blocking: true
+      attach_function :urnet_play_purchase_report_outcome, [:string, :bool], :pointer, blocking: true
       attach_function :urnet_points_leaderboard_key_of, [:string], :pointer, blocking: true
       attach_function :urnet_points_leaderboard_scroll_label, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_points_to_nano_points, [:double], :int64, blocking: true
@@ -2275,6 +2277,7 @@ module URnetwork
       attach_function :urnet_vless_networks, [], :pointer, blocking: true
       attach_function :urnet_vless_securities, [], :pointer, blocking: true
       attach_function :urnet_vless_settings_link, [:string], :pointer, blocking: true
+      attach_function :urnet_welcome_offer_apple_redeem_code, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_welcome_offer_shows, [:string, :bool], :bool, blocking: true
       attach_function :urnet_widget_unpaid_data_provided_for_provider_status, [:string], :pointer, blocking: true
       attach_function :urnet_write_heap_profile, [:string, :pointer], :bool, blocking: true

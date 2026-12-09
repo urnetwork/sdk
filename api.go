@@ -2144,9 +2144,11 @@ func (self *SubscriptionBalanceResult) IsHoldout(surface string) bool {
 	return self.Experiments.IsHoldout(surface)
 }
 
-// OfferActive reports whether the welcome offer can be redeemed now.
+// OfferActive reports whether the welcome offer can be redeemed now: the
+// server answered it active and it has not expired since on the device clock
+// (OnboardingOffer.IsRedeemable).
 func (self *SubscriptionBalanceResult) OfferActive() bool {
-	return self.OnboardingOffer != nil && self.OnboardingOffer.IsActive()
+	return self.OnboardingOffer != nil && self.OnboardingOffer.IsRedeemable()
 }
 
 func (self *Api) SubscriptionBalance(callback SubscriptionBalanceCallback) {

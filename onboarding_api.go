@@ -120,10 +120,60 @@ type OnboardingOffer struct {
 	Store          string `json:"store,omitempty"`
 }
 
-// IsActive reports whether the offer can still be redeemed as of the server's
-// answer.
+// IsActive reports whether the offer could still be redeemed as of the server's
+// answer. An app holds that answer for a while, so it decides with
+// IsRedeemable, which also reads the expiry.
 func (self *OnboardingOffer) IsActive() bool {
 	return self.State == OnboardingOfferStateActive
+}
+
+// IsRedeemableAt reports whether the offer can be redeemed at nowUnixMillis
+// on the device clock: the server answered active and not redeemed, and
+// ExpiresAt, which must parse, is still ahead. The server's State is as of
+// its answer, which an app keeps: an offer cached past its expiry still read
+// active, so the App Store build opened Apple's offer-code sheet for it, and
+// Apple charged a purchase the welcome offer's rules no longer covered
+// (factury support/pro-uncredited-1208).
+func (self *OnboardingOffer) IsRedeemableAt(nowUnixMillis int64) bool {
+	if !self.IsActive() || strings.TrimSpace(self.RedeemedAt) != "" {
+		return false
+	}
+	expiresAt := self.ExpiresAtUnixMillis()
+	return 0 < expiresAt && nowUnixMillis < expiresAt
+}
+
+// IsRedeemable is IsRedeemableAt on the device clock now. An app shows the
+// offer only while this holds, and stops showing it at ExpiresAt.
+func (self *OnboardingOffer) IsRedeemable() bool {
+	return self.IsRedeemableAt(time.Now().UnixMilli())
+}
+
+// AppleRedeemCodeAt is the code the App Store build redeems in Apple's
+// offer-code sheet at nowUnixMillis, or "" when the offer is not redeemable
+// then or carries no code (WelcomeOfferAppleRedeemCode).
+func (self *OnboardingOffer) AppleRedeemCodeAt(nowUnixMillis int64) string {
+	if !self.IsRedeemableAt(nowUnixMillis) {
+		return ""
+	}
+	return WelcomeOfferAppleRedeemCode(self.AppleOfferCode, self.ExpiresAtUnixMillis(), nowUnixMillis)
+}
+
+// WelcomeOfferAppleRedeemCode decides the App Store build's welcome-offer
+// purchase at the tap: the trimmed offer code to redeem in Apple's offer-code
+// sheet while the offer expiring at expiresAtUnixMillis is still ahead of
+// nowUnixMillis, or "" when there is no code, or the expiry is unknown (0 or
+// less) or reached. On "" the app does not open the sheet: it buys the yearly
+// plan with its own purchase call, which carries the network's account token,
+// and Apple's sheet shows the price it charges. The app passes the code and
+// expiry of the offer it shows (one IsRedeemable accepted when it was read)
+// and the device clock, so an offer that expired while it was on screen never
+// opens the sheet.
+func WelcomeOfferAppleRedeemCode(appleOfferCode string, expiresAtUnixMillis int64, nowUnixMillis int64) string {
+	code := strings.TrimSpace(appleOfferCode)
+	if code == "" || expiresAtUnixMillis <= 0 || expiresAtUnixMillis <= nowUnixMillis {
+		return ""
+	}
+	return code
 }
 
 // ExpiresAtUnixMillis is ExpiresAt as unix milliseconds, 0 when unparseable.

@@ -4076,6 +4076,10 @@ def bind(lib):
     lib.urnet_payment_methods.restype = c_void_p
     lib.urnet_plan_account_name.argtypes = [c_char_p, c_bool]
     lib.urnet_plan_account_name.restype = c_void_p
+    lib.urnet_play_purchase_report_action.argtypes = [c_bool, c_bool, c_bool, c_bool, c_char_p, c_int64]
+    lib.urnet_play_purchase_report_action.restype = c_void_p
+    lib.urnet_play_purchase_report_outcome.argtypes = [c_char_p, c_bool]
+    lib.urnet_play_purchase_report_outcome.restype = c_void_p
     lib.urnet_points_leaderboard_key_of.argtypes = [c_char_p]
     lib.urnet_points_leaderboard_key_of.restype = c_void_p
     lib.urnet_points_leaderboard_scroll_label.argtypes = [c_int64, c_int64]
@@ -4260,6 +4264,8 @@ def bind(lib):
     lib.urnet_vless_securities.restype = c_void_p
     lib.urnet_vless_settings_link.argtypes = [c_char_p]
     lib.urnet_vless_settings_link.restype = c_void_p
+    lib.urnet_welcome_offer_apple_redeem_code.argtypes = [c_char_p, c_int64, c_int64]
+    lib.urnet_welcome_offer_apple_redeem_code.restype = c_void_p
     lib.urnet_welcome_offer_shows.argtypes = [c_char_p, c_bool]
     lib.urnet_welcome_offer_shows.restype = c_bool
     lib.urnet_widget_unpaid_data_provided_for_provider_status.argtypes = [c_char_p]
