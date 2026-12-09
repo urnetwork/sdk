@@ -2024,7 +2024,6 @@ public interface Raw extends Library {
   Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
   byte urnet_feedback_send_enabled(String a0, long a1);
   Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
-  Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
   Pointer urnet_find_provider_carriers_args_for_location(String a0);
   void urnet_flush_glog();
   Pointer urnet_format_alpha(long a0);

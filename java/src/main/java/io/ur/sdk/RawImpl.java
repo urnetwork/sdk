@@ -1748,7 +1748,6 @@ public final class RawImpl implements Raw {
     Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
     byte urnet_feedback_send_enabled(String a0, long a1);
     Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
-    Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
     Pointer urnet_find_provider_carriers_args_for_location(String a0);
     void urnet_flush_glog();
     Pointer urnet_format_alpha(long a0);
@@ -1820,9 +1819,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_log_tails();
     byte urnet_low_data_warning_ended_for_balance(long a0, String a1);
     Pointer urnet_low_data_warning_for_balance(long a0, String a1);
+    Pointer urnet_memory_classes_json_for_diag();
   }
   public interface Part6 extends Library {
-    Pointer urnet_memory_classes_json_for_diag();
     Pointer urnet_microsoft_sign_in_error_code_of(String a0);
     double urnet_monthly_equivalent_amount(double a0, long a1);
     double urnet_nano_cents_to_usd(long a0);
@@ -3772,7 +3771,6 @@ public final class RawImpl implements Raw {
   public Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2) { return part5.urnet_feedback_send_args_for_form(a0, a1, a2); }
   public byte urnet_feedback_send_enabled(String a0, long a1) { return part5.urnet_feedback_send_enabled(a0, a1); }
   public Pointer urnet_feedback_send_error_kind_for(String a0, String a1) { return part5.urnet_feedback_send_error_kind_for(a0, a1); }
-  public Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3) { return part5.urnet_fetch_approval_page_descriptor(a0, a1, a2, a3); }
   public Pointer urnet_find_provider_carriers_args_for_location(String a0) { return part5.urnet_find_provider_carriers_args_for_location(a0); }
   public void urnet_flush_glog() { part5.urnet_flush_glog(); }
   public Pointer urnet_format_alpha(long a0) { return part5.urnet_format_alpha(a0); }
@@ -3844,7 +3842,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_log_tails() { return part5.urnet_log_tails(); }
   public byte urnet_low_data_warning_ended_for_balance(long a0, String a1) { return part5.urnet_low_data_warning_ended_for_balance(a0, a1); }
   public Pointer urnet_low_data_warning_for_balance(long a0, String a1) { return part5.urnet_low_data_warning_for_balance(a0, a1); }
-  public Pointer urnet_memory_classes_json_for_diag() { return part6.urnet_memory_classes_json_for_diag(); }
+  public Pointer urnet_memory_classes_json_for_diag() { return part5.urnet_memory_classes_json_for_diag(); }
   public Pointer urnet_microsoft_sign_in_error_code_of(String a0) { return part6.urnet_microsoft_sign_in_error_code_of(a0); }
   public double urnet_monthly_equivalent_amount(double a0, long a1) { return part6.urnet_monthly_equivalent_amount(a0, a1); }
   public double urnet_nano_cents_to_usd(long a0) { return part6.urnet_nano_cents_to_usd(a0); }

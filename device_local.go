@@ -220,7 +220,7 @@ func newDeviceLocalPlatformTransportSettingsForProfile(
 // The platform transport settings of each window client the device's
 // generator builds: the device's carrier policy, its shared receive and H1
 // statistics, its decline of the platform's advisory moves, and the edge
-// placement of a device the platform hosts.
+// placement and ping spread of a device the platform hosts.
 func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTransportSettings {
 	settings := newDeviceLocalPlatformTransportSettingsForProfile(
 		self.settings.MemoryTargetByteCount,
@@ -234,6 +234,14 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 	settings.Placement = self.settings.PlatformPlacement
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
+	// a hosted device's host runs the window transports of many devices, and
+	// pings on the shared wall-clock boundaries leave it as one burst. Each
+	// transport pings at its own offset in the ping interval instead (connect
+	// PlatformTransportSettings.PingJitter); apps keep the aligned pings,
+	// which share a phone's radio wakeups.
+	if self.settings.HostedIncompatible {
+		settings.PingJitter = settings.PingTimeout
+	}
 	return settings
 }
 
@@ -1163,7 +1171,9 @@ type DeviceLocalSettings struct {
 	// servers and refuses any added later (newHostedClientStrategy), no rpc
 	// carries them, and its dns resolver settings, whose servers the host would
 	// query, are guarded like the setters above. It keeps the built-in DoH
-	// servers and the extenders a signed record verifies.
+	// servers and the extenders a signed record verifies. Its host runs many
+	// devices, so its window transports spread their pings over the ping
+	// interval (windowPlatformTransportSettings).
 	HostedIncompatible bool
 	// HostedSmtpAttempt, when set on a hosted device, is called when one of its
 	// multi clients first refuses a packet to SMTP's port 25 (connect
