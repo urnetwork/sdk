@@ -10,6 +10,13 @@
 // else goes over C4: the connect part (connect_js.go) puts the browser's WebSocket under the network's connections and
 // sets the platform. A quick burner takes no part, so it keeps this file's platform, which opens no client generation:
 // it makes no connection to the platform, and nothing falls back to a socket.
+//
+// The network signs, seals and opens nothing until an answer named the browser's TLS group X25519MLKEM768 (§18.8's tls
+// row; owner decision 821's answer 4): newPageSidecar puts the network's gate (sidecarworker's TlsGroupGate) under
+// api's transport, which every service client of the Sidecar sends by, and holds the client generation and C4's
+// carrier behind it. The browser's fetch carries both Sidecar service requests and connect's out-of-band control
+// and egress mint requests through that transport. A browser hides WebSocket upgrade headers, so the carrier
+// waits for a verified fetch response before opening.
 
 package main
 
@@ -17,15 +24,24 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+
+	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+
+	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 // The leg this main was built for, as the boot test reads it.
 const pageLegName = "sidecar_page"
 
-// What a client generation answers where no part set a platform: a quick burner's.
-var errPageNoCarrier = errors.New("this network has no carrier for a client generation")
+var (
+	// What a client generation answers where no part set a platform: a quick burner's.
+	errPageNoCarrier = errors.New("this network has no carrier for a client generation")
+	// A platform a part set that does not carry api's requests, which a page sends only by its fetch.
+	errPageNoApiTransport = errors.New("this network's platform carries no api transport")
+)
 
 // This leg's settings: the root's defaults, which are the apps' connect legs', with the pass at §5.9's wasm cost, as an
 // app's host adjusts its own (settings_pass_wasm.go), since js/wasm runs one thread in a Worker's working set.
@@ -36,12 +52,48 @@ func newPageSettings() *sidecar.SidecarSettings {
 }
 
 // The network's Sidecar on host, the apps' NewSidecar with no host component, on the platform a part configured or
-// else this leg's own.
-func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, error) {
-	if settings.Connect.Platform == nil {
-		settings.Connect.Platform = pageFetchPlatform{}
+// else this leg's own, behind the network's TLS group gate (the file's comment), which the Worker's operations take
+// too. settings.Connect becomes a copy that holds the gate, so the connect settings it named are left as they were.
+func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, *sidecarworker.TlsGroupGate, error) {
+	if settings == nil || settings.Connect == nil {
+		return nil, nil, errPageNoApiTransport
 	}
-	return sidecar.NewSidecar(ctx, host, nil, settings)
+	var platform sidecar.SidecarApiPlatform = pageFetchPlatform{}
+	if settings.Connect.Platform != nil {
+		var ok bool
+		if platform, ok = settings.Connect.Platform.(sidecar.SidecarApiPlatform); !ok {
+			return nil, nil, errPageNoApiTransport
+		}
+	}
+	transport := platform.ApiTransport()
+	if transport == nil {
+		return nil, nil, errPageNoApiTransport
+	}
+	gate, err := sidecarworker.NewTlsGroupGate(ctx, &sidecarworker.TlsGroupArgs{
+		ApiUrl:      settings.ApiUrl,
+		ServiceUrls: []string{settings.AuthUrl, settings.EvsUrl, settings.GkmUrl, settings.SocketsUrl, settings.DnsUrl},
+		Transport:   transport,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	connectSettings := *settings.Connect
+	gatedTransport := gate.Transport(transport)
+	connectSettings.Platform = &pageTlsGroupPlatform{platform: platform, transport: gatedTransport, gate: gate}
+	if strategySettings := connectSettings.ClientStrategySettings; strategySettings != nil {
+		gated := *strategySettings
+		gated.BrowserHttpTransport = gatedTransport
+		if strategySettings.WebSocketCarrier != nil {
+			gated.WebSocketCarrier = &pageTlsGroupCarrier{carrier: strategySettings.WebSocketCarrier, gate: gate}
+		}
+		connectSettings.ClientStrategySettings = &gated
+	}
+	settings.Connect = &connectSettings
+	local, err := sidecar.NewSidecar(ctx, host, nil, settings)
+	if err != nil {
+		return nil, nil, err
+	}
+	return local, gate, nil
 }
 
 // The page leg's platform where no part set one: api over the browser's fetch, and no client generation.
@@ -65,4 +117,48 @@ type pageFetchTransport struct{}
 // One request, through the default transport as it stands now.
 func (self pageFetchTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(request)
+}
+
+// A platform behind the network's TLS group gate: api through the gate's transport, and a client generation opened
+// only once the gate has read X25519MLKEM768.
+type pageTlsGroupPlatform struct {
+	platform  sidecar.SidecarApiPlatform
+	transport http.RoundTripper
+	gate      *sidecarworker.TlsGroupGate
+}
+
+var _ sidecar.SidecarApiPlatform = (*pageTlsGroupPlatform)(nil)
+
+// See SidecarApiPlatform: the browser's fetch behind the gate.
+func (self *pageTlsGroupPlatform) ApiTransport() http.RoundTripper {
+	return self.transport
+}
+
+// See SidecarPlatform: the platform's own client, once the gate has read X25519MLKEM768.
+func (self *pageTlsGroupPlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
+	if err := self.gate.Ready(ctx); err != nil {
+		return nil, err
+	}
+	return self.platform.OpenClient(ctx, args)
+}
+
+// C4's carrier behind the network's TLS group gate: a browser shows a page no header of a WebSocket's upgrade, so a
+// connection opens only once a fetch's answer named X25519MLKEM768, and none opens once one named another group.
+type pageTlsGroupCarrier struct {
+	carrier connect.WebSocketCarrier
+	gate    *sidecarworker.TlsGroupGate
+}
+
+var _ connect.WebSocketCarrier = (*pageTlsGroupCarrier)(nil)
+
+// See connect.WebSocketCarrier: the carrier's own, once the gate has read X25519MLKEM768.
+func (self *pageTlsGroupCarrier) DialWebSocket(ctx context.Context, target string) (connect.H1MessageConn, error) {
+	endpoint, err := url.Parse(target)
+	if err != nil || endpoint.Scheme != "wss" || endpoint.Hostname() == "" || endpoint.User != nil {
+		return nil, sidecarworker.ErrTlsGroupUnread
+	}
+	if err := self.gate.Ready(ctx); err != nil {
+		return nil, err
+	}
+	return self.carrier.DialWebSocket(ctx, target)
 }
