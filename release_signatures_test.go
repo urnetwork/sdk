@@ -85,8 +85,9 @@ func TestCheckReleaseSignaturesUsesBuiltInPolicy(t *testing.T) {
 
 // From the built-in RequireBothFrom on (release A's date plus 28 days), the
 // apps demand both signatures: a release of that date or later without
-// ML-DSA-87 is refused, one of the day before installs with the missing
-// signature in the log.
+// ML-DSA-87 is refused, and one from before it, after release A, installs
+// with the missing signature in the log. connect/releasesig holds the exact
+// day.
 func TestCheckReleaseSignaturesDemandsBothFromTheBuiltInDate(t *testing.T) {
 	edPublic, edPrivate, _ := ed25519.GenerateKey(rand.Reader)
 	mlKey, err := mldsa.GenerateKey(mldsa.MLDSA87())
@@ -94,15 +95,16 @@ func TestCheckReleaseSignaturesDemandsBothFromTheBuiltInDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := releasesig.Keys{Ed25519: []ed25519.PublicKey{edPublic}, MlDsa87: []*mldsa.PublicKey{mlKey.PublicKey()}}
+	from := releasesig.DefaultPolicy.RequireBothFrom + "-1130100000"
 	for _, c := range []struct {
 		version string
 		ml      bool
 		// the state applied; 0 means refused
 		wantState int
 	}{
-		{version: "2027.1.6-1130000000", ml: false, wantState: 1},
-		{version: "2027.1.7-1130100000", ml: false, wantState: 0},
-		{version: "2027.1.7-1130100000", ml: true, wantState: 2},
+		{version: "2026.12.24-1121000000", ml: false, wantState: 1},
+		{version: from, ml: false, wantState: 0},
+		{version: from, ml: true, wantState: 2},
 	} {
 		fileName := "URnetwork-" + c.version + "-macos.zip"
 		sum := sha256.Sum256([]byte("the app"))
