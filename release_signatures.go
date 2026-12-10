@@ -14,7 +14,8 @@ import (
 type ReleaseSignatureCheck struct {
 	// Sha256 is the hash (lower hex) that the signed SHA256SUMS gives for the
 	// file. The download must have it. "" only for an unsigned release that
-	// this build lets through on GitHub's digest alone.
+	// a State0 policy lets through on GitHub's digest alone; since release
+	// A+1 the built-in policy demands Ed25519, so it never is.
 	Sha256 string
 	// State is the state that was applied (0 to 3, design H4).
 	State int
