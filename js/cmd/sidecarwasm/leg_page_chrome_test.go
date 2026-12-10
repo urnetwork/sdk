@@ -134,6 +134,9 @@ func (self *testChromeApi) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if r.URL.Path == "/hello" {
+		header.Set("Cache-Control", "public, max-age=3600")
+	}
 	header.Set("Content-Type", "application/json")
 	if r.Method == http.MethodPost && r.URL.Path == "/sidecar/bind" {
 		w.Write([]byte(`{"generation":1}`))

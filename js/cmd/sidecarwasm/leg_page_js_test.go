@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -38,12 +39,19 @@ import (
 func TestMain(m *testing.M) {
 	transport := http.DefaultTransport
 	http.DefaultTransport = pageFixtureRoundTrip(func(r *http.Request) (*http.Response, error) {
-		if r.Method == http.MethodGet && r.URL.String() == testPageServiceUrls().Api+"/hello" {
+		if strings.HasSuffix(r.URL.Hostname(), ".pagetest.example") {
+			status := http.StatusNotFound
+			if r.Method == http.MethodGet && r.URL.Path == "/hello" {
+				status = http.StatusOK
+			}
 			return &http.Response{
-				StatusCode: http.StatusOK,
+				StatusCode: status,
 				Header:     http.Header{sidecarworker.TlsGroupHeader: {sidecarworker.TlsGroupRequired}},
 				Body:       http.NoBody,
 			}, nil
+		}
+		if address, err := netip.ParseAddr(r.URL.Hostname()); err != nil || !address.IsLoopback() {
+			return nil, errors.New("the browser test fixture only serves local requests")
 		}
 		return transport.RoundTrip(r)
 	})
@@ -141,7 +149,7 @@ func installTestPageTlsGroupMint(t *testing.T, networkId sidecar.Id) (string, *a
 // The probe is a GET of api's /hello carrying no token, no proof and no body.
 func checkTestPageTlsGroupProbe(t *testing.T, sent *testPageTlsGroupSent) {
 	t.Helper()
-	if sent.method != http.MethodGet || sent.url != testPageServiceUrls().Api+"/hello" || sent.authorization != "" || sent.proof != "" || sent.body {
+	if sent.method != http.MethodGet || !strings.HasPrefix(sent.url, testPageServiceUrls().Api+"/hello?tls_probe=") || sent.authorization != "" || sent.proof != "" || sent.body {
 		t.Errorf("the probe: %+v", sent)
 	}
 }
@@ -320,6 +328,35 @@ func TestPageWorkerStopsAtALaterOlderGroup(t *testing.T) {
 	}
 }
 
+// Both connect strategy paths inspect the response before receiving its body.
+func TestPageConnectStrategyChecksTheTlsGroup(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		t.Run(method, func(t *testing.T) {
+			installTestPageWebSocket(t)
+			api := installTestPageTlsGroupApi(t, sidecarworker.TlsGroupRequired)
+			worker := testPageWorker(t)
+			testOpenNetwork(t, worker, sidecar.NewId())
+			strategy := connect.NewClientStrategy(t.Context(), worker.current().settings.Connect.ClientStrategySettings)
+			t.Cleanup(strategy.Close)
+			api.setGroup("X25519")
+			var err error
+			endpoint := testPageServiceUrls().Api + "/control"
+			if method == http.MethodGet {
+				_, err = connect.HttpGetWithStrategyRaw(t.Context(), strategy, endpoint, "")
+			} else {
+				_, err = connect.HttpPostWithStrategyRaw(t.Context(), strategy, endpoint, []byte("{}"), "")
+			}
+			if !errors.Is(err, sidecarworker.ErrTlsGroupWeak) || !worker.current().Weak() {
+				t.Fatalf("connect %s on an older TLS group: %v", method, err)
+			}
+			sent := api.sentRequests()
+			if len(sent) != 2 || sent[1].method != method || sent[1].url != endpoint {
+				t.Fatalf("connect %s did not use the Worker's service transport: %+v", method, sent)
+			}
+		})
+	}
+}
+
 // Waits until network's Sidecar holds the identity enroll bound, which its run loop adopts after enroll answers.
 func waitTestPageIdentity(t *testing.T, network *pageNetwork) {
 	t.Helper()
@@ -426,6 +463,9 @@ func TestPageCarrierAndGenerationWaitForTheGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	carrier = &pageTlsGroupCarrier{carrier: inner, gate: ready}
+	if _, err := carrier.DialWebSocket(t.Context(), "ws://connect.pagetest.example"); !errors.Is(err, sidecarworker.ErrTlsGroupUnread) || inner.dials.Load() != 0 {
+		t.Fatalf("plain WebSocket reached the carrier: %v, %d opens", err, inner.dials.Load())
+	}
 	platform = &pageTlsGroupPlatform{platform: innerPlatform, transport: ready.Transport(readyApi), gate: ready}
 	if _, err := carrier.DialWebSocket(t.Context(), testPageServiceUrls().Platform); !errors.Is(err, errTestPageTlsGroupOpened) || inner.dials.Load() != 1 {
 		t.Errorf("a carrier open once the gate read X25519MLKEM768: %v, %d opens", err, inner.dials.Load())

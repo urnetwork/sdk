@@ -14,10 +14,9 @@
 // The network signs, seals and opens nothing until an answer named the browser's TLS group X25519MLKEM768 (§18.8's tls
 // row; owner decision 821's answer 4): newPageSidecar puts the network's gate (sidecarworker's TlsGroupGate) under
 // api's transport, which every service client of the Sidecar sends by, and holds the client generation and C4's
-// carrier behind it, and the Worker's operations wait for the same gate. Two kinds of answer it cannot read: a browser
-// shows a page no header of a WebSocket's upgrade, so the carrier opens only once a fetch's answer named the group; and
-// connect's client strategy fetches by a transport of its own, for the generation's out-of-band control and the egress
-// windows' minting, so those requests leave only once the generation opened behind the gate, their answers unread.
+// carrier behind it. The browser's fetch carries both Sidecar service requests and connect's out-of-band control
+// and egress mint requests through that transport. A browser hides WebSocket upgrade headers, so the carrier
+// waits for a verified fetch response before opening.
 
 package main
 
@@ -25,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/urnetwork/connect"
 
@@ -78,10 +78,14 @@ func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sid
 		return nil, nil, err
 	}
 	connectSettings := *settings.Connect
-	connectSettings.Platform = &pageTlsGroupPlatform{platform: platform, transport: gate.Transport(transport), gate: gate}
-	if strategySettings := connectSettings.ClientStrategySettings; strategySettings != nil && strategySettings.WebSocketCarrier != nil {
+	gatedTransport := gate.Transport(transport)
+	connectSettings.Platform = &pageTlsGroupPlatform{platform: platform, transport: gatedTransport, gate: gate}
+	if strategySettings := connectSettings.ClientStrategySettings; strategySettings != nil {
 		gated := *strategySettings
-		gated.WebSocketCarrier = &pageTlsGroupCarrier{carrier: strategySettings.WebSocketCarrier, gate: gate}
+		gated.BrowserHttpTransport = gatedTransport
+		if strategySettings.WebSocketCarrier != nil {
+			gated.WebSocketCarrier = &pageTlsGroupCarrier{carrier: strategySettings.WebSocketCarrier, gate: gate}
+		}
 		connectSettings.ClientStrategySettings = &gated
 	}
 	settings.Connect = &connectSettings
@@ -116,8 +120,7 @@ func (self pageFetchTransport) RoundTrip(request *http.Request) (*http.Response,
 }
 
 // A platform behind the network's TLS group gate: api through the gate's transport, and a client generation opened
-// only once the gate has read X25519MLKEM768, since its out-of-band control fetches by connect's own transport, which
-// no gate reads.
+// only once the gate has read X25519MLKEM768.
 type pageTlsGroupPlatform struct {
 	platform  sidecar.SidecarApiPlatform
 	transport http.RoundTripper
@@ -149,9 +152,13 @@ type pageTlsGroupCarrier struct {
 var _ connect.WebSocketCarrier = (*pageTlsGroupCarrier)(nil)
 
 // See connect.WebSocketCarrier: the carrier's own, once the gate has read X25519MLKEM768.
-func (self *pageTlsGroupCarrier) DialWebSocket(ctx context.Context, url string) (connect.H1MessageConn, error) {
+func (self *pageTlsGroupCarrier) DialWebSocket(ctx context.Context, target string) (connect.H1MessageConn, error) {
+	endpoint, err := url.Parse(target)
+	if err != nil || endpoint.Scheme != "wss" || endpoint.Hostname() == "" || endpoint.User != nil {
+		return nil, sidecarworker.ErrTlsGroupUnread
+	}
 	if err := self.gate.Ready(ctx); err != nil {
 		return nil, err
 	}
-	return self.carrier.DialWebSocket(ctx, url)
+	return self.carrier.DialWebSocket(ctx, target)
 }

@@ -30,10 +30,12 @@ package sidecarworker
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -122,14 +124,14 @@ type tlsGroupProbe struct {
 }
 
 // A gate on args, its probes ending with ctx. Refuses args without an absolute api url or a transport, or with a
-// service url that is not absolute.
+// service url that cannot attest a TLS connection.
 func NewTlsGroupGate(ctx context.Context, args *TlsGroupArgs) (*TlsGroupGate, error) {
 	if args == nil || args.Transport == nil {
 		return nil, errors.New("a TLS group gate needs api's url and a transport")
 	}
 	apiOrigin, ok := tlsGroupOrigin(args.ApiUrl)
 	if !ok {
-		return nil, errors.New("a TLS group gate needs api's absolute url")
+		return nil, errors.New("a TLS group gate needs api's HTTPS url")
 	}
 	origins := map[string]bool{apiOrigin: true}
 	for _, serviceUrl := range args.ServiceUrls {
@@ -138,7 +140,7 @@ func NewTlsGroupGate(ctx context.Context, args *TlsGroupArgs) (*TlsGroupGate, er
 		}
 		origin, ok := tlsGroupOrigin(serviceUrl)
 		if !ok {
-			return nil, fmt.Errorf("a TLS group gate's service url is not absolute")
+			return nil, fmt.Errorf("a TLS group gate's service url must use HTTPS")
 		}
 		origins[origin] = true
 	}
@@ -155,10 +157,10 @@ func NewTlsGroupGate(ctx context.Context, args *TlsGroupArgs) (*TlsGroupGate, er
 	}, nil
 }
 
-// rawUrl's origin as the gate compares it, false for a url that is not absolute.
+// The HTTPS origin that can attest its TLS connection.
 func tlsGroupOrigin(rawUrl string) (string, bool) {
 	parsed, err := url.Parse(rawUrl)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil {
 		return "", false
 	}
 	return tlsGroupUrlOrigin(parsed), true
@@ -166,7 +168,11 @@ func tlsGroupOrigin(rawUrl string) (string, bool) {
 
 // A parsed url's origin: its scheme and host, port included, in lowercase.
 func tlsGroupUrlOrigin(parsed *url.URL) string {
-	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host)
+	host := strings.ToLower(parsed.Host)
+	if parsed.Scheme == "https" {
+		host = strings.TrimSuffix(host, ":443")
+	}
+	return parsed.Scheme + "://" + host
 }
 
 // Waits until the gate has read X25519MLKEM768, probing where nothing has yet, and answers nil then; ErrTlsGroupWeak
@@ -245,24 +251,44 @@ func (self *TlsGroupGate) probeOnce() error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrTlsGroupUnread, err)
 	}
+	// A fresh URL makes the browser contact the lb even if an earlier probe's
+	// response is still cacheable. The value contains no Worker information.
+	request.URL.RawQuery = "tls_probe=" + rand.Text()
+	if runtime.GOOS == "js" {
+		request.Header.Set("js.fetch:redirect", "error")
+		request.Header.Set("js.fetch:credentials", "omit")
+	}
 	response, err := self.transport.RoundTrip(request)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrTlsGroupUnread, err)
 	}
 	response.Body.Close()
-	return self.read(request.URL, response.Header)
+	return self.read(request.URL, response)
 }
 
 // Reads the group the answer to requestUrl named: nil where the answer may be opened, ErrTlsGroupWeak where it or an
 // answer before named another group, ErrTlsGroupUnread where an answer from the network's hosts named none.
-func (self *TlsGroupGate) read(requestUrl *url.URL, header http.Header) error {
-	own := self.origins[tlsGroupUrlOrigin(requestUrl)]
-	groups := tlsGroupNames(header)
+func (self *TlsGroupGate) read(requestUrl *url.URL, response *http.Response) error {
+	origin := tlsGroupUrlOrigin(requestUrl)
+	own := self.origins[origin]
+	groups := tlsGroupNames(response.Header)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	switch {
-	case self.state == tlsGroupWeak:
+	if self.state == tlsGroupWeak {
 		return ErrTlsGroupWeak
+	}
+	// Fetch can follow redirects inside RoundTrip. A service's evidence
+	// must belong to the service that was called.
+	if final := response.Request; final != nil {
+		if final.URL == nil {
+			return ErrTlsGroupUnread
+		}
+		finalOrigin := tlsGroupUrlOrigin(final.URL)
+		if finalOrigin != origin && (own || self.origins[finalOrigin]) {
+			return ErrTlsGroupUnread
+		}
+	}
+	switch {
 	case !own && self.state == tlsGroupReady:
 		return nil
 	case !own || len(groups) == 0:
@@ -311,11 +337,24 @@ func (self *tlsGroupTransport) RoundTrip(request *http.Request) (*http.Response,
 		}
 		return nil, err
 	}
+	if self.gate.origins[tlsGroupUrlOrigin(request.URL)] {
+		request = request.Clone(request.Context())
+		if request.Header == nil {
+			request.Header = make(http.Header)
+		}
+		if request.Method == http.MethodGet || request.Method == http.MethodHead {
+			request.Header.Set("Cache-Control", "no-cache, no-store")
+		}
+		if runtime.GOOS == "js" {
+			// net/http consumes this fetch option before it sends headers.
+			request.Header.Set("js.fetch:redirect", "error")
+		}
+	}
 	response, err := self.inner.RoundTrip(request)
 	if err != nil {
 		return nil, err
 	}
-	if err := self.gate.read(request.URL, response.Header); err != nil {
+	if err := self.gate.read(request.URL, response); err != nil {
 		response.Body.Close()
 		return nil, err
 	}

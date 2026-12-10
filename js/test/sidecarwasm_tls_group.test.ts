@@ -15,6 +15,7 @@ const names = [
   "TestPageWorkerStopsAtALaterOlderGroup",
   "TestPageCarrierAndGenerationWaitForTheGroup",
   "TestPageSidecarIsBehindTheGate",
+  "TestPageConnectStrategyChecksTheTlsGroup",
 ];
 
 test("on the sidecar_page leg the page Worker signs, seals and opens nothing until an answer named X25519MLKEM768", {timeout: 900000}, () => {

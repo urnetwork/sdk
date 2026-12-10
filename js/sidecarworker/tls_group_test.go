@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -131,7 +133,18 @@ func TestTlsGroupProbeCarriesNothingAndReadsTheGroup(t *testing.T) {
 		t.Fatalf("the gate sent %v", fetch.sentUrls())
 	}
 	probe := sent[0]
-	if probe.method != http.MethodGet || probe.url != testTlsGroupApiUrl+"/hello" || len(probe.header) != 0 || probe.body {
+	parsed, err := url.Parse(probe.url)
+	if err != nil || parsed.Scheme+"://"+parsed.Host+parsed.Path != testTlsGroupApiUrl+"/hello" || parsed.Query().Get("tls_probe") == "" {
+		t.Fatalf("TLS probe URL: %s", probe.url)
+	}
+	if runtime.GOOS == "js" {
+		if probe.header.Get("js.fetch:redirect") != "error" || probe.header.Get("js.fetch:credentials") != "omit" {
+			t.Fatalf("unexpected probe fetch options: %v", probe.header)
+		}
+		probe.header.Del("js.fetch:redirect")
+		probe.header.Del("js.fetch:credentials")
+	}
+	if probe.method != http.MethodGet || len(probe.header) != 0 || probe.body {
 		t.Errorf("the probe: %s %s with %v, a body %t", probe.method, probe.url, probe.header, probe.body)
 	}
 	if gate.Weak() {
@@ -215,7 +228,7 @@ func TestTlsGroupOtherGroupIsWeakForTheGatesLife(t *testing.T) {
 			t.Fatalf("after %q the gate sent %v", groups, urls)
 		}
 		answer, _ := testTlsGroupAnswer(TlsGroupRequired)
-		if err := gate.read(request.URL, answer.Header); !errors.Is(err, ErrTlsGroupWeak) || !gate.Weak() {
+		if err := gate.read(request.URL, answer); !errors.Is(err, ErrTlsGroupWeak) || !gate.Weak() {
 			t.Fatalf("X25519MLKEM768 after %q undid weak: %v", groups, err)
 		}
 	}
@@ -327,7 +340,7 @@ func TestTlsGroupTransportHoldsRequestsUntilRead(t *testing.T) {
 	if err := <-heldDone; !errors.Is(err, context.Canceled) {
 		t.Fatalf("a request whose context ended while the gate was unread: %v", err)
 	}
-	if urls := fetch.sentUrls(); len(urls) != 1 || urls[0] != testTlsGroupApiUrl+"/hello" {
+	if urls := fetch.sentUrls(); len(urls) != 1 || !strings.HasPrefix(urls[0], testTlsGroupApiUrl+"/hello?tls_probe=") {
 		t.Fatalf("before the probe answered the gate sent %v", urls)
 	}
 	close(release)
@@ -362,6 +375,7 @@ func TestTlsGroupTransportReadsEachAnswer(t *testing.T) {
 		{url: "https://AUTH.tlstest.example/auth/refresh", groups: []string{TlsGroupRequired}},
 		{url: "https://evs.tlstest.example:8443/repo", err: ErrTlsGroupUnread},
 		{url: "https://auth.tlstest.example/auth/refresh", groups: []string{"X25519"}, err: ErrTlsGroupWeak, weak: true},
+		{url: "https://auth.tlstest.example:443/auth/refresh", err: ErrTlsGroupUnread},
 		{url: "https://evs.tlstest.example/repo", groups: []string{"X25519"}},
 		{url: "https://models.tlstest.example/model.gguf"},
 	} {
@@ -395,6 +409,49 @@ func TestTlsGroupTransportReadsEachAnswer(t *testing.T) {
 	}
 }
 
+// A probe takes fresh evidence on every retry. A response delivered by a
+// different origin supplies no evidence for the requested service.
+func TestTlsGroupRequiresFreshEvidenceFromTheRequestedService(t *testing.T) {
+	other, err := http.NewRequest(http.MethodGet, "https://other.tlstest.example/answer", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetch := &testTlsGroupFetch{answer: func(request *http.Request) (*http.Response, error) {
+		response, _ := testTlsGroupAnswer(TlsGroupRequired)
+		response.Request = other
+		return response, nil
+	}}
+	gate := newTestTlsGroupGate(t, fetch)
+	for range 2 {
+		if err := gate.Ready(t.Context()); !errors.Is(err, ErrTlsGroupUnread) {
+			t.Fatalf("redirected probe: %v", err)
+		}
+	}
+	urls := fetch.sentUrls()
+	if len(urls) != 2 || urls[0] == urls[1] {
+		t.Fatalf("the probe reused cacheable evidence: %v", urls)
+	}
+	fetch.answer = newTestTlsGroupFetch(TlsGroupRequired).answer
+	if err := gate.Ready(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	response, body := testTlsGroupAnswer(TlsGroupRequired)
+	response.Request = other
+	fetch.answer = func(request *http.Request) (*http.Response, error) {
+		if request.Header.Get("Cache-Control") != "no-cache, no-store" {
+			t.Errorf("service read omitted cache control")
+		}
+		return response, nil
+	}
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, testTlsGroupApiUrl+"/read", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gate.Transport(fetch).RoundTrip(request); !errors.Is(err, ErrTlsGroupUnread) || !body.closed.Load() {
+		t.Fatalf("redirected service response: %v; closed %t", err, body.closed.Load())
+	}
+}
+
 // A gate needs api's absolute url and a fetch, and a service url it can compare.
 func TestTlsGroupGateRefusesArgsItCannotRead(t *testing.T) {
 	fetch := newTestTlsGroupFetch(TlsGroupRequired)
@@ -402,6 +459,8 @@ func TestTlsGroupGateRefusesArgsItCannotRead(t *testing.T) {
 		"no args":                 nil,
 		"no fetch":                {ApiUrl: testTlsGroupApiUrl},
 		"no api url":              {Transport: fetch},
+		"a plaintext api url":     {ApiUrl: "http://api.tlstest.example", Transport: fetch},
+		"a plaintext service url": {ApiUrl: testTlsGroupApiUrl, ServiceUrls: []string{"http://evs.tlstest.example"}, Transport: fetch},
 		"a relative api url":      {ApiUrl: "/api", Transport: fetch},
 		"a relative service url":  {ApiUrl: testTlsGroupApiUrl, ServiceUrls: []string{"evs.tlstest.example"}, Transport: fetch},
 		"a service url not a url": {ApiUrl: testTlsGroupApiUrl, ServiceUrls: []string{"https://evs.tlstest.example:x"}, Transport: fetch},
