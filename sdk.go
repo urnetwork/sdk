@@ -952,6 +952,14 @@ func parseUuid(src string) (dst [16]byte, err error) {
 // its buffer and the string.
 func encodeUuid(src [16]byte) string {
 	var dst [36]byte
+	encodeUuidTo(&dst, src)
+	return string(dst[:])
+}
+
+// The canonical text form (encodeUuid) written into dst, allocating nothing:
+// for a caller that hashes the text rather than keeping it
+// (logRedactor.idToken).
+func encodeUuidTo(dst *[36]byte, src [16]byte) {
 	hex.Encode(dst[0:8], src[0:4])
 	dst[8] = '-'
 	hex.Encode(dst[9:13], src[4:6])
@@ -961,7 +969,6 @@ func encodeUuid(src [16]byte) string {
 	hex.Encode(dst[19:23], src[8:10])
 	dst[23] = '-'
 	hex.Encode(dst[24:36], src[10:16])
-	return string(dst[:])
 }
 
 type TransferPath struct {

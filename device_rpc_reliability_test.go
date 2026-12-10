@@ -732,13 +732,12 @@ func TestDeviceRemoteReliabilityActionsReachTheLocal(t *testing.T) {
 	})
 
 	// MigrateExit: the action ran AND the exit id arrived intact. The `[rel]`
-	// grammar renders a client id as its 8-char tail, so that tail is what
-	// pins the argument crossing string -> connect.Id -> *Id -> connect
+	// grammar renders a client id whole, so the id is what pins the argument
+	// crossing string -> connect.Id -> *Id -> connect
 	exitClientId := NewId()
-	exitIdTail := exitClientId.IdStr[len(exitClientId.IdStr)-8:]
 	deviceRemote.MigrateExit(exitClientId.IdStr)
 	testingReliabilityWaitFor(t, "migrate_exit reached the local with its exit id", func() bool {
-		return actionLogger.contains("migrate_exit", "exit="+exitIdTail)
+		return actionLogger.contains("migrate_exit", "exit="+exitClientId.IdStr)
 	})
 
 	deviceRemote.ProbeAllExits()

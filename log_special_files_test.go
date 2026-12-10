@@ -42,8 +42,8 @@ func checkTestingMasked(t *testing.T, entryName string, content string) {
 }
 
 // The app's (the gui's) Go crash file and the windows app's own log ride in
-// the service's zip under the app's folder, masked; its glog files ride as
-// they are, as before.
+// the service's zip under the app's folder, masked, and its glog files ride
+// masked too (owner 2026-12-08: "logs should not include unhashed ids").
 func TestUploadLogsCarryAnotherProcessesCrashFileAndHostLog(t *testing.T) {
 	restoreTestingLogDir(t)
 
@@ -71,8 +71,8 @@ func TestUploadLogsCarryAnotherProcessesCrashFileAndHostLog(t *testing.T) {
 		t.Fatalf("ReadFile: %v", err)
 	}
 	entryNameContents := readTestingZip(t, zipBytes)
-	if content := entryNameContents["app/"+glogName]; content != "app line 203.0.113.9\n" {
-		t.Errorf("the upload has %q for the app's glog file, want it as written (entries %v)", content, testingZipEntryNames(entryNameContents))
+	if content := entryNameContents["app/"+glogName]; !strings.HasPrefix(content, "app line <addr:") || strings.Contains(content, "203.0.113.9") {
+		t.Errorf("the upload has %q for the app's glog file, want it masked (entries %v)", content, testingZipEntryNames(entryNameContents))
 	}
 	for _, name := range []string{"app/go-crash.txt", "app/urnetwork-app.log"} {
 		content, ok := entryNameContents[name]
@@ -120,8 +120,9 @@ func TestUploadLogsCarryTheServicesOwnHostLogs(t *testing.T) {
 		t.Fatalf("ReadFile: %v", err)
 	}
 	entryNameContents := readTestingZip(t, zipBytes)
-	if entryNameContents[glogName] != "service line\n" {
-		t.Errorf("the upload has %q for the service's glog file (entries %v)", entryNameContents[glogName], testingZipEntryNames(entryNameContents))
+	// named without the host and account glog put in the file name
+	if entryNameContents[connect.ScrubGlogFileName(glogName)] != "service line\n" {
+		t.Errorf("the upload has %q for the service's glog file (entries %v)", entryNameContents[connect.ScrubGlogFileName(glogName)], testingZipEntryNames(entryNameContents))
 	}
 	for _, name := range []string{"urnetworkd.log", "go-crash.log"} {
 		content, ok := entryNameContents[name]
@@ -265,7 +266,7 @@ func TestMaskedEntryStaysWithinItsPlannedBytes(t *testing.T) {
 	}
 	lines := strings.Repeat("1.2.3.4\n", 10)
 	grow := func(line string) string { return strings.Replace(line, "1.2.3.4", "<addr:0123456789ab>", 1) }
-	if err := zipWriteMaskedEntry(zipWriter, "masked.log", strings.NewReader(lines), fi, grow, int64(len(lines))); err != nil {
+	if _, err := zipWriteMaskedEntry(zipWriter, "masked.log", strings.NewReader(lines), fi, grow, int64(len(lines))); err != nil {
 		t.Fatal(err)
 	}
 	if err := zipWriter.Close(); err != nil {

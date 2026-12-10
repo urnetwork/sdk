@@ -9786,8 +9786,8 @@ func (self *DeviceLocal) GetControlIpFamilyStatus() string {
 	return GetControlIpFamilyStatus()
 }
 
-// zipWriteEntry writes one entry into an open zip. transform, when non-nil,
-// rewrites the content line by line -- this is how redaction is applied
+// Writes one entry into an open zip. transform, when non-nil, rewrites the
+// content line by line -- this is how redaction is applied
 // without ever holding a whole log file in memory.
 //
 // fi, when non-nil, is the source file's os.FileInfo: the header is built
@@ -9798,6 +9798,27 @@ func (self *DeviceLocal) GetControlIpFamilyStatus() string {
 // time.Now() so they carry a real date rather than zip's 1979 zero-value
 // sentinel.
 func zipWriteEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, transform func(string) string) error {
+	return zipWriteEntrySplit(zipWriter, name, r, fi, transform, bufio.ScanLines)
+}
+
+// zipWriteEntry for a log file, which a process may be writing as it is read:
+// a transformed entry leaves out a last line without a newline. That line was
+// cut off mid-write, and what is left of an id or an email in it matches no
+// mask (client 01234567-89ab-cdef-0123-4567, synthetic.owner@exam).
+func zipWriteLogFileEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, transform func(string) string) error {
+	return zipWriteEntrySplit(zipWriter, name, r, fi, transform, scanCompleteLines)
+}
+
+// bufio.ScanLines without a last line that has no newline.
+func scanCompleteLines(data []byte, atEOF bool) (int, []byte, error) {
+	if atEOF && 0 < len(data) && bytes.IndexByte(data, '\n') < 0 {
+		return len(data), nil, nil
+	}
+	return bufio.ScanLines(data, atEOF)
+}
+
+// zipWriteEntry, transforming the lines that split finds.
+func zipWriteEntrySplit(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, transform func(string) string, split bufio.SplitFunc) error {
 	var hdr *zip.FileHeader
 	if fi != nil {
 		var err error
@@ -9820,6 +9841,7 @@ func zipWriteEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileIn
 		return err
 	}
 	scanner := bufio.NewScanner(r)
+	scanner.Split(split)
 	// glog caps a message at MaxLogMessageLen = 15000, but a line carrying a
 	// backtrace can exceed the scanner's 64KiB default, and a truncated log is
 	// a misleading one.

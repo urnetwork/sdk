@@ -1,6 +1,8 @@
 package sdk
 
 import (
+	"encoding/base64"
+	"math/rand/v2"
 	"regexp"
 	"strings"
 	"testing"
@@ -250,12 +252,13 @@ func TestRedactorMasksIPv6WhateverSurroundsIt(t *testing.T) {
 		{
 			name: "two compressions, not an address, but one inside it",
 			line: "weird 2001:db8::1::2 tail",
-			want: "weird <addr>::2 tail",
+			// 1::2 overlaps the first, and grows the span over it
+			want: "weird <addr><addr> tail",
 		},
 		{
 			name: "bracketed span that is not an address, but one inside it",
 			line: "bracket [2001:db8::1::2] tail",
-			want: "bracket [<addr>::2] tail",
+			want: "bracket [<addr><addr>] tail",
 		},
 
 		// lookalikes: everything here must come out byte for byte
@@ -609,5 +612,120 @@ func TestRedactorKeepsTheFamilyToken(t *testing.T) {
 	}
 	if strings.Contains(redacted, "192.0.2.1") {
 		t.Fatalf("the address was not redacted: %q", redacted)
+	}
+}
+
+// An id inside an email is masked in the redacted export, where emails are
+// otherwise kept as written. The export used to mask every uuid by pattern; it
+// finds ids as the server's logs do now (connect.ScrubLogIdsFunc), where an
+// email is found first and takes an id inside it along, so the id went out as
+// written. Each case states the whole redacted line, and the id's token is
+// the one it has anywhere else in the export.
+func TestRedactorMasksAnIdInsideAnEmail(t *testing.T) {
+	redactor, err := newLogRedactor()
+	if err != nil {
+		t.Fatalf("newLogRedactor: %v", err)
+	}
+	id := "01a25961-bacb-45d7-89cc-9817ca582cac"
+	token := redactor.token("<id:", id)
+	if got := redactor.redactLine("client " + id); got != "client "+token {
+		t.Fatalf("an id alone was redacted as %q, want %q", got, "client "+token)
+	}
+	for _, c := range []struct {
+		line string
+		want string
+	}{
+		{line: "relay " + id + "@relay.example.com", want: "relay " + token + "@relay.example.com"},
+		{line: "x@" + id + ".relay.example.com", want: "x@" + token + ".relay.example.com"},
+		{line: "relay " + strings.ToUpper(id) + "@relay.example.com", want: "relay " + token + "@relay.example.com"},
+		{line: "to network_" + id + "@relay.example.com and synthetic.owner@example.com", want: "to network_" + token + "@relay.example.com and synthetic.owner@example.com"},
+	} {
+		if got := redactor.redactLine(c.line); got != c.want {
+			t.Errorf("redactLine(%q)\n got %q\nwant %q", c.line, got, c.want)
+		}
+	}
+}
+
+// A base64url JSON token is masked whole, as one token, in the redacted export
+// and in a masked file: its encoding carries the network id, and a JWT is a
+// credential. No shape matched one, so both wrote it as it was.
+func TestRedactorMasksABase64UrlJsonToken(t *testing.T) {
+	redactor, err := newLogRedactor()
+	if err != nil {
+		t.Fatalf("newLogRedactor: %v", err)
+	}
+	encode := base64.RawURLEncoding.EncodeToString
+	jwt := encode([]byte(`{"alg":"HS256","typ":"JWT"}`)) + "." +
+		encode([]byte(`{"network_id":"01a25961-bacb-45d7-89cc-9817ca582cac"}`)) + "." +
+		encode([]byte("synthetic-signature-for-tests-01"))
+	token := redactor.token("<token:", jwt)
+	line := "I1208 12:00:00.000000 1 api.go:10] [api]bearer " + jwt + " refused"
+	want := "I1208 12:00:00.000000 1 api.go:10] [api]bearer " + token + " refused"
+	for _, c := range []struct {
+		name   string
+		redact func(string) string
+	}{
+		{name: "redactLine", redact: redactor.redactLine},
+		{name: "maskLogLine", redact: redactor.maskLogLine},
+	} {
+		if got := c.redact(line); got != want {
+			t.Errorf("%s(%q)\n got %q\nwant %q", c.name, line, got, want)
+		}
+	}
+}
+
+// The address pass skips a pattern only where it could not have masked
+// anything (logAddrCandidates), so it writes exactly what running all three
+// patterns over every line writes: over the shapes the patterns are subtle
+// about, and over text built from the bytes addresses are written with. The
+// generator is seeded so a failing line reproduces.
+func TestRedactAddrsSkipsOnlyPatternsThatCannotMask(t *testing.T) {
+	redactor, err := newLogRedactor()
+	if err != nil {
+		t.Fatalf("newLogRedactor: %v", err)
+	}
+	everyPattern := func(line string) string {
+		return replaceAddrs(line, logAddrPatterns{byteList: true, ipv6: true, ipv4: true}, redactor.addrToken)
+	}
+	lines := []string{
+		"I1208 12:00:00.123456   42 transfer.go:1234] [t]send window 128 rtt 23ms",
+		"dial tcp 192.0.2.1:443: connect: connection refused",
+		"dial 2001:db8::1: connection refused",
+		"{Ip:2001:db8::1 Port:443}",
+		"[2001:db8::7]:443 and [192.0.2.7]:443 and [192.0.2.8]",
+		"a:192.0.2.9:80 and 192.0.2.10:5.6.7.8 and 0:0:0:0:0:ffff:192.0.2.11",
+		"2001:0db8:0000:0000:0000:0000:0000:0001 and ::ffff:192.0.2.12 and fe80::1%en0",
+		"x192.0.2.13 and 192.0.2.14x and 1.2.3 and 1..2.3.4 and 999.1.1.1",
+		"mac aa:bb:cc:dd:ee:ff and dump de:ad:be:ef:00:11:22:33",
+		"{tcp [0 0 0 0] 0 [17 23 18 34] 443 } and [0 0 0 0 0 0 0 0 0 0 255 255 17 23 18 34] and [10] of [42]",
+		"[a192.0.2.15] and [[[[::1]]]]:443 and :::: and ::",
+		"version 1.2.3.4-beta and go1.27.4 and 2026.12.8.1",
+		// a dotted quad the ipv6 pattern takes along: bracketed, or after a
+		// colon, each alone on its line
+		"peer [192.0.2.16]:443",
+		"peer [192.0.2.17]",
+		"peer a:192.0.2.18:80",
+		"peer 192.0.2.19:192.0.2.20",
+		"peer 7:192.0.2.21",
+		// a dotted quad in the zone of a span the ipv6 pattern offers
+		"peer a:b%192.0.2.22:80",
+		"peer [a:b%192.0.2.23]",
+		"peer a:b%en0.192.0.2.24",
+		"peer a:b%_-192.0.2.25:80",
+	}
+	// deterministic so a failing line reproduces (CODESTYLE: tests may seed)
+	rng := rand.New(rand.NewPCG(8, 12))
+	alphabet := "0123456789abcdefABCDEF:.[]%_- nx"
+	for range 20000 {
+		line := make([]byte, 1+rng.IntN(40))
+		for i := range line {
+			line[i] = alphabet[rng.IntN(len(alphabet))]
+		}
+		lines = append(lines, string(line))
+	}
+	for _, line := range lines {
+		if got, want := string(redactor.redactAddrs([]byte(line))), everyPattern(line); got != want {
+			t.Fatalf("redactAddrs(%q)\n got %q\nwant %q", line, got, want)
+		}
 	}
 }

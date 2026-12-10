@@ -358,6 +358,24 @@ func TestSanitizeExitDiagnosticsReason(t *testing.T) {
 			want:   "to <ip> and <ip> and <ip>",
 		},
 		{
+			// glued onto the word before them, as the log redactor finds them
+			name:   "glued addresses",
+			reason: "peer=ab192.0.2.1 and Src:198.51.100.7 and id=cafe2001:db8::1",
+			want:   "peer=ab<ip> and Src:<ip> and id=cafe<ip>",
+		},
+		{
+			// the id is one once the address is gone
+			name:   "a uuid glued to an address",
+			reason: "id 01234567-89ab-cdef-0123-456789abcdef192.0.2.1 refused",
+			want:   "id <uuid><ip> refused",
+		},
+		{
+			// as the server's and the lb's scans grow them
+			name:   "overlapping addresses",
+			reason: "build 1.25.3.192.0.2.1 and 1:2:3:4:5:6:7:8.1.2.3",
+			want:   "build <ip><ip> and <ip><ip>",
+		},
+		{
 			name:   "memory addresses",
 			reason: "at 0x00000001045a8000 or 0X7FFF5FBFF8A0 but not 0xdead10cc",
 			want:   "at <address> or <address> but not 0xdead10cc",

@@ -18,9 +18,10 @@ package sdk
 // Every file here but the exit diagnostics, which keep only what their writers
 // chose to keep, leaves the device masked, in the upload and in the export
 // alike, redacted or not: addresses and ids as the redacted export masks them,
-// email addresses, and the user's own folder in a path (maskLogLine). So none
-// of them adds what the glog files do not already carry. The glog files are
-// carried as before. A file its writer does not bound (the windows hosts'
+// email addresses, domains but URnetwork's own, and the owner's account folder
+// and host name (maskLogLine).
+// In the upload every file is masked, the glog files and the exit diagnostics
+// too (log_upload.go). A file its writer does not bound (the windows hosts'
 // logs, which never rotate) is carried as its newest whole lines within its
 // MaxByteCount, and an empty one not at all: every process opens its Go crash
 // file, and only a crash writes it.
@@ -28,9 +29,16 @@ package sdk
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
 	"io"
+	"net/url"
 	"os"
 	"regexp"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/urnetwork/connect"
 )
 
 // The windows hosts' own logs and crash capture (windows Common/Log.cpp,
@@ -86,26 +94,125 @@ func (self logSpecialFile) carriedByteCount(byteCount int64) int64 {
 }
 
 // An email address, which a log line or an exception message can carry and
-// the redacted export does not mask.
+// the redacted export does not mask. connect.ScrubLogIdsFunc finds the
+// addresses a mail server delivers to; this finds the rest, such as a local
+// part that ends with a dot.
 var logEmailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
 
-// The user's own folder in a path: its name is the user's account name.
-var (
-	// C:\Users\<name>\, or with forward slashes
-	logWindowsUserFolderPattern = regexp.MustCompile(`(?i)\b([A-Z]:[\\/]Users[\\/])[^\\/:*?"<>|\r\n]+`)
-	// /home/<name>/, /Users/<name>/ (macos)
-	logUnixUserFolderPattern = regexp.MustCompile(`(/(?:home|Users)/)[^/\s"']+`)
-)
+// Literals no masked line may carry: each network space's EnvSecret, which
+// rides as a path segment of the space's derived service urls (ServiceUrl),
+// and the path segments, query values and user info of its explicit ones
+// (NetworkSpaceValues.ApiUrl and PlatformUrl), where their caller put the
+// secret. An error that quotes a url carries them. A space registers them
+// when it is built (registerLogSecretLiteralsOfUrls), they stay registered
+// for the process's life, and maskLogLine writes <env-secret> in their place.
+var logSecretLiterals struct {
+	stateLock sync.Mutex
+	values    []string
+}
 
-// Masks one line of a file that leaves the device masked: addresses and ids
-// as the redacted export masks them, email addresses, and the user's own
-// folder in a path.
-func (self *logRedactor) maskLogLine(line string) string {
-	line = self.redactLine(line)
-	line = logEmailPattern.ReplaceAllString(line, "<email>")
-	line = logWindowsUserFolderPattern.ReplaceAllString(line, "${1}<user>")
-	line = logUnixUserFolderPattern.ReplaceAllString(line, "${1}<user>")
+func registerLogSecretLiteral(secret string) {
+	if secret == "" {
+		return
+	}
+	logSecretLiterals.stateLock.Lock()
+	defer logSecretLiterals.stateLock.Unlock()
+	if !slices.Contains(logSecretLiterals.values, secret) {
+		logSecretLiterals.values = append(logSecretLiterals.values, secret)
+	}
+}
+
+// Registers a space's secrets (logSecretLiterals): its EnvSecret, and in each
+// of its service urls, derived or explicit, every path segment, every query
+// value (a bare query key too), and the user info, each as written and
+// unescaped. A url that does not parse adds nothing, as it reaches no server.
+func registerLogSecretLiteralsOfUrls(envSecret string, serviceUrls ...string) {
+	registerLogSecretLiteral(envSecret)
+	register := func(escaped string, unescape func(string) (string, error)) {
+		registerLogSecretLiteral(escaped)
+		if unescaped, err := unescape(escaped); err == nil {
+			registerLogSecretLiteral(unescaped)
+		}
+	}
+	for _, serviceUrl := range serviceUrls {
+		u, err := url.Parse(serviceUrl)
+		if err != nil {
+			continue
+		}
+		for _, segment := range strings.Split(u.EscapedPath(), "/") {
+			register(segment, url.PathUnescape)
+		}
+		for _, pair := range strings.Split(u.RawQuery, "&") {
+			if _, value, ok := strings.Cut(pair, "="); ok {
+				register(value, url.QueryUnescape)
+			} else {
+				register(pair, url.QueryUnescape)
+			}
+		}
+		if u.User != nil {
+			registerLogSecretLiteral(u.User.Username())
+			if password, ok := u.User.Password(); ok {
+				registerLogSecretLiteral(password)
+			}
+		}
+	}
+}
+
+// line with every registered secret literal of at least the settings' length
+// as <env-secret>.
+func (self *logRedactor) maskSecretLiterals(line string) string {
+	logSecretLiterals.stateLock.Lock()
+	values := logSecretLiterals.values
+	logSecretLiterals.stateLock.Unlock()
+	for _, secret := range values {
+		if len(secret) < self.settings.SecretLiteralMinLength {
+			continue
+		}
+		line = strings.ReplaceAll(line, secret, "<env-secret>")
+	}
 	return line
+}
+
+// Masks one line of a file that leaves the device masked: the owner's host
+// name in glog's header, the previous and next logs' paths, glog file names
+// and the account folder in a path (connect.ScrubDeviceLogLine); every
+// identifier the server's logs recognize (connect.ScrubLogIdsFunc): an email
+// as <email>, and an id, a wallet, a chain hash, a payment id or a phone
+// number as a token of this upload or export, <kind:...>; every address, as a
+// token too (redactAddrs); every domain but URnetwork's own, the sites the
+// person looked up, as <domain:...> (owner, 2026-12-08: "Mask them
+// everywhere"); and a network space's secrets as <env-secret>.
+//
+// The line is scanned once for each: one identifier pass, which masks the ids
+// the redacted export masks, and a search by pattern only where a line can
+// hold what it finds (an email the recognizer leaves, an address).
+func (self *logRedactor) maskLogLine(line string) string {
+	text := []byte(self.maskSecretLiterals(line))
+	text = connect.ScrubDeviceLogLine(text)
+	text = connect.ScrubLogIdsFunc(text, self.maskIdentifier)
+	if bytes.IndexByte(text, '@') >= 0 {
+		text = logEmailPattern.ReplaceAll(text, []byte("<email>"))
+	}
+	text = self.redactAddrsThenIds(text, self.maskIdentifier)
+	text = connect.ScrubLogDomainsFunc(text, self.settings.LogDomainSettings, self.domainToken)
+	return string(text)
+}
+
+// What a masked line writes for an identifier connect.ScrubLogIdsFunc found:
+// an email as <email>, and any other as its token, <kind:...>.
+func (self *logRedactor) maskIdentifier(kind connect.LogIdKind, value []byte) []byte {
+	switch kind {
+	case connect.LogIdKindEmail:
+		return []byte("<email>")
+	case connect.LogIdKindId:
+		return self.idToken(value)
+	}
+	return self.tokenBytes("<"+string(kind)+":", value)
+}
+
+// The token of a domain name a masked line writes.
+func (self *logRedactor) domainToken(domain []byte) []byte {
+	return self.tokenBytes("<domain:", domain)
 }
 
 // The part of a file of size bytes that is carried, carriedByteCount bytes: the
@@ -131,38 +238,43 @@ func logSpecialFileSection(file io.ReaderAt, size int64, carriedByteCount int64)
 }
 
 // Writes one masked entry into an open zip: r's lines, each masked, while they
-// fit in maxByteCount bytes, so that masking never grows an entry past what was
-// planned for it.
-func zipWriteMaskedEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, mask func(string) string, maxByteCount int64) error {
+// fit in maxByteCount bytes, so that masking never grows the entries past what
+// was planned for them. Returns the bytes written.
+//
+// A last line without its newline is left out. Every file carried ends its
+// lines with one, so such a line was cut off: by the size a growing file was
+// planned at, or by a writer that ended inside it. What is left of an id or an
+// email in it is no shape a mask recognizes, so it would go out as written.
+func zipWriteMaskedEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, mask func(string) string, maxByteCount int64) (int64, error) {
 	header, err := zip.FileInfoHeader(fi)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	header.Name = name
 	header.Method = zip.Deflate
 	w, err := zipWriter.CreateHeader(header)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	reader := bufio.NewReader(r)
 	byteCount := int64(0)
 	for {
 		line, readErr := reader.ReadString('\n')
-		if line != "" {
+		if line != "" && strings.HasSuffix(line, "\n") {
 			masked := mask(line)
 			if maxByteCount < byteCount+int64(len(masked)) {
-				return nil
+				return byteCount, nil
 			}
 			if _, err := io.WriteString(w, masked); err != nil {
-				return err
+				return byteCount, err
 			}
 			byteCount += int64(len(masked))
 		}
 		if readErr == io.EOF {
-			return nil
+			return byteCount, nil
 		}
 		if readErr != nil {
-			return readErr
+			return byteCount, readErr
 		}
 	}
 }
