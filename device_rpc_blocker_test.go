@@ -84,6 +84,10 @@ func TestDeviceLocalBlockerEnabled(t *testing.T) {
 // TestDeviceLocalBlockerToggleChurn: rapid toggling (with listeners attached
 // and a live destination) leaks no goroutines and no pool buffers.
 func TestDeviceLocalBlockerToggleChurn(t *testing.T) {
+	// The goroutine and pool baselines read process-wide counters.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
