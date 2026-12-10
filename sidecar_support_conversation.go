@@ -56,6 +56,10 @@ import (
 type SidecarSupport struct {
 	sidecar  *Sidecar
 	settings *sidecarSupportSettings
+	// A screen's own reading scope, installed after its first successful page.
+	readingLock    sync.Mutex
+	reading        *sidecarSupportReading
+	readingRetired bool
 }
 
 // A listener for the conversation's updates: each an update's JSON, its enumerated fields alone.
@@ -137,6 +141,11 @@ type sidecarControlSupportParams struct {
 	Limit int    `json:"limit,omitempty"`
 	// support.mark_read: the seq the person read through
 	Seq uint32 `json:"seq,omitempty"`
+	// The selected enrollment and the screen's original reading scope.
+	SidecarId    string     `json:"sidecar_id,omitempty"`
+	Generation   int64      `json:"generation,omitempty"`
+	MemberId     sidecar.Id `json:"member_id,omitzero"`
+	ReadingScope string     `json:"reading_scope,omitempty"`
 }
 
 // The daemon's settings reply. Older daemons supplied just the personal switches.
