@@ -44,6 +44,21 @@ func (self *SidecarConnections) Services() (string, error) {
 	})
 }
 
+// Returns a JSON array of permitted service choices on this local device. Each row has id, name and features as in
+// Services, policy_version for the common signed policy, and a disclosure with id, version, revision, locale, summary,
+// exposed and private. The locale is the actual tag of the verified plain text, including any fallback.
+// A verified empty catalogue returns []. Browsing records no disclosure act.
+func (self *SidecarConnections) ServicesWithDisclosures(locale string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if self.args == nil || self.args.local == nil {
+			return "", ErrSidecarComputeNotBuilt
+		}
+		return readSidecarConnectionMetadata(self, func(ctx context.Context) ([]*sidecar.ConnectionServiceWithDisclosure, error) {
+			return self.args.local.ConnectionServicesWithDisclosures(ctx, locale)
+		})
+	})
+}
+
 // Reads the member's connection statuses under the local owner's lifetime guard.
 func (self *SidecarConnections) listWithRead(read func(context.Context) ([]sidecar.ConnectionStatus, error)) (string, error) {
 	return readSidecarConnectionMetadata(self, read)
