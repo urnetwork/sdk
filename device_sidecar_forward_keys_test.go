@@ -139,8 +139,14 @@ func (self *testingForwardIdentity) pending(networkId connect.Id, genesisSha256 
 		NetworkId:         networkId.Bytes(),
 		GenesisSha256:     bytes.Clone(genesisSha256),
 		SidecarId:         self.sidecarId.Bytes(),
-		IdentityPublicKey: self.privateKey.PublicKey(),
+		IdentityKeySha256: testingForwardKeyHash(self.privateKey.PublicKey()),
 	}
+}
+
+// The hash a Pending holds of a signing key (bridge.SigningKeyHash; D-TEAM-44).
+func testingForwardKeyHash(publicKey []byte) []byte {
+	keyHash := bridge.SigningKeyHash(publicKey)
+	return keyHash[:]
 }
 
 // What a test changes in a hand-off it builds.
@@ -191,6 +197,8 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 		Body:      body,
 		SignerId:  pick(change.signerId, self.sidecarId.Bytes()),
 		Signature: signer.Sign(purpose, bridge.SignedType_SIGNED_DELEGATION, body),
+		// as Sidecar.Sign writes a Delegation: the Pending holds the signer's key hash alone
+		PublicKey: signer.PublicKey(),
 	})
 	if err != nil {
 		t.Fatal(err)
