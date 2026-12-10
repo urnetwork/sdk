@@ -11,6 +11,7 @@ const names = [
   "TestPageWorkerEnrollsOnceAnAnswerNamedTheGroup",
   "TestPageWorkerAsksForAnUpdateOnAnOlderGroup",
   "TestPageWorkerWaitsWhereNoAnswerNamesTheGroup",
+  "TestPageWorkerWaitsToOpenItsKeychain",
   "TestPageWorkerStopsAtALaterOlderGroup",
   "TestPageCarrierAndGenerationWaitForTheGroup",
   "TestPageSidecarIsBehindTheGate",

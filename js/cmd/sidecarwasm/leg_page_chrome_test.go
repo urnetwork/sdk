@@ -292,18 +292,21 @@ func TestPageWorkerReadsTheGroupInChrome(t *testing.T) {
 		t.Error("the api offering X25519MLKEM768 was sent no bind")
 	}
 	for name, c := range map[string]struct {
-		api   *testChromeApi
-		group string
+		api    *testChromeApi
+		group  string
+		probes int
 	}{
-		"offering X25519 alone": {api: older, group: "X25519"},
-		"hiding its group":      {api: hidden, group: sidecarworker.TlsGroupRequired},
+		"offering X25519 alone": {api: older, group: "X25519", probes: 1},
+		"hiding its group":      {api: hidden, group: sidecarworker.TlsGroupRequired, probes: 2},
 	} {
 		sent := c.api.sentRequests()
-		if len(sent) != 1 || sent[0].method != http.MethodGet || sent[0].path != "/hello" || sent[0].authorization || sent[0].group != c.group {
-			for _, request := range sent {
+		if len(sent) != c.probes {
+			t.Errorf("the api %s was sent %d requests, want %d probes", name, len(sent), c.probes)
+		}
+		for _, request := range sent {
+			if request.method != http.MethodGet || request.path != "/hello" || request.authorization || request.group != c.group {
 				t.Errorf("the api %s was sent %+v", name, request)
 			}
-			t.Errorf("the api %s was sent %d requests, want the probe alone over %s", name, len(sent), c.group)
 		}
 	}
 }

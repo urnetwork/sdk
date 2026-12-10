@@ -33,6 +33,23 @@ import (
 	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
+// Ordinary shell tests use the reserved fixture origin and open a fresh keychain.
+// Supply its startup probe locally. The Chrome test uses real loopback TLS.
+func TestMain(m *testing.M) {
+	transport := http.DefaultTransport
+	http.DefaultTransport = pageFixtureRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet && r.URL.String() == testPageServiceUrls().Api+"/hello" {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{sidecarworker.TlsGroupHeader: {sidecarworker.TlsGroupRequired}},
+				Body:       http.NoBody,
+			}, nil
+		}
+		return transport.RoundTrip(r)
+	})
+	os.Exit(m.Run())
+}
+
 // What the fake api was sent of one request.
 type testPageTlsGroupSent struct {
 	method        string
@@ -129,7 +146,7 @@ func checkTestPageTlsGroupProbe(t *testing.T, sent *testPageTlsGroupSent) {
 	}
 }
 
-// Opens an unenrolled network over a fake api answering with group, which an unenrolled Worker sends nothing to, and
+// Opens an unenrolled network over a fake api answering the startup probe with group, and
 // asks it to enroll: the reply, what the api was sent, the bind's token and the mints.
 func testPageTlsGroupEnroll(t *testing.T, group string) (*pageWorker, *sidecarworker.Reply, *testPageTlsGroupApi, string, *atomic.Int32) {
 	t.Helper()
@@ -139,14 +156,8 @@ func testPageTlsGroupEnroll(t *testing.T, group string) (*pageWorker, *sidecarwo
 	token, mints := installTestPageTlsGroupMint(t, networkId)
 	worker := testPageWorker(t)
 	testOpenNetwork(t, worker, networkId)
-	if reply := testPageReply(t, worker, `{"op":"admission_status","id":"a"}`); !reply.Ok || reply.Admission == nil || reply.Admission.State != "unenrolled" {
-		t.Fatalf("an unenrolled admission_status: %+v", reply)
-	}
-	if reply := testPageReply(t, worker, `{"op":"enroll","id":"b"}`); reply.Code != sidecarworker.CodeInvalid {
-		t.Fatalf("a bare enroll: %+v", reply)
-	}
-	if sent := api.sentRequests(); len(sent) != 0 {
-		t.Fatalf("an unenrolled Worker sent %+v", sent[0])
+	if sent := api.sentRequests(); len(sent) != 1 {
+		t.Fatalf("opening the Worker sent %d requests, want one TLS probe", len(sent))
 	}
 	reply := testPageReply(t, worker, `{"op":"enroll","id":"e","code":"one-time"}`)
 	if len(api.sentRequests()) == 0 {
@@ -210,11 +221,59 @@ func TestPageWorkerWaitsWhereNoAnswerNamesTheGroup(t *testing.T) {
 		t.Fatalf("a second enroll: %+v, %d mints", reply, mints.Load())
 	}
 	sent := api.sentRequests()
-	if len(sent) != 2 {
-		t.Fatalf("the Worker sent %d requests", len(sent))
+	if len(sent) != 3 {
+		t.Fatalf("the Worker sent %d requests, want a probe at startup and at each enroll", len(sent))
 	}
 	for _, request := range sent {
 		checkTestPageTlsGroupProbe(t, request)
+	}
+}
+
+// Fresh and persisted keychains both stay locked when the browser cannot confirm the
+// group. A later valid answer unlocks the same instance on the next operation.
+func TestPageWorkerWaitsToOpenItsKeychain(t *testing.T) {
+	installTestPageWebSocket(t)
+	api := installTestPageTlsGroupApi(t, "")
+	control := testFakeIndexedDb(t)
+	prefix := testDatabaseNamePrefix(t)
+	networkId := sidecar.NewId()
+	name := indexedDbNetworkName(prefix, networkId)
+	worker := testPageWorkerUnder(t, prefix)
+	testOpenNetwork(t, worker, networkId)
+	if state, _ := worker.current().instance.State(); state != sidecar.SidecarInstanceLocked {
+		t.Fatalf("fresh instance after an unread answer: %v", state)
+	}
+	if !control.Call("raw", name, indexedDbKeysStore, webCryptoRootKeyName).IsUndefined() ||
+		!control.Call("raw", name, indexedDbFilesStore, "unlock.wrap").IsUndefined() {
+		t.Fatal("the fresh instance wrote a key before the group was confirmed")
+	}
+	api.setGroup(sidecarworker.TlsGroupRequired)
+	if reply := testPageReply(t, worker, `{"op":"admission_status","id":"retry"}`); !reply.Ok ||
+		reply.Admission == nil || reply.Admission.State != "unenrolled" {
+		t.Fatalf("retry after the TLS group was confirmed: %+v", reply)
+	}
+	if state, _ := worker.current().instance.State(); state != sidecar.SidecarInstanceOpen ||
+		control.Call("raw", name, indexedDbFilesStore, "unlock.wrap").IsUndefined() {
+		t.Fatalf("expected an open, persisted keychain after retry, state %v", state)
+	}
+	if err := worker.close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	api.setGroup("X25519")
+	testOpenNetwork(t, worker, networkId)
+	if state, _ := worker.current().instance.State(); state != sidecar.SidecarInstanceLocked {
+		t.Fatalf("reopened a persisted keychain on an older TLS group: %v", state)
+	}
+	if reply := testPageReply(t, worker, `{"op":"admission_status","id":"reopen"}`); reply.Code != sidecarworker.CodeUpdateBrowser {
+		t.Fatalf("reopening on an older TLS group: %+v", reply)
+	}
+
+	burner := testPageWorker(t)
+	if _, err := burner.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: testPageServiceUrls(), Burner: true}); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := burner.current().instance.State(); state != sidecar.SidecarInstanceLocked {
+		t.Fatalf("burner opened its in-memory keychain on an older TLS group: %v", state)
 	}
 }
 

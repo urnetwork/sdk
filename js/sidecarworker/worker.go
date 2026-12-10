@@ -219,13 +219,13 @@ type WorkerArgs struct {
 	Now func() time.Time
 	// Called once sign_out has signed out and wiped. Nil calls nothing.
 	SignedOut func()
-	// The gate on the browser's TLS group (tls_group.go), the one the leg holds its requests and connections behind.
-	// Until it has read X25519MLKEM768 what may sign, seal or open waits for it: every operation once the Worker holds
-	// an identity, whose keys then sign and open, and before that an enrollment, at the step that asks for the mint,
-	// which signs. Once it read another group every operation answers update_browser. search_cancel, which ends a
-	// search the Worker holds, never waits. Nil gates nothing: a native leg's own TLS refuses another group itself
-	// (§6.9).
-	TlsGroup *TlsGroupGate
+	// The page host checks its TLS group before it unlocks the keychain. While
+	// locked or enrolled, operations use the same gate. An unenrolled Worker
+	// checks again at its mint. Search cancellation never needs a key.
+	TlsGroup interface {
+		Ready(context.Context) error
+		Weak() bool
+	}
 	// Nil is the defaults.
 	Settings *WorkerSettings
 }
@@ -324,7 +324,7 @@ func (self *Worker) Handle(ctx context.Context, request *Request) *Reply {
 }
 
 // The refusal the TLS group gate answers operation with, empty to go on (WorkerArgs.TlsGroup): once the Worker holds an
-// identity the operation waits, answering update_browser where an answer named another group, unavailable where none
+// identity or the host still has to unlock its keychain, the operation waits, answering update_browser where an answer named another group, unavailable where none
 // named one and cancelled where ctx ended first; before, when the Worker holds no key to sign or open with, it waits
 // for nothing and only update_browser refuses it, and an enrollment waits at its mint (waitTlsGroup).
 func (self *Worker) tlsGroupCode(ctx context.Context, operation string) string {
@@ -332,7 +332,7 @@ func (self *Worker) tlsGroupCode(ctx context.Context, operation string) string {
 	switch {
 	case gate == nil || operation == OperationSearchCancel:
 		return ""
-	case self.args.Sidecar.Identity() != nil:
+	case self.args.Sidecar.Identity() != nil || self.args.Sidecar.Status().State == sidecar.SidecarStateLocked:
 		if err := gate.Ready(ctx); err != nil {
 			return codeOf(err)
 		}
