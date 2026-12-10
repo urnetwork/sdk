@@ -33631,6 +33631,7 @@ public:
 	std::string inviteForMember(const std::string& expected_member_id, const std::string& request_json) const;
 	std::string members(const std::string& request_json) const;
 	std::string membersForMember(const std::string& expected_member_id, const std::string& request_json) const;
+	std::string membersForMemberWithApi(const Api& api, const std::string& expected_member_id, const std::string& request_json) const;
 	std::string planRemoveMember(const std::string& request_json) const;
 	void refresh() const;
 	std::string removeAuditWebhook(const std::string& request_json) const;
@@ -52331,6 +52332,14 @@ inline std::string SidecarTeam::members(const std::string& request_json) const {
 inline std::string SidecarTeam::membersForMember(const std::string& expected_member_id, const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_members_for_member(handle(), expected_member_id.c_str(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTeam::membersForMemberWithApi(const Api& api, const std::string& expected_member_id, const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_team_members_for_member_with_api(handle(), api.handle(), expected_member_id.c_str(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

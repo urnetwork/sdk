@@ -80,6 +80,7 @@ type Api struct {
 
 	httpPostRaw            connect.HttpPostRawFunction
 	httpGetRaw             connect.HttpGetRawFunction
+	httpGetRawGeneration   uint64 // GET binding epoch, guarded by mutex
 	httpPostStreamRaw      connect.HttpPostStreamRawFunction
 	deviceAuthOwner        *deviceAuthPublicationGate
 	httpPostRawOwner       *deviceAuthPublicationGate
@@ -433,11 +434,18 @@ func (self *Api) transportHttpPostRaw() connect.HttpPostRawFunction {
 }
 
 func (self *Api) setHttpGetRaw(httpGetRaw connect.HttpGetRawFunction) {
+	self.authMutationLock.Lock()
+	defer self.authMutationLock.Unlock()
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
+	self.installHttpGetRawWithLock(httpGetRaw, nil)
+}
 
+// Publishes a GET binding, including a return to the default transport. Both API locks are held.
+func (self *Api) installHttpGetRawWithLock(httpGetRaw connect.HttpGetRawFunction, owner *deviceAuthPublicationGate) {
 	self.httpGetRaw = httpGetRaw
-	self.httpGetRawOwner = nil
+	self.httpGetRawOwner = owner
+	self.httpGetRawGeneration++
 }
 
 // transportHttpGetRaw is the installed GET transport, without the credential

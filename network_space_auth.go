@@ -151,8 +151,7 @@ func (self *NetworkSpace) ResetLocalStateIfCurrent(snapshot *LocalAuthStateSnaps
 				api.httpPostRawOwner = nil
 			}
 			if owner != nil && api.httpGetRawOwner == owner {
-				api.httpGetRaw = nil
-				api.httpGetRawOwner = nil
+				api.installHttpGetRawWithLock(nil, nil)
 			}
 			if owner != nil && api.httpPostStreamRawOwner == owner {
 				api.httpPostStreamRaw = nil

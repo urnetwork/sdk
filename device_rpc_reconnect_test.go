@@ -258,16 +258,14 @@ func (self testingDisabledDeviceRpcVerbose) Info(args ...any) {
 func (self testingDisabledDeviceRpcVerbose) Infof(format string, args ...any) {
 }
 
-func testingNewFailingDeviceRemote(
+func testingRunDeviceRemoteReconnect(
 	reconnectTimeout time.Duration,
-) (*DeviceRemote, *testingFailingDeviceRpcDialer, <-chan struct{}) {
+	dialer deviceRpcDialer,
+) (*DeviceRemote, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	settings := defaultDeviceRpcSettings()
 	settings.DisableLogging = true
 	settings.RpcReconnectTimeout = reconnectTimeout
-	dialer := &testingFailingDeviceRpcDialer{
-		attemptTimes: make(chan time.Time, 16),
-	}
 	deviceRemote := &DeviceRemote{
 		ctx:              ctx,
 		cancel:           cancel,
@@ -283,7 +281,10 @@ func testingNewFailingDeviceRemote(
 		defer close(done)
 		deviceRemote.run()
 	}()
-	return deviceRemote, dialer, done
+	return deviceRemote, func() {
+		deviceRemote.cancel()
+		<-done
+	}
 }
 
 // A transport replacement must publish its fresh notification channel in the
@@ -575,11 +576,9 @@ func testingDestinationCommandCount(state *DeviceRemoteState) int {
 // cannot cause randomly clustered reconnect work.
 func TestDeviceRemotePacesFailedDialAttempts(t *testing.T) {
 	reconnectTimeout := 40 * time.Millisecond
-	deviceRemote, dialer, done := testingNewFailingDeviceRemote(reconnectTimeout)
-	defer func() {
-		deviceRemote.cancel()
-		<-done
-	}()
+	dialer := &testingFailingDeviceRpcDialer{attemptTimes: make(chan time.Time, 16)}
+	_, stop := testingRunDeviceRemoteReconnect(reconnectTimeout, dialer)
+	defer stop()
 
 	previousTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
 	for range 3 {
@@ -591,15 +590,36 @@ func TestDeviceRemotePacesFailedDialAttempts(t *testing.T) {
 	}
 }
 
+// A blocked transport can fail as soon as it resumes, even after the original
+// attempt's reconnect interval has elapsed.
+func TestDeviceRemotePacesRetryAfterDelayedDialFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reconnectTimeout := 40 * time.Millisecond
+		dialer := &testingBlockedDeviceRpcDialer{
+			entered: make(chan struct{}),
+			release: make(chan struct{}),
+		}
+		_, stop := testingRunDeviceRemoteReconnect(reconnectTimeout, dialer)
+		defer stop()
+
+		<-dialer.entered
+		time.Sleep(reconnectTimeout)
+		releasedAt := time.Now()
+		close(dialer.release)
+		<-dialer.entered
+		if elapsed := time.Since(releasedAt); elapsed < reconnectTimeout {
+			t.Fatalf("retry started %s after release of the failed dial, want at least %s", elapsed, reconnectTimeout)
+		}
+	})
+}
+
 // TestDeviceRemoteSyncBypassesFailedDialPacing verifies an explicit lifecycle
 // wake still attempts immediately instead of adding page-load latency.
 func TestDeviceRemoteSyncBypassesFailedDialPacing(t *testing.T) {
 	reconnectTimeout := 500 * time.Millisecond
-	deviceRemote, dialer, done := testingNewFailingDeviceRemote(reconnectTimeout)
-	defer func() {
-		deviceRemote.cancel()
-		<-done
-	}()
+	dialer := &testingFailingDeviceRpcDialer{attemptTimes: make(chan time.Time, 16)}
+	deviceRemote, stop := testingRunDeviceRemoteReconnect(reconnectTimeout, dialer)
+	defer stop()
 
 	firstTime := testingReceiveDeviceRpcAttempt(t, dialer.attemptTimes, time.Second)
 	deviceRemote.Sync()
