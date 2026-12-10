@@ -116,6 +116,11 @@ type AdvancedSpeedRow struct {
 	// slow compared with the rest, once a test is done: RemoveSlowProviders
 	// removes it
 	Slow bool
+	// the provider does not serve the speed test (provider_speed_check.go):
+	// its test is done with no speed, and the apps show "Speed test not
+	// supported" in place of the speed, after its latency.
+	// RemoveSlowProviders removes it
+	Legacy bool
 	// whether RemoveProvider applies to it: a provider of the connection
 	Removable bool
 	// what it draws, as ProviderSpeedResult has it: a ProviderSpeedIndicator*
@@ -194,9 +199,9 @@ type AdvancedSettingsSnapshot struct {
 	ExitFilterStatus string
 
 	// the speed check: whether the device is connected, a test runs, a test
-	// has completed and found slow providers; its button, a ProviderSpeedButton*
-	// value; and its rows, a row per connected provider in the speed check's
-	// order
+	// has completed and found slow or legacy providers, which "Remove slow and
+	// legacy providers" removes; its button, a ProviderSpeedButton* value; and
+	// its rows, a row per connected provider in the speed check's order
 	SpeedConnected        bool
 	SpeedRunning          bool
 	SpeedTested           bool
@@ -525,7 +530,8 @@ func (self *AdvancedSettingsViewController) RemoveProvider(clientId string) {
 	})
 }
 
-// Removes the slow providers, as the speed check decides.
+// Removes the slow and the legacy providers, as the speed check decides:
+// "Remove slow and legacy providers".
 func (self *AdvancedSettingsViewController) RemoveSlowProviders() {
 	self.withSpeedCheck(func(speedCheck *ProviderSpeedCheckViewController) {
 		speedCheck.RemoveSlowProviders()
@@ -839,6 +845,7 @@ func (self *AdvancedSettingsViewController) readSpeed() *advancedSpeedState {
 			HasLatency:        result.HasLatency,
 			HasSpeed:          result.HasSpeed,
 			Slow:              result.Slow,
+			Legacy:            result.Legacy,
 			Removable:         connected,
 			Indicator:         result.Indicator,
 			IndicatorProgress: result.IndicatorProgress,

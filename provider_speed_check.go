@@ -30,23 +30,44 @@ package sdk
 //     were when it started, some the rows do not show, and it is stopped
 //     when the test ends, so nothing past the rows holds the test open.
 //   - A test is one pass of the device's measurement
-//     (Device.TestConnectedProviders): timed pings through each exit, whose
+//     (Device.TestConnectedProvidersRun): timed pings through each exit, whose
 //     median round trip is the provider's latency, then a download through
 //     each exit in turn. The device reports each provider's progress on its
 //     exits as the pass goes (Exit.Test*), and the view controller reads them
 //     every PollInterval while the test runs, so a remote device needs no
 //     more than the exits it reads. The listener fires on every change of the
 //     rows: a state, a latency, a speed, a provider that comes or goes.
+//   - Its own results only (owner, 2026-12-09: "Fix it properly"): each test
+//     starts its pass with a run id of its own, the device tags the pass's
+//     exits with it (Exit.TestRunId), and the test takes only the exits of its
+//     run. A remote device's exits are its last read of them, which can still
+//     hold an earlier pass, finished, right after the app opens with the
+//     connection up or right after a stop: the test ended at once with that
+//     pass's results. A device too old to have runs answers run 0, an unknown
+//     run: the test then takes a pass with no run that started after the
+//     test's baseline only once it has seen it running, so a finished pass it
+//     never saw run, an earlier one, is never its own.
 //   - A provider's speed is the test's download through its exit
 //     (Exit.TestSpeedBytesPerSecond, device_local_speed_download.go); when
 //     the download did not measure, once the test is done, what connect
 //     measured it carrying lately (Exit.GoodputBytesPerSecond), and a provider
 //     that carried nothing has no speed to show.
+//   - Legacy (owner, 2026-12-09: "show them as speed test not supported, and
+//     remove these legacy providers along with slow providers"): a provider
+//     that does not serve the synthetic speed range, whose download's
+//     connection was not answered or was refused (Exit.TestLegacy), is done at
+//     once with its latency and Legacy, and no speed, goodput neither. The apps
+//     show "Speed test not supported" in place of its speed. It is not slow,
+//     and RemoveSlowProviders removes it with the slow ones.
+//   - The ring of a download fills with its bytes only (owner, 2026-12-09:
+//     "Fill on data only"): until the first byte the download connects
+//     (Exit.TestSpeedConnecting) and its row shows the spinner, and a legacy
+//     provider's ends at once, not supported.
 //   - Slow, once a test is done: a provider that does not work, one that
 //     answered no ping (no_answer) or whose test is done with no download
-//     speed (the download failed, timed out, was cut off or measured 0 bytes
-//     a second; owner, 2026-12-07: "a zero speed test provider should be
-//     removed"); and, relative to the set, a latency over SlowLatencyFactor
+//     speed and not legacy (the download was cut off or measured too little;
+//     owner, 2026-12-07: "a zero speed test provider should be removed"); and,
+//     relative to the set, a latency over SlowLatencyFactor
 //     (2) times the median latency, or a speed under SlowSpeedFactor (0.5)
 //     times the median speed. Once any provider has a download, only downloads
 //     compare: goodput measures what an exit carried, not what it can. A row
@@ -75,20 +96,22 @@ package sdk
 //     slow, so RemoveSlowProviders acts only on them.
 //   - RemoveProvider removes one provider from the connection, as the provider
 //     list's remove does, and its row goes at once; during a test the device
-//     skips the rest of its test. RemoveSlowProviders removes the slow ones:
-//     every one that does not work (no answer, or done with no download
-//     speed), even below the connection's fewest providers, as the window
-//     refills at once (owner, 2026-12-07: "Remove dead ones anyway"); and the
-//     merely slow ones, which work, only down to the connection's fewest: Web
-//     and Streaming's minimum window, else the default fewest (2). No answer
-//     goes first, then no speed, then the slowest: the furthest above the
-//     latency median, then the furthest under the speed median.
+//     skips the rest of its test. RemoveSlowProviders ("Remove slow and legacy
+//     providers") removes the slow and the legacy ones: every one that does not
+//     work (no answer, legacy, or done with no download speed), even below the
+//     connection's fewest providers, as the window refills at once (owner,
+//     2026-12-07: "Remove dead ones anyway"); and the merely slow ones, which
+//     work, only down to the connection's fewest: Web and Streaming's minimum
+//     window, else the default fewest (2). No answer goes first, then legacy
+//     and no speed, then the slowest: the furthest above the latency median,
+//     then the furthest under the speed median.
 //
 // Rows show where a provider is, never its carrier, address or network.
 
 import (
 	"context"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"sync"
 	"time"
@@ -183,9 +206,15 @@ type ProviderSpeedResult struct {
 	Indicator         string
 	IndicatorProgress float64
 	Tone              string
+	// The provider does not serve the speed test (see the file comment): its
+	// test is done with no speed, and the apps show "Speed test not
+	// supported" in place of it. RemoveSlowProviders removes it.
+	Legacy bool
 
 	// whether the speed is the test's download rather than goodput
 	testedSpeed bool
+	// its download connects: started, no byte yet (Exit.TestSpeedConnecting)
+	speedConnecting bool
 }
 
 type ProviderSpeedResultList struct {
@@ -227,7 +256,7 @@ func defaultProviderSpeedCheckSettings() *providerSpeedCheckSettings {
 // What the speed check reads of a device and asks of it. DeviceLocal and
 // DeviceRemote both have it.
 type providerSpeedCheckDevice interface {
-	TestConnectedProviders() int32
+	TestConnectedProvidersRun(runId int64) int64
 	StopTestingConnectedProviders() bool
 	GetExits() *ExitList
 	GetConnectedProviderLocations() *ConnectedProviderLocationList
@@ -256,13 +285,18 @@ type ProviderSpeedCheckViewController struct {
 	testGeneration uint64
 	// whether a test has completed
 	tested bool
-	// the running test: the device's latest pass start and completion before
-	// it, which its own pass reads after, and the rows it measures (InTest):
-	// those present when it started, less any that left or that its pass does
-	// not measure
-	baselineStartedMillis int64
-	baselineTestedMillis  int64
-	testClientIds         map[connect.Id]bool
+	// the running test's run, once the device answered (runStarted): its run
+	// id, 0 for an unknown run, the pass of a device with none (see the file
+	// comment). For an unknown run, the device's latest pass start before the
+	// test, which its own pass starts after, and the start of the pass with no
+	// run seen running since
+	runStarted              bool
+	runId                   int64
+	baselineStartedMillis   int64
+	unknownRunStartedMillis int64
+	// the rows the running test measures (InTest): those present when it
+	// started, less any that left or that its pass does not measure
+	testClientIds map[connect.Id]bool
 	// whether the running test's pass has shown which providers it measures
 	passSeen bool
 	// the rows' providers in their order, and the rows
@@ -437,12 +471,13 @@ func (self *ProviderSpeedCheckViewController) GetResults() *ProviderSpeedResultL
 // spinner"), with a test's rows that joined during it:
 //
 //   - the indicator: the ring while its latency, then its speed, is measured,
-//     at that measurement's progress; the spinner while a test it is in runs
-//     and it waits with a value to come; the dash while a test runs that it
-//     is not in; else none. A state this build does not know waits.
+//     at that measurement's progress, the spinner in its place while its
+//     download connects, with no byte yet; the spinner while a test it is in
+//     runs and it waits with a value to come; the dash while a test runs that
+//     it is not in; else none. A state this build does not know waits.
 //   - the tone: warning when it answered no ping, or its test is done and it
-//     is slow; faint when it was never tested, waiting with no latency and no
-//     speed while no test it is in runs; else normal.
+//     is slow or legacy; faint when it was never tested, waiting with no
+//     latency and no speed while no test it is in runs; else normal.
 func providerSpeedRowDrawing(row *ProviderSpeedResult, running bool) (indicator string, indicatorProgress float64, tone string) {
 	indicator = ProviderSpeedIndicatorNone
 	waiting := false
@@ -451,8 +486,13 @@ func providerSpeedRowDrawing(row *ProviderSpeedResult, running bool) (indicator 
 		indicator = ProviderSpeedIndicatorRing
 		indicatorProgress = min(max(row.LatencyProgress, 0), 1)
 	case ProviderSpeedStateTestingSpeed:
-		indicator = ProviderSpeedIndicatorRing
-		indicatorProgress = min(max(row.SpeedProgress, 0), 1)
+		if row.speedConnecting {
+			// no byte yet: nothing to fill
+			indicator = ProviderSpeedIndicatorSpinner
+		} else {
+			indicator = ProviderSpeedIndicatorRing
+			indicatorProgress = min(max(row.SpeedProgress, 0), 1)
+		}
 	case ProviderSpeedStateDone, ProviderSpeedStateNoAnswer:
 	default:
 		waiting = true
@@ -466,7 +506,7 @@ func providerSpeedRowDrawing(row *ProviderSpeedResult, running bool) (indicator 
 	}
 	switch {
 	case row.State == ProviderSpeedStateNoAnswer,
-		row.State == ProviderSpeedStateDone && row.Slow:
+		row.State == ProviderSpeedStateDone && (row.Slow || row.Legacy):
 		tone = ProviderSpeedToneWarning
 	case waiting && !row.HasLatency && !row.HasSpeed && !(running && row.InTest):
 		tone = ProviderSpeedToneFaint
@@ -503,12 +543,13 @@ func (self *ProviderSpeedCheckViewController) orderedRowsWithLock() []*ProviderS
 	return rows
 }
 
-// Whether any row is slow: "Remove slow providers" has something to do.
+// Whether any row is slow or legacy: "Remove slow and legacy providers" has
+// something to do.
 func (self *ProviderSpeedCheckViewController) GetHasSlowProviders() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return slices.ContainsFunc(self.orderedRowsWithLock(), func(row *ProviderSpeedResult) bool {
-		return row.Slow
+		return row.Slow || row.Legacy
 	})
 }
 
@@ -523,15 +564,16 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 	if !self.hasProviderToTest(locations) {
 		return
 	}
-	// the device's passes as they read before this one: its own reads after
+	// the device's passes as they read before this one, for a device with no
+	// runs: its own starts after
 	var baselineStartedMillis int64
-	var baselineTestedMillis int64
 	for _, exit := range self.device.GetExits().getAll() {
 		if exit != nil {
 			baselineStartedMillis = max(baselineStartedMillis, exit.TestStartedMillis)
-			baselineTestedMillis = max(baselineTestedMillis, exit.TestedMillis)
 		}
 	}
+	// positive, and the test's own
+	runId := rand.Int64N(math.MaxInt64) + 1
 	var generation uint64
 	started := func() bool {
 		self.stateLock.Lock()
@@ -542,8 +584,10 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 		self.running = true
 		self.testGeneration += 1
 		generation = self.testGeneration
+		self.runStarted = false
+		self.runId = 0
 		self.baselineStartedMillis = baselineStartedMillis
-		self.baselineTestedMillis = baselineTestedMillis
+		self.unknownRunStartedMillis = 0
 		// a test starts in the provider list's order, every row waiting
 		self.order = nil
 		self.rows = map[connect.Id]*ProviderSpeedResult{}
@@ -560,11 +604,22 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 		return
 	}
 	self.changed()
-	if self.device.TestConnectedProviders() == 0 {
+	run := self.device.TestConnectedProvidersRun(runId)
+	if run < 0 {
 		// the device has no exit to measure after all: no test
 		self.abandon(generation)
 		return
 	}
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.running && self.testGeneration == generation {
+			// the device's answer: this test's run, the run of a pass that
+			// was already running, or 0 for an unknown run
+			self.runStarted = true
+			self.runId = run
+		}
+	}()
 	go connect.HandleError(func() {
 		self.poll(generation)
 	}, func() {
@@ -601,6 +656,9 @@ func (self *ProviderSpeedCheckViewController) abandon(generation uint64) {
 // Ends the running test: no row is in a test. Must be called with stateLock.
 func (self *ProviderSpeedCheckViewController) endTestWithLock() {
 	self.running = false
+	self.runStarted = false
+	self.runId = 0
+	self.unknownRunStartedMillis = 0
 	self.testClientIds = nil
 	self.passSeen = false
 	for _, row := range self.rows {
@@ -665,12 +723,15 @@ func (self *ProviderSpeedCheckViewController) poll(generation uint64) {
 			return
 		}
 		exits := self.device.GetExits().getAll()
-		self.stateLock.Lock()
-		baselineTestedMillis := self.baselineTestedMillis
-		self.stateLock.Unlock()
-		if slices.ContainsFunc(exits, func(exit *Exit) bool {
-			return exit != nil && baselineTestedMillis < exit.TestedMillis
-		}) {
+		passCompleted := func() bool {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.noteUnknownRunWithLock(exits)
+			return slices.ContainsFunc(exits, func(exit *Exit) bool {
+				return exit != nil && exit.TestedMillis != 0 && self.ofRunWithLock(exit)
+			})
+		}()
+		if passCompleted {
 			self.complete(generation, exits)
 			return
 		}
@@ -707,6 +768,7 @@ func (self *ProviderSpeedCheckViewController) complete(generation uint64, exits 
 			}
 			switch row.State {
 			case ProviderSpeedStateTestingLatency, ProviderSpeedStateTestingSpeed:
+				row.speedConnecting = false
 				row.LatencyProgress = 1
 				if row.HasLatency {
 					row.State = ProviderSpeedStateDone
@@ -856,13 +918,43 @@ func (self *ProviderSpeedCheckViewController) applyLocationsWithLock(locations [
 	self.rows = rows
 }
 
-// Takes the running test's progress from the exits into the rows of the test:
-// the pass that started after the test's baseline, or with final, the pass
-// that completed after it. A provider the test covers with no progress yet
-// waits; final, it did not answer. With goodputFallback, a row whose download
-// measured nothing shows the goodput its provider carried. Must be called with
-// stateLock.
+// Records the start of a pass with no run seen running, for a test of an
+// unknown run (see the file comment). Must be called with stateLock.
+func (self *ProviderSpeedCheckViewController) noteUnknownRunWithLock(exits []*Exit) {
+	if !self.runStarted || self.runId != 0 {
+		return
+	}
+	for _, exit := range exits {
+		if exit != nil && exit.TestRunId == 0 && exit.TestedMillis == 0 && self.baselineStartedMillis < exit.TestStartedMillis {
+			self.unknownRunStartedMillis = max(self.unknownRunStartedMillis, exit.TestStartedMillis)
+		}
+	}
+}
+
+// Whether the exit reports the running test's pass (see the file comment):
+// its run's, once the device answered; for an unknown run, a pass with no run
+// that started after the test's baseline, and that, finished, was seen
+// running. Must be called with stateLock.
+func (self *ProviderSpeedCheckViewController) ofRunWithLock(exit *Exit) bool {
+	switch {
+	case !self.runStarted:
+		return false
+	case self.runId != 0:
+		return exit.TestRunId == self.runId
+	case exit.TestRunId != 0 || exit.TestStartedMillis <= self.baselineStartedMillis:
+		return false
+	default:
+		return exit.TestedMillis == 0 || exit.TestStartedMillis == self.unknownRunStartedMillis
+	}
+}
+
+// Takes the running test's progress from the exits of its pass into the rows
+// of the test (ofRunWithLock), with final the pass completed. A provider the
+// test covers with no progress yet waits; final, it did not answer. With
+// goodputFallback, a row whose download measured nothing shows the goodput
+// its provider carried, unless it is legacy. Must be called with stateLock.
 func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, final bool, goodputFallback bool) {
+	self.noteUnknownRunWithLock(exits)
 	byProvider := map[connect.Id][]*Exit{}
 	measured := map[connect.Id]bool{}
 	for _, exit := range exits {
@@ -871,7 +963,7 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 		}
 		providerId := exit.ProviderClientId.toConnectId()
 		byProvider[providerId] = append(byProvider[providerId], exit)
-		if self.baselineStartedMillis < exit.TestStartedMillis {
+		if self.ofRunWithLock(exit) {
 			measured[providerId] = true
 		}
 	}
@@ -899,11 +991,7 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 		values := &ProviderSpeedResult{}
 		state := ""
 		for _, exit := range byProvider[providerId] {
-			current := self.baselineStartedMillis < exit.TestStartedMillis
-			if final {
-				current = self.baselineTestedMillis < exit.TestedMillis
-			}
-			if !current {
+			if !self.ofRunWithLock(exit) {
 				continue
 			}
 			if exit.TestState != "" {
@@ -911,6 +999,7 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 			}
 			values.LatencyProgress = max(values.LatencyProgress, min(1, exit.TestLatencyProgress))
 			values.SpeedProgress = max(values.SpeedProgress, min(1, exit.TestSpeedProgress))
+			values.speedConnecting = values.speedConnecting || exit.TestSpeedConnecting
 			addProviderSpeedExit(values, exit, true, goodputFallback)
 		}
 		switch {
@@ -926,6 +1015,8 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 		row.HasSpeed = values.HasSpeed
 		row.SpeedBytesPerSecond = values.SpeedBytesPerSecond
 		row.testedSpeed = values.testedSpeed
+		row.Legacy = values.Legacy
+		row.speedConnecting = values.speedConnecting
 		row.Slow = false
 		// never back within a test
 		row.LatencyProgress = max(row.LatencyProgress, values.LatencyProgress)
@@ -998,6 +1089,7 @@ func (self *ProviderSpeedCheckViewController) StopTest() {
 			row.HasSpeed = false
 			row.SpeedBytesPerSecond = 0
 			row.testedSpeed = false
+			row.speedConnecting = false
 			row.SpeedProgress = 0
 		}
 		self.endTestWithLock()
@@ -1009,13 +1101,13 @@ func (self *ProviderSpeedCheckViewController) StopTest() {
 	}
 }
 
-// Marks each slow row (see the file comment).
+// Marks each slow row (see the file comment). A legacy row is not slow.
 func judgeProviderSpeedRows(rows []*ProviderSpeedResult, settings *providerSpeedCheckSettings) {
 	medianLatency, medianSpeed, anyTested := providerSpeedMedians(rows)
 	for _, row := range rows {
-		row.Slow = providerSpeedNotWorking(row) ||
+		row.Slow = !row.Legacy && (providerSpeedNotWorking(row) ||
 			(row.HasLatency && settings.SlowLatencyFactor*medianLatency < row.LatencyMillis) ||
-			(speedJudged(row, anyTested) && float64(row.SpeedBytesPerSecond) < settings.SlowSpeedFactor*medianSpeed)
+			(speedJudged(row, anyTested) && float64(row.SpeedBytesPerSecond) < settings.SlowSpeedFactor*medianSpeed))
 	}
 }
 
@@ -1025,10 +1117,11 @@ func providerSpeedNotWorking(row *ProviderSpeedResult) bool {
 	return row.State == ProviderSpeedStateNoAnswer || providerSpeedZero(row)
 }
 
-// Whether the row's test is done with no download speed: the download failed,
-// timed out, was cut off or measured nothing.
+// Whether the row's test is done with no download speed and it is not legacy:
+// the download was cut off, measured too little, or timed out after it
+// connected.
 func providerSpeedZero(row *ProviderSpeedResult) bool {
-	return row.State == ProviderSpeedStateDone && !row.testedSpeed
+	return row.State == ProviderSpeedStateDone && !row.testedSpeed && !row.Legacy
 }
 
 // Removes the provider from the connection, as the provider list's remove
@@ -1119,6 +1212,8 @@ type providerSpeedRowSnapshot struct {
 	latencyProgress     float64
 	speedProgress       float64
 	inTest              bool
+	legacy              bool
+	speedConnecting     bool
 }
 
 func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSnapshot {
@@ -1139,6 +1234,8 @@ func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSn
 			latencyProgress:     row.LatencyProgress,
 			speedProgress:       row.SpeedProgress,
 			inTest:              row.InTest,
+			legacy:              row.Legacy,
+			speedConnecting:     row.speedConnecting,
 		})
 	}
 	return snapshot
@@ -1147,8 +1244,19 @@ func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSn
 // Adds one exit of the provider to its values: its latency when current and
 // answered (the least of its exits'), its test download when current (the
 // most), and with goodputFallback, the goodput it carried when no download
-// measured.
+// measured; a provider legacy by any current exit has no speed.
 func addProviderSpeedExit(result *ProviderSpeedResult, exit *Exit, current bool, goodputFallback bool) {
+	if current && exit.TestLegacy {
+		// not supported: no speed, goodput neither
+		result.Legacy = true
+	}
+	defer func() {
+		if result.Legacy {
+			result.HasSpeed = false
+			result.SpeedBytesPerSecond = 0
+			result.testedSpeed = false
+		}
+	}()
 	if current && 0 < exit.TestSampleCount &&
 		(!result.HasLatency || exit.TestLatencyMillis < result.LatencyMillis) {
 		result.HasLatency = true
@@ -1262,12 +1370,13 @@ func speedJudged(result *ProviderSpeedResult, anyTested bool) bool {
 	return result.HasSpeed && (result.testedSpeed || !anyTested)
 }
 
-// The slow providers to remove, the slowest first: every one that does not
-// work, and the merely slow ones while at least minKeep rows remain.
+// The slow and legacy providers to remove, the slowest first: every one that
+// does not work or is legacy, and the merely slow ones while at least minKeep
+// rows remain.
 func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings *providerSpeedCheckSettings) []*Id {
 	slow := []*ProviderSpeedResult{}
 	for _, result := range results {
-		if result.Slow {
+		if result.Slow || result.Legacy {
 			slow = append(slow, result)
 		}
 	}
@@ -1278,7 +1387,7 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 		switch {
 		case result.State == ProviderSpeedStateNoAnswer:
 			return math.Inf(1)
-		case providerSpeedZero(result):
+		case result.Legacy, providerSpeedZero(result):
 			return math.MaxFloat64
 		}
 		value := 0.0
@@ -1305,7 +1414,7 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 	// slow ones keep the fewest of what remains
 	deadCount := 0
 	for _, result := range slow {
-		if providerSpeedNotWorking(result) {
+		if result.Legacy || providerSpeedNotWorking(result) {
 			deadCount += 1
 		}
 	}
