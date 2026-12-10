@@ -1557,6 +1557,11 @@ func newDeviceClientSettings(
 		}
 	}
 
+	// a caller's own history fetcher is kept as the one the sessions use
+	callerHistoryFetcher := clientSettings.EncryptionSettings != nil &&
+		(clientSettings.EncryptionSettings.NewPeerClientKeyHistoryFetcher != nil ||
+			clientSettings.EncryptionSettings.NewPeerClientKeyHistoryResultFetcher != nil)
+
 	// Install the signed-identity resolver when none is configured. Unlike the
 	// cross-check above this one is enforcing under `EncryptionModeRequired`:
 	// it withholds the session cipher until the contract-supplied identity key
@@ -1582,6 +1587,19 @@ func newDeviceClientSettings(
 				return r.History, nil
 			}
 		}
+	}
+
+	// The same resolver as the whole answer, which a PQ-on client asks to
+	// carry the platform's post-quantum attestation of the history's head,
+	// and the strategy's platform-auth policy, which checks it (G6, connect
+	// PLATFORM-AUTH.md §11). The sessions use it in place of the one above.
+	if clientSettings.EncryptionSettings != nil && !callerHistoryFetcher {
+		clientSettings.EncryptionSettings.NewPeerClientKeyHistoryResultFetcher = connect.NewApiPeerClientKeyHistoryResultFetcher(apiUrl, clientStrategy)
+	}
+	if clientSettings.EncryptionSettings != nil &&
+		clientSettings.EncryptionSettings.PlatformAuthPolicy == nil &&
+		clientStrategy != nil {
+		clientSettings.EncryptionSettings.PlatformAuthPolicy = clientStrategy.PlatformAuthPolicy()
 	}
 
 	return clientSettings
