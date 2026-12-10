@@ -338,7 +338,16 @@ func newTestSupportPagingSidecar(t *testing.T, admission *sidecartest.AdmissionN
 		t.Fatal(err)
 	}
 	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: parentId.String(), Generation: 1})
-	admission.AdmitSidecar(person, running.Identity(), person.MemberId, 0)
+	identityCtx, cancel := context.WithTimeout(ctx, testSidecarTimeout)
+	defer cancel()
+	identity, err := awaitSidecarIdentity(identityCtx, running)
+	if err != nil {
+		t.Fatalf("waiting for the enrolled identity: %v", err)
+	}
+	if identity.NetworkId != networkId || identity.ClientId != clientId || identity.Generation != 1 {
+		t.Fatal("the published identity does not match the signed enrollment")
+	}
+	admission.AdmitSidecar(person, identity, person.MemberId, 0)
 	config := admission.Follower()
 	t.Cleanup(config.Close)
 	t.Cleanup(running.InstallAuthority(config.Authority()))
