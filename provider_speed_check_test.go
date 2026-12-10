@@ -4,6 +4,8 @@ package sdk
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 	"net"
 	"net/netip"
@@ -132,7 +134,10 @@ func TestSpeedCheckMinKeep(t *testing.T) {
 
 // A device whose exits read through steps: each read of its exits after a
 // test starts is the next step, the last one repeating. Its provider list is
-// set by the test, which tells its listeners.
+// set by the test, which tells its listeners. The exits of the steps and of a
+// stopped pass are the test's pass: they carry its run, unless they carry one
+// of their own, or the device is one with no runs (noRuns), which answers
+// run 0 and tags nothing.
 type testingSpeedCheckDevice struct {
 	stateLock sync.Mutex
 	// the exits before a test, and each read's after it starts
@@ -140,9 +145,14 @@ type testingSpeedCheckDevice struct {
 	steps     [][]*Exit
 	stepIndex int
 	testing   bool
-	locations []*ConnectedProviderLocation
-	removed   []*Id
-	testCount int32
+	// the run of the test, and whether the device has none; runningRunId, a
+	// pass already running under a run of its own, which a test then follows
+	runId        int64
+	noRuns       bool
+	runningRunId int64
+	locations    []*ConnectedProviderLocation
+	removed      []*Id
+	testCount    int32
 	// how many tests the device was asked to start, and to stop
 	testStarts int
 	stopCalls  int
@@ -169,14 +179,40 @@ func newTestingSpeedCheckDevice(providerIds ...*Id) *testingSpeedCheckDevice {
 	return device
 }
 
-func (self *testingSpeedCheckDevice) TestConnectedProviders() int32 {
+func (self *testingSpeedCheckDevice) TestConnectedProvidersRun(runId int64) int64 {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.testStarts += 1
 	self.testing = true
 	self.stopped = false
 	self.stepIndex = 0
-	return self.testCount
+	switch {
+	case self.testCount == 0:
+		return speedCheckRunNone
+	case self.noRuns:
+		self.runId = 0
+		return 0
+	case self.runningRunId != 0:
+		self.runId = self.runningRunId
+		return self.runningRunId
+	default:
+		self.runId = runId
+		return runId
+	}
+}
+
+// The test's pass's exits: each with the test's run, unless it has its own.
+// Must be called with stateLock.
+func (self *testingSpeedCheckDevice) ofRunWithLock(exits []*Exit) []*Exit {
+	run := []*Exit{}
+	for _, exit := range exits {
+		copied := *exit
+		if copied.TestRunId == 0 {
+			copied.TestRunId = self.runId
+		}
+		run = append(run, &copied)
+	}
+	return run
 }
 
 // Stops the pass as the device does: its exits read as the stopped pass left
@@ -225,14 +261,14 @@ func (self *testingSpeedCheckDevice) GetExits() *ExitList {
 	defer self.stateLock.Unlock()
 	exits := NewExitList()
 	if self.stopped {
-		exits.addAll(self.stoppedExits...)
+		exits.addAll(self.ofRunWithLock(self.stoppedExits)...)
 		return exits
 	}
 	if !self.testing || len(self.steps) == 0 {
 		exits.addAll(self.exits...)
 		return exits
 	}
-	exits.addAll(self.steps[min(self.stepIndex, len(self.steps)-1)]...)
+	exits.addAll(self.ofRunWithLock(self.steps[min(self.stepIndex, len(self.steps)-1)])...)
 	self.stepIndex += 1
 	return exits
 }
@@ -868,10 +904,9 @@ func TestProviderSpeedCheckNotConnected(t *testing.T) {
 }
 
 // Each measurement's progress, 0 to 1 and never back, as the device reports
-// it: the pings done of those planned; the download's further along of its
-// bytes, the time since its first byte against the longest read, and the time
-// since it started against its timeout, under 1 until it ends; and nothing
-// more of a provider removed during the pass.
+// it: the pings done of those planned; the download's bytes of those asked
+// for, under 1 until it ends; and nothing more of a provider removed during
+// the pass.
 func TestDeviceSpeedCheckReportsProgress(t *testing.T) {
 	settings := defaultDeviceSpeedCheckSettings()
 	settings.DownloadSettings = &speedDownloadSettings{
@@ -912,18 +947,16 @@ func TestDeviceSpeedCheckReportsProgress(t *testing.T) {
 	near("no download yet", read(provider).TestSpeedProgress, 0)
 
 	speedCheck.downloadStarting(context.Background(), provider)
-	now = now.Add(800 * time.Millisecond)
-	near("dialing: 0.8 s of the 8 s timeout", read(provider).TestSpeedProgress, 0.1)
-	firstReadTime := now.Add(200 * time.Millisecond)
+	firstReadTime := now.Add(time.Second)
 	now = firstReadTime
 	speedCheck.downloadRead(provider, 1024*1024, firstReadTime)
 	near("a quarter of the bytes", read(provider).TestSpeedProgress, 0.25)
-	now = firstReadTime.Add(1500 * time.Millisecond)
-	near("half the longest read", read(provider).TestSpeedProgress, 0.5)
-	now = firstReadTime.Add(time.Second)
-	near("a read of an earlier time", read(provider).TestSpeedProgress, 0.5)
-	now = firstReadTime.Add(time.Minute)
-	near("past every bound, before it ends", read(provider).TestSpeedProgress, speedCheckProgressRunningMax)
+	speedCheck.downloadRead(provider, 512*1024, firstReadTime)
+	near("a late lower count", read(provider).TestSpeedProgress, 0.25)
+	speedCheck.downloadRead(provider, 2*1024*1024, firstReadTime)
+	near("half the bytes", read(provider).TestSpeedProgress, 0.5)
+	speedCheck.downloadRead(provider, 4*1024*1024, firstReadTime)
+	near("every byte, before it ends", read(provider).TestSpeedProgress, speedCheckProgressRunningMax)
 	speedCheck.downloadMeasured(provider, 5_000_000, true)
 	near("measured", read(provider).TestSpeedProgress, 1)
 
@@ -1007,6 +1040,69 @@ func TestProviderSpeedCheckShowsProgress(t *testing.T) {
 	}
 	if got := pairs(1); !slices.Equal(got, []progressPair{{0, 0}, {0.2, 0}, {0.6, 0}, {1, 0}, {1, 1}}) {
 		t.Fatalf("b: %v", got)
+	}
+}
+
+// A download's progress moves with its bytes only (owner, 2026-12-09: "Fill
+// on data only"): until its first byte it connects, with no progress however
+// long that takes, and a provider whose connection is never answered is
+// legacy at once, its test done with its progress complete and no speed, and
+// no later download of it starts. The ring had filled on the download's
+// timeout, so a provider that never answered looked like one downloading.
+func TestDeviceSpeedCheckDownloadProgressMovesOnlyWithItsBytes(t *testing.T) {
+	speedCheck := newDeviceSpeedCheck(defaultDeviceSpeedCheckSettings())
+	now := time.UnixMilli(1_700_000_000_000)
+	speedCheck.now = func() time.Time {
+		return now
+	}
+	answering, legacy := connect.NewId(), connect.NewId()
+	speedCheck.begin([]connect.Id{answering, legacy}, now)
+	read := func(providerId connect.Id) *Exit {
+		exits := NewExitList()
+		exits.Add(&Exit{ProviderClientId: newId(providerId)})
+		speedCheck.annotate(exits)
+		return exits.Get(0)
+	}
+	for _, providerId := range []connect.Id{answering, legacy} {
+		speedCheck.latencyMeasured(&connect.ExitMeasurement{ProviderClientId: providerId, SampleCount: 5, LatencyMillis: 30})
+	}
+
+	// connecting: no byte, no progress, at any time
+	speedCheck.downloadStarting(context.Background(), answering)
+	for _, wait := range []time.Duration{800 * time.Millisecond, 7 * time.Second} {
+		now = now.Add(wait)
+		if exit := read(answering); exit.TestSpeedProgress != 0 || !exit.TestSpeedConnecting || exit.TestState != ProviderSpeedStateTestingSpeed {
+			t.Fatalf("connecting after %v: progress %v, connecting %t, state %s", wait, exit.TestSpeedProgress, exit.TestSpeedConnecting, exit.TestState)
+		}
+	}
+	// the first data: progress with the bytes only
+	speedCheck.downloadRead(answering, 1024*1024, now)
+	if exit := read(answering); exit.TestSpeedProgress != 0.25 || exit.TestSpeedConnecting {
+		t.Fatalf("a quarter of the bytes: progress %v, connecting %t", exit.TestSpeedProgress, exit.TestSpeedConnecting)
+	}
+	now = now.Add(time.Minute)
+	if exit := read(answering); exit.TestSpeedProgress != 0.25 {
+		t.Fatalf("time alone moved the progress to %v", exit.TestSpeedProgress)
+	}
+	speedCheck.downloadMeasured(answering, 5_000_000, true)
+	if exit := read(answering); exit.TestSpeedProgress != 1 || exit.TestLegacy || exit.TestSpeedBytesPerSecond != 5_000_000 {
+		t.Fatalf("measured: %+v", exit)
+	}
+
+	// a connection never answered: connecting, then legacy at once
+	speedCheck.downloadStarting(context.Background(), legacy)
+	now = now.Add(2 * time.Second)
+	if exit := read(legacy); exit.TestSpeedProgress != 0 || !exit.TestSpeedConnecting {
+		t.Fatalf("legacy before it is known: progress %v, connecting %t", exit.TestSpeedProgress, exit.TestSpeedConnecting)
+	}
+	speedCheck.downloadLegacy(legacy)
+	exit := read(legacy)
+	if !exit.TestLegacy || exit.TestState != ProviderSpeedStateDone || exit.TestSpeedProgress != 1 ||
+		exit.TestSpeedConnecting || exit.TestSpeedBytesPerSecond != 0 || exit.TestSampleCount != 5 {
+		t.Fatalf("legacy: %+v", exit)
+	}
+	if _, start := speedCheck.downloadStarting(context.Background(), legacy); start {
+		t.Fatal("a legacy provider's later download started")
 	}
 }
 
@@ -1216,7 +1312,7 @@ func TestDeviceSpeedCheckStopCancelsThePass(t *testing.T) {
 	startedTime := time.UnixMilli(1_700_000_000_000)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	pass := speedCheck.beginPass([]connect.Id{measured, unmeasured, completed}, startedTime, cancel)
+	pass := speedCheck.beginPass([]connect.Id{measured, unmeasured, completed}, startedTime, cancel, 0)
 	if pass == nil {
 		t.Fatal("the pass did not begin")
 	}
@@ -1258,7 +1354,7 @@ func TestDeviceSpeedCheckStopCancelsThePass(t *testing.T) {
 
 	// the next pass begins at once, and the stopped pass's late reports
 	// touch nothing
-	next := speedCheck.beginPass([]connect.Id{measured}, startedTime.Add(2*time.Second), func() {})
+	next := speedCheck.beginPass([]connect.Id{measured}, startedTime.Add(2*time.Second), func() {}, 0)
 	if next == nil {
 		t.Fatal("the next pass did not begin after the stop")
 	}
@@ -1277,7 +1373,7 @@ func TestSpeedDownloadExitsEndsOnAStop(t *testing.T) {
 	provider, next := connect.NewId(), connect.NewId()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	pass := speedCheck.beginPass([]connect.Id{provider, next}, time.UnixMilli(1_700_000_000_000), cancel)
+	pass := speedCheck.beginPass([]connect.Id{provider, next}, time.UnixMilli(1_700_000_000_000), cancel, 0)
 	measurements := []*connect.ExitMeasurement{
 		{ProviderClientId: provider, SampleCount: 5, LatencyMillis: 30},
 		{ProviderClientId: next, SampleCount: 5, LatencyMillis: 31},
@@ -1383,6 +1479,7 @@ func TestExitRpcCarriesTheSpeedFields(t *testing.T) {
 		RttMillis: 21.5, HasRtt: true, JitterMillis: 3.25, HasJitter: true, GoodputBytesPerSecond: 1234567,
 		TestedMillis: 1_700_000_000_000, TestSampleCount: 5, TestLostCount: 1, TestLatencyMillis: 33.5, TestJitterMillis: 2.5,
 		TestSpeedBytesPerSecond: 7_000_000, TestState: ProviderSpeedStateDone, TestStartedMillis: 1_699_999_990_000,
+		TestLatencyProgress: 1, TestSpeedProgress: 0.5, TestRunId: 42, TestSpeedConnecting: true, TestLegacy: true,
 	}
 	got := newExitRpc(exit).toExit()
 	if got.ProviderClientId == nil || got.ProviderClientId.Cmp(exit.ProviderClientId) != 0 ||
@@ -1391,7 +1488,9 @@ func TestExitRpcCarriesTheSpeedFields(t *testing.T) {
 		got.TestSampleCount != exit.TestSampleCount || got.TestLostCount != exit.TestLostCount ||
 		got.TestLatencyMillis != exit.TestLatencyMillis || got.TestJitterMillis != exit.TestJitterMillis ||
 		got.TestSpeedBytesPerSecond != exit.TestSpeedBytesPerSecond || got.TestState != exit.TestState ||
-		got.TestStartedMillis != exit.TestStartedMillis {
+		got.TestStartedMillis != exit.TestStartedMillis ||
+		got.TestLatencyProgress != exit.TestLatencyProgress || got.TestSpeedProgress != exit.TestSpeedProgress ||
+		got.TestRunId != exit.TestRunId || !got.TestSpeedConnecting || !got.TestLegacy {
 		t.Fatalf("crossed as %+v", got)
 	}
 	if bare := (&Exit{}); newExitRpc(bare).toExit().ProviderClientId != nil {
@@ -1452,5 +1551,357 @@ func TestProviderSpeedComparesDownloadsOnly(t *testing.T) {
 	removed := slowProvidersToRemove(results, 1, settings)
 	if len(removed) != 1 || removed[0].toConnectId() != d.toConnectId() {
 		t.Fatalf("removed %v", removed)
+	}
+}
+
+// Only a connection the provider does not answer, or refuses, makes it legacy:
+// one cut off or too little reached the synthetic speed server, and one that
+// failed on the device's own side (no remote route) says nothing of the
+// provider.
+func TestSpeedDownloadExitsMarkLegacyOnlyAProviderThatDoesNotAnswer(t *testing.T) {
+	measured, unanswered, refused, cutOff, tooLittle, unrouted :=
+		connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId()
+	providerIds := []connect.Id{measured, unanswered, refused, cutOff, tooLittle, unrouted}
+	measurements := []*connect.ExitMeasurement{}
+	for _, providerId := range providerIds {
+		measurements = append(measurements, &connect.ExitMeasurement{ProviderClientId: providerId, SampleCount: 5, LatencyMillis: 30})
+	}
+	settings := defaultSpeedDownloadSettings()
+	settings.ByteCount = 4 * 32 * 1024
+	settings.ReadDuration = 0
+	settings.MinByteCount = 2 * 32 * 1024
+	speedCheck := newDeviceSpeedCheck(defaultDeviceSpeedCheckSettings())
+	speedCheck.begin(providerIds, time.UnixMilli(1_700_000_000_000))
+	for _, measurement := range measurements {
+		speedCheck.latencyMeasured(measurement)
+	}
+	pinned := map[netip.Addr]connect.Id{}
+	pin := func(destination netip.Addr, providerClientId connect.Id) func() {
+		pinned[destination] = providerClientId
+		return func() { delete(pinned, destination) }
+	}
+	chunk := 32 * 1024
+	requests := make(chan string, len(providerIds))
+	dial := func(ctx context.Context, address string) (net.Conn, error) {
+		host, _, _ := net.SplitHostPort(address)
+		providerId := pinned[netip.MustParseAddr(host)]
+		switch providerId {
+		case unanswered:
+			return nil, fmt.Errorf("connect: %w", context.DeadlineExceeded)
+		case refused:
+			return nil, errors.New("connection was refused")
+		case unrouted:
+			return nil, ErrTunnelNotConnected
+		}
+		client, server := net.Pipe()
+		switch providerId {
+		case cutOff:
+			testingSpeedServer(t, server, "403 Forbidden", 0, nil, requests)
+		case tooLittle:
+			testingSpeedServer(t, server, "200 OK", 2*chunk, []int{chunk, chunk}, requests)
+		default:
+			testingSpeedServer(t, server, "200 OK", 4*chunk, []int{chunk, chunk, chunk, chunk}, requests)
+		}
+		return client, nil
+	}
+	speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), nil, speedCheck)
+
+	exits := NewExitList()
+	for _, providerId := range providerIds {
+		exits.Add(&Exit{ProviderClientId: newId(providerId)})
+	}
+	speedCheck.annotate(exits)
+	legacy := map[connect.Id]bool{unanswered: true, refused: true}
+	for i, exit := range exits.getAll() {
+		providerId := providerIds[i]
+		if exit.TestLegacy != legacy[providerId] || exit.TestState != ProviderSpeedStateDone || exit.TestSpeedProgress != 1 {
+			t.Errorf("exit %d: legacy %t, state %s, progress %v; want legacy %t, done", i, exit.TestLegacy, exit.TestState, exit.TestSpeedProgress, legacy[providerId])
+		}
+		if (providerId == measured) != (0 < exit.TestSpeedBytesPerSecond) {
+			t.Errorf("exit %d: speed %d", i, exit.TestSpeedBytesPerSecond)
+		}
+	}
+}
+
+// A download's connection has the connect budget, seconds rather than the
+// download's whole timeout, longer for a provider whose pings measured a long
+// round trip, and never past the timeout; with no budget, the timeout alone.
+func TestSpeedDownloadGivesItsConnectionTheConnectBudget(t *testing.T) {
+	settings := defaultSpeedDownloadSettings()
+	budget := func(latencyMillis float64) time.Duration {
+		return speedDownloadConnectTimeout(settings, &connect.ExitMeasurement{SampleCount: 5, LatencyMillis: latencyMillis})
+	}
+	cases := []struct {
+		latencyMillis float64
+		want          time.Duration
+	}{
+		{40, 3 * time.Second},
+		{1500, 4500 * time.Millisecond},
+		{5000, 8 * time.Second},
+	}
+	for _, c := range cases {
+		if got := budget(c.latencyMillis); got != c.want {
+			t.Errorf("latency %v ms: budget %v, want %v", c.latencyMillis, got, c.want)
+		}
+	}
+
+	// the dial's deadline is the budget's, set before the dial
+	var dialDeadline, dialTime time.Time
+	dial := func(ctx context.Context, address string) (net.Conn, error) {
+		dialDeadline, _ = ctx.Deadline()
+		dialTime = time.Now()
+		return nil, errors.New("connection was refused")
+	}
+	pin := func(netip.Addr) func() { return func() {} }
+	if _, err := speedDownload(context.Background(), pin, dial, netip.MustParseAddr("198.18.1.1"), settings, 3*time.Second, time.Now, nil); err == nil {
+		t.Fatal("a refused connection measured")
+	}
+	if wait := dialDeadline.Sub(dialTime); wait <= 0 || 3*time.Second < wait {
+		t.Fatalf("the dial's deadline was %v after it dialed, want at most the 3 s budget", wait)
+	}
+	noBudget := *settings
+	noBudget.ConnectTimeout = 0
+	if got := speedDownloadConnectTimeout(&noBudget, &connect.ExitMeasurement{SampleCount: 5, LatencyMillis: 40}); got != 0 {
+		t.Fatalf("no budget: %v", got)
+	}
+}
+
+// A legacy provider's row is done at once with its latency and Legacy, no
+// speed and no goodput, in the warning tone and not slow; "Remove slow and
+// legacy providers" removes it with the slow one, below the connection's
+// fewest as for every provider that does not work (owner, 2026-12-07: "Remove
+// dead ones anyway"); the providers that answered are untouched.
+func TestProviderSpeedCheckShowsALegacyProviderNotSupportedAndRemovesIt(t *testing.T) {
+	a, b, slow, legacy := NewId(), NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(a, b, slow, legacy)
+	device.profile = &PerformanceProfile{WindowType: WindowTypeQuality, WindowSize: &WindowSizeSettings{WindowSizeMin: 4}}
+	legacyExit := testingProgressExit(legacy, 200, ProviderSpeedStateDone, 35, 0)
+	legacyExit.TestLegacy = true
+	legacyExit.TestSpeedProgress = 1
+	legacyExit.GoodputBytesPerSecond = 2_000_000
+	// the pass runs, the legacy provider already known, until the test moves
+	// the device on
+	device.steps = [][]*Exit{{
+		testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0),
+		testingProgressExit(b, 200, ProviderSpeedStateWaiting, 31, 0),
+		testingProgressExit(slow, 200, ProviderSpeedStateWaiting, 32, 0),
+		legacyExit,
+	}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	vc.TestConnectedProviders()
+	// legacy, not supported, while the test still runs
+	testingSpeedCheckRowState(t, vc, listener, legacy, ProviderSpeedStateDone)
+	if !vc.GetRunning() {
+		t.Fatal("the test ended with providers still being measured")
+	}
+	for _, row := range vc.GetResults().getAll() {
+		if row.ClientId.Cmp(legacy) == 0 && (!row.Legacy || row.State != ProviderSpeedStateDone || row.Tone != ProviderSpeedToneWarning) {
+			t.Fatalf("the legacy provider while the test runs: %+v", row)
+		}
+	}
+	device.setSteps([][]*Exit{testingCompleted([]*Exit{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000),
+		testingProgressExit(b, 200, ProviderSpeedStateDone, 31, 6_000_000),
+		testingProgressExit(slow, 200, ProviderSpeedStateDone, 32, 500_000),
+		legacyExit,
+	}, 300)})
+	testingSpeedCheckCompletes(t, vc, listener)
+	for _, row := range vc.GetResults().getAll() {
+		switch {
+		case row.ClientId.Cmp(legacy) == 0:
+			if !row.Legacy || row.Slow || row.HasSpeed || !row.HasLatency || row.State != ProviderSpeedStateDone ||
+				row.Tone != ProviderSpeedToneWarning || row.Indicator != ProviderSpeedIndicatorNone {
+				t.Fatalf("the legacy provider: %+v", row)
+			}
+		case row.ClientId.Cmp(slow) == 0:
+			if !row.Slow || row.Legacy {
+				t.Fatalf("the slow provider: %+v", row)
+			}
+		default:
+			if row.Slow || row.Legacy || !row.HasSpeed {
+				t.Fatalf("a provider that answered: %+v", row)
+			}
+		}
+	}
+	if !vc.GetHasSlowProviders() {
+		t.Fatal("nothing for Remove slow and legacy providers")
+	}
+	// legacy first; then the slow one, which works, only while the fewest
+	// (4) remain: a removal that keeps the fewest removes the legacy one alone
+	if removed := vc.RemoveSlowProviders(); removed != 1 || !slices.Equal(device.removedIds(), []string{legacy.String()}) {
+		t.Fatalf("removed %d: %v", removed, device.removedIds())
+	}
+}
+
+// With the connection's fewest at its default, Remove slow and legacy
+// providers removes both, the legacy provider first.
+func TestRemoveSlowProvidersRemovesTheLegacyAndTheSlow(t *testing.T) {
+	a, b, c, slow, legacy := NewId(), NewId(), NewId(), NewId(), NewId()
+	legacyExit := testingProgressExit(legacy, 200, ProviderSpeedStateDone, 35, 0)
+	legacyExit.TestLegacy = true
+	device := newTestingSpeedCheckDevice(a, b, c, slow, legacy)
+	vc := testingCompletedSpeedCheck(t, device, []*Exit{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 5_000_000),
+		testingProgressExit(b, 200, ProviderSpeedStateDone, 31, 6_000_000),
+		testingProgressExit(c, 200, ProviderSpeedStateDone, 32, 5_500_000),
+		testingProgressExit(slow, 200, ProviderSpeedStateDone, 33, 400_000),
+		legacyExit,
+	})
+	if removed := vc.RemoveSlowProviders(); removed != 2 || !slices.Equal(device.removedIds(), []string{legacy.String(), slow.String()}) {
+		t.Fatalf("removed %d: %v", removed, device.removedIds())
+	}
+}
+
+// While a download connects, before its first byte, its row shows the
+// spinner and no ring; with data, the ring at the bytes' progress.
+func TestProviderSpeedCheckDrawsTheSpinnerWhileADownloadConnects(t *testing.T) {
+	a := NewId()
+	device := newTestingSpeedCheckDevice(a)
+	connecting := testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0)
+	connecting.TestSpeedConnecting = true
+	connecting.TestLatencyProgress = 1
+	device.steps = [][]*Exit{{connecting}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	vc.TestConnectedProviders()
+	testingSpeedCheckRowState(t, vc, listener, a, ProviderSpeedStateTestingSpeed)
+	if row := vc.GetResults().Get(0); row.Indicator != ProviderSpeedIndicatorSpinner || row.IndicatorProgress != 0 {
+		t.Fatalf("connecting: %+v", row)
+	}
+	receiving := testingProgressExit(a, 200, ProviderSpeedStateTestingSpeed, 30, 0)
+	receiving.TestLatencyProgress = 1
+	receiving.TestSpeedProgress = 0.3
+	device.setSteps([][]*Exit{{receiving}})
+	deadline := time.After(10 * time.Second)
+	for {
+		if row := vc.GetResults().Get(0); row.Indicator == ProviderSpeedIndicatorRing {
+			if row.IndicatorProgress != 0.3 {
+				t.Fatalf("receiving: %+v", row)
+			}
+			break
+		}
+		select {
+		case <-listener.changes:
+		case <-deadline:
+			t.Fatal("the ring never showed once data came")
+		}
+	}
+}
+
+// A test takes only the exits of its own run: a device with runs tags its
+// pass's exits with the test's run, and an earlier pass, finished, still in
+// the device's last read with a run of its own, is not taken for it.
+func TestProviderSpeedCheckTakesOnlyTheExitsOfItsRun(t *testing.T) {
+	a := NewId()
+	device := newTestingSpeedCheckDevice(a)
+	earlier := testingCompleted([]*Exit{testingProgressExit(a, 900, ProviderSpeedStateDone, 20, 1_000_000)}, 950)
+	earlier[0].TestRunId = 7
+	device.steps = [][]*Exit{
+		earlier,
+		{testingProgressExit(a, 100, ProviderSpeedStateTestingLatency, 0, 0)},
+		testingCompleted([]*Exit{testingProgressExit(a, 100, ProviderSpeedStateDone, 30, 5_000_000)}, 150),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	vc.TestConnectedProviders()
+	testingSpeedCheckCompletes(t, vc, listener)
+	if row := vc.GetResults().Get(0); row.SpeedBytesPerSecond != 5_000_000 || row.LatencyMillis != 30 {
+		t.Fatalf("the test ended with %+v: not its own run's results", row)
+	}
+	if !slices.Contains(listener.states(a), ProviderSpeedStateTestingLatency) {
+		t.Fatalf("a's states %v: the test never showed its own pass running", listener.states(a))
+	}
+}
+
+// A device whose pass already runs answers that pass's run, and the test
+// follows it.
+func TestProviderSpeedCheckFollowsThePassAlreadyRunning(t *testing.T) {
+	a := NewId()
+	device := newTestingSpeedCheckDevice(a)
+	device.runningRunId = 9
+	device.steps = [][]*Exit{
+		{testingProgressExit(a, 100, ProviderSpeedStateTestingSpeed, 30, 0)},
+		testingCompleted([]*Exit{testingProgressExit(a, 100, ProviderSpeedStateDone, 30, 4_000_000)}, 150),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	vc := newProviderSpeedCheckViewControllerWithDevice(ctx, device, testingSpeedCheckSettings())
+	defer vc.Close()
+	listener := newTestingSpeedCheckListener(vc)
+	sub := vc.AddListener(listener)
+	defer sub.Close()
+
+	vc.TestConnectedProviders()
+	testingSpeedCheckCompletes(t, vc, listener)
+	if row := vc.GetResults().Get(0); row.SpeedBytesPerSecond != 4_000_000 {
+		t.Fatalf("the running pass's results were not followed: %+v", row)
+	}
+}
+
+// The device process's TestConnectedProvidersRun.
+type testingSpeedRunDeviceProcess struct {
+	runId int64
+}
+
+func (self *testingSpeedRunDeviceProcess) TestConnectedProvidersRun(runId int64, run *int64) error {
+	self.runId = runId
+	*run = runId
+	return nil
+}
+
+// A device process too old to have runs: the old start only.
+type testingSpeedNoRunDeviceProcess struct {
+	exitCount int32
+}
+
+func (self *testingSpeedNoRunDeviceProcess) TestConnectedProviders(_ RpcNoArg, exitCount *int32) error {
+	*exitCount = self.exitCount
+	return nil
+}
+
+// A remote device starts its process's pass with the run; a process too old to
+// have runs starts one with none, answered 0 (an unknown run), or -1 with no
+// exit to measure, and keeps the rpc session.
+func TestDeviceRemoteTestConnectedProvidersRunFallsBackForAnOlderProcess(t *testing.T) {
+	deviceRemote := newTestDeviceRemoteWithNoService(t)
+	if run := deviceRemote.TestConnectedProvidersRun(5); run != speedCheckRunNone {
+		t.Fatalf("with no device process: run %d", run)
+	}
+
+	process := &testingSpeedRunDeviceProcess{}
+	testExtenderProvideDeviceProcess(t, deviceRemote, process)
+	if run := deviceRemote.TestConnectedProvidersRun(5); run != 5 || process.runId != 5 {
+		t.Fatalf("run %d, the process started %d", run, process.runId)
+	}
+
+	testExtenderProvideDeviceProcess(t, deviceRemote, &testingSpeedNoRunDeviceProcess{exitCount: 3})
+	if run := deviceRemote.TestConnectedProvidersRun(5); run != 0 {
+		t.Fatalf("an older process with exits: run %d, want 0", run)
+	}
+	if !deviceRemote.GetRemoteConnected() {
+		t.Fatal("the missing method tore the rpc session down")
+	}
+	testExtenderProvideDeviceProcess(t, deviceRemote, &testingSpeedNoRunDeviceProcess{})
+	if run := deviceRemote.TestConnectedProvidersRun(5); run != speedCheckRunNone {
+		t.Fatalf("an older process with no exit: run %d, want -1", run)
 	}
 }

@@ -991,6 +991,7 @@ module URnetwork
       attach_function :urnet_device_shuffle, [:uint64], :void, blocking: true
       attach_function :urnet_device_stop_testing_connected_providers, [:uint64], :bool, blocking: true
       attach_function :urnet_device_test_connected_providers, [:uint64], :int64, blocking: true
+      attach_function :urnet_device_test_connected_providers_run, [:uint64, :int64], :int64, blocking: true
       attach_function :urnet_device_upload_logs, [:uint64, :string, :urnet_upload_logs_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_add_local_state_save_listener, [:uint64, :urnet_local_state_save_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_device_local_add_receive_packet, [:uint64, :urnet_receive_packet_cb, :pointer], :uint64, blocking: true
@@ -2048,6 +2049,7 @@ module URnetwork
       attach_function :urnet_get_dns_preset, [:string], :pointer, blocking: true
       attach_function :urnet_get_dns_preset_personal_id_for_edit, [:string, :string], :pointer, blocking: true
       attach_function :urnet_get_dns_preset_providers, [], :pointer, blocking: true
+      attach_function :urnet_get_dns_resolver_post_quantum_key, [:string], :pointer, blocking: true
       attach_function :urnet_get_extender_color_hex, [:string], :pointer, blocking: true
       attach_function :urnet_get_extender_store_read_only, [], :bool, blocking: true
       attach_function :urnet_get_filtered_locations_from_result, [:string, :string], :pointer, blocking: true
