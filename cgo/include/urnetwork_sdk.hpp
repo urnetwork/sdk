@@ -3434,6 +3434,7 @@ struct DnsPreset {
 	std::string PersonalIdWhereKey{};
 	std::string PersonalIdFormatKey{};
 	std::string QuotaNoteKey{};
+	std::string PostQuantumKey{};
 };
 
 struct DnsPick {
@@ -3445,6 +3446,7 @@ struct DnsPick {
 	std::string CopyKey{};
 	std::string CountryCode{};
 	bool Unencrypted{};
+	std::string PostQuantumKey{};
 	std::optional<DnsPreset> Preset;
 };
 
@@ -14503,6 +14505,7 @@ inline void to_json(nlohmann::json& j, const DnsPreset& v) {
 	j["PersonalIdWhereKey"] = v.PersonalIdWhereKey;
 	j["PersonalIdFormatKey"] = v.PersonalIdFormatKey;
 	j["QuotaNoteKey"] = v.QuotaNoteKey;
+	j["PostQuantumKey"] = v.PostQuantumKey;
 }
 inline void from_json(const nlohmann::json& j, DnsPreset& v) {
 	if (!j.is_object()) {
@@ -14568,6 +14571,9 @@ inline void from_json(const nlohmann::json& j, DnsPreset& v) {
 	if (auto it = j.find("QuotaNoteKey"); it != j.end() && !it->is_null()) {
 		it->get_to(v.QuotaNoteKey);
 	}
+	if (auto it = j.find("PostQuantumKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKey);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const DnsPick& v) {
@@ -14580,6 +14586,7 @@ inline void to_json(nlohmann::json& j, const DnsPick& v) {
 	j["CopyKey"] = v.CopyKey;
 	j["CountryCode"] = v.CountryCode;
 	j["Unencrypted"] = v.Unencrypted;
+	j["PostQuantumKey"] = v.PostQuantumKey;
 	if (v.Preset) {
 		j["Preset"] = *v.Preset;
 	}
@@ -14611,6 +14618,9 @@ inline void from_json(const nlohmann::json& j, DnsPick& v) {
 	}
 	if (auto it = j.find("Unencrypted"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Unencrypted);
+	}
+	if (auto it = j.find("PostQuantumKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKey);
 	}
 	if (auto it = j.find("Preset"); it != j.end() && !it->is_null()) {
 		DnsPreset tmp{};
@@ -50225,6 +50235,10 @@ inline std::optional<DnsPresetProviderList> getDnsPresetProviders() {
 		return std::nullopt;
 	}
 	return detail::parseJson<DnsPresetProviderList>(r_s->c_str());
+}
+inline std::string getDnsResolverPostQuantumKey(const std::string& doh_url) {
+	char* r_c = urnet_get_dns_resolver_post_quantum_key(doh_url.c_str());
+	return detail::takeString(r_c);
 }
 inline std::string getExtenderColorHex(const std::string& ip) {
 	char* r_c = urnet_get_extender_color_hex(ip.c_str());
