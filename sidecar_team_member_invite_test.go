@@ -33,10 +33,11 @@ const testTeamInviteRequest = `{"email":"` + testTeamInviteEmail + `"}`
 
 // The public method uses a real native strategy with one in-process route.
 type testTeamInviteWire struct {
-	api   *Api
-	jwt   string
-	posts atomic.Int32
-	gets  atomic.Int32
+	api        *Api
+	jwt        string
+	discovered atomic.Bool
+	posts      atomic.Int32
+	gets       atomic.Int32
 }
 
 // The only dial is mapped to the fixture listener. Cold route discovery may
@@ -46,13 +47,12 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 ) *testTeamInviteWire {
 	t.Helper()
 	wire := &testTeamInviteWire{jwt: owner.sign(gojwt.MapClaims{})}
-	var discovered atomic.Bool
 	server := httptest.NewTestServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodGet && request.URL.Path == "/hello" {
 			if request.Header.Get("Authorization") != "" {
 				t.Error("discovery carried the person credential")
 			}
-			discovered.Store(true)
+			wire.discovered.Store(true)
 			return
 		}
 		if request.Method != http.MethodPost || request.URL.Path != "/network/member-invite" {
@@ -87,7 +87,7 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 			if address != testTeamInviteApiHost+":80" {
 				return nil, errors.New("the Team invite fixture refuses that destination")
 			}
-			if discovered.Load() && beforeMutationDial != nil {
+			if wire.discovered.Load() && beforeMutationDial != nil {
 				if err := beforeMutationDial(ctx); err != nil {
 					return nil, err
 				}
@@ -100,6 +100,11 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 	t.Cleanup(strategy.Close)
 	wire.api = newApi(ctx, strategy, "http://"+testTeamInviteApiHost)
 	t.Cleanup(func() { testingCloseAndJoin(t, "Team invite API", wire.api) })
+	// Keep scheduled credential observers out of these scope interleavings.
+	// The fixture still publishes and rejects real API and LocalState credentials.
+	wire.api.tokenManager.Close()
+	testingAwaitAuthBoundary(t, wire.api.tokenManager.done)
+	wire.api.networkRenewer = nil
 	wire.api.SetByJwt(wire.jwt)
 	wire.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
 		wire.gets.Add(1)
@@ -372,7 +377,7 @@ func TestSidecarTeamMemberInviteFencesHeldResults(t *testing.T) {
 			case <-entered:
 			case reply := <-done:
 				answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt, bearer)
-				t.Fatalf("%s answered %q before the result barrier", change, answer.Code)
+				t.Fatalf("%s answered %q before the result barrier (hello=%t, posts=%d)", change, answer.Code, wire.discovered.Load(), wire.posts.Load())
 			case <-ctx.Done():
 				t.Fatalf("%s did not receive an admitted mutation", change)
 			}
@@ -448,7 +453,7 @@ func TestSidecarTeamMemberInviteClassifiesCurrentVerdicts(t *testing.T) {
 		data, err := owner.local.Team().InviteForMemberWithApi(wire.api, owner.memberId.String(), testTeamInviteRequest)
 		if answer := testTeamInviteAnswer(t, data, err, wire.jwt, bearer); answer.Ok || answer.Code != test.code ||
 			wire.posts.Load() != 1 || wire.gets.Load() != 0 || wire.api.HasNetworkCredential() == test.ends || (store.GetByJwt() == "") != test.ends {
-			t.Fatalf("%s answered %q or changed the credential unexpectedly", test.label, answer.Code)
+			t.Fatalf("%s answered %q or changed the credential unexpectedly (hello=%t, posts=%d)", test.label, answer.Code, wire.discovered.Load(), wire.posts.Load())
 		}
 	}
 }
