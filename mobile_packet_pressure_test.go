@@ -57,6 +57,10 @@ func TestMobilePacketPressureGateSamplesSparselyAndRecoversPromptly(t *testing.T
 }
 
 func TestMobilePacketPressureProductionGateIgnoresInboundPacketRoots(t *testing.T) {
+	// The gate samples the process-wide device-egress root bytes.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	baseline := uint64(connect.MessagePoolDeviceTunEgressOutstandingByteCount())
 	inbound := connect.MessagePoolGet(80)
 	defer connect.MessagePoolReturn(inbound)
@@ -239,6 +243,10 @@ func TestMobilePacketPressureGateDisabledAndHotPathDoNotAllocate(t *testing.T) {
 }
 
 func TestDeviceLocalPacketPressureBatchRejectsAndReturnsOwnership(t *testing.T) {
+	// The root counts are process-wide.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	packetCount := 2
 	gate := &mobilePacketPressureGate{
 		maxOutstandingBytes: mobilePacketPressureMaxOutstandingByteCount,
@@ -273,6 +281,10 @@ func TestDeviceLocalPacketPressureBatchRejectsAndReturnsOwnership(t *testing.T) 
 }
 
 func TestDeviceLocalPacketPressureAdmitsOrderedPrefix(t *testing.T) {
+	// The root counts are process-wide.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	const (
 		packetCount   = 8
 		availableRoot = 4
@@ -314,6 +326,10 @@ func TestDeviceLocalPacketPressureAdmitsOrderedPrefix(t *testing.T) {
 }
 
 func TestDeviceLocalPacketPressureH1AckReserveReturnsRejectedOwnership(t *testing.T) {
+	// The root counts are process-wide.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	userNat := &packetBatchTestUserNat{capture: true}
 	device := newPacketBatchTestDevice(userNat)
 	gate := &mobilePacketPressureGate{
@@ -363,6 +379,10 @@ func TestDeviceLocalPacketPressureH1AckReserveReturnsRejectedOwnership(t *testin
 }
 
 func TestDeviceLocalPacketPressureSingleRejectLeavesOwnershipWithCaller(t *testing.T) {
+	// The root counts are process-wide.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	device := &DeviceLocal{mobilePacketPressure: &mobilePacketPressureGate{
 		maxOutstandingBytes: 1,
 		sampleEvery:         1,

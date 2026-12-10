@@ -30,6 +30,10 @@ func (self *custodyTestLogger) Errorf(format string, args ...any) {
 // Build the mobile client and provider hierarchies with their shipping
 // factories. Use cleartext here to isolate the allocator and callback boundary.
 func TestDeviceLocalMobileReceiveCustody(t *testing.T) {
+	// The root reconciliation reads process-wide pool counters.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	count, size := connect.MessagePoolOutstandingCount(), connect.MessagePoolOutstandingByteCount()
 	for _, providerRole := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {

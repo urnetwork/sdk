@@ -29,6 +29,11 @@ func TestDeviceLocalReconfigurationChurn(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping reconfiguration churn test in -short mode")
 	}
+	// The goroutine, descriptor, heap and pool baselines read process-wide
+	// counters.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 
 	const (
 		cycles                     = 20

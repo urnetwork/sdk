@@ -139,6 +139,10 @@ func TestMobileTrimLevelReporterForcesCriticalRegardlessOfQuiet(t *testing.T) {
 // burst's worth of returned packet buffers is reduced to the warm set by one
 // RUNNING_CRITICAL report.
 func TestReportMemoryTrimLevelCriticalRebuildsPoolsToWarm(t *testing.T) {
+	// The retained free-list bytes are process-wide.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	const mib = int64(1024 * 1024)
 	connect.ResizeMessagePools(8*mib, 2*mib)
 	connect.ClearMessagePools()
