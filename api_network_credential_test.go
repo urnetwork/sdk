@@ -618,6 +618,14 @@ func apiCredentialCases() []apiCredentialCase {
 				api.AccountPreferencesUpdate(&AccountPreferencesSetArgs{}, cb)
 			})
 		}},
+		{"EpochEarningsEmailGet", "GET /preferences/epoch-earnings-email", "/preferences/epoch-earnings-email", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*EpochEarningsEmailResult]) { api.EpochEarningsEmailGet(cb) })
+		}},
+		{"EpochEarningsEmailUpdate", "POST /preferences/set-epoch-earnings-email", "/preferences/set-epoch-earnings-email", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*EpochEarningsEmailSetResult]) {
+				api.EpochEarningsEmailUpdate(&EpochEarningsEmailSetArgs{}, cb)
+			})
+		}},
 		{"StripeCreateCustomerPortal", "POST /stripe/customer-portal", "/stripe/customer-portal", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*StripeCreateCustomerPortalResult]) {
 				api.StripeCreateCustomerPortal(&StripeCreateCustomerPortalArgs{}, cb)

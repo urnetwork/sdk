@@ -19,6 +19,15 @@ package sdk
 // last, so the connection's setup and the server's first answer do not count
 // against it. A download that fails, or brings fewer than MinByteCount bytes,
 // measures nothing.
+//
+// The connection itself has a budget of its own (ConnectTimeout), seconds
+// rather than the download's whole Timeout: the synthetic speed server
+// answers in the provider's own memory, so a provider that serves the range
+// answers the connection within one round trip through its exit, which its
+// pings measured moments before. A connection not answered within the budget,
+// or refused, is a provider that does not serve the range: legacy
+// (device_local_speed_check.go), known after the budget rather than after the
+// whole Timeout.
 
 import (
 	"bufio"
@@ -49,17 +58,29 @@ type speedDownloadSettings struct {
 	// The longest one download may take, its dial and the server's first
 	// answer included. Non-positive bounds it by the pass only.
 	Timeout time.Duration
+	// The longest the connection may take before the provider counts as not
+	// serving the synthetic speed range (see the file comment). 3 s covers
+	// the round trip of a provider that serves it, plus one lost SYN, which
+	// the stack sends again after a second. Non-positive gives the connection
+	// no budget of its own.
+	ConnectTimeout time.Duration
+	// ConnectTimeout grows to this many times the round trip the provider's
+	// pings measured, when that is longer, so a provider far away is not taken
+	// for one that does not answer. Non-positive keeps ConnectTimeout.
+	ConnectTimeoutRttFactor float64
 	// The fewest body bytes that make a measurement. Fewer measure nothing.
 	MinByteCount int64
 }
 
 func defaultSpeedDownloadSettings() *speedDownloadSettings {
 	return &speedDownloadSettings{
-		Port:         8080,
-		ByteCount:    4 * 1024 * 1024,
-		ReadDuration: 3 * time.Second,
-		Timeout:      8 * time.Second,
-		MinByteCount: 64 * 1024,
+		Port:                    8080,
+		ByteCount:               4 * 1024 * 1024,
+		ReadDuration:            3 * time.Second,
+		Timeout:                 8 * time.Second,
+		ConnectTimeout:          3 * time.Second,
+		ConnectTimeoutRttFactor: 3,
+		MinByteCount:            64 * 1024,
 	}
 }
 
@@ -112,13 +133,9 @@ func measureSpeedDownload(
 		if name, value, ok := strings.Cut(line, ":"); ok && strings.EqualFold(strings.TrimSpace(name), "content-length") {
 			if length, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64); err == nil && length < settings.ByteCount {
 				// a server that clamps the size sends less
-				settings = &speedDownloadSettings{
-					Port:         settings.Port,
-					ByteCount:    length,
-					ReadDuration: settings.ReadDuration,
-					Timeout:      settings.Timeout,
-					MinByteCount: settings.MinByteCount,
-				}
+				clamped := *settings
+				clamped.ByteCount = length
+				settings = &clamped
 			}
 		}
 	}
@@ -162,20 +179,40 @@ func measureSpeedDownload(
 	}
 	elapsed := lastTime.Sub(firstTime)
 	if byteCount < max(1, settings.MinByteCount) || elapsed <= 0 {
-		return 0, byteCount, errors.New("too little to measure")
+		return 0, byteCount, errSpeedDownloadTooLittle
 	}
 	return float64(byteCount) / elapsed.Seconds(), byteCount, nil
 }
 
+// A download whose body brought fewer than MinByteCount bytes, or no time
+// between its first byte and its last.
+var errSpeedDownloadTooLittle = errors.New("too little to measure")
+
+// A download that never connected: the exit's provider refused the
+// connection, or answered nothing before the download's timeout.
+type speedDownloadDialError struct {
+	err error
+}
+
+func (self *speedDownloadDialError) Error() string {
+	return fmt.Sprintf("dial: %v", self.err)
+}
+
+func (self *speedDownloadDialError) Unwrap() error {
+	return self.err
+}
+
 // Downloads through one exit: pins the address to the exit (pin returns the
-// unpin), dials it and measures. The pin holds until the download ends. onRead
-// may be nil (measureSpeedDownload).
+// unpin), dials it within connectTimeout (non-positive: the download's own
+// bound only) and measures. The pin holds until the download ends. onRead may
+// be nil (measureSpeedDownload).
 func speedDownload(
 	ctx context.Context,
 	pin func(netip.Addr) func(),
 	dial func(ctx context.Context, address string) (net.Conn, error),
 	address netip.Addr,
 	settings *speedDownloadSettings,
+	connectTimeout time.Duration,
 	now func() time.Time,
 	onRead func(bodyByteCount int64, firstReadTime time.Time),
 ) (float64, error) {
@@ -186,9 +223,18 @@ func speedDownload(
 		ctx, cancel = context.WithTimeout(ctx, settings.Timeout)
 		defer cancel()
 	}
-	conn, err := dial(ctx, net.JoinHostPort(address.String(), strconv.Itoa(settings.Port)))
+	conn, err := func() (net.Conn, error) {
+		dialCtx := ctx
+		if 0 < connectTimeout {
+			// a dialed connection outlives its dial's context
+			var cancelDial context.CancelFunc
+			dialCtx, cancelDial = context.WithTimeout(ctx, connectTimeout)
+			defer cancelDial()
+		}
+		return dial(dialCtx, net.JoinHostPort(address.String(), strconv.Itoa(settings.Port)))
+	}()
 	if err != nil {
-		return 0, err
+		return 0, &speedDownloadDialError{err: err}
 	}
 	defer conn.Close()
 	if deadline, ok := ctx.Deadline(); ok {

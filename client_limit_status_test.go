@@ -11,11 +11,14 @@ package sdk
 // timing on a manual clock; these pin what the device declares and reports.
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +34,44 @@ type testingClientLimitPlatformConnection struct {
 	conn          connect.H1MessageConn
 	// closes after the platform reader has observed the connection ending
 	done chan struct{}
+	// the latency probe the platform reader watches for (live)
+	probe *atomic.Pointer[testingClientLimitProbe]
+	// lets the platform reader start: at once, or, on a platform whose work a
+	// test orders, when a probe asks (testingClientLimitPlatformOrder)
+	startReader func()
+}
+
+// A platform latency probe: 16 bytes the client's transport sends straight
+// back while it reads the connection (connect transport.go, the latency test
+// echo), and the channel the platform reader closes when they come back.
+type testingClientLimitProbe struct {
+	message []byte
+	echoed  chan struct{}
+}
+
+// live reports whether the client still reads the connection: it echoes a
+// probe, where a socket the client let go of ends instead. That the platform
+// has seen no end proves nothing, since the platform may not have read the
+// socket since the client closed it.
+func (self testingClientLimitPlatformConnection) live(t *testing.T) bool {
+	t.Helper()
+	probe := &testingClientLimitProbe{message: make([]byte, 16), echoed: make(chan struct{})}
+	if _, err := rand.Read(probe.message); err != nil {
+		t.Fatal(err)
+	}
+	self.probe.Store(probe)
+	self.startReader()
+	// a socket the client closed may refuse the write; its reader then ends
+	_ = self.conn.WriteMessage(websocket.BinaryMessage, probe.message)
+	select {
+	case <-probe.echoed:
+		return true
+	case <-self.done:
+		return false
+	case <-time.After(60 * time.Second):
+		t.Fatal("a platform connection neither echoed a probe nor ended")
+		return false
+	}
 }
 
 // closeForClientLimit sends the platform's client limit close: the close
@@ -57,35 +98,95 @@ type testingClientLimitPlatform struct {
 	// closed when the test ends, so a handler never waits on a full
 	// connections queue that a failed test stopped reading
 	closed chan struct{}
+	order  *testingClientLimitPlatformOrder
+}
+
+// The work of a platform a test orders, as a loaded platform does it. The
+// platform answers the first h1+ upgrade only once a WebSocket upgrade
+// arrives: the client gave up waiting for the answer (its response timeout,
+// connect http_upgrade.go) and connected over WebSocket instead. That
+// abandoned socket is queued ahead of the WebSocket one, and its reader has
+// not run yet, so the platform has seen no end of it.
+type testingClientLimitPlatformOrder struct {
+	firstFramed      atomic.Bool
+	webSocketArrived chan struct{}
+	webSocketOnce    sync.Once
+	framedQueued     chan struct{}
+	framedQueuedOnce sync.Once
+	// set once the first h1+ upgrade was answered after a WebSocket one
+	framedAnsweredLate atomic.Bool
 }
 
 // newTestingClientLimitPlatform serves the platform on the v4 loopback until
 // the test ends.
 func newTestingClientLimitPlatform(t *testing.T) *testingClientLimitPlatform {
 	t.Helper()
+	return newTestingClientLimitPlatformWithOrder(t, nil)
+}
+
+// A platform that answers the first h1+ upgrade after the client's WebSocket
+// fallback (testingClientLimitPlatformOrder).
+func newTestingClientLimitPlatformAnsweringH1PlusLate(t *testing.T) *testingClientLimitPlatform {
+	t.Helper()
+	return newTestingClientLimitPlatformWithOrder(t, &testingClientLimitPlatformOrder{
+		webSocketArrived: make(chan struct{}),
+		framedQueued:     make(chan struct{}),
+	})
+}
+
+func newTestingClientLimitPlatformWithOrder(t *testing.T, order *testingClientLimitPlatformOrder) *testingClientLimitPlatform {
+	t.Helper()
 	platform := &testingClientLimitPlatform{
 		connections: make(chan testingClientLimitPlatformConnection, 64),
 		closed:      make(chan struct{}),
+		order:       order,
 	}
 	var handlers sync.WaitGroup
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handlers.Add(1)
 		defer handlers.Done()
+		readerStart := make(chan struct{})
+		var readerStartOnce sync.Once
 		connection := testingClientLimitPlatformConnection{
 			provideIntent: r.Header.Get(connect.HeaderProvideIntent),
 			done:          make(chan struct{}),
+			probe:         &atomic.Pointer[testingClientLimitProbe]{},
+			startReader: func() {
+				readerStartOnce.Do(func() { close(readerStart) })
+			},
 		}
-		if r.Header.Get("Upgrade") == connect.H1FramerProtocol {
+		framed := r.Header.Get("Upgrade") == connect.H1FramerProtocol
+		late := false
+		if order != nil {
+			if framed && order.firstFramed.CompareAndSwap(false, true) {
+				late = true
+				// the queue's order holds whether or not this one is accepted
+				defer order.framedQueuedOnce.Do(func() { close(order.framedQueued) })
+				select {
+				case <-order.webSocketArrived:
+				case <-platform.closed:
+					return
+				}
+			} else if !framed {
+				order.webSocketOnce.Do(func() { close(order.webSocketArrived) })
+				select {
+				case <-order.framedQueued:
+				case <-platform.closed:
+					return
+				}
+			}
+		}
+		if framed {
 			raw, err := connect.AcceptFramedUpgrade(w, r, connect.H1FramerProtocol, time.Second)
 			if err != nil {
 				return
 			}
-			framed, err := connect.NewFramedMessageConn(raw, connect.H1FramerProtocol, 65535, nil)
+			framedConn, err := connect.NewFramedMessageConn(raw, connect.H1FramerProtocol, 65535, nil)
 			if err != nil {
 				raw.Close()
 				return
 			}
-			connection.conn = framed
+			connection.conn = framedConn
 		} else {
 			upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 			ws, err := upgrader.Upgrade(w, r, nil)
@@ -96,14 +197,31 @@ func newTestingClientLimitPlatform(t *testing.T) *testingClientLimitPlatform {
 		}
 		defer close(connection.done)
 		defer connection.conn.Close()
+		if !late {
+			connection.startReader()
+		}
 		select {
 		case platform.connections <- connection:
 		case <-platform.closed:
 			return
 		}
+		if late {
+			order.framedAnsweredLate.Store(true)
+			order.framedQueuedOnce.Do(func() { close(order.framedQueued) })
+		}
+		select {
+		case <-readerStart:
+		case <-platform.closed:
+			return
+		}
 		for {
-			if _, _, err := connection.conn.ReadMessage(); err != nil {
+			_, message, err := connection.conn.ReadMessage()
+			if err != nil {
 				return
+			}
+			if probe := connection.probe.Load(); probe != nil && bytes.Equal(message, probe.message) &&
+				connection.probe.CompareAndSwap(probe, nil) {
+				close(probe.echoed)
 			}
 		}
 	}))
@@ -117,8 +235,12 @@ func newTestingClientLimitPlatform(t *testing.T) *testingClientLimitPlatform {
 	return platform
 }
 
-// Skips retired connections and declarations other than provideIntent ("" for
-// none). A connected provider may have replaced a socket still in the queue.
+// The next connection that declares provideIntent ("" for none) and that the
+// client still reads (live). The queue keeps every socket the platform
+// accepted, and one the client let go of, a dial it gave up on or a socket it
+// replaced, can wait there with no end seen while the platform has not read
+// it since: a client limit close of that one reaches no connection of the
+// client.
 func (self *testingClientLimitPlatform) nextConnectionDeclaring(
 	t *testing.T,
 	provideIntent string,
@@ -128,14 +250,10 @@ func (self *testingClientLimitPlatform) nextConnectionDeclaring(
 	for {
 		select {
 		case connection := <-self.connections:
-			if connection.provideIntent == provideIntent {
-				select {
-				case <-connection.done:
-					continue
-				default:
-				}
-				return connection
+			if connection.provideIntent != provideIntent || !connection.live(t) {
+				continue
 			}
+			return connection
 		case <-deadline:
 			t.Fatalf("no platform connection declared provide intent %q", provideIntent)
 			return testingClientLimitPlatformConnection{}
@@ -756,6 +874,36 @@ func TestDeviceRemoteClientLimitSkipsRetiredPlatformConnection(t *testing.T) {
 		status = listener.next(t, "the current connection's close reached no remote listener")
 	}
 	connect.AssertEqual(t, deviceRemote.GetClientLimitStatus(), deviceLocal.GetClientLimitStatus())
+}
+
+// A platform too loaded to answer the device's h1+ upgrade before the device
+// gives up waiting (its response timeout) answers it at last, once the device
+// has connected over WebSocket instead, and queues that abandoned socket
+// ahead of the WebSocket one with its reader not yet run, so it has seen no
+// end of it. The client limit close reaches the connection the device kept,
+// and the hold follows. Before, the fixture took the first queued socket with
+// no end seen, the abandoned one, and the close reached no connection of the
+// device: the nightly's TestDeviceRemoteRetryClientLimit under load
+// (2026-12-08, "the second close reached no remote listener").
+func TestClientLimitCloseReachesTheConnectionTheDeviceKept(t *testing.T) {
+	platform := newTestingClientLimitPlatformAnsweringH1PlusLate(t)
+	_, device := newTestingClientLimitDevice(t, platform, nil)
+	listener := newTestingClientLimitListener()
+	sub := device.AddClientLimitStatusChangeListener(listener)
+	defer sub.Close()
+
+	kept := platform.nextConnectionDeclaring(t, "")
+	if !platform.order.framedAnsweredLate.Load() {
+		t.Fatal("the platform answered no h1+ upgrade after the device's WebSocket fallback")
+	}
+	if _, ok := kept.conn.(*websocket.Conn); !ok {
+		t.Fatal("the fixture selected the h1+ socket the device gave up on")
+	}
+	waitProviderSettled(t, device)
+	kept.closeForClientLimit()
+	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
+		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)
+	}
 }
 
 // The notice of a hold, the same on every platform: it shows only while a

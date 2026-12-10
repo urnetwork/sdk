@@ -179,6 +179,12 @@ typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const cha
 void urnet_invoke_dns_resolver_settings_change(urnet_dns_resolver_settings_change_cb cb, void* user_data, const char* dns_resolver_settings_json);
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
 void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb cb, void* user_data, const char* dns_resolver_status_json);
+typedef void (*urnet_earnings_email_view_cb)(void* user_data, const char* view_json, const char* error_code);
+void urnet_invoke_earnings_email_view(urnet_earnings_email_view_cb cb, void* user_data, const char* view_json, const char* error_code);
+typedef void (*urnet_epoch_earnings_email_get_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_epoch_earnings_email_get(urnet_epoch_earnings_email_get_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_epoch_earnings_email_set_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_epoch_earnings_email_set(urnet_epoch_earnings_email_set_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_exit_filter_status_change_cb)(void* user_data, const char* exit_filter_status);
 void urnet_invoke_exit_filter_status_change(urnet_exit_filter_status_change_cb cb, void* user_data, const char* exit_filter_status);
 typedef void (*urnet_extender_provide_status_change_cb)(void* user_data, const char* status_json);

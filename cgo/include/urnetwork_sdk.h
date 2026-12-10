@@ -86,7 +86,7 @@ bool urnet_device_local_key_material_get_provide_tls_certificate_pem(uint64_t se
 bool urnet_device_local_key_material_get_provide_tls_private_key_pem(uint64_t self, uint8_t* out, int32_t* inout_len);
 bool urnet_device_local_key_material_get_extender_key_seed(uint64_t self, uint8_t* out, int32_t* inout_len);
 
-/* post quantum identity (canonical identicon raster + raw identity key) */
+/* identity key screens (canonical identicon raster + raw Ed25519 identity key) */
 bool urnet_render_identicon_png(const uint8_t* input, int32_t input_len, int32_t size, uint8_t* out, int32_t* inout_len, char** out_error);
 bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* inout_len);
 
@@ -121,12 +121,6 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_APPEARANCE_AUTO "auto"
 #define URNET_APPEARANCE_DARK "dark"
 #define URNET_APPEARANCE_LIGHT "light"
-#define URNET_APPROVAL_PAGE_FETCH_BAD_STATUS "bad-status"
-#define URNET_APPROVAL_PAGE_FETCH_BAD_URL "bad-url"
-#define URNET_APPROVAL_PAGE_FETCH_FETCHED "fetched"
-#define URNET_APPROVAL_PAGE_FETCH_NO_CONNECTION "no-connection"
-#define URNET_APPROVAL_PAGE_FETCH_TOO_SLOW "too-slow"
-#define URNET_APPROVAL_PAGE_FETCH_UNREADABLE "unreadable"
 #define URNET_APP_PROVIDER_STATUS_OFF "off"
 #define URNET_APP_PROVIDER_STATUS_RUNNING "running"
 #define URNET_APP_PROVIDER_STATUS_STARTING "starting"
@@ -461,6 +455,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_DNS_RESOLVER_VERIFICATION_NOT_FILTERING "notFiltering"
 #define URNET_DNS_RESOLVER_VERIFICATION_REJECTED "rejected"
 #define URNET_DNS_RESOLVER_VERIFICATION_UNCONFIRMED "unconfirmed"
+#define URNET_EARNINGS_EMAIL_ERROR_FAILED "failed"
+#define URNET_EARNINGS_EMAIL_ERROR_NO_EMAIL_LOGIN "no_email_login"
 #define URNET_EMOJI_TAG_MAX_COUNT 6
 #define URNET_EMOJI_TAG_REASON_EMPTY "empty"
 #define URNET_EMOJI_TAG_REASON_NOT_EMOJI "not_emoji"
@@ -721,6 +717,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PLAN_MONTHLY "monthly"
 #define URNET_PLAN_YEARLY "yearly"
 #define URNET_PLAN_YEARLY_ONBOARDING "yearly_onboarding"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_NONE "none"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_REPORT "report"
+#define URNET_PLAY_PURCHASE_REPORT_ACTION_REPORT_AND_ACKNOWLEDGE "report_and_acknowledge"
 #define URNET_POINTS_LEADERBOARD_NANO_POINTS_PER_POINT 1000000
 #define URNET_POINTS_LEADERBOARD_PAGE_SIZE 50
 #define URNET_POINTS_LEADERBOARD_SORT_BLOCKS "blocks"
@@ -859,6 +858,12 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PURCHASE_ERROR_CODE_QUOTE_EXPIRED "quote_expired"
 #define URNET_PURCHASE_ERROR_CODE_SANDBOX_PURCHASE "sandbox_purchase"
 #define URNET_PURCHASE_ERROR_CODE_UNDERPAID "underpaid"
+#define URNET_PURCHASE_REPORT_GENERATION 2
+#define URNET_PURCHASE_REPORT_OUTCOME_CREDITED "credited"
+#define URNET_PURCHASE_REPORT_OUTCOME_DEFERRED "deferred"
+#define URNET_PURCHASE_REPORT_OUTCOME_INVALID "invalid"
+#define URNET_PURCHASE_REPORT_OUTCOME_NOT_THIS_NETWORK "not_this_network"
+#define URNET_PURCHASE_REPORT_OUTCOME_WRONG_NETWORK "wrong_network"
 #define URNET_PURCHASE_REPORT_STATUS_ALREADY_CREDITED "already_credited"
 #define URNET_PURCHASE_REPORT_STATUS_CREDITED "credited"
 #define URNET_PURCHASE_REPORT_STATUS_INVALID "invalid"
@@ -1344,6 +1349,12 @@ typedef void (*urnet_dns_lookups_cb)(void* user_data);
 typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const char* dns_resolver_settings_json);
 /* DnsResolverStatusChangeListener */
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
+/* EarningsEmailViewListener */
+typedef void (*urnet_earnings_email_view_cb)(void* user_data, const char* view_json, const char* error_code);
+/* EpochEarningsEmailGetCallback */
+typedef void (*urnet_epoch_earnings_email_get_cb)(void* user_data, const char* result_json, const char* err_param);
+/* EpochEarningsEmailSetCallback */
+typedef void (*urnet_epoch_earnings_email_set_cb)(void* user_data, const char* result_json, const char* err_param);
 /* ExitFilterStatusChangeListener */
 typedef void (*urnet_exit_filter_status_change_cb)(void* user_data, const char* exit_filter_status);
 /* ExtenderProvideStatusChangeListener */
@@ -1759,9 +1770,12 @@ void urnet_account_points_view_controller_refresh(uint64_t self);
 /* ----- AccountPreferencesViewController ----- */
 
 uint64_t urnet_account_preferences_view_controller_add_allow_product_updates_listener(uint64_t self, urnet_allow_product_updates_cb listener_state_changed, void* listener_user_data);
+uint64_t urnet_account_preferences_view_controller_add_earnings_email_view_listener(uint64_t self, urnet_earnings_email_view_cb listener_earnings_email_view_changed, void* listener_user_data);
 uint64_t urnet_account_preferences_view_controller_add_product_updates_view_listener(uint64_t self, urnet_product_updates_view_cb listener_product_updates_view_changed, void* listener_user_data);
 void urnet_account_preferences_view_controller_close(uint64_t self);
 bool urnet_account_preferences_view_controller_get_allow_product_updates(uint64_t self);
+char* urnet_account_preferences_view_controller_get_earnings_email_error(uint64_t self);
+char* urnet_account_preferences_view_controller_get_earnings_email_view(uint64_t self);
 char* urnet_account_preferences_view_controller_get_product_updates_error(uint64_t self);
 char* urnet_account_preferences_view_controller_get_product_updates_view(uint64_t self);
 void urnet_account_preferences_view_controller_refresh(uint64_t self);
@@ -1769,6 +1783,7 @@ void urnet_account_preferences_view_controller_set_consent_context(uint64_t self
 void urnet_account_preferences_view_controller_start(uint64_t self);
 void urnet_account_preferences_view_controller_stop(uint64_t self);
 void urnet_account_preferences_view_controller_update_allow_product_updates(uint64_t self, bool allow);
+void urnet_account_preferences_view_controller_update_earnings_email(uint64_t self, bool checked);
 void urnet_account_preferences_view_controller_update_product_updates(uint64_t self, bool checked, const char* email, const char* surface);
 
 /* ----- AccountViewController ----- */
@@ -1845,6 +1860,8 @@ void urnet_api_create_stripe_payment_intent(uint64_t self, const char* args_json
 void urnet_api_delete_api_key(uint64_t self, const char* args_json, urnet_delete_api_key_cb callback_result, void* callback_user_data);
 void urnet_api_device_set_name(uint64_t self, const char* device_set_name_json, urnet_device_set_name_cb callback_result, void* callback_user_data);
 void urnet_api_dismiss_account_sign_in_notice(uint64_t self);
+void urnet_api_epoch_earnings_email_get(uint64_t self, urnet_epoch_earnings_email_get_cb callback_result, void* callback_user_data);
+void urnet_api_epoch_earnings_email_update(uint64_t self, const char* args_json, urnet_epoch_earnings_email_set_cb callback_result, void* callback_user_data);
 void urnet_api_find_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
 void urnet_api_find_provider_carriers(uint64_t self, const char* args_json, urnet_find_provider_carriers_cb callback_result, void* callback_user_data);
 void urnet_api_find_provider_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
@@ -1895,6 +1912,7 @@ void urnet_api_onboarding_feedback_token(uint64_t self, const char* token, int64
 void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urnet_onboarding_offer_issue_cb callback_result, void* callback_user_data);
 uint64_t urnet_api_open_account_deletion_view_controller(uint64_t self);
 uint64_t urnet_api_open_account_points_view_controller(uint64_t self);
+uint64_t urnet_api_open_account_preferences_view_controller(uint64_t self);
 uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t store);
@@ -2483,6 +2501,7 @@ void urnet_device_set_vpn_interface_while_offline(uint64_t self, bool vpn_interf
 void urnet_device_shuffle(uint64_t self);
 bool urnet_device_stop_testing_connected_providers(uint64_t self);
 int64_t urnet_device_test_connected_providers(uint64_t self);
+int64_t urnet_device_test_connected_providers_run(uint64_t self, int64_t run_id);
 bool urnet_device_upload_logs(uint64_t self, const char* feedback_id, urnet_upload_logs_cb callback_result, void* callback_user_data, char** out_error);
 
 /* ----- DeviceLocal ----- */
@@ -3687,6 +3706,7 @@ char* urnet_describe_dns_resolver_status(const char* settings_json, const char* 
 char* urnet_dns_resolver_settings_as_custom(const char* base_json);
 char* urnet_dns_resolver_settings_with_fallback(const char* base_json, bool enable_fallback);
 char* urnet_dns_resolver_settings_with_preset(const char* base_json, const char* preset_id, const char* personal_id);
+char* urnet_earnings_email_set_result_error(const char* result_json);
 char* urnet_encode_base58(const uint8_t* data, int32_t data_len);
 char* urnet_encrypt_data(const uint8_t* data, int32_t data_len, const char* nonce_base58, const char* shared_secret_base58, char** out_error);
 char* urnet_evm_mirror_ss58(const char* address);
@@ -3699,7 +3719,6 @@ char* urnet_feedback_email_reason_after_send(const char* email_reason, const cha
 char* urnet_feedback_send_args_for_form(const char* message, int64_t rating, const char* email_reason);
 bool urnet_feedback_send_enabled(const char* message, int64_t rating);
 char* urnet_feedback_send_error_kind_for(const char* result_json, const char* error_message);
-char* urnet_fetch_approval_page_descriptor(const char* descriptor_url, const char* user_agent, int64_t timeout_millis, int64_t max_body_bytes);
 char* urnet_find_provider_carriers_args_for_location(const char* location_json);
 void urnet_flush_glog(void);
 char* urnet_format_alpha(int64_t rao);
@@ -3795,6 +3814,7 @@ uint64_t urnet_new_device_local_with_key_material(uint64_t network_space, const 
 uint64_t urnet_new_device_local_with_memory_target(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, int64_t memory_target_byte_count, char** out_error);
 uint64_t urnet_new_device_local_with_provide_extender(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, bool provide_extender_enabled, bool default_provide_extender, char** out_error);
 uint64_t urnet_new_device_remote_with_defaults(uint64_t network_space, const char* by_jwt, const char* instance_id, char** out_error);
+char* urnet_new_earnings_email_view(const char* setting_json, bool updating);
 char* urnet_new_export_options(void);
 char* urnet_new_feedback_submitted_event(int64_t rating, const char* reason, const char* text);
 char* urnet_new_hotspot_proxy_device_preferences(void);
@@ -3870,6 +3890,8 @@ char* urnet_pay_sheet_disclosure_for(const char* result_json);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
 char* urnet_payment_methods(const char* assets_json, const char* items_json);
 char* urnet_plan_account_name(const char* network_name, bool guest);
+char* urnet_play_purchase_report_action(bool purchased, bool acknowledged, bool linked_to_account, bool has_persisted_proof, const char* reported_terminal_status, int64_t reported_generation);
+char* urnet_play_purchase_report_outcome(const char* status, bool linked_to_account);
 char* urnet_points_leaderboard_key_of(const char* row_json);
 char* urnet_points_leaderboard_scroll_label(int64_t rank, int64_t total);
 int64_t urnet_points_to_nano_points(double points);
@@ -3965,6 +3987,7 @@ char* urnet_vless_flows(void);
 char* urnet_vless_networks(void);
 char* urnet_vless_securities(void);
 char* urnet_vless_settings_link(const char* settings_json);
+char* urnet_welcome_offer_apple_redeem_code(const char* apple_offer_code, int64_t expires_at_unix_millis, int64_t now_unix_millis);
 bool urnet_welcome_offer_shows(const char* variant, bool available);
 char* urnet_widget_unpaid_data_provided_for_provider_status(const char* result_json);
 bool urnet_write_heap_profile(const char* path, char** out_error);
@@ -4214,6 +4237,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   HasSpeed: boolean
  *   SpeedMbps: number
  *   Slow: boolean
+ *   Legacy: boolean
  *   Removable: boolean
  *   Indicator: string
  *   IndicatorProgress: number
@@ -4241,12 +4265,6 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ApiError (json):
  *   code?: string
  *   message: string
- */
-
-/* ApprovalPageFetch (json):
- *   Outcome: string
- *   ContentType: string
- *   Body: string
  */
 
 /* AuthCodeCreateArgs (json):
@@ -5526,12 +5544,38 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   BlockedCount: number
  */
 
+/* EarningsEmailView (json):
+ *   Shown: boolean
+ *   Checked: boolean
+ *   Updating: boolean
+ */
+
 /* EmojiTagValidation (json):
  *   ok: boolean
  *   count: number
  *   normalized: string
  *   reason: string
  *   message: string
+ */
+
+/* EpochEarningsEmailResult (json):
+ *   email_login?: boolean
+ *   epoch_earnings_email?: boolean
+ */
+
+/* EpochEarningsEmailSetArgs (json):
+ *   epoch_earnings_email: boolean
+ */
+
+/* EpochEarningsEmailSetError (json):
+ *   code: string
+ *   message?: string
+ */
+
+/* EpochEarningsEmailSetResult (json):
+ *   email_login?: boolean
+ *   epoch_earnings_email?: boolean
+ *   error?: EpochEarningsEmailSetError | null
  */
 
 /* Exit (json):
@@ -5576,6 +5620,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   TestStartedMillis: number
  *   TestLatencyProgress: number
  *   TestSpeedProgress: number
+ *   TestRunId: number
+ *   TestSpeedConnecting: boolean
+ *   TestLegacy: boolean
  */
 
 /* ExitList (json):
@@ -7115,6 +7162,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Indicator: string
  *   IndicatorProgress: number
  *   Tone: string
+ *   Legacy: boolean
  */
 
 /* ProviderSpeedResultList (json):

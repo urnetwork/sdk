@@ -349,6 +349,18 @@ void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb
 	cb(user_data, dns_resolver_status_json);
 }
 
+void urnet_invoke_earnings_email_view(urnet_earnings_email_view_cb cb, void* user_data, const char* view_json, const char* error_code) {
+	cb(user_data, view_json, error_code);
+}
+
+void urnet_invoke_epoch_earnings_email_get(urnet_epoch_earnings_email_get_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_epoch_earnings_email_set(urnet_epoch_earnings_email_set_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_exit_filter_status_change(urnet_exit_filter_status_change_cb cb, void* user_data, const char* exit_filter_status) {
 	cb(user_data, exit_filter_status);
 }

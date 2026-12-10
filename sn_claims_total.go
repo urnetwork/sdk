@@ -1,3 +1,5 @@
+//go:build !ios_extension
+
 package sdk
 
 // The v1 claims total Earnings shows (owner, 2026-12-08, through the

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -258,7 +259,7 @@ func TestSpeedDownloadSocketsDownloadThroughTheRemoteRoute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	sentBefore := network.nat.packets.Load()
-	speed, err := speedDownload(ctx, pin, sockets.dial, address, settings, time.Now, nil)
+	speed, err := speedDownload(ctx, pin, sockets.dial, address, settings, settings.ConnectTimeout, time.Now, nil)
 	if err != nil || speed <= 0 {
 		t.Fatalf("speed %v: %v", speed, err)
 	}
@@ -323,5 +324,139 @@ func TestSpeedDownloadExitsSkipsARemovedProvider(t *testing.T) {
 		if exit.TestState != "" || exit.TestStartedMillis != 0 {
 			t.Fatalf("a removed provider reported the pass: %+v", exit)
 		}
+	}
+}
+
+// Records the lines logged at the default level, with every verbose level off,
+// as a phone's device process logs by default.
+type testingSpeedLogLogger struct {
+	stateLock sync.Mutex
+	lines     []string
+}
+
+func (self *testingSpeedLogLogger) record(line string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.lines = append(self.lines, line)
+}
+
+func (self *testingSpeedLogLogger) Info(args ...any) { self.record(fmt.Sprint(args...)) }
+func (self *testingSpeedLogLogger) Infof(format string, args ...any) {
+	self.record(fmt.Sprintf(format, args...))
+}
+func (self *testingSpeedLogLogger) Warningf(format string, args ...any) {
+	self.record(fmt.Sprintf(format, args...))
+}
+func (self *testingSpeedLogLogger) Errorf(format string, args ...any) {
+	self.record(fmt.Sprintf(format, args...))
+}
+func (self *testingSpeedLogLogger) V(level int32) connect.Verbose {
+	return testingSpeedLogVerbose{}
+}
+
+func (self *testingSpeedLogLogger) all() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return append([]string(nil), self.lines...)
+}
+
+type testingSpeedLogVerbose struct{}
+
+func (self testingSpeedLogVerbose) Enabled() bool                    { return false }
+func (self testingSpeedLogVerbose) Info(args ...any)                 {}
+func (self testingSpeedLogVerbose) Infof(format string, args ...any) {}
+
+// A dial error the network reports as a timeout.
+type testingSpeedDialTimeout struct{}
+
+func (testingSpeedDialTimeout) Error() string   { return "i/o timeout" }
+func (testingSpeedDialTimeout) Timeout() bool   { return true }
+func (testingSpeedDialTimeout) Temporary() bool { return true }
+
+// A pass's downloads that end with no speed say how at the default level, by
+// count: a provider that answered no connection before the download's timeout,
+// one that refused it, one that answered with no measurable body, one whose
+// body was too little, and one the pass skipped, beside the one measured. On a
+// phone's default log level each of those ended silently: the row showed no
+// speed after a ring that filled on the timeout, and nothing in an uploaded
+// log told a provider that never answered the synthetic speed range from a
+// slow or a refused one.
+func TestSpeedDownloadExitsLogHowTheirDownloadsEnded(t *testing.T) {
+	measured, unanswered, deadlined, refused, cutOff, tooLittle, skipped :=
+		connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId(), connect.NewId()
+	providerIds := []connect.Id{measured, unanswered, deadlined, refused, cutOff, tooLittle, skipped}
+	measurements := []*connect.ExitMeasurement{}
+	for _, providerId := range providerIds {
+		measurements = append(measurements, &connect.ExitMeasurement{ProviderClientId: providerId, SampleCount: 5})
+	}
+	settings := defaultSpeedDownloadSettings()
+	settings.ByteCount = 4 * 32 * 1024
+	settings.ReadDuration = 0
+	settings.MinByteCount = 2 * 32 * 1024
+
+	speedCheck := newDeviceSpeedCheck(defaultDeviceSpeedCheckSettings())
+	speedCheck.begin(providerIds, time.UnixMilli(1_700_000_000_000))
+	for _, measurement := range measurements {
+		speedCheck.latencyMeasured(measurement)
+	}
+
+	pinned := map[netip.Addr]connect.Id{}
+	pin := func(destination netip.Addr, providerClientId connect.Id) func() {
+		pinned[destination] = providerClientId
+		return func() {
+			delete(pinned, destination)
+		}
+	}
+	requests := make(chan string, len(providerIds))
+	chunk := 32 * 1024
+	dial := func(ctx context.Context, address string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, err
+		}
+		switch pinned[netip.MustParseAddr(host)] {
+		case unanswered:
+			// the connection's timeout, as a tun dial reports it
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: testingSpeedDialTimeout{}}
+		case deadlined:
+			// the download's own deadline, as a dial that waited on it reports it
+			return nil, fmt.Errorf("connect: %w", context.DeadlineExceeded)
+		case refused:
+			return nil, errors.New("connection was refused")
+		case skipped:
+			// removed while its download dials: the dial ends with the download
+			speedCheck.skip(skipped)
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		client, server := net.Pipe()
+		switch pinned[netip.MustParseAddr(host)] {
+		case cutOff:
+			testingSpeedServer(t, server, "403 Forbidden", 0, nil, requests)
+		case tooLittle:
+			testingSpeedServer(t, server, "200 OK", 2*chunk, []int{chunk, chunk}, requests)
+		default:
+			testingSpeedServer(t, server, "200 OK", 4*chunk, []int{chunk, chunk, chunk, chunk}, requests)
+		}
+		return client, nil
+	}
+
+	logger := &testingSpeedLogLogger{}
+	speeds := speedDownloadExits(context.Background(), measurements, pin, dial, settings, testingStepClock(100*time.Millisecond), logger, speedCheck)
+	if len(speeds) != 1 || speeds[measured] <= 0 {
+		t.Fatalf("speeds %v: only the first exit measures", speeds)
+	}
+	want := "[speed]downloads=7 measured=1 no_answer=2 refused=1 cut_off=1 too_little=1 unrouted=0 ended=1\n"
+	if lines := logger.all(); !slices.Equal(lines, []string{want}) {
+		t.Fatalf("logged %q, want the one line %q", lines, want)
+	}
+
+	// a pass that downloads nothing logs nothing
+	logger = &testingSpeedLogLogger{}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	speedDownloadExits(ctx, measurements, pin, dial, settings, time.Now, logger, nil)
+	if lines := logger.all(); len(lines) != 0 {
+		t.Fatalf("a pass with no download logged %q", lines)
 	}
 }

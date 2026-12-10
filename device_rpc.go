@@ -135,6 +135,12 @@ type deviceRpcSettings struct {
 	// past it the oldest are dropped. Non-positive keeps every one.
 	HotspotProxyDeviceEventQueueSize int
 
+	// Called by each sync with no lock held, after the device's state is in
+	// and before the space takes the post quantum setting of the profile it
+	// synced (syncSpacePostQuantumEncryption). Tests hold the sync there. nil
+	// outside tests.
+	testingBeforeSyncSpacePostQuantum func()
+
 	// RpcVersion is the device rpc wire version a DeviceRemote puts on its
 	// sync request. Always DeviceRpcVersion in production; per-settings rather
 	// than a package global only so a test can stand up a remote from an
@@ -1192,7 +1198,8 @@ func (self *DeviceRemote) run() {
 				self.recordPendingSettingWritesWithLock()
 				self.contractStatusRevision++
 				self.syncError = ""
-				self.remoteConnected = true
+				// connected, and the waiters woken, only below, once the space
+				// holds to the profile this sync brought
 				if self.settings.BrowserStateOnly {
 					self.browserService = service
 				} else {
@@ -1222,6 +1229,26 @@ func (self *DeviceRemote) run() {
 					// during this sync stands (device_remote_ingress_dns.go)
 					self.state.IngressDns = syncRequest.State.IngressDns
 				}
+			}()
+			// the device's profile is known now: this process's dials and
+			// lookups follow its post quantum setting, before the sync is
+			// published, so whoever it wakes (waitForSync, GetRemoteConnected)
+			// finds the space holding to it. The space is called with no lock
+			// held, which is why the sync is published in two steps.
+			if self.settings.testingBeforeSyncSpacePostQuantum != nil {
+				self.settings.testingBeforeSyncSpacePostQuantum()
+			}
+			self.syncSpacePostQuantumEncryption()
+			// published: connected, and its waiters woken, unless a close took
+			// this connection's service meanwhile (closeService,
+			// closeServiceInstance), which leaves it disconnected
+			func() {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				if self.service != service && self.browserService != service {
+					return
+				}
+				self.remoteConnected = true
 				self.syncMonitor.NotifyAll()
 			}()
 			restoreState = false
@@ -1459,6 +1486,21 @@ func (self *DeviceRemote) SetPerformanceProfile(performanceProfile *PerformanceP
 			return nil
 		},
 	)
+	// the pending write is the known profile from here
+	self.syncSpacePostQuantumEncryption()
+}
+
+// Hands the post quantum setting of the profile the remote knows to its space,
+// whose key exchange policy holds this process's platform dials and
+// control-name lookups to it (NetworkSpace.setDevicePostQuantumEncryption).
+// Before the remote knows the device's profile, the space keeps its default.
+// Called with no lock held.
+func (self *DeviceRemote) syncSpacePostQuantumEncryption() {
+	performanceProfile, known := self.knownPerformanceProfile()
+	if !known {
+		return
+	}
+	self.networkSpace.setDevicePostQuantumEncryption(self, performanceProfile != nil && performanceProfile.PostQuantumEncryption)
 }
 
 // The profile the remote holds without asking the device: a pending write,
@@ -1500,7 +1542,7 @@ func (self *DeviceRemote) GetPerformanceProfile() *PerformanceProfile {
 			if !changed {
 				return nil
 			}
-			return deviceRemoteTellWithLock(
+			tell := deviceRemoteTellWithLock(
 				self,
 				self.performanceProfileChangeListeners,
 				self.performanceProfileWithLock,
@@ -1508,6 +1550,13 @@ func (self *DeviceRemote) GetPerformanceProfile() *PerformanceProfile {
 					listener.PerformanceProfileChanged(clonePerformanceProfile(performanceProfile))
 				},
 			)
+			// after the lock, as the tell
+			return func() {
+				self.syncSpacePostQuantumEncryption()
+				if tell != nil {
+					tell()
+				}
+			}
 		},
 	)
 	return self.performanceProfileWithLock()
@@ -4240,6 +4289,8 @@ func (self *DeviceRemote) Close() {
 		self.stateLock.Lock()
 		self.closed = true
 		self.stateLock.Unlock()
+		// the space's policy no longer follows this remote
+		self.networkSpace.removeDevicePostQuantumEncryption(self)
 		self.cancel()
 		if self.securityPolicyMonitor != nil {
 			self.securityPolicyMonitor.Close()
@@ -4828,6 +4879,7 @@ func (self *DeviceRemote) performanceProfileReported(performanceProfile *Perform
 		self.lastKnownState.PerformanceProfile.Set(performanceProfile)
 		return listenerList(self.performanceProfileChangeListeners)
 	}()
+	self.syncSpacePostQuantumEncryption()
 	for _, performanceProfileChangeListener := range listenerList {
 		connect.HandleError(func() {
 			performanceProfileChangeListener.PerformanceProfileChanged(
@@ -7354,6 +7406,34 @@ func (self *DeviceRemote) TestConnectedProviders() int32 {
 	return exitCount
 }
 
+// TestConnectedProvidersRun starts a speed check pass of the run in the device
+// process (DeviceLocal.TestConnectedProvidersRun) and returns the run whose
+// pass runs; -1 while the rpc is down or when none can run. A device process
+// too old to have runs starts a pass with none (TestConnectedProviders):
+// answered 0, a pass whose exits carry no run.
+func (self *DeviceRemote) TestConnectedProvidersRun(runId int64) int64 {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return speedCheckRunNone
+	}
+	run, err := deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (int64, error) {
+		run, err := rpcCallAllowMissingMethod[int64](rpcService, "DeviceLocalRpc.TestConnectedProvidersRun", runId, rpcCleanup)
+		if err == nil || !rpcMissingMethodError(err) {
+			return run, err
+		}
+		exitCount, err := rpcCallNoArgAllowMissingMethod[int32](rpcService, "DeviceLocalRpc.TestConnectedProviders", rpcCleanup)
+		if err != nil || exitCount == 0 {
+			return speedCheckRunNone, err
+		}
+		return 0, nil
+	})
+	if err != nil {
+		return speedCheckRunNone
+	}
+	return run
+}
+
 func (self *DeviceRemote) ProbeAllExits() int32 {
 	defer self.lockCommandAfterWrites()()
 
@@ -9826,6 +9906,10 @@ type ExitRpc struct {
 	TestStartedMillis       int64
 	TestLatencyProgress     float64
 	TestSpeedProgress       float64
+	// absent from a device process too old to have them: 0 and false
+	TestRunId           int64
+	TestSpeedConnecting bool
+	TestLegacy          bool
 }
 
 func newExitRpc(exit *Exit) *ExitRpc {
@@ -9872,6 +9956,9 @@ func newExitRpc(exit *Exit) *ExitRpc {
 		TestStartedMillis:                exit.TestStartedMillis,
 		TestLatencyProgress:              exit.TestLatencyProgress,
 		TestSpeedProgress:                exit.TestSpeedProgress,
+		TestRunId:                        exit.TestRunId,
+		TestSpeedConnecting:              exit.TestSpeedConnecting,
+		TestLegacy:                       exit.TestLegacy,
 	}
 	if exit.ClientId != nil {
 		exitRpc.ClientId = exit.ClientId.toConnectId()
@@ -9928,6 +10015,9 @@ func (self *ExitRpc) toExit() *Exit {
 		TestStartedMillis:                self.TestStartedMillis,
 		TestLatencyProgress:              self.TestLatencyProgress,
 		TestSpeedProgress:                self.TestSpeedProgress,
+		TestRunId:                        self.TestRunId,
+		TestSpeedConnecting:              self.TestSpeedConnecting,
+		TestLegacy:                       self.TestLegacy,
 	}
 }
 
@@ -10265,6 +10355,26 @@ func rpcCallNoArgAllowMissingMethod[T any](
 	var r T
 	service.log.Infof("[rpc]%s", name)
 	err := service.Call(name, noarg, &r)
+	if err != nil {
+		service.log.Infof("[rpc]%s err = %s", name, err)
+		if !rpcMissingMethodError(err) {
+			cleanup()
+		}
+	}
+	return r, err
+}
+
+// rpcCall for a command an older peer may not have, whose caller falls back to
+// the older command it replaced (DeviceRemote.TestConnectedProvidersRun): the
+// missing method keeps the session, as in rpcCallNoArgAllowMissingMethod, and
+// every other error tears it down.
+func rpcCallAllowMissingMethod[T any](service *rpcClient, name string, arg any, cleanup func()) (T, error) {
+	if arg == nil {
+		panic("rpc cannot have nil args")
+	}
+	var r T
+	service.log.Infof("[rpc]%s", name)
+	err := service.Call(name, arg, &r)
 	if err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
 		if !rpcMissingMethodError(err) {
@@ -13641,6 +13751,11 @@ func (self *DeviceLocalRpc) ProbeAllExits(_ RpcNoArg, probeCount *int32) error {
 
 func (self *DeviceLocalRpc) TestConnectedProviders(_ RpcNoArg, exitCount *int32) error {
 	*exitCount = self.deviceLocal.TestConnectedProviders()
+	return nil
+}
+
+func (self *DeviceLocalRpc) TestConnectedProvidersRun(runId int64, run *int64) error {
+	*run = self.deviceLocal.TestConnectedProvidersRun(runId)
 	return nil
 }
 

@@ -1074,3 +1074,35 @@ func TestAdvancedSettingsAChangeOfTheChipsAloneReachesTheBinding(t *testing.T) {
 		return len(snapshot.Chips.getAll()) == 0
 	})
 }
+
+// A legacy provider's row reaches the panel: Legacy, done with its latency and
+// no speed, in the warning tone, and the panel's Remove slow and legacy
+// providers has it to remove.
+func TestAdvancedSettingsSpeedRowsCarryLegacy(t *testing.T) {
+	a, legacy := NewId(), NewId()
+	device := newTestingAdvancedSettingsDevice(a, legacy)
+	legacyExit := testingProgressExit(legacy, 200, ProviderSpeedStateDone, 35, 0)
+	legacyExit.TestLegacy = true
+	legacyExit.TestSpeedProgress = 1
+	device.steps = [][]*Exit{{
+		testingProgressExit(a, 200, ProviderSpeedStateDone, 30, 3_000_000),
+		legacyExit,
+	}}
+	panel := newTestingAdvancedSettings(t, device)
+	panel.load(t)
+
+	panel.vc.TestConnectedProviders()
+	snapshot := panel.listener.until(t, "the end of the test", func(snapshot *AdvancedSettingsSnapshot) bool {
+		return !snapshot.SpeedRunning && snapshot.SpeedTested
+	})
+	if row := testingAdvancedRow(snapshot, legacy); !row.Legacy || row.Slow || row.HasSpeed || !row.HasLatency ||
+		row.LatencyMillis != 35 || row.Tone != ProviderSpeedToneWarning || row.Indicator != ProviderSpeedIndicatorNone {
+		t.Fatalf("the legacy row: %+v", row)
+	}
+	if row := testingAdvancedRow(snapshot, a); row.Legacy || !row.HasSpeed {
+		t.Fatalf("a provider that answered: %+v", row)
+	}
+	if !snapshot.SpeedHasSlowProviders {
+		t.Fatal("nothing for Remove slow and legacy providers")
+	}
+}

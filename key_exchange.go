@@ -4,6 +4,18 @@ package sdk
 // net_key_exchange.go): the app's connections to the platform's own servers use
 // a key exchange with a post-quantum part, or are closed before anything is sent
 // on them.
+//
+// The policy follows the post quantum setting of the devices of the space
+// (PerformanceProfile.PostQuantumEncryption, owner 2026-12-09 D2 and D3): while
+// any device of the space has it on, a plain key exchange is never allowed,
+// however long the platform answers plain, and the space's DoH lookups take only
+// resolvers that settle on the hybrid. With every device's setting off, the
+// policy falls back after a minute of plain answers as before. A space with no
+// device holds to the default profile's setting, on, apart from the space a
+// cloud host shares among its hosted devices, which run without it. The devices'
+// own DoH, the tunnel's and the sockets', read their device's setting directly.
+// A resolver list with no hybrid resolver, a preset a user chose, is carried
+// plain and counted rather than failing (connect net_http_doh_key_exchange.go).
 
 import (
 	"crypto/tls"
@@ -64,9 +76,68 @@ func newSpaceKeyExchangePolicy(
 	)
 }
 
+// The post quantum setting of a space with no device: the default profile's
+// (DefaultPostQuantumEncryption), and off for the space a cloud host shares
+// among its hosted devices, which run without it
+// (DeviceLocal.hostedSafePerformanceProfile).
+func spaceDefaultPostQuantumEncryption(hostedIncompatible bool) bool {
+	return !hostedIncompatible && DefaultPostQuantumEncryption
+}
+
+// Records the post quantum setting of a device of the space, a DeviceLocal or
+// the DeviceRemote of an app process, and sets the space's key exchange policy
+// from the settings of all of them: post-quantum is required while any device
+// of the space has the setting on, since the space's dials and lookups carry
+// each device's traffic, and with no device as the default has it
+// (spaceDefaultPostQuantumEncryption). The policy reads it at its next check,
+// so the next dial and the next lookup hold to it. A nil space ignores it.
+func (self *NetworkSpace) setDevicePostQuantumEncryption(device any, postQuantumEncryption bool) {
+	if self == nil {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.devicePostQuantumEncryptions == nil {
+		self.devicePostQuantumEncryptions = map[any]bool{}
+	}
+	self.devicePostQuantumEncryptions[device] = postQuantumEncryption
+	self.updatePostQuantumRequiredWithLock()
+}
+
+// Forgets the setting of a device that closed (setDevicePostQuantumEncryption).
+func (self *NetworkSpace) removeDevicePostQuantumEncryption(device any) {
+	if self == nil {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	delete(self.devicePostQuantumEncryptions, device)
+	self.updatePostQuantumRequiredWithLock()
+}
+
+// Sets the policy from the devices' settings. Must be called with stateLock:
+// the store is an atomic one, which takes no lock and calls nothing, so the
+// order of two changes is the order of their stores.
+func (self *NetworkSpace) updatePostQuantumRequiredWithLock() {
+	required := spaceDefaultPostQuantumEncryption(self.hostedIncompatible)
+	if 0 < len(self.devicePostQuantumEncryptions) {
+		required = false
+		for _, postQuantumEncryption := range self.devicePostQuantumEncryptions {
+			required = required || postQuantumEncryption
+		}
+	}
+	self.clientStrategy.KeyExchangePolicy().SetPostQuantumRequired(required)
+	// and the post-quantum check of the platform's servers (platform_auth.go)
+	self.clientStrategy.PlatformAuthPolicy().SetPostQuantum(required)
+}
+
 // Logs what the space's key exchange policy saw, for the logs a user sends with
 // feedback: how the platform's servers answered, and how many hellos got no
 // answer, whole and in pieces, which tells a network that drops large ones.
+// With them, what post quantum held: the plain answers refused only because it
+// is on, and the DoH connections it refused and the lookups carried plain
+// because none of their resolvers offers the hybrid, by the path of the dial
+// (connect net_http_doh_key_exchange.go).
 func logKeyExchangeStats(clientStrategy *connect.ClientStrategy, log connect.Logger) {
 	if clientStrategy == nil || clientStrategy.KeyExchangePolicy() == nil {
 		return
@@ -83,5 +154,19 @@ func logKeyExchangeStats(clientStrategy *connect.ClientStrategy, log connect.Log
 		stats.DirectUnansweredCount,
 		stats.FragmentedAnsweredCount,
 		stats.FragmentedUnansweredCount,
+	)
+	dohStats := connect.GetDohKeyExchangeStats()
+	log.Infof(
+		"[net]post quantum on=%t: plain refused past the fallback=%d; doh refused host=%d tun=%d caller=%d unknown=%d, lookups carried plain for no hybrid resolver host=%d tun=%d caller=%d unknown=%d",
+		clientStrategy.KeyExchangePolicy().PostQuantumRequired(),
+		stats.PlainRequiredRefusedCount,
+		dohStats.HostRefusedCount,
+		dohStats.TunRefusedCount,
+		dohStats.CallerRefusedCount,
+		dohStats.UnknownRefusedCount,
+		dohStats.HostPlainLookupCount,
+		dohStats.TunPlainLookupCount,
+		dohStats.CallerPlainLookupCount,
+		dohStats.UnknownPlainLookupCount,
 	)
 }

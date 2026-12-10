@@ -130,6 +130,12 @@ func (d *DeviceLocal) privateSocketTun(
 	}
 	settings := tunSettings()
 	settings.Log = d.logger()
+	// the sockets' lookups hold to the device's post quantum setting, read
+	// at each lookup (connect DohSettings.PostQuantumRequired)
+	if settings.DohSettings == nil {
+		settings.DohSettings = connect.DefaultDohSettings()
+	}
+	settings.DohSettings.PostQuantumRequired = d.postQuantumEncryption.Load
 	// All resolver traffic uses this same device. In particular, never use
 	// the host resolver fallback while a provider is unavailable.
 	resolver := socketResolverSettings(d.dnsResolverSettingsWithLock())

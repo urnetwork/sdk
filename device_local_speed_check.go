@@ -9,15 +9,31 @@ package sdk
 //
 // The pass reports each provider's progress on its exits as it goes
 // (GetExits, Exit.Test*): its state (ProviderSpeedState*), its latency once
-// measured, its speed once downloaded, the time the pass started, and the
-// time it completed, 0 while it runs. Each measurement's progress runs from 0
-// to 1 and never back: the latency's, the pings done (answered or not) of
-// those planned; the download's, the further along of the bytes received
-// against those asked for, the time since the first byte against the longest
-// read, and the time since the download started against its timeout, under 1
-// until the download ends. The speed check view controller starts
-// a pass and reads the exits for its rows, so a remote device needs only the
-// start call and the exits it already reads.
+// measured, its speed once downloaded, the run that started the pass, the
+// time the pass started, and the time it completed, 0 while it runs. Each
+// measurement's progress runs from 0 to 1 and never back: the latency's, the
+// pings done (answered or not) of those planned; the download's, the bytes
+// received against those asked for, under 1 until the download ends (owner,
+// 2026-12-09: "Fill on data only"). Until its download's first byte the
+// provider is connecting (Exit.TestSpeedConnecting), its progress unmoved.
+// The speed check view controller starts a pass and reads the exits for its
+// rows, so a remote device needs only the start call and the exits it
+// already reads.
+//
+// The run (Exit.TestRunId): the speed check view controller starts a pass
+// with an id of its own (DeviceLocal.TestConnectedProvidersRun) and takes
+// only the exits of that run, so an earlier pass, as a remote device's last
+// read of the exits may still hold it, is never taken for its own.
+//
+// Legacy (owner, 2026-12-09: "show them as speed test not supported ... just
+// call it a legacy as soon as we know"): a provider that does not serve the
+// synthetic speed range answers no connection to it, or refuses it. The
+// first of its downloads whose connection is not answered within the connect
+// budget (speedDownloadSettings.ConnectTimeout), or is refused, marks the
+// provider legacy at once: its test is done, with its latency, no speed and
+// its progress complete, and its later downloads are skipped. A connection
+// the range answers that then measures nothing (cut off, too little) is the
+// provider's download failing, not legacy: the provider serves the range.
 //
 // A provider removed during the pass (RemoveConnectedProvider) skips the rest
 // of its test: a download in flight is canceled, a later one never starts,
@@ -25,6 +41,8 @@ package sdk
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -89,7 +107,10 @@ type deviceSpeedCheck struct {
 // check's running pass, so the reports of a pass that was stopped never touch
 // the next one.
 type deviceSpeedCheckPass struct {
-	check       *deviceSpeedCheck
+	check *deviceSpeedCheck
+	// the run that started the pass (Exit.TestRunId), 0 for a pass started
+	// with none
+	runId       int64
 	startedTime time.Time
 	// zero while the pass runs
 	finishedTime time.Time
@@ -118,6 +139,8 @@ type deviceSpeedCheckProvider struct {
 	downloadByteCount     int64
 	// removed during the pass: the rest of its test is skipped
 	skipped bool
+	// does not serve the synthetic speed range (see the file comment)
+	legacy bool
 	// cancels its download in flight
 	cancelDownload context.CancelFunc
 }
@@ -131,12 +154,12 @@ func newDeviceSpeedCheck(settings *deviceSpeedCheckSettings) *deviceSpeedCheck {
 
 // Claims the next pass over the providers, each waiting; false while one runs.
 func (self *deviceSpeedCheck) begin(providerClientIds []connect.Id, startedTime time.Time) bool {
-	return self.beginPass(providerClientIds, startedTime, func() {}) != nil
+	return self.beginPass(providerClientIds, startedTime, func() {}, 0) != nil
 }
 
-// Claims the next pass over the providers, each waiting, which cancel stops;
-// nil while one runs.
-func (self *deviceSpeedCheck) beginPass(providerClientIds []connect.Id, startedTime time.Time, cancel context.CancelFunc) *deviceSpeedCheckPass {
+// Claims the next pass of the run over the providers, each waiting, which
+// cancel stops; nil while one runs.
+func (self *deviceSpeedCheck) beginPass(providerClientIds []connect.Id, startedTime time.Time, cancel context.CancelFunc, runId int64) *deviceSpeedCheckPass {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.running {
@@ -145,6 +168,7 @@ func (self *deviceSpeedCheck) beginPass(providerClientIds []connect.Id, startedT
 	self.running = true
 	pass := &deviceSpeedCheckPass{
 		check:       self,
+		runId:       runId,
 		startedTime: startedTime,
 		cancel:      cancel,
 		providers:   map[connect.Id]*deviceSpeedCheckProvider{},
@@ -154,6 +178,16 @@ func (self *deviceSpeedCheck) beginPass(providerClientIds []connect.Id, startedT
 	}
 	self.pass = pass
 	return pass
+}
+
+// The run of the running pass, and whether one runs.
+func (self *deviceSpeedCheck) runningRunId() (int64, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.running || self.pass == nil {
+		return 0, false
+	}
+	return self.pass.runId, true
 }
 
 // The running pass, nil for none.
@@ -202,6 +236,12 @@ func (self *deviceSpeedCheck) downloadRead(providerClientId connect.Id, bodyByte
 func (self *deviceSpeedCheck) downloadMeasured(providerClientId connect.Id, bytesPerSecond float64, measured bool) {
 	if pass := self.runningPass(); pass != nil {
 		pass.downloadMeasured(providerClientId, bytesPerSecond, measured)
+	}
+}
+
+func (self *deviceSpeedCheck) downloadLegacy(providerClientId connect.Id) {
+	if pass := self.runningPass(); pass != nil {
+		pass.downloadLegacy(providerClientId)
 	}
 }
 
@@ -273,18 +313,21 @@ func (self *deviceSpeedCheckPass) latencyMeasured(measurement *connect.ExitMeasu
 
 // The provider's download starts: returns its own context, which skipping the
 // provider or stopping the pass cancels, or false to skip it, as for a
-// provider that answered no ping.
+// provider that answered no ping or is legacy. The download connects until
+// its first byte.
 func (self *deviceSpeedCheckPass) downloadStarting(ctx context.Context, providerClientId connect.Id) (context.Context, bool) {
 	self.check.stateLock.Lock()
 	defer self.check.stateLock.Unlock()
 	provider := self.runningProviderWithLock(providerClientId)
-	if provider == nil || provider.state == ProviderSpeedStateNoAnswer {
+	if provider == nil || provider.state == ProviderSpeedStateNoAnswer || provider.legacy {
 		return ctx, false
 	}
 	downloadCtx, cancel := context.WithCancel(ctx)
 	provider.cancelDownload = cancel
 	provider.state = ProviderSpeedStateTestingSpeed
 	provider.downloadStartTime = self.check.now()
+	provider.downloadFirstReadTime = time.Time{}
+	provider.downloadByteCount = 0
 	return downloadCtx, true
 }
 
@@ -303,28 +346,27 @@ func (self *deviceSpeedCheckPass) downloadRead(providerClientId connect.Id, body
 	}
 }
 
-// How far along the provider's download is at now (see the file comment).
-// Must be called with the check's stateLock.
-func (self *deviceSpeedCheck) speedProgressWithLock(provider *deviceSpeedCheckProvider, now time.Time) float64 {
+// How far along the provider's download is (see the file comment): the bytes
+// of its body against those asked for, nothing for the time it has run. Must
+// be called with the check's stateLock.
+func (self *deviceSpeedCheck) speedProgressWithLock(provider *deviceSpeedCheckProvider) float64 {
 	if provider.state != ProviderSpeedStateTestingSpeed {
 		return provider.speedProgress
 	}
 	progress := 0.0
-	if settings := self.settings.DownloadSettings; settings != nil {
-		if 0 < settings.ByteCount {
-			progress = max(progress, float64(provider.downloadByteCount)/float64(settings.ByteCount))
-		}
-		if 0 < settings.ReadDuration && !provider.downloadFirstReadTime.IsZero() {
-			progress = max(progress, now.Sub(provider.downloadFirstReadTime).Seconds()/settings.ReadDuration.Seconds())
-		}
-		if 0 < settings.Timeout && !provider.downloadStartTime.IsZero() {
-			progress = max(progress, now.Sub(provider.downloadStartTime).Seconds()/settings.Timeout.Seconds())
-		}
+	if settings := self.settings.DownloadSettings; settings != nil && 0 < settings.ByteCount {
+		progress = float64(provider.downloadByteCount) / float64(settings.ByteCount)
 	}
 	// 1 only once the download ended
 	progress = min(progress, speedCheckProgressRunningMax)
 	provider.speedProgress = max(provider.speedProgress, progress)
 	return provider.speedProgress
+}
+
+// Whether the provider's download connects: it started, and its first byte
+// has not come. Must be called with the check's stateLock.
+func speedDownloadConnectingWithLock(provider *deviceSpeedCheckProvider) bool {
+	return provider.state == ProviderSpeedStateTestingSpeed && provider.downloadFirstReadTime.IsZero()
 }
 
 // The most a measurement still running reads: it reads 1 when it ends.
@@ -351,6 +393,30 @@ func (self *deviceSpeedCheckPass) downloadMeasured(providerClientId connect.Id, 
 		provider.hasSpeed = true
 		provider.speed = bytesPerSecond
 	}
+}
+
+// The provider's download connected to nothing (see the file comment): the
+// provider is legacy, its test done at once, with no speed and its progress
+// complete.
+func (self *deviceSpeedCheckPass) downloadLegacy(providerClientId connect.Id) {
+	self.check.stateLock.Lock()
+	defer self.check.stateLock.Unlock()
+	provider := self.providers[providerClientId]
+	if provider == nil {
+		return
+	}
+	if provider.cancelDownload != nil {
+		provider.cancelDownload()
+		provider.cancelDownload = nil
+	}
+	if self.runningProviderWithLock(providerClientId) == nil {
+		return
+	}
+	provider.state = ProviderSpeedStateDone
+	provider.speedProgress = 1
+	provider.legacy = true
+	provider.hasSpeed = false
+	provider.speed = 0
 }
 
 // Skips the rest of the provider's test in the running pass, canceling its
@@ -450,7 +516,6 @@ func (self *deviceSpeedCheck) annotate(exits *ExitList) {
 	if self.pass == nil {
 		return
 	}
-	now := self.now()
 	for _, exit := range exits.getAll() {
 		if exit == nil || exit.ProviderClientId == nil {
 			continue
@@ -459,10 +524,13 @@ func (self *deviceSpeedCheck) annotate(exits *ExitList) {
 		if provider == nil || provider.skipped {
 			continue
 		}
+		exit.TestRunId = self.pass.runId
 		exit.TestStartedMillis = self.pass.startedTime.UnixMilli()
 		exit.TestState = provider.state
 		exit.TestLatencyProgress = provider.latencyProgress
-		exit.TestSpeedProgress = self.speedProgressWithLock(provider, now)
+		exit.TestSpeedProgress = self.speedProgressWithLock(provider)
+		exit.TestSpeedConnecting = speedDownloadConnectingWithLock(provider)
+		exit.TestLegacy = provider.legacy
 		if !self.pass.finishedTime.IsZero() {
 			exit.TestedMillis = self.pass.finishedTime.UnixMilli()
 		}
@@ -486,14 +554,30 @@ type speedDownloadProgress interface {
 	downloadRead(providerClientId connect.Id, bodyByteCount int64, firstReadTime time.Time)
 	// the provider's download ended, with its speed when measured
 	downloadMeasured(providerClientId connect.Id, bytesPerSecond float64, measured bool)
+	// the provider's download connected to nothing: it is legacy
+	downloadLegacy(providerClientId connect.Id)
 }
 
 // Downloads through each measured exit in turn and returns the speeds by
 // provider client id, in bytes per second. An exit with no provider to pin,
-// that answered no ping, or that progress skips gets none, and one whose
-// download fails has no speed. pin is connect
-// RemoteUserNatMultiClient.PinDestinationExit; now is the clock; progress may
-// be nil.
+// that answered no ping, or that progress skips (a legacy provider's later
+// exits among them) gets none, and one whose download fails has no speed.
+// pin is connect RemoteUserNatMultiClient.PinDestinationExit; now is the
+// clock; progress may be nil.
+//
+// Each download's connection has the connect budget (speedDownloadConnectTimeout).
+// One the provider does not answer within it, or refuses, makes the provider
+// legacy (see the file comment) through progress.downloadLegacy. A failure of
+// the device's own, no remote route or its sockets closed, says nothing of the
+// provider and does not.
+//
+// The log gets one line for the pass at its default level, how its downloads
+// ended, by count and with no provider named: measured; no answer, a
+// connection not answered within the connect budget, and refused, the two
+// that make a provider legacy; cut off, answered with nothing measurable; too
+// little, a body under MinByteCount; unrouted, the device's own failure; and
+// ended with the pass, stopped or skipped. Each failure, with its provider, is
+// logged at level 1.
 func speedDownloadExits(
 	ctx context.Context,
 	measurements []*connect.ExitMeasurement,
@@ -505,6 +589,44 @@ func speedDownloadExits(
 	progress speedDownloadProgress,
 ) map[connect.Id]float64 {
 	speeds := map[connect.Id]float64{}
+	// how each download ended, in the order the log line counts them
+	outcomes := []string{"measured", "no_answer", "refused", "cut_off", "too_little", "unrouted", "ended"}
+	outcomeCounts := map[string]int{}
+	downloadCount := 0
+	outcomeOf := func(downloadCtx context.Context, err error) string {
+		var dialErr *speedDownloadDialError
+		var timeoutErr interface{ Timeout() bool }
+		switch {
+		case err == nil:
+			return "measured"
+		case downloadCtx.Err() != nil:
+			return "ended"
+		case errors.As(err, &dialErr):
+			switch {
+			case errors.Is(dialErr.err, ErrTunnelNotConnected), errors.Is(dialErr.err, net.ErrClosed):
+				return "unrouted"
+			case errors.Is(dialErr.err, context.DeadlineExceeded),
+				errors.As(dialErr.err, &timeoutErr) && timeoutErr.Timeout():
+				return "no_answer"
+			default:
+				return "refused"
+			}
+		case errors.Is(err, errSpeedDownloadTooLittle):
+			return "too_little"
+		default:
+			return "cut_off"
+		}
+	}
+	defer func() {
+		if log == nil || downloadCount == 0 {
+			return
+		}
+		line := fmt.Sprintf("[speed]downloads=%d", downloadCount)
+		for _, outcome := range outcomes {
+			line += fmt.Sprintf(" %s=%d", outcome, outcomeCounts[outcome])
+		}
+		log.Infof("%s\n", line)
+	}()
 	for i, measurement := range measurements {
 		address, ok := speedDownloadAddress(i)
 		if !ok || ctx.Err() != nil {
@@ -531,19 +653,46 @@ func speedDownloadExits(
 				progress.downloadRead(providerClientId, bodyByteCount, firstReadTime)
 			}
 		}
-		speed, err := speedDownload(downloadCtx, pinExit, dial, address, settings, now, onRead)
+		speed, err := speedDownload(downloadCtx, pinExit, dial, address, settings, speedDownloadConnectTimeout(settings, measurement), now, onRead)
+		outcome := outcomeOf(downloadCtx, err)
+		downloadCount += 1
+		outcomeCounts[outcome] += 1
 		if progress != nil {
-			progress.downloadMeasured(providerClientId, speed, err == nil)
+			switch outcome {
+			case "no_answer", "refused":
+				progress.downloadLegacy(providerClientId)
+			default:
+				progress.downloadMeasured(providerClientId, speed, err == nil)
+			}
 		}
 		if err != nil {
 			if log != nil && log.V(1).Enabled() {
-				log.Infof("[speed]download provider=%s err=%v\n", providerClientId, err)
+				log.Infof("[speed]download provider=%s %s err=%v\n", providerClientId, outcome, err)
 			}
 			continue
 		}
 		speeds[providerClientId] = speed
 	}
 	return speeds
+}
+
+// The budget of a download's connection to the synthetic speed address: the
+// settings' ConnectTimeout, or ConnectTimeoutRttFactor times the round trip
+// the provider's pings measured when that is longer, so a provider far away
+// is not taken for one that does not answer; never past Timeout. Non-positive
+// is no budget of its own.
+func speedDownloadConnectTimeout(settings *speedDownloadSettings, measurement *connect.ExitMeasurement) time.Duration {
+	connectTimeout := settings.ConnectTimeout
+	if connectTimeout <= 0 {
+		return 0
+	}
+	if 0 < settings.ConnectTimeoutRttFactor && 0 < measurement.SampleCount && 0 < measurement.LatencyMillis {
+		connectTimeout = max(connectTimeout, time.Duration(settings.ConnectTimeoutRttFactor*measurement.LatencyMillis*float64(time.Millisecond)))
+	}
+	if 0 < settings.Timeout {
+		connectTimeout = min(connectTimeout, settings.Timeout)
+	}
+	return connectTimeout
 }
 
 // The measurements in the order of the provider list, the rest after it in
@@ -579,19 +728,43 @@ func speedCheckDownloadOrder(measurements []*connect.ExitMeasurement, locations 
 }
 
 // TestConnectedProviders starts one speed check pass over the connection's
-// exits in the background and returns how many exits it measures: 0 while
-// disconnected. While a pass runs it starts none and returns the exits that
-// one measures. The pass's progress arrives on GetExits (Exit.Test*), each
-// exit's TestedMillis the time the pass completed.
+// exits in the background, with no run (TestConnectedProvidersRun), and
+// returns how many exits it measures: 0 while disconnected. While a pass runs
+// it starts none and returns the exits that one measures. The pass's progress
+// arrives on GetExits (Exit.Test*), each exit's TestedMillis the time the
+// pass completed.
 func (self *DeviceLocal) TestConnectedProviders() int32 {
+	exitCount, _ := self.testConnectedProviders(0)
+	return exitCount
+}
+
+// TestConnectedProvidersRun starts one speed check pass of the run runId, a
+// positive id of the caller's, as TestConnectedProviders does, and returns the
+// run whose pass now runs: runId; while a pass runs, that pass's own run,
+// which is 0 for one started with no run; and -1 when none can run, as while
+// disconnected. Each exit of the pass carries its run (Exit.TestRunId).
+func (self *DeviceLocal) TestConnectedProvidersRun(runId int64) int64 {
+	exitCount, run := self.testConnectedProviders(max(0, runId))
+	if exitCount == 0 {
+		return speedCheckRunNone
+	}
+	return run
+}
+
+// The run TestConnectedProvidersRun answers when no pass runs.
+const speedCheckRunNone = int64(-1)
+
+// Starts a pass of the run, and returns how many exits the running pass
+// measures, 0 for none, and its run.
+func (self *DeviceLocal) testConnectedProviders(runId int64) (int32, int64) {
 	multi, ok := self.multiClient()
 	if !ok || self.speedCheck == nil {
-		return 0
+		return 0, speedCheckRunNone
 	}
 	exits := multi.Exits()
 	exitCount := int32(len(exits))
 	if exitCount == 0 {
-		return 0
+		return 0, speedCheckRunNone
 	}
 	providerClientIds := []connect.Id{}
 	for _, exit := range exits {
@@ -607,10 +780,15 @@ func (self *DeviceLocal) TestConnectedProviders() int32 {
 	} else {
 		ctx, cancel = context.WithCancel(self.ctx)
 	}
-	pass := self.speedCheck.beginPass(providerClientIds, time.Now(), cancel)
+	pass := self.speedCheck.beginPass(providerClientIds, time.Now(), cancel, runId)
 	if pass == nil {
 		cancel()
-		return exitCount
+		running, ok := self.speedCheck.runningRunId()
+		if !ok {
+			// the pass that ran ended as this one began: none runs
+			return 0, speedCheckRunNone
+		}
+		return exitCount, running
 	}
 	go connect.HandleError(func() {
 		defer cancel()
@@ -631,7 +809,7 @@ func (self *DeviceLocal) TestConnectedProviders() int32 {
 		// a pass that panicked is over
 		pass.finish(time.Now())
 	})
-	return exitCount
+	return exitCount, runId
 }
 
 // StopTestingConnectedProviders stops the running speed check pass at once:

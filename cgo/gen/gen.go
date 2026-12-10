@@ -2045,7 +2045,7 @@ bool urnet_device_local_key_material_get_provide_tls_certificate_pem(uint64_t se
 bool urnet_device_local_key_material_get_provide_tls_private_key_pem(uint64_t self, uint8_t* out, int32_t* inout_len);
 bool urnet_device_local_key_material_get_extender_key_seed(uint64_t self, uint8_t* out, int32_t* inout_len);
 
-/* post quantum identity (canonical identicon raster + raw identity key) */
+/* identity key screens (canonical identicon raster + raw Ed25519 identity key) */
 bool urnet_render_identicon_png(const uint8_t* input, int32_t input_len, int32_t size, uint8_t* out, int32_t* inout_len, char** out_error);
 bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* inout_len);
 

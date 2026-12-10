@@ -1342,6 +1342,64 @@ func (self *cAdapterDnsResolverStatusChangeListener) DnsResolverStatusChanged(dn
 	}
 }
 
+type cAdapterEarningsEmailViewListener struct {
+	cbEarningsEmailViewChanged C.urnet_earnings_email_view_cb
+	userData                   unsafe.Pointer
+}
+
+func (self *cAdapterEarningsEmailViewListener) EarningsEmailViewChanged(view *sdk.EarningsEmailView, errorCode string) {
+	defer cgoGuard("urnet_earnings_email_view_cb")
+	view_ := cJson(view, "urnet_earnings_email_view_cb")
+	errorCode_ := cString(string(errorCode))
+	C.urnet_invoke_earnings_email_view(self.cbEarningsEmailViewChanged, self.userData, view_, errorCode_)
+	if view_ != nil {
+		cStringFree(view_)
+	}
+	cStringFree(errorCode_)
+}
+
+type cAdapterEpochEarningsEmailGetCallback struct {
+	cbResult C.urnet_epoch_earnings_email_get_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterEpochEarningsEmailGetCallback) Result(result *sdk.EpochEarningsEmailResult, errParam error) {
+	defer cgoGuard("urnet_epoch_earnings_email_get_cb")
+	result_ := cJson(result, "urnet_epoch_earnings_email_get_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_epoch_earnings_email_get(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterEpochEarningsEmailSetCallback struct {
+	cbResult C.urnet_epoch_earnings_email_set_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterEpochEarningsEmailSetCallback) Result(result *sdk.EpochEarningsEmailSetResult, errParam error) {
+	defer cgoGuard("urnet_epoch_earnings_email_set_cb")
+	result_ := cJson(result, "urnet_epoch_earnings_email_set_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_epoch_earnings_email_set(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterExitFilterStatusChangeListener struct {
 	cbExitFilterStatusChanged C.urnet_exit_filter_status_change_cb
 	userData                  unsafe.Pointer
@@ -4766,6 +4824,21 @@ func urnet_account_preferences_view_controller_add_allow_product_updates_listene
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_account_preferences_view_controller_add_earnings_email_view_listener
+func urnet_account_preferences_view_controller_add_earnings_email_view_listener(self C.uint64_t, listener_earnings_email_view_changed C.urnet_earnings_email_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_account_preferences_view_controller_add_earnings_email_view_listener")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_add_earnings_email_view_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.EarningsEmailViewListener
+	if listener_earnings_email_view_changed != nil {
+		listener_ = &cAdapterEarningsEmailViewListener{cbEarningsEmailViewChanged: listener_earnings_email_view_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddEarningsEmailViewListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_account_preferences_view_controller_add_product_updates_view_listener
 func urnet_account_preferences_view_controller_add_product_updates_view_listener(self C.uint64_t, listener_product_updates_view_changed C.urnet_product_updates_view_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_account_preferences_view_controller_add_product_updates_view_listener")
@@ -4800,6 +4873,31 @@ func urnet_account_preferences_view_controller_get_allow_product_updates(self C.
 	}
 	r0 := self_.GetAllowProductUpdates()
 	return C.bool(r0)
+}
+
+//export urnet_account_preferences_view_controller_get_earnings_email_error
+func urnet_account_preferences_view_controller_get_earnings_email_error(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_account_preferences_view_controller_get_earnings_email_error")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_get_earnings_email_error")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetEarningsEmailError()
+	return cString(string(r0))
+}
+
+//export urnet_account_preferences_view_controller_get_earnings_email_view
+func urnet_account_preferences_view_controller_get_earnings_email_view(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_account_preferences_view_controller_get_earnings_email_view")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_get_earnings_email_view")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetEarningsEmailView()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_account_preferences_view_controller_get_earnings_email_view")
 }
 
 //export urnet_account_preferences_view_controller_get_product_updates_error
@@ -4875,6 +4973,16 @@ func urnet_account_preferences_view_controller_update_allow_product_updates(self
 		return
 	}
 	self_.UpdateAllowProductUpdates(bool(allow))
+}
+
+//export urnet_account_preferences_view_controller_update_earnings_email
+func urnet_account_preferences_view_controller_update_earnings_email(self C.uint64_t, checked C.bool) {
+	defer cgoGuard("urnet_account_preferences_view_controller_update_earnings_email")
+	self_, ok := resolveHandle[*sdk.AccountPreferencesViewController](uint64(self), "urnet_account_preferences_view_controller_update_earnings_email")
+	if !ok {
+		return
+	}
+	self_.UpdateEarningsEmail(bool(checked))
 }
 
 //export urnet_account_preferences_view_controller_update_product_updates
@@ -5962,6 +6070,41 @@ func urnet_api_dismiss_account_sign_in_notice(self C.uint64_t) {
 	self_.DismissAccountSignInNotice()
 }
 
+//export urnet_api_epoch_earnings_email_get
+func urnet_api_epoch_earnings_email_get(self C.uint64_t, callback_result C.urnet_epoch_earnings_email_get_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_epoch_earnings_email_get")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_epoch_earnings_email_get")
+	if !ok {
+		return
+	}
+	var callback_ sdk.EpochEarningsEmailGetCallback
+	if callback_result != nil {
+		callback_ = &cAdapterEpochEarningsEmailGetCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.EpochEarningsEmailGet(callback_)
+}
+
+//export urnet_api_epoch_earnings_email_update
+func urnet_api_epoch_earnings_email_update(self C.uint64_t, args *C.char, callback_result C.urnet_epoch_earnings_email_set_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_epoch_earnings_email_update")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_epoch_earnings_email_update")
+	if !ok {
+		return
+	}
+	var args_ *sdk.EpochEarningsEmailSetArgs
+	if args != nil {
+		args_ = &sdk.EpochEarningsEmailSetArgs{}
+		if !goJson(args, args_, "urnet_api_epoch_earnings_email_update") {
+			return
+		}
+	}
+	var callback_ sdk.EpochEarningsEmailSetCallback
+	if callback_result != nil {
+		callback_ = &cAdapterEpochEarningsEmailSetCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.EpochEarningsEmailUpdate(args_, callback_)
+}
+
 //export urnet_api_find_locations
 func urnet_api_find_locations(self C.uint64_t, findLocations *C.char, callback_result C.urnet_find_locations_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_find_locations")
@@ -6749,6 +6892,20 @@ func urnet_api_open_account_points_view_controller(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	r0 := self_.OpenAccountPointsViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_account_preferences_view_controller
+func urnet_api_open_account_preferences_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_account_preferences_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_account_preferences_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenAccountPreferencesViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -14758,6 +14915,17 @@ func urnet_device_test_connected_providers(self C.uint64_t) C.int64_t {
 	return C.int64_t(r0)
 }
 
+//export urnet_device_test_connected_providers_run
+func urnet_device_test_connected_providers_run(self C.uint64_t, runId C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_device_test_connected_providers_run")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_test_connected_providers_run")
+	if !ok {
+		return 0
+	}
+	r0 := self_.TestConnectedProvidersRun(int64(runId))
+	return C.int64_t(r0)
+}
+
 //export urnet_device_upload_logs
 func urnet_device_upload_logs(self C.uint64_t, feedbackId *C.char, callback_result C.urnet_upload_logs_cb, callback_user_data unsafe.Pointer, outError **C.char) C.bool {
 	defer cgoGuard("urnet_device_upload_logs")
@@ -18993,6 +19161,20 @@ func urnet_dns_resolver_settings_with_preset(base *C.char, presetId *C.char, per
 	return cJson(r0, "urnet_dns_resolver_settings_with_preset")
 }
 
+//export urnet_earnings_email_set_result_error
+func urnet_earnings_email_set_result_error(result *C.char) *C.char {
+	defer cgoGuard("urnet_earnings_email_set_result_error")
+	var result_ *sdk.EpochEarningsEmailSetResult
+	if result != nil {
+		result_ = &sdk.EpochEarningsEmailSetResult{}
+		if !goJson(result, result_, "urnet_earnings_email_set_result_error") {
+			return nil
+		}
+	}
+	r0 := sdk.EarningsEmailSetResultError(result_)
+	return cString(string(r0))
+}
+
 //export urnet_encode_base58
 func urnet_encode_base58(data *C.uint8_t, data_len C.int32_t) *C.char {
 	defer cgoGuard("urnet_encode_base58")
@@ -19488,16 +19670,6 @@ func urnet_feedback_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
-}
-
-//export urnet_fetch_approval_page_descriptor
-func urnet_fetch_approval_page_descriptor(descriptorUrl *C.char, userAgent *C.char, timeoutMillis C.int64_t, maxBodyBytes C.int64_t) *C.char {
-	defer cgoGuard("urnet_fetch_approval_page_descriptor")
-	r0 := sdk.FetchApprovalPageDescriptor(goString(descriptorUrl), goString(userAgent), int64(timeoutMillis), int64(maxBodyBytes))
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_fetch_approval_page_descriptor")
 }
 
 //export urnet_find_provider_carriers_args_for_location
@@ -24404,6 +24576,23 @@ func urnet_new_device_remote_with_defaults(networkSpace C.uint64_t, byJwt *C.cha
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_earnings_email_view
+func urnet_new_earnings_email_view(setting *C.char, updating C.bool) *C.char {
+	defer cgoGuard("urnet_new_earnings_email_view")
+	var setting_ *sdk.EpochEarningsEmailResult
+	if setting != nil {
+		setting_ = &sdk.EpochEarningsEmailResult{}
+		if !goJson(setting, setting_, "urnet_new_earnings_email_view") {
+			return nil
+		}
+	}
+	r0 := sdk.NewEarningsEmailView(setting_, bool(updating))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_earnings_email_view")
+}
+
 //export urnet_new_export_options
 func urnet_new_export_options() *C.char {
 	defer cgoGuard("urnet_new_export_options")
@@ -25451,6 +25640,20 @@ func urnet_peer_view_controller_stop(self C.uint64_t) {
 func urnet_plan_account_name(networkName *C.char, guest C.bool) *C.char {
 	defer cgoGuard("urnet_plan_account_name")
 	r0 := sdk.PlanAccountName(goString(networkName), bool(guest))
+	return cString(string(r0))
+}
+
+//export urnet_play_purchase_report_action
+func urnet_play_purchase_report_action(purchased C.bool, acknowledged C.bool, linkedToAccount C.bool, hasPersistedProof C.bool, reportedTerminalStatus *C.char, reportedGeneration C.int64_t) *C.char {
+	defer cgoGuard("urnet_play_purchase_report_action")
+	r0 := sdk.PlayPurchaseReportAction(bool(purchased), bool(acknowledged), bool(linkedToAccount), bool(hasPersistedProof), goString(reportedTerminalStatus), int32(int64(reportedGeneration)))
+	return cString(string(r0))
+}
+
+//export urnet_play_purchase_report_outcome
+func urnet_play_purchase_report_outcome(status *C.char, linkedToAccount C.bool) *C.char {
+	defer cgoGuard("urnet_play_purchase_report_outcome")
+	r0 := sdk.PlayPurchaseReportOutcome(goString(status), bool(linkedToAccount))
 	return cString(string(r0))
 }
 
@@ -30077,6 +30280,13 @@ func urnet_websocket_device_rpc_listener_close(self C.uint64_t, outError **C.cha
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_welcome_offer_apple_redeem_code
+func urnet_welcome_offer_apple_redeem_code(appleOfferCode *C.char, expiresAtUnixMillis C.int64_t, nowUnixMillis C.int64_t) *C.char {
+	defer cgoGuard("urnet_welcome_offer_apple_redeem_code")
+	r0 := sdk.WelcomeOfferAppleRedeemCode(goString(appleOfferCode), int64(expiresAtUnixMillis), int64(nowUnixMillis))
+	return cString(string(r0))
 }
 
 //export urnet_welcome_offer_shows

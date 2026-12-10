@@ -158,6 +158,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"ProbeAllExits":                                      (*DeviceLocalRpc).ProbeAllExits,
 		"StopTestingConnectedProviders":                      (*DeviceLocalRpc).StopTestingConnectedProviders,
 		"TestConnectedProviders":                             (*DeviceLocalRpc).TestConnectedProviders,
+		"TestConnectedProvidersRun":                          (*DeviceLocalRpc).TestConnectedProvidersRun,
 		"ProbeSuiteRunning":                                  (*DeviceLocalRpc).ProbeSuiteRunning,
 		"Reconnect":                                          (*DeviceLocalRpc).Reconnect,
 		"RegenerateHotspotProxyCredentials":                  (*DeviceLocalRpc).RegenerateHotspotProxyCredentials,
