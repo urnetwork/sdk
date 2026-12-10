@@ -72,6 +72,13 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 		}
 		reply(writer, wire.jwt)
 	}))
+	// Connect uses its own native dialer, so start the real loopback listener.
+	server.Start()
+	loopback, ok := server.Listener.Addr().(*net.TCPAddr)
+	if !ok || !loopback.IP.IsLoopback() {
+		t.Fatal("the Team invite fixture needs a loopback listener")
+	}
+	loopbackAddress := loopback.String()
 	settings := connect.DefaultClientStrategySettings()
 	settings.Log = connect.NewNoopLogger()
 	settings.EnableResilient = false
@@ -86,7 +93,7 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 				}
 			}
 			dialer := net.Dialer{}
-			return dialer.DialContext(ctx, network, server.Listener.Addr().String())
+			return dialer.DialContext(ctx, network, loopbackAddress)
 		},
 	}
 	strategy := connect.NewDirectClientStrategy(ctx, settings, 0)
