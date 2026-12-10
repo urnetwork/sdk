@@ -1,10 +1,35 @@
 package sdk
 
-import "runtime"
+import (
+	"runtime"
+
+	"github.com/urnetwork/connect"
+)
 
 // The iOS and hosted-proxy low profile share one per-device target. Runtime
 // memory limits and allocator pools remain separate process-owned resources.
 const LowMemoryDeviceTargetByteCount int64 = 32 * 1024 * 1024
+
+// The most flows the tunnel nat of a device in the low-memory tier holds
+// (connect NewTunnelNatWithMaxFlowCount): 4,096 at 288 bytes a flow, about
+// 1.13 MiB, a twenty-eighth of the tier's 32-MiB target, where connect's
+// default of 16,384 would take 4.5 MiB, a seventh of it. A phone's apps hold a few
+// hundred flows at once; an answered DNS query leaves the table 30 s after
+// its last packet, and a full table evicts the cheapest sixteenth, never a
+// live TCP connection.
+const lowMemoryTunnelNatMaxFlowCount = 4 * 1024
+
+// The tunnel nat's flow cap for a device's memory profile:
+// lowMemoryTunnelNatMaxFlowCount in the low-memory tier at or below
+// LowMemoryDeviceTargetByteCount, the iOS extension's and the hosted proxies',
+// and connect's default elsewhere, Android's 64-MiB target and the desktop
+// included.
+func tunnelNatMaxFlowCountForProfile(memoryTargetByteCount ByteCount, lowMemoryProfile bool) int {
+	if lowMemoryProfile && 0 < memoryTargetByteCount && memoryTargetByteCount <= LowMemoryDeviceTargetByteCount {
+		return lowMemoryTunnelNatMaxFlowCount
+	}
+	return connect.TunnelNatMaxFlowCount
+}
 
 // Select the low-memory ownership and queue policy on any host without
 // changing its Go runtime, allocator pools, or mobile-only sampling.

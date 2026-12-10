@@ -2335,8 +2335,11 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 
 	// the platform tun sends from these addresses for the device's life, so
-	// they are held before any packet and never released
-	tunnelNat := connect.NewTunnelNat()
+	// they are held before any packet and never released; the table's cap
+	// follows the device's memory profile
+	tunnelNat := connect.NewTunnelNatWithMaxFlowCount(
+		tunnelNatMaxFlowCountForProfile(settings.MemoryTargetByteCount, settings.LowMemoryProfile),
+	)
 	if _, err := tunnelNat.Map([]netip.Addr{tunnelLocalAddress, tunnelLocalAddressIpv6}); err != nil {
 		if !settings.UseExperimentalTunnelAddress {
 			connect.ReturnLocalIpv4Address(tunnelLocalAddress)
