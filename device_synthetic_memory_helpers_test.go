@@ -208,6 +208,8 @@ type syntheticTunnelBridge struct {
 	device *DeviceLocal
 	tun    *connect.Tun
 	sub    Sub
+	// releases the tun's addresses from the device's tunnel nat
+	unmapTunnelNat func()
 
 	wg        sync.WaitGroup
 	closeOnce sync.Once
@@ -255,6 +257,14 @@ func newSyntheticTunnelBridge(
 	// DeviceLocal's address is normally assigned to NEPacketTunnelNetworkSettings.
 	// The in-process Tun reserves its own collision-free address; publish that
 	// exact address from DeviceLocal so the synthetic pair has one identity too.
+	// The device's tunnel nat holds the address it chose, so the pair maps
+	// its own, as a host maps its tun.
+	unmapTunnelNat, err := device.MapTunnelNatAddresses(tun.LocalAddresses())
+	if err != nil {
+		tun.Close()
+		t.Fatalf("map paired synthetic tun: %v", err)
+	}
+	bridge.unmapTunnelNat = unmapTunnelNat
 	device.stateLock.Lock()
 	device.tunnelLocalAddress = tun.LocalAddresses()[0]
 	device.stateLock.Unlock()
@@ -375,6 +385,7 @@ func (self *syntheticTunnelBridge) Close() {
 		}
 		self.tun.Close()
 		self.wg.Wait()
+		self.unmapTunnelNat()
 	})
 }
 

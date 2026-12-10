@@ -22,7 +22,7 @@ func TestSyntheticPacketRejectionsAccountForNativeUnavailableRoute(t *testing.T)
 	if count := f.remote.NativeAdmissionRefusalCount(); count != 1 {
 		t.Fatalf("native refusal count=%d, want 1", count)
 	}
-	if err := syntheticPacketRejectionError(1, stats.BlockEgressPacketCount, int64(f.remote.TcpCollapseDropCount()), int64(f.remote.NativeAdmissionRefusalCount())); err != nil {
+	if err := syntheticPacketRejectionError(1, stats.BlockEgressPacketCount, int64(f.remote.TcpCollapseDropCount()), int64(f.remote.NativeAdmissionRefusalCount()), 0); err != nil {
 		t.Fatalf("native-ready-only refusal has an actual source recovery owner: %v", err)
 	}
 }

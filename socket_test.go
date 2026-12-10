@@ -76,7 +76,7 @@ func newSocketTestNetworkWithPacketReply(t *testing.T, replyPacket func(*connect
 	mux := connect.DefaultUpgradeMuxSettings()
 	addrs := peer.LocalAddresses()
 	mux.Dns.Resolver = &connect.DnsResolverSettings{EnableRemoteDns: true, RemoteDnsIpv4: []string{addrs[0].String()}, RemoteDnsIpv6: []string{addrs[1].String()}}
-	d := &DeviceLocal{ctx: ctx, cancel: cancel, settings: localSettings, log: localSettings.logger(), clientId: connect.NewId(), stats: newDeviceStats(), upgradeMuxSettings: mux,
+	d := &DeviceLocal{ctx: ctx, cancel: cancel, settings: localSettings, log: localSettings.logger(), clientId: connect.NewId(), stats: newDeviceStats(), upgradeMuxSettings: mux, tunnelNat: connect.NewTunnelNat(),
 		receiveCallbacks: connect.NewCallbackList[connect.ReceivePacketFunction](), receivePacketsCallbacks: connect.NewCallbackList[connect.ReceivePacketsFunction](), receivePacketBatchCallbacks: connect.NewCallbackList[receivePacketBatchFunction]()}
 	d.sendRoute.Store(&deviceLocalSendRoute{remoteUserNatClient: nat})
 	done := make(chan struct{})

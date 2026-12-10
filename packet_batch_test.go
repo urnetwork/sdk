@@ -129,6 +129,7 @@ func packetBatchTestEncode(packets [][]byte) []byte {
 func newPacketBatchTestDevice(userNat connect.UserNatClient) *DeviceLocal {
 	device := &DeviceLocal{
 		clientId:                    connect.NewId(),
+		tunnelNat:                   connect.NewTunnelNat(),
 		settings:                    DefaultDeviceLocalSettings(),
 		stats:                       newDeviceStats(),
 		receiveCallbacks:            connect.NewCallbackList[connect.ReceivePacketFunction](),

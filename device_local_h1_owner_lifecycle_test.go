@@ -359,7 +359,7 @@ func h1OwnerTraffic(t *testing.T, device *DeviceLocal) {
 	defer unsub()
 	for i := range 8 {
 		payload := bytes.Repeat([]byte{byte(i + 1)}, 256)
-		packet := craftIpv4Packet(connect.IpProtocolUdp, net.IPv4(10, 0, 0, 5), 41000+i, net.IPv4(203, 0, 113, 7), 123, false, payload)
+		packet := craftIpv4Packet(connect.IpProtocolUdp, net.ParseIP(device.TunnelLocalAddress()), 41000+i, net.IPv4(203, 0, 113, 7), 123, false, payload)
 		if !device.SendPacket(packet, int32(len(packet))) {
 			t.Fatal("packet admission refused")
 		}

@@ -879,17 +879,20 @@ func (self *DeviceLocal) SetFlowOwnerLookup(lookup FlowOwnerLookup) {
 		self.flowOwnerLookup = lookup
 	}()
 	if multi, ok := self.multiClient(); ok {
-		applyFlowOwnerLookup(multi, lookup)
+		applyFlowOwnerLookup(multi, self.tunnelNat, lookup)
 	}
 }
 
-// applyFlowOwnerLookup adapts the gomobile interface to the connect func.
-func applyFlowOwnerLookup(multi *connect.RemoteUserNatMultiClient, lookup FlowOwnerLookup) {
+// applyFlowOwnerLookup adapts the gomobile interface to the connect func. The
+// multi client keys flows on the tunnel nat's entries, and the platform knows
+// the tun's own address, so the path is restored first.
+func applyFlowOwnerLookup(multi *connect.RemoteUserNatMultiClient, tunnelNat *connect.TunnelNat, lookup FlowOwnerLookup) {
 	if lookup == nil {
 		multi.SetFlowOwnerLookup(nil)
 		return
 	}
 	multi.SetFlowOwnerLookup(func(ipPath *connect.IpPath) string {
+		ipPath = tunnelNat.ReturnPath(ipPath)
 		return lookup.PinnedFlowAppId(
 			int32(ipPath.Version),
 			int32(ipPath.Protocol),
