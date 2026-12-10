@@ -11,9 +11,9 @@ import (
 const LowMemoryDeviceTargetByteCount int64 = 32 * 1024 * 1024
 
 // The most flows the tunnel nat of a device in the low-memory tier holds
-// (connect NewTunnelNatWithMaxFlowCount): 4,096 at 272 bytes a flow, about
-// 1.06 MiB, a thirtieth of the tier's 32-MiB target, where connect's default
-// of 16,384 would take 4.25 MiB, an eighth of it. A phone's apps hold a few
+// (connect NewTunnelNatWithMaxFlowCount): 4,096 at 288 bytes a flow, about
+// 1.13 MiB, a twenty-eighth of the tier's 32-MiB target, where connect's
+// default of 16,384 would take 4.5 MiB, a seventh of it. A phone's apps hold a few
 // hundred flows at once; an answered DNS query leaves the table 30 s after
 // its last packet, and a full table evicts the cheapest sixteenth, never a
 // live TCP connection.
