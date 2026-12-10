@@ -31,6 +31,15 @@ var citationIsNotACase = map[string]string{
 		"named in the speed check's prose: an API field, not a case",
 	"TestState": "the Exit field with a provider's state in a speed check pass (reliability_controls.go), " +
 		"named in the speed check's prose: an API field, not a case",
+	"TestConnectedProvidersRun": "the Device method that starts a speed check pass of a caller's run and " +
+		"answers the run whose pass runs (device.go), named in its own doc comments and in the speed " +
+		"check's prose: an API method, not a case",
+	"TestRunId": "the Exit field with the run of the speed check pass that measured a provider " +
+		"(reliability_controls.go), named in the speed check's prose: an API field, not a case",
+	"TestSpeedConnecting": "the Exit field saying a provider's speed download is connecting, before its " +
+		"first byte (reliability_controls.go), named in the speed check's prose: an API field, not a case",
+	"TestLegacy": "the Exit field marking a provider that does not serve the speed test " +
+		"(reliability_controls.go), named in the speed check's prose: an API field, not a case",
 }
 
 // Directory names the walk does not enter, with why. None of them may hold this repository's

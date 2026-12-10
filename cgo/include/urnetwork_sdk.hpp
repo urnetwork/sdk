@@ -2222,6 +2222,7 @@ struct AdvancedSpeedRow {
 	bool HasSpeed{};
 	int64_t SpeedMbps{};
 	bool Slow{};
+	bool Legacy{};
 	bool Removable{};
 	std::string Indicator{};
 	double IndicatorProgress{};
@@ -3433,6 +3434,7 @@ struct DnsPreset {
 	std::string PersonalIdWhereKey{};
 	std::string PersonalIdFormatKey{};
 	std::string QuotaNoteKey{};
+	std::string PostQuantumKey{};
 };
 
 struct DnsPick {
@@ -3444,6 +3446,7 @@ struct DnsPick {
 	std::string CopyKey{};
 	std::string CountryCode{};
 	bool Unencrypted{};
+	std::string PostQuantumKey{};
 	std::optional<DnsPreset> Preset;
 };
 
@@ -3602,6 +3605,9 @@ struct Exit {
 	int64_t TestStartedMillis{};
 	double TestLatencyProgress{};
 	double TestSpeedProgress{};
+	int64_t TestRunId{};
+	bool TestSpeedConnecting{};
+	bool TestLegacy{};
 };
 
 struct ExperimentAssignment {
@@ -4859,6 +4865,10 @@ struct PostQuantumIdentityRow {
 	std::string PublicKeyHash{};
 	std::string DisplayHash{};
 	std::string GroupedHash{};
+	bool PostQuantumVerified{};
+	std::string PostQuantumKeyHash{};
+	std::string PostQuantumDisplayHash{};
+	std::string PostQuantumGroupedHash{};
 };
 
 struct PostQuantumUnavailable {
@@ -4996,6 +5006,8 @@ struct ProviderGridPoint {
 struct ProviderIdentity {
 	std::optional<std::string> ClientId;
 	std::string PublicKey{};
+	bool PostQuantumVerified{};
+	std::string PostQuantumKeyHash{};
 };
 
 struct ProviderRankingNumber {
@@ -5041,6 +5053,7 @@ struct ProviderSpeedResult {
 	std::string Indicator{};
 	double IndicatorProgress{};
 	std::string Tone{};
+	bool Legacy{};
 };
 
 struct ProviderStatusCountry {
@@ -8913,6 +8926,7 @@ inline void to_json(nlohmann::json& j, const AdvancedSpeedRow& v) {
 	j["HasSpeed"] = v.HasSpeed;
 	j["SpeedMbps"] = v.SpeedMbps;
 	j["Slow"] = v.Slow;
+	j["Legacy"] = v.Legacy;
 	j["Removable"] = v.Removable;
 	j["Indicator"] = v.Indicator;
 	j["IndicatorProgress"] = v.IndicatorProgress;
@@ -8947,6 +8961,9 @@ inline void from_json(const nlohmann::json& j, AdvancedSpeedRow& v) {
 	}
 	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Slow);
+	}
+	if (auto it = j.find("Legacy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Legacy);
 	}
 	if (auto it = j.find("Removable"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Removable);
@@ -14488,6 +14505,7 @@ inline void to_json(nlohmann::json& j, const DnsPreset& v) {
 	j["PersonalIdWhereKey"] = v.PersonalIdWhereKey;
 	j["PersonalIdFormatKey"] = v.PersonalIdFormatKey;
 	j["QuotaNoteKey"] = v.QuotaNoteKey;
+	j["PostQuantumKey"] = v.PostQuantumKey;
 }
 inline void from_json(const nlohmann::json& j, DnsPreset& v) {
 	if (!j.is_object()) {
@@ -14553,6 +14571,9 @@ inline void from_json(const nlohmann::json& j, DnsPreset& v) {
 	if (auto it = j.find("QuotaNoteKey"); it != j.end() && !it->is_null()) {
 		it->get_to(v.QuotaNoteKey);
 	}
+	if (auto it = j.find("PostQuantumKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKey);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const DnsPick& v) {
@@ -14565,6 +14586,7 @@ inline void to_json(nlohmann::json& j, const DnsPick& v) {
 	j["CopyKey"] = v.CopyKey;
 	j["CountryCode"] = v.CountryCode;
 	j["Unencrypted"] = v.Unencrypted;
+	j["PostQuantumKey"] = v.PostQuantumKey;
 	if (v.Preset) {
 		j["Preset"] = *v.Preset;
 	}
@@ -14596,6 +14618,9 @@ inline void from_json(const nlohmann::json& j, DnsPick& v) {
 	}
 	if (auto it = j.find("Unencrypted"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Unencrypted);
+	}
+	if (auto it = j.find("PostQuantumKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKey);
 	}
 	if (auto it = j.find("Preset"); it != j.end() && !it->is_null()) {
 		DnsPreset tmp{};
@@ -15130,6 +15155,9 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["TestStartedMillis"] = v.TestStartedMillis;
 	j["TestLatencyProgress"] = v.TestLatencyProgress;
 	j["TestSpeedProgress"] = v.TestSpeedProgress;
+	j["TestRunId"] = v.TestRunId;
+	j["TestSpeedConnecting"] = v.TestSpeedConnecting;
+	j["TestLegacy"] = v.TestLegacy;
 }
 inline void from_json(const nlohmann::json& j, Exit& v) {
 	if (!j.is_object()) {
@@ -15261,6 +15289,15 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("TestSpeedProgress"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestSpeedProgress);
+	}
+	if (auto it = j.find("TestRunId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestRunId);
+	}
+	if (auto it = j.find("TestSpeedConnecting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedConnecting);
+	}
+	if (auto it = j.find("TestLegacy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestLegacy);
 	}
 }
 
@@ -21029,6 +21066,10 @@ inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v) {
 	j["PublicKeyHash"] = v.PublicKeyHash;
 	j["DisplayHash"] = v.DisplayHash;
 	j["GroupedHash"] = v.GroupedHash;
+	j["PostQuantumVerified"] = v.PostQuantumVerified;
+	j["PostQuantumKeyHash"] = v.PostQuantumKeyHash;
+	j["PostQuantumDisplayHash"] = v.PostQuantumDisplayHash;
+	j["PostQuantumGroupedHash"] = v.PostQuantumGroupedHash;
 }
 inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
 	if (!j.is_object()) {
@@ -21050,6 +21091,18 @@ inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
 	}
 	if (auto it = j.find("GroupedHash"); it != j.end() && !it->is_null()) {
 		it->get_to(v.GroupedHash);
+	}
+	if (auto it = j.find("PostQuantumVerified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumVerified);
+	}
+	if (auto it = j.find("PostQuantumKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKeyHash);
+	}
+	if (auto it = j.find("PostQuantumDisplayHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumDisplayHash);
+	}
+	if (auto it = j.find("PostQuantumGroupedHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumGroupedHash);
 	}
 }
 
@@ -21683,6 +21736,8 @@ inline void to_json(nlohmann::json& j, const ProviderIdentity& v) {
 		j["ClientId"] = *v.ClientId;
 	}
 	j["PublicKey"] = v.PublicKey;
+	j["PostQuantumVerified"] = v.PostQuantumVerified;
+	j["PostQuantumKeyHash"] = v.PostQuantumKeyHash;
 }
 inline void from_json(const nlohmann::json& j, ProviderIdentity& v) {
 	if (!j.is_object()) {
@@ -21695,6 +21750,12 @@ inline void from_json(const nlohmann::json& j, ProviderIdentity& v) {
 	}
 	if (auto it = j.find("PublicKey"); it != j.end() && !it->is_null()) {
 		it->get_to(v.PublicKey);
+	}
+	if (auto it = j.find("PostQuantumVerified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumVerified);
+	}
+	if (auto it = j.find("PostQuantumKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKeyHash);
 	}
 }
 
@@ -21845,6 +21906,7 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["Indicator"] = v.Indicator;
 	j["IndicatorProgress"] = v.IndicatorProgress;
 	j["Tone"] = v.Tone;
+	j["Legacy"] = v.Legacy;
 }
 inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	if (!j.is_object()) {
@@ -21902,6 +21964,9 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("Tone"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Tone);
+	}
+	if (auto it = j.find("Legacy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Legacy);
 	}
 }
 
@@ -29264,6 +29329,7 @@ public:
 	void shuffle() const;
 	bool stopTestingConnectedProviders() const;
 	int64_t testConnectedProviders() const;
+	int64_t testConnectedProvidersRun(int64_t run_id) const;
 	void uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const;
 };
 
@@ -30090,7 +30156,7 @@ public:
 	std::vector<uint8_t> getProvideTlsCertificatePem() const;
 	std::vector<uint8_t> getProvideTlsPrivateKeyPem() const;
 	std::vector<uint8_t> getExtenderKeySeed() const;
-	/* the raw public identity key (post quantum identity) */
+	/* the raw public Ed25519 identity key (the identity key screens) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
 	/* starts the device's hotspot proxy, which lives as long as the device:
 	 * once, right after the device is made and before setRpcServer */
@@ -30238,7 +30304,7 @@ public:
 	void syncSnChainSettings(SnEpochCallback callback) const;
 	void syncSnWallet(SnGetWalletCallback callback) const;
 	bool waitForClose(int64_t timeout_milliseconds) const;
-	/* the raw public identity key (post quantum identity) */
+	/* the raw public Ed25519 identity key (the identity key screens) */
 	std::vector<uint8_t> getPublicIdentityKey() const;
 };
 
@@ -40724,6 +40790,10 @@ inline int64_t Device::testConnectedProviders() const {
 	int64_t r = urnet_device_test_connected_providers(handle());
 	return r;
 }
+inline int64_t Device::testConnectedProvidersRun(int64_t run_id) const {
+	int64_t r = urnet_device_test_connected_providers_run(handle(), run_id);
+	return r;
+}
 inline void Device::uploadLogs(const std::string& feedback_id, UploadLogsCallback callback) const {
 	auto* callback_fn = callback ? new UploadLogsCallback(std::move(callback)) : nullptr;
 	char* err_c = nullptr;
@@ -50165,6 +50235,10 @@ inline std::optional<DnsPresetProviderList> getDnsPresetProviders() {
 		return std::nullopt;
 	}
 	return detail::parseJson<DnsPresetProviderList>(r_s->c_str());
+}
+inline std::string getDnsResolverPostQuantumKey(const std::string& doh_url) {
+	char* r_c = urnet_get_dns_resolver_post_quantum_key(doh_url.c_str());
+	return detail::takeString(r_c);
 }
 inline std::string getExtenderColorHex(const std::string& ip) {
 	char* r_c = urnet_get_extender_color_hex(ip.c_str());

@@ -1,11 +1,14 @@
 //go:build !ios_extension
 
-// view controller for the post quantum identity ui.
+// view controller for the identity key screens.
 // Surfaces the device's own public identity key (and its canonical display
 // hash) and the providers with an established, identity-verified e2e session,
 // re-emitting the device's provider identity changes to the ui. The rows
 // (GetOwnIdentity, GetProviderIdentityRows) carry the hash in the forms the
 // screens show, so every app draws the same grouping rather than its own.
+// The key is the long-lived Ed25519 identity key, a classical key: the hash is
+// its fingerprint, and the screens title it "Identity key", never post-quantum
+// (owner, 2026-12-09).
 // All methods are safe for concurrent use.
 package sdk
 
@@ -28,7 +31,7 @@ const (
 	identityKeyHashDisplayEllipsis   = "\u2026"
 )
 
-// One identity row of the post quantum identity screens: the device's own
+// One identity row of the identity key screens: the device's own
 // (GetOwnIdentity) or a provider's with an established, identity-verified e2e
 // session (GetProviderIdentityRows), the same shape and layout for both.
 type PostQuantumIdentityRow struct {
@@ -45,6 +48,17 @@ type PostQuantumIdentityRow struct {
 	// every group of the hash, for a view made to read it out, compare it and
 	// take a screenshot of it
 	GroupedHash string
+	// The post-quantum (ML-DSA-87) identity key the session checked against
+	// the hash the platform lists for this identity (connect/PQ-IDENTITY.md).
+	// PublicKeyHash above is the hash of the Ed25519 key. These are empty, and
+	// PostQuantumVerified false, while the session checked Ed25519 alone, and
+	// on the device's own row.
+	PostQuantumVerified bool
+	// the listed hash in the canonical encoding (unpadded uppercase base32),
+	// and the same groupings as above
+	PostQuantumKeyHash     string
+	PostQuantumDisplayHash string
+	PostQuantumGroupedHash string
 }
 
 type PostQuantumIdentityRowList struct {
@@ -60,9 +74,35 @@ func NewPostQuantumIdentityRowList() *PostQuantumIdentityRowList {
 // The row for one identity key, with its hash in every form the screens show.
 func newPostQuantumIdentityRow(clientId *Id, publicKey []byte) *PostQuantumIdentityRow {
 	publicKeyHash := PublicIdentityKeyHash(publicKey)
+	displayHash, groupedHash := identityKeyHashForms(publicKeyHash)
+	return &PostQuantumIdentityRow{
+		ClientId:      clientId,
+		PublicKey:     publicKey,
+		PublicKeyHash: publicKeyHash,
+		DisplayHash:   displayHash,
+		GroupedHash:   groupedHash,
+	}
+}
+
+// A provider's row: its Ed25519 key's hash, and the listed hash of the
+// post-quantum key its session checked, when it did.
+func newProviderPostQuantumIdentityRow(providerIdentity *ProviderIdentity) *PostQuantumIdentityRow {
+	row := newPostQuantumIdentityRow(providerIdentity.ClientId, providerIdentity.PublicKey)
+	if providerIdentity.PostQuantumVerified && len(providerIdentity.PostQuantumKeyHash) == 32 {
+		// the listed hash already commits to the key: encoded, not hashed again
+		row.PostQuantumVerified = true
+		row.PostQuantumKeyHash = publicIdentityKeyHashEncoding.EncodeToString(providerIdentity.PostQuantumKeyHash)
+		row.PostQuantumDisplayHash, row.PostQuantumGroupedHash = identityKeyHashForms(row.PostQuantumKeyHash)
+	}
+	return row
+}
+
+// The display and grouped forms of a canonical hash: groups of 4 characters,
+// and the first 4 groups, an ellipsis and the last 2 once there are more than 6.
+func identityKeyHashForms(hash string) (displayHash string, groupedHash string) {
 	groups := []string{}
-	for i := 0; i < len(publicKeyHash); i += identityKeyHashGroupLength {
-		groups = append(groups, publicKeyHash[i:min(i+identityKeyHashGroupLength, len(publicKeyHash))])
+	for i := 0; i < len(hash); i += identityKeyHashGroupLength {
+		groups = append(groups, hash[i:min(i+identityKeyHashGroupLength, len(hash))])
 	}
 	displayGroups := groups
 	if identityKeyHashDisplayHeadGroups+identityKeyHashDisplayTailGroups < len(groups) {
@@ -72,13 +112,7 @@ func newPostQuantumIdentityRow(clientId *Id, publicKey []byte) *PostQuantumIdent
 			groups[len(groups)-identityKeyHashDisplayTailGroups:],
 		)
 	}
-	return &PostQuantumIdentityRow{
-		ClientId:      clientId,
-		PublicKey:     publicKey,
-		PublicKeyHash: publicKeyHash,
-		DisplayHash:   strings.Join(displayGroups, " "),
-		GroupedHash:   strings.Join(groups, " "),
-	}
+	return strings.Join(displayGroups, " "), strings.Join(groups, " ")
 }
 
 type PostQuantumIdentityListener interface {
@@ -152,7 +186,7 @@ func (self *PostQuantumIdentityViewController) GetProviderIdentityRows() *PostQu
 		if providerIdentity == nil || providerIdentity.ClientId == nil || len(providerIdentity.PublicKey) == 0 {
 			continue
 		}
-		rows.Add(newPostQuantumIdentityRow(providerIdentity.ClientId, providerIdentity.PublicKey))
+		rows.Add(newProviderPostQuantumIdentityRow(providerIdentity))
 	}
 	return rows
 }

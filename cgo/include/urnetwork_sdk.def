@@ -1065,6 +1065,7 @@ EXPORTS
 	urnet_device_stats_update_remote_send
 	urnet_device_stop_testing_connected_providers
 	urnet_device_test_connected_providers
+	urnet_device_test_connected_providers_run
 	urnet_device_upload_logs
 	urnet_devices_view_controller_add_network_clients_listener
 	urnet_devices_view_controller_client_id
@@ -1152,6 +1153,7 @@ EXPORTS
 	urnet_get_dns_preset
 	urnet_get_dns_preset_personal_id_for_edit
 	urnet_get_dns_preset_providers
+	urnet_get_dns_resolver_post_quantum_key
 	urnet_get_extender_color_hex
 	urnet_get_extender_store_read_only
 	urnet_get_filtered_locations_from_result

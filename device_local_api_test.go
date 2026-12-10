@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/connect/protocol"
 )
 
 type localDeviceApiTest struct {
@@ -30,7 +31,10 @@ func (self *localDeviceApiTest) Get(ctx context.Context, url, token string) ([]b
 		return json.Marshal(&connect.GetClientKeyHistoryResult{History: [][]byte{{1, 2, 3}}})
 	}
 	if strings.Contains(url, "/key/") {
-		return json.Marshal(&connect.GetClientKeyResult{PublicKey: []byte{4, 5, 6}})
+		return json.Marshal(&connect.GetClientKeyResult{
+			PublicKey:      []byte{4, 5, 6},
+			PostQuantumKey: &connect.GetClientPostQuantumKeyResult{Kind: "ml-dsa-87", Hash: bytes.Repeat([]byte{7}, 32)},
+		})
 	}
 	return []byte(`{"by_jwt":"synthetic-refreshed-token"}`), nil
 }
@@ -110,6 +114,31 @@ func TestHostedLocalKeyFetchersPreserveResultsAndIsolation(t *testing.T) {
 	}
 	if local.gets.Load() != 3 {
 		t.Fatal("both key boundaries were not exercised")
+	}
+}
+
+// The post-quantum identity listing reads the same /key answer through the
+// local owner, hash included, and an availability error stays an error: a
+// required session must never read it as "no post-quantum key" and seal on
+// Ed25519 alone (connect/PQ-IDENTITY.md).
+func TestHostedLocalKeyListingFetcherReadsThePostQuantumHash(t *testing.T) {
+	local := &localDeviceApiTest{}
+	settings := connect.DefaultClientSettings()
+	original := settings.EncryptionSettings
+	applyLocalDeviceApiKeyFetchers(settings, local, "https://control.example")
+	if original.NewPeerClientKeyListingFetcher != nil || settings.EncryptionSettings.NewPeerClientKeyListingFetcher == nil {
+		t.Fatal("the listing fetcher was not installed on a copy")
+	}
+	peer := connect.NewId()
+	listing, err := settings.EncryptionSettings.NewPeerClientKeyListingFetcher(peer)(t.Context())
+	if err != nil || !bytes.Equal(listing.PublicKey, []byte{4, 5, 6}) || listing.PostQuantumKey == nil ||
+		listing.PostQuantumKey.Kind != protocol.ClientPostQuantumKeyKind_ClientPostQuantumKeyMlDsa87 ||
+		listing.PostQuantumKey.Hash != [32]byte(bytes.Repeat([]byte{7}, 32)) {
+		t.Fatalf("listing %+v %v", listing, err)
+	}
+	local.reject.Store(true)
+	if listing, err := settings.EncryptionSettings.NewPeerClientKeyListingFetcher(peer)(t.Context()); err == nil || listing != nil {
+		t.Fatal("a listing availability error became an answer")
 	}
 }
 

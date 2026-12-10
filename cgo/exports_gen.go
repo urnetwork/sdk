@@ -14915,6 +14915,17 @@ func urnet_device_test_connected_providers(self C.uint64_t) C.int64_t {
 	return C.int64_t(r0)
 }
 
+//export urnet_device_test_connected_providers_run
+func urnet_device_test_connected_providers_run(self C.uint64_t, runId C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_device_test_connected_providers_run")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_test_connected_providers_run")
+	if !ok {
+		return 0
+	}
+	r0 := self_.TestConnectedProvidersRun(int64(runId))
+	return C.int64_t(r0)
+}
+
 //export urnet_device_upload_logs
 func urnet_device_upload_logs(self C.uint64_t, feedbackId *C.char, callback_result C.urnet_upload_logs_cb, callback_user_data unsafe.Pointer, outError **C.char) C.bool {
 	defer cgoGuard("urnet_device_upload_logs")
@@ -19878,6 +19889,13 @@ func urnet_get_dns_preset_providers() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_get_dns_preset_providers")
+}
+
+//export urnet_get_dns_resolver_post_quantum_key
+func urnet_get_dns_resolver_post_quantum_key(dohUrl *C.char) *C.char {
+	defer cgoGuard("urnet_get_dns_resolver_post_quantum_key")
+	r0 := sdk.GetDnsResolverPostQuantumKey(goString(dohUrl))
+	return cString(string(r0))
 }
 
 //export urnet_get_extender_color_hex

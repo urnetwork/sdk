@@ -10,7 +10,7 @@ import (
 
 // ── PostQuantumIdentityViewController ────────────────────────────────────────
 
-// jsPostQuantumIdentityRow is one identity row of the post quantum identity
+// jsPostQuantumIdentityRow is one identity row of the identity key
 // screens (sdk PostQuantumIdentityRow), the device's own or a provider's:
 // clientId, publicKey (a Uint8Array, which the identicon renders from),
 // publicKeyHash (the canonical hash a copy takes), displayHash (the hash as a
