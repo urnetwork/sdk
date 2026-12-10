@@ -13,7 +13,8 @@ import (
 // the conventions). These are the controllers the android/apple account
 // screens are built on, bound so the web renders the same state machines:
 //   - PeerViewController                the connectable (provide-enabled) peers
-//   - AccountPreferencesViewController  product-updates preference
+//   - AccountPreferencesViewController  product-updates preference and the
+//     epoch earnings email switch
 //   - NetworkUserViewController         the profile: fetch + rename
 //   - FeedbackViewController            send feedback
 //   - ReferralCodeViewController        the referral code and its terms
@@ -194,12 +195,37 @@ func jsAccountPreferencesViewController(
 		}
 		return jsSub(vc.AddProductUpdatesViewListener(&jsProductUpdatesViewListener{cb}))
 	})
+	// the earnings email row beside it (sdk.EarningsEmailView through its
+	// json shape), its change, and its changes
+	m["getEarningsEmailView"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsJson(vc.GetEarningsEmailView())
+	})
+	m["getEarningsEmailError"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return js.ValueOf(vc.GetEarningsEmailError())
+	})
+	m["updateEarningsEmail"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc.UpdateEarningsEmail(boolArg(args, 0))
+		return js.Null()
+	})
+	m["addEarningsEmailViewListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddEarningsEmailViewListener(&jsEarningsEmailViewListener{cb}))
+	})
 	return js.ValueOf(m)
 }
 
 type jsProductUpdatesViewListener struct{ cb js.Value }
 
 func (self *jsProductUpdatesViewListener) ProductUpdatesViewChanged(view *sdk.ProductUpdatesView, errorCode string) {
+	self.cb.Invoke(jsJson(view), errorCode)
+}
+
+type jsEarningsEmailViewListener struct{ cb js.Value }
+
+func (self *jsEarningsEmailViewListener) EarningsEmailViewChanged(view *sdk.EarningsEmailView, errorCode string) {
 	self.cb.Invoke(jsJson(view), errorCode)
 }
 

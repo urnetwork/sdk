@@ -90,6 +90,9 @@ public interface Raw extends Library {
   interface urnet_dns_lookups_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_dns_resolver_settings_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_dns_resolver_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_earnings_email_view_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_epoch_earnings_email_get_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_epoch_earnings_email_set_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_exit_filter_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_provide_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -339,9 +342,12 @@ public interface Raw extends Library {
   Pointer urnet_account_points_view_controller_get_snapshot(long a0);
   void urnet_account_points_view_controller_refresh(long a0);
   long urnet_account_preferences_view_controller_add_allow_product_updates_listener(long a0, urnet_allow_product_updates_cb a1, Pointer a2);
+  long urnet_account_preferences_view_controller_add_earnings_email_view_listener(long a0, urnet_earnings_email_view_cb a1, Pointer a2);
   long urnet_account_preferences_view_controller_add_product_updates_view_listener(long a0, urnet_product_updates_view_cb a1, Pointer a2);
   void urnet_account_preferences_view_controller_close(long a0);
   byte urnet_account_preferences_view_controller_get_allow_product_updates(long a0);
+  Pointer urnet_account_preferences_view_controller_get_earnings_email_error(long a0);
+  Pointer urnet_account_preferences_view_controller_get_earnings_email_view(long a0);
   Pointer urnet_account_preferences_view_controller_get_product_updates_error(long a0);
   Pointer urnet_account_preferences_view_controller_get_product_updates_view(long a0);
   void urnet_account_preferences_view_controller_refresh(long a0);
@@ -349,6 +355,7 @@ public interface Raw extends Library {
   void urnet_account_preferences_view_controller_start(long a0);
   void urnet_account_preferences_view_controller_stop(long a0);
   void urnet_account_preferences_view_controller_update_allow_product_updates(long a0, byte a1);
+  void urnet_account_preferences_view_controller_update_earnings_email(long a0, byte a1);
   void urnet_account_preferences_view_controller_update_product_updates(long a0, byte a1, String a2, String a3);
   void urnet_account_view_controller_close(long a0);
   void urnet_account_view_controller_start(long a0);
@@ -416,6 +423,8 @@ public interface Raw extends Library {
   void urnet_api_delete_api_key(long a0, String a1, urnet_delete_api_key_cb a2, Pointer a3);
   void urnet_api_device_set_name(long a0, String a1, urnet_device_set_name_cb a2, Pointer a3);
   void urnet_api_dismiss_account_sign_in_notice(long a0);
+  void urnet_api_epoch_earnings_email_get(long a0, urnet_epoch_earnings_email_get_cb a1, Pointer a2);
+  void urnet_api_epoch_earnings_email_update(long a0, String a1, urnet_epoch_earnings_email_set_cb a2, Pointer a3);
   void urnet_api_find_locations(long a0, String a1, urnet_find_locations_cb a2, Pointer a3);
   void urnet_api_find_provider_carriers(long a0, String a1, urnet_find_provider_carriers_cb a2, Pointer a3);
   void urnet_api_find_provider_locations(long a0, String a1, urnet_find_locations_cb a2, Pointer a3);
@@ -466,6 +475,7 @@ public interface Raw extends Library {
   void urnet_api_onboarding_offer_issue(long a0, String a1, urnet_onboarding_offer_issue_cb a2, Pointer a3);
   long urnet_api_open_account_deletion_view_controller(long a0);
   long urnet_api_open_account_points_view_controller(long a0);
+  long urnet_api_open_account_preferences_view_controller(long a0);
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_crash_report_view_controller(long a0, long a1);
@@ -2001,6 +2011,7 @@ public interface Raw extends Library {
   Pointer urnet_dns_resolver_settings_as_custom(String a0);
   Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1);
   Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2);
+  Pointer urnet_earnings_email_set_result_error(String a0);
   Pointer urnet_encode_base58(Pointer a0, int a1);
   Pointer urnet_encrypt_data(Pointer a0, int a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_evm_mirror_ss58(String a0);
@@ -2013,7 +2024,6 @@ public interface Raw extends Library {
   Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2);
   byte urnet_feedback_send_enabled(String a0, long a1);
   Pointer urnet_feedback_send_error_kind_for(String a0, String a1);
-  Pointer urnet_fetch_approval_page_descriptor(String a0, String a1, long a2, long a3);
   Pointer urnet_find_provider_carriers_args_for_location(String a0);
   void urnet_flush_glog();
   Pointer urnet_format_alpha(long a0);
@@ -2109,6 +2119,7 @@ public interface Raw extends Library {
   long urnet_new_device_local_with_memory_target(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, long a8, PointerByReference a9);
   long urnet_new_device_local_with_provide_extender(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, byte a8, byte a9, PointerByReference a10);
   long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_new_earnings_email_view(String a0, byte a1);
   Pointer urnet_new_export_options();
   Pointer urnet_new_feedback_submitted_event(long a0, String a1, String a2);
   Pointer urnet_new_hotspot_proxy_device_preferences();

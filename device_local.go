@@ -220,7 +220,7 @@ func newDeviceLocalPlatformTransportSettingsForProfile(
 // The platform transport settings of each window client the device's
 // generator builds: the device's carrier policy, its shared receive and H1
 // statistics, its decline of the platform's advisory moves, and the edge
-// placement of a device the platform hosts.
+// placement and ping spread of a device the platform hosts.
 func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTransportSettings {
 	settings := newDeviceLocalPlatformTransportSettingsForProfile(
 		self.settings.MemoryTargetByteCount,
@@ -234,6 +234,14 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 	settings.Placement = self.settings.PlatformPlacement
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
+	// a hosted device's host runs the window transports of many devices, and
+	// pings on the shared wall-clock boundaries leave it as one burst. Each
+	// transport pings at its own offset in the ping interval instead (connect
+	// PlatformTransportSettings.PingJitter); apps keep the aligned pings,
+	// which share a phone's radio wakeups.
+	if self.settings.HostedIncompatible {
+		settings.PingJitter = settings.PingTimeout
+	}
 	return settings
 }
 
@@ -1163,7 +1171,9 @@ type DeviceLocalSettings struct {
 	// servers and refuses any added later (newHostedClientStrategy), no rpc
 	// carries them, and its dns resolver settings, whose servers the host would
 	// query, are guarded like the setters above. It keeps the built-in DoH
-	// servers and the extenders a signed record verifies.
+	// servers and the extenders a signed record verifies. Its host runs many
+	// devices, so its window transports spread their pings over the ping
+	// interval (windowPlatformTransportSettings).
 	HostedIncompatible bool
 	// HostedSmtpAttempt, when set on a hosted device, is called when one of its
 	// multi clients first refuses a packet to SMTP's port 25 (connect
@@ -1361,6 +1371,11 @@ type DeviceLocal struct {
 	connectionGeneration int64
 
 	performanceProfile *PerformanceProfile
+	// The post quantum setting of performanceProfile, which the device's DoH
+	// lookups read at each lookup without the state lock: the mux's
+	// (DnsUpgradeSettings.PostQuantumRequired) and the sockets'. Set under
+	// stateLock with performanceProfile.
+	postQuantumEncryption atomic.Bool
 	// Fixed-ring primitive telemetry for memory-targeted mobile devices. Nil
 	// outside the mobile policy; its goroutine follows self.ctx.
 	memorySampler                 *mobileMemorySampler
@@ -2430,6 +2445,11 @@ func newDeviceLocalWithOverridesForPlatform(
 		providerIngressContractDetailsChangeListeners: connect.NewCallbackList[ContractDetailsChangeListener](),
 	}
 	deviceLocal.currentProvider.Store(provider)
+	// the default profile's post quantum setting until Load or a setter
+	// replaces it (applyPerformanceProfileWithLock), which the mux settings
+	// carry from here, as every later mux settings do
+	deviceLocal.postQuantumEncryption.Store(defaultPerformanceProfile != nil && defaultPerformanceProfile.PostQuantumEncryption)
+	deviceLocal.upgradeMuxSettings.Dns.PostQuantumRequired = deviceLocal.postQuantumEncryption.Load
 	deviceLocal.offline.Store(settings.DefaultOffline)
 	deviceLocal.vpnInterfaceWhileOffline.Store(settings.DefaultVpnInterfaceWhileOffline)
 	// always use extenders is the account's saved setting, else off, from
@@ -2732,6 +2752,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	deviceLocal.logTransportPolicy(false, transportSettings, "built")
 	deviceLocal.logTransportPolicy(true, providerTransportSettings, "built")
 
+	// the space's policy follows this device from here, past every return
+	// of a failed construction, and before an rpc sync can apply a profile
+	deviceLocal.syncSpacePostQuantumEncryption()
+
 	// The rpc manager starts last. From then on a remote can call the device:
 	// on ios the app's DeviceRemote redials the listener until it answers, and
 	// its first sync sets the provide mode and the transport settings under
@@ -2930,9 +2954,10 @@ func (self *DeviceLocal) setUpgradeMuxSettingsWithSelection(
 	if settings != nil && settings.Dns != nil {
 		// the device's dns byte budget always rides the mux settings (the
 		// caller does not own memory sizing), as does the learned DoH server
-		// ordering
+		// ordering, and the device's post quantum setting
 		settings.Dns.MemoryTarget = self.dnsMemoryTarget
 		settings.Dns.ServerStatsSeed = self.dohServerScoresSeed
+		settings.Dns.PostQuantumRequired = self.postQuantumEncryption.Load
 	}
 	self.upgradeMuxSettings = settings
 	selectionChanged := self.dnsResolver.setSelection(presetId, personalId)
@@ -3336,6 +3361,8 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 		if storedChanged {
 			behaviorChanged = !performanceProfilesEqual(self.performanceProfile, performanceProfile)
 			self.performanceProfile = performanceProfile
+			// the next DoH lookup holds to it
+			self.postQuantumEncryption.Store(performanceProfile != nil && performanceProfile.PostQuantumEncryption)
 			if behaviorChanged {
 				remoteUserNatClient = self.remoteUserNatClient
 			}
@@ -3381,8 +3408,22 @@ func (self *DeviceLocal) applyPerformanceProfileWithLock(performanceProfile *Per
 		if uniqueExitNotify != nil {
 			uniqueExitNotify()
 		}
+		// the space's dials and lookups follow the setting from their next
+		self.syncSpacePostQuantumEncryption()
 		self.performanceProfileChanged(performanceProfile)
 	}, nil
+}
+
+// Hands the device's post quantum setting to its space, whose key exchange
+// policy holds the platform dials and the control-name lookups to it
+// (NetworkSpace.setDevicePostQuantumEncryption). A hosted device, whose profile
+// is always without it, leaves the shared space to its default. Called with no
+// lock held.
+func (self *DeviceLocal) syncSpacePostQuantumEncryption() {
+	if self.settings.HostedIncompatible {
+		return
+	}
+	self.networkSpace.setDevicePostQuantumEncryption(self, self.postQuantumEncryption.Load())
 }
 
 // The device's own profile, which it always knows (see
@@ -6176,6 +6217,9 @@ func (self *DeviceLocal) applyDestination(
 					self.upgradeMuxSettings.Dns.MemoryTarget = self.dnsMemoryTarget
 					// carry the learned DoH server ordering into the fresh resolvers
 					self.upgradeMuxSettings.Dns.ServerStatsSeed = self.dohServerScoresSeed
+					// the resolvers hold to the device's post quantum setting,
+					// read at each lookup
+					self.upgradeMuxSettings.Dns.PostQuantumRequired = self.postQuantumEncryption.Load
 				}
 				m, err := connect.NewUpgradeMux(
 					self.ctx,
@@ -7005,6 +7049,10 @@ func (self *DeviceLocal) CloseAndWait(ctx context.Context) error {
 func (self *DeviceLocal) close() {
 	if self.networkRetry != nil {
 		self.networkRetry.close()
+	}
+	// the space's policy no longer follows this device
+	if !self.settings.HostedIncompatible {
+		self.networkSpace.removeDevicePostQuantumEncryption(self)
 	}
 	// before any device lock: the unbind may wait on a release answer being
 	// applied

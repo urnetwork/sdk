@@ -508,6 +508,7 @@ func zipUploadLogs(maxByteCount int64, uploadLogsFiles []*UploadLogsFile, log co
 func uploadLogs(api *Api, log connect.Logger, feedbackId string, uploadLogsFiles []*UploadLogsFile, callback UploadLogsCallback) error {
 	if api != nil {
 		logKeyExchangeStats(api.clientStrategy, log)
+		logPlatformAuthStats(api.clientStrategy, log)
 	}
 	zipPath, err := zipUploadLogs(uploadLogsMaxByteCount, uploadLogsFiles, log)
 	if err != nil {
