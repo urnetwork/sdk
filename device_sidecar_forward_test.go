@@ -112,22 +112,31 @@ func testingForwardStarted(t *testing.T, device *DeviceLocal, networkId connect.
 	}
 }
 
-// A hand-off that names other keys, another sidecar or another host, that another key signed, or that carries no token
-// is refused, and nothing of it is kept: no token, no setup, no listing, and the posture stays legacy.
+// The device refuses a hand-off with invalid anchors, keys, signer, host or token before storing the setup or
+// token, listing its network, or advancing its posture.
 func TestForwardHandOffNamingOtherKeysRefused(t *testing.T) {
 	forward := newTestingForwardDevice(t)
 	device := forward.device(t, nil)
 	networkId := forward.role.vectors.networkId()
 	_, otherKey, _ := ed25519.GenerateKey(rand.Reader)
 	otherSigner := bridge.TestSigningKey("another forward identity")
+	// another forwarding key, a double signing key as every forwarding key is
+	otherForwardKey, err := bridge.NewSigningKey(bytes.Repeat([]byte{0x6f}, bridge.SigningKeySeedSize))
+	if err != nil {
+		t.Fatal(err)
+	}
 	otherReader := make([]byte, 1216)
 	for name, change := range map[string]*testingForwardHandOffChange{
-		"another forwarding key": {forwardPublicKey: otherSigner.PublicKey()},
+		"another forwarding key": {forwardPublicKey: otherForwardKey.PublicKey()},
 		"another reader key":     {readerXwingPublicKey: otherReader},
 		"forward names another":  {forwardSidecarId: connect.NewId().Bytes()},
 		"another host client":    {hostClientId: connect.NewId().Bytes(), hostClientPublicKey: otherKey.Public().(ed25519.PublicKey)},
 		"signed by another key":  {signer: otherSigner},
 		"signed by another id":   {signerId: connect.NewId().Bytes()},
+		"nonempty signer key id": {signerKeyId: testingForwardKeyHash(otherSigner.PublicKey())},
+		"another signed network": {headerNetworkId: connect.NewId().Bytes()},
+		"another delegation id":  {pendingDelegationId: testingForwardKeyHash(otherSigner.PublicKey())},
+		"no delegation id":       {pendingDelegationId: []byte{}},
 	} {
 		if err := forward.setUp(t, device, forward.pending(), change); !errors.Is(err, errDeviceForwardHandOffRefused) {
 			t.Errorf("%s: %v", name, err)
@@ -137,15 +146,31 @@ func TestForwardHandOffNamingOtherKeysRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherSet := forward.identity.handOff(t, keys, forward.pending(), nil)
-	otherSet.KeySetId = connect.NewId().Bytes()
-	if err := device.forwardingHost().handOff(otherSet); !errors.Is(err, errDeviceForwardHandOffRefused) {
-		t.Errorf("another key set: %v", err)
-	}
-	noToken := forward.identity.handOff(t, keys, forward.pending(), nil)
-	noToken.ForwardClientJwt = ""
-	if err := device.forwardingHost().handOff(noToken); !errors.Is(err, errDeviceForwardHandOffRefused) {
-		t.Errorf("no token: %v", err)
+	for _, testCase := range []struct {
+		name   string
+		change func(*bridge.ForwardingHandOff)
+	}{
+		{name: "another key set", change: func(handOff *bridge.ForwardingHandOff) {
+			handOff.KeySetId = connect.NewId().Bytes()
+		}},
+		{name: "no token", change: func(handOff *bridge.ForwardingHandOff) {
+			handOff.ForwardClientJwt = ""
+		}},
+		{name: "a short Genesis hash", change: func(handOff *bridge.ForwardingHandOff) {
+			handOff.Pending.GenesisSha256 = handOff.GetPending().GetGenesisSha256()[:1]
+		}},
+		{name: "a filing pin at position zero", change: func(handOff *bridge.ForwardingHandOff) {
+			handOff.DelegationAt.Version = 0
+		}},
+		{name: "a short filing chain", change: func(handOff *bridge.ForwardingHandOff) {
+			handOff.DelegationAt.Chain = handOff.GetDelegationAt().GetChain()[:1]
+		}},
+	} {
+		handOff := forward.identity.handOff(t, keys, forward.pending(), nil)
+		testCase.change(handOff)
+		if err := device.forwardingHost().handOff(handOff); !errors.Is(err, errDeviceForwardHandOffRefused) {
+			t.Errorf("%s: %v", testCase.name, err)
+		}
 	}
 	role, _ := device.forwardingHost().role(networkId, false)
 	if token, _ := role.keys.token(); token != "" {

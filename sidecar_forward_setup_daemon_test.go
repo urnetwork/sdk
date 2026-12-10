@@ -23,7 +23,7 @@ import (
 func TestDesktopPathThroughControl(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
-	keys := &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes(), ForwardPublicKey: make([]byte, 32)}
+	keys := &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes(), ForwardPublicKey: make([]byte, bridge.SigningPublicKeySize)}
 	handOff := &bridge.ForwardingHandOff{KeySetId: keys.GetKeySetId(), ForwardClientJwt: "synthetic-forward-jwt"}
 	handOffBytes, _ := proto.Marshal(handOff)
 	pinBytes, _ := proto.Marshal(&bridge.AuthPin{Version: 4})
