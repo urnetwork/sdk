@@ -326,6 +326,10 @@ func TestIoLoopNativeEofJoinsWithoutSend(t *testing.T) {
 // Fixed scalar bookkeeping remains allocation-free and reports invalid returned
 // counts rather than silently treating an impossible partial result as success.
 func TestIoLoopScalarObservationIsBoundedAndFailClosed(t *testing.T) {
+	// AllocsPerRun counts every goroutine's allocations in the process.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	start := time.Unix(100, 0)
 	observation := newIoLoopObservation(func() time.Time { return start.Add(time.Second) })
 	if allocations := testing.AllocsPerRun(100, func() {
