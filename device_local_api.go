@@ -45,5 +45,17 @@ func applyLocalDeviceApiKeyFetchers(settings *connect.ClientSettings, local loca
 			return connect.HttpGetWithRawFunction(ctx, local.Get, url, "", &connect.GetClientKeyHistoryResult{}, connect.NewNoopApiCallback[*connect.GetClientKeyHistoryResult]())
 		}
 	}
+	// the post-quantum identity listing reads the same route through the same
+	// local authority (connect/PQ-IDENTITY.md)
+	encryption.NewPeerClientKeyListingFetcher = func(peerId connect.Id) func(context.Context) (*connect.PeerClientKeyListing, error) {
+		return func(ctx context.Context) (*connect.PeerClientKeyListing, error) {
+			result, err := connect.HttpGetWithRawFunction(ctx, local.Get, fmt.Sprintf("%s/key/%s", apiUrl, peerId), "", &connect.GetClientKeyResult{}, connect.NewNoopApiCallback[*connect.GetClientKeyResult]())
+			if err != nil {
+				// an availability failure, never "no key"
+				return nil, err
+			}
+			return connect.NewPeerClientKeyListing(result)
+		}
+	}
 	settings.EncryptionSettings = &encryption
 }

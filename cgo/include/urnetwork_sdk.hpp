@@ -3434,6 +3434,7 @@ struct DnsPreset {
 	std::string PersonalIdWhereKey{};
 	std::string PersonalIdFormatKey{};
 	std::string QuotaNoteKey{};
+	std::string PostQuantumKey{};
 };
 
 struct DnsPick {
@@ -3445,6 +3446,7 @@ struct DnsPick {
 	std::string CopyKey{};
 	std::string CountryCode{};
 	bool Unencrypted{};
+	std::string PostQuantumKey{};
 	std::optional<DnsPreset> Preset;
 };
 
@@ -4863,6 +4865,10 @@ struct PostQuantumIdentityRow {
 	std::string PublicKeyHash{};
 	std::string DisplayHash{};
 	std::string GroupedHash{};
+	bool PostQuantumVerified{};
+	std::string PostQuantumKeyHash{};
+	std::string PostQuantumDisplayHash{};
+	std::string PostQuantumGroupedHash{};
 };
 
 struct PostQuantumUnavailable {
@@ -5000,6 +5006,8 @@ struct ProviderGridPoint {
 struct ProviderIdentity {
 	std::optional<std::string> ClientId;
 	std::string PublicKey{};
+	bool PostQuantumVerified{};
+	std::string PostQuantumKeyHash{};
 };
 
 struct ProviderRankingNumber {
@@ -14497,6 +14505,7 @@ inline void to_json(nlohmann::json& j, const DnsPreset& v) {
 	j["PersonalIdWhereKey"] = v.PersonalIdWhereKey;
 	j["PersonalIdFormatKey"] = v.PersonalIdFormatKey;
 	j["QuotaNoteKey"] = v.QuotaNoteKey;
+	j["PostQuantumKey"] = v.PostQuantumKey;
 }
 inline void from_json(const nlohmann::json& j, DnsPreset& v) {
 	if (!j.is_object()) {
@@ -14562,6 +14571,9 @@ inline void from_json(const nlohmann::json& j, DnsPreset& v) {
 	if (auto it = j.find("QuotaNoteKey"); it != j.end() && !it->is_null()) {
 		it->get_to(v.QuotaNoteKey);
 	}
+	if (auto it = j.find("PostQuantumKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKey);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const DnsPick& v) {
@@ -14574,6 +14586,7 @@ inline void to_json(nlohmann::json& j, const DnsPick& v) {
 	j["CopyKey"] = v.CopyKey;
 	j["CountryCode"] = v.CountryCode;
 	j["Unencrypted"] = v.Unencrypted;
+	j["PostQuantumKey"] = v.PostQuantumKey;
 	if (v.Preset) {
 		j["Preset"] = *v.Preset;
 	}
@@ -14605,6 +14618,9 @@ inline void from_json(const nlohmann::json& j, DnsPick& v) {
 	}
 	if (auto it = j.find("Unencrypted"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Unencrypted);
+	}
+	if (auto it = j.find("PostQuantumKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKey);
 	}
 	if (auto it = j.find("Preset"); it != j.end() && !it->is_null()) {
 		DnsPreset tmp{};
@@ -21050,6 +21066,10 @@ inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v) {
 	j["PublicKeyHash"] = v.PublicKeyHash;
 	j["DisplayHash"] = v.DisplayHash;
 	j["GroupedHash"] = v.GroupedHash;
+	j["PostQuantumVerified"] = v.PostQuantumVerified;
+	j["PostQuantumKeyHash"] = v.PostQuantumKeyHash;
+	j["PostQuantumDisplayHash"] = v.PostQuantumDisplayHash;
+	j["PostQuantumGroupedHash"] = v.PostQuantumGroupedHash;
 }
 inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
 	if (!j.is_object()) {
@@ -21071,6 +21091,18 @@ inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
 	}
 	if (auto it = j.find("GroupedHash"); it != j.end() && !it->is_null()) {
 		it->get_to(v.GroupedHash);
+	}
+	if (auto it = j.find("PostQuantumVerified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumVerified);
+	}
+	if (auto it = j.find("PostQuantumKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKeyHash);
+	}
+	if (auto it = j.find("PostQuantumDisplayHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumDisplayHash);
+	}
+	if (auto it = j.find("PostQuantumGroupedHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumGroupedHash);
 	}
 }
 
@@ -21704,6 +21736,8 @@ inline void to_json(nlohmann::json& j, const ProviderIdentity& v) {
 		j["ClientId"] = *v.ClientId;
 	}
 	j["PublicKey"] = v.PublicKey;
+	j["PostQuantumVerified"] = v.PostQuantumVerified;
+	j["PostQuantumKeyHash"] = v.PostQuantumKeyHash;
 }
 inline void from_json(const nlohmann::json& j, ProviderIdentity& v) {
 	if (!j.is_object()) {
@@ -21716,6 +21750,12 @@ inline void from_json(const nlohmann::json& j, ProviderIdentity& v) {
 	}
 	if (auto it = j.find("PublicKey"); it != j.end() && !it->is_null()) {
 		it->get_to(v.PublicKey);
+	}
+	if (auto it = j.find("PostQuantumVerified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumVerified);
+	}
+	if (auto it = j.find("PostQuantumKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKeyHash);
 	}
 }
 
@@ -50195,6 +50235,10 @@ inline std::optional<DnsPresetProviderList> getDnsPresetProviders() {
 		return std::nullopt;
 	}
 	return detail::parseJson<DnsPresetProviderList>(r_s->c_str());
+}
+inline std::string getDnsResolverPostQuantumKey(const std::string& doh_url) {
+	char* r_c = urnet_get_dns_resolver_post_quantum_key(doh_url.c_str());
+	return detail::takeString(r_c);
 }
 inline std::string getExtenderColorHex(const std::string& ip) {
 	char* r_c = urnet_get_extender_color_hex(ip.c_str());

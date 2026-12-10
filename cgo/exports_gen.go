@@ -19891,6 +19891,13 @@ func urnet_get_dns_preset_providers() *C.char {
 	return cJson(r0, "urnet_get_dns_preset_providers")
 }
 
+//export urnet_get_dns_resolver_post_quantum_key
+func urnet_get_dns_resolver_post_quantum_key(dohUrl *C.char) *C.char {
+	defer cgoGuard("urnet_get_dns_resolver_post_quantum_key")
+	r0 := sdk.GetDnsResolverPostQuantumKey(goString(dohUrl))
+	return cString(string(r0))
+}
+
 //export urnet_get_extender_color_hex
 func urnet_get_extender_color_hex(ip *C.char) *C.char {
 	defer cgoGuard("urnet_get_extender_color_hex")

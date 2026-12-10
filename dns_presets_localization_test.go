@@ -91,6 +91,9 @@ var testingDnsPresetLocalizationKeys = []string{
 	"dns_verify_unconfirmed",
 	"dns_verify_rejected_controld",
 	"dns_verify_malformed_adguard",
+	// the label of a preset, or a DoH server a user names, whose resolvers
+	// are not post-quantum (localizations feature/pq-label-1209)
+	"dns_not_post_quantum",
 }
 
 // Every key the surface can return, over the whole catalog, every pick,
@@ -124,10 +127,12 @@ func testingDnsPresetReturnedKeys(t *testing.T) map[string]bool {
 			add(pick.GroupKey)
 			add(pick.LabelKey)
 			add(pick.CopyKey)
+			add(pick.PostQuantumKey)
 			if preset := pick.Preset; preset != nil {
 				add(preset.NameKey)
 				add(preset.GroupKey)
 				add(preset.CopyKey)
+				add(preset.PostQuantumKey)
 				add(preset.PersonalIdWhereKey)
 				add(preset.PersonalIdFormatKey)
 				add(preset.QuotaNoteKey)
@@ -148,10 +153,16 @@ func testingDnsPresetReturnedKeys(t *testing.T) map[string]bool {
 			add(preset.NameKey)
 			add(preset.GroupKey)
 			add(preset.CopyKey)
+			add(preset.PostQuantumKey)
 			add(preset.PersonalIdWhereKey)
 			add(preset.PersonalIdFormatKey)
 			add(preset.QuotaNoteKey)
 		}
+	}
+	// the DoH servers a user may name, as the defaults' are
+	defaults := GetDefaultDnsResolverSettings()
+	for _, dohUrl := range slices.Concat(defaults.RemoteDohUrlsIpv4.getAll(), defaults.RemoteDohUrlsIpv6.getAll()) {
+		add(GetDnsResolverPostQuantumKey(dohUrl))
 	}
 	for _, settings := range settingsList {
 		for _, countryCode := range []string{"", "cn", "de"} {

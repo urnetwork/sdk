@@ -1153,6 +1153,7 @@ EXPORTS
 	urnet_get_dns_preset
 	urnet_get_dns_preset_personal_id_for_edit
 	urnet_get_dns_preset_providers
+	urnet_get_dns_resolver_post_quantum_key
 	urnet_get_extender_color_hex
 	urnet_get_extender_store_read_only
 	urnet_get_filtered_locations_from_result
