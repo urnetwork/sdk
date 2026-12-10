@@ -4863,6 +4863,10 @@ struct PostQuantumIdentityRow {
 	std::string PublicKeyHash{};
 	std::string DisplayHash{};
 	std::string GroupedHash{};
+	bool PostQuantumVerified{};
+	std::string PostQuantumKeyHash{};
+	std::string PostQuantumDisplayHash{};
+	std::string PostQuantumGroupedHash{};
 };
 
 struct PostQuantumUnavailable {
@@ -5000,6 +5004,8 @@ struct ProviderGridPoint {
 struct ProviderIdentity {
 	std::optional<std::string> ClientId;
 	std::string PublicKey{};
+	bool PostQuantumVerified{};
+	std::string PostQuantumKeyHash{};
 };
 
 struct ProviderRankingNumber {
@@ -21050,6 +21056,10 @@ inline void to_json(nlohmann::json& j, const PostQuantumIdentityRow& v) {
 	j["PublicKeyHash"] = v.PublicKeyHash;
 	j["DisplayHash"] = v.DisplayHash;
 	j["GroupedHash"] = v.GroupedHash;
+	j["PostQuantumVerified"] = v.PostQuantumVerified;
+	j["PostQuantumKeyHash"] = v.PostQuantumKeyHash;
+	j["PostQuantumDisplayHash"] = v.PostQuantumDisplayHash;
+	j["PostQuantumGroupedHash"] = v.PostQuantumGroupedHash;
 }
 inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
 	if (!j.is_object()) {
@@ -21071,6 +21081,18 @@ inline void from_json(const nlohmann::json& j, PostQuantumIdentityRow& v) {
 	}
 	if (auto it = j.find("GroupedHash"); it != j.end() && !it->is_null()) {
 		it->get_to(v.GroupedHash);
+	}
+	if (auto it = j.find("PostQuantumVerified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumVerified);
+	}
+	if (auto it = j.find("PostQuantumKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKeyHash);
+	}
+	if (auto it = j.find("PostQuantumDisplayHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumDisplayHash);
+	}
+	if (auto it = j.find("PostQuantumGroupedHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumGroupedHash);
 	}
 }
 
@@ -21704,6 +21726,8 @@ inline void to_json(nlohmann::json& j, const ProviderIdentity& v) {
 		j["ClientId"] = *v.ClientId;
 	}
 	j["PublicKey"] = v.PublicKey;
+	j["PostQuantumVerified"] = v.PostQuantumVerified;
+	j["PostQuantumKeyHash"] = v.PostQuantumKeyHash;
 }
 inline void from_json(const nlohmann::json& j, ProviderIdentity& v) {
 	if (!j.is_object()) {
@@ -21716,6 +21740,12 @@ inline void from_json(const nlohmann::json& j, ProviderIdentity& v) {
 	}
 	if (auto it = j.find("PublicKey"); it != j.end() && !it->is_null()) {
 		it->get_to(v.PublicKey);
+	}
+	if (auto it = j.find("PostQuantumVerified"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumVerified);
+	}
+	if (auto it = j.find("PostQuantumKeyHash"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumKeyHash);
 	}
 }
 

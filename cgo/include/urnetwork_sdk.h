@@ -6908,6 +6908,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PublicKeyHash: string
  *   DisplayHash: string
  *   GroupedHash: string
+ *   PostQuantumVerified: boolean
+ *   PostQuantumKeyHash: string
+ *   PostQuantumDisplayHash: string
+ *   PostQuantumGroupedHash: string
  */
 
 /* PostQuantumIdentityRowList (json):
@@ -7093,6 +7097,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ProviderIdentity (json):
  *   ClientId: string (uuid) | null
  *   PublicKey: string (base64)
+ *   PostQuantumVerified: boolean
+ *   PostQuantumKeyHash: string (base64)
  */
 
 /* ProviderIdentityList (json):
