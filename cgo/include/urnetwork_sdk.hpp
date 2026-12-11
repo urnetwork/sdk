@@ -4699,6 +4699,7 @@ struct NetworkUserUserAuth {
 
 struct OnboardingClickArgs {
 	std::string token{};
+	std::optional<std::string> click_id;
 };
 
 struct OnboardingClickResult {
@@ -20298,6 +20299,9 @@ inline void from_json(const nlohmann::json& j, NetworkUserUserAuth& v) {
 inline void to_json(nlohmann::json& j, const OnboardingClickArgs& v) {
 	j = nlohmann::json::object();
 	j["token"] = v.token;
+	if (v.click_id) {
+		j["click_id"] = *v.click_id;
+	}
 }
 inline void from_json(const nlohmann::json& j, OnboardingClickArgs& v) {
 	if (!j.is_object()) {
@@ -20305,6 +20309,11 @@ inline void from_json(const nlohmann::json& j, OnboardingClickArgs& v) {
 	}
 	if (auto it = j.find("token"); it != j.end() && !it->is_null()) {
 		it->get_to(v.token);
+	}
+	if (auto it = j.find("click_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.click_id = std::move(tmp);
 	}
 }
 

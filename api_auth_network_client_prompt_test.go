@@ -29,6 +29,9 @@ func newClientLimitPromptApi(t *testing.T, answer func() ([]byte, error)) *Api {
 	api.authNetworkClientLaunch = func(request func()) {
 		request()
 	}
+	// one request per call: an unknown outcome is reported, not retried
+	// inside the call (connect IdempotentOperationSettings.RetryInterval)
+	api.idempotentOperationSettings.RetryInterval = 0
 	api.setHttpPostRaw(func(_ context.Context, requestUrl string, _ []byte, _ string) ([]byte, error) {
 		if requestUrl != "https://client-limit.example/network/auth-client" {
 			t.Errorf("auth-client route = %q", requestUrl)
@@ -113,8 +116,14 @@ func TestAuthNetworkClientKeepsEveryOtherFailure(t *testing.T) {
 			return nil, failure
 		})
 		result, err := authNetworkClientNow(t, api)
-		if result != nil || err != failure {
+		// an answer reaches the caller as it is; a transport failure as the
+		// failure of the call's operation, whose outcome is unknown
+		if result != nil || !errors.Is(err, failure) {
 			t.Errorf("failure %v reached the caller as (%+v, %v)", failure, result, err)
+		}
+		var statusError *connect.HttpStatusError
+		if !errors.As(failure, &statusError) && !errors.Is(err, connect.ErrIdempotentOperationFailed) {
+			t.Errorf("transport failure %v reached the caller as %v, not as the operation's failure", failure, err)
 		}
 	}
 }
