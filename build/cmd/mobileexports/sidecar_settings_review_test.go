@@ -52,18 +52,22 @@ func TestMobileSidecarSettingsReviewViews(t *testing.T) {
 		name    string
 		goos    string
 		tags    string
+		sidecar bool
 		reviews bool
 	}{
-		{name: "Android app", goos: "android", tags: "sdk_mobile_bind", reviews: true},
-		{name: "Apple app", goos: "ios", tags: "sdk_mobile_bind", reviews: true},
+		{name: "Android app", goos: "android", tags: "sdk_mobile_bind", sidecar: true, reviews: true},
+		{name: "Apple app", goos: "ios", tags: "sdk_mobile_bind", sidecar: true, reviews: true},
 		{name: "Apple extension", goos: "ios", tags: "sdk_mobile_bind,ios_extension"},
-		{name: "untagged Go and C producer", goos: "darwin"},
+		{name: "untagged Go and C producer", goos: "darwin", sidecar: true},
 	} {
 		t.Run(view.name, func(t *testing.T) {
 			pkg := testingLoadMobileView(t, view.goos, view.tags)
 			for _, contract := range contracts {
 				object := pkg.Types.Scope().Lookup(contract.owner)
-				wantOwner := view.reviews || contract.owner == "Sidecar"
+				wantOwner := view.reviews
+				if contract.owner == "Sidecar" {
+					wantOwner = view.sidecar
+				}
 				if (object != nil) != wantOwner {
 					t.Errorf("type %s exists = %t, want %t", contract.owner, object != nil, wantOwner)
 					continue
