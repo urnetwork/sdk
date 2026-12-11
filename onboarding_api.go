@@ -553,6 +553,11 @@ const (
 
 type OnboardingClickArgs struct {
 	Token string `json:"token"`
+	// The click's id: the server writes a click's events once by it, so the
+	// transport's resend of a click whose answer was lost adds none. Empty,
+	// OnboardingClick names the click, and a retry with the same args sends
+	// the same id.
+	ClickId string `json:"click_id,omitempty"`
 }
 
 type OnboardingClickResult struct {
@@ -568,6 +573,9 @@ type OnboardingClickCallback connect.ApiCallback[*OnboardingClickResult]
 // OnboardingClick records a campaign landing click (the landing page calls
 // this; no auth) and returns the in-app destination.
 func (self *Api) OnboardingClick(args *OnboardingClickArgs, callback OnboardingClickCallback) {
+	if args != nil && args.ClickId == "" {
+		args.ClickId = NewId().String()
+	}
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
