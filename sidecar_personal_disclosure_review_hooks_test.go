@@ -103,6 +103,7 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 		{name: "API", apply: func() error {
 			api.SetByJwt("")
 			api.SetByJwt(jwt)
+			api.SetNetworkCredentialStore(store)
 			return nil
 		}},
 		{name: "credential store", apply: func() error {
@@ -113,6 +114,9 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 		}},
 	} {
 		review, view := open()
+		if review.signIn.store != store {
+			t.Fatalf("the %s schedule did not capture the original credential store", change.name)
+		}
 		marksBefore, noticesBefore := backend.markCommits.Load(), listener.told()
 		ready, release, results := make(chan struct{}), make(chan struct{}), make(chan [2]error, 1)
 		go func() {
