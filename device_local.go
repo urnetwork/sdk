@@ -3228,8 +3228,8 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		// the host learns of a refused port 25 packet, with nothing of it
 		settings.NeverLocalSmtpAttempt = deviceLocalSettings.HostedSmtpAttempt
 	}
-	// an app's windows leave a stalled exit in seconds
-	// (app_window_exit_timers.go)
+	// an app's windows leave a stalled exit in seconds while the device's
+	// link delivers (app_window_exit_timers.go)
 	applyAppWindowAckTimeout(settings, deviceLocalSettings)
 	settings.WindowClientStats = deviceLocalSettings.WindowClientStats
 	settings.StrictWindowHandover = deviceLocalSettings.StrictWindowHandover
@@ -6117,6 +6117,7 @@ func (self *DeviceLocal) applyDestination(
 						clientSettings.WebRtcSettings.UseEgressOnlyIceInterfaces =
 							self.settings.WebRtcSettings.UseEgressOnlyIceInterfaces
 						// an app's windows leave a gap-wedged exit in seconds
+						// while the device's link delivers
 						// (app_window_exit_timers.go)
 						applyAppWindowGapTimeout(clientSettings, self.settings)
 						return clientSettings
