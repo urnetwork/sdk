@@ -35,6 +35,10 @@ func (self *Sidecar) OpenPersonalDisclosureReview(api *Api, expectedNetworkId, e
 		if signIn == nil {
 			return nil, errSidecarDisclosureSignInChanged
 		}
+		if !self.beginLocalWork() {
+			return nil, sidecar.ErrSidecarClosed
+		}
+		defer self.localWork.Done()
 		ctx, cancel := signIn.callContext()
 		defer cancel()
 		review, list, err := local.OpenPersonalComputeDisclosureReview(ctx, &sidecar.ComputePersonalDisclosureReviewArgs{
@@ -82,16 +86,24 @@ func (self *SidecarPersonalDisclosureReview) act(id string, version, revision in
 		if self == nil || !self.review.Current() {
 			return errSidecarDisclosureSignInChanged
 		}
-		ctx, cancel := self.signIn.callContext()
-		defer cancel()
+		owner := self.signIn.owner
+		if !owner.beginLocalWork() {
+			return sidecar.ErrSidecarClosed
+		}
 		shown := sidecar.ComputeDisclosureShown{Id: id, Version: uint32(version), Revision: uint32(revision), Locale: locale}
-		if err := act(self.review, ctx, shown, sidecar.SidecarActConfirmed); err != nil {
+		err := func() error {
+			defer owner.localWork.Done()
+			ctx, cancel := self.signIn.callContext()
+			defer cancel()
+			return act(self.review, ctx, shown, sidecar.SidecarActConfirmed)
+		}()
+		if err != nil {
 			return err
 		}
 		if !self.review.Current() {
 			return errSidecarDisclosureSignInChanged
 		}
-		self.signIn.owner.disclosureMemoryOf().changed()
+		owner.disclosureMemoryOf().changed()
 		return nil
 	})
 }
