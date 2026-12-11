@@ -622,8 +622,14 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 	}
 	collapsed := int64(multi.TcpCollapseDropCount())
 	nativeRefused := int64(multi.NativeAdmissionRefusalCount())
-	t.Logf("compact packet route refusals: rejected=%d blocked=%d collapsed=%d native-refused=%d", rejected, blocked, collapsed, nativeRefused)
-	if err := syntheticPacketRejectionError(rejected, blocked, collapsed, nativeRefused); err != nil {
+	// the device's tunnel nat drops a segment of a connection it no longer
+	// holds, a new flow with no room or port, an unrewritable packet, and a
+	// packet from an address it does not hold
+	unheldIpv4, unheldIpv6, unheldOther := self.device.tunnelNat.UnheldSourceDropCounts()
+	mapped := self.device.tunnelNat.MappedSourceDropCount()
+	natDropped := int64(mapped + unheldIpv4 + unheldIpv6 + unheldOther)
+	t.Logf("compact packet route refusals: rejected=%d blocked=%d collapsed=%d native-refused=%d nat-dropped=%d (mapped=%d unheld ipv4=%d ipv6=%d other=%d)", rejected, blocked, collapsed, nativeRefused, natDropped, mapped, unheldIpv4, unheldIpv6, unheldOther)
+	if err := syntheticPacketRejectionError(rejected, blocked, collapsed, nativeRefused, natDropped); err != nil {
 		t.Error(err)
 	}
 	for _, port := range []int{80, 443, 465, 587} {
@@ -679,14 +685,15 @@ func (self *syntheticMemoryEnvironment) assertTraffic(t *testing.T) {
 }
 
 // Reconciles the compact ABI's refusal count against intentional route outcomes.
-func syntheticPacketRejectionError(rejected int64, blocked int64, collapsed int64, nativeRefused int64) error {
-	if rejected != blocked+collapsed+nativeRefused {
+func syntheticPacketRejectionError(rejected int64, blocked int64, collapsed int64, nativeRefused int64, natDropped int64) error {
+	if rejected != blocked+collapsed+nativeRefused+natDropped {
 		return fmt.Errorf(
-			"compact packet route rejections are unexplained: rejected=%d blocked=%d collapsed=%d native-refused=%d",
+			"compact packet route rejections are unexplained: rejected=%d blocked=%d collapsed=%d native-refused=%d nat-dropped=%d",
 			rejected,
 			blocked,
 			collapsed,
 			nativeRefused,
+			natDropped,
 		)
 	}
 	return nil

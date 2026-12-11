@@ -194,7 +194,11 @@ const (
 type ContractStatus struct {
 	InsufficientBalance bool
 	NoPermission        bool
-	Premium             bool
+	// Retired, always false: it was the paid status the platform sealed into
+	// contracts, for the old idea that paid traffic earned the provider more
+	// and should be prioritized, and no contract carries it any more. It stays
+	// only because the apps still name it; drop it once they no longer do.
+	Premium bool
 }
 
 type BlockStats struct {

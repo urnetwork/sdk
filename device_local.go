@@ -711,6 +711,9 @@ type DeviceLocalSettings struct {
 	PlatformPlacement connect.PlatformPlacement `json:"-"`
 	// Diagnostic-only injection of the existing allocator-error return path.
 	testingTakeLocalAddress func() (netip.Addr, bool)
+	// The device's lans for the experimental tunnel address, in place of the
+	// host's interfaces, so a test can place a device on a given network.
+	testingLocalIpv4Networks func() []netip.Prefix
 	// Constructor seams observe admission ordering without creating a client.
 	testingBeforePeerPinStoreAdmission func(*deviceLocalTransferMemory)
 	testingBeforeProviderConstruction  func()
@@ -1184,10 +1187,14 @@ type DeviceLocalSettings struct {
 	//gomobile:noexport Go-only host hook.
 	HostedSmtpAttempt func() `json:"-"`
 
-	// UseExperimentalTunnelAddress, when set, assigns the TUN interface a random
-	// 10.x.y.h (RFC1918, DHCP-shaped) address instead of drawing from connect's
-	// 169.254/16 pool. 10.x is private, so the browser's mDNS obfuscation masks it
-	// in WebRTC peer discovery, and randomizing avoids a fixed signature.
+	// UseExperimentalTunnelAddress, when set, assigns the TUN interface the
+	// 10.a.b.150 (RFC1918, DHCP-shaped) address of connect.TunnelLocalIpv4
+	// instead of drawing from connect's 169.254/16 pool. 10.x is private, so the
+	// browser's mDNS obfuscation masks it in WebRTC peer discovery. The host is
+	// the same on every device, so an app that carries the address in its
+	// payloads, where no nat reaches, cannot mark the device by it. Providers
+	// never read it: packets leave from the tunnel nat's entries
+	// (connect tunnel_nat.go).
 	// EXPERIMENT: defaults true for now (testing).
 	UseExperimentalTunnelAddress bool
 
@@ -1283,14 +1290,24 @@ type DeviceLocal struct {
 	instanceId connect.Id
 
 	// tunnelLocalAddress is the address the platform assigns to the TUN interface.
-	// A random 10.x.y.h (RFC1918, DHCP-shaped) when settings.UseExperimentalTunnelAddress
-	// is set (default on for now); otherwise reserved from connect's shared
-	// local-address pool at construction (released in Close) so it never collides
-	// with an IpMux-reserved address.
+	// The 10.a.b.150 (RFC1918, DHCP-shaped) of connect.TunnelLocalIpv4 when
+	// settings.UseExperimentalTunnelAddress is set (default on for now), the
+	// same on every device on the same kind of network; otherwise reserved from
+	// connect's shared local-address pool at construction (released in Close)
+	// so it never collides with an IpMux-reserved address. The IPv6 counterpart
+	// is one address for every device (tunnel_address_ipv6.go). Providers
+	// never read either: packets leave from tunnelNat's entries.
 	tunnelLocalAddress netip.Addr
-	// tunnelLocalAddressIpv6 is the IPv6 counterpart: a random address in the
-	// fixed ULA /48 (see tunnel_address_ipv6.go). Not pooled, nothing to release.
-	tunnelLocalAddressIpv6 netip.Addr
+	// tunnelNat shows the providers of the device's windows, for each
+	// connection of its tuns, an entry of connect's reserved list drawn for
+	// that connection (connect tunnel_nat.go), and drops a packet from an
+	// address it does not hold. Every multi client the device builds shares
+	// it. The platform tun's addresses are held for the device's life, every
+	// other tun's from its creation to its close.
+	tunnelNat *connect.TunnelNat
+	// upgradeMuxTunnelNatUnmap releases the upgrade mux tun's addresses
+	// (closeUpgradeMuxWithLock).
+	upgradeMuxTunnelNatUnmap func()
 
 	// tunnelDnsSetting is the DNS config the platform applies to the TUN. It
 	// defaults to the URnetwork-owned plain-DNS identity: UpgradeMux claims :53
@@ -2285,16 +2302,22 @@ func newDeviceLocalWithOverridesForPlatform(
 	blocker.SetEnabled(settings.DefaultBlockerEnabled)
 
 	// EXPERIMENT: when UseExperimentalTunnelAddress is set (default on for now),
-	// assign the TUN interface a 10.x.y.h address (minimum free /24, host
-	// randomized in 2..254 like a DHCP lease) instead of reserving from connect's
+	// assign the TUN interface a 10.a.b.150 address (minimum free /24, a host
+	// DHCP seldom leases) instead of reserving from connect's
 	// 169.254/16 pool. 10.0.0.0/8 is RFC1918, which libwebrtc classifies as
 	// private, so the browser's mDNS obfuscation rewrites the host candidate to
 	// <hash>.local and the tunnel address does not leak in WebRTC peer discovery.
-	// The randomized host avoids a fixed fingerprint; the /24 avoids a real local
-	// subnet. Not from the pool -> not returned in Close.
+	// The host is the same on every device (connect.TunnelLocalIpv4), and
+	// providers read in its place the tunnel nat's entry drawn for each
+	// connection; the /24 avoids a real local subnet. Not from the pool -> not
+	// returned in Close.
 	var tunnelLocalAddress netip.Addr
 	if settings.UseExperimentalTunnelAddress {
-		tunnelLocalAddress = connect.RandomLocalIpv4(connect.LocalIpv4Networks())
+		localIpv4Networks := connect.LocalIpv4Networks
+		if settings.testingLocalIpv4Networks != nil {
+			localIpv4Networks = settings.testingLocalIpv4Networks
+		}
+		tunnelLocalAddress = connect.TunnelLocalIpv4(localIpv4Networks())
 	} else {
 		var ok bool
 		takeLocalAddress := connect.TakeLocalIpv4Address
@@ -2311,6 +2334,23 @@ func newDeviceLocalWithOverridesForPlatform(
 		}
 	}
 
+	// the platform tun sends from these addresses for the device's life, so
+	// they are held before any packet and never released; the table's cap
+	// follows the device's memory profile
+	tunnelNat := connect.NewTunnelNatWithMaxFlowCount(
+		tunnelNatMaxFlowCountForProfile(settings.MemoryTargetByteCount, settings.LowMemoryProfile),
+	)
+	if _, err := tunnelNat.Map([]netip.Addr{tunnelLocalAddress, tunnelLocalAddressIpv6}); err != nil {
+		if !settings.UseExperimentalTunnelAddress {
+			connect.ReturnLocalIpv4Address(tunnelLocalAddress)
+		}
+		cancel()
+		if ownsApi {
+			_ = api.CloseAndWait(context.Background())
+		}
+		return nil, err
+	}
+
 	deviceLocal := &DeviceLocal{
 		networkSpace:       networkSpace,
 		api:                api,
@@ -2322,20 +2362,20 @@ func newDeviceLocalWithOverridesForPlatform(
 		networkId:          byJwtNetworkId(byJwt),
 		subprotocols:       newDeviceLocalSubprotocols(ctx, log),
 		// apiUrl:            apiUrl,
-		deviceDescription:      deviceDescription,
-		deviceSpec:             deviceSpec,
-		appVersion:             appVersion,
-		settings:               settings,
-		transferDiagStats:      transferDiagStats,
-		peerKeyPinStore:        peerKeyPinStore,
-		log:                    log,
-		clientId:               clientId,
-		instanceId:             instanceId.toConnectId(),
-		tunnelLocalAddress:     tunnelLocalAddress,
-		tunnelLocalAddressIpv6: randomTunnelLocalIpv6(),
-		tunnelDnsSetting:       DefaultTunnelDnsSetting(),
-		clientStrategy:         clientStrategy,
-		lifecycleDone:          make(chan struct{}),
+		deviceDescription:  deviceDescription,
+		deviceSpec:         deviceSpec,
+		appVersion:         appVersion,
+		settings:           settings,
+		transferDiagStats:  transferDiagStats,
+		peerKeyPinStore:    peerKeyPinStore,
+		log:                log,
+		clientId:           clientId,
+		instanceId:         instanceId.toConnectId(),
+		tunnelLocalAddress: tunnelLocalAddress,
+		tunnelNat:          tunnelNat,
+		tunnelDnsSetting:   DefaultTunnelDnsSetting(),
+		clientStrategy:     clientStrategy,
+		lifecycleDone:      make(chan struct{}),
 		// Identity persistence bridges a process restart. Destination
 		// generators overlap during asynchronous retirement, so this owner
 		// gives each one a generation-bound store view and permits restoration
@@ -2789,11 +2829,26 @@ func (self *DeviceLocal) logger() connect.Logger {
 
 // TunnelLocalAddress returns the IPv4 address the platform assigns to the TUN
 // interface. When settings.UseExperimentalTunnelAddress is set (default on for
-// now) this is a random 10.x.y.h (RFC1918, DHCP-shaped) so it is private and the
-// browser's mDNS obfuscation masks it in WebRTC peer discovery; otherwise it is
-// drawn from connect's shared 169.254/16 allocator (no IpMux collision).
+// now) this is the 10.a.b.150 of connect.TunnelLocalIpv4 (RFC1918,
+// DHCP-shaped), the same on every device on the same kind of network, so it is
+// private and the browser's mDNS obfuscation masks it in WebRTC peer
+// discovery; otherwise it is drawn from connect's shared 169.254/16 allocator
+// (no IpMux collision). Providers never read it: packets leave from an entry
+// of connect's reserved list (connect tunnel_nat.go).
 func (self *DeviceLocal) TunnelLocalAddress() string {
 	return self.tunnelLocalAddress.String()
+}
+
+// MapTunnelNatAddresses maps a host's own tun or peer addresses, at most one
+// per family, through the device's tunnel nat (connect tunnel_nat.go): their
+// packets leave from entries of the reserved list, and returns are restored
+// before delivery. Map before the first packet. unmap is idempotent. Errors,
+// mapping nothing, for an address of the reserved list, an invalid or zoned
+// address, or two of one family.
+//
+//gomobile:noexport Go-only host authority.
+func (self *DeviceLocal) MapTunnelNatAddresses(localAddresses []netip.Addr) (unmap func(), err error) {
+	return self.tunnelNat.Map(localAddresses)
 }
 
 // TunnelDnsSetting returns the DNS configuration the platform should apply to the
@@ -3977,7 +4032,7 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 		// (leaving room for the one appended below), then skip anything that
 		// aged out of the duration window. keep [i:] — slicing [:i] instead
 		// would retain exactly the updates that were meant to expire, which
-		// latches a stale Premium/error state forever and grows the slice
+		// latches a stale error state forever and grows the slice
 		// without bound
 		now := time.Now()
 		windowStartTime := now.Add(-self.settings.NetContractStatusDuration)
@@ -4010,9 +4065,6 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 				// reset the error state
 				netContractStatus.InsufficientBalance = false
 				netContractStatus.NoPermission = false
-			}
-			if contractStatus.Premium {
-				netContractStatus.Premium = true
 			}
 		}
 		// a result that says nothing about the account (setup, reliability, trust,
@@ -6203,6 +6255,7 @@ func (self *DeviceLocal) applyDestination(
 			}
 			settings.SchedulerPauseDetector = self.settings.SchedulerPauseDetector
 			applyDeviceLocalWindowClientSettings(settings, self.settings)
+			settings.TunnelNat = self.tunnelNat
 			if self.clientSecurityPolicyGenerator != nil {
 				settings.SecurityPolicyGenerator = self.clientSecurityPolicyGenerator
 			}
@@ -6213,6 +6266,7 @@ func (self *DeviceLocal) applyDestination(
 			muxReceive := connect.ReceivePacketFunction(remoteReceive)
 			muxReceivePackets := connect.ReceivePacketsFunction(remoteReceivePackets)
 			var upgradeMux *connect.UpgradeMux
+			var upgradeMuxTunnelNatUnmap func()
 			if self.upgradeMuxSettings != nil {
 				if self.upgradeMuxSettings.Dns != nil {
 					// the device's dns byte budget bounds this mux's
@@ -6235,8 +6289,17 @@ func (self *DeviceLocal) applyDestination(
 				)
 				if err != nil {
 					self.log.Infof("[device]upgrade mux unavailable, passing through: %s\n", err)
+				} else if unmap, err := self.tunnelNat.Map(m.LocalAddresses()); err != nil {
+					// the device's tunnel nat would drop the mux's own
+					// connections
+					self.log.Warningf("[device]upgrade mux tun not held by the tunnel nat, passing through: %s\n", err)
+					m.Close()
+					self.startLifecycleWorkerWithLock(func() {
+						_ = m.WaitForPump(context.Background())
+					})
 				} else {
 					upgradeMux = m
+					upgradeMuxTunnelNatUnmap = unmap
 					// carry the prior mux's learned server names across the rebuild
 					upgradeMux.AdoptServerNames(priorUpgradeMux)
 					muxReceive = m.Receive
@@ -6286,6 +6349,7 @@ func (self *DeviceLocal) applyDestination(
 				// only by the window's readiness (ADBLOCK3RD C2, C7)
 				upgradeMux.SetTunnelReady(tunnelReady.Load)
 				self.upgradeMux = upgradeMux
+				self.upgradeMuxTunnelNatUnmap = upgradeMuxTunnelNatUnmap
 				self.upgradeMuxLiveSettings = self.upgradeMuxSettings
 				// the dns resolver status follows this mux's resolver health
 				self.dnsResolverMuxChangedWithLock(upgradeMux)
@@ -6359,7 +6423,7 @@ func (self *DeviceLocal) applyDestination(
 			// survives reconnects (SetFlowOwnerLookup stores it here for
 			// exactly this moment)
 			if self.flowOwnerLookup != nil {
-				applyFlowOwnerLookup(multi, self.flowOwnerLookup)
+				applyFlowOwnerLookup(multi, self.tunnelNat, self.flowOwnerLookup)
 			}
 			// re-apply the runtime reliability override for the same reason:
 			// the override lives on the multi client, and this is a fresh
@@ -7659,6 +7723,12 @@ func (self *DeviceLocal) closeUpgradeMuxWithLock() *connect.UpgradeMux {
 	}
 	self.saveDohServerScoresWithLock(upgradeMux)
 	upgradeMux.Close()
+	// a packet the pump still sends is from an address the device's tunnel
+	// nat no longer holds, which it drops (connect TunnelNat.Egress)
+	if self.upgradeMuxTunnelNatUnmap != nil {
+		self.upgradeMuxTunnelNatUnmap()
+		self.upgradeMuxTunnelNatUnmap = nil
+	}
 	self.upgradeMux = nil
 	self.upgradeMuxLiveSettings = nil
 	// no resolver until the next mux: the status reads unknown

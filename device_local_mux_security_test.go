@@ -309,8 +309,9 @@ func TestDeviceLocalMuxSecurityLoadStability(t *testing.T) {
 	}
 
 	// --- exercise the real DMCA idle-scan TTL reclaim ---
-	// Fill the flow table with many distinct fresh flows (BitTorrent handshakes ->
-	// Incident, so each is tracked but dropped rather than egressed). The flows age
+	// Fill the flow table with many distinct fresh flows (BitTorrent DHT KRPC
+	// datagrams -> Incident, so each is tracked but dropped rather than
+	// egressed; see fillDmcaFlows for why they are UDP). The flows age
 	// on the policy's settings clock, which holds still through the fill, so the
 	// whole fill is tracked however long it runs. Then advance that clock past
 	// FlowTtl: the real idle scan, on its own wall-clock interval, must drain the
@@ -419,7 +420,8 @@ func securityProbes() []securityProbe {
 // `srcPortFanout` source ports per probe (a bounded flow set). All probes target a
 // public TEST-NET-3 destination so CFAA/DMCA run; nothing leaves the host.
 func sendSecurityProbes(device *DeviceLocal, rounds int, srcPortFanout int) {
-	srcIP := net.ParseIP("10.0.0.1")
+	// the platform tun's address, which the device's tunnel nat holds
+	srcIP := net.ParseIP(device.TunnelLocalAddress())
 	dstIP := net.ParseIP("203.0.113.7") // TEST-NET-3: public unicast, unrouteable
 	probes := securityProbes()
 	for r := 0; r < rounds; r++ {
@@ -428,6 +430,14 @@ func sendSecurityProbes(device *DeviceLocal, rounds int, srcPortFanout int) {
 				// distinct, stable source port per (probe, fanout) so flows are
 				// distinct across probes but reused across rounds/iterations
 				srcPort := 20000 + pi*1000 + f
+				// a tcp flow opens with a syn: the device's tunnel nat drops a
+				// segment of a flow it has not seen open (connect
+				// tunnel_nat_ports.go)
+				if probe.proto == connect.IpProtocolTcp && !probe.syn {
+					if syn := craftIpv4Packet(connect.IpProtocolTcp, srcIP, srcPort, dstIP, probe.dstPort, true, nil); syn != nil {
+						device.SendPacket(syn, int32(len(syn)))
+					}
+				}
 				for k := 0; k < probe.repeat; k++ {
 					pkt := craftIpv4Packet(probe.proto, srcIP, srcPort, dstIP, probe.dstPort, probe.syn, probe.payload)
 					if pkt == nil {
@@ -569,15 +579,22 @@ func httpPlaintextRequest() []byte {
 }
 
 // fillDmcaFlows creates n distinct tracked DMCA flows by sending one BitTorrent
-// handshake per fresh source port. BitTorrent -> Incident, so each flow is tracked
-// but dropped (not egressed), and stays resident until the idle scan reclaims it.
+// DHT KRPC datagram per fresh source port. KRPC -> Incident, so each flow is
+// tracked but dropped (not egressed), and stays resident until the idle scan
+// reclaims it. The flows are UDP: one device's tunnel nat holds at most 16,384
+// live connections and refuses a new one past that, while it evicts idle UDP
+// flows to make room (connect tunnel_nat_ports.go). Each flow has its own
+// destination, so the nat's port for one never repeats an evicted flow's,
+// which the policy would count as the same flow.
 func fillDmcaFlows(device *DeviceLocal, n int) {
-	srcIP := net.ParseIP("10.0.0.2")
-	dstIP := net.ParseIP("203.0.113.7")
-	payload := bittorrentHandshake()
+	// the platform tun's address, which the device's tunnel nat holds
+	srcIP := net.ParseIP(device.TunnelLocalAddress())
+	payload := bittorrentDhtPing()
 	for i := 0; i < n; i++ {
 		srcPort := 1024 + i
-		pkt := craftIpv4Packet(connect.IpProtocolTcp, srcIP, srcPort, dstIP, 51413, false, payload)
+		dstIP := net.IPv4(203, 0, 113, byte(1+i%250))
+		dstPort := 51415 + i/250
+		pkt := craftIpv4Packet(connect.IpProtocolUdp, srcIP, srcPort, dstIP, dstPort, false, payload)
 		if pkt != nil {
 			device.SendPacket(pkt, int32(len(pkt)))
 		}

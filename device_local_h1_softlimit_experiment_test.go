@@ -209,7 +209,7 @@ func runH1ExperimentTraffic(device *DeviceLocal, flows, packets, sourcePort, des
 			for sequence := range packets {
 				id := uint64(flow)<<32 | uint64(sequence)
 				binary.LittleEndian.PutUint64(payload[:8], id)
-				packet := craftIpv4Packet(connect.IpProtocolUdp, net.IPv4(10, 0, 0, 5), sourcePort+flow,
+				packet := craftIpv4Packet(connect.IpProtocolUdp, net.ParseIP(device.TunnelLocalAddress()), sourcePort+flow,
 					net.IPv4(203, 0, 113, byte(flow+1)), destinationPort, false, payload)
 				sent := time.Now()
 				if !device.SendPacket(packet, int32(len(packet))) {

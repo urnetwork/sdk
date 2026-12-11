@@ -262,6 +262,7 @@ var skipMethods = map[string]string{
 	"DeviceLocal.SendPacketsNoCopy":                  "pool ownership does not cross the abi; use urnet_device_local_send_packet_batch",
 	"DeviceLocal.SendNativePacketsNoCopy":            "pool ownership does not cross the abi; use urnet_device_local_send_packet_batch",
 	"DeviceLocal.NoteUserActivity":                   "Go-only host activity signal (the proxy service's hosted devices)",
+	"DeviceLocal.MapTunnelNatAddresses":              "Go-only host tun mapping for the tunnel nat (the proxy service's hosted devices)",
 	"PacketBatch.Get":                                "manual export urnet_packet_batch_get",
 	"WebsocketDeviceRpcDialer.Dial":                  "net.Conn internal; used by DeviceRemote internally",
 	"WebsocketDeviceRpcListener.Accept":              "net.Conn internal; used by DeviceLocal internally",

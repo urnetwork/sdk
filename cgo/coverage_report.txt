@@ -1972,7 +1972,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1661) ==
+== skipped (1662) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -2428,6 +2428,7 @@ DeviceLocal.GetVpnInterfaceWhileOffline: device interface method: use urnet_devi
 DeviceLocal.GetWindowStatus: device interface method: use urnet_device_get_window_status
 DeviceLocal.InitProvideSecretKeys: device interface method: use urnet_device_init_provide_secret_keys
 DeviceLocal.LoadProvideSecretKeys: device interface method: use urnet_device_load_provide_secret_keys
+DeviceLocal.MapTunnelNatAddresses: skipped: Go-only host tun mapping for the tunnel nat (the proxy service's hosted devices)
 DeviceLocal.NoteUserActivity: skipped: Go-only host activity signal (the proxy service's hosted devices)
 DeviceLocal.OpenSocket: device interface method: use urnet_device_open_socket
 DeviceLocal.Reconnect: device interface method: use urnet_device_reconnect

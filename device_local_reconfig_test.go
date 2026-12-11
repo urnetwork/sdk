@@ -126,7 +126,7 @@ func TestDeviceLocalReconfigurationChurn(t *testing.T) {
 	defer unsub()
 
 	location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
-	probe := craftIpv4Packet(connect.IpProtocolTcp, testProbeSrcIp(), 34000, testProbeDstIp(), 8443, false, tlsClientHelloProbe())
+	probe := craftIpv4Packet(connect.IpProtocolTcp, testProbeSrcIp(device), 34000, testProbeDstIp(), 8443, false, tlsClientHelloProbe())
 
 	cycle := func() {
 		device.SetConnectLocation(location) // builds mux + multi-client + client policy
@@ -265,9 +265,9 @@ func TestDeviceLocalConcurrentLifecycleChaos(t *testing.T) {
 
 	location := &ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}}
 	probes := [][]byte{
-		craftIpv4Packet(connect.IpProtocolTcp, testProbeSrcIp(), 35000, testProbeDstIp(), 8443, false, tlsClientHelloProbe()),
-		craftIpv4Packet(connect.IpProtocolUdp, testProbeSrcIp(), 35001, testProbeDstIp(), 8446, false, stunBindingProbe()),
-		craftIpv4Packet(connect.IpProtocolTcp, testProbeSrcIp(), 35002, testProbeDstIp(), 51413, false, bittorrentHandshake()),
+		craftIpv4Packet(connect.IpProtocolTcp, testProbeSrcIp(device), 35000, testProbeDstIp(), 8443, false, tlsClientHelloProbe()),
+		craftIpv4Packet(connect.IpProtocolUdp, testProbeSrcIp(device), 35001, testProbeDstIp(), 8446, false, stunBindingProbe()),
+		craftIpv4Packet(connect.IpProtocolTcp, testProbeSrcIp(device), 35002, testProbeDstIp(), 51413, false, bittorrentHandshake()),
 	}
 
 	var wg sync.WaitGroup
@@ -349,8 +349,9 @@ func TestDeviceLocalConcurrentLifecycleChaos(t *testing.T) {
 
 // probe helpers shared by the reconfiguration tests. Distinct names from the mux
 // security test's payload builders (same package) while reusing the same wire forms.
-func testProbeSrcIp() net.IP { return net.ParseIP("10.0.0.3") }
-func testProbeDstIp() net.IP { return net.ParseIP("203.0.113.7") }
+// the platform tun's address, which the device's tunnel nat holds
+func testProbeSrcIp(device *DeviceLocal) net.IP { return net.ParseIP(device.TunnelLocalAddress()) }
+func testProbeDstIp() net.IP                    { return net.ParseIP("203.0.113.7") }
 func tlsClientHelloProbe() []byte {
 	return []byte{0x16, 0x03, 0x01, 0x00, 0x2a, 0x01, 0x00, 0x00, 0x26}
 }

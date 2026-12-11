@@ -143,6 +143,13 @@ func (d *DeviceLocal) privateSocketTun(
 	if err != nil {
 		return nil, err
 	}
+	// the tunnel nat holds the tun's addresses from its first packet until
+	// its pump stops, and each connection leaves from an entry of its own
+	unmapTunnelNat, err := d.tunnelNat.Map(tun.LocalAddresses())
+	if err != nil {
+		_ = tun.Close()
+		return nil, err
+	}
 	s.tun, s.conns = tun, make(map[*deviceSocketConn]struct{})
 	local := tun.LocalAddresses()
 	unsub := d.AddReceivePacketsCallback(func(_ connect.TransferPath, _ protocol.ProvideMode, _ *connect.IpPath, packets [][]byte) {
@@ -152,6 +159,9 @@ func (d *DeviceLocal) privateSocketTun(
 	s.done = make(chan struct{})
 	go func() {
 		defer close(s.done)
+		// after the last send, though a packet sent after the release would
+		// not leave: the tunnel nat drops a source it does not hold
+		defer unmapTunnelNat()
 		defer unsub()
 		defer s.close()
 		packets := make([][]byte, 32)
