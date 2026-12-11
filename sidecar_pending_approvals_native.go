@@ -20,8 +20,8 @@ var (
 	errSidecarPendingApprovalsUnavailable = errors.New("the pending approvals review is unavailable")
 )
 
-// One native pending-approvals review. Safe for concurrent readers. Its presentation is available through Json.
-type SidecarPendingApprovalsReview struct {
+// One native pending-approvals review, safe for concurrent readers.
+type sidecarPendingApprovalsReview struct {
 	signIn  *sidecarDisclosureSignIn
 	pending *sidecar.MemberPendingApprovals
 	encoded string
@@ -30,11 +30,11 @@ type SidecarPendingApprovalsReview struct {
 // Opens the pending-approvals review for the signed-in member and network. It reads the verified authority
 // inventory and reports coverage for record and directory. The caller supplies its opening Api explicitly.
 // A stale app sign-in or native enrollment returns an error and no handle.
-func (self *Sidecar) GetPendingForMemberWithApi(api *Api, expectedNetworkId string, expectedMemberId string) (*SidecarPendingApprovalsReview, error) {
-	return traceWithReturnError(func() (*SidecarPendingApprovalsReview, error) {
+func (self *Sidecar) getPendingForMemberWithApi(api *Api, expectedNetworkId string, expectedMemberId string) (*sidecarPendingApprovalsReview, error) {
+	return traceWithReturnError(func() (*sidecarPendingApprovalsReview, error) {
 		networkId, networkErr := sidecar.ParseId(expectedNetworkId)
 		memberId, memberErr := sidecar.ParseId(expectedMemberId)
-		if networkErr != nil || memberErr != nil || networkId == (sidecar.Id{}) || memberId == (sidecar.Id{}) {
+		if self == nil || networkErr != nil || memberErr != nil || networkId == (sidecar.Id{}) || memberId == (sidecar.Id{}) {
 			return nil, errSidecarPendingApprovalsUnavailable
 		}
 		if !self.stateLock.TryLock() {
@@ -74,7 +74,7 @@ func (self *Sidecar) GetPendingForMemberWithApi(api *Api, expectedNetworkId stri
 		if err != nil {
 			return nil, errSidecarPendingApprovalsUnavailable
 		}
-		review := &SidecarPendingApprovalsReview{signIn: signIn, pending: pending}
+		review := &sidecarPendingApprovalsReview{signIn: signIn, pending: pending}
 		review.encoded, err = encodeSidecarPendingApprovals(ctx, review.current, sidecarPendingApprovalsPresentationOf(pending))
 		if err != nil {
 			return nil, err
@@ -87,7 +87,7 @@ func (self *Sidecar) GetPendingForMemberWithApi(api *Api, expectedNetworkId stri
 // unavailable, or not_applicable, and an items array. A complete source describes its verified local inventory.
 // Rows may report details_status unavailable. For cleanup, the affected workers need their own review.
 // Decisions describe the displayed row's eligibility. The review signs nothing.
-func (self *SidecarPendingApprovalsReview) Json() (string, error) {
+func (self *sidecarPendingApprovalsReview) json() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if !self.current() {
 			return "", errSidecarPendingApprovalsChanged
@@ -97,7 +97,7 @@ func (self *SidecarPendingApprovalsReview) Json() (string, error) {
 }
 
 // Checks the source under the original API, backing store and SDK owner binding at publication.
-func (self *SidecarPendingApprovalsReview) current() bool {
+func (self *sidecarPendingApprovalsReview) current() bool {
 	return self != nil && self.signIn != nil && self.signIn.withCurrent(func() error {
 		if !self.pending.Current() {
 			return errSidecarPendingApprovalsChanged

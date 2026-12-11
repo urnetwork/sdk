@@ -20,13 +20,13 @@ func TestSidecarPendingApprovalsBindsItsOpeningSignIn(t *testing.T) {
 	owner := newTestTeamEnrolledOwner(t, ctx, nil)
 	api, jwt, gets := owner.api(t, ctx, nil)
 	networkId, memberId := owner.wire.networkId.String(), owner.memberId.String()
-	var review *SidecarPendingApprovalsReview
+	var review *sidecarPendingApprovalsReview
 	var body string
 	var err error
 	for ctx.Err() == nil {
-		review, err = owner.local.GetPendingForMemberWithApi(api, networkId, memberId)
+		review, err = owner.local.getPendingForMemberWithApi(api, networkId, memberId)
 		if err == nil && review != nil {
-			body, err = review.Json()
+			body, err = review.json()
 			if err == nil {
 				break
 			}
@@ -47,11 +47,11 @@ func TestSidecarPendingApprovalsBindsItsOpeningSignIn(t *testing.T) {
 		sources["directory"].Items == nil || sources["directory"].Status != "not_applicable" {
 		t.Fatalf("the three source reads did not distinguish coverage: %s", body)
 	}
-	if other, err := owner.local.GetPendingForMemberWithApi(api, networkId, sidecar.NewId().String()); other != nil || err == nil {
+	if other, err := owner.local.getPendingForMemberWithApi(api, networkId, sidecar.NewId().String()); other != nil || err == nil {
 		t.Fatal("a different expected member received the review")
 	}
 	api.SetByJwt(jwt)
-	if body, err := review.Json(); body != "" || !errors.Is(err, errSidecarPendingApprovalsChanged) {
+	if body, err := review.json(); body != "" || !errors.Is(err, errSidecarPendingApprovalsChanged) {
 		t.Fatal("the old review published after the same sign-in bytes were restored")
 	}
 }

@@ -22,6 +22,7 @@ func TestMobileSidecarSettingsReviewViews(t *testing.T) {
 			{"ReviewAutoApprovalSettings", []string{"*Api", "string", "string", "string", "string"}, []string{"*SidecarAutoApprovalSettingsReview", "error"}},
 			{"SetAutoApprovalSettingsIfCurrent", []string{"*SidecarAutoApprovalSettingsReview"}, []string{"error"}},
 			{"OpenNetworkDisclosureReview", []string{"*Api", "string", "string", "int64", "string"}, []string{"*SidecarNetworkDisclosureReview", "error"}},
+			{"GetPendingForMemberWithApi", []string{"*Api", "string", "string"}, []string{"*SidecarPendingApprovalsReview", "error"}},
 		}},
 		{"SidecarAutoApprovalSettingsReview", []signature{
 			{"GetSettingsJson", nil, []string{"string"}},
@@ -29,6 +30,9 @@ func TestMobileSidecarSettingsReviewViews(t *testing.T) {
 		{"SidecarNetworkDisclosureReview", []signature{
 			{"Disclosures", nil, []string{"string", "error"}},
 			{"AckShown", []string{"string", "int64", "int64", "string"}, []string{"error"}},
+		}},
+		{"SidecarPendingApprovalsReview", []signature{
+			{"Json", nil, []string{"string", "error"}},
 		}},
 	}
 	typeNames := func(fields *types.Tuple) []string {

@@ -27,12 +27,20 @@ func TestMobileSettingsReviewRejectsUnboundHandles(t *testing.T) {
 			t.Fatalf("an unbound network disclosure acknowledgment answered %v", err)
 		}
 	}
+	for _, review := range []*SidecarPendingApprovalsReview{nil, {}} {
+		if data, err := review.Json(); data != "" || !errors.Is(err, errSidecarPendingApprovalsChanged) {
+			t.Fatalf("an unbound pending approvals review answered %q, %v", data, err)
+		}
+	}
 	for _, owner := range []*Sidecar{nil, {}} {
 		if review, err := owner.ReviewAutoApprovalSettings(nil, credentialTestNetworkId, teamTestMemberId, "ask", "en"); review != nil || err == nil {
 			t.Fatalf("an unbound owner returned an approval review, %v", err)
 		}
 		if review, err := owner.OpenNetworkDisclosureReview(nil, credentialTestNetworkId, teamTestMemberId, 1, "en"); review != nil || !errors.Is(err, sidecar.ErrNetworkDisclosureRefused) {
 			t.Fatalf("an unbound owner returned a network disclosure review, %v", err)
+		}
+		if review, err := owner.GetPendingForMemberWithApi(nil, credentialTestNetworkId, teamTestMemberId); review != nil || !errors.Is(err, errSidecarPendingApprovalsUnavailable) {
+			t.Fatalf("an unbound owner returned a pending approvals review, %v", err)
 		}
 	}
 }
