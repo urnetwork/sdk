@@ -32,6 +32,17 @@ func TestMobileSettingsReviewRejectsUnboundHandles(t *testing.T) {
 			t.Fatalf("an unbound pending approvals review answered %q, %v", data, err)
 		}
 	}
+	for _, review := range []*SidecarPersonalDisclosureReview{nil, {}} {
+		if data, err := review.Disclosures(); data != "" || !errors.Is(err, errSidecarDisclosureSignInChanged) {
+			t.Fatalf("an unbound personal disclosure review answered %q, %v", data, err)
+		}
+		if err := review.OpenShown("approvals:auto", 1, 0, "en"); !errors.Is(err, errSidecarDisclosureSignInChanged) {
+			t.Fatalf("an unbound open of a personal disclosure answered %v", err)
+		}
+		if err := review.AckShown("approvals:auto", 1, 0, "en"); !errors.Is(err, errSidecarDisclosureSignInChanged) {
+			t.Fatalf("an unbound personal disclosure acknowledgment answered %v", err)
+		}
+	}
 	for _, owner := range []*Sidecar{nil, {}} {
 		if review, err := owner.ReviewAutoApprovalSettings(nil, credentialTestNetworkId, teamTestMemberId, "ask", "en"); review != nil || err == nil {
 			t.Fatalf("an unbound owner returned an approval review, %v", err)
@@ -41,6 +52,9 @@ func TestMobileSettingsReviewRejectsUnboundHandles(t *testing.T) {
 		}
 		if review, err := owner.GetPendingForMemberWithApi(nil, credentialTestNetworkId, teamTestMemberId); review != nil || !errors.Is(err, errSidecarPendingApprovalsUnavailable) {
 			t.Fatalf("an unbound owner returned a pending approvals review, %v", err)
+		}
+		if review, err := owner.OpenPersonalDisclosureReview(nil, credentialTestNetworkId, teamTestMemberId, 1, "en"); review != nil || err == nil {
+			t.Fatalf("an unbound owner returned a personal disclosure review, %v", err)
 		}
 	}
 }

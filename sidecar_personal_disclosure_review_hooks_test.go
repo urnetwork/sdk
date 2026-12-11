@@ -115,13 +115,13 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 	listener := &testDisclosuresListener{}
 	sub := owner.local.AddDisclosuresListener(listener)
 	defer sub.Close()
-	open := func() (*SidecarPersonalDisclosureReview, *sidecar.ComputeDisclosureView) {
+	open := func() (*sidecarPersonalDisclosureReview, *sidecar.ComputeDisclosureView) {
 		t.Helper()
 		for attempt := 1; ; attempt++ {
-			review, err := owner.local.OpenPersonalDisclosureReview(api, identity.NetworkId.String(), owner.memberId.String(), identity.Generation, "en")
+			review, err := owner.local.openPersonalDisclosureReview(api, identity.NetworkId.String(), owner.memberId.String(), identity.Generation, "en")
 			if err == nil {
 				var list sidecar.ComputeDisclosureList
-				data, listErr := review.Disclosures()
+				data, listErr := review.disclosures()
 				if listErr == nil {
 					if err := json.Unmarshal([]byte(data), &list); err != nil || len(list.Disclosures) == 0 {
 						t.Fatalf("the native personal list was not usable: %v", err)
@@ -169,8 +169,8 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 			close(ready)
 			<-release
 			results <- [2]error{
-				review.OpenShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale),
-				review.AckShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale),
+				review.openShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale),
+				review.ackShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale),
 			}
 		}()
 		<-ready
@@ -183,7 +183,7 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 		if !errors.Is(acts[0], errSidecarDisclosureSignInChanged) || !errors.Is(acts[1], errSidecarDisclosureSignInChanged) {
 			t.Fatalf("after replacing the %s sign-in the queued Open and Ack answered %v", change.name, acts)
 		}
-		if data, err := review.Disclosures(); data != "" || !errors.Is(err, errSidecarDisclosureSignInChanged) {
+		if data, err := review.disclosures(); data != "" || !errors.Is(err, errSidecarDisclosureSignInChanged) {
 			t.Fatalf("after replacing the %s sign-in the old list was still available: %v", change.name, err)
 		}
 		if backend.markCommits.Load() != marksBefore || listener.told() != noticesBefore {
@@ -205,7 +205,7 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 			replacementSub = owner.local.AddDisclosuresListener(replacement)
 		}
 	}})
-	err := review.OpenShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale)
+	err := review.openShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale)
 	sidecar.SetTestHooks(nil)
 	if replacementSub == nil {
 		t.Fatalf("the actor did not turn over after a committed Open: %v", err)
@@ -217,7 +217,7 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 
 	review, view = open()
 	marksBefore = backend.markCommits.Load()
-	if err := review.OpenShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale); err != nil {
+	if err := review.openShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale); err != nil {
 		t.Fatalf("a new review by the restored sign-in could not open its own text: %v", err)
 	}
 	if backend.markCommits.Load() != marksBefore+1 || listener.told() != 1 || replacement.told() != 1 {

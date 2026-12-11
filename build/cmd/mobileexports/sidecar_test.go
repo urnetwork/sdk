@@ -58,6 +58,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarModels",
 	"SidecarNetworkDisclosureReview",
 	"SidecarPendingApprovalsReview",
+	"SidecarPersonalDisclosureReview",
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",

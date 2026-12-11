@@ -10,21 +10,21 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// SidecarPersonalDisclosureReview keeps one read of the personal disclosure list and the app sign-in and
+// Keeps one read of the personal disclosure list and the app sign-in and
 // enrolled device that own it. It can be used concurrently.
-type SidecarPersonalDisclosureReview struct {
+type sidecarPersonalDisclosureReview struct {
 	signIn *sidecarDisclosureSignIn
 	review *sidecar.ComputePersonalDisclosureReview
 	list   string
 }
 
-// OpenPersonalDisclosureReview reads the signed disclosures for the member on this native Sidecar. Pass
+// Reads the signed disclosures for the member on this native Sidecar. Pass
 // the network, member and enrollment generation of the app sign-in opening the disclosures.
-func (self *Sidecar) OpenPersonalDisclosureReview(api *Api, expectedNetworkId, expectedMemberId string, expectedGeneration int64, locale string) (*SidecarPersonalDisclosureReview, error) {
-	return traceWithReturnError(func() (*SidecarPersonalDisclosureReview, error) {
+func (self *Sidecar) openPersonalDisclosureReview(api *Api, expectedNetworkId, expectedMemberId string, expectedGeneration int64, locale string) (*sidecarPersonalDisclosureReview, error) {
+	return traceWithReturnError(func() (*sidecarPersonalDisclosureReview, error) {
 		networkId, networkErr := sidecar.ParseId(expectedNetworkId)
 		memberId, memberErr := sidecar.ParseId(expectedMemberId)
-		if networkErr != nil || memberErr != nil || expectedGeneration <= 0 {
+		if self == nil || networkErr != nil || memberErr != nil || expectedGeneration <= 0 {
 			return nil, errSidecarDisclosureSignInChanged
 		}
 		local := self.computeArgs().local
@@ -55,29 +55,29 @@ func (self *Sidecar) OpenPersonalDisclosureReview(api *Api, expectedNetworkId, e
 		if !review.Current() {
 			return nil, errSidecarDisclosureSignInChanged
 		}
-		return &SidecarPersonalDisclosureReview{signIn: signIn, review: review, list: string(data)}, nil
+		return &sidecarPersonalDisclosureReview{signIn: signIn, review: review, list: string(data)}, nil
 	})
 }
 
-// Disclosures returns this review's personal disclosure list. The locale on each row is the text shown.
-func (self *SidecarPersonalDisclosureReview) Disclosures() (string, error) {
+// Returns this review's personal disclosure list. The locale on each row is the text shown.
+func (self *sidecarPersonalDisclosureReview) disclosures() (string, error) {
 	if self == nil || !self.review.Current() {
 		return "", errSidecarDisclosureSignInChanged
 	}
 	return self.list, nil
 }
 
-// OpenShown clears the local changed mark for the exact text shown by this review.
-func (self *SidecarPersonalDisclosureReview) OpenShown(id string, version, revision int64, locale string) error {
+// Clears the local changed mark for the exact text shown by this review.
+func (self *sidecarPersonalDisclosureReview) openShown(id string, version, revision int64, locale string) error {
 	return self.act(id, version, revision, locale, (*sidecar.ComputePersonalDisclosureReview).OpenShown)
 }
 
-// AckShown records the person's confirmed acknowledgment of the exact text shown by this review.
-func (self *SidecarPersonalDisclosureReview) AckShown(id string, version, revision int64, locale string) error {
+// Records the person's confirmed acknowledgment of the exact text shown by this review.
+func (self *sidecarPersonalDisclosureReview) ackShown(id string, version, revision int64, locale string) error {
 	return self.act(id, version, revision, locale, (*sidecar.ComputePersonalDisclosureReview).AckShown)
 }
 
-func (self *SidecarPersonalDisclosureReview) act(id string, version, revision int64, locale string,
+func (self *sidecarPersonalDisclosureReview) act(id string, version, revision int64, locale string,
 	act func(*sidecar.ComputePersonalDisclosureReview, context.Context, sidecar.ComputeDisclosureShown, sidecar.SidecarActOrigin) error) error {
 	return traceWithError(func() error {
 		if id == "" || version <= 0 || version > math.MaxUint32 || revision < 0 || revision > math.MaxUint32 || locale == "" {
