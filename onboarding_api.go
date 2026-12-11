@@ -571,7 +571,11 @@ type OnboardingClickResult struct {
 type OnboardingClickCallback connect.ApiCallback[*OnboardingClickResult]
 
 // OnboardingClick records a campaign landing click (the landing page calls
-// this; no auth) and returns the in-app destination.
+// this; no auth) and returns the in-app destination. args is the click's
+// handle: the call names the click in args.ClickId when it is empty, so a call
+// again with the same args is the same click, whose events the server writes
+// once, and a new click takes new args, as the js host's onboardingClick
+// builds them for each call (owner decision, 2026-12-11).
 func (self *Api) OnboardingClick(args *OnboardingClickArgs, callback OnboardingClickCallback) {
 	if args != nil && args.ClickId == "" {
 		args.ClickId = NewId().String()
