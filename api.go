@@ -585,6 +585,9 @@ type AuthLoginResultNetwork struct {
 	ByJwt string `json:"by_jwt"`
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, which mints no second session. A user who tries
+// again calls again, with a new key.
 func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback) {
 	authLogin = self.authLoginArgsWithMailLocale(authLogin)
 	if authLogin != nil && authLogin.UserAuth != "" && callback != nil {
@@ -601,7 +604,9 @@ func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback)
 	runAsyncApiRequest[*AuthLoginResult](callback, func(callback connect.ApiCallback[*AuthLoginResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+			// the key sits under the refusal reader, so it sees the
+			// transport's own outcome
+			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login", self.apiUrl),
 			authLogin,
 			self.GetByJwt(),
@@ -2813,16 +2818,34 @@ type AuthCodeLoginResult struct {
 
 type AuthCodeLoginCallback connect.ApiCallback[*AuthCodeLoginResult]
 
-func (self *Api) AuthCodeLogin(args *AuthCodeLoginArgs, callback AuthCodeLoginCallback) {
+// A code redemption's body and transport. One call is one operation, whose
+// key is the body's request id unless the caller set one. The server redeems
+// the code once per request id and answers a repeat of the id with the
+// session the first minted, so a request whose answer is lost, resent by the
+// transport or retried inside the call, is answered with that session, rather
+// than refused as a used code (a single-use code) or answered with a second
+// session (a code of several uses). A user who tries again calls again, with a
+// new id. The key sits under the refusal reader, so it sees the transport's
+// own outcome.
+func (self *Api) authCodeLoginOperation(args *AuthCodeLoginArgs) (*AuthCodeLoginArgs, connect.HttpPostRawFunction) {
+	operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
 	if args != nil && args.RequestId == nil {
-		copy := *args
-		copy.RequestId = newId(connect.NewId())
-		args = &copy
+		// a key is a UUID (connect api_idempotency.go), which an id reads
+		if requestId, err := connect.ParseId(operation.Key()); err == nil {
+			copy := *args
+			copy.RequestId = newId(requestId)
+			args = &copy
+		}
 	}
+	return args, sessionLimitRefusalHttpPostRaw(operation.HttpPostRaw(self.getHttpPostRaw()))
+}
+
+func (self *Api) AuthCodeLogin(args *AuthCodeLoginArgs, callback AuthCodeLoginCallback) {
 	runAsyncApiRequest[*AuthCodeLoginResult](callback, func(callback connect.ApiCallback[*AuthCodeLoginResult]) {
+		args, httpPostRaw := self.authCodeLoginOperation(args)
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+			httpPostRaw,
 			fmt.Sprintf("%s/auth/code-login", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -2834,14 +2857,10 @@ func (self *Api) AuthCodeLogin(args *AuthCodeLoginArgs, callback AuthCodeLoginCa
 
 //gomobile:noexport
 func (self *Api) AuthCodeLoginSyncWithContext(ctx context.Context, args *AuthCodeLoginArgs) (*AuthCodeLoginResult, error) {
-	if args != nil && args.RequestId == nil {
-		copy := *args
-		copy.RequestId = newId(connect.NewId())
-		args = &copy
-	}
+	args, httpPostRaw := self.authCodeLoginOperation(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+		httpPostRaw,
 		fmt.Sprintf("%s/auth/code-login", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -4524,12 +4543,15 @@ type RotateProxyExitCallback connect.ApiCallback[*RotateProxyExitResult]
 // Assigns a unique-exit proxy (ProxyConfig.UniqueExit) a new exit whose
 // egress IP no other active unique-exit proxy of the network uses. The server
 // rate-limits rotation per proxy. It administers the network's proxies, so it
-// is sent with the network credential (apiAdminRouteAccess).
+// is sent with the network credential (apiAdminRouteAccess). One call is one
+// operation: a request whose answer is lost is retried with the call's
+// idempotency key, and is answered with the exit it moved to, spending no
+// second rotation. A user who tries again calls again, with a new key.
 func (self *Api) RotateProxyExit(args *RotateProxyExitArgs, callback RotateProxyExitCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/network/proxy/rotate-exit", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4545,7 +4567,7 @@ func (self *Api) RotateProxyExit(args *RotateProxyExitArgs, callback RotateProxy
 func (self *Api) RotateProxyExitSync(args *RotateProxyExitArgs) (*RotateProxyExitResult, error) {
 	return connect.HttpPostWithRawFunction(
 		self.ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/network/proxy/rotate-exit", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -4593,12 +4615,16 @@ type CreateProxyWgConfigCallback connect.ApiCallback[*CreateProxyWgConfigResult]
 // a shared secret (WireGuard's preshared key). The config used until now keeps
 // working for 30 days, or until the next new config. It administers the
 // network's proxies, so it is sent with the network credential
-// (apiAdminRouteAccess).
+// (apiAdminRouteAccess). The config is shown once. One call is one operation: a
+// request whose answer is lost is retried with the call's idempotency key, and
+// is answered with the config it made, rather than refused by the minute's
+// limit or answered with another. A user who tries again calls again, with a
+// new key.
 func (self *Api) CreateProxyWgConfig(args *CreateProxyWgConfigArgs, callback CreateProxyWgConfigCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/network/proxy/wg-config", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4614,7 +4640,7 @@ func (self *Api) CreateProxyWgConfig(args *CreateProxyWgConfigArgs, callback Cre
 func (self *Api) CreateProxyWgConfigSync(args *CreateProxyWgConfigArgs) (*CreateProxyWgConfigResult, error) {
 	return connect.HttpPostWithRawFunction(
 		self.ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/network/proxy/wg-config", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -4640,11 +4666,16 @@ type CreateApiKeyResult struct {
 
 type CreateApiKeyCallback connect.ApiCallback[*CreateApiKeyResult]
 
+// The key is shown once, and the server keeps only its digest. One call is one
+// operation: a request whose answer is lost is retried with the call's
+// idempotency key, and is answered with the key it minted, rather than minting
+// a second and leaving the first live with nobody holding it. A user who tries
+// again calls again, with a new key.
 func (self *Api) CreateApiKey(args *CreateApiKeyArgs, callback CreateApiKeyCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/account/api-key", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4720,11 +4751,15 @@ type GenerateSeedphraseResult struct {
 	Error      *ApiError `json:"error,omitempty"`
 }
 
+// The seedphrase is shown once. One call is one operation: a request whose
+// answer is lost is retried with the call's idempotency key, and is answered
+// with the phrase, rather than told that one exists. A user who tries again
+// calls again, with a new key.
 func (self *Api) GenerateSeedphrase(args *GenerateSeedphraseArgs, callback GenerateSeedphraseCallback) {
 	runAsyncApiRequest[*GenerateSeedphraseResult](callback, func(callback connect.ApiCallback[*GenerateSeedphraseResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/generate-seedphrase", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4745,11 +4780,15 @@ type RegenerateSeedphraseResult struct {
 	Error      *ApiError `json:"error,omitempty"`
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, and is answered with the phrase it made, rather
+// than replacing that one with another, which would leave the phrase in the
+// lost answer dead. A user who tries again calls again, with a new key.
 func (self *Api) RegenerateSeedphrase(args *RegenerateSeedphraseArgs, callback RegenerateSeedphraseCallback) {
 	runAsyncApiRequest[*RegenerateSeedphraseResult](callback, func(callback connect.ApiCallback[*RegenerateSeedphraseResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/regenerate-seedphrase", self.apiUrl),
 			args,
 			self.GetByJwt(),

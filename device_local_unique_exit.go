@@ -32,7 +32,9 @@ package sdk
 //     that may hold an exit marks it in the local state, so one turned off
 //     while the device was not running is released the next time it runs.
 //     Disconnecting keeps the exit for the next connect.
-//   - RotateUniqueIp moves the exit to a new one (/network/client-exit/rotate).
+//   - RotateUniqueIp moves the exit to a new one (/network/client-exit/rotate),
+//     as one idempotent operation per rotation, which a failed rotation
+//     never repeats.
 //   - The status (GetExitFilterStatus): ExitFilterStatusNoUniqueSupply while
 //     the platform has no unique exit for the destination (no exit, an exit
 //     kept beside error.no_unique_supply, or an exit in state no_supply),
@@ -72,14 +74,24 @@ type deviceUniqueExitSettings struct {
 	RetryInterval time.Duration
 	// The longest one request may take.
 	RequestTimeout time.Duration
+	// A rotation's idempotent operation (connect api_idempotency.go), which
+	// the loop starts when it takes a rotate signal: the rotation's request
+	// carries its key, and is retried with it while its outcome is unknown,
+	// until the operation's deadline. The default's deadline is RequestTimeout,
+	// one request's budget, as the rotation had before keys.
+	RotateOperation *connect.IdempotentOperationSettings
 }
 
 func defaultDeviceUniqueExitSettings() *deviceUniqueExitSettings {
+	requestTimeout := 30 * time.Second
+	rotateOperation := connect.DefaultIdempotentOperationSettings()
+	rotateOperation.Timeout = requestTimeout
 	return &deviceUniqueExitSettings{
 		PollInterval:    15 * time.Second,
 		MinPollInterval: 5 * time.Second,
 		RetryInterval:   15 * time.Second,
-		RequestTimeout:  30 * time.Second,
+		RequestTimeout:  requestTimeout,
+		RotateOperation: rotateOperation,
 	}
 }
 
@@ -164,7 +176,9 @@ func (self uniqueExitPin) specs(userSpecs []*connect.ProviderSpec) []*connect.Pr
 type uniqueExitApi interface {
 	setClientExit(ctx context.Context, args *connect.ClientExitArgs) (*connect.ClientExitResult, error)
 	getClientExit(ctx context.Context) (*connect.ClientExitResult, error)
-	rotateClientExit(ctx context.Context) (*connect.ClientExitResult, error)
+	// sends one rotation as its operation, which the loop started when it took
+	// the rotate signal (deviceUniqueExit.run)
+	rotateClientExit(ctx context.Context, operation *connect.IdempotentOperation) (*connect.ClientExitResult, error)
 	releaseClientExit(ctx context.Context) (*connect.ClientExitResult, error)
 }
 
@@ -333,11 +347,18 @@ func (self *deviceUniqueExit) stopLoopWithLock() {
 }
 
 // The requests of one want: set, then read every poll interval, until the
-// want changes or the platform refuses it for UR Pro.
+// want changes or the platform refuses it for UR Pro. A rotate signal the loop
+// takes starts one rotation: one idempotent operation
+// (deviceUniqueExitSettings.RotateOperation), which its request carries and
+// which ends with that request. A rotation that failed is not sent again: the
+// loop reads the exit next (handle), and only a new signal rotates again.
 func (self *deviceUniqueExit) run(ctx context.Context, generation uint64, want uniqueExitWant, rotate chan struct{}) {
 	request := uniqueExitRequestSet
+	// the rotation the loop took a signal for, nil while none is asked for
+	var rotation *connect.IdempotentOperation
 	for {
-		result, err := self.request(ctx, request, want)
+		result, err := self.request(ctx, request, want, rotation)
+		rotation = nil
 		if ctx.Err() != nil {
 			return
 		}
@@ -354,12 +375,15 @@ func (self *deviceUniqueExit) run(ctx context.Context, generation uint64, want u
 		case <-rotate:
 			timer.Stop()
 			next = uniqueExitRequestRotate
+			rotation = connect.NewIdempotentOperation(self.settings.RotateOperation)
 		}
 		request = next
 	}
 }
 
-func (self *deviceUniqueExit) request(ctx context.Context, request uniqueExitRequest, want uniqueExitWant) (*connect.ClientExitResult, error) {
+// Sends one request of the loop; a rotation as `rotation`, the operation the
+// loop started for it.
+func (self *deviceUniqueExit) request(ctx context.Context, request uniqueExitRequest, want uniqueExitWant, rotation *connect.IdempotentOperation) (*connect.ClientExitResult, error) {
 	if 0 < self.settings.RequestTimeout {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, self.settings.RequestTimeout)
@@ -371,7 +395,7 @@ func (self *deviceUniqueExit) request(ctx context.Context, request uniqueExitReq
 	case uniqueExitRequestGet:
 		result, err = self.api.getClientExit(ctx)
 	case uniqueExitRequestRotate:
-		result, err = self.api.rotateClientExit(ctx)
+		result, err = self.api.rotateClientExit(ctx, rotation)
 	default:
 		result, err = self.api.setClientExit(ctx, want.args())
 	}
@@ -532,14 +556,20 @@ type deviceUniqueExitApi struct {
 	device *DeviceLocal
 }
 
-func (self *deviceUniqueExitApi) post(ctx context.Context, path string, args any) (*connect.ClientExitResult, error) {
+// Posts args to path; as `operation` when it is not nil (connect
+// api_idempotency.go).
+func (self *deviceUniqueExitApi) post(ctx context.Context, path string, args any, operation *connect.IdempotentOperation) (*connect.ClientExitResult, error) {
 	api := self.device.GetApi()
 	if api == nil {
 		return nil, errors.New("no api")
 	}
+	httpPostRaw := api.getHttpPostRaw()
+	if operation != nil {
+		httpPostRaw = operation.HttpPostRaw(httpPostRaw)
+	}
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		api.getHttpPostRaw(),
+		httpPostRaw,
 		fmt.Sprintf("%s%s", api.apiUrl, path),
 		args,
 		self.device.GetClientJwt(),
@@ -549,7 +579,7 @@ func (self *deviceUniqueExitApi) post(ctx context.Context, path string, args any
 }
 
 func (self *deviceUniqueExitApi) setClientExit(ctx context.Context, args *connect.ClientExitArgs) (*connect.ClientExitResult, error) {
-	return self.post(ctx, "/network/client-exit", args)
+	return self.post(ctx, "/network/client-exit", args, nil)
 }
 
 func (self *deviceUniqueExitApi) getClientExit(ctx context.Context) (*connect.ClientExitResult, error) {
@@ -567,12 +597,16 @@ func (self *deviceUniqueExitApi) getClientExit(ctx context.Context) (*connect.Cl
 	)
 }
 
-func (self *deviceUniqueExitApi) rotateClientExit(ctx context.Context) (*connect.ClientExitResult, error) {
-	return self.post(ctx, "/network/client-exit/rotate", &connect.ClientExitRotateArgs{})
+// A rotation moves the exit and spends the device's rotation quota. Its
+// request carries the rotation's idempotency key, and is retried with it while
+// its outcome is unknown, so the server answers a request whose answer was
+// lost with the exit it moved to, and spends no second rotation.
+func (self *deviceUniqueExitApi) rotateClientExit(ctx context.Context, operation *connect.IdempotentOperation) (*connect.ClientExitResult, error) {
+	return self.post(ctx, "/network/client-exit/rotate", &connect.ClientExitRotateArgs{}, operation)
 }
 
 func (self *deviceUniqueExitApi) releaseClientExit(ctx context.Context) (*connect.ClientExitResult, error) {
-	return self.post(ctx, "/network/client-exit/release", &connect.ClientExitReleaseArgs{})
+	return self.post(ctx, "/network/client-exit/release", &connect.ClientExitReleaseArgs{}, nil)
 }
 
 // The want and the pin of the user's destination specs, under the device's
