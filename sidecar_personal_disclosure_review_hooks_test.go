@@ -4,6 +4,8 @@ package sdk
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -11,8 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/sidecartest/computetest"
 )
 
 type testPersonalDisclosureBackend struct {
@@ -28,6 +31,67 @@ func (self *testPersonalDisclosureBackend) SyncDirectory(path string) error {
 		self.markCommits.Add(1)
 	}
 	return nil
+}
+
+// Installs a signed synthetic disclosure using the Core policy builder and its test release verifier.
+func installTestPersonalDisclosurePolicy(t *testing.T, core *sidecar.Sidecar) {
+	t.Helper()
+	now := time.Now()
+	build, err := sidecar.NewComputePolicyBuilder(nil).Build(&sidecar.ComputePolicyBuildArgs{
+		Version: 3, SignedAt: now,
+		Changes: &sidecar.ComputePolicyChangeSet{
+			Disclosures: []*sidecar.ComputePolicyDisclosureChange{{
+				Change: sidecar.ComputePolicyDisclosureFact,
+				Disclosure: &sidecar.ComputePolicyDisclosure{
+					Id: "approvals:auto", Version: 1,
+					Locales: []*sidecar.ComputePolicyDisclosureText{{
+						Locale: "en", Summary: "Synthetic disclosure for the test.",
+					}},
+				},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newSigner := func() ssh.Signer {
+		t.Helper()
+		_, key, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { clear(key) })
+		signer, err := ssh.NewSignerFromKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return signer
+	}
+	release, policy := newSigner(), newSigner()
+	certificate := &ssh.Certificate{
+		Key: policy.PublicKey(), CertType: ssh.UserCert, KeyId: "synthetic policy signer",
+		ValidPrincipals: []string{sidecar.ComputePolicyNamespace},
+		ValidAfter:      uint64(now.Add(-time.Hour).Unix()), ValidBefore: uint64(now.Add(time.Hour).Unix()),
+	}
+	if err := certificate.SignCert(rand.Reader, release); err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewCertSigner(certificate, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature, err := sidecar.ComputeSshsigSign(rand.Reader, signer, sidecar.ComputePolicyNamespace, build.Document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policies, err := core.ComputePolicyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier := sidecar.NewComputePolicyVerifierForTest(sidecar.DefaultAttestSettings(), []ssh.PublicKey{release.PublicKey()}, false)
+	if _, err := policies.OfferWithVerifierForTest(build.Document, signature, verifier); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns(t *testing.T) {
@@ -46,25 +110,7 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 	store := backTestTeamEnrolledApi(t, api, jwt)
 	core := owner.local.Core()
 	identity := core.Identity()
-	policy, err := core.ComputePolicyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	fake, err := computetest.NewFakeComputePolicy(&computetest.FakeComputePolicyArgs{Seed: "personal disclosure test", Clock: sidecar.RealClock{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture, err := fake.Sign(fake.NewPolicy(3), computetest.FakePolicySignerPolicy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	verifier, err := fake.Verifier(false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := policy.OfferWithVerifierForTest(fixture.Document, fixture.Signature, verifier); err != nil {
-		t.Fatal(err)
-	}
+	installTestPersonalDisclosurePolicy(t, core)
 
 	listener := &testDisclosuresListener{}
 	sub := owner.local.AddDisclosuresListener(listener)
@@ -159,7 +205,7 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 			replacementSub = owner.local.AddDisclosuresListener(replacement)
 		}
 	}})
-	err = review.OpenShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale)
+	err := review.OpenShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale)
 	sidecar.SetTestHooks(nil)
 	if replacementSub == nil {
 		t.Fatalf("the actor did not turn over after a committed Open: %v", err)
