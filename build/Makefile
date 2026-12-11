@@ -153,6 +153,7 @@ build_apple:
 	# binding does not link the proxy repo
 	# gomobile sets CGO_CFLAGS and CGO_CXXFLAGS to Apple platform flags.
 	# Pass -Oz through CGO_CPPFLAGS to optimize the generated bindings for size.
+	# Build the pinned Apple binder without the obsolete LLVM bitcode flag.
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	export GOEXPERIMENT=greenteagc; \
@@ -163,6 +164,8 @@ build_apple:
 	BUILD_DIR=apple.`date +%s`; \
 	test ! -e "$$BUILD_DIR"; \
 	mkdir "$$BUILD_DIR"; \
+	go run ./cmd/applegomobile "$$PWD/$$BUILD_DIR/bin/gomobile"; \
+	export PATH="$$PWD/$$BUILD_DIR/bin:$$PATH"; \
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target ios/arm64,iossimulator/arm64,macos/arm64,macos/amd64 -iosversion 16.0 \
 		-tags sdk_mobile_bind \
@@ -187,6 +190,7 @@ build_apple:
 	./check_apple_size.sh \
 		--sdk "$$BUILD_DIR/URnetworkSdk.xcframework" \
 		--extension-sdk "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
+	rm -rf "$$BUILD_DIR/bin"; \
 	(cd "$$BUILD_DIR" && zip -r URnetworkSdk.xcframework.zip URnetworkSdk.xcframework); \
 	test -s "$$BUILD_DIR/URnetworkSdk.xcframework.zip"; \
 	if [ -e "ios" ]; then mv ios ios.old.`date +%s`; fi; \
