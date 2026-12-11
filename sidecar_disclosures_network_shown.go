@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -86,9 +87,7 @@ func (self *SidecarNetworkDisclosureReview) AckShown(id string, version, revisio
 		if err := self.ack(shown); err != nil {
 			return err
 		}
-		if self.signIn.current() && self.review.EnrollmentCurrent() {
-			self.signIn.owner.disclosureMemoryOf().changed()
-		}
+		notifySidecarNetworkDisclosure(self.signIn, self.review.EnrollmentCurrent)
 		return nil
 	})
 }
@@ -104,4 +103,25 @@ func (self *SidecarNetworkDisclosureReview) ack(shown sidecar.ComputeDisclosureS
 	defer cancel()
 	_, err := self.review.AckShown(ctx, shown, sidecar.SidecarActConfirmed, self.signIn.current)
 	return err
+}
+
+// Selects the opening sign-in's listeners between enrollment checks and calls them outside the proof locks.
+func notifySidecarNetworkDisclosure(signIn *sidecarDisclosureSignIn, enrollmentCurrent func() bool) {
+	if !enrollmentCurrent() {
+		return
+	}
+	memory := signIn.owner.disclosureMemoryOf()
+	var listeners []SidecarDisclosuresListener
+	err := signIn.withCurrent(func() error {
+		listeners = memory.listeners.Get()
+		return nil
+	})
+	if err != nil || !enrollmentCurrent() {
+		return
+	}
+	for _, listener := range listeners {
+		connect.HandleError(func() {
+			listener.DisclosuresChanged()
+		})
+	}
 }
