@@ -1,30 +1,33 @@
 package sdk
 
 // pro_features_status.go -- the "Pro features in use" notice: a network
-// without Pro whose hosted proxies hold SOCKS or WireGuard credentials, the
-// two proxy features pro.yml puts in Pro (server model/pro.go).
+// without Pro whose hosted proxies hold SOCKS or WireGuard credentials, or
+// connected over OpenVPN, the three proxy features pro.yml puts in Pro (server
+// model/pro.go).
 //
-// While the server's enforce_features switch is off, every plan uses SOCKS and
-// WireGuard. Once it is on, the proxy refuses them to a network without Pro:
-// a SOCKS sign-in fails, a WireGuard peer is dropped, and a new proxy is
-// issued neither. HTTP and HTTPS keep working. Every proxy issued while the
-// switch was off holds a SOCKS url, so a network without Pro that holds any
-// proxy from then has the notice.
+// While the server's enforce_features switch is off, every plan uses SOCKS,
+// WireGuard and OpenVPN. Once it is on, the proxy refuses them to a network
+// without Pro: a SOCKS sign-in fails, a WireGuard peer is dropped, an OpenVPN
+// connection is refused at its next handshake, and a new proxy is issued none
+// of them. HTTP and HTTPS keep working. Every proxy issued while the switch
+// was off holds a SOCKS url, so a network without Pro that holds any proxy
+// from then has the notice.
 //
 // The server decides everything the notice says (GET /network/proxies):
 //   - the list's plan: whether the network holds Pro now, read live and not
 //     from the jwt's pro claim, which is stale after an upgrade or a lapse,
 //     and whether enforce_features is on;
 //   - each proxy's pro_features: the Pro-only features it holds credentials
-//     for.
+//     for, and openvpn_proxy when it connected over OpenVPN in the last 14
+//     days.
 //
 // A server before the plan reports none, and the notice stays off: without a
 // live Pro the client could tell a Pro network to upgrade.
 //
 // The prompt is the decision an app shows, the same on every platform
 // (ProFeaturesStatus.Prompt):
-//   - ProFeaturesPromptUpgrade, before enforcement: SOCKS and WireGuard proxies
-//     are part of Pro, and an upgrade keeps them working;
+//   - ProFeaturesPromptUpgrade, before enforcement: SOCKS, WireGuard and
+//     OpenVPN proxies are part of Pro, and an upgrade keeps them working;
 //   - ProFeaturesPromptStopped, after enforcement: they stopped working on the
 //     network's proxies, and an upgrade turns them back on.
 //
@@ -42,19 +45,20 @@ const (
 	// the pro.yml feature names the server lists in a proxy's pro_features
 	ProFeatureSocksProxy     = "socks_proxy"
 	ProFeatureWireguardProxy = "wireguard_proxy"
+	ProFeatureOpenVpnProxy   = "openvpn_proxy"
 )
 
 const (
 	// Keep these untyped so gomobile exports them on every app platform.
 
-	// nothing to say: the network holds Pro, holds no SOCKS or WireGuard
-	// proxy, or the server did not report its plan
+	// nothing to say: the network holds Pro, holds no SOCKS, WireGuard or
+	// OpenVPN proxy, or the server did not report its plan
 	ProFeaturesPromptNone = ""
-	// enforcement is off: SOCKS and WireGuard proxies are part of Pro, and an
-	// upgrade keeps them working
+	// enforcement is off: SOCKS, WireGuard and OpenVPN proxies are part of Pro,
+	// and an upgrade keeps them working
 	ProFeaturesPromptUpgrade = "upgrade"
-	// enforcement is on: SOCKS and WireGuard stopped working on the network's
-	// proxies, and an upgrade turns them back on
+	// enforcement is on: SOCKS, WireGuard and OpenVPN stopped working on the
+	// network's proxies, and an upgrade turns them back on
 	ProFeaturesPromptStopped = "stopped"
 )
 
@@ -63,7 +67,7 @@ const (
 type NetworkProxiesPlan struct {
 	// the network holds Pro now, read live by the server
 	Pro bool `json:"pro"`
-	// the server refuses SOCKS and WireGuard to a network without Pro
+	// the server refuses SOCKS, WireGuard and OpenVPN to a network without Pro
 	// (pro.yml enforce_features)
 	ProFeaturesEnforced bool `json:"pro_features_enforced"`
 }
@@ -74,17 +78,19 @@ type ProFeaturesStatus struct {
 	// what the app shows: ProFeaturesPromptNone, ProFeaturesPromptUpgrade or
 	// ProFeaturesPromptStopped
 	Prompt string
-	// the network's proxies that hold a SOCKS url, and those that hold a
-	// WireGuard config, of the features the free plan does not include. A
-	// proxy with both counts in both.
+	// the network's proxies that hold a SOCKS url, those that hold a
+	// WireGuard config, and those that connected over OpenVPN in the last 14
+	// days, of the features the free plan does not include. A proxy with more
+	// than one counts in each.
 	SocksProxyCount     int
 	WireguardProxyCount int
+	OpenVpnProxyCount   int
 	// the server reported the network's plan with its proxies; false for a
 	// server before it, or before the list loaded
 	PlanKnown bool
 	// the network holds Pro now (PlanKnown only)
 	Pro bool
-	// the server refuses SOCKS and WireGuard to a network without Pro
+	// the server refuses SOCKS, WireGuard and OpenVPN to a network without Pro
 	// (PlanKnown only)
 	ProFeaturesEnforced bool
 }
@@ -109,6 +115,9 @@ func ProFeaturesStatusFor(result *NetworkClientsResult) *ProFeaturesStatus {
 			if client.ProFeatures.Contains(ProFeatureWireguardProxy) {
 				status.WireguardProxyCount += 1
 			}
+			if client.ProFeatures.Contains(ProFeatureOpenVpnProxy) {
+				status.OpenVpnProxyCount += 1
+			}
 		}
 	}
 	if result.Plan == nil {
@@ -122,13 +131,13 @@ func ProFeaturesStatusFor(result *NetworkClientsResult) *ProFeaturesStatus {
 }
 
 // proFeaturesPromptFor decides the prompt: none for a Pro network, for one
-// with no SOCKS or WireGuard proxy, or with no plan from the server; else what
-// stopped once enforcement is on, and the upgrade before.
+// with no SOCKS, WireGuard or OpenVPN proxy, or with no plan from the server;
+// else what stopped once enforcement is on, and the upgrade before.
 func proFeaturesPromptFor(status *ProFeaturesStatus) string {
 	switch {
 	case !status.PlanKnown || status.Pro:
 		return ProFeaturesPromptNone
-	case status.SocksProxyCount == 0 && status.WireguardProxyCount == 0:
+	case status.SocksProxyCount == 0 && status.WireguardProxyCount == 0 && status.OpenVpnProxyCount == 0:
 		return ProFeaturesPromptNone
 	case status.ProFeaturesEnforced:
 		return ProFeaturesPromptStopped
@@ -167,8 +176,8 @@ const (
 //   - it alerts once per sign-in: a notice that returns after it went shows
 //     again without alerting, and a prompt change (enforcement turning on)
 //     replaces it in place;
-//   - it goes when the prompt ends (an upgrade, or no SOCKS or WireGuard proxy
-//     left) and at Reset (sign out);
+//   - it goes when the prompt ends (an upgrade, or no SOCKS, WireGuard or
+//     OpenVPN proxy left) and at Reset (sign out);
 //   - Dismiss, the user closing it, withdraws it until its prompt changes or
 //     it ends and returns, and Reset clears that.
 //

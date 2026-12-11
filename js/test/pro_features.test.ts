@@ -11,6 +11,7 @@ registerTsResolve();
 const {
   PRO_FEATURE_SOCKS_PROXY,
   PRO_FEATURE_WIREGUARD_PROXY,
+  PRO_FEATURE_OPENVPN_PROXY,
   PRO_FEATURES_NOTICE_NONE,
   PRO_FEATURES_NOTICE_POST,
   PRO_FEATURES_NOTICE_REMOVE,
@@ -32,6 +33,7 @@ test("pro features constants", () => {
     {
       PRO_FEATURE_SOCKS_PROXY,
       PRO_FEATURE_WIREGUARD_PROXY,
+      PRO_FEATURE_OPENVPN_PROXY,
       PRO_FEATURES_PROMPT_NONE,
       PRO_FEATURES_PROMPT_UPGRADE,
       PRO_FEATURES_PROMPT_STOPPED,
@@ -43,6 +45,7 @@ test("pro features constants", () => {
     {
       PRO_FEATURE_SOCKS_PROXY: "socks_proxy",
       PRO_FEATURE_WIREGUARD_PROXY: "wireguard_proxy",
+      PRO_FEATURE_OPENVPN_PROXY: "openvpn_proxy",
       PRO_FEATURES_PROMPT_NONE: "",
       PRO_FEATURES_PROMPT_UPGRADE: "upgrade",
       PRO_FEATURES_PROMPT_STOPPED: "stopped",
@@ -68,6 +71,7 @@ test("pro features status vectors", () => {
         prompt: status.prompt,
         socks_proxy_count: status.socksProxyCount,
         wireguard_proxy_count: status.wireguardProxyCount,
+        openvpn_proxy_count: status.openVpnProxyCount,
         plan_known: status.planKnown,
         pro: status.pro,
         pro_features_enforced: status.proFeaturesEnforced,
@@ -107,10 +111,16 @@ test("pro features notice tracker withdraws on a missing status", () => {
 // nothing: the web hands over whatever the server sent.
 test("pro features status tolerates null rows", () => {
   const status = proFeaturesStatusFor({
-    clients: [null, { pro_features: null }, { pro_features: [PRO_FEATURE_WIREGUARD_PROXY] }],
+    clients: [
+      null,
+      { pro_features: null },
+      { pro_features: [PRO_FEATURE_WIREGUARD_PROXY] },
+      { pro_features: [PRO_FEATURE_OPENVPN_PROXY] },
+    ],
     plan: { pro: false, pro_features_enforced: true },
   });
   assert.equal(status.prompt, PRO_FEATURES_PROMPT_STOPPED);
   assert.equal(status.socksProxyCount, 0);
   assert.equal(status.wireguardProxyCount, 1);
+  assert.equal(status.openVpnProxyCount, 1);
 });

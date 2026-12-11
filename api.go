@@ -1309,8 +1309,9 @@ type NetworkClientInfo struct {
 	Exit        *ProxyExit                   `json:"exit,omitempty"`
 	Connections *NetworkClientConnectionList `json:"connections"`
 	// ProFeatures are the Pro-only features the hosted proxy holds
-	// credentials for (ProFeatureSocksProxy, ProFeatureWireguardProxy), in
-	// the /network/proxies listing; nil otherwise
+	// credentials for (ProFeatureSocksProxy, ProFeatureWireguardProxy), and
+	// ProFeatureOpenVpnProxy when it connected over OpenVPN in the last 14
+	// days, in the /network/proxies listing; nil otherwise
 	ProFeatures *StringList `json:"pro_features,omitempty"`
 }
 
