@@ -800,20 +800,36 @@ type AuthPasswordResetResult struct {
 
 // One call is one operation: a request whose answer is lost is retried with
 // the call's idempotency key, which mails no second code and does not void the
-// code the first request mailed. A send that failed or timed out comes back as
-// a coded refusal only with `ResultErrors`, which the server keeps for the
-// key; without it the server answers 502, which the call reports, and a user
-// who asks again calls again, with a new key.
+// code the first request mailed. Every request asks for a code the server did
+// not send as a coded refusal (`result_errors`), which the server keeps for
+// the key, so a retry after a lost answer gets it instead of sending again;
+// without it the server answers a failed send 502, which it does not keep
+// (owner decision, 2026-12-11). A caller that set `ResultErrors` gets the
+// refusal in the result's `Error`; for any other caller the call returns it
+// as its error, a *connect.AuthVerifySendError, as the 429 or 502 was before.
+// A user who asks again calls again, with a new key.
 func (self *Api) AuthPasswordReset(authPasswordReset *AuthPasswordResetArgs, callback AuthPasswordResetCallback) {
 	runAsyncApiRequest[*AuthPasswordResetResult](callback, func(callback connect.ApiCallback[*AuthPasswordResetResult]) {
+		args := AuthPasswordResetArgs{}
+		if authPasswordReset != nil {
+			args = *authPasswordReset
+		}
+		resultErrors := args.ResultErrors
+		args.ResultErrors = true
 		connect.HttpPostWithRawFunction(
 			self.ctx,
 			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/password-reset", self.apiUrl),
-			authPasswordReset,
+			&args,
 			self.GetByJwt(),
 			&AuthPasswordResetResult{},
-			callback,
+			connect.NewApiCallback(func(result *AuthPasswordResetResult, err error) {
+				if err == nil && result.Error != nil && !resultErrors {
+					callback.Result(nil, authVerifySendRefusal(result.Error))
+					return
+				}
+				callback.Result(result, err)
+			}),
 		)
 	})
 }
@@ -851,20 +867,45 @@ type AuthVerifySendError struct {
 
 // One call is one operation: a request whose answer is lost is retried with
 // the call's idempotency key, which mails no second code and does not void the
-// code the first request mailed. A user who asks again calls again, with a
-// new key.
+// code the first request mailed. Every request asks for a code the server did
+// not send as a coded refusal (`result_errors`), as AuthPasswordReset does: a
+// caller that set `ResultErrors` gets it in the result's `Error`, any other
+// caller as the call's error. A user who asks again calls again, with a new
+// key.
 func (self *Api) AuthVerifySend(authVerifySend *AuthVerifySendArgs, callback AuthVerifySendCallback) {
 	runAsyncApiRequest[*AuthVerifySendResult](callback, func(callback connect.ApiCallback[*AuthVerifySendResult]) {
+		args := AuthVerifySendArgs{}
+		if authVerifySend != nil {
+			args = *authVerifySend
+		}
+		resultErrors := args.ResultErrors
+		args.ResultErrors = true
 		connect.HttpPostWithRawFunction(
 			self.ctx,
 			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/verify-send", self.apiUrl),
-			authVerifySend,
+			&args,
 			self.GetByJwt(),
 			&AuthVerifySendResult{},
-			callback,
+			connect.NewApiCallback(func(result *AuthVerifySendResult, err error) {
+				if err == nil && result.Error != nil && !resultErrors {
+					callback.Result(nil, authVerifySendRefusal(result.Error))
+					return
+				}
+				callback.Result(result, err)
+			}),
 		)
 	})
+}
+
+// A code the server did not send as an error, for a caller that did not ask
+// for it in the result (`ResultErrors`).
+func authVerifySendRefusal(sendError *AuthVerifySendError) error {
+	return &connect.AuthVerifySendError{
+		Code:              sendError.Code,
+		Message:           sendError.Message,
+		RetryAfterSeconds: sendError.RetryAfterSeconds,
+	}
 }
 
 type NetworkCheckCallback connect.ApiCallback[*NetworkCheckResult]
