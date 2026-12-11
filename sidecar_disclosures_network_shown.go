@@ -12,7 +12,7 @@ import (
 )
 
 // A native network disclosure review belonging to the app sign-in that opened it.
-type SidecarNetworkDisclosureReview struct {
+type sidecarNetworkDisclosureReview struct {
 	signIn      *sidecarDisclosureSignIn
 	review      *sidecar.ComputeNetworkDisclosureReview
 	disclosures string
@@ -20,12 +20,12 @@ type SidecarNetworkDisclosureReview struct {
 
 // Opens the signed network disclosures for the expected member, network and local enrollment.
 // The same review receives the exact tuple after the app displays its full text and the person confirms.
-func (self *Sidecar) OpenNetworkDisclosureReview(api *Api, expectedNetworkId, expectedMemberId string,
-	expectedGeneration int64, locale string) (*SidecarNetworkDisclosureReview, error) {
-	return traceWithReturnError(func() (*SidecarNetworkDisclosureReview, error) {
+func (self *Sidecar) openNetworkDisclosureReview(api *Api, expectedNetworkId, expectedMemberId string,
+	expectedGeneration int64, locale string) (*sidecarNetworkDisclosureReview, error) {
+	return traceWithReturnError(func() (*sidecarNetworkDisclosureReview, error) {
 		networkId, networkErr := sidecar.ParseId(expectedNetworkId)
 		memberId, memberErr := sidecar.ParseId(expectedMemberId)
-		if networkErr != nil || memberErr != nil || expectedGeneration <= 0 {
+		if self == nil || networkErr != nil || memberErr != nil || expectedGeneration <= 0 {
 			return nil, sidecar.ErrNetworkDisclosureRefused
 		}
 		local, _ := self.backends()
@@ -56,12 +56,12 @@ func (self *Sidecar) OpenNetworkDisclosureReview(api *Api, expectedNetworkId, ex
 		if err := review.Current(ctx); err != nil {
 			return nil, err
 		}
-		return &SidecarNetworkDisclosureReview{signIn: signIn, review: review, disclosures: string(data)}, nil
+		return &sidecarNetworkDisclosureReview{signIn: signIn, review: review, disclosures: string(data)}, nil
 	})
 }
 
 // The review's disclosure list as JSON, including the displayed locale, policy and acknowledgment of each text.
-func (self *SidecarNetworkDisclosureReview) Disclosures() (string, error) {
+func (self *sidecarNetworkDisclosureReview) getDisclosures() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if self == nil || self.signIn == nil || !self.signIn.current() {
 			return "", sidecar.ErrNetworkDisclosureRefused
@@ -75,7 +75,7 @@ func (self *SidecarNetworkDisclosureReview) Disclosures() (string, error) {
 
 // Acknowledges the exact network disclosure the app showed and its Owner or Admin confirmed.
 // A successful act advances the network config, so reopen the review to read its result.
-func (self *SidecarNetworkDisclosureReview) AckShown(id string, version, revision int64, locale string) error {
+func (self *sidecarNetworkDisclosureReview) ackShown(id string, version, revision int64, locale string) error {
 	return traceWithError(func() error {
 		if id == "" || version <= 0 || version > math.MaxUint32 || revision < 0 || revision > math.MaxUint32 || locale == "" {
 			return sidecar.ErrDisclosureChanged
@@ -93,7 +93,7 @@ func (self *SidecarNetworkDisclosureReview) AckShown(id string, version, revisio
 }
 
 // Holds the SDK's local-work ownership until the writer has released its state-dir resources.
-func (self *SidecarNetworkDisclosureReview) ack(shown sidecar.ComputeDisclosureShown) error {
+func (self *sidecarNetworkDisclosureReview) ack(shown sidecar.ComputeDisclosureShown) error {
 	owner := self.signIn.owner
 	if !owner.beginLocalWork() {
 		return sidecar.ErrSidecarClosed

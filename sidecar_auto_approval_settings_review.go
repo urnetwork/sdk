@@ -10,17 +10,17 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// SidecarAutoApprovalSettingsReview is an observation for one target mode on its original native Sidecar.
-type SidecarAutoApprovalSettingsReview struct {
+// The observation for one target mode on its original native Sidecar.
+type sidecarAutoApprovalSettingsReview struct {
 	signIn       *sidecarDisclosureSignIn
 	review       *sidecar.SafetyApprovalSettingsReview
 	settingsJson string
 }
 
-// GetSettingsJson returns the prior mode and target_mode and, for Auto, the signed disclosure and its personal
+// Returns the prior mode and target_mode and, for Auto, the signed disclosure and its personal
 // acknowledgment status. The disclosure has the locale actually selected for display. Ask has no disclosure
 // status. This is the captured view. An ended review returns an empty string.
-func (self *SidecarAutoApprovalSettingsReview) GetSettingsJson() string {
+func (self *sidecarAutoApprovalSettingsReview) getSettingsJson() string {
 	if self == nil || self.signIn == nil {
 		return ""
 	}
@@ -32,18 +32,18 @@ func (self *SidecarAutoApprovalSettingsReview) GetSettingsJson() string {
 	return self.settingsJson
 }
 
-func (self *SidecarAutoApprovalSettingsReview) checkCurrent(ctx context.Context) error {
+func (self *sidecarAutoApprovalSettingsReview) checkCurrent(ctx context.Context) error {
 	if err := self.signIn.local.CheckSafetyApprovalSettingsReviewCurrent(ctx, self.review); err != nil {
 		return err
 	}
 	return self.signIn.withCurrent(nil)
 }
 
-// ReviewAutoApprovalSettings prepares the change for display before the person confirms it. Pass the app's
+// Prepares the change for display before the person confirms it. Pass the app's
 // signed-in API, the expected network and member IDs and the intended mode ("ask" or "auto"). The review stays
 // with that sign-in, this Sidecar and its current native enrollment.
-func (self *Sidecar) ReviewAutoApprovalSettings(api *Api, expectedNetworkId, expectedMemberId, mode, locale string) (*SidecarAutoApprovalSettingsReview, error) {
-	return traceWithReturnError(func() (*SidecarAutoApprovalSettingsReview, error) {
+func (self *Sidecar) reviewAutoApprovalSettings(api *Api, expectedNetworkId, expectedMemberId, mode, locale string) (*sidecarAutoApprovalSettingsReview, error) {
+	return traceWithReturnError(func() (*sidecarAutoApprovalSettingsReview, error) {
 		local, err := self.autoApprovalSettingsBackend()
 		if err != nil {
 			return nil, err
@@ -67,7 +67,7 @@ func (self *Sidecar) ReviewAutoApprovalSettings(api *Api, expectedNetworkId, exp
 		if err != nil {
 			return nil, err
 		}
-		presentation := &SidecarAutoApprovalSettingsReview{signIn: signIn, review: review, settingsJson: string(data)}
+		presentation := &sidecarAutoApprovalSettingsReview{signIn: signIn, review: review, settingsJson: string(data)}
 		if err := presentation.checkCurrent(ctx); err != nil {
 			return nil, err
 		}
@@ -75,10 +75,10 @@ func (self *Sidecar) ReviewAutoApprovalSettings(api *Api, expectedNetworkId, exp
 	})
 }
 
-// SetAutoApprovalSettingsIfCurrent saves the exact reviewed mode on the person's confirmed tap. A save can
+// Saves the exact reviewed mode on the person's confirmed tap. A save can
 // commit before its answer becomes unavailable. On an error, refresh the original settings before offering
 // another confirmation.
-func (self *Sidecar) SetAutoApprovalSettingsIfCurrent(review *SidecarAutoApprovalSettingsReview) error {
+func (self *Sidecar) setAutoApprovalSettingsIfCurrent(review *sidecarAutoApprovalSettingsReview) error {
 	return traceWithError(func() error {
 		local, err := self.autoApprovalSettingsBackend()
 		if err != nil {
@@ -109,6 +109,9 @@ func (self *Sidecar) SetAutoApprovalSettingsIfCurrent(review *SidecarAutoApprova
 
 // Checks the public owner's close flag, which precedes teardown of the native Core.
 func (self *Sidecar) autoApprovalSettingsBackend() (*sidecar.Sidecar, error) {
+	if self == nil {
+		return nil, sidecar.ErrSidecarClosed
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.closed || (self.ctx != nil && self.ctx.Err() != nil) {
