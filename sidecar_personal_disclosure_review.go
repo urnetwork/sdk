@@ -100,10 +100,15 @@ func (self *SidecarPersonalDisclosureReview) act(id string, version, revision in
 		if err != nil {
 			return err
 		}
-		if !self.review.Current() {
+		memory := owner.disclosureMemoryOf()
+		var listeners []SidecarDisclosuresListener
+		if err := self.review.WithCurrent(func() error {
+			listeners = memory.listeners.Get()
+			return nil
+		}); err != nil {
 			return errSidecarDisclosureSignInChanged
 		}
-		owner.disclosureMemoryOf().changed()
+		notifySidecarDisclosureListeners(listeners)
 		return nil
 	})
 }

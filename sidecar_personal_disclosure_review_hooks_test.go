@@ -150,10 +150,31 @@ func TestSidecarPersonalDisclosureReviewRefusesQueuedActsAfterEqualSignInReturns
 
 	review, view := open()
 	marksBefore := backend.markCommits.Load()
+	replacement := &testDisclosuresListener{}
+	var replacementSub Sub
+	sidecar.SetTestHooks(&sidecar.TestHooks{Barrier: func(name, key string) {
+		if name == "disclosure.personal.open.after" && key == view.Id && backend.markCommits.Load() == marksBefore+1 {
+			api.SetByJwt(jwt)
+			api.SetNetworkCredentialStore(store)
+			replacementSub = owner.local.AddDisclosuresListener(replacement)
+		}
+	}})
+	err = review.OpenShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale)
+	sidecar.SetTestHooks(nil)
+	if replacementSub == nil {
+		t.Fatalf("the actor did not turn over after a committed Open: %v", err)
+	}
+	defer replacementSub.Close()
+	if !errors.Is(err, errSidecarDisclosureSignInChanged) || listener.told() != 0 || replacement.told() != 0 {
+		t.Fatalf("the earlier sign-in's committed Open notified a listener: %v", err)
+	}
+
+	review, view = open()
+	marksBefore = backend.markCommits.Load()
 	if err := review.OpenShown(view.Id, int64(view.Version), int64(view.Revision), view.Locale); err != nil {
 		t.Fatalf("a new review by the restored sign-in could not open its own text: %v", err)
 	}
-	if backend.markCommits.Load() != marksBefore+1 || listener.told() != 1 {
+	if backend.markCommits.Load() != marksBefore+1 || listener.told() != 1 || replacement.told() != 1 {
 		t.Fatal("the fresh review's Open did not commit and notify once")
 	}
 }
