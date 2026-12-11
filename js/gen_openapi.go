@@ -21,6 +21,12 @@
  * another component that is published. A non-boolean `x-internal` is
  * refused, so a marker the generator cannot read never publishes a route.
  *
+ * A parameter marked `x-request-option: true` is a per-call header, not an
+ * input of the operation (the idempotency key): the method does not take it
+ * positionally, so an operation that adds one keeps its signature, and its
+ * doc comment says to send it in `options.headers`. The marker is a YAML
+ * boolean on an optional header; anything else is refused.
+ *
  * The output is a pure function of the spec bytes: document order is kept
  * (yaml.Node, never a Go map), nothing depends on time or the environment.
  */
@@ -323,15 +329,21 @@ func newGenerator(specBytes []byte) (*generator, error) {
 // "true" or a `yes` would otherwise publish a route its author meant to keep
 // out.
 func internalMarker(n *yaml.Node) (bool, error) {
-	marker := get(n, "x-internal")
+	return booleanMarker(n, "x-internal")
+}
+
+// Reads the extension marker `key` of n, as internalMarker reads `x-internal`.
+// Absent is false; anything but a YAML boolean is refused.
+func booleanMarker(n *yaml.Node, key string) (bool, error) {
+	marker := get(n, key)
 	if marker == nil {
 		return false, nil
 	}
-	var internal bool
-	if marker.Kind != yaml.ScalarNode || marker.Tag != "!!bool" || marker.Decode(&internal) != nil {
-		return false, fmt.Errorf("x-internal at line %d is not a boolean", lineOf(marker))
+	var value bool
+	if marker.Kind != yaml.ScalarNode || marker.Tag != "!!bool" || marker.Decode(&value) != nil {
+		return false, fmt.Errorf("%s at line %d is not a boolean", key, lineOf(marker))
 	}
-	return internal, nil
+	return value, nil
 }
 
 // markInternal records every operation marked x-internal, on itself or on its
@@ -796,6 +808,8 @@ type operation struct {
 	tags        []string
 
 	params []param
+	// the headers marked x-request-option: documented, sent in options.headers
+	optionHeaders []param
 
 	bodyType     string // "", json, form, ndjson, binary
 	bodyTS       string
@@ -957,6 +971,23 @@ func (g *generator) operation(path string, m string, opNode *yaml.Node, pathPara
 		default:
 			return nil, fmt.Errorf("parameter %q in %q is not supported", name, in)
 		}
+		option, err := booleanMarker(p, "x-request-option")
+		if err != nil {
+			return nil, fmt.Errorf("parameter %q: %w", name, err)
+		}
+		if option {
+			// options.headers carries headers only, and a required input
+			// must stay in the signature
+			if in != "header" || isTrue(get(p, "required")) {
+				return nil, fmt.Errorf("parameter %q: x-request-option marks an optional header only", name)
+			}
+			op.optionHeaders = append(op.optionHeaders, param{
+				name:        name,
+				in:          in,
+				description: strings.TrimSpace(str(get(p, "description"))),
+			})
+			continue
+		}
 		t, err := g.tsType(get(p, "schema"), "      ")
 		if err != nil {
 			return nil, fmt.Errorf("parameter %q: %w", name, err)
@@ -1102,6 +1133,12 @@ func (op *operation) docLines() []string {
 	if op.description != "" {
 		lines = append(lines, op.description)
 	}
+	for _, h := range op.optionHeaders {
+		lines = append(lines, fmt.Sprintf("Optional header `%s`, sent per call in `options.headers`.", h.name))
+		if h.description != "" {
+			lines = append(lines, h.description)
+		}
+	}
 	meta := fmt.Sprintf("`%s %s` — operationId `%s`, auth: %s", op.httpMethod, op.path, op.operationId, op.auth)
 	lines = append(lines, meta)
 	if op.deprecated {
@@ -1152,7 +1189,9 @@ func (g *generator) generate() ([]byte, []byte, error) {
 	types.WriteString("/**\n")
 	types.WriteString(" * Every operation by client method name: its parameters (path, query and\n")
 	types.WriteString(" * header, by their spec names), its request body and its success response.\n")
-	types.WriteString(" * `never` marks an operation without parameters or without a body.\n")
+	types.WriteString(" * `never` marks an operation without parameters or without a body. A header\n")
+	types.WriteString(" * the spec marks `x-request-option` is not a parameter here: it is sent per\n")
+	types.WriteString(" * call in `options.headers`.\n")
 	types.WriteString(" */\n")
 	types.WriteString("export interface Operations {\n")
 	for _, op := range ops {
@@ -1189,8 +1228,10 @@ func (g *generator) generate() ([]byte, []byte, error) {
 	client.WriteString(" * The URnetwork api, one method per OpenAPI operation. Method names are the\n")
 	client.WriteString(" * operationIds in camelCase. Arguments are positional: path/query/header\n")
 	client.WriteString(" * params (when the operation has any), the request body (when it has one),\n")
-	client.WriteString(" * then per-call RequestOptions. A non-2xx response rejects with\n")
-	client.WriteString(" * URNetworkApiError; a 2xx body that carries its own `error` field resolves.\n")
+	client.WriteString(" * then per-call RequestOptions. A header the spec marks `x-request-option`\n")
+	client.WriteString(" * (the idempotency key) is not positional: send it in `options.headers`. A\n")
+	client.WriteString(" * non-2xx response rejects with URNetworkApiError; a 2xx body that carries\n")
+	client.WriteString(" * its own `error` field resolves.\n")
 	client.WriteString(" */\n")
 	client.WriteString("export class URNetworkApiClient extends URNetworkApiClientBase {\n")
 	for i, op := range ops {

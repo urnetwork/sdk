@@ -557,6 +557,7 @@ export interface StripePricesResult {
 
 export interface OnboardingClickArgs {
   token: string;
+  click_id?: string;
 }
 
 export interface OnboardingClickResult {

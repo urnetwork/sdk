@@ -244,7 +244,7 @@ func (self *Api) CreateCryptoPaymentIntent(args *CreateCryptoPaymentIntentArgs, 
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/pay/crypto/intent", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -260,7 +260,7 @@ func (self *Api) CreateDataCryptoPaymentIntent(args *CreateDataCryptoPaymentInte
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/pay/data/crypto-intent", self.apiUrl),
 			args,
 			"",
@@ -291,7 +291,7 @@ func (self *Api) RequoteCryptoPayment(args *CryptoPaymentStatusArgs, callback Cr
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/pay/crypto/requote", self.apiUrl),
 			args,
 			"",

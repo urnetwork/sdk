@@ -5480,8 +5480,12 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 
 	if service != nil {
 		httpRequestId := connect.NewId()
+		// the operation's idempotency key crosses with the request, as its
+		// client info does, so the POST the device process sends carries it
+		idempotencyKey, _ := connect.IdempotencyKeyFromContext(ctx)
 		httpRequest := &DeviceRemoteHttpRequest{
 			ClientInfo:       connect.ClientInfoFromContext(ctx),
+			IdempotencyKey:   idempotencyKey,
 			RequestId:        httpRequestId,
 			RequestUrl:       requestUrl,
 			RequestBodyBytes: requestBodyBytes,
@@ -10473,7 +10477,12 @@ func (self *DeviceRemoteUploadLogsResult) uploadLogsResult() (*UploadLogsResult,
 
 //gomobile:noexport
 type DeviceRemoteHttpRequest struct {
-	ClientInfo       connect.ClientInfo
+	ClientInfo connect.ClientInfo
+	// the idempotency key of the POST's operation (connect
+	// api_idempotency.go), empty for a request without one. Gob drops it
+	// between a peer that predates it and one that does not, and the POST
+	// then leaves without a key, as before keys.
+	IdempotencyKey   string
 	RequestId        connect.Id
 	RequestUrl       string
 	RequestBodyBytes []byte
@@ -15358,8 +15367,14 @@ func (self *DeviceLocalRpc) HttpPostRaw(httpRequest *DeviceRemoteHttpRequest, _ 
 			}
 		}()
 
+		requestCtx := connect.WithClientInfo(self.ctx, httpRequest.ClientInfo)
+		if httpRequest.IdempotencyKey != "" {
+			// the remote's key, so every attempt the strategy sends, and the
+			// remote's retry of an operation that got no answer, carry it
+			requestCtx = connect.WithIdempotencyKey(requestCtx, httpRequest.IdempotencyKey)
+		}
 		bodyBytes, err := connect.HttpPostWithStrategyRaw(
-			connect.WithClientInfo(self.ctx, httpRequest.ClientInfo),
+			requestCtx,
 			self.deviceLocal.clientStrategy,
 			httpRequest.RequestUrl,
 			httpRequest.RequestBodyBytes,

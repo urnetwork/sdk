@@ -75,12 +75,14 @@ type VerifyStripeCheckoutCallback connect.ApiCallback[*VerifyStorePurchaseResult
 
 // One report of a finished card payment (POST
 // /subscription/verify-stripe-checkout). Apps call ReportStripePurchase, which
-// retries it.
+// retries it. One call is one operation: a request whose answer is lost is
+// retried with the call's idempotency key. The next report is a new
+// operation, judged again, and the invoice keeps the credit to one.
 func (self *Api) VerifyStripeCheckout(args *VerifyStripeCheckoutArgs, callback VerifyStripeCheckoutCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/verify-stripe-checkout", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -96,7 +98,7 @@ func (self *Api) VerifyStripeCheckout(args *VerifyStripeCheckoutArgs, callback V
 func (self *Api) VerifyStripeCheckoutSyncWithContext(ctx context.Context, args *VerifyStripeCheckoutArgs) (*VerifyStorePurchaseResult, error) {
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/subscription/verify-stripe-checkout", self.apiUrl),
 		args,
 		self.GetByJwt(),

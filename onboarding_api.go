@@ -474,7 +474,7 @@ func (self *Api) StripePaymentSheet(args *StripePaymentSheetArgs, callback Strip
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/stripe/payment-sheet", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -553,6 +553,11 @@ const (
 
 type OnboardingClickArgs struct {
 	Token string `json:"token"`
+	// The click's id: the server writes a click's events once by it, so the
+	// transport's resend of a click whose answer was lost adds none. Empty,
+	// OnboardingClick names the click, and a retry with the same args sends
+	// the same id.
+	ClickId string `json:"click_id,omitempty"`
 }
 
 type OnboardingClickResult struct {
@@ -566,8 +571,15 @@ type OnboardingClickResult struct {
 type OnboardingClickCallback connect.ApiCallback[*OnboardingClickResult]
 
 // OnboardingClick records a campaign landing click (the landing page calls
-// this; no auth) and returns the in-app destination.
+// this; no auth) and returns the in-app destination. args is the click's
+// handle: the call names the click in args.ClickId when it is empty, so a call
+// again with the same args is the same click, whose events the server writes
+// once, and a new click takes new args, as the js host's onboardingClick
+// builds them for each call (owner decision, 2026-12-11).
 func (self *Api) OnboardingClick(args *OnboardingClickArgs, callback OnboardingClickCallback) {
+	if args != nil && args.ClickId == "" {
+		args.ClickId = NewId().String()
+	}
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
