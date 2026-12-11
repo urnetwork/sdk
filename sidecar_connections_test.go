@@ -316,12 +316,29 @@ func TestSidecarConnectionsServicesRequiresLocalIdentity(t *testing.T) {
 	}
 }
 
+// Browsing for disclosure text checks local enrollment without opening the SDK's disclosure state.
+func TestSidecarConnectionsServicesWithDisclosuresRequiresLocalIdentity(t *testing.T) {
+	local := openTestSidecarConnectionServices(t)
+	if data, err := local.Connections().ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, sidecar.ErrSidecarNoIdentity) {
+		t.Fatalf("the unenrolled owner gave %q, %v", data, err)
+	}
+	local.stateLock.Lock()
+	memory := local.disclosures
+	local.stateLock.Unlock()
+	if memory != nil {
+		t.Fatal("the browse initialized the SDK's shown-disclosure state")
+	}
+}
+
 // A configured remote alone cannot browse services.
 func TestSidecarConnectionsServicesRequiresLocalBackend(t *testing.T) {
 	daemon := newTestComputeDaemon(nil)
 	for _, owner := range []*Sidecar{{}, {remote: daemon}} {
 		if data, err := owner.Connections().Services(); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
 			t.Errorf("an owner without a local core gave %q, %v", data, err)
+		}
+		if data, err := owner.Connections().ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+			t.Errorf("an owner without a local core gave %q, %v for disclosures", data, err)
 		}
 	}
 	if calls := daemon.taken(); len(calls) != 0 {
@@ -333,7 +350,7 @@ func TestSidecarConnectionsServicesRequiresLocalBackend(t *testing.T) {
 func TestSidecarConnectionsServicesFencesPublicClose(t *testing.T) {
 	local := openTestSidecarConnectionServices(t)
 	connections := local.Connections()
-	readStarted := make(chan struct{}, 2)
+	readStarted := make(chan struct{}, 3)
 	release := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
@@ -352,6 +369,22 @@ func TestSidecarConnectionsServicesFencesPublicClose(t *testing.T) {
 	parseErr := errors.New("the earlier service catalogue could not be read")
 	rows := read([]*sidecar.ServiceListedService{{Id: "former"}}, nil)
 	failure := read(nil, parseErr)
+	disclosures := make(chan testSidecarConnectionsReply, 1)
+	go func() {
+		data, err := readSidecarConnectionMetadata(connections, func(context.Context) ([]*sidecar.ConnectionServiceWithDisclosure, error) {
+			readStarted <- struct{}{}
+			<-release
+			return []*sidecar.ConnectionServiceWithDisclosure{{
+				ServiceListedService: &sidecar.ServiceListedService{Id: "former"},
+				PolicyVersion:        4,
+				Disclosure: sidecar.ConnectionServiceDisclosure{
+					Id: "connect:former", Version: 1, Locale: "en", Summary: "Former service",
+				},
+			}}, nil
+		})
+		disclosures <- testSidecarConnectionsReply{data: data, err: err}
+	}()
+	awaitTestSidecarCloseValue(t, readStarted)
 	awaitTestSidecarCloseValue(t, readStarted)
 	awaitTestSidecarCloseValue(t, readStarted)
 
@@ -362,6 +395,9 @@ func TestSidecarConnectionsServicesFencesPublicClose(t *testing.T) {
 	if data, err := connections.Services(); data != "" || !errors.Is(err, sidecar.ErrSidecarClosed) {
 		t.Errorf("a retained wrapper after close gave %q, %v", data, err)
 	}
+	if data, err := connections.ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("a retained wrapper after close gave %q, %v for disclosures", data, err)
+	}
 	called := false
 	if data, err := readSidecarConnectionMetadata(connections, func(context.Context) ([]*sidecar.ServiceListedService, error) {
 		called = true
@@ -370,7 +406,7 @@ func TestSidecarConnectionsServicesFencesPublicClose(t *testing.T) {
 		t.Errorf("a closed owner gave %q, %v with read called %t", data, err, called)
 	}
 	unblock()
-	for _, result := range []<-chan testSidecarConnectionsReply{rows, failure} {
+	for _, result := range []<-chan testSidecarConnectionsReply{rows, failure, disclosures} {
 		reply := awaitTestSidecarCloseValue(t, result)
 		if reply.data != "" || !errors.Is(reply.err, sidecar.ErrSidecarClosed) || errors.Is(reply.err, parseErr) {
 			t.Errorf("an in-flight Browse gave %q, %v", reply.data, reply.err)
@@ -388,6 +424,9 @@ func TestSidecarConnectionsServicesFencesPublicClose(t *testing.T) {
 	}
 	if data, err := late.Connections().Services(); data != "" || !errors.Is(err, sidecar.ErrSidecarClosed) {
 		t.Errorf("the first access after close gave %q, %v", data, err)
+	}
+	if data, err := late.Connections().ServicesWithDisclosures("fr-CA"); data != "" || !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("the first access after close gave %q, %v for disclosures", data, err)
 	}
 	finishLate()
 }
