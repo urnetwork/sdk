@@ -138,6 +138,10 @@ type DnsPreset struct {
 	// the key of the free-tier note under the field
 	// (dns_personal_id_quota_<provider>), with {provider}, or empty
 	QuotaNoteKey string
+	// the key of the preset's post-quantum label (dns_post_quantum.go):
+	// dns_not_post_quantum when none of its resolvers settles on a
+	// post-quantum key exchange, else empty
+	PostQuantumKey string
 }
 
 // One row of the dns screen's picker.
@@ -163,6 +167,11 @@ type DnsPick struct {
 	CountryCode string
 	// a regional pick resolves unencrypted, and says so
 	Unencrypted bool
+	// the key of the label under the pick, or empty: dns_not_post_quantum for
+	// a preset none of whose resolvers settles on a post-quantum key exchange
+	// (DnsPreset.PostQuantumKey). Empty for the default and Custom, and for
+	// the regional pick, which says it is unencrypted.
+	PostQuantumKey string
 	// the preset of a preset pick, else nil
 	Preset *DnsPreset
 }
@@ -369,6 +378,9 @@ func newDnsPreset(catalog *dnsPresetCatalog, preset *dnsPreset) *DnsPreset {
 		BlocksAds:    preset.blocksAds,
 		Failover:     preset.failover,
 		Filtering:    dnsPresetFiltering(preset),
+		// the resolvers of every family: a personal preset's template keeps
+		// its host, which is what is measured
+		PostQuantumKey: dnsResolversPostQuantumKey(slices.Concat(preset.dohUrlsIpv4, preset.dohUrlsIpv6)),
 	}
 	if provider := catalog.provider(preset.providerId); provider != nil {
 		exported.Jurisdiction = provider.jurisdiction
@@ -455,12 +467,13 @@ func GetDnsPicks(exitCountryCode string) *DnsPickList {
 	for _, preset := range dnsPresetsInDisplayOrder(catalog) {
 		exported := newDnsPreset(catalog, preset)
 		picks.Add(&DnsPick{
-			Kind:     DnsPickKindPreset,
-			PresetId: preset.presetId,
-			Group:    preset.group,
-			GroupKey: exported.GroupKey,
-			CopyKey:  exported.CopyKey,
-			Preset:   exported,
+			Kind:           DnsPickKindPreset,
+			PresetId:       preset.presetId,
+			Group:          preset.group,
+			GroupKey:       exported.GroupKey,
+			CopyKey:        exported.CopyKey,
+			PostQuantumKey: exported.PostQuantumKey,
+			Preset:         exported,
 		})
 	}
 	picks.Add(&DnsPick{

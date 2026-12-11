@@ -3744,6 +3744,7 @@ char* urnet_get_dns_picks(const char* exit_country_code);
 char* urnet_get_dns_preset(const char* preset_id);
 char* urnet_get_dns_preset_personal_id_for_edit(const char* settings_json, const char* preset_id);
 char* urnet_get_dns_preset_providers(void);
+char* urnet_get_dns_resolver_post_quantum_key(const char* doh_url);
 char* urnet_get_extender_color_hex(const char* ip);
 bool urnet_get_extender_store_read_only(void);
 char* urnet_get_filtered_locations_from_result(const char* result_json, const char* filter);
@@ -5427,6 +5428,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   CopyKey: string
  *   CountryCode: string
  *   Unencrypted: boolean
+ *   PostQuantumKey: string
  *   Preset: DnsPreset | null
  */
 
@@ -5455,6 +5457,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PersonalIdWhereKey: string
  *   PersonalIdFormatKey: string
  *   QuotaNoteKey: string
+ *   PostQuantumKey: string
  */
 
 /* DnsPresetList (json):
@@ -6908,6 +6911,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PublicKeyHash: string
  *   DisplayHash: string
  *   GroupedHash: string
+ *   PostQuantumVerified: boolean
+ *   PostQuantumKeyHash: string
+ *   PostQuantumDisplayHash: string
+ *   PostQuantumGroupedHash: string
  */
 
 /* PostQuantumIdentityRowList (json):
@@ -7093,6 +7100,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* ProviderIdentity (json):
  *   ClientId: string (uuid) | null
  *   PublicKey: string (base64)
+ *   PostQuantumVerified: boolean
+ *   PostQuantumKeyHash: string (base64)
  */
 
 /* ProviderIdentityList (json):

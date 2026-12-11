@@ -11,22 +11,36 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-// An api whose provider location requests are recorded as the platform
-// receives them, each answered with an empty list.
+// An api whose provider location requests, the controller's GET
+// /network/provider-locations and POST /network/find-provider-locations, are
+// recorded as the platform receives them, each answered with an empty list.
+// Any other request is refused and not recorded, since it is not the
+// controller's: a device's api also makes its own, such as the renewal of a
+// network token with no expiration, which starts with the device
+// (networkCredentialDueAtOnce).
 func testingLocationsRequestsApi(t *testing.T, api *Api) *testingLocationsRequests {
 	t.Helper()
 	requests := &testingLocationsRequests{request: make(chan struct{}, 1)}
 	empty := []byte(`{"groups":[],"locations":[],"devices":[]}`)
 	api.setHttpGetRaw(func(_ context.Context, requestUrl string, _ string) ([]byte, error) {
+		if !strings.HasSuffix(requestUrl, "/network/provider-locations") {
+			return nil, fmt.Errorf("not a locations request: GET %s", filepath.Base(requestUrl))
+		}
 		requests.record("GET " + filepath.Base(requestUrl))
 		return empty, nil
 	})
 	api.setHttpPostRaw(func(_ context.Context, requestUrl string, body []byte, _ string) ([]byte, error) {
+		if !strings.HasSuffix(requestUrl, "/network/find-provider-locations") {
+			return nil, fmt.Errorf("not a locations request: POST %s", filepath.Base(requestUrl))
+		}
 		fields := map[string]any{}
 		if err := json.Unmarshal(body, &fields); err != nil {
 			return nil, err
@@ -127,4 +141,57 @@ func TestDeviceLocationsViewControllerIgnoresToldPostQuantumSetting(t *testing.T
 	vc.SetPostQuantumEncryption(false)
 	vc.FilterLocations("sample")
 	want("POST find-provider-locations post-quantum sample")
+}
+
+// A test reads only the controller's requests, never the device's own. The
+// device renews the fixture's network token, which has no expiration, as soon
+// as it starts, through the api the controller asks through. Here the renewal
+// reaches the recorder before the controller's first request, every time: it
+// is refused and not recorded, and the controller's first request is the first
+// one read. Before, the recorder recorded every request of the api, so a
+// renewal that landed after the recorder was installed read as the
+// controller's, and TestDeviceLocationsViewControllerIgnoresToldPostQuantumSetting
+// and TestLocationsViewControllerListsPostQuantumLocations failed at random.
+func TestLocationsRequestsLeaveOutTheDeviceNetworkRenewal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
+	fixture.seedDistinctLogin(t)
+	// the device asks through the space's api, so the recorder is in place
+	// before the device starts and renews
+	requests := testingLocationsRequestsApi(t, fixture.api)
+	recorderPost := fixture.api.transportHttpPostRaw()
+	renewed := make(chan struct{})
+	var renewedOnce sync.Once
+	var renewalErr error
+	fixture.api.setHttpPostRaw(func(ctx context.Context, requestUrl string, body []byte, byJwt string) ([]byte, error) {
+		result, err := recorderPost(ctx, requestUrl, body, byJwt)
+		if strings.HasSuffix(requestUrl, "/auth/network-refresh") {
+			renewedOnce.Do(func() {
+				renewalErr = err
+				close(renewed)
+			})
+		}
+		return result, err
+	})
+	device := testingPreferenceDevice(t, fixture)
+	if device.GetApi() != fixture.api {
+		t.Fatal("the device does not ask through the space's api")
+	}
+	select {
+	case <-renewed:
+	case <-ctx.Done():
+		t.Fatal("the device did not renew its network token")
+	}
+
+	vc := device.OpenLocationsViewController()
+	defer device.CloseLocationsViewController(vc)
+	vc.Start()
+	if got := requests.next(t, ctx); got != "POST find-provider-locations post-quantum " {
+		t.Fatalf("the controller asked %q, want %q", got, "POST find-provider-locations post-quantum ")
+	}
+	if renewalErr == nil {
+		t.Fatal("the recorder answered the device's network renewal")
+	}
 }

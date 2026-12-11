@@ -822,6 +822,9 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 	}
 
 	api := newApi(cancelCtx, clientStrategy, apiUrl)
+	// the EnvSecret is in the derived service urls' paths, and an explicit url
+	// carries its secret where its caller put it: no masked log carries either
+	registerLogSecretLiteralsOfUrls(values.EnvSecret, apiUrl, platformUrl, altUrl)
 
 	networkSpace := &NetworkSpace{
 		ctx:    cancelCtx,
@@ -1663,6 +1666,9 @@ func newNetworkSpaceWithUrls(
 
 	clientStrategy := connect.NewClientStrategy(cancelCtx, clientStrategySettings)
 	api := newApi(cancelCtx, clientStrategy, values.ApiUrl)
+	// an explicit url carries its secret where its caller put it, in the path
+	// or the query: no masked log carries it
+	registerLogSecretLiteralsOfUrls(values.EnvSecret, values.ApiUrl, values.PlatformUrl, altUrl)
 
 	networkSpace := &NetworkSpace{
 		ctx:    cancelCtx,

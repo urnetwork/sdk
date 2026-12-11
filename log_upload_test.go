@@ -236,8 +236,13 @@ func TestUploadLogsHoldEveryProcessUnderTheLogRoot(t *testing.T) {
 		}
 	}
 
-	// the inventory lists what the upload sends
+	// the inventory lists what the upload sends, under the names the files
+	// have on the device; the zip names them without host and account
 	inventorySourceNames := testingUploadLogSourceNames(UploadLogsInventory().getAll())
+	for i, sourceName := range inventorySourceNames {
+		source, name, _ := strings.Cut(sourceName, "/")
+		inventorySourceNames[i] = source + "/" + connect.ScrubGlogFileName(name)
+	}
 	for entryName := range wantEntryNameContents {
 		if !slices.Contains(inventorySourceNames, entryName) {
 			t.Errorf("UploadLogsInventory lacks %q: %v", entryName, inventorySourceNames)
@@ -288,7 +293,7 @@ func TestUploadLogsUnderALegacyLogDirectoryKeepBareNames(t *testing.T) {
 func TestUploadLogsZipOnlyThePlannedBytes(t *testing.T) {
 	dir := t.TempDir()
 	modTime := time.Now().Add(-time.Hour)
-	growingPath := writeTestingUploadLogFile(t, dir, "urnetwork.host.user.log.INFO.20260901-000000.505", "planned part|grown since", modTime)
+	growingPath := writeTestingUploadLogFile(t, dir, "urnetwork.host.user.log.INFO.20260901-000000.505", "planned line\ngrown since\n", modTime)
 
 	plan := &uploadLogsPlan{
 		logFileInfos: []*LogFileInfo{
@@ -297,7 +302,7 @@ func TestUploadLogsZipOnlyThePlannedBytes(t *testing.T) {
 				Path:           growingPath,
 				Source:         "app",
 				Severity:       "INFO",
-				ByteCount:      int64(len("planned part|")),
+				ByteCount:      int64(len("planned line\n")),
 				ModifiedMillis: modTime.UnixMilli(),
 			},
 			{
@@ -309,7 +314,8 @@ func TestUploadLogsZipOnlyThePlannedBytes(t *testing.T) {
 				ModifiedMillis: modTime.UnixMilli(),
 			},
 		},
-		perProcess: true,
+		perProcess:   true,
+		maxByteCount: uploadLogsMaxByteCount,
 	}
 
 	var zipBuffer bytes.Buffer
@@ -321,8 +327,8 @@ func TestUploadLogsZipOnlyThePlannedBytes(t *testing.T) {
 		t.Fatalf("zipped %d files, want 1", fileCount)
 	}
 	entryNameContents := readTestingZip(t, zipBuffer.Bytes())
-	if content := entryNameContents["app/"+filepath.Base(growingPath)]; content != "planned part|" {
-		t.Fatalf("the growing file was zipped as %q, want only the planned %q", content, "planned part|")
+	if content := entryNameContents["app/"+filepath.Base(growingPath)]; content != "planned line\n" {
+		t.Fatalf("the growing file was zipped as %q, want only the planned %q", content, "planned line\n")
 	}
 	if len(entryNameContents) != 1 {
 		t.Fatalf("the upload has %v, want only the file that is still there", testingZipEntryNames(entryNameContents))
@@ -361,6 +367,8 @@ func TestUploadLogsZipStaysUnderTheServerCap(t *testing.T) {
 	plan := &uploadLogsPlan{
 		logFileInfos: logFileInfos,
 		perProcess:   true,
+		// planned at a cap the files fill
+		maxByteCount: rawByteCount + int64(len(logFileInfos))*uploadLogsEntryByteCount,
 	}
 	var zipBuffer bytes.Buffer
 	if _, err := plan.writeZip(&zipBuffer, connect.DefaultLogger()); err != nil {
@@ -651,5 +659,70 @@ func TestDeviceLocalRpcUploadLogsAnswersBeforeTheZip(t *testing.T) {
 	case <-postedChannel:
 	case <-time.After(30 * time.Second):
 		t.Fatal("the upload was not posted")
+	}
+}
+
+// The masked entries of one upload share the cap the plan was made under: a
+// token can be longer than what it masks, so a file whose addresses grow when
+// masked takes more than it was planned at, whole. When the files fill the
+// cap, the file after it gives up its last lines, so the zip stays under the
+// cap; with a budget per entry the first file would lose lines while the last
+// kept all of its own. When the cap has room, the last file keeps every line:
+// budgeting the planned bytes alone used to drop them.
+func TestUploadLogsMaskedEntriesShareTheCap(t *testing.T) {
+	dir := t.TempDir()
+	modTime := time.Now().Add(-time.Hour)
+	// each line grows by 6 bytes when masked: "192.0.2.1:443" becomes
+	// "<addr:" and 12 hex digits and ">"
+	growingLine := "dial 192.0.2.1:443\n"
+	plainLine := "plain line kept\n"
+	growingContent := strings.Repeat(growingLine, 10)
+	plainContent := strings.Repeat(plainLine, 10)
+	growingName := "urnetwork.host.user.log.INFO.20261208-120000.801"
+	plainName := "urnetwork.host.user.log.INFO.20261208-120000.802"
+	growingPath := writeTestingUploadLogFile(t, dir, growingName, growingContent, modTime)
+	plainPath := writeTestingUploadLogFile(t, dir, plainName, plainContent, modTime)
+	plannedByteCount := len(growingContent) + len(plainContent)
+
+	writeZip := func(maxByteCount int64) (string, string) {
+		plan := &uploadLogsPlan{
+			logFileInfos: []*LogFileInfo{
+				{Name: growingName, Path: growingPath, Source: "app", Severity: "INFO", ByteCount: int64(len(growingContent)), ModifiedMillis: modTime.UnixMilli()},
+				{Name: plainName, Path: plainPath, Source: "app", Severity: "INFO", ByteCount: int64(len(plainContent)), ModifiedMillis: modTime.UnixMilli()},
+			},
+			perProcess:   true,
+			maxByteCount: maxByteCount,
+		}
+		var zipBuffer bytes.Buffer
+		if _, err := plan.writeZip(&zipBuffer, connect.DefaultLogger()); err != nil {
+			t.Fatalf("writeZip = %v", err)
+		}
+		entryNameContents := readTestingZip(t, zipBuffer.Bytes())
+		growingEntry := entryNameContents["app/"+growingName]
+		if lineCount := strings.Count(growingEntry, "\n"); lineCount != 10 || strings.Count(growingEntry, "<addr:") != 10 || strings.Contains(growingEntry, "192.0.2.1") {
+			t.Fatalf("the first file, grown by masking, kept %d of its 10 lines: %q", lineCount, growingEntry)
+		}
+		if grownByteCount := len(growingEntry) - len(growingContent); grownByteCount != 10*6 {
+			t.Fatalf("the first file grew by %d bytes, want %d", grownByteCount, 10*6)
+		}
+		return growingEntry, entryNameContents["app/"+plainName]
+	}
+
+	// planned at a cap the two files fill: the last file gives up the lines
+	// the first one grew by, whole
+	growingEntry, plainEntry := writeZip(int64(plannedByteCount) + 2*uploadLogsEntryByteCount)
+	grownByteCount := len(growingEntry) - len(growingContent)
+	wantPlainEntry := strings.Repeat(plainLine, (len(plainContent)-grownByteCount)/len(plainLine))
+	if plainEntry != wantPlainEntry {
+		t.Errorf("at the cap, the last file is %q, want its first whole lines within what is left %q", plainEntry, wantPlainEntry)
+	}
+	if plannedByteCount < len(growingEntry)+len(plainEntry) {
+		t.Errorf("at the cap, the masked entries hold %d bytes, over the %d the cap leaves them", len(growingEntry)+len(plainEntry), plannedByteCount)
+	}
+
+	// planned under the upload's cap, with room: the last file is whole
+	_, plainEntry = writeZip(uploadLogsMaxByteCount)
+	if plainEntry != plainContent {
+		t.Errorf("under the cap, the last file is %q, want all of it %q", plainEntry, plainContent)
 	}
 }

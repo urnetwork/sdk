@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -59,6 +60,9 @@ func TestDeviceLocalRouteLocalOverloadBackpressure(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping overload backpressure test in -short mode")
 	}
+	if runIsolatedLoadTest(t) {
+		return
+	}
 
 	result := runRouteLocalOverload(t, nil)
 
@@ -92,6 +96,9 @@ func TestDeviceLocalRouteLocalOverloadBackpressure(t *testing.T) {
 func TestDeviceLocalRouteLocalOverloadBackpressureSeesALostSegment(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping overload backpressure test in -short mode")
+	}
+	if runIsolatedLoadTest(t) {
+		return
 	}
 
 	const lostDataSegmentNumber = 32
@@ -136,13 +143,18 @@ type routeLocalOverloadResult struct {
 
 // Runs a warm-up and then the overload round, all flows in parallel against the
 // throttled echo server, over a bridge with production IoLoop drop semantics.
-// Anything left running after the teardown fails the test.
+// Anything left running after the teardown fails the test. The goroutine and
+// pool baselines read process-wide counters, so each caller starts with
+// runIsolatedLoadTest and owns its process.
 //
 // loseSegment, when set, sees the source's packets from the start of the overload
 // round on, and a packet it answers true for never reaches the device. It runs on
 // the bridge goroutine, one packet at a time.
 func runRouteLocalOverload(t *testing.T, loseSegment func(packet []byte) bool) routeLocalOverloadResult {
 	t.Helper()
+	if os.Getenv(isolatedLoadTestEnv) != t.Name() {
+		t.Fatal("route local overload leak checks need their own process: start the test with runIsolatedLoadTest")
+	}
 
 	const (
 		flows        = 16
@@ -166,6 +178,9 @@ func runRouteLocalOverload(t *testing.T, loseSegment func(packet []byte) bool) r
 	if err != nil {
 		t.Fatalf("network space: %v", err)
 	}
+	// Before the device: an open device holds pooled buffers that its close
+	// returns, and a baseline that counted them would offset a leak by as many.
+	basePool := poolOutstanding()
 
 	settings := DefaultDeviceLocalSettings()
 	settings.DisableLogging = true
@@ -239,7 +254,6 @@ func runRouteLocalOverload(t *testing.T, loseSegment func(packet []byte) bool) r
 		}
 	}
 
-	basePool := poolOutstanding()
 	baseStacks := captureGoroutineStacks()
 
 	// the overload round: all flows in parallel against the throttled server
@@ -342,6 +356,10 @@ func TestDeviceLocalIoLoopEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping io loop end-to-end test in -short mode")
 	}
+	// The goroutine, pool and descriptor baselines read process-wide counters.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -352,6 +370,9 @@ func TestDeviceLocalIoLoopEndToEnd(t *testing.T) {
 	}
 	echoAddr, closeEcho := startTcpEchoServer(t)
 	defer closeEcho()
+	// Before the device: an open device holds pooled buffers that its close
+	// returns, and a baseline that counted them would offset a leak by as many.
+	basePool := poolOutstanding()
 
 	settings := DefaultDeviceLocalSettings()
 	settings.DisableLogging = true
@@ -413,7 +434,6 @@ func TestDeviceLocalIoLoopEndToEnd(t *testing.T) {
 	}()
 
 	baseStacks := captureGoroutineStacks()
-	basePool := poolOutstanding()
 	baseFds := openFdCount()
 
 	ioLoop := testingNewIoLoop(t, device, ioLoopFd)

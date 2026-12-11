@@ -17,8 +17,12 @@ package sdk
 //   - trying while it dials or waits out its own backoff
 //     (PlatformTransportStateConnecting, less a wait for memory budget);
 //   - connected while a connection of it has routes registered;
-//   - otherwise held: its owner disabled it, its pinned family is away, or a
-//     client limit holds its dials. A hold says nothing about the network.
+//   - otherwise held: its owner disabled it, its pinned family is away, a
+//     client limit holds its dials, or it waits out the platform's refusal of
+//     its dials, a 429 with Retry-After, a QUIC connection cap close, or a
+//     refused key exchange or credential (PlatformTransportStateRefused). A
+//     hold says nothing about the network, and a refusal came over a network
+//     that reached the platform.
 //
 // The window stalls while at least one transport is trying and no more are
 // connected than trying: nothing connected yet, every connection lost, or

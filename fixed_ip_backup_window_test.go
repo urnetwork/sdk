@@ -631,11 +631,14 @@ func TestFixedIpMovesToTheBackupExitWhileTheFixedExitIsOffline(t *testing.T) {
 
 // How long a dead fixed exit may take to be replaced by its backup: the idle
 // cping's rest, then the send-ack lifetime of an app window client, which ends
-// the cping the dead exit never acknowledged (app_window_exit_timers.go), then
-// a discovery round and the backup's evaluation.
+// the cping the dead exit never acknowledged, then a discovery round and the
+// backup's evaluation. The lifetime is the full one: the fixed exit is the
+// window's only exit, so when it falls silent nothing else shows the device's
+// link delivers, and the short bound does not apply
+// (app_window_exit_timers.go).
 func testingFixedIpDeadExitBound() time.Duration {
 	settings := connect.DefaultMultiClientSettings()
-	return settings.CPingRestTimeout + appWindowAckTimeout + settings.WindowGeneratorTimeout + settings.PingTimeout
+	return settings.CPingRestTimeout + settings.AckTimeout + settings.WindowGeneratorTimeout + settings.PingTimeout
 }
 
 // How long a lost exit may take to be replaced in one round: the round and

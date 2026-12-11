@@ -23,6 +23,17 @@ package sdk
 // app's exit diagnostics file (exit_diagnostics.go), which is planned first;
 // never the symlinks glog keeps beside them or anything else in the
 // directories.
+//
+// Every file leaves the device masked (logRedactor.maskLogLine), the glog
+// files too: ids, addresses and domains but URnetwork's own become per-upload
+// tokens, emails and the owner's account folder and host name are masked, and
+// each entry is named
+// without the host and account glog put in the file name
+// (connect.ScrubGlogFileName). The server keeps an upload for 7 days, and its
+// logs must not include unhashed ids (owner 2026-12-08: "Make no logs true -
+// logs should not include unhashed ids. We need to update this everywhere.").
+// The salt of an upload's tokens is never sent, so its tokens match nothing
+// outside the upload; one id is still one token across all of its files.
 
 import (
 	"archive/zip"
@@ -120,6 +131,9 @@ type uploadLogsPlan struct {
 	// through its own duplicate of the caller's descriptor and zipped as
 	// <source>/<name>, by the info that plans it. close closes them.
 	logFileInfoOpenFiles map[*LogFileInfo]*uploadLogsOpenFile
+	// Bytes. The cap the plan was made under: the masked entries hold at
+	// most this together, less uploadLogsEntryByteCount for each.
+	maxByteCount int64
 }
 
 // A file of another process in a plan: the duplicate the upload reads, and
@@ -161,6 +175,7 @@ func newUploadLogsPlan(maxByteCount int64, uploadLogsFiles []*UploadLogsFile, lo
 		logFileInfos:         selectedLogFileInfos,
 		perProcess:           perProcess,
 		logFileInfoOpenFiles: logFileInfoOpenFiles,
+		maxByteCount:         maxByteCount,
 	}
 }
 
@@ -332,12 +347,14 @@ func selectUploadLogFiles(logFileInfos []*LogFileInfo, maxByteCount int64, entry
 	return selectedLogFileInfos
 }
 
-// A file's entry in the zip.
+// A file's entry in the zip, named without the host and account glog put in
+// the file name.
 func (self *uploadLogsPlan) zipName(logFileInfo *LogFileInfo) string {
+	name := connect.ScrubGlogFileName(logFileInfo.Name)
 	if _, ok := self.logFileInfoOpenFiles[logFileInfo]; ok || self.perProcess {
-		return logFileInfo.Source + "/" + logFileInfo.Name
+		return logFileInfo.Source + "/" + name
 	}
-	return logFileInfo.Name
+	return name
 }
 
 // Writes the planned files as a zip to w, and returns how many it holds.
@@ -350,29 +367,38 @@ func (self *uploadLogsPlan) zipName(logFileInfo *LogFileInfo) string {
 func (self *uploadLogsPlan) writeZip(w io.Writer, log connect.Logger) (int, error) {
 	fileCount := 0
 	zipWriter := zip.NewWriter(w)
-	// one redactor for the upload, so an address masked in two files is one
-	// token in both. Without it the masked files are left out, never sent as
+	// one redactor for the upload, so an id or an address masked in two files
+	// is one token in both. Without it every file is left out, never sent as
 	// written.
 	redactor, redactorErr := newLogRedactor()
-	// Writes one file's entry from file, a file of size bytes when planned: a
-	// file of log_special_files.go as its carried section, masked when it is
-	// masked, and a glog file from its start up to its planned size.
+	// What the masked entries may still add: the cap the plan was made
+	// under, less each entry's own bytes. A token can be longer than what it
+	// masks (an address, a domain), so a file can take more than it was
+	// planned at. The zip stays under the cap, and the file that comes last
+	// gives up its last lines only when the files before it grew past it:
+	// budgeting the planned bytes alone dropped the last file's lines from an
+	// upload far under the cap.
+	remainingByteCount := self.maxByteCount - int64(len(self.logFileInfos))*uploadLogsEntryByteCount
+	// Writes one file's entry from file, a file of size bytes when planned,
+	// masked: a file of log_special_files.go as its carried section, and a
+	// glog file from its start up to its planned size.
 	writeEntry := func(logFileInfo *LogFileInfo, file io.ReaderAt, size int64, fileInfo os.FileInfo) error {
-		specialFile, special := logSpecialFileOf(logFileInfo.Name)
-		if !special {
-			return zipWriteEntry(zipWriter, self.zipName(logFileInfo), io.NewSectionReader(file, 0, logFileInfo.ByteCount), fileInfo, nil)
+		var section io.Reader
+		if specialFile, special := logSpecialFileOf(logFileInfo.Name); special {
+			var err error
+			section, err = logSpecialFileSection(file, size, specialFile.carriedByteCount(size))
+			if err != nil {
+				return err
+			}
+		} else {
+			section = io.NewSectionReader(file, 0, logFileInfo.ByteCount)
 		}
-		section, err := logSpecialFileSection(file, size, specialFile.carriedByteCount(size))
-		if err != nil {
-			return err
-		}
-		if !specialFile.Masked {
-			return zipWriteEntry(zipWriter, self.zipName(logFileInfo), io.LimitReader(section, logFileInfo.ByteCount), fileInfo, nil)
-		}
-		return zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.maskLogLine, logFileInfo.ByteCount)
+		byteCount, err := zipWriteMaskedEntry(zipWriter, self.zipName(logFileInfo), section, fileInfo, redactor.maskLogLine, remainingByteCount)
+		remainingByteCount -= byteCount
+		return err
 	}
 	for _, logFileInfo := range self.logFileInfos {
-		if specialFile, special := logSpecialFileOf(logFileInfo.Name); special && specialFile.Masked && redactorErr != nil {
+		if redactorErr != nil {
 			log.Infof("[log]upload leaves out %q: it cannot be masked: %v", self.zipName(logFileInfo), redactorErr)
 			continue
 		}

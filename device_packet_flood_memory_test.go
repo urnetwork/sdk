@@ -111,6 +111,10 @@ func (*packetFloodBackpressureUserNat) SetLocalSecurityBypass(bool) {}
 // stream plus the route's explicit queue. It must not spawn packet workers,
 // accumulate a hidden queue, or hold DeviceLocal.stateLock while blocked.
 func TestDeviceLocalParallelPacketFloodMemoryBounded(t *testing.T) {
+	// The pool wave, heap and goroutine bounds read process-wide counters.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	const (
 		floodStreams     = 8
 		batchesPerStream = 128
