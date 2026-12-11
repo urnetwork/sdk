@@ -237,7 +237,10 @@ func TestTransportDelayLevel(t *testing.T) {
 // The level boundaries the report sets with the default thresholds: 1043,
 // 725 and 504 kbit/s down, 521, 362 and 252 kbit/s up, and 1.0, 1.5 and 2.0 s
 // of standing queue in either direction, between the levels 0.25, 0.5, 0.75
-// and 1, read through the window from two sampled seconds.
+// and 1, read through the window from two sampled seconds. A rate counts only
+// beside a standing queue on the link (D14), here one of 501 ms in the other
+// direction, which reads the lowest level there; alone it reads 0 at every
+// rate.
 func TestTransportDelayLevelBoundaries(t *testing.T) {
 	level := func(stats func(endTime time.Time) *connect.TransportDelayStats) *TransportDelay {
 		t.Helper()
@@ -263,18 +266,32 @@ func TestTransportDelayLevelBoundaries(t *testing.T) {
 		{500_000, 1},
 	} {
 		down := level(func(endTime time.Time) *connect.TransportDelayStats {
-			return testTransportDelayLimited(connectionId, connect.TransportTypeH1, endTime, 0, c.bitsPerSecond)
+			stats := testTransportDelayLimited(connectionId, connect.TransportTypeH1, endTime, 0, c.bitsPerSecond)
+			stats.SendQueueDelay = 501 * time.Millisecond
+			stats.SendQueueDelayValid = true
+			return stats
 		})
-		if down.DownQuality != c.expected || down.DownBitsPerSecond != c.bitsPerSecond {
+		if down.DownQuality != c.expected || down.DownBitsPerSecond != c.bitsPerSecond || down.UpQuality != 0.25 {
 			t.Fatalf("down %d bit/s reads %+v, expected level %v", c.bitsPerSecond, down, c.expected)
 		}
 		// up is half the rate at every boundary
 		up := level(func(endTime time.Time) *connect.TransportDelayStats {
-			return testTransportDelayLimited(connectionId, connect.TransportTypeH1, endTime, c.bitsPerSecond/2, 0)
+			stats := testTransportDelayLimited(connectionId, connect.TransportTypeH1, endTime, c.bitsPerSecond/2, 0)
+			stats.ReceiveQueueDelay = 501 * time.Millisecond
+			stats.ReceiveQueueDelayValid = true
+			return stats
 		})
-		if up.UpQuality != c.expected || up.UpBitsPerSecond != c.bitsPerSecond/2 {
+		if up.UpQuality != c.expected || up.UpBitsPerSecond != c.bitsPerSecond/2 || up.DownQuality != 0.25 {
 			t.Fatalf("up %d bit/s reads %+v, expected level %v", c.bitsPerSecond/2, up, c.expected)
 		}
+		// alone, a rate is no evidence on the link
+		alone := level(func(endTime time.Time) *connect.TransportDelayStats {
+			return testTransportDelayLimited(connectionId, connect.TransportTypeH1, endTime, c.bitsPerSecond/2, c.bitsPerSecond)
+		})
+		connect.AssertEqual(t, alone, &TransportDelay{
+			UpBitsPerSecond:   c.bitsPerSecond / 2,
+			DownBitsPerSecond: c.bitsPerSecond,
+		})
 	}
 	for _, c := range []struct {
 		queueDelay time.Duration
@@ -298,6 +315,94 @@ func TestTransportDelayLevelBoundaries(t *testing.T) {
 		connect.AssertEqual(t, delay.UpQueueDelayMillis, c.queueDelay.Milliseconds())
 		connect.AssertEqual(t, delay.DownQueueDelayMillis, c.queueDelay.Milliseconds())
 	}
+}
+
+// The owner's case of a reader slower than the sender (2026-12-10, from the
+// cellular review's §2.7), as its connection reports it: the network adds a
+// fixed 50 ms and never queues, and connect gives no queue sample for a
+// message that waited for our reader (connect DELAY.md D13). The edge's
+// writes block on our reader's flow control, so the down rate reads our
+// reader's pace, 1.2 Mbit/s. That is no evidence on the user's link: no level,
+// so no pill (D14).
+func TestTransportDelayWindowSlowReaderReadsNormal(t *testing.T) {
+	window, multi := testTransportDelayWindow()
+	base := testTransportDelayBase()
+	connectionId := connect.NewId()
+	for second := range 10 {
+		testTransportDelayAdd(t, window, multi, testTransportDelayLimited(
+			connectionId, connect.TransportTypeH1, testTransportDelayAt(base, second), 0, 1_200_000,
+		))
+	}
+	delay, _ := window.evaluate(testTransportDelayAt(base, 9))
+	connect.AssertEqual(t, delay, &TransportDelay{
+		DownBitsPerSecond: 1_200_000,
+	})
+}
+
+// A steady slow link with little delay is working, not poor (the owner's case
+// of 2026-12-10): 1 Mbit/s down and 500 kbit/s up, the link holding back the
+// writers every second, with a 30 ms standing queue on each of three
+// connections. 1 to 1.5 Mbit/s is ordinary on many mobile links, and a rate
+// alone cannot tell a weak radio from a plan's rate cap or a slow path to the
+// edge, so with nothing queued on the link it reads normal operation (D14).
+func TestTransportDelayWindowSteadySlowLinkReadsNormal(t *testing.T) {
+	window, multi := testTransportDelayWindow()
+	base := testTransportDelayBase()
+	connectionIds := []connect.Id{connect.NewId(), connect.NewId(), connect.NewId()}
+	for second := range 10 {
+		for _, connectionId := range connectionIds {
+			stats := testTransportDelayLimited(
+				connectionId, connect.TransportTypeH1, testTransportDelayAt(base, second), 500_000/3, 1_000_000/3,
+			)
+			stats.SendQueueDelay = 30 * time.Millisecond
+			stats.SendQueueDelayValid = true
+			stats.ReceiveQueueDelay = 30 * time.Millisecond
+			stats.ReceiveQueueDelayValid = true
+			testTransportDelayAdd(t, window, multi, stats)
+		}
+	}
+	delay, _ := window.evaluate(testTransportDelayAt(base, 9))
+	connect.AssertEqual(t, delay, &TransportDelay{
+		UpBitsPerSecond:      3 * (500_000 / 3),
+		DownBitsPerSecond:    3 * (1_000_000 / 3),
+		UpQueueDelayMillis:   30,
+		DownQueueDelayMillis: 30,
+	})
+}
+
+// A real standing queue on the user's link reads (the owner's case of a real
+// 800 ms queue): 800 ms down on each of three connections over a link that
+// holds no writer back reads the lowest level, the pill. Beside that queue
+// the link's rate counts: held to 400 kbit/s down, the same link reads the
+// worst level.
+func TestTransportDelayWindowRealQueueReads(t *testing.T) {
+	base := testTransportDelayBase()
+	connectionIds := []connect.Id{connect.NewId(), connect.NewId(), connect.NewId()}
+	read := func(downBitsPerSecond int64) *TransportDelay {
+		t.Helper()
+		window, multi := testTransportDelayWindow()
+		for second := range 10 {
+			for _, connectionId := range connectionIds {
+				stats := testTransportDelayLimited(
+					connectionId, connect.TransportTypeH1, testTransportDelayAt(base, second), 0, downBitsPerSecond/3,
+				)
+				stats.ReceiveQueueDelay = 800 * time.Millisecond
+				stats.ReceiveQueueDelayValid = true
+				testTransportDelayAdd(t, window, multi, stats)
+			}
+		}
+		delay, _ := window.evaluate(testTransportDelayAt(base, 9))
+		return delay
+	}
+	connect.AssertEqual(t, read(0), &TransportDelay{
+		DownQuality:          0.25,
+		DownQueueDelayMillis: 800,
+	})
+	connect.AssertEqual(t, read(400_002), &TransportDelay{
+		DownQuality:          1,
+		DownBitsPerSecond:    400_002,
+		DownQueueDelayMillis: 800,
+	})
 }
 
 // The window transports share one access link, so a second's throughput is
@@ -517,11 +622,15 @@ func TestTransportDelayWindowFallbackByByteShare(t *testing.T) {
 		for second := range 2 {
 			endTime := testTransportDelayAt(base, second)
 			// each held to 100 kbit/s: the link reads 200 kbit/s, level 1
+			// beside the link's standing queue up, which reads the lowest
+			// level and lets the usual transports' rate count (D14)
 			dnsStats := testTransportDelayLimited(dns, dnsTransportType, endTime, 0, 100_000)
 			dnsStats.ReceiveByteCount = dnsByteCount
 			testTransportDelayAdd(t, window, multi, dnsStats)
 			usualStats := testTransportDelayLimited(usual, connect.TransportTypeH1, endTime, 0, 100_000)
 			usualStats.ReceiveByteCount = usualByteCount
+			usualStats.SendQueueDelay = 501 * time.Millisecond
+			usualStats.SendQueueDelayValid = true
 			testTransportDelayAdd(t, window, multi, usualStats)
 		}
 		delay, _ := window.evaluate(testTransportDelayAt(base, 1))
@@ -537,14 +646,19 @@ func TestTransportDelayWindowFallbackByByteShare(t *testing.T) {
 	connect.AssertEqual(t, read(connect.TransportTypeP2p, 60_000, 40_000).Fallback, false)
 
 	// the worse direction sets it: down on the fallback at level 0.5, up on
-	// the usual transports at level 1, and the other way around
+	// the usual transports at level 1, and the other way around. The usual
+	// transports' rate counts beside the link's standing queue up, and the
+	// fallback's rate counts alone (D14)
 	directions := func(downTransportType connect.TransportType, downBitsPerSecond int64, upTransportType connect.TransportType, upBitsPerSecond int64) *TransportDelay {
 		t.Helper()
 		window, multi := testTransportDelayWindow()
 		for second := range 2 {
 			endTime := testTransportDelayAt(base, second)
 			testTransportDelayAdd(t, window, multi, testTransportDelayLimited(dns, downTransportType, endTime, 0, downBitsPerSecond))
-			testTransportDelayAdd(t, window, multi, testTransportDelayLimited(usual, upTransportType, endTime, upBitsPerSecond, 0))
+			usualStats := testTransportDelayLimited(usual, upTransportType, endTime, upBitsPerSecond, 0)
+			usualStats.SendQueueDelay = 501 * time.Millisecond
+			usualStats.SendQueueDelayValid = true
+			testTransportDelayAdd(t, window, multi, usualStats)
 		}
 		delay, _ := window.evaluate(testTransportDelayAt(base, 1))
 		return delay
@@ -571,7 +685,10 @@ func TestTransportDelayWindowFallbackByByteShare(t *testing.T) {
 // seconds, held back by nothing, and one window client is left on a DNS-carried
 // transport. In two seconds with little other traffic that transport was held
 // to 60 kbit/s. That is how fast DNS goes, not the user's link or the device's
-// connection, so it neither raises the level nor is the fallback.
+// connection, so it neither raises the level nor is the fallback. A usual
+// transport held back as much is the user's link, but its rate alone is no
+// evidence that the link is poor: it raises the level only beside the link's
+// standing queue (D14).
 func TestTransportDelayWindowDnsBesideTheUsualTransports(t *testing.T) {
 	base := testTransportDelayBase()
 	dns := connect.NewId()
@@ -579,8 +696,10 @@ func TestTransportDelayWindowDnsBesideTheUsualTransports(t *testing.T) {
 	for range 7 {
 		usuals = append(usuals, connect.NewId())
 	}
-	// evaluated with the connect window's reading of the device's transports
-	read := func(dnsTransportType connect.TransportType, connectScore transportConnectScore) *TransportDelay {
+	// evaluated with the connect window's reading of the device's transports,
+	// and when queued, with a 600 ms standing queue on the link both ways in
+	// the seconds the transport was held back
+	read := func(dnsTransportType connect.TransportType, connectScore transportConnectScore, queued bool) *TransportDelay {
 		t.Helper()
 		window, multi := testTransportDelayWindow()
 		for second := range 10 {
@@ -589,7 +708,14 @@ func TestTransportDelayWindowDnsBesideTheUsualTransports(t *testing.T) {
 			if second == 4 || second == 7 {
 				// the pings alone
 				usualByteCount = 40
-				testTransportDelayAdd(t, window, multi, testTransportDelayLimited(dns, dnsTransportType, endTime, 60_000, 60_000))
+				stats := testTransportDelayLimited(dns, dnsTransportType, endTime, 60_000, 60_000)
+				if queued {
+					stats.SendQueueDelay = 600 * time.Millisecond
+					stats.SendQueueDelayValid = true
+					stats.ReceiveQueueDelay = 600 * time.Millisecond
+					stats.ReceiveQueueDelayValid = true
+				}
+				testTransportDelayAdd(t, window, multi, stats)
 			}
 			for _, usual := range usuals {
 				stats := testTransportDelayStats(usual, connect.TransportTypeH1, endTime)
@@ -602,20 +728,26 @@ func TestTransportDelayWindowDnsBesideTheUsualTransports(t *testing.T) {
 		return delay
 	}
 	for _, dnsTransportType := range []connect.TransportType{connect.TransportTypeH3Dns, connect.TransportTypeH3DnsPump} {
-		connect.AssertEqual(t, read(dnsTransportType, transportConnectScore{}), noneTransportDelay())
+		connect.AssertEqual(t, read(dnsTransportType, transportConnectScore{}, false), noneTransportDelay())
 
 		// the same seconds are the device's connection once DNS carries most of
 		// its transports, whatever the usual ones carried before
-		delay := read(dnsTransportType, transportConnectScore{dnsCarried: true})
+		delay := read(dnsTransportType, transportConnectScore{dnsCarried: true}, false)
 		if delay.UpQuality != 1 || delay.DownQuality != 1 || !delay.Fallback {
 			t.Errorf("a device on the fallback read %+v", delay)
 		}
 	}
 
-	// a usual transport held back as much is the user's network
-	delay := read(connect.TransportTypeH1, transportConnectScore{})
+	// a usual transport held back as much, with nothing queued, reads
+	// normal operation
+	delay := read(connect.TransportTypeH1, transportConnectScore{}, false)
+	if delay.UpQuality != 0 || delay.DownQuality != 0 || delay.Fallback {
+		t.Errorf("a held usual transport with nothing queued read %+v", delay)
+	}
+	// beside the link's standing queue it is the user's network
+	delay = read(connect.TransportTypeH1, transportConnectScore{}, true)
 	if delay.UpQuality != 1 || delay.DownQuality != 1 || delay.Fallback {
-		t.Errorf("a held usual transport read %+v", delay)
+		t.Errorf("a held usual transport beside a standing queue read %+v", delay)
 	}
 }
 
