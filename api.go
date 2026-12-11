@@ -704,12 +704,17 @@ type AuthLoginWithPasswordResultNetwork struct {
 	NetworkName string `json:"name,omitempty"`
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, which starts no second session and mails an
+// unverified account no second code. The key sits under the session cap
+// reader, so it sees the transport's own outcome. A user who signs in again
+// calls again, with a new key.
 func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPasswordArgs, callback AuthLoginWithPasswordCallback) {
 	authLoginWithPassword = self.authLoginWithPasswordArgsWithMailLocale(authLoginWithPassword)
 	runAsyncApiRequest[*AuthLoginWithPasswordResult](callback, func(callback connect.ApiCallback[*AuthLoginWithPasswordResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 			authLoginWithPassword,
 			self.GetByJwt(),
@@ -719,12 +724,14 @@ func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPassw
 	})
 }
 
+// One call is one operation, as AuthLoginWithPassword's.
+//
 //gomobile:noexport
 func (self *Api) AuthLoginWithPasswordSyncWithContext(ctx context.Context, args *AuthLoginWithPasswordArgs) (*AuthLoginWithPasswordResult, error) {
 	args = self.authLoginWithPasswordArgsWithMailLocale(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+		sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 		fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -786,11 +793,17 @@ type AuthPasswordResetResult struct {
 	Error *AuthVerifySendError `json:"error,omitempty"`
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, which mails no second code and does not void the
+// code the first request mailed. A send that failed or timed out comes back as
+// a coded refusal only with `ResultErrors`, which the server keeps for the
+// key; without it the server answers 502, which the call reports, and a user
+// who asks again calls again, with a new key.
 func (self *Api) AuthPasswordReset(authPasswordReset *AuthPasswordResetArgs, callback AuthPasswordResetCallback) {
 	runAsyncApiRequest[*AuthPasswordResetResult](callback, func(callback connect.ApiCallback[*AuthPasswordResetResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/password-reset", self.apiUrl),
 			authPasswordReset,
 			self.GetByJwt(),
@@ -2554,6 +2567,9 @@ type FeedbackSendResult struct {
 
 type SendFeedbackCallback connect.ApiCallback[*FeedbackSendResult]
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, which stores no second feedback and is answered
+// with the first one's id, which the log upload names.
 func (self *Api) SendFeedback(
 	sendFeedback *FeedbackSendArgs,
 	callback SendFeedbackCallback,
@@ -2567,7 +2583,7 @@ func (self *Api) SendFeedback(
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/feedback/send-feedback", self.apiUrl),
 			sendFeedback,
 			self.GetByJwt(),
@@ -2862,6 +2878,9 @@ type AuthCodeCreateError struct {
 
 type AuthCodeCreateCallback connect.ApiCallback[*AuthCodeCreateResult]
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, which mints no second code and is answered with
+// the first.
 func (self *Api) AuthCodeCreate(
 	codeCreateArgs *AuthCodeCreateArgs,
 	callback AuthCodeCreateCallback,
@@ -2869,7 +2888,7 @@ func (self *Api) AuthCodeCreate(
 	runAsyncApiRequest[*AuthCodeCreateResult](callback, func(callback connect.ApiCallback[*AuthCodeCreateResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/code-create", self.apiUrl),
 			codeCreateArgs,
 			self.GetByJwt(),

@@ -232,6 +232,10 @@ func (self *Api) AuthEmailChangeSyncWithContext(ctx context.Context, args *AuthE
 	return self.authEmailChangeWithCallback(ctx, args, connect.NewNoopApiCallback[*AuthEmailChangeResult]())
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, which mails no second pair of codes, and does not
+// void the pair the first request mailed. A user who asks again calls again,
+// with a new key.
 func (self *Api) authEmailChangeWithCallback(ctx context.Context, args *AuthEmailChangeArgs, callback connect.ApiCallback[*AuthEmailChangeResult]) (*AuthEmailChangeResult, error) {
 	if args != nil {
 		trimmed := *args
@@ -240,7 +244,7 @@ func (self *Api) authEmailChangeWithCallback(ctx context.Context, args *AuthEmai
 	}
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/auth/email-change", self.apiUrl),
 		args,
 		self.GetByJwt(),
