@@ -24,6 +24,11 @@ func (self *sidecarAutoApprovalSettingsReview) getSettingsJson() string {
 	if self == nil || self.signIn == nil {
 		return ""
 	}
+	owner := self.signIn.owner
+	if !owner.beginLocalWork() {
+		return ""
+	}
+	defer owner.localWork.Done()
 	ctx, cancel := self.signIn.callContext()
 	defer cancel()
 	if self.checkCurrent(ctx) != nil {
@@ -57,6 +62,10 @@ func (self *Sidecar) reviewAutoApprovalSettings(api *Api, expectedNetworkId, exp
 		if signIn == nil {
 			return nil, errSidecarDisclosureSignInChanged
 		}
+		if !self.beginLocalWork() {
+			return nil, sidecar.ErrSidecarClosed
+		}
+		defer self.localWork.Done()
 		ctx, cancel := signIn.callContext()
 		defer cancel()
 		review, err := local.ReviewSafetyApprovalSettings(ctx, networkId, memberId, mode, locale)
@@ -91,6 +100,10 @@ func (self *Sidecar) setAutoApprovalSettingsIfCurrent(review *sidecarAutoApprova
 		if err := signIn.withCurrent(nil); err != nil {
 			return err
 		}
+		if !self.beginLocalWork() {
+			return sidecar.ErrSidecarClosed
+		}
+		defer self.localWork.Done()
 		ctx, cancel := signIn.callContext()
 		defer cancel()
 		committed, err := local.SetSafetyApprovalSettingsIfCurrent(ctx, &sidecar.MemberHarnessConfigUpdateArgs{
