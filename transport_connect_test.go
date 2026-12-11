@@ -530,16 +530,17 @@ func TestTransportConnectNoFlapAtTheThreshold(t *testing.T) {
 	})
 }
 
-// A transport its owner holds, one a client limit holds and one waiting for
-// memory budget say nothing about the network: no stall, however long. One
-// that starts dialing once its budget frees counts from the evaluation that
-// sees it, though nothing notifies.
+// A transport its owner holds, one a client limit holds, one waiting out the
+// platform's refusal and one waiting for memory budget say nothing about the
+// network: no stall, however long. One that starts dialing once its budget
+// frees counts from the evaluation that sees it, though nothing notifies.
 func TestTransportConnectHeldTransportsAreNoEvidence(t *testing.T) {
 	connectWindow, delayWindow := testTransportConnectWindows()
 	base := testTransportConnectBase()
-	carriers := testTransportConnectAdd(t, connectWindow, base, 3)
+	carriers := testTransportConnectAdd(t, connectWindow, base, 4)
 	carriers[0].set(connect.PlatformTransportStateDisabled, connect.TransportModeNone)
 	carriers[1].set(connect.PlatformTransportStateClientLimit, connect.TransportModeNone)
+	carriers[3].set(connect.PlatformTransportStateRefused, connect.TransportModeNone)
 	carriers[2].setWaitingForBudget(true)
 	for _, carrier := range carriers {
 		connectWindow.observe(1, carrier, base)
