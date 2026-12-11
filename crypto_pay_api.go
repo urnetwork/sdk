@@ -107,11 +107,11 @@ type CreateCryptoPaymentIntentArgs struct {
 	StorefrontCountry string `json:"storefront_country,omitempty"`
 	// true only from a UI that shows the buyer the invoice's refund code
 	// (RefundCode) and asks them to keep it: the server then makes one, and
-	// unlinks the payment from the account it paid for at its credit, after
-	// which only that code claims a refund. Leave it false anywhere the code
-	// is not displayed; the payment then stays linked for 30 days, as before
-	// refund codes, and support refunds it by its invoice. The sdk never sets
-	// it on its own.
+	// unlinks the payment from the account it paid for once it is credited and
+	// final on its chain, after which only that code claims a refund. Leave it
+	// false anywhere the code is not displayed; the payment then stays linked
+	// for 30 days, as before refund codes, and support refunds it by its
+	// invoice. The sdk never sets it on its own.
 	ShowsRefundCode bool `json:"shows_refund_code,omitempty"`
 }
 
@@ -181,8 +181,8 @@ type CryptoPaymentStatusResult struct {
 	BalanceCode string `json:"balance_code,omitempty"`
 	// the invoice's refund code while it is open ("REFUND-XXXX-..."), for an
 	// invoice made with ShowsRefundCode; "" once it is credited (the server
-	// keeps only the code's keyed hash then, so it cannot show it again) or
-	// voided, and for an invoice made without
+	// does not show it then, and once the payment is final keeps only the
+	// code's keyed hash) or voided, and for an invoice made without
 	RefundCode string `json:"refund_code,omitempty"`
 	// PurchaseErrorCodeQuoteExpired while expired, PurchaseErrorCodeUnderpaid
 	// while in review for a short payment
@@ -203,8 +203,9 @@ type CryptoPaymentIntentResult struct {
 	// show it with the invoice and keep it with the receipt, kept like the
 	// status token. Only for an invoice made with ShowsRefundCode ("" for any
 	// other; an open invoice returned again keeps the choice it was made
-	// with): its credit unlinks the payment from the account, and the server
-	// cannot show the code again
+	// with): the payment is unlinked from the account once it is credited
+	// and final on its chain, and the server does not show the code again
+	// once it is credited
 	RefundCode  string `json:"refund_code,omitempty"`
 	Asset       string `json:"asset,omitempty"`
 	Plan        string `json:"plan,omitempty"`

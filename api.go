@@ -3868,10 +3868,11 @@ type SolanaPaymentIntentArgs struct {
 	StorefrontCountry string `json:"storefront_country,omitempty"`
 	// true only from a UI that shows the buyer the payment's refund code
 	// (SolanaPaymentIntentResult.RefundCode) and asks them to keep it: the
-	// server then makes one, and unlinks the payment from the network at its
-	// credit, after which only that code claims a refund. Leave it false
-	// anywhere the code is not displayed; the payment then stays linked for
-	// 30 days, as before refund codes. The sdk never sets it on its own.
+	// server then makes one, and unlinks the payment from the network once it
+	// is credited and final on its chain, after which only that code claims a
+	// refund. Leave it false anywhere the code is not displayed; the payment
+	// then stays linked for 30 days, as before refund codes. The sdk never
+	// sets it on its own.
 	ShowsRefundCode bool `json:"shows_refund_code,omitempty"`
 }
 
@@ -3897,8 +3898,8 @@ type SolanaPaymentIntentResult struct {
 	SplTokenMint string `json:"spl_token_mint,omitempty"`
 	// the payment's refund code ("REFUND-XXXX-..."), for an intent made with
 	// ShowsRefundCode: show it with the payment and keep it with the receipt.
-	// The server keeps only its keyed hash once the payment is credited, so it
-	// cannot show it again. "" for any other intent
+	// The server does not show it again once the payment is credited, and
+	// keeps only its keyed hash once it is final. "" for any other intent
 	RefundCode string `json:"refund_code,omitempty"`
 }
 

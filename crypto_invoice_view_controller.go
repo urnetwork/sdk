@@ -139,12 +139,12 @@ type CryptoInvoiceState struct {
 	// the balance code a paid invoice bought, for delivery "code"
 	BalanceCode string `json:"balance_code"`
 	// the invoice's refund code ("REFUND-XXXX-..."), the value its buyer
-	// presents to claim a refund once it is paid, for an invoice started
-	// after SetShowsRefundCode(true): show it with the invoice, and on the
-	// paid screen, and ask the buyer to keep it with the receipt. The server
-	// keeps only its keyed hash once the payment is credited, so it cannot
-	// show it again. "" for an invoice made without (an open invoice handed
-	// out again keeps the choice it was made with)
+	// presents to claim a refund once it is paid, for an invoice started after
+	// SetShowsRefundCode(true): show it with the invoice, and on the paid
+	// screen, and ask the buyer to keep it with the receipt. The server does
+	// not show it again once the payment is credited, and keeps only its keyed
+	// hash once it is final. "" for an invoice made without (an open invoice
+	// handed out again keeps the choice it was made with)
 	RefundCode string `json:"refund_code"`
 	// a requote is in flight
 	Refreshing bool `json:"refreshing"`
@@ -643,10 +643,11 @@ func (self *CryptoInvoiceViewController) closedLocked() bool {
 // (CryptoInvoiceState.RefundCode) and asks them to keep it. Set it true only
 // from a screen that displays the code, before StartInvoice: the server then
 // makes a refund code for the invoices this controller starts from then on,
-// and unlinks each payment from the account it paid for at its credit, after
-// which only that code claims a refund. False, the default, keeps a payment
-// linked for 30 days, as before refund codes, so support refunds it by its
-// invoice. An invoice keeps the choice it was made with.
+// and unlinks each payment from the account it paid for once it is credited
+// and final on its chain, after which only that code claims a refund. False,
+// the default, keeps a payment linked for 30 days, as before refund codes, so
+// support refunds it by its invoice. An invoice keeps the choice it was made
+// with.
 func (self *CryptoInvoiceViewController) SetShowsRefundCode(showsRefundCode bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()

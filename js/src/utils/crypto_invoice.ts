@@ -164,10 +164,10 @@ export interface CryptoInvoiceState {
    * of four), the value its buyer presents to claim a refund once it is paid,
    * for an invoice started with `showsRefundCode`: show it with the invoice
    * and on the paid screen, and ask the buyer to keep it with the receipt.
-   * The server keeps only its keyed hash once the payment is credited, so it
-   * cannot show it again; the saved invoice keeps it. "" for an invoice made
-   * without (an open invoice handed out again keeps the choice it was made
-   * with).
+   * The server does not show it again once the payment is credited, and keeps
+   * only its keyed hash once it is final; the saved invoice keeps it. "" for
+   * an invoice made without (an open invoice handed out again keeps the
+   * choice it was made with).
    */
   readonly refundCode: string;
   /** a requote is in flight */
