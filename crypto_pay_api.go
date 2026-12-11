@@ -105,6 +105,14 @@ type CreateCryptoPaymentIntentArgs struct {
 	// the store's storefront country, when the app knows it; else the server
 	// resolves the regional tier
 	StorefrontCountry string `json:"storefront_country,omitempty"`
+	// true only from a UI that shows the buyer the invoice's refund code
+	// (RefundCode) and asks them to keep it: the server then makes one, and
+	// unlinks the payment from the account it paid for at its credit, after
+	// which only that code claims a refund. Leave it false anywhere the code
+	// is not displayed; the payment then stays linked for 30 days, as before
+	// refund codes, and support refunds it by its invoice. The sdk never sets
+	// it on its own.
+	ShowsRefundCode bool `json:"shows_refund_code,omitempty"`
 }
 
 // Starts an invoice for a data pack without a sign-in (the ur.io buy-data
@@ -116,6 +124,8 @@ type CreateDataCryptoPaymentIntentArgs struct {
 	ItemId      string `json:"item_id"`
 	NetworkName string `json:"network_name"`
 	Email       string `json:"email"`
+	// as CreateCryptoPaymentIntentArgs.ShowsRefundCode
+	ShowsRefundCode bool `json:"shows_refund_code,omitempty"`
 }
 
 // Names an invoice for its status and requote. StatusToken is the invoice's
@@ -123,6 +133,10 @@ type CreateDataCryptoPaymentIntentArgs struct {
 type CryptoPaymentStatusArgs struct {
 	IntentId    string `json:"intent_id"`
 	StatusToken string `json:"status_token"`
+	// sent with a requote by a UI that shows the refund code, and changes
+	// nothing: an invoice keeps the choice it was made with
+	// (CreateCryptoPaymentIntentArgs.ShowsRefundCode). A status ignores it
+	ShowsRefundCode bool `json:"shows_refund_code,omitempty"`
 }
 
 type CryptoPaymentError struct {
@@ -165,6 +179,11 @@ type CryptoPaymentStatusResult struct {
 	CreditedAt               string `json:"credited_at,omitempty"`
 	// the code a paid invoice bought, for delivery "code"
 	BalanceCode string `json:"balance_code,omitempty"`
+	// the invoice's refund code while it is open ("REFUND-XXXX-..."), for an
+	// invoice made with ShowsRefundCode; "" once it is credited (the server
+	// keeps only the code's keyed hash then, so it cannot show it again) or
+	// voided, and for an invoice made without
+	RefundCode string `json:"refund_code,omitempty"`
 	// PurchaseErrorCodeQuoteExpired while expired, PurchaseErrorCodeUnderpaid
 	// while in review for a short payment
 	Error *CryptoPaymentError `json:"error,omitempty"`
@@ -179,6 +198,14 @@ type CryptoPaymentIntentResult struct {
 	// invoice returned again comes with a new token; every token handed out
 	// stays valid.
 	StatusToken string `json:"status_token,omitempty"`
+	// the invoice's refund code ("REFUND-XXXX-..."), the value its buyer
+	// presents to claim a refund once it is paid, which names no account:
+	// show it with the invoice and keep it with the receipt, kept like the
+	// status token. Only for an invoice made with ShowsRefundCode ("" for any
+	// other; an open invoice returned again keeps the choice it was made
+	// with): its credit unlinks the payment from the account, and the server
+	// cannot show the code again
+	RefundCode  string `json:"refund_code,omitempty"`
 	Asset       string `json:"asset,omitempty"`
 	Plan        string `json:"plan,omitempty"`
 	ItemId      string `json:"item_id,omitempty"`
