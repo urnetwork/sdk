@@ -474,7 +474,7 @@ func (self *Api) StripePaymentSheet(args *StripePaymentSheetArgs, callback Strip
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/stripe/payment-sheet", self.apiUrl),
 			args,
 			self.GetByJwt(),

@@ -1796,7 +1796,7 @@ func (self *Api) WalletCircleInit(callback WalletCircleInitCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/wallet/circle-init", self.apiUrl),
 			nil,
 			self.GetByJwt(),
@@ -2218,7 +2218,7 @@ func (self *Api) SubscriptionCreatePaymentId(createPaymentId *SubscriptionCreate
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/create-payment-id", self.apiUrl),
 			createPaymentId,
 			self.GetByJwt(),
@@ -3898,7 +3898,7 @@ func (self *Api) CreateSolanaPaymentIntent(args *SolanaPaymentIntentArgs, callba
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/solana/payment-intent", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -3935,7 +3935,7 @@ func (self *Api) CreateStripePaymentIntent(args *StripeCreatePaymentIntentArgs, 
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/stripe/payment-intent", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4042,7 +4042,7 @@ func (self *Api) CreateStripeCheckoutSession(args *StripeCreateCheckoutSessionAr
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/stripe/create-checkout-session", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4340,12 +4340,15 @@ type VerifyPlayPurchaseCallback connect.ApiCallback[*VerifyStorePurchaseResult]
 // VerifyPlayPurchase reports a Play purchase token to the server, which
 // verifies it with the Android Publisher API and credits it idempotently.
 // Call BEFORE acknowledging the purchase; acknowledge only once the status is
-// terminal (IsPurchaseReportTerminal).
+// terminal (IsPurchaseReportTerminal). One call is one operation: a request
+// whose answer is lost is retried with the call's idempotency key. The next
+// report, of a pending purchase or after a failure, is a new operation, judged
+// again, and the purchase token keeps the credit to one.
 func (self *Api) VerifyPlayPurchase(args *VerifyPlayPurchaseArgs, callback VerifyPlayPurchaseCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/verify-play-purchase", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4362,7 +4365,7 @@ func (self *Api) VerifyPlayPurchase(args *VerifyPlayPurchaseArgs, callback Verif
 func (self *Api) VerifyPlayPurchaseSyncWithContext(ctx context.Context, args *VerifyPlayPurchaseArgs) (*VerifyStorePurchaseResult, error) {
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/subscription/verify-play-purchase", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -4383,12 +4386,13 @@ type VerifyAppleTransactionCallback connect.ApiCallback[*VerifyStorePurchaseResu
 // VerifyAppleTransaction reports a StoreKit transaction JWS to the server,
 // which verifies it (full pinned-root verification, same as the App Store
 // webhook) and credits it idempotently. Call BEFORE Transaction.finish();
-// finish only once the status is terminal (IsPurchaseReportTerminal).
+// finish only once the status is terminal (IsPurchaseReportTerminal). One
+// call is one operation, as VerifyPlayPurchase's.
 func (self *Api) VerifyAppleTransaction(args *VerifyAppleTransactionArgs, callback VerifyAppleTransactionCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/verify-apple-transaction", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -4405,7 +4409,7 @@ func (self *Api) VerifyAppleTransaction(args *VerifyAppleTransactionArgs, callba
 func (self *Api) VerifyAppleTransactionSyncWithContext(ctx context.Context, args *VerifyAppleTransactionArgs) (*VerifyStorePurchaseResult, error) {
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/subscription/verify-apple-transaction", self.apiUrl),
 		args,
 		self.GetByJwt(),
