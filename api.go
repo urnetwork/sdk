@@ -101,6 +101,12 @@ type Api struct {
 	// it in memory only); guarded by mutex
 	accountSignInNoticePending bool
 	accountSignInNoticeStore   *LocalState
+	// the operations whose POSTs carry an idempotency key: one per call of a
+	// keyed route, which the app makes for each action it starts; inside the
+	// call, a request whose outcome is unknown is retried with the call's key
+	// until its deadline, the strategy's request budget, when the call ends as
+	// it did before keys (connect api_idempotency.go)
+	idempotentOperationSettings *connect.IdempotentOperationSettings
 }
 
 // Delivers at most one terminal result. Marking delivery before entering the
@@ -184,6 +190,7 @@ func newApi(
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
 		signOutSettings:                 defaultApiSignOutSettings(),
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
+		idempotentOperationSettings:     clientStrategy.IdempotentOperationSettings(),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
@@ -824,11 +831,15 @@ type AuthVerifySendError struct {
 	RetryAfterSeconds int `json:"retry_after_seconds,omitempty"`
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, which mails no second code and does not void the
+// code the first request mailed. A user who asks again calls again, with a
+// new key.
 func (self *Api) AuthVerifySend(authVerifySend *AuthVerifySendArgs, callback AuthVerifySendCallback) {
 	runAsyncApiRequest[*AuthVerifySendResult](callback, func(callback connect.ApiCallback[*AuthVerifySendResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/verify-send", self.apiUrl),
 			authVerifySend,
 			self.GetByJwt(),
@@ -1154,7 +1165,10 @@ func (self *Api) AuthNetworkClient(authNetworkClient *AuthNetworkClientArgs, cal
 	request := func(callback connect.ApiCallback[*AuthNetworkClientResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			authNetworkClientRefusalHttpPostRaw(sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw(networkGeneration))),
+			// one call is one operation; its key sits under the refusal readers,
+			// so it sees the transport's own outcome: a request whose answer is
+			// lost is retried with the call's key, and mints nothing more
+			authNetworkClientRefusalHttpPostRaw(sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw(networkGeneration)))),
 			fmt.Sprintf("%s/network/auth-client", self.apiUrl),
 			authNetworkClient,
 			byJwt,
@@ -1180,7 +1194,7 @@ func (self *Api) AuthNetworkClientSyncWithContext(ctx context.Context, authNetwo
 	authNetworkClient = self.authNetworkClientArgsWithMailLocale(authNetworkClient)
 	result, err := connect.HttpPostWithRawFunction(
 		ctx,
-		authNetworkClientRefusalHttpPostRaw(sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw())),
+		authNetworkClientRefusalHttpPostRaw(sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()))),
 		fmt.Sprintf("%s/network/auth-client", self.apiUrl),
 		authNetworkClient,
 		self.GetByJwt(),
@@ -4144,17 +4158,19 @@ type RedeemBalanceCodeError struct {
 
 type RedeemBalanceCodeCallback connect.ApiCallback[*RedeemBalanceCodeResult]
 
-// RedeemBalanceCode redeems a balance code into this network. Note the
-// server reports the SAME error payload ({"error":{"message":"Unknown
-// balance code."}}) for a nonexistent code and an already-redeemed one; an
-// app redeems through RedeemBalanceCodeAndClassify, which reads the
-// network's redeemed-code list to tell transport failure, invalid and
-// already-redeemed apart before the user is told anything.
+// Redeems a balance code into this network. Note the server reports the SAME
+// error payload ({"error":{"message":"Unknown balance code."}}) for a
+// nonexistent code and an already-redeemed one; an app redeems through
+// RedeemBalanceCodeAndClassify, which reads the network's redeemed-code list to
+// tell transport failure, invalid and already-redeemed apart before the user is
+// told anything. One call is one operation: a request whose answer is lost is
+// retried with the call's idempotency key, and a server that deduplicates
+// answers it with the redeem, not as unknown.
 func (self *Api) RedeemBalanceCode(args *RedeemBalanceCodeArgs, callback RedeemBalanceCodeCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/redeem-balance-code", self.apiUrl),
 			args,
 			self.GetByJwt(),
