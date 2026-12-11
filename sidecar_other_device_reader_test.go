@@ -91,6 +91,21 @@ type testOtherDeviceInvalidation func()
 
 func (self testOtherDeviceInvalidation) OtherDeviceReaderInvalidated() { self() }
 
+func TestSidecarOtherDeviceReaderZeroValueIsInactive(t *testing.T) {
+	var reader SidecarOtherDeviceReader
+	if reader.IsActive() || reader.GetActingSidecarId() != nil {
+		t.Fatal("an unopened handle looked like an active reader")
+	}
+	done := make(chan struct{})
+	sub := reader.AddInvalidationListener(testOtherDeviceInvalidation(func() { close(done) }))
+	defer sub.Close()
+	select {
+	case <-done:
+	case <-time.After(testTeamEnrolledReadPause * 10):
+		t.Fatal("the unopened handle did not publish its inactive state")
+	}
+}
+
 func TestSidecarOtherDeviceReaderInvalidatesWhileIdle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()

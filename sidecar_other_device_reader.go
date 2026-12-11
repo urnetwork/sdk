@@ -108,7 +108,15 @@ func (self *SidecarOtherDeviceReader) AddInvalidationListener(listener SidecarOt
 	if listener == nil {
 		return newSub(func() {})
 	}
-	stop := context.AfterFunc(self.ctx, func() { trace(listener.OtherDeviceReaderInvalidated) })
+	var ctx context.Context
+	if self == nil || self.ctx == nil {
+		ended, cancel := context.WithCancel(context.Background())
+		cancel()
+		ctx = ended
+	} else {
+		ctx = self.ctx
+	}
+	stop := context.AfterFunc(ctx, func() { trace(listener.OtherDeviceReaderInvalidated) })
 	return newSub(func() { stop() })
 }
 
@@ -191,6 +199,9 @@ func (self *SidecarOtherDeviceReader) publish(coreCurrent func() bool) bool {
 
 // GetActingSidecarId identifies the current-device marker in this opening.
 func (self *SidecarOtherDeviceReader) GetActingSidecarId() *Id {
+	if self == nil || self.scope == nil {
+		return nil
+	}
 	return sidecarIdOfValue(self.scope.ActingSidecarId())
 }
 
@@ -220,6 +231,9 @@ func (self *SidecarOtherDeviceReader) GetDevices() (*SidecarOtherDeviceInventory
 // GetDevices projects the captured inventory if its source is still current.
 func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error) {
 	return traceWithReturnError(func() (*SidecarDeviceList, error) {
+		if self == nil || self.inventory == nil {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
 		list := NewSidecarDeviceList()
 		for _, row := range self.inventory.Devices() {
 			list.Add(&SidecarDevice{
@@ -276,6 +290,9 @@ func (self *SidecarOtherDeviceReader) PreviewRevokeDevice(inventory *SidecarOthe
 // published. Its fields are copies of the original native review.
 func (self *SidecarOtherDeviceReview) GetPlan() (*SidecarRevokePlan, error) {
 	return traceWithReturnError(func() (*SidecarRevokePlan, error) {
+		if self == nil || self.review == nil {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
 		plan, err := self.review.Plan()
 		if errors.Is(err, sidecar.ErrMemberDeviceScopeUnavailable) {
 			return nil, errSidecarOtherDeviceUnavailable
