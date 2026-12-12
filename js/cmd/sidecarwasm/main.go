@@ -112,13 +112,15 @@ func newPageWorker(ctx context.Context) *pageWorker {
 
 // One opened network: its instance, its Sidecar and the Worker over them.
 type pageNetwork struct {
-	ctx       context.Context
-	ephemeral bool
-	networkId sidecar.Id
-	settings  *sidecar.SidecarSettings
-	instance  *sidecar.SidecarInstance
-	local     *sidecar.Sidecar
-	worker    *sidecarworker.Worker
+	ctx        context.Context
+	ephemeral  bool
+	networkId  sidecar.Id
+	settings   *sidecar.SidecarSettings
+	instance   *sidecar.SidecarInstance
+	local      *sidecar.Sidecar
+	worker     *sidecarworker.Worker
+	tlsGroup   *sidecarworker.TlsGroupGate
+	unlockOnce sync.Once
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
 	// the parts the leg registers, started once the network opened; none for a quick burner
@@ -129,6 +131,23 @@ type pageNetwork struct {
 	closed      bool
 	cardsConfig *sidecar.ConfigClient
 	cardsEvs    *sidecar.EvsClient
+}
+
+// Checks the browser's TLS group before creating or reopening the network's
+// keychain. An unread answer leaves it locked for the next operation to retry.
+func (self *pageNetwork) Ready(ctx context.Context) error {
+	if self.tlsGroup != nil {
+		if err := self.tlsGroup.Ready(ctx); err != nil {
+			return err
+		}
+	}
+	self.unlockOnce.Do(self.unlock)
+	return nil
+}
+
+// Reports the fixed refusal after a service negotiates an older group.
+func (self *pageNetwork) Weak() bool {
+	return self.tlsGroup != nil && self.tlsGroup.Weak()
 }
 
 // The opened network, or nil.
@@ -195,7 +214,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
-	local, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
+	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
 	if err != nil {
 		instance.Close()
 		return nil, err
@@ -206,6 +225,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		settings:  settings,
 		instance:  instance,
 		local:     local,
+		tlsGroup:  tlsGroup,
 	}
 	workerSettings := sidecarworker.DefaultWorkerSettings()
 	workerSettings.DirectoryViewCoalesce = settings.Directory.ViewCoalesce
@@ -221,6 +241,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		Search:         network.search,
 		Drops:          network.drops,
 		Yield:          yieldToEventLoop,
+		TlsGroup:       network,
 		Settings:       workerSettings,
 	})
 	if err != nil {
@@ -229,8 +250,8 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		return nil, err
 	}
 	network.worker = worker
-	// the key store's wrap of U: a store that is locked or failed creates nothing and leaves the Sidecar Locked
-	network.unlock()
+	// A refused probe leaves the shell available to report the reason or retry.
+	network.Ready(self.ctx)
 	network.components = startPageComponents(pageComponentRegistrations, network)
 	self.opened = network
 	return network.status(), nil
@@ -273,6 +294,9 @@ func (self *pageWorker) close(ctx context.Context) error {
 	if network == nil {
 		return nil
 	}
+	// Join an unlock already in progress and prevent a pending probe from
+	// reopening the keychain after the instance closes.
+	network.unlockOnce.Do(func() {})
 	closePageComponents(network.components)
 	network.closeReplica()
 	err := network.local.CloseAndWait(ctx)
