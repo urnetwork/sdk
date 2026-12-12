@@ -327,7 +327,8 @@ func TestApiRouteAccessMatchesTheServersRouting(t *testing.T) {
 		path   string
 		access apiRouteAccess
 	}{
-		{"POST", "/auth/network-delete", apiRouteAccessAppAdmin},
+		{"POST", "/auth/network-delete", apiRouteAccessNetwork},
+		{"GET", "/network/user", apiRouteAccessAppAdmin},
 		{"GET", "/auth/network-delete", apiRouteAccessClient},
 		{"POST", "/auth/network-delete/more", apiRouteAccessClient},
 		{"POST", "/network/client-data-cap", apiRouteAccessNetwork},

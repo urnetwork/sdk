@@ -36,7 +36,7 @@ export const PAYWALL_ENTRY_POINT_OTHER = "other";
 
 /** The network's client limit: a device held at the limit, or a proxy over it. */
 export const PAYWALL_FEATURE_CLIENT_LIMIT = "client_limit";
-/** A SOCKS or WireGuard proxy (pro.yml socks_proxy and wireguard_proxy). */
+/** A SOCKS, WireGuard or OpenVPN proxy (pro.yml socks_proxy, wireguard_proxy and openvpn_proxy). */
 export const PAYWALL_FEATURE_PROXY_PROTOCOL = "proxy_protocol";
 /** A proxy whose exit no other proxy of the network uses. */
 export const PAYWALL_FEATURE_UNIQUE_EXIT = "unique_exit";
