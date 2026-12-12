@@ -36,6 +36,7 @@ var (
 type testBlockReportPost struct {
 	url          string
 	publicKeyHex string
+	receipts     []string
 	byJwt        string
 	elapsed      time.Duration
 	ctx          context.Context
@@ -57,6 +58,8 @@ type testBlockReportHarness struct {
 	byJwt     string
 	credBound bool
 	identity  extenderReleaseIdentity
+	// the bound identity's release receipts, which go with its reports
+	receipts []string
 	// what happened, in order, by the fake clock
 	events []string
 	posts  []*testBlockReportPost
@@ -118,6 +121,7 @@ func newTestBlockReportHarness(t *testing.T) *testBlockReportHarness {
 		post := &testBlockReportPost{
 			url:          requestUrl,
 			publicKeyHex: args.PublicKeyHex,
+			receipts:     args.Receipts,
 			byJwt:        byJwt,
 			elapsed:      clock.Now().Sub(harness.startTime),
 			ctx:          ctx,
@@ -129,6 +133,14 @@ func newTestBlockReportHarness(t *testing.T) *testBlockReportHarness {
 			harness.posts = append(harness.posts, post)
 		}()
 		return harness.answerPost(post)
+	}
+	settings.Receipts = func(identity extenderReleaseIdentity) []string {
+		harness.stateLock.Lock()
+		defer harness.stateLock.Unlock()
+		if identity != harness.identity {
+			return nil
+		}
+		return slices.Clone(harness.receipts)
 	}
 	harness.settings = settings
 	harness.reporter = buildExtenderBlockReporter(
@@ -418,6 +430,26 @@ func TestExtenderBlockReportFollowsThreeAttemptsWithProofOfReach(t *testing.T) {
 	harness.runFor(6 * time.Hour)
 	if events := harness.takeEvents(); 0 < len(events) {
 		t.Fatalf("after the report the sender did %v", events)
+	}
+}
+
+// A report carries the release receipts of the identity it goes out under,
+// since one against a gated record counts only with the device's receipt for
+// it (owner, 2026-12-12).
+func TestExtenderBlockReportSendsTheReleaseReceipts(t *testing.T) {
+	harness := newTestBlockReportHarness(t)
+	func() {
+		harness.stateLock.Lock()
+		defer harness.stateLock.Unlock()
+		harness.receipts = []string{"receipt-1", "receipt-2"}
+	}()
+	harness.released("192.0.2.1")
+	harness.dialFailed("192.0.2.1")
+	harness.settle()
+	harness.runFor(2 * time.Hour)
+	reports := harness.reports()
+	if len(reports) != 1 || !slices.Equal(reports[0].receipts, []string{"receipt-1", "receipt-2"}) {
+		t.Fatalf("the reports carried %v", reports)
 	}
 }
 

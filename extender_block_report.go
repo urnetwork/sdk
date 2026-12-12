@@ -114,6 +114,9 @@ type extenderBlockReportSettings struct {
 	After func(wait time.Duration) <-chan time.Time
 	// The report: the space's api transport.
 	Post connect.HttpPostRawFunction
+	// The release receipts of `identity`, which go with a report; nil when it
+	// keeps none (extenderReleaseFetcher.boundReceipts).
+	Receipts func(identity extenderReleaseIdentity) []string
 	// One ask of the control route.
 	ControlProbe func(ctx context.Context) error
 	// One attempt of one suspect (connect ExtenderDirectory.AttemptBlockSuspect).
@@ -144,9 +147,12 @@ func defaultExtenderBlockReportSettings() *extenderBlockReportSettings {
 	}
 }
 
-// The request of `POST /network/extender-block-report`.
+// The request of `POST /network/extender-block-report`. A report against a
+// gated record counts only with the device's receipt for it, so the release's
+// receipts go with every report (owner, 2026-12-12).
 type extenderBlockReportArgs struct {
-	PublicKeyHex string `json:"public_key_hex"`
+	PublicKeyHex string   `json:"public_key_hex"`
+	Receipts     []string `json:"receipts,omitempty"`
 }
 
 // The answer, with `recorded` read as false and `error` as none when absent.
@@ -661,8 +667,13 @@ func (self *extenderBlockReporter) report(
 		}()
 		return
 	}
+	var receipts []string
+	if self.settings.Receipts != nil {
+		receipts = self.settings.Receipts(identity)
+	}
 	argsBytes, err := json.Marshal(&extenderBlockReportArgs{
 		PublicKeyHex: hex.EncodeToString(publicKey),
+		Receipts:     receipts,
 	})
 	if err != nil {
 		return
