@@ -18,8 +18,9 @@
 //	           pass its own bound. With F lapsed, no Forwarder running, no current key set or no compiled state in
 //	           force, it errors and the link opens no contract
 //	binding    each role's LinkTargetKey reads a target's current binding through F (ForwardingClient.Binding), which
-//	           the link verifies against the identity key the rules pin before it trusts the client key it names; an
-//	           app host's pinned client key needs none (device/bridge_link.go)
+//	           the link verifies under the identity key it carries whole, which must hash to the one the rules pin
+//	           (D-TEAM-44), before it trusts the client key it names; an app host's pinned client key needs none
+//	           (device/bridge_link.go)
 //	resign     resignShares signs each live window client of a share's links again (Bridge.ResignShares), for when a
 //	           compile brings the share a new BridgeShareSigner (§17.10). The Forwarder carries no share signer yet and
 //	           its signer refuses share links (BRIDGE-M6-04), so nothing calls it and share links fail closed until it

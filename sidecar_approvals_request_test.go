@@ -288,7 +288,7 @@ func TestRequestKindOnALocalPhone(t *testing.T) {
 		!bytes.Equal(device.Signed.GetSignerId(), identity.SidecarId.Bytes()) {
 		t.Errorf("the device decision: %+v", device.Decision)
 	}
-	if err := device.Verify(bridge.SignedKeyAlgEd25519, identity.IdentityPublicKey); err != nil {
+	if err := device.Verify(bridge.SignedKeyAlgDouble, identity.IdentityPublicKey); err != nil {
 		t.Errorf("the device decision does not verify under the identity key: %v", err)
 	}
 	if presence.Decision.GetChannel() != uint32(protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE) || !presence.Binds(own) ||

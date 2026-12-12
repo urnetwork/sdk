@@ -14,7 +14,6 @@ package sdk
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	cryptorand "crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -167,11 +166,11 @@ func testEdgeLoginOf(t *testing.T, statement string, signerId sidecar.Id, identi
 	if !bytes.Equal(signed.GetSignerId(), signerId.Bytes()) {
 		t.Fatalf("signed by %x", signed.GetSignerId())
 	}
-	if err := bridge.VerifySigned(signed, sidecar.TlsEdgeLoginPurpose, bridge.SignedType_SIGNED_TLS_EDGE_LOGIN, bridge.SignedKeyAlgEd25519, identityPublicKey); err != nil {
+	if err := bridge.VerifySigned(signed, sidecar.TlsEdgeLoginPurpose, bridge.SignedType_SIGNED_TLS_EDGE_LOGIN, bridge.SignedKeyAlgDouble, identityPublicKey); err != nil {
 		t.Fatalf("the statement does not verify as an edge login: %v", err)
 	}
 	// no other purpose takes it
-	if err := bridge.VerifySigned(signed, "other-purpose", bridge.SignedType_SIGNED_TLS_EDGE_LOGIN, bridge.SignedKeyAlgEd25519, identityPublicKey); err == nil {
+	if err := bridge.VerifySigned(signed, "other-purpose", bridge.SignedType_SIGNED_TLS_EDGE_LOGIN, bridge.SignedKeyAlgDouble, identityPublicKey); err == nil {
 		t.Error("the statement verifies under another purpose")
 	}
 	login := &protocol.TlsEdgeLogin{}
@@ -298,8 +297,9 @@ func TestSignEdgeLoginRefusesWithoutADevice(t *testing.T) {
 // answer of the test's in its place.
 type testEdgeLoginDaemonSigner struct {
 	sidecarId sidecar.Id
-	publicKey ed25519.PublicKey
-	key       ed25519.PrivateKey
+	// the daemon's identity key, the double key (owner decision 821), and its 1,984-byte public key
+	publicKey []byte
+	key       *bridge.SigningSeamKey
 
 	stateLock sync.Mutex
 	refusal   *sidecar.DaemonRpcError
@@ -308,11 +308,8 @@ type testEdgeLoginDaemonSigner struct {
 
 func newTestEdgeLoginDaemonSigner(t *testing.T, sidecarId sidecar.Id) *testEdgeLoginDaemonSigner {
 	t.Helper()
-	publicKey, key, err := ed25519.GenerateKey(cryptorand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &testEdgeLoginDaemonSigner{sidecarId: sidecarId, publicKey: publicKey, key: key}
+	key := bridge.TestSigningKey("edge login daemon " + sidecarId.String())
+	return &testEdgeLoginDaemonSigner{sidecarId: sidecarId, publicKey: key.PublicKey(), key: key}
 }
 
 // Answers in place of the statement from here on: refusal when set, else statement when not nil, else the statement
@@ -328,7 +325,7 @@ func (self *testEdgeLoginDaemonSigner) sign(purpose string, signedType bridge.Si
 	return &bridge.Signed{
 		Body:      bytes.Clone(body),
 		SignerId:  self.sidecarId.Bytes(),
-		Signature: ed25519.Sign(self.key, bridge.SignedBytes(purpose, signedType, body)),
+		Signature: self.key.Sign(purpose, signedType, body),
 		Type:      uint32(signedType),
 	}, nil
 }

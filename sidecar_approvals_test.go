@@ -461,7 +461,7 @@ func testApprovalItem(list *SidecarApprovalList, approvalId *Id) *SidecarApprova
 func openTestAdmission(t *testing.T, local *Sidecar, authority *testApprovalsAuthority) (*Id, sidecar.Id) {
 	t.Helper()
 	newDeviceId := sidecar.NewId()
-	identityPublicKey := make([]byte, 32)
+	identityPublicKey := make([]byte, bridge.SigningPublicKeySize)
 	if _, err := cryptorand.Read(identityPublicKey); err != nil {
 		t.Fatal(err)
 	}

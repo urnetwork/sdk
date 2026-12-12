@@ -231,7 +231,7 @@ func TestPageOverlayLinkIsOneDevices(t *testing.T) {
 		return &bridge.BridgeRuleLink{
 			TargetClientId:          sidecar.NewId().Bytes(),
 			TargetSidecarId:         sidecar.NewId().Bytes(),
-			TargetIdentityPublicKey: make([]byte, 32),
+			TargetIdentityKeySha256: make([]byte, 32),
 		}
 	}
 	args := func(link *bridge.BridgeRuleLink) *sidecar.PageOverlayLinkArgs {
@@ -246,11 +246,11 @@ func TestPageOverlayLinkIsOneDevices(t *testing.T) {
 		}
 	}
 	for name, edit := range map[string]func(link *bridge.BridgeRuleLink){
-		"a short client id":    func(link *bridge.BridgeRuleLink) { link.TargetClientId = []byte{1} },
-		"a short sidecar id":   func(link *bridge.BridgeRuleLink) { link.TargetSidecarId = nil },
-		"a short identity key": func(link *bridge.BridgeRuleLink) { link.TargetIdentityPublicKey = make([]byte, 31) },
-		"a share's":            func(link *bridge.BridgeRuleLink) { link.ShareId = sidecar.NewId().Bytes() },
-		"a short client key":   func(link *bridge.BridgeRuleLink) { link.TargetClientPublicKey = []byte{1} },
+		"a short client id":         func(link *bridge.BridgeRuleLink) { link.TargetClientId = []byte{1} },
+		"a short sidecar id":        func(link *bridge.BridgeRuleLink) { link.TargetSidecarId = nil },
+		"a short identity key hash": func(link *bridge.BridgeRuleLink) { link.TargetIdentityKeySha256 = make([]byte, 31) },
+		"a share's":                 func(link *bridge.BridgeRuleLink) { link.ShareId = sidecar.NewId().Bytes() },
+		"a short client key":        func(link *bridge.BridgeRuleLink) { link.TargetClientPublicKey = []byte{1} },
 	} {
 		link := whole()
 		edit(link)
