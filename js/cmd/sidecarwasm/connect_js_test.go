@@ -29,6 +29,8 @@ import (
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/device"
 	"github.com/urnetwork/sidecar/protocol/bridge"
+
+	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 // Bounds every wait here, which only a failure reaches.
@@ -184,7 +186,9 @@ func TestPageConnectOpensTheBrowsersSocket(t *testing.T) {
 		if r.URL.Path == "/sidecar/bind" {
 			status, body = 200, `{"generation":1}`
 		}
-		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+		// every answer names the group of the connection, as the lb's do (§18.8's tls row)
+		header := http.Header{"Content-Type": {"application/json"}, sidecarworker.TlsGroupHeader: {sidecarworker.TlsGroupRequired}}
+		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = previousTransport })
 	mint := js.FuncOf(func(_ js.Value, args []js.Value) any {

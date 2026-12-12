@@ -151,6 +151,8 @@ func testingForwardKeyHash(publicKey []byte) []byte {
 
 // What a test changes in a hand-off it builds.
 type testingForwardHandOffChange struct {
+	headerNetworkId      []byte
+	pendingDelegationId  []byte
 	forwardPublicKey     []byte
 	readerXwingPublicKey []byte
 	forwardSidecarId     []byte
@@ -158,6 +160,7 @@ type testingForwardHandOffChange struct {
 	hostClientPublicKey  []byte
 	signer               *bridge.SigningSeamKey
 	signerId             []byte
+	signerKeyId          []byte
 }
 
 // The hand-off a sidecar role would answer keys with (DESIGN-DETAILS 4.2.6's S1 to S6): a Delegation naming the keys,
@@ -173,6 +176,16 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 		}
 		return value
 	}
+	now := time.Now()
+	header, err := proto.Marshal(&bridge.StatementHeader{
+		NetworkId:  pick(change.headerNetworkId, pending.GetNetworkId()),
+		At:         &bridge.AuthPin{Version: 3, Chain: make([]byte, sha256.Size)},
+		Nonce:      connect.NewId().Bytes(),
+		NotAfterMs: now.Add(time.Hour).UnixMilli(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	forward, err := proto.Marshal(&bridge.ForwardScope{
 		ForwardSidecarId:    pick(change.forwardSidecarId, self.sidecarId.Bytes()),
 		HostClientId:        pick(change.hostClientId, keys.GetHostClientId()),
@@ -181,7 +194,9 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := protowire.AppendTag(nil, 2, protowire.BytesType)
+	body := protowire.AppendTag(nil, 1, protowire.BytesType)
+	body = protowire.AppendBytes(body, header)
+	body = protowire.AppendTag(body, 2, protowire.BytesType)
 	body = protowire.AppendBytes(body, pick(change.forwardPublicKey, keys.GetForwardPublicKey()))
 	body = protowire.AppendTag(body, 3, protowire.BytesType)
 	body = protowire.AppendBytes(body, pick(change.readerXwingPublicKey, keys.GetReaderXwingPublicKey()))
@@ -196,6 +211,7 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 		Type:      uint32(bridge.SignedType_SIGNED_DELEGATION),
 		Body:      body,
 		SignerId:  pick(change.signerId, self.sidecarId.Bytes()),
+		KeyId:     change.signerKeyId,
 		Signature: signer.Sign(purpose, bridge.SignedType_SIGNED_DELEGATION, body),
 		// as Sidecar.Sign writes a Delegation: the Pending holds the signer's key hash alone
 		PublicKey: signer.PublicKey(),
@@ -203,11 +219,17 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 	if err != nil {
 		t.Fatal(err)
 	}
+	delegationId, err := sidecar.DelegationId(signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending = proto.Clone(pending).(*bridge.Pending)
+	pending.ForwardDelegationId = pick(change.pendingDelegationId, delegationId[:])
 	return &bridge.ForwardingHandOff{
 		Pending:          pending,
 		KeySetId:         keys.GetKeySetId(),
 		ForwardClientId:  connect.NewId().Bytes(),
-		ForwardClientJwt: testingForwardJwt(t, time.Now().Unix(), 7*24*60*60),
+		ForwardClientJwt: testingForwardJwt(t, now.Unix(), 7*24*60*60),
 		StrictExpMs:      1,
 		ConfigRepoId:     connect.NewId().Bytes(),
 		ConfigGroupId:    connect.NewId().Bytes(),
