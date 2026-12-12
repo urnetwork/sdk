@@ -361,6 +361,40 @@ func (self *cryptoInvoiceHarness) savedFile(name string) *cryptoInvoiceRecord {
 	return record
 }
 
+// ---- refund code -------------------------------------------------------------
+
+const cryptoInvoiceTestRefundCode = "REFUND-K7Q4-M2XD-3PLF-Z6WN-5RTB-2HJV-YC4A-QE5G"
+
+// An app that shows the refund code says so before it starts an invoice: the
+// start carries the flag, the state shows the invoice's code, and the saved
+// invoice keeps it for a relaunch, since the server cannot show it again once
+// the payment is credited. An app that does not never asks for one.
+func TestCryptoInvoiceRefundCodeIsAskedForOnlyWhenShown(t *testing.T) {
+	hidden := newCryptoInvoiceHarness(t, t.TempDir())
+	hidden.startOpenInvoice()
+	connect.AssertEqual(t, hidden.api.intentCalls[0].ShowsRefundCode, false)
+	connect.AssertEqual(t, hidden.vc.GetState().RefundCode, "")
+
+	shown := newCryptoInvoiceHarness(t, t.TempDir())
+	shown.vc.SetShowsRefundCode(true)
+	intent := cryptoInvoiceTestIntent(shown.clock.now)
+	intent.RefundCode = cryptoInvoiceTestRefundCode
+	shown.api.intentResult = intent
+	shown.api.statusResult = cryptoInvoiceTestStatus(CryptoPaymentStatusPending, shown.clock.now.Add(cryptoInvoiceTestQuoteTtl))
+	shown.vc.Start()
+	shown.vc.step()
+	shown.vc.StartInvoice(CryptoAssetXmr, PlanYearly, "", "US")
+	shown.vc.step()
+	connect.AssertEqual(t, shown.api.intentCalls[0].ShowsRefundCode, true)
+	connect.AssertEqual(t, shown.vc.GetState().RefundCode, cryptoInvoiceTestRefundCode)
+	connect.AssertEqual(t, shown.saved().RefundCode, cryptoInvoiceTestRefundCode)
+
+	// a relaunch shows it from the saved invoice
+	relaunched := shown.newController()
+	connect.AssertEqual(t, relaunched.Resume(), true)
+	connect.AssertEqual(t, relaunched.GetState().RefundCode, cryptoInvoiceTestRefundCode)
+}
+
 // ---- start -------------------------------------------------------------------
 
 func TestCryptoInvoiceStartShowsTheQuoteAndSavesIt(t *testing.T) {

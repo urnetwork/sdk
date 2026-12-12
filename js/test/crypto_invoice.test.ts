@@ -6,6 +6,7 @@ import type {
   CreateCryptoPaymentIntentArgs,
   CreateDataCryptoPaymentIntentArgs,
   CryptoPaymentIntentResult,
+  CryptoPaymentRequoteArgs,
   CryptoPaymentStatusArgs,
   CryptoPaymentStatusResult,
 } from "../src/generated/openapi.ts";
@@ -293,7 +294,7 @@ class FakeClient implements CryptoInvoiceClient {
   intentCalls: CreateCryptoPaymentIntentArgs[] = [];
   dataIntentCalls: CreateDataCryptoPaymentIntentArgs[] = [];
   statusCalls: CryptoPaymentStatusArgs[] = [];
-  requoteCalls: CryptoPaymentStatusArgs[] = [];
+  requoteCalls: CryptoPaymentRequoteArgs[] = [];
 
   intent: Answer<CryptoPaymentIntentResult> = {};
   status: Answer<CryptoPaymentStatusResult> = {};
@@ -321,7 +322,7 @@ class FakeClient implements CryptoInvoiceClient {
     return this.answer(this.status, this.holdStatus, this.heldStatus);
   }
 
-  cryptoPaymentRequote(body: CryptoPaymentStatusArgs): Promise<CryptoPaymentIntentResult> {
+  cryptoPaymentRequote(body: CryptoPaymentRequoteArgs): Promise<CryptoPaymentIntentResult> {
     this.requoteCalls.push(body);
     return this.answer(this.requote, this.holdRequote, this.heldRequote);
   }
@@ -369,8 +370,11 @@ class Harness {
   changes = 0;
   readonly invoice: InstanceType<typeof CryptoInvoice>;
 
-  constructor(storage: MemoryStorage | null = new MemoryStorage()) {
+  readonly showsRefundCode: boolean;
+
+  constructor(storage: MemoryStorage | null = new MemoryStorage(), showsRefundCode = false) {
     this.storage = storage;
+    this.showsRefundCode = showsRefundCode;
     this.invoice = this.newInvoice();
   }
 
@@ -381,6 +385,7 @@ class Harness {
       storage: this.storage,
       clock: this.clock,
       networkId: () => this.networkId,
+      showsRefundCode: this.showsRefundCode,
     });
     invoice.subscribe(() => {
       this.changes += 1;
@@ -503,7 +508,66 @@ test("start shows the quote and saves it", async () => {
     confirmation_grace_seconds: 0,
     status: "",
     balance_code: "",
+    refund_code: "",
     hidden: false,
+  });
+});
+
+// ---- refund code --------------------------------------------------------------
+
+const REFUND_CODE = "REFUND-K7Q4-M2XD-3PLF-Z6WN-5RTB-2HJV-YC4A-QE5G";
+
+test("refund code", async (t) => {
+  await t.test("a panel that does not show it never asks for one", async () => {
+    const harness = new Harness();
+    await harness.startOpenInvoice();
+    assert.equal(harness.client.intentCalls[0].shows_refund_code, undefined);
+    assert.equal(harness.invoice.getState().refundCode, "");
+    assert.equal(harness.saved()!.refund_code, "");
+  });
+
+  await t.test("a panel that shows it asks, shows and keeps it", async () => {
+    const harness = new Harness(new MemoryStorage(), true);
+    const intent = testIntent(harness.clock.now());
+    intent.refund_code = REFUND_CODE;
+    harness.client.intent = { result: intent };
+    harness.client.status = { result: testStatus("pending", harness.clock.now() + QUOTE_TTL) };
+    harness.invoice.setActive(true);
+    await harness.invoice.startInvoice({ asset: "xmr", plan: "yearly", storefrontCountry: "US" });
+    assert.deepEqual(harness.client.intentCalls, [{ asset: "xmr", plan: "yearly", storefront_country: "US", shows_refund_code: true }]);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+    assert.equal(harness.saved()!.refund_code, REFUND_CODE);
+
+    // a status that does not repeat it keeps it
+    await harness.clock.advance(MINUTE);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+
+    // a requote asks as the invoice was made, and its answer keeps the code
+    await harness.clock.advance(31 * MINUTE);
+    const requote = testRequote(harness.clock.now());
+    harness.client.requote = { result: requote };
+    harness.client.status = { result: requote.status! };
+    await harness.invoice.requote();
+    assert.deepEqual(harness.client.requoteCalls, [{ intent_id: INTENT_ID, status_token: STATUS_TOKEN, shows_refund_code: true }]);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+
+    // and a reloaded page shows it from the saved invoice
+    const reloaded = harness.newInvoice();
+    assert.equal(reloaded.resume(), true);
+    assert.equal(reloaded.getState().refundCode, REFUND_CODE);
+  });
+
+  await t.test("the status fills in a code the start did not answer", async () => {
+    const harness = new Harness(new MemoryStorage(), true);
+    harness.client.intent = { result: testIntent(harness.clock.now()) };
+    const status = testStatus("pending", harness.clock.now() + QUOTE_TTL);
+    status.refund_code = REFUND_CODE;
+    harness.client.status = { result: status };
+    harness.invoice.setActive(true);
+    await harness.invoice.startInvoice({ asset: "xmr", plan: "yearly" });
+    await harness.clock.advance(MINUTE);
+    assert.equal(harness.invoice.getState().refundCode, REFUND_CODE);
+    assert.equal(harness.saved()!.refund_code, REFUND_CODE);
   });
 });
 

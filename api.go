@@ -3867,6 +3867,14 @@ type SolanaPaymentIntentArgs struct {
 	// the store's storefront country, when the app knows it; else the server
 	// resolves the regional tier from the Stripe billing country or the ip
 	StorefrontCountry string `json:"storefront_country,omitempty"`
+	// true only from a UI that shows the buyer the payment's refund code
+	// (SolanaPaymentIntentResult.RefundCode) and asks them to keep it: the
+	// server then makes one, and unlinks the payment from the network once it
+	// is credited and final on its chain, after which only that code claims a
+	// refund. Leave it false anywhere the code is not displayed; the payment
+	// then stays linked for 30 days, as before refund codes. The sdk never
+	// sets it on its own.
+	ShowsRefundCode bool `json:"shows_refund_code,omitempty"`
 }
 
 type SolanaPaymentIntentResult struct {
@@ -3889,6 +3897,11 @@ type SolanaPaymentIntentResult struct {
 	// rotated before. Empty from a server that predates these fields.
 	Recipient    string `json:"recipient,omitempty"`
 	SplTokenMint string `json:"spl_token_mint,omitempty"`
+	// the payment's refund code ("REFUND-XXXX-..."), for an intent made with
+	// ShowsRefundCode: show it with the payment and keep it with the receipt.
+	// The server does not show it again once the payment is credited, and
+	// keeps only its keyed hash once it is final. "" for any other intent
+	RefundCode string `json:"refund_code,omitempty"`
 }
 
 // Stable codes for a refused checkout, payment intent or card payment (the
