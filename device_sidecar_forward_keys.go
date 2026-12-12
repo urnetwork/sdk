@@ -5,7 +5,7 @@
 // implements (the extension's own keychain items on Apple, its own AndroidKeyStore alias on Android, the service's
 // sealed store on Windows and Linux), and the key sets kept in it, one network at a time.
 //
-//	fwd.<net8>.<slot>.sign     the forwarding key's Ed25519 seed, 32 B           slot = current | next
+//	fwd.<net8>.<slot>.sign     the forwarding key's signing seed, 32 B           slot = current | next
 //	fwd.<net8>.<slot>.reader   the X-Wing seed, 32 B, whose public half the forwarding Delegation names
 //	fwd.<net8>.<slot>.client   F's ClientKey seed, 32 B
 //	fwd.<net8>.<slot>.id       key_set_id, 16 B, then once handed off the delegation_id, 32 B
@@ -172,9 +172,10 @@ type deviceForwardKeySet struct {
 	delegationId []byte
 }
 
-// The forwarding signing key, a signing key of decision 821, through the seam.
-func (self *deviceForwardKeySet) signKey() (*bridge.SigningSeamKey, error) {
-	return bridge.SigningKeyFromSeed(self.signSeed)
+// The forwarding signing key, a double signing key (§6.9; owner decision 821): Ed25519 and ML-DSA-65 from the one seed,
+// its public key 1,984 bytes.
+func (self *deviceForwardKeySet) signKey() (*bridge.SigningKey, error) {
+	return bridge.NewSigningKey(self.signSeed)
 }
 
 // The set's public halves (C0's ForwardingKeys), with the host client where this network is the device client's.
@@ -410,7 +411,7 @@ func (self *deviceForwardKeys) clientSet() (*deviceForwardKeySet, error) {
 }
 
 // sidecar.ForwarderKeys: current's Delegation and key, false while no set is current.
-func (self *deviceForwardKeys) Delegation() ([sha256.Size]byte, ed25519.PublicKey, bool) {
+func (self *deviceForwardKeys) Delegation() ([sha256.Size]byte, []byte, bool) {
 	current, status := self.loadSet(deviceForwardSlotCurrent)
 	if status != deviceForwardSecretPresent || len(current.delegationId) != sha256.Size {
 		return [sha256.Size]byte{}, nil, false
@@ -419,11 +420,11 @@ func (self *deviceForwardKeys) Delegation() ([sha256.Size]byte, ed25519.PublicKe
 	if err != nil {
 		return [sha256.Size]byte{}, nil, false
 	}
-	return [sha256.Size]byte(current.delegationId), ed25519.PublicKey(signKey.PublicKey()), true
+	return [sha256.Size]byte(current.delegationId), signKey.PublicKey(), true
 }
 
-// sidecar.ForwarderKeys: signs message with current's forwarding key.
-func (self *deviceForwardKeys) Sign(message []byte) ([]byte, error) {
+// sidecar.ForwarderKeys: current's forwarding key's double signature over body under purpose and type.
+func (self *deviceForwardKeys) Sign(purpose string, signedType bridge.SignedType, body []byte) ([]byte, error) {
 	current, status := self.loadSet(deviceForwardSlotCurrent)
 	if status != deviceForwardSecretPresent || len(current.delegationId) != sha256.Size {
 		return nil, errors.New("no forwarding key set is current")
@@ -432,7 +433,7 @@ func (self *deviceForwardKeys) Sign(message []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return signKey.SignMessage(message), nil
+	return signKey.Sign(purpose, signedType, body)
 }
 
 // sidecar.ForwarderKeys: the reader keys handed off, current's first and then next's.
@@ -547,17 +548,21 @@ func (self *deviceForwardKeys) wipe() error {
 	return nil
 }
 
-// C7 (DESIGN-DETAILS 4.2.6): the hand-off's Signed Delegation names exactly next's public keys and, where this network
-// is the device client's, this device as host; forward names the Pending's sidecar; it is a Delegation signed by that
-// sidecar under the Pending's identity key; and it is next's key set the hand-off names. Answers the Delegation's id.
+// C7 (DESIGN-DETAILS 4.2.6) checks the Signed Delegation against Pending's network, sidecar identity and delegation ID.
+// It also checks the public keys of the next key set and the device's host client where applicable.
 func checkDeviceForwardHandOff(handOff *bridge.ForwardingHandOff, next *deviceForwardKeySet, hostClientId []byte, hostClientPublicKey []byte) ([sha256.Size]byte, error) {
 	refuse := func(reason string) ([sha256.Size]byte, error) {
 		return [sha256.Size]byte{}, fmt.Errorf("%w: %s", errDeviceForwardHandOffRefused, reason)
 	}
 	pending := handOff.GetPending()
+	delegationAt := handOff.GetDelegationAt()
 	switch {
-	case pending == nil || len(pending.GetSidecarId()) != 16 || len(pending.GetIdentityPublicKey()) != bridge.SigningPublicKeyByteCount:
-		return refuse("no anchor with a sidecar and its identity key")
+	case pending == nil || len(pending.GetNetworkId()) != len(connect.Id{}) || len(pending.GetSidecarId()) != len(connect.Id{}) ||
+		len(pending.GetGenesisSha256()) != sha256.Size ||
+		len(pending.GetIdentityKeySha256()) != bridge.SigningKeyHashSize:
+		return refuse("no complete Pending anchor")
+	case delegationAt.GetVersion() == 0 || len(delegationAt.GetChain()) != sha256.Size:
+		return refuse("no complete Delegation filing pin")
 	case next == nil || !bytes.Equal(handOff.GetKeySetId(), next.keySetId[:]):
 		return refuse("another key set than the one generated")
 	case handOff.GetForwardClientJwt() == "" || len(handOff.GetForwardClientId()) != 16:
@@ -567,16 +572,24 @@ func checkDeviceForwardHandOff(handOff *bridge.ForwardingHandOff, next *deviceFo
 	if err := proto.Unmarshal(handOff.GetSignedDelegation(), signed); err != nil {
 		return refuse("a Delegation that does not decode")
 	}
-	purpose, _ := sidecar.ConfigStatementPurpose(bridge.SignedType_SIGNED_DELEGATION)
-	if err := bridge.VerifySigned(signed, purpose, bridge.SignedType_SIGNED_DELEGATION, bridge.SignedKeyAlgSigning, pending.GetIdentityPublicKey()); err != nil {
-		return refuse("a Delegation the sidecar's identity key did not sign")
+	if len(signed.GetKeyId()) != 0 || !bytes.Equal(signed.GetSignerId(), pending.GetSidecarId()) {
+		return refuse("the Delegation must name the Pending sidecar as its identity signer")
 	}
-	if !bytes.Equal(signed.GetSignerId(), pending.GetSidecarId()) {
-		return refuse("a Delegation another sidecar signed")
+	purpose, _ := sidecar.ConfigStatementPurpose(bridge.SignedType_SIGNED_DELEGATION)
+	// the Pending holds the identity key's hash alone (D-TEAM-44): the Delegation carries the key in Signed.public_key
+	if _, err := bridge.VerifySignedByHash(signed, purpose, bridge.SignedType_SIGNED_DELEGATION, bridge.SignedKeyAlgSigning, pending.GetIdentityKeySha256()); err != nil {
+		return refuse("a Delegation the sidecar's identity key did not sign")
 	}
 	fields, err := deviceForwardDelegationFields(signed.GetBody())
 	if err != nil {
 		return refuse(err.Error())
+	}
+	if !bytes.Equal(fields.header.GetNetworkId(), pending.GetNetworkId()) {
+		return refuse("the Delegation names another network")
+	}
+	delegationId, err := sidecar.DelegationId(handOff.GetSignedDelegation())
+	if err != nil || !bytes.Equal(delegationId[:], pending.GetForwardDelegationId()) {
+		return refuse("the Delegation id differs from the Pending anchor")
 	}
 	publicKeys, err := next.publicKeys(hostClientId, hostClientPublicKey)
 	if err != nil {
@@ -592,23 +605,21 @@ func checkDeviceForwardHandOff(handOff *bridge.ForwardingHandOff, next *deviceFo
 	case !bytes.Equal(fields.forward.GetHostClientId(), hostClientId) || !bytes.Equal(fields.forward.GetHostClientPublicKey(), hostClientPublicKey):
 		return refuse("another host client")
 	}
-	delegationId, err := sidecar.DelegationId(handOff.GetSignedDelegation())
-	if err != nil {
-		return refuse("no delegation id")
-	}
 	return delegationId, nil
 }
 
 // What C7 reads of a Delegation's body, by wire, since a forwarding file imports no sidecar/protocol (D-SDK-20).
 type deviceForwardDelegationBody struct {
+	header               *bridge.StatementHeader
 	pubkey               []byte
 	readerXwingPublicKey []byte
 	forward              *bridge.ForwardScope
 }
 
-// config.proto's Delegation fields 2, 3 and 7, the last a bridge.ForwardScope.
+// config.proto's Delegation header, keys and forwarding scope.
 func deviceForwardDelegationFields(body []byte) (*deviceForwardDelegationBody, error) {
-	fields := &deviceForwardDelegationBody{}
+	fields := &deviceForwardDelegationBody{header: &bridge.StatementHeader{}}
+	merge := proto.UnmarshalOptions{Merge: true}
 	for 0 < len(body) {
 		number, kind, length := protowire.ConsumeTag(body)
 		if length < 0 {
@@ -629,16 +640,21 @@ func deviceForwardDelegationFields(body []byte) (*deviceForwardDelegationBody, e
 		}
 		body = body[length:]
 		switch number {
+		case 1:
+			if err := merge.Unmarshal(value, fields.header); err != nil {
+				return nil, errors.New("a Delegation header that does not decode")
+			}
 		case 2:
 			fields.pubkey = bytes.Clone(value)
 		case 3:
 			fields.readerXwingPublicKey = bytes.Clone(value)
 		case 7:
-			forward := &bridge.ForwardScope{}
-			if err := proto.Unmarshal(value, forward); err != nil {
+			if fields.forward == nil {
+				fields.forward = &bridge.ForwardScope{}
+			}
+			if err := merge.Unmarshal(value, fields.forward); err != nil {
 				return nil, errors.New("a forward scope that does not decode")
 			}
-			fields.forward = forward
 		}
 	}
 	return fields, nil
