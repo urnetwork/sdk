@@ -180,10 +180,14 @@ func (self *Api) SnWalletDisconnectSyncWithContext(ctx context.Context, code str
 	return self.snWalletDisconnectWithCallback(ctx, code, connect.NewNoopApiCallback[*SnWalletDisconnectResult]())
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, and is answered with what the first request did,
+// rather than SnWalletDisconnectErrorCodeCodeExpired once its disconnect used
+// the code up. A user who tries again calls again, with a new key.
 func (self *Api) snWalletDisconnectWithCallback(ctx context.Context, code string, callback connect.ApiCallback[*SnWalletDisconnectResult]) (*SnWalletDisconnectResult, error) {
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		self.getHttpPostRaw(),
+		connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 		fmt.Sprintf("%s/sn/wallet/disconnect", self.apiUrl),
 		&SnWalletDisconnectArgs{Code: NormalizeEmailChangeCode(code)},
 		self.GetByJwt(),
