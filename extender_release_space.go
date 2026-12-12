@@ -17,14 +17,22 @@ import (
 // extender store is read-only (K5) binds none, since only the process that
 // writes the directory may add to it.
 //
-// The cohort control is the space value ExtenderGatedPreference, off by
-// default: it turns the directory's gated preference and the fetch on and off
+// The cohort control is the space value ExtenderGatedPreference: it turns the
+// directory's gated preference, the fetch and the block reports on and off
 // together, in place, so a client outside the cohort never asks for a release
 // and spends no disclosure. Whoever owns the space's values enables it per
 // cohort -- the bundled space of a build, or the app through
 // UpdateNetworkSpaceValues -- and the operator keeps the authority over what
 // each identity is released: an outcome without records (contract R) brings
 // the client back to the open fallback within the bounded attempt.
+//
+// The official main space a build bundles is in the cohort with no value of
+// its own (extenderGatedPreferenceInForce; owner 2026-12-12, "let's turn on
+// gated extenders", then "Half gated, then more": the operator signs a share
+// of the volunteers' new extenders into the gated tier, which only a release
+// reaches). Every other space keeps the value off until its owner sets it. The
+// camouflage report sender follows the space's own value alone, so the
+// default never adds its hourly posts (extender_camouflage_report.go).
 //
 // What the other parts of the space reach -- the control reaches, the account
 // monitor, the release request -- is ready from construction on, so the order
@@ -136,20 +144,40 @@ func (self *NetworkSpace) closeExtenderRelease() {
 	}
 }
 
-// Turns the gated preference and the fetch on or off together.
+// The gated preference in force for a space: its own value, or on for the
+// official main space a build bundles. Every app marks its official space
+// bundled (android MainApplication.kt, apple DeviceManager.swift, windows
+// NetworkSpaceStartup.h, linux SdkHost.cpp) and the sn miner marks none, so the
+// default reaches every app's next release with no app code and never the
+// miner or a custom deployment. An empty env is main, as in ServiceHostName.
+func extenderGatedPreferenceInForce(key *NetworkSpaceKey, values *NetworkSpaceValues) bool {
+	if values.ExtenderGatedPreference {
+		return true
+	}
+	return values.Bundled && (key.EnvName == "main" || key.EnvName == "")
+}
+
+// Turns the gated preference, the fetch and the block reports on or off
+// together, by the preference in force: `enabled`, the space's own value, or
+// the default of the official main space (extenderGatedPreferenceInForce). The
+// camouflage report sender follows `enabled` alone. A hosted space turns none
+// of them on.
 func (self *NetworkSpace) applyExtenderGatedPreference(enabled bool) {
 	if self.extenderDirectory == nil {
 		return
 	}
+	values := self.valuesCopy()
+	values.ExtenderGatedPreference = enabled
+	inForce := extenderGatedPreferenceInForce(&self.key, &values) && !self.hostedIncompatible
 	enabled = enabled && !self.hostedIncompatible
 	settings := connect.DefaultExtenderGatedPreferenceSettings()
-	settings.Enabled = enabled
+	settings.Enabled = inForce
 	self.extenderDirectory.SetGatedPreference(settings)
 	if fetcher := self.extenderRelease.fetcher.Load(); fetcher != nil {
-		fetcher.setEnabled(enabled)
+		fetcher.setEnabled(inForce)
 	}
 	if blockReporter := self.extenderRelease.blockReporter.Load(); blockReporter != nil {
-		blockReporter.setEnabled(enabled)
+		blockReporter.setEnabled(inForce)
 	}
 	self.applyExtenderCamouflageReport(enabled)
 }
