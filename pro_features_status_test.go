@@ -21,6 +21,7 @@ type proFeaturesStatusVector struct {
 		Prompt              string `json:"prompt"`
 		SocksProxyCount     int    `json:"socks_proxy_count"`
 		WireguardProxyCount int    `json:"wireguard_proxy_count"`
+		OpenVpnProxyCount   int    `json:"openvpn_proxy_count"`
 		PlanKnown           bool   `json:"plan_known"`
 		Pro                 bool   `json:"pro"`
 		ProFeaturesEnforced bool   `json:"pro_features_enforced"`
@@ -64,6 +65,7 @@ func TestProFeaturesConstants(t *testing.T) {
 	pins := map[string][2]string{
 		"ProFeatureSocksProxy":           {ProFeatureSocksProxy, "socks_proxy"},
 		"ProFeatureWireguardProxy":       {ProFeatureWireguardProxy, "wireguard_proxy"},
+		"ProFeatureOpenVpnProxy":         {ProFeatureOpenVpnProxy, "openvpn_proxy"},
 		"ProFeaturesPromptNone":          {ProFeaturesPromptNone, ""},
 		"ProFeaturesPromptUpgrade":       {ProFeaturesPromptUpgrade, "upgrade"},
 		"ProFeaturesPromptStopped":       {ProFeaturesPromptStopped, "stopped"},
@@ -83,8 +85,9 @@ func TestProFeaturesConstants(t *testing.T) {
 }
 
 // The status a proxies list reads as: the prompt only for a network the
-// server says holds no Pro, with a SOCKS or WireGuard proxy; the upgrade before
-// enforcement and what stopped after; no prompt without the server's plan.
+// server says holds no Pro, with a SOCKS, WireGuard or OpenVPN proxy; the
+// upgrade before enforcement and what stopped after; no prompt without the
+// server's plan.
 func TestProFeaturesStatusVectors(t *testing.T) {
 	for _, vector := range loadProFeaturesVectors(t).Status {
 		var result *NetworkClientsResult
@@ -99,6 +102,7 @@ func TestProFeaturesStatusVectors(t *testing.T) {
 			"prompt":                status.Prompt,
 			"socks_proxy_count":     status.SocksProxyCount,
 			"wireguard_proxy_count": status.WireguardProxyCount,
+			"openvpn_proxy_count":   status.OpenVpnProxyCount,
 			"plan_known":            status.PlanKnown,
 			"pro":                   status.Pro,
 			"pro_features_enforced": status.ProFeaturesEnforced,
@@ -107,6 +111,7 @@ func TestProFeaturesStatusVectors(t *testing.T) {
 			"prompt":                vector.Want.Prompt,
 			"socks_proxy_count":     vector.Want.SocksProxyCount,
 			"wireguard_proxy_count": vector.Want.WireguardProxyCount,
+			"openvpn_proxy_count":   vector.Want.OpenVpnProxyCount,
 			"plan_known":            vector.Want.PlanKnown,
 			"pro":                   vector.Want.Pro,
 			"pro_features_enforced": vector.Want.ProFeaturesEnforced,
