@@ -26,9 +26,23 @@ func hostedWindowSelectorsTestSelectors() *connect.ProviderSelectors {
 	}
 }
 
+// Whether a request's select is a udp probe: the hosted selectors with
+// dualproto in place of any. Of the windows that ask for any protocol, the
+// one a udp flow asks first (quality) keeps an exit that carries udp, so it
+// asks for one dualproto provider ahead of its fill by rank (connect's udp
+// swap, ip_remote_multi_client_udp_swap.go). An app's windows ask dualstack
+// and dualproto, so no request of theirs is one.
+func hostedWindowSelectorsTestUdpProbe(providerSelect connect.FindProvidersSelect) bool {
+	return providerSelect.Ip == hostedWindowSelectorsTestSelectors().Ip &&
+		providerSelect.Protocol == connect.ProviderProtocolCapabilityDualproto
+}
+
 // Records each find-providers2 request and holds it until its context ends,
 // so a window asks once and waits, as against a platform that has not
-// answered yet.
+// answered yet. A udp probe (hostedWindowSelectorsTestUdpProbe) is answered
+// at once with no providers, in selector mode, as by a platform with no
+// dualproto provider to give: held, it would keep the quality window from
+// ever asking for its fill by rank, which is what the tests read.
 type hostedWindowSelectorsTestDiscovery struct {
 	stateLock sync.Mutex
 	requests  []connect.FindProviders2Args
@@ -43,17 +57,24 @@ func newHostedWindowSelectorsTestDiscovery() *hostedWindowSelectorsTestDiscovery
 }
 
 func (self *hostedWindowSelectorsTestDiscovery) FindProviders2(ctx context.Context, _ string, args *connect.FindProviders2Args) (*connect.FindProviders2Result, error) {
+	providerSelect := connect.FindProvidersSelect{}
+	if args.Select != nil {
+		providerSelect = *args.Select
+	}
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.requests = append(self.requests, *args)
-		providerSelect := connect.FindProvidersSelect{}
-		if args.Select != nil {
-			providerSelect = *args.Select
-		}
 		self.selects = append(self.selects, providerSelect)
 		self.asked.NotifyAll()
 	}()
+	if args.Select != nil && hostedWindowSelectorsTestUdpProbe(providerSelect) {
+		// the echoed select keeps the answer in selector mode
+		return &connect.FindProviders2Result{
+			Providers: []*connect.FindProvidersProvider{},
+			Select:    &providerSelect,
+		}, nil
+	}
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
@@ -114,7 +135,8 @@ func TestDeviceLocalWindowClientSettingsCarryTheHostedPolicy(t *testing.T) {
 // A device whose host disabled the limited window reads a fraction of 0,
 // disconnected and connected, and the developer override's set and reset
 // change neither the live window nor the next. Every window it builds asks
-// find-providers2 with ipv4 and any and no ipv6 minimum.
+// find-providers2 for its fill with ipv4 and any and no ipv6 minimum; the
+// quality window's udp probe asks dualproto, with no ipv6 minimum either.
 func TestDisabledLimitedWindowIgnoresTheDeveloperOverride(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	discovery := newHostedWindowSelectorsTestDiscovery()
@@ -145,14 +167,17 @@ func TestDisabledLimitedWindowIgnoresTheDeveloperOverride(t *testing.T) {
 	connect.AssertEqual(t, first.LimitedWindowSizeFraction(), 0.0)
 	connect.AssertEqual(t, first.LimitedWindowTargetSize(), 0)
 
-	// both normal windows ask, each with the hosted selectors
+	// both normal windows ask for their fill, each with the hosted selectors
 	watchdog, stop := context.WithTimeout(t.Context(), 45*time.Second)
 	defer stop()
 	for {
 		update := discovery.asked.NotifyChannel()
-		requests, _ := discovery.recorded()
+		requests, selects := discovery.recorded()
 		rankModes := map[string]bool{}
-		for _, request := range requests {
+		for i, request := range requests {
+			if hostedWindowSelectorsTestUdpProbe(selects[i]) {
+				continue
+			}
 			rankModes[request.RankMode] = true
 		}
 		if rankModes["quality"] && rankModes["speed"] {
@@ -171,8 +196,12 @@ func TestDisabledLimitedWindowIgnoresTheDeveloperOverride(t *testing.T) {
 			continue
 		}
 		providerSelect := selects[i]
-		if providerSelect.Ip != connect.ProviderIpCapabilityIpv4 || providerSelect.Protocol != connect.ProviderProtocolCapabilityAny || providerSelect.DualstackTargetCount != 0 {
-			t.Errorf("request %d (%s) asked %+v, want ipv4 and any with no ipv6 minimum", i, request.RankMode, providerSelect)
+		protocol := connect.ProviderProtocolCapabilityAny
+		if hostedWindowSelectorsTestUdpProbe(providerSelect) {
+			protocol = connect.ProviderProtocolCapabilityDualproto
+		}
+		if providerSelect.Ip != connect.ProviderIpCapabilityIpv4 || providerSelect.Protocol != protocol || providerSelect.DualstackTargetCount != 0 {
+			t.Errorf("request %d (%s) asked %+v, want ipv4 and %s with no ipv6 minimum", i, request.RankMode, providerSelect, protocol)
 		}
 	}
 
