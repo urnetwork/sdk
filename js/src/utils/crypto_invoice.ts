@@ -36,6 +36,7 @@ import type {
   CreateDataCryptoPaymentIntentArgs,
   CryptoAsset,
   CryptoPaymentIntentResult,
+  CryptoPaymentRequoteArgs,
   CryptoPaymentStatusArgs,
   CryptoPaymentStatusResult,
 } from "../generated/openapi";
@@ -158,6 +159,17 @@ export interface CryptoInvoiceState {
   readonly steps: readonly CryptoPaymentStep[];
   /** the balance code a paid invoice bought, for delivery "code" */
   readonly balanceCode: string;
+  /**
+   * The invoice's refund code ("REFUND-" and 32 base32 characters in groups
+   * of four), the value its buyer presents to claim a refund once it is paid,
+   * for an invoice started with `showsRefundCode`: show it with the invoice
+   * and on the paid screen, and ask the buyer to keep it with the receipt.
+   * The server does not show it again once the payment is credited, and keeps
+   * only its keyed hash once it is final; the saved invoice keeps it. "" for
+   * an invoice made without (an open invoice handed out again keeps the
+   * choice it was made with).
+   */
+  readonly refundCode: string;
   /** a requote is in flight */
   readonly refreshing: boolean;
   /** the last start or requote failure: a purchase error code, "" for a transport failure or an answer that could not be read */
@@ -170,7 +182,7 @@ export interface CryptoInvoiceClient {
   cryptoPaymentIntent(body: CreateCryptoPaymentIntentArgs): Promise<CryptoPaymentIntentResult>;
   payDataCryptoIntent(body: CreateDataCryptoPaymentIntentArgs): Promise<CryptoPaymentIntentResult>;
   cryptoPaymentStatus(body: CryptoPaymentStatusArgs): Promise<CryptoPaymentStatusResult>;
-  cryptoPaymentRequote(body: CryptoPaymentStatusArgs): Promise<CryptoPaymentIntentResult>;
+  cryptoPaymentRequote(body: CryptoPaymentRequoteArgs): Promise<CryptoPaymentIntentResult>;
 }
 
 /**
@@ -203,6 +215,16 @@ export interface CryptoInvoiceOptions {
    * out. Without one, no account or network invoice is saved or resumed.
    */
   networkId?: () => string | null | undefined;
+  /**
+   * true only from a panel that shows the buyer the invoice's refund code
+   * (`refundCode`) and asks them to keep it: the invoice then asks the
+   * server for one (`shows_refund_code` on its start and requote calls), and
+   * the payment is unlinked from the account it paid for once it is credited
+   * and final, after which only that code claims a refund. Left out or
+   * false, the payment stays linked for 30 days, as before refund codes, and
+   * support refunds it by its invoice. The invoice never sets it on its own.
+   */
+  showsRefundCode?: boolean;
 }
 
 export interface StartCryptoInvoiceArgs {
@@ -255,6 +277,8 @@ interface CryptoInvoiceRecord {
   /** balance-code invoices only: the last status and the code once paid */
   status: string;
   balance_code: string;
+  /** the invoice's refund code, kept here: the server cannot show it again once the payment is credited */
+  refund_code: string;
   /** invoices bought without a sign-in only: a dismiss hid it while it might still pay */
   hidden: boolean;
 }
@@ -291,6 +315,7 @@ function emptyState(phase: string): MutableState {
     confirmationsRequired: 0,
     steps: [],
     balanceCode: "",
+    refundCode: "",
     refreshing: false,
     errorCode: "",
     errorMessage: "",
@@ -321,6 +346,7 @@ function emptyRecord(): CryptoInvoiceRecord {
     confirmation_grace_seconds: 0,
     status: "",
     balance_code: "",
+    refund_code: "",
     hidden: false,
   };
 }
@@ -345,6 +371,7 @@ const RECORD_STRING_FIELDS = [
   "received_at",
   "status",
   "balance_code",
+  "refund_code",
 ] as const;
 
 function parseRecord(text: string | null): CryptoInvoiceRecord | null {
@@ -500,6 +527,8 @@ export class CryptoInvoice {
   // whether it is startDataInvoice's, which belongs to this browser
   private startNetworkId = "";
   private startOwnedByBrowser = false;
+  // the panel shows the buyer the refund code (CryptoInvoiceOptions.showsRefundCode)
+  private readonly showsRefundCode: boolean;
   // the invoice's saved form; null while there is none on screen
   private record: CryptoInvoiceRecord | null = null;
   // what storage holds for it, as this instance last wrote or read it
@@ -521,6 +550,7 @@ export class CryptoInvoice {
 
   constructor(options: CryptoInvoiceOptions) {
     this.client = options.client;
+    this.showsRefundCode = options.showsRefundCode === true;
     this.storage = options.storage === undefined ? defaultStorage() : options.storage;
     this.clock = options.clock ?? defaultClock;
     this.networkIdSource = options.networkId ?? (() => null);
@@ -573,6 +603,7 @@ export class CryptoInvoice {
     if (args.plan) body.plan = args.plan;
     if (args.itemId) body.item_id = args.itemId;
     if (args.storefrontCountry) body.storefront_country = args.storefrontCountry;
+    if (this.showsRefundCode) body.shows_refund_code = true;
     return this.start(args.asset, args.plan ?? "", args.itemId ?? "", false, () => this.client.cryptoPaymentIntent(body));
   }
 
@@ -584,6 +615,7 @@ export class CryptoInvoice {
       network_name: args.networkName ?? "",
       email: args.email ?? "",
     };
+    if (this.showsRefundCode) body.shows_refund_code = true;
     return this.start(args.asset, "", args.itemId, true, () => this.client.payDataCryptoIntent(body));
   }
 
@@ -690,7 +722,7 @@ export class CryptoInvoice {
     this.notify();
     this.step();
     return this.call(() =>
-      this.client.cryptoPaymentRequote({ intent_id: record.intent_id, status_token: record.status_token }),
+      this.client.cryptoPaymentRequote(this.requoteBody(record)),
     ).then(
       (result) => this.requoteDone(generation, result, null),
       (error: unknown) => this.requoteDone(generation, null, error),
@@ -963,6 +995,7 @@ export class CryptoInvoice {
       memo: record.memo,
       priceUsd: record.price_usd,
       rateUsd: record.rate_usd,
+      refundCode: record.refund_code,
       // a resumed Bitcoin invoice knows its grace before its first poll
       confirmationGraceSeconds: record.confirmation_grace_seconds,
     };
@@ -984,6 +1017,17 @@ export class CryptoInvoice {
    * A requote never moves a status past pending or expired back to pending,
    * and its quote is polled at once.
    */
+  /**
+   * A requote's body: the invoice by its status token, and shows_refund_code
+   * as the panel shows the code, sent as the invoice was made (the server
+   * keeps the invoice's own choice either way).
+   */
+  private requoteBody(record: CryptoInvoiceRecord): CryptoPaymentRequoteArgs {
+    const body: CryptoPaymentRequoteArgs = { intent_id: record.intent_id, status_token: record.status_token };
+    if (this.showsRefundCode) body.shows_refund_code = true;
+    return body;
+  }
+
   private applyQuote(result: CryptoPaymentIntentResult, requote: boolean): void {
     const record = this.record!;
     const now = this.clock.now();
@@ -1002,6 +1046,8 @@ export class CryptoInvoice {
     this.state.memo = result.memo ?? "";
     this.state.priceUsd = result.price_usd ?? 0;
     this.state.rateUsd = result.rate_usd ?? 0;
+    // a requote's answer repeats the invoice's code; an empty one keeps it
+    this.state.refundCode = keep(result.refund_code, this.state.refundCode);
     if (result.confirmations_required && 0 < result.confirmations_required) {
       this.state.confirmationsRequired = result.confirmations_required;
     }
@@ -1067,6 +1113,9 @@ export class CryptoInvoice {
       this.state.confirmationGraceSeconds = status.confirmation_grace_seconds;
     }
     this.state.balanceCode = status.balance_code ?? "";
+    // the status repeats the refund code only while the invoice is open; the
+    // saved invoice keeps it after
+    if (status.refund_code) this.state.refundCode = status.refund_code;
     if (status.delivery && !this.state.delivery) {
       this.state.delivery = status.delivery;
       record.delivery = status.delivery;
@@ -1123,6 +1172,7 @@ export class CryptoInvoice {
       rate_usd: this.state.rateUsd,
       expires_at: this.state.expiresAt,
       confirmation_grace_seconds: this.state.confirmationGraceSeconds,
+      refund_code: this.state.refundCode,
     };
     if (isCode(record)) {
       record.status = this.state.status;
