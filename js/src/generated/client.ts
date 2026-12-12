@@ -8743,6 +8743,16 @@ export class URNetworkApiClient extends URNetworkApiClientBase {
    * device storage, in a POST body or in a url fragment, never in a query
    * string or a log.
    *
+   * `refund_code` is the buyer's: the value they present to claim a
+   * refund, which names no account. A client that shows it to the buyer
+   * from the moment the invoice is made says so with `shows_refund_code`,
+   * on every call that makes or re-quotes the invoice: the payment is then
+   * unlinked from its account once it is credited and final on its chain,
+   * and the refund code is the only way to a refund. Without
+   * `shows_refund_code` the payment stays linked to its account, as before
+   * refund codes. Keep the code as `status_token` is kept,
+   * and never email it: an email would link it to the account again.
+   *
    * An open invoice of this network for the same asset and item (unpaid,
    * unexpired, nothing in review) is returned again instead of a new one:
    * the same address and the same quote, with a new `status_token` (every
@@ -9051,7 +9061,7 @@ export class URNetworkApiClient extends URNetworkApiClientBase {
    * is kept in the invoice's history. A `usdc_solana` amount is already in
    * dollars, so its quote only gets a later `expires_at`. The result is
    * the invoice, as /pay/crypto/intent returns it, with the caller's own
-   * `status_token`.
+   * `status_token`; send `shows_refund_code` as the invoice was made.
    *
    * Refused with `invalid_request` once something was received, or for an
    * unknown invoice or token or a closed one, and with
@@ -9339,9 +9349,10 @@ export class URNetworkApiClient extends URNetworkApiClientBase {
    * Buy gift codes in a coin: makes the order and a crypto invoice for
    * its total, at most $500, the cap of a gift order paid in a coin or
    * with Gamma (an order of 20 at $23.99 is $479.80). The request is that
-   * of /pay/gift/checkout without `ui_mode`, plus `asset` and
+   * of /pay/gift/checkout without `ui_mode`, plus `asset`,
    * `bittensor_footer`, which adds a "Made with Bittensor" line to the
-   * cards and the friend emails. The result
+   * cards and the friend emails, and `shows_refund_code`, as
+   * /pay/crypto/intent takes it. The result
    * is the invoice, as /pay/crypto/intent returns it, to pay and to
    * follow with /pay/crypto/status the same way, plus the order's
    * `order_id` and `order_token` and `bittensor_footer` as given. Once
@@ -11810,4 +11821,4 @@ export function createURNetworkApiClient(
 
 /** The spec the client was generated from. */
 export const OPENAPI_SPEC_VERSION = "1.0.0";
-export const OPENAPI_SPEC_SHA256 = "c70a23ac0e1e7159945d248d9e9ca02440297588d7429b5f1c735af239dcccae";
+export const OPENAPI_SPEC_SHA256 = "e03d3d2ee685bc2c9f8bee125cb9106983ffac12ad92bf1774ab7963d486ad1d";
