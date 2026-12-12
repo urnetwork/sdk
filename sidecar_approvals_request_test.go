@@ -241,8 +241,9 @@ func testRequestDecide(t *testing.T, approvals *SidecarApprovals, approvalId sid
 }
 
 // A phone in local mode lists another sidecar's request on channel device and its own on presence, each with the
-// requester, the action's kind and its render; it signs the first by its identity key and the second by the app's
-// presence key over the decision's §6.9 bytes, which verifies under §16.6's per-use profile; each takes one decision.
+// requester, the action's kind and its render; it signs the first by its identity key and the second by its identity
+// key with the app's presence key countersigning the decision's act of one beside it (§16.6, D-MCP-43), which
+// VerifyPresenceSigned takes and the key's signature alone would not; each takes one decision.
 func TestRequestKindOnALocalPhone(t *testing.T) {
 	signer := newTestPresenceSigner(t)
 	local, authority, log := newTestRequestPhone(t, signer)
@@ -292,15 +293,22 @@ func TestRequestKindOnALocalPhone(t *testing.T) {
 		t.Errorf("the device decision does not verify under the identity key: %v", err)
 	}
 	if presence.Decision.GetChannel() != uint32(protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE) || !presence.Binds(own) ||
-		!bytes.Equal(presence.Signed.GetKeyId(), signer.keyId) {
+		len(presence.Signed.GetKeyId()) != 0 || !bytes.Equal(presence.Signed.GetSignerId(), identity.SidecarId.Bytes()) ||
+		!bytes.Equal(presence.Signed.GetWebauthn().GetKeyId(), signer.keyId) {
 		t.Errorf("the presence decision: %+v", presence.Decision)
 	}
-	if err := sidecar.VerifyPresenceUse(presence.Signed, sidecar.ApprovalPurpose, bridge.SignedType_SIGNED_APPROVAL_DECISION, signer.keyRow(t), nil); err != nil {
+	decisionType := bridge.SignedType_SIGNED_APPROVAL_DECISION
+	err := sidecar.VerifyPresenceSigned(presence.Signed, sidecar.ApprovalPurpose, decisionType, identity.IdentityPublicKey, signer.keyRow(t))
+	if err != nil {
 		t.Errorf("the presence decision does not verify: %v", err)
 	}
+	root, err := bridge.PresenceActRoot([][sha256.Size]byte{bridge.SignedBytesSha256(sidecar.ApprovalPurpose, decisionType, presence.Signed.GetBody())})
+	if err != nil {
+		t.Fatal(err)
+	}
 	asked := signer.asked()
-	if len(asked) != 1 || !bytes.Equal(asked[0], bridge.SignedBytes(sidecar.ApprovalPurpose, bridge.SignedType_SIGNED_APPROVAL_DECISION, presence.Signed.GetBody())) {
-		t.Errorf("the presence key was asked over %d messages, not the decision's bytes", len(asked))
+	if len(asked) != 1 || !bytes.Equal(asked[0], bridge.PresenceActBytes(identity.SidecarId.Bytes(), 1, root)) {
+		t.Errorf("the presence key was asked over %d messages, not the decision's act of one", len(asked))
 	}
 	// single use: a decided request takes no second decision
 	if result := testRequestDecide(t, approvals, own.ApprovalId(), SidecarDecisionDeny); result.Ok || result.Code != SidecarCodeApprovalDecided {
@@ -311,9 +319,10 @@ func TestRequestKindOnALocalPhone(t *testing.T) {
 	}
 }
 
-// FS-124's app-host decision case on both of §16.6's profiles: the phone's own request signed by its presence key
-// through SignWithPresence, as a Secure Enclave key (ecdsa-p256-sha256) and as a passkey (webauthn-es256), each
-// verifying under its per-use profile against the member's live key.
+// FS-124's app-host decision case on both of §16.6's profiles: the phone's own request signed by its identity key with
+// its presence key's countersignature beside it through SignWithPresence, as a Secure Enclave key (ecdsa-p256-sha256)
+// and as a passkey (webauthn-es256), each verifying under its countersign profile against the member's live key
+// (D-MCP-43).
 func TestRequestOwnByPresenceOnBothProfiles(t *testing.T) {
 	ecdsaSigner := newTestPresenceSigner(t)
 	webAuthnSigner := newTestWebAuthnPresenceSigner(t)
@@ -328,7 +337,8 @@ func TestRequestOwnByPresenceOnBothProfiles(t *testing.T) {
 		func() {
 			local, authority, log := newTestRequestPhone(t, profile.signer)
 			authority.addMemberKey(profile.row)
-			own := log.file(t, local.Core().Identity().SidecarId, authority.memberId, "198.51.100.7", false)
+			identity := local.Core().Identity()
+			own := log.file(t, identity.SidecarId, authority.memberId, "198.51.100.7", false)
 			if result := testRequestDecide(t, local.GetApprovals(), own.ApprovalId(), SidecarDecisionApprove); !result.Ok {
 				t.Fatalf("%s: its own request: %+v", profile.name, result)
 			}
@@ -336,7 +346,9 @@ func TestRequestOwnByPresenceOnBothProfiles(t *testing.T) {
 			if len(decisions) != 1 || decisions[0].Decision.GetChannel() != uint32(protocol.ApprovalChannel_APPROVAL_CHANNEL_PRESENCE) {
 				t.Fatalf("%s: %d decisions", profile.name, len(decisions))
 			}
-			if err := sidecar.VerifyPresenceUse(decisions[0].Signed, sidecar.ApprovalPurpose, bridge.SignedType_SIGNED_APPROVAL_DECISION, profile.row, nil); err != nil {
+			err := sidecar.VerifyPresenceSigned(decisions[0].Signed, sidecar.ApprovalPurpose, bridge.SignedType_SIGNED_APPROVAL_DECISION,
+				identity.IdentityPublicKey, profile.row)
+			if err != nil {
 				t.Errorf("%s: the decision does not verify: %v", profile.name, err)
 			}
 			if profile.row.GetAlg() == bridge.KeyAlg_KEY_ALG_WEBAUTHN_ES256 && decisions[0].Signed.GetWebauthn() == nil {
