@@ -1570,7 +1570,8 @@ func newDeviceClientSettings(
 	if clientSettings.EncryptionSettings != nil &&
 		clientSettings.EncryptionSettings.NewPeerClientKeyHistoryFetcher == nil {
 		clientSettings.EncryptionSettings.NewPeerClientKeyHistoryFetcher = func(peerId connect.Id) func(context.Context) ([][]byte, error) {
-			url := fmt.Sprintf("%s/key/%s/history", apiUrl, peerId)
+			// asks for registration v2, as connect's own fetchers do
+			url := fmt.Sprintf("%s/key/%s/history?%s", apiUrl, peerId, connect.ClientKeyHistoryRegistrationV2Query)
 			return func(fetchCtx context.Context) ([][]byte, error) {
 				r, err := connect.HttpGetWithStrategy(
 					fetchCtx,

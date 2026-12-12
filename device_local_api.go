@@ -25,7 +25,9 @@ func applyLocalDeviceApiKeyFetchers(settings *connect.ClientSettings, local loca
 	}
 	encryption.NewPeerClientKeyHistoryFetcher = func(peerId connect.Id) func(context.Context) ([][]byte, error) {
 		return func(ctx context.Context) ([][]byte, error) {
-			result, err := connect.HttpGetWithRawFunction(ctx, local.Get, fmt.Sprintf("%s/key/%s/history", apiUrl, peerId), "", &connect.GetClientKeyHistoryResult{}, connect.NewNoopApiCallback[*connect.GetClientKeyHistoryResult]())
+			// this build's connect verifies registration v2, so it asks for it
+			// (connect DESIGNNOTES3 §11)
+			result, err := connect.HttpGetWithRawFunction(ctx, local.Get, fmt.Sprintf("%s/key/%s/history?%s", apiUrl, peerId, connect.ClientKeyHistoryRegistrationV2Query), "", &connect.GetClientKeyHistoryResult{}, connect.NewNoopApiCallback[*connect.GetClientKeyHistoryResult]())
 			if err != nil {
 				return nil, err
 			}
@@ -38,9 +40,9 @@ func applyLocalDeviceApiKeyFetchers(settings *connect.ClientSettings, local loca
 	policy := encryption.PlatformAuthPolicy
 	encryption.NewPeerClientKeyHistoryResultFetcher = func(peerId connect.Id) func(context.Context) (*connect.GetClientKeyHistoryResult, error) {
 		return func(ctx context.Context) (*connect.GetClientKeyHistoryResult, error) {
-			url := fmt.Sprintf("%s/key/%s/history", apiUrl, peerId)
+			url := fmt.Sprintf("%s/key/%s/history?%s", apiUrl, peerId, connect.ClientKeyHistoryRegistrationV2Query)
 			if query := policy.SignatureRequestQuery(connect.PlatformSignatureCheckKeyHistory); query != "" {
-				url += "?" + query
+				url += "&" + query
 			}
 			return connect.HttpGetWithRawFunction(ctx, local.Get, url, "", &connect.GetClientKeyHistoryResult{}, connect.NewNoopApiCallback[*connect.GetClientKeyHistoryResult]())
 		}
