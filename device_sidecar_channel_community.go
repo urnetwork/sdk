@@ -4,7 +4,7 @@
 // Forwarder reads, a page at a time, whenever the role runs (sidecar_forward_setup.go):
 //
 //	community   ForwardingCommunity(page): the log past the component's tip, each base's rows and head, the config
-//	            repo's gkm statements and each paired device's reach answer, each field proto bytes the component's
+//	            repo's gkm statements and paired snapshot, each field proto bytes the component's
 //	            feed checks itself (sidecar.ForwarderCommunity.Take), within its ForwardingCommunityPageByteCount;
 //	            the answer is where the component stands, which the role reads its next page from
 //
@@ -13,8 +13,8 @@
 // additive and listed in its method table, so an older extension answers it unknown, which is
 // errDeviceForwardingUnreachable, the RPC staying up; DeviceRpcVersion stays 3. Nothing the call carries can widen a
 // posture: the feed takes a page only on a network api marked local_store, every entry, statement, answer and head
-// it takes is held to the anchor and verified by the Forwarder as api's, gkm's and evs's are, and a paired answer
-// reaches the compile on Community alone, held to its rows and block. No key, state or delegation crosses.
+// it takes is held to the anchor and verified by the Forwarder as api's, gkm's and evs's are. The component accepts
+// only the empty paired snapshot until the pairing route supplies a transferable peer proof. No key, state or delegation crosses.
 //
 // Untagged, as the RPC table is: on js the call refuses (device_sidecar_forward_js.go), and the feed, which needs the
 // sidecar root, is device_sidecar_forward_community.go's. Safe for concurrent use.
@@ -53,7 +53,9 @@ type DeviceRemoteForwardingCommunity struct {
 	Heads [][]byte
 	// The config repo's Signed GenRotates, GroupForms and DelegationWraps.
 	Gkm [][]byte
-	// Each paired device's reach answer, or the one frame that says none is paired.
+	// An optional serving-group index for a re-formed group's carried GenRotates.
+	GkmGroup []byte
+	// The paired snapshot. An empty frame withdraws routes. Unsigned reach answers are refused.
 	Paired [][]byte
 }
 

@@ -21,7 +21,7 @@
 //	community on a Community network, at each witness and before it, the core's pages from its store to the component
 //	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
 //	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
-//	          gkm's statements and the paired devices' answers, so a narrowing reaches the component at the role's next
+//	          gkm's statements and the supported paired snapshot, so a narrowing reaches the component at the role's next
 //	          run. Pro and Team hand nothing; a run the component did not take whole leaves the rest to the next, the
 //	          component keeping its last state; a fork found hands nothing
 //

@@ -412,7 +412,7 @@ func testingExitAvoidRules() *bridge.BridgeRules {
 				Links: []*bridge.BridgeRuleLink{{
 					TargetClientId:          bytes.Repeat([]byte{0x41}, 16),
 					TargetSidecarId:         bytes.Repeat([]byte{0x42}, 16),
-					TargetIdentityPublicKey: bytes.Repeat([]byte{0x43}, 32),
+					TargetIdentityKeySha256: bytes.Repeat([]byte{0x43}, 32),
 					RuleId:                  bytes.Repeat([]byte{0x44}, 32),
 					Weight:                  1,
 				}},

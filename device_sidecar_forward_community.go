@@ -11,6 +11,7 @@
 package sdk
 
 import (
+	"crypto/sha256"
 	"errors"
 	"sync/atomic"
 
@@ -116,6 +117,7 @@ func deviceForwardCommunityPageOf(page *DeviceRemoteForwardingCommunity) *sideca
 		Rows:          page.Rows,
 		Heads:         page.Heads,
 		Gkm:           page.Gkm,
+		GkmGroup:      page.GkmGroup,
 		Paired:        page.Paired,
 	}
 }
@@ -129,6 +131,7 @@ func deviceRemoteForwardingCommunityOf(networkId connect.Id, page *sidecar.Forwa
 		Rows:          page.Rows,
 		Heads:         page.Heads,
 		Gkm:           page.Gkm,
+		GkmGroup:      page.GkmGroup,
 		Paired:        page.Paired,
 	}
 }
@@ -157,6 +160,12 @@ func deviceRemoteForwardingCommunityStandingOf(standing *sidecar.ForwarderCommun
 
 // The standing the call carried, as the role reads its next page from it; one that does not decode is refused.
 func deviceForwardCommunityStandingOf(carried *DeviceRemoteForwardingCommunityStanding) (*sidecar.ForwarderCommunityStanding, error) {
+	if carried == nil || carried.Community && carried.Hosted || carried.PageByteCount <= 0 {
+		return nil, errors.New("the component answered an invalid Community standing")
+	}
+	if !carried.Community && (len(carried.Tip) != 0 || len(carried.Heads) != 0 || len(carried.Wanted) != 0 || carried.NewestGeneration != 0) {
+		return nil, errors.New("a component outside Community returned store data")
+	}
 	standing := &sidecar.ForwarderCommunityStanding{
 		Community:        carried.Community,
 		Hosted:           carried.Hosted,
@@ -165,22 +174,30 @@ func deviceForwardCommunityStandingOf(carried *DeviceRemoteForwardingCommunitySt
 	}
 	if 0 < len(carried.Tip) {
 		tip := &bridge.AuthPin{}
-		if err := proto.Unmarshal(carried.Tip, tip); err != nil {
+		if err := proto.Unmarshal(carried.Tip, tip); err != nil || tip.GetVersion() == 0 || len(tip.GetChain()) != sha256.Size {
 			return nil, errors.New("the component's tip does not decode")
 		}
 		standing.Tip = tip
 	}
+	held := make(map[sidecar.ForwarderCommunityBase]bool)
 	for _, head := range carried.Heads {
 		base, err := sidecar.ParseForwarderCommunityBase(head)
-		if err != nil {
+		if err != nil || base.Version == 0 {
 			return nil, errors.New("a head the component holds does not decode")
 		}
+		if held[base] {
+			return nil, errors.New("the component listed a head twice")
+		}
+		held[base] = true
 		standing.Heads = append(standing.Heads, base)
 	}
 	if 0 < len(carried.Wanted) {
 		base, err := sidecar.ParseForwarderCommunityBase(carried.Wanted)
-		if err != nil {
+		if err != nil || base.Version == 0 {
 			return nil, errors.New("the head the component wants does not decode")
+		}
+		if held[base] {
+			return nil, errors.New("the component requested a head it already holds")
 		}
 		standing.Wanted = &base
 	}

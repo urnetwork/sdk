@@ -9,9 +9,11 @@
 package sdk
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/gob"
 	"errors"
 	"io"
 	"maps"
@@ -37,6 +39,70 @@ type testingForwardingCommunityRpc struct {
 	pages     []*DeviceRemoteForwardingCommunity
 	standing  *DeviceRemoteForwardingCommunityStanding
 	refusal   error
+}
+
+// The mux adds one stream tag per nonempty write after the request codec's
+// buffer. Count each frame without keeping another copy of the request.
+type testingCommunityRpcWrites struct {
+	gobBytes, framedBytes, largestFrame int64
+}
+
+// Accounts for the same tag as deviceRpcMuxConn.write.
+func (self *testingCommunityRpcWrites) Write(p []byte) (int, error) {
+	if len(p) != 0 {
+		n := int64(len(p))
+		self.gobBytes += n
+		self.framedBytes += n + 1
+		self.largestFrame = max(self.largestFrame, n+1)
+	}
+	return len(p), nil
+}
+
+// The page's logical payload excludes the network, gob lengths, type
+// descriptions, request header and mux tags. Exercise the actual request
+// writer both before and after this channel has sent its type descriptions.
+func TestDeviceForwardingCommunityCountsWireBytesAtTheLogicalLimit(t *testing.T) {
+	feed := sidecar.DefaultForwarderCommunitySettings()
+	transport := defaultDeviceRpcSettings()
+	limit := feed.ForwardingCommunityPageByteCount
+	payload := make([]byte, limit)
+	parts := func(count int) [][]byte {
+		out := make([][]byte, count)
+		for i := range out {
+			out[i] = payload[len(payload)*i/count : len(payload)*(i+1)/count]
+		}
+		return out
+	}
+	// These fixtures exercise channel shapes only. None are fed to a verifier.
+	for name, page := range map[string]*sidecar.ForwarderCommunityPage{
+		"singleton": {SignedGenesis: payload},
+		"entries":   {Entries: parts(feed.PendingEntryMaxCount)},
+		"rotations": {Gkm: parts(feed.GkmMaxCount)},
+		"frames":    {Heads: parts(feed.HeadExchangeMaxCount)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if page.ByteCount() != limit {
+				t.Fatalf("control payload %d, want %d", page.ByteCount(), limit)
+			}
+			request := deviceRemoteForwardingCommunityOf(connect.NewId(), page)
+			writes := &testingCommunityRpcWrites{}
+			buffer := bufio.NewWriter(writes)
+			client := &deviceRpcClient{encoder: gob.NewEncoder(buffer), encoderBuffer: buffer}
+			for _, seq := range []uint64{0, 1, ^uint64(0)} {
+				*writes = testingCommunityRpcWrites{}
+				client.request = deviceRpcRequest{ServiceMethod: "DeviceLocalRpc.ForwardingCommunity", Seq: seq}
+				if err := client.writeRequest(request); err != nil {
+					t.Fatal(err)
+				}
+				if writes.gobBytes <= limit || writes.framedBytes <= writes.gobBytes ||
+					writes.largestFrame > transport.maxFrameBytes() || writes.framedBytes > transport.maxQueuedBytes() {
+					t.Fatalf("sequence %d, logical %d, wire %+v", seq, limit, writes)
+				}
+				t.Logf("sequence %d, logical %d, gob %d, with mux tags %d, largest frame %d", seq, limit,
+					writes.gobBytes, writes.framedBytes, writes.largestFrame)
+			}
+		})
+	}
 }
 
 func (self *testingForwardingCommunityRpc) ForwardingCommunity(args *DeviceRemoteForwardingCommunity, reply **DeviceRemoteForwardingCommunityStanding) error {
@@ -96,6 +162,7 @@ func TestDeviceForwardingCommunityCarriesThePageAndTheStanding(t *testing.T) {
 		Rows:          [][]byte{[]byte("rows")},
 		Heads:         [][]byte{[]byte("frame")},
 		Gkm:           [][]byte{[]byte("rotate"), []byte("wrap")},
+		GkmGroup:      connect.NewId().Bytes(),
 		Paired:        [][]byte{[]byte("answer")},
 	}
 	standing, err := deviceRemote.forwardingCommunity(page)
@@ -108,7 +175,7 @@ func TestDeviceForwardingCommunityCarriesThePageAndTheStanding(t *testing.T) {
 	if len(carried) != 1 || carried[0].NetworkId != page.NetworkId || !bytes.Equal(carried[0].SignedGenesis, page.SignedGenesis) ||
 		!slices.EqualFunc(carried[0].Entries, page.Entries, bytes.Equal) || !slices.EqualFunc(carried[0].Rows, page.Rows, bytes.Equal) ||
 		!slices.EqualFunc(carried[0].Heads, page.Heads, bytes.Equal) || !slices.EqualFunc(carried[0].Gkm, page.Gkm, bytes.Equal) ||
-		!slices.EqualFunc(carried[0].Paired, page.Paired, bytes.Equal) {
+		!bytes.Equal(carried[0].GkmGroup, page.GkmGroup) || !slices.EqualFunc(carried[0].Paired, page.Paired, bytes.Equal) {
 		t.Fatalf("the page carried: %+v", carried)
 	}
 	read, err := deviceForwardCommunityStandingOf(standing)
@@ -131,6 +198,28 @@ func TestDeviceForwardingCommunityCarriesThePageAndTheStanding(t *testing.T) {
 	}
 	if !deviceRemote.GetRemoteConnected() {
 		t.Fatal("a refusal tore the RPC session down")
+	}
+}
+
+// A stale or malformed component cannot use a standing to request Community data.
+func TestDeviceForwardingCommunityRefusesInvalidStanding(t *testing.T) {
+	shortPin, err := proto.Marshal(&bridge.AuthPin{Version: 3, Chain: []byte{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := (sidecar.ForwarderCommunityBase{Version: 4}).Bytes()
+	for name, standing := range map[string]*DeviceRemoteForwardingCommunityStanding{
+		"absent":                       nil,
+		"conflicting tier":             {PageByteCount: 4096, Community: true, Hosted: true},
+		"unknown with a head":          {PageByteCount: 4096, Wanted: head},
+		"hosted with a key generation": {PageByteCount: 4096, Hosted: true, NewestGeneration: 1},
+		"pin with a short chain":       {PageByteCount: 4096, Community: true, Tip: shortPin},
+		"repeated head":                {PageByteCount: 4096, Community: true, Heads: [][]byte{head, head}},
+		"held head requested":          {PageByteCount: 4096, Community: true, Heads: [][]byte{head}, Wanted: head},
+	} {
+		if _, err := deviceForwardCommunityStandingOf(standing); err == nil {
+			t.Errorf("accepted %s", name)
+		}
 	}
 }
 
@@ -188,6 +277,19 @@ func TestDeviceForwardingCommunityTakesTheRolesPagesInTheComponent(t *testing.T)
 	rpc := &DeviceLocalRpc{deviceLocal: device}
 	var standing *DeviceRemoteForwardingCommunityStanding
 	page := testingForwardCommunityVectorsPage(forward.role.vectors, networkId)
+	// An otherwise usable page cannot carry a socket-only reach answer across
+	// the device channel. Refuse the whole page before advancing the log.
+	claim := &sidecar.ForwarderCommunityPairedFrame{
+		SidecarId: sidecar.Id(connect.NewId()), Answered: true, Address: "10.64.0.9", Routes: []string{"192.0.2.0/24"},
+	}
+	page.Paired = [][]byte{claim.Marshal()}
+	if err := rpc.ForwardingCommunity(page, &standing); !errors.Is(err, sidecar.ErrForwarderCommunityRefused) || standing != nil {
+		t.Fatalf("unsigned paired answer: %+v, %v", standing, err)
+	}
+	if err := rpc.ForwardingCommunity(&DeviceRemoteForwardingCommunity{NetworkId: networkId}, &standing); err != nil || len(standing.Tip) != 0 {
+		t.Fatalf("a refused page advanced the log: %+v, %v", standing, err)
+	}
+	page.Paired = [][]byte{nil}
 	if err := rpc.ForwardingCommunity(page, &standing); err != nil {
 		t.Fatalf("the role's page: %v", err)
 	}
