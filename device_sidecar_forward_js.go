@@ -56,6 +56,10 @@ func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge
 	return errDeviceBridgeBrowser
 }
 
+func (self *deviceLocalForwardingHost) community(page *DeviceRemoteForwardingCommunity) (*DeviceRemoteForwardingCommunityStanding, error) {
+	return nil, errDeviceBridgeBrowser
+}
+
 func (self *deviceLocalForwardingHost) status() []deviceForwardingStatus {
 	return nil
 }
