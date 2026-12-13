@@ -32,6 +32,18 @@ type ProxyConfig struct {
 	// (AuthNetworkClientError.WgPresharedKeyUnavailable), and the config is
 	// shown only in its answer.
 	WgPresharedKey bool `json:"wg_preshared_key,omitempty"`
+	// Asks for an OpenVPN profile for the proxy. Pro only: without Pro the
+	// create is refused with AuthNetworkClientError.UpgradeRequired, and when
+	// no proxy host serves OpenVPN with
+	// AuthNetworkClientError.OpenVpnUnavailable. A proxy carries WireGuard or
+	// OpenVPN, not both, so with EnableWg the create is refused. The profile,
+	// with its file and keys, is shown only in the create's answer
+	// (ProxyConfigResult.OpenVpnProfile).
+	EnableOpenVpn bool `json:"enable_openvpn,omitempty"`
+	// With EnableOpenVpn: the one transport the profile carries
+	// (ProxyOpenVpnTransport*), "udp" (the server's default when empty) or
+	// "tcp", for networks that block UDP.
+	OpenVpnTransport string `json:"openvpn_transport,omitempty"`
 
 	// UniqueExit pins the proxy to one exit whose egress IP no other active
 	// unique-exit proxy of the network uses (server
@@ -78,6 +90,12 @@ const (
 // The values of ProxyConfig.ExitClass and ProxyExit.ExitClass.
 const (
 	ProxyExitClassResidential = "residential"
+)
+
+// The values of ProxyConfig.OpenVpnTransport and OpenVpnProfile.Transport.
+const (
+	ProxyOpenVpnTransportUdp = "udp"
+	ProxyOpenVpnTransportTcp = "tcp"
 )
 
 // The values of ProxyExit.State.
@@ -172,9 +190,62 @@ type ProxyConfigResult struct {
 	// Exit is the proxy's current exit when it was created with
 	// ProxyConfig.UniqueExit, nil otherwise
 	Exit *ProxyExit `json:"exit,omitempty"`
+	// the proxy's OpenVPN profile with every field when it was created with
+	// ProxyConfig.EnableOpenVpn, nil otherwise. This answer is the only place
+	// the profile's file and keys are shown.
+	OpenVpnProfile *OpenVpnProfile `json:"openvpn_profile,omitempty"`
 
 	HttpProxyAuth  *ProxyAuthResult `json:"http_proxy_auth"`
 	SocksProxyAuth *ProxyAuthResult `json:"socks_proxy_auth"`
+}
+
+// `model.OpenVpnProfile`: an OpenVPN profile of a hosted proxy
+// (ProxyConfig.EnableOpenVpn). The create's answer
+// (ProxyConfigResult.OpenVpnProfile) has every field and is the only place
+// the file and its keys are shown; the server keeps neither the private key
+// nor the tls-crypt-v2 key. The /network/proxies listing
+// (ProxyClient.OpenVpnProfiles) has the public fields only, ProfileId to
+// ExpireTime.
+type OpenVpnProfile struct {
+	// also the client certificate's common name, and in the file's first line
+	ProfileId *Id `json:"profile_id"`
+	// the proxy host's DNS name, the `remote` of the file
+	ServerName string `json:"server_name"`
+	// the proxy's OpenVPN port; the same number serves UDP and TCP
+	Port int `json:"port"`
+	// the one transport the file uses, "udp" or "tcp" (ProxyOpenVpnTransport*)
+	Transport  string `json:"transport"`
+	CreateTime *Time  `json:"create_time"`
+	// only on a replaced profile: when it stops working
+	ExpireTime *Time `json:"expire_time,omitempty"`
+
+	// the whole `.ovpn` file
+	Ovpn string `json:"ovpn,omitempty"`
+	// PEM
+	CaCert string `json:"ca_cert,omitempty"`
+	// PEM
+	ClientCert string `json:"client_cert,omitempty"`
+	// PEM, secret
+	ClientKey string `json:"client_key,omitempty"`
+	// PEM, secret
+	TlsCryptV2Key string `json:"tls_crypt_v2_key,omitempty"`
+	// the name the client checks the server certificate for
+	VerifyX509Name string `json:"verify_x509_name,omitempty"`
+	// "AES-256-GCM", the only data cipher
+	DataCipher string `json:"data_cipher,omitempty"`
+	// "1.3", the only TLS version
+	TlsVersionMin string `json:"tls_version_min,omitempty"`
+}
+
+// the profiles of ProxyClient.OpenVpnProfiles
+type OpenVpnProfileList struct {
+	exportedList[*OpenVpnProfile]
+}
+
+func NewOpenVpnProfileList() *OpenVpnProfileList {
+	return &OpenVpnProfileList{
+		exportedList: *newExportedList[*OpenVpnProfile](),
+	}
 }
 
 type ProxyAuthResult struct {

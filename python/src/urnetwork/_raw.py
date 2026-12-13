@@ -1297,6 +1297,8 @@ def bind(lib):
     lib.urnet_crypto_invoice_view_controller_resume.restype = c_bool
     lib.urnet_crypto_invoice_view_controller_set_payment_method.argtypes = [c_uint64, c_char_p]
     lib.urnet_crypto_invoice_view_controller_set_payment_method.restype = None
+    lib.urnet_crypto_invoice_view_controller_set_shows_refund_code.argtypes = [c_uint64, c_bool]
+    lib.urnet_crypto_invoice_view_controller_set_shows_refund_code.restype = None
     lib.urnet_crypto_invoice_view_controller_start.argtypes = [c_uint64]
     lib.urnet_crypto_invoice_view_controller_start.restype = None
     lib.urnet_crypto_invoice_view_controller_start_invoice.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, c_char_p]

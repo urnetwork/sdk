@@ -11989,6 +11989,16 @@ func urnet_crypto_invoice_view_controller_set_payment_method(self C.uint64_t, me
 	self_.SetPaymentMethod(goString(method))
 }
 
+//export urnet_crypto_invoice_view_controller_set_shows_refund_code
+func urnet_crypto_invoice_view_controller_set_shows_refund_code(self C.uint64_t, showsRefundCode C.bool) {
+	defer cgoGuard("urnet_crypto_invoice_view_controller_set_shows_refund_code")
+	self_, ok := resolveHandle[*sdk.CryptoInvoiceViewController](uint64(self), "urnet_crypto_invoice_view_controller_set_shows_refund_code")
+	if !ok {
+		return
+	}
+	self_.SetShowsRefundCode(bool(showsRefundCode))
+}
+
 //export urnet_crypto_invoice_view_controller_start
 func urnet_crypto_invoice_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_crypto_invoice_view_controller_start")

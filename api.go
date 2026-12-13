@@ -1164,6 +1164,10 @@ type AuthNetworkClientError struct {
 	// asked for and none can be set right now; nothing was created and neither
 	// the cap nor the creation rate was spent
 	WgPresharedKeyUnavailable bool `json:"wg_preshared_key_unavailable,omitempty"`
+	// an OpenVPN proxy (ProxyConfig.EnableOpenVpn) was asked for and no proxy
+	// host serves OpenVPN right now; nothing was created and neither the cap
+	// nor the creation rate was spent
+	OpenVpnUnavailable bool `json:"openvpn_unavailable,omitempty"`
 	// SessionErrorCodeLimitReached: the network holds its cap of active
 	// sessions and the new client's session would go over it
 	// (api_session_limit.go); else empty
@@ -1343,6 +1347,10 @@ type ProxyClient struct {
 	ApiPort        int    `json:"api_port"`
 
 	WgConfig *WgConfig `json:"wg_config"`
+	// the proxy's live OpenVPN profiles, the current one first, with their
+	// public fields; only the /network/proxies listing fills it, and it is nil
+	// for a proxy without OpenVPN
+	OpenVpnProfiles *OpenVpnProfileList `json:"openvpn_profiles,omitempty"`
 }
 
 // `model.WgConfig`: the WireGuard leg of a hosted proxy, nil when the plan

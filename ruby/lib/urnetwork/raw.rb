@@ -795,6 +795,7 @@ module URnetwork
       attach_function :urnet_crypto_invoice_view_controller_requote, [:uint64], :void, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_resume, [:uint64], :bool, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_set_payment_method, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_crypto_invoice_view_controller_set_shows_refund_code, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_start_invoice, [:uint64, :string, :string, :string, :string], :void, blocking: true
       attach_function :urnet_crypto_invoice_view_controller_stop, [:uint64], :void, blocking: true
