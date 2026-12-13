@@ -131,13 +131,13 @@ type sidecarStorageBarWatch struct {
 // and refreshes. A zero value has no authenticated answer yet. Notifications
 // carry no data and run outside the lock on the publishing caller.
 type sidecarStorageBarFeed struct {
-	stateLock    sync.Mutex
-	closed       bool
-	current      *sidecarStorageBarRead
-	answer       string
-	endsAtMillis int64
-	expired      bool
-	watches      map[*sidecarStorageBarWatch]bool
+	stateLock      sync.Mutex
+	closed         bool
+	current        *sidecarStorageBarRead
+	answer         string
+	endsAtMillis   int64
+	observedMillis int64
+	watches        map[*sidecarStorageBarWatch]bool
 }
 
 // Return a unique read for this refresh. A later refresh supersedes it
@@ -157,10 +157,8 @@ func (self *sidecarStorageBarFeed) begin() *sidecarStorageBarRead {
 func (self *sidecarStorageBarFeed) bar(nowMillis int64) (string, bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.endsAtMillis > 0 && self.endsAtMillis <= nowMillis {
-		self.expired = true
-	}
-	if self.answer == "" || self.expired {
+	self.observedMillis = max(self.observedMillis, nowMillis)
+	if self.answer == "" || (self.endsAtMillis > 0 && self.endsAtMillis <= self.observedMillis) {
 		return "", false
 	}
 	return self.answer, true
@@ -209,12 +207,18 @@ func (self *sidecarStorageBarFeed) finish(read *sidecarStorageBarRead, ok bool, 
 			return nil
 		}
 		self.current = nil
+		// A refresh can race an expiry read or follow a clock correction.
+		// Changing the progress or label cannot extend the deadline.
+		self.observedMillis = max(self.observedMillis, nowMillis)
+		if endsAtMillis > 0 && endsAtMillis <= self.observedMillis {
+			answer = ""
+			endsAtMillis = 0
+		}
 		if self.answer == answer {
 			return nil
 		}
 		self.answer = answer
 		self.endsAtMillis = endsAtMillis
-		self.expired = false
 		return slices.Collect(maps.Keys(self.watches))
 	}()
 	for _, watch := range watches {

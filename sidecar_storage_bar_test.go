@@ -318,3 +318,35 @@ func TestSidecarStorageBarSelectionChange(t *testing.T) {
 		t.Fatal("stale result consumed current read")
 	}
 }
+
+// A refreshed answer can have different bytes or a new label even though
+// the same deadline has passed. Only a genuinely later deadline may reopen it.
+func TestSidecarStorageBarRefreshAfterClockRollback(t *testing.T) {
+	for _, source := range []string{"hosted", "provider"} {
+		feed := &sidecarStorageBarFeed{}
+		publish := func(now, end, bytes int64, provider string) {
+			read := feed.begin()
+			*read = storageBarWaitingRead()
+			read.source, read.owner, read.byteCount = source, true, bytes
+			read.graceEndMillis = end
+			read.holderEnclave, read.holderProvider, read.holderEndMillis = true, provider, end
+			feed.finish(read, true, now)
+		}
+		publish(10, 20, 600, "Test provider")
+		if _, ok := feed.bar(19); !ok {
+			t.Fatal("deadline was not visible before expiry")
+		}
+		if _, ok := feed.bar(20); ok {
+			t.Fatal("deadline remained visible at expiry")
+		}
+		publish(19, 20, 500, "Renamed provider")
+		if answer, ok := feed.bar(19); ok || answer != "" {
+			t.Fatalf("%s refresh revived the expired deadline", source)
+		}
+		publish(19, 21, 500, "Renamed provider")
+		if answer, ok := feed.bar(19); !ok || !strings.Contains(answer, `"ends_at_millis":21`) {
+			t.Fatalf("%s extension was lost", source)
+		}
+		feed.close()
+	}
+}
