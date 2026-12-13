@@ -94,6 +94,7 @@ export interface ProxyConfigResult {
   api_port?: number;
   auth_token?: string;
   wg_config?: WgConfig | null;
+  openvpn_profile?: OpenVpnProfile | null;
   exit?: ProxyExit | null;
   http_proxy_auth: ProxyAuthResult | null;
   socks_proxy_auth: ProxyAuthResult | null;
@@ -121,6 +122,23 @@ export interface WgConfig {
   preshared_key?: string;
   has_preshared_key?: boolean;
   previous_expire_time?: string | null;
+}
+
+export interface OpenVpnProfile {
+  profile_id: string | null;
+  server_name: string;
+  port: number;
+  transport: string;
+  create_time: string | null;
+  expire_time?: string | null;
+  ovpn?: string;
+  ca_cert?: string;
+  client_cert?: string;
+  client_key?: string;
+  tls_crypt_v2_key?: string;
+  verify_x509_name?: string;
+  data_cipher?: string;
+  tls_version_min?: string;
 }
 
 export interface ApiError {
@@ -684,6 +702,7 @@ export interface AuthNetworkClientError {
   no_unique_supply?: boolean;
   no_residential_supply?: boolean;
   wg_preshared_key_unavailable?: boolean;
+  openvpn_unavailable?: boolean;
   code?: string;
   message: string;
   client_limit_prompt?: string;
@@ -712,6 +731,8 @@ export interface ProxyConfig {
   https_require_auth: boolean;
   enable_wg: boolean;
   wg_preshared_key?: boolean;
+  enable_openvpn?: boolean;
+  openvpn_transport?: string;
   unique_exit?: boolean;
   unique_exit_replace?: string;
   exit_class?: string;

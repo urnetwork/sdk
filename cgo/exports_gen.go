@@ -1110,6 +1110,27 @@ func (self *cAdapterCreateApiKeyCallback) Result(result *sdk.CreateApiKeyResult,
 	}
 }
 
+type cAdapterCreateProxyOpenVpnProfileCallback struct {
+	cbResult C.urnet_create_proxy_open_vpn_profile_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterCreateProxyOpenVpnProfileCallback) Result(result *sdk.CreateProxyOpenVpnProfileResult, errParam error) {
+	defer cgoGuard("urnet_create_proxy_open_vpn_profile_cb")
+	result_ := cJson(result, "urnet_create_proxy_open_vpn_profile_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_create_proxy_open_vpn_profile(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterCreateProxyWgConfigCallback struct {
 	cbResult C.urnet_create_proxy_wg_config_cb
 	userData unsafe.Pointer
@@ -3084,6 +3105,27 @@ func (self *cAdapterRemoveWalletCallback) Result(result *sdk.RemoveWalletResult,
 		errParam_ = cString(errParam.Error())
 	}
 	C.urnet_invoke_remove_wallet(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterRevokeProxyOpenVpnProfilesCallback struct {
+	cbResult C.urnet_revoke_proxy_open_vpn_profiles_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterRevokeProxyOpenVpnProfilesCallback) Result(result *sdk.RevokeProxyOpenVpnProfilesResult, errParam error) {
+	defer cgoGuard("urnet_revoke_proxy_open_vpn_profiles_cb")
+	result_ := cJson(result, "urnet_revoke_proxy_open_vpn_profiles_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_revoke_proxy_open_vpn_profiles(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
 		cStringFree(result_)
 	}
@@ -5909,6 +5951,52 @@ func urnet_api_create_data_crypto_payment_intent(self C.uint64_t, args *C.char, 
 	self_.CreateDataCryptoPaymentIntent(args_, callback_)
 }
 
+//export urnet_api_create_proxy_open_vpn_profile
+func urnet_api_create_proxy_open_vpn_profile(self C.uint64_t, args *C.char, callback_result C.urnet_create_proxy_open_vpn_profile_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_create_proxy_open_vpn_profile")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_create_proxy_open_vpn_profile")
+	if !ok {
+		return
+	}
+	var args_ *sdk.CreateProxyOpenVpnProfileArgs
+	if args != nil {
+		args_ = &sdk.CreateProxyOpenVpnProfileArgs{}
+		if !goJson(args, args_, "urnet_api_create_proxy_open_vpn_profile") {
+			return
+		}
+	}
+	var callback_ sdk.CreateProxyOpenVpnProfileCallback
+	if callback_result != nil {
+		callback_ = &cAdapterCreateProxyOpenVpnProfileCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CreateProxyOpenVpnProfile(args_, callback_)
+}
+
+//export urnet_api_create_proxy_open_vpn_profile_sync
+func urnet_api_create_proxy_open_vpn_profile_sync(self C.uint64_t, args *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_api_create_proxy_open_vpn_profile_sync")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_create_proxy_open_vpn_profile_sync")
+	if !ok {
+		return nil
+	}
+	var args_ *sdk.CreateProxyOpenVpnProfileArgs
+	if args != nil {
+		args_ = &sdk.CreateProxyOpenVpnProfileArgs{}
+		if !goJson(args, args_, "urnet_api_create_proxy_open_vpn_profile_sync") {
+			return nil
+		}
+	}
+	r0, err := self_.CreateProxyOpenVpnProfileSync(args_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_create_proxy_open_vpn_profile_sync")
+}
+
 //export urnet_api_create_proxy_wg_config
 func urnet_api_create_proxy_wg_config(self C.uint64_t, args *C.char, callback_result C.urnet_create_proxy_wg_config_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_create_proxy_wg_config")
@@ -7314,6 +7402,52 @@ func urnet_api_revoke_other_network_sessions(self C.uint64_t, args *C.char, call
 		callback_ = &cAdapterSessionOperationCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.RevokeOtherNetworkSessions(args_, callback_)
+}
+
+//export urnet_api_revoke_proxy_open_vpn_profiles
+func urnet_api_revoke_proxy_open_vpn_profiles(self C.uint64_t, args *C.char, callback_result C.urnet_revoke_proxy_open_vpn_profiles_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_revoke_proxy_open_vpn_profiles")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_revoke_proxy_open_vpn_profiles")
+	if !ok {
+		return
+	}
+	var args_ *sdk.RevokeProxyOpenVpnProfilesArgs
+	if args != nil {
+		args_ = &sdk.RevokeProxyOpenVpnProfilesArgs{}
+		if !goJson(args, args_, "urnet_api_revoke_proxy_open_vpn_profiles") {
+			return
+		}
+	}
+	var callback_ sdk.RevokeProxyOpenVpnProfilesCallback
+	if callback_result != nil {
+		callback_ = &cAdapterRevokeProxyOpenVpnProfilesCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.RevokeProxyOpenVpnProfiles(args_, callback_)
+}
+
+//export urnet_api_revoke_proxy_open_vpn_profiles_sync
+func urnet_api_revoke_proxy_open_vpn_profiles_sync(self C.uint64_t, args *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_api_revoke_proxy_open_vpn_profiles_sync")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_revoke_proxy_open_vpn_profiles_sync")
+	if !ok {
+		return nil
+	}
+	var args_ *sdk.RevokeProxyOpenVpnProfilesArgs
+	if args != nil {
+		args_ = &sdk.RevokeProxyOpenVpnProfilesArgs{}
+		if !goJson(args, args_, "urnet_api_revoke_proxy_open_vpn_profiles_sync") {
+			return nil
+		}
+	}
+	r0, err := self_.RevokeProxyOpenVpnProfilesSync(args_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_revoke_proxy_open_vpn_profiles_sync")
 }
 
 //export urnet_api_rotate_proxy_exit
@@ -11987,6 +12121,16 @@ func urnet_crypto_invoice_view_controller_set_payment_method(self C.uint64_t, me
 		return
 	}
 	self_.SetPaymentMethod(goString(method))
+}
+
+//export urnet_crypto_invoice_view_controller_set_shows_refund_code
+func urnet_crypto_invoice_view_controller_set_shows_refund_code(self C.uint64_t, showsRefundCode C.bool) {
+	defer cgoGuard("urnet_crypto_invoice_view_controller_set_shows_refund_code")
+	self_, ok := resolveHandle[*sdk.CryptoInvoiceViewController](uint64(self), "urnet_crypto_invoice_view_controller_set_shows_refund_code")
+	if !ok {
+		return
+	}
+	self_.SetShowsRefundCode(bool(showsRefundCode))
 }
 
 //export urnet_crypto_invoice_view_controller_start

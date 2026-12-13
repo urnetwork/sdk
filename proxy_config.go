@@ -33,6 +33,21 @@ type ProxyConfig struct {
 	// shown only in its answer.
 	WgPresharedKey bool `json:"wg_preshared_key,omitempty"`
 
+	// EnableOpenVpn asks for an OpenVPN leg (UR Pro): the proxy is created
+	// with an OpenVPN profile, shown only in the create's answer
+	// (ProxyConfigResult.OpenVpnProfile). A proxy carries WireGuard or
+	// OpenVPN, not both: with EnableWg the create is refused. Without Pro the
+	// create is refused with AuthNetworkClientError.UpgradeRequired, and when
+	// no proxy host serves OpenVPN with
+	// AuthNetworkClientError.OpenVpnUnavailable; neither spends the proxy cap
+	// or the creation rate. Sent only when set, so an older server is sent
+	// what it was sent before.
+	EnableOpenVpn bool `json:"enable_openvpn,omitempty"`
+	// OpenVpnTransport, with EnableOpenVpn, is the one transport the profile
+	// carries (OpenVpnTransport*): "udp", the server's default when empty, or
+	// "tcp", for networks that block UDP
+	OpenVpnTransport string `json:"openvpn_transport,omitempty"`
+
 	// UniqueExit pins the proxy to one exit whose egress IP no other active
 	// unique-exit proxy of the network uses (server
 	// HOSTED-PROXY-UNIQUE-EXIT.md §2). Pro only; the create counts against the
@@ -78,6 +93,13 @@ const (
 // The values of ProxyConfig.ExitClass and ProxyExit.ExitClass.
 const (
 	ProxyExitClassResidential = "residential"
+)
+
+// The values of ProxyConfig.OpenVpnTransport,
+// CreateProxyOpenVpnProfileArgs.Transport and OpenVpnProfile.Transport.
+const (
+	OpenVpnTransportUdp = "udp"
+	OpenVpnTransportTcp = "tcp"
 )
 
 // The values of ProxyExit.State.
@@ -169,6 +191,10 @@ type ProxyConfigResult struct {
 	AuthToken      string `json:"auth_token,omitempty"`
 	// WgConfig is the WireGuard leg, nil when the plan does not include it
 	WgConfig *WgConfig `json:"wg_config,omitempty"`
+	// OpenVpnProfile is the OpenVPN leg of a proxy created with
+	// ProxyConfig.EnableOpenVpn, its profile with every field; nil otherwise.
+	// Only this answer holds it: save it now.
+	OpenVpnProfile *OpenVpnProfile `json:"openvpn_profile,omitempty"`
 	// Exit is the proxy's current exit when it was created with
 	// ProxyConfig.UniqueExit, nil otherwise
 	Exit *ProxyExit `json:"exit,omitempty"`

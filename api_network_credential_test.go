@@ -439,6 +439,25 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.CreateProxyWgConfigSync(&CreateProxyWgConfigArgs{})
 			return err
 		}},
+		// and giving a proxy a new OpenVPN profile, or revoking its profiles
+		{"CreateProxyOpenVpnProfile", "POST /network/proxy/openvpn-profile", "/network/proxy/openvpn-profile", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*CreateProxyOpenVpnProfileResult]) {
+				api.CreateProxyOpenVpnProfile(&CreateProxyOpenVpnProfileArgs{}, cb)
+			})
+		}},
+		{"CreateProxyOpenVpnProfileSync", "POST /network/proxy/openvpn-profile", "/network/proxy/openvpn-profile", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.CreateProxyOpenVpnProfileSync(&CreateProxyOpenVpnProfileArgs{})
+			return err
+		}},
+		{"RevokeProxyOpenVpnProfiles", "POST /network/proxy/openvpn-profile/revoke", "/network/proxy/openvpn-profile/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*RevokeProxyOpenVpnProfilesResult]) {
+				api.RevokeProxyOpenVpnProfiles(&RevokeProxyOpenVpnProfilesArgs{}, cb)
+			})
+		}},
+		{"RevokeProxyOpenVpnProfilesSync", "POST /network/proxy/openvpn-profile/revoke", "/network/proxy/openvpn-profile/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.RevokeProxyOpenVpnProfilesSync(&RevokeProxyOpenVpnProfilesArgs{})
+			return err
+		}},
 
 		// own-client payout routes: a provider client's subnet wallet. The
 		// server refuses a client token here only for an Embed network, whose

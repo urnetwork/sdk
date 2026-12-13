@@ -73,6 +73,7 @@ pub type urnet_contract_status_change_cb = Option<unsafe extern "C" fn(*mut c_vo
 pub type urnet_crash_report_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_create_account_wallet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_create_api_key_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_create_proxy_open_vpn_profile_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_create_proxy_wg_config_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_crypto_invoice_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_crypto_payment_assets_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -202,6 +203,7 @@ pub type urnet_remote_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool)
 pub type urnet_remove_auth_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_remove_network_client_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_remove_wallet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_revoke_proxy_open_vpn_profiles_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_rotate_proxy_exit_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_route_local_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_selected_location_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -415,6 +417,8 @@ pub struct Raw {
     pub urnet_api_create_api_key: unsafe extern "C" fn(u64, *const c_char, urnet_create_api_key_cb, *mut c_void) -> (),
     pub urnet_api_create_crypto_payment_intent: unsafe extern "C" fn(u64, *const c_char, urnet_crypto_payment_intent_cb, *mut c_void) -> (),
     pub urnet_api_create_data_crypto_payment_intent: unsafe extern "C" fn(u64, *const c_char, urnet_crypto_payment_intent_cb, *mut c_void) -> (),
+    pub urnet_api_create_proxy_open_vpn_profile: unsafe extern "C" fn(u64, *const c_char, urnet_create_proxy_open_vpn_profile_cb, *mut c_void) -> (),
+    pub urnet_api_create_proxy_open_vpn_profile_sync: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_create_proxy_wg_config: unsafe extern "C" fn(u64, *const c_char, urnet_create_proxy_wg_config_cb, *mut c_void) -> (),
     pub urnet_api_create_proxy_wg_config_sync: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_create_solana_payment_intent: unsafe extern "C" fn(u64, *const c_char, urnet_solana_payment_intent_cb, *mut c_void) -> (),
@@ -499,6 +503,8 @@ pub struct Raw {
     pub urnet_api_requote_crypto_payment: unsafe extern "C" fn(u64, *const c_char, urnet_crypto_payment_intent_cb, *mut c_void) -> (),
     pub urnet_api_revoke_network_session: unsafe extern "C" fn(u64, *const c_char, urnet_session_operation_cb, *mut c_void) -> (),
     pub urnet_api_revoke_other_network_sessions: unsafe extern "C" fn(u64, *const c_char, urnet_session_operation_cb, *mut c_void) -> (),
+    pub urnet_api_revoke_proxy_open_vpn_profiles: unsafe extern "C" fn(u64, *const c_char, urnet_revoke_proxy_open_vpn_profiles_cb, *mut c_void) -> (),
+    pub urnet_api_revoke_proxy_open_vpn_profiles_sync: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_rotate_proxy_exit: unsafe extern "C" fn(u64, *const c_char, urnet_rotate_proxy_exit_cb, *mut c_void) -> (),
     pub urnet_api_rotate_proxy_exit_sync: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_api_send_feedback: unsafe extern "C" fn(u64, *const c_char, urnet_send_feedback_cb, *mut c_void) -> (),
@@ -796,6 +802,7 @@ pub struct Raw {
     pub urnet_crypto_invoice_view_controller_requote: unsafe extern "C" fn(u64) -> (),
     pub urnet_crypto_invoice_view_controller_resume: unsafe extern "C" fn(u64) -> bool,
     pub urnet_crypto_invoice_view_controller_set_payment_method: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_crypto_invoice_view_controller_set_shows_refund_code: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_crypto_invoice_view_controller_start: unsafe extern "C" fn(u64) -> (),
     pub urnet_crypto_invoice_view_controller_start_invoice: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, *const c_char) -> (),
     pub urnet_crypto_invoice_view_controller_stop: unsafe extern "C" fn(u64) -> (),
@@ -2426,6 +2433,8 @@ impl Raw {
             urnet_api_create_api_key: unsafe { *library.get(b"urnet_api_create_api_key\0")? },
             urnet_api_create_crypto_payment_intent: unsafe { *library.get(b"urnet_api_create_crypto_payment_intent\0")? },
             urnet_api_create_data_crypto_payment_intent: unsafe { *library.get(b"urnet_api_create_data_crypto_payment_intent\0")? },
+            urnet_api_create_proxy_open_vpn_profile: unsafe { *library.get(b"urnet_api_create_proxy_open_vpn_profile\0")? },
+            urnet_api_create_proxy_open_vpn_profile_sync: unsafe { *library.get(b"urnet_api_create_proxy_open_vpn_profile_sync\0")? },
             urnet_api_create_proxy_wg_config: unsafe { *library.get(b"urnet_api_create_proxy_wg_config\0")? },
             urnet_api_create_proxy_wg_config_sync: unsafe { *library.get(b"urnet_api_create_proxy_wg_config_sync\0")? },
             urnet_api_create_solana_payment_intent: unsafe { *library.get(b"urnet_api_create_solana_payment_intent\0")? },
@@ -2510,6 +2519,8 @@ impl Raw {
             urnet_api_requote_crypto_payment: unsafe { *library.get(b"urnet_api_requote_crypto_payment\0")? },
             urnet_api_revoke_network_session: unsafe { *library.get(b"urnet_api_revoke_network_session\0")? },
             urnet_api_revoke_other_network_sessions: unsafe { *library.get(b"urnet_api_revoke_other_network_sessions\0")? },
+            urnet_api_revoke_proxy_open_vpn_profiles: unsafe { *library.get(b"urnet_api_revoke_proxy_open_vpn_profiles\0")? },
+            urnet_api_revoke_proxy_open_vpn_profiles_sync: unsafe { *library.get(b"urnet_api_revoke_proxy_open_vpn_profiles_sync\0")? },
             urnet_api_rotate_proxy_exit: unsafe { *library.get(b"urnet_api_rotate_proxy_exit\0")? },
             urnet_api_rotate_proxy_exit_sync: unsafe { *library.get(b"urnet_api_rotate_proxy_exit_sync\0")? },
             urnet_api_send_feedback: unsafe { *library.get(b"urnet_api_send_feedback\0")? },
@@ -2807,6 +2818,7 @@ impl Raw {
             urnet_crypto_invoice_view_controller_requote: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_requote\0")? },
             urnet_crypto_invoice_view_controller_resume: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_resume\0")? },
             urnet_crypto_invoice_view_controller_set_payment_method: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_set_payment_method\0")? },
+            urnet_crypto_invoice_view_controller_set_shows_refund_code: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_set_shows_refund_code\0")? },
             urnet_crypto_invoice_view_controller_start: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_start\0")? },
             urnet_crypto_invoice_view_controller_start_invoice: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_start_invoice\0")? },
             urnet_crypto_invoice_view_controller_stop: unsafe { *library.get(b"urnet_crypto_invoice_view_controller_stop\0")? },

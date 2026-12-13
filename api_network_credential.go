@@ -132,6 +132,10 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /device/remove-association":       apiRouteAccessNetwork,
 	"POST /device/set-association-name":     apiRouteAccessNetwork,
 	"POST /sn/wallet/network-consent":       apiRouteAccessNetwork,
+	// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
+	// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
+	"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,
+	"POST /network/proxy/openvpn-profile/revoke": apiRouteAccessNetwork,
 	// the payout wallet disconnect and the account email change, network
 	// credential only (api_sn_wallet_disconnect.go, api_email_change.go)
 	"POST /sn/wallet/disconnect-code":   apiRouteAccessNetwork,
