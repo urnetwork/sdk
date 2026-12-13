@@ -842,6 +842,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PRO_FEATURES_PROMPT_NONE ""
 #define URNET_PRO_FEATURES_PROMPT_STOPPED "stopped"
 #define URNET_PRO_FEATURES_PROMPT_UPGRADE "upgrade"
+#define URNET_PRO_FEATURE_OPEN_VPN_PROXY "openvpn_proxy"
 #define URNET_PRO_FEATURE_SOCKS_PROXY "socks_proxy"
 #define URNET_PRO_FEATURE_WIREGUARD_PROXY "wireguard_proxy"
 #define URNET_PURCHASE_CONFIRMATION_GIVE_UP_REASON_NOT_REFLECTED "not_reflected"
@@ -2299,6 +2300,7 @@ char* urnet_crypto_invoice_view_controller_get_state(uint64_t self);
 void urnet_crypto_invoice_view_controller_requote(uint64_t self);
 bool urnet_crypto_invoice_view_controller_resume(uint64_t self);
 void urnet_crypto_invoice_view_controller_set_payment_method(uint64_t self, const char* method);
+void urnet_crypto_invoice_view_controller_set_shows_refund_code(uint64_t self, bool shows_refund_code);
 void urnet_crypto_invoice_view_controller_start(uint64_t self);
 void urnet_crypto_invoice_view_controller_start_invoice(uint64_t self, const char* asset, const char* plan, const char* item_id, const char* storefront_country);
 void urnet_crypto_invoice_view_controller_stop(uint64_t self);
@@ -5033,6 +5035,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   plan?: string
  *   item_id?: string
  *   storefront_country?: string
+ *   shows_refund_code?: boolean
  */
 
 /* CreateDataCryptoPaymentIntentArgs (json):
@@ -5040,6 +5043,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   item_id: string
  *   network_name: string
  *   email: string
+ *   shows_refund_code?: boolean
  */
 
 /* CreateProxyWgConfigArgs (json):
@@ -5102,6 +5106,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   confirmations_required: number
  *   steps: CryptoPaymentStepList | null
  *   balance_code: string
+ *   refund_code: string
  *   refreshing: boolean
  *   error_code: string
  *   error_message: string
@@ -5145,6 +5150,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* CryptoPaymentIntentResult (json):
  *   intent_id?: string
  *   status_token?: string
+ *   refund_code?: string
  *   asset?: string
  *   plan?: string
  *   item_id?: string
@@ -5171,6 +5177,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 /* CryptoPaymentStatusArgs (json):
  *   intent_id: string
  *   status_token: string
+ *   shows_refund_code?: boolean
  */
 
 /* CryptoPaymentStatusResult (json):
@@ -5194,6 +5201,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   confirmation_grace_seconds?: number
  *   credited_at?: string
  *   balance_code?: string
+ *   refund_code?: string
  *   error?: CryptoPaymentError | null
  */
 
@@ -6957,6 +6965,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Prompt: string
  *   SocksProxyCount: number
  *   WireguardProxyCount: number
+ *   OpenVpnProxyCount: number
  *   PlanKnown: boolean
  *   Pro: boolean
  *   ProFeaturesEnforced: boolean
@@ -8375,6 +8384,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   reference: string
  *   plan: string
  *   storefront_country?: string
+ *   shows_refund_code?: boolean
  */
 
 /* SolanaPaymentIntentError (json):
@@ -8392,6 +8402,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   currency?: string
  *   recipient?: string
  *   spl_token_mint?: string
+ *   refund_code?: string
  */
 
 /* SolanaPaymentUrlArgs (json):

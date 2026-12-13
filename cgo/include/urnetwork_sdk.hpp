@@ -784,6 +784,7 @@ inline constexpr const char* PriceTierSourceDefault = "default";
 inline constexpr const char* PriceTierSourceIp = "ip";
 inline constexpr const char* PriceTierSourceStorefront = "storefront";
 inline constexpr const char* PriceTierStandard = "standard";
+inline constexpr const char* ProFeatureOpenVpnProxy = "openvpn_proxy";
 inline constexpr const char* ProFeatureSocksProxy = "socks_proxy";
 inline constexpr const char* ProFeatureWireguardProxy = "wireguard_proxy";
 inline constexpr const char* ProFeaturesErrorLoadFailed = "load_failed";
@@ -3056,6 +3057,7 @@ struct CreateCryptoPaymentIntentArgs {
 	std::optional<std::string> plan;
 	std::optional<std::string> item_id;
 	std::optional<std::string> storefront_country;
+	std::optional<bool> shows_refund_code;
 };
 
 struct CreateDataCryptoPaymentIntentArgs {
@@ -3063,6 +3065,7 @@ struct CreateDataCryptoPaymentIntentArgs {
 	std::string item_id{};
 	std::string network_name{};
 	std::string email{};
+	std::optional<bool> shows_refund_code;
 };
 
 struct CreateProxyWgConfigArgs {
@@ -3125,6 +3128,7 @@ struct CryptoInvoiceState {
 	int64_t confirmations_required{};
 	std::optional<CryptoPaymentStepList> steps;
 	std::string balance_code{};
+	std::string refund_code{};
 	bool refreshing{};
 	std::string error_code{};
 	std::string error_message{};
@@ -3178,12 +3182,14 @@ struct CryptoPaymentStatusResult {
 	std::optional<int64_t> confirmation_grace_seconds;
 	std::optional<std::string> credited_at;
 	std::optional<std::string> balance_code;
+	std::optional<std::string> refund_code;
 	std::optional<CryptoPaymentError> error;
 };
 
 struct CryptoPaymentIntentResult {
 	std::optional<std::string> intent_id;
 	std::optional<std::string> status_token;
+	std::optional<std::string> refund_code;
 	std::optional<std::string> asset;
 	std::optional<std::string> plan;
 	std::optional<std::string> item_id;
@@ -3210,6 +3216,7 @@ struct CryptoPaymentIntentResult {
 struct CryptoPaymentStatusArgs {
 	std::string intent_id{};
 	std::string status_token{};
+	std::optional<bool> shows_refund_code;
 };
 
 struct CryptoPaymentStep {
@@ -4302,6 +4309,7 @@ struct ProFeaturesStatus {
 	std::string Prompt{};
 	int64_t SocksProxyCount{};
 	int64_t WireguardProxyCount{};
+	int64_t OpenVpnProxyCount{};
 	bool PlanKnown{};
 	bool Pro{};
 	bool ProFeaturesEnforced{};
@@ -6028,6 +6036,7 @@ struct SolanaPaymentIntentArgs {
 	std::string reference{};
 	std::string plan{};
 	std::optional<std::string> storefront_country;
+	std::optional<bool> shows_refund_code;
 };
 
 struct SolanaPaymentIntentError {
@@ -6045,6 +6054,7 @@ struct SolanaPaymentIntentResult {
 	std::optional<std::string> currency;
 	std::optional<std::string> recipient;
 	std::optional<std::string> spl_token_mint;
+	std::optional<std::string> refund_code;
 };
 
 struct SolanaPaymentUrlArgs {
@@ -12874,6 +12884,9 @@ inline void to_json(nlohmann::json& j, const CreateCryptoPaymentIntentArgs& v) {
 	if (v.storefront_country) {
 		j["storefront_country"] = *v.storefront_country;
 	}
+	if (v.shows_refund_code) {
+		j["shows_refund_code"] = *v.shows_refund_code;
+	}
 }
 inline void from_json(const nlohmann::json& j, CreateCryptoPaymentIntentArgs& v) {
 	if (!j.is_object()) {
@@ -12897,6 +12910,11 @@ inline void from_json(const nlohmann::json& j, CreateCryptoPaymentIntentArgs& v)
 		it->get_to(tmp);
 		v.storefront_country = std::move(tmp);
 	}
+	if (auto it = j.find("shows_refund_code"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.shows_refund_code = std::move(tmp);
+	}
 }
 
 inline void to_json(nlohmann::json& j, const CreateDataCryptoPaymentIntentArgs& v) {
@@ -12905,6 +12923,9 @@ inline void to_json(nlohmann::json& j, const CreateDataCryptoPaymentIntentArgs& 
 	j["item_id"] = v.item_id;
 	j["network_name"] = v.network_name;
 	j["email"] = v.email;
+	if (v.shows_refund_code) {
+		j["shows_refund_code"] = *v.shows_refund_code;
+	}
 }
 inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs& v) {
 	if (!j.is_object()) {
@@ -12921,6 +12942,11 @@ inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs
 	}
 	if (auto it = j.find("email"); it != j.end() && !it->is_null()) {
 		it->get_to(v.email);
+	}
+	if (auto it = j.find("shows_refund_code"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.shows_refund_code = std::move(tmp);
 	}
 }
 
@@ -13100,6 +13126,7 @@ inline void to_json(nlohmann::json& j, const CryptoInvoiceState& v) {
 		j["steps"] = *v.steps;
 	}
 	j["balance_code"] = v.balance_code;
+	j["refund_code"] = v.refund_code;
 	j["refreshing"] = v.refreshing;
 	j["error_code"] = v.error_code;
 	j["error_message"] = v.error_message;
@@ -13193,6 +13220,9 @@ inline void from_json(const nlohmann::json& j, CryptoInvoiceState& v) {
 	}
 	if (auto it = j.find("balance_code"); it != j.end() && !it->is_null()) {
 		it->get_to(v.balance_code);
+	}
+	if (auto it = j.find("refund_code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.refund_code);
 	}
 	if (auto it = j.find("refreshing"); it != j.end() && !it->is_null()) {
 		it->get_to(v.refreshing);
@@ -13381,6 +13411,9 @@ inline void to_json(nlohmann::json& j, const CryptoPaymentStatusResult& v) {
 	if (v.balance_code) {
 		j["balance_code"] = *v.balance_code;
 	}
+	if (v.refund_code) {
+		j["refund_code"] = *v.refund_code;
+	}
 	if (v.error) {
 		j["error"] = *v.error;
 	}
@@ -13483,6 +13516,11 @@ inline void from_json(const nlohmann::json& j, CryptoPaymentStatusResult& v) {
 		it->get_to(tmp);
 		v.balance_code = std::move(tmp);
 	}
+	if (auto it = j.find("refund_code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refund_code = std::move(tmp);
+	}
 	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
 		CryptoPaymentError tmp{};
 		it->get_to(tmp);
@@ -13497,6 +13535,9 @@ inline void to_json(nlohmann::json& j, const CryptoPaymentIntentResult& v) {
 	}
 	if (v.status_token) {
 		j["status_token"] = *v.status_token;
+	}
+	if (v.refund_code) {
+		j["refund_code"] = *v.refund_code;
 	}
 	if (v.asset) {
 		j["asset"] = *v.asset;
@@ -13575,6 +13616,11 @@ inline void from_json(const nlohmann::json& j, CryptoPaymentIntentResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.status_token = std::move(tmp);
+	}
+	if (auto it = j.find("refund_code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refund_code = std::move(tmp);
 	}
 	if (auto it = j.find("asset"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -13687,6 +13733,9 @@ inline void to_json(nlohmann::json& j, const CryptoPaymentStatusArgs& v) {
 	j = nlohmann::json::object();
 	j["intent_id"] = v.intent_id;
 	j["status_token"] = v.status_token;
+	if (v.shows_refund_code) {
+		j["shows_refund_code"] = *v.shows_refund_code;
+	}
 }
 inline void from_json(const nlohmann::json& j, CryptoPaymentStatusArgs& v) {
 	if (!j.is_object()) {
@@ -13697,6 +13746,11 @@ inline void from_json(const nlohmann::json& j, CryptoPaymentStatusArgs& v) {
 	}
 	if (auto it = j.find("status_token"); it != j.end() && !it->is_null()) {
 		it->get_to(v.status_token);
+	}
+	if (auto it = j.find("shows_refund_code"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.shows_refund_code = std::move(tmp);
 	}
 }
 
@@ -18358,6 +18412,7 @@ inline void to_json(nlohmann::json& j, const ProFeaturesStatus& v) {
 	j["Prompt"] = v.Prompt;
 	j["SocksProxyCount"] = v.SocksProxyCount;
 	j["WireguardProxyCount"] = v.WireguardProxyCount;
+	j["OpenVpnProxyCount"] = v.OpenVpnProxyCount;
 	j["PlanKnown"] = v.PlanKnown;
 	j["Pro"] = v.Pro;
 	j["ProFeaturesEnforced"] = v.ProFeaturesEnforced;
@@ -18374,6 +18429,9 @@ inline void from_json(const nlohmann::json& j, ProFeaturesStatus& v) {
 	}
 	if (auto it = j.find("WireguardProxyCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.WireguardProxyCount);
+	}
+	if (auto it = j.find("OpenVpnProxyCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.OpenVpnProxyCount);
 	}
 	if (auto it = j.find("PlanKnown"); it != j.end() && !it->is_null()) {
 		it->get_to(v.PlanKnown);
@@ -26282,6 +26340,9 @@ inline void to_json(nlohmann::json& j, const SolanaPaymentIntentArgs& v) {
 	if (v.storefront_country) {
 		j["storefront_country"] = *v.storefront_country;
 	}
+	if (v.shows_refund_code) {
+		j["shows_refund_code"] = *v.shows_refund_code;
+	}
 }
 inline void from_json(const nlohmann::json& j, SolanaPaymentIntentArgs& v) {
 	if (!j.is_object()) {
@@ -26297,6 +26358,11 @@ inline void from_json(const nlohmann::json& j, SolanaPaymentIntentArgs& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.storefront_country = std::move(tmp);
+	}
+	if (auto it = j.find("shows_refund_code"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.shows_refund_code = std::move(tmp);
 	}
 }
 
@@ -26350,6 +26416,9 @@ inline void to_json(nlohmann::json& j, const SolanaPaymentIntentResult& v) {
 	if (v.spl_token_mint) {
 		j["spl_token_mint"] = *v.spl_token_mint;
 	}
+	if (v.refund_code) {
+		j["refund_code"] = *v.refund_code;
+	}
 }
 inline void from_json(const nlohmann::json& j, SolanaPaymentIntentResult& v) {
 	if (!j.is_object()) {
@@ -26399,6 +26468,11 @@ inline void from_json(const nlohmann::json& j, SolanaPaymentIntentResult& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.spl_token_mint = std::move(tmp);
+	}
+	if (auto it = j.find("refund_code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refund_code = std::move(tmp);
 	}
 }
 
@@ -30008,6 +30082,7 @@ public:
 	void requote() const;
 	bool resume() const;
 	void setPaymentMethod(const std::string& method) const;
+	void setShowsRefundCode(bool shows_refund_code) const;
 	void start() const;
 	void startInvoice(const std::string& asset, const std::string& plan, const std::string& item_id, const std::string& storefront_country) const;
 	void stop() const;
@@ -43750,6 +43825,9 @@ inline bool CryptoInvoiceViewController::resume() const {
 }
 inline void CryptoInvoiceViewController::setPaymentMethod(const std::string& method) const {
 	urnet_crypto_invoice_view_controller_set_payment_method(handle(), method.c_str());
+}
+inline void CryptoInvoiceViewController::setShowsRefundCode(bool shows_refund_code) const {
+	urnet_crypto_invoice_view_controller_set_shows_refund_code(handle(), shows_refund_code);
 }
 inline void CryptoInvoiceViewController::start() const {
 	urnet_crypto_invoice_view_controller_start(handle());

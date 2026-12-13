@@ -796,6 +796,7 @@ public interface Raw extends Library {
   void urnet_crypto_invoice_view_controller_requote(long a0);
   byte urnet_crypto_invoice_view_controller_resume(long a0);
   void urnet_crypto_invoice_view_controller_set_payment_method(long a0, String a1);
+  void urnet_crypto_invoice_view_controller_set_shows_refund_code(long a0, byte a1);
   void urnet_crypto_invoice_view_controller_start(long a0);
   void urnet_crypto_invoice_view_controller_start_invoice(long a0, String a1, String a2, String a3, String a4);
   void urnet_crypto_invoice_view_controller_stop(long a0);
