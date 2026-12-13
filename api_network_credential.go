@@ -361,7 +361,10 @@ func (self *Api) apiRequestPath(requestUrl string) (string, bool) {
 // the network carries the network credential, even when the caller read the
 // device's client token; a session-renewing route (apiSessionRenewingRoutes)
 // carries the network credential or none; every other request carries byJwt
-// unchanged.
+// unchanged. Without the network credential an admin request is refused
+// before anything is sent, so the refusal is marked as one
+// (connect.RequestNotSentError): a keyed call's operation ends with it at
+// once, rather than retrying it as an unknown outcome until its deadline.
 func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (string, error) {
 	path, ok := self.apiRequestPath(requestUrl)
 	if ok && apiSessionRenewingRoutes[method+" "+path] {
@@ -379,7 +382,7 @@ func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (s
 	if networkByJwt := self.networkCredential(); networkByJwt != "" {
 		return networkByJwt, nil
 	}
-	return "", fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)
+	return "", &connect.RequestNotSentError{Err: fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)}
 }
 
 // The request seams every API call goes through. Each sends the credential

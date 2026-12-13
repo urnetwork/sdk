@@ -880,7 +880,10 @@ func TestEveryApiCallSendsTheCredentialItsRouteNeeds(t *testing.T) {
 
 // A device that an embed backend provisioned holds only its client token. No
 // admin call is sent at all: each fails with ErrNetworkCredentialRequired and
-// never falls back to the client token. Every other call works as before.
+// never falls back to the client token. A keyed call fails with the refusal as
+// it is: nothing was sent, so its operation neither retries it as an unknown
+// outcome nor reports a call that may have taken effect. Every other call
+// works as before.
 func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 	ctx, api, requests := newCredentialRecordingApi(t)
 	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "embed")
@@ -895,6 +898,9 @@ func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 			if c.sends == sendsNetwork {
 				if !errors.Is(err, ErrNetworkCredentialRequired) {
 					t.Fatalf("err = %v, want ErrNetworkCredentialRequired", err)
+				}
+				if errors.Is(err, connect.ErrIdempotentOperationFailed) {
+					t.Fatalf("the refusal before sending was reported as an operation that may have taken effect: %v", err)
 				}
 				if !strings.Contains(err.Error(), method+" "+c.path) {
 					t.Fatalf("the refusal does not name the route: %v", err)

@@ -1012,10 +1012,18 @@ type NetworkCreateResultError struct {
 	Message string `json:"message"`
 }
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, and is answered with the network the first
+// request created, its token and a seedphrase sign-up's phrase included,
+// rather than making a second network for a seedphrase sign-up, which loses
+// the first phrase with its answer, or refusing any other sign-up's retry with
+// a 409. A user who tries again calls again, with a new key.
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
 	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
-		httpPostRaw := sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw())
+		// the key sits under the refusal readers, so it sees the transport's
+		// own outcome
+		httpPostRaw := sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()))
 		if networkCreate != nil && networkCreate.ResultErrors {
 			// a coded refusal keeps its 401, with the result as the body
 			httpPostRaw = codedRefusalResult(httpPostRaw)
@@ -2687,6 +2695,11 @@ type AccountPreferencesSetError struct {
 
 type AccountPreferencesSetCallback connect.ApiCallback[*AccountPreferencesSetResult]
 
+// One call is one operation: a request whose answer is lost is retried with
+// the call's idempotency key, and is answered with the preferences the first
+// request set, rather than ProductUpdatesEmailErrorRateLimited once it mailed
+// the address's confirmation. A user who changes them again calls again, with
+// a new key.
 func (self *Api) AccountPreferencesUpdate(
 	accountPreferences *AccountPreferencesSetArgs,
 	callback AccountPreferencesSetCallback,
@@ -2694,7 +2707,7 @@ func (self *Api) AccountPreferencesUpdate(
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/preferences/set-preferences", self.apiUrl),
 			accountPreferences,
 			self.GetByJwt(),
