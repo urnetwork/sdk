@@ -109,6 +109,13 @@ func (self *NetworkSpace) startExtenderRelease() {
 
 	blockSettings := defaultExtenderBlockReportSettings()
 	blockSettings.Post = settings.Post
+	blockSettings.Receipts = func(identity extenderReleaseIdentity) []string {
+		receipts, offered := fetcher.boundReceipts()
+		if offered != identity {
+			return nil
+		}
+		return receipts
+	}
 	blockSettings.ControlProbe = self.askExtenderControl
 	blockSettings.Attempt = func(ctx context.Context, suspect connect.ExtenderBlockSuspect) string {
 		return directory.AttemptBlockSuspect(ctx, suspect, func(ctx context.Context, extenderConfig *connect.ExtenderConfig) error {
