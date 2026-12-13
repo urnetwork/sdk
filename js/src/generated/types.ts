@@ -684,6 +684,7 @@ export interface AuthNetworkClientError {
   no_unique_supply?: boolean;
   no_residential_supply?: boolean;
   wg_preshared_key_unavailable?: boolean;
+  openvpn_unavailable?: boolean;
   code?: string;
   message: string;
   client_limit_prompt?: string;
@@ -712,6 +713,8 @@ export interface ProxyConfig {
   https_require_auth: boolean;
   enable_wg: boolean;
   wg_preshared_key?: boolean;
+  enable_openvpn?: boolean;
+  openvpn_transport?: string;
   unique_exit?: boolean;
   unique_exit_replace?: string;
   exit_class?: string;

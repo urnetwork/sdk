@@ -2422,6 +2422,8 @@ struct ProxyConfig {
 	bool https_require_auth{};
 	bool enable_wg{};
 	std::optional<bool> wg_preshared_key;
+	std::optional<bool> enable_openvpn;
+	std::optional<std::string> openvpn_transport;
 	std::optional<bool> unique_exit;
 	std::optional<std::string> unique_exit_replace;
 	std::optional<std::string> exit_class;
@@ -2449,6 +2451,7 @@ struct AuthNetworkClientError {
 	std::optional<bool> no_unique_supply;
 	std::optional<bool> no_residential_supply;
 	std::optional<bool> wg_preshared_key_unavailable;
+	std::optional<bool> openvpn_unavailable;
 	std::optional<std::string> code;
 	std::string message{};
 	std::optional<std::string> client_limit_prompt;
@@ -9947,6 +9950,12 @@ inline void to_json(nlohmann::json& j, const ProxyConfig& v) {
 	if (v.wg_preshared_key) {
 		j["wg_preshared_key"] = *v.wg_preshared_key;
 	}
+	if (v.enable_openvpn) {
+		j["enable_openvpn"] = *v.enable_openvpn;
+	}
+	if (v.openvpn_transport) {
+		j["openvpn_transport"] = *v.openvpn_transport;
+	}
 	if (v.unique_exit) {
 		j["unique_exit"] = *v.unique_exit;
 	}
@@ -9992,6 +10001,16 @@ inline void from_json(const nlohmann::json& j, ProxyConfig& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.wg_preshared_key = std::move(tmp);
+	}
+	if (auto it = j.find("enable_openvpn"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.enable_openvpn = std::move(tmp);
+	}
+	if (auto it = j.find("openvpn_transport"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.openvpn_transport = std::move(tmp);
 	}
 	if (auto it = j.find("unique_exit"); it != j.end() && !it->is_null()) {
 		bool tmp{};
@@ -10124,6 +10143,9 @@ inline void to_json(nlohmann::json& j, const AuthNetworkClientError& v) {
 	if (v.wg_preshared_key_unavailable) {
 		j["wg_preshared_key_unavailable"] = *v.wg_preshared_key_unavailable;
 	}
+	if (v.openvpn_unavailable) {
+		j["openvpn_unavailable"] = *v.openvpn_unavailable;
+	}
 	if (v.code) {
 		j["code"] = *v.code;
 	}
@@ -10158,6 +10180,11 @@ inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v) {
 		bool tmp{};
 		it->get_to(tmp);
 		v.wg_preshared_key_unavailable = std::move(tmp);
+	}
+	if (auto it = j.find("openvpn_unavailable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.openvpn_unavailable = std::move(tmp);
 	}
 	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
 		std::string tmp{};

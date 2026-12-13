@@ -32,6 +32,18 @@ type ProxyConfig struct {
 	// (AuthNetworkClientError.WgPresharedKeyUnavailable), and the config is
 	// shown only in its answer.
 	WgPresharedKey bool `json:"wg_preshared_key,omitempty"`
+	// Asks for an OpenVPN profile for the proxy. Pro only: without Pro the
+	// create is refused with AuthNetworkClientError.UpgradeRequired, and when
+	// no proxy host serves OpenVPN with
+	// AuthNetworkClientError.OpenVpnUnavailable. A proxy carries WireGuard or
+	// OpenVPN, not both, so with EnableWg the create is refused. The profile
+	// is shown only in the create's answer, as
+	// `proxy_config_result.openvpn_profile`, which ProxyConfigResult does not
+	// decode.
+	EnableOpenVpn bool `json:"enable_openvpn,omitempty"`
+	// With EnableOpenVpn: the one transport the profile carries, "udp" (the
+	// server's default when empty) or "tcp", for networks that block UDP.
+	OpenVpnTransport string `json:"openvpn_transport,omitempty"`
 
 	// UniqueExit pins the proxy to one exit whose egress IP no other active
 	// unique-exit proxy of the network uses (server

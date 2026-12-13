@@ -4417,6 +4417,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   no_unique_supply?: boolean
  *   no_residential_supply?: boolean
  *   wg_preshared_key_unavailable?: boolean
+ *   openvpn_unavailable?: boolean
  *   code?: string
  *   message: string
  *   client_limit_prompt?: string
@@ -7259,6 +7260,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   https_require_auth: boolean
  *   enable_wg: boolean
  *   wg_preshared_key?: boolean
+ *   enable_openvpn?: boolean
+ *   openvpn_transport?: string
  *   unique_exit?: boolean
  *   unique_exit_replace?: string
  *   exit_class?: string

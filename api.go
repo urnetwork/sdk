@@ -1156,6 +1156,10 @@ type AuthNetworkClientError struct {
 	// asked for and none can be set right now; nothing was created and neither
 	// the cap nor the creation rate was spent
 	WgPresharedKeyUnavailable bool `json:"wg_preshared_key_unavailable,omitempty"`
+	// an OpenVPN proxy (ProxyConfig.EnableOpenVpn) was asked for and no proxy
+	// host serves OpenVPN right now; nothing was created and neither the cap
+	// nor the creation rate was spent
+	OpenVpnUnavailable bool `json:"openvpn_unavailable,omitempty"`
 	// SessionErrorCodeLimitReached: the network holds its cap of active
 	// sessions and the new client's session would go over it
 	// (api_session_limit.go); else empty
