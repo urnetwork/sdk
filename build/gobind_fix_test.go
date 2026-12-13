@@ -49,7 +49,7 @@ exit 23
 	}
 	buildBytes, err := os.ReadFile(gobindBuild)
 	testingBuildNoError(t, err)
-	if !strings.Contains(string(buildBytes), "github.com/urnetwork/sdk/build/cmd/gobind\n") {
+	if !strings.Contains(string(buildBytes), "github.com/urnetwork/sdk/v2026/build/cmd/gobind\n") {
 		t.Fatalf("gomobile would bind with %s, want sdk/build/cmd/gobind:\n%s", strings.TrimSpace(string(pathBytes)), buildBytes)
 	}
 }
