@@ -1339,6 +1339,10 @@ type ProxyClient struct {
 	ApiPort        int    `json:"api_port"`
 
 	WgConfig *WgConfig `json:"wg_config"`
+	// the proxy's live OpenVPN profiles, the current one first, with their
+	// public fields; only the /network/proxies listing fills it, and it is nil
+	// for a proxy without OpenVPN
+	OpenVpnProfiles *OpenVpnProfileList `json:"openvpn_profiles,omitempty"`
 }
 
 // `model.WgConfig`: the WireGuard leg of a hosted proxy, nil when the plan

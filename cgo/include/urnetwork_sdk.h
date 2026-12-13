@@ -829,6 +829,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROXY_EXIT_STATE_REASON_UNREACHABLE "unreachable"
 #define URNET_PROXY_EXIT_STATE_REASON_VERDICT "verdict"
 #define URNET_PROXY_EXIT_STATE_REPLACING "replacing"
+#define URNET_PROXY_OPEN_VPN_TRANSPORT_TCP "tcp"
+#define URNET_PROXY_OPEN_VPN_TRANSPORT_UDP "udp"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_AUTO "auto"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_MANUAL "manual"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_STRICT "strict"
@@ -6789,6 +6791,27 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   error?: OnboardingError | null
  */
 
+/* OpenVpnProfile (json):
+ *   profile_id: string (uuid) | null
+ *   server_name: string
+ *   port: number
+ *   transport: string
+ *   create_time: string (rfc3339) | null
+ *   expire_time?: string (rfc3339) | null
+ *   ovpn?: string
+ *   ca_cert?: string
+ *   client_cert?: string
+ *   client_key?: string
+ *   tls_crypt_v2_key?: string
+ *   verify_x509_name?: string
+ *   data_cipher?: string
+ *   tls_version_min?: string
+ */
+
+/* OpenVpnProfileList (json):
+ *   = OpenVpnProfile | null[]
+ */
+
 /* OverrideLocalAppIds (json):
  *   Included: StringList | null
  *   Excluded: StringList | null
@@ -7258,6 +7281,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   socks_proxy_port: number
  *   api_port: number
  *   wg_config: WgConfig | null
+ *   openvpn_profiles?: OpenVpnProfileList | null
  */
 
 /* ProxyConfig (json):
@@ -7299,6 +7323,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   auth_token?: string
  *   wg_config?: WgConfig | null
  *   exit?: ProxyExit | null
+ *   openvpn_profile?: OpenVpnProfile | null
  *   http_proxy_auth: ProxyAuthResult | null
  *   socks_proxy_auth: ProxyAuthResult | null
  */

@@ -1973,7 +1973,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1662) ==
+== skipped (1665) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -3106,6 +3106,7 @@ NewNetworkSpaceWithUrls: unmappable: param ctx: external type context.Context
 NewNetworkSpaceWithUrlsOnExtenderHost: unmappable: param ctx: external type context.Context
 NewNetworkUserUserAuthList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewNetworkUserViewControllerWithApi: unmappable: param ctx: external type context.Context
+NewOpenVpnProfileList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewPlatformDeviceLocal: skipped: platform constructor (macOS parity: ignored)
 NewPlatformDeviceLocalWithDefaults: unmappable: param generatorFunc: func type
 NewPlatformDeviceLocalWithKeyMaterial: unmappable: param generatorFunc: func type
@@ -3172,6 +3173,8 @@ OnboardingOffer: data: crosses as json
 OnboardingOfferIssueArgs: data: crosses as json
 OnboardingOfferIssueCallback: callback interface: crosses as c function pointer
 OnboardingOfferIssueResult: data: crosses as json
+OpenVpnProfile: data: crosses as json
+OpenVpnProfileList: data: crosses as json
 OverrideLocalAppIds: data: crosses as json
 OverrideLocalAppIdsRpc: skipped: rpc gob internal (macOS parity: ignored)
 PacketBatch.Get: skipped: manual export urnet_packet_batch_get

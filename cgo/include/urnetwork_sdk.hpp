@@ -888,6 +888,8 @@ inline constexpr const char* ProxyExitStateReasonOffline = "offline";
 inline constexpr const char* ProxyExitStateReasonUnreachable = "unreachable";
 inline constexpr const char* ProxyExitStateReasonVerdict = "verdict";
 inline constexpr const char* ProxyExitStateReplacing = "replacing";
+inline constexpr const char* ProxyOpenVpnTransportTcp = "tcp";
+inline constexpr const char* ProxyOpenVpnTransportUdp = "udp";
 inline constexpr const char* ProxyUniqueExitReplaceAuto = "auto";
 inline constexpr const char* ProxyUniqueExitReplaceManual = "manual";
 inline constexpr const char* ProxyUniqueExitReplaceStrict = "strict";
@@ -1383,6 +1385,7 @@ struct ProxyDeviceState;
 struct ProxyConfig;
 struct AuthNetworkClientArgs;
 struct AuthNetworkClientError;
+struct OpenVpnProfile;
 struct ProxyAuthResult;
 struct ProxyExit;
 struct WgConfig;
@@ -1919,6 +1922,7 @@ using NetworkMenuListenerGroupList = std::vector<NetworkMenuListenerGroup>;
 using NetworkPeerList = std::vector<NetworkPeer>;
 using NetworkSpaceList = std::vector<nlohmann::json>;
 using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
+using OpenVpnProfileList = std::vector<OpenVpnProfile>;
 using PointsLeaderboardRowList = std::vector<PointsLeaderboardRow>;
 using PostQuantumIdentityRowList = std::vector<PostQuantumIdentityRow>;
 using ProbeResultList = std::vector<ProbeResult>;
@@ -2458,6 +2462,23 @@ struct AuthNetworkClientError {
 	std::optional<std::string> client_limit_prompt;
 };
 
+struct OpenVpnProfile {
+	std::optional<std::string> profile_id;
+	std::string server_name{};
+	int64_t port{};
+	std::string transport{};
+	std::optional<std::string> create_time;
+	std::optional<std::string> expire_time;
+	std::optional<std::string> ovpn;
+	std::optional<std::string> ca_cert;
+	std::optional<std::string> client_cert;
+	std::optional<std::string> client_key;
+	std::optional<std::string> tls_crypt_v2_key;
+	std::optional<std::string> verify_x509_name;
+	std::optional<std::string> data_cipher;
+	std::optional<std::string> tls_version_min;
+};
+
 struct ProxyAuthResult {
 	std::string username{};
 	std::string password{};
@@ -2508,6 +2529,7 @@ struct ProxyConfigResult {
 	std::optional<std::string> auth_token;
 	std::optional<WgConfig> wg_config;
 	std::optional<ProxyExit> exit;
+	std::optional<OpenVpnProfile> openvpn_profile;
 	std::optional<ProxyAuthResult> http_proxy_auth;
 	std::optional<ProxyAuthResult> socks_proxy_auth;
 };
@@ -4466,6 +4488,7 @@ struct ProxyClient {
 	int64_t socks_proxy_port{};
 	int64_t api_port{};
 	std::optional<WgConfig> wg_config;
+	std::optional<OpenVpnProfileList> openvpn_profiles;
 };
 
 struct NetworkClientInfo {
@@ -6720,6 +6743,8 @@ inline void to_json(nlohmann::json& j, const AuthNetworkClientArgs& v);
 inline void from_json(const nlohmann::json& j, AuthNetworkClientArgs& v);
 inline void to_json(nlohmann::json& j, const AuthNetworkClientError& v);
 inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v);
+inline void to_json(nlohmann::json& j, const OpenVpnProfile& v);
+inline void from_json(const nlohmann::json& j, OpenVpnProfile& v);
 inline void to_json(nlohmann::json& j, const ProxyAuthResult& v);
 inline void from_json(const nlohmann::json& j, ProxyAuthResult& v);
 inline void to_json(nlohmann::json& j, const ProxyExit& v);
@@ -10211,6 +10236,115 @@ inline void from_json(const nlohmann::json& j, AuthNetworkClientError& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const OpenVpnProfile& v) {
+	j = nlohmann::json::object();
+	if (v.profile_id) {
+		j["profile_id"] = *v.profile_id;
+	}
+	j["server_name"] = v.server_name;
+	j["port"] = v.port;
+	j["transport"] = v.transport;
+	if (v.create_time) {
+		j["create_time"] = *v.create_time;
+	}
+	if (v.expire_time) {
+		j["expire_time"] = *v.expire_time;
+	}
+	if (v.ovpn) {
+		j["ovpn"] = *v.ovpn;
+	}
+	if (v.ca_cert) {
+		j["ca_cert"] = *v.ca_cert;
+	}
+	if (v.client_cert) {
+		j["client_cert"] = *v.client_cert;
+	}
+	if (v.client_key) {
+		j["client_key"] = *v.client_key;
+	}
+	if (v.tls_crypt_v2_key) {
+		j["tls_crypt_v2_key"] = *v.tls_crypt_v2_key;
+	}
+	if (v.verify_x509_name) {
+		j["verify_x509_name"] = *v.verify_x509_name;
+	}
+	if (v.data_cipher) {
+		j["data_cipher"] = *v.data_cipher;
+	}
+	if (v.tls_version_min) {
+		j["tls_version_min"] = *v.tls_version_min;
+	}
+}
+inline void from_json(const nlohmann::json& j, OpenVpnProfile& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("profile_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.profile_id = std::move(tmp);
+	}
+	if (auto it = j.find("server_name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.server_name);
+	}
+	if (auto it = j.find("port"); it != j.end() && !it->is_null()) {
+		it->get_to(v.port);
+	}
+	if (auto it = j.find("transport"); it != j.end() && !it->is_null()) {
+		it->get_to(v.transport);
+	}
+	if (auto it = j.find("create_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.create_time = std::move(tmp);
+	}
+	if (auto it = j.find("expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.expire_time = std::move(tmp);
+	}
+	if (auto it = j.find("ovpn"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ovpn = std::move(tmp);
+	}
+	if (auto it = j.find("ca_cert"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.ca_cert = std::move(tmp);
+	}
+	if (auto it = j.find("client_cert"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_cert = std::move(tmp);
+	}
+	if (auto it = j.find("client_key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_key = std::move(tmp);
+	}
+	if (auto it = j.find("tls_crypt_v2_key"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.tls_crypt_v2_key = std::move(tmp);
+	}
+	if (auto it = j.find("verify_x509_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.verify_x509_name = std::move(tmp);
+	}
+	if (auto it = j.find("data_cipher"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.data_cipher = std::move(tmp);
+	}
+	if (auto it = j.find("tls_version_min"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.tls_version_min = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ProxyAuthResult& v) {
 	j = nlohmann::json::object();
 	j["username"] = v.username;
@@ -10416,6 +10550,9 @@ inline void to_json(nlohmann::json& j, const ProxyConfigResult& v) {
 	if (v.exit) {
 		j["exit"] = *v.exit;
 	}
+	if (v.openvpn_profile) {
+		j["openvpn_profile"] = *v.openvpn_profile;
+	}
 	if (v.http_proxy_auth) {
 		j["http_proxy_auth"] = *v.http_proxy_auth;
 	}
@@ -10522,6 +10659,11 @@ inline void from_json(const nlohmann::json& j, ProxyConfigResult& v) {
 		ProxyExit tmp{};
 		it->get_to(tmp);
 		v.exit = std::move(tmp);
+	}
+	if (auto it = j.find("openvpn_profile"); it != j.end() && !it->is_null()) {
+		OpenVpnProfile tmp{};
+		it->get_to(tmp);
+		v.openvpn_profile = std::move(tmp);
 	}
 	if (auto it = j.find("http_proxy_auth"); it != j.end() && !it->is_null()) {
 		ProxyAuthResult tmp{};
@@ -19040,6 +19182,9 @@ inline void to_json(nlohmann::json& j, const ProxyClient& v) {
 	if (v.wg_config) {
 		j["wg_config"] = *v.wg_config;
 	}
+	if (v.openvpn_profiles) {
+		j["openvpn_profiles"] = *v.openvpn_profiles;
+	}
 }
 inline void from_json(const nlohmann::json& j, ProxyClient& v) {
 	if (!j.is_object()) {
@@ -19107,6 +19252,11 @@ inline void from_json(const nlohmann::json& j, ProxyClient& v) {
 		WgConfig tmp{};
 		it->get_to(tmp);
 		v.wg_config = std::move(tmp);
+	}
+	if (auto it = j.find("openvpn_profiles"); it != j.end() && !it->is_null()) {
+		OpenVpnProfileList tmp{};
+		it->get_to(tmp);
+		v.openvpn_profiles = std::move(tmp);
 	}
 }
 

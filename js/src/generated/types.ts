@@ -95,6 +95,7 @@ export interface ProxyConfigResult {
   auth_token?: string;
   wg_config?: WgConfig | null;
   exit?: ProxyExit | null;
+  openvpn_profile?: OpenVpnProfile | null;
   http_proxy_auth: ProxyAuthResult | null;
   socks_proxy_auth: ProxyAuthResult | null;
 }
@@ -121,6 +122,23 @@ export interface WgConfig {
   preshared_key?: string;
   has_preshared_key?: boolean;
   previous_expire_time?: string | null;
+}
+
+export interface OpenVpnProfile {
+  profile_id: string | null;
+  server_name: string;
+  port: number;
+  transport: string;
+  create_time: string | null;
+  expire_time?: string | null;
+  ovpn?: string;
+  ca_cert?: string;
+  client_cert?: string;
+  client_key?: string;
+  tls_crypt_v2_key?: string;
+  verify_x509_name?: string;
+  data_cipher?: string;
+  tls_version_min?: string;
 }
 
 export interface ApiError {

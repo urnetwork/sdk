@@ -61,6 +61,7 @@ func generateTypes() ([]byte, error) {
 		sdk.ProxyConfigResult{},
 		sdk.ProxyExit{},
 		sdk.WgConfig{},
+		sdk.OpenVpnProfile{},
 
 		/**
 		 * Api types
