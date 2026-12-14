@@ -33330,6 +33330,7 @@ public:
 	std::string links() const;
 	std::string linksForMember(const std::string& expected_member_id) const;
 	std::string linksToReplace(const std::string& request_json) const;
+	std::string list(const std::string& request_json) const;
 	void reconcile(const std::string& approval_id, int64_t index, bool applied) const;
 	void removeLink(const std::string& label) const;
 	void setDefault(const std::string& label) const;
@@ -51048,6 +51049,14 @@ inline std::string SidecarCalendar::linksForMember(const std::string& expected_m
 inline std::string SidecarCalendar::linksToReplace(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_calendar_links_to_replace(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarCalendar::list(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_calendar_list(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
