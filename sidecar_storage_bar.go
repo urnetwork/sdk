@@ -5,6 +5,14 @@
 // selection change. The core owns source accounting and migration selection.
 // A transfer can reach its byte target before verification and source release.
 // No write queue, cache, credential or identifier enters the answer.
+//
+// Incomplete: nothing outside the tests reads the projection yet. The app's
+// Storage().Bar() and AddBarListener (AN-24) wait for storage-sdk's Storage
+// handle, and with it each backend's reader: in process the core's pending
+// migration repos, storage status and the member's Owner role; remotely ur
+// daemon's storage.status and storage.migrations (storage-daemon-migrate).
+// Book().State's and Inbox().Status's receiver (AN-16's Burner part) waits for
+// storage-mail-remote-apps.
 package sdk
 
 import (
