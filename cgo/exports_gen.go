@@ -3398,6 +3398,27 @@ func (self *cAdapterSidecarPresenceSigner) SignWithPresence(messageBase64 string
 	return r0
 }
 
+type cAdapterSidecarRecoveryResultCallback struct {
+	cbResult C.urnet_sidecar_recovery_result_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarRecoveryResultCallback) Result(result *sdk.SidecarRecoveryResult, errParam error) {
+	defer cgoGuard("urnet_sidecar_recovery_result_cb")
+	result_ := cJson(result, "urnet_sidecar_recovery_result_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sidecar_recovery_result(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSidecarRemoteHarnessesListener struct {
 	cbOnChange C.urnet_sidecar_remote_harnesses_cb
 	userData   unsafe.Pointer
@@ -26428,6 +26449,20 @@ func urnet_sidecar_open_ssh(self C.uint64_t, host *C.char, user *C.char, cols C.
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_recover_with_code
+func urnet_sidecar_recover_with_code(self C.uint64_t, words *C.uint8_t, words_len C.int32_t, callback_result C.urnet_sidecar_recovery_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_recover_with_code")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_recover_with_code")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarRecoveryResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarRecoveryResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.RecoverWithCode(goBytes(words, words_len), callback_)
+}
+
 //export urnet_sidecar_remote_harnesses
 func urnet_sidecar_remote_harnesses(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_remote_harnesses")
@@ -26706,6 +26741,20 @@ func urnet_sidecar_approvals_add_pending_listener(self C.uint64_t, listener_appr
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_approvals_create_recovery_code
+func urnet_sidecar_approvals_create_recovery_code(self C.uint64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_approvals_create_recovery_code")
+	self_, ok := resolveHandle[*sdk.SidecarApprovals](uint64(self), "urnet_sidecar_approvals_create_recovery_code")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CreateRecoveryCode(callback_)
+}
+
 //export urnet_sidecar_approvals_decide
 func urnet_sidecar_approvals_decide(self C.uint64_t, approvalId *C.char, decision *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_approvals_decide")
@@ -26955,13 +27004,13 @@ func urnet_sidecar_calendar_set_link(self C.uint64_t, requestJson *C.char, outEr
 }
 
 //export urnet_sidecar_compute_accept_terms
-func urnet_sidecar_compute_accept_terms(self C.uint64_t, versionText *C.char, outError **C.char) C.bool {
+func urnet_sidecar_compute_accept_terms(self C.uint64_t, version *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_compute_accept_terms")
 	self_, ok := resolveHandle[*sdk.SidecarCompute](uint64(self), "urnet_sidecar_compute_accept_terms")
 	if !ok {
 		return C.bool(false)
 	}
-	err := self_.AcceptTerms(goString(versionText))
+	err := self_.AcceptTerms(goString(version))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
