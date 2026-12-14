@@ -179,7 +179,8 @@ func TestAndroidAppLinkOnlyWhenVerified(t *testing.T) {
 }
 
 // Without a local core every act answers ErrSidecarComputeNotBuilt and sends nothing to a daemon; with one but no
-// browser seam a sign-in is refused before anything is read; connection_request's answers are unbuilt.
+// browser seam a sign-in is refused before anything is read; an answer that does not read is refused, and one to no card
+// that waits is not found.
 func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 	daemon := newTestComputeDaemon(nil)
 	for _, owner := range []*Sidecar{{}, {remote: daemon}} {
@@ -219,8 +220,15 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 		!errors.Is(err, sidecar.ErrComputeComponentUnavailable) && !errors.Is(err, sidecar.ErrConnectRefused) {
 		t.Errorf("an unenrolled Sidecar's connect: %v", err)
 	}
-	if err := connections.Answer("request", `{}`); !errors.Is(err, errSidecarConnectionRequestUnbuilt) {
-		t.Errorf("an answer: %v", err)
+	if err := connections.Answer("request", `{"answer":"connected","label":"personal","token":"planted"}`); !errors.Is(err, errSidecarConnectRequest) {
+		t.Errorf("an answer with a field it does not take: %v", err)
+	}
+	if err := connections.Answer("", `{"answer":"declined"}`); !errors.Is(err, errSidecarConnectRequest) {
+		t.Errorf("an answer to no request: %v", err)
+	}
+	if err := connections.Answer(sidecar.NewId().String(), `{"answer":"declined"}`); !errors.Is(err, sidecar.ErrConnectionRequestNotFound) &&
+		!errors.Is(err, sidecar.ErrComputeComponentUnavailable) {
+		t.Errorf("an answer to a card that does not wait: %v", err)
 	}
 	local.SetConnectHost(nil)
 	if connections.host() != nil {

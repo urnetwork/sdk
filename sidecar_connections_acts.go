@@ -17,8 +17,10 @@
 //	Disconnect(label)        the connection's tokens ended, the calendar links that name it removed with its repo
 //	                         (§25.6): what ur disconnect does once the person confirmed it, here confirmed in the app's
 //	                         UI; not_revoked where a token could not be ended, nothing removed
-//	Answer(requestId, json)  the person's answer to an agent's connection_request: connection_request is not built
-//	                         yet, so every answer is refused unbuilt
+//	Answer(requestId, json)  the person's answer to an agent's connection_request card (the core's oauth_request.go),
+//	                         json {"answer": "connected" | "declined" | "disclosure_required", "label"}: connected names
+//	                         the member's connection that now holds what the card asked, which the core holds it to;
+//	                         ErrConnectionRequestNotFound where no card waits under the id
 //
 // The browser seam is the one the app sets with Sidecar.SetConnectHost (sidecar_compute_host.go): its Open runs a
 // sign-in's page, on requestJson {"url", "redirect_uri", "expires_at_ms"}, answering the callback its session captured,
@@ -55,8 +57,6 @@ var (
 	errSidecarConnectRequest = errors.New("connections: the request does not read")
 	// The browser seam answered no callback: the person left the sign-in.
 	errSidecarConnectLeft = fmt.Errorf("%w: the sign-in's page was left", sidecar.ErrConnectDeclined)
-	// connection_request is not built yet.
-	errSidecarConnectionRequestUnbuilt = errors.New("connections: unbuilt: an agent's connection_request is not built yet")
 )
 
 // What a sign-in tells the app, once, when it ends (see the file header).
@@ -394,12 +394,23 @@ func (self *SidecarConnections) Disconnect(label string) error {
 	})
 }
 
-// The person's answer to an agent's connection_request: unbuilt (see the file header).
+// The person's answer to an agent's connection_request card, their act in the app (see the file header).
 func (self *SidecarConnections) Answer(requestId string, answerJson string) error {
 	return traceWithError(func() error {
-		if _, err := self.local(); err != nil {
+		local, err := self.local()
+		if err != nil {
 			return err
 		}
-		return errSidecarConnectionRequestUnbuilt
+		answer := &sidecar.ConnectionRequestAnswer{}
+		decoder := json.NewDecoder(bytes.NewReader([]byte(answerJson)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(answer); err != nil || requestId == "" {
+			return errSidecarConnectRequest
+		}
+		component, err := local.ServiceComponent()
+		if err != nil {
+			return err
+		}
+		return component.AnswerConnectionRequest(self.ctx(), sidecar.SidecarActConfirmed, requestId, answer)
 	})
 }
