@@ -1,6 +1,6 @@
 module github.com/urnetwork/sdk/build
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/urnetwork/sdk v0.0.0

@@ -1,6 +1,6 @@
 module github.com/urnetwork/sdk
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/ChainSafe/go-schnorrkel v1.1.0
