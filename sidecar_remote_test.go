@@ -732,6 +732,27 @@ func TestRemoteEnrollmentPreservesMintRefusal(t *testing.T) {
 	}
 }
 
+// A login change after the mint must not send that child's lookup to a different parent.
+func TestRemotePairReadsBindingWithMintCredential(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	device := newTestBoundRemoteDeviceApi(t, daemon)
+	nextToken := credentialTestClientJwt(t, credentialTestOtherNetworkId, "next-login")
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method == sidecar.DaemonMethodPair {
+			device.api.SetByJwt(nextToken)
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	value, err := remote.enrollWithDeviceApi(device.ctx, device.api)
+	checkTestRemoteBoundChild(t, device, 1)
+	if err != nil || value != daemon.sidecarId.String() || device.api.GetByJwt() != nextToken {
+		t.Fatal("pairing did not preserve the minted child's binding and the new login")
+	}
+}
+
 // A pair can commit before status publishes the selected network's new client generation and identity.
 func TestRemotePairWaitsForPublishedIdentity(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)

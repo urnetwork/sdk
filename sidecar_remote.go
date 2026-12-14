@@ -264,7 +264,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 	defer cancel()
 	stop := context.AfterFunc(backend.ctx, cancel)
 	defer stop()
-	sidecarId, err := getPairedSidecarIdentity(readyCtx, deviceApi, child.ClientId, pair)
+	sidecarId, err := getPairedSidecarIdentity(readyCtx, deviceApi, deviceJwt, child.ClientId, pair)
 	if err != nil {
 		if backend.ctx.Err() != nil {
 			return "", errSidecarRemoteClosed
@@ -284,14 +284,14 @@ type sidecarPairedIdentityReply struct {
 	Binding           []byte     `json:"binding"`
 }
 
-// The device's existing bearer reads the stored binding of the child it just minted.
+// Read the binding with the same bearer that minted this child, even if the device signed in again during Pair.
 // The selected network and generation identify a slot; the child's signed binding identifies who owns it.
-func getPairedSidecarIdentity(ctx context.Context, deviceApi *Api, clientId sidecar.Id, pair *sidecarControlPairReply) (sidecar.Id, error) {
+func getPairedSidecarIdentity(ctx context.Context, deviceApi *Api, deviceJwt string, clientId sidecar.Id, pair *sidecarControlPairReply) (sidecar.Id, error) {
 	reply, err := connect.HttpGetWithRawFunction(
 		ctx,
 		deviceApi.getHttpGetRaw(),
 		fmt.Sprintf("%s/sidecar/identity?client_id=%s", deviceApi.apiUrl, clientId.String()),
-		deviceApi.GetByJwt(),
+		deviceJwt,
 		&sidecarPairedIdentityReply{},
 		connect.NewNoopApiCallback[*sidecarPairedIdentityReply](),
 	)
