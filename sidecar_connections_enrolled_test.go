@@ -45,7 +45,7 @@ func requireTestSidecarConnectionsNoCredential(t *testing.T, owner *testTeamEnro
 // binds the read to the verified owner, its admission and the member's consent (the genesis clause) before it reads the
 // member's secret repos; a new member keeps none, so the answer is the verified empty list, never a refusal, and it
 // carries nothing the enrollment used as a credential. With no signed compute policy on the device, browsing offers no
-// service, and the wrapper the app kept refuses once the app closes its Sidecar.
+// service and no disclosure text, and the wrapper the app kept refuses once the app closes its Sidecar.
 func TestSidecarConnectionsListReadsAVerifiedEnrolledOwner(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
@@ -67,6 +67,14 @@ func TestSidecarConnectionsListReadsAVerifiedEnrolledOwner(t *testing.T) {
 	unread := errors.Is(err, sidecar.ErrComputePolicyUnread) && services == ""
 	if !unread && (err != nil || services != "[]") {
 		t.Fatalf("with no signed compute policy Services gave %q, %v after %d reads", services, err, reads)
+	}
+	// Nor is there disclosure text to show: the read refuses rather than answer an empty catalogue.
+	disclosed, reads, err := readTestSidecarConnectionsEnrolled(ctx, func() (string, error) {
+		return connections.ServicesWithDisclosures("fr-CA")
+	})
+	if disclosed != "" ||
+		!(errors.Is(err, sidecar.ErrComputePolicyUnread) || errors.Is(err, sidecar.ErrComputeDisclosurePolicyUnavailable)) {
+		t.Fatalf("with no signed compute policy ServicesWithDisclosures gave %q, %v after %d reads", disclosed, err, reads)
 	}
 
 	closeCtx, closeCancel := context.WithTimeout(context.Background(), testSidecarTimeout)
