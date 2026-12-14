@@ -14,20 +14,14 @@ import (
 	"testing"
 )
 
-const (
-	testOpenVpnProxyClientId     = "019b1a2c-0000-7000-8000-000000000101"
-	testOpenVpnProfileId         = "019b1a2c-0000-7000-8000-000000000102"
-	testOpenVpnPreviousProfileId = "019b1a2c-0000-7000-8000-000000000103"
-)
-
 // A create's answer with an OpenVPN profile, every field set, as the server
-// sends it. All values are synthetic.
+// sends it. All values are synthetic; the ids are proxy_openvpn_json_test.go's.
 const testOpenVpnCreateAnswer = `{
 	"by_client_jwt": "synthetic-client-jwt",
-	"client_id": "` + testOpenVpnProxyClientId + `",
+	"client_id": "` + testOpenVpnClientId + `",
 	"proxy_config_result": {
 		"keepalive_seconds": 60,
-		"client_id": "` + testOpenVpnProxyClientId + `",
+		"client_id": "` + testOpenVpnClientId + `",
 		"proxy_host": "proxy.example",
 		"auth_token": "synthetic-auth-token",
 		"openvpn_profile": {
@@ -52,14 +46,14 @@ const testOpenVpnCreateAnswer = `{
 // one it replaced, public fields only, as the server sends it.
 const testOpenVpnProxiesListing = `{
 	"clients": [{
-		"client_id": "` + testOpenVpnProxyClientId + `",
+		"client_id": "` + testOpenVpnClientId + `",
 		"proxy_client": {
-			"client_id": "` + testOpenVpnProxyClientId + `",
+			"client_id": "` + testOpenVpnClientId + `",
 			"auth_token": "synthetic-auth-token",
 			"wg_config": null,
 			"openvpn_profiles": [
 				{"profile_id": "` + testOpenVpnProfileId + `", "server_name": "proxy.example", "port": 1194, "transport": "tcp", "create_time": "2026-12-10T16:47:40Z"},
-				{"profile_id": "` + testOpenVpnPreviousProfileId + `", "server_name": "proxy.example", "port": 1194, "transport": "udp", "create_time": "2026-12-01T09:00:00Z", "expire_time": "2027-01-09T16:47:40Z"}
+				{"profile_id": "` + testOpenVpnReplacedProfileId + `", "server_name": "proxy.example", "port": 1194, "transport": "udp", "create_time": "2026-12-01T09:00:00Z", "expire_time": "2027-01-09T16:47:40Z"}
 			]
 		},
 		"connections": null

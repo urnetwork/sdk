@@ -737,6 +737,8 @@ inline constexpr const char* OnboardingDestinationWidgets = "onboarding/widgets"
 inline constexpr const char* OnboardingOfferStateActive = "active";
 inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
+inline constexpr const char* OpenVpnTransportTcp = "tcp";
+inline constexpr const char* OpenVpnTransportUdp = "udp";
 inline constexpr int64_t PasswordMinLength = 12;
 inline constexpr const char* PaySheetDisclosureCharge = "charge";
 inline constexpr const char* PaySheetDisclosureNone = "";
@@ -888,8 +890,6 @@ inline constexpr const char* ProxyExitStateReasonOffline = "offline";
 inline constexpr const char* ProxyExitStateReasonUnreachable = "unreachable";
 inline constexpr const char* ProxyExitStateReasonVerdict = "verdict";
 inline constexpr const char* ProxyExitStateReplacing = "replacing";
-inline constexpr const char* ProxyOpenVpnTransportTcp = "tcp";
-inline constexpr const char* ProxyOpenVpnTransportUdp = "udp";
 inline constexpr const char* ProxyUniqueExitReplaceAuto = "auto";
 inline constexpr const char* ProxyUniqueExitReplaceManual = "manual";
 inline constexpr const char* ProxyUniqueExitReplaceStrict = "strict";
@@ -1461,6 +1461,9 @@ struct CreateApiKeyArgs;
 struct CreateApiKeyResult;
 struct CreateCryptoPaymentIntentArgs;
 struct CreateDataCryptoPaymentIntentArgs;
+struct CreateProxyOpenVpnProfileArgs;
+struct CreateProxyOpenVpnProfileError;
+struct CreateProxyOpenVpnProfileResult;
 struct CreateProxyWgConfigArgs;
 struct CreateProxyWgConfigError;
 struct CreateProxyWgConfigResult;
@@ -1701,6 +1704,9 @@ struct RemoveWalletError;
 struct RemoveWalletResult;
 struct RevokeNetworkSessionArgs;
 struct RevokeOtherNetworkSessionsArgs;
+struct RevokeProxyOpenVpnProfilesArgs;
+struct RevokeProxyOpenVpnProfilesError;
+struct RevokeProxyOpenVpnProfilesResult;
 struct RotateProxyExitArgs;
 struct RotateProxyExitError;
 struct RotateProxyExitResult;
@@ -2528,8 +2534,8 @@ struct ProxyConfigResult {
 	std::optional<int64_t> api_port;
 	std::optional<std::string> auth_token;
 	std::optional<WgConfig> wg_config;
-	std::optional<ProxyExit> exit;
 	std::optional<OpenVpnProfile> openvpn_profile;
+	std::optional<ProxyExit> exit;
 	std::optional<ProxyAuthResult> http_proxy_auth;
 	std::optional<ProxyAuthResult> socks_proxy_auth;
 };
@@ -3088,6 +3094,25 @@ struct CreateDataCryptoPaymentIntentArgs {
 	std::string network_name{};
 	std::string email{};
 	std::optional<bool> shows_refund_code;
+};
+
+struct CreateProxyOpenVpnProfileArgs {
+	std::optional<std::string> client_id;
+	std::optional<std::string> transport;
+	std::optional<bool> revoke_previous;
+};
+
+struct CreateProxyOpenVpnProfileError {
+	std::optional<bool> rate_limited;
+	std::optional<bool> upgrade_required;
+	std::optional<bool> unavailable;
+	std::string message{};
+};
+
+struct CreateProxyOpenVpnProfileResult {
+	std::optional<OpenVpnProfile> openvpn_profile;
+	std::optional<std::string> previous_expire_time;
+	std::optional<CreateProxyOpenVpnProfileError> error;
 };
 
 struct CreateProxyWgConfigArgs {
@@ -5388,6 +5413,20 @@ struct RevokeOtherNetworkSessionsArgs {
 	std::optional<std::string> operation_id;
 };
 
+struct RevokeProxyOpenVpnProfilesArgs {
+	std::optional<std::string> client_id;
+	std::optional<std::string> profile_id;
+};
+
+struct RevokeProxyOpenVpnProfilesError {
+	std::string message{};
+};
+
+struct RevokeProxyOpenVpnProfilesResult {
+	std::optional<IdList> revoked_profile_ids;
+	std::optional<RevokeProxyOpenVpnProfilesError> error;
+};
+
 struct RotateProxyExitArgs {
 	std::optional<std::string> client_id;
 };
@@ -6895,6 +6934,12 @@ inline void to_json(nlohmann::json& j, const CreateCryptoPaymentIntentArgs& v);
 inline void from_json(const nlohmann::json& j, CreateCryptoPaymentIntentArgs& v);
 inline void to_json(nlohmann::json& j, const CreateDataCryptoPaymentIntentArgs& v);
 inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs& v);
+inline void to_json(nlohmann::json& j, const CreateProxyOpenVpnProfileArgs& v);
+inline void from_json(const nlohmann::json& j, CreateProxyOpenVpnProfileArgs& v);
+inline void to_json(nlohmann::json& j, const CreateProxyOpenVpnProfileError& v);
+inline void from_json(const nlohmann::json& j, CreateProxyOpenVpnProfileError& v);
+inline void to_json(nlohmann::json& j, const CreateProxyOpenVpnProfileResult& v);
+inline void from_json(const nlohmann::json& j, CreateProxyOpenVpnProfileResult& v);
 inline void to_json(nlohmann::json& j, const CreateProxyWgConfigArgs& v);
 inline void from_json(const nlohmann::json& j, CreateProxyWgConfigArgs& v);
 inline void to_json(nlohmann::json& j, const CreateProxyWgConfigError& v);
@@ -7375,6 +7420,12 @@ inline void to_json(nlohmann::json& j, const RevokeNetworkSessionArgs& v);
 inline void from_json(const nlohmann::json& j, RevokeNetworkSessionArgs& v);
 inline void to_json(nlohmann::json& j, const RevokeOtherNetworkSessionsArgs& v);
 inline void from_json(const nlohmann::json& j, RevokeOtherNetworkSessionsArgs& v);
+inline void to_json(nlohmann::json& j, const RevokeProxyOpenVpnProfilesArgs& v);
+inline void from_json(const nlohmann::json& j, RevokeProxyOpenVpnProfilesArgs& v);
+inline void to_json(nlohmann::json& j, const RevokeProxyOpenVpnProfilesError& v);
+inline void from_json(const nlohmann::json& j, RevokeProxyOpenVpnProfilesError& v);
+inline void to_json(nlohmann::json& j, const RevokeProxyOpenVpnProfilesResult& v);
+inline void from_json(const nlohmann::json& j, RevokeProxyOpenVpnProfilesResult& v);
 inline void to_json(nlohmann::json& j, const RotateProxyExitArgs& v);
 inline void from_json(const nlohmann::json& j, RotateProxyExitArgs& v);
 inline void to_json(nlohmann::json& j, const RotateProxyExitError& v);
@@ -10547,11 +10598,11 @@ inline void to_json(nlohmann::json& j, const ProxyConfigResult& v) {
 	if (v.wg_config) {
 		j["wg_config"] = *v.wg_config;
 	}
-	if (v.exit) {
-		j["exit"] = *v.exit;
-	}
 	if (v.openvpn_profile) {
 		j["openvpn_profile"] = *v.openvpn_profile;
+	}
+	if (v.exit) {
+		j["exit"] = *v.exit;
 	}
 	if (v.http_proxy_auth) {
 		j["http_proxy_auth"] = *v.http_proxy_auth;
@@ -10655,15 +10706,15 @@ inline void from_json(const nlohmann::json& j, ProxyConfigResult& v) {
 		it->get_to(tmp);
 		v.wg_config = std::move(tmp);
 	}
-	if (auto it = j.find("exit"); it != j.end() && !it->is_null()) {
-		ProxyExit tmp{};
-		it->get_to(tmp);
-		v.exit = std::move(tmp);
-	}
 	if (auto it = j.find("openvpn_profile"); it != j.end() && !it->is_null()) {
 		OpenVpnProfile tmp{};
 		it->get_to(tmp);
 		v.openvpn_profile = std::move(tmp);
+	}
+	if (auto it = j.find("exit"); it != j.end() && !it->is_null()) {
+		ProxyExit tmp{};
+		it->get_to(tmp);
+		v.exit = std::move(tmp);
 	}
 	if (auto it = j.find("http_proxy_auth"); it != j.end() && !it->is_null()) {
 		ProxyAuthResult tmp{};
@@ -13089,6 +13140,109 @@ inline void from_json(const nlohmann::json& j, CreateDataCryptoPaymentIntentArgs
 		bool tmp{};
 		it->get_to(tmp);
 		v.shows_refund_code = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyOpenVpnProfileArgs& v) {
+	j = nlohmann::json::object();
+	if (v.client_id) {
+		j["client_id"] = *v.client_id;
+	}
+	if (v.transport) {
+		j["transport"] = *v.transport;
+	}
+	if (v.revoke_previous) {
+		j["revoke_previous"] = *v.revoke_previous;
+	}
+}
+inline void from_json(const nlohmann::json& j, CreateProxyOpenVpnProfileArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("client_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_id = std::move(tmp);
+	}
+	if (auto it = j.find("transport"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.transport = std::move(tmp);
+	}
+	if (auto it = j.find("revoke_previous"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.revoke_previous = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyOpenVpnProfileError& v) {
+	j = nlohmann::json::object();
+	if (v.rate_limited) {
+		j["rate_limited"] = *v.rate_limited;
+	}
+	if (v.upgrade_required) {
+		j["upgrade_required"] = *v.upgrade_required;
+	}
+	if (v.unavailable) {
+		j["unavailable"] = *v.unavailable;
+	}
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, CreateProxyOpenVpnProfileError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("rate_limited"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.rate_limited = std::move(tmp);
+	}
+	if (auto it = j.find("upgrade_required"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.upgrade_required = std::move(tmp);
+	}
+	if (auto it = j.find("unavailable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.unavailable = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const CreateProxyOpenVpnProfileResult& v) {
+	j = nlohmann::json::object();
+	if (v.openvpn_profile) {
+		j["openvpn_profile"] = *v.openvpn_profile;
+	}
+	if (v.previous_expire_time) {
+		j["previous_expire_time"] = *v.previous_expire_time;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, CreateProxyOpenVpnProfileResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("openvpn_profile"); it != j.end() && !it->is_null()) {
+		OpenVpnProfile tmp{};
+		it->get_to(tmp);
+		v.openvpn_profile = std::move(tmp);
+	}
+	if (auto it = j.find("previous_expire_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.previous_expire_time = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		CreateProxyOpenVpnProfileError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
 	}
 }
 
@@ -23448,6 +23602,69 @@ inline void from_json(const nlohmann::json& j, RevokeOtherNetworkSessionsArgs& v
 	}
 }
 
+inline void to_json(nlohmann::json& j, const RevokeProxyOpenVpnProfilesArgs& v) {
+	j = nlohmann::json::object();
+	if (v.client_id) {
+		j["client_id"] = *v.client_id;
+	}
+	if (v.profile_id) {
+		j["profile_id"] = *v.profile_id;
+	}
+}
+inline void from_json(const nlohmann::json& j, RevokeProxyOpenVpnProfilesArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("client_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.client_id = std::move(tmp);
+	}
+	if (auto it = j.find("profile_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.profile_id = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const RevokeProxyOpenVpnProfilesError& v) {
+	j = nlohmann::json::object();
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, RevokeProxyOpenVpnProfilesError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const RevokeProxyOpenVpnProfilesResult& v) {
+	j = nlohmann::json::object();
+	if (v.revoked_profile_ids) {
+		j["revoked_profile_ids"] = *v.revoked_profile_ids;
+	}
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, RevokeProxyOpenVpnProfilesResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("revoked_profile_ids"); it != j.end() && !it->is_null()) {
+		IdList tmp{};
+		it->get_to(tmp);
+		v.revoked_profile_ids = std::move(tmp);
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		RevokeProxyOpenVpnProfilesError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const RotateProxyExitArgs& v) {
 	j = nlohmann::json::object();
 	if (v.client_id) {
@@ -29145,6 +29362,7 @@ using ContractStatusChangeListener = std::function<void(std::optional<ContractSt
 using CrashReportListener = std::function<void(std::optional<CrashReportSnapshot> snapshot)>;
 using CreateAccountWalletCallback = std::function<void(std::optional<CreateAccountWalletResult> result, std::optional<std::string> err_param)>;
 using CreateApiKeyCallback = std::function<void(std::optional<CreateApiKeyResult> result, std::optional<std::string> err_param)>;
+using CreateProxyOpenVpnProfileCallback = std::function<void(std::optional<CreateProxyOpenVpnProfileResult> result, std::optional<std::string> err_param)>;
 using CreateProxyWgConfigCallback = std::function<void(std::optional<CreateProxyWgConfigResult> result, std::optional<std::string> err_param)>;
 using CryptoInvoiceListener = std::function<void()>;
 using CryptoPaymentAssetsCallback = std::function<void(std::optional<CryptoPaymentAssetsResult> result, std::optional<std::string> err_param)>;
@@ -29274,6 +29492,7 @@ using RemoteChangeListener = std::function<void(bool remote_connected)>;
 using RemoveAuthCallback = std::function<void(std::optional<RemoveAuthResult> result, std::optional<std::string> err_param)>;
 using RemoveNetworkClientCallback = std::function<void(std::optional<RemoveNetworkClientResult> result, std::optional<std::string> err_param)>;
 using RemoveWalletCallback = std::function<void(std::optional<RemoveWalletResult> result, std::optional<std::string> err_param)>;
+using RevokeProxyOpenVpnProfilesCallback = std::function<void(std::optional<RevokeProxyOpenVpnProfilesResult> result, std::optional<std::string> err_param)>;
 using RotateProxyExitCallback = std::function<void(std::optional<RotateProxyExitResult> result, std::optional<std::string> err_param)>;
 using RouteLocalChangeListener = std::function<void(bool route_local)>;
 using SelectedLocationListener = std::function<void(std::optional<ConnectLocation> location)>;
@@ -29713,6 +29932,8 @@ public:
 	void createApiKey(const std::optional<CreateApiKeyArgs>& args, CreateApiKeyCallback callback) const;
 	void createCryptoPaymentIntent(const std::optional<CreateCryptoPaymentIntentArgs>& args, CryptoPaymentIntentCallback callback) const;
 	void createDataCryptoPaymentIntent(const std::optional<CreateDataCryptoPaymentIntentArgs>& args, CryptoPaymentIntentCallback callback) const;
+	void createProxyOpenVpnProfile(const std::optional<CreateProxyOpenVpnProfileArgs>& args, CreateProxyOpenVpnProfileCallback callback) const;
+	std::optional<CreateProxyOpenVpnProfileResult> createProxyOpenVpnProfileSync(const std::optional<CreateProxyOpenVpnProfileArgs>& args) const;
 	void createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const;
 	std::optional<CreateProxyWgConfigResult> createProxyWgConfigSync(const std::optional<CreateProxyWgConfigArgs>& args) const;
 	void createSolanaPaymentIntent(const std::optional<SolanaPaymentIntentArgs>& args, SolanaPaymentIntentCallback callback) const;
@@ -29797,6 +30018,8 @@ public:
 	void requoteCryptoPayment(const std::optional<CryptoPaymentStatusArgs>& args, CryptoPaymentIntentCallback callback) const;
 	void revokeNetworkSession(const std::optional<RevokeNetworkSessionArgs>& args, SessionOperationCallback callback) const;
 	void revokeOtherNetworkSessions(const std::optional<RevokeOtherNetworkSessionsArgs>& args, SessionOperationCallback callback) const;
+	void revokeProxyOpenVpnProfiles(const std::optional<RevokeProxyOpenVpnProfilesArgs>& args, RevokeProxyOpenVpnProfilesCallback callback) const;
+	std::optional<RevokeProxyOpenVpnProfilesResult> revokeProxyOpenVpnProfilesSync(const std::optional<RevokeProxyOpenVpnProfilesArgs>& args) const;
 	void rotateProxyExit(const std::optional<RotateProxyExitArgs>& args, RotateProxyExitCallback callback) const;
 	std::optional<RotateProxyExitResult> rotateProxyExitSync(const std::optional<RotateProxyExitArgs>& args) const;
 	void sendFeedback(const std::optional<FeedbackSendArgs>& send_feedback, SendFeedbackCallback callback) const;
@@ -33489,6 +33712,42 @@ inline void oneshot_create_api_key(void* user_data, const char* result_json, con
 	delete f;
 }
 
+inline void retained_create_proxy_open_vpn_profile(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<CreateProxyOpenVpnProfileCallback*>(user_data);
+	try {
+		std::optional<CreateProxyOpenVpnProfileResult> result_v;
+		if (result_json) {
+			result_v = parseJson<CreateProxyOpenVpnProfileResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_create_proxy_open_vpn_profile(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<CreateProxyOpenVpnProfileCallback*>(user_data);
+	try {
+		std::optional<CreateProxyOpenVpnProfileResult> result_v;
+		if (result_json) {
+			result_v = parseJson<CreateProxyOpenVpnProfileResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_create_proxy_wg_config(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<CreateProxyWgConfigCallback*>(user_data);
 	try {
@@ -37082,6 +37341,42 @@ inline void oneshot_remove_wallet(void* user_data, const char* result_json, cons
 		std::optional<RemoveWalletResult> result_v;
 		if (result_json) {
 			result_v = parseJson<RemoveWalletResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_revoke_proxy_open_vpn_profiles(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RevokeProxyOpenVpnProfilesCallback*>(user_data);
+	try {
+		std::optional<RevokeProxyOpenVpnProfilesResult> result_v;
+		if (result_json) {
+			result_v = parseJson<RevokeProxyOpenVpnProfilesResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_revoke_proxy_open_vpn_profiles(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<RevokeProxyOpenVpnProfilesCallback*>(user_data);
+	try {
+		std::optional<RevokeProxyOpenVpnProfilesResult> result_v;
+		if (result_json) {
+			result_v = parseJson<RevokeProxyOpenVpnProfilesResult>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -41642,6 +41937,34 @@ inline void Api::createDataCryptoPaymentIntent(const std::optional<CreateDataCry
 	auto* callback_fn = callback ? new CryptoPaymentIntentCallback(std::move(callback)) : nullptr;
 	urnet_api_create_data_crypto_payment_intent(handle(), args_c, callback_fn ? &detail::oneshot_crypto_payment_intent : nullptr, callback_fn);
 }
+inline void Api::createProxyOpenVpnProfile(const std::optional<CreateProxyOpenVpnProfileArgs>& args, CreateProxyOpenVpnProfileCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new CreateProxyOpenVpnProfileCallback(std::move(callback)) : nullptr;
+	urnet_api_create_proxy_open_vpn_profile(handle(), args_c, callback_fn ? &detail::oneshot_create_proxy_open_vpn_profile : nullptr, callback_fn);
+}
+inline std::optional<CreateProxyOpenVpnProfileResult> Api::createProxyOpenVpnProfileSync(const std::optional<CreateProxyOpenVpnProfileArgs>& args) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	char* err_c = nullptr;
+	char* r_c = urnet_api_create_proxy_open_vpn_profile_sync(handle(), args_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<CreateProxyOpenVpnProfileResult>(r_s->c_str());
+}
 inline void Api::createProxyWgConfig(const std::optional<CreateProxyWgConfigArgs>& args, CreateProxyWgConfigCallback callback) const {
 	std::string args_json;
 	const char* args_c = nullptr;
@@ -42221,6 +42544,34 @@ inline void Api::revokeOtherNetworkSessions(const std::optional<RevokeOtherNetwo
 	}
 	auto* callback_fn = callback ? new SessionOperationCallback(std::move(callback)) : nullptr;
 	urnet_api_revoke_other_network_sessions(handle(), args_c, callback_fn ? &detail::oneshot_session_operation : nullptr, callback_fn);
+}
+inline void Api::revokeProxyOpenVpnProfiles(const std::optional<RevokeProxyOpenVpnProfilesArgs>& args, RevokeProxyOpenVpnProfilesCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new RevokeProxyOpenVpnProfilesCallback(std::move(callback)) : nullptr;
+	urnet_api_revoke_proxy_open_vpn_profiles(handle(), args_c, callback_fn ? &detail::oneshot_revoke_proxy_open_vpn_profiles : nullptr, callback_fn);
+}
+inline std::optional<RevokeProxyOpenVpnProfilesResult> Api::revokeProxyOpenVpnProfilesSync(const std::optional<RevokeProxyOpenVpnProfilesArgs>& args) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	char* err_c = nullptr;
+	char* r_c = urnet_api_revoke_proxy_open_vpn_profiles_sync(handle(), args_c, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<RevokeProxyOpenVpnProfilesResult>(r_s->c_str());
 }
 inline void Api::rotateProxyExit(const std::optional<RotateProxyExitArgs>& args, RotateProxyExitCallback callback) const {
 	std::string args_json;

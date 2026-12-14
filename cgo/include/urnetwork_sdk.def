@@ -92,6 +92,8 @@ EXPORTS
 	urnet_api_create_api_key
 	urnet_api_create_crypto_payment_intent
 	urnet_api_create_data_crypto_payment_intent
+	urnet_api_create_proxy_open_vpn_profile
+	urnet_api_create_proxy_open_vpn_profile_sync
 	urnet_api_create_proxy_wg_config
 	urnet_api_create_proxy_wg_config_sync
 	urnet_api_create_solana_payment_intent
@@ -176,6 +178,8 @@ EXPORTS
 	urnet_api_requote_crypto_payment
 	urnet_api_revoke_network_session
 	urnet_api_revoke_other_network_sessions
+	urnet_api_revoke_proxy_open_vpn_profiles
+	urnet_api_revoke_proxy_open_vpn_profiles_sync
 	urnet_api_rotate_proxy_exit
 	urnet_api_rotate_proxy_exit_sync
 	urnet_api_send_feedback

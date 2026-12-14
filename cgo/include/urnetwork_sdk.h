@@ -686,6 +686,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_ONBOARDING_OFFER_STATE_ACTIVE "active"
 #define URNET_ONBOARDING_OFFER_STATE_EXPIRED "expired"
 #define URNET_ONBOARDING_OFFER_STATE_REDEEMED "redeemed"
+#define URNET_OPEN_VPN_TRANSPORT_TCP "tcp"
+#define URNET_OPEN_VPN_TRANSPORT_UDP "udp"
 #define URNET_O_AUTH_PLATFORM_ANDROID "android"
 #define URNET_O_AUTH_PLATFORM_IOS "ios"
 #define URNET_O_AUTH_PLATFORM_LINUX "linux"
@@ -829,8 +831,6 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROXY_EXIT_STATE_REASON_UNREACHABLE "unreachable"
 #define URNET_PROXY_EXIT_STATE_REASON_VERDICT "verdict"
 #define URNET_PROXY_EXIT_STATE_REPLACING "replacing"
-#define URNET_PROXY_OPEN_VPN_TRANSPORT_TCP "tcp"
-#define URNET_PROXY_OPEN_VPN_TRANSPORT_UDP "udp"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_AUTO "auto"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_MANUAL "manual"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_STRICT "strict"
@@ -1322,6 +1322,8 @@ typedef void (*urnet_crash_report_cb)(void* user_data, const char* snapshot_json
 typedef void (*urnet_create_account_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CreateApiKeyCallback */
 typedef void (*urnet_create_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
+/* CreateProxyOpenVpnProfileCallback */
+typedef void (*urnet_create_proxy_open_vpn_profile_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CreateProxyWgConfigCallback */
 typedef void (*urnet_create_proxy_wg_config_cb)(void* user_data, const char* result_json, const char* err_param);
 /* CryptoInvoiceListener */
@@ -1580,6 +1582,8 @@ typedef void (*urnet_remove_auth_cb)(void* user_data, const char* result_json, c
 typedef void (*urnet_remove_network_client_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RemoveWalletCallback */
 typedef void (*urnet_remove_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
+/* RevokeProxyOpenVpnProfilesCallback */
+typedef void (*urnet_revoke_proxy_open_vpn_profiles_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RotateProxyExitCallback */
 typedef void (*urnet_rotate_proxy_exit_cb)(void* user_data, const char* result_json, const char* err_param);
 /* RouteLocalChangeListener */
@@ -1855,6 +1859,8 @@ void urnet_api_create_account_wallet(uint64_t self, const char* create_account_w
 void urnet_api_create_api_key(uint64_t self, const char* args_json, urnet_create_api_key_cb callback_result, void* callback_user_data);
 void urnet_api_create_crypto_payment_intent(uint64_t self, const char* args_json, urnet_crypto_payment_intent_cb callback_result, void* callback_user_data);
 void urnet_api_create_data_crypto_payment_intent(uint64_t self, const char* args_json, urnet_crypto_payment_intent_cb callback_result, void* callback_user_data);
+void urnet_api_create_proxy_open_vpn_profile(uint64_t self, const char* args_json, urnet_create_proxy_open_vpn_profile_cb callback_result, void* callback_user_data);
+char* urnet_api_create_proxy_open_vpn_profile_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_create_proxy_wg_config(uint64_t self, const char* args_json, urnet_create_proxy_wg_config_cb callback_result, void* callback_user_data);
 char* urnet_api_create_proxy_wg_config_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_create_solana_payment_intent(uint64_t self, const char* args_json, urnet_solana_payment_intent_cb callback_result, void* callback_user_data);
@@ -1939,6 +1945,8 @@ void urnet_api_request_jwt_refresh(uint64_t self);
 void urnet_api_requote_crypto_payment(uint64_t self, const char* args_json, urnet_crypto_payment_intent_cb callback_result, void* callback_user_data);
 void urnet_api_revoke_network_session(uint64_t self, const char* args_json, urnet_session_operation_cb callback_result, void* callback_user_data);
 void urnet_api_revoke_other_network_sessions(uint64_t self, const char* args_json, urnet_session_operation_cb callback_result, void* callback_user_data);
+void urnet_api_revoke_proxy_open_vpn_profiles(uint64_t self, const char* args_json, urnet_revoke_proxy_open_vpn_profiles_cb callback_result, void* callback_user_data);
+char* urnet_api_revoke_proxy_open_vpn_profiles_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_rotate_proxy_exit(uint64_t self, const char* args_json, urnet_rotate_proxy_exit_cb callback_result, void* callback_user_data);
 char* urnet_api_rotate_proxy_exit_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_send_feedback(uint64_t self, const char* send_feedback_json, urnet_send_feedback_cb callback_result, void* callback_user_data);
@@ -5048,6 +5056,25 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   shows_refund_code?: boolean
  */
 
+/* CreateProxyOpenVpnProfileArgs (json):
+ *   client_id: string (uuid) | null
+ *   transport?: string
+ *   revoke_previous?: boolean
+ */
+
+/* CreateProxyOpenVpnProfileError (json):
+ *   rate_limited?: boolean
+ *   upgrade_required?: boolean
+ *   unavailable?: boolean
+ *   message: string
+ */
+
+/* CreateProxyOpenVpnProfileResult (json):
+ *   openvpn_profile?: OpenVpnProfile | null
+ *   previous_expire_time?: string (rfc3339) | null
+ *   error?: CreateProxyOpenVpnProfileError | null
+ */
+
 /* CreateProxyWgConfigArgs (json):
  *   client_id: string (uuid) | null
  *   revoke_previous?: boolean
@@ -7322,8 +7349,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   api_port?: number
  *   auth_token?: string
  *   wg_config?: WgConfig | null
- *   exit?: ProxyExit | null
  *   openvpn_profile?: OpenVpnProfile | null
+ *   exit?: ProxyExit | null
  *   http_proxy_auth: ProxyAuthResult | null
  *   socks_proxy_auth: ProxyAuthResult | null
  */
@@ -7656,6 +7683,20 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* RevokeOtherNetworkSessionsArgs (json):
  *   operation_id: string (uuid) | null
+ */
+
+/* RevokeProxyOpenVpnProfilesArgs (json):
+ *   client_id: string (uuid) | null
+ *   profile_id?: string (uuid) | null
+ */
+
+/* RevokeProxyOpenVpnProfilesError (json):
+ *   message: string
+ */
+
+/* RevokeProxyOpenVpnProfilesResult (json):
+ *   revoked_profile_ids: IdList | null
+ *   error?: RevokeProxyOpenVpnProfilesError | null
  */
 
 /* RotateProxyExitArgs (json):

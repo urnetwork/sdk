@@ -27,7 +27,11 @@ func (self *localDeviceApiTest) Get(ctx context.Context, url, token string) ([]b
 	if self.reject.Load() {
 		return nil, errors.New("local refusal")
 	}
-	if strings.HasSuffix(url, "/history") {
+	// a history read asks for registration v2
+	if path, query, _ := strings.Cut(url, "?"); strings.HasSuffix(path, "/history") {
+		if !strings.HasPrefix(query, connect.ClientKeyHistoryRegistrationV2Query) {
+			return nil, errors.New("history read does not ask for registration v2")
+		}
 		return json.Marshal(&connect.GetClientKeyHistoryResult{History: [][]byte{{1, 2, 3}}})
 	}
 	if strings.Contains(url, "/key/") {

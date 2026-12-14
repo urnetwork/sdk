@@ -74,6 +74,7 @@ module URnetwork
       callback :urnet_crash_report_cb, [:pointer, :string], :void
       callback :urnet_create_account_wallet_cb, [:pointer, :string, :string], :void
       callback :urnet_create_api_key_cb, [:pointer, :string, :string], :void
+      callback :urnet_create_proxy_open_vpn_profile_cb, [:pointer, :string, :string], :void
       callback :urnet_create_proxy_wg_config_cb, [:pointer, :string, :string], :void
       callback :urnet_crypto_invoice_cb, [:pointer], :void
       callback :urnet_crypto_payment_assets_cb, [:pointer, :string, :string], :void
@@ -203,6 +204,7 @@ module URnetwork
       callback :urnet_remove_auth_cb, [:pointer, :string, :string], :void
       callback :urnet_remove_network_client_cb, [:pointer, :string, :string], :void
       callback :urnet_remove_wallet_cb, [:pointer, :string, :string], :void
+      callback :urnet_revoke_proxy_open_vpn_profiles_cb, [:pointer, :string, :string], :void
       callback :urnet_rotate_proxy_exit_cb, [:pointer, :string, :string], :void
       callback :urnet_route_local_change_cb, [:pointer, :bool], :void
       callback :urnet_selected_location_cb, [:pointer, :string], :void
@@ -414,6 +416,8 @@ module URnetwork
       attach_function :urnet_api_create_api_key, [:uint64, :string, :urnet_create_api_key_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_create_crypto_payment_intent, [:uint64, :string, :urnet_crypto_payment_intent_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_create_data_crypto_payment_intent, [:uint64, :string, :urnet_crypto_payment_intent_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_create_proxy_open_vpn_profile, [:uint64, :string, :urnet_create_proxy_open_vpn_profile_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_create_proxy_open_vpn_profile_sync, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_api_create_proxy_wg_config, [:uint64, :string, :urnet_create_proxy_wg_config_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_create_proxy_wg_config_sync, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_api_create_solana_payment_intent, [:uint64, :string, :urnet_solana_payment_intent_cb, :pointer], :void, blocking: true
@@ -498,6 +502,8 @@ module URnetwork
       attach_function :urnet_api_requote_crypto_payment, [:uint64, :string, :urnet_crypto_payment_intent_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_revoke_network_session, [:uint64, :string, :urnet_session_operation_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_revoke_other_network_sessions, [:uint64, :string, :urnet_session_operation_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_revoke_proxy_open_vpn_profiles, [:uint64, :string, :urnet_revoke_proxy_open_vpn_profiles_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_revoke_proxy_open_vpn_profiles_sync, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_api_rotate_proxy_exit, [:uint64, :string, :urnet_rotate_proxy_exit_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_rotate_proxy_exit_sync, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_api_send_feedback, [:uint64, :string, :urnet_send_feedback_cb, :pointer], :void, blocking: true

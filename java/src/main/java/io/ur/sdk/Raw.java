@@ -75,6 +75,7 @@ public interface Raw extends Library {
   interface urnet_crash_report_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_create_account_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_create_api_key_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_create_proxy_open_vpn_profile_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_create_proxy_wg_config_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_crypto_invoice_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_crypto_payment_assets_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -204,6 +205,7 @@ public interface Raw extends Library {
   interface urnet_remove_auth_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_remove_network_client_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_remove_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_revoke_proxy_open_vpn_profiles_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_rotate_proxy_exit_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_route_local_change_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_selected_location_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -415,6 +417,8 @@ public interface Raw extends Library {
   void urnet_api_create_api_key(long a0, String a1, urnet_create_api_key_cb a2, Pointer a3);
   void urnet_api_create_crypto_payment_intent(long a0, String a1, urnet_crypto_payment_intent_cb a2, Pointer a3);
   void urnet_api_create_data_crypto_payment_intent(long a0, String a1, urnet_crypto_payment_intent_cb a2, Pointer a3);
+  void urnet_api_create_proxy_open_vpn_profile(long a0, String a1, urnet_create_proxy_open_vpn_profile_cb a2, Pointer a3);
+  Pointer urnet_api_create_proxy_open_vpn_profile_sync(long a0, String a1, PointerByReference a2);
   void urnet_api_create_proxy_wg_config(long a0, String a1, urnet_create_proxy_wg_config_cb a2, Pointer a3);
   Pointer urnet_api_create_proxy_wg_config_sync(long a0, String a1, PointerByReference a2);
   void urnet_api_create_solana_payment_intent(long a0, String a1, urnet_solana_payment_intent_cb a2, Pointer a3);
@@ -499,6 +503,8 @@ public interface Raw extends Library {
   void urnet_api_requote_crypto_payment(long a0, String a1, urnet_crypto_payment_intent_cb a2, Pointer a3);
   void urnet_api_revoke_network_session(long a0, String a1, urnet_session_operation_cb a2, Pointer a3);
   void urnet_api_revoke_other_network_sessions(long a0, String a1, urnet_session_operation_cb a2, Pointer a3);
+  void urnet_api_revoke_proxy_open_vpn_profiles(long a0, String a1, urnet_revoke_proxy_open_vpn_profiles_cb a2, Pointer a3);
+  Pointer urnet_api_revoke_proxy_open_vpn_profiles_sync(long a0, String a1, PointerByReference a2);
   void urnet_api_rotate_proxy_exit(long a0, String a1, urnet_rotate_proxy_exit_cb a2, Pointer a3);
   Pointer urnet_api_rotate_proxy_exit_sync(long a0, String a1, PointerByReference a2);
   void urnet_api_send_feedback(long a0, String a1, urnet_send_feedback_cb a2, Pointer a3);

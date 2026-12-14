@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -43,10 +44,19 @@ func (self *testingAuthDiscoveryLogger) snapshot() []string {
 	return append([]string(nil), self.lines...)
 }
 
-// Callback arrival is the barrier; the timeout is only a deadlock guard.
+// The idempotency settings newApi gives an Api: its client strategy's, which
+// without a strategy are the defaults.
+func testingAuthDiscoveryOperationSettings() *connect.IdempotentOperationSettings {
+	var strategy *connect.ClientStrategy
+	return strategy.IdempotentOperationSettings()
+}
+
+// Callback arrival is the barrier; the timeout is only a deadlock guard, past
+// the operation's own deadline.
 func testingAuthDiscoveryCall(t *testing.T, log *testingAuthDiscoveryLogger, args *AuthLoginArgs, post connect.HttpPostRawFunction) (*AuthLoginResult, error) {
 	t.Helper()
-	api := &Api{ctx: t.Context(), log: log, httpPostRaw: post}
+	settings := testingAuthDiscoveryOperationSettings()
+	api := &Api{ctx: t.Context(), log: log, httpPostRaw: post, idempotentOperationSettings: settings}
 	type answer struct {
 		result *AuthLoginResult
 		err    error
@@ -58,14 +68,33 @@ func testingAuthDiscoveryCall(t *testing.T, log *testingAuthDiscoveryLogger, arg
 	select {
 	case value := <-answers:
 		return value.result, value.err
-	case <-time.After(10 * time.Second):
+	case <-time.After(settings.Timeout + 10*time.Second):
 		t.Fatal("discovery callback did not arrive")
 		return nil, nil
 	}
 }
 
-// Typed failures retain their original callback identity and one fixed category.
+// The callback holds the request's own failure. AuthLogin is one keyed
+// operation (connect api_idempotency.go): an http status reaches the callback
+// as it is, and a failure without one leaves the outcome unknown, so the
+// operation retries it with its key until its deadline, then ends with
+// ErrIdempotentOperationFailed wrapping it. A test whose transport fails so
+// runs in a synctest bubble, where those retries take no time.
+func testingAuthDiscoveryFailureReached(err error, failure error) bool {
+	var statusErr *connect.HttpStatusError
+	if errors.As(failure, &statusErr) {
+		return err == failure
+	}
+	return errors.Is(err, connect.ErrIdempotentOperationFailed) && errors.Is(err, failure)
+}
+
+// Typed failures reach the callback as the request returned them and record
+// one fixed category.
 func TestAuthLoginDiscoveryRecordsTypedFailureWithoutChangingCallback(t *testing.T) {
+	synctest.Test(t, testAuthLoginDiscoveryRecordsTypedFailureWithoutChangingCallback)
+}
+
+func testAuthLoginDiscoveryRecordsTypedFailureWithoutChangingCallback(t *testing.T) {
 	const secret = "synthetic-secret-request-detail"
 	cases := []struct {
 		err      error
@@ -83,7 +112,7 @@ func TestAuthLoginDiscoveryRecordsTypedFailureWithoutChangingCallback(t *testing
 		log := &testingAuthDiscoveryLogger{Logger: connect.NewNoopLogger()}
 		result, err := testingAuthDiscoveryCall(t, log, &AuthLoginArgs{UserAuth: "synthetic-user@login.example"},
 			func(context.Context, string, []byte, string) ([]byte, error) { return nil, c.err })
-		if result != nil || err != c.err {
+		if result != nil || !testingAuthDiscoveryFailureReached(err, c.err) {
 			t.Fatalf("callback identity changed for %s: result=%p error type=%T", c.category, result, err)
 		}
 		want := []string{"[auth-discovery]callback category=" + c.category + "\n"}
@@ -162,13 +191,17 @@ func TestAuthLoginDiscoveryRequestPanicKeepsOneSafeTerminalCallback(t *testing.T
 
 // Token, wallet, seedphrase and absent-user calls remain outside discovery observation.
 func TestAuthLoginDiscoveryDoesNotObserveOtherAuthenticationMechanisms(t *testing.T) {
+	synctest.Test(t, testAuthLoginDiscoveryDoesNotObserveOtherAuthenticationMechanisms)
+}
+
+func testAuthLoginDiscoveryDoesNotObserveOtherAuthenticationMechanisms(t *testing.T) {
 	for _, args := range []*AuthLoginArgs{nil, {}, {Seedphrase: "synthetic-private-seed"}, {AuthJwt: "synthetic-private-token"},
 		{WalletAuth: &WalletAuthArgs{PublicKey: "synthetic-private-key"}}} {
 		log := &testingAuthDiscoveryLogger{Logger: connect.NewNoopLogger()}
 		expected := errors.New("synthetic-private-error")
 		_, err := testingAuthDiscoveryCall(t, log, args,
 			func(context.Context, string, []byte, string) ([]byte, error) { return nil, expected })
-		if err != expected || len(log.snapshot()) != 0 {
+		if !testingAuthDiscoveryFailureReached(err, expected) || len(log.snapshot()) != 0 {
 			t.Fatal("non-discovery authentication behavior or diagnostics changed")
 		}
 	}
@@ -176,11 +209,15 @@ func TestAuthLoginDiscoveryDoesNotObserveOtherAuthenticationMechanisms(t *testin
 
 // A failing diagnostic sink cannot replace the caller's error or suppress delivery.
 func TestAuthLoginDiscoveryDiagnosticFailureCannotReplaceCallback(t *testing.T) {
+	synctest.Test(t, testAuthLoginDiscoveryDiagnosticFailureCannotReplaceCallback)
+}
+
+func testAuthLoginDiscoveryDiagnosticFailureCannotReplaceCallback(t *testing.T) {
 	log := &testingAuthDiscoveryLogger{Logger: connect.NewNoopLogger(), panicOnInfo: true}
 	expected := errors.New("synthetic-private-error")
 	result, err := testingAuthDiscoveryCall(t, log, &AuthLoginArgs{UserAuth: "synthetic-user@login.example"},
 		func(context.Context, string, []byte, string) ([]byte, error) { return nil, expected })
-	if result != nil || err != expected {
+	if result != nil || !testingAuthDiscoveryFailureReached(err, expected) {
 		t.Fatalf("diagnostic panic replaced callback: result=%p error type=%T", result, err)
 	}
 }
@@ -210,8 +247,16 @@ func TestAuthLoginDiscoveryTypedCategoriesIgnoreTextLookalikes(t *testing.T) {
 }
 
 // Calling Error itself is forbidden; the diagnostic needs only typed causes.
+// It carries a server's status, so the keyed operation hands it back as it is
+// (a failure without a status is wrapped in the operation's failure, whose
+// text formats it).
 type testingAuthDiscoveryOpaqueError struct {
-	calls atomic.Int32
+	calls  atomic.Int32
+	status *connect.HttpStatusError
+}
+
+func (self *testingAuthDiscoveryOpaqueError) Unwrap() error {
+	return self.status
 }
 
 // Makes accidental formatting fail deterministically instead of exposing test data.
@@ -223,13 +268,13 @@ func (self *testingAuthDiscoveryOpaqueError) Error() string {
 // An opaque error reaches its caller without invoking its forbidden formatter.
 func TestAuthLoginDiscoveryNeverFormatsOpaqueErrors(t *testing.T) {
 	log := &testingAuthDiscoveryLogger{Logger: connect.NewNoopLogger()}
-	expected := &testingAuthDiscoveryOpaqueError{}
+	expected := &testingAuthDiscoveryOpaqueError{status: &connect.HttpStatusError{StatusCode: http.StatusServiceUnavailable}}
 	_, err := testingAuthDiscoveryCall(t, log, &AuthLoginArgs{UserAuth: "synthetic-user@login.example"},
 		func(context.Context, string, []byte, string) ([]byte, error) { return nil, expected })
 	if err != expected || expected.calls.Load() != 0 {
 		t.Fatal("diagnostic touched private error text or changed callback identity")
 	}
-	if got, want := log.snapshot(), []string{"[auth-discovery]callback category=request_unknown\n"}; !reflect.DeepEqual(got, want) {
+	if got, want := log.snapshot(), []string{"[auth-discovery]callback category=http_server\n"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("opaque error diagnostic = %q, want %q", got, want)
 	}
 }
@@ -251,8 +296,10 @@ func TestAuthLoginDiscoveryConcurrentRequestsKeepTheirOwnOutcomes(t *testing.T) 
 			close(releaseB)
 		}
 	}()
-	errA, errB := context.Canceled, errors.New("synthetic-private-error")
-	api := &Api{ctx: t.Context(), log: log, httpPostRaw: func(_ context.Context, _ string, body []byte, _ string) ([]byte, error) {
+	// server answers, which the keyed operation hands back as they are
+	errA := &connect.HttpStatusError{StatusCode: http.StatusServiceUnavailable}
+	errB := &connect.HttpStatusError{StatusCode: http.StatusTooManyRequests}
+	api := &Api{ctx: t.Context(), log: log, idempotentOperationSettings: testingAuthDiscoveryOperationSettings(), httpPostRaw: func(_ context.Context, _ string, body []byte, _ string) ([]byte, error) {
 		if strings.Contains(string(body), "request-a@login.example") {
 			arrived <- "a"
 			<-releaseA
@@ -286,7 +333,7 @@ func TestAuthLoginDiscoveryConcurrentRequestsKeepTheirOwnOutcomes(t *testing.T) 
 	case <-time.After(10 * time.Second):
 		t.Fatal("second request callback missing")
 	}
-	if b.name != "b" || b.err != errB {
+	if b.name != "b" || b.err != error(errB) {
 		t.Fatal("second request outcome crossed owners")
 	}
 	close(releaseA)
@@ -295,10 +342,10 @@ func TestAuthLoginDiscoveryConcurrentRequestsKeepTheirOwnOutcomes(t *testing.T) 
 	case <-time.After(10 * time.Second):
 		t.Fatal("first request callback missing")
 	}
-	if a.name != "a" || a.err != errA {
+	if a.name != "a" || a.err != error(errA) {
 		t.Fatal("first request outcome crossed owners")
 	}
-	want := []string{"[auth-discovery]callback category=request_unknown\n", "[auth-discovery]callback category=canceled\n"}
+	want := []string{"[auth-discovery]callback category=http_rate\n", "[auth-discovery]callback category=http_server\n"}
 	if got := log.snapshot(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("request-local categories = %q, want %q", got, want)
 	}

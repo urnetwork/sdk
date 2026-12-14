@@ -137,6 +137,7 @@ func TestAuthLoginDiscoveryTypedNilErrorsKeepTrackedCredential(t *testing.T) {
 		var requests atomic.Int32
 		api := &Api{
 			ctx: t.Context(), log: log, byJwt: credential, networkByJwt: credential,
+			idempotentOperationSettings: testingAuthDiscoveryOperationSettings(),
 			httpPostRaw: func(context.Context, string, []byte, string) ([]byte, error) {
 				requests.Add(1)
 				return nil, expected

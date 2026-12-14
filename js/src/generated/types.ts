@@ -94,8 +94,8 @@ export interface ProxyConfigResult {
   api_port?: number;
   auth_token?: string;
   wg_config?: WgConfig | null;
-  exit?: ProxyExit | null;
   openvpn_profile?: OpenVpnProfile | null;
+  exit?: ProxyExit | null;
   http_proxy_auth: ProxyAuthResult | null;
   socks_proxy_auth: ProxyAuthResult | null;
 }

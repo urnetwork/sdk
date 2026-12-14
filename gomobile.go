@@ -338,6 +338,16 @@ func NewNetworkClientConnectionList() *NetworkClientConnectionList {
 	}
 }
 
+type OpenVpnProfileList struct {
+	exportedList[*OpenVpnProfile]
+}
+
+func NewOpenVpnProfileList() *OpenVpnProfileList {
+	return &OpenVpnProfileList{
+		exportedList: *newExportedList[*OpenVpnProfile](),
+	}
+}
+
 type TransferBalanceList struct {
 	exportedList[*TransferBalance]
 }

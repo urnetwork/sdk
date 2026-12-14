@@ -2,14 +2,15 @@ package sdk
 
 // The idempotency keys of group B's calls (the server's
 // api/route_idempotency.go): a sign-in, a code redemption, an API key, a
-// seedphrase, a WireGuard config, and an exit rotation of a proxy and of the
-// device. One call is one operation: a request whose outcome is unknown (here
-// the server's answer that another copy of it is in progress) is retried inside
-// the call with the call's key, so a server that deduplicates answers the
-// retry with what the first request did, and a call made again, as a user who
-// tries again makes it, is a new operation with a new key. These tests name the
-// header themselves and reach the device's rotation through its own loop, so
-// they also run against an sdk without keys, where they fail.
+// seedphrase, a WireGuard config, an OpenVPN profile, and an exit rotation of a
+// proxy and of the device. One call is one operation: a request whose outcome
+// is unknown (here the server's answer that another copy of it is in progress)
+// is retried inside the call with the call's key, so a server that
+// deduplicates answers the retry with what the first request did, and a call
+// made again, as a user who tries again makes it, is a new operation with a new
+// key. These tests name the header themselves and reach the device's rotation
+// through its own loop, so they also run against an sdk without keys, where
+// they fail.
 
 import (
 	"context"
@@ -93,6 +94,14 @@ func TestApiGroupBCallRetriesItsUnknownOutcomeWithItsKey(t *testing.T) {
 			answer: `{}`,
 			call: func(api *Api) error {
 				_, err := api.CreateProxyWgConfigSync(&CreateProxyWgConfigArgs{ClientId: proxyClientId})
+				return err
+			},
+		},
+		{
+			path:   "/network/proxy/openvpn-profile",
+			answer: `{}`,
+			call: func(api *Api) error {
+				_, err := api.CreateProxyOpenVpnProfileSync(&CreateProxyOpenVpnProfileArgs{ClientId: proxyClientId})
 				return err
 			},
 		},

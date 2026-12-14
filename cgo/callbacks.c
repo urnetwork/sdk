@@ -289,6 +289,10 @@ void urnet_invoke_create_api_key(urnet_create_api_key_cb cb, void* user_data, co
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_create_proxy_open_vpn_profile(urnet_create_proxy_open_vpn_profile_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_create_proxy_wg_config(urnet_create_proxy_wg_config_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
@@ -806,6 +810,10 @@ void urnet_invoke_remove_network_client(urnet_remove_network_client_cb cb, void*
 }
 
 void urnet_invoke_remove_wallet(urnet_remove_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_revoke_proxy_open_vpn_profiles(urnet_revoke_proxy_open_vpn_profiles_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	cb(user_data, result_json, err_param);
 }
 
