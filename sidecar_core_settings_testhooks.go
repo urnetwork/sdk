@@ -44,3 +44,15 @@ func NewSidecarLocalWithSearchWindowObserverForTest(t testing.TB, space *Network
 			}})
 	})
 }
+
+// NewSidecarEvsForTest gives a hosted test the same app wrapper and client backend as GetEvs.
+// The caller owns the native client. The wrapper closes before the test releases that client.
+func NewSidecarEvsForTest(t testing.TB, client *sidecar.EvsClient) *SidecarEvs {
+	t.Helper()
+	if !testing.Testing() {
+		panic("NewSidecarEvsForTest runs only in a test binary")
+	}
+	evs := newSidecarEvs(t.Context(), &sidecarEvsClientBackend{client: client}, defaultSidecarEvsSettings())
+	t.Cleanup(evs.close)
+	return evs
+}
