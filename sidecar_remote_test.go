@@ -324,7 +324,7 @@ type testRemoteDeviceApi struct {
 func newTestRemoteDeviceApi(t *testing.T, marks map[string]bool) *testRemoteDeviceApi {
 	t.Helper()
 	self := &testRemoteDeviceApi{}
-	identitySeed := make([]byte, ed25519.SeedSize)
+	identitySeed := make([]byte, bridge.SigningKeySeedSize)
 	clientSeed := make([]byte, ed25519.SeedSize)
 	if _, err := rand.Read(identitySeed); err != nil {
 		t.Fatal(err)
@@ -332,6 +332,11 @@ func newTestRemoteDeviceApi(t *testing.T, marks map[string]bool) *testRemoteDevi
 	if _, err := rand.Read(clientSeed); err != nil {
 		t.Fatal(err)
 	}
+	identityKey, err := bridge.NewSigningKey(identitySeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identityPublicKey := identityKey.PublicKey()
 	self.server = newTestSessionServer(func(request testSessionRequest) (int, any) {
 		switch request.path {
 		case "/network/auth-client":
@@ -368,7 +373,7 @@ func newTestRemoteDeviceApi(t *testing.T, marks map[string]bool) *testRemoteDevi
 			}
 			return http.StatusOK, &sidecarPairedIdentityTestReply{
 				SidecarId: binding.SidecarId, Status: "active", Binding: signed,
-				IdentityPublicKey: ed25519.NewKeyFromSeed(identitySeed).Public().(ed25519.PublicKey),
+				IdentityPublicKey: identityPublicKey,
 			}
 		case "/network/remove-client":
 			return http.StatusOK, map[string]any{}
