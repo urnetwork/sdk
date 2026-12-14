@@ -1632,6 +1632,13 @@ void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data) {
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_tls_sign_in(urnet_sidecar_tls_sign_in_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_used_at(urnet_sidecar_used_at_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;

@@ -1299,6 +1299,7 @@ class SidecarSockets;
 class SidecarSshSession;
 class SidecarSupport;
 class SidecarTeam;
+class SidecarTlsSignIn;
 class SnFleetClaim;
 class SnFleetDevice;
 class SnTopStandingViewController;
@@ -31379,6 +31380,7 @@ using SidecarSupportListener = std::function<void(std::string update_json)>;
 using SidecarSupportNotificationListener = std::function<void(std::string notification_json)>;
 using SidecarSupportStateListener = std::function<void(std::string state_json)>;
 using SidecarTeamListener = std::function<void()>;
+using SidecarTlsSignInListener = std::function<void()>;
 using SidecarUsedAtCallback = std::function<void(std::optional<SidecarUsedAtResult> result, std::optional<std::string> err_param)>;
 using SidecarVaultEntriesCallback = std::function<void(std::optional<SidecarVaultEntries> result, std::optional<std::string> err_param)>;
 struct SnClaimCallback {
@@ -33282,6 +33284,7 @@ public:
 	void signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const;
 	SidecarSupport support() const;
 	SidecarTeam team() const;
+	SidecarTlsSignIn tlsSignIn() const;
 	std::optional<SidecarAuthFeature> turnOnAuthFeature(const std::string& name) const;
 	void unlock(const std::string& passphrase, SidecarResultCallback callback) const;
 };
@@ -33648,6 +33651,18 @@ public:
 	std::string state() const;
 	std::string switchNetwork(const std::string& request_json) const;
 	std::string verifyDomain(const std::string& request_json) const;
+};
+
+class SidecarTlsSignIn final : public detail::Handle {
+public:
+	SidecarTlsSignIn() = default;
+	explicit SidecarTlsSignIn(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarTlsSignInListener listener) const;
+	void refresh() const;
+	std::string setInvites(const std::string& name, const std::string& emails_json) const;
+	std::string setRoutes(const std::string& name, const std::string& routes_json) const;
+	std::string setSignIn(const std::string& name, const std::string& audience, const std::string& visitors_pay) const;
+	std::string state() const;
 };
 
 class SnFleetClaim final : public detail::Handle {
@@ -40073,6 +40088,26 @@ inline void retained_sidecar_team(void* user_data) {
 }
 inline void oneshot_sidecar_team(void* user_data) {
 	auto* f = static_cast<SidecarTeamListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_tls_sign_in(void* user_data) {
+	auto* f = static_cast<SidecarTlsSignInListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_tls_sign_in(void* user_data) {
+	auto* f = static_cast<SidecarTlsSignInListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -50838,6 +50873,10 @@ inline SidecarTeam Sidecar::team() const {
 	SidecarTeam r(urnet_sidecar_team(handle()));
 	return r;
 }
+inline SidecarTlsSignIn Sidecar::tlsSignIn() const {
+	SidecarTlsSignIn r(urnet_sidecar_tls_sign_in(handle()));
+	return r;
+}
 inline std::optional<SidecarAuthFeature> Sidecar::turnOnAuthFeature(const std::string& name) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_turn_on_auth_feature(handle(), name.c_str(), &err_c);
@@ -52474,6 +52513,49 @@ inline std::string SidecarTeam::switchNetwork(const std::string& request_json) c
 inline std::string SidecarTeam::verifyDomain(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_team_verify_domain(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const {
+	if (!listener) {
+		return Sub(urnet_sidecar_tls_sign_in_add_listener(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SidecarTlsSignInListener>(std::move(listener));
+	return Sub(urnet_sidecar_tls_sign_in_add_listener(handle(), &detail::retained_sidecar_tls_sign_in, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SidecarTlsSignInListener*>(user_data); }));
+}
+inline void SidecarTlsSignIn::refresh() const {
+	urnet_sidecar_tls_sign_in_refresh(handle());
+}
+inline std::string SidecarTlsSignIn::setInvites(const std::string& name, const std::string& emails_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_tls_sign_in_set_invites(handle(), name.c_str(), emails_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTlsSignIn::setRoutes(const std::string& name, const std::string& routes_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_tls_sign_in_set_routes(handle(), name.c_str(), routes_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTlsSignIn::setSignIn(const std::string& name, const std::string& audience, const std::string& visitors_pay) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_tls_sign_in_set_sign_in(handle(), name.c_str(), audience.c_str(), visitors_pay.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarTlsSignIn::state() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_tls_sign_in_state(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
