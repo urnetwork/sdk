@@ -225,6 +225,8 @@ func TestEveryEventKindMaps(t *testing.T) {
 // hold one; false for a type with none here.
 func testSetSyntheticEventField(field reflect.Value, name string) bool {
 	switch {
+	case field.Kind() == reflect.Bool:
+		field.SetBool(true)
 	case field.Kind() == reflect.String:
 		field.SetString("synthetic-" + strings.ToLower(name))
 	case field.CanInt():
@@ -302,7 +304,7 @@ func TestEveryCoreEventFieldReachesTheBoundEvent(t *testing.T) {
 			t.Errorf("the core's event's %s reaches nothing of the bound event", leaf)
 		}
 	})
-	for _, leaf := range []string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish"} {
+	for _, leaf := range []string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish", "Storage.HolderThis", "Storage.Migration"} {
 		if !slices.Contains(leaves, leaf) {
 			t.Errorf("CONTROL FAILED: no leaf %s among %v", leaf, leaves)
 		}

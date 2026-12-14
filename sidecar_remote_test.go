@@ -1436,7 +1436,7 @@ func TestRemoteWireMatchesTheDaemon(t *testing.T) {
 		{"setup reply", &sidecarControlForwardingSetupReply{HandOff: []byte{3}}, &sidecar.DaemonForwardingSetupReply{}, &sidecarControlForwardingSetupReply{}},
 		{"witness params", &sidecarControlNetworkParams{Network: "a-network"}, &sidecar.DaemonForwardingWitnessParams{}, &sidecarControlNetworkParams{}},
 		{"events params", &sidecarControlEventsParams{After: "a-cursor", WaitMs: 20000}, &sidecar.DaemonEventsParams{}, &sidecarControlEventsParams{}},
-		{"events reply", &sidecarControlEventsReply{Events: []*sidecarControlEvent{testFullControlEvent()}, Cursor: "a-cursor", Gap: true}, &sidecar.DaemonEventsReply{}, &sidecarControlEventsReply{}},
+		{"events reply", &sidecarControlEventsReply{Events: []*sidecarControlEvent{testFullControlEvent(t)}, Cursor: "a-cursor", Gap: true}, &sidecar.DaemonEventsReply{}, &sidecarControlEventsReply{}},
 		{"witness reply", &sidecarControlForwardingWitnessReply{Pin: []byte{4}, Witnessed: true, Fork: true, SetupDue: "due"}, &sidecar.DaemonForwardingWitnessReply{}, &sidecarControlForwardingWitnessReply{}},
 	}
 	for _, crossing := range crossings {
