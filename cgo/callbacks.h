@@ -397,6 +397,8 @@ typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json
 void urnet_invoke_sidecar_burner(urnet_sidecar_burner_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_bytes(urnet_sidecar_bytes_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
+void urnet_invoke_sidecar_calendar(urnet_sidecar_calendar_cb cb, void* user_data);
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
 void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data);
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);

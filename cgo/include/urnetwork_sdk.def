@@ -1613,6 +1613,7 @@ EXPORTS
 	urnet_sidecar_auto_approvals_set_settings
 	urnet_sidecar_auto_approvals_settings
 	urnet_sidecar_calendar
+	urnet_sidecar_calendar_add_listener
 	urnet_sidecar_calendar_check_link
 	urnet_sidecar_calendar_links
 	urnet_sidecar_calendar_links_for_member

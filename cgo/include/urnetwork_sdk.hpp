@@ -31333,6 +31333,7 @@ struct SidecarAgentsListener {
 using SidecarApprovalListener = std::function<void(std::optional<SidecarApprovalList> pending)>;
 using SidecarBurnerCallback = std::function<void(std::optional<SidecarBurner> result, std::optional<std::string> err_param)>;
 using SidecarBytesCallback = std::function<void(std::optional<SidecarBytes> result, std::optional<std::string> err_param)>;
+using SidecarCalendarListener = std::function<void()>;
 using SidecarComponentsListener = std::function<void()>;
 using SidecarConnectedAppsListener = std::function<void()>;
 using SidecarDirectoryListener = std::function<void(std::optional<SidecarDirectoryPage> page)>;
@@ -33323,6 +33324,7 @@ class SidecarCalendar final : public detail::Handle {
 public:
 	SidecarCalendar() = default;
 	explicit SidecarCalendar(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(const std::string& expected_member_id, SidecarCalendarListener listener) const;
 	std::string checkLink(const std::string& request_json) const;
 	std::string links() const;
 	std::string linksForMember(const std::string& expected_member_id) const;
@@ -39200,6 +39202,26 @@ inline void oneshot_sidecar_bytes(void* user_data, const char* result_json, cons
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_calendar(void* user_data) {
+	auto* f = static_cast<SidecarCalendarListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_calendar(void* user_data) {
+	auto* f = static_cast<SidecarCalendarListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -50980,6 +51002,21 @@ inline std::string SidecarAutoApprovals::settings() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline Sub SidecarCalendar::addListener(const std::string& expected_member_id, SidecarCalendarListener listener) const {
+	std::shared_ptr<SidecarCalendarListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarCalendarListener>(std::move(listener));
+	}
+	char* err_c = nullptr;
+	Sub r(urnet_sidecar_calendar_add_listener(handle(), expected_member_id.c_str(), listener_fn ? &detail::retained_sidecar_calendar : nullptr, listener_fn.get(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
 }
 inline std::string SidecarCalendar::checkLink(const std::string& request_json) const {
 	char* err_c = nullptr;

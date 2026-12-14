@@ -376,6 +376,8 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
 		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener",
+		// the calendar settings' link changes (AN-7)
+		"SidecarCalendarListener",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {
