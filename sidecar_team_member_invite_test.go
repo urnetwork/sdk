@@ -110,7 +110,22 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 		wire.gets.Add(1)
 		return nil, errors.New("the invite attempted a Team read")
 	})
-	return wire
+	// Standing can wake the fixture while the enrolled replica is still busy.
+	// Wait for its signed member scope before issuing the one invitation.
+	for attempt := 1; ; attempt++ {
+		_, err := owner.local.Core().CaptureMemberTeamScope(ctx, owner.memberId)
+		if err == nil {
+			return wire
+		}
+		if !errors.Is(err, sidecar.ErrMemberTeamScopeRefused) || attempt == testTeamEnrolledReadAttempts {
+			t.Fatal("the fixture could not capture the enrolled Owner's signed member scope")
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("the enrolled Owner's scope did not become ready")
+		case <-time.After(testTeamEnrolledReadPause):
+		}
+	}
 }
 
 func testTeamInviteReceipt(t *testing.T) (sidecar.Id, string, []byte) {
