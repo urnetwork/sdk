@@ -842,12 +842,21 @@ func (self *WebsocketDeviceRpcDialer) Dial(ctx context.Context) (net.Conn, net.C
 		Timeout:         self.settings.RpcConnectTimeout,
 		KeepAliveConfig: deviceRpcKeepAliveConfig(self.settings),
 	}
-	return self.dial(ctx, netDialer.DialContext)
+	return self.dialWithDefault(ctx, netDialer.DialContext, resolveDeviceRpcDefaultAddress)
 }
 
-// Uses the same handshake and mux lifecycle with either a socket connector or
-// an in-memory connector for deterministic transport tests.
+// Uses the same handshake and mux lifecycle with a supplied connector. An
+// in-memory test connector can use the fixed authority without opening a port.
 func (self *WebsocketDeviceRpcDialer) dial(ctx context.Context, netDialContext func(context.Context, string, string) (net.Conn, error)) (net.Conn, net.Conn, error) {
+	return self.dialWithDefault(ctx, netDialContext, func() string { return deviceRpcDefaultAddress })
+}
+
+// Resolves the default after verifying that the dial can proceed.
+func (self *WebsocketDeviceRpcDialer) dialWithDefault(
+	ctx context.Context,
+	netDialContext func(context.Context, string, string) (net.Conn, error),
+	defaultHostPort func() string,
+) (net.Conn, net.Conn, error) {
 	dialer := &websocket.Dialer{
 		HandshakeTimeout: self.settings.RpcConnectTimeout,
 		NetDialContext:   netDialContext,
@@ -855,12 +864,21 @@ func (self *WebsocketDeviceRpcDialer) dial(ctx context.Context, netDialContext f
 	if self.tlsConfigErr != nil {
 		return nil, nil, self.tlsConfigErr
 	}
+	var hostPort string
+	if self.address != nil {
+		hostPort = self.address.HostPort()
+	} else {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		hostPort = defaultHostPort()
+	}
 	scheme := "ws"
 	if self.tlsConfig != nil {
 		dialer.TLSClientConfig = self.tlsConfig
 		scheme = "wss"
 	}
-	u := url.URL{Scheme: scheme, Host: self.address.HostPort(), Path: "/"}
+	u := url.URL{Scheme: scheme, Host: hostPort, Path: "/"}
 
 	if self.log.V(2).Enabled() {
 		self.log.Infof("[dr]dial %s (mtls=%t)", u.String(), self.useMtls)
@@ -928,6 +946,11 @@ func NewWebsocketDeviceRpcListener(address *DeviceRemoteAddress, serverPem strin
 }
 
 func (self *WebsocketDeviceRpcListener) ensureStarted() error {
+	return self.ensureStartedFor(self.ctx)
+}
+
+// Admits startup only while the accept caller still needs the listener.
+func (self *WebsocketDeviceRpcListener) ensureStartedFor(ctx context.Context) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
@@ -936,6 +959,9 @@ func (self *WebsocketDeviceRpcListener) ensureStarted() error {
 	}
 	if self.started {
 		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	// drop any serve error left by a previous listener generation so a fresh
@@ -950,9 +976,10 @@ func (self *WebsocketDeviceRpcListener) ensureStarted() error {
 	listenConfig := &net.ListenConfig{
 		KeepAliveConfig: deviceRpcKeepAliveConfig(self.settings),
 	}
-	netListener, err := listenConfig.Listen(self.ctx, "tcp", self.address.HostPort())
+	hostPort := deviceRpcHostPort(self.address)
+	netListener, err := listenConfig.Listen(self.ctx, "tcp", hostPort)
 	if err != nil {
-		self.log.Infof("[dlrpc]listen %s err = %s", self.address.HostPort(), err)
+		self.log.Infof("[dlrpc]listen %s err = %s", hostPort, err)
 		return err
 	}
 
@@ -977,7 +1004,7 @@ func (self *WebsocketDeviceRpcListener) ensureStarted() error {
 		self.httpServer.TLSConfig = tlsConfig
 	}
 
-	self.log.Infof("[dlrpc]listen %s (tls=%t mtls=%t)", self.address.HostPort(), useTls, len(self.clientCertPem) != 0)
+	self.log.Infof("[dlrpc]listen %s (tls=%t mtls=%t)", hostPort, useTls, len(self.clientCertPem) != 0)
 	self.started = true
 	// capture the server locally: after a serve error we clear self.httpServer
 	// so a later generation can rebind, and this goroutine must not observe that
@@ -1053,7 +1080,7 @@ func (self *WebsocketDeviceRpcListener) handle(w http.ResponseWriter, r *http.Re
 }
 
 func (self *WebsocketDeviceRpcListener) Accept(ctx context.Context) (net.Conn, net.Conn, error) {
-	if err := self.ensureStarted(); err != nil {
+	if err := self.ensureStartedFor(ctx); err != nil {
 		return nil, nil, err
 	}
 	select {

@@ -6,65 +6,22 @@ package main
 import "C"
 
 import (
-	"sync"
 	"unsafe"
 
 	"github.com/urnetwork/sdk"
 )
 
-// Owns the native user's callback until registration ends and admitted calls return.
-type snTopStandingCallback struct {
-	stateLock     sync.Mutex
-	changed       func()
-	release       func()
-	inFlightCount int
-}
+// The Standing adapter over the shared native listener lifetime.
+type snTopStandingCallback retainedListener
 
 // Admits one call before exposing its user data to foreign code.
 func (self *snTopStandingCallback) StandingChanged() {
-	self.stateLock.Lock()
-	changed := self.changed
-	if changed == nil {
-		self.stateLock.Unlock()
-		return
-	}
-	self.inFlightCount++
-	self.stateLock.Unlock()
-
-	defer self.finish()
-	changed()
+	(*retainedListener)(self).notify()
 }
 
 // Rejects new calls without joining a caller that can be inside its callback.
 func (self *snTopStandingCallback) StandingListenerDetached() {
-	self.stateLock.Lock()
-	self.changed = nil
-	release := self.takeReleaseWithLock()
-	self.stateLock.Unlock()
-	if release != nil {
-		release()
-	}
-}
-
-// An admitted call has returned and no longer needs the native capture.
-func (self *snTopStandingCallback) finish() {
-	self.stateLock.Lock()
-	self.inFlightCount--
-	release := self.takeReleaseWithLock()
-	self.stateLock.Unlock()
-	if release != nil {
-		release()
-	}
-}
-
-// Takes ownership of the final cleanup once, after retirement and the last call.
-func (self *snTopStandingCallback) takeReleaseWithLock() func() {
-	if self.changed != nil || self.inFlightCount != 0 {
-		return nil
-	}
-	release := self.release
-	self.release = nil
-	return release
+	(*retainedListener)(self).retire()
 }
 
 // Releasing a raw Standing subscription also retires the native registration.

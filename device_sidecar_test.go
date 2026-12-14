@@ -345,7 +345,7 @@ func (self *testingDeviceRole) tryDevice(adjust func(settings *DeviceLocalSettin
 	settings := DefaultDeviceLocalSettings()
 	settings.DisableLogging = true
 	settings.AllowProvider = false
-	settings.EnableBridge = true
+	settings.setBridgeReleaseGates(true, false, false)
 	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator {
 		return &testingDnsOwnerGenerator{}
 	}
@@ -592,15 +592,16 @@ func testingEnforcingBridge(t *testing.T, vectors *testingPostureVectors, store 
 	return bridge
 }
 
-// EnableBridge off, the default, changes nothing: a device opens no posture, makes no directory, holds no bridge
-// even over a stored enforcing posture, which it leaves as it is, and refuses every bridge call.
+// With the release gates closed, a device opens no posture, makes no directory, holds no bridge even over a
+// stored enforcing posture, and refuses every bridge call.
 func TestEnableBridgeOffChangesNothing(t *testing.T) {
-	if DefaultDeviceLocalSettings().EnableBridge {
-		t.Fatal("the device role is on by default")
+	defaults := DefaultDeviceLocalSettings()
+	if defaults.enableBridge || defaults.enableBridgeHosting || defaults.enableBridgeEgress {
+		t.Fatal("a bridge release gate is on by default")
 	}
 	role := newTestingDeviceRole(t)
 	fresh := role.device(t, func(settings *DeviceLocalSettings) {
-		settings.EnableBridge = false
+		settings.setBridgeReleaseGates(false, false, false)
 	})
 	if _, err := os.Stat(filepath.Join(role.home, sdkPostureDirectoryName)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a device with the role off made the posture directory: %v", err)
@@ -619,7 +620,7 @@ func TestEnableBridgeOffChangesNothing(t *testing.T) {
 	}
 
 	off := role.device(t, func(settings *DeviceLocalSettings) {
-		settings.EnableBridge = false
+		settings.setBridgeReleaseGates(false, false, false)
 	})
 	if off.sendRoute.Load().bridge != nil || off.bridgeOwner.store != nil {
 		t.Fatal("a device with the role off restored a bridge")
@@ -1156,7 +1157,7 @@ func TestBridgeWithoutStorageRefused(t *testing.T) {
 	settings := DefaultDeviceLocalSettings()
 	settings.DisableLogging = true
 	settings.AllowProvider = false
-	settings.EnableBridge = true
+	settings.setBridgeReleaseGates(true, false, false)
 	device, err := newDeviceLocalWithOverrides(space, role.clientJwt, "device-role", "test", "0", NewId(), settings, connect.NewId())
 	if err == nil {
 		testingJoinDeviceRole(t, device)

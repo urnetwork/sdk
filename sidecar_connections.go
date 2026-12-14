@@ -8,35 +8,93 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The member's connected services for the apps, never a token. Made once per Sidecar, at Connections()'s first call;
 // safe for concurrent use.
 type SidecarConnections struct {
-	// the Sidecar's ctx and backends, which its methods call
-	args *sidecarComputeArgs
+	args  *sidecarComputeArgs
+	owner *Sidecar
 }
 
-// The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
-func newSidecarConnections(args *sidecarComputeArgs) *SidecarConnections {
-	return &SidecarConnections{args: args}
+// Captures the owning Sidecar under its state lock.
+func newSidecarConnections(args *sidecarComputeArgs, owner *Sidecar) *SidecarConnections {
+	return &SidecarConnections{args: args, owner: owner}
 }
 
-// The member's connections as a JSON array. Requires the local backend while the daemon method is pending.
+// The member's connections as a JSON array, read through the owning local Sidecar while it stays open.
 func (self *SidecarConnections) List() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		if self.args == nil || self.args.local == nil {
 			return "", ErrSidecarComputeNotBuilt
 		}
-		ctx := self.args.ctx
-		if ctx == nil {
-			ctx = context.Background()
+		return self.listWithRead(self.args.local.ConnectionStatuses)
+	})
+}
+
+// The service names and feature consent words available to the member's local device, as a JSON array.
+func (self *SidecarConnections) Services() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if self.args == nil || self.args.local == nil {
+			return "", ErrSidecarComputeNotBuilt
 		}
-		connections, err := self.args.local.ConnectionStatuses(ctx)
-		if err != nil {
+		return readSidecarConnectionMetadata(self, self.args.local.ConnectionServices)
+	})
+}
+
+// Reads the member's connection statuses under the local owner's lifetime guard.
+func (self *SidecarConnections) listWithRead(read func(context.Context) ([]sidecar.ConnectionStatus, error)) (string, error) {
+	return readSidecarConnectionMetadata(self, read)
+}
+
+// Reads through the captured owner and checks it again before returning a reply or a read error.
+func readSidecarConnectionMetadata[T any](connections *SidecarConnections, read func(context.Context) ([]T, error)) (string, error) {
+	owner := connections.owner
+	if owner == nil {
+		return "", sidecar.ErrSidecarClosed
+	}
+	ctx := connections.args.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	checkOwner := func() error {
+		owner.stateLock.Lock()
+		closed := owner.closed
+		owner.stateLock.Unlock()
+		return sidecarConnectionsReadError(ctx, closed)
+	}
+	// If the final owner check has to wait, discard the earlier scope's result and retry the read once.
+	for range 2 {
+		if err := checkOwner(); err != nil {
 			return "", err
 		}
-		data, err := json.Marshal(connections)
-		return string(data), err
-	})
+		metadata, readErr := read(ctx)
+		var reply string
+		if readErr == nil {
+			data, err := json.Marshal(metadata)
+			reply, readErr = string(data), err
+		}
+		if owner.stateLock.TryLock() {
+			closed := owner.closed
+			owner.stateLock.Unlock()
+			if err := sidecarConnectionsReadError(ctx, closed); err != nil {
+				return "", err
+			}
+			return reply, readErr
+		}
+	}
+	if err := checkOwner(); err != nil {
+		return "", err
+	}
+	return "", sidecar.ErrConnectionRefused
+}
+
+// Checks the captured public close flag before the context, which teardown can cancel later.
+func sidecarConnectionsReadError(ctx context.Context, closed bool) error {
+	if closed {
+		return sidecar.ErrSidecarClosed
+	}
+	return ctx.Err()
 }

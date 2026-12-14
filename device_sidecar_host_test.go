@@ -520,8 +520,7 @@ func TestNewShareSignerResignsLiveLinks(t *testing.T) {
 	}
 }
 
-// App-device hosting after C16 (BRIDGE-M8-01): only a device that runs the device role hosts, whatever
-// EnableBridgeHosting says, so never an off, hosted or browser's device, and nothing hosts with it off.
+// App-device hosting after C16 (BRIDGE-M8-01) requires the hosting gate and a running device role.
 func TestBridgeHostingNeedsTheDeviceRole(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -530,21 +529,20 @@ func TestBridgeHostingNeedsTheDeviceRole(t *testing.T) {
 		hosting bool
 	}{
 		{name: "on", adjust: func(settings *DeviceLocalSettings) {}, goos: "android", hosting: true},
-		{name: "off", adjust: func(settings *DeviceLocalSettings) { settings.EnableBridgeHosting = false }, goos: "android"},
-		{name: "no device role", adjust: func(settings *DeviceLocalSettings) { settings.EnableBridge = false }, goos: "ios"},
+		{name: "off", adjust: func(settings *DeviceLocalSettings) { settings.setBridgeReleaseGates(true, false, false) }, goos: "android"},
+		{name: "no device role", adjust: func(settings *DeviceLocalSettings) { settings.setBridgeReleaseGates(false, true, false) }, goos: "ios"},
 		{name: "hosted", adjust: func(settings *DeviceLocalSettings) { settings.HostedIncompatible = true }, goos: "linux"},
 		{name: "a browser's", adjust: func(settings *DeviceLocalSettings) {}, goos: "js"},
 	}
 	for _, testCase := range cases {
 		settings := DefaultDeviceLocalSettings()
-		settings.EnableBridge = true
-		settings.EnableBridgeHosting = true
+		settings.setBridgeReleaseGates(true, true, false)
 		testCase.adjust(settings)
 		if hosting := deviceBridgeHostingFor(settings, testCase.goos); hosting != testCase.hosting {
 			t.Errorf("%s: hosting %t", testCase.name, hosting)
 		}
 	}
-	if DefaultDeviceLocalSettings().EnableBridgeHosting {
+	if DefaultDeviceLocalSettings().enableBridgeHosting {
 		t.Error("hosting is on by default")
 	}
 }
@@ -557,7 +555,7 @@ func TestBridgeHostingProviderClientRunsC16(t *testing.T) {
 		role := newTestingDeviceRole(t)
 		device := role.device(t, func(settings *DeviceLocalSettings) {
 			settings.AllowProvider = true
-			settings.EnableBridgeHosting = hosting
+			settings.setBridgeReleaseGates(true, hosting, false)
 		})
 		client := device.providerClient()
 		if client == nil {
@@ -582,7 +580,7 @@ func TestBridgeHostingRoleRunsTheSdkHostTable(t *testing.T) {
 	for _, hosting := range []bool{false, true} {
 		forward := newTestingForwardDevice(t)
 		device := forward.device(t, func(settings *DeviceLocalSettings) {
-			settings.EnableBridgeHosting = hosting
+			settings.setBridgeReleaseGates(true, hosting, false)
 		})
 		pending := forward.pending()
 		if err := forward.setUp(t, device, pending, nil); err != nil {
@@ -615,7 +613,7 @@ func TestBridgeHostingRoleRunsTheSdkHostTable(t *testing.T) {
 
 	seam := newTestingDeviceRole(t)
 	device := seam.device(t, func(settings *DeviceLocalSettings) {
-		settings.EnableBridgeHosting = true
+		settings.setBridgeReleaseGates(true, true, false)
 	})
 	seam.enforce(t, device, testingBridgeRules())
 	if status, err := device.bridgeStatus(); err != nil || status.PolicyProfile != sidecardevice.BridgePolicyProfileSdkProvider {

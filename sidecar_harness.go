@@ -129,6 +129,8 @@ type sidecarHarnessHost struct {
 
 	stateLock  sync.Mutex
 	foreground bool
+	// A Sidecar-wide background report takes precedence over a Harness screen's report.
+	appBackground bool
 }
 
 // The app's cache directory.
@@ -160,6 +162,10 @@ func newSidecarHarness(args *sidecarComputeArgs, settingsJson string) (*SidecarH
 	host := &sidecarHarnessHost{workspaceDirectory: settings.WorkspaceDirectory, mobile: settings.Mobile, foreground: true}
 	if settings.Foreground != nil {
 		host.foreground = *settings.Foreground
+	}
+	if args.foreground != nil {
+		host.foreground = *args.foreground
+		host.appBackground = !*args.foreground
 	}
 	switch {
 	case args.local != nil:
@@ -464,15 +470,21 @@ func (self *SidecarHarness) RespondUi(requestId string, responseJson string) err
 // up from where they left when it comes back.
 func (self *SidecarHarness) SetForeground(foreground bool) {
 	trace(func() {
-		func() {
-			self.host.stateLock.Lock()
-			defer self.host.stateLock.Unlock()
-			self.host.foreground = foreground
-		}()
-		if self.harness != nil {
-			self.harness.HostForegroundChanged(self.ctx())
-		}
+		self.setForeground(foreground, false)
 	})
+}
+
+// Supplies the app's report to the Harness, which finishes its current item before pausing.
+func (self *SidecarHarness) setForeground(foreground bool, appReport bool) {
+	self.host.stateLock.Lock()
+	if appReport {
+		self.host.appBackground = !foreground
+	}
+	self.host.foreground = foreground && !self.host.appBackground
+	self.host.stateLock.Unlock()
+	if self.harness != nil {
+		self.harness.HostForegroundChanged(self.ctx())
+	}
 }
 
 // One listener's queue: its events in order on a goroutine of its own, text deltas past the bound dropped, never
