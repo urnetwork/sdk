@@ -25,7 +25,7 @@ type sidecarMailBookPasswordAnswer struct {
 	Password string `json:"password"`
 }
 
-// Draws a password from the request's policy.length and policy.classes on a live local Book.
+// Draws a password from the request's policy.length and policy.classes on a consented device's local Book.
 // Classes are lowercase, uppercase, digits and symbols. Success returns a JSON password field.
 func (self *SidecarMailBook) GeneratePassword(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -40,13 +40,14 @@ func (self *SidecarMailBook) GeneratePassword(requestJson string) (string, error
 		}
 		defer cancel()
 
-		if backend, local := self.mail.backend.(*sidecarMailCoreBackend); !local || backend == nil {
+		backend, local := self.mail.backend.(*sidecarMailCoreBackend)
+		if !local || backend == nil || backend.client == nil {
 			return sidecarMailBookPasswordJson(ctx, &sidecarMailBookAnswer{
 				Code:    sidecarMailCodeUnavailable,
 				Message: "password generation requires a local mail book",
 			})
 		}
-		password, drawErr := sidecar.GenerateMailPassword(ctx, *request.Policy.Length, request.Policy.Classes)
+		password, drawErr := backend.client.GenerateBookPassword(ctx, *request.Policy.Length, request.Policy.Classes)
 		var answer any
 		switch {
 		case drawErr == nil:

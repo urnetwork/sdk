@@ -15,7 +15,7 @@ import (
 
 // Different policies apply to each request, and generation leaves the Book's change queue empty.
 func TestMailBookGeneratesPasswordLocally(t *testing.T) {
-	book := newTestSidecarMail(t, &sidecarMailCoreBackend{}).Book()
+	book := newTestMailBookPasswordOwner(t).Book()
 	tests := []struct {
 		name        string
 		requestJson string
@@ -56,7 +56,7 @@ func TestMailBookGeneratesPasswordLocally(t *testing.T) {
 
 // Malformed, ambiguous and extraneous fields are rejected without echoing input.
 func TestMailBookRejectsMalformedPasswordRequest(t *testing.T) {
-	book := newTestSidecarMail(t, &sidecarMailCoreBackend{}).Book()
+	book := newTestMailBookPasswordOwner(t).Book()
 	for _, test := range []struct {
 		name        string
 		requestJson string
@@ -84,7 +84,7 @@ func TestMailBookRejectsMalformedPasswordRequest(t *testing.T) {
 
 // Length and class values outside the core's policy yield a typed refusal with no password.
 func TestMailBookRefusesInvalidPasswordPolicy(t *testing.T) {
-	book := newTestSidecarMail(t, &sidecarMailCoreBackend{}).Book()
+	book := newTestMailBookPasswordOwner(t).Book()
 	for _, test := range []struct {
 		name        string
 		requestJson string
@@ -100,26 +100,28 @@ func TestMailBookRefusesInvalidPasswordPolicy(t *testing.T) {
 	}
 }
 
+// One well-formed preview request.
+const testMailBookPasswordRequest = `{"policy":{"length":16,"classes":["lowercase"]}}`
+
 // A remote Book, a closed local Book and a local call past its timeout all fail closed.
 func TestMailBookPasswordRequiresLiveLocalContext(t *testing.T) {
 	remote := newTestSidecarMail(t, &sidecarMailRemoteBackend{}).Book()
-	closedMail := newTestSidecarMail(t, &sidecarMailCoreBackend{})
+	closedMail := newTestMailBookPasswordOwner(t)
 	closed := closedMail.Book()
 	closedMail.close()
-	expiredMail := newTestSidecarMail(t, &sidecarMailCoreBackend{})
+	expiredMail := newTestMailBookPasswordOwner(t)
 	expiredMail.settings.CallTimeout = 0
 	expired := expiredMail.Book()
-
-	request := `{"policy":{"length":16,"classes":["lowercase"]}}`
 	for _, test := range []struct {
 		name string
 		book *SidecarMailBook
 	}{
 		{"remote", remote},
+		{"missing client", newTestSidecarMail(t, &sidecarMailCoreBackend{}).Book()},
 		{"closed", closed},
 		{"expired", expired},
 	} {
-		answerJson, err := test.book.GeneratePassword(request)
+		answerJson, err := test.book.GeneratePassword(testMailBookPasswordRequest)
 		testMailBookPasswordRefusal(t, test.name, answerJson, err, sidecarMailCodeUnavailable)
 	}
 }
