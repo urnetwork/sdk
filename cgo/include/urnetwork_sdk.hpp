@@ -33502,6 +33502,7 @@ public:
 	std::string deleteAddress(const std::string& request_json) const;
 	std::string deleteEntry(const std::string& entry_id) const;
 	std::string entry(const std::string& entry_id) const;
+	std::string generatePassword(const std::string& request_json) const;
 	std::string pauseCategory(const std::string& request_json) const;
 	std::string putEntry(const std::string& request_json) const;
 	std::string removeGroupMember(const std::string& request_json) const;
@@ -51788,6 +51789,14 @@ inline std::string SidecarMailBook::deleteEntry(const std::string& entry_id) con
 inline std::string SidecarMailBook::entry(const std::string& entry_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_entry(handle(), entry_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailBook::generatePassword(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_generate_password(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

@@ -1734,6 +1734,7 @@ EXPORTS
 	urnet_sidecar_mail_book_delete_address
 	urnet_sidecar_mail_book_delete_entry
 	urnet_sidecar_mail_book_entry
+	urnet_sidecar_mail_book_generate_password
 	urnet_sidecar_mail_book_pause_category
 	urnet_sidecar_mail_book_put_entry
 	urnet_sidecar_mail_book_remove_group_member

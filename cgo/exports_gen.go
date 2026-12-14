@@ -28457,6 +28457,21 @@ func urnet_sidecar_mail_book_entry(self C.uint64_t, entryId *C.char, outError **
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_book_generate_password
+func urnet_sidecar_mail_book_generate_password(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_generate_password")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_generate_password")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.GeneratePassword(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_mail_book_pause_category
 func urnet_sidecar_mail_book_pause_category(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_book_pause_category")

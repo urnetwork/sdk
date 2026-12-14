@@ -3314,6 +3314,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_book_delete_entry.restype = c_void_p
     lib.urnet_sidecar_mail_book_entry.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_entry.restype = c_void_p
+    lib.urnet_sidecar_mail_book_generate_password.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_book_generate_password.restype = c_void_p
     lib.urnet_sidecar_mail_book_pause_category.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_pause_category.restype = c_void_p
     lib.urnet_sidecar_mail_book_put_entry.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

@@ -3486,6 +3486,7 @@ char* urnet_sidecar_mail_book_create_group(uint64_t self, const char* request_js
 char* urnet_sidecar_mail_book_delete_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_delete_entry(uint64_t self, const char* entry_id, char** out_error);
 char* urnet_sidecar_mail_book_entry(uint64_t self, const char* entry_id, char** out_error);
+char* urnet_sidecar_mail_book_generate_password(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
