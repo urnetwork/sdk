@@ -516,6 +516,7 @@ func TestNoSidecarTypeCrosses(t *testing.T) {
 		reflect.TypeFor[SidecarResultCallback](),
 		reflect.TypeFor[SidecarEvent](),
 		reflect.TypeFor[SidecarErasure](),
+		reflect.TypeFor[SidecarStorageStatus](),
 		reflect.TypeFor[SidecarKeyStore](),
 		reflect.TypeFor[SidecarPresenceSigner](),
 		reflect.TypeFor[SidecarEventListener](),

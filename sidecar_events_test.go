@@ -146,7 +146,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 		"SearchAlarm": true, "RequestId": true, "Outcome": true, "SendId": true, "ApprovalId": true, "HeadAlarm": true,
 		"Evidence": true, "Erasure": true, "EvsAlarm": true, "VerifiedSince": true, "RecordAlarm": true, "BridgeAlarm": true,
 		"DnsAlarm": true, "EvsAlarmDetail": true, "Version": true, "PushId": true, "Count": true, "CtAlarm": true,
-		"MailReceiverAlarm": true, "AuthFeatures": true, "DisclosureId": true,
+		"MailReceiverAlarm": true, "AuthFeatures": true, "DisclosureId": true, "Storage": true,
 	}
 	eventType := reflect.TypeFor[sidecar.SidecarEvent]()
 	for i := 0; i < eventType.NumField(); i += 1 {
@@ -215,7 +215,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 
 	// unset fields stay unset: no time reads as 1970 and no id appears from nothing
 	empty := newSidecarEventOf(&sidecar.SidecarEvent{Kind: sidecar.SidecarEventState, Generation: 1})
-	if empty.NotBeforeMillis != 0 || empty.VerifiedSinceMillis != 0 || empty.RepoId != nil || empty.Erasure != nil ||
+	if empty.NotBeforeMillis != 0 || empty.VerifiedSinceMillis != 0 || empty.RepoId != nil || empty.Erasure != nil || empty.Storage != nil ||
 		empty.FirstEvidence != nil || empty.MailReceiverAlarm != "" {
 		t.Errorf("an empty event mapped as %+v", empty)
 	}
