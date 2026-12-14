@@ -1647,6 +1647,7 @@ EXPORTS
 	urnet_sidecar_connections
 	urnet_sidecar_connections_list
 	urnet_sidecar_connections_services
+	urnet_sidecar_connections_services_with_disclosures
 	urnet_sidecar_directory_announce_repo
 	urnet_sidecar_directory_get
 	urnet_sidecar_directory_get_repo_id

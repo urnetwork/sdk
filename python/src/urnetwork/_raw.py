@@ -3157,6 +3157,8 @@ def bind(lib):
     lib.urnet_sidecar_connections_list.restype = c_void_p
     lib.urnet_sidecar_connections_services.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_connections_services.restype = c_void_p
+    lib.urnet_sidecar_connections_services_with_disclosures.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_connections_services_with_disclosures.restype = c_void_p
     lib.urnet_sidecar_directory_announce_repo.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_directory_announce_repo.restype = None
     lib.urnet_sidecar_directory_get.argtypes = [c_uint64, c_char_p]

@@ -27285,6 +27285,21 @@ func urnet_sidecar_connections_services(self C.uint64_t, outError **C.char) *C.c
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_connections_services_with_disclosures
+func urnet_sidecar_connections_services_with_disclosures(self C.uint64_t, locale *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_connections_services_with_disclosures")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_services_with_disclosures")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ServicesWithDisclosures(goString(locale))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_directory_announce_repo
 func urnet_sidecar_directory_announce_repo(self C.uint64_t, repoId *C.char, announcement *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_directory_announce_repo")

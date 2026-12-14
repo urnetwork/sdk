@@ -1737,6 +1737,7 @@ module URnetwork
       attach_function :urnet_sidecar_connected_apps_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_services, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_services_with_disclosures, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_directory_announce_repo, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_directory_get, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_sidecar_directory_get_repo_id, [:uint64], :pointer, blocking: true

@@ -33371,6 +33371,7 @@ public:
 	explicit SidecarConnections(uint64_t h) : detail::Handle(h) {}
 	std::string list() const;
 	std::string services() const;
+	std::string servicesWithDisclosures(const std::string& locale) const;
 };
 
 class SidecarDirectory final : public detail::Handle {
@@ -51233,6 +51234,14 @@ inline std::string SidecarConnections::list() const {
 inline std::string SidecarConnections::services() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_services(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarConnections::servicesWithDisclosures(const std::string& locale) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_connections_services_with_disclosures(handle(), locale.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

@@ -3382,6 +3382,7 @@ char* urnet_sidecar_connected_apps_state(uint64_t self, char** out_error);
 
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
+char* urnet_sidecar_connections_services_with_disclosures(uint64_t self, const char* locale, char** out_error);
 
 /* ----- SidecarDirectory ----- */
 
