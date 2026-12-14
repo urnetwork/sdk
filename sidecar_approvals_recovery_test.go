@@ -106,9 +106,9 @@ func TestCreateRecoveryCodeBindsLocalAppWords(t *testing.T) {
 		networkId := core.Identity().NetworkId
 		if !bytes.Equal(header.GetNetworkId(), networkId.Bytes()) ||
 			!bytes.Equal(keyHash, keys.KeySha256()) ||
-			!bytes.Equal(body.GetEd25519PublicKey(), keys.Ed25519PublicKey()) ||
+			!bytes.Equal(body.GetSigningPublicKey(), keys.SigningPublicKey()) ||
 			!bytes.Equal(body.GetXwingPublicKey(), keys.XwingPublicKey()) ||
-			sidecar.VerifyRecoveryGenesisSig(body.GetEd25519PublicKey(), networkId, genesis, body.GetGenesisSig()) != nil {
+			sidecar.VerifyRecoveryGenesisSig(body.GetSigningPublicKey(), networkId, genesis, body.GetGenesisSig()) != nil {
 			t.Fatal("the binding did not commit to the delivered code and the anchored genesis")
 		}
 	}
@@ -121,13 +121,13 @@ func TestCreateRecoveryCodeBindsLocalAppWords(t *testing.T) {
 		posts[0].GetWebauthn() == nil {
 		t.Fatal("first creation did not sign one presence-covered recovery binding for this member")
 	}
-	checkResult(first, posts[0], bridge.SignedType_SIGNED_RECOVERY_BIND, bind.GetHeader(), bind.GetSealedBody(), bind.GetEd25519PublicKeySha256())
+	checkResult(first, posts[0], bridge.SignedType_SIGNED_RECOVERY_BIND, bind.GetHeader(), bind.GetSealedBody(), bind.GetSigningKeySha256())
 
 	// The fixture follows the first binding before the person confirms a rebind.
 	t.Cleanup(core.InstallAuthority(&testRecoveryCodeAuthority{
 		testApprovalsAuthority: authority,
 		binding: &bridge.RecoveryBindingRow{
-			KeySha256: bind.GetEd25519PublicKeySha256(),
+			KeySha256: bind.GetSigningKeySha256(),
 			Signer:    authority.ownId.Bytes(),
 			At:        101,
 		},
@@ -138,12 +138,12 @@ func TestCreateRecoveryCodeBindsLocalAppWords(t *testing.T) {
 	if len(posts) != 2 || bridge.SignedType(posts[1].GetType()) != bridge.SignedType_SIGNED_RECOVERY_REBIND ||
 		proto.Unmarshal(posts[1].GetBody(), rebind) != nil || !bytes.Equal(rebind.GetMemberId(), authority.memberId.Bytes()) ||
 		rebind.GetReason() != bridge.RecoveryRebindReason_RECOVERY_REBIND_REASON_ROUTINE ||
-		!bytes.Equal(rebind.GetPrevSha256(), bind.GetEd25519PublicKeySha256()) ||
-		bytes.Equal(rebind.GetEd25519PublicKeySha256(), bind.GetEd25519PublicKeySha256()) ||
+		!bytes.Equal(rebind.GetPrevSha256(), bind.GetSigningKeySha256()) ||
+		bytes.Equal(rebind.GetSigningKeySha256(), bind.GetSigningKeySha256()) ||
 		posts[1].GetWebauthn() == nil {
 		t.Fatal("the next creation did not sign one presence-covered routine replacement of the first binding")
 	}
-	checkResult(second, posts[1], bridge.SignedType_SIGNED_RECOVERY_REBIND, rebind.GetHeader(), rebind.GetSealedBody(), rebind.GetEd25519PublicKeySha256())
+	checkResult(second, posts[1], bridge.SignedType_SIGNED_RECOVERY_REBIND, rebind.GetHeader(), rebind.GetSealedBody(), rebind.GetSigningKeySha256())
 	if !strings.Contains(second.Message, sidecar.RecoveryBackupRule) || len(signer.asked()) != 2 {
 		t.Fatal("the SDK did not carry the backup rule or request presence for each act")
 	}

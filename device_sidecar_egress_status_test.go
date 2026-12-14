@@ -21,7 +21,7 @@ func TestDeviceBridgeDefaultEgressRequirementReachesPublicStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			role := newTestingDeviceRole(t)
 			dev := role.device(t, func(settings *DeviceLocalSettings) {
-				settings.EnableBridgeEgress = tc.enable
+				settings.setBridgeReleaseGates(true, false, tc.enable)
 			})
 			server := &DeviceLocalRpc{deviceLocal: dev}
 			assertViews := func(pin int64, want bool) {
