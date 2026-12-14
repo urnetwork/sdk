@@ -3922,6 +3922,8 @@ char* urnet_reengage_reasons(void);
 char* urnet_reengage_reminder_keys(void);
 bool urnet_referral_code_complete(const char* code);
 char* urnet_regional_control_doh_urls(const char* country_code);
+char* urnet_reliability_chart_of(const char* window_json);
+char* urnet_reliability_chart_of_last(const char* window_json, int64_t bucket_count);
 void urnet_report_memory_trim_level(int64_t level);
 int64_t urnet_saving_percent(double yearly_amount, double monthly_amount, int64_t minor_unit_digits);
 char* urnet_selectable_transport_modes(void);
@@ -4730,6 +4732,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Error: string
  *   ErrorLocationName: string
  *   Version: number
+ */
+
+/* BoolList (json):
+ *   = boolean[]
  */
 
 /* ByJwt (json):
@@ -7519,6 +7525,24 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Log: string
  */
 
+/* ReliabilityChart (json):
+ *   start_index: number
+ *   bucket_count: number
+ *   draw_runs: ReliabilityChartRunList | null
+ *   excused_runs: ReliabilityChartRunList | null
+ *   excused: BoolList | null
+ *   show_excused_legend: boolean
+ */
+
+/* ReliabilityChartRun (json):
+ *   start_index: number
+ *   end_index: number
+ */
+
+/* ReliabilityChartRunList (json):
+ *   = ReliabilityChartRun | null[]
+ */
+
 /* ReliabilityMetrics (json):
  *   FlowsOpened: number
  *   ExitLossEvents: number
@@ -7641,6 +7665,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   client_counts: IntList | null
  *   total_client_counts: IntList | null
  *   country_multipliers: CountryMultiplierList | null
+ *   excused: BoolList | null
  */
 
 /* RemoveAuthArgs (json):

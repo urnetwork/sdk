@@ -1692,6 +1692,8 @@ struct RegenerateSeedphraseResult;
 struct RegionGroup;
 struct RegionalDnsServer;
 struct ReleaseSignatureCheck;
+struct ReliabilityChart;
+struct ReliabilityChartRun;
 struct ReliabilityMetrics;
 struct ReliabilitySettings;
 struct RemoveAuthArgs;
@@ -1880,6 +1882,7 @@ using AdvancedSummaryItemList = std::vector<AdvancedSummaryItem>;
 using BlockActionList = std::vector<BlockAction>;
 using BlockActionOverrideList = std::vector<BlockActionOverride>;
 using BlockedLocationsList = std::vector<BlockedLocation>;
+using BoolList = std::vector<bool>;
 using ClientEventList = std::vector<ClientEvent>;
 using ClientEventRejectionList = std::vector<ClientEventRejection>;
 using ConnectLocationList = std::vector<ConnectLocation>;
@@ -1946,6 +1949,7 @@ using RedeemedBalanceCodeList = std::vector<RedeemedBalanceCode>;
 using ReengageHighlightList = std::vector<ReengageHighlight>;
 using RegionGroupList = std::vector<RegionGroup>;
 using RegionalDnsServerList = std::vector<RegionalDnsServer>;
+using ReliabilityChartRunList = std::vector<ReliabilityChartRun>;
 using SnClaimRelayAccountList = std::vector<SnClaimRelayAccount>;
 using SnCtfClientEpochList = std::vector<SnCtfClientEpoch>;
 using SnCtfWinList = std::vector<SnCtfWin>;
@@ -4066,6 +4070,7 @@ struct ReliabilityWindow {
 	std::optional<IntList> client_counts;
 	std::optional<IntList> total_client_counts;
 	std::optional<CountryMultiplierList> country_multipliers;
+	std::optional<BoolList> excused;
 };
 
 struct GetNetworkReliabilityResult {
@@ -5260,6 +5265,20 @@ struct ReleaseSignatureCheck {
 	std::string Ed25519{};
 	std::string MlDsa87{};
 	std::string Log{};
+};
+
+struct ReliabilityChart {
+	int64_t start_index{};
+	int64_t bucket_count{};
+	std::optional<ReliabilityChartRunList> draw_runs;
+	std::optional<ReliabilityChartRunList> excused_runs;
+	std::optional<BoolList> excused;
+	bool show_excused_legend{};
+};
+
+struct ReliabilityChartRun {
+	int64_t start_index{};
+	int64_t end_index{};
 };
 
 struct ReliabilityMetrics {
@@ -7396,6 +7415,10 @@ inline void to_json(nlohmann::json& j, const RegionalDnsServer& v);
 inline void from_json(const nlohmann::json& j, RegionalDnsServer& v);
 inline void to_json(nlohmann::json& j, const ReleaseSignatureCheck& v);
 inline void from_json(const nlohmann::json& j, ReleaseSignatureCheck& v);
+inline void to_json(nlohmann::json& j, const ReliabilityChart& v);
+inline void from_json(const nlohmann::json& j, ReliabilityChart& v);
+inline void to_json(nlohmann::json& j, const ReliabilityChartRun& v);
+inline void from_json(const nlohmann::json& j, ReliabilityChartRun& v);
 inline void to_json(nlohmann::json& j, const ReliabilityMetrics& v);
 inline void from_json(const nlohmann::json& j, ReliabilityMetrics& v);
 inline void to_json(nlohmann::json& j, const ReliabilitySettings& v);
@@ -17407,6 +17430,9 @@ inline void to_json(nlohmann::json& j, const ReliabilityWindow& v) {
 	if (v.country_multipliers) {
 		j["country_multipliers"] = *v.country_multipliers;
 	}
+	if (v.excused) {
+		j["excused"] = *v.excused;
+	}
 }
 inline void from_json(const nlohmann::json& j, ReliabilityWindow& v) {
 	if (!j.is_object()) {
@@ -17455,6 +17481,11 @@ inline void from_json(const nlohmann::json& j, ReliabilityWindow& v) {
 		CountryMultiplierList tmp{};
 		it->get_to(tmp);
 		v.country_multipliers = std::move(tmp);
+	}
+	if (auto it = j.find("excused"); it != j.end() && !it->is_null()) {
+		BoolList tmp{};
+		it->get_to(tmp);
+		v.excused = std::move(tmp);
 	}
 }
 
@@ -23003,6 +23034,68 @@ inline void from_json(const nlohmann::json& j, ReleaseSignatureCheck& v) {
 	}
 	if (auto it = j.find("Log"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Log);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ReliabilityChart& v) {
+	j = nlohmann::json::object();
+	j["start_index"] = v.start_index;
+	j["bucket_count"] = v.bucket_count;
+	if (v.draw_runs) {
+		j["draw_runs"] = *v.draw_runs;
+	}
+	if (v.excused_runs) {
+		j["excused_runs"] = *v.excused_runs;
+	}
+	if (v.excused) {
+		j["excused"] = *v.excused;
+	}
+	j["show_excused_legend"] = v.show_excused_legend;
+}
+inline void from_json(const nlohmann::json& j, ReliabilityChart& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("start_index"); it != j.end() && !it->is_null()) {
+		it->get_to(v.start_index);
+	}
+	if (auto it = j.find("bucket_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.bucket_count);
+	}
+	if (auto it = j.find("draw_runs"); it != j.end() && !it->is_null()) {
+		ReliabilityChartRunList tmp{};
+		it->get_to(tmp);
+		v.draw_runs = std::move(tmp);
+	}
+	if (auto it = j.find("excused_runs"); it != j.end() && !it->is_null()) {
+		ReliabilityChartRunList tmp{};
+		it->get_to(tmp);
+		v.excused_runs = std::move(tmp);
+	}
+	if (auto it = j.find("excused"); it != j.end() && !it->is_null()) {
+		BoolList tmp{};
+		it->get_to(tmp);
+		v.excused = std::move(tmp);
+	}
+	if (auto it = j.find("show_excused_legend"); it != j.end() && !it->is_null()) {
+		it->get_to(v.show_excused_legend);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const ReliabilityChartRun& v) {
+	j = nlohmann::json::object();
+	j["start_index"] = v.start_index;
+	j["end_index"] = v.end_index;
+}
+inline void from_json(const nlohmann::json& j, ReliabilityChartRun& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("start_index"); it != j.end() && !it->is_null()) {
+		it->get_to(v.start_index);
+	}
+	if (auto it = j.find("end_index"); it != j.end() && !it->is_null()) {
+		it->get_to(v.end_index);
 	}
 }
 
@@ -52042,6 +52135,34 @@ inline std::optional<StringList> regionalControlDohUrls(const std::string& count
 		return std::nullopt;
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<ReliabilityChart> reliabilityChartOf(const std::optional<ReliabilityWindow>& window) {
+	std::string window_json;
+	const char* window_c = nullptr;
+	if (window) {
+		window_json = nlohmann::json(*window).dump();
+		window_c = window_json.c_str();
+	}
+	char* r_c = urnet_reliability_chart_of(window_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReliabilityChart>(r_s->c_str());
+}
+inline std::optional<ReliabilityChart> reliabilityChartOfLast(const std::optional<ReliabilityWindow>& window, int64_t bucket_count) {
+	std::string window_json;
+	const char* window_c = nullptr;
+	if (window) {
+		window_json = nlohmann::json(*window).dump();
+		window_c = window_json.c_str();
+	}
+	char* r_c = urnet_reliability_chart_of_last(window_c, bucket_count);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ReliabilityChart>(r_s->c_str());
 }
 inline void reportMemoryTrimLevel(int64_t level) {
 	urnet_report_memory_trim_level(level);

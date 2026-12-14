@@ -2223,6 +2223,8 @@ public interface Raw extends Library {
   Pointer urnet_reengage_reminder_keys();
   byte urnet_referral_code_complete(String a0);
   Pointer urnet_regional_control_doh_urls(String a0);
+  Pointer urnet_reliability_chart_of(String a0);
+  Pointer urnet_reliability_chart_of_last(String a0, long a1);
   void urnet_report_memory_trim_level(long a0);
   long urnet_saving_percent(double a0, double a1, long a2);
   Pointer urnet_selectable_transport_modes();

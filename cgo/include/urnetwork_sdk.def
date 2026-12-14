@@ -1802,6 +1802,8 @@ EXPORTS
 	urnet_referral_code_view_controller_update_referral_network
 	urnet_regional_control_doh_urls
 	urnet_release
+	urnet_reliability_chart_of
+	urnet_reliability_chart_of_last
 	urnet_render_identicon_png
 	urnet_report_memory_trim_level
 	urnet_saving_percent

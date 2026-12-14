@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"syscall/js"
 
 	"github.com/urnetwork/connect"
@@ -228,6 +229,21 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 		return apiPromise(func(cb connect.ApiCallback[*sdk.GetNetworkReliabilityResult]) {
 			api.GetNetworkReliability(sdk.GetNetworkReliabilityCallback(cb))
 		})
+	})
+	// reliabilityChartOf(window, bucketCount?): synchronous; how the
+	// reliability_window of a getNetworkReliability answer draws
+	// (ReliabilityChart): its newest bucketCount buckets, all of them when the
+	// count is absent or 0. No window draws nothing; null for a window that
+	// does not read
+	m["reliabilityChartOf"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		var window *sdk.ReliabilityWindow
+		if 0 < len(args) && !args[0].IsNull() && !args[0].IsUndefined() {
+			window = &sdk.ReliabilityWindow{}
+			if err := json.Unmarshal([]byte(js.Global().Get("JSON").Call("stringify", args[0]).String()), window); err != nil {
+				return js.Null()
+			}
+		}
+		return jsJson(sdk.ReliabilityChartOfLast(window, int(int64Arg(args, 1))))
 	})
 	m["getNetworkRedeemedBalanceCodes"] = promiseMethod(func(args []js.Value) js.Value {
 		return apiPromise(func(cb connect.ApiCallback[*sdk.GetNetworkRedeemedBalanceCodesResult]) {

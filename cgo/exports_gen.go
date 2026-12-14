@@ -28133,6 +28133,40 @@ func urnet_regional_control_doh_urls(countryCode *C.char) *C.char {
 	return cJson(r0, "urnet_regional_control_doh_urls")
 }
 
+//export urnet_reliability_chart_of
+func urnet_reliability_chart_of(window *C.char) *C.char {
+	defer cgoGuard("urnet_reliability_chart_of")
+	var window_ *sdk.ReliabilityWindow
+	if window != nil {
+		window_ = &sdk.ReliabilityWindow{}
+		if !goJson(window, window_, "urnet_reliability_chart_of") {
+			return nil
+		}
+	}
+	r0 := sdk.ReliabilityChartOf(window_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reliability_chart_of")
+}
+
+//export urnet_reliability_chart_of_last
+func urnet_reliability_chart_of_last(window *C.char, bucketCount C.int64_t) *C.char {
+	defer cgoGuard("urnet_reliability_chart_of_last")
+	var window_ *sdk.ReliabilityWindow
+	if window != nil {
+		window_ = &sdk.ReliabilityWindow{}
+		if !goJson(window, window_, "urnet_reliability_chart_of_last") {
+			return nil
+		}
+	}
+	r0 := sdk.ReliabilityChartOfLast(window_, int(int64(bucketCount)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reliability_chart_of_last")
+}
+
 //export urnet_report_memory_trim_level
 func urnet_report_memory_trim_level(level C.int64_t) {
 	defer cgoGuard("urnet_report_memory_trim_level")
