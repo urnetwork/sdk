@@ -1537,6 +1537,8 @@ typedef void (*urnet_sidecar_approval_cb)(void* user_data, const char* pending_j
 typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarBytesCallback */
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarComponentsListener */
+typedef void (*urnet_sidecar_components_cb)(void* user_data);
 /* SidecarConnectedAppsListener */
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);
 /* SidecarDirectoryListener */
@@ -3261,6 +3263,7 @@ bool urnet_session_sign_out_result_get_revocation_confirmed(uint64_t self);
 bool urnet_sidecar_ack_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_ack_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 bool urnet_sidecar_ack_network_disclosure(uint64_t self, const char* id, char** out_error);
+uint64_t urnet_sidecar_add_components_listener(uint64_t self, urnet_sidecar_components_cb listener_on_components_changed, void* listener_user_data);
 uint64_t urnet_sidecar_add_disclosures_listener(uint64_t self, urnet_sidecar_disclosures_cb listener_disclosures_changed, void* listener_user_data);
 uint64_t urnet_sidecar_add_event_listener(uint64_t self, urnet_sidecar_event_cb listener_sidecar_event_received, void* listener_user_data);
 uint64_t urnet_sidecar_agents(uint64_t self);

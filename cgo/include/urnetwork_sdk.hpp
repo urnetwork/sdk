@@ -31333,6 +31333,7 @@ struct SidecarAgentsListener {
 using SidecarApprovalListener = std::function<void(std::optional<SidecarApprovalList> pending)>;
 using SidecarBurnerCallback = std::function<void(std::optional<SidecarBurner> result, std::optional<std::string> err_param)>;
 using SidecarBytesCallback = std::function<void(std::optional<SidecarBytes> result, std::optional<std::string> err_param)>;
+using SidecarComponentsListener = std::function<void()>;
 using SidecarConnectedAppsListener = std::function<void()>;
 using SidecarDirectoryListener = std::function<void(std::optional<SidecarDirectoryPage> page)>;
 using SidecarDisclosuresListener = std::function<void()>;
@@ -33233,6 +33234,7 @@ public:
 	void ackDisclosure(const std::string& id) const;
 	void ackDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	void ackNetworkDisclosure(const std::string& id) const;
+	Sub addComponentsListener(SidecarComponentsListener listener) const;
 	Sub addDisclosuresListener(SidecarDisclosuresListener listener) const;
 	Sub addEventListener(SidecarEventListener listener) const;
 	SidecarAgents agents() const;
@@ -39198,6 +39200,26 @@ inline void oneshot_sidecar_bytes(void* user_data, const char* result_json, cons
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_components(void* user_data) {
+	auto* f = static_cast<SidecarComponentsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_components(void* user_data) {
+	auto* f = static_cast<SidecarComponentsListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -50538,6 +50560,17 @@ inline void Sidecar::ackNetworkDisclosure(const std::string& id) const {
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_ack_network_disclosure failed");
 	}
+}
+inline Sub Sidecar::addComponentsListener(SidecarComponentsListener listener) const {
+	std::shared_ptr<SidecarComponentsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarComponentsListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_add_components_listener(handle(), listener_fn ? &detail::retained_sidecar_components : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
 }
 inline Sub Sidecar::addDisclosuresListener(SidecarDisclosuresListener listener) const {
 	std::shared_ptr<SidecarDisclosuresListener> listener_fn;
