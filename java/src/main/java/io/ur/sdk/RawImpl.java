@@ -1947,6 +1947,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_reengage_reminder_keys();
     byte urnet_referral_code_complete(String a0);
     Pointer urnet_regional_control_doh_urls(String a0);
+    Pointer urnet_reliability_chart_of(String a0);
+    Pointer urnet_reliability_chart_of_last(String a0, long a1);
     void urnet_report_memory_trim_level(long a0);
     long urnet_saving_percent(double a0, double a1, long a2);
     Pointer urnet_selectable_transport_modes();
@@ -3975,6 +3977,8 @@ public final class RawImpl implements Raw {
   public Pointer urnet_reengage_reminder_keys() { return part6.urnet_reengage_reminder_keys(); }
   public byte urnet_referral_code_complete(String a0) { return part6.urnet_referral_code_complete(a0); }
   public Pointer urnet_regional_control_doh_urls(String a0) { return part6.urnet_regional_control_doh_urls(a0); }
+  public Pointer urnet_reliability_chart_of(String a0) { return part6.urnet_reliability_chart_of(a0); }
+  public Pointer urnet_reliability_chart_of_last(String a0, long a1) { return part6.urnet_reliability_chart_of_last(a0, a1); }
   public void urnet_report_memory_trim_level(long a0) { part6.urnet_report_memory_trim_level(a0); }
   public long urnet_saving_percent(double a0, double a1, long a2) { return part6.urnet_saving_percent(a0, a1, a2); }
   public Pointer urnet_selectable_transport_modes() { return part6.urnet_selectable_transport_modes(); }

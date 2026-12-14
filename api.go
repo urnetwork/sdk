@@ -3651,6 +3651,12 @@ type ReliabilityWindow struct {
 	ClientCounts       *IntList               `json:"client_counts"`
 	TotalClientCounts  *IntList               `json:"total_client_counts"`
 	CountryMultipliers *CountryMultiplierList `json:"country_multipliers"`
+	// per bucket, as the lists above: true where no network had data, a
+	// network-wide event that counts against no one. The server fills such a
+	// bucket in the lists above from a neighbouring one and leaves it out of
+	// the mean. An older server sends none, and a missing flag is false.
+	// ReliabilityChartOf draws it as a gap
+	Excused *BoolList `json:"excused"`
 
 	// as the api answers the window: later whenever the window changes, its
 	// lists alone included (snapshot_versions.go)

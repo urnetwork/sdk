@@ -2222,6 +2222,8 @@ module URnetwork
       attach_function :urnet_reengage_reminder_keys, [], :pointer, blocking: true
       attach_function :urnet_referral_code_complete, [:string], :bool, blocking: true
       attach_function :urnet_regional_control_doh_urls, [:string], :pointer, blocking: true
+      attach_function :urnet_reliability_chart_of, [:string], :pointer, blocking: true
+      attach_function :urnet_reliability_chart_of_last, [:string, :int64], :pointer, blocking: true
       attach_function :urnet_report_memory_trim_level, [:int64], :void, blocking: true
       attach_function :urnet_saving_percent, [:double, :double, :int64], :int64, blocking: true
       attach_function :urnet_selectable_transport_modes, [], :pointer, blocking: true

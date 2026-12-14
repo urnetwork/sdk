@@ -4149,6 +4149,10 @@ def bind(lib):
     lib.urnet_referral_code_complete.restype = c_bool
     lib.urnet_regional_control_doh_urls.argtypes = [c_char_p]
     lib.urnet_regional_control_doh_urls.restype = c_void_p
+    lib.urnet_reliability_chart_of.argtypes = [c_char_p]
+    lib.urnet_reliability_chart_of.restype = c_void_p
+    lib.urnet_reliability_chart_of_last.argtypes = [c_char_p, c_int64]
+    lib.urnet_reliability_chart_of_last.restype = c_void_p
     lib.urnet_report_memory_trim_level.argtypes = [c_int64]
     lib.urnet_report_memory_trim_level.restype = None
     lib.urnet_saving_percent.argtypes = [c_double, c_double, c_int64]

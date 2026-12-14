@@ -1019,6 +1019,32 @@ export interface PointsLeaderboardScrollLabelParts {
   tier_percent: number;
 }
 
+/** A stretch of consecutive buckets of a ReliabilityChart, by the chart's bucket index. */
+export interface ReliabilityChartRun {
+  start_index: number;
+  /** the bucket after the last */
+  end_index: number;
+}
+
+/**
+ * ReliabilityChartOf / reliabilityChartOf: how a reliability window draws. An
+ * excused bucket (a network-wide event that counts against no one) is a gap in
+ * every series under a band in the hairline colour, and the legend explains
+ * the band. The chart's bucket i is the window's bucket start_index + i.
+ */
+export interface ReliabilityChart {
+  start_index: number;
+  bucket_count: number;
+  /** the stretches every series draws, each as one line; a stretch of one bucket is a dot */
+  draw_runs: ReliabilityChartRun[];
+  /** the stretches of excused buckets: a gap under a band */
+  excused_runs: ReliabilityChartRun[];
+  /** per bucket of the chart: a hover on an excused one explains the band instead of values */
+  excused: boolean[];
+  /** whether the legend explains the band */
+  show_excused_legend: boolean;
+}
+
 /**
  * ProviderLocationsViewController — the provider-locations screen's display
  * order, selection and scroll wheel, shared by every URnetwork app so they all
@@ -1629,6 +1655,12 @@ export interface AccountHost {
   getNetworkLeaderboardRanking(): Promise<any>;
   setNetworkLeaderboardPublic(isPublic: boolean): Promise<any>;
   getNetworkReliability(): Promise<any>;
+  /**
+   * synchronous: how the reliability_window of a getNetworkReliability answer
+   * draws, its newest bucketCount buckets (all when absent or 0); null for a
+   * window that does not read. A wasm before it has no such method.
+   */
+  reliabilityChartOf(window: any, bucketCount?: number): ReliabilityChart | null;
   getNetworkRedeemedBalanceCodes(): Promise<any>;
   redeemBalanceCode(secret: string): Promise<any>;
   /**

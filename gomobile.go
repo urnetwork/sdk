@@ -165,6 +165,20 @@ func (self *Float64List) Contains(v float64) bool {
 	return slices.Contains(self.values, v)
 }
 
+type BoolList struct {
+	exportedList[bool]
+}
+
+func NewBoolList() *BoolList {
+	return &BoolList{
+		exportedList: *newExportedList[bool](),
+	}
+}
+
+func (self *BoolList) Contains(v bool) bool {
+	return slices.Contains(self.values, v)
+}
+
 type TransferPathList struct {
 	exportedList[*TransferPath]
 }
