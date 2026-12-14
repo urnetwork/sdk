@@ -4,6 +4,7 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,8 +13,6 @@ import (
 	"errors"
 	"io"
 	"math"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -25,7 +24,6 @@ import (
 	gojwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/sidecartest"
 )
 
 // A paired in-process control backend exposing the same selection observation as the native remote backend.
@@ -162,7 +160,7 @@ func TestSidecarSupportMarkReadSendsTheConfirmedMark(t *testing.T) {
 	}
 }
 
-// Counts reads of the real sealed Support state on the fixture's private memory backend, and apart from them the reads
+// Counts reads of the real sealed Support state on the fixture's private OS backend, and apart from them the reads
 // a page makes, which the state watch's own reads at its marks never count among.
 type testSupportPagingStore struct {
 	sidecar.SidecarStoreBackend
@@ -172,7 +170,7 @@ type testSupportPagingStore struct {
 	afterMarkSync atomic.Pointer[func()]
 }
 
-// Records the Support state read before opening the file on the memory backend.
+// Records the Support state read when opening the file on the private backend.
 func (self *testSupportPagingStore) Open(path string) (io.ReadCloser, error) {
 	reader, err := self.SidecarStoreBackend.Open(path)
 	if strings.HasSuffix(path, "/support/state.json") {
@@ -226,132 +224,48 @@ func (self *testSupportPagingFile) Sync() error {
 	return nil
 }
 
-// Accepts only in-process API requests. The enrolled Core has no connected client.
-type testSupportPagingPlatform struct {
-	api http.Handler
-}
-
-// Refuses the fixture's platform connection without dialing.
-func (self testSupportPagingPlatform) OpenClient(context.Context, *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
-	return nil, errors.New("the paging fixture has no platform connection")
-}
-
-// Supplies the fixture's API transport to the Core.
-func (self testSupportPagingPlatform) ApiTransport() http.RoundTripper {
-	return self
-}
-
-// Serves the Core's API request directly through the fixture handler.
-func (self testSupportPagingPlatform) RoundTrip(request *http.Request) (*http.Response, error) {
-	if request.Body != nil {
-		defer request.Body.Close()
-	}
-	reply := httptest.NewRecorder()
-	self.api.ServeHTTP(reply, request)
-	return reply.Result(), nil
-}
-
-// A signed synthetic network shared by the fixture's enrolled people.
-func newTestSupportPagingAdmission(t *testing.T) *sidecartest.AdmissionNet {
+// Opens the SDK on a real signed Owner enrollment. The enrollment wire handles only synthetic requests in memory.
+// Reopening the same state directory verifies the encrypted config before any Support file is seeded.
+func newTestSupportPagingOwner(t *testing.T) (*testTeamEnrolledOwner, *testSupportPagingStore) {
 	t.Helper()
-	world := sidecartest.NewNet(t.Context(), nil)
-	t.Cleanup(world.Close)
-	tier, err := world.AdmissionTier()
-	if err != nil {
-		t.Fatal(err)
-	}
-	admission := sidecartest.NewAdmissionNet(t, tier)
-	t.Cleanup(admission.Close)
-	return admission
-}
-
-// Opens an SDK wrapper on a real Core with a signed fixture enrollment and memory-backed sealed state.
-func newTestSupportPagingSidecar(t *testing.T, admission *sidecartest.AdmissionNet, person *sidecartest.AdmissionDevice) (*Sidecar, *testSupportPagingStore) {
-	t.Helper()
-	ctx := t.Context()
-	networkId, parentId, clientId := admission.NetworkId(), sidecar.NewId(), sidecar.NewId()
-	token := testSidecarChildToken(t, networkId.String(), clientId.String(), 0)
-	api := http.NewServeMux()
-	api.Handle("POST /sidecar/bind", newTestSessionServer(func(request testSessionRequest) (int, any) {
-		if request.authorization != "Bearer "+token {
-			return http.StatusUnauthorized, nil
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	t.Cleanup(cancel)
+	var probe *testSupportPagingStore
+	owner := newTestTeamEnrolledOwner(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
+		backend, err := sidecar.NewSidecarOsBackend(stateDir)
+		if err != nil {
+			t.Fatal(err)
 		}
-		var args struct {
-			Binding []byte `json:"binding"`
-		}
-		if err := json.Unmarshal(request.body, &args); err != nil {
-			return http.StatusBadRequest, nil
-		}
-		binding, err := sidecar.VerifySidecarIdentityBinding(args.Binding)
-		if err != nil || binding == nil || binding.NetworkId != networkId || binding.ClientId != clientId {
-			return http.StatusBadRequest, nil
-		}
-		return http.StatusOK, map[string]int64{"generation": binding.Generation}
-	}))
-	settings := sidecar.DefaultSidecarSettings()
-	space := newTestSidecarSpace("https://api.sdktest.example", "wss://connect.sdktest.example")
-	if err := applySidecarServiceUrls(space, settings); err != nil {
-		t.Fatal(err)
-	}
-	settings.Connect.Platform = testSupportPagingPlatform{api: api}
-	settings.KeychainSettings.AutoLockTimeout = 0
-	settings.Log = sidecar.NewNoopLogger()
-	backend := &testSupportPagingStore{SidecarStoreBackend: sidecar.NewSidecarMemoryBackend()}
-	keys := sidecar.NewSidecarMemoryKeyStore()
-	instance, err := sidecar.NewSidecarInstance(ctx, &sidecar.SidecarInstanceArgs{
-		Backend: backend, KeyStore: keys, Settings: settings,
+		probe = &testSupportPagingStore{SidecarStoreBackend: backend}
+		return probe
 	})
-	if err != nil {
-		t.Fatal(err)
+	return owner, probe
+}
+
+// Supply the app's account through the existing device observation seam. No VPN or witness loop is needed.
+func attachTestSupportPagingAccount(t *testing.T, owner *testTeamEnrolledOwner) (*Api, *LocalState, string) {
+	t.Helper()
+	api, token, gets := owner.api(t, t.Context(), nil)
+	store := backTestTeamEnrolledApi(t, api, token)
+	space := &NetworkSpace{ctx: t.Context(), api: api, asyncLocalState: &AsyncLocalState{localState: store}}
+	device := &testSupportAccountDevice{api: api, space: space}
+	local := owner.local
+	local.stateLock.Lock()
+	if local.host == nil || local.forwarding != nil {
+		local.stateLock.Unlock()
+		t.Fatal("the enrolled fixture needs a local SDK host without an active forwarding device")
 	}
-	t.Cleanup(instance.Close)
-	if err := instance.Unlock(nil); err != nil {
-		t.Fatal(err)
-	}
-	host := &sdkSidecarScannedHost{
-		sdkSidecarLifecycleHost: &sdkSidecarLifecycleHost{
-			sdkSidecarHost: &sdkSidecarHost{store: instance.Store(nil), keyStore: keys},
-		},
-		stores: func() []sidecar.SidecarHostCredentialStore { return nil },
-	}
-	running, err := sidecar.NewSidecar(ctx, host, nil, settings)
-	if err != nil {
-		t.Fatal(err)
-	}
+	local.forwarding = &sidecarForwarding{device: device}
+	local.stateLock.Unlock()
 	t.Cleanup(func() {
-		closeCtx, cancel := context.WithTimeout(context.Background(), testSidecarTimeout)
-		defer cancel()
-		if err := running.CloseAndWait(closeCtx); err != nil {
-			t.Errorf("close paging fixture: %v", err)
+		local.stateLock.Lock()
+		local.forwarding = nil
+		local.stateLock.Unlock()
+		if gets.Load() != 0 {
+			t.Error("Support reading sent an unrelated member lookup")
 		}
 	})
-	local := &Sidecar{ctx: ctx, local: running}
-	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
-	if err := running.Enroll(ctx, &sidecar.SidecarEnrollCredential{
-		ParentClientId: parentId,
-		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
-			return &sidecar.SidecarAuthClientResult{
-				ByClientJwt: token, ClientId: clientId, AdminRefused: true, StrictExp: true,
-			}, nil
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	requireTestSidecarEnrollment(t, local, sidecar.SidecarEnrollment{Enrolled: true, ParentClientId: parentId.String(), Generation: 1})
-	identityCtx, cancel := context.WithTimeout(ctx, testSidecarTimeout)
-	defer cancel()
-	identity, err := awaitSidecarIdentity(identityCtx, running)
-	if err != nil {
-		t.Fatalf("waiting for the enrolled identity: %v", err)
-	}
-	if identity.NetworkId != networkId || identity.ClientId != clientId || identity.Generation != 1 {
-		t.Fatal("the published identity does not match the signed enrollment")
-	}
-	admission.AdmitSidecar(person, identity, person.MemberId, 0)
-	config := admission.Follower()
-	t.Cleanup(config.Close)
-	t.Cleanup(running.InstallAuthority(config.Authority()))
-	return local, backend
+	return api, store, token
 }
 
 // Writes each named file whole through the core's sealed Support store.
@@ -378,9 +292,8 @@ func writeTestSupportPagingFiles(t *testing.T, running *sidecar.Sidecar, files m
 	}
 }
 
-// The support state of count items less the oldest left out, oldest first, each the person's message and support's
-// reply to it, none read: the first's message a client_ref the outbox names, the one of inProgress status in_progress
-// and the rest answered.
+// Seed the oldest item first, skipping leftOut and attaching the first report only for the outbox fixture.
+// Each item has a single unread reply. One may remain in progress.
 func testSupportPagingState(t *testing.T, memberId sidecar.Id, count int, leftOut int, clientRef string, inProgress string) []byte {
 	t.Helper()
 	items := []map[string]any{}
@@ -391,7 +304,7 @@ func testSupportPagingState(t *testing.T, memberId sidecar.Id, count int, leftOu
 			status = "in_progress"
 		}
 		message := map[string]any{"seq": 1, "tier": "human", "text": "Synthetic question.", "ms": 1000 + i}
-		if i == 0 {
+		if i == 0 && clientRef != "" {
 			message = map[string]any{"seq": 1, "client_ref": clientRef, "agent": "builder", "tier": "agent", "text": "Synthetic report.", "ms": 1000}
 		}
 		items = append(items, map[string]any{
@@ -406,18 +319,258 @@ func testSupportPagingState(t *testing.T, memberId sidecar.Id, count int, leftOu
 	return state
 }
 
+// Observe the actual committed Support state independently of the SDK's rendered page and badge.
+func readTestSupportPagingState(t *testing.T, running *sidecar.Sidecar) []byte {
+	t.Helper()
+	store, err := running.LocalStore().Directory("support", "support")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := store.Open("state.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// The normal SDK handle owns both pages. Only an explicit mark on that handle may change the person's read map.
+func checkTestSupportPagingScreen(t *testing.T, running *sidecar.Sidecar, probe *testSupportPagingStore, member sidecar.Id, support *SidecarSupport) {
+	t.Helper()
+	before := readTestSupportPagingState(t, running)
+	badge := func(want int) {
+		t.Helper()
+		if unread, err := support.Unread(); err != nil || unread != want {
+			t.Fatalf("the Support badge did not show %d unread replies", want)
+		}
+	}
+	unchanged := func() {
+		t.Helper()
+		badge(2)
+		if !bytes.Equal(readTestSupportPagingState(t, running), before) {
+			t.Fatal("reading changed the sealed Support snapshot")
+		}
+	}
+	if err := support.MarkRead("100002", 2); !errors.Is(err, sidecar.ErrSupportUnavailable) {
+		t.Fatal("a mark before the first displayed page was not refused")
+	}
+	unchanged()
+	page := func(after, entry string, unread bool) string {
+		t.Helper()
+		request, err := json.Marshal(map[string]any{"after": after, "limit": 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reads := probe.pageReads.Load()
+		answer, err := support.Conversation(string(request))
+		if err != nil {
+			t.Fatal("the enrolled Support handle could not open a page")
+		}
+		if probe.pageReads.Load()-reads != 1 {
+			t.Fatal("one page did not take exactly one sealed state read")
+		}
+		var response sidecar.SupportPage
+		if err := json.Unmarshal([]byte(answer), &response); err != nil || response.V != 1 || len(response.Items) != 1 {
+			t.Fatal("expected one item on a versioned page")
+		}
+		item := response.Items[0]
+		if item == nil || item.Stub == nil || item.Stub.Entry != entry || len(item.Messages) != 2 {
+			t.Fatal("the page did not show the expected conversation")
+		}
+		question, reply := item.Messages[0], item.Messages[1]
+		if question == nil || question.SupportReadMessage == nil || question.Seq != 1 || question.Reply || question.Unread ||
+			reply == nil || reply.SupportReadMessage == nil || !reply.Reply || reply.Seq != 2 ||
+			reply.Text != "Synthetic reply." || reply.Unread != unread {
+			t.Fatal("the reply content or unread state differed")
+		}
+		return response.Cursor
+	}
+	cursor := page("", "100002", true)
+	if cursor == "" {
+		t.Fatal("the first page lacked a continuation")
+	}
+	unchanged()
+	if page(cursor, "100001", true) != "" {
+		t.Fatal("the second page had an unexpected continuation")
+	}
+	unchanged()
+	if err := support.MarkRead("100002", 2); err != nil {
+		t.Fatal("the screen could not mark its displayed reply")
+	}
+	badge(1)
+	after := readTestSupportPagingState(t, running)
+	var state struct {
+		Member string `json:"member_id"`
+		Items  []struct {
+			Entry       string            `json:"entry"`
+			ReadThrough map[string]uint32 `json:"read_through"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(after, &state); err != nil || state.Member != member.String() || len(state.Items) != 2 ||
+		state.Items[0].Entry != "100001" || len(state.Items[0].ReadThrough) != 0 ||
+		state.Items[1].Entry != "100002" || len(state.Items[1].ReadThrough) != 1 || state.Items[1].ReadThrough[""] != 2 {
+		t.Fatal("the sealed state did not advance only the displayed reply for the person")
+	}
+	cursor = page("", "100002", false)
+	if cursor == "" || page(cursor, "100001", true) != "" {
+		t.Fatal("the mark changed the page boundaries")
+	}
+	badge(1)
+	if !bytes.Equal(readTestSupportPagingState(t, running), after) {
+		t.Fatal("paging after the mark changed the sealed state")
+	}
+}
+
+// Exercise the SDK app's public local calls over its signed, reopened enrollment and sealed replies.
+func TestSidecarSupportReadingEnrolledLocal(t *testing.T) {
+	owner, probe := newTestSupportPagingOwner(t)
+	attachTestSupportPagingAccount(t, owner)
+	running := owner.local.Core()
+	writeTestSupportPagingFiles(t, running, map[string][]byte{
+		"state.json": testSupportPagingState(t, owner.memberId, 2, 0, "", ""),
+	})
+	checkTestSupportPagingScreen(t, running, probe, owner.memberId, owner.local.Support())
+}
+
+// A transport seam for the real remote SDK client. Reject a missing confirmation before handing a mark to Core.
+type testSupportPagingChannel struct {
+	*testSupportDaemon
+	network string
+}
+
+func (self *testSupportPagingChannel) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if confirmed != (method == sidecarControlMethodSupportMarkRead) {
+		return errors.New("unexpected Support confirmation")
+	}
+	switch method {
+	case sidecarControlMethodPair, sidecarControlMethodStatus:
+	case sidecarControlMethodSupportReading, sidecarControlMethodSupportPage, sidecarControlMethodSupportMarkRead, sidecarControlMethodSupportList:
+		request, ok := params.(*sidecarControlSupportParams)
+		if !ok || request.Network != self.network {
+			return errors.New("wrong Support network")
+		}
+	default:
+		return errors.New("unexpected Support fixture method")
+	}
+	return self.testSupportDaemon.call(ctx, method, params, confirmed, result)
+}
+
+// Pair and observe status through an injected control channel. Only the in-memory answers replace the daemon.
+// Calls pass through the SDK's actual remote backend, JSON parameter and result conversion, and the enrolled Core.
+func newTestSupportPagingRemote(t *testing.T, owner *testTeamEnrolledOwner) (*SidecarSupport, *testSupportPagingChannel) {
+	t.Helper()
+	running := owner.local.Core()
+	identity := running.Identity()
+	if identity == nil {
+		t.Fatal("missing enrolled Support identity")
+	}
+	networkId := identity.NetworkId
+	client, err := running.Support()
+	if err != nil {
+		t.Fatal(err)
+	}
+	channel := &testSupportPagingChannel{
+		network: networkId.String(),
+		testSupportDaemon: newTestSupportDaemon(map[string]any{
+			sidecarControlMethodPair:   &sidecarControlPairReply{NetworkId: newId(networkId), Generation: identity.Generation},
+			sidecarControlMethodStatus: &sidecarControlStatus{Networks: []sidecarControlNetworkStatus{{
+				NetworkId: newId(networkId), SidecarId: newId(identity.SidecarId), Generation: identity.Generation, State: sidecarRemoteStateOffline,
+			}}},
+		}),
+	}
+	channel.live = map[string]testSupportLiveMethod{
+		sidecarControlMethodSupportList: testSupportLiveMethods(client)[sidecarControlMethodSupportList],
+		sidecarControlMethodSupportReading: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			if params.SidecarId != identity.SidecarId.String() || params.Generation != identity.Generation || params.MemberId != owner.memberId {
+				return nil, sidecar.ErrSupportUnavailable
+			}
+			binding, err := running.SupportReadingScopeForNetwork(ctx, networkId, identity.SidecarId, params.Generation, params.MemberId)
+			return &sidecarControlSupportReadingReply{ReadingScope: binding}, err
+		},
+		sidecarControlMethodSupportPage: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			if params.ReadingScope == "" {
+				return nil, sidecar.ErrSupportUnavailable
+			}
+			return running.SupportPageForNetwork(ctx, networkId, &sidecar.SupportPageArgs{
+				After: params.After, Limit: params.Limit, Status: params.Status, ReadingScope: params.ReadingScope,
+			})
+		},
+		sidecarControlMethodSupportMarkRead: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			if params.ReadingScope == "" {
+				return nil, sidecar.ErrSupportUnavailable
+			}
+			return nil, running.SupportMarkReadInScopeForNetwork(ctx, networkId, params.ReadingScope, params.Entry, params.Seq, nil)
+		},
+	}
+	backend := newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+		return channel, nil
+	}, defaultSidecarRemoteSettings(), nil, nil)
+	t.Cleanup(backend.close)
+	if _, err := backend.pair(t.Context(), "synthetic-pair"); err != nil {
+		t.Fatal("the remote SDK did not accept the injected pairing reply")
+	}
+	if err := backend.refresh(t.Context()); err != nil {
+		t.Fatal("the remote SDK could not observe the paired status")
+	}
+	owner.local.stateLock.Lock()
+	forwarding := owner.local.forwarding
+	owner.local.stateLock.Unlock()
+	remote := &Sidecar{ctx: t.Context(), remote: backend, forwarding: forwarding}
+	return remote.Support(), channel
+}
+
+// A separately selected remote client uses a single reading scope and confirms only the displayed reply's mark.
+func TestSidecarSupportReadingEnrolledRemoteClient(t *testing.T) {
+	owner, probe := newTestSupportPagingOwner(t)
+	attachTestSupportPagingAccount(t, owner)
+	running := owner.local.Core()
+	writeTestSupportPagingFiles(t, running, map[string][]byte{
+		"state.json": testSupportPagingState(t, owner.memberId, 2, 0, "", ""),
+	})
+	screen, channel := newTestSupportPagingRemote(t, owner)
+	checkTestSupportPagingScreen(t, running, probe, owner.memberId, screen)
+	calls := channel.taken()
+	want := []string{
+		sidecarControlMethodPair, sidecarControlMethodStatus, sidecarControlMethodSupportList,
+		sidecarControlMethodSupportReading, sidecarControlMethodSupportPage, sidecarControlMethodSupportList,
+		sidecarControlMethodSupportPage, sidecarControlMethodSupportList, sidecarControlMethodSupportMarkRead,
+		sidecarControlMethodSupportList, sidecarControlMethodSupportPage, sidecarControlMethodSupportPage, sidecarControlMethodSupportList,
+	}
+	if len(calls) != len(want) {
+		t.Fatal("unexpected remote Support call count")
+	}
+	scope := ""
+	for i, call := range calls {
+		if call.method != want[i] || call.confirmed != (call.method == sidecarControlMethodSupportMarkRead) {
+			t.Fatal("unexpected remote Support method order or confirmation")
+		}
+		if call.method == sidecarControlMethodSupportPage || call.method == sidecarControlMethodSupportMarkRead {
+			params := testSupportParamsOf(t, call)
+			if scope == "" {
+				scope = params.ReadingScope
+			}
+			if scope == "" || params.ReadingScope != scope {
+				t.Fatal("the remote screen changed its reading scope")
+			}
+			if call.confirmed && (params.Entry != "100002" || params.Seq != 2) {
+				t.Fatal("the remote mark did not name the displayed reply")
+			}
+		}
+	}
+}
+
 // A thousand items page newest first through either backend, each page one read of the state and marking nothing
 // read; a message carries where its agent ran and its files; a cursor of no item's answers an empty page, and a cursor
 // no page made is refused; MarkRead moves the badge, and the legacy read still marks what it returns read.
 func TestSidecarSupportConversationPagesWithoutMarkingRead(t *testing.T) {
-	admission := newTestSupportPagingAdmission(t)
-	person := admission.Owner()
-	local, backend := newTestSupportPagingSidecar(t, admission, person)
+	owner, backend := newTestSupportPagingOwner(t)
+	attachTestSupportPagingAccount(t, owner)
+	local := owner.local
 	running := local.Core()
-	networkId := running.NetworkId()
-	if networkId == nil {
-		t.Fatal("the fixture has no network")
-	}
 	client, err := running.Support()
 	if err != nil {
 		t.Fatal(err)
@@ -436,37 +589,18 @@ func TestSidecarSupportConversationPagesWithoutMarkingRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	descriptor, err := json.Marshal(map[string]any{
-		"member_id": person.MemberId.String(), "client_ref": clientRef, "body": body, "entry": "100001", "seq": 1, "agent": "builder", "tier": "agent",
+		"member_id": owner.memberId.String(), "client_ref": clientRef, "body": body, "entry": "100001", "seq": 1, "agent": "builder", "tier": "agent",
 		"file_count": 1, "state": "posted", "created_ms": 1000,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeTestSupportPagingFiles(t, running, map[string][]byte{
-		"state.json":                    testSupportPagingState(t, person.MemberId, count, 0, clientRef, "100500"),
+		"state.json":                    testSupportPagingState(t, owner.memberId, count, 0, clientRef, "100500"),
 		"outbox/" + clientRef + ".1":    file,
 		"outbox/" + clientRef + ".json": descriptor,
 	})
-	remoteDaemon := newTestSupportReadingDaemon(nil)
-	remoteDaemon.selection = sidecarSupportReadingSelectionOf(local.computeArgs())
-	remoteDaemon.live = testSupportLiveMethods(client)
-	remoteDaemon.live[sidecarControlMethodSupportReading] = func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
-		sidecarId, err := sidecar.ParseId(params.SidecarId)
-		if err != nil {
-			return nil, err
-		}
-		binding, err := running.SupportReadingScopeForNetwork(ctx, *networkId, sidecarId, params.Generation, params.MemberId)
-		return &sidecarControlSupportReadingReply{ReadingScope: binding}, err
-	}
-	remoteDaemon.live[sidecarControlMethodSupportPage] = func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
-		return running.SupportPageForNetwork(ctx, *networkId, &sidecar.SupportPageArgs{
-			After: params.After, Limit: params.Limit, Status: params.Status, ReadingScope: params.ReadingScope,
-		})
-	}
-	remoteDaemon.live[sidecarControlMethodSupportMarkRead] = func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
-		return nil, running.SupportMarkReadInScopeForNetwork(ctx, *networkId, params.ReadingScope, params.Entry, params.Seq, nil)
-	}
-	remote := (&Sidecar{ctx: t.Context(), remote: remoteDaemon}).Support()
+	remote, _ := newTestSupportPagingRemote(t, owner)
 
 	unread := count
 	// the items a backend before marked read
@@ -485,11 +619,11 @@ func TestSidecarSupportConversationPagesWithoutMarkingRead(t *testing.T) {
 			t.Helper()
 			reply, err := test.support.Conversation(request)
 			if err != nil {
-				t.Fatalf("%s Conversation(%s): %v", test.name, request, err)
+				t.Fatalf("%s could not open a Support page", test.name)
 			}
 			page := &sidecar.SupportPage{}
 			if err := json.Unmarshal([]byte(reply), page); err != nil || page.V != 1 {
-				t.Fatalf("%s Conversation(%s) = %s, %v", test.name, request, reply, err)
+				t.Fatalf("%s did not return a versioned Support page", test.name)
 			}
 			return page
 		}
@@ -523,7 +657,7 @@ func TestSidecarSupportConversationPagesWithoutMarkingRead(t *testing.T) {
 			}
 		}
 		if pages != count/limit || len(entries) != count || entries[0] != "101000" || entries[count-1] != "100001" {
-			t.Fatalf("%s paged %d items in %d pages, from %s", test.name, len(entries), pages, entries[0])
+			t.Fatalf("%s paged %d items in %d pages", test.name, len(entries), pages)
 		}
 		if first == nil || first.ClientRef != clientRef || first.Where != "device" || len(first.Files) != 1 ||
 			*first.Files[0] != (sidecar.SupportPageFile{Name: "notes.txt", Type: "text", Bytes: int64(len(file))}) || first.Bundle != nil {
@@ -570,7 +704,7 @@ func TestSidecarSupportConversationPagesWithoutMarkingRead(t *testing.T) {
 	}
 
 	// the oldest item gone from the view, a cursor past what is left answers an empty page and no cursor
-	writeTestSupportPagingFiles(t, running, map[string][]byte{"state.json": testSupportPagingState(t, person.MemberId, count, 1, clientRef, "100500")})
+	writeTestSupportPagingFiles(t, running, map[string][]byte{"state.json": testSupportPagingState(t, owner.memberId, count, 1, clientRef, "100500")})
 	for i, support := range []*SidecarSupport{local.Support(), remote} {
 		reply, err := support.Conversation(`{"after":"` + almostCursors[i] + `","limit":5}`)
 		if err != nil || reply != `{"v":1,"items":[],"cursor":""}` {
@@ -579,25 +713,29 @@ func TestSidecarSupportConversationPagesWithoutMarkingRead(t *testing.T) {
 	}
 }
 
-// A same-network switch between two signed members cannot publish a pending page or move either person's badge.
-func TestSidecarSupportReadingRetiresWhenTheSdkOwnerChanges(t *testing.T) {
-	admission := newTestSupportPagingAdmission(t)
-	person := admission.Owner()
-	_, other := admission.ConsentedMember("another support reader")
-	local, store := newTestSupportPagingSidecar(t, admission, person)
-	otherLocal, _ := newTestSupportPagingSidecar(t, admission, other)
-	original, replacement := local.Core(), otherLocal.Core()
+// Each enrollment has its own network. Replace the Core selected by a standalone wrapper while a page
+// or a staged mark is in progress. The signed SDK hosts keep ownership of their respective Cores.
+func TestSidecarSupportReadingRetiresWhenTheEnrolledNetworkChanges(t *testing.T) {
+	owner, store := newTestSupportPagingOwner(t)
+	other, _ := newTestSupportPagingOwner(t)
+	original, replacement := owner.local.Core(), other.local.Core()
+	if owner.wire.networkId == other.wire.networkId || owner.memberId == other.memberId {
+		t.Fatal("the two enrollments must be distinct")
+	}
+	local := &Sidecar{ctx: t.Context(), local: original}
 	for _, account := range []struct {
 		core   *sidecar.Sidecar
 		member sidecar.Id
 	}{
-		{core: original, member: person.MemberId},
-		{core: replacement, member: other.MemberId},
+		{core: original, member: owner.memberId},
+		{core: replacement, member: other.memberId},
 	} {
 		writeTestSupportPagingFiles(t, account.core, map[string][]byte{
 			"state.json": testSupportPagingState(t, account.member, 2, 0, "", ""),
 		})
 	}
+	before := readTestSupportPagingState(t, original)
+	otherBefore := readTestSupportPagingState(t, replacement)
 	selectCore := func(core *sidecar.Sidecar) {
 		local.stateLock.Lock()
 		defer local.stateLock.Unlock()
@@ -617,6 +755,9 @@ func TestSidecarSupportReadingRetiresWhenTheSdkOwnerChanges(t *testing.T) {
 	store.afterMarkSync.Store(&selectOther)
 	if err := screen.MarkRead("100002", 2); !errors.Is(err, sidecar.ErrSupportUnavailable) || store.afterMarkSync.Load() != nil {
 		t.Fatalf("the original staged mark survived the replacement: %v", err)
+	}
+	if !bytes.Equal(before, readTestSupportPagingState(t, original)) || !bytes.Equal(otherBefore, readTestSupportPagingState(t, replacement)) {
+		t.Fatal("a replacement changed an enrollment's sealed Support snapshot")
 	}
 	for _, core := range []*sidecar.Sidecar{original, replacement} {
 		client, err := core.Support()
@@ -653,31 +794,25 @@ func (self *testSupportAccountDevice) GetNetworkSpace() *NetworkSpace {
 
 // The original app's sign-in and store lifetime fence both a new page on a stale Core and an already staged mark.
 func TestSidecarSupportReadingChecksTheActiveSignIn(t *testing.T) {
-	admission := newTestSupportPagingAdmission(t)
-	person := admission.Owner()
-	other, _ := admission.ConsentedMember("another signed-in person")
-	local, probe := newTestSupportPagingSidecar(t, admission, person)
+	owner, probe := newTestSupportPagingOwner(t)
+	local := owner.local
 	core := local.Core()
 	writeTestSupportPagingFiles(t, core, map[string][]byte{
-		"state.json": testSupportPagingState(t, person.MemberId, 2, 0, "", ""),
+		"state.json": testSupportPagingState(t, owner.memberId, 2, 0, "", ""),
 	})
-	local.host = &sdkSidecarHost{}
+	before := readTestSupportPagingState(t, core)
 	if page, err := local.Support().Conversation(`{"limit":1}`); page != "" || !errors.Is(err, sidecar.ErrSupportUnavailable) {
 		t.Fatalf("the app exposed a page before attaching its device: %q, %v", page, err)
 	}
-	api := newApi(t.Context(), nil, "https://api.support.example")
-	t.Cleanup(api.Close)
-	store := newLocalState(t.Context(), t.TempDir())
-	t.Cleanup(store.Close)
-	space := &NetworkSpace{ctx: t.Context(), api: api, asyncLocalState: &AsyncLocalState{localState: store}}
-	local.forwarding = &sidecarForwarding{device: &testSupportAccountDevice{api: api, space: space}}
+	api, store, personToken := attachTestSupportPagingAccount(t, owner)
+	// This independent credential names a different person on the same network. Core must refuse it.
 	var key [sha256.Size]byte
 	rand.Read(key[:])
 	defer clear(key[:])
 	token := func(member sidecar.Id) string {
 		t.Helper()
 		credential, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, gojwt.MapClaims{
-			"network_id": admission.NetworkId().String(), "member_id": member.String(), "user_id": member.String(),
+			"network_id": owner.wire.networkId.String(), "member_id": member.String(), "user_id": member.String(),
 			"iat": time.Now().Unix(), "exp": time.Now().Add(24 * time.Hour).Unix(),
 		}).SignedString(key[:])
 		if err != nil {
@@ -685,7 +820,7 @@ func TestSidecarSupportReadingChecksTheActiveSignIn(t *testing.T) {
 		}
 		return credential
 	}
-	personToken, otherToken := token(person.MemberId), token(other)
+	otherToken := token(sidecar.NewId())
 	signIn := func(credential string) {
 		t.Helper()
 		if err := store.SetByJwt(credential); err != nil {
@@ -693,7 +828,6 @@ func TestSidecarSupportReadingChecksTheActiveSignIn(t *testing.T) {
 		}
 		api.SetByJwt(credential)
 	}
-	signIn(personToken)
 	if err := store.SetByJwt(otherToken); err != nil {
 		t.Fatal(err)
 	}
@@ -716,6 +850,9 @@ func TestSidecarSupportReadingChecksTheActiveSignIn(t *testing.T) {
 	probe.afterMarkSync.Store(&switchAndReturn)
 	if err := screen.MarkRead("100002", 2); !errors.Is(err, sidecar.ErrSupportUnavailable) || probe.afterMarkSync.Load() != nil {
 		t.Fatalf("the staged mark survived two sign-in transitions: %v", err)
+	}
+	if !bytes.Equal(before, readTestSupportPagingState(t, core)) {
+		t.Fatal("an unrelated sign-in changed the original sealed Support snapshot")
 	}
 	if unread, err := local.Support().Unread(); err != nil || unread != 2 {
 		t.Fatalf("the old mark changed the original badge to %d, %v", unread, err)
