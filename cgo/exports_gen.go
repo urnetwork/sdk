@@ -3061,6 +3061,16 @@ func (self *cAdapterSidecarBytesCallback) Result(result *sdk.SidecarBytes, errPa
 	}
 }
 
+type cAdapterSidecarComponentsListener struct {
+	cbOnComponentsChanged C.urnet_sidecar_components_cb
+	userData              unsafe.Pointer
+}
+
+func (self *cAdapterSidecarComponentsListener) OnComponentsChanged() {
+	defer cgoGuard("urnet_sidecar_components_cb")
+	C.urnet_invoke_sidecar_components(self.cbOnComponentsChanged, self.userData)
+}
+
 type cAdapterSidecarConnectedAppsListener struct {
 	cbOnConnectedAppsChanged C.urnet_sidecar_connected_apps_cb
 	userData                 unsafe.Pointer
@@ -25914,6 +25924,21 @@ func urnet_sidecar_ack_network_disclosure(self C.uint64_t, id *C.char, outError 
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_add_components_listener
+func urnet_sidecar_add_components_listener(self C.uint64_t, listener_on_components_changed C.urnet_sidecar_components_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_add_components_listener")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_add_components_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarComponentsListener
+	if listener_on_components_changed != nil {
+		listener_ = &cAdapterSidecarComponentsListener{cbOnComponentsChanged: listener_on_components_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddComponentsListener(listener_)
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_add_disclosures_listener

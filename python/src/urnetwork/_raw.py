@@ -197,6 +197,7 @@ urnet_sidecar_agents_on_thread_message_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_approval_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_burner_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_bytes_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
+urnet_sidecar_components_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_connected_apps_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_directory_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_disclosures_cb = CFUNCTYPE(None, c_void_p)
@@ -2970,6 +2971,8 @@ def bind(lib):
     lib.urnet_sidecar_ack_disclosure_shown.restype = c_bool
     lib.urnet_sidecar_ack_network_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_ack_network_disclosure.restype = c_bool
+    lib.urnet_sidecar_add_components_listener.argtypes = [c_uint64, urnet_sidecar_components_cb, c_void_p]
+    lib.urnet_sidecar_add_components_listener.restype = c_uint64
     lib.urnet_sidecar_add_disclosures_listener.argtypes = [c_uint64, urnet_sidecar_disclosures_cb, c_void_p]
     lib.urnet_sidecar_add_disclosures_listener.restype = c_uint64
     lib.urnet_sidecar_add_event_listener.argtypes = [c_uint64, urnet_sidecar_event_cb, c_void_p]
