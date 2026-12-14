@@ -93,6 +93,9 @@ type Sidecar struct {
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
 	events         *sidecarEventDispatch
+	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
+	// backend, whose components never change
+	componentsNotify *sidecarComponentsNotify
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class
@@ -323,6 +326,7 @@ func newSidecarLocal(
 		settings:           settings,
 		presenceSigner:     presenceSigner,
 		events:             newSidecarEventDispatch(cancelCtx, eventSettings),
+		componentsNotify:   newSidecarComponentsNotify(cancelCtx),
 		host:               host,
 		hostClass:          hostClass,
 		searchHost:         searchHost,
@@ -425,7 +429,9 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 
 // Builds and attaches each component that waited for the enrollment, once EnrollWithDevice has enrolled the core. One
 // that still refuses waits on for the next enrollment, its wrapper answering unavailable meanwhile, and the enrollment
-// stands: it answers the names that wait. A build already running finishes before this one looks.
+// stands: it answers the names that wait. A build already running finishes before this one looks. Each attachment is
+// offered to the components listeners once addComponent has published it, so a listener told of it reads it attached
+// (AN-51); the constructor's attachments come before the app holds the Sidecar and offer nothing.
 func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	self.deferredBuildLock.Lock()
 	defer self.deferredBuildLock.Unlock()
@@ -445,6 +451,8 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	for _, name := range names {
 		if err := self.addComponent(local, name); err != nil {
 			waiting = append(waiting, name)
+		} else if self.componentsNotify != nil {
+			self.componentsNotify.offer()
 		}
 	}
 	if 0 < len(waiting) {
@@ -616,6 +624,10 @@ func (self *Sidecar) Close() {
 			removeEventCallback()
 		}
 		self.events.close()
+		// nor does a components change (sidecar_component_state.go)
+		if self.componentsNotify != nil {
+			self.componentsNotify.close()
+		}
 		// no repo change reaches a listener after Close returns, as no event does
 		if evs != nil {
 			evs.close()

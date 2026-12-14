@@ -196,6 +196,7 @@ pub type urnet_sidecar_agents_on_thread_message_cb = Option<unsafe extern "C" fn
 pub type urnet_sidecar_approval_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_burner_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_bytes_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_sidecar_components_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_connected_apps_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_directory_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_disclosures_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -1643,6 +1644,7 @@ pub struct Raw {
     pub urnet_sidecar_ack_disclosure: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_ack_disclosure_shown: unsafe extern "C" fn(u64, *const c_char, i64, i64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_ack_network_disclosure: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_add_components_listener: unsafe extern "C" fn(u64, urnet_sidecar_components_cb, *mut c_void) -> u64,
     pub urnet_sidecar_add_disclosures_listener: unsafe extern "C" fn(u64, urnet_sidecar_disclosures_cb, *mut c_void) -> u64,
     pub urnet_sidecar_add_event_listener: unsafe extern "C" fn(u64, urnet_sidecar_event_cb, *mut c_void) -> u64,
     pub urnet_sidecar_agents: unsafe extern "C" fn(u64) -> u64,
@@ -3648,6 +3650,7 @@ impl Raw {
             urnet_sidecar_ack_disclosure: unsafe { *library.get(b"urnet_sidecar_ack_disclosure\0")? },
             urnet_sidecar_ack_disclosure_shown: unsafe { *library.get(b"urnet_sidecar_ack_disclosure_shown\0")? },
             urnet_sidecar_ack_network_disclosure: unsafe { *library.get(b"urnet_sidecar_ack_network_disclosure\0")? },
+            urnet_sidecar_add_components_listener: unsafe { *library.get(b"urnet_sidecar_add_components_listener\0")? },
             urnet_sidecar_add_disclosures_listener: unsafe { *library.get(b"urnet_sidecar_add_disclosures_listener\0")? },
             urnet_sidecar_add_event_listener: unsafe { *library.get(b"urnet_sidecar_add_event_listener\0")? },
             urnet_sidecar_agents: unsafe { *library.get(b"urnet_sidecar_agents\0")? },

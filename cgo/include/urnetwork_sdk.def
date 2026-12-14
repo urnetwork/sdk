@@ -1592,6 +1592,7 @@ EXPORTS
 	urnet_sidecar_ack_disclosure
 	urnet_sidecar_ack_disclosure_shown
 	urnet_sidecar_ack_network_disclosure
+	urnet_sidecar_add_components_listener
 	urnet_sidecar_add_disclosures_listener
 	urnet_sidecar_add_event_listener
 	urnet_sidecar_agents
