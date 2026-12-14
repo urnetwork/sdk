@@ -202,6 +202,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarResult{},
 		sdk.SidecarEvent{},
 		sdk.SidecarErasure{},
+		sdk.SidecarStorageStatus{},
 		sdk.SidecarDevice{},
 		sdk.SidecarRevokePlan{},
 		sdk.SidecarRevokeItem{},

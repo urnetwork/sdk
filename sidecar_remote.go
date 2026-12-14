@@ -206,6 +206,39 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			core.Erasure.ErasureId = *erasureId
 		}
 	}
+	if storage := event.Storage; storage != nil {
+		core.Storage = &sidecar.SidecarStorageState{
+			Mode:            storage.Mode,
+			Holder:          storage.Holder,
+			HolderId:        idOf(storage.HolderId),
+			HolderThis:      storage.HolderThis,
+			HolderEnclave:   storage.HolderEnclave,
+			HolderProvider:  storage.HolderProvider,
+			HolderEnd:       timeOf(storage.HolderEndMs),
+			HolderCloud:     storage.HolderCloud,
+			HolderAccount:   storage.HolderAccount,
+			GraceKind:       storage.GraceKind,
+			GraceEnd:        timeOf(storage.GraceEndMs),
+			GraceWarning:    timeOf(storage.GraceWarningMs),
+			Clearable:       storage.Clearable,
+			Backup:          storage.Backup,
+			BackupRecovery:  storage.BackupRecovery,
+			StoreBytes:      storage.StoreBytes,
+			CapBytes:        storage.CapBytes,
+			DiskBytes:       storage.DiskBytes,
+			FreeBytes:       storage.FreeBytes,
+			Full:            storage.Full,
+			CacheBytes:      storage.CacheBytes,
+			CacheCapBytes:   storage.CacheCapBytes,
+			Queued:          storage.Queued,
+			HolderReachable: storage.HolderReachable,
+			MigrationBytes:  storage.MigrationBytes,
+			Migrations:      storage.Migrations,
+			Migration:       storage.Migration,
+			Paired:          storage.Paired,
+			PairingPending:  storage.PairingPending,
+		}
+	}
 	return core
 }
 

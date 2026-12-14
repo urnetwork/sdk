@@ -201,6 +201,7 @@ type sidecarControlEvent struct {
 	MailReceiverAlarm string                      `json:"mail_receiver_alarm,omitempty"`
 	AuthFeatures      string                      `json:"auth_features,omitempty"`
 	DisclosureId      string                      `json:"disclosure_id,omitempty"`
+	Storage           *sidecarControlEventStorage `json:"storage,omitempty"`
 }
 
 // An event's erasure: the root's DaemonEventErasure.
@@ -250,6 +251,7 @@ func (self *sidecarControlEvent) boundEvent() *SidecarEvent {
 		MailReceiverAlarm:   self.MailReceiverAlarm,
 		AuthFeatures:        self.AuthFeatures,
 		DisclosureId:        self.DisclosureId,
+		Storage:             self.Storage.boundStatus(),
 	}
 	if erasure := self.Erasure; erasure != nil {
 		bound.Erasure = &SidecarErasure{
