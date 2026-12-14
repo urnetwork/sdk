@@ -176,19 +176,16 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 var sdkComputeMethodUnbuilt = []string{
 	"SidecarHarness.Attach", "SidecarHarness.Harnesses", "SidecarHarness.Manage", "SidecarHarness.Launch",
 	"SidecarHarness.Watch", "SidecarHarness.Unmanage",
-	"Sidecar.RemoteHarnesses", "SidecarRemoteHarnesses.List", "SidecarRemoteHarnesses.AddListener",
+	"SidecarRemoteHarnesses.List", "SidecarRemoteHarnesses.AddListener",
 	"SidecarRemoteHarnesses.Attach", "SidecarRemoteHarnesses.Manage",
-	"SidecarCompute.Terms", "SidecarCompute.AcceptTerms",
 	"SidecarEnclaves.List", "SidecarEnclaves.Create", "SidecarEnclaves.Stop", "SidecarEnclaves.Start",
 	"SidecarEnclaves.Delete", "SidecarEnclaves.Egress", "SidecarEnclaves.Keeper", "SidecarEnclaves.GrantMailbox",
 	"SidecarEnclaves.Held", "SidecarEnclaves.Release", "SidecarEnclaves.SetAgentsRead",
-	"SidecarCalendar.Links", "SidecarCalendar.SetLink", "SidecarCalendar.Connect", "SidecarCalendar.RemoveLink",
-	"SidecarCalendar.List", "SidecarCalendar.Undo", "SidecarCalendar.Reconcile",
-	"SidecarConnections.Services", "SidecarConnections.List", "SidecarConnections.Connect",
+	"SidecarCalendar.Connect", "SidecarCalendar.List", "SidecarCalendar.Undo",
+	"SidecarConnections.Services", "SidecarConnections.Connect",
 	"SidecarConnections.AddFeature", "SidecarConnections.Disconnect", "SidecarConnections.Answer",
 	"SidecarConnections.UseHere",
-	"SidecarListeners.List", "SidecarListeners.Refresh", "SidecarListeners.Label", "SidecarListeners.Hide",
-	"SidecarListeners.HideDevice", "SidecarListeners.Map", "SidecarListeners.AddListener", "SidecarListeners.Confirm",
+	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
 }
 

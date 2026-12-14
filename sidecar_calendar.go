@@ -9,6 +9,9 @@
 //	Links()           the member's links, JSON: each one's repo id, label, form, provider host, calendar, writable,
 //	                  default, egress, zone and a private name's marks; never a secret, a user name or an ics address's
 //	                  path or query; remote: calendar.link.ls
+//	LinksForMember(expectedMemberId)
+//	                  the same views on a native Sidecar when the expected member matches its verified admission
+//	                  and the read's identity stays current. The daemon's legacy Links call remains available
 //	CheckLink(json)   what the calendar settings' save sheet shows before anything is written, JSON: the calendars the
 //	                  credential reaches with their summaries ("Personal (Fastmail): reads and adds events"), each host
 //	                  reached, what else the credential opens, what to ask the provider for instead, a private name's key
@@ -209,6 +212,25 @@ func (self *SidecarCalendar) Links() (string, error) {
 			return self.remoteJson(remote, sidecarControlMethodCalendarLinkLs, &sidecar.DaemonCalendarParams{Network: sidecarCalendarNetwork(remote)}, false)
 		}
 		return sidecarCalendarJson(local.CalendarLinks(self.ctx()))
+	})
+}
+
+// Lists an expected member's redacted links on the native backend. An identity mismatch answers the calendar
+// refusal JSON. A malformed member ID or a daemon-backed Sidecar answers an error.
+func (self *SidecarCalendar) LinksForMember(expectedMemberId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		memberId, err := sidecar.ParseId(expectedMemberId)
+		if err != nil || memberId == (sidecar.Id{}) {
+			return "", errSidecarCalendarRequest
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			return "", ErrSidecarComputeNotBuilt
+		}
+		return sidecarCalendarJson(local.CalendarLinksForMember(self.ctx(), memberId))
 	})
 }
 

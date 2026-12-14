@@ -109,6 +109,7 @@ public interface Raw extends Library {
   interface urnet_get_points_leaderboard_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_provider_status_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_referral_network_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_get_sidecar_availability_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_get_transfer_stats_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_grid_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_hotspot_proxy_status_change_cb extends Callback { void invoke(Pointer a0); }
@@ -197,6 +198,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_approval_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_burner_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_components_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_connected_apps_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_directory_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_disclosures_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_drop_preview_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -207,6 +210,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_forward_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
   interface urnet_sidecar_forward_key_store_put_secret_cb extends Callback { long invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_harness_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_harness_work_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_harness_work_release_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_history_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_key_store_delete_secret_cb extends Callback { long invoke(Pointer a0, String a1); }
   interface urnet_sidecar_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
@@ -220,6 +225,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_one_time_codes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_presence_signer_get_attestation_cb extends Callback { Pointer invoke(Pointer a0); }
   interface urnet_sidecar_presence_signer_sign_with_presence_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_remote_harnesses_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_repo_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_result_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_revoke_plan_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -229,6 +235,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_notification_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_support_state_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_team_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_used_at_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_vault_entries_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -266,6 +273,7 @@ public interface Raw extends Library {
   interface urnet_sn_set_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_top_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_top_me_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sn_top_standing_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sn_validate_wallet_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_wallet_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sn_wallet_disconnect_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -449,6 +457,7 @@ public interface Raw extends Library {
   void urnet_api_get_provider_locations(long a0, urnet_find_locations_cb a1, Pointer a2);
   void urnet_api_get_provider_status(long a0, urnet_get_provider_status_cb a1, Pointer a2);
   void urnet_api_get_referral_network(long a0, urnet_get_referral_network_cb a1, Pointer a2);
+  void urnet_api_get_sidecar_availability(long a0, urnet_get_sidecar_availability_cb a1, Pointer a2);
   void urnet_api_get_transfer_stats(long a0, urnet_get_transfer_stats_cb a1, Pointer a2);
   byte urnet_api_has_account_sign_in_notice(long a0);
   byte urnet_api_has_network_credential(long a0);
@@ -1005,6 +1014,7 @@ public interface Raw extends Library {
   long urnet_device_local_open_provider_locations_view_controller(long a0);
   long urnet_device_local_open_provider_status_view_controller(long a0);
   long urnet_device_local_open_referral_code_view_controller(long a0);
+  long urnet_device_local_open_sn_top_standing_view_controller(long a0);
   long urnet_device_local_open_subscription_balance_view_controller(long a0);
   long urnet_device_local_open_wallet_view_controller(long a0);
   long urnet_device_local_probe_all_exits(long a0);
@@ -1150,6 +1160,7 @@ public interface Raw extends Library {
   long urnet_device_remote_open_provider_locations_view_controller(long a0);
   long urnet_device_remote_open_provider_status_view_controller(long a0);
   long urnet_device_remote_open_referral_code_view_controller(long a0);
+  long urnet_device_remote_open_sn_top_standing_view_controller(long a0);
   long urnet_device_remote_open_subscription_balance_view_controller(long a0);
   long urnet_device_remote_open_wallet_view_controller(long a0);
   long urnet_device_remote_probe_all_exits(long a0);
@@ -1631,7 +1642,9 @@ public interface Raw extends Library {
   Pointer urnet_session_sign_out_result_get_operation_id(long a0);
   byte urnet_session_sign_out_result_get_revocation_confirmed(long a0);
   byte urnet_sidecar_ack_disclosure(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_ack_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
   byte urnet_sidecar_ack_network_disclosure(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_add_components_listener(long a0, urnet_sidecar_components_cb a1, Pointer a2);
   long urnet_sidecar_add_disclosures_listener(long a0, urnet_sidecar_disclosures_cb a1, Pointer a2);
   long urnet_sidecar_add_event_listener(long a0, urnet_sidecar_event_cb a1, Pointer a2);
   long urnet_sidecar_agents(long a0);
@@ -1642,6 +1655,7 @@ public interface Raw extends Library {
   void urnet_sidecar_close_with_callback(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   long urnet_sidecar_compute(long a0);
   void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  long urnet_sidecar_connected_apps(long a0);
   long urnet_sidecar_connections(long a0);
   Pointer urnet_sidecar_disclosures(long a0, PointerByReference a1);
   long urnet_sidecar_enclaves(long a0);
@@ -1649,11 +1663,13 @@ public interface Raw extends Library {
   long urnet_sidecar_get_approvals(long a0);
   Pointer urnet_sidecar_get_auth_features(long a0, PointerByReference a1);
   Pointer urnet_sidecar_get_carried_config_records(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_get_component_state(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_get_directory(long a0);
   long urnet_sidecar_get_discovery(long a0);
   Pointer urnet_sidecar_get_enrollment(long a0);
   long urnet_sidecar_get_evs(long a0);
   long urnet_sidecar_get_mail(long a0);
+  byte urnet_sidecar_get_paused(long a0);
   long urnet_sidecar_get_search(long a0);
   Pointer urnet_sidecar_get_sidecar_id(long a0);
   long urnet_sidecar_get_sockets(long a0);
@@ -1664,9 +1680,13 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_network_disclosures(long a0, PointerByReference a1);
   long urnet_sidecar_new_harness(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_open_disclosure(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
   long urnet_sidecar_open_ssh(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_ssh_cb a5, Pointer a6, PointerByReference a7);
+  long urnet_sidecar_remote_harnesses(long a0);
   byte urnet_sidecar_remove_network_disclosure(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_run_window(long a0, String a1, long a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_set_disclosure_locale(long a0, String a1);
+  void urnet_sidecar_set_foreground(long a0, byte a1);
   void urnet_sidecar_set_forwarding_device(long a0, long a1);
   void urnet_sidecar_set_push_token(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_sign_edge_login(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
@@ -1687,8 +1707,11 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_approvals_get_pending(long a0);
   void urnet_sidecar_approvals_preview_revoke_device(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_revoke_plan_cb a5, Pointer a6);
   void urnet_sidecar_approvals_revoke_device(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
+  byte urnet_sidecar_auto_approvals_set_settings(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_auto_approvals_settings(long a0, PointerByReference a1);
   Pointer urnet_sidecar_calendar_check_link(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_calendar_links(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_calendar_links_for_member(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_calendar_links_to_replace(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_reconcile(long a0, String a1, long a2, byte a3, PointerByReference a4);
   byte urnet_sidecar_calendar_remove_link(long a0, String a1, PointerByReference a2);
@@ -1705,6 +1728,14 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_compute_spend(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_store_purchase(long a0, long a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
+  long urnet_sidecar_connected_apps_add_listener(long a0, urnet_sidecar_connected_apps_cb a1, Pointer a2, urnet_sidecar_connected_apps_cb a3);
+  Pointer urnet_sidecar_connected_apps_forget(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_connected_apps_refresh(long a0);
+  Pointer urnet_sidecar_connected_apps_revoke(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_connected_apps_set_api(long a0, long a1);
+  Pointer urnet_sidecar_connected_apps_state(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1);
   void urnet_sidecar_directory_announce_repo(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_directory_get(long a0, String a1);
   Pointer urnet_sidecar_directory_get_repo_id(long a0);
@@ -1747,6 +1778,11 @@ public interface Raw extends Library {
   void urnet_sidecar_harness_set_foreground(long a0, byte a1);
   byte urnet_sidecar_harness_set_model(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_harness_steer(long a0, String a1, String a2, PointerByReference a3);
+  long urnet_sidecar_harness_work(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_harness_work_earlier_goals(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_work_items(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_work_state(long a0, PointerByReference a1);
+  long urnet_sidecar_harness_work_subscribe(long a0, urnet_sidecar_harness_work_cb a1, Pointer a2, urnet_sidecar_harness_work_release_cb a3, PointerByReference a4);
   long urnet_sidecar_listeners_add_listener(long a0, urnet_sidecar_listeners_on_listeners_changed_cb a1, urnet_sidecar_listeners_on_ui_request_cb a2, Pointer a3, PointerByReference a4);
   byte urnet_sidecar_listeners_confirm(long a0, PointerByReference a1);
   byte urnet_sidecar_listeners_hide(long a0, long a1, String a2, byte a3, PointerByReference a4);
@@ -1800,6 +1836,10 @@ public interface Raw extends Library {
   byte urnet_sidecar_models_remove(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_models_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_models_settings(long a0, PointerByReference a1);
+  long urnet_sidecar_remote_harnesses_add_listener(long a0, urnet_sidecar_remote_harnesses_cb a1, Pointer a2);
+  Pointer urnet_sidecar_remote_harnesses_attach(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_remote_harnesses_list(long a0, PointerByReference a1);
+  byte urnet_sidecar_remote_harnesses_manage(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_search_acknowledge_indexer(long a0, String a1, byte a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_search_drop_cache(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   Pointer urnet_sidecar_search_get_indexers(long a0);
@@ -1821,12 +1861,14 @@ public interface Raw extends Library {
   long urnet_sidecar_sockets_listen_expires(long a0, String a1, long a2, long a3, PointerByReference a4);
   long urnet_sidecar_support_add_listener(long a0, urnet_sidecar_support_cb a1, Pointer a2, PointerByReference a3);
   long urnet_sidecar_support_add_notification_listener(long a0, urnet_sidecar_support_notification_cb a1, Pointer a2, PointerByReference a3);
+  long urnet_sidecar_support_add_state_listener(long a0, urnet_sidecar_support_state_cb a1, Pointer a2, PointerByReference a3);
   Pointer urnet_sidecar_support_conversation(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_delete(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_logs(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_send(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_settings(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_support_state(long a0, PointerByReference a1);
   long urnet_sidecar_support_unread(long a0, PointerByReference a1);
   void urnet_sidecar_support_wake(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   Pointer urnet_sidecar_team_accept_invite(long a0, String a1, PointerByReference a2);
@@ -1841,7 +1883,11 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_create_oauth_client(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_create_team(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_invite(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_invite_for_member(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_team_invite_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_team_members(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_members_for_member(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_team_members_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4);
   Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_team_refresh(long a0);
   Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
@@ -1865,6 +1911,12 @@ public interface Raw extends Library {
   void urnet_sn_fleet_device_leave(long a0, urnet_sn_fleet_device_leave_cb a1, Pointer a2);
   byte urnet_sn_fleet_device_reset(long a0, PointerByReference a1);
   void urnet_sn_fleet_device_start(long a0, urnet_sn_fleet_device_cb a1, Pointer a2);
+  long urnet_sn_top_standing_view_controller_add_standing_listener(long a0, urnet_sn_top_standing_cb a1, Pointer a2, urnet_sn_top_standing_cb a3);
+  void urnet_sn_top_standing_view_controller_close(long a0);
+  Pointer urnet_sn_top_standing_view_controller_get_standing(long a0);
+  void urnet_sn_top_standing_view_controller_refresh(long a0);
+  void urnet_sn_top_standing_view_controller_start(long a0);
+  void urnet_sn_top_standing_view_controller_stop(long a0);
   byte urnet_socket_close(long a0, PointerByReference a1);
   byte urnet_socket_close_read(long a0, PointerByReference a1);
   byte urnet_socket_close_write(long a0, PointerByReference a1);
@@ -2184,6 +2236,7 @@ public interface Raw extends Library {
   Pointer urnet_points_leaderboard_key_of(String a0);
   Pointer urnet_points_leaderboard_scroll_label(long a0, long a1);
   long urnet_points_to_nano_points(double a0);
+  Pointer urnet_presence_evidence_from_web_authn_assertion(String a0, String a1, String a2, String a3);
   Pointer urnet_pro_features_status_for(String a0);
   Pointer urnet_public_identity_key_hash(Pointer a0, int a1);
   long urnet_purchase_report_backoff_millis(long a0);

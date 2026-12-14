@@ -52,8 +52,10 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarConnections",
 	"SidecarEnclaves",
 	"SidecarHarness",
+	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book and the inbox.
@@ -61,6 +63,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarMailInbox",
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4).
 	"SidecarTeam",
+	// The native Connected apps screen's view controller (DESIGN-UI A5).
+	"SidecarConnectedApps",
 }
 
 // The sdk's package functions that open a Sidecar.
@@ -438,6 +442,8 @@ func TestMobileSidecarIsBound(t *testing.T) {
 		t.Errorf("mobileSidecarHandleTypes names %s, which the sdk does not declare as a handle", handleType)
 	}
 	handleTypes := append(slices.Clone(mobileSidecarHandleTypes), leftOutTypes...)
+	// The Protocol standing controller belongs to the device. Both native app devices must open it.
+	handleTypes = append(handleTypes, "SnTopStandingViewController")
 	outputDirectory := mobileSidecarGenerate(t, "java", "objc")
 	javaProblems, err := mobileSidecarJavaProblems(filepath.Join(outputDirectory, "java"), surface, handleTypes)
 	if err != nil {
@@ -453,7 +459,28 @@ func TestMobileSidecarIsBound(t *testing.T) {
 	for _, problem := range mobileSidecarObjcProblems(string(header), surface, handleTypes) {
 		t.Error(problem)
 	}
-	facade, err := os.ReadFile(filepath.Join(outputDirectory, "java", "com", "bringyour", "sdk", "Sdk.java"))
+
+	const standingJavaOpener = "public native SnTopStandingViewController openSnTopStandingViewController();"
+	const standingObjcOpener = "- (SdkSnTopStandingViewController* _Nullable)openSnTopStandingViewController;"
+	javaDirectory := filepath.Join(outputDirectory, "java", "com", "bringyour", "sdk")
+	checkMobileHarnessWorkSignatures(t, javaDirectory, string(header))
+	checkMobileRemoteHarnessesSignatures(t, javaDirectory, string(header))
+	for _, device := range []string{"DeviceLocal", "DeviceRemote"} {
+		javaSource, err := os.ReadFile(filepath.Join(javaDirectory, device+".java"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(javaSource), standingJavaOpener) {
+			t.Errorf("%s.java does not open the Protocol standing controller", device)
+		}
+		_, objcTail, found := strings.Cut(string(header), "@interface Sdk"+device+" :")
+		objcInterface, _, ended := strings.Cut(objcTail, "\n@end")
+		if !found || !ended || !strings.Contains(objcInterface, standingObjcOpener) {
+			t.Errorf("Sdk%s does not open the Protocol standing controller", device)
+		}
+	}
+
+	facade, err := os.ReadFile(filepath.Join(javaDirectory, "Sdk.java"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,6 +491,137 @@ func TestMobileSidecarIsBound(t *testing.T) {
 	}
 	if err := validateMobileExports(outputDirectory); err != nil {
 		t.Errorf("the generated bindings have unexpected omissions:\n%v", err)
+	}
+}
+
+func checkMobileHarnessWorkSignatures(t *testing.T, javaDirectory, header string) {
+	t.Helper()
+	for _, file := range []struct {
+		name         string
+		declarations []string
+	}{
+		{"SidecarHarness.java", []string{
+			"public native SidecarHarnessWork work(String agentId, String runId) throws Exception;",
+		}},
+		{"SidecarHarnessWork.java", []string{
+			"public native String earlierGoals(String before) throws Exception;",
+			"public native String items(String queryJson) throws Exception;",
+			"public native String state() throws Exception;",
+			"public native Sub subscribe(SidecarHarnessWorkListener listener) throws Exception;",
+		}},
+		{"SidecarHarnessWorkListener.java", []string{
+			"public interface SidecarHarnessWorkListener extends DeviceRpcDialer {",
+			"public void onWorkState(String stateJson);",
+		}},
+	} {
+		contents, err := os.ReadFile(filepath.Join(javaDirectory, file.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, declaration := range file.declarations {
+			if !strings.Contains(string(contents), declaration) {
+				t.Errorf("%s does not bind %s", file.name, declaration)
+			}
+		}
+		if strings.Contains(string(contents), "harnessWorkListenerDetached(") {
+			t.Errorf("%s exposes the private Work retirement hook", file.name)
+		}
+	}
+
+	for _, owner := range []struct {
+		declaration string
+		methods     []string
+	}{
+		{"@interface SdkSidecarHarness :", []string{
+			"- (SdkSidecarHarnessWork* _Nullable)work:(NSString* _Nullable)agentId runId:(NSString* _Nullable)runId error:(NSError* _Nullable* _Nullable)error;",
+		}},
+		{"@interface SdkSidecarHarnessWork :", []string{
+			"- (NSString* _Nonnull)earlierGoals:(NSString* _Nullable)before error:(NSError* _Nullable* _Nullable)error;",
+			"- (NSString* _Nonnull)items:(NSString* _Nullable)queryJson error:(NSError* _Nullable* _Nullable)error;",
+			"- (NSString* _Nonnull)state:(NSError* _Nullable* _Nullable)error;",
+			"- (id<SdkSub> _Nullable)subscribe:(id<SdkSidecarHarnessWorkListener> _Nullable)listener error:(NSError* _Nullable* _Nullable)error;",
+		}},
+		{"@protocol SdkSidecarHarnessWorkListener <NSObject>", []string{
+			"- (void)onWorkState:(NSString* _Nullable)stateJson;",
+		}},
+	} {
+		_, start, found := strings.Cut(header, owner.declaration)
+		body, _, ended := strings.Cut(start, "\n@end")
+		if !found || !ended {
+			t.Errorf("Objective-C is missing %s", owner.declaration)
+			continue
+		}
+		for _, method := range owner.methods {
+			if !strings.Contains(body, method) {
+				t.Errorf("%s does not bind %s", owner.declaration, method)
+			}
+		}
+		if strings.Contains(body, "harnessWorkListenerDetached") {
+			t.Errorf("%s exposes the private Work retirement hook", owner.declaration)
+		}
+	}
+}
+
+// The remote controller and its listener bind with the native result and error forms.
+func checkMobileRemoteHarnessesSignatures(t *testing.T, javaDirectory, header string) {
+	t.Helper()
+	for _, file := range []struct {
+		name         string
+		declarations []string
+	}{
+		{name: "Sidecar.java", declarations: []string{
+			"public native SidecarRemoteHarnesses remoteHarnesses();",
+		}},
+		{name: "SidecarRemoteHarnesses.java", declarations: []string{
+			"public native String list() throws Exception;",
+			"public native Sub addListener(SidecarRemoteHarnessesListener listener);",
+			"public native String attach(String harness, String sessionId) throws Exception;",
+			"public native void manage(String harness) throws Exception;",
+		}},
+		{name: "SidecarRemoteHarnessesListener.java", declarations: []string{
+			"public interface SidecarRemoteHarnessesListener",
+			"public void onChange(String changeJson);",
+		}},
+	} {
+		source, err := os.ReadFile(filepath.Join(javaDirectory, file.name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, declaration := range file.declarations {
+			if !strings.Contains(string(source), declaration) {
+				t.Errorf("%s does not bind %s", file.name, declaration)
+			}
+		}
+	}
+
+	for _, owner := range []struct {
+		declaration string
+		methods     []string
+	}{
+		{declaration: "@interface SdkSidecar :", methods: []string{
+			"- (SdkSidecarRemoteHarnesses* _Nullable)remoteHarnesses;",
+		}},
+		{declaration: "@interface SdkSidecarRemoteHarnesses :", methods: []string{
+			"- (NSString* _Nonnull)list:(NSError* _Nullable* _Nullable)error;",
+			"- (id<SdkSub> _Nullable)addListener:(id<SdkSidecarRemoteHarnessesListener> _Nullable)listener;",
+			"- (NSString* _Nonnull)attach:(NSString* _Nullable)harness sessionId:(NSString* _Nullable)sessionId error:(NSError* _Nullable* _Nullable)error;",
+			"- (BOOL)manage:(NSString* _Nullable)harness error:(NSError* _Nullable* _Nullable)error;",
+		}},
+		{declaration: "@protocol SdkSidecarRemoteHarnessesListener <NSObject>", methods: []string{
+			"- (void)onChange:(NSString* _Nullable)changeJson;",
+		}},
+	} {
+		_, start, found := strings.Cut(header, owner.declaration)
+		body, _, ended := strings.Cut(start, "\n@end")
+		if !found || !ended {
+			t.Errorf("Objective-C is missing %s", owner.declaration)
+			continue
+		}
+		for _, method := range owner.methods {
+			if !strings.Contains(body, method) {
+				t.Errorf("%s does not bind %s", owner.declaration, method)
+			}
+		}
 	}
 }
 
@@ -831,20 +989,22 @@ func TestMobileSidecarNamesAvoidTheBroadRules(t *testing.T) {
 // (QD-844; sidecar §18.6's Setup, owner decision 197): the app's interface and
 // its answer, the setter on DeviceLocalSettings, and
 // NewDeviceLocalWithForwardKeyStore on the package facade, in Java and in
-// Objective-C, and the generated source passes the check the android build
-// runs on it.
+// Objective-C. Apps can set a memory target through the settings constructor.
+// The SDK's bridge release gates stay private.
 func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 	outputDirectory := mobileSidecarGenerate(t, "java", "objc")
 	javaPath := func(name string) string {
 		return filepath.Join(outputDirectory, "java", "com", "bringyour", "sdk", name)
 	}
 	files := []struct {
-		path  string
-		texts []string
+		path      string
+		texts     []string
+		forbidden []string
 	}{
 		{
 			path: javaPath("Sdk.java"),
 			texts: []string{
+				"public static native DeviceLocalSettings defaultDeviceLocalSettingsWithMemoryTarget(long memoryTargetByteCount);",
 				"public static native DeviceLocal newDeviceLocalWithForwardKeyStore(NetworkSpace networkSpace, String byJwt, String deviceDescription, String deviceSpec, String appVersion, Id instanceId, DeviceLocalSettings settings, SidecarForwardKeyStore forwardKeyStore) throws Exception;",
 			},
 		},
@@ -854,6 +1014,12 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 				"public native void setForwardKeyStore(SidecarForwardKeyStore keyStore);",
 				"public final native String getForwardStateDir();",
 				"public final native void setForwardStateDir(String v);",
+			},
+			forbidden: []string{
+				"getEnableBridge(", "setEnableBridge(",
+				"getEnableBridgeHosting(", "setEnableBridgeHosting(",
+				"getEnableBridgeEgress(", "setEnableBridgeEgress(",
+				"setBridgeReleaseGates(",
 			},
 		},
 		{
@@ -876,9 +1042,16 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 		{
 			path: filepath.Join(outputDirectory, "src", "gobind", "Sdk.objc.h"),
 			texts: []string{
+				"FOUNDATION_EXPORT SdkDeviceLocalSettings* _Nullable SdkDefaultDeviceLocalSettingsWithMemoryTarget(int64_t memoryTargetByteCount);",
 				"FOUNDATION_EXPORT SdkDeviceLocal* _Nullable SdkNewDeviceLocalWithForwardKeyStore(SdkNetworkSpace* _Nullable networkSpace, NSString* _Nullable byJwt, NSString* _Nullable deviceDescription, NSString* _Nullable deviceSpec, NSString* _Nullable appVersion, SdkId* _Nullable instanceId, SdkDeviceLocalSettings* _Nullable settings, id<SdkSidecarForwardKeyStore> _Nullable forwardKeyStore, NSError* _Nullable* _Nullable error);",
 				"- (void)setForwardKeyStore:(id<SdkSidecarForwardKeyStore> _Nullable)keyStore;",
 				"@protocol SdkSidecarForwardKeyStore <NSObject>",
+			},
+			forbidden: []string{
+				"BOOL enableBridge;", "setEnableBridge:",
+				"BOOL enableBridgeHosting;", "setEnableBridgeHosting:",
+				"BOOL enableBridgeEgress;", "setEnableBridgeEgress:",
+				"setBridgeReleaseGates:",
 			},
 		},
 	}
@@ -890,6 +1063,11 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 		for _, text := range file.texts {
 			if !strings.Contains(string(contents), text) {
 				t.Errorf("%s does not bind %s", filepath.Base(file.path), text)
+			}
+		}
+		for _, text := range file.forbidden {
+			if strings.Contains(string(contents), text) {
+				t.Errorf("%s exposes the SDK release gate through %s", filepath.Base(file.path), text)
 			}
 		}
 	}

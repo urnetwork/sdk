@@ -86,7 +86,9 @@ type deviceRpcSettings struct {
 	KeepAliveTimeout    time.Duration
 	// max number of keep alive pings after first. Must be at least 1
 	KeepAliveRetryCount int
-	Address             *DeviceRemoteAddress
+	// Optional endpoint for the native transport. An unset address is
+	// resolved when the transport dials or starts listening.
+	Address *DeviceRemoteAddress
 	// BrowserStateOnly keeps the live rpc client private to the lifecycle
 	// goroutine. Browser JavaScript callbacks cannot synchronously wait for a
 	// websocket response: doing so prevents the event loop from delivering the
@@ -167,11 +169,27 @@ var deviceRpcH1PlusDisabled atomic.Bool
 // for all sessions.
 func SetDeviceRpcH1PlusEnabled(enabled bool) { deviceRpcH1PlusDisabled.Store(!enabled) }
 
-// deviceRpcDefaultAddress is the default localhost rpc address, used by both
-// the DeviceLocal listener and the DeviceRemote dialer when no explicit
-// transport is set. A var so the test harness can point an entire test process
-// at a per-process ephemeral port (see TestMain).
-var deviceRpcDefaultAddress = "127.0.0.1:12025"
+// The shared localhost endpoint of the native listener and dialer.
+const deviceRpcDefaultAddress = "127.0.0.1:12025"
+
+// TestMain installs a lazy process-specific endpoint before the suite runs.
+var deviceRpcDefaultAddressOverride atomic.Pointer[func() string]
+
+// Resolves the shared default only when the transport needs its endpoint.
+func deviceRpcHostPort(address *DeviceRemoteAddress) string {
+	if address != nil {
+		return address.HostPort()
+	}
+	return resolveDeviceRpcDefaultAddress()
+}
+
+// Resolves the process-specific endpoint if the test allocator is installed.
+func resolveDeviceRpcDefaultAddress() string {
+	if resolve := deviceRpcDefaultAddressOverride.Load(); resolve != nil {
+		return (*resolve)()
+	}
+	return deviceRpcDefaultAddress
+}
 
 func (self *deviceRpcSettings) maxFrameBytes() int64 {
 	if self.MuxMaxFrameBytes <= 0 {
@@ -216,7 +234,6 @@ func defaultDeviceRpcSettings() *deviceRpcSettings {
 		// while a genuinely dead connection is still reaped.
 		KeepAliveTimeout:     5 * time.Second,
 		KeepAliveRetryCount:  5,
-		Address:              requireRemoteAddress(deviceRpcDefaultAddress),
 		CallbackBufferSize:   64,
 		MuxSendBufferSize:    32,
 		MuxReceiveBufferSize: 32,
@@ -959,13 +976,10 @@ func logDeviceRpcAttempt(log connect.Logger, stage string, result string) {
 
 func (self *DeviceRemote) run() {
 	for {
-		// Rate-limit local reconnects: ensure at least RpcReconnectTimeout
-		// between attempt starts. Sync and transport replacement still wake the
-		// loop immediately, so explicit recovery never waits for the pace.
-		syncReconnect := connect.NewPacedReconnect(self.settings.RpcReconnectTimeout)
 		handleCtx, handleCancel := context.WithCancel(self.ctx)
 		notify := self.reconnectMonitor.NotifyChannel()
 		var resetNotify <-chan struct{}
+		var syncReconnect *connect.Reconnect
 
 		func() {
 			defer handleCancel()
@@ -979,9 +993,13 @@ func (self *DeviceRemote) run() {
 				return self.dialer
 			}()
 			if dialer == nil {
+				syncReconnect = connect.NewPacedReconnect(self.settings.RpcReconnectTimeout)
 				return
 			}
 			forwardConn, reverseConn, err := dialer.Dial(handleCtx)
+			// Begin the passive retry interval when Dial returns. This keeps
+			// delayed transport setup from clustering the next dial.
+			syncReconnect = connect.NewPacedReconnect(self.settings.RpcReconnectTimeout)
 			if err != nil {
 				logDeviceRpcAttempt(self.log, "dial", deviceRpcAttemptErrorResult(err))
 				return
@@ -1201,6 +1219,7 @@ func (self *DeviceRemote) run() {
 			self.tunnelChanged(false)
 		}()
 
+		// Explicit sync and transport replacement can bypass the pace.
 		select {
 		case <-self.ctx.Done():
 			return

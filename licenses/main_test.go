@@ -39,6 +39,8 @@ func TestPolicyExpressionAllowed(t *testing.T) {
 		{"LGPL-2.1-or-later", true, true},
 		{"LGPL-2.1-only OR MPL-1.1", false, true},
 		{"EPL-1.0", false, false},
+		{"Unicode-3.0", false, false},
+		{"Unicode-DFS-2016", false, false},
 		{"LicenseRef-Android-SDK", false, true},
 		{"LicenseRef-Something-Unreviewed", false, false},
 		{"", false, false},
@@ -84,6 +86,318 @@ func TestCheckPolicy(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), bad.Name) {
 			t.Errorf("%s: want a policy failure, got %v", bad.Name, err)
 		}
+	}
+}
+
+// The official notice copied with the Unicode 17.0.0 character data.
+const unicode17License = `UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+`
+
+// The notice in the locked regex-syntax 0.8.11 generated-table sources.
+const unicodeDFS2016License = `UNICODE, INC. LICENSE AGREEMENT - DATA FILES AND SOFTWARE
+
+Unicode Data Files include all data files under the directories
+http://www.unicode.org/Public/, http://www.unicode.org/reports/,
+http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and
+http://www.unicode.org/utility/trac/browser/.
+
+Unicode Data Files do not include PDF online code charts under the
+directory http://www.unicode.org/Public/.
+
+Software includes any source code published in the Unicode Standard
+or under the directories
+http://www.unicode.org/Public/, http://www.unicode.org/reports/,
+http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and
+http://www.unicode.org/utility/trac/browser/.
+
+NOTICE TO USER: Carefully read the following legal agreement.
+BY DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING UNICODE INC.'S
+DATA FILES ("DATA FILES"), AND/OR SOFTWARE ("SOFTWARE"),
+YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT.
+IF YOU DO NOT AGREE, DO NOT DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE
+THE DATA FILES OR SOFTWARE.
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2018 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in http://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.
+`
+
+func TestDetectUnicodeSpdx(t *testing.T) {
+	const mit = "MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software."
+	const mpl = "Mozilla Public License Version 2.0"
+	for _, test := range []struct {
+		name string
+		text string
+		want string
+	}{
+		{"official notice", unicode17License, "Unicode-3.0"},
+		{"missing heading", strings.TrimPrefix(unicode17License, "UNICODE LICENSE V3\n\n"), "Unicode-3.0"},
+		{"historical notice", unicodeDFS2016License, "Unicode-DFS-2016"},
+		{"standalone MIT", mit, "MIT"},
+		{"MPL and Unicode", mpl + licenseFileSeparator + unicode17License, "MPL-2.0 AND Unicode-3.0"},
+		{"MIT and Unicode", mit + licenseFileSeparator + unicode17License, "MIT AND Unicode-3.0"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := detectSpdx(test.text); got != test.want {
+				t.Errorf("detectSpdx = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestCheckPolicySidecarUnicode(t *testing.T) {
+	const mpl = "Mozilla Public License Version 2.0\n\nThis license refers to the GNU General Public License."
+	const stockNotice = `The verifier is under the Apache License, Version 2.0.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software.`
+	const notice = stockNotice + `
+
+Redistribution and use in source and binary forms are permitted. Neither the name of the fixture
+nor the names of its contributors may be used to endorse derived products.`
+	const currentAttribution = "\n\nThe Unicode character data is covered by LICENSE-UNICODE."
+	const historicalAttribution = "\nThe alias data is covered by LICENSE-UNICODE-DFS-2016."
+	directory := t.TempDir()
+	for name, content := range map[string]string{
+		"LICENSE":                  mpl,
+		"LICENSE-UNICODE":          unicode17License,
+		"LICENSE-UNICODE-DFS-2016": unicodeDFS2016License,
+		"NOTICE":                   notice + currentAttribution + historicalAttribution,
+	} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text, err := readModuleLicenseFiles(directory, "github.com/urnetwork/sidecar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantWithoutHistorical = "Apache-2.0 AND MIT AND BSD-3-Clause AND MPL-2.0 AND Unicode-3.0"
+	const wantSpdx = wantWithoutHistorical + " AND Unicode-DFS-2016"
+	sidecar := entry{
+		Name:   "github.com/urnetwork/sidecar",
+		Kind:   "software",
+		Origin: "go",
+		Apps:   []string{"android", "apple", "windows", "linux", "web", "extension"},
+		Url:    "https://github.com/urnetwork/sidecar",
+		Spdx:   detectSpdx(text),
+	}
+	if sidecar.Spdx != wantSpdx {
+		t.Fatalf("Sidecar license expression = %q, want %q", sidecar.Spdx, wantSpdx)
+	}
+	check := func(t *testing.T, e entry, text string, wantError string) {
+		t.Helper()
+		err := checkPolicy([]*entry{&e}, func(*entry) string { return text })
+		if wantError == "" {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), wantError) {
+			t.Errorf("checkPolicy = %v, want an error containing %q", err, wantError)
+		}
+	}
+	check(t, sidecar, text, "")
+	check(t, sidecar, normalizeText(text), "")
+	withoutHistorical := strings.Replace(text, strings.TrimSpace(unicodeDFS2016License)+licenseFileSeparator, "", 1)
+	stockText := mpl + licenseFileSeparator + stockNotice
+	stock := sidecar
+	stock.Spdx = "Apache-2.0 AND MIT AND MPL-2.0"
+	check(t, stock, normalizeText(stockText), "")
+
+	for _, test := range []struct {
+		name string
+		edit func(*entry)
+	}{
+		{"different module", func(e *entry) { e.Name = "fixture.example/sidecar" }},
+		{"different origin", func(e *entry) { e.Origin = "extra" }},
+		{"different kind", func(e *entry) { e.Kind = "data" }},
+		{"different version", func(e *entry) { e.Version = "v1.0.0" }},
+		{"different URL", func(e *entry) { e.Url = "https://fixture.example/sidecar" }},
+		{"different apps", func(e *entry) { e.Apps = []string{"linux"} }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e := sidecar
+			test.edit(&e)
+			check(t, e, text, "only for the reviewed Sidecar Go module entry")
+		})
+	}
+
+	withoutUnicode := mpl + licenseFileSeparator + notice + currentAttribution
+	historicalOnly := mpl + licenseFileSeparator + unicodeDFS2016License
+	unicodeWithoutMPL := unicode17License + licenseFileSeparator + unicodeDFS2016License
+	for _, test := range []struct {
+		name      string
+		text      string
+		spdx      string
+		wantError string
+	}{
+		{"missing Unicode document", withoutUnicode, wantSpdx, "exact LICENSE-UNICODE document"},
+		{"NOTICE points to missing document", withoutUnicode, detectSpdx(withoutUnicode), "exact LICENSE-UNICODE document"},
+		{"NOTICE names only the embedded asset", stockText + "\n\nThe Sidecar embeds testdata/rg/unicode17.bin.", stock.Spdx, "exact LICENSE-UNICODE document"},
+		{"SPDX claims only the historical notice", stockText, stock.Spdx + " OR Unicode-DFS-2016", "exact LICENSE-UNICODE document"},
+		{"edited Unicode document", strings.Replace(text, "1991-2026", "1991-2025", 1), wantSpdx, "exact LICENSE-UNICODE document"},
+		{"truncated Unicode document", strings.Replace(text, "authorization of the copyright holder.", "", 1), wantSpdx, "exact LICENSE-UNICODE document"},
+		{"unbounded Unicode document", strings.Replace(text, licenseFileSeparator+"UNICODE LICENSE V3", "\n\nUNICODE LICENSE V3", 1), wantSpdx, "exact LICENSE-UNICODE document"},
+		{"duplicate Unicode document", text + licenseFileSeparator + unicode17License, wantSpdx, "exact LICENSE-UNICODE document"},
+		{"standalone Unicode document", unicode17License, "Unicode-3.0", "exact LICENSE-UNICODE-DFS-2016 document"},
+		{"paired notices without MPL", unicodeWithoutMPL, detectSpdx(unicodeWithoutMPL), "including MPL-2.0"},
+		{"historical document without UCD 17", historicalOnly, detectSpdx(historicalOnly), "exact LICENSE-UNICODE document"},
+		{"edited historical document", strings.Replace(text, "1991-2018", "1991-2019", 1), wantSpdx, "exact LICENSE-UNICODE-DFS-2016 document"},
+		{"NOTICE points to missing historical document", withoutHistorical, wantWithoutHistorical, "exact LICENSE-UNICODE-DFS-2016 document"},
+		{"removed historical document, reference and SPDX term", strings.TrimSuffix(withoutHistorical, historicalAttribution), wantWithoutHistorical, "exact LICENSE-UNICODE-DFS-2016 document"},
+		{"stale historical attribution", text, wantWithoutHistorical, "joined by AND"},
+		{"stale MIT label", text, "MIT", "joined by AND"},
+		{"omitted BSD term", text, strings.Replace(wantSpdx, "BSD-3-Clause AND ", "", 1), "joined by AND"},
+		{"OR shortcut", text, "MIT OR Unicode-3.0", "joined by AND"},
+		{"additional nonpermissive term", text, wantSpdx + " AND GPL-3.0-only", "joined by AND"},
+		{"forbidden title in a later document", text + licenseFileSeparator + "GNU GENERAL PUBLIC LICENSE\nVersion 3", wantSpdx, "license text is GNU GENERAL PUBLIC LICENSE"},
+		{"forbidden notice in full text", text + "\nLicensed under the terms of the GNU General Public License as published by the FSF.", wantSpdx, "license text carries a GPL notice"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e := sidecar
+			e.Spdx = test.spdx
+			check(t, e, test.text, test.wantError)
+		})
+	}
+}
+
+func TestReadSidecarUnicodeAssetRequiresBothNotices(t *testing.T) {
+	const asset = "testdata/rg/unicode17.bin"
+	for _, test := range []struct {
+		name      string
+		files     map[string]string
+		wantSpdx  string
+		wantError string
+	}{
+		{"stock without the asset", nil, "MPL-2.0", ""},
+		{"asset without either notice", map[string]string{asset: "fixture"}, "", asset + " requires the reviewed LICENSE-UNICODE notice"},
+		{"asset without the historical notice", map[string]string{asset: "fixture", "LICENSE-UNICODE": unicode17License}, "", asset + " requires the reviewed LICENSE-UNICODE-DFS-2016 notice"},
+		{"asset without the current notice", map[string]string{asset: "fixture", "LICENSE-UNICODE-DFS-2016": unicodeDFS2016License}, "", asset + " requires the reviewed LICENSE-UNICODE notice"},
+		{"asset with both notices", map[string]string{asset: "fixture", "LICENSE-UNICODE": unicode17License, "LICENSE-UNICODE-DFS-2016": unicodeDFS2016License}, "MPL-2.0 AND Unicode-3.0 AND Unicode-DFS-2016", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			directory := t.TempDir()
+			if err := os.WriteFile(filepath.Join(directory, "LICENSE"), []byte("Mozilla Public License Version 2.0"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for name, text := range test.files {
+				path := filepath.Join(directory, filepath.FromSlash(name))
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			text, err := readModuleLicenseFiles(directory, "github.com/urnetwork/sidecar")
+			if test.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantError) {
+					t.Errorf("readModuleLicenseFiles = %v, want an error containing %q", err, test.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := detectSpdx(text); got != test.wantSpdx {
+				t.Errorf("detectSpdx = %q, want %q", got, test.wantSpdx)
+			}
+		})
+	}
+}
+
+func TestReadSidecarUnicodeLicenseFiles(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		filename  string
+		text      string
+		wantError string
+	}{
+		{"forged separator", "LICENSE-UNICODE", unicode17License + licenseFileSeparator + "Extra text.", "does not match the reviewed Unicode-3.0 notice"},
+		{"swapped notices", "LICENSE-UNICODE", unicodeDFS2016License, "does not match the reviewed Unicode-3.0 notice"},
+		{"changed historical bytes", "LICENSE-UNICODE-DFS-2016", unicodeDFS2016License + "\n", "does not match the reviewed Unicode-DFS-2016 notice"},
+		{"historical notice inline", "NOTICE", unicodeDFS2016License, "the Unicode-DFS-2016 notice must be in LICENSE-UNICODE-DFS-2016"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			directory := t.TempDir()
+			if err := os.WriteFile(filepath.Join(directory, test.filename), []byte(test.text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, err := readModuleLicenseFiles(directory, "github.com/urnetwork/sidecar")
+			if err == nil || !strings.Contains(err.Error(), test.wantError) {
+				t.Errorf("readModuleLicenseFiles = %v, want an error containing %q", err, test.wantError)
+			}
+		})
 	}
 }
 

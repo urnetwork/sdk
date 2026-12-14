@@ -10,8 +10,8 @@
 //	clock         on iOS and Android the waits are uncapped, the VPN component calling DeviceLocal.CheckClock at each
 //	              wake and clock change; elsewhere, a low-memory device included, a desktop's ClockCheckInterval caps them
 //	              (owner decision 789, sidecar_clock_check.go)
-//	egress spec   off unless EnableBridgeEgress: the VPN component runs the device's IP and port forwarding alone (owner
-//	              decision 197), and §17.9's egress spec on app devices follows M8 (§18.17), so until an app turns it on
+//	egress spec   Controlled by the SDK's egress gate. The VPN component runs the device's IP and port forwarding alone
+//	              (owner decision 197), and §17.9's egress spec on app devices follows M8 (§18.17). Until the gate opens
 //	              a packet no entry holds takes the device's own route whatever the state's spec says
 //	              (BridgeSettings.EgressSpecOff). On, a subject's default route goes to an approved exit or nowhere:
 //	              under exits over the forwarding role's link to the exit, a fixed window of one Required window client
@@ -47,6 +47,6 @@ func deviceLocalBridgeSettingsFor(settings *DeviceLocalSettings, goos string) *s
 	if goos == "ios" {
 		bridgeSettings.LinkCountMax = 0
 	}
-	bridgeSettings.EgressSpecOff = !settings.EnableBridgeEgress
+	bridgeSettings.EgressSpecOff = !settings.enableBridgeEgress
 	return bridgeSettings
 }

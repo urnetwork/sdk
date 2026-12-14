@@ -38,6 +38,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -86,6 +87,11 @@ func (self *DeviceLocal) NewBridgeLink(ctx context.Context, target connect.Id, s
 	if forwarding == nil {
 		return nil, fmt.Errorf("%w: the device runs no forwarding role", sidecardevice.ErrBridgeLinkRefused)
 	}
+	// A direct Go caller can enter here outside any bridge worker that Close joins.
+	if err := forwarding.beginWork(); err != nil {
+		return nil, errors.Join(sidecardevice.ErrBridgeLinkRefused, err)
+	}
+	defer forwarding.work.Done()
 	role, err := forwarding.linkRole(subject)
 	if err != nil {
 		return nil, errors.Join(sidecardevice.ErrBridgeLinkRefused, err)
@@ -98,12 +104,64 @@ func (self *DeviceLocal) NewBridgeLink(ctx context.Context, target connect.Id, s
 	if err != nil {
 		return nil, err
 	}
-	generator := forwarding.linkGenerator(ctx, self, source, target)
-	return connect.NewRemoteUserNatMultiClient(ctx, sidecardevice.NewBridgeLinkGenerator(ctx, generator, sign), self.receive,
-		provideMode, multiClientSettings), nil
+	linkCtx, cancel := context.WithCancel(ctx)
+	stopRole := context.AfterFunc(role.linkCtx, cancel)
+	if role.linkCtx.Err() != nil {
+		stopRole()
+		cancel()
+		return nil, errors.Join(sidecardevice.ErrBridgeLinkRefused, errDeviceBridgeClosed)
+	}
+	credentials := &deviceForwardLinkCredentials{client: source.client, forwardClientId: source.forwardClientId}
+	generator := forwarding.linkGenerator(linkCtx, self, source, credentials, target)
+	client := &deviceForwardLinkClient{
+		RemoteUserNatMultiClient: connect.NewRemoteUserNatMultiClient(linkCtx,
+			sidecardevice.NewBridgeLinkGenerator(linkCtx, generator, sign), self.receive, provideMode, multiClientSettings),
+		cancel: cancel,
+		done:   make(chan struct{}),
+	}
+	forwarding.links.Add(1)
+	context.AfterFunc(linkCtx, func() {
+		defer forwarding.links.Done()
+		defer close(client.done)
+		defer credentials.closeAndWait()
+		stopRole()
+		client.Close()
+		client.closeErr = client.RemoteUserNatMultiClient.CloseAndWait(context.Background())
+		if joinable, ok := generator.(deviceMultiClientGenerator); ok {
+			client.closeErr = errors.Join(client.closeErr, joinable.CloseAndWait(context.Background()))
+		}
+	})
+	return client, nil
 }
 
 var _ sidecardevice.BridgeHost = (*DeviceLocal)(nil)
+
+type deviceForwardLinkClient struct {
+	*connect.RemoteUserNatMultiClient
+	cancel    context.CancelFunc
+	closeOnce sync.Once
+	done      chan struct{}
+	closeErr  error
+}
+
+var _ connect.UserNatBatchClient = (*deviceForwardLinkClient)(nil)
+
+func (self *deviceForwardLinkClient) Close() {
+	self.closeOnce.Do(func() {
+		self.cancel()
+		self.RemoteUserNatMultiClient.Close()
+	})
+}
+
+func (self *deviceForwardLinkClient) CloseAndWait(ctx context.Context) error {
+	self.Close()
+	select {
+	case <-self.done:
+		return self.closeErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
 
 // A link's provide mode and multi client settings: device.BridgeLinkMultiClientSettings, held to the links' rules, in
 // ProvideMode_Network; or for a share link, whose shareAliases are not nil, ProvideMode_FriendsAndFamily with the
@@ -145,8 +203,7 @@ func (self *deviceLocalForwardingHost) linkRole(subject connect.Id) (*deviceLoca
 // The connect generator a link's window clients come from: target alone, minted as children of F through F's api with
 // no identity reuse (device.BridgeLinkApiMultiClientGeneratorSettings), on the device's client strategy. A test's deps
 // put their own in its place.
-func (self *deviceLocalForwardingHost) linkGenerator(ctx context.Context, device *DeviceLocal, source *deviceForwardLinkSource, target connect.Id) connect.MultiClientGenerator {
-	credentials := &deviceForwardLinkCredentials{client: source.client, forwardClientId: source.forwardClientId}
+func (self *deviceLocalForwardingHost) linkGenerator(ctx context.Context, device *DeviceLocal, source *deviceForwardLinkSource, credentials *deviceForwardLinkCredentials, target connect.Id) connect.MultiClientGenerator {
 	self.stateLock.Lock()
 	deps := self.deps
 	self.stateLock.Unlock()
@@ -297,9 +354,32 @@ func (self *deviceLocalForwarding) resignShares(shareIds []connect.Id) error {
 type deviceForwardLinkCredentials struct {
 	client          *sidecar.ForwardingClient
 	forwardClientId connect.Id
+
+	stateLock sync.Mutex
+	closed    bool
+	requests  sync.WaitGroup
 }
 
 var _ connect.NetworkClientCredentials = (*deviceForwardLinkCredentials)(nil)
+
+func (self *deviceForwardLinkCredentials) begin() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed {
+		return false
+	}
+	self.requests.Add(1)
+	return true
+}
+
+// Retirements can use a background context after the generator joins. Seal this link's
+// credentials before releasing the directory and wait for requests already admitted.
+func (self *deviceForwardLinkCredentials) closeAndWait() {
+	self.stateLock.Lock()
+	self.closed = true
+	self.stateLock.Unlock()
+	self.requests.Wait()
+}
 
 // A new window client, F's child: F as parent whatever the generator names, a reissue refused, and an answer that does
 // not confirm forward_only, strict_exp and admin_refused removed and refused.
@@ -310,6 +390,10 @@ func (self *deviceForwardLinkCredentials) AuthNetworkClient(ctx context.Context,
 	if args.SourceClientId != nil && *args.SourceClientId != self.forwardClientId {
 		return nil, errDeviceForwardLinkMint
 	}
+	if !self.begin() {
+		return nil, errDeviceBridgeClosed
+	}
+	defer self.requests.Done()
 	parentId := sidecar.Id(self.forwardClientId)
 	result, err := self.client.AuthWindowClient(ctx, &sidecar.SidecarAuthClientArgs{
 		SourceClientId:   &parentId,
@@ -344,6 +428,10 @@ func (self *deviceForwardLinkCredentials) RemoveNetworkClient(ctx context.Contex
 	if args == nil {
 		return nil, errDeviceForwardLinkMint
 	}
+	if !self.begin() {
+		return nil, errDeviceBridgeClosed
+	}
+	defer self.requests.Done()
 	if err := self.client.RemoveWindowClient(ctx, sidecar.Id(args.ClientId)); err != nil {
 		return nil, err
 	}

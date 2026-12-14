@@ -467,7 +467,8 @@ func TestDirectoryNilOutsideTeam(t *testing.T) {
 
 	store := newTestDirectoryStore()
 	store.stands = false
-	team := world.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{})
+	teamWorld := newTestSidecarWorld(t)
+	team := teamWorld.open(t)
 	func() {
 		team.stateLock.Lock()
 		defer team.stateLock.Unlock()
@@ -502,7 +503,7 @@ func TestDirectoryNilOutsideTeam(t *testing.T) {
 		defer store.stateLock.Unlock()
 		store.stands = true
 	}()
-	world.close(t, team)
+	teamWorld.close(t, team)
 	if closed := team.GetDirectory(); closed != nil {
 		t.Error("a closed sidecar answered a directory")
 	}

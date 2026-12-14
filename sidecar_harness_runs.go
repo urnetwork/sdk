@@ -4,16 +4,18 @@
 // SidecarHarness's Runs, ExpireOldestBlobs, SetAutoExpire, PrunePlan and Prune, the common view controller of
 // DESIGN-UI.md's T9 (Sessions: every session newest first, each naming its agent, Join or Switch, Compact) and of
 // §15.4's history warning, over the Sidecar's storage view in process (the root's session_storage.go), or on the remote
-// backend over ur daemon's harness.runs, harness.runs_expire and harness.runs_auto_expire, so both answer the same
-// JSON.
+// backend over ur daemon's harness.runs, harness.runs_search, harness.runs_expire and harness.runs_auto_expire,
+// so both answer the same JSON.
 //
-//	Runs(filterJson)           {agent?, agent_label?, run?, tree?, by_size?}: the runs newest first, or largest first,
+//	Runs(filterJson)           {agent?, agent_label?, run?, tree?, by_size?, query?}: the runs newest first, or largest first,
 //	                           each with its agent, model and label, the device that wrote it, the run it continues
 //	                           (a run and its continuations are one conversation), its nodes' and blobs' bytes apart and
 //	                           what is held back, dropped or erased, and whether it is open here; history's totals by
 //	                           agent and by device; the caps: at 80% of the network's storage or of the member's share,
 //	                           the warning, the largest runs and the bytes the one tap frees; and with tree and a run,
-//	                           that run's nodes, their parents, types, states and parts not held
+//	                           that run's nodes, their parents, types, states and parts not held. A nonblank query
+//	                           answers matching runs newest first from held session text on this device, with
+//	                           incomplete status, through the app's local core or its local daemon.
 //	ExpireOldestBlobs(cap)     the warning's one tap, network, member or "" for the cap it warns at: the oldest blobs
 //	                           expired until history is under 70% of that cap, every node kept; the person's act, which
 //	                           the app calls only from the tap
@@ -33,6 +35,8 @@ package sdk
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -40,14 +44,24 @@ import (
 // ur daemon's run view methods, as the root's session_daemon.go names them.
 const (
 	sidecarControlMethodHarnessRuns           = "harness.runs"
+	sidecarControlMethodHarnessRunsSearch     = "harness.runs_search"
 	sidecarControlMethodHarnessRunsExpire     = "harness.runs_expire"
 	sidecarControlMethodHarnessRunsAutoExpire = "harness.runs_auto_expire"
 )
+
+// A query completed after the daemon backend was rebound to another network.
+var errSidecarHarnessSearchNetworkChanged = errors.New("harness: the session search's network changed")
 
 // harness.runs' params, as the daemon takes them (sidecar.HarnessRunsParams).
 type sidecarControlHarnessRunsParams struct {
 	Network string `json:"network,omitempty"`
 	sidecar.SessionSizesFilter
+}
+
+// harness.runs_search's params. The network comes from the SDK's daemon binding.
+type sidecarControlHarnessRunsSearchParams struct {
+	Network string `json:"network,omitempty"`
+	sidecar.SessionSearchFilter
 }
 
 // harness.runs_expire's params (sidecar.HarnessRunsExpireParams).
@@ -65,6 +79,7 @@ type sidecarControlHarnessRunsAutoExpireParams struct {
 // What the run view runs over, beside the history: the Sidecar's storage view in process, or the daemon's methods.
 type sidecarHarnessStorage interface {
 	Runs(ctx context.Context, filter *sidecar.SessionSizesFilter) (*sidecar.SessionSizes, error)
+	SearchRuns(ctx context.Context, filter *sidecar.SessionSearchFilter) (*sidecar.SessionSearchResult, error)
 	ExpireOldestBlobs(ctx context.Context, capName string) (*sidecar.SessionExpired, error)
 	SetAutoExpire(ctx context.Context, on bool) error
 	PrunePlan(ctx context.Context, spec *sidecar.SessionPruneSpec) (*sidecar.SessionPrunePlan, error)
@@ -77,6 +92,11 @@ func (self *sidecarHarnessLocalHistory) Runs(ctx context.Context, filter *sideca
 		return nil, err
 	}
 	return storage.Sizes(ctx, filter)
+}
+
+// Searches held sessions in the app process.
+func (self *sidecarHarnessLocalHistory) SearchRuns(ctx context.Context, filter *sidecar.SessionSearchFilter) (*sidecar.SessionSearchResult, error) {
+	return self.sidecar.SearchSessions(ctx, filter)
 }
 
 // The app calls it only from the person's tap: their act, confirmed in its UI.
@@ -121,6 +141,23 @@ func (self *sidecarHarnessRemoteHistory) Runs(ctx context.Context, filter *sidec
 	return sizes, nil
 }
 
+// Sends the app query through its local control socket and holds the network binding across the reply.
+func (self *sidecarHarnessRemoteHistory) SearchRuns(ctx context.Context, filter *sidecar.SessionSearchFilter) (*sidecar.SessionSearchResult, error) {
+	result := &sidecar.SessionSearchResult{}
+	network := self.harness.network()
+	params := &sidecarControlHarnessRunsSearchParams{Network: network, SessionSearchFilter: *filter}
+	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessRunsSearch, params, true, result); err != nil {
+		return nil, err
+	}
+	if self.harness.network() != network {
+		return nil, errSidecarHarnessSearchNetworkChanged
+	}
+	if result.Runs == nil {
+		return nil, errSidecarHarnessRemoteUnbuilt
+	}
+	return result, nil
+}
+
 func (self *sidecarHarnessRemoteHistory) ExpireOldestBlobs(ctx context.Context, capName string) (*sidecar.SessionExpired, error) {
 	expired := &sidecar.SessionExpired{}
 	params := &sidecarControlHarnessRunsExpireParams{Network: self.harness.network(), Cap: capName}
@@ -159,7 +196,7 @@ func (self *SidecarHarness) storageOf() (sidecarHarnessStorage, error) {
 // The run view as JSON (see the file header's Runs row).
 func (self *SidecarHarness) Runs(filterJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		filter := &sidecar.SessionSizesFilter{}
+		filter := &sidecar.SessionSearchFilter{}
 		if err := sidecarComputeDecode(filterJson, filter); err != nil {
 			return "", errSidecarHarnessRequest
 		}
@@ -167,7 +204,14 @@ func (self *SidecarHarness) Runs(filterJson string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		sizes, err := storage.Runs(self.ctx(), filter)
+		if strings.TrimSpace(filter.Query) != "" {
+			found, err := storage.SearchRuns(self.ctx(), filter)
+			if err != nil {
+				return "", err
+			}
+			return sidecarHarnessJson(found)
+		}
+		sizes, err := storage.Runs(self.ctx(), &filter.SessionSizesFilter)
 		if err != nil {
 			return "", err
 		}

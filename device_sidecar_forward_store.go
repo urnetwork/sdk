@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -56,9 +57,54 @@ const (
 // What one segment of a record's name may be: lowercase letters, digits and dashes, starting with a letter or digit.
 var deviceForwardSegmentPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,127}$`)
 
+type deviceForwardFileOps struct {
+	open      func(string) (*os.File, error)
+	openFile  func(string, int, os.FileMode) (*os.File, error)
+	readDir   func(string) ([]os.DirEntry, error)
+	readFile  func(string) ([]byte, error)
+	stat      func(string) (os.FileInfo, error)
+	mkdir     func(string, os.FileMode) error
+	rename    func(string, string) error
+	remove    func(string) error
+	removeAll func(string) error
+	syncDir   func(string) error
+}
+
+var deviceForwardPathOps = &deviceForwardFileOps{
+	open: os.Open, openFile: os.OpenFile, readDir: os.ReadDir, readFile: os.ReadFile,
+	stat: os.Stat, mkdir: os.Mkdir, rename: os.Rename, remove: os.Remove, removeAll: os.RemoveAll,
+	syncDir: syncSdkPostureDirectory,
+}
+
+func newDeviceForwardRootOps(root *os.Root) *deviceForwardFileOps {
+	return &deviceForwardFileOps{
+		open: root.Open, openFile: root.OpenFile, readFile: root.ReadFile,
+		stat: root.Stat, mkdir: root.Mkdir, rename: root.Rename, remove: root.Remove, removeAll: root.RemoveAll,
+		readDir: func(path string) ([]os.DirEntry, error) {
+			return fs.ReadDir(root.FS(), filepath.ToSlash(path))
+		},
+		syncDir: func(path string) error {
+			if runtime.GOOS == "windows" {
+				return nil
+			}
+			dir, err := root.Open(path)
+			if err != nil {
+				return sdkPostureStoreFault(err)
+			}
+			defer dir.Close()
+			if err := dir.Sync(); err != nil {
+				return sdkPostureStoreFault(err)
+			}
+			return nil
+		},
+	}
+}
+
 // One network's records on disk: a device.PostureStore whose names are one segment or two, the first a directory.
 type sdkForwardFileStore struct {
 	directoryPath string
+	fileDirectory string
+	ops           *deviceForwardFileOps
 
 	stateLock sync.Mutex
 	// directories made durable, by path
@@ -72,7 +118,18 @@ func newSdkForwardFileStore(directoryPath string) (*sdkForwardFileStore, error) 
 	if directoryPath == "" || !filepath.IsAbs(directoryPath) {
 		return nil, errors.New("the forwarding store's directory is not absolute")
 	}
-	return &sdkForwardFileStore{directoryPath: directoryPath, madeDirectories: map[string]bool{}}, nil
+	return &sdkForwardFileStore{
+		directoryPath: directoryPath, fileDirectory: directoryPath, ops: deviceForwardPathOps,
+		madeDirectories: map[string]bool{},
+	}, nil
+}
+
+// A live forwarding role resolves records relative to its leased directory handle.
+func newRootedSdkForwardFileStore(root *os.Root, ops *deviceForwardFileOps, directory string) *sdkForwardFileStore {
+	return &sdkForwardFileStore{
+		directoryPath: filepath.Join(root.Name(), directory), fileDirectory: directory, ops: ops,
+		madeDirectories: map[string]bool{},
+	}
 }
 
 // The file of name, or an error for a name outside the store.
@@ -86,7 +143,7 @@ func (self *sdkForwardFileStore) path(name string) (string, error) {
 			return "", fmt.Errorf("%w: a record name outside the store", sidecardevice.ErrPostureStoreFailed)
 		}
 	}
-	return filepath.Join(append([]string{self.directoryPath}, segments...)...), nil
+	return filepath.Join(append([]string{self.fileDirectory}, segments...)...), nil
 }
 
 // Streams the record; device.ErrPostureStoreAbsent only for one that is not there.
@@ -95,7 +152,7 @@ func (self *sdkForwardFileStore) Open(name string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.Open(path)
+	file, err := self.ops.open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, sidecardevice.ErrPostureStoreAbsent
 	}
@@ -120,7 +177,7 @@ func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer)
 		return err
 	}
 	tempPath := filepath.Join(directory, deviceForwardTempPrefix+hex.EncodeToString(suffix))
-	file, err := os.OpenFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	file, err := self.ops.openFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return sdkPostureStoreFault(err)
 	}
@@ -128,7 +185,7 @@ func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer)
 	defer func() {
 		if !keep {
 			file.Close()
-			os.Remove(tempPath)
+			self.ops.remove(tempPath)
 		}
 	}()
 	buffered := bufio.NewWriter(file)
@@ -144,11 +201,11 @@ func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer)
 	if err := file.Close(); err != nil {
 		return sdkPostureStoreFault(err)
 	}
-	if err := os.Rename(tempPath, path); err != nil {
+	if err := self.ops.rename(tempPath, path); err != nil {
 		return sdkPostureStoreFault(err)
 	}
 	keep = true
-	return syncSdkPostureDirectory(directory)
+	return self.ops.syncDir(directory)
 }
 
 // Takes the record away; absent is not an error.
@@ -157,7 +214,7 @@ func (self *sdkForwardFileStore) Remove(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := self.ops.remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return sdkPostureStoreFault(err)
 	}
 	return nil
@@ -166,7 +223,7 @@ func (self *sdkForwardFileStore) Remove(name string) error {
 // The names held, sorted; a write in progress is never listed.
 func (self *sdkForwardFileStore) List() ([]string, error) {
 	names := []string{}
-	entries, err := os.ReadDir(self.directoryPath)
+	entries, err := self.ops.readDir(self.fileDirectory)
 	if errors.Is(err, fs.ErrNotExist) {
 		return names, nil
 	}
@@ -181,7 +238,7 @@ func (self *sdkForwardFileStore) List() ([]string, error) {
 			names = append(names, entry.Name())
 			continue
 		}
-		children, err := os.ReadDir(filepath.Join(self.directoryPath, entry.Name()))
+		children, err := self.ops.readDir(filepath.Join(self.fileDirectory, entry.Name()))
 		if err != nil {
 			return nil, sdkPostureStoreFault(err)
 		}
@@ -201,7 +258,7 @@ func (self *sdkForwardFileStore) byteCount(name string) int64 {
 	if err != nil {
 		return 0
 	}
-	info, err := os.Stat(path)
+	info, err := self.ops.stat(path)
 	if err != nil {
 		return 0
 	}
@@ -217,7 +274,7 @@ func (self *sdkForwardFileStore) makeDirectories(directory string) error {
 	}
 	missing := []string{}
 	for path := directory; ; path = filepath.Dir(path) {
-		if _, err := os.Stat(path); err == nil {
+		if _, err := self.ops.stat(path); err == nil {
 			break
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return sdkPostureStoreFault(err)
@@ -228,10 +285,10 @@ func (self *sdkForwardFileStore) makeDirectories(directory string) error {
 		}
 	}
 	for i := len(missing) - 1; 0 <= i; i -= 1 {
-		if err := os.Mkdir(missing[i], LocalStorageDirectoryPermissions); err != nil && !errors.Is(err, fs.ErrExist) {
+		if err := self.ops.mkdir(missing[i], LocalStorageDirectoryPermissions); err != nil && !errors.Is(err, fs.ErrExist) {
 			return sdkPostureStoreFault(err)
 		}
-		if err := syncSdkPostureDirectory(filepath.Dir(missing[i])); err != nil {
+		if err := self.ops.syncDir(filepath.Dir(missing[i])); err != nil {
 			return err
 		}
 	}
@@ -241,13 +298,13 @@ func (self *sdkForwardFileStore) makeDirectories(directory string) error {
 
 // Removes every record of the network, its directory included: the sidecar's own sign-out (4.2.6's wiped).
 func (self *sdkForwardFileStore) removeAll() error {
-	if err := os.RemoveAll(self.directoryPath); err != nil {
+	if err := self.ops.removeAll(self.fileDirectory); err != nil {
 		return sdkPostureStoreFault(err)
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	clear(self.madeDirectories)
-	return syncSdkPostureDirectory(filepath.Dir(self.directoryPath))
+	return self.ops.syncDir(filepath.Dir(self.fileDirectory))
 }
 
 // A view of a store under a name prefix: the posture's records as posture/<name>, which device.Posture names alone.
@@ -368,6 +425,7 @@ func (self *deviceForwarderStoreWriter) Close() error {
 // The networks file under the component's container: the ids with a forwarding role, in the order they joined.
 type deviceForwardNetworks struct {
 	directoryPath string
+	rootedFiles   *sdkForwardFileStore
 
 	stateLock sync.Mutex
 }
@@ -381,7 +439,11 @@ func (self *deviceForwardNetworks) list() ([]connect.Id, error) {
 }
 
 func (self *deviceForwardNetworks) listWithLock() ([]connect.Id, error) {
-	data, err := os.ReadFile(filepath.Join(self.directoryPath, deviceForwardNetworksFileName))
+	files, err := self.fileStore()
+	if err != nil {
+		return nil, err
+	}
+	data, err := files.ops.readFile(filepath.Join(files.fileDirectory, deviceForwardNetworksFileName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -432,7 +494,7 @@ func (self *deviceForwardNetworks) remove(networkId connect.Id) error {
 
 // Writes the file whole and durably.
 func (self *deviceForwardNetworks) writeWithLock(networkIds []connect.Id) error {
-	files, err := newSdkForwardFileStore(self.directoryPath)
+	files, err := self.fileStore()
 	if err != nil {
 		return err
 	}
@@ -444,4 +506,11 @@ func (self *deviceForwardNetworks) writeWithLock(networkIds []connect.Id) error 
 		}
 		return nil
 	})
+}
+
+func (self *deviceForwardNetworks) fileStore() (*sdkForwardFileStore, error) {
+	if self.rootedFiles != nil {
+		return self.rootedFiles, nil
+	}
+	return newSdkForwardFileStore(self.directoryPath)
 }

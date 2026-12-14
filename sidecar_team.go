@@ -29,7 +29,8 @@
 // an auth key, an OAuth client's secret, a SCIM bearer, a webhook's signing key, a switched network's sign-in token, a
 // checkout's client secret), are in that action's answer alone: the state never holds one, and nothing here logs an
 // answer, a request or a credential (I-7, I-13). An action's error is for a request that does not parse alone; a
-// refusal is an answer.
+// refusal is an answer. MembersForMemberWithApi (sidecar_team_member_reader.go) reads one page of the people on an Api
+// the caller passes, under this Sidecar's verified enrollment of the member the app expects.
 //
 // No MCP session, hook or harness reaches this: it is the app's own, its every call the person's act in the app's UI,
 // so a removal's MemberRevoke goes confirmed (D-CORE-13). The server's role gate decides what each route answers; a role
@@ -112,6 +113,10 @@ const (
 	sidecarTeamCodeCredential = "credential"
 	// The Api's network credential names another network than this Sidecar's.
 	sidecarTeamCodeWrongNetwork = "wrong_network"
+	// The credential does not name the member a bound call expects.
+	sidecarTeamCodeWrongMember = "wrong_member"
+	// The server rejected a credential from a superseded session.
+	sidecarTeamCodeSessionChanged = "session_changed"
 	// The person's role does not permit the route (RolePermissionRefused, or the route's own 403); still signed in.
 	sidecarTeamCodeRole = "role"
 	// The network is not on the team tier, a 402 QuotaRefusal that an upgrade lifts.
@@ -151,6 +156,9 @@ type SidecarTeam struct {
 	cancel   context.CancelFunc
 	settings *sidecarTeamSettings
 	core     sidecarTeamCore
+	// the Sidecar whose Team() made this, whose core a member-bound read captures (sidecar_team_member_reader.go); nil
+	// for a team a test made, whose member-bound reads answer unavailable
+	owner *Sidecar
 	// takes one word that the state should be read again, dropped while one waits
 	wake chan struct{}
 	// the refresh's wait, time.After but where a test drives it
@@ -339,6 +347,7 @@ func (self *Sidecar) Team() *SidecarTeam {
 		defer self.stateLock.Unlock()
 		if self.team == nil {
 			self.team = newSidecarTeam(self.ctx, sidecarTeamCoreOfWithLock(self), self.events, defaultSidecarTeamSettings())
+			self.team.owner = self
 			if self.closed {
 				self.team.close()
 			}
@@ -646,6 +655,42 @@ func (self *SidecarTeam) credentialOf(api *Api) (string, *sidecarTeamRefusal) {
 	return networkCredential, nil
 }
 
+// Captures the configured API's session and requires positive identity for
+// both the expected member and this Sidecar's network.
+func (self *SidecarTeam) memberSession(expectedMemberId string) (*apiTeamMemberSession, *sidecarTeamCredential, *sidecarTeamRefusal) {
+	expectedId, err := ParseId(expectedMemberId)
+	if err != nil || expectedId.id == [16]byte{} {
+		return nil, nil, sidecarTeamRequestRefusal("a member-bound call needs a valid expected member id")
+	}
+	session := func() *apiTeamMemberSession {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.api == nil {
+			return nil
+		}
+		return self.api.captureTeamMemberSession()
+	}()
+	if self.ctx.Err() != nil {
+		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: "the Sidecar closed"}
+	}
+	if session == nil || !isNetworkCredential(session.target.byJwt) {
+		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeCredential, Message: ErrNetworkCredentialRequired.Error()}
+	}
+	credential := sidecarTeamCredentialOf(session.target.byJwt)
+	networkOf := self.core.networkId
+	if remote, ok := self.core.(*sidecarTeamRemoteCore); ok {
+		networkOf = remote.followedNetworkId
+	}
+	sidecarNetworkId, known := networkOf()
+	if !known || sidecarNetworkId == (connect.Id{}) || credential.networkId == nil || connect.Id(credential.networkId.id) != sidecarNetworkId {
+		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongNetwork, Message: "the api's network credential does not match the sidecar's network"}
+	}
+	if credential.memberId == nil || credential.memberId.Cmp(expectedId) != 0 {
+		return nil, nil, &sidecarTeamRefusal{Code: sidecarTeamCodeWrongMember, Message: "the api's network credential does not match the expected member"}
+	}
+	return session, credential, nil
+}
+
 // message cut to the settings' bound, at a character boundary.
 func (self *SidecarTeam) boundedMessage(message string) string {
 	message = strings.TrimSpace(message)
@@ -830,29 +875,16 @@ func (self *SidecarTeam) readRoles(state *sidecarTeamState, members *sidecarTeam
 	if members != nil {
 		state.MembersMore = members.More
 		serverMemberIds := []sidecar.Id{}
+		var signedRole func(sidecar.Id) (string, bool)
+		if signedOk {
+			signedRole = signed.role
+		}
 		for _, member := range members.Members {
-			if member == nil || member.MemberId == nil {
+			bound := sidecarTeamMemberOf(member, credential.memberId, signedRole)
+			if bound == nil {
 				continue
 			}
-			serverMemberIds = append(serverMemberIds, sidecar.Id(member.MemberId.id))
-			bound := &sidecarTeamMember{
-				MemberId: member.MemberId, UserId: member.UserId, Role: string(member.Role), Pending: member.Pending,
-				Me: credential.memberId != nil && member.MemberId.Cmp(credential.memberId) == 0,
-			}
-			if member.Email != nil {
-				bound.Email = *member.Email
-			}
-			if member.ReauthDeadline != nil {
-				bound.ReauthDeadlineMillis = member.ReauthDeadline.UnixMilli()
-			}
-			if signedOk {
-				if role, ok := signed.role(sidecar.Id(member.MemberId.id)); ok {
-					if role != bound.Role {
-						bound.ServerRole = bound.Role
-					}
-					bound.Role, bound.RoleSigned = role, true
-				}
-			}
+			serverMemberIds = append(serverMemberIds, sidecar.Id(bound.MemberId.id))
 			state.Members = append(state.Members, bound)
 			if bound.Me {
 				state.Role, state.RoleSigned = bound.Role, bound.RoleSigned
@@ -885,15 +917,44 @@ func (self *SidecarTeam) get(ctx context.Context, route func(ctx context.Context
 
 // A page of GET /network/members, as the server's GetNetworkMembersResult names it.
 type sidecarTeamMembersPage struct {
-	Members []*struct {
-		MemberId       *Id        `json:"member_id"`
-		UserId         *Id        `json:"user_id"`
-		Email          *string    `json:"email,omitempty"`
-		Role           string     `json:"role"`
-		Pending        bool       `json:"pending,omitempty"`
-		ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
-	} `json:"members"`
-	More bool `json:"more,omitempty"`
+	Members []*sidecarTeamServerMember `json:"members"`
+	More    bool                       `json:"more,omitempty"`
+}
+
+// One member on the server's wire. The viewer is established locally.
+type sidecarTeamServerMember struct {
+	MemberId       *Id        `json:"member_id"`
+	UserId         *Id        `json:"user_id"`
+	Email          *string    `json:"email,omitempty"`
+	Role           string     `json:"role"`
+	Pending        bool       `json:"pending,omitempty"`
+	ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
+}
+
+// Projects a server row under the captured member identity and signed role lookup.
+func sidecarTeamMemberOf(member *sidecarTeamServerMember, memberId *Id, signedRole func(sidecar.Id) (string, bool)) *sidecarTeamMember {
+	if member == nil || member.MemberId == nil {
+		return nil
+	}
+	bound := &sidecarTeamMember{
+		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role, Pending: member.Pending,
+		Me: memberId != nil && member.MemberId.Cmp(memberId) == 0,
+	}
+	if member.Email != nil {
+		bound.Email = *member.Email
+	}
+	if member.ReauthDeadline != nil {
+		bound.ReauthDeadlineMillis = member.ReauthDeadline.UnixMilli()
+	}
+	if signedRole != nil {
+		if role, ok := signedRole(sidecar.Id(member.MemberId.id)); ok {
+			if role != bound.Role {
+				bound.ServerRole = bound.Role
+			}
+			bound.Role, bound.RoleSigned = role, true
+		}
+	}
+	return bound
 }
 
 // A page of the members after after, "" for the first.

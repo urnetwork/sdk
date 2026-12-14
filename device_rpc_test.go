@@ -3,6 +3,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -23,6 +24,126 @@ import (
 
 // FIXME start remote and local
 // FIXME use a test JWT against a bogus network space, the client doesn't need to connect
+
+// Settings, an in-process listener and unused native transports need no port.
+func TestDeviceRpcDefaultAddressSettingsStaySocketFree(t *testing.T) {
+	requests := testDeviceRpcDefaultAddressRequests.Load()
+	allocations := testDeviceRpcDefaultAddressAllocations.Load()
+	settings := defaultDeviceRpcSettings()
+	if settings.Address != nil {
+		t.Fatal("the settings captured a native endpoint before transport use")
+	}
+	var limits deviceRpcSettings
+	if limits.maxFrameBytes() != settings.MuxMaxFrameBytes ||
+		limits.maxQueuedBytes() != settings.MuxMaxQueuedBytes ||
+		limits.httpMaxBodyBytes() != settings.HttpMaxBodyBytes ||
+		limits.httpMaxConcurrent() != settings.HttpMaxConcurrent {
+		t.Fatal("the settings changed the default transport limits")
+	}
+	hosted := NewHostedDeviceRpcListener(t.Context())
+	defer hosted.Close()
+	listener := NewWebsocketDeviceRpcListener(settings.Address, "", "", settings)
+	defer listener.Close()
+	dialer := NewWebsocketDeviceRpcDialer(settings.Address, "", "", settings)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if forward, reverse, err := listener.Accept(ctx); forward != nil || reverse != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled first accept returned (%v, %v, %v)", forward, reverse, err)
+	}
+	listener.stateLock.Lock()
+	listenerChanged := listener.started || listener.closed || listener.httpServer != nil
+	listener.stateLock.Unlock()
+	if listenerChanged {
+		t.Fatal("canceled first accept changed the listener's startup state")
+	}
+	if _, _, err := dialer.Dial(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled default dial returned %v", err)
+	}
+	_, _, err := dialer.dial(t.Context(), func(_ context.Context, _ string, address string) (net.Conn, error) {
+		if address != deviceRpcDefaultAddress {
+			t.Errorf("in-memory dial used endpoint %s", address)
+		}
+		return nil, io.ErrClosedPipe
+	})
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("in-memory default dial returned %v", err)
+	}
+	if testDeviceRpcDefaultAddressRequests.Load() != requests || testDeviceRpcDefaultAddressAllocations.Load() != allocations {
+		t.Fatal("settings or an unused transport requested or allocated the native endpoint")
+	}
+}
+
+// Caller-supplied endpoint values pass through the real dial construction.
+func TestDeviceRpcDefaultAddressKeepsExplicitOverride(t *testing.T) {
+	requests := testDeviceRpcDefaultAddressRequests.Load()
+	for _, hostPort := range []string{"127.0.0.1:0", "[2001:db8::43]:1234"} {
+		settings := defaultDeviceRpcSettings()
+		settings.Address = requireRemoteAddress(hostPort)
+		dialer := NewWebsocketDeviceRpcDialer(settings.Address, "", "", settings)
+		var dialAddress string
+		_, _, err := dialer.dial(t.Context(), func(_ context.Context, _ string, address string) (net.Conn, error) {
+			dialAddress = address
+			return nil, io.ErrClosedPipe
+		})
+		if !errors.Is(err, io.ErrClosedPipe) || dialAddress != hostPort {
+			t.Fatalf("explicit endpoint %s reached %s with error %v", hostPort, dialAddress, err)
+		}
+	}
+	if address, err := parseDeviceRemoteAddress(""); address != nil || err == nil {
+		t.Fatal("an empty explicit endpoint was accepted")
+	}
+	if testDeviceRpcDefaultAddressRequests.Load() != requests {
+		t.Fatal("an explicit endpoint consulted the native default")
+	}
+}
+
+// Separate default settings rendezvous on the same real loopback endpoint.
+func TestDeviceRpcDefaultAddressSharesNativeEndpoint(t *testing.T) {
+	requests := testDeviceRpcDefaultAddressRequests.Load()
+	listenerSettings := defaultDeviceRpcSettings()
+	listener := NewWebsocketDeviceRpcListener(listenerSettings.Address, "", "", listenerSettings)
+	defer listener.Close()
+	if err := listener.ensureStarted(); err != nil {
+		t.Fatalf("default listener could not start: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(5*time.Second))
+	defer cancel()
+	var firstHostPort string
+	for range 2 {
+		func() {
+			dialerSettings := defaultDeviceRpcSettings()
+			dialer := NewWebsocketDeviceRpcDialer(dialerSettings.Address, "", "", dialerSettings)
+			forward, reverse, err := dialer.Dial(ctx)
+			if err != nil {
+				t.Fatalf("default dialer could not reach the listener: %v", err)
+			}
+			defer forward.Close()
+			defer reverse.Close()
+			acceptedForward, acceptedReverse, err := listener.Accept(ctx)
+			if err != nil {
+				t.Fatalf("default listener could not accept the dialer: %v", err)
+			}
+			defer acceptedForward.Close()
+			defer acceptedReverse.Close()
+			hostPort := forward.RemoteAddr().String()
+			if hostPort == deviceRpcDefaultAddress || hostPort != acceptedForward.LocalAddr().String() {
+				t.Fatal("the two sides did not share the test endpoint")
+			}
+			if firstHostPort == "" {
+				firstHostPort = hostPort
+			} else if hostPort != firstHostPort {
+				t.Fatal("a fresh settings instance changed the default endpoint")
+			}
+		}()
+	}
+	if got := testDeviceRpcDefaultAddressRequests.Load() - requests; got < 3 {
+		t.Fatalf("listener and dialers resolved the shared endpoint %d times", got)
+	}
+	if got := testDeviceRpcDefaultAddressAllocations.Load(); got != 1 {
+		t.Fatalf("default loopback endpoint was allocated %d times, want one", got)
+	}
+}
 
 type testingOptionalMethodRpc struct{}
 
@@ -2084,7 +2205,7 @@ func TestDeviceRpcSetRpcServerIdempotent(t *testing.T) {
 	settings := defaultDeviceRpcSettings()
 	// the default transport, restated explicitly: SetRpcServer with the address
 	// already in use must be a no-op on both sides
-	hostPort := settings.Address.HostPort()
+	hostPort := deviceRpcHostPort(settings.Address)
 
 	deviceLocal, err := newDeviceLocalWithOverrides(
 		networkSpace,
@@ -2252,7 +2373,7 @@ func TestDeviceRpcKeyMaterialStrings(t *testing.T) {
 	}
 	defer testingCloseAndJoin(t, "deviceLocal", deviceLocal)
 
-	err = deviceLocal.SetRpcServer(serverPem, clientCertPem, settings.Address.HostPort())
+	err = deviceLocal.SetRpcServer(serverPem, clientCertPem, deviceRpcHostPort(settings.Address))
 	connect.AssertEqual(t, err, nil)
 
 	dialer := NewWebsocketDeviceRpcDialer(settings.Address, clientPem, serverCertPem, settings)

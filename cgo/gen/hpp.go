@@ -1054,6 +1054,22 @@ func trampolineName(cm *callbackMethod) string {
 
 // hppTrampolines emits the c-compatible trampoline functions for a callback
 func (g *gen) hppTrampolines(b *strings.Builder, info *callbackInfo) {
+	if info.ifaceName == sidecarHarnessWorkListenerName {
+		b.WriteString(`inline void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept {
+	try {
+		auto* listener = static_cast<SidecarHarnessWorkListener*>(user_data);
+		(*listener)(std::string(state_json ? state_json : ""));
+	} catch (...) {
+		// A callback exception can contain private Work text.
+	}
+}
+inline void release_sidecar_harness_work(void* user_data) noexcept {
+	delete static_cast<SidecarHarnessWorkListener*>(user_data);
+}
+
+`)
+		return
+	}
 	for _, cm := range info.methods {
 		cSig := "void* user_data"
 		if 0 < len(cm.cParams) {
@@ -1266,8 +1282,58 @@ func (g *gen) hppSignature(e *export, class string, definition bool) string {
 
 // hppCallable renders the inline definition of a method or free function
 func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
+	if e.cName == snTopStandingAddListenerCName {
+		fmt.Fprintf(b, `%s {
+	if (!listener) {
+		return Sub(%s(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SnTopStandingListener>(std::move(listener));
+	return Sub(%s(handle(), &detail::retained_sn_top_standing, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SnTopStandingListener*>(user_data); }));
+}
+`, g.hppSignature(e, class, true), e.cName, e.cName)
+		return
+	}
+	if e.cName == sidecarConnectedAppsAddListenerCName {
+		fmt.Fprintf(b, `%s {
+	if (!listener) {
+		return Sub(%s(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SidecarConnectedAppsListener>(std::move(listener));
+	return Sub(%s(handle(), &detail::retained_sidecar_connected_apps, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SidecarConnectedAppsListener*>(user_data); }));
+}
+`, g.hppSignature(e, class, true), e.cName, e.cName)
+		return
+	}
+	if e.cName == sidecarHarnessWorkSubscribeCName {
+		fmt.Fprintf(b, `%s {
+	if (!handle()) {
+		return Sub{};
+	}
+	std::unique_ptr<SidecarHarnessWorkListener> capture;
+	if (listener) {
+		capture = std::make_unique<SidecarHarnessWorkListener>(std::move(listener));
+	}
+	const auto callback = capture ? &detail::owned_sidecar_harness_work : nullptr;
+	const auto release = capture ? &detail::release_sidecar_harness_work : nullptr;
+	char* err_c = nullptr;
+	const auto sub = %s(handle(), callback, capture.release(), release, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return Sub(sub);
+}
+`, g.hppSignature(e, class, true), e.cName)
+		return
+	}
+
 	sig := e.sig
 	var body []string
+	if e.cName == "urnet_sidecar_run_window" {
+		// The C dispatch does not take ownership of a callback on an empty handle.
+		body = append(body, "\tif (!handle()) {\n\t\treturn;\n\t}")
+	}
 	var callArgs []string
 	if class != "" {
 		callArgs = append(callArgs, "handle()")

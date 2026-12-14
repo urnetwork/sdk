@@ -23,6 +23,65 @@ func lowMemorySettingsSnapshot(settings *DeviceLocalSettings) []int64 {
 	}
 }
 
+func TestDefaultDeviceLocalSettingsWithMemoryTargetParity(t *testing.T) {
+	const target = 64 * 1024 * 1024
+	type limits struct {
+		targetBytes  int64
+		resendBytes  int64
+		receiveBytes int64
+		peerCount    int
+	}
+	readLimits := func(settings *DeviceLocalSettings) limits {
+		return limits{
+			targetBytes:  settings.MemoryTargetByteCount,
+			resendBytes:  settings.SendBufferSettings.ResendQueueMaxByteCount,
+			receiveBytes: settings.ReceiveBufferSettings.ReceiveQueueMaxByteCount,
+			peerCount:    settings.WebRtcSettings.MaxPeerConnectionCount,
+		}
+	}
+
+	t.Run("constructors", func(t *testing.T) {
+		fixture := testingAuthClientShapeSpace(t)
+		device, err := NewDeviceLocalWithMemoryTarget(
+			fixture.networkSpace, fixture.initialJwt, "memory-target", "test", "0", fixture.instanceId, false, nil, target,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := readLimits(device.settings)
+		testingCloseAndJoin(t, "memory-target device", device)
+
+		settings := DefaultDeviceLocalSettingsWithMemoryTarget(target)
+		settings.ForwardStateDir = t.TempDir()
+		settings.DisableLogging = true
+		configured, err := NewDeviceLocalWithForwardKeyStore(
+			fixture.networkSpace, fixture.initialJwt, "memory-target", "test", "0", fixture.instanceId, settings, nil,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer testingCloseAndJoin(t, "settings-based device", configured)
+		if got := readLimits(configured.settings); got != want {
+			t.Fatalf("settings-based device limits = %+v, memory-target device limits = %+v", got, want)
+		}
+	})
+
+	t.Run("android", func(t *testing.T) {
+		seeded := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, "android")
+		overridden := defaultDeviceLocalSettingsForPlatform("android")
+		overridden.MemoryTargetByteCount = target
+		for _, settings := range []*DeviceLocalSettings{seeded, overridden} {
+			memory := newDeviceLocalTransferMemoryForPlatform(settings, true)
+			configureDeviceLocalClientMemoryForPlatform(settings, memory, true)
+		}
+		got, fallback := readLimits(seeded), readLimits(overridden)
+		if got.targetBytes != target || got.resendBytes <= fallback.resendBytes ||
+			got.receiveBytes <= fallback.receiveBytes || got.peerCount <= fallback.peerCount {
+			t.Fatalf("Android 64 MiB limits = %+v, defaults rescaled after setting the target = %+v", got, fallback)
+		}
+	})
+}
+
 // iOS and explicit hosted low settings have one target; Android's default and
 // explicit 64-MiB override preserve their existing calibration.
 func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
