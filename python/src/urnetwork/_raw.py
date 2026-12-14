@@ -3449,6 +3449,8 @@ def bind(lib):
     lib.urnet_sidecar_team_invite.restype = c_void_p
     lib.urnet_sidecar_team_invite_for_member.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_invite_for_member.restype = c_void_p
+    lib.urnet_sidecar_team_invite_for_member_with_api.argtypes = [c_uint64, c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_team_invite_for_member_with_api.restype = c_void_p
     lib.urnet_sidecar_team_members.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_team_members.restype = c_void_p
     lib.urnet_sidecar_team_members_for_member.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]

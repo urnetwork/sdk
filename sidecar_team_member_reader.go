@@ -43,18 +43,19 @@ type teamMemberReadConfig interface {
 	Current() bool
 }
 
-// The API, owner and signed member scope of a single directory request.
+// The API, owner and signed member scope of a single Team request.
 type sidecarTeamMemberRead struct {
-	team           *SidecarTeam
-	local          *sidecar.Sidecar
-	config         teamMemberReadConfig
-	credential     *sidecarTeamCredential
-	session        *apiTeamMemberSession
-	deviceEpoch    uint64
-	getEpoch       uint64
-	getOwner       *deviceAuthPublicationGate
-	storeStamp     localNetworkCredentialStamp
-	clientStrategy *connect.ClientStrategy
+	team             *SidecarTeam
+	local            *sidecar.Sidecar
+	config           teamMemberReadConfig
+	credential       *sidecarTeamCredential
+	session          *apiTeamMemberSession
+	deviceEpoch      uint64
+	getEpoch         uint64
+	getOwner         *deviceAuthPublicationGate
+	postInstallation *apiHttpPostInstallation
+	storeStamp       localNetworkCredentialStamp
+	clientStrategy   *connect.ClientStrategy
 }
 
 // One page on the opening member's API and this Sidecar's verified local enrollment (the file's comment).
@@ -78,7 +79,7 @@ func (self *SidecarTeam) MembersForMemberWithApi(api *Api, expectedMemberId stri
 		}
 		ctx, cancel := self.memberReadContext(api)
 		defer cancel()
-		read, refusal := self.captureMemberRead(api, expected)
+		read, refusal := self.captureMemberScope(api, expected, nil)
 		if refusal != nil {
 			return teamMemberReadRefuse(refusal)
 		}
@@ -109,8 +110,9 @@ func (self *SidecarTeam) memberReadContext(api *Api) (context.Context, context.C
 	}
 }
 
-// Captures the opening local SDK owner and the supplied API credential for the expected member.
-func (self *SidecarTeam) captureMemberRead(api *Api, expected *Id) (*sidecarTeamMemberRead, *sidecarTeamRefusal) {
+// Captures the opening local SDK owner and supplied API credential. A POST caller supplies
+// its installation capture. A nil capture binds the request to the current GET.
+func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstallation *apiHttpPostInstallation) (*sidecarTeamMemberRead, *sidecarTeamRefusal) {
 	owner := self.owner
 	if owner == nil {
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
@@ -127,7 +129,7 @@ func (self *SidecarTeam) captureMemberRead(api *Api, expected *Id) (*sidecarTeam
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
 	}
 
-	read := &sidecarTeamMemberRead{team: self, local: local}
+	read := &sidecarTeamMemberRead{team: self, local: local, postInstallation: postInstallation}
 	if !read.captureApi(api) {
 		if api.ctx.Err() != nil {
 			return nil, teamMemberReadClosed()
@@ -187,12 +189,23 @@ func (self *sidecarTeamMemberRead) captureApi(api *Api) bool {
 	if api.ctx.Err() != nil {
 		return false
 	}
-	self.session = api.captureTeamMemberSession()
 	if !api.mutex.TryLock() {
 		return false
 	}
-	self.deviceEpoch, self.getEpoch, self.getOwner = api.deviceAuthGeneration, api.httpGetRawGeneration, api.httpGetRawOwner
-	self.clientStrategy = api.clientStrategy
+	self.session = &apiTeamMemberSession{
+		api: api,
+		target: networkRenewalTarget{
+			byJwt: api.networkByJwt, generation: api.networkByJwtGeneration, store: api.networkByJwtStore,
+		},
+		httpGetRaw: api.httpGetRaw, httpPostRaw: api.httpPostRaw,
+	}
+	self.deviceEpoch = api.deviceAuthGeneration
+	if self.postInstallation != nil {
+		*self.postInstallation = api.captureHttpPostInstallationWithLock()
+	} else {
+		self.getEpoch, self.getOwner = api.httpGetRawGeneration, api.httpGetRawOwner
+		self.clientStrategy = api.clientStrategy
+	}
 	api.mutex.Unlock()
 	target := self.session.target
 	if store := target.store; store != nil && target.byJwt != "" {
@@ -264,17 +277,30 @@ func (self *sidecarTeamMemberRead) refusalWithApiLock(ctx context.Context, ended
 	if owner.closed {
 		return teamMemberReadClosed()
 	}
-	if owner.local != self.local || owner.team != self.team || api.httpGetRawOwner != self.getOwner {
+	if owner.local != self.local || owner.team != self.team {
 		return teamMemberReadChanged()
+	}
+	if self.postInstallation != nil {
+		if !api.httpPostInstallationCurrentWithLock(*self.postInstallation) {
+			return teamMemberReadChanged()
+		}
+	} else {
+		getEpoch := self.getEpoch
+		if ended != nil {
+			getEpoch = ended.get
+		}
+		if api.httpGetRawOwner != self.getOwner || api.httpGetRawGeneration != getEpoch {
+			return teamMemberReadChanged()
+		}
 	}
 	target := self.session.target
 	if ended == nil {
 		if api.networkByJwt != target.byJwt || api.networkByJwtStore != target.store || api.networkByJwtGeneration != target.generation ||
-			api.deviceAuthGeneration != self.deviceEpoch || api.httpGetRawGeneration != self.getEpoch {
+			api.deviceAuthGeneration != self.deviceEpoch {
 			return teamMemberReadChanged()
 		}
 	} else if api.networkByJwt != "" || api.networkByJwtStore != nil || api.networkByJwtRejected != target.byJwt ||
-		api.networkByJwtGeneration != ended.network || api.deviceAuthGeneration != ended.device || api.httpGetRawGeneration != ended.get {
+		api.networkByJwtGeneration != ended.network || api.deviceAuthGeneration != ended.device {
 		return teamMemberReadChanged()
 	}
 	if !self.config.Current() {
@@ -362,14 +388,19 @@ func (self *sidecarTeamMemberRead) signedRole(memberId sidecar.Id) (string, bool
 	return word, known && sidecarTeamRoleValid(word)
 }
 
-// Applies the stock confirmed rejection to precisely the captured credential and GET installation.
-func (self *sidecarTeamMemberRead) reject(ctx context.Context, cause string) (string, error) {
-	stamp, ended := self.session.api.endNetworkCredentialWithCheck(self.session.target, cause, false, &networkCredentialEndAdmission{
+// Applies a confirmed rejection while the captured credential and route installation are current.
+func (self *sidecarTeamMemberRead) endRejectedCredential(ctx context.Context, cause string) (networkCredentialEndStamp, bool) {
+	return self.session.api.endNetworkCredentialWithCheck(self.session.target, cause, false, &networkCredentialEndAdmission{
 		store: self.storeStamp,
 		currentWithApiLock: func() bool {
 			return self.refusalWithApiLock(ctx, nil) == nil
 		},
 	})
+}
+
+// Returns the read's rejection only while its exact end stamp remains current.
+func (self *sidecarTeamMemberRead) reject(ctx context.Context, cause string) (string, error) {
+	stamp, ended := self.endRejectedCredential(ctx, cause)
 	if !ended {
 		if refusal := self.refusal(ctx, nil); refusal != nil {
 			return teamMemberReadRefuse(refusal)

@@ -29465,6 +29465,29 @@ func urnet_sidecar_team_invite_for_member(self C.uint64_t, expectedMemberId *C.c
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_invite_for_member_with_api
+func urnet_sidecar_team_invite_for_member_with_api(self C.uint64_t, api C.uint64_t, expectedMemberId *C.char, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_invite_for_member_with_api")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_invite_for_member_with_api")
+	if !ok {
+		return nil
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_team_invite_for_member_with_api")
+		if !ok {
+			return nil
+		}
+	}
+	r0, err := self_.InviteForMemberWithApi(api_, goString(expectedMemberId), goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_members
 func urnet_sidecar_team_members(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_members")

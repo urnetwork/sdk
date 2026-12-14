@@ -3579,6 +3579,7 @@ char* urnet_sidecar_team_create_oauth_client(uint64_t self, const char* request_
 char* urnet_sidecar_team_create_team(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_invite(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_invite_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
+char* urnet_sidecar_team_invite_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);

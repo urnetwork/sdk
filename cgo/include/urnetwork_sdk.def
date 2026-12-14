@@ -1831,6 +1831,7 @@ EXPORTS
 	urnet_sidecar_team_create_team
 	urnet_sidecar_team_invite
 	urnet_sidecar_team_invite_for_member
+	urnet_sidecar_team_invite_for_member_with_api
 	urnet_sidecar_team_members
 	urnet_sidecar_team_members_for_member
 	urnet_sidecar_team_members_for_member_with_api
