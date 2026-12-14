@@ -466,6 +466,12 @@ type testTeamEnrolledOwner struct {
 // when set, makes the reopened Sidecar's store backend over its state directory; nil keeps the OS backend the SDK opens.
 func newTestTeamEnrolledOwner(t *testing.T, ctx context.Context, backend func(stateDir string) sidecar.SidecarStoreBackend) *testTeamEnrolledOwner {
 	t.Helper()
+	return newTestTeamEnrolledOwnerWith(t, ctx, backend, nil)
+}
+
+// newTestTeamEnrolledOwner's Owner, the reopened core's settings adjusted last where adjust is given.
+func newTestTeamEnrolledOwnerWith(t *testing.T, ctx context.Context, backend func(stateDir string) sidecar.SidecarStoreBackend, adjust func(settings *sidecar.SidecarSettings)) *testTeamEnrolledOwner {
+	t.Helper()
 	networkId, memberId := sidecar.NewId(), sidecar.NewId()
 	clientId, userId := sidecar.NewId(), sidecar.NewId()
 	_, jwtKey, err := ed25519.GenerateKey(rand.Reader)
@@ -523,6 +529,13 @@ func newTestTeamEnrolledOwner(t *testing.T, ctx context.Context, backend func(st
 	options := wire.options(func() { built <- struct{}{} })
 	if backend != nil {
 		options.backend = backend(world.stateDir)
+	}
+	if adjust != nil {
+		wireSettings := options.adjustCoreSettings
+		options.adjustCoreSettings = func(settings *sidecar.SidecarSettings) {
+			wireSettings(settings)
+			adjust(settings)
+		}
 	}
 	local := world.openWith(t, settings, options)
 	select {

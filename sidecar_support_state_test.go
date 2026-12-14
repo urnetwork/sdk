@@ -2,13 +2,13 @@
 
 package sdk
 
-// Support's state as the apps follow it (sidecar_support_state.go; AN-38, AN-40, AN-50), on the enrolled fixture
-// through both backends: the local core, and a daemon answering each method from the same core as ur daemon's handlers
-// do (testSupportLiveMethods): each of State's reasons, told by State, the state listener and Wake's Code; off told
-// apart from out of reach on a first visit; Send's refusals as fields over the core's real scan and limits; and a
-// change of the settings told to both listeners. Synthetic values only: the policy names a host no call reaches, as
-// the token source answers nothing until the client closes, so no pass leaves the process; the secret has a test
-// token's shape.
+// Support's state as the apps follow it (sidecar_support_state.go; AN-38, AN-40, AN-50), on the enrolled fixture, or
+// the admitted one where Send must get past the release gate, through both backends: the local core, and a daemon
+// answering each method from the same core as ur daemon's handlers do (testSupportLiveMethods): each of State's
+// reasons, told by State, the state listener and Wake's Code; off told apart from out of reach on a first visit; Send's
+// refusals as fields over the core's real scan and limits; and a change of the settings told to both listeners.
+// Synthetic values only: the policy names a host no call reaches, as the token source answers nothing until the client
+// closes, so no pass leaves the process; the secret has a test token's shape.
 
 import (
 	"context"
@@ -60,6 +60,29 @@ func (self testSupportStateDisclosure) SupportDisclosure() (*sidecar.SupportDisc
 func testSupportServiceOn(settings *sidecar.SupportSettings) {
 	settings.ServiceEnabled = true
 }
+
+// A local Sidecar whose device stands admitted to its network: the Team fixture's signed Owner, reopened at its first
+// config, its core's support settings adjusted first where adjust is given. Send and the outbox's pass write under the
+// verified signed member a page reads (support_reading.go), which an enrolled device without a standing config lacks,
+// so a test of what Send queues or refuses after the release gate runs here. The reopened core's enrollment and
+// keychain steps still hold the store scope's locks a while after the fixture answers, longer on a loaded machine
+// than a person's call waits, so the fixture's calls take the scope for up to testSupportAdmittedScopeWait.
+func newTestSupportAdmittedSidecarWith(t *testing.T, adjust func(settings *sidecar.SupportSettings)) *Sidecar {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	t.Cleanup(cancel)
+	owner := newTestTeamEnrolledOwnerWith(t, ctx, nil, func(settings *sidecar.SidecarSettings) {
+		support := settings.Support
+		support.ScopeAttemptCount = max(support.ScopeAttemptCount, int(testSupportAdmittedScopeWait/max(support.ScopeRetryInterval, time.Millisecond)))
+		if adjust != nil {
+			adjust(support)
+		}
+	})
+	return owner.local
+}
+
+// How long the admitted fixture's support calls try a busy store scope in all.
+var testSupportAdmittedScopeWait = testingScaled(10 * time.Second)
 
 // The sources that close each of State's gates in turn, the open one last; the ones a pass ends at quickly come before
 // the held token, which holds the loop's pass until the client closes.
@@ -247,7 +270,7 @@ func TestSidecarSupportStateTellsEachReasonOnBothBackends(t *testing.T) {
 func TestSidecarSupportFirstVisitTellsOffFromOutOfReach(t *testing.T) {
 	off := newTestSupportEnrolledSidecarWith(t, nil)
 	_, offBackends := newTestSupportBackends(t, off)
-	reachable := newTestSupportEnrolledSidecarWith(t, testSupportServiceOn)
+	reachable := newTestSupportAdmittedSidecarWith(t, testSupportServiceOn)
 	client, reachableBackends := newTestSupportBackends(t, reachable)
 	steps := testSupportStateSteps()
 	client.SetSources(steps[len(steps)-1].sources)
@@ -290,7 +313,7 @@ func TestSidecarSupportFirstVisitTellsOffFromOutOfReach(t *testing.T) {
 // scan and limits, alike on both backends: the secret's class, byte and file, the refused file, the disclosure to read,
 // State's reason for a closed gate, and when the next message may go.
 func TestSidecarSupportSendRefusalsCarryTheirFields(t *testing.T) {
-	local := newTestSupportEnrolledSidecarWith(t, func(settings *sidecar.SupportSettings) {
+	local := newTestSupportAdmittedSidecarWith(t, func(settings *sidecar.SupportSettings) {
 		settings.ServiceEnabled = true
 		settings.PersonHourMaxCount = 1
 	})
