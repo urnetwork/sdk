@@ -14,6 +14,7 @@
 //	                  and the read's identity stays current. The daemon's legacy Links call remains available
 //	AddListener(expectedMemberId, listener)
 //	                  native link change notifications for the verified member's current client generation
+//	                  (sidecar_calendar_links_listener.go); remote: not built, ErrSidecarComputeNotBuilt, nothing sent
 //	CheckLink(json)   what the calendar settings' save sheet shows before anything is written, JSON: the calendars the
 //	                  credential reaches with their summaries ("Personal (Fastmail): reads and adds events"), each host
 //	                  reached, what else the credential opens, what to ask the provider for instead, a private name's key
