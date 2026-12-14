@@ -1608,6 +1608,8 @@ typedef void (*urnet_sidecar_support_notification_cb)(void* user_data, const cha
 typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 /* SidecarTeamListener */
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
+/* SidecarTlsSignInListener */
+typedef void (*urnet_sidecar_tls_sign_in_cb)(void* user_data);
 /* SidecarUsedAtCallback */
 typedef void (*urnet_sidecar_used_at_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarVaultEntriesCallback */
@@ -3311,6 +3313,7 @@ void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const cha
 void urnet_sidecar_sign_edge_login(uint64_t self, const char* origin, const char* nonce_base64, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_support(uint64_t self);
 uint64_t urnet_sidecar_team(uint64_t self);
+uint64_t urnet_sidecar_tls_sign_in(uint64_t self);
 char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char** out_error);
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
@@ -3598,6 +3601,18 @@ char* urnet_sidecar_team_set_scim_token(uint64_t self, const char* request_json,
 char* urnet_sidecar_team_state(uint64_t self, char** out_error);
 char* urnet_sidecar_team_switch_network(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_verify_domain(uint64_t self, const char* request_json, char** out_error);
+
+/* ----- SidecarTlsSignIn ----- */
+
+/* Passing release_user_data transfers ownership on entry, even if registration fails.
+ * It receives listener_user_data once after retirement and all admitted calls finish.
+ * Without it, the caller keeps the callback data alive through admitted calls. */
+uint64_t urnet_sidecar_tls_sign_in_add_listener(uint64_t self, urnet_sidecar_tls_sign_in_cb listener_on_tls_sign_in_changed, void* listener_user_data, urnet_sidecar_tls_sign_in_cb release_user_data);
+void urnet_sidecar_tls_sign_in_refresh(uint64_t self);
+char* urnet_sidecar_tls_sign_in_set_invites(uint64_t self, const char* name, const char* emails_json, char** out_error);
+char* urnet_sidecar_tls_sign_in_set_routes(uint64_t self, const char* name, const char* routes_json, char** out_error);
+char* urnet_sidecar_tls_sign_in_set_sign_in(uint64_t self, const char* name, const char* audience, const char* visitors_pay, char** out_error);
+char* urnet_sidecar_tls_sign_in_state(uint64_t self, char** out_error);
 
 /* ----- SnFleetClaim ----- */
 

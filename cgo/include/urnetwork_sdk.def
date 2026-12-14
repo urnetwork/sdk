@@ -1848,6 +1848,13 @@ EXPORTS
 	urnet_sidecar_team_state
 	urnet_sidecar_team_switch_network
 	urnet_sidecar_team_verify_domain
+	urnet_sidecar_tls_sign_in
+	urnet_sidecar_tls_sign_in_add_listener
+	urnet_sidecar_tls_sign_in_refresh
+	urnet_sidecar_tls_sign_in_set_invites
+	urnet_sidecar_tls_sign_in_set_routes
+	urnet_sidecar_tls_sign_in_set_sign_in
+	urnet_sidecar_tls_sign_in_state
 	urnet_sidecar_turn_on_auth_feature
 	urnet_sidecar_unlock
 	urnet_sn_claim_transactions_for

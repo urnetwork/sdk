@@ -162,6 +162,50 @@ func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
 	}
 }
 
+// The sign-in accessor returns a handle, every action crosses as JSON text, and the listener transfers ownership only
+// through its dedicated native entry.
+func TestSidecarTlsSignInListenerTransfersNativeCapture(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const controller = "SidecarTlsSignIn"
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, controller))
+	open := testingPreferenceExport(t, g, "Sidecar", "TlsSignIn")
+	if want := "uint64_t urnet_sidecar_tls_sign_in(uint64_t self);"; open.cDecl != want {
+		t.Errorf("TlsSignIn declares %q, want %q", open.cDecl, want)
+	}
+	for method, want := range map[string]string{
+		"State":      "char* urnet_sidecar_tls_sign_in_state(uint64_t self, char** out_error);",
+		"Refresh":    "void urnet_sidecar_tls_sign_in_refresh(uint64_t self);",
+		"SetRoutes":  "char* urnet_sidecar_tls_sign_in_set_routes(uint64_t self, const char* name, const char* routes_json, char** out_error);",
+		"SetInvites": "char* urnet_sidecar_tls_sign_in_set_invites(uint64_t self, const char* name, const char* emails_json, char** out_error);",
+		"SetSignIn":  "char* urnet_sidecar_tls_sign_in_set_sign_in(uint64_t self, const char* name, const char* audience, const char* visitors_pay, char** out_error);",
+	} {
+		if export := testingPreferenceExport(t, g, controller, method); export.cDecl != want {
+			t.Errorf("%s declares %q, want %q", method, export.cDecl, want)
+		}
+	}
+	add := testingPreferenceExport(t, g, controller, "AddListener")
+	wantDeclaration := "uint64_t " + sidecarTlsSignInAddListenerCName +
+		"(uint64_t self, urnet_sidecar_tls_sign_in_cb listener_on_tls_sign_in_changed, void* listener_user_data, urnet_sidecar_tls_sign_in_cb release_user_data);"
+	if add.cDecl != wantDeclaration {
+		t.Errorf("AddListener declares %q, want %q", add.cDecl, wantDeclaration)
+	}
+	if !strings.Contains(add.goCode, "cAddSidecarTlsSignInListener(self, listener_on_tls_sign_in_changed, listener_user_data, release_user_data)") {
+		t.Error("AddListener does not pass the release hook to the native subscription")
+	}
+	var wrapper strings.Builder
+	g.hppCallable(&wrapper, add, controller)
+	for _, want := range []string{
+		"inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
+		"&detail::retained_sidecar_tls_sign_in, listener_fn.release()",
+		"delete static_cast<SidecarTlsSignInListener*>(user_data)",
+	} {
+		if !strings.Contains(wrapper.String(), want) {
+			t.Errorf("AddListener C++ wrapper is missing %q", want)
+		}
+	}
+}
+
 // The native generator holds the shell's handle, listener and error result forms.
 func TestSidecarRemoteHarnessesShellBindings(t *testing.T) {
 	g := testingPreferenceGenerator(t)
