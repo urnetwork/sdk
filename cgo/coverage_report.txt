@@ -1967,7 +1967,7 @@ urnet_widget_unpaid_data_provided_for_provider_status <- WidgetUnpaidDataProvide
 urnet_write_heap_profile <- WriteHeapProfile
 urnet_write_heap_profile_for_diag <- WriteHeapProfileForDiag
 
-== skipped (1731) ==
+== skipped (1732) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountEpoch: data: crosses as json
@@ -3417,6 +3417,7 @@ SidecarSendResultCallback: callback interface: crosses as c function pointer
 SidecarSettings: data: crosses as json
 SidecarSockets.ListenContext: skipped: Go only: a net.Listener for a Go embedder's own server (sidecar §18.5)
 SidecarSshListener: callback interface: crosses as c function pointer
+SidecarStorageStatus: data: crosses as json
 SidecarSupportListener: callback interface: crosses as c function pointer
 SidecarSupportNotificationListener: callback interface: crosses as c function pointer
 SidecarSupportStateListener: callback interface: crosses as c function pointer

@@ -7789,6 +7789,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   mail_receiver_alarm?: string
  *   auth_features?: string
  *   disclosure_id?: string
+ *   storage?: SidecarStorageStatus | null
  */
 
 /* SidecarForwardSecret (json):
@@ -8051,6 +8052,39 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  * A SidecarSettings argument is decoded over
  * urnet_default_sidecar_settings(): a field it omits keeps its default,
  * and NULL is the defaults.
+ */
+
+/* SidecarStorageStatus (json):
+ *   mode: string
+ *   holder?: string
+ *   holder_id?: string (uuid) | null
+ *   holder_this?: boolean
+ *   holder_enclave?: boolean
+ *   holder_provider?: string
+ *   holder_end_millis?: number
+ *   holder_cloud?: string
+ *   holder_account?: string
+ *   grace_kind?: string
+ *   grace_end_millis?: number
+ *   grace_warning_millis?: number
+ *   clearable?: boolean
+ *   backup?: boolean
+ *   backup_recovery?: boolean
+ *   store_byte_count?: number
+ *   cap_byte_count?: number
+ *   disk_byte_count?: number
+ *   disk_free_byte_count?: number
+ *   full?: boolean
+ *   cache_byte_count?: number
+ *   cache_cap_byte_count?: number
+ *   queued_count?: number
+ *   holder_reachable?: boolean
+ *   migration_pending?: boolean
+ *   migration_byte_count?: number
+ *   migration_count?: number
+ *   migration?: string
+ *   paired_count?: number
+ *   pairing_pending?: boolean
  */
 
 /* SidecarUsedAt (json):

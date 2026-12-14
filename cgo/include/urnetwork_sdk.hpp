@@ -1709,6 +1709,7 @@ struct SidecarDropPreview;
 struct SidecarDrops;
 struct SidecarErasure;
 struct SidecarErasures;
+struct SidecarStorageStatus;
 struct SidecarEvent;
 struct SidecarForwardSecret;
 struct SidecarHistory;
@@ -5405,6 +5406,39 @@ struct SidecarErasures {
 	std::optional<std::string> message;
 };
 
+struct SidecarStorageStatus {
+	std::string mode{};
+	std::optional<std::string> holder;
+	std::optional<std::string> holder_id;
+	std::optional<bool> holder_this;
+	std::optional<bool> holder_enclave;
+	std::optional<std::string> holder_provider;
+	std::optional<int64_t> holder_end_millis;
+	std::optional<std::string> holder_cloud;
+	std::optional<std::string> holder_account;
+	std::optional<std::string> grace_kind;
+	std::optional<int64_t> grace_end_millis;
+	std::optional<int64_t> grace_warning_millis;
+	std::optional<bool> clearable;
+	std::optional<bool> backup;
+	std::optional<bool> backup_recovery;
+	std::optional<int64_t> store_byte_count;
+	std::optional<int64_t> cap_byte_count;
+	std::optional<int64_t> disk_byte_count;
+	std::optional<int64_t> disk_free_byte_count;
+	std::optional<bool> full;
+	std::optional<int64_t> cache_byte_count;
+	std::optional<int64_t> cache_cap_byte_count;
+	std::optional<int32_t> queued_count;
+	std::optional<bool> holder_reachable;
+	std::optional<bool> migration_pending;
+	std::optional<int64_t> migration_byte_count;
+	std::optional<int32_t> migration_count;
+	std::optional<std::string> migration;
+	std::optional<int32_t> paired_count;
+	std::optional<bool> pairing_pending;
+};
+
 struct SidecarEvent {
 	std::string kind{};
 	int64_t generation{};
@@ -5440,6 +5474,7 @@ struct SidecarEvent {
 	std::optional<std::string> mail_receiver_alarm;
 	std::optional<std::string> auth_features;
 	std::optional<std::string> disclosure_id;
+	std::optional<SidecarStorageStatus> storage;
 };
 
 struct SidecarForwardSecret {
@@ -7604,6 +7639,8 @@ inline void to_json(nlohmann::json& j, const SidecarErasure& v);
 inline void from_json(const nlohmann::json& j, SidecarErasure& v);
 inline void to_json(nlohmann::json& j, const SidecarErasures& v);
 inline void from_json(const nlohmann::json& j, SidecarErasures& v);
+inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v);
+inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v);
 inline void to_json(nlohmann::json& j, const SidecarEvent& v);
 inline void from_json(const nlohmann::json& j, SidecarEvent& v);
 inline void to_json(nlohmann::json& j, const SidecarForwardSecret& v);
@@ -24158,6 +24195,251 @@ inline void from_json(const nlohmann::json& j, SidecarErasures& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
+	j = nlohmann::json::object();
+	j["mode"] = v.mode;
+	if (v.holder) {
+		j["holder"] = *v.holder;
+	}
+	if (v.holder_id) {
+		j["holder_id"] = *v.holder_id;
+	}
+	if (v.holder_this) {
+		j["holder_this"] = *v.holder_this;
+	}
+	if (v.holder_enclave) {
+		j["holder_enclave"] = *v.holder_enclave;
+	}
+	if (v.holder_provider) {
+		j["holder_provider"] = *v.holder_provider;
+	}
+	if (v.holder_end_millis) {
+		j["holder_end_millis"] = *v.holder_end_millis;
+	}
+	if (v.holder_cloud) {
+		j["holder_cloud"] = *v.holder_cloud;
+	}
+	if (v.holder_account) {
+		j["holder_account"] = *v.holder_account;
+	}
+	if (v.grace_kind) {
+		j["grace_kind"] = *v.grace_kind;
+	}
+	if (v.grace_end_millis) {
+		j["grace_end_millis"] = *v.grace_end_millis;
+	}
+	if (v.grace_warning_millis) {
+		j["grace_warning_millis"] = *v.grace_warning_millis;
+	}
+	if (v.clearable) {
+		j["clearable"] = *v.clearable;
+	}
+	if (v.backup) {
+		j["backup"] = *v.backup;
+	}
+	if (v.backup_recovery) {
+		j["backup_recovery"] = *v.backup_recovery;
+	}
+	if (v.store_byte_count) {
+		j["store_byte_count"] = *v.store_byte_count;
+	}
+	if (v.cap_byte_count) {
+		j["cap_byte_count"] = *v.cap_byte_count;
+	}
+	if (v.disk_byte_count) {
+		j["disk_byte_count"] = *v.disk_byte_count;
+	}
+	if (v.disk_free_byte_count) {
+		j["disk_free_byte_count"] = *v.disk_free_byte_count;
+	}
+	if (v.full) {
+		j["full"] = *v.full;
+	}
+	if (v.cache_byte_count) {
+		j["cache_byte_count"] = *v.cache_byte_count;
+	}
+	if (v.cache_cap_byte_count) {
+		j["cache_cap_byte_count"] = *v.cache_cap_byte_count;
+	}
+	if (v.queued_count) {
+		j["queued_count"] = *v.queued_count;
+	}
+	if (v.holder_reachable) {
+		j["holder_reachable"] = *v.holder_reachable;
+	}
+	if (v.migration_pending) {
+		j["migration_pending"] = *v.migration_pending;
+	}
+	if (v.migration_byte_count) {
+		j["migration_byte_count"] = *v.migration_byte_count;
+	}
+	if (v.migration_count) {
+		j["migration_count"] = *v.migration_count;
+	}
+	if (v.migration) {
+		j["migration"] = *v.migration;
+	}
+	if (v.paired_count) {
+		j["paired_count"] = *v.paired_count;
+	}
+	if (v.pairing_pending) {
+		j["pairing_pending"] = *v.pairing_pending;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("mode"); it != j.end() && !it->is_null()) {
+		it->get_to(v.mode);
+	}
+	if (auto it = j.find("holder"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.holder = std::move(tmp);
+	}
+	if (auto it = j.find("holder_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.holder_id = std::move(tmp);
+	}
+	if (auto it = j.find("holder_this"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.holder_this = std::move(tmp);
+	}
+	if (auto it = j.find("holder_enclave"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.holder_enclave = std::move(tmp);
+	}
+	if (auto it = j.find("holder_provider"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.holder_provider = std::move(tmp);
+	}
+	if (auto it = j.find("holder_end_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.holder_end_millis = std::move(tmp);
+	}
+	if (auto it = j.find("holder_cloud"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.holder_cloud = std::move(tmp);
+	}
+	if (auto it = j.find("holder_account"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.holder_account = std::move(tmp);
+	}
+	if (auto it = j.find("grace_kind"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.grace_kind = std::move(tmp);
+	}
+	if (auto it = j.find("grace_end_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.grace_end_millis = std::move(tmp);
+	}
+	if (auto it = j.find("grace_warning_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.grace_warning_millis = std::move(tmp);
+	}
+	if (auto it = j.find("clearable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.clearable = std::move(tmp);
+	}
+	if (auto it = j.find("backup"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.backup = std::move(tmp);
+	}
+	if (auto it = j.find("backup_recovery"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.backup_recovery = std::move(tmp);
+	}
+	if (auto it = j.find("store_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.store_byte_count = std::move(tmp);
+	}
+	if (auto it = j.find("cap_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.cap_byte_count = std::move(tmp);
+	}
+	if (auto it = j.find("disk_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.disk_byte_count = std::move(tmp);
+	}
+	if (auto it = j.find("disk_free_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.disk_free_byte_count = std::move(tmp);
+	}
+	if (auto it = j.find("full"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.full = std::move(tmp);
+	}
+	if (auto it = j.find("cache_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.cache_byte_count = std::move(tmp);
+	}
+	if (auto it = j.find("cache_cap_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.cache_cap_byte_count = std::move(tmp);
+	}
+	if (auto it = j.find("queued_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.queued_count = std::move(tmp);
+	}
+	if (auto it = j.find("holder_reachable"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.holder_reachable = std::move(tmp);
+	}
+	if (auto it = j.find("migration_pending"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.migration_pending = std::move(tmp);
+	}
+	if (auto it = j.find("migration_byte_count"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.migration_byte_count = std::move(tmp);
+	}
+	if (auto it = j.find("migration_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.migration_count = std::move(tmp);
+	}
+	if (auto it = j.find("migration"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.migration = std::move(tmp);
+	}
+	if (auto it = j.find("paired_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.paired_count = std::move(tmp);
+	}
+	if (auto it = j.find("pairing_pending"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.pairing_pending = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarEvent& v) {
 	j = nlohmann::json::object();
 	j["kind"] = v.kind;
@@ -24257,6 +24539,9 @@ inline void to_json(nlohmann::json& j, const SidecarEvent& v) {
 	}
 	if (v.disclosure_id) {
 		j["disclosure_id"] = *v.disclosure_id;
+	}
+	if (v.storage) {
+		j["storage"] = *v.storage;
 	}
 }
 inline void from_json(const nlohmann::json& j, SidecarEvent& v) {
@@ -24428,6 +24713,11 @@ inline void from_json(const nlohmann::json& j, SidecarEvent& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.disclosure_id = std::move(tmp);
+	}
+	if (auto it = j.find("storage"); it != j.end() && !it->is_null()) {
+		SidecarStorageStatus tmp{};
+		it->get_to(tmp);
+		v.storage = std::move(tmp);
 	}
 }
 
