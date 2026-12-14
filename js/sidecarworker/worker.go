@@ -25,6 +25,10 @@
 // passed since its last yield, through the host's Yield, which on the page Worker hands the thread to the browser's
 // event loop, so the long-poll's fetch and other requests interleave with a long read.
 //
+// On the sidecar_page leg a Worker signs, seals and opens nothing until an answer named the browser's TLS group
+// X25519MLKEM768 (§18.8's tls row, tls_group.go): its operations wait for the leg's gate, and once an answer named
+// another group each answers update_browser, whose message asks the person to update the browser.
+//
 // Safe for concurrent use: requests run at once, each on its caller's goroutine, and one sign_out at a time.
 
 package sidecarworker
@@ -215,6 +219,13 @@ type WorkerArgs struct {
 	Now func() time.Time
 	// Called once sign_out has signed out and wiped. Nil calls nothing.
 	SignedOut func()
+	// The page host checks its TLS group before it unlocks the keychain. While
+	// locked or enrolled, operations use the same gate. An unenrolled Worker
+	// checks again at its mint. Search cancellation never needs a key.
+	TlsGroup interface {
+		Ready(context.Context) error
+		Weak() bool
+	}
 	// Nil is the defaults.
 	Settings *WorkerSettings
 }
@@ -304,9 +315,40 @@ func (self *Worker) Handle(ctx context.Context, request *Request) *Reply {
 	if self.isSignedOut() {
 		return refusalReply(request.Id, CodeSignedOut)
 	}
+	if code := self.tlsGroupCode(ctx, request.Operation); code != "" {
+		return refusalReply(request.Id, code)
+	}
 	reply := operation.run(self, ctx, request, fields, self.newStep())
 	reply.Id = request.Id
 	return reply
+}
+
+// The refusal the TLS group gate answers operation with, empty to go on (WorkerArgs.TlsGroup): once the Worker holds an
+// identity or the host still has to unlock its keychain, the operation waits, answering update_browser where an answer named another group, unavailable where none
+// named one and cancelled where ctx ended first; before, when the Worker holds no key to sign or open with, it waits
+// for nothing and only update_browser refuses it, and an enrollment waits at its mint (waitTlsGroup).
+func (self *Worker) tlsGroupCode(ctx context.Context, operation string) string {
+	gate := self.args.TlsGroup
+	switch {
+	case gate == nil || operation == OperationSearchCancel:
+		return ""
+	case self.args.Sidecar.Identity() != nil || self.args.Sidecar.Status().State == sidecar.SidecarStateLocked:
+		if err := gate.Ready(ctx); err != nil {
+			return codeOf(err)
+		}
+	case gate.Weak():
+		return CodeUpdateBrowser
+	}
+	return ""
+}
+
+// Waits for the TLS group gate before a step that signs, an enrollment's mint: nil where there is no gate or once it
+// read X25519MLKEM768, else Ready's refusal.
+func (self *Worker) waitTlsGroup(ctx context.Context) error {
+	if self.args.TlsGroup == nil {
+		return nil
+	}
+	return self.args.TlsGroup.Ready(ctx)
 }
 
 // Handle on a request as the frame passes it, JSON, answering the reply as JSON. A request that does not parse, or
