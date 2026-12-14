@@ -12,6 +12,8 @@
 //	LinksForMember(expectedMemberId)
 //	                  the same views on a native Sidecar when the expected member matches its verified admission
 //	                  and the read's identity stays current. The daemon's legacy Links call remains available
+//	AddListener(expectedMemberId, listener)
+//	                  native link change notifications for the verified member's current client generation
 //	CheckLink(json)   what the calendar settings' save sheet shows before anything is written, JSON: the calendars the
 //	                  credential reaches with their summaries ("Personal (Fastmail): reads and adds events"), each host
 //	                  reached, what else the credential opens, what to ask the provider for instead, a private name's key
@@ -37,9 +39,8 @@
 // answers, as {"refusal": {"code"}, "check"?}, and for the error answers as an error naming the code alone: §23.11's
 // codes (link_rejected, address_refused, unreachable...) and the store's (unconfirmed, max_count, not_found, refused for
 // a read_only device, invalid, unbuilt for google and microsoft until MAILCAL-M13-12, incomplete while a pin or a
-// calendar waits on the person, its check beside). The screens that bind it: the calendar settings and the add sheet
-// (DESIGN-UI.md's B18, events added to the linked calendar). Links change on no event of their own yet: a screen reads
-// Links again after each action and as it opens.
+// calendar waits on the person, its check beside). The screens that bind it are the calendar settings and the add
+// sheet (DESIGN-UI.md's B18, events added to the linked calendar).
 //
 // Connect and List are MAILCAL-M13-12's and -10's, not built yet. Calendar writes ship with no Undo (the owner's
 // S-REACH-9, QD-1662): the person fixes a mistake in their calendar app. Nothing here runs in the VPN extension. Safe
@@ -91,11 +92,13 @@ var (
 type SidecarCalendar struct {
 	// the Sidecar's ctx and backends, which its methods call
 	args *sidecarComputeArgs
+	// the native refresh for the member and generation its listeners admitted
+	linkListeners *sidecarCalendarLinksListeners
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarCalendar(args *sidecarComputeArgs) *SidecarCalendar {
-	return &SidecarCalendar{args: args}
+	return &SidecarCalendar{args: args, linkListeners: newSidecarCalendarLinksListeners()}
 }
 
 // A refusal answered with a code, for the methods that answer no JSON: its text names the code alone.
@@ -306,7 +309,10 @@ func (self *SidecarCalendar) SetLink(requestJson string) error {
 		}
 		args := sidecarCalendarLinkArgs(request)
 		defer clear(args.Secret)
-		_, err = local.SaveCalendarLink(self.ctx(), args, true)
+		err = self.linkListeners.mutate(func() error {
+			_, err := local.SaveCalendarLink(self.ctx(), args, true)
+			return err
+		})
 		if code := sidecarCalendarRefusalCode(err); code != "" {
 			return &sidecarCalendarRefusalError{code: code}
 		}
@@ -332,7 +338,10 @@ func (self *SidecarCalendar) RemoveLink(label string) error {
 			}
 			return sidecarCalendarAnswerError(answer)
 		}
-		_, err = local.RemoveCalendarLink(self.ctx(), label, true)
+		err = self.linkListeners.mutate(func() error {
+			_, err := local.RemoveCalendarLink(self.ctx(), label, true)
+			return err
+		})
 		if code := sidecarCalendarRefusalCode(err); code != "" {
 			return &sidecarCalendarRefusalError{code: code}
 		}
@@ -358,7 +367,10 @@ func (self *SidecarCalendar) SetDefault(label string) error {
 			}
 			return sidecarCalendarAnswerError(answer)
 		}
-		_, err = local.SetDefaultCalendarLink(self.ctx(), label, true)
+		err = self.linkListeners.mutate(func() error {
+			_, err := local.SetDefaultCalendarLink(self.ctx(), label, true)
+			return err
+		})
 		if code := sidecarCalendarRefusalCode(err); code != "" {
 			return &sidecarCalendarRefusalError{code: code}
 		}
