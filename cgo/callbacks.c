@@ -1373,6 +1373,13 @@ void urnet_invoke_sidecar_bytes(urnet_sidecar_bytes_cb cb, void* user_data, cons
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

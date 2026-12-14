@@ -1563,6 +1563,7 @@ urnet_short_ss58 <- ShortSs58
 urnet_sidecar_ack_disclosure <- Sidecar.AckDisclosure
 urnet_sidecar_ack_disclosure_shown <- Sidecar.AckDisclosureShown
 urnet_sidecar_ack_network_disclosure <- Sidecar.AckNetworkDisclosure
+urnet_sidecar_add_components_listener <- Sidecar.AddComponentsListener
 urnet_sidecar_add_disclosures_listener <- Sidecar.AddDisclosuresListener
 urnet_sidecar_add_event_listener <- Sidecar.AddEventListener
 urnet_sidecar_agents <- Sidecar.Agents
@@ -1966,7 +1967,7 @@ urnet_widget_unpaid_data_provided_for_provider_status <- WidgetUnpaidDataProvide
 urnet_write_heap_profile <- WriteHeapProfile
 urnet_write_heap_profile_for_diag <- WriteHeapProfileForDiag
 
-== skipped (1727) ==
+== skipped (1728) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountEpoch: data: crosses as json
@@ -3332,6 +3333,7 @@ SidecarCarriedConfigRecordList: data: crosses as json
 SidecarCleanupList: data: crosses as json
 SidecarCleanupWorker: data: crosses as json
 SidecarCleanupWorkerList: data: crosses as json
+SidecarComponentsListener: callback interface: crosses as c function pointer
 SidecarConnectHost: skipped: an app's compute host; see Sidecar.SetConnectHost
 SidecarConnectedAppsListener: callback interface: crosses as c function pointer
 SidecarDevice: data: crosses as json
