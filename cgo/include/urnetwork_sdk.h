@@ -1539,6 +1539,8 @@ typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarComponentsListener */
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
+/* SidecarConnectListener */
+typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_json);
 /* SidecarConnectedAppsListener */
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);
 /* SidecarDirectoryListener */
@@ -3380,9 +3382,14 @@ char* urnet_sidecar_connected_apps_state(uint64_t self, char** out_error);
 
 /* ----- SidecarConnections ----- */
 
+bool urnet_sidecar_connections_add_feature(uint64_t self, const char* label, const char* feature, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
+bool urnet_sidecar_connections_answer(uint64_t self, const char* request_id, const char* answer_json, char** out_error);
+bool urnet_sidecar_connections_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
+bool urnet_sidecar_connections_disconnect(uint64_t self, const char* label, char** out_error);
 char* urnet_sidecar_connections_list(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services(uint64_t self, char** out_error);
 char* urnet_sidecar_connections_services_with_disclosures(uint64_t self, const char* locale, char** out_error);
+bool urnet_sidecar_connections_use_here(uint64_t self, const char* label, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 
 /* ----- SidecarDirectory ----- */
 
