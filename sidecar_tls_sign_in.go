@@ -1,0 +1,884 @@
+//go:build !ios_extension && !js
+
+// A public name's sign-in (DESIGN-UI.md's BR5; DESIGN.md §13.7, §13.10; owner decisions 811 to 813; the TLS-SIGNIN
+// plan's T11 and section 5): TlsSignIn(), made once per Sidecar, over the core's sign-in operations on the local
+// backend (the root's tls_publish_rules.go: TlsSignInState, SetTlsRoutes and SetTlsInvites) and over ur daemon's
+// tls.sign_in_state, tls.set_routes and tls.set_invites on the remote one (daemon_tls.go), the operations
+// `ur bridge public-tls` runs, so a desktop app shows what its daemon keeps. Every structure is JSON text.
+//
+//	State()                        the network's public names as last read, at once and never waiting on the core:
+//	                               may_edit_rules, whether this device is a config writer and so may set routes and
+//	                               invites, and endpoints, each with its name (tls/<port>/<host>), host, port, url,
+//	                               published (this device publishes it), granted and agreed (the network's rules
+//	                               grant it, every grant alike), audience, app_mode, open_routes, visitor_pays,
+//	                               expires_ms, and its routes ([{prefix, mode}], "/" required where the table sets
+//	                               none) and invites as this device compiled them. A read that failed lists no
+//	                               endpoints and carries unavailable's code and message
+//	Refresh()                      reads the names again in the background; the listeners hear a change
+//	AddListener(listener)          OnTlsSignInChanged once a read differs from the one before: after Refresh, an
+//	                               action, a change of network, and every RefreshInterval while a listener is held;
+//	                               on a Go thread
+//	SetRoutes(name, routesJson)    the endpoint's whole route table, [{"prefix", "mode"}] with mode required,
+//	                               optional or public, which this device's config writer saves in the tls block
+//	SetInvites(name, emailsJson)   the endpoint's whole invite list, ["<email>"], saved the same way
+//	SetSignIn(name, audience, visitorsPay)
+//	                               re-files this device's publish of name with a new audience and visitors-pay mode;
+//	                               not built: see unbuilt below
+//
+// The writes are the person's confirmed act in the app's UI (D-CORE-13): the local core gets SidecarActConfirmed, and
+// the daemon the Confirm call sent confirmed. Each acts only on a name the latest read lists for the network the
+// Sidecar acts on now. The daemon's calls name that network, so the daemon acts on no other; the local core saves for
+// its own network, which no call names, so a change of network in the instant between that check and the core's save
+// is answered wrong_network after the save rather than refused before it. An action answers {"ok": true, "rules":
+// "saved" or "unchanged", "grant_needed"?} or {"ok": false, "code", "message"}, the code one of:
+//
+//	request            the call's arguments do not parse
+//	invalid            a name, route or invite the tls block refuses (the core's ErrTlsSignInRulesInvalid)
+//	not_config_writer  this device is no config writer: nothing was saved, and an admin's device sets the rules;
+//	                   until then the front serves every route required
+//	stale              no read of the current network's names stands: the network changed, or none was read yet
+//	unknown_name       the latest read lists no such name
+//	not_publisher      SetSignIn on a name this device does not publish
+//	unbuilt            SetSignIn on a name this device publishes: the re-file waits on the approved atomic grant
+//	                   replacement and the visitors-pay Off cutover (T11's build order; the sidecar tracks
+//	                   tls-signin-br5-refile and tls-signin-br5-charge-off), so nothing is filed or changed
+//	wrong_network      the network changed while the call ran, or the daemon acts on no network of that id
+//	unsupported        the daemon predates these methods
+//	unavailable        no verified config to read, no core or daemon, a failed save, or an answer that does not
+//	                   parse
+//	closed             the Sidecar closed; a write the close ended may still have saved
+//
+// grant_needed says the routes open a route the name's grant carries no open_routes for, so the front serves every
+// route required until a sign-in change of the name asks for it. A write answers once the core or the daemon has,
+// and the names are read again. The state and the answers carry names, routes and invites, never a token, a grant's
+// bytes or a key; an answer's message is the sdk's own, never an error's text; and nothing here logs a name, an
+// invite, an email or an address (I-7, I-13). The screens are the UI developer's (QD-1481). Safe for concurrent use.
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+// Hears a changed sign-in state on a Go thread. A listener may close its own subscription. A listener that also has
+// TlsSignInListenerDetached() hears that once, when its subscription retires: no change is admitted after it, though
+// one admitted before may still be running.
+type SidecarTlsSignInListener interface {
+	OnTlsSignInChanged()
+}
+
+// The read and write bound, and the cadence while the screen holds a listener.
+type sidecarTlsSignInSettings struct {
+	// The bound on one read or write of the core or the daemon.
+	CallTimeout time.Duration
+	// How often the names are read again while a listener is held, which is how another device's change of the rules
+	// or of a publish shows; non-positive reads only on Refresh, an action and a change of network.
+	RefreshInterval time.Duration
+}
+
+// The screen's normal call bound and refresh cadence, Connected apps' own.
+func defaultSidecarTlsSignInSettings() sidecarTlsSignInSettings {
+	return sidecarTlsSignInSettings{CallTimeout: 30 * time.Second, RefreshInterval: time.Minute}
+}
+
+// The codes of the file header's list.
+const (
+	sidecarTlsSignInCodeRequest         = "request"
+	sidecarTlsSignInCodeInvalid         = "invalid"
+	sidecarTlsSignInCodeNotConfigWriter = "not_config_writer"
+	sidecarTlsSignInCodeStale           = "stale"
+	sidecarTlsSignInCodeUnknownName     = "unknown_name"
+	sidecarTlsSignInCodeNotPublisher    = "not_publisher"
+	sidecarTlsSignInCodeUnbuilt         = "unbuilt"
+	sidecarTlsSignInCodeWrongNetwork    = "wrong_network"
+	sidecarTlsSignInCodeUnsupported     = "unsupported"
+	sidecarTlsSignInCodeUnavailable     = "unavailable"
+	sidecarTlsSignInCodeClosed          = "closed"
+)
+
+// The daemon's sign-in methods, as daemon_tls.go names them. That file builds on the desktop legs alone, so the sdk
+// keeps its own copies, which TestSidecarTlsSignInRemoteMethodsMatchTheDaemon holds to its source.
+const (
+	sidecarControlMethodTlsSignInState = "tls.sign_in_state"
+	sidecarControlMethodTlsSetRoutes   = "tls.set_routes"
+	sidecarControlMethodTlsSetInvites  = "tls.set_invites"
+)
+
+// The daemon's code for a method whose handler failed, its message the handler's error (the root's DaemonRpcFailed).
+const sidecarControlCodeFailed = -32002
+
+// tls.sign_in_state's params, as DaemonTlsSignInStateParams writes them; the daemon reads params strictly.
+type sidecarControlTlsSignInStateParams struct {
+	Network string `json:"network,omitempty"`
+}
+
+// tls.set_routes's params, as DaemonTlsSetRoutesParams writes them.
+type sidecarControlTlsSetRoutesParams struct {
+	Network string                   `json:"network,omitempty"`
+	Name    string                   `json:"name"`
+	Routes  []sidecar.TlsSignInRoute `json:"routes"`
+}
+
+// tls.set_invites's params, as DaemonTlsSetInvitesParams writes them.
+type sidecarControlTlsSetInvitesParams struct {
+	Network string   `json:"network,omitempty"`
+	Name    string   `json:"name"`
+	Invites []string `json:"invites"`
+}
+
+var (
+	// What the core answers once its Sidecar is gone.
+	errSidecarTlsSignInNoCore = errors.New("tls sign-in: this Sidecar has no core, local or remote")
+	// A read whose answer is not the state the wire promises.
+	errSidecarTlsSignInAnswer = errors.New("tls sign-in: the answer was invalid")
+	// Arguments that are not one JSON value of the shape the call takes.
+	errSidecarTlsSignInRequest = errors.New("tls sign-in: the request is malformed")
+)
+
+// What the controller reads and writes: the local core, the daemon, or a test's. network is the network the call acts
+// on as the scope read it: the daemon's calls name it, and the local core acts on its own, the one the scope read.
+type sidecarTlsSignInCore interface {
+	// The network's names with their grants and rules.
+	state(ctx context.Context, network string) (*sidecar.TlsSignInState, error)
+	// Sets name's whole route table, the person having confirmed it in the app's UI.
+	setRoutes(ctx context.Context, network string, name string, routes []sidecar.TlsSignInRoute) (*sidecar.TlsSignInRulesResult, error)
+	// Sets name's whole invite list, the same way.
+	setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error)
+}
+
+// The sign-in core and the network reader of a Sidecar's backends: the local core's, the daemon's, or none once it
+// closed. Called with the Sidecar's stateLock held, so it reads the fields directly.
+func sidecarTlsSignInCoreOfWithLock(self *Sidecar) (sidecarTlsSignInCore, func() (string, uint64)) {
+	switch {
+	case self.closed:
+	case self.local != nil:
+		return &sidecarTlsSignInLocalCore{local: self.local}, sidecarConnectedAppsLocalNetwork(self.local)
+	case self.remote != nil:
+		return &sidecarTlsSignInRemoteCore{remote: self.remote}, sidecarTlsSignInRemoteNetwork(self.remote)
+	}
+	return &sidecarTlsSignInNoCore{}, func() (string, uint64) { return "", 0 }
+}
+
+// The local core's side: its sign-in operations, each write the person's confirmed act (D-CORE-13).
+type sidecarTlsSignInLocalCore struct {
+	local *sidecar.Sidecar
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInLocalCore) state(ctx context.Context, network string) (*sidecar.TlsSignInState, error) {
+	return self.local.TlsSignInState()
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInLocalCore) setRoutes(ctx context.Context, network string, name string, routes []sidecar.TlsSignInRoute) (*sidecar.TlsSignInRulesResult, error) {
+	return self.local.SetTlsRoutes(ctx, name, routes, sidecar.SidecarActConfirmed)
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInLocalCore) setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error) {
+	return self.local.SetTlsInvites(ctx, name, invites, sidecar.SidecarActConfirmed)
+}
+
+// The daemon's side: its tls methods on the network the call names, the writes sent confirmed.
+type sidecarTlsSignInRemoteCore struct {
+	remote sidecarBackend
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInRemoteCore) state(ctx context.Context, network string) (*sidecar.TlsSignInState, error) {
+	reply := &sidecar.TlsSignInState{}
+	params := &sidecarControlTlsSignInStateParams{Network: network}
+	if err := self.remote.call(ctx, sidecarControlMethodTlsSignInState, params, false, reply); err != nil {
+		return nil, err
+	}
+	return reply, nil
+}
+
+// See sidecarTlsSignInCore: the Confirm method, sent confirmed.
+func (self *sidecarTlsSignInRemoteCore) setRoutes(ctx context.Context, network string, name string, routes []sidecar.TlsSignInRoute) (*sidecar.TlsSignInRulesResult, error) {
+	reply := &sidecar.TlsSignInRulesResult{}
+	params := &sidecarControlTlsSetRoutesParams{Network: network, Name: name, Routes: routes}
+	if err := self.remote.call(ctx, sidecarControlMethodTlsSetRoutes, params, true, reply); err != nil {
+		return nil, err
+	}
+	return reply, nil
+}
+
+// See sidecarTlsSignInCore: the Confirm method, sent confirmed.
+func (self *sidecarTlsSignInRemoteCore) setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error) {
+	reply := &sidecar.TlsSignInRulesResult{}
+	params := &sidecarControlTlsSetInvitesParams{Network: network, Name: name, Invites: invites}
+	if err := self.remote.call(ctx, sidecarControlMethodTlsSetInvites, params, true, reply); err != nil {
+		return nil, err
+	}
+	return reply, nil
+}
+
+// A closed Sidecar's side: it reads and writes nothing.
+type sidecarTlsSignInNoCore struct{}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInNoCore) state(ctx context.Context, network string) (*sidecar.TlsSignInState, error) {
+	return nil, errSidecarTlsSignInNoCore
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInNoCore) setRoutes(ctx context.Context, network string, name string, routes []sidecar.TlsSignInRoute) (*sidecar.TlsSignInRulesResult, error) {
+	return nil, errSidecarTlsSignInNoCore
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInNoCore) setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error) {
+	return nil, errSidecarTlsSignInNoCore
+}
+
+// The paired network the daemon's calls name, its revision moving each time the pairing names another. Sampled under
+// the controller's stateLock, as the local reader is.
+func sidecarTlsSignInRemoteNetwork(remote sidecarBackend) func() (string, uint64) {
+	var selected string
+	var revision uint64
+	return func() (string, uint64) {
+		if current := sidecarSupportNetwork(remote); current != selected {
+			selected = current
+			revision++
+		}
+		return selected, revision
+	}
+}
+
+// The network a read or an action runs under, the revision moving each time it changes.
+type sidecarTlsSignInScope struct {
+	networkId       string
+	networkRevision uint64
+}
+
+// What a read or an action captured as it began.
+type sidecarTlsSignInCall struct {
+	scope        sidecarTlsSignInScope
+	readRevision uint64
+}
+
+// State as the app reads it: the core's sign-in state, as tls.sign_in_state also answers it, and why it is absent.
+type sidecarTlsSignInState struct {
+	MayEditRules bool                         `json:"may_edit_rules"`
+	Endpoints    []*sidecar.TlsSignInEndpoint `json:"endpoints"`
+	Unavailable  *sidecarTlsSignInUnavailable `json:"unavailable,omitempty"`
+}
+
+// Why the names are absent.
+type sidecarTlsSignInUnavailable struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+const sidecarTlsSignInEmptyStateJson = `{"may_edit_rules":false,"endpoints":[]}`
+
+// A state with no names.
+func sidecarTlsSignInEmptyState() *sidecarTlsSignInState {
+	return &sidecarTlsSignInState{Endpoints: []*sidecar.TlsSignInEndpoint{}}
+}
+
+// An action's answer (the file header's).
+type sidecarTlsSignInAnswer struct {
+	Ok          bool   `json:"ok"`
+	Rules       string `json:"rules,omitempty"`
+	GrantNeeded bool   `json:"grant_needed,omitempty"`
+	Code        string `json:"code,omitempty"`
+	Message     string `json:"message,omitempty"`
+}
+
+// The view controller of a Sidecar's public names' sign-in (the file header's).
+type SidecarTlsSignIn struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	core     sidecarTlsSignInCore
+	settings sidecarTlsSignInSettings
+	after    func(time.Duration) <-chan time.Time
+	wake     chan struct{}
+	changed  chan struct{}
+
+	closeOnce sync.Once
+
+	stateLock sync.Mutex
+	owner     *Sidecar
+	network   func() (string, uint64)
+	// moves at each write, so a read that crossed one publishes nothing
+	readRevision uint64
+	stateScope   sidecarTlsSignInScope
+	state        *sidecarTlsSignInState
+	stateJson    string
+	// state is a read that succeeded under stateScope, which an action checks its name against
+	stateRead bool
+	listeners map[*sidecarTlsSignInListen]struct{}
+
+	removeLocalWatch func()
+}
+
+// One subscription. Two registrations of one listener close independently.
+type sidecarTlsSignInListen struct {
+	listener SidecarTlsSignInListener
+	retired  atomic.Bool
+}
+
+// Stops admission and lets an owning adapter, as the C exports' is, begin releasing what it holds.
+func (self *sidecarTlsSignInListen) retire() {
+	if self.retired.Swap(true) {
+		return
+	}
+	if owner, ok := self.listener.(interface{ TlsSignInListenerDetached() }); ok {
+		connect.HandleError(owner.TlsSignInListenerDetached)
+	}
+}
+
+// The public names' sign-in controller for this Sidecar. The same handle is returned after Close.
+func (self *Sidecar) TlsSignIn() *SidecarTlsSignIn {
+	tlsSignIn, _ := traceWithReturn(func() *SidecarTlsSignIn {
+		tlsSignIn, local := func() (*SidecarTlsSignIn, *sidecar.Sidecar) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.tlsSignIn != nil {
+				return self.tlsSignIn, nil
+			}
+			core, network := sidecarTlsSignInCoreOfWithLock(self)
+			tlsSignIn := newSidecarTlsSignIn(self.ctx, self, core, network, defaultSidecarTlsSignInSettings())
+			self.tlsSignIn = tlsSignIn
+			if self.closed {
+				tlsSignIn.cancel()
+				return tlsSignIn, nil
+			}
+			return tlsSignIn, self.local
+		}()
+		if local != nil {
+			tlsSignIn.watchLocalSelection(local)
+		}
+		return tlsSignIn
+	})
+	return tlsSignIn
+}
+
+// Reads the network again at each core state event, so an enrollment clears the former network's names at once.
+func (self *SidecarTlsSignIn) watchLocalSelection(local *sidecar.Sidecar) {
+	wake := make(chan struct{}, 1)
+	remove := local.AddEventCallback(func(event sidecar.SidecarEvent) {
+		if event.Kind == sidecar.SidecarEventState {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
+	})
+	attached := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closedWithLock() {
+			return false
+		}
+		self.removeLocalWatch = remove
+		return true
+	}()
+	if !attached {
+		remove()
+		return
+	}
+	go connect.HandleError(func() {
+		// subscribed before the first read, so an enrollment during attachment is seen
+		for {
+			self.refreshScope(false)
+			select {
+			case <-self.ctx.Done():
+				return
+			case <-wake:
+			}
+		}
+	})
+}
+
+// Starts the view's workers. network reads the selected network and its revision without a call.
+func newSidecarTlsSignIn(ctx context.Context, owner *Sidecar, core sidecarTlsSignInCore, network func() (string, uint64),
+	settings sidecarTlsSignInSettings) *SidecarTlsSignIn {
+	return newSidecarTlsSignInWith(ctx, owner, core, network, settings, time.After)
+}
+
+// Lets tests drive the listener refresh cadence.
+func newSidecarTlsSignInWith(ctx context.Context, owner *Sidecar, core sidecarTlsSignInCore, network func() (string, uint64),
+	settings sidecarTlsSignInSettings, after func(time.Duration) <-chan time.Time) *SidecarTlsSignIn {
+	ctx, cancel := context.WithCancel(ctx)
+	tlsSignIn := &SidecarTlsSignIn{
+		ctx: ctx, cancel: cancel, core: core, settings: settings, after: after,
+		wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
+		owner: owner, network: network, state: sidecarTlsSignInEmptyState(), stateJson: sidecarTlsSignInEmptyStateJson,
+		listeners: map[*sidecarTlsSignInListen]struct{}{},
+	}
+	go connect.HandleError(func() {
+		defer tlsSignIn.close()
+		tlsSignIn.run()
+	})
+	go connect.HandleError(tlsSignIn.notify)
+	return tlsSignIn
+}
+
+// Ends the view, its reads and its listeners.
+func (self *SidecarTlsSignIn) close() {
+	var listens []*sidecarTlsSignInListen
+	self.closeOnce.Do(func() {
+		self.cancel()
+		removeLocalWatch := func() func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			removeLocalWatch := self.removeLocalWatch
+			self.removeLocalWatch = nil
+			self.owner = nil
+			self.network = nil
+			self.stateScope = sidecarTlsSignInScope{}
+			self.state, self.stateJson, self.stateRead = sidecarTlsSignInEmptyState(), sidecarTlsSignInEmptyStateJson, false
+			for listen := range self.listeners {
+				listens = append(listens, listen)
+			}
+			clear(self.listeners)
+			return removeLocalWatch
+		}()
+		if removeLocalWatch != nil {
+			removeLocalWatch()
+		}
+	})
+	for _, listen := range listens {
+		listen.retire()
+	}
+}
+
+// Whether the view or its Sidecar closed. The view takes its stateLock before the Sidecar's, which Sidecar.Close and
+// TlsSignIn release before they reach the view.
+func (self *SidecarTlsSignIn) closedWithLock() bool {
+	if self.ctx.Err() != nil {
+		return true
+	}
+	if owner := self.owner; owner != nil {
+		owner.stateLock.Lock()
+		closed := owner.closed
+		owner.stateLock.Unlock()
+		if closed {
+			return true
+		}
+	}
+	return self.ctx.Err() != nil
+}
+
+// The network the Sidecar acts on now, with stateLock held.
+func (self *SidecarTlsSignIn) scopeWithLock() sidecarTlsSignInScope {
+	if self.network == nil {
+		return sidecarTlsSignInScope{}
+	}
+	networkId, networkRevision := self.network()
+	return sidecarTlsSignInScope{networkId: networkId, networkRevision: networkRevision}
+}
+
+// Keeps a changed state and wakes the listeners' worker. The caller holds stateLock.
+func (self *SidecarTlsSignIn) setStateWithLock(scope sidecarTlsSignInScope, state *sidecarTlsSignInState, read bool) {
+	stateJson := sidecarTlsSignInEmptyStateJson
+	if encoded, err := json.Marshal(state); err == nil {
+		stateJson = string(encoded)
+	} else {
+		state, read = sidecarTlsSignInEmptyState(), false
+	}
+	changed := self.stateScope != scope || self.stateJson != stateJson
+	self.stateScope, self.state, self.stateJson, self.stateRead = scope, state, stateJson, read
+	if changed {
+		select {
+		case self.changed <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Wakes the read worker without waiting for a read in flight.
+func (self *SidecarTlsSignIn) queueRefresh() {
+	select {
+	case self.wake <- struct{}{}:
+	default:
+	}
+}
+
+// The latest sign-in state as JSON (the file header's State). A change of network not read yet answers no names and
+// asks for a read.
+func (self *SidecarTlsSignIn) State() (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closedWithLock() {
+		return sidecarTlsSignInEmptyStateJson, nil
+	}
+	if self.scopeWithLock() != self.stateScope {
+		self.queueRefresh()
+		return sidecarTlsSignInEmptyStateJson, nil
+	}
+	return self.stateJson, nil
+}
+
+// Asks the worker for a read, clearing the names first where the network changed.
+func (self *SidecarTlsSignIn) Refresh() {
+	self.refreshScope(true)
+}
+
+// Clears the names when the network changed and asks for a read then, or always with force.
+func (self *SidecarTlsSignIn) refreshScope(force bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closedWithLock() {
+		return
+	}
+	if scope := self.scopeWithLock(); scope != self.stateScope {
+		self.setStateWithLock(scope, sidecarTlsSignInEmptyState(), false)
+		force = true
+	}
+	if force {
+		self.queueRefresh()
+	}
+}
+
+// Listens for changes and asks for a read. Closing the subscription retires it at once.
+func (self *SidecarTlsSignIn) AddListener(listener SidecarTlsSignInListener) Sub {
+	listen := &sidecarTlsSignInListen{listener: listener}
+	added := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if listener == nil || self.closedWithLock() {
+			return false
+		}
+		self.listeners[listen] = struct{}{}
+		return true
+	}()
+	if !added {
+		listen.retire()
+		return newSub(func() {})
+	}
+	self.Refresh()
+	return newSub(func() {
+		listen.retire()
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		delete(self.listeners, listen)
+	})
+}
+
+// Whether a screen still holds a listener.
+func (self *SidecarTlsSignIn) listening() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return 0 < len(self.listeners)
+}
+
+// Reads once per wake, and on the cadence while a screen holds a listener.
+func (self *SidecarTlsSignIn) run() {
+	for self.ctx.Err() == nil {
+		var tick <-chan time.Time
+		if 0 < self.settings.RefreshInterval && self.listening() {
+			tick = self.after(self.settings.RefreshInterval)
+		}
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.wake:
+		case <-tick:
+			if !self.listening() {
+				continue
+			}
+		}
+		self.refresh()
+	}
+}
+
+// What a read or an action runs under: the network now and the read revision; false once closed. A change of network
+// found here clears the former network's names first.
+func (self *SidecarTlsSignIn) capture() (sidecarTlsSignInCall, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closedWithLock() {
+		return sidecarTlsSignInCall{}, false
+	}
+	scope := self.scopeWithLock()
+	if scope != self.stateScope {
+		self.setStateWithLock(scope, sidecarTlsSignInEmptyState(), false)
+	}
+	return sidecarTlsSignInCall{scope: scope, readRevision: self.readRevision}, true
+}
+
+// Reads the names and keeps them if neither a change of network nor a write crossed the read.
+func (self *SidecarTlsSignIn) refresh() {
+	call, live := self.capture()
+	if !live {
+		return
+	}
+	read, err := func() (*sidecar.TlsSignInState, error) {
+		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		defer cancel()
+		return self.core.state(ctx, call.scope.networkId)
+	}()
+	var state *sidecarTlsSignInState
+	if err == nil {
+		var valid bool
+		if state, valid = sidecarTlsSignInStateOf(read); !valid {
+			err = errSidecarTlsSignInAnswer
+		}
+	}
+	if err != nil {
+		code, message := sidecarTlsSignInRefusalOf(err)
+		state = sidecarTlsSignInEmptyState()
+		state.Unavailable = &sidecarTlsSignInUnavailable{Code: code, Message: message}
+	}
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.closedWithLock() {
+			return
+		}
+		if self.readRevision != call.readRevision || self.scopeWithLock() != call.scope {
+			// a write or a change of network crossed the read: the read this asks for carries it
+			self.queueRefresh()
+			return
+		}
+		self.setStateWithLock(call.scope, state, err == nil)
+	}()
+}
+
+// Tells the listeners of the newest state on this worker's Go thread, never while a read waits on the core.
+func (self *SidecarTlsSignIn) notify() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.changed:
+		}
+		scope, listens := func() (sidecarTlsSignInScope, []*sidecarTlsSignInListen) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			listens := make([]*sidecarTlsSignInListen, 0, len(self.listeners))
+			for listen := range self.listeners {
+				listens = append(listens, listen)
+			}
+			return self.stateScope, listens
+		}()
+		for _, listen := range listens {
+			admitted := func() bool {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				_, present := self.listeners[listen]
+				// closed first, as it may wait on the Sidecar's lock, and the network sampled after
+				return present && !self.closedWithLock() && self.scopeWithLock() == scope
+			}()
+			if admitted && !listen.retired.Load() {
+				connect.HandleError(listen.listener.OnTlsSignInChanged)
+			}
+		}
+	}
+}
+
+// The state a read answered, checked as the wire promises: endpoints listed, each named tls/<port>/<host> after its
+// own host and port; false otherwise. The endpoints are copies, an absent route or invite list read as empty.
+func sidecarTlsSignInStateOf(read *sidecar.TlsSignInState) (*sidecarTlsSignInState, bool) {
+	if read == nil || read.Endpoints == nil {
+		return nil, false
+	}
+	state := &sidecarTlsSignInState{MayEditRules: read.MayEditRules, Endpoints: make([]*sidecar.TlsSignInEndpoint, 0, len(read.Endpoints))}
+	for _, endpoint := range read.Endpoints {
+		if endpoint == nil || endpoint.Host == "" || endpoint.Port <= 0 ||
+			endpoint.Name != "tls/"+strconv.Itoa(endpoint.Port)+"/"+endpoint.Host {
+			return nil, false
+		}
+		copied := *endpoint
+		copied.Routes = append([]sidecar.TlsSignInRoute{}, endpoint.Routes...)
+		copied.Invites = append([]string{}, endpoint.Invites...)
+		state.Endpoints = append(state.Endpoints, &copied)
+	}
+	return state, true
+}
+
+// The code and message of a failed read or write: the core's errors by identity, and the daemon's by its JSON-RPC
+// code and, for a failed handler, its error's text, which is the core's. The messages are the sdk's own, so no name,
+// route, invite or address an error's text held reaches the app (I-13).
+func sidecarTlsSignInRefusalOf(err error) (string, string) {
+	var refusal *sidecarControlError
+	if errors.As(err, &refusal) {
+		switch refusal.Code {
+		case sidecarControlCodeMethodNotFound:
+			return sidecarTlsSignInCodeUnsupported, "This ur daemon predates public name sign-in."
+		case sidecarControlCodeFailedPrecondition:
+			return sidecarTlsSignInCodeWrongNetwork, "The ur daemon acts on no such network."
+		case sidecarControlCodeInvalidParams:
+			return sidecarTlsSignInCodeRequest, "The ur daemon refused the request."
+		case sidecarControlCodeFailed:
+			if strings.HasPrefix(refusal.Message, sidecar.ErrTlsSignInRulesInvalid.Error()) {
+				return sidecarTlsSignInCodeInvalid, "These routes or invites cannot be saved."
+			}
+		}
+		return sidecarTlsSignInCodeUnavailable, "The ur daemon could not read or change the public names."
+	}
+	switch {
+	case errors.Is(err, sidecar.ErrTlsSignInRulesInvalid):
+		return sidecarTlsSignInCodeInvalid, "These routes or invites cannot be saved."
+	case errors.Is(err, errSidecarRemoteClosed):
+		return sidecarTlsSignInCodeClosed, "The Sidecar closed."
+	case errors.Is(err, sidecar.ErrTlsPublishUnavailable):
+		return sidecarTlsSignInCodeUnavailable, "There is no verified config to read the public names from yet."
+	case errors.Is(err, errSidecarTlsSignInAnswer):
+		return sidecarTlsSignInCodeUnavailable, "The answer was invalid."
+	}
+	return sidecarTlsSignInCodeUnavailable, "The public names could not be read or changed."
+}
+
+// A refusal's answer.
+func sidecarTlsSignInRefusal(code string, message string) *sidecarTlsSignInAnswer {
+	return &sidecarTlsSignInAnswer{Code: code, Message: message}
+}
+
+// An answer as the JSON the screen reads.
+func sidecarTlsSignInJson(answer *sidecarTlsSignInAnswer) (string, error) {
+	encoded, err := json.Marshal(answer)
+	return string(encoded), err
+}
+
+// text into value, refusing a field value does not name and anything after the one JSON value.
+func sidecarTlsSignInDecodeStrict(text string, value any) error {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return err
+	}
+	var extra json.RawMessage
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return errSidecarTlsSignInRequest
+	}
+	return nil
+}
+
+// What an action on name runs under and the endpoint the latest read lists under that name, or the action's refusal:
+// closed, no name, no read of the current network's names (stale), or a name that read does not list (unknown_name).
+func (self *SidecarTlsSignIn) admit(name string) (sidecarTlsSignInCall, *sidecar.TlsSignInEndpoint, *sidecarTlsSignInAnswer) {
+	if name == "" {
+		return sidecarTlsSignInCall{}, nil, sidecarTlsSignInRefusal(sidecarTlsSignInCodeRequest, "Name a public name.")
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closedWithLock() {
+		return sidecarTlsSignInCall{}, nil, sidecarTlsSignInRefusal(sidecarTlsSignInCodeClosed, "The Sidecar closed.")
+	}
+	scope := self.scopeWithLock()
+	if scope != self.stateScope || !self.stateRead {
+		self.queueRefresh()
+		return sidecarTlsSignInCall{}, nil, sidecarTlsSignInRefusal(sidecarTlsSignInCodeStale,
+			"The public names were not read for this network yet. Read them again.")
+	}
+	index := slices.IndexFunc(self.state.Endpoints, func(endpoint *sidecar.TlsSignInEndpoint) bool {
+		return endpoint.Name == name
+	})
+	if index < 0 {
+		return sidecarTlsSignInCall{}, nil, sidecarTlsSignInRefusal(sidecarTlsSignInCodeUnknownName, "This network lists no such public name.")
+	}
+	return sidecarTlsSignInCall{scope: scope, readRevision: self.readRevision}, self.state.Endpoints[index], nil
+}
+
+// Runs a rules write the person confirmed on name, a name the latest read of the current network lists, and reads the
+// names again. The answer is the write's, or closed or wrong_network where the Sidecar closed or the network changed
+// while it ran.
+func (self *SidecarTlsSignIn) write(name string, run func(ctx context.Context, network string) (*sidecar.TlsSignInRulesResult, error)) (string, error) {
+	call, _, refusal := self.admit(name)
+	if refusal != nil {
+		return sidecarTlsSignInJson(refusal)
+	}
+	result, err := func() (*sidecar.TlsSignInRulesResult, error) {
+		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		defer cancel()
+		return run(ctx, call.scope.networkId)
+	}()
+	// whatever the write came to, a read that crossed it publishes nothing, and a new read runs
+	closed, moved := func() (bool, bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.readRevision++
+		self.queueRefresh()
+		if self.closedWithLock() {
+			return true, false
+		}
+		return false, self.scopeWithLock() != call.scope
+	}()
+	switch {
+	case closed:
+		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeClosed, "The Sidecar closed."))
+	case err != nil:
+		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInRefusalOf(err)))
+	case moved:
+		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeWrongNetwork,
+			"The network changed during the change. Read the public names again."))
+	case result == nil:
+		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeUnavailable, "The answer was invalid."))
+	}
+	switch result.Rules {
+	case sidecar.TlsSignInRulesSaved, sidecar.TlsSignInRulesUnchanged:
+		return sidecarTlsSignInJson(&sidecarTlsSignInAnswer{Ok: true, Rules: result.Rules, GrantNeeded: result.GrantNeeded})
+	case sidecar.TlsSignInRulesNotConfigWriter:
+		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeNotConfigWriter,
+			"This device is not a config writer: an admin's device sets the rules, and until then every route stays required."))
+	}
+	return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeUnavailable, "The answer was invalid."))
+}
+
+// Sets name's whole route table (the file header's SetRoutes). routesJson is [{"prefix", "mode"}].
+func (self *SidecarTlsSignIn) SetRoutes(name string, routesJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var routes []sidecar.TlsSignInRoute
+		if err := sidecarTlsSignInDecodeStrict(routesJson, &routes); err != nil || routes == nil {
+			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeRequest, "The routes are not a list of prefixes and modes."))
+		}
+		return self.write(name, func(ctx context.Context, network string) (*sidecar.TlsSignInRulesResult, error) {
+			return self.core.setRoutes(ctx, network, name, routes)
+		})
+	})
+}
+
+// Sets name's whole invite list (the file header's SetInvites). emailsJson is ["<email>"].
+func (self *SidecarTlsSignIn) SetInvites(name string, emailsJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var invites []string
+		if err := sidecarTlsSignInDecodeStrict(emailsJson, &invites); err != nil || invites == nil {
+			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeRequest, "The invites are not a list of email addresses."))
+		}
+		return self.write(name, func(ctx context.Context, network string) (*sidecar.TlsSignInRulesResult, error) {
+			return self.core.setInvites(ctx, network, name, invites)
+		})
+	})
+}
+
+// Re-files this device's publish of name with audience and visitorsPay (the file header's SetSignIn). Not built: a
+// name this device publishes answers unbuilt, and nothing is filed or changed.
+func (self *SidecarTlsSignIn) SetSignIn(name string, audience string, visitorsPay string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		audiences := []string{
+			sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishAudienceMembersDevice, sidecar.TlsPublishAudienceLink,
+			sidecar.TlsPublishAudiencePublic, sidecar.TlsPublishAudienceAccounts, sidecar.TlsPublishAudienceInvited,
+		}
+		visitorsPays := []string{sidecar.TlsPublishVisitorPaysOff, sidecar.TlsPublishVisitorPaysAsk, sidecar.TlsPublishVisitorPaysRequired}
+		if !slices.Contains(audiences, audience) || !slices.Contains(visitorsPays, visitorsPay) {
+			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeRequest, "Name an audience and a visitors-pay mode."))
+		}
+		_, endpoint, refusal := self.admit(name)
+		if refusal != nil {
+			return sidecarTlsSignInJson(refusal)
+		}
+		if !endpoint.Published {
+			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeNotPublisher,
+				"This device does not publish this name. Change its sign-in on the device that does."))
+		}
+		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeUnbuilt,
+			"Changing a published name's sign-in is not available yet."))
+	})
+}

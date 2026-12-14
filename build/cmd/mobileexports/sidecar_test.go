@@ -65,6 +65,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarTeam",
 	// The native Connected apps screen's view controller (DESIGN-UI A5).
 	"SidecarConnectedApps",
+	// The public names' sign-in view controller (DESIGN-UI BR5).
+	"SidecarTlsSignIn",
 }
 
 // The sdk's package functions that open a Sidecar.

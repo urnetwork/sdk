@@ -184,6 +184,9 @@ type Sidecar struct {
 	team *SidecarTeam
 	// the Connected apps controller, made at the first ConnectedApps and closed with the Sidecar
 	connectedApps *SidecarConnectedApps
+	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
+	// Sidecar
+	tlsSignIn *SidecarTlsSignIn
 	// the app process's support log ring on the local backend (sidecar_support.go), nil on the remote one or where
 	// none opens
 	supportLog *sidecarSupportLog
@@ -598,6 +601,7 @@ func (self *Sidecar) Close() {
 		var search *SidecarSearch
 		var team *SidecarTeam
 		var connectedApps *SidecarConnectedApps
+		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
@@ -614,6 +618,7 @@ func (self *Sidecar) Close() {
 			search = self.search
 			team = self.team
 			connectedApps = self.connectedApps
+			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			return false
 		}()
@@ -654,6 +659,10 @@ func (self *Sidecar) Close() {
 		}
 		if connectedApps != nil {
 			connectedApps.close()
+		}
+		// and no sign-in state reaches a listener after it, a write in flight answering closed
+		if tlsSignIn != nil {
+			tlsSignIn.close()
 		}
 		// and each compute wrapper its area gives a close ends what it holds (§15.3)
 		for _, wrapper := range computeWrappers {
