@@ -197,6 +197,7 @@ pub type urnet_sidecar_approval_cb = Option<unsafe extern "C" fn(*mut c_void, *c
 pub type urnet_sidecar_burner_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_bytes_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_components_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_sidecar_connect_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_connected_apps_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_directory_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_disclosures_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -1736,9 +1737,14 @@ pub struct Raw {
     pub urnet_sidecar_connected_apps_revoke: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_connected_apps_set_api: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_sidecar_connected_apps_state: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_connections_add_feature: unsafe extern "C" fn(u64, *const c_char, *const c_char, urnet_sidecar_connect_cb, *mut c_void, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_connections_answer: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_connections_connect: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_connect_cb, *mut c_void, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_connections_disconnect: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_connections_list: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_connections_services: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_connections_services_with_disclosures: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_connections_use_here: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_connect_cb, *mut c_void, *mut *mut c_char) -> bool,
     pub urnet_sidecar_directory_announce_repo: unsafe extern "C" fn(u64, *const c_char, *const c_char, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_directory_get: unsafe extern "C" fn(u64, *const c_char) -> *mut c_char,
     pub urnet_sidecar_directory_get_repo_id: unsafe extern "C" fn(u64) -> *mut c_char,
@@ -3749,9 +3755,14 @@ impl Raw {
             urnet_sidecar_connected_apps_revoke: unsafe { *library.get(b"urnet_sidecar_connected_apps_revoke\0")? },
             urnet_sidecar_connected_apps_set_api: unsafe { *library.get(b"urnet_sidecar_connected_apps_set_api\0")? },
             urnet_sidecar_connected_apps_state: unsafe { *library.get(b"urnet_sidecar_connected_apps_state\0")? },
+            urnet_sidecar_connections_add_feature: unsafe { *library.get(b"urnet_sidecar_connections_add_feature\0")? },
+            urnet_sidecar_connections_answer: unsafe { *library.get(b"urnet_sidecar_connections_answer\0")? },
+            urnet_sidecar_connections_connect: unsafe { *library.get(b"urnet_sidecar_connections_connect\0")? },
+            urnet_sidecar_connections_disconnect: unsafe { *library.get(b"urnet_sidecar_connections_disconnect\0")? },
             urnet_sidecar_connections_list: unsafe { *library.get(b"urnet_sidecar_connections_list\0")? },
             urnet_sidecar_connections_services: unsafe { *library.get(b"urnet_sidecar_connections_services\0")? },
             urnet_sidecar_connections_services_with_disclosures: unsafe { *library.get(b"urnet_sidecar_connections_services_with_disclosures\0")? },
+            urnet_sidecar_connections_use_here: unsafe { *library.get(b"urnet_sidecar_connections_use_here\0")? },
             urnet_sidecar_directory_announce_repo: unsafe { *library.get(b"urnet_sidecar_directory_announce_repo\0")? },
             urnet_sidecar_directory_get: unsafe { *library.get(b"urnet_sidecar_directory_get\0")? },
             urnet_sidecar_directory_get_repo_id: unsafe { *library.get(b"urnet_sidecar_directory_get_repo_id\0")? },

@@ -1380,6 +1380,13 @@ void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_connect(urnet_sidecar_connect_cb cb, void* user_data, const char* result_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json);
+}
+
 void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
