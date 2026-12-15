@@ -872,7 +872,9 @@ func (self *Sidecar) Agents() *SidecarAgents {
 // The person's calendar links and events (§15.3, §23; sidecar_calendar.go).
 func (self *Sidecar) Calendar() *SidecarCalendar {
 	calendar, _ := traceWithReturn(func() *SidecarCalendar {
-		return sidecarComputeWrapperOf(self, &self.calendar, newSidecarCalendar)
+		return sidecarComputeWrapperOf(self, &self.calendar, func(args *sidecarComputeArgs) *SidecarCalendar {
+			return newSidecarCalendar(args, self)
+		})
 	})
 	return calendar
 }

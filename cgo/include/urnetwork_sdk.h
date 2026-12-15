@@ -3368,6 +3368,7 @@ char* urnet_sidecar_auto_approvals_settings(uint64_t self, char** out_error);
 /* ----- SidecarCalendar ----- */
 
 char* urnet_sidecar_calendar_check_link(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_calendar_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_calendar_links(uint64_t self, char** out_error);
 char* urnet_sidecar_calendar_links_for_member(uint64_t self, const char* expected_member_id, char** out_error);
 char* urnet_sidecar_calendar_links_to_replace(uint64_t self, const char* request_json, char** out_error);

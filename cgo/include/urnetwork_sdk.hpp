@@ -33740,6 +33740,7 @@ public:
 	SidecarCalendar() = default;
 	explicit SidecarCalendar(uint64_t h) : detail::Handle(h) {}
 	std::string checkLink(const std::string& request_json) const;
+	void connect(const std::string& request_json, SidecarConnectListener listener) const;
 	std::string links() const;
 	std::string linksForMember(const std::string& expected_member_id) const;
 	std::string linksToReplace(const std::string& request_json) const;
@@ -51573,6 +51574,23 @@ inline std::string SidecarCalendar::checkLink(const std::string& request_json) c
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarCalendar::connect(const std::string& request_json, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_calendar_connect(handle(), request_json.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_calendar_connect failed");
+	}
 }
 inline std::string SidecarCalendar::links() const {
 	char* err_c = nullptr;
