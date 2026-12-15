@@ -4874,6 +4874,9 @@ struct PacketStats {
 	int64_t BlockEgressByteCount{};
 	int64_t BlockIngressPacketCount{};
 	int64_t BlockIngressByteCount{};
+	int64_t TunnelNatUnheldIpv4DropPacketCount{};
+	int64_t TunnelNatUnheldIpv6DropPacketCount{};
+	int64_t TunnelNatUnheldOtherDropPacketCount{};
 	std::optional<TransportPacketStatsList> TransportStats;
 };
 
@@ -21182,6 +21185,9 @@ inline void to_json(nlohmann::json& j, const PacketStats& v) {
 	j["BlockEgressByteCount"] = v.BlockEgressByteCount;
 	j["BlockIngressPacketCount"] = v.BlockIngressPacketCount;
 	j["BlockIngressByteCount"] = v.BlockIngressByteCount;
+	j["TunnelNatUnheldIpv4DropPacketCount"] = v.TunnelNatUnheldIpv4DropPacketCount;
+	j["TunnelNatUnheldIpv6DropPacketCount"] = v.TunnelNatUnheldIpv6DropPacketCount;
+	j["TunnelNatUnheldOtherDropPacketCount"] = v.TunnelNatUnheldOtherDropPacketCount;
 	if (v.TransportStats) {
 		j["TransportStats"] = *v.TransportStats;
 	}
@@ -21225,6 +21231,15 @@ inline void from_json(const nlohmann::json& j, PacketStats& v) {
 	}
 	if (auto it = j.find("BlockIngressByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.BlockIngressByteCount);
+	}
+	if (auto it = j.find("TunnelNatUnheldIpv4DropPacketCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TunnelNatUnheldIpv4DropPacketCount);
+	}
+	if (auto it = j.find("TunnelNatUnheldIpv6DropPacketCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TunnelNatUnheldIpv6DropPacketCount);
+	}
+	if (auto it = j.find("TunnelNatUnheldOtherDropPacketCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TunnelNatUnheldOtherDropPacketCount);
 	}
 	if (auto it = j.find("TransportStats"); it != j.end() && !it->is_null()) {
 		TransportPacketStatsList tmp{};

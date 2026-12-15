@@ -2336,10 +2336,12 @@ func newDeviceLocalWithOverridesForPlatform(
 
 	// the platform tun sends from these addresses for the device's life, so
 	// they are held before any packet and never released; the table's cap
-	// follows the device's memory profile
-	tunnelNat := connect.NewTunnelNatWithMaxFlowCount(
-		tunnelNatMaxFlowCountForProfile(settings.MemoryTargetByteCount, settings.LowMemoryProfile),
-	)
+	// follows the device's memory profile, and the nat's line of a tun that
+	// sends before its Map goes to the device's log
+	tunnelNatSettings := connect.DefaultTunnelNatSettings()
+	tunnelNatSettings.MaxFlowCount = tunnelNatMaxFlowCountForProfile(settings.MemoryTargetByteCount, settings.LowMemoryProfile)
+	tunnelNatSettings.Log = log
+	tunnelNat := connect.NewTunnelNatWithSettings(tunnelNatSettings)
 	if _, err := tunnelNat.Map([]netip.Addr{tunnelLocalAddress, tunnelLocalAddressIpv6}); err != nil {
 		if !settings.UseExperimentalTunnelAddress {
 			connect.ReturnLocalIpv4Address(tunnelLocalAddress)
@@ -8019,6 +8021,9 @@ func addConnectPacketStats(out *connect.PacketStats, add *connect.PacketStats) {
 	out.BlockEgressByteCount += add.BlockEgressByteCount
 	out.BlockIngressPacketCount += add.BlockIngressPacketCount
 	out.BlockIngressByteCount += add.BlockIngressByteCount
+	out.TunnelNatUnheldIpv4DropPacketCount += add.TunnelNatUnheldIpv4DropPacketCount
+	out.TunnelNatUnheldIpv6DropPacketCount += add.TunnelNatUnheldIpv6DropPacketCount
+	out.TunnelNatUnheldOtherDropPacketCount += add.TunnelNatUnheldOtherDropPacketCount
 	transportStats := map[connect.TransportType]*connect.PacketStats{}
 	for transportType, stats := range out.TransportStats {
 		if stats == nil {
@@ -8107,6 +8112,10 @@ func packetStatsFlatFromConnect(packetStats *connect.PacketStats) *PacketStats {
 		BlockEgressByteCount:     packetStats.BlockEgressByteCount,
 		BlockIngressPacketCount:  packetStats.BlockIngressPacketCount,
 		BlockIngressByteCount:    packetStats.BlockIngressByteCount,
+
+		TunnelNatUnheldIpv4DropPacketCount:  packetStats.TunnelNatUnheldIpv4DropPacketCount,
+		TunnelNatUnheldIpv6DropPacketCount:  packetStats.TunnelNatUnheldIpv6DropPacketCount,
+		TunnelNatUnheldOtherDropPacketCount: packetStats.TunnelNatUnheldOtherDropPacketCount,
 	}
 }
 
