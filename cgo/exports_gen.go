@@ -26719,6 +26719,20 @@ func urnet_sidecar_unlock(self C.uint64_t, passphrase *C.char, callback_result C
 	self_.Unlock(goString(passphrase), callback_)
 }
 
+//export urnet_sidecar_unlock_with_recovery_code
+func urnet_sidecar_unlock_with_recovery_code(self C.uint64_t, words *C.uint8_t, words_len C.int32_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_unlock_with_recovery_code")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_unlock_with_recovery_code")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.UnlockWithRecoveryCode(goBytes(words, words_len), callback_)
+}
+
 //export urnet_sidecar_agents_add_listener
 func urnet_sidecar_agents_add_listener(self C.uint64_t, listener_on_agents_changed C.urnet_sidecar_agents_on_agents_changed_cb, listener_on_notification C.urnet_sidecar_agents_on_notification_cb, listener_on_thread_message C.urnet_sidecar_agents_on_thread_message_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_agents_add_listener")

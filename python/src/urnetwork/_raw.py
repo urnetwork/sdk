@@ -3080,6 +3080,8 @@ def bind(lib):
     lib.urnet_sidecar_turn_on_auth_feature.restype = c_void_p
     lib.urnet_sidecar_unlock.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_unlock.restype = None
+    lib.urnet_sidecar_unlock_with_recovery_code.argtypes = [c_uint64, POINTER(c_uint8), c_int32, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_unlock_with_recovery_code.restype = None
     lib.urnet_sidecar_agents_add_listener.argtypes = [c_uint64, urnet_sidecar_agents_on_agents_changed_cb, urnet_sidecar_agents_on_notification_cb, urnet_sidecar_agents_on_thread_message_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_agents_add_listener.restype = c_uint64
     lib.urnet_sidecar_agents_broadcast.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
