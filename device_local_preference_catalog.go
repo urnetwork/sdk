@@ -45,7 +45,7 @@ var localPreferenceCatalog = []struct {
 	{name: "can-refer", file: ".can_refer", optional: true},
 	{name: "provide-network-mode", file: ".provide_network_mode"},
 	{name: "provide-mode", file: ".provide_mode"},
-	{name: "provide-control-mode", file: ".provide_control_mode"},
+	{name: "provide-control-mode", file: provideControlModeFileName},
 }
 
 // Unknown input never becomes a filesystem name or a successful absence.
@@ -157,6 +157,13 @@ func (self *LocalState) loadPreferenceCatalogWithLock(result *DeviceLocalLoadRes
 		var value any
 		if err == nil && present {
 			value, err = decodeLocalPreference(preference.name, data)
+		}
+		if err == nil && present && preference.name == "provide-control-mode" {
+			// on the apple platforms an auto saved before the default version
+			// reads as never (provideControlModeDefaultVersion)
+			versionData, versionPresent, versionErr := self.readPreferenceBytesWithLock(provideControlModeDefaultVersionFileName)
+			defaultVersion := decodeProvideControlModeDefaultVersion(versionData, versionPresent && versionErr == nil)
+			value = provideControlModeAsSaved(value.(string), defaultVersion, self.provideControlModeAutoCarried)
 		}
 		if err != nil {
 			stage := "load " + preference.name
@@ -354,11 +361,18 @@ func (self *LocalState) saveCatalogPreferenceWithLock(name string, value any) er
 		}
 	case "dns-resolver-settings":
 		data, err = encodeDnsResolverSettingsRecord(value.(*DnsResolverSettings))
+	case "provide-control-mode":
+		data, err = encodeProvideControlModeRecord(value.(string))
 	default:
 		data, err = json.Marshal(value)
 	}
 	if err != nil {
 		return errors.New("encode saved preference")
+	}
+	if name == "provide-control-mode" {
+		// with its default version, so the choice saved here is kept
+		// (provideControlModeDefaultVersion)
+		return saveProvideControlModeRecord(data, self.writePreferenceBytesWithLock)
 	}
 	return self.writePreferenceBytesWithLock(file, data)
 }

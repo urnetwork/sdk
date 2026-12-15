@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 
@@ -87,6 +88,12 @@ type LocalState struct {
 	// providerPriorsStaleAfter; 0 means unlimited. Unexported field, not a
 	// gomobile boundary -- there is no exported setter for it in this task.
 	providerPriorsRetention time.Duration
+
+	// Whether this platform's apps saved the old auto default without a
+	// choice, so an unversioned auto reads as never
+	// (provideControlModeAutoCarriedOnPlatform). Immutable after construction;
+	// a test sets the platform it pins before any use.
+	provideControlModeAutoCarried bool
 
 	// The provider extender setting, read from `.provide_extender` once and
 	// cached after (EXTENDER.md N4), and whether the space stores one at all.
@@ -238,6 +245,8 @@ func newLocalState(ctx context.Context, localStorageHome string) *LocalState {
 		cancel:                  cancel,
 		localStorageDir:         localStorageDir,
 		providerPriorsRetention: providerPriorsStaleAfter,
+
+		provideControlModeAutoCarried: provideControlModeAutoCarriedOnPlatform(runtime.GOOS),
 
 		alwaysUseExtendersListeners:       connect.NewCallbackList[func(bool)](),
 		appearanceListeners:               connect.NewCallbackList[AppearanceChangeListener](),
@@ -1629,24 +1638,30 @@ func (self *LocalState) GetVpnInterfaceWhileOffline() bool {
 
 // Dropped while the space is signed out (local_state_sign_in.go): the apps
 // save it after the device call, which can hold past a sign-out, and a late
-// write would become the next sign-in's provide control mode.
+// write would become the next sign-in's provide control mode. The record is
+// saved with its default version (provideControlModeDefaultVersion), so the
+// choice saved here is kept.
 func (self *LocalState) SetProvideControlMode(mode ProvideControlMode) error {
-	path := filepath.Join(self.localStorageDir, ".provide_control_mode")
-	provideControlModeBytes, err := json.Marshal(mode)
+	provideControlModeBytes, err := encodeProvideControlModeRecord(mode)
 	if err != nil {
 		return err
 	}
 	return self.writeSignedIn(func() error {
-		return os.WriteFile(path, provideControlModeBytes, LocalStorageFilePermissions)
+		return saveProvideControlModeRecord(provideControlModeBytes, func(name string, data []byte) error {
+			return os.WriteFile(filepath.Join(self.localStorageDir, name), data, LocalStorageFilePermissions)
+		})
 	})
 }
 
+// On the apple platforms an auto saved before the default version, which may
+// be the old default carried along rather than a choice, reads as never
+// (provideControlModeDefaultVersion).
 func (self *LocalState) GetProvideControlMode() ProvideControlMode {
-	path := filepath.Join(self.localStorageDir, ".provide_control_mode")
+	path := filepath.Join(self.localStorageDir, provideControlModeFileName)
 	if provideControlModeBytes, err := os.ReadFile(path); err == nil {
 		var provideControlMode ProvideControlMode
 		if err := json.Unmarshal(provideControlModeBytes, &provideControlMode); err == nil {
-			return provideControlMode
+			return provideControlModeAsSaved(provideControlMode, self.provideControlModeDefaultVersion(), self.provideControlModeAutoCarried)
 		}
 	}
 	// providing is opt-in: a user with no stored choice defaults to never
