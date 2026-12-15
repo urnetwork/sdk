@@ -3108,6 +3108,8 @@ def bind(lib):
     lib.urnet_sidecar_approvals_preview_revoke_device.restype = None
     lib.urnet_sidecar_approvals_revoke_device.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_approvals_revoke_device.restype = None
+    lib.urnet_sidecar_auto_approvals_history.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_auto_approvals_history.restype = c_void_p
     lib.urnet_sidecar_auto_approvals_set_settings.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_auto_approvals_set_settings.restype = c_bool
     lib.urnet_sidecar_auto_approvals_settings.argtypes = [c_uint64, POINTER(c_void_p)]
