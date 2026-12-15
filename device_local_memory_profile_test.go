@@ -53,7 +53,16 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 	iosDevice := newSettingsOwnershipDevice(t, fixture, ios, true)
 	hostedDevice := newSettingsOwnershipDevice(t, fixture, hosted, false)
 	androidDevice := newSettingsOwnershipDevice(t, fixture, android, true)
-	if !reflect.DeepEqual(lowMemorySettingsSnapshot(iosDevice.settings), lowMemorySettingsSnapshot(hostedDevice.settings)) {
+	// iOS is the shared low profile with its own policy on top (its dial
+	// ledger and runtime reserve, applyIosDeviceLocalSettings): the shared
+	// profile with that policy builds the same queues
+	iosPolicyHosted := DefaultLowMemoryDeviceLocalSettings()
+	applyIosDeviceLocalSettings(iosPolicyHosted)
+	iosPolicyHosted.HostedIncompatible = true
+	iosPolicyHosted.AllowProvider = false
+	iosPolicyHosted.DisableLogging = true
+	iosPolicyHostedDevice := newSettingsOwnershipDevice(t, fixture, iosPolicyHosted, false)
+	if !reflect.DeepEqual(lowMemorySettingsSnapshot(iosDevice.settings), lowMemorySettingsSnapshot(iosPolicyHostedDevice.settings)) {
 		t.Fatal("actual iOS and hosted device queue policies diverged")
 	}
 	for _, device := range []*DeviceLocal{iosDevice, hostedDevice, androidDevice} {
@@ -122,28 +131,30 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		name      string
 		got, want int64
 	}{
-		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20 carriers)
-		{"dns share", device.dnsMemoryTarget.Capacity(), 2936012},
+		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20
+		// carriers), the runtime reserve (at most half the dns, client and
+		// provider shares, 10.5 MiB at 28) taken out of the first three
+		{"dns share", device.dnsMemoryTarget.Capacity(), 1468005},
 		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", memory.root.TotalByteCount(), 18035506},
-		{"client parent, providing off", memory.client.TotalByteCount(), 19084082},
+		{"transfer root", memory.root.TotalByteCount(), 8493463},
+		{"client parent, providing off", memory.client.TotalByteCount(), 9542039},
 		{"carrier budget", device.platformTransportBudget.Stats().TotalByteCount, 7340032},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units
-		{"receive leaf, logical (head)", receive.ReceiveHeadRecoveryBudget.TotalByteCount(), 1908408},
-		{"receive leaf, physical", receive.ReceiveQueueBudget.TotalByteCount(), 6679428},
+		{"receive leaf, logical (head)", receive.ReceiveHeadRecoveryBudget.TotalByteCount(), 1835008},
+		{"receive leaf, physical", receive.ReceiveQueueBudget.TotalByteCount(), 6422528},
 		{"advertised numerator", int64(numerator), 2},
 		{"advertised denominator", int64(denominator), 7},
 		{"per-sequence logical ceiling", receive.ReceiveQueueMaxByteCount, 2446677},
-		{"pack handoff", receive.PackQueueBudget.TotalByteCount(), 1908408},
+		{"pack handoff", receive.PackQueueBudget.TotalByteCount(), 1835008},
 		{"H1 receive depth", int64(receive.H1SequenceBufferSize), 224},
 		{"H1 receive slot bytes", receive.H1SequenceBufferByteCount, 152917},
 		{"receive sequence depth", int64(receive.SequenceBufferSize), 18},
 		// the send side
-		{"resend budget", send.ResendQueueBudget.TotalByteCount(), 8178892},
+		{"resend budget", send.ResendQueueBudget.TotalByteCount(), 4089445},
 		{"send sequence buffers", int64(send.SequenceBufferSize), 18},
 		{"ack buffers", int64(send.AckBufferSize), 74},
 		{"unreliable flight bytes", send.UnreliableMaximumFlightByteCount, 152917},
-		{"p2p budget", settings.WebRtcSettings.MemoryBudget.TotalByteCount(), 1651507},
+		{"p2p budget", settings.WebRtcSettings.MemoryBudget.TotalByteCount(), 1048576},
 		{"tunnel nat flows", int64(tunnelNatMaxFlowCountForProfile(target, settings.LowMemoryProfile)), 4096},
 	} {
 		if c.got != c.want {

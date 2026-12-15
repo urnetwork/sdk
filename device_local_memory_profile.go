@@ -68,10 +68,24 @@ func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
 // key share, a rejected ECH config's second handshake and the ML-DSA-87
 // platform check included. Twelve carriers kicked at once dial four at a
 // time; a burst of 20 unledgered h1 dials measured 1006 KiB at its peak. The
-// ledger comes out of the transfer root: at the 32-MiB target the root goes
-// from 20.8 to 19.8 MiB, at 24 MiB from 15.6 to 14.6 MiB.
+// dial ledger comes out of the transfer root.
+//
+// Its runtime reserve is 12 MiB. The tunnel runs its target at the Go soft
+// limit (32/32), and the admission ledger alone could fill that limit, so the
+// runtime's own memory pushed the heap over it, where the collector's CPU
+// limiter lets it pass. A host census of the iOS-profile device at 32/32
+// (three runs, 40 Mbit/s download, 10 s after start) measured, outside every
+// ledger: metadata 3.9 MiB, goroutine stacks 2.3 (3.3 at a storm's peak),
+// span slack 4.1, other runtime 1.0, 11.3 MiB in all, with 2.2 MiB of free
+// heap the scavenger returns under the limit. 12 MiB is that rounded up. It
+// comes out of the dns and transfer shares; the carriers keep their 8 MiB,
+// which sizes the windows' exits (cut with the rest, the quality window fell
+// from 6 exits to 2). The ledger is then 20 MiB of the 32: dns 1.6, transfer
+// root 9.4 beside the 1-MiB dial ledger, carriers 8.0. The ledger in use at
+// that point was 10.5, carriers' claims included.
 func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 	settings.DialMemoryByteCount = 1024 * 1024
+	settings.RuntimeReserveByteCount = 12 * 1024 * 1024
 }
 
 // The explicit host-facing constructor chooses its final low-profile target

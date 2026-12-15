@@ -41,6 +41,12 @@ func assertSyntheticFastPublicClientFactoryParity(t *testing.T, target ByteCount
 		publicSettings.ClientSettings = *connect.DefaultClientSettingsWithBufferSizeAndMemoryTarget(publicSettings.SequenceBufferSize, target)
 		publicSettings.WebRtcSettings.UseEgressOnlyIceInterfaces = true
 	}
+	if platform == "ios" {
+		// the shared low profile is iOS's with iOS's own policy on top (the
+		// dial ledger and runtime reserve): the external Fast fixture models
+		// iOS only with that policy applied
+		applyIosDeviceLocalSettings(publicSettings)
+	}
 	platformSettings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, platform)
 	publicDevice := newSyntheticFastParityDevice(t, publicSettings)
 	platformDevice := newSyntheticFastParityDevice(t, platformSettings)

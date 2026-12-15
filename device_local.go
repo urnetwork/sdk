@@ -128,9 +128,27 @@ func byteCountFraction(
 		byteCount%denominator*numerator/denominator
 }
 
+// The part of the device memory target left to the Go runtime's own memory
+// (DeviceLocalSettings.RuntimeReserveByteCount): span slack, metadata and
+// goroutine stacks, which no ledger can hold. It comes out of the dns, client
+// and provider shares, at most half of them; the carrier share keeps its
+// quarter, which sizes the windows' carriers and so their exits. Policy sized
+// by the target itself, such as the receive backing and its depth, keeps the
+// target.
+func deviceRuntimeReserveByteCount(settings *DeviceLocalSettings) ByteCount {
+	target := settings.MemoryTargetByteCount
+	if target <= 0 || settings.RuntimeReserveByteCount <= 0 {
+		return 0
+	}
+	shareByteCount := target - byteCountFraction(target, deviceMemoryRatioPlatformTransport, deviceMemoryRatioParts)
+	return min(ByteCount(settings.RuntimeReserveByteCount), shareByteCount/2)
+}
+
 // deviceMemoryShares splits the device memory target into the dns, client,
 // and provider shares, folding the provider share into the client share
-// when the device cannot provide. A zero target returns zero shares (legacy
+// when the device cannot provide. The runtime reserve
+// (deviceRuntimeReserveByteCount) comes out of the dns, client and provider
+// shares in proportion. A zero target returns zero shares (legacy
 // process-budget scaling everywhere).
 func deviceMemoryShares(
 	settings *DeviceLocalSettings,
@@ -152,6 +170,12 @@ func deviceMemoryShares(
 		deviceMemoryRatioParts,
 	)
 	providerByteCount = byteCountFraction(target, deviceMemoryRatioProvider, deviceMemoryRatioParts)
+	if reserve := deviceRuntimeReserveByteCount(settings); 0 < reserve {
+		shareByteCount := dnsByteCount + clientByteCount + providerByteCount
+		dnsByteCount = byteCountFraction(dnsByteCount, shareByteCount-reserve, shareByteCount)
+		clientByteCount = byteCountFraction(clientByteCount, shareByteCount-reserve, shareByteCount)
+		providerByteCount = byteCountFraction(providerByteCount, shareByteCount-reserve, shareByteCount)
+	}
 	if settings.HostedIncompatible || !settings.AllowProvider {
 		clientByteCount += providerByteCount
 		providerByteCount = 0
@@ -753,6 +777,16 @@ type DeviceLocalSettings struct {
 	// set it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only dial ledger size.
 	DialMemoryByteCount int64 `json:"-"`
+	// The part of MemoryTargetByteCount left to the Go runtime's own memory,
+	// which no ledger holds: span slack, metadata and goroutine stacks. It
+	// comes out of the dns, client and provider shares, at most half of them
+	// (deviceRuntimeReserveByteCount); the carrier share keeps its quarter. So
+	// with the target at the Go soft limit, as on iOS's 32/32, the ledger and
+	// the reserve together fit the soft limit. Non-positive: no reserve. Off
+	// by default; the iOS defaults set it (applyIosDeviceLocalSettings).
+	// Go-only for now.
+	//gomobile:noexport Go-only runtime reserve.
+	RuntimeReserveByteCount int64 `json:"-"`
 	// The most clients the limited window holds under the low-memory policy
 	// (server FP2-PROTOCOL.md §7.4, D11.5). The steady-memory gate decides it
 	// before each client release, with every window filled against the
