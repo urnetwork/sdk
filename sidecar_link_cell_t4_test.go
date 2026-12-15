@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"sync"
 	"testing"
@@ -49,13 +50,27 @@ import (
 )
 
 // The VPN component's sealed forwarding store on disk, empty, under a root key of its own: where a Forwarder's rows,
-// entries and heads wait between compiles (DESIGN-DETAILS 4.2.2's store).
+// entries, heads and signing keys wait between compiles (DESIGN-DETAILS 4.2.2's store). Each record is sealed, written
+// to a temp file and renamed in as the component's is, but neither the file nor its directory is flushed: the cell
+// measures memory, and since QD-1816 a compile records each signing key its head carries as a record of its own,
+// 1,667 of them at 1,000 devices, whose two flushes (F_FULLFSYNC on darwin) took 30 to 50 ms a record on lowgo's temp
+// disk: 50 to 85 s of each 1,000-device compile, which ran the cell's compiles past their watchdog. The flushes are the
+// store's own tests' subject (device_sidecar_forward_store_test.go), and what they cost a compile is question
+// tip-link-cell-1235-forwarder-key-flushes.
 func testingLinkCellForwarderStore(t *testing.T) sidecar.ForwarderStore {
 	t.Helper()
 	files, err := newSdkForwardFileStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	unflushed := *files.ops
+	unflushed.syncFile = func(*os.File) error {
+		return nil
+	}
+	unflushed.syncDir = func(string) error {
+		return nil
+	}
+	files.ops = &unflushed
 	rootKey := make([]byte, 32)
 	if _, err := rand.Read(rootKey); err != nil {
 		t.Fatal(err)
@@ -283,7 +298,7 @@ func TestLinkCellOnTheIos32Surrogate(t *testing.T) {
 			t.Fatalf("%d devices did not compile: %+v", size.deviceCount, result)
 		}
 		live := testingLinkCellLiveAtHand(t, compileCtx, size.deviceCount)
-		t.Logf("cell=link profile=%s step=%q rows=%d estimate=%d design=%s peak=%d live=%d steady=%d state=%d took=%s within=%t (reported: 4.4's compile row on this host; the peak counts garbage not yet collected, live is the heap held at the hand)",
+		t.Logf("cell=link profile=%s step=%q rows=%d estimate=%d design=%s peak=%d live=%d steady=%d state=%d took=%s within=%t (reported: 4.4's compile row on this host; the peak counts garbage not yet collected, live is the heap held at the hand, took counts no flush)",
 			compileRow.Profile, compileRow.Step, result.RowsByteCount, result.EstimateByteCount, size.design, compileRow.PeakByteCount,
 			live, compileRow.SteadyByteCount, result.StateByteCount, result.Duration, compileRow.Within())
 	}

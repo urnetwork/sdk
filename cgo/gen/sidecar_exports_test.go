@@ -49,6 +49,8 @@ var sidecarHandleTypes = []string{
 	"SidecarSshSession",
 	"SidecarSupport",
 	"SidecarConnectedApps",
+	// the person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06)
+	"SidecarPrograms",
 }
 
 // The Go-only members, each skipped by name with its reason.
@@ -155,6 +157,50 @@ func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
 		"inline Sub SidecarConnectedApps::addListener(SidecarConnectedAppsListener listener) const",
 		"&detail::retained_sidecar_connected_apps, listener_fn.release()",
 		"delete static_cast<SidecarConnectedAppsListener*>(user_data)",
+	} {
+		if !strings.Contains(wrapper.String(), want) {
+			t.Errorf("AddListener C++ wrapper is missing %q", want)
+		}
+	}
+}
+
+// The sign-in accessor returns a handle, every action crosses as JSON text, and the listener transfers ownership only
+// through its dedicated native entry.
+func TestSidecarTlsSignInListenerTransfersNativeCapture(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const controller = "SidecarTlsSignIn"
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, controller))
+	open := testingPreferenceExport(t, g, "Sidecar", "TlsSignIn")
+	if want := "uint64_t urnet_sidecar_tls_sign_in(uint64_t self);"; open.cDecl != want {
+		t.Errorf("TlsSignIn declares %q, want %q", open.cDecl, want)
+	}
+	for method, want := range map[string]string{
+		"State":      "char* urnet_sidecar_tls_sign_in_state(uint64_t self, char** out_error);",
+		"Refresh":    "void urnet_sidecar_tls_sign_in_refresh(uint64_t self);",
+		"SetRoutes":  "char* urnet_sidecar_tls_sign_in_set_routes(uint64_t self, const char* name, const char* routes_json, char** out_error);",
+		"SetInvites": "char* urnet_sidecar_tls_sign_in_set_invites(uint64_t self, const char* name, const char* emails_json, char** out_error);",
+		"SetSignIn":  "char* urnet_sidecar_tls_sign_in_set_sign_in(uint64_t self, const char* name, const char* audience, const char* visitors_pay, char** out_error);",
+	} {
+		if export := testingPreferenceExport(t, g, controller, method); export.cDecl != want {
+			t.Errorf("%s declares %q, want %q", method, export.cDecl, want)
+		}
+	}
+	add := testingPreferenceExport(t, g, controller, "AddListener")
+	wantDeclaration := "uint64_t " + sidecarTlsSignInAddListenerCName +
+		"(uint64_t self, urnet_sidecar_tls_sign_in_cb listener_on_tls_sign_in_changed, void* listener_user_data, urnet_sidecar_tls_sign_in_cb release_user_data);"
+	if add.cDecl != wantDeclaration {
+		t.Errorf("AddListener declares %q, want %q", add.cDecl, wantDeclaration)
+	}
+	if !strings.Contains(add.goCode, "cAddSidecarTlsSignInListener(self, listener_on_tls_sign_in_changed, listener_user_data, release_user_data)") {
+		t.Error("AddListener does not pass the release hook to the native subscription")
+	}
+	var wrapper strings.Builder
+	g.hppCallable(&wrapper, add, controller)
+	for _, want := range []string{
+		"inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
+		"&detail::retained_sidecar_tls_sign_in, listener_fn.release()",
+		"delete static_cast<SidecarTlsSignInListener*>(user_data)",
 	} {
 		if !strings.Contains(wrapper.String(), want) {
 			t.Errorf("AddListener C++ wrapper is missing %q", want)
@@ -375,7 +421,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
-		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener",
+		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {
@@ -477,6 +523,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 	for _, identifier := range []string{
 		"NewSidecarLocal", "NewSidecarRemote", "Sidecar.GetApprovals", "Sidecar.ConfirmForwardingSetup", "Sidecar.SetForwardingDevice",
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
+		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
@@ -535,5 +582,23 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		if !strings.Contains(report, "\n"+name+": skipped: ") {
 			t.Errorf("the report does not skip %s by name", name)
 		}
+	}
+}
+
+// A local recovery callback can hand the consumer a secret. Unlike the
+// shared result callbacks, its generated trampoline must not echo exceptions.
+func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
+	hpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
+	_, trampoline, found := strings.Cut(hpp, "inline void private_oneshot_sidecar_result(")
+	trampoline, _, closed := strings.Cut(trampoline, "\n}\n")
+	if !found || !closed || !strings.Contains(trampoline, "delete f;") ||
+		!strings.Contains(trampoline, "urnet callback failed") || strings.Contains(trampoline, "e.what()") {
+		t.Fatal("the private one-shot trampoline must release the callback without echoing the exception")
+	}
+	_, method, found := strings.Cut(hpp, "inline void SidecarApprovals::createRecoveryCode(")
+	method, _, closed = strings.Cut(method, "\n}\n")
+	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
+		!strings.Contains(method, "nullptr") {
+		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
 	}
 }

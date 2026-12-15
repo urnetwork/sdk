@@ -1,0 +1,416 @@
+//go:build !ios_extension && !js
+
+// The person's acts on their connected services from the apps (DESIGN-COMPUTE §15.3, §25.5, §25.6, §25.7;
+// CONN-M13-10), beside List and Services (sidecar_connections.go), over the local core in process:
+//
+//	Connect(json, listener)  a new connection, json {"service", "features", "label", "egress", "app_link"}: the
+//	                         sign-in begun at once (Connector.Begin), an error naming its code where the core refuses
+//	                         (disclosure_required among them, whose text the app shows and acknowledges first, then
+//	                         asks again); then the sign-in's page run through the app's browser seam (SetConnectHost)
+//	                         and the listener told once how it ended. Features none named are every feature the
+//	                         network's policy lists for the service. app_link: an Android app's Auth Tab holds the
+//	                         verified App Link of oauth.ur.io, so the redirect is the definition's App Link; absent or
+//	                         false, its private-use scheme (§25.5's Android row, Q-CONN-6)
+//	AddFeature(label, feature, listener)
+//	                         one more feature of the connection labeled label, by the same sign-in
+//	UseHere(label, listener) the connection another platform made, made usable on this device by its own sign-in (§25.7)
+//	Disconnect(label)        the connection's tokens ended, the calendar links that name it removed with its repo
+//	                         (§25.6): what ur disconnect does once the person confirmed it, here confirmed in the app's
+//	                         UI; not_revoked where a token could not be ended, nothing removed
+//	Answer(requestId, json)  the person's answer to an agent's connection_request card (the core's oauth_request.go),
+//	                         json {"answer": "connected" | "declined" | "disclosure_required", "label"}: connected names
+//	                         the member's connection that now holds what the card asked, which the core holds it to;
+//	                         ErrConnectionRequestNotFound where no card waits under the id
+//
+// The browser seam is the one the app sets with Sidecar.SetConnectHost (sidecar_compute_host.go): its Open runs a
+// sign-in's page, on requestJson {"url", "redirect_uri", "expires_at_ms"}, answering the callback its session captured,
+// once ("" on a desktop, whose loopback takes the redirect; an error where the person left); its Authorize is Android's
+// AuthorizationClient, on {"service", "client_id", "account", "scopes", "interactive"}, answering {"access_token",
+// "expires_in_seconds", "scopes"} or {"error": "consent_required" | "account_missing" | "declined"}, which this file's
+// hand-off (sidecarConnectHostAdapter) installs as the core's ConnectAuthorizer.
+//
+// Each act is the person's in the app's UI (D-CORE-13), filed with the core as their confirmed act. The listener hears
+// the end once, as JSON: {"connection": {...}, "features_off": [...]} where the sign-in connected, else {"refusal":
+// {"code", ...}}, the daemon's shapes (oauth_daemon.go), so an app reads one shape from either. A remote backend answers
+// ErrSidecarComputeNotBuilt for every act, as for List: on a desktop with a daemon the person runs ur connect. A reading
+// for Disconnect: the plan is read and carried out in one call, so the links removed are those standing then, which
+// the app's screen lists beside the connection. Safe for concurrent use.
+
+package sdk
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+var (
+	// No browser seam to run a sign-in's page in: the app sets one with SetConnectHost first.
+	errSidecarConnectNoHost = errors.New("connections: no browser seam: the app sets one with SetConnectHost")
+	// The request's JSON does not read.
+	errSidecarConnectRequest = errors.New("connections: the request does not read")
+	// The browser seam answered no callback: the person left the sign-in.
+	errSidecarConnectLeft = fmt.Errorf("%w: the sign-in's page was left", sidecar.ErrConnectDeclined)
+)
+
+// What a sign-in tells the app, once, when it ends (see the file header).
+type SidecarConnectListener interface {
+	ConnectEnded(resultJson string)
+}
+
+// What a sign-in's page is opened on.
+type sidecarConnectOpen struct {
+	Url         string `json:"url"`
+	RedirectUri string `json:"redirect_uri"`
+	ExpiresAtMs int64  `json:"expires_at_ms"`
+}
+
+// Connect's json.
+type sidecarConnectRequest struct {
+	Service  string                   `json:"service"`
+	Features []string                 `json:"features,omitempty"`
+	Label    string                   `json:"label,omitempty"`
+	Egress   sidecar.AclComputeEgress `json:"egress,omitempty"`
+	AppLink  bool                     `json:"app_link,omitempty"`
+}
+
+func init() {
+	sidecarConnectHostAdapter = adaptSidecarConnectHost
+}
+
+// CONN-M13-10's hand-off of the app's browser seam to the local core (sidecar_compute_host.go): its Authorize installed
+// as the core's ConnectAuthorizer, nil taking the core's away. A core without the connect component has nothing to
+// take it, and refuses every sign-in as it would. The core asks Open nothing: the acts below run the sign-in's page
+// through the host themselves.
+func adaptSidecarConnectHost(local *sidecar.Sidecar, host SidecarConnectHost) {
+	var authorizer sidecar.ConnectAuthorizer
+	if host != nil {
+		authorizer = &sidecarConnectAuthorizer{host: host}
+	}
+	local.InstallConnectAuthorizer(authorizer)
+}
+
+// The browser seam the app set; nil for none.
+func (self *SidecarConnections) host() SidecarConnectHost {
+	if self.owner == nil {
+		return nil
+	}
+	host, _, _ := self.owner.computeHosts()
+	return host
+}
+
+// Google's AuthorizationClient behind the app's host (sidecar.ConnectAuthorizer).
+type sidecarConnectAuthorizer struct {
+	host SidecarConnectHost
+}
+
+// What the host's Authorize answers.
+type sidecarConnectAuthorized struct {
+	AccessToken      string   `json:"access_token"`
+	ExpiresInSeconds int64    `json:"expires_in_seconds"`
+	Scopes           []string `json:"scopes"`
+	Error            string   `json:"error"`
+}
+
+// See sidecar.ConnectAuthorizer: the request as JSON to the host, its answer read back strictly; the token's bytes
+// handed to the core, which holds them for one call.
+func (self *sidecarConnectAuthorizer) Authorize(ctx context.Context, request *sidecar.ConnectAuthorizeRequest) (*sidecar.ConnectAuthorization, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	encoded, err := json.Marshal(map[string]any{
+		"service":     request.Service,
+		"client_id":   request.ClientId,
+		"account":     request.Account,
+		"scopes":      request.Scopes,
+		"interactive": request.Interactive,
+	})
+	if err != nil {
+		return nil, err
+	}
+	answer, err := self.host.Authorize(string(encoded))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", sidecar.ErrConnectDeclined, err)
+	}
+	authorized := &sidecarConnectAuthorized{}
+	decoder := json.NewDecoder(bytes.NewReader([]byte(answer)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(authorized); err != nil {
+		return nil, fmt.Errorf("%w: the host's answer does not read", sidecar.ErrConnectDeclined)
+	}
+	switch authorized.Error {
+	case "":
+	case "consent_required":
+		return nil, sidecar.ErrConnectConsentRequired
+	case "account_missing":
+		return nil, sidecar.ErrConnectAccountMissing
+	default:
+		return nil, sidecar.ErrConnectDeclined
+	}
+	if authorized.AccessToken == "" || authorized.ExpiresInSeconds < 0 {
+		return nil, fmt.Errorf("%w: the host answered no token", sidecar.ErrConnectDeclined)
+	}
+	return &sidecar.ConnectAuthorization{
+		AccessToken: []byte(authorized.AccessToken),
+		ExpiresIn:   time.Duration(authorized.ExpiresInSeconds) * time.Second,
+		Scopes:      authorized.Scopes,
+	}, nil
+}
+
+// The Sidecar's context, which its Close ends; a Sidecar made with none, as a test makes one, never ends.
+func (self *SidecarConnections) ctx() context.Context {
+	if self.args != nil && self.args.ctx != nil {
+		return self.args.ctx
+	}
+	return context.Background()
+}
+
+// The local core, or the error that stands for it: ErrSidecarComputeNotBuilt without one, ErrSidecarClosed once its
+// owner closed (as List's read checks it).
+func (self *SidecarConnections) local() (*sidecar.Sidecar, error) {
+	if self.args == nil || self.args.local == nil {
+		return nil, ErrSidecarComputeNotBuilt
+	}
+	if self.owner != nil {
+		self.owner.stateLock.Lock()
+		closed := self.owner.closed
+		self.owner.stateLock.Unlock()
+		if err := sidecarConnectionsReadError(self.ctx(), closed); err != nil {
+			return nil, err
+		}
+	}
+	return self.args.local, nil
+}
+
+// The local core and the browser seam a sign-in runs through, refused before anything is read where either is missing.
+func (self *SidecarConnections) signIn() (*sidecar.Sidecar, SidecarConnectHost, error) {
+	local, err := self.local()
+	if err != nil {
+		return nil, nil, err
+	}
+	host := self.host()
+	if host == nil {
+		return nil, nil, errSidecarConnectNoHost
+	}
+	return local, host, nil
+}
+
+// A new connection's args for request, features the ones asked: the person's confirmed act, the private-use scheme
+// unless the app's Auth Tab holds the verified App Link.
+func sidecarConnectNewArgs(request *sidecarConnectRequest, features []string) *sidecar.ConnectArgs {
+	return &sidecar.ConnectArgs{Origin: sidecar.SidecarActConfirmed, Purpose: sidecar.ConnectPurposeNew, ServiceId: request.Service,
+		Features: features, Label: request.Label, Egress: request.Egress, AndroidScheme: !request.AppLink}
+}
+
+// A new connection, the person's act in the app (see the file header).
+func (self *SidecarConnections) Connect(requestJson string, listener SidecarConnectListener) error {
+	return traceWithError(func() error {
+		local, host, err := self.signIn()
+		if err != nil {
+			return err
+		}
+		request := &sidecarConnectRequest{}
+		decoder := json.NewDecoder(bytes.NewReader([]byte(requestJson)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(request); err != nil || request.Service == "" {
+			return errSidecarConnectRequest
+		}
+		features := request.Features
+		if len(features) == 0 {
+			services, err := local.ConnectionServices(self.ctx())
+			if err != nil {
+				return err
+			}
+			for _, service := range services {
+				if service.Id != request.Service {
+					continue
+				}
+				for _, feature := range service.Features {
+					features = append(features, feature.Name)
+				}
+			}
+		}
+		return self.begin(local, host, sidecarConnectNewArgs(request, features), listener)
+	})
+}
+
+// One more feature of the connection labeled label, the person's act in the app.
+func (self *SidecarConnections) AddFeature(label string, feature string, listener SidecarConnectListener) error {
+	return traceWithError(func() error {
+		local, host, err := self.signIn()
+		if err != nil {
+			return err
+		}
+		view, err := local.ConnectionViewByLabel(self.ctx(), label)
+		if err != nil {
+			return err
+		}
+		return self.begin(local, host, &sidecar.ConnectArgs{Origin: sidecar.SidecarActConfirmed, Purpose: sidecar.ConnectPurposeAddFeature,
+			RepoId: view.RepoId, Features: []string{feature}}, listener)
+	})
+}
+
+// The connection labeled label made usable on this device, the person's act in the app (§25.7).
+func (self *SidecarConnections) UseHere(label string, listener SidecarConnectListener) error {
+	return traceWithError(func() error {
+		local, host, err := self.signIn()
+		if err != nil {
+			return err
+		}
+		view, err := local.ConnectionViewByLabel(self.ctx(), label)
+		if err != nil {
+			return err
+		}
+		return self.begin(local, host, &sidecar.ConnectArgs{Origin: sidecar.SidecarActConfirmed, Purpose: sidecar.ConnectPurposeUseHere,
+			RepoId: view.RepoId}, listener)
+	})
+}
+
+// Begins args's sign-in, refused at once as the core refuses it, then runs it through the host on its own goroutine,
+// the listener told once how it ended.
+func (self *SidecarConnections) begin(local *sidecar.Sidecar, host SidecarConnectHost, args *sidecar.ConnectArgs, listener SidecarConnectListener) error {
+	connector, err := local.Connector()
+	if err != nil {
+		return err
+	}
+	ctx := self.ctx()
+	flow, err := connector.Begin(ctx, args)
+	if err != nil {
+		return err
+	}
+	go func() {
+		connected, err := sidecarConnectRun(ctx, flow, host, func(label string) (*sidecar.ConnectionView, error) {
+			return local.ConnectionViewByLabel(ctx, label)
+		})
+		if listener != nil {
+			listener.ConnectEnded(sidecarConnectReply(connected, err))
+		}
+	}()
+	return nil
+}
+
+// A sign-in as the SDK runs it: *sidecar.ConnectFlow, or a test's.
+type sidecarConnectFlow interface {
+	AuthorizationUrl() string
+	RedirectUri() string
+	Request() *sidecar.ConnectRequest
+	Loopback() *sidecar.ConnectLoopback
+	Wait(ctx context.Context) (*sidecar.ConnectResult, error)
+	Complete(ctx context.Context, redirectUrl string) (*sidecar.ConnectResult, error)
+	Close()
+}
+
+// Runs flow's page through host once: on a desktop the loopback takes the redirect and host only opens the page; else
+// the callback host's session captured completes the flow, once. The connection it made is read back as the
+// consenting member's view (view).
+func sidecarConnectRun(ctx context.Context, flow sidecarConnectFlow, host SidecarConnectHost, view func(label string) (*sidecar.ConnectionView, error)) (*sidecar.DaemonConnectionConnected, error) {
+	defer flow.Close()
+	open := &sidecarConnectOpen{Url: flow.AuthorizationUrl(), RedirectUri: flow.RedirectUri()}
+	if request := flow.Request(); request != nil {
+		open.ExpiresAtMs = request.ExpiresAt().UnixMilli()
+	}
+	encoded, err := json.Marshal(open)
+	if err != nil {
+		return nil, err
+	}
+	var result *sidecar.ConnectResult
+	if flow.Loopback() != nil {
+		if _, err := host.Open(string(encoded)); err != nil {
+			return nil, errSidecarConnectLeft
+		}
+		result, err = flow.Wait(ctx)
+	} else {
+		callback, openErr := host.Open(string(encoded))
+		if openErr != nil || callback == "" {
+			return nil, errSidecarConnectLeft
+		}
+		if _, parseErr := url.Parse(callback); parseErr != nil {
+			return nil, sidecar.ErrConnectRedirect
+		}
+		result, err = flow.Complete(ctx, callback)
+	}
+	if err != nil {
+		return nil, err
+	}
+	connected := &sidecar.DaemonConnectionConnected{FeaturesOff: append([]string{}, result.FeaturesOff...)}
+	if result.Entry != nil && result.Entry.Connection != nil && view != nil {
+		if shown, err := view(result.Entry.Connection.Label); err == nil {
+			connected.Connection = shown
+		}
+	}
+	return connected, nil
+}
+
+// The listener's JSON for an end: the connection, or the refusal (see the file header).
+func sidecarConnectReply(connected *sidecar.DaemonConnectionConnected, err error) string {
+	var value any = connected
+	if err != nil {
+		reply := sidecar.NewDaemonConnectionRefusalReply(err)
+		if reply == nil {
+			reply = &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: sidecar.DaemonConnectionCodeUnavailable}}
+		}
+		value = reply
+	}
+	data, marshalErr := json.Marshal(value)
+	if marshalErr != nil {
+		return `{"refusal":{"code":"unavailable"}}`
+	}
+	return string(data)
+}
+
+// The connection labeled label disconnected, the person's act in the app (see the file header).
+func (self *SidecarConnections) Disconnect(label string) error {
+	return traceWithError(func() error {
+		local, err := self.local()
+		if err != nil {
+			return err
+		}
+		ctx := self.ctx()
+		view, err := local.ConnectionViewByLabel(ctx, label)
+		if err != nil {
+			return err
+		}
+		disconnect, err := local.ConnectionDisconnect()
+		if err != nil {
+			return err
+		}
+		plan, err := disconnect.Plan(ctx, view.RepoId)
+		if err != nil {
+			return err
+		}
+		linkRepoIds := []sidecar.Id{}
+		for _, link := range plan.Links {
+			linkRepoIds = append(linkRepoIds, link.RepoId)
+		}
+		_, err = disconnect.Disconnect(ctx, &sidecar.ConnectionDisconnectRunArgs{Origin: sidecar.SidecarActConfirmed, RepoId: view.RepoId,
+			LinkRepoIds: linkRepoIds})
+		return err
+	})
+}
+
+// The person's answer to an agent's connection_request card, their act in the app (see the file header).
+func (self *SidecarConnections) Answer(requestId string, answerJson string) error {
+	return traceWithError(func() error {
+		local, err := self.local()
+		if err != nil {
+			return err
+		}
+		answer := &sidecar.ConnectionRequestAnswer{}
+		decoder := json.NewDecoder(bytes.NewReader([]byte(answerJson)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(answer); err != nil || requestId == "" {
+			return errSidecarConnectRequest
+		}
+		component, err := local.ServiceComponent()
+		if err != nil {
+			return err
+		}
+		return component.AnswerConnectionRequest(self.ctx(), sidecar.SidecarActConfirmed, requestId, answer)
+	})
+}

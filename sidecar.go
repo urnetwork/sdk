@@ -177,6 +177,8 @@ type Sidecar struct {
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses *SidecarRemoteHarnesses
+	// The person's programs (sidecar_programs.go), made at the first Programs call.
+	programs *SidecarPrograms
 
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
@@ -184,6 +186,9 @@ type Sidecar struct {
 	team *SidecarTeam
 	// the Connected apps controller, made at the first ConnectedApps and closed with the Sidecar
 	connectedApps *SidecarConnectedApps
+	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
+	// Sidecar
+	tlsSignIn *SidecarTlsSignIn
 	// the app process's support log ring on the local backend (sidecar_support.go), nil on the remote one or where
 	// none opens
 	supportLog *sidecarSupportLog
@@ -598,6 +603,7 @@ func (self *Sidecar) Close() {
 		var search *SidecarSearch
 		var team *SidecarTeam
 		var connectedApps *SidecarConnectedApps
+		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
@@ -614,6 +620,7 @@ func (self *Sidecar) Close() {
 			search = self.search
 			team = self.team
 			connectedApps = self.connectedApps
+			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			return false
 		}()
@@ -654,6 +661,10 @@ func (self *Sidecar) Close() {
 		}
 		if connectedApps != nil {
 			connectedApps.close()
+		}
+		// and no sign-in state reaches a listener after it, a write in flight answering closed
+		if tlsSignIn != nil {
+			tlsSignIn.close()
 		}
 		// and each compute wrapper its area gives a close ends what it holds (§15.3)
 		for _, wrapper := range computeWrappers {
@@ -758,6 +769,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
+	add(self.programs, self.programs != nil)
 	return wrappers
 }
 
@@ -806,6 +818,15 @@ func (self *Sidecar) RemoteHarnesses() *SidecarRemoteHarnesses {
 		return sidecarComputeWrapperOf(self, &self.remoteHarnesses, newSidecarRemoteHarnesses)
 	})
 	return remoteHarnesses
+}
+
+// The person's programs: the list, a program's page, Run, Stop and Favorite, and the shell of export, import, trust,
+// share and schedule (DESIGN-COMPUTE §29.6, §15.3; sidecar_programs.go).
+func (self *Sidecar) Programs() *SidecarPrograms {
+	programs, _ := traceWithReturn(func() *SidecarPrograms {
+		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
+	})
+	return programs
 }
 
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).

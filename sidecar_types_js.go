@@ -147,7 +147,7 @@ type SidecarEvent struct {
 	// recovery_rebind, recovery_window, recovery_unseen, admissions_near_cap, head_alarm, index_mismatch,
 	// index_malformed, search_alarm, history_drop, access_request, access_decided, directory_erasure, erasure,
 	// mail_send, evs_conflict, evs_alarm, evs_gap, credential_store, record_alarm, bridge_alarm, dns_alarm, ct_alarm,
-	// mail_receiver_alarm, and any a later component adds.
+	// mail_receiver_alarm, storage, and any a later component adds.
 	Kind string `json:"kind"`
 	// The client generation it comes from (§18.5's State block).
 	Generation int64 `json:"generation"`
@@ -228,6 +228,8 @@ type SidecarEvent struct {
 	// disclosure_changed: the disclosure whose acknowledgment for the network names an older version than Version, its
 	// current one (DESIGN-COMPUTE §2.8).
 	DisclosureId string `json:"disclosure_id,omitempty"`
+	// storage: the network's storage as the device sees it.
+	Storage *SidecarStorageStatus `json:"storage,omitempty"`
 }
 
 // An erasure as the device running it, or one that may finish it, sees it (§11.12, §11.13's wait). json in the C ABI
