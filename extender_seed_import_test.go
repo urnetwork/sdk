@@ -492,17 +492,26 @@ func TestExtenderSeedImportIsSeparateFromTheShare(t *testing.T) {
 	}
 }
 
-// The account screen's import goes to the device's space, in every form.
+// A device that holds a space and runs nothing: all the controller's seed
+// import reads of its device. A running device is no witness to what an import
+// dials: its own control requests go through the space's client strategy, which
+// draws every usable extender in the directory, so once the import has made the
+// seed's extender usable, the device's next retry dials it.
+type testSeedImportDevice struct {
+	Device
+	networkSpace *NetworkSpace
+}
+
+// The space it was given.
+func (self *testSeedImportDevice) GetNetworkSpace() *NetworkSpace {
+	return self.networkSpace
+}
+
+// The account screen's import goes to the device's space, in every form, and
+// dials nothing.
 func TestExtenderSeedImportThroughTheViewController(t *testing.T) {
 	space, clock, dialer := newTestSeedImportSpace(t, testSeedStoragePath(t))
-	deviceLocal, err := newDeviceLocalWithOverrides(
-		space, "", "", "", "", NewId(), testExtenderStatusDeviceSettings(), connect.NewId(),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(deviceLocal.Close)
-	vc := newExtenderViewController(deviceLocal.ctx, deviceLocal)
+	vc := newExtenderViewController(context.Background(), &testSeedImportDevice{networkSpace: space})
 	t.Cleanup(vc.Close)
 
 	envelope := testSeedEnvelope(t, clock.Now(), testSeedBundleSpec{sequence: 9})
@@ -526,9 +535,9 @@ func TestExtenderSeedImportThroughTheViewController(t *testing.T) {
 	if status := vc.GetSeedStatus(); status.Sequence != 9 || status.Source != ExtenderSeedSourceImport {
 		t.Errorf("the controller's seed status is %+v", status)
 	}
-	// the device dials its platform on its own; an import dials nothing
-	if dialer.dialedAddress(testSeedExtenderAddress(0)) {
-		t.Errorf("an import dialed the seed's extender: %v", dialer.dialed())
+	// an import applies; it never dials
+	if dialed := dialer.dialed(); len(dialed) != 0 {
+		t.Errorf("an import through the controller dialed %v", dialed)
 	}
 }
 
