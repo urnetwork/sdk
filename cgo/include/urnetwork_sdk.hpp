@@ -31335,6 +31335,7 @@ using SidecarApprovalListener = std::function<void(std::optional<SidecarApproval
 using SidecarBurnerCallback = std::function<void(std::optional<SidecarBurner> result, std::optional<std::string> err_param)>;
 using SidecarBytesCallback = std::function<void(std::optional<SidecarBytes> result, std::optional<std::string> err_param)>;
 using SidecarComponentsListener = std::function<void()>;
+using SidecarConnectListener = std::function<void(std::string result_json)>;
 using SidecarConnectedAppsListener = std::function<void()>;
 using SidecarDirectoryListener = std::function<void(std::optional<SidecarDirectoryPage> page)>;
 using SidecarDisclosuresListener = std::function<void()>;
@@ -33370,9 +33371,14 @@ class SidecarConnections final : public detail::Handle {
 public:
 	SidecarConnections() = default;
 	explicit SidecarConnections(uint64_t h) : detail::Handle(h) {}
+	void addFeature(const std::string& label, const std::string& feature, SidecarConnectListener listener) const;
+	void answer(const std::string& request_id, const std::string& answer_json) const;
+	void connect(const std::string& request_json, SidecarConnectListener listener) const;
+	void disconnect(const std::string& label) const;
 	std::string list() const;
 	std::string services() const;
 	std::string servicesWithDisclosures(const std::string& locale) const;
+	void useHere(const std::string& label, SidecarConnectListener listener) const;
 };
 
 class SidecarDirectory final : public detail::Handle {
@@ -39237,6 +39243,26 @@ inline void oneshot_sidecar_components(void* user_data) {
 	auto* f = static_cast<SidecarComponentsListener*>(user_data);
 	try {
 		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_connect(void* user_data, const char* result_json) {
+	auto* f = static_cast<SidecarConnectListener*>(user_data);
+	try {
+		(*f)(std::string(result_json ? result_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_connect(void* user_data, const char* result_json) {
+	auto* f = static_cast<SidecarConnectListener*>(user_data);
+	try {
+		(*f)(std::string(result_json ? result_json : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -51232,6 +51258,60 @@ inline std::string SidecarConnectedApps::state() const {
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarConnections::addFeature(const std::string& label, const std::string& feature, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_add_feature(handle(), label.c_str(), feature.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_add_feature failed");
+	}
+}
+inline void SidecarConnections::answer(const std::string& request_id, const std::string& answer_json) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_answer(handle(), request_id.c_str(), answer_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_answer failed");
+	}
+}
+inline void SidecarConnections::connect(const std::string& request_json, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_connect(handle(), request_json.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_connect failed");
+	}
+}
+inline void SidecarConnections::disconnect(const std::string& label) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_disconnect(handle(), label.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_disconnect failed");
+	}
+}
 inline std::string SidecarConnections::list() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_connections_list(handle(), &err_c);
@@ -51255,6 +51335,23 @@ inline std::string SidecarConnections::servicesWithDisclosures(const std::string
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarConnections::useHere(const std::string& label, SidecarConnectListener listener) const {
+	std::shared_ptr<SidecarConnectListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarConnectListener>(std::move(listener));
+	}
+	if (listener_fn) {
+		retain(listener_fn);
+	}
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_connections_use_here(handle(), label.c_str(), listener_fn ? &detail::retained_sidecar_connect : nullptr, listener_fn.get(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_connections_use_here failed");
+	}
 }
 inline void SidecarDirectory::announceRepo(const std::string& repo_id, const std::optional<SidecarRepoAnnouncement>& announcement, SidecarResultCallback callback) const {
 	std::string announcement_json;
