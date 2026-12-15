@@ -14,7 +14,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -363,6 +365,101 @@ func TestPacksHiddenWhenSalesClosedOrMayNotBuy(t *testing.T) {
 	}
 	if _, err := newSidecarCompute(&sidecarComputeArgs{remote: daemon}).Packs("bitcoin"); !errors.Is(err, errSidecarComputeRequest) {
 		t.Errorf("a market that sells no compute credit: %v", err)
+	}
+}
+
+func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
+	role := newTestT4Role(t, SidecarHostClassIos)
+	first := time.Date(2026, time.October, 26, 0, 0, 0, 0, time.UTC)
+	days := make([]string, 30)
+	figures := make([]*sidecar.ComputeSpendFigures, len(days))
+	for i := range days {
+		days[i] = first.AddDate(0, 0, i).Format(time.DateOnly)
+		figures[i] = &sidecar.ComputeSpendFigures{}
+	}
+	figures[0] = &sidecar.ComputeSpendFigures{AmountNanoUsd: 15, Count: 1}
+	answer, err := json.Marshal(map[string]any{
+		"by": "member", "days": days, "first_charge_day": "2025-12-10", "held_nano_usd": 11, "update_time_ms": 1,
+		"lines": []sidecar.ComputeSpendLine{{
+			Kind:  sidecar.ComputeChargeKindWebSearch,
+			Total: &sidecar.ComputeSpendFigures{AmountNanoUsd: 90, Count: 5},
+			Days:  figures,
+			Rows:  []*sidecar.ComputeSpendRow{},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan bool, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/compute/spend" {
+			role.coreServer.ServeHTTP(w, r)
+			return
+		}
+		token, hasBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		child, parseErr := parseByJwtClientId(token)
+		memberSpend := r.URL.RawQuery == "by=member&days=30"
+		agentSpend := r.URL.RawQuery == "by=agent&days=30"
+		exact := hasBearer && parseErr == nil && child.String() == role.childClientId.String() &&
+			r.Method == http.MethodGet && (memberSpend || agentSpend)
+		select {
+		case received <- exact:
+		default:
+			t.Error("spend sent more than two requests")
+		}
+		if !exact {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if agentSpend {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"code":"consent_required","retry_after_ms":0}`)
+			return
+		}
+		_, _ = w.Write(answer)
+	}))
+	t.Cleanup(server.Close)
+	role.coreUrl = server.URL
+	local, err := role.boot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	role.awaitUnenrolled()
+	if err := role.enroll(); err != nil {
+		t.Fatal(err)
+	}
+	// Offline status can be published before the run loop installs its generation.
+	ready, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	changes := time.NewTicker(time.Millisecond)
+	defer changes.Stop()
+	for local.Core().Stats().GenerationCount == 0 {
+		select {
+		case <-changes.C:
+		case <-ready.Done():
+			t.Fatal("the enrolled Sidecar did not start")
+		}
+	}
+	encoded, err := local.Compute().Spend(`{"by":"member"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(received) != 1 || !<-received {
+		t.Fatal("the native call did not send exactly one scoped 30-day request")
+	}
+	var view sidecar.ComputeSpendView
+	if err := json.Unmarshal([]byte(encoded), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.By != sidecar.ComputeSpendByMember || !slices.Equal(view.Days, days) || !view.WindowStart.Equal(first) ||
+		!view.WindowEnd.Equal(first.AddDate(0, 0, 30)) || view.FirstChargeDay != "2025-12-10" || view.HeldNanoUsd != 11 ||
+		view.AllTotal == nil || view.AllTotal.AmountNanoUsd != 90 || len(view.AllDays) != 30 || view.AllDays[0].AmountNanoUsd != 15 {
+		t.Fatal("the native view lost its UTC bounds, lifetime total, holds, or first day's spend")
+	}
+	refusal, err := local.Compute().Spend(`{"by":"agent"}`)
+	if err != nil || refusal != `{"refusal":{"code":"consent_required"}}` || len(received) != 1 || !<-received {
+		t.Fatalf("the native call did not keep its scoped refusal: %v", err)
 	}
 }
 
