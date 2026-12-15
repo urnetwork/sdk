@@ -1,14 +1,19 @@
 //go:build !ios_extension
 
 // What the dns screens show of a resolver's key exchange (owner 2026-12-09,
-// "Keep it + mark presets"). With post quantum on, a DoH lookup goes out only
-// on a connection that settled on a hybrid key exchange, and a resolver list
-// none of whose resolvers offers the hybrid carries its lookups plain rather
-// than not at all (connect net_http_doh_key_exchange.go). The picker labels
-// such a preset "Not post-quantum" (DnsPick.PostQuantumKey), and the screens
-// that list the DoH servers a user names, the Custom editor's and the
-// bootstrap DoH servers', label each such server
-// (GetDnsResolverPostQuantumKey). The apps only draw the key.
+// "Keep it + mark presets"). With post quantum on, a DoH lookup to a resolver
+// connect ships, URnetwork's default and the regional bootstrap presets, goes
+// out only on a connection that settled on a hybrid key exchange, while a
+// resolver the user chose, a preset or personal profile they picked, a server
+// of their Custom list or a bootstrap DoH server they named, is used whatever
+// its key exchange, and carries its lookups plain when it has no hybrid
+// (owner 2026-12-15: "the postquantum dns should be the defaults. however if
+// a user adds a custom dns, we must use it, even if it's not post quantum and
+// pq is on"; connect net_http_doh_key_exchange.go). The picker labels such a
+// preset "Not post-quantum" (DnsPick.PostQuantumKey), and the screens that
+// list the DoH servers a user names, the Custom editor's and the bootstrap
+// DoH servers', label each such server (GetDnsResolverPostQuantumKey). The
+// apps only draw the key.
 //
 // What a resolver settles on is measured, not learned at run time: a label
 // that changed with each lookup would say little, and a resolver that adds
