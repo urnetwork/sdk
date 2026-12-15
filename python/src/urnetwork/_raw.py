@@ -3260,6 +3260,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_respond_ui.restype = c_bool
     lib.urnet_sidecar_harness_runs.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_runs.restype = c_void_p
+    lib.urnet_sidecar_harness_search_runs_for_member.argtypes = [c_uint64, c_char_p, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_harness_search_runs_for_member.restype = c_void_p
     lib.urnet_sidecar_harness_set_auto_expire.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_harness_set_auto_expire.restype = c_bool
     lib.urnet_sidecar_harness_set_foreground.argtypes = [c_uint64, c_bool]

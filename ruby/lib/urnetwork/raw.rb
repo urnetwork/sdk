@@ -1790,6 +1790,7 @@ module URnetwork
       attach_function :urnet_sidecar_harness_prune_plan, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_respond_ui, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_runs, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_search_runs_for_member, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_set_auto_expire, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_set_foreground, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_harness_set_model, [:uint64, :string, :string, :pointer], :bool, blocking: true

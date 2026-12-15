@@ -28085,6 +28085,21 @@ func urnet_sidecar_harness_runs(self C.uint64_t, filterJson *C.char, outError **
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_search_runs_for_member
+func urnet_sidecar_harness_search_runs_for_member(self C.uint64_t, expectedNetworkId *C.char, expectedMemberId *C.char, queryJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_search_runs_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_search_runs_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SearchRunsForMember(goString(expectedNetworkId), goString(expectedMemberId), goString(queryJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_set_auto_expire
 func urnet_sidecar_harness_set_auto_expire(self C.uint64_t, on C.bool, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_harness_set_auto_expire")

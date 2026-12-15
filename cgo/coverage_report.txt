@@ -1684,6 +1684,7 @@ urnet_sidecar_harness_prune <- SidecarHarness.Prune
 urnet_sidecar_harness_prune_plan <- SidecarHarness.PrunePlan
 urnet_sidecar_harness_respond_ui <- SidecarHarness.RespondUi
 urnet_sidecar_harness_runs <- SidecarHarness.Runs
+urnet_sidecar_harness_search_runs_for_member <- SidecarHarness.SearchRunsForMember
 urnet_sidecar_harness_set_auto_expire <- SidecarHarness.SetAutoExpire
 urnet_sidecar_harness_set_foreground <- SidecarHarness.SetForeground
 urnet_sidecar_harness_set_model <- SidecarHarness.SetModel
