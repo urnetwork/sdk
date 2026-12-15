@@ -1305,6 +1305,7 @@ class SidecarMail;
 class SidecarMailBook;
 class SidecarMailInbox;
 class SidecarModels;
+class SidecarPrograms;
 class SidecarRemoteHarnesses;
 class SidecarSearch;
 class SidecarSearchHandle;
@@ -31774,6 +31775,7 @@ struct SidecarPresenceSigner {
 	std::function<std::string()> get_attestation;
 	std::function<std::string(std::string message_base64)> sign_with_presence;
 };
+using SidecarProgramsListener = std::function<void(std::string change_json)>;
 using SidecarRecoveryResultCallback = std::function<void(std::optional<SidecarRecoveryResult> result, std::optional<std::string> err_param)>;
 using SidecarRemoteHarnessesListener = std::function<void(std::string change_json)>;
 using SidecarRepoChangeListener = std::function<void(std::optional<SidecarRepoChange> change)>;
@@ -33681,6 +33683,7 @@ public:
 	void openDisclosure(const std::string& id) const;
 	void openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
+	SidecarPrograms programs() const;
 	void recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const;
 	SidecarRemoteHarnesses remoteHarnesses() const;
 	void removeNetworkDisclosure(const std::string& id) const;
@@ -33953,6 +33956,18 @@ public:
 	void remove(const std::string& name) const;
 	void setSettings(const std::string& change_json) const;
 	std::string settings() const;
+};
+
+class SidecarPrograms final : public detail::Handle {
+public:
+	SidecarPrograms() = default;
+	explicit SidecarPrograms(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarProgramsListener listener) const;
+	void favorite(const std::string& program_id, bool on) const;
+	std::string list(const std::string& filter_json) const;
+	std::string run(const std::string& program_id, const std::string& inputs_json) const;
+	std::string show(const std::string& program_id) const;
+	void stop(const std::string& program_id) const;
 };
 
 class SidecarRemoteHarnesses final : public detail::Handle {
@@ -40203,6 +40218,26 @@ inline char* retained_sidecar_presence_signer_sign_with_presence(void* user_data
 	} catch (...) {
 	}
 	return dupCString(r);
+}
+
+inline void retained_sidecar_programs(void* user_data, const char* change_json) {
+	auto* f = static_cast<SidecarProgramsListener*>(user_data);
+	try {
+		(*f)(std::string(change_json ? change_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_programs(void* user_data, const char* change_json) {
+	auto* f = static_cast<SidecarProgramsListener*>(user_data);
+	try {
+		(*f)(std::string(change_json ? change_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
 }
 
 inline void retained_sidecar_recovery_result(void* user_data, const char* result_json, const char* err_param) {
@@ -51316,6 +51351,10 @@ inline SidecarSshSession Sidecar::openSsh(const std::string& host, const std::st
 	}
 	return r;
 }
+inline SidecarPrograms Sidecar::programs() const {
+	SidecarPrograms r(urnet_sidecar_programs(handle()));
+	return r;
+}
 inline void Sidecar::recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarRecoveryResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_recover_with_code(handle(), words, words_len, callback_fn ? &detail::oneshot_sidecar_recovery_result : nullptr, callback_fn);
@@ -52591,6 +52630,61 @@ inline std::string SidecarModels::settings() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline Sub SidecarPrograms::addListener(SidecarProgramsListener listener) const {
+	std::shared_ptr<SidecarProgramsListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarProgramsListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_programs_add_listener(handle(), listener_fn ? &detail::retained_sidecar_programs : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarPrograms::favorite(const std::string& program_id, bool on) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_favorite(handle(), program_id.c_str(), on, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_favorite failed");
+	}
+}
+inline std::string SidecarPrograms::list(const std::string& filter_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_list(handle(), filter_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::run(const std::string& program_id, const std::string& inputs_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_run(handle(), program_id.c_str(), inputs_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::show(const std::string& program_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_show(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline void SidecarPrograms::stop(const std::string& program_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_stop(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_stop failed");
+	}
 }
 inline Sub SidecarRemoteHarnesses::addListener(SidecarRemoteHarnessesListener listener) const {
 	std::shared_ptr<SidecarRemoteHarnessesListener> listener_fn;

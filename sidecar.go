@@ -177,6 +177,8 @@ type Sidecar struct {
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses *SidecarRemoteHarnesses
+	// The person's programs (sidecar_programs.go), made at the first Programs call.
+	programs *SidecarPrograms
 
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
@@ -767,6 +769,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
+	add(self.programs, self.programs != nil)
 	return wrappers
 }
 
@@ -815,6 +818,15 @@ func (self *Sidecar) RemoteHarnesses() *SidecarRemoteHarnesses {
 		return sidecarComputeWrapperOf(self, &self.remoteHarnesses, newSidecarRemoteHarnesses)
 	})
 	return remoteHarnesses
+}
+
+// The person's programs: the list, a program's page, Run, Stop and Favorite, and the shell of export, import, trust,
+// share and schedule (DESIGN-COMPUTE §29.6, §15.3; sidecar_programs.go).
+func (self *Sidecar) Programs() *SidecarPrograms {
+	programs, _ := traceWithReturn(func() *SidecarPrograms {
+		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
+	})
+	return programs
 }
 
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
