@@ -454,6 +454,7 @@ public interface Raw extends Library {
   Pointer urnet_api_get_mail_locale_time_zone(long a0);
   Pointer urnet_api_get_mail_locales(long a0);
   void urnet_api_get_network_blocked_locations(long a0, urnet_get_network_blocked_locations_cb a1, Pointer a2);
+  void urnet_api_get_network_client(long a0, String a1, urnet_get_network_clients_cb a2, Pointer a3);
   void urnet_api_get_network_clients(long a0, urnet_get_network_clients_cb a1, Pointer a2);
   void urnet_api_get_network_leaderboard_ranking(long a0, urnet_get_network_leaderboard_ranking_cb a1, Pointer a2);
   void urnet_api_get_network_redeemed_balance_codes(long a0, urnet_get_network_redeemed_balance_codes_cb a1, Pointer a2);

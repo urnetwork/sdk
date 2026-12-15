@@ -385,14 +385,8 @@ func (self *ManageDevicesViewController) Refresh() {
 func (self *ManageDevicesViewController) load(networkByJwt string) ([]*ManagedDevice, *ProFeaturesStatus, string) {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.RequestTimeout)
 	defer cancel()
-	devicesResult, err := connect.HttpGetWithRawFunction(
-		ctx,
-		self.api.getHttpGetRaw(),
-		fmt.Sprintf("%s/network/clients", self.api.apiUrl),
-		networkByJwt,
-		&NetworkClientsResult{},
-		connect.NewNoopApiCallback[*NetworkClientsResult](),
-	)
+	// a page at a time, so no answer grows with the network
+	devicesResult, err := self.api.readNetworkClients(ctx, networkByJwt)
 	if err != nil {
 		return nil, nil, manageDevicesErrorFor(err, ManageDevicesErrorLoadFailed)
 	}

@@ -1921,6 +1921,7 @@ void urnet_api_get_leaderboard(uint64_t self, const char* args_json, urnet_get_l
 char* urnet_api_get_mail_locale_time_zone(uint64_t self);
 char* urnet_api_get_mail_locales(uint64_t self);
 void urnet_api_get_network_blocked_locations(uint64_t self, urnet_get_network_blocked_locations_cb callback_result, void* callback_user_data);
+void urnet_api_get_network_client(uint64_t self, const char* client_id, urnet_get_network_clients_cb callback_result, void* callback_user_data);
 void urnet_api_get_network_clients(uint64_t self, urnet_get_network_clients_cb callback_result, void* callback_user_data);
 void urnet_api_get_network_leaderboard_ranking(uint64_t self, urnet_get_network_leaderboard_ranking_cb callback_result, void* callback_user_data);
 void urnet_api_get_network_redeemed_balance_codes(uint64_t self, urnet_get_network_redeemed_balance_codes_cb callback_result, void* callback_user_data);
