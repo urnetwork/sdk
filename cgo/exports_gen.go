@@ -3071,6 +3071,18 @@ func (self *cAdapterSidecarComponentsListener) OnComponentsChanged() {
 	C.urnet_invoke_sidecar_components(self.cbOnComponentsChanged, self.userData)
 }
 
+type cAdapterSidecarConnectListener struct {
+	cbConnectEnded C.urnet_sidecar_connect_cb
+	userData       unsafe.Pointer
+}
+
+func (self *cAdapterSidecarConnectListener) ConnectEnded(resultJson string) {
+	defer cgoGuard("urnet_sidecar_connect_cb")
+	resultJson_ := cString(string(resultJson))
+	C.urnet_invoke_sidecar_connect(self.cbConnectEnded, self.userData, resultJson_)
+	cStringFree(resultJson_)
+}
+
 type cAdapterSidecarConnectedAppsListener struct {
 	cbOnConnectedAppsChanged C.urnet_sidecar_connected_apps_cb
 	userData                 unsafe.Pointer
@@ -27304,6 +27316,74 @@ func urnet_sidecar_connected_apps_state(self C.uint64_t, outError **C.char) *C.c
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_connections_add_feature
+func urnet_sidecar_connections_add_feature(self C.uint64_t, label *C.char, feature *C.char, listener_connect_ended C.urnet_sidecar_connect_cb, listener_user_data unsafe.Pointer, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_connections_add_feature")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_add_feature")
+	if !ok {
+		return C.bool(false)
+	}
+	var listener_ sdk.SidecarConnectListener
+	if listener_connect_ended != nil {
+		listener_ = &cAdapterSidecarConnectListener{cbConnectEnded: listener_connect_ended, userData: listener_user_data}
+	}
+	err := self_.AddFeature(goString(label), goString(feature), listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_connections_answer
+func urnet_sidecar_connections_answer(self C.uint64_t, requestId *C.char, answerJson *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_connections_answer")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_answer")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Answer(goString(requestId), goString(answerJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_connections_connect
+func urnet_sidecar_connections_connect(self C.uint64_t, requestJson *C.char, listener_connect_ended C.urnet_sidecar_connect_cb, listener_user_data unsafe.Pointer, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_connections_connect")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_connect")
+	if !ok {
+		return C.bool(false)
+	}
+	var listener_ sdk.SidecarConnectListener
+	if listener_connect_ended != nil {
+		listener_ = &cAdapterSidecarConnectListener{cbConnectEnded: listener_connect_ended, userData: listener_user_data}
+	}
+	err := self_.Connect(goString(requestJson), listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_connections_disconnect
+func urnet_sidecar_connections_disconnect(self C.uint64_t, label *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_connections_disconnect")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_disconnect")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Disconnect(goString(label))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_connections_list
 func urnet_sidecar_connections_list(self C.uint64_t, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_connections_list")
@@ -27347,6 +27427,25 @@ func urnet_sidecar_connections_services_with_disclosures(self C.uint64_t, locale
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_connections_use_here
+func urnet_sidecar_connections_use_here(self C.uint64_t, label *C.char, listener_connect_ended C.urnet_sidecar_connect_cb, listener_user_data unsafe.Pointer, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_connections_use_here")
+	self_, ok := resolveHandle[*sdk.SidecarConnections](uint64(self), "urnet_sidecar_connections_use_here")
+	if !ok {
+		return C.bool(false)
+	}
+	var listener_ sdk.SidecarConnectListener
+	if listener_connect_ended != nil {
+		listener_ = &cAdapterSidecarConnectListener{cbConnectEnded: listener_connect_ended, userData: listener_user_data}
+	}
+	err := self_.UseHere(goString(label), listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_directory_announce_repo

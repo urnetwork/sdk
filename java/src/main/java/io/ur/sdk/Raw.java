@@ -199,6 +199,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_burner_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_components_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_connect_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_connected_apps_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_directory_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_disclosures_cb extends Callback { void invoke(Pointer a0); }
@@ -1739,9 +1740,14 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_connected_apps_revoke(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_connected_apps_set_api(long a0, long a1);
   Pointer urnet_sidecar_connected_apps_state(long a0, PointerByReference a1);
+  byte urnet_sidecar_connections_add_feature(long a0, String a1, String a2, urnet_sidecar_connect_cb a3, Pointer a4, PointerByReference a5);
+  byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3);
+  byte urnet_sidecar_connections_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
+  byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1);
   Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1);
   Pointer urnet_sidecar_connections_services_with_disclosures(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_connections_use_here(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   void urnet_sidecar_directory_announce_repo(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   Pointer urnet_sidecar_directory_get(long a0, String a1);
   Pointer urnet_sidecar_directory_get_repo_id(long a0);
