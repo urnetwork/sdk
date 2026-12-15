@@ -1629,6 +1629,7 @@ EXPORTS
 	urnet_sidecar_close_with_callback
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
+	urnet_sidecar_compute_add_listener
 	urnet_sidecar_compute_auto_renew
 	urnet_sidecar_compute_balance
 	urnet_sidecar_compute_charges

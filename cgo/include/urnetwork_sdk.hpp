@@ -31741,6 +31741,7 @@ using SidecarApprovalListener = std::function<void(std::optional<SidecarApproval
 using SidecarBurnerCallback = std::function<void(std::optional<SidecarBurner> result, std::optional<std::string> err_param)>;
 using SidecarBytesCallback = std::function<void(std::optional<SidecarBytes> result, std::optional<std::string> err_param)>;
 using SidecarComponentsListener = std::function<void()>;
+using SidecarComputeListener = std::function<void()>;
 using SidecarConnectListener = std::function<void(std::string result_json)>;
 using SidecarConnectedAppsListener = std::function<void()>;
 using SidecarDirectoryListener = std::function<void(std::optional<SidecarDirectoryPage> page)>;
@@ -33755,6 +33756,7 @@ public:
 	SidecarCompute() = default;
 	explicit SidecarCompute(uint64_t h) : detail::Handle(h) {}
 	void acceptTerms(const std::string& version) const;
+	Sub addListener(SidecarComputeListener listener) const;
 	void autoRenew(const std::string& change_json) const;
 	std::string balance() const;
 	std::string charges(const std::string& request_json) const;
@@ -39667,6 +39669,26 @@ inline void retained_sidecar_components(void* user_data) {
 }
 inline void oneshot_sidecar_components(void* user_data) {
 	auto* f = static_cast<SidecarComponentsListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_compute(void* user_data) {
+	auto* f = static_cast<SidecarComputeListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_compute(void* user_data) {
+	auto* f = static_cast<SidecarComputeListener*>(user_data);
 	try {
 		(*f)();
 	} catch (const std::exception& e) {
@@ -51656,6 +51678,17 @@ inline void SidecarCompute::acceptTerms(const std::string& version) const {
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_compute_accept_terms failed");
 	}
+}
+inline Sub SidecarCompute::addListener(SidecarComputeListener listener) const {
+	std::shared_ptr<SidecarComputeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarComputeListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_compute_add_listener(handle(), listener_fn ? &detail::retained_sidecar_compute : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
 }
 inline void SidecarCompute::autoRenew(const std::string& change_json) const {
 	char* err_c = nullptr;
