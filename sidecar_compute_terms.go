@@ -24,7 +24,10 @@
 package sdk
 
 import (
+	"fmt"
 	"strconv"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The daemon's terms methods, as compute_daemon_terms.go names them; TestComputeTermsControlWireMatchesTheDaemon holds
@@ -54,35 +57,42 @@ func (self *SidecarCompute) Terms() (string, error) {
 	})
 }
 
-// Accepts the web search clause at version, the decimal version Terms answered, for the network (see the file header):
-// the person's own act in the app's compute settings, after the app showed the clause's whole text.
-func (self *SidecarCompute) AcceptTerms(versionText string) error {
+// Accepts the shown version as canonical positive decimal text. Call only after an Owner or Admin reads the whole
+// clause and confirms in the app. A stale or unpublished version is refused without substituting the latest version.
+func (self *SidecarCompute) AcceptTerms(version string) error {
 	return traceWithError(func() error {
-		version, err := strconv.ParseInt(versionText, 10, 64)
-		if err != nil || version <= 0 || strconv.FormatInt(version, 10) != versionText {
+		termsVersion, err := strconv.ParseInt(version, 10, 64)
+		if err != nil || termsVersion <= 0 || strconv.FormatInt(termsVersion, 10) != version {
 			return errSidecarComputeRequest
 		}
 		client, remote, err := self.backend()
 		if err != nil {
 			return err
 		}
-		if remote != nil {
-			// the Confirm method, sent confirmed: the person accepted in the app's UI
-			answer, err := self.remoteJson(remote, sidecarControlMethodComputeTermsAccept, &sidecarControlComputeTermsAcceptParams{
-				Network: sidecarSupportNetwork(remote), Version: version,
-			}, true)
-			if err != nil {
-				return err
+		if remote == nil {
+			_, err := client.AcceptTerms(self.ctx(), termsVersion)
+			if refusal := sidecarComputeRefusalOf(err); refusal != nil {
+				return &sidecarComputeRefusalError{code: refusal.Refusal.Code}
 			}
-			if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
-				return &sidecarComputeRefusalError{code: refusal.Code}
+			return err
+		}
+		params := &sidecarControlComputeTermsAcceptParams{Network: sidecarSupportNetwork(remote), Version: termsVersion}
+		reply := &struct {
+			sidecar.ComputeTerms
+			sidecarComputeRefusalReply
+		}{}
+		if err := remote.call(self.ctx(), sidecarControlMethodComputeTermsAccept, params, true, reply); err != nil {
+			return err
+		}
+		if reply.Refusal != nil {
+			return &sidecarComputeRefusalError{code: reply.Refusal.Code}
+		}
+		for _, receipt := range reply.Accepted {
+			if receipt != nil && receipt.Clause == sidecar.ComputeTermsClauseWebSearch && receipt.Version >= termsVersion &&
+				receipt.MemberId != (sidecar.Id{}) && !receipt.AcceptTime.IsZero() {
+				return nil
 			}
-			return nil
 		}
-		_, err = client.AcceptTerms(self.ctx(), version)
-		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-			return &sidecarComputeRefusalError{code: refusal.Refusal.Code}
-		}
-		return err
+		return fmt.Errorf("%w: no receipt for the submitted web search clause version", sidecar.ErrSidecarApiReply)
 	})
 }

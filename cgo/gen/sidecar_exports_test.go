@@ -12,6 +12,8 @@ package main
 import (
 	"encoding/json"
 	"go/types"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -40,11 +42,15 @@ var sidecarHandleTypes = []string{
 	"SidecarConnections",
 	"SidecarEnclaves",
 	"SidecarHarness",
+	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
 	"SidecarConnectedApps",
+	// the person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06)
+	"SidecarPrograms",
 }
 
 // The Go-only members, each skipped by name with its reason.
@@ -158,6 +164,183 @@ func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
 	}
 }
 
+// The sign-in accessor returns a handle, every action crosses as JSON text, and the listener transfers ownership only
+// through its dedicated native entry.
+func TestSidecarTlsSignInListenerTransfersNativeCapture(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const controller = "SidecarTlsSignIn"
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, controller))
+	open := testingPreferenceExport(t, g, "Sidecar", "TlsSignIn")
+	if want := "uint64_t urnet_sidecar_tls_sign_in(uint64_t self);"; open.cDecl != want {
+		t.Errorf("TlsSignIn declares %q, want %q", open.cDecl, want)
+	}
+	for method, want := range map[string]string{
+		"State":      "char* urnet_sidecar_tls_sign_in_state(uint64_t self, char** out_error);",
+		"Refresh":    "void urnet_sidecar_tls_sign_in_refresh(uint64_t self);",
+		"SetRoutes":  "char* urnet_sidecar_tls_sign_in_set_routes(uint64_t self, const char* name, const char* routes_json, char** out_error);",
+		"SetInvites": "char* urnet_sidecar_tls_sign_in_set_invites(uint64_t self, const char* name, const char* emails_json, char** out_error);",
+		"SetSignIn":  "char* urnet_sidecar_tls_sign_in_set_sign_in(uint64_t self, const char* name, const char* audience, const char* visitors_pay, char** out_error);",
+	} {
+		if export := testingPreferenceExport(t, g, controller, method); export.cDecl != want {
+			t.Errorf("%s declares %q, want %q", method, export.cDecl, want)
+		}
+	}
+	add := testingPreferenceExport(t, g, controller, "AddListener")
+	wantDeclaration := "uint64_t " + sidecarTlsSignInAddListenerCName +
+		"(uint64_t self, urnet_sidecar_tls_sign_in_cb listener_on_tls_sign_in_changed, void* listener_user_data, urnet_sidecar_tls_sign_in_cb release_user_data);"
+	if add.cDecl != wantDeclaration {
+		t.Errorf("AddListener declares %q, want %q", add.cDecl, wantDeclaration)
+	}
+	if !strings.Contains(add.goCode, "cAddSidecarTlsSignInListener(self, listener_on_tls_sign_in_changed, listener_user_data, release_user_data)") {
+		t.Error("AddListener does not pass the release hook to the native subscription")
+	}
+	var wrapper strings.Builder
+	g.hppCallable(&wrapper, add, controller)
+	for _, want := range []string{
+		"inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
+		"&detail::retained_sidecar_tls_sign_in, listener_fn.release()",
+		"delete static_cast<SidecarTlsSignInListener*>(user_data)",
+	} {
+		if !strings.Contains(wrapper.String(), want) {
+			t.Errorf("AddListener C++ wrapper is missing %q", want)
+		}
+	}
+}
+
+// The native generator holds the shell's handle, listener and error result forms.
+func TestSidecarRemoteHarnessesShellBindings(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const controller = "SidecarRemoteHarnesses"
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, controller))
+	for _, expected := range []struct {
+		receiver    string
+		method      string
+		declaration string
+		errorResult string
+	}{
+		{receiver: "Sidecar", method: "RemoteHarnesses", declaration: "uint64_t urnet_sidecar_remote_harnesses(uint64_t self);"},
+		{receiver: controller, method: "List", declaration: "char* urnet_sidecar_remote_harnesses_list(uint64_t self, char** out_error);", errorResult: "nil"},
+		{receiver: controller, method: "AddListener", declaration: "uint64_t urnet_sidecar_remote_harnesses_add_listener(uint64_t self, urnet_sidecar_remote_harnesses_cb listener_on_change, void* listener_user_data);"},
+		{receiver: controller, method: "Attach", declaration: "char* urnet_sidecar_remote_harnesses_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);", errorResult: "nil"},
+		{receiver: controller, method: "Manage", declaration: "bool urnet_sidecar_remote_harnesses_manage(uint64_t self, const char* harness, char** out_error);", errorResult: "C.bool(false)"},
+	} {
+		call := testingPreferenceExport(t, g, expected.receiver, expected.method)
+		if call.unixOnly || call.cDecl != expected.declaration {
+			t.Errorf("%s.%s declares %q (Unix-only=%t), want %q on every native target",
+				expected.receiver, expected.method, call.cDecl, call.unixOnly, expected.declaration)
+		}
+		if expected.errorResult != "" && !strings.Contains(call.goCode, "setErrorOut(outError, err)\n\t\treturn "+expected.errorResult+"\n") {
+			t.Errorf("%s.%s does not return %s and set out_error on failure", expected.receiver, expected.method, expected.errorResult)
+		}
+	}
+	callback := callbackCache["SidecarRemoteHarnessesListener"]
+	const declaration = "typedef void (*urnet_sidecar_remote_harnesses_cb)(void* user_data, const char* change_json);"
+	if callback == nil || len(callback.methods) != 1 || callback.methods[0].name != "OnChange" || callback.methods[0].typedef != declaration {
+		t.Errorf("remote harness listener does not bind %s", declaration)
+	}
+}
+
+func TestSidecarHarnessWorkTransfersNativeCapture(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const work = "SidecarHarnessWork"
+	g.emitType(testingPreferenceType(t, g, "SidecarHarness"))
+	g.emitType(testingPreferenceType(t, g, work))
+	for _, row := range []struct{ receiver, method, declaration string }{
+		{"SidecarHarness", "Work", "uint64_t urnet_sidecar_harness_work(uint64_t self, const char* agent_id, const char* run_id, char** out_error);"},
+		{work, "EarlierGoals", "char* urnet_sidecar_harness_work_earlier_goals(uint64_t self, const char* before, char** out_error);"},
+		{work, "Items", "char* urnet_sidecar_harness_work_items(uint64_t self, const char* query_json, char** out_error);"},
+		{work, "State", "char* urnet_sidecar_harness_work_state(uint64_t self, char** out_error);"},
+		{work, "Subscribe", "uint64_t urnet_sidecar_harness_work_subscribe(uint64_t self, urnet_sidecar_harness_work_cb listener_on_work_state, void* listener_user_data, urnet_sidecar_harness_work_release_cb release_user_data, char** out_error);"},
+	} {
+		call := testingPreferenceExport(t, g, row.receiver, row.method)
+		if call.unixOnly || call.cDecl != row.declaration {
+			t.Errorf("%s.%s declares %q (Unix-only=%t), want %q on all native targets",
+				row.receiver, row.method, call.cDecl, call.unixOnly, row.declaration)
+		}
+	}
+	subscribe := testingPreferenceExport(t, g, work, "Subscribe")
+	if !strings.Contains(subscribe.goCode, "cSubscribeSidecarHarnessWork(self, listener_on_work_state, listener_user_data, release_user_data, outError)") {
+		t.Fatal("Work.Subscribe does not pass callback ownership to its native adapter")
+	}
+	var wrapper strings.Builder
+	g.hppCallable(&wrapper, subscribe, work)
+	cpp := wrapper.String()
+	guard := strings.Index(cpp, "if (!handle())")
+	allocation := strings.Index(cpp, "std::make_unique<SidecarHarnessWorkListener>")
+	dispatch := strings.Index(cpp, "urnet_sidecar_harness_work_subscribe(handle(), callback, capture.release(), release, &err_c)")
+	if guard < 0 || allocation <= guard || dispatch <= allocation || strings.Contains(cpp, ".retain(") {
+		t.Errorf("Work.Subscribe does not guard the receiver and transfer the capture:\n%s", cpp)
+	}
+	for _, want := range []string{
+		"inline Sub SidecarHarnessWork::subscribe(SidecarHarnessWorkListener listener) const",
+		"&detail::owned_sidecar_harness_work",
+		"&detail::release_sidecar_harness_work",
+		"detail::throwError(err_c)",
+	} {
+		if !strings.Contains(cpp, want) {
+			t.Errorf("Work.Subscribe's C++ wrapper is missing %q", want)
+		}
+	}
+}
+
+func TestSidecarHarnessWorkCallbackHasOnlyItsPrivateAdapter(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "SidecarHarnessWork"))
+	callback := callbackCache["SidecarHarnessWorkListener"]
+	if callback == nil || len(callback.methods) != 1 || callback.methods[0].name != "OnWorkState" {
+		t.Fatal("Work must bind one state callback")
+	}
+	var output strings.Builder
+	g.hppTrampolines(&output, callback)
+	trampoline := output.String()
+	for _, fragment := range []string{
+		"inline void owned_sidecar_harness_work(void* user_data, const char* state_json) noexcept",
+		"std::string(state_json ? state_json : \"\")",
+		"catch (...)",
+		"delete static_cast<SidecarHarnessWorkListener*>(user_data)",
+	} {
+		if !strings.Contains(trampoline, fragment) {
+			t.Errorf("Work's C++ trampoline is missing %q", fragment)
+		}
+	}
+	for _, fragment := range []string{"e.what()", "stderr", "retained_sidecar_harness_work(", "oneshot_sidecar_harness_work("} {
+		if strings.Contains(trampoline, fragment) {
+			t.Errorf("Work's C++ trampoline contains the generic path %q", fragment)
+		}
+	}
+
+	directory := t.TempDir()
+	t.Chdir(directory)
+	if err := g.write(); err != nil {
+		t.Fatal(err)
+	}
+	readOutput := func(path string) string {
+		t.Helper()
+		contents, err := os.ReadFile(filepath.Join(directory, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(contents)
+	}
+	for _, path := range []string{"callbacks.h", "include/urnetwork_sdk.h"} {
+		header := readOutput(path)
+		for _, signature := range []string{
+			"typedef void (*urnet_sidecar_harness_work_cb)(void* user_data, const char* state_json);",
+			"typedef void (*urnet_sidecar_harness_work_release_cb)(void* user_data);",
+		} {
+			if strings.Count(header, signature) != 1 {
+				t.Errorf("%s must declare %q once", path, signature)
+			}
+		}
+	}
+	if strings.Contains(readOutput("callbacks.c"), "urnet_invoke_sidecar_harness_work(") ||
+		strings.Contains(readOutput("exports_gen.go"), "cAdapterSidecarHarnessWorkListener") {
+		t.Error("Work must use its dedicated native callback adapter")
+	}
+}
+
 // §18.5's data types cross as json, its lists as json arrays, and the constructors and the device revocation calls
 // are exported: NewSidecarLocal and NewSidecarRemote with their settings decoded over DefaultSidecarSettings.
 func TestSidecarDataCrossesAsJson(t *testing.T) {
@@ -237,8 +420,8 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		// SidecarEvs's reads and drops (SDK-M10-05)
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
-		"SidecarHarnessListener", "SidecarSshListener", "SidecarSupportListener",
-		"SidecarConnectedAppsListener",
+		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
+		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {
@@ -340,6 +523,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 	for _, identifier := range []string{
 		"NewSidecarLocal", "NewSidecarRemote", "Sidecar.GetApprovals", "Sidecar.ConfirmForwardingSetup", "Sidecar.SetForwardingDevice",
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
+		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
@@ -362,6 +546,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.Balance", "SidecarCompute.Packs", "SidecarCompute.Charges", "SidecarCompute.Checkout",
 		"SidecarCompute.StorePurchase", "SidecarCompute.Redeem", "SidecarCompute.AutoRenew", "SidecarCompute.RaiseBudget",
 		"SidecarCompute.Spend",
+		"SidecarHarness.Work",
 		"SidecarSupport.Conversation", "SidecarSupport.Send", "SidecarSupport.Delete", "SidecarSupport.Logs",
 		"SidecarSupport.Settings", "SidecarSupport.SetSettings", "SidecarSupport.AddListener",
 	} {
@@ -397,5 +582,23 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		if !strings.Contains(report, "\n"+name+": skipped: ") {
 			t.Errorf("the report does not skip %s by name", name)
 		}
+	}
+}
+
+// A local recovery callback can hand the consumer a secret. Unlike the
+// shared result callbacks, its generated trampoline must not echo exceptions.
+func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
+	hpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
+	_, trampoline, found := strings.Cut(hpp, "inline void private_oneshot_sidecar_result(")
+	trampoline, _, closed := strings.Cut(trampoline, "\n}\n")
+	if !found || !closed || !strings.Contains(trampoline, "delete f;") ||
+		!strings.Contains(trampoline, "urnet callback failed") || strings.Contains(trampoline, "e.what()") {
+		t.Fatal("the private one-shot trampoline must release the callback without echoing the exception")
+	}
+	_, method, found := strings.Cut(hpp, "inline void SidecarApprovals::createRecoveryCode(")
+	method, _, closed = strings.Cut(method, "\n}\n")
+	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
+		!strings.Contains(method, "nullptr") {
+		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
 	}
 }

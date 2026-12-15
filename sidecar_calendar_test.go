@@ -206,3 +206,37 @@ func TestSidecarCalendarReconcileConfirmed(t *testing.T) {
 		t.Errorf("a refusal: %v", err)
 	}
 }
+
+// A google or microsoft link's request carries no secret and names its connection: CheckLink sends it unconfirmed and
+// SetLink confirmed, the form, the connection's label and the calendar's id in the daemon's params; one with a secret,
+// or a caldav link without one, sends nothing.
+func TestSidecarCalendarOauthLinkRequests(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodCalendarLinkCheck: &sidecar.CalendarLinkCheck{Label: "outlook", Form: sidecar.CalendarLinkFormMicrosoft, Connection: "work"},
+		sidecarControlMethodCalendarLinkSet:   &sidecar.CalendarLinkSaveResult{Link: &sidecar.CalendarLinkView{Label: "outlook"}},
+	})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	if _, err := calendar.CheckLink(`{"label":"outlook","form":"microsoft","connection":"work"}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := calendar.SetLink(`{"label":"outlook","form":"microsoft","connection":"work","calendar":"calendar-one"}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{
+		`{"label":"outlook","form":"microsoft","secret":"` + testSidecarCalendarSecret + `"}`,
+		`{"label":"personal","form":"caldav","address":"caldav.calendar.example","username":"bo"}`,
+	} {
+		if _, err := calendar.CheckLink(invalid); !errors.Is(err, errSidecarCalendarRequest) {
+			t.Errorf("%s: %v", invalid, err)
+		}
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].confirmed || !calls[1].confirmed {
+		t.Fatalf("the calls: %+v", calls)
+	}
+	params := &sidecar.DaemonCalendarLinkParams{}
+	if err := json.Unmarshal(calls[1].params, params); err != nil || params.Form != sidecar.CalendarLinkFormMicrosoft ||
+		params.Connection != "work" || params.Calendar != "calendar-one" || params.Secret != "" {
+		t.Fatalf("the save's params: %s", calls[1].params)
+	}
+}

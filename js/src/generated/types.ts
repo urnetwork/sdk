@@ -1246,6 +1246,7 @@ export interface SidecarEvent {
   mail_receiver_alarm?: string;
   auth_features?: string;
   disclosure_id?: string;
+  storage?: SidecarStorageStatus | null;
 }
 
 export interface SidecarErasure {
@@ -1255,6 +1256,39 @@ export interface SidecarErasure {
   bytes_left?: number;
   next_try_millis?: number;
   finish_millis?: number;
+}
+
+export interface SidecarStorageStatus {
+  mode: string;
+  holder?: string;
+  holder_id?: string | null;
+  holder_this?: boolean;
+  holder_enclave?: boolean;
+  holder_provider?: string;
+  holder_end_millis?: number;
+  holder_cloud?: string;
+  holder_account?: string;
+  grace_kind?: string;
+  grace_end_millis?: number;
+  grace_warning_millis?: number;
+  clearable?: boolean;
+  backup?: boolean;
+  backup_recovery?: boolean;
+  store_byte_count?: number;
+  cap_byte_count?: number;
+  disk_byte_count?: number;
+  disk_free_byte_count?: number;
+  full?: boolean;
+  cache_byte_count?: number;
+  cache_cap_byte_count?: number;
+  queued_count?: number;
+  holder_reachable?: boolean;
+  migration_pending?: boolean;
+  migration_byte_count?: number;
+  migration_count?: number;
+  migration?: string;
+  paired_count?: number;
+  pairing_pending?: boolean;
 }
 
 export interface SidecarDevice {

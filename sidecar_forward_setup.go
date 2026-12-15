@@ -18,6 +18,12 @@
 //	          Android, DeviceRemote over the device RPC to the Apple extensions): a role that has none since its start,
 //	          as after a restart before the app enrolls again, runs nothing, since no other bound call names the device
 //	          (DESIGN-DETAILS 4.7: setup has no other app-facing API; question sdk-m8-04-setup-device-at-start)
+//	community on a Community network, at each witness and before it, the core's pages from its store to the component
+//	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
+//	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
+//	          gkm's statements and the supported paired snapshot, so a narrowing reaches the component at the role's next
+//	          run. Pro and Team hand nothing; a run the component did not take whole leaves the rest to the next, the
+//	          component keeping its last state; a fork found hands nothing
 //
 // The core's setup refuses where its host installed no setup sources (ErrForwardingSetupUnavailable), which an app
 // host's core does not yet compose (its config follower, gkm and statement poster, as for evs): the run reports it and
@@ -52,12 +58,21 @@ type sidecarForwardingSetupCore interface {
 
 var _ sidecarForwardingSetupCore = (*sidecar.Sidecar)(nil)
 
+// What forwarding's Community hand-off asks of the core, where it answers it: *sidecar.Sidecar, or a test's.
+type sidecarForwardingCommunityCore interface {
+	HandForwardingCommunity(ctx context.Context, networkId sidecar.Id, settings *sidecar.ForwardingCommunityHandSettings, hand sidecar.ForwardingCommunityHand) (*sidecar.ForwardingCommunityHandResult, error)
+}
+
+var _ sidecarForwardingCommunityCore = (*sidecar.Sidecar)(nil)
+
 // What the setup run is held to.
 type sidecarForwardingSetupSettings struct {
 	// The bound of one setup, its Delegation's landing and F's mint included: 3 min.
 	SetupTimeout time.Duration
 	// How often the witness hint is read and sent while the role knows the device: 5 min.
 	WitnessInterval time.Duration
+	// The Community hand-off's run (sidecar.ForwardingCommunityHandSettings); nil takes its defaults.
+	Community *sidecar.ForwardingCommunityHandSettings
 }
 
 // The defaults, a fresh value each call.
@@ -108,8 +123,8 @@ func (self *sidecarForwardingWitnessWake) SidecarEventReceived(event *SidecarEve
 	}
 }
 
-// Hands handOff to device, keeping it for the next witness when the component cannot be reached; a refusal of the
-// component's own drops it, since the same bytes would be refused again.
+// Hands handOff to device and keeps it for the next witness while the component is unreachable or its directory
+// is busy. A permanent refusal drops it.
 func (self *sidecarForwarding) deliver(device deviceForwardingChannel, handOff *bridge.ForwardingHandOff) error {
 	err := device.forwardingHandOff(handOff)
 	self.stateLock.Lock()
@@ -120,7 +135,7 @@ func (self *sidecarForwarding) deliver(device deviceForwardingChannel, handOff *
 	switch {
 	case err == nil:
 		self.pendingHandOff = nil
-	case errors.Is(err, errDeviceForwardingUnreachable):
+	case errors.Is(err, errDeviceForwardingUnreachable), errors.Is(err, errDeviceForwardingDirectoryBusy):
 		self.pendingHandOff = handOff
 	default:
 		self.pendingHandOff = nil
@@ -382,6 +397,10 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 			go self.runForwardingSetup(false)
 		}
 	}
+	if core != nil && !fork && pin != nil {
+		// a Community network's pages first, so the component holds what the pin names
+		self.handForwardingCommunity(ctx, core, device, networkId)
+	}
 	moved := func() bool {
 		forwarding.stateLock.Lock()
 		defer forwarding.stateLock.Unlock()
@@ -402,6 +421,29 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	}
 	forwarding.stateLock.Unlock()
 	return true
+}
+
+// One run of the Community hand-off (the file's community row): the core's pages to device's component for networkId,
+// where the core and the device both answer it. Answers the run's result, nil where none ran or it failed before
+// the component answered.
+func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarForwardingSetupCore, device deviceForwardingChannel, networkId sidecar.Id) *sidecar.ForwardingCommunityHandResult {
+	communityCore, ok := core.(sidecarForwardingCommunityCore)
+	if !ok {
+		return nil
+	}
+	channel, ok := device.(deviceForwardingCommunityChannel)
+	if !ok {
+		return nil
+	}
+	result, _ := communityCore.HandForwardingCommunity(ctx, networkId, self.forwardingState().settings.Community, func(ctx context.Context, page *sidecar.ForwarderCommunityPage) (*sidecar.ForwarderCommunityStanding, error) {
+		carried, err := channel.forwardingCommunity(deviceRemoteForwardingCommunityOf(connect.Id(networkId), page))
+		if err != nil {
+			return nil, err
+		}
+		return deviceForwardCommunityStandingOf(carried)
+	})
+	// a part not handed waits for the next run (result.Incomplete), the component keeping its last state meanwhile
+	return result
 }
 
 // The person's confirmation in the app, after bridge_alarm forwarding_revoked, that forwarding may be set up again in

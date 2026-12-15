@@ -8,7 +8,9 @@
 //	                                   the local core reads the conversation now and answers once that read is done,
 //	                                   Ok with the notifications it raised in Value, so the app ends its OS background
 //	                                   window then; the remote backend's daemon holds its own push and reads on it, so
-//	                                   Wake answers Ok at once
+//	                                   Wake asks only the daemon's passive support.wake and answers Ok at once while
+//	                                   support is open. A refusal's Code is State's reason (AN-38), none for a service
+//	                                   that could not be reached
 //	AddNotificationListener(listener)  a notification per reply or move of support's: its enumerated fields and the
 //	                                   person's unread replies across the conversation, from which the app composes its
 //	                                   own words, "URnetwork support replied on #100171", with no reply's text, so
@@ -28,6 +30,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"sync/atomic"
 
@@ -53,7 +56,9 @@ type sidecarSupportNotification struct {
 }
 
 // The app's vendor wake of class support: reads the conversation now, and answers once, with the notifications the read
-// raised in Value, or the read's refusal; within WakeTimeout.
+// raised in Value, or the read's refusal; within WakeTimeout. A refusal's Code is State's reason where one of State's
+// gates is closed (AN-38): release_off, no_host, no_token, support_off or paused; with no Code the service could not be
+// reached, and a message would wait in the outbox.
 func (self *SidecarSupport) Wake(callback SidecarResultCallback) {
 	trace(func() {
 		go func() {
@@ -63,8 +68,7 @@ func (self *SidecarSupport) Wake(callback SidecarResultCallback) {
 				case err != nil:
 					return sidecarResultOf("", err), nil
 				case remote != nil:
-					// the daemon's own push wakes its client, which reads on it
-					return sidecarResultOf("0", nil), nil
+					return self.wakeRemote(remote), nil
 				}
 				raised := atomic.Int64{}
 				remove := client.AddListener(func(update *sidecar.SupportUpdate) {
@@ -76,7 +80,11 @@ func (self *SidecarSupport) Wake(callback SidecarResultCallback) {
 				ctx, cancel := context.WithTimeout(self.ctx(), self.settings.WakeTimeout)
 				defer cancel()
 				if err := client.Wake(ctx); err != nil {
-					return sidecarResultOf("", err), nil
+					result := sidecarResultOf("", err)
+					if state, err := client.State(); err == nil && result.Code == "" {
+						result.Code = string(state.Reason)
+					}
+					return result, nil
 				}
 				return sidecarResultOf(strconv.FormatInt(raised.Load(), 10), nil), nil
 			})
@@ -85,6 +93,30 @@ func (self *SidecarSupport) Wake(callback SidecarResultCallback) {
 			}
 		}()
 	})
+}
+
+// The remote backend's wake: the daemon's own push wakes its client, which reads on it, so the daemon's passive
+// support.wake only reads State's gates, answering a closed one's reason, as the local Wake's Code does.
+func (self *SidecarSupport) wakeRemote(remote sidecarBackend) *SidecarResult {
+	ctx, cancel := context.WithTimeout(self.ctx(), self.settings.WakeTimeout)
+	defer cancel()
+	view := &sidecar.SupportWakeView{}
+	params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
+	err := remote.call(ctx, sidecarControlMethodSupportWake, params, false, view)
+	var refusal *sidecarControlError
+	switch {
+	case errors.As(err, &refusal) && refusal.Code == sidecarControlCodeMethodNotFound:
+		// a daemon with no passive wake reads on its own push, as before
+		return sidecarResultOf("0", nil)
+	case err != nil:
+		return sidecarResultOf("", err)
+	case view.Code == "" && view.Message != "":
+		// State answered the daemon an error: no gate's reason to give
+		return &SidecarResult{Message: view.Message}
+	case view.Code == "" || view.Code == sidecar.SupportWakeReadUnsupported:
+		return sidecarResultOf("0", nil)
+	}
+	return &SidecarResult{Code: string(view.Code), Message: view.Message}
 }
 
 // Adds listener for support's replies and moves; Close removes it. On the remote backend the daemon is asked first, as

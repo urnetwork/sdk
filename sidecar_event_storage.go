@@ -1,0 +1,113 @@
+//go:build !ios_extension
+
+package sdk
+
+import "math"
+
+// SidecarStorageStatus is the snapshot carried by a storage event (§5.4, §18.5).
+// A missing holder id and a zero deadline mean none. The queue count describes
+// pending writes. Only the migration inventory supplies migration bytes.
+type SidecarStorageStatus struct {
+	Mode               string `json:"mode"`
+	Holder             string `json:"holder,omitempty"`
+	HolderId           *Id    `json:"holder_id,omitempty"`
+	HolderThis         bool   `json:"holder_this,omitempty"`
+	HolderEnclave      bool   `json:"holder_enclave,omitempty"`
+	HolderProvider     string `json:"holder_provider,omitempty"`
+	HolderEndMillis    int64  `json:"holder_end_millis,omitempty"`
+	HolderCloud        string `json:"holder_cloud,omitempty"`
+	HolderAccount      string `json:"holder_account,omitempty"`
+	GraceKind          string `json:"grace_kind,omitempty"`
+	GraceEndMillis     int64  `json:"grace_end_millis,omitempty"`
+	GraceWarningMillis int64  `json:"grace_warning_millis,omitempty"`
+	Clearable          bool   `json:"clearable,omitempty"`
+	Backup             bool   `json:"backup,omitempty"`
+	BackupRecovery     bool   `json:"backup_recovery,omitempty"`
+	StoreByteCount     int64  `json:"store_byte_count,omitempty"`
+	CapByteCount       int64  `json:"cap_byte_count,omitempty"`
+	DiskByteCount      int64  `json:"disk_byte_count,omitempty"`
+	DiskFreeByteCount  int64  `json:"disk_free_byte_count,omitempty"`
+	Full               bool   `json:"full,omitempty"`
+	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
+	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
+	QueuedCount        int32  `json:"queued_count,omitempty"`
+	HolderReachable    bool   `json:"holder_reachable,omitempty"`
+	MigrationPending   bool   `json:"migration_pending,omitempty"`
+	MigrationByteCount int64  `json:"migration_byte_count,omitempty"`
+	MigrationCount     int32  `json:"migration_count,omitempty"`
+	Migration          string `json:"migration,omitempty"`
+	PairedCount        int32  `json:"paired_count,omitempty"`
+	PairingPending     bool   `json:"pairing_pending,omitempty"`
+}
+
+// The storage object on the daemon's event wire. The JS and mobile builds
+// cannot import the daemon's type.
+type sidecarControlEventStorage struct {
+	Mode            string `json:"mode"`
+	Holder          string `json:"holder,omitempty"`
+	HolderId        *Id    `json:"holder_id,omitempty"`
+	HolderThis      bool   `json:"holder_this,omitempty"`
+	HolderEnclave   bool   `json:"holder_enclave,omitempty"`
+	HolderProvider  string `json:"holder_provider,omitempty"`
+	HolderEndMs     int64  `json:"holder_end_ms,omitempty"`
+	HolderCloud     string `json:"holder_cloud,omitempty"`
+	HolderAccount   string `json:"holder_account,omitempty"`
+	GraceKind       string `json:"grace_kind,omitempty"`
+	GraceEndMs      int64  `json:"grace_end_ms,omitempty"`
+	GraceWarningMs  int64  `json:"grace_warning_ms,omitempty"`
+	Clearable       bool   `json:"clearable,omitempty"`
+	Backup          bool   `json:"backup,omitempty"`
+	BackupRecovery  bool   `json:"backup_recovery,omitempty"`
+	StoreBytes      int64  `json:"store_bytes,omitempty"`
+	CapBytes        int64  `json:"cap_bytes,omitempty"`
+	DiskBytes       int64  `json:"disk_bytes,omitempty"`
+	FreeBytes       int64  `json:"free_bytes,omitempty"`
+	Full            bool   `json:"full,omitempty"`
+	CacheBytes      int64  `json:"cache_bytes,omitempty"`
+	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
+	Queued          int    `json:"queued,omitempty"`
+	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
+	Migrations      int    `json:"migrations,omitempty"`
+	Migration       string `json:"migration,omitempty"`
+	Paired          int    `json:"paired,omitempty"`
+	PairingPending  bool   `json:"pairing_pending,omitempty"`
+}
+
+func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
+	if self == nil {
+		return nil
+	}
+	return &SidecarStorageStatus{
+		Mode:               self.Mode,
+		Holder:             self.Holder,
+		HolderId:           sidecarControlIdOf(self.HolderId),
+		HolderThis:         self.HolderThis,
+		HolderEnclave:      self.HolderEnclave,
+		HolderProvider:     self.HolderProvider,
+		HolderEndMillis:    self.HolderEndMs,
+		HolderCloud:        self.HolderCloud,
+		HolderAccount:      self.HolderAccount,
+		GraceKind:          self.GraceKind,
+		GraceEndMillis:     self.GraceEndMs,
+		GraceWarningMillis: self.GraceWarningMs,
+		Clearable:          self.Clearable,
+		Backup:             self.Backup,
+		BackupRecovery:     self.BackupRecovery,
+		StoreByteCount:     self.StoreBytes,
+		CapByteCount:       self.CapBytes,
+		DiskByteCount:      self.DiskBytes,
+		DiskFreeByteCount:  self.FreeBytes,
+		Full:               self.Full,
+		CacheByteCount:     self.CacheBytes,
+		CacheCapByteCount:  self.CacheCapBytes,
+		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		HolderReachable:    self.HolderReachable,
+		MigrationPending:   self.MigrationBytes > 0,
+		MigrationByteCount: self.MigrationBytes,
+		MigrationCount:     int32(min(max(self.Migrations, 0), math.MaxInt32)),
+		Migration:          self.Migration,
+		PairedCount:        int32(min(max(self.Paired, 0), math.MaxInt32)),
+		PairingPending:     self.PairingPending,
+	}
+}

@@ -46,6 +46,11 @@ const sdkPath = "github.com/urnetwork/sdk"
 
 const snTopStandingAddListenerCName = "urnet_sn_top_standing_view_controller_add_standing_listener"
 const sidecarConnectedAppsAddListenerCName = "urnet_sidecar_connected_apps_add_listener"
+const sidecarTlsSignInAddListenerCName = "urnet_sidecar_tls_sign_in_add_listener"
+const sidecarHarnessWorkSubscribeCName = "urnet_sidecar_harness_work_subscribe"
+const sidecarHarnessWorkListenerName = "SidecarHarnessWorkListener"
+const sidecarHarnessWorkReleaseCallback = "urnet_sidecar_harness_work_release_cb"
+const sidecarHarnessWorkReleaseTypedef = "typedef void (*" + sidecarHarnessWorkReleaseCallback + ")(void* user_data);"
 
 const retainedListenerHeaderDoc = `/* Passing release_user_data transfers ownership on entry, even if registration fails.
  * It receives listener_user_data once after retirement and all admitted calls finish.
@@ -184,10 +189,13 @@ var behavioralTypes = map[string]bool{
 	"SidecarConnections":   true,
 	"SidecarEnclaves":      true,
 	"SidecarHarness":       true,
+	"SidecarHarnessWork":   true,
 	"SidecarListeners":     true,
 	"SidecarModels":        true,
 	"SidecarSshSession":    true,
 	"SidecarSupport":       true,
+	// The remote harness controller keeps its identity even while discovery is unavailable.
+	"SidecarRemoteHarnesses": true,
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book (sdk-mail-wiring) and the inbox
 	// (sdk-mail-read), each over its SidecarMail's backend with its listeners and its refresh.
 	"SidecarMailBook":  true,
@@ -197,6 +205,11 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeam": true,
 	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
 	"SidecarConnectedApps": true,
+	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.
+	"SidecarTlsSignIn": true,
+	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
+	// watches; later tasks add their pairs to it, which bind as its methods when they land.
+	"SidecarPrograms": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -261,6 +274,8 @@ var skipFuncs = map[string]string{
 	"DecodeBase58":               "byte buffer result; manual export in exports_manual.go",
 	"DecryptData":                "byte buffer result; manual export in exports_manual.go",
 	"GenerateSharedSecret":       "byte buffer result; manual export in exports_manual.go",
+	// The result must keep the client settings derived from the memory target.
+	"DefaultDeviceLocalSettingsWithMemoryTarget": "gomobile only because settings JSON omits the derived client profile",
 	// a list whose name lacks the List suffix the pattern below matches
 	"NewSidecarAuthFeatures": "list constructor: lists cross the abi as json arrays",
 	// the apple apps' MetricKit payloads (exit_diagnostics_metrickit.go)
@@ -1150,6 +1165,20 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
 			"\treturn cAddSidecarConnectedAppsListener(self, listener_on_connected_apps_changed, listener_user_data, release_user_data)",
 		}
+	case sidecarTlsSignInAddListenerCName:
+		goParams = append(goParams, "release_user_data C.urnet_sidecar_tls_sign_in_cb")
+		cParams = append(cParams, "urnet_sidecar_tls_sign_in_cb release_user_data")
+		body = []string{
+			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
+			"\treturn cAddSidecarTlsSignInListener(self, listener_on_tls_sign_in_changed, listener_user_data, release_user_data)",
+		}
+	case sidecarHarnessWorkSubscribeCName:
+		goParams = slices.Insert(goParams, len(goParams)-1, "release_user_data C."+sidecarHarnessWorkReleaseCallback)
+		cParams = slices.Insert(cParams, len(cParams)-1, sidecarHarnessWorkReleaseCallback+" release_user_data")
+		body = []string{
+			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
+			"\treturn cSubscribeSidecarHarnessWork(self, listener_on_work_state, listener_user_data, release_user_data, outError)",
+		}
 	}
 
 	goCode := fmt.Sprintf("//export %s\nfunc %s(%s)%s {\n%s\n}\n",
@@ -1819,7 +1848,8 @@ func (g *gen) write() error {
 		// callback adapters
 		for _, name := range sortedCallbacks {
 			info := callbackCache[name]
-			if info.unixOnly != unix {
+			// The Work subscription has its own lifetime-aware adapter.
+			if info.unixOnly != unix || name == sidecarHarnessWorkListenerName {
 				continue
 			}
 			var fields []string
@@ -1871,10 +1901,16 @@ func (g *gen) write() error {
 			for _, m := range info.methods {
 				h.WriteString(m.typedef)
 				h.WriteString("\n")
+				if name == sidecarHarnessWorkListenerName {
+					continue
+				}
 				h.WriteString(m.shimDecl)
 				h.WriteString("\n")
 				c.WriteString(m.shimDef)
 				c.WriteString("\n\n")
+			}
+			if name == sidecarHarnessWorkListenerName {
+				h.WriteString(sidecarHarnessWorkReleaseTypedef + "\n")
 			}
 		}
 		h.WriteString("\n#endif\n")
@@ -1955,6 +1991,9 @@ func (g *gen) write() error {
 					b.WriteString(m.typedef)
 					b.WriteString("\n")
 				}
+				if name == sidecarHarnessWorkListenerName {
+					b.WriteString(sidecarHarnessWorkReleaseTypedef + "\n")
+				}
 			}
 			b.WriteString("\n")
 		}
@@ -1979,7 +2018,9 @@ func (g *gen) write() error {
 					b.WriteString(errorIdHeaderDoc)
 					b.WriteString("\n")
 				}
-				if e.cName == snTopStandingAddListenerCName || e.cName == sidecarConnectedAppsAddListenerCName {
+				switch e.cName {
+				case snTopStandingAddListenerCName, sidecarConnectedAppsAddListenerCName, sidecarTlsSignInAddListenerCName,
+					sidecarHarnessWorkSubscribeCName:
 					b.WriteString(retainedListenerHeaderDoc)
 					b.WriteString("\n")
 				}

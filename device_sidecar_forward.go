@@ -35,9 +35,9 @@
 //
 // The router (device_sidecar.go) takes each network's block, the first-joined's where two collide, and hosting runs
 // only in the device client's network, the one role whose hook the exit NAT takes. Forwarding runs whenever the VPN
-// component runs: no app setting stops it, and EnableBridge is a release gate only (§17.16). The settings follow the
-// host class: an Apple extension's compile within 10 MiB under a 30 MiB heap ceiling, Android's within 16 MiB, a
-// desktop service's within 64 MiB (DefaultForwarderSettings).
+// component runs under the SDK's release gate (§17.16). Forwarding waits in pending while a previous device
+// holds its directory (AN-35). The settings follow the host class: an Apple extension's compile within 10 MiB
+// under a 30 MiB heap ceiling, Android's within 16 MiB, a desktop service's within 64 MiB (DefaultForwarderSettings).
 //
 // On Android the VPN service shares the app's process until app work gives it one of its own (§18.15, §18.16): this
 // file's key store, names and directory are apart from the sidecar role's meanwhile, and the process boundary is the
@@ -59,6 +59,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"runtime"
@@ -79,6 +80,8 @@ import (
 
 // What a VPN component's forwarding roles are tuned by, beside each Forwarder's own settings.
 type deviceForwardingSettings struct {
+	// StateDirCloseWait bounds each background wait for the previous owner to stop.
+	StateDirCloseWait time.Duration
 	// Where in F's lifetime, iat to exp, it refreshes: a point drawn between these fractions by a hash of the token,
 	// so every process takes the same point for one token (§18.6's after row): 40% and 50%.
 	RefreshWindowStart float64
@@ -99,11 +102,15 @@ type deviceForwardingSettings struct {
 	PromotionCheckInterval time.Duration
 	// Each Forwarder's settings; nil takes DefaultForwarderSettings of the device's host class.
 	Forwarder *sidecar.ForwarderSettings
+	// Each role's Community feed (device_sidecar_forward_community.go); nil takes
+	// sidecar.DefaultForwarderCommunitySettings.
+	Community *sidecar.ForwarderCommunitySettings
 }
 
 // The defaults, a fresh value each call.
 func defaultDeviceForwardingSettings() *deviceForwardingSettings {
 	return &deviceForwardingSettings{
+		StateDirCloseWait:      3 * time.Second,
 		RefreshWindowStart:     0.4,
 		RefreshWindowEnd:       0.5,
 		RefreshRetryMinTimeout: 10 * time.Second,
@@ -147,6 +154,7 @@ type deviceForwardingDeps struct {
 	hostClient    func() (clientId []byte, publicKey []byte)
 	statusChanged func()
 	clock         sidecar.Clock
+	tunnelAddress netip.Addr
 	// a test's generator of a link's window clients in place of connect's, nil for connect's (device_sidecar_host.go)
 	linkGenerator func(ctx context.Context, source *deviceForwardLinkSource, credentials connect.NetworkClientCredentials, target connect.Id) connect.MultiClientGenerator
 	// a test's hooks, nil for none: after a lapse is kept and before the posture is put on its hold (markLapsed), and
@@ -168,41 +176,80 @@ func (self *deviceForwardingDeps) clockOrReal() sidecar.Clock {
 type deviceLocalForwardingHost struct {
 	owner           *deviceLocalBridgeOwner
 	secrets         *deviceForwardSecrets
-	directoryPath   string
-	networks        *deviceForwardNetworks
+	request         deviceForwardDirectoryRequest
 	deviceNetworkId connect.Id
 	bridgeSettings  *sidecardevice.BridgeSettings
 	settings        *deviceForwardingSettings
 	log             connect.Logger
 
-	stateLock sync.Mutex
-	roles     map[connect.Id]*deviceLocalForwarding
-	deps      *deviceForwardingDeps
-	closed    bool
+	stateLock         sync.Mutex
+	directory         *deviceForwardDirectory
+	networks          *deviceForwardNetworks
+	roles             map[connect.Id]*deviceLocalForwarding
+	deps              *deviceForwardingDeps
+	waiting           bool
+	cancelReleaseWake func()
+	ready             bool
+	closed            bool
+	// Startup and channel operations admitted before close can access the leased storage.
+	work sync.WaitGroup
+	// Link shutdown includes generated clients that carry the role's credentials.
+	links sync.WaitGroup
 	// the wipes running, which close joins
 	wipes sync.WaitGroup
 }
 
 // The host of a device built on settings for networkId, or nil where the app gave no forwarding key store or no
 // absolute ForwardStateDir: such a device keeps the M4 seam's store and sets nothing up.
-func newDeviceLocalForwardingHost(settings *DeviceLocalSettings, networkId connect.Id, bridgeSettings *sidecardevice.BridgeSettings, log connect.Logger) *deviceLocalForwardingHost {
+func newDeviceLocalForwardingHost(settings *DeviceLocalSettings, networkId connect.Id, bridgeSettings *sidecardevice.BridgeSettings, log connect.Logger) (*deviceLocalForwardingHost, error) {
 	if settings.forwardKeyStore == nil || settings.ForwardStateDir == "" || !filepath.IsAbs(settings.ForwardStateDir) {
-		return nil
+		return nil, nil
 	}
-	forwardingSettings := settings.forwardingSettings
-	if forwardingSettings == nil {
-		forwardingSettings = defaultDeviceForwardingSettings()
+	request, err := newDeviceForwardDirectoryRequest(settings.ForwardStateDir)
+	if err != nil {
+		return nil, err
 	}
-	directoryPath := filepath.Join(settings.ForwardStateDir, deviceForwardDirectoryName)
+	forwardingSettings := defaultDeviceForwardingSettings()
+	if settings.forwardingSettings != nil {
+		configured := *settings.forwardingSettings
+		if configured.StateDirCloseWait <= 0 {
+			configured.StateDirCloseWait = forwardingSettings.StateDirCloseWait
+		}
+		forwardingSettings = &configured
+	}
 	return &deviceLocalForwardingHost{
 		secrets:         &deviceForwardSecrets{store: settings.forwardKeyStore},
-		directoryPath:   directoryPath,
-		networks:        &deviceForwardNetworks{directoryPath: directoryPath},
+		request:         request,
 		deviceNetworkId: networkId,
 		bridgeSettings:  bridgeSettings,
 		settings:        forwardingSettings,
 		log:             log,
 		roles:           map[connect.Id]*deviceLocalForwarding{},
+	}, nil
+}
+
+func (self *deviceLocalForwardingHost) setDirectoryWithLock(directory *deviceForwardDirectory) {
+	self.directory = directory
+	self.networks = &deviceForwardNetworks{rootedFiles: newRootedSdkForwardFileStore(directory.root, directory.ops, ".")}
+}
+
+func (self *deviceLocalForwardingHost) publishTunnelExclusions(prefixes []netip.Prefix) {
+	self.stateLock.Lock()
+	directory := self.directory
+	self.stateLock.Unlock()
+	if directory != nil {
+		directory.avoid.Store(&prefixes)
+	}
+}
+
+func (self *deviceLocalForwardingHost) releaseDirectory() {
+	self.links.Wait()
+	self.stateLock.Lock()
+	directory := self.directory
+	self.directory = nil
+	self.stateLock.Unlock()
+	if directory != nil {
+		directory.finish()
 	}
 }
 
@@ -213,21 +260,25 @@ func (self *deviceLocalForwardingHost) role(networkId connect.Id, create bool) (
 	if self.closed {
 		return nil, errDeviceBridgeClosed
 	}
+	if self.directory == nil {
+		return nil, errDeviceForwardingDirectoryBusy
+	}
 	if role := self.roles[networkId]; role != nil || !create {
 		return role, nil
 	}
-	files, err := newSdkForwardFileStore(filepath.Join(self.directoryPath, strings.ReplaceAll(networkId.String(), "-", "")))
-	if err != nil {
-		return nil, err
-	}
+	directory := self.directory
+	files := newRootedSdkForwardFileStore(directory.root, directory.ops, strings.ReplaceAll(networkId.String(), "-", ""))
+	linkCtx, cancelLinks := context.WithCancel(self.owner.ctx)
 	role := &deviceLocalForwarding{
-		host:      self,
-		networkId: networkId,
-		hosting:   networkId == self.deviceNetworkId,
-		keys:      newDeviceForwardKeys(self.secrets, networkId),
-		files:     files,
-		settings:  self.settings,
-		log:       self.log,
+		host:        self,
+		networkId:   networkId,
+		hosting:     networkId == self.deviceNetworkId,
+		keys:        newDeviceForwardKeys(self.secrets, networkId),
+		files:       files,
+		settings:    self.settings,
+		log:         self.log,
+		linkCtx:     linkCtx,
+		cancelLinks: cancelLinks,
 	}
 	role.sink = &deviceForwardSink{role: role}
 	self.roles[networkId] = role
@@ -256,17 +307,42 @@ func (self *deviceLocalForwardingHost) postureStore(role *deviceLocalForwarding)
 	return &deviceForwardPrefixStore{store: role.sealed, prefix: deviceForwardPosturePrefix}, &bridgeSettings
 }
 
-// Restores every listed network's role at the device's start, before the first packet: the device client's network's
-// posture into the owner's primary while it holds none, every other network's as a role of its own. A networks file
-// that does not read restores none, and the device client's posture stays as the owner restored it.
+// Start with the restored posture when the directory is free. A contended device returns with a pending bridge
+// and starts waiting when its forwarding dependencies are ready.
 func (self *deviceLocalForwardingHost) restore(owner *deviceLocalBridgeOwner) error {
 	self.owner = owner
+	directory, incumbent, err := self.request.try(owner.ctx)
+	if err != nil {
+		return err
+	}
+	if directory == nil {
+		if prefixes := incumbent.avoid.Load(); prefixes != nil {
+			owner.pendingTunnelExclusions = slices.Clone(*prefixes)
+		}
+		return owner.holdPendingForwarding()
+	}
+	self.stateLock.Lock()
+	self.setDirectoryWithLock(directory)
+	self.stateLock.Unlock()
+	return self.restoreRoles(owner, false)
+}
+
+// The device client's network takes the primary while its original posture holds no bridge. Other listed
+// networks restore as roles of their own.
+func (self *deviceLocalForwardingHost) restoreRoles(owner *deviceLocalBridgeOwner, replacing bool) error {
+	if err := owner.restore(); err != nil {
+		return err
+	}
+	networks := self.networks
 	owner.joinOrder = func() []connect.Id {
-		networkIds, _ := self.networks.list()
+		networkIds, _ := networks.list()
 		return networkIds
 	}
-	networkIds, err := self.networks.list()
+	networkIds, err := networks.list()
 	if err != nil {
+		if replacing {
+			return err
+		}
 		self.log.Infof("[forward]the forwarding networks do not list: %v\n", err)
 		return nil
 	}
@@ -292,12 +368,112 @@ func (self *deviceLocalForwardingHost) restore(owner *deviceLocalBridgeOwner) er
 	return nil
 }
 
-// Starts every restored role's Forwarder once the device is built, on deps.
+// Starts the restored roles once the device is built, or queues a bounded wait for the directory.
 func (self *deviceLocalForwardingHost) start(deps *deviceForwardingDeps) {
+	self.stateLock.Lock()
+	self.deps = deps
+	if self.directory == nil {
+		self.waitForDirectoryWithLock()
+		self.stateLock.Unlock()
+		return
+	}
+	self.stateLock.Unlock()
+	self.startRoles(deps)
+}
+
+func (self *deviceLocalForwardingHost) waitForDirectoryWithLock() {
+	if self.closed || self.directory != nil || self.waiting || self.deps == nil || self.deps.ctx.Err() != nil {
+		return
+	}
+	if self.cancelReleaseWake != nil {
+		self.cancelReleaseWake()
+		self.cancelReleaseWake = nil
+	}
+	self.waiting = true
+	self.work.Add(1)
+	deps := self.deps
+	go connect.HandleError(func() {
+		defer self.work.Done()
+		var incumbent *deviceForwardDirectory
+		defer func() { self.finishDirectoryWait(incumbent) }()
+		incumbent = self.openDirectory(deps)
+	})
+}
+
+func (self *deviceLocalForwardingHost) finishDirectoryWait(incumbent *deviceForwardDirectory) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.waiting = false
+	if incumbent == nil || self.closed || self.deps.ctx.Err() != nil {
+		return
+	}
+	self.cancelReleaseWake = incumbent.watchRelease(func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.waitForDirectoryWithLock()
+	})
+	if self.cancelReleaseWake == nil {
+		self.waitForDirectoryWithLock()
+	}
+}
+
+// A timed-out wait names the incumbent so release can wake this device without a live wait worker.
+func (self *deviceLocalForwardingHost) openDirectory(deps *deviceForwardingDeps) *deviceForwardDirectory {
+	directory, incumbent, err := self.request.wait(deps.ctx, self.settings.StateDirCloseWait)
+	if err != nil {
+		if errors.Is(err, errDeviceForwardDirectoryUnavailable) {
+			self.log.Infof("[forward]the forwarding directory could not be opened\n")
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return incumbent
+		}
+		return nil
+	}
+	self.stateLock.Lock()
+	if self.closed || deps.ctx.Err() != nil {
+		self.stateLock.Unlock()
+		directory.finish()
+		return nil
+	}
+	self.setDirectoryWithLock(directory)
+	self.stateLock.Unlock()
+
+	restored := self.owner.forwardingRestoreOwner()
+	adopted := false
+	defer func() {
+		if !adopted {
+			restored.close()
+			self.stateLock.Lock()
+			for _, role := range self.roles {
+				role.cancelLinks()
+			}
+			clear(self.roles)
+			self.stateLock.Unlock()
+			self.releaseDirectory()
+		}
+	}()
+	if err := self.restoreRoles(restored, true); err != nil {
+		self.log.Infof("[forward]the forwarding postures could not be restored\n")
+		return nil
+	}
+	if err := self.owner.adoptForwardingRestore(restored, deps.tunnelAddress); err != nil {
+		if errors.Is(err, errDeviceForwardingTunnelConflict) {
+			self.log.Infof("[forward]the current tunnel address overlaps restored forwarding\n")
+		}
+		return nil
+	}
+	adopted = true
+	self.startRoles(deps)
+	if deps.statusChanged != nil && deps.ctx.Err() == nil {
+		deps.statusChanged()
+	}
+	return nil
+}
+
+func (self *deviceLocalForwardingHost) startRoles(deps *deviceForwardingDeps) {
 	roles := func() []*deviceLocalForwarding {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.deps = deps
 		roles := []*deviceLocalForwarding{}
 		for _, role := range self.roles {
 			roles = append(roles, role)
@@ -305,10 +481,32 @@ func (self *deviceLocalForwardingHost) start(deps *deviceForwardingDeps) {
 		return roles
 	}()
 	for _, role := range roles {
+		if deps.ctx.Err() != nil {
+			return
+		}
 		if err := role.restart(deps); err != nil {
 			self.log.Infof("[forward]%s no forwarder runs yet: %v\n", role.networkId, err)
 		}
 	}
+	self.stateLock.Lock()
+	self.ready = !self.closed && deps.ctx.Err() == nil
+	self.stateLock.Unlock()
+}
+
+// A setup or witness is charged to this owner before it may touch any of the forwarding storage.
+// After a timed-out wait a subsequent call starts a fresh bounded attempt.
+func (self *deviceLocalForwardingHost) beginWork() error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed || self.owner.ctx.Err() != nil {
+		return errDeviceBridgeClosed
+	}
+	if !self.ready {
+		self.waitForDirectoryWithLock()
+		return errDeviceForwardingDirectoryBusy
+	}
+	self.work.Add(1)
+	return nil
 }
 
 // The device client's id and ClientKey public key for networkId's keys and hand-off: set only in its own network.
@@ -327,6 +525,10 @@ func (self *deviceLocalForwardingHost) hostClientOf(networkId connect.Id) ([]byt
 
 // C0 (the file's comment).
 func (self *deviceLocalForwardingHost) keys(networkId connect.Id) (*bridge.ForwardingKeys, error) {
+	if err := self.beginWork(); err != nil {
+		return nil, err
+	}
+	defer self.work.Done()
 	role, err := self.role(networkId, true)
 	if err != nil {
 		return nil, err
@@ -341,6 +543,10 @@ func (self *deviceLocalForwardingHost) keys(networkId connect.Id) (*bridge.Forwa
 
 // C7 (the file's comment).
 func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff) error {
+	if err := self.beginWork(); err != nil {
+		return err
+	}
+	defer self.work.Done()
 	if handOff == nil || handOff.GetPending() == nil {
 		return fmt.Errorf("%w: no hand-off", errDeviceForwardHandOffRefused)
 	}
@@ -391,15 +597,15 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	self.stateLock.Lock()
 	deps := self.deps
 	self.stateLock.Unlock()
-	if deps == nil {
-		// the device is not built yet: its start runs the Forwarder
-		return nil
-	}
 	return role.restart(deps)
 }
 
 // The app's witnessed pin and fork for networkId (§18.6's witness row).
 func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
+	if err := self.beginWork(); err != nil {
+		return err
+	}
+	defer self.work.Done()
 	role, err := self.role(networkId, false)
 	if err != nil {
 		return err
@@ -412,13 +618,20 @@ func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge
 
 // Every role's status, in the order the networks joined.
 func (self *deviceLocalForwardingHost) status() []deviceForwardingStatus {
-	networkIds, _ := self.networks.list()
 	self.stateLock.Lock()
+	if !self.ready || self.closed {
+		self.stateLock.Unlock()
+		return nil
+	}
+	self.work.Add(1)
+	defer self.work.Done()
+	networks := self.networks
 	roles := []*deviceLocalForwarding{}
 	for _, role := range self.roles {
 		roles = append(roles, role)
 	}
 	self.stateLock.Unlock()
+	networkIds, _ := networks.list()
 	slices.SortStableFunc(roles, func(a *deviceLocalForwarding, b *deviceLocalForwarding) int {
 		return deviceForwardJoinIndex(networkIds, a.networkId) - deviceForwardJoinIndex(networkIds, b.networkId)
 	})
@@ -439,10 +652,17 @@ func deviceForwardJoinIndex(networkIds []connect.Id, networkId connect.Id) int {
 
 // Stops every Forwarder; the postures keep what they hold. Waits for each Forwarder's goroutine and each wipe running.
 func (self *deviceLocalForwardingHost) close() {
+	self.stateLock.Lock()
+	self.closed = true
+	if self.cancelReleaseWake != nil {
+		self.cancelReleaseWake()
+		self.cancelReleaseWake = nil
+	}
+	self.stateLock.Unlock()
+	self.work.Wait()
 	roles := func() []*deviceLocalForwarding {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.closed = true
 		roles := []*deviceLocalForwarding{}
 		for _, role := range self.roles {
 			roles = append(roles, role)
@@ -450,6 +670,7 @@ func (self *deviceLocalForwardingHost) close() {
 		return roles
 	}()
 	for _, role := range roles {
+		role.cancelLinks()
 		role.stop()
 	}
 	self.wipes.Wait()
@@ -459,6 +680,7 @@ func (self *deviceLocalForwardingHost) close() {
 // floor and listing go. On a goroutine of its own, since the Forwarder that applied the sign-out calls in from its own;
 // close joins it.
 func (self *deviceLocalForwardingHost) wipe(role *deviceLocalForwarding) {
+	role.cancelLinks()
 	self.wipes.Add(1)
 	go func() {
 		defer self.wipes.Done()
@@ -485,21 +707,25 @@ func (self *deviceLocalForwardingHost) wipe(role *deviceLocalForwarding) {
 
 // One network's forwarding role (the file's comment).
 type deviceLocalForwarding struct {
-	host      *deviceLocalForwardingHost
-	networkId connect.Id
-	hosting   bool
-	keys      *deviceForwardKeys
-	files     *sdkForwardFileStore
-	sink      *deviceForwardSink
-	settings  *deviceForwardingSettings
-	log       connect.Logger
+	host        *deviceLocalForwardingHost
+	networkId   connect.Id
+	hosting     bool
+	keys        *deviceForwardKeys
+	files       *sdkForwardFileStore
+	sink        *deviceForwardSink
+	settings    *deviceForwardingSettings
+	log         connect.Logger
+	linkCtx     context.Context
+	cancelLinks context.CancelFunc
 
 	stateLock sync.Mutex
 	// the sealed store and the Forwarder's view of it, nil until the root key reads Present
 	sealed         sidecardevice.PostureStore
 	forwarderStore *deviceForwarderStore
 	forwarder      *sidecar.Forwarder
-	client         *sidecar.ForwardingClient
+	// the feed the Forwarder's readers stand on, a Community network's role's pages (device_sidecar_forward_community.go)
+	community *sidecar.ForwarderCommunity
+	client    *sidecar.ForwardingClient
 	// the config head reader the Forwarder reads bases' heads through, the same on every leg, nil until start builds it
 	heads sidecar.ConfigHeadReader
 	// the hand-off the Forwarder runs on, without its token
@@ -688,15 +914,22 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	if err != nil {
 		return err
 	}
+	// api's, gkm's and evs's readers where api serves the log, and on a Community network the pages its sidecar role
+	// hands (device_sidecar_forward_community.go)
+	readers, err := deviceForwardCommunityReaders(self, setup, client, heads, sidecarId, configRepoId, forwarderSettings, running, deps.clock)
+	if err != nil {
+		return err
+	}
 	forwarder, err := sidecar.NewForwarder(deps.ctx, &sidecar.ForwarderArgs{
 		NetworkId:     sidecar.Id(self.networkId),
 		SidecarId:     sidecarId,
 		Pending:       setup.GetPending(),
 		ConfigRepoId:  configRepoId,
 		ConfigGroupId: configGroupId,
-		Projection:    client,
-		Heads:         heads,
-		Gkm:           client.Gkm(),
+		Projection:    readers.projection,
+		Heads:         readers.heads,
+		Gkm:           readers.gkm,
+		Community:     readers.community,
 		Binding:       client.Binding,
 		ClientLapsed:  self.clientLapsed,
 		Store:         self.forwarderStore,
@@ -715,7 +948,8 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	ctx, cancel := context.WithCancel(deps.ctx)
 	self.stateLock.Lock()
 	self.forwarder = forwarder
-	self.heads = heads
+	self.community = readers.community
+	self.heads = readers.heads
 	self.cancel = cancel
 	self.stateLock.Unlock()
 	self.loops.Add(3)
@@ -737,7 +971,7 @@ func (self *deviceLocalForwarding) stop() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		forwarder, cancel := self.forwarder, self.cancel
-		self.forwarder, self.cancel = nil, nil
+		self.forwarder, self.community, self.cancel = nil, nil, nil
 		return forwarder, cancel
 	}()
 	if cancel != nil {
@@ -1419,6 +1653,7 @@ func (self *DeviceLocal) startForwarding() {
 		platformUrl:   self.networkSpace.GetPlatformUrl(),
 		transport:     sidecar.NewForwardingTransport(self.ctx, self.clientStrategy),
 		statusChanged: self.notifyBridgeStatus,
+		tunnelAddress: self.tunnelLocalAddress,
 		hostClient: func() ([]byte, []byte) {
 			client := self.providerClientSnapshot()
 			if client == nil || client.ClientKeyManager() == nil {

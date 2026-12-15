@@ -576,9 +576,18 @@ func (self *testNativeDirectoryCards) PutCard(_ context.Context, _ sidecar.Id, w
 	defer self.stateLock.Unlock()
 	version := self.file.PushVersion + 1
 	self.body = slices.Clone(write.Content)
-	self.file = sidecar.DirectoryCardFile{Path: write.Path, Version: version, PushVersion: version, SignerSidecarId: self.auth.writerId, AuthPin: write.AuthPin, TimeMillis: time.Now().UnixMilli(), StoredByteCount: sidecar.DirectoryFileStepByteCount}
+	// stored in 2 KiB steps, as evs charges a card: a card's record signed by the double key takes more than one
+	self.file = sidecar.DirectoryCardFile{Path: write.Path, Version: version, PushVersion: version, SignerSidecarId: self.auth.writerId, AuthPin: write.AuthPin, TimeMillis: time.Now().UnixMilli(), StoredByteCount: sidecar.DirectoryFileStoredByteCount(uint64(len(write.Content)))}
 	return version, nil
 }
+
+// The stored bytes of the card last put.
+func (self *testNativeDirectoryCards) storedByteCount() int64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return int64(self.file.StoredByteCount)
+}
+
 func (self *testNativeDirectoryCards) Refs(_ context.Context, _ sidecar.Id, after uint64) (*sidecar.DirectoryRefListing, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -637,6 +646,7 @@ func TestDirectoryNativeFormat2Card(t *testing.T) {
 	if _, err := client.WriteCard(t.Context(), &sidecar.DirectoryCardWriteArgs{Items: []*protocol.Announcement{run}}); err != nil {
 		t.Fatal(err)
 	}
+	stored := files.storedByteCount()
 	directory := local.GetDirectory()
 	if directory == nil {
 		t.Fatal("no native directory after enrollment")
@@ -645,17 +655,18 @@ func TestDirectoryNativeFormat2Card(t *testing.T) {
 	sub := directory.List(nil, listener)
 	defer sub.Close()
 	page := listener.await(t, "the native format 2 page", func(page *SidecarDirectoryPage) bool { return true })
-	if !page.Coverage.Complete || page.Message != "" || page.Announcements.Len() != 1 || page.Coverage.FetchedByteCount != sidecar.DirectoryFileStepByteCount {
+	if !page.Coverage.Complete || page.Message != "" || page.Announcements.Len() != 1 || page.Coverage.FetchedByteCount != stored {
 		t.Fatalf("native listing: %+v, %q, %d items", page.Coverage, page.Message, page.Announcements.Len())
 	}
 	if _, err := client.WriteCard(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
+	stored += files.storedByteCount()
 	refresh := newTestDirectoryListener()
 	refreshSub := directory.List(nil, refresh)
 	defer refreshSub.Close()
 	updated := refresh.await(t, "the refreshed native page", func(page *SidecarDirectoryPage) bool { return true })
-	if !updated.Coverage.Complete || updated.Message != "" || updated.Announcements.Len() != 0 || updated.Coverage.FetchedByteCount != 2*sidecar.DirectoryFileStepByteCount {
+	if !updated.Coverage.Complete || updated.Message != "" || updated.Announcements.Len() != 0 || updated.Coverage.FetchedByteCount != stored {
 		t.Fatalf("native withdrawal: %+v, %q, %d items", updated.Coverage, updated.Message, updated.Announcements.Len())
 	}
 }

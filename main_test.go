@@ -7,20 +7,22 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/urnetwork/connect"
 )
 
-// TestMain points the default device rpc address at a per-process ephemeral
-// port. Every rpc test — including the DeviceLocal default rpc manager, which
-// reads the default settings internally — then shares a port unique to this
-// test process, so a suite run never collides with an orphaned earlier run,
-// another checkout's suite, or a locally running app on the fixed production
-// default (127.0.0.1:12025). A genuinely shared port is separately rejected by
-// the sync instance check, so a collision fails loud instead of pairing a
-// remote with the wrong device.
+var (
+	testDeviceRpcDefaultAddressRequests    atomic.Int32
+	testDeviceRpcDefaultAddressAllocations atomic.Int32
+)
+
+// Native RPC tests share one per-process loopback port allocated on first use
+// of the default endpoint. In-memory transports and settings construction can
+// run without binding a socket.
 // It also turns off the extender network client, the member role's gossip node
 // and the provider extender role for the whole suite: a space built with a
 // production host name would otherwise resolve its extender dns name and reach
@@ -30,7 +32,15 @@ import (
 // their own space.
 // Every space built from a key resolves in the process (testOfflineConnectSettings).
 func TestMain(m *testing.M) {
-	deviceRpcDefaultAddress = testing_freeHostPort()
+	allocateDefaultAddress := sync.OnceValue(func() string {
+		testDeviceRpcDefaultAddressAllocations.Add(1)
+		return testing_freeHostPort()
+	})
+	defaultAddress := func() string {
+		testDeviceRpcDefaultAddressRequests.Add(1)
+		return allocateDefaultAddress()
+	}
+	deviceRpcDefaultAddressOverride.Store(&defaultAddress)
 	SetExtenderNetworkClientEnabled(false)
 	extenderNodeEnabled = false
 	extenderProvideRoleEnabled = false
