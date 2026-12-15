@@ -3338,12 +3338,16 @@ def bind(lib):
     lib.urnet_sidecar_mail_book_create_category.restype = c_void_p
     lib.urnet_sidecar_mail_book_create_group.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_create_group.restype = c_void_p
+    lib.urnet_sidecar_mail_book_create_passkey.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_book_create_passkey.restype = c_void_p
     lib.urnet_sidecar_mail_book_delete_address.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_delete_address.restype = c_void_p
     lib.urnet_sidecar_mail_book_delete_entry.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_delete_entry.restype = c_void_p
     lib.urnet_sidecar_mail_book_entry.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_entry.restype = c_void_p
+    lib.urnet_sidecar_mail_book_get_passkey_assertion.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_book_get_passkey_assertion.restype = c_void_p
     lib.urnet_sidecar_mail_book_pause_category.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_pause_category.restype = c_void_p
     lib.urnet_sidecar_mail_book_put_entry.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

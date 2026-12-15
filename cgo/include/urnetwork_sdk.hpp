@@ -5742,6 +5742,12 @@ struct SidecarVaultEntry {
 	std::optional<int64_t> created_millis;
 	std::optional<int64_t> updated_millis;
 	std::string state{};
+	std::optional<bool> has_passkey;
+	std::optional<std::string> passkey_credential_id;
+	std::optional<std::string> passkey_rp_id;
+	std::optional<std::string> passkey_user_handle;
+	std::optional<std::string> passkey_user_name;
+	std::optional<int64_t> passkey_created_millis;
 };
 
 struct SnClaimNowResult {
@@ -26245,6 +26251,24 @@ inline void to_json(nlohmann::json& j, const SidecarVaultEntry& v) {
 		j["updated_millis"] = *v.updated_millis;
 	}
 	j["state"] = v.state;
+	if (v.has_passkey) {
+		j["has_passkey"] = *v.has_passkey;
+	}
+	if (v.passkey_credential_id) {
+		j["passkey_credential_id"] = *v.passkey_credential_id;
+	}
+	if (v.passkey_rp_id) {
+		j["passkey_rp_id"] = *v.passkey_rp_id;
+	}
+	if (v.passkey_user_handle) {
+		j["passkey_user_handle"] = *v.passkey_user_handle;
+	}
+	if (v.passkey_user_name) {
+		j["passkey_user_name"] = *v.passkey_user_name;
+	}
+	if (v.passkey_created_millis) {
+		j["passkey_created_millis"] = *v.passkey_created_millis;
+	}
 }
 inline void from_json(const nlohmann::json& j, SidecarVaultEntry& v) {
 	if (!j.is_object()) {
@@ -26302,6 +26326,36 @@ inline void from_json(const nlohmann::json& j, SidecarVaultEntry& v) {
 	}
 	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
 		it->get_to(v.state);
+	}
+	if (auto it = j.find("has_passkey"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.has_passkey = std::move(tmp);
+	}
+	if (auto it = j.find("passkey_credential_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.passkey_credential_id = std::move(tmp);
+	}
+	if (auto it = j.find("passkey_rp_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.passkey_rp_id = std::move(tmp);
+	}
+	if (auto it = j.find("passkey_user_handle"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.passkey_user_handle = std::move(tmp);
+	}
+	if (auto it = j.find("passkey_user_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.passkey_user_name = std::move(tmp);
+	}
+	if (auto it = j.find("passkey_created_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.passkey_created_millis = std::move(tmp);
 	}
 }
 
@@ -33923,9 +33977,11 @@ public:
 	std::string createAddress(const std::string& request_json) const;
 	std::string createCategory(const std::string& request_json) const;
 	std::string createGroup(const std::string& request_json) const;
+	std::string createPasskey(const std::string& request_json) const;
 	std::string deleteAddress(const std::string& request_json) const;
 	std::string deleteEntry(const std::string& entry_id) const;
 	std::string entry(const std::string& entry_id) const;
+	std::string getPasskeyAssertion(const std::string& request_json) const;
 	std::string pauseCategory(const std::string& request_json) const;
 	std::string putEntry(const std::string& request_json) const;
 	std::string removeGroupMember(const std::string& request_json) const;
@@ -52450,6 +52506,14 @@ inline std::string SidecarMailBook::createGroup(const std::string& request_json)
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarMailBook::createPasskey(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_create_passkey(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarMailBook::deleteAddress(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_delete_address(handle(), request_json.c_str(), &err_c);
@@ -52469,6 +52533,14 @@ inline std::string SidecarMailBook::deleteEntry(const std::string& entry_id) con
 inline std::string SidecarMailBook::entry(const std::string& entry_id) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_entry(handle(), entry_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailBook::getPasskeyAssertion(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_get_passkey_assertion(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
