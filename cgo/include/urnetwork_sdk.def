@@ -1619,6 +1619,7 @@ EXPORTS
 	urnet_sidecar_calendar_links
 	urnet_sidecar_calendar_links_for_member
 	urnet_sidecar_calendar_links_to_replace
+	urnet_sidecar_calendar_list
 	urnet_sidecar_calendar_reconcile
 	urnet_sidecar_calendar_remove_link
 	urnet_sidecar_calendar_set_default

@@ -1590,6 +1590,7 @@ urnet_sidecar_calendar_check_link <- SidecarCalendar.CheckLink
 urnet_sidecar_calendar_links <- SidecarCalendar.Links
 urnet_sidecar_calendar_links_for_member <- SidecarCalendar.LinksForMember
 urnet_sidecar_calendar_links_to_replace <- SidecarCalendar.LinksToReplace
+urnet_sidecar_calendar_list <- SidecarCalendar.List
 urnet_sidecar_calendar_reconcile <- SidecarCalendar.Reconcile
 urnet_sidecar_calendar_remove_link <- SidecarCalendar.RemoveLink
 urnet_sidecar_calendar_set_default <- SidecarCalendar.SetDefault

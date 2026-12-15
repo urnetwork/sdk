@@ -31,19 +31,22 @@
 //	                  calendar.reconcile, sent confirmed, its name and params the sdk's own, since the daemon's file
 //	                  builds on desktop legs alone
 //
-// The json CheckLink and SetLink take: {"label", "form" (caldav or ics), "address" (caldav: the URL or host the person
-// typed), "username", "secret" (caldav's app password, ics's address), "egress" (auto or direct), "pin" (the key the
-// person confirmed), "calendar" (the URL of the calendar the person picked), "default"}. A refusal reads, for the JSON
-// answers, as {"refusal": {"code"}, "check"?}, and for the error answers as an error naming the code alone: §23.11's
-// codes (link_rejected, address_refused, unreachable...) and the store's (unconfirmed, max_count, not_found, refused for
-// a read_only device, invalid, unbuilt for google and microsoft until MAILCAL-M13-12, incomplete while a pin or a
+// The json CheckLink and SetLink take: {"label", "form" (caldav, ics, google or microsoft), "address" (caldav: the URL or
+// host the person typed), "username", "secret" (caldav's app password, ics's address; none for google and microsoft,
+// whose tokens are their connection's), "egress" (auto or direct), "pin" (the key the person confirmed), "calendar" (the
+// URL of the calendar the person picked, or for google and microsoft its id), "default", "connection" (google and
+// microsoft: the label of the connection the link names; none takes the only one carrying the calendar feature)}. A
+// refusal reads, for the JSON answers, as {"refusal": {"code"}, "check"?}, and for the error answers as an error naming
+// the code alone: §23.11's codes (link_rejected, address_refused, unreachable...) and the store's (unconfirmed,
+// max_count, not_found, refused for a read_only device, invalid, no_connection for google and microsoft with no single
+// connection carrying the calendar feature, incomplete while a pin or a
 // calendar waits on the person, its check beside). The screens that bind it: the calendar settings and the add sheet
 // (DESIGN-UI.md's B18, events added to the linked calendar). Links change on no event of their own yet: a screen reads
 // Links again after each action and as it opens.
 //
-// Connect and List are MAILCAL-M13-12's and -10's, not built yet. Calendar writes ship with no Undo (the owner's
-// S-REACH-9, QD-1662): the person fixes a mistake in their calendar app. Nothing here runs in the VPN extension. Safe
-// for concurrent use.
+// Connect is MAILCAL-M13-12's, not built yet; List, the person's events, is sidecar_calendar_list.go's (MAILCAL-M13-10).
+// Calendar writes ship with no Undo (the owner's S-REACH-9, QD-1662): the person fixes a mistake in their calendar app.
+// Nothing here runs in the VPN extension. Safe for concurrent use.
 
 package sdk
 
@@ -118,12 +121,16 @@ type sidecarCalendarLinkRequest struct {
 	Pin      string                   `json:"pin,omitempty"`
 	Calendar string                   `json:"calendar,omitempty"`
 	Default  bool                     `json:"default,omitempty"`
+	// google, microsoft: the connection's label.
+	Connection string `json:"connection,omitempty"`
 }
 
-// A request's json read strictly; an error names nothing of it.
+// A request's json read strictly: a secret for caldav and ics, none for google and microsoft; an error names nothing
+// of it.
 func sidecarCalendarLinkRequestOf(requestJson string) (*sidecarCalendarLinkRequest, error) {
 	request := &sidecarCalendarLinkRequest{}
-	if err := sidecarCalendarDecodeStrict(requestJson, request); err != nil || request.Label == "" || request.Secret == "" {
+	if err := sidecarCalendarDecodeStrict(requestJson, request); err != nil || request.Label == "" ||
+		(request.Secret == "") != request.Form.Oauth() {
 		return nil, errSidecarCalendarRequest
 	}
 	return request, nil
@@ -237,31 +244,33 @@ func (self *SidecarCalendar) LinksForMember(expectedMemberId string) (string, er
 // The daemon's params for a request on remote.
 func sidecarCalendarLinkParams(remote sidecarBackend, request *sidecarCalendarLinkRequest) *sidecar.DaemonCalendarLinkParams {
 	return &sidecar.DaemonCalendarLinkParams{
-		Network:  sidecarCalendarNetwork(remote),
-		Label:    request.Label,
-		Form:     request.Form,
-		Address:  request.Address,
-		Username: request.Username,
-		Secret:   request.Secret,
-		Egress:   request.Egress,
-		Pin:      request.Pin,
-		Calendar: request.Calendar,
-		Default:  request.Default,
+		Network:    sidecarCalendarNetwork(remote),
+		Label:      request.Label,
+		Form:       request.Form,
+		Address:    request.Address,
+		Username:   request.Username,
+		Secret:     request.Secret,
+		Egress:     request.Egress,
+		Pin:        request.Pin,
+		Calendar:   request.Calendar,
+		Default:    request.Default,
+		Connection: request.Connection,
 	}
 }
 
 // The core's args for a request, its secret a copy the caller clears.
 func sidecarCalendarLinkArgs(request *sidecarCalendarLinkRequest) *sidecar.CalendarLinkCheckArgs {
 	return &sidecar.CalendarLinkCheckArgs{
-		Label:    request.Label,
-		Form:     request.Form,
-		Address:  request.Address,
-		Username: request.Username,
-		Secret:   []byte(request.Secret),
-		Egress:   request.Egress,
-		Pin:      request.Pin,
-		Calendar: request.Calendar,
-		Default:  request.Default,
+		Label:      request.Label,
+		Form:       request.Form,
+		Address:    request.Address,
+		Username:   request.Username,
+		Secret:     []byte(request.Secret),
+		Egress:     request.Egress,
+		Pin:        request.Pin,
+		Calendar:   request.Calendar,
+		Default:    request.Default,
+		Connection: request.Connection,
 	}
 }
 

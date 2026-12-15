@@ -3122,6 +3122,8 @@ def bind(lib):
     lib.urnet_sidecar_calendar_links_for_member.restype = c_void_p
     lib.urnet_sidecar_calendar_links_to_replace.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_calendar_links_to_replace.restype = c_void_p
+    lib.urnet_sidecar_calendar_list.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_calendar_list.restype = c_void_p
     lib.urnet_sidecar_calendar_reconcile.argtypes = [c_uint64, c_char_p, c_int64, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_calendar_reconcile.restype = c_bool
     lib.urnet_sidecar_calendar_remove_link.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]

@@ -27045,6 +27045,21 @@ func urnet_sidecar_calendar_links_to_replace(self C.uint64_t, requestJson *C.cha
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_calendar_list
+func urnet_sidecar_calendar_list(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_calendar_list")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_list")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.List(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_calendar_reconcile
 func urnet_sidecar_calendar_reconcile(self C.uint64_t, approvalId *C.char, index C.int64_t, applied C.bool, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_calendar_reconcile")
