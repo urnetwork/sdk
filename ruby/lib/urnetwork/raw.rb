@@ -1708,6 +1708,7 @@ module URnetwork
       attach_function :urnet_sidecar_approvals_get_pending, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_approvals_preview_revoke_device, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_revoke_plan_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_revoke_device, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_auto_approvals_history, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_auto_approvals_set_settings, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_auto_approvals_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_check_link, [:uint64, :string, :pointer], :pointer, blocking: true

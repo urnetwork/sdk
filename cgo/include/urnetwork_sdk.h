@@ -3338,6 +3338,7 @@ void urnet_sidecar_approvals_revoke_device(uint64_t self, const char* plan_id, c
 
 /* ----- SidecarAutoApprovals ----- */
 
+char* urnet_sidecar_auto_approvals_history(uint64_t self, char** out_error);
 bool urnet_sidecar_auto_approvals_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_auto_approvals_settings(uint64_t self, char** out_error);
 

@@ -1610,6 +1610,7 @@ EXPORTS
 	urnet_sidecar_approvals_preview_revoke_device
 	urnet_sidecar_approvals_revoke_device
 	urnet_sidecar_auto_approvals
+	urnet_sidecar_auto_approvals_history
 	urnet_sidecar_auto_approvals_set_settings
 	urnet_sidecar_auto_approvals_settings
 	urnet_sidecar_calendar

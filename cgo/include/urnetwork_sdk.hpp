@@ -33318,6 +33318,7 @@ class SidecarAutoApprovals final : public detail::Handle {
 public:
 	SidecarAutoApprovals() = default;
 	explicit SidecarAutoApprovals(uint64_t h) : detail::Handle(h) {}
+	std::string history() const;
 	void setSettings(const std::string& settings_json) const;
 	std::string settings() const;
 };
@@ -51002,6 +51003,14 @@ inline void SidecarApprovals::revokeDevice(const std::string& plan_id, const std
 	}
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_approvals_revoke_device(handle(), plan_id.c_str(), revoke_keys_c, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarAutoApprovals::history() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_auto_approvals_history(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarAutoApprovals::setSettings(const std::string& settings_json) const {
 	char* err_c = nullptr;

@@ -26853,6 +26853,21 @@ func urnet_sidecar_approvals_revoke_device(self C.uint64_t, planId *C.char, revo
 	self_.RevokeDevice(goId(planId, "urnet_sidecar_approvals_revoke_device"), revokeKeys_, callback_)
 }
 
+//export urnet_sidecar_auto_approvals_history
+func urnet_sidecar_auto_approvals_history(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_auto_approvals_history")
+	self_, ok := resolveHandle[*sdk.SidecarAutoApprovals](uint64(self), "urnet_sidecar_auto_approvals_history")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.History()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_auto_approvals_set_settings
 func urnet_sidecar_auto_approvals_set_settings(self C.uint64_t, settingsJson *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_auto_approvals_set_settings")

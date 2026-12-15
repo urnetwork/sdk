@@ -1709,6 +1709,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_approvals_get_pending(long a0);
   void urnet_sidecar_approvals_preview_revoke_device(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_revoke_plan_cb a5, Pointer a6);
   void urnet_sidecar_approvals_revoke_device(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
+  Pointer urnet_sidecar_auto_approvals_history(long a0, PointerByReference a1);
   byte urnet_sidecar_auto_approvals_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_auto_approvals_settings(long a0, PointerByReference a1);
   Pointer urnet_sidecar_calendar_check_link(long a0, String a1, PointerByReference a2);

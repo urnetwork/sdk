@@ -12,6 +12,7 @@ import (
 // the switch's Confirm method, which the app calls only once the person confirmed in its UI.
 const (
 	sidecarControlMethodApprovalsSettings = "approvals.settings"
+	sidecarControlMethodApprovalsHistory  = "approvals.history"
 	sidecarControlMethodApprovalsMode     = "approvals.mode"
 )
 
@@ -47,6 +48,36 @@ func (self *SidecarAutoApprovals) Settings() (string, error) {
 			return "", err
 		}
 		data, err := json.Marshal(settings)
+		if self.ctx.Err() != nil {
+			return "", sidecar.ErrSidecarClosed
+		}
+		return string(data), err
+	})
+}
+
+// History returns the plain history of automatic decisions as JSON (DESIGN-COMPUTE §27.9; QD-1676; SAFE-M13-11): each
+// decision as "approved automatically by this device's check", naming the device and the model, never the person, with
+// what the record holds of what the check read, newest first. The local core reads the member's vault; in remote mode
+// the daemon's approvals.history answers as it wrote it.
+func (self *SidecarAutoApprovals) History() (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			if err := remote.call(self.ctx, sidecarControlMethodApprovalsHistory,
+				&sidecarControlApprovalsParams{Network: sidecarSupportNetwork(remote)}, false, &result); err != nil {
+				return "", err
+			}
+			return string(result), nil
+		}
+		history, err := local.SafetyAutoHistory(self.ctx, &sidecar.SafetyHistoryArgs{})
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(history)
 		if self.ctx.Err() != nil {
 			return "", sidecar.ErrSidecarClosed
 		}
