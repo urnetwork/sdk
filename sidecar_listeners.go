@@ -33,6 +33,20 @@
 //	Confirm()               this desktop's first list, the person's act in the app's UI alone (§26.6); remote: the
 //	                        Confirm method listeners.confirm, sent confirmed
 //
+// On a Community island (D-LSTN-14; DESIGN-COMPUTE §26.8's Community island row) List's lists is "own": this device's
+// store holds only its own island's files, so a device paired with this one, and a device of another island, shows only
+// while the viewer holds its live answer, never stored, its address, private name and badges the asker_view the host
+// gave, its address only where it checks as the host's derivation (the root's listeners_view.go). Refresh(sidecarId)
+// asks such a device by its sidecar id, a paired one over the pairing and another island's over the listeners-only
+// session any two islands of a network hold (DESIGN §8's D-ACL-28); remote: listeners.refresh, whose device takes the
+// sidecar id, or the private name an answer gave. The section's opening asks each paired device too, and the desktop
+// menu, reading lists own, asks each online device it lists at its opening within its bounds
+// (network_menu_view_controller.go's sidecarsToAskWithLock). The bound app may list top-level devices with its
+// own network credential. The core resolves only their own signed bindings and asks over verified sessions.
+// Incomplete: /network/clients omits EnrollWithDevice's child clients. A parent's connection is no evidence
+// about a child. Discovery of those peers needs a server source of online bound children in this network.
+// A remote daemon has no app network credential and gets no such source here.
+//
 // The app host, on the local backend: SetForwardingDevice hands this wrapper the app's device (bindDevice), and once the
 // core holds its identity its listeners component is bound to it (sidecar.BindListenersApp): the VPN component's maps,
 // forwards and addresses from its status, kept from the device's listener so a build never waits on the device RPC;
@@ -653,12 +667,12 @@ func (self *SidecarListeners) bindDevice(device Device) {
 			// one host at a time: the earlier device's binding ends before this one binds
 			previous.stop()
 		}
-		self.runAppHost(ctx, local, listenersDevice)
+		self.runAppHost(ctx, local, listenersDevice, device.GetApi())
 	})
 }
 
 // The app host's run: once the core holds its identity, the core's listeners bound over device until ctx ends.
-func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sidecar, device sidecarListenersDevice) {
+func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sidecar, device sidecarListenersDevice, api *Api) {
 	if _, err := awaitSidecarIdentity(ctx, local); err != nil {
 		return
 	}
@@ -690,8 +704,67 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 		return
 	}
 	defer unbind()
+	if viewer, err := component.Viewer(); api != nil && err == nil {
+		viewer.SetIslandPeers(func(askCtx context.Context) ([]sidecar.Id, error) {
+			identity := local.Identity()
+			if identity == nil || ctx.Err() != nil {
+				return nil, sidecar.ErrListenersIslandPeers
+			}
+			askCtx, cancel := context.WithCancel(askCtx)
+			defer cancel()
+			stop := context.AfterFunc(ctx, cancel)
+			defer stop()
+			clients, err := sidecarListenersOnlineClients(askCtx, api, identity.NetworkId)
+			if err != nil {
+				return nil, err
+			}
+			return local.ListenersIslandPeers(askCtx, identity.NetworkId, clients)
+		})
+		defer viewer.SetIslandPeers(nil)
+	}
 	self.tellChanged()
 	<-ctx.Done()
+}
+
+// Only the app's own network credential can list clients. Drop a reply that crossed a sign-in change.
+// Server may leave network_id zero on its device list. The core always verifies the signed binding's network.
+func sidecarListenersOnlineClients(ctx context.Context, api *Api, networkId sidecar.Id) ([]sidecar.Id, error) {
+	credential := api.networkCredential()
+	if id, ok := credentialNetworkId(credential); !ok || sidecar.Id(id) != networkId {
+		return nil, ErrNetworkCredentialRequired
+	}
+	data, err := api.teamClients(ctx)
+	if err != nil || api.networkCredential() != credential {
+		return nil, sidecar.ErrListenersIslandPeers
+	}
+	var list struct {
+		Clients []struct {
+			ClientId       sidecar.Id  `json:"client_id"`
+			NetworkId      sidecar.Id  `json:"network_id"`
+			SourceClientId *sidecar.Id `json:"source_client_id"`
+			Connections    []struct {
+				ClientId       sidecar.Id `json:"client_id"`
+				DisconnectTime *time.Time `json:"disconnect_time"`
+			} `json:"connections"`
+		} `json:"clients"`
+	}
+	if json.Unmarshal(data, &list) != nil || list.Clients == nil {
+		return nil, sidecar.ErrListenersIslandPeers
+	}
+	clients := []sidecar.Id{}
+	for _, client := range list.Clients {
+		if client.ClientId == (sidecar.Id{}) || client.SourceClientId != nil ||
+			(client.NetworkId != (sidecar.Id{}) && client.NetworkId != networkId) {
+			continue
+		}
+		for _, connection := range client.Connections {
+			if connection.ClientId == client.ClientId && connection.DisconnectTime == nil {
+				clients = append(clients, client.ClientId)
+				break
+			}
+		}
+	}
+	return clients, nil
 }
 
 // Ends the app host and refuses a later device: the Sidecar's Close.

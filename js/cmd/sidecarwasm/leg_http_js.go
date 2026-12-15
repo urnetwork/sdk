@@ -10,6 +10,8 @@ import (
 	"context"
 
 	"github.com/urnetwork/sidecar"
+
+	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 // The leg this main was built for, as the boot test reads it.
@@ -20,7 +22,9 @@ func newPageSettings() *sidecar.SidecarSettings {
 	return sidecar.DefaultSidecarSettings()
 }
 
-// The network's Sidecar on host, this leg's.
-func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, error) {
-	return sidecar.NewSidecar(ctx, host, settings)
+// The network's Sidecar on host, this leg's, behind no TLS group gate: ur.io's page Worker reads the browser's TLS
+// group on the sidecar_page leg (leg_page_js.go), and the extension's Worker, Later, reads none yet.
+func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sidecar.SidecarSettings) (*sidecar.Sidecar, *sidecarworker.TlsGroupGate, error) {
+	local, err := sidecar.NewSidecar(ctx, host, settings)
+	return local, nil, err
 }

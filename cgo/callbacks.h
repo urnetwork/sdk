@@ -451,6 +451,8 @@ typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_dat
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);
 char* urnet_invoke_sidecar_presence_signer_sign_with_presence(urnet_sidecar_presence_signer_sign_with_presence_cb cb, void* user_data, const char* message_base64);
+typedef void (*urnet_sidecar_recovery_result_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_sidecar_recovery_result(urnet_sidecar_recovery_result_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_remote_harnesses_cb)(void* user_data, const char* change_json);
 void urnet_invoke_sidecar_remote_harnesses(urnet_sidecar_remote_harnesses_cb cb, void* user_data, const char* change_json);
 typedef void (*urnet_sidecar_repo_change_cb)(void* user_data, const char* change_json);
