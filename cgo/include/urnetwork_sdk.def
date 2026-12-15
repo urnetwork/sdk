@@ -1854,6 +1854,7 @@ EXPORTS
 	urnet_sidecar_team_members
 	urnet_sidecar_team_members_for_member
 	urnet_sidecar_team_members_for_member_with_api
+	urnet_sidecar_team_networks
 	urnet_sidecar_team_plan_remove_member
 	urnet_sidecar_team_refresh
 	urnet_sidecar_team_remove_audit_webhook

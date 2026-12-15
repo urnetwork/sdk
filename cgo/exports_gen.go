@@ -29914,6 +29914,21 @@ func urnet_sidecar_team_members_for_member_with_api(self C.uint64_t, api C.uint6
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_networks
+func urnet_sidecar_team_networks(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_networks")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_networks")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Networks()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_plan_remove_member
 func urnet_sidecar_team_plan_remove_member(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_plan_remove_member")
