@@ -5,7 +5,6 @@ package sdk
 import (
 	"bytes"
 	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -125,16 +124,13 @@ func (self *testingForwardKeyStore) names() []string {
 // A sidecar's identity, which signs its forwarding Delegations in these tests.
 type testingForwardIdentity struct {
 	sidecarId  connect.Id
-	privateKey ed25519.PrivateKey
+	privateKey *bridge.SigningSeamKey
 }
 
 func newTestingForwardIdentity(t *testing.T) *testingForwardIdentity {
 	t.Helper()
-	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &testingForwardIdentity{sidecarId: connect.NewId(), privateKey: privateKey}
+	sidecarId := connect.NewId()
+	return &testingForwardIdentity{sidecarId: sidecarId, privateKey: bridge.TestSigningKey("forward identity " + sidecarId.String())}
 }
 
 // A Pending for networkId and genesis naming this identity (QD-211's fields).
@@ -143,19 +139,28 @@ func (self *testingForwardIdentity) pending(networkId connect.Id, genesisSha256 
 		NetworkId:         networkId.Bytes(),
 		GenesisSha256:     bytes.Clone(genesisSha256),
 		SidecarId:         self.sidecarId.Bytes(),
-		IdentityPublicKey: self.privateKey.Public().(ed25519.PublicKey),
+		IdentityKeySha256: testingForwardKeyHash(self.privateKey.PublicKey()),
 	}
+}
+
+// The hash a Pending holds of a signing key (bridge.SigningKeyHash; D-TEAM-44).
+func testingForwardKeyHash(publicKey []byte) []byte {
+	keyHash := bridge.SigningKeyHash(publicKey)
+	return keyHash[:]
 }
 
 // What a test changes in a hand-off it builds.
 type testingForwardHandOffChange struct {
+	headerNetworkId      []byte
+	pendingDelegationId  []byte
 	forwardPublicKey     []byte
 	readerXwingPublicKey []byte
 	forwardSidecarId     []byte
 	hostClientId         []byte
 	hostClientPublicKey  []byte
-	signer               ed25519.PrivateKey
+	signer               *bridge.SigningSeamKey
 	signerId             []byte
+	signerKeyId          []byte
 }
 
 // The hand-off a sidecar role would answer keys with (DESIGN-DETAILS 4.2.6's S1 to S6): a Delegation naming the keys,
@@ -171,6 +176,16 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 		}
 		return value
 	}
+	now := time.Now()
+	header, err := proto.Marshal(&bridge.StatementHeader{
+		NetworkId:  pick(change.headerNetworkId, pending.GetNetworkId()),
+		At:         &bridge.AuthPin{Version: 3, Chain: make([]byte, sha256.Size)},
+		Nonce:      connect.NewId().Bytes(),
+		NotAfterMs: now.Add(time.Hour).UnixMilli(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	forward, err := proto.Marshal(&bridge.ForwardScope{
 		ForwardSidecarId:    pick(change.forwardSidecarId, self.sidecarId.Bytes()),
 		HostClientId:        pick(change.hostClientId, keys.GetHostClientId()),
@@ -179,7 +194,9 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := protowire.AppendTag(nil, 2, protowire.BytesType)
+	body := protowire.AppendTag(nil, 1, protowire.BytesType)
+	body = protowire.AppendBytes(body, header)
+	body = protowire.AppendTag(body, 2, protowire.BytesType)
 	body = protowire.AppendBytes(body, pick(change.forwardPublicKey, keys.GetForwardPublicKey()))
 	body = protowire.AppendTag(body, 3, protowire.BytesType)
 	body = protowire.AppendBytes(body, pick(change.readerXwingPublicKey, keys.GetReaderXwingPublicKey()))
@@ -194,16 +211,25 @@ func (self *testingForwardIdentity) handOff(t *testing.T, keys *bridge.Forwardin
 		Type:      uint32(bridge.SignedType_SIGNED_DELEGATION),
 		Body:      body,
 		SignerId:  pick(change.signerId, self.sidecarId.Bytes()),
-		Signature: ed25519.Sign(signer, bridge.SignedBytes(purpose, bridge.SignedType_SIGNED_DELEGATION, body)),
+		KeyId:     change.signerKeyId,
+		Signature: signer.Sign(purpose, bridge.SignedType_SIGNED_DELEGATION, body),
+		// as Sidecar.Sign writes a Delegation: the Pending holds the signer's key hash alone
+		PublicKey: signer.PublicKey(),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	delegationId, err := sidecar.DelegationId(signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending = proto.Clone(pending).(*bridge.Pending)
+	pending.ForwardDelegationId = pick(change.pendingDelegationId, delegationId[:])
 	return &bridge.ForwardingHandOff{
 		Pending:          pending,
 		KeySetId:         keys.GetKeySetId(),
 		ForwardClientId:  connect.NewId().Bytes(),
-		ForwardClientJwt: testingForwardJwt(t, time.Now().Unix(), 7*24*60*60),
+		ForwardClientJwt: testingForwardJwt(t, now.Unix(), 7*24*60*60),
 		StrictExpMs:      1,
 		ConfigRepoId:     connect.NewId().Bytes(),
 		ConfigGroupId:    connect.NewId().Bytes(),
@@ -234,7 +260,7 @@ func TestForwardKeysNeverCross(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(public.GetForwardPublicKey()) != ed25519.PublicKeySize || len(public.GetReaderXwingPublicKey()) != 1216 ||
+	if len(public.GetForwardPublicKey()) != bridge.SigningPublicKeySize || len(public.GetReaderXwingPublicKey()) != 1216 ||
 		len(public.GetClientPublicKey()) != ed25519.PublicKeySize || len(public.GetKeySetId()) != 16 {
 		t.Fatalf("public halves %d, %d, %d, %d bytes", len(public.GetForwardPublicKey()), len(public.GetReaderXwingPublicKey()),
 			len(public.GetClientPublicKey()), len(public.GetKeySetId()))
@@ -363,7 +389,7 @@ func TestForwardPromotionSurvivesAKill(t *testing.T) {
 	store.DeleteSecret(keys.slotName(deviceForwardSlotCurrent, "id"))
 	store.PutSecret(keys.slotName(deviceForwardSlotCurrent, "sign"), base64.StdEncoding.EncodeToString(set.signSeed))
 	delegation, publicKey, ok := keys.Delegation()
-	if !ok || delegation != delegationId || !bytes.Equal(publicKey, set.signKey().Public().(ed25519.PublicKey)) {
+	if !ok || delegation != delegationId || !bytes.Equal(publicKey, testForwardSignKey(t, set).PublicKey()) {
 		t.Fatal("the interrupted promotion was not finished at the next look")
 	}
 	if _, status := keys.loadSet(deviceForwardSlotNext); status != deviceForwardSecretAbsent {
@@ -372,9 +398,15 @@ func TestForwardPromotionSurvivesAKill(t *testing.T) {
 	if store.value(t, keys.name("promoting")) != nil {
 		t.Error("the promoting marker stayed")
 	}
-	signature, err := keys.Sign([]byte("message"))
-	if err != nil || !ed25519.Verify(publicKey, []byte("message"), signature) {
+	// a double signature (owner decision 821), which verifies under the key Delegation answers and under nothing else
+	body := []byte("a window delegation's body")
+	signature, err := keys.Sign(bridge.SignedPurposeWindowDelegation, bridge.SignedType_SIGNED_WINDOW_DELEGATION, body)
+	if err != nil || len(signature) != bridge.SigningSignatureSize ||
+		bridge.Verify(publicKey, bridge.SignedPurposeWindowDelegation, bridge.SignedType_SIGNED_WINDOW_DELEGATION, body, signature) != nil {
 		t.Errorf("current does not sign: %v", err)
+	}
+	if bridge.Verify(publicKey, bridge.SignedPurposeWindowDelegation, bridge.SignedType_SIGNED_SHARE_CERT, body, signature) == nil {
+		t.Error("the signature verifies as another type")
 	}
 	readerKeys, err := keys.ReaderKeys()
 	if err != nil || len(readerKeys) != 1 || readerKeys[0].DelegationId != delegationId {
@@ -401,4 +433,14 @@ func TestForwardFloorRoundTrips(t *testing.T) {
 	if _, _, err := floor.Load(); err == nil {
 		t.Error("a locked store read a floor")
 	}
+}
+
+// set's forwarding signing key, a double signing key.
+func testForwardSignKey(t *testing.T, set *deviceForwardKeySet) *bridge.SigningKey {
+	t.Helper()
+	key, err := set.signKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }

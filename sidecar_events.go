@@ -27,7 +27,7 @@ type SidecarEvent struct {
 	// recovery_rebind, recovery_window, recovery_unseen, admissions_near_cap, head_alarm, index_mismatch,
 	// index_malformed, search_alarm, history_drop, access_request, access_decided, directory_erasure, erasure,
 	// mail_send, evs_conflict, evs_alarm, evs_gap, credential_store, record_alarm, bridge_alarm, dns_alarm, ct_alarm,
-	// mail_receiver_alarm, upgrade_required, disclosure_changed, and any a later component adds.
+	// mail_receiver_alarm, storage, upgrade_required, disclosure_changed, and any a later component adds.
 	Kind string `json:"kind"`
 	// The client generation it comes from (§18.5's State block).
 	Generation int64 `json:"generation"`
@@ -111,6 +111,8 @@ type SidecarEvent struct {
 	// acknowledgment for the network names an older version than its current one, Version. The app's notice to read the
 	// new text and acknowledge it again for the network (AckNetworkDisclosure), before its grace ends.
 	DisclosureId string `json:"disclosure_id,omitempty"`
+	// storage: the network's storage as the device sees it.
+	Storage *SidecarStorageStatus `json:"storage,omitempty"`
 }
 
 // An erasure as the device running it, or one that may finish it, sees it (§11.12, §11.13's wait). json in the C ABI
@@ -170,11 +172,51 @@ func newSidecarEventOf(event *sidecar.SidecarEvent) *SidecarEvent {
 		MailReceiverAlarm:   string(event.MailReceiverAlarm),
 		AuthFeatures:        event.AuthFeatures.String(),
 		DisclosureId:        event.DisclosureId,
+		Storage:             sidecarStorageStatusOf(event.Storage),
 	}
 	if erasure := event.Erasure; erasure != nil {
 		bound.Erasure = sidecarErasureOf(erasure)
 	}
 	return bound
+}
+
+// Use the same field and count conversions for local, remote and JS listeners.
+func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageStatus {
+	if state == nil {
+		return nil
+	}
+	storage := &sidecarControlEventStorage{
+		Mode:            state.Mode,
+		Holder:          state.Holder,
+		HolderId:        sidecarIdOf(state.HolderId),
+		HolderThis:      state.HolderThis,
+		HolderEnclave:   state.HolderEnclave,
+		HolderProvider:  state.HolderProvider,
+		HolderEndMs:     sidecarMillisOf(state.HolderEnd),
+		HolderCloud:     state.HolderCloud,
+		HolderAccount:   state.HolderAccount,
+		GraceKind:       state.GraceKind,
+		GraceEndMs:      sidecarMillisOf(state.GraceEnd),
+		GraceWarningMs:  sidecarMillisOf(state.GraceWarning),
+		Clearable:       state.Clearable,
+		Backup:          state.Backup,
+		BackupRecovery:  state.BackupRecovery,
+		StoreBytes:      state.StoreBytes,
+		CapBytes:        state.CapBytes,
+		DiskBytes:       state.DiskBytes,
+		FreeBytes:       state.FreeBytes,
+		Full:            state.Full,
+		CacheBytes:      state.CacheBytes,
+		CacheCapBytes:   state.CacheCapBytes,
+		Queued:          state.Queued,
+		HolderReachable: state.HolderReachable,
+		MigrationBytes:  state.MigrationBytes,
+		Migrations:      state.Migrations,
+		Migration:       state.Migration,
+		Paired:          state.Paired,
+		PairingPending:  state.PairingPending,
+	}
+	return storage.boundStatus()
 }
 
 // The bound id of a core id, nil for nil.

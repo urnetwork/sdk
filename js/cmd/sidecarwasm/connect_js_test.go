@@ -29,6 +29,8 @@ import (
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/device"
 	"github.com/urnetwork/sidecar/protocol/bridge"
+
+	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 // Bounds every wait here, which only a failure reaches.
@@ -184,7 +186,9 @@ func TestPageConnectOpensTheBrowsersSocket(t *testing.T) {
 		if r.URL.Path == "/sidecar/bind" {
 			status, body = 200, `{"generation":1}`
 		}
-		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+		// every answer names the group of the connection, as the lb's do (§18.8's tls row)
+		header := http.Header{"Content-Type": {"application/json"}, sidecarworker.TlsGroupHeader: {sidecarworker.TlsGroupRequired}}
+		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = previousTransport })
 	mint := js.FuncOf(func(_ js.Value, args []js.Value) any {
@@ -227,7 +231,7 @@ func TestPageOverlayLinkIsOneDevices(t *testing.T) {
 		return &bridge.BridgeRuleLink{
 			TargetClientId:          sidecar.NewId().Bytes(),
 			TargetSidecarId:         sidecar.NewId().Bytes(),
-			TargetIdentityPublicKey: make([]byte, 32),
+			TargetIdentityKeySha256: make([]byte, 32),
 		}
 	}
 	args := func(link *bridge.BridgeRuleLink) *sidecar.PageOverlayLinkArgs {
@@ -242,11 +246,11 @@ func TestPageOverlayLinkIsOneDevices(t *testing.T) {
 		}
 	}
 	for name, edit := range map[string]func(link *bridge.BridgeRuleLink){
-		"a short client id":    func(link *bridge.BridgeRuleLink) { link.TargetClientId = []byte{1} },
-		"a short sidecar id":   func(link *bridge.BridgeRuleLink) { link.TargetSidecarId = nil },
-		"a short identity key": func(link *bridge.BridgeRuleLink) { link.TargetIdentityPublicKey = make([]byte, 31) },
-		"a share's":            func(link *bridge.BridgeRuleLink) { link.ShareId = sidecar.NewId().Bytes() },
-		"a short client key":   func(link *bridge.BridgeRuleLink) { link.TargetClientPublicKey = []byte{1} },
+		"a short client id":         func(link *bridge.BridgeRuleLink) { link.TargetClientId = []byte{1} },
+		"a short sidecar id":        func(link *bridge.BridgeRuleLink) { link.TargetSidecarId = nil },
+		"a short identity key hash": func(link *bridge.BridgeRuleLink) { link.TargetIdentityKeySha256 = make([]byte, 31) },
+		"a share's":                 func(link *bridge.BridgeRuleLink) { link.ShareId = sidecar.NewId().Bytes() },
+		"a short client key":        func(link *bridge.BridgeRuleLink) { link.TargetClientPublicKey = []byte{1} },
 	} {
 		link := whole()
 		edit(link)
