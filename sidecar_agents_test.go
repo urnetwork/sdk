@@ -355,6 +355,23 @@ func TestSidecarAgentsListenerRefusesCanceledOwner(t *testing.T) {
 	}
 }
 
+// A wrapper first made after Close took the Sidecar's wrappers admits no listener while the owner's ctx still runs,
+// as it does until the core's teardown ends.
+func TestSidecarAgentsMadeAfterCloseRefusesListeners(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{})
+	owner := &Sidecar{ctx: t.Context(), remote: daemon, closed: true}
+	sub, err := owner.Agents().AddListener(&testAgentsListener{heard: make(chan string, 1)})
+	if sub != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("listener after Close: %+v, %v", sub, err)
+	}
+	if calls := daemon.taken(); len(calls) != 0 {
+		t.Fatalf("the closed owner sent %d control calls", len(calls))
+	}
+	if owner.Agents() != owner.agents {
+		t.Fatal("the closed owner made a second Agents wrapper")
+	}
+}
+
 type testAgentsListenerLiveRepo struct {
 	testAgentsListenerStartupRepo
 	leased chan sidecar.EvsRepoChangeFunction

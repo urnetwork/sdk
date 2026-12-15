@@ -861,10 +861,19 @@ func (self *Sidecar) OpenSsh(host string, user string, cols int, rows int, liste
 	})
 }
 
-// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go).
+// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go). A wrapper first made
+// after Close took the wrappers it ends admits no listener, since the Sidecar's ctx can outlive Close until the core's
+// teardown ends.
 func (self *Sidecar) Agents() *SidecarAgents {
 	agents, _ := traceWithReturn(func() *SidecarAgents {
-		return sidecarComputeWrapperOf(self, &self.agents, newSidecarAgents)
+		return sidecarComputeWrapperOf(self, &self.agents, func(args *sidecarComputeArgs) *SidecarAgents {
+			agents := newSidecarAgents(args)
+			// under stateLock, where Close sets closed and takes the wrappers
+			if self.closed {
+				agents.cancelListeners()
+			}
+			return agents
+		})
 	})
 	return agents
 }
