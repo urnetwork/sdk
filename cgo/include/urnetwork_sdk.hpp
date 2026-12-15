@@ -4492,6 +4492,7 @@ struct MemoryStats {
 	int64_t HeapReleasedByteCount{};
 	int64_t HeapObjectCount{};
 	int64_t StackInuseByteCount{};
+	int64_t StackStartingByteCount{};
 	int64_t MSpanInuseByteCount{};
 	int64_t MCacheInuseByteCount{};
 	int64_t GCSystemByteCount{};
@@ -19127,6 +19128,7 @@ inline void to_json(nlohmann::json& j, const MemoryStats& v) {
 	j["HeapReleasedByteCount"] = v.HeapReleasedByteCount;
 	j["HeapObjectCount"] = v.HeapObjectCount;
 	j["StackInuseByteCount"] = v.StackInuseByteCount;
+	j["StackStartingByteCount"] = v.StackStartingByteCount;
 	j["MSpanInuseByteCount"] = v.MSpanInuseByteCount;
 	j["MCacheInuseByteCount"] = v.MCacheInuseByteCount;
 	j["GCSystemByteCount"] = v.GCSystemByteCount;
@@ -19270,6 +19272,9 @@ inline void from_json(const nlohmann::json& j, MemoryStats& v) {
 	}
 	if (auto it = j.find("StackInuseByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.StackInuseByteCount);
+	}
+	if (auto it = j.find("StackStartingByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.StackStartingByteCount);
 	}
 	if (auto it = j.find("MSpanInuseByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.MSpanInuseByteCount);

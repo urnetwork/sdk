@@ -81,13 +81,19 @@ type MemoryStats struct {
 	// retained after a burst. HeapIdleByteCount-HeapReleasedByteCount is heap
 	// memory the runtime could return to the OS; HeapInuseByteCount-
 	// HeapAllocByteCount is an upper bound on size-class fragmentation.
-	HeapAllocByteCount         int64
-	HeapSystemByteCount        int64
-	HeapInuseByteCount         int64
-	HeapIdleByteCount          int64
-	HeapReleasedByteCount      int64
-	HeapObjectCount            int64
-	StackInuseByteCount        int64
+	HeapAllocByteCount    int64
+	HeapSystemByteCount   int64
+	HeapInuseByteCount    int64
+	HeapIdleByteCount     int64
+	HeapReleasedByteCount int64
+	HeapObjectCount       int64
+	StackInuseByteCount   int64
+	// The stack a new goroutine starts with (/gc/stack/starting-size:bytes).
+	// The runtime minimum, 2048 on Android and iOS, unless the runtime's
+	// adaptive stack start (the default) raised it at a GC to the average
+	// stack it scanned; a library linked with adaptivestackstart=0 stays at
+	// the minimum.
+	StackStartingByteCount     int64
 	MSpanInuseByteCount        int64
 	MCacheInuseByteCount       int64
 	GCSystemByteCount          int64
@@ -166,6 +172,7 @@ func readMemoryStats(stats *MemoryStats) {
 		{Name: "/memory/classes/total:bytes"},
 		{Name: "/memory/classes/heap/released:bytes"},
 		{Name: "/sched/goroutines:goroutines"},
+		{Name: "/gc/stack/starting-size:bytes"},
 	}
 	metrics.Read(samples[:])
 	sampleInt64 := func(i int) int64 {
@@ -236,6 +243,7 @@ func readMemoryStats(stats *MemoryStats) {
 		HeapReleasedByteCount:             uint64ToInt64(mem.HeapReleased),
 		HeapObjectCount:                   uint64ToInt64(mem.HeapObjects),
 		StackInuseByteCount:               uint64ToInt64(mem.StackInuse),
+		StackStartingByteCount:            sampleInt64(5),
 		MSpanInuseByteCount:               uint64ToInt64(mem.MSpanInuse),
 		MCacheInuseByteCount:              uint64ToInt64(mem.MCacheInuse),
 		GCSystemByteCount:                 uint64ToInt64(mem.GCSys),
