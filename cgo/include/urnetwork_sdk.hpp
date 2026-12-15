@@ -33446,6 +33446,7 @@ public:
 	std::string prunePlan(const std::string& spec_json) const;
 	void respondUi(const std::string& request_id, const std::string& response_json) const;
 	std::string runs(const std::string& filter_json) const;
+	std::string searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const;
 	void setAutoExpire(bool on) const;
 	void setForeground(bool foreground) const;
 	void setModel(const std::string& agent_id, const std::string& model) const;
@@ -51600,6 +51601,14 @@ inline void SidecarHarness::respondUi(const std::string& request_id, const std::
 inline std::string SidecarHarness::runs(const std::string& filter_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_runs(handle(), filter_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarHarness::searchRunsForMember(const std::string& expected_network_id, const std::string& expected_member_id, const std::string& query_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_search_runs_for_member(handle(), expected_network_id.c_str(), expected_member_id.c_str(), query_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

@@ -3440,6 +3440,7 @@ char* urnet_sidecar_harness_prune(uint64_t self, const char* spec_json, char** o
 char* urnet_sidecar_harness_prune_plan(uint64_t self, const char* spec_json, char** out_error);
 bool urnet_sidecar_harness_respond_ui(uint64_t self, const char* request_id, const char* response_json, char** out_error);
 char* urnet_sidecar_harness_runs(uint64_t self, const char* filter_json, char** out_error);
+char* urnet_sidecar_harness_search_runs_for_member(uint64_t self, const char* expected_network_id, const char* expected_member_id, const char* query_json, char** out_error);
 bool urnet_sidecar_harness_set_auto_expire(uint64_t self, bool on, char** out_error);
 void urnet_sidecar_harness_set_foreground(uint64_t self, bool foreground);
 bool urnet_sidecar_harness_set_model(uint64_t self, const char* agent_id, const char* model, char** out_error);

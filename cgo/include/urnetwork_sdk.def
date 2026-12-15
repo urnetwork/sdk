@@ -1709,6 +1709,7 @@ EXPORTS
 	urnet_sidecar_harness_prune_plan
 	urnet_sidecar_harness_respond_ui
 	urnet_sidecar_harness_runs
+	urnet_sidecar_harness_search_runs_for_member
 	urnet_sidecar_harness_set_auto_expire
 	urnet_sidecar_harness_set_foreground
 	urnet_sidecar_harness_set_model
