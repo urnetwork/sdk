@@ -130,18 +130,28 @@ func byteCountFraction(
 
 // The part of the device memory target left to the Go runtime's own memory
 // (DeviceLocalSettings.RuntimeReserveByteCount): span slack, metadata and
-// goroutine stacks, which no ledger can hold. It comes out of the dns, client
-// and provider shares, at most half of them; the carrier share keeps its
-// quarter, which sizes the windows' carriers and so their exits. Policy sized
-// by the target itself, such as the receive backing and its depth, keeps the
-// target.
+// goroutine stacks, which no ledger can hold. The reserve counts against the
+// soft limit the device runs under (RuntimeSoftLimitByteCount): the gap
+// between the target and the soft limit is the runtime's already, and only
+// what the reserve needs past it comes out of the dns, client and provider
+// shares, at most two thirds of them, so a third stays for the ledger. The
+// carrier share keeps its quarter, which sizes the windows' carriers and so
+// their exits. Policy sized by the target itself, such as the receive backing
+// and its depth, keeps the target.
 func deviceRuntimeReserveByteCount(settings *DeviceLocalSettings) ByteCount {
 	target := settings.MemoryTargetByteCount
 	if target <= 0 || settings.RuntimeReserveByteCount <= 0 {
 		return 0
 	}
+	reserve := ByteCount(settings.RuntimeReserveByteCount)
+	if softLimit := ByteCount(settings.RuntimeSoftLimitByteCount); 0 < softLimit {
+		reserve -= max(0, softLimit-target)
+	}
+	if reserve <= 0 {
+		return 0
+	}
 	shareByteCount := target - byteCountFraction(target, deviceMemoryRatioPlatformTransport, deviceMemoryRatioParts)
-	return min(ByteCount(settings.RuntimeReserveByteCount), shareByteCount/2)
+	return min(reserve, byteCountFraction(shareByteCount, 2, 3))
 }
 
 // deviceMemoryShares splits the device memory target into the dns, client,
@@ -782,16 +792,23 @@ type DeviceLocalSettings struct {
 	// set it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only dial ledger size.
 	DialMemoryByteCount int64 `json:"-"`
-	// The part of MemoryTargetByteCount left to the Go runtime's own memory,
-	// which no ledger holds: span slack, metadata and goroutine stacks. It
-	// comes out of the dns, client and provider shares, at most half of them
-	// (deviceRuntimeReserveByteCount); the carrier share keeps its quarter. So
-	// with the target at the Go soft limit, as on iOS's 32/32, the ledger and
-	// the reserve together fit the soft limit. Non-positive: no reserve. Off
-	// by default; the iOS defaults set it (applyIosDeviceLocalSettings).
-	// Go-only for now.
+	// The Go runtime's own memory, which no ledger holds: span slack,
+	// metadata and goroutine stacks. With RuntimeSoftLimitByteCount the ledger
+	// and the reserve together fit the soft limit: the reserve takes the gap
+	// between the target and the soft limit first, and what that gap falls
+	// short of comes out of the dns, client and provider shares, at most two
+	// thirds of them (deviceRuntimeReserveByteCount); the carrier share keeps
+	// its quarter. Without a soft limit the whole reserve comes out of the
+	// shares. Non-positive: no reserve. Off by default; the iOS defaults set
+	// it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only runtime reserve.
 	RuntimeReserveByteCount int64 `json:"-"`
+	// The Go soft memory limit the host runs the device under (SetMemoryLimit),
+	// which the runtime reserve is counted against. Non-positive: none, and
+	// the whole reserve comes out of the target. The iOS defaults set the
+	// packet tunnel's (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only runtime soft limit.
+	RuntimeSoftLimitByteCount int64 `json:"-"`
 	// The memory brake (memory_brake.go), a backstop on the process's
 	// footprint: past a threshold the transfer root shrinks until the
 	// footprint falls again. Off by default; the iOS defaults engage it

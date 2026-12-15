@@ -74,19 +74,24 @@ func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
 // so the dials always keep 512 KiB, two h1 dials. The ledger comes out of the
 // transfer root.
 //
-// Its runtime reserve is 12 MiB. The tunnel runs its target at the Go soft
-// limit (32/32), and the admission ledger alone could fill that limit, so the
-// runtime's own memory pushed the heap over it, where the collector's CPU
-// limiter lets it pass. A host census of the iOS-profile device at 32/32
-// (three runs, 40 Mbit/s download, 10 s after start) measured, outside every
-// ledger: metadata 3.9 MiB, goroutine stacks 2.3 (3.3 at a storm's peak),
-// span slack 4.1, other runtime 1.0, 11.3 MiB in all, with 2.2 MiB of free
-// heap the scavenger returns under the limit. 12 MiB is that rounded up. It
-// comes out of the dns and transfer shares; the carriers keep their 8 MiB,
-// which sizes the windows' exits (cut with the rest, the quality window fell
-// from 6 exits to 2). The ledger is then 20 MiB of the 32: dns 1.6, transfer
-// root 9.4 beside the 1-MiB dial ledger, carriers 8.0. The ledger in use at
-// that point was 10.5, carriers' claims included.
+// Its runtime reserve is 14 MiB, counted against the tunnel's 32-MiB Go soft
+// limit (owner 2026-12-15): the ledger and the runtime together fit the soft
+// limit, so the ledger holds at most 18 MiB. At the packet tunnel's 28-MiB
+// target (apple TunnelDeviceMemoryTarget, 28/32) the 4 MiB between the target
+// and the limit are the runtime's, and 10 MiB come out of the dns and
+// transfer shares; at a 32-MiB target all 14 would. The surrogate phone storm
+// at 32/32 (sdk main, a Galaxy on Wi-Fi, 5-s runtime/metrics samples)
+// measured, outside the heap: goroutine stacks 4.9 MiB connected and 7.5 at
+// the underlay switch's peak (555 goroutines), runtime metadata 6.1-6.4, span
+// slack 3.3-4.9. About 1.4 MiB of that metadata is Android's: the page
+// allocator's 1-MiB chunk index of a 48-bit heap (4 KiB on iOS's 40-bit heap)
+// and the per-P allocation chunks of 8 Ps against an iPhone's 6, so on iOS
+// about 14.4 MiB when connected, 14 rounded. The carriers keep their quarter
+// of the target, which sizes the windows' exits (cut with the rest, the
+// quality window fell from 6 exits to 2). At 28/32 the ledger is then 18 MiB:
+// dns 1.47, transfer root 8.53 (4.27 with the brake engaged) beside the 1-MiB
+// dial ledger, carriers 7.0. The receive backing stays on, its physical leaf
+// 6.1 MiB at 2/7 beside a logical credit of 1.75 MiB, and the H1 depth 224.
 //
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the
@@ -95,7 +100,9 @@ func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
 // 38 releases inside the running range, 4 MiB under the threshold.
 func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 	settings.DialMemoryByteCount = 1024 * 1024
-	settings.RuntimeReserveByteCount = 12 * 1024 * 1024
+	settings.RuntimeReserveByteCount = 14 * 1024 * 1024
+	// the packet tunnel's Go soft limit (apple TunnelDeviceMemoryTarget)
+	settings.RuntimeSoftLimitByteCount = 32 * 1024 * 1024
 	if settings.memoryBrake == nil {
 		settings.memoryBrake = defaultMemoryBrakeSettings()
 	}

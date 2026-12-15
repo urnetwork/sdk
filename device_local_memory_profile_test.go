@@ -132,12 +132,12 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		got, want int64
 	}{
 		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20
-		// carriers), the runtime reserve (at most half the dns, client and
-		// provider shares, 10.5 MiB at 28) taken out of the first three
-		{"dns share", device.dnsMemoryTarget.Capacity(), 1468005},
+		// carriers), the runtime reserve taken out of the first three: 14 MiB
+		// against the 32-MiB soft limit, 10 of them from the 28-MiB target
+		{"dns share", device.dnsMemoryTarget.Capacity(), 1537910},
 		// the iOS dial ledger, 1 MiB, comes out of the root
-		{"transfer root", memory.root.TotalByteCount(), 8493463},
-		{"client parent, providing off", memory.client.TotalByteCount(), 9542039},
+		{"transfer root", memory.root.TotalByteCount(), 8947846},
+		{"client parent, providing off", memory.client.TotalByteCount(), 9996422},
 		{"carrier budget", device.platformTransportBudget.Stats().TotalByteCount, 7340032},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units
 		{"receive leaf, logical (head)", receive.ReceiveHeadRecoveryBudget.TotalByteCount(), 1835008},
@@ -150,7 +150,7 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 		{"H1 receive slot bytes", receive.H1SequenceBufferByteCount, 152917},
 		{"receive sequence depth", int64(receive.SequenceBufferSize), 18},
 		// the send side
-		{"resend budget", send.ResendQueueBudget.TotalByteCount(), 4089445},
+		{"resend budget", send.ResendQueueBudget.TotalByteCount(), 4284180},
 		{"send sequence buffers", int64(send.SequenceBufferSize), 18},
 		{"ack buffers", int64(send.AckBufferSize), 74},
 		{"unreliable flight bytes", send.UnreliableMaximumFlightByteCount, 152917},

@@ -22,8 +22,8 @@ func runtimeReserveTestLedgerByteCount(device *DeviceLocal) ByteCount {
 }
 
 // At iOS's 32/32 the device's admission ledger and the Go runtime's own
-// memory share one 32-MiB soft limit. The ledger is now cut to the target less
-// the runtime reserve, 20 MiB with 12 left to the runtime (span slack,
+// memory share one 32-MiB soft limit. The ledger is now cut to the soft limit
+// less the runtime reserve, 18 MiB with 14 left to the runtime (span slack,
 // metadata, stacks; deviceRuntimeReserveByteCount), while the policy sized by
 // the target itself is unchanged: the receive backing stays on with its
 // 256-deep H1 queue and 2/7 advertisement, which a 24-MiB target lost, and the
@@ -38,8 +38,8 @@ func TestIosLedgerLeavesTheRuntimeReserveInsideTheSoftLimit(t *testing.T) {
 
 	reserve := ByteCount(device.settings.RuntimeReserveByteCount)
 	ledger := runtimeReserveTestLedgerByteCount(device)
-	if runtimeReserveTestSoftLimitByteCount < ledger+reserve || reserve < 12*runtimeReserveTestMib {
-		t.Fatalf("at 32/32 the ledger holds %d beside a runtime reserve of %d, want both inside the %d soft limit with at least 12 MiB reserved",
+	if runtimeReserveTestSoftLimitByteCount < ledger+reserve || reserve < 14*runtimeReserveTestMib {
+		t.Fatalf("at 32/32 the ledger holds %d beside a runtime reserve of %d, want both inside the %d soft limit with at least 14 MiB reserved",
 			ledger, reserve, runtimeReserveTestSoftLimitByteCount)
 	}
 
@@ -81,7 +81,7 @@ func TestRuntimeReserveIsOnByDefaultOnlyOnIos(t *testing.T) {
 		goos string
 		want int64
 	}{
-		{goos: "ios", want: 12 * runtimeReserveTestMib},
+		{goos: "ios", want: 14 * runtimeReserveTestMib},
 		{goos: "android", want: 0},
 		{goos: "darwin", want: 0},
 		{goos: "windows", want: 0},
@@ -100,9 +100,87 @@ func TestRuntimeReserveIsOnByDefaultOnlyOnIos(t *testing.T) {
 	if got := deviceRuntimeReserveByteCount(settings); got != 0 {
 		t.Errorf("without a reserve setting the reserve is %d", got)
 	}
-	// at most half the dns, client and provider shares, 24 MiB of 32
+	// at most two thirds of the dns, client and provider shares, 24 MiB of 32
 	settings.RuntimeReserveByteCount = 64 * runtimeReserveTestMib
-	if got := deviceRuntimeReserveByteCount(settings); got != 12*runtimeReserveTestMib {
-		t.Errorf("a reserve past half the shares is %d, want %d", got, 12*runtimeReserveTestMib)
+	if got := deviceRuntimeReserveByteCount(settings); got != 16*runtimeReserveTestMib {
+		t.Errorf("a reserve past two thirds of the shares is %d, want %d", got, 16*runtimeReserveTestMib)
+	}
+	for _, c := range []struct {
+		goos string
+		want int64
+	}{
+		{goos: "ios", want: 32 * runtimeReserveTestMib},
+		{goos: "android", want: 0},
+		{goos: "darwin", want: 0},
+	} {
+		if got := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(0, c.goos).RuntimeSoftLimitByteCount; got != c.want {
+			t.Errorf("%s: the reserve counts against a soft limit of %d, want %d", c.goos, got, c.want)
+		}
+	}
+}
+
+// The iOS packet tunnel's ledger and its 14-MiB runtime reserve fit the
+// 32-MiB Go soft limit at the tunnel's 28-MiB target (owner 2026-12-15,
+// 28/32): the 4 MiB between the target and the limit are the runtime's, so
+// only 10 MiB of the reserve come out of the target, and the ledger is 18 MiB:
+// dns 1.47, transfer root 8.53 beside the 1-MiB dial ledger, carriers 7 (a
+// quarter of the target). The receive backing stays on at 28, with the H1
+// depth the target sizes. At a 32-MiB target all 14 come out, for the same
+// 18-MiB ledger. Before, the reserve was 12 MiB taken whole from the target
+// and held to half the shares: at 28 a 17.5-MiB ledger, at 32 a 20-MiB one
+// that with the runtime's 14 passed the soft limit.
+func TestIosLedgerAndRuntimeReserveFitTheSoftLimitAt28And32(t *testing.T) {
+	fixture := testingAuthClientShapeSpace(t)
+	// a byte or two of rounding in each share
+	near := func(got ByteCount, want float64) bool {
+		return want-4 <= float64(got) && float64(got) <= want+4
+	}
+	for _, c := range []struct {
+		targetMib       int64
+		carveMib        int64
+		carriersMib     int64
+		receiveBacked   bool
+		h1SequenceDepth int
+	}{
+		{targetMib: 28, carveMib: 10, carriersMib: 7, receiveBacked: true, h1SequenceDepth: 224},
+		{targetMib: 32, carveMib: 14, carriersMib: 8, receiveBacked: true, h1SequenceDepth: 256},
+	} {
+		target := ByteCount(c.targetMib * runtimeReserveTestMib)
+		settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, "ios")
+		settings.DisableLogging = true
+		device := newSettingsOwnershipDevice(t, fixture, settings, true)
+		if got := deviceRuntimeReserveByteCount(device.settings); got != ByteCount(c.carveMib*runtimeReserveTestMib) {
+			t.Fatalf("at %d/32 the reserve takes %d of the target, want %d MiB", c.targetMib, got, c.carveMib)
+		}
+		shareByteCount := float64((c.targetMib - c.carriersMib - c.carveMib) * runtimeReserveTestMib)
+		dns := device.dnsMemoryTarget.Capacity()
+		root := device.transferMemory.root.TotalByteCount()
+		dial := device.transferMemory.dialBudget().TotalByteCount()
+		carriers := device.platformTransportBudget.Stats().TotalByteCount
+		if !near(dns, shareByteCount*2/15) || !near(root, shareByteCount*13/15-runtimeReserveTestMib) ||
+			dial != runtimeReserveTestMib || carriers != ByteCount(c.carriersMib*runtimeReserveTestMib) {
+			t.Fatalf("at %d/32 the ledger splits into dns %.2f, root %.2f, dial %.2f, carriers %.2f MiB",
+				c.targetMib, float64(dns)/runtimeReserveTestMib, float64(root)/runtimeReserveTestMib,
+				float64(dial)/runtimeReserveTestMib, float64(carriers)/runtimeReserveTestMib)
+		}
+		ledger := runtimeReserveTestLedgerByteCount(device)
+		if !near(ledger, 18*runtimeReserveTestMib) || runtimeReserveTestSoftLimitByteCount < ledger+14*runtimeReserveTestMib {
+			t.Fatalf("at %d/32 the ledger holds %.2f MiB beside the 14-MiB runtime reserve, want 18 inside the 32-MiB soft limit",
+				c.targetMib, float64(ledger)/runtimeReserveTestMib)
+		}
+		receive := device.settings.ReceiveBufferSettings
+		if deviceLocalReceiveBackingEnabled(device.settings.MemoryTargetByteCount, true) != c.receiveBacked ||
+			receive.H1SequenceBufferSize != c.h1SequenceDepth {
+			t.Fatalf("at %d/32 the receive backing is %t with H1 depth %d, want %t and %d", c.targetMib,
+				deviceLocalReceiveBackingEnabled(device.settings.MemoryTargetByteCount, true), receive.H1SequenceBufferSize,
+				c.receiveBacked, c.h1SequenceDepth)
+		}
+		t.Logf("%d/32: ledger %.2f MiB = dns %.2f + root %.2f (braked %.2f) + dial %.2f + carriers %.2f; receive leaf %.2f MiB physical, %.2f logical, H1 depth %d",
+			c.targetMib, float64(ledger)/runtimeReserveTestMib, float64(dns)/runtimeReserveTestMib,
+			float64(root)/runtimeReserveTestMib, float64(root)/2/runtimeReserveTestMib,
+			float64(dial)/runtimeReserveTestMib, float64(carriers)/runtimeReserveTestMib,
+			float64(receive.ReceiveQueueBudget.TotalByteCount())/runtimeReserveTestMib,
+			float64(receive.ReceiveHeadRecoveryBudget.TotalByteCount())/runtimeReserveTestMib,
+			receive.H1SequenceBufferSize)
 	}
 }
