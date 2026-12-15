@@ -90,6 +90,55 @@ func TestApiPromiseRejectsOtherFailuresByKind(t *testing.T) {
 	}
 }
 
+// The sdk's reading of a failure crosses with the Error a promise rejects
+// with, since the Error's text cannot give it back (sdk api_error_kind.go):
+// an operation whose last answer was in progress, the server's 503 with its
+// wait, and a failure of no kind; and a page's own Error, and none.
+func TestApiPromiseRejectionsCarryTheSdkErrorKind(t *testing.T) {
+	inProgress := fmt.Errorf("%w: %w", connect.ErrIdempotentOperationFailed, &connect.HttpStatusError{
+		StatusCode: 409,
+		Status:     "409 Conflict",
+		Body:       []byte(`{"error":"synthetic","code":"idempotency_in_progress"}`),
+		RetryAfter: time.Second,
+	})
+	busy := &connect.HttpStatusError{
+		StatusCode: 503,
+		Status:     "503 Service Unavailable",
+		Body:       []byte(`{"error":"synthetic","code":"idempotency_unavailable"}`),
+		RetryAfter: 2 * time.Second,
+	}
+	for _, c := range []struct {
+		err              error
+		kind             string
+		retryAfterMillis int
+	}{
+		{err: inProgress, kind: sdk.ApiErrorKindInProgress, retryAfterMillis: 1000},
+		{err: busy, kind: sdk.ApiErrorKindRetryShortly, retryAfterMillis: 2000},
+		{err: errors.New("synthetic"), kind: sdk.ApiErrorKindFailed, retryAfterMillis: 0},
+	} {
+		_, rejected := awaitApiPromise(t, rejectedApiPromise(c.err))
+		kind := jsApiErrorKindFor(js.Undefined(), []js.Value{rejected}).(js.Value)
+		millis := jsApiErrorRetryAfterMillisFor(js.Undefined(), []js.Value{rejected}).(js.Value)
+		if kind.String() != c.kind || millis.Int() != c.retryAfterMillis {
+			t.Errorf("%v: kind %v and wait %v, want %s and %d", c.err, kind, millis, c.kind, c.retryAfterMillis)
+		}
+		if rejected.Get("apiErrorKind").String() != c.kind {
+			t.Errorf("%v: the Error carries kind %v, want %s", c.err, rejected.Get("apiErrorKind"), c.kind)
+		}
+	}
+
+	if kind := jsApiErrorKindFor(js.Undefined(), []js.Value{js.Null()}).(js.Value); kind.String() != "" {
+		t.Errorf("no failure is kind %v, want none", kind)
+	}
+	pageError := js.Global().Get("Error").New("synthetic page failure")
+	if kind := jsApiErrorKindFor(js.Undefined(), []js.Value{pageError}).(js.Value); kind.String() != sdk.ApiErrorKindFailed {
+		t.Errorf("a page's own Error is kind %v, want %s", kind, sdk.ApiErrorKindFailed)
+	}
+	if millis := jsApiErrorRetryAfterMillisFor(js.Undefined(), []js.Value{pageError}).(js.Value); millis.Int() != 0 {
+		t.Errorf("a page's own Error asks a wait of %v, want none", millis)
+	}
+}
+
 const testBalanceCodeSecret = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 func redeemedList(secrets ...string) *sdk.RedeemedBalanceCodeList {

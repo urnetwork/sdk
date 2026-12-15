@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/connect"
@@ -182,7 +183,9 @@ func (self *AccountPreferencesViewController) enterUpdate() bool {
 
 // UpdateAllowProductUpdates sets the plain tick, with no address: the row of a
 // network that signs in with an email. A row that shows the email field
-// changes through UpdateProductUpdates.
+// changes through UpdateProductUpdates. A change whose call fails is heard as
+// UpdateProductUpdates's is (productUpdatesChangeFailed): the plain tick's
+// listeners hear the tick as it stands, and the row's the failure.
 func (self *AccountPreferencesViewController) UpdateAllowProductUpdates(allow bool) {
 	if !self.enterUpdate() {
 		return
@@ -197,7 +200,9 @@ func (self *AccountPreferencesViewController) UpdateAllowProductUpdates(allow bo
 
 				if err != nil {
 					deviceLog(self.device).Infof("[apvc]error updating account preferences: %s", err)
-					self.setIsUpdating(false)
+					self.productUpdatesChangeFailed(err, func(view *ProductUpdatesView) bool {
+						return view.Checked == allow
+					})
 					return
 				}
 
@@ -246,7 +251,9 @@ func (self *AccountPreferencesViewController) GetProductUpdatesError() string {
 // nothing and reports ProductUpdatesEmailErrorEmpty or
 // ProductUpdatesEmailErrorInvalid to the listeners. Turning the tick on again
 // with the address that waits for its confirmation sends the confirmation
-// again (the server limits how often).
+// again (the server limits how often). A change whose call fails reports its
+// failure's kind (productUpdatesChangeFailed), and one whose outcome is
+// unknown reads the row again first: no error when the read shows the change.
 func (self *AccountPreferencesViewController) UpdateProductUpdates(checked bool, email string, surface string) {
 	var view *ProductUpdatesView
 	var loaded bool
@@ -274,17 +281,22 @@ func (self *AccountPreferencesViewController) UpdateProductUpdates(checked bool,
 		platform, appVersion, locale = self.consentPlatform, self.consentAppVersion, self.consentLocale
 	}()
 
+	setArgs := NewProductUpdatesSetArgs(checked, email, surface, platform, appVersion, locale)
 	self.getApi().AccountPreferencesUpdate(
-		NewProductUpdatesSetArgs(checked, email, surface, platform, appVersion, locale),
+		setArgs,
 		connect.NewApiCallback[*AccountPreferencesSetResult](
 			func(result *AccountPreferencesSetResult, err error) {
-				defer self.setIsUpdating(false)
-
 				if err != nil {
 					deviceLog(self.device).Infof("[apvc]error updating account preferences: %s", err)
-					self.setPreferencesError(ProductUpdatesEmailErrorFailed)
+					self.productUpdatesChangeFailed(err, func(view *ProductUpdatesView) bool {
+						// the tick as sent, and the address sent with it
+						return view.Checked == setArgs.ProductUpdates &&
+							(setArgs.ProductUpdatesEmail == "" || strings.EqualFold(view.Email, setArgs.ProductUpdatesEmail))
+					})
 					return
 				}
+				defer self.setIsUpdating(false)
+
 				errorCode := ProductUpdatesSetResultError(result)
 				if result != nil && result.Preferences != nil {
 					self.setPreferences(result.Preferences, errorCode)
@@ -324,6 +336,47 @@ func (self *AccountPreferencesViewController) setPreferencesError(errorCode stri
 		view = *self.productUpdatesView
 	}()
 	self.productUpdatesViewChanged(&view, errorCode)
+}
+
+// Ends a change of the row whose call failed with err, and reports the
+// failure by its kind (ApiErrorKindFor), so an app words each one. A change
+// whose outcome is unknown may have taken effect, so the row is read again:
+// when the read shows the change (shows), the row shows it with no error;
+// otherwise the row shows what the read answered, or stays as it was when the
+// read fails, with ProductUpdatesEmailErrorOutcomeUnknown. Any other failure
+// changed nothing: ProductUpdatesEmailErrorNotSent,
+// ProductUpdatesEmailErrorRetryShortly, or ProductUpdatesEmailErrorFailed.
+// Both listeners hear the end, the plain tick's with the tick as it stands.
+// The change stays in flight until the read ends.
+func (self *AccountPreferencesViewController) productUpdatesChangeFailed(err error, shows func(*ProductUpdatesView) bool) {
+	failed := func(errorCode string) {
+		defer self.setIsUpdating(false)
+		self.setPreferencesError(errorCode)
+		self.allowProductUpdatesChanged(self.GetAllowProductUpdates())
+	}
+	switch ApiErrorKindFor(err) {
+	case ApiErrorKindOutcomeUnknown, ApiErrorKindInProgress:
+		self.getApi().AccountPreferencesGet(AccountPreferencesGetCallback(connect.NewApiCallback[*AccountPreferencesGetResult](
+			func(preferences *AccountPreferencesGetResult, readErr error) {
+				if readErr != nil || preferences == nil {
+					deviceLog(self.device).Infof("[apvc]error reading account preferences after a change whose outcome is unknown: %v", readErr)
+					failed(ProductUpdatesEmailErrorOutcomeUnknown)
+					return
+				}
+				defer self.setIsUpdating(false)
+				errorCode := ProductUpdatesEmailErrorOutcomeUnknown
+				if shows(NewProductUpdatesView(preferences)) {
+					errorCode = ""
+				}
+				self.setPreferences(preferences, errorCode)
+			})))
+	case ApiErrorKindNotSent:
+		failed(ProductUpdatesEmailErrorNotSent)
+	case ApiErrorKindRetryShortly:
+		failed(ProductUpdatesEmailErrorRetryShortly)
+	default:
+		failed(ProductUpdatesEmailErrorFailed)
+	}
 }
 
 func (self *AccountPreferencesViewController) GetAllowProductUpdates() bool {

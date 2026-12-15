@@ -887,6 +887,9 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 	// restart, reported from the space's start, device or not
 	if asyncLocalState != nil {
 		api.adoptStoredAccountSignInRequired(asyncLocalState.localState)
+		// a seedphrase sign-up whose answer was lost resumes after a restart
+		// (api_sign_up_resume.go)
+		api.setSignUpStore(asyncLocalState.localState)
 	}
 	// the account's always use extenders setting is in force on the space's
 	// strategy from its start, for the app's own api calls as much as for a

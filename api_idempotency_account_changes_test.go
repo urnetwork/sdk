@@ -35,6 +35,7 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 				api.NetworkCreate(&NetworkCreateArgs{UserAuth: "synthetic@example.com", Password: "synthetic", NetworkName: "synthetic", Terms: true}, callback)
 				return apiIdempotencyMessageTestAwait(t, results)
 			},
+			resumesItsKey: true,
 		},
 		{
 			name:   "sign-up with coded refusals",
@@ -45,6 +46,7 @@ func apiIdempotencyAccountChangeTestCalls(t *testing.T) []*apiIdempotencyMessage
 				api.NetworkCreate(&NetworkCreateArgs{UserAuth: "synthetic@example.com", Password: "synthetic", NetworkName: "synthetic", Terms: true, ResultErrors: true}, callback)
 				return apiIdempotencyMessageTestAwait(t, results)
 			},
+			resumesItsKey: true,
 		},
 		{
 			name:   "email change confirmation",
@@ -146,10 +148,11 @@ func TestApiSignUpAndAccountChangeCallsRetryTheirUnknownOutcomeWithTheirKey(t *t
 // A call whose outcome is still unknown when its deadline allows no retry
 // fails as its operation's failure, and sends nothing more under its key:
 // another copy is in progress, and the server asks for the retry an hour
-// later, past the call's deadline (the strategy's request budget), so the
-// order is the server's answer, not a timing. The user who tries again makes
-// a new operation, with a new key. Before, the call sent no key, and the
-// in-progress answer was its error.
+// later, past the call's deadline, so the order is the server's answer, not
+// a timing. The user who tries again makes a new operation, with a new key,
+// but for a sign-up, which keeps its key until a definitive answer and
+// resumes with it (api_sign_up_resume.go, owner decision 2026-12-14). Before,
+// the call sent no key, and the in-progress answer was its error.
 func TestApiSignUpAndAccountChangeCallsReportAnUnknownOutcomeAsFailed(t *testing.T) {
 	for _, c := range apiIdempotencyAccountChangeTestCalls(t) {
 		func() {
@@ -176,8 +179,15 @@ func TestApiSignUpAndAccountChangeCallsReportAnUnknownOutcomeAsFailed(t *testing
 				return
 			}
 			seen := keys.seen()
-			if len(seen) != 2 || seen[0] == "" || seen[1] == "" || seen[1] == seen[0] {
-				t.Errorf("%s: keys %q, want one request with the failed call's key and a new key on the call made again", c.name, seen)
+			if len(seen) != 2 || seen[0] == "" || seen[1] == "" {
+				t.Errorf("%s: keys %q, want one request with the failed call's key and one with the call made again's", c.name, seen)
+				return
+			}
+			if c.resumesItsKey && seen[1] != seen[0] {
+				t.Errorf("%s: keys %q, want the sign-up made again to resume with its key", c.name, seen)
+			}
+			if !c.resumesItsKey && seen[1] == seen[0] {
+				t.Errorf("%s: keys %q, want a new key on the call made again", c.name, seen)
 			}
 		}()
 	}

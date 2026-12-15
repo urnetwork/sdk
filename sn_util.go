@@ -57,6 +57,20 @@ const (
 	// session's own expiry, or the server's refusal of the expired message.
 	// The same value as BittensorWalletErrorExpired.
 	SnErrorCodeChallengeExpired = "challenge_expired"
+	// a call to URnetwork ended with its outcome unknown: what it asked for
+	// may or may not have happened, so read the state again before saying it
+	// failed (ApiErrorKindOutcomeUnknown)
+	SnErrorCodeOutcomeUnknown = "outcome_unknown"
+	// the same, while the call's first copy may still be running: wait, then
+	// read the state again (ApiErrorKindInProgress)
+	SnErrorCodeInProgress = "in_progress"
+	// a call to URnetwork was refused before it was sent, for want of the
+	// network credential: nothing happened, and the person signs in again
+	// (ApiErrorKindNotSent)
+	SnErrorCodeNotSent = "not_sent"
+	// URnetwork could not take the call now: nothing happened, and a try in a
+	// moment can (ApiErrorKindRetryShortly)
+	SnErrorCodeRetryShortly = "retry_shortly"
 )
 
 // SnError is the error shape of every sn result in this package.

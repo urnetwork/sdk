@@ -74,9 +74,15 @@ func (self *apiCallError) Unwrap() error {
 }
 
 // jsError is the Error a promise rejects with: the message, plus for an api
-// call `kind`, `isTimeout` and (for "http") `status`.
+// call `kind`, `isTimeout` and (for "http") `status`. Every one carries
+// `apiErrorKind` and `retryAfterMillis`, the sdk's reading of the Go error
+// (sdk.ApiErrorKindFor, sdk.ApiErrorRetryAfterMillisFor), which the Error's
+// text cannot give back; URnetworkApiErrorKindFor and
+// URnetworkApiErrorRetryAfterMillisFor answer them for the page.
 func jsError(err error) js.Value {
 	jsErr := js.Global().Get("Error").New(err.Error())
+	jsErr.Set(jsApiErrorKindKey, sdk.ApiErrorKindFor(err))
+	jsErr.Set(jsApiErrorRetryAfterMillisKey, sdk.ApiErrorRetryAfterMillisFor(err))
 	var callErr *apiCallError
 	if errors.As(err, &callErr) {
 		kind := apiErrorKind(callErr.err)
@@ -97,15 +103,58 @@ type apiErrorInfo struct {
 	Message   string `json:"message"`
 	Kind      string `json:"kind"`
 	IsTimeout bool   `json:"is_timeout"`
+	// the sdk's reading of the failure (sdk.ApiErrorKindFor), and the wait the
+	// server asked for in milliseconds (sdk.ApiErrorRetryAfterMillisFor)
+	ApiErrorKind     string `json:"api_error_kind"`
+	RetryAfterMillis int64  `json:"retry_after_millis"`
 }
 
 func newApiErrorInfo(err error) *apiErrorInfo {
 	kind := apiErrorKind(err)
 	return &apiErrorInfo{
-		Message:   err.Error(),
-		Kind:      kind,
-		IsTimeout: kind == apiErrorKindTimeout,
+		Message:          err.Error(),
+		Kind:             kind,
+		IsTimeout:        kind == apiErrorKindTimeout,
+		ApiErrorKind:     sdk.ApiErrorKindFor(err),
+		RetryAfterMillis: sdk.ApiErrorRetryAfterMillisFor(err),
 	}
+}
+
+// The fields of a rejected Error that carry the sdk's reading of its Go error
+// (jsError).
+const (
+	jsApiErrorKindKey             = "apiErrorKind"
+	jsApiErrorRetryAfterMillisKey = "retryAfterMillis"
+)
+
+// URnetworkApiErrorKindFor(error): the kind of a failure the sdk handed the
+// page (sdk.ApiErrorKindFor), as the sdk read it from the Go error when it made
+// the Error (jsError): "" for null or undefined, else one of
+// "outcome_unknown", "in_progress", "not_sent", "retry_shortly" and "failed".
+// A failure the sdk did not make, such as a page's own Error, is "failed".
+func jsApiErrorKindFor(this js.Value, args []js.Value) any {
+	if len(args) < 1 || args[0].IsNull() || args[0].IsUndefined() {
+		return js.ValueOf("")
+	}
+	if args[0].Type() == js.TypeObject {
+		if kind := args[0].Get(jsApiErrorKindKey); kind.Type() == js.TypeString {
+			return kind
+		}
+	}
+	return js.ValueOf(sdk.ApiErrorKindFailed)
+}
+
+// URnetworkApiErrorRetryAfterMillisFor(error): the wait the server asked for
+// before another attempt, in milliseconds (sdk.ApiErrorRetryAfterMillisFor),
+// as the sdk read it when it made the Error; 0 for none.
+func jsApiErrorRetryAfterMillisFor(this js.Value, args []js.Value) any {
+	if len(args) < 1 || args[0].Type() != js.TypeObject {
+		return js.ValueOf(0)
+	}
+	if millis := args[0].Get(jsApiErrorRetryAfterMillisKey); millis.Type() == js.TypeNumber {
+		return millis
+	}
+	return js.ValueOf(0)
 }
 
 // balanceCodeRedeemOutcome is what redeemBalanceCodeOutcome resolves with:

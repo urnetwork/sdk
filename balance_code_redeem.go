@@ -51,6 +51,14 @@ type BalanceCodeRedeemClassification struct {
 	// The apps word the outcome themselves (invalid_balance_code), in the
 	// user's language.
 	RefusalMessage string `json:"refusal_message,omitempty"`
+	// The redeem call's own failure (ApiErrorKind*), "" when the server
+	// answered (B-6): with the unknown outcome, retry_shortly (the server was
+	// busy) and not_sent (sign in again) say the redeem never ran, so an app
+	// words those rather than "check your balance". Set by
+	// RedeemBalanceCodeAndClassify, as js's transport_error carries it.
+	ErrorKind string `json:"error_kind,omitempty"`
+	// the wait the server asked for, in milliseconds; 0 for none
+	RetryAfterMillis int64 `json:"retry_after_millis,omitempty"`
 }
 
 // The server's words for a code that is already redeemed (server model
@@ -204,15 +212,21 @@ func (self *Api) RedeemBalanceCodeAndClassify(secret string, callback RedeemBala
 			// no answer to read: the redeem may have committed
 			result = nil
 		}
+		// the redeem call's own failure goes with every classification
+		withKind := func(classification *BalanceCodeRedeemClassification) *BalanceCodeRedeemClassification {
+			classification.ErrorKind = ApiErrorKindFor(err)
+			classification.RetryAfterMillis = ApiErrorRetryAfterMillisFor(err)
+			return classification
+		}
 		if classification := BalanceCodeRedeemClassificationFor(result, nil, secret); classification.Outcome == BalanceCodeRedeemOutcomeRedeemed {
-			callback.Result(classification, nil)
+			callback.Result(withKind(classification), nil)
 			return
 		}
-		self.GetNetworkRedeemedBalanceCodes(connect.NewApiCallback(func(listResult *GetNetworkRedeemedBalanceCodesResult, err error) {
-			if err != nil {
+		self.GetNetworkRedeemedBalanceCodes(connect.NewApiCallback(func(listResult *GetNetworkRedeemedBalanceCodesResult, listErr error) {
+			if listErr != nil {
 				listResult = nil
 			}
-			callback.Result(BalanceCodeRedeemClassificationFor(result, RedeemedBalanceCodesOf(listResult), secret), nil)
+			callback.Result(withKind(BalanceCodeRedeemClassificationFor(result, RedeemedBalanceCodesOf(listResult), secret)), nil)
 		}))
 	}))
 }
