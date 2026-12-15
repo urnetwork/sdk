@@ -27,7 +27,8 @@ type sidecarControlApprovalsModeParams struct {
 	Mode    string `json:"mode"`
 }
 
-// Settings returns the stored mode and the current personal disclosure status as JSON: the local core's read on a
+// Settings returns the stored mode and the current personal disclosure status as JSON, beside the network's say,
+// today's count and approvals:auto's summary line where they read (SafetyApprovalOverview): the local core's read on a
 // native backend, the daemon's approvals.settings as it wrote it in remote mode.
 func (self *SidecarAutoApprovals) Settings() (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -43,7 +44,7 @@ func (self *SidecarAutoApprovals) Settings() (string, error) {
 			}
 			return string(result), nil
 		}
-		settings, err := local.SafetyApprovalSettings(self.ctx)
+		settings, err := local.SafetyApprovalOverview(self.ctx)
 		if err != nil {
 			return "", err
 		}
