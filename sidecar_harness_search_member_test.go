@@ -53,3 +53,13 @@ func TestSidecarHarnessSearchRunsForMemberRequiresAQueryAndIds(t *testing.T) {
 		t.Fatalf("a search without a borrowed Harness returned %q, %v", answer, err)
 	}
 }
+
+// A local core that never lent this Harness refuses the scope before any scan, and the SDK returns no answer.
+func TestSidecarHarnessSearchRunsForMemberRefusesAHarnessTheCoreDidNotLend(t *testing.T) {
+	harness := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), local: &sidecar.Sidecar{}}, harness: &sidecar.Harness{}}
+	networkId, memberId := sidecar.NewId().String(), sidecar.NewId().String()
+	answer, err := harness.SearchRunsForMember(networkId, memberId, `{"query":"held fixture"}`)
+	if answer != "" || err == nil || errors.Is(err, errSidecarHarnessRequest) || errors.Is(err, errSidecarHarnessNoHistory) {
+		t.Fatalf("an unlent Harness's search returned %q, %v", answer, err)
+	}
+}
