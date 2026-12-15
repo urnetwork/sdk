@@ -5,6 +5,7 @@ package sdk
 import (
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/urnetwork/glog"
 )
@@ -30,6 +31,36 @@ func updateExtensionMemoryPeak(peak *atomic.Int64, value int64) int64 {
 //
 // This API exists only in the reduced ios_extension binding.
 func RecordExtensionMemorySample(event string, physicalFootprintByteCount int64) string {
+	return recordExtensionMemorySample(event, physicalFootprintByteCount, "")
+}
+
+// AdmitExtensionMemoryPressureSample says whether the host samples its memory
+// for this memory-pressure warning (memory_pressure_sample.go): -1 when it
+// does not, else how many warnings went unsampled since the last that was,
+// which the sample reports (RecordExtensionMemoryPressureSample). The host
+// calls it once for each warning, before its before/after pair; it is cheap,
+// and logs nothing.
+func AdmitExtensionMemoryPressureSample() int64 {
+	skippedCount, admitted := processPressureSampleAdmission.admit(time.Now())
+	if !admitted {
+		return -1
+	}
+	return skippedCount
+}
+
+// RecordExtensionMemoryPressureSample is RecordExtensionMemorySample for an
+// admitted pressure warning, with the count of warnings before it that were
+// not sampled (AdmitExtensionMemoryPressureSample).
+func RecordExtensionMemoryPressureSample(event string, physicalFootprintByteCount int64, skippedCount int64) string {
+	return recordExtensionMemorySample(
+		event,
+		physicalFootprintByteCount,
+		fmt.Sprintf(" pressure_skipped=%d", max(int64(0), skippedCount)),
+	)
+}
+
+// The paired line, with suffix appended to its fields.
+func recordExtensionMemorySample(event string, physicalFootprintByteCount int64, suffix string) string {
 	physicalPeakByteCount := recordMobilePhysicalFootprint(physicalFootprintByteCount)
 	stats := GetMemoryStats()
 	goPeakByteCount := updateExtensionMemoryPeak(
@@ -39,7 +70,7 @@ func RecordExtensionMemorySample(event string, physicalFootprintByteCount int64)
 	poolHeldCount := max(int64(0), stats.PoolTakenCount-stats.PoolReturnedCount)
 
 	line := fmt.Sprintf(
-		"[memory] event=%s go_total_bytes=%d go_heap_live_bytes=%d go_heap_goal_bytes=%d go_limit_bytes=%d phys_footprint_bytes=%d go_peak_bytes=%d phys_peak_bytes=%d goroutines=%d pool_held=%d",
+		"[memory] event=%s go_total_bytes=%d go_heap_live_bytes=%d go_heap_goal_bytes=%d go_limit_bytes=%d phys_footprint_bytes=%d go_peak_bytes=%d phys_peak_bytes=%d goroutines=%d pool_held=%d%s",
 		event,
 		stats.TotalRuntimeByteCount,
 		stats.HeapLiveByteCount,
@@ -50,6 +81,7 @@ func RecordExtensionMemorySample(event string, physicalFootprintByteCount int64)
 		physicalPeakByteCount,
 		stats.GoroutineCount,
 		poolHeldCount,
+		suffix,
 	)
 	glog.Info(line)
 	return line
