@@ -771,10 +771,11 @@ type DeviceLocalSettings struct {
 	// or changes the process Go limit/message pools. Zero target still opts
 	// out of per-device sizing; actual mobile hosts retain their policy.
 	LowMemoryProfile bool
-	// The device's ledger of carrier dials in flight (connect
-	// transport_dial_memory.go), taken out of the transfer root: each window
+	// The device's connect ledger (connect transport_dial_memory.go,
+	// net_http_body_ledger.go), taken out of the transfer root: each window
 	// and provider carrier dial reserves its measured worst case from it
-	// before it starts, and waits its turn while the ledger is full.
+	// before it starts, and each API answer the device's strategy reads holds
+	// its body there while it reads; both wait their turn while it is full.
 	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
 	// set it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only dial ledger size.
@@ -2759,6 +2760,13 @@ func newDeviceLocalWithOverridesForPlatform(
 		deviceLocal.deliverNetworkChanges()
 	})
 
+	// the API answers the device's strategy reads hold their memory in the
+	// device's connect ledger, beside its carrier dials (connect
+	// net_http_body_ledger.go)
+	if dial := transferMemory.dialBudget(); dial != nil {
+		clientStrategy.SetResponseBodyBudget(dial)
+	}
+
 	// the memory brake samples and decides on its own goroutine
 	if memoryBrake != nil {
 		deviceLocal.lifecycleWorkers.Add(1)
@@ -3205,11 +3213,16 @@ type DeviceLocalMemoryUsage struct {
 	// not additional memory. Root and group fields share one coherent snapshot.
 	TransferRootBudgetByteCount int64
 	TransferRootUsedByteCount   int64
-	// The ledger of carrier dials in flight, taken out of the root
-	// (DeviceLocalSettings.DialMemoryByteCount). Its use is part of
-	// TotalByteCount; zero without a ledger.
-	DialLedgerBudgetByteCount        int64
-	DialLedgerUsedByteCount          int64
+	// The connect ledger of carrier dials in flight and API answers being
+	// read, taken out of the root (DeviceLocalSettings.DialMemoryByteCount).
+	// Its use is part of TotalByteCount; zero without a ledger.
+	DialLedgerBudgetByteCount int64
+	DialLedgerUsedByteCount   int64
+	// The capacity the API answers read into the ledger held past it, read
+	// anyway (connect ClientStrategy.ResponseBodyOverflowByteCount).
+	// Cumulative for the device's strategy; zero without a ledger.
+	DialLedgerResponseBodyOverflowByteCount int64
+
 	TransferRootReservedByteCount    int64
 	TransferRootReleasedByteCount    int64
 	ClientTransferBudgetByteCount    int64
@@ -3317,6 +3330,9 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
 		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
+	}
+	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
+		usage.DialLedgerResponseBodyOverflowByteCount = self.clientStrategy.ResponseBodyOverflowByteCount()
 	}
 	return usage
 }
@@ -7202,6 +7218,10 @@ func (self *DeviceLocal) CloseAndWait(ctx context.Context) error {
 func (self *DeviceLocal) close() {
 	if self.networkRetry != nil {
 		self.networkRetry.close()
+	}
+	// the strategy's API answers no longer read into this device's ledger
+	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
+		self.clientStrategy.ReleaseResponseBodyBudget(dial)
 	}
 	// the space's policy no longer follows this device
 	if !self.settings.HostedIncompatible {

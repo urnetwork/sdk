@@ -5409,6 +5409,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   TransferRootUsedByteCount: number
  *   DialLedgerBudgetByteCount: number
  *   DialLedgerUsedByteCount: number
+ *   DialLedgerResponseBodyOverflowByteCount: number
  *   TransferRootReservedByteCount: number
  *   TransferRootReleasedByteCount: number
  *   ClientTransferBudgetByteCount: number

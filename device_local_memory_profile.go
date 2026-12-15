@@ -68,7 +68,9 @@ func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
 // key share, a rejected ECH config's second handshake and the ML-DSA-87
 // platform check included. Twelve carriers kicked at once dial four at a
 // time; a burst of 20 unledgered h1 dials measured 1006 KiB at its peak. The
-// dial ledger comes out of the transfer root.
+// API answers the device reads hold their bodies in the same ledger (64 KiB
+// each without a Content-Length, exactly the length with one). The ledger
+// comes out of the transfer root.
 //
 // Its runtime reserve is 12 MiB. The tunnel runs its target at the Go soft
 // limit (32/32), and the admission ledger alone could fill that limit, so the

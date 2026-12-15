@@ -1,7 +1,14 @@
 package sdk
 
 import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/urnetwork/connect"
 )
 
 const dialLedgerTestMib = 1024 * 1024
@@ -100,5 +107,62 @@ func TestDialLedgerIsOnByDefaultOnlyOnIos(t *testing.T) {
 	}
 	if got := DefaultLowMemoryDeviceLocalSettings().DialMemoryByteCount; got != 0 {
 		t.Errorf("the hosted proxies' low-memory settings have a dial ledger of %d", got)
+	}
+}
+
+// The API answers the device's strategy reads (its own, and the app's calls
+// the device relays, DeviceLocalRpc.HttpGetRaw and HttpPostRaw) hold their
+// bodies in the device's connect ledger beside its carrier dials. An answer
+// with no Content-Length larger than the ledger is read anyway, and the
+// capacity the ledger refused shows in the device's memory usage. The device
+// gives the ledger back when it closes; a device without a ledger leaves the
+// strategy reading with none. Before, every answer was read outside any
+// ledger.
+func TestDeviceLocalApiAnswersReadIntoTheDevicesConnectLedger(t *testing.T) {
+	const kib = 1024
+	answer := bytes.Repeat([]byte{0x6a}, 1536*kib)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/synthetic-answer" {
+			http.NotFound(w, r)
+			return
+		}
+		// larger than the server buffers: sent with no Content-Length
+		w.WriteHeader(http.StatusOK)
+		w.Write(answer)
+	}))
+	t.Cleanup(server.Close)
+	fixture := testingAuthClientShapeSpaceWithApiUrl(t, server.URL)
+	device := newSettingsOwnershipDevice(t, fixture, dialLedgerTestSettings(dialLedgerTestMib, false), true)
+	ledger := device.transferMemory.dialBudget()
+	if ledger == nil {
+		t.Fatal("the device built no connect ledger")
+	}
+	if got := device.clientStrategy.ResponseBodyBudget(); got != ledger {
+		t.Fatal("the device's strategy does not read its API answers into the device's connect ledger")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	read, err := connect.HttpGetWithStrategyRaw(ctx, device.clientStrategy, server.URL+"/synthetic-answer", "")
+	if err != nil || !bytes.Equal(read, answer) {
+		t.Fatalf("the answer read %d bytes, %v; want the %d sent", len(read), err, len(answer))
+	}
+	// the ledger holds 1 MiB at most, so at least the rest of the answer was
+	// read past it
+	if got := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount; got < int64(len(answer))-dialLedgerTestMib {
+		t.Fatalf("the memory usage reports %d read past the ledger, want at least %d", got, int64(len(answer))-dialLedgerTestMib)
+	}
+
+	device.Close()
+	if got := device.clientStrategy.ResponseBodyBudget(); got != nil {
+		t.Fatal("the device closed and its strategy still reads into its ledger")
+	}
+
+	unledgered := newSettingsOwnershipDevice(t, fixture, dialLedgerTestSettings(0, false), true)
+	if got := unledgered.clientStrategy.ResponseBodyBudget(); got != nil {
+		t.Fatal("a device without a connect ledger gave its strategy one")
+	}
+	if got := unledgered.MemoryUsed().DialLedgerResponseBodyOverflowByteCount; got != 0 {
+		t.Fatalf("a device without a connect ledger reports %d read past one", got)
 	}
 }

@@ -3395,6 +3395,7 @@ struct DeviceLocalMemoryUsage {
 	int64_t TransferRootUsedByteCount{};
 	int64_t DialLedgerBudgetByteCount{};
 	int64_t DialLedgerUsedByteCount{};
+	int64_t DialLedgerResponseBodyOverflowByteCount{};
 	int64_t TransferRootReservedByteCount{};
 	int64_t TransferRootReleasedByteCount{};
 	int64_t ClientTransferBudgetByteCount{};
@@ -14456,6 +14457,7 @@ inline void to_json(nlohmann::json& j, const DeviceLocalMemoryUsage& v) {
 	j["TransferRootUsedByteCount"] = v.TransferRootUsedByteCount;
 	j["DialLedgerBudgetByteCount"] = v.DialLedgerBudgetByteCount;
 	j["DialLedgerUsedByteCount"] = v.DialLedgerUsedByteCount;
+	j["DialLedgerResponseBodyOverflowByteCount"] = v.DialLedgerResponseBodyOverflowByteCount;
 	j["TransferRootReservedByteCount"] = v.TransferRootReservedByteCount;
 	j["TransferRootReleasedByteCount"] = v.TransferRootReleasedByteCount;
 	j["ClientTransferBudgetByteCount"] = v.ClientTransferBudgetByteCount;
@@ -14580,6 +14582,9 @@ inline void from_json(const nlohmann::json& j, DeviceLocalMemoryUsage& v) {
 	}
 	if (auto it = j.find("DialLedgerUsedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DialLedgerUsedByteCount);
+	}
+	if (auto it = j.find("DialLedgerResponseBodyOverflowByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.DialLedgerResponseBodyOverflowByteCount);
 	}
 	if (auto it = j.find("TransferRootReservedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TransferRootReservedByteCount);
