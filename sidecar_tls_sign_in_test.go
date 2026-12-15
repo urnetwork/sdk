@@ -327,6 +327,7 @@ func TestSidecarTlsSignInRefusesWhatTheCoreRefuses(t *testing.T) {
 		{result: &sidecar.TlsSignInRulesResult{Rules: sidecar.TlsSignInRulesNotConfigWriter}, code: sidecarTlsSignInCodeNotConfigWriter},
 		{err: fmt.Errorf("%w: /secret-path is no prefix", sidecar.ErrTlsSignInRulesInvalid), code: sidecarTlsSignInCodeInvalid},
 		{err: fmt.Errorf("%w: no verified config", sidecar.ErrTlsPublishUnavailable), code: sidecarTlsSignInCodeUnavailable},
+		{err: sidecar.ErrTlsSignInWrongNetwork, code: sidecarTlsSignInCodeWrongNetwork},
 		{err: errors.New("dial 192.0.2.7: refused"), code: sidecarTlsSignInCodeUnavailable},
 		{err: errSidecarRemoteClosed, code: sidecarTlsSignInCodeClosed},
 		{code: sidecarTlsSignInCodeUnavailable},
@@ -458,6 +459,47 @@ func TestSidecarTlsSignInAnswersWrongNetworkAfterAMove(t *testing.T) {
 	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeWrongNetwork)
 	if writes := core.taken(); len(writes) != 1 || writes[0].network != "network-a" {
 		t.Errorf("the write named %+v", writes)
+	}
+}
+
+// A write the core refuses because its network moved before the save, the core's ErrTlsSignInWrongNetwork, answers
+// wrong_network saying nothing was saved, the write having named the network it was admitted for.
+func TestSidecarTlsSignInAnswersWrongNetworkBeforeTheSave(t *testing.T) {
+	endpoint := testTlsSignInEndpoint("app.example", 443, true)
+	network := newTestTlsSignInNetwork("network-a")
+	core := &testTlsSignInCore{
+		read: testTlsSignInRead(&sidecar.TlsSignInState{MayEditRules: true, Endpoints: []*sidecar.TlsSignInEndpoint{endpoint}}),
+		write: func(ctx context.Context, write testTlsSignInWrite) (*sidecar.TlsSignInRulesResult, error) {
+			// the core enrolled elsewhere before its save, which it refuses
+			network.move("network-b")
+			return nil, sidecar.ErrTlsSignInWrongNetwork
+		},
+	}
+	signIn, states := testTlsSignIn(t, core, network.current)
+	testAwaitTlsSignIn(t, states, func(state *sidecarTlsSignInState) bool { return testTlsSignInNames(state, endpoint.Name) })
+	text, err := signIn.SetRoutes(endpoint.Name, `[{"prefix":"/","mode":"public"}]`)
+	if answer := testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeWrongNetwork); !strings.Contains(answer.Message, "nothing was saved") {
+		t.Errorf("the refusal %s does not say nothing was saved", text)
+	}
+	if writes := core.taken(); len(writes) != 1 || writes[0].network != "network-a" {
+		t.Errorf("the write named %+v", writes)
+	}
+}
+
+// The local backend's writes name the network the scope read, which the core saves in alone: a scope that read no
+// network, or a network the core is not enrolled in, is refused with the core's ErrTlsSignInWrongNetwork, nothing saved.
+func TestSidecarTlsSignInLocalWritesNameTheNetworkRead(t *testing.T) {
+	local := newTestSidecarWorld(t).open(t)
+	core := &sidecarTlsSignInLocalCore{local: local.local}
+	routes := []sidecar.TlsSignInRoute{{Prefix: "/", Mode: "required"}}
+	// none read, one that is no id, and one this unenrolled core is not in
+	for _, network := range []string{"", "network-a", sidecar.NewId().String()} {
+		if _, err := core.setRoutes(t.Context(), network, "tls/443/app.example", routes); !errors.Is(err, sidecar.ErrTlsSignInWrongNetwork) {
+			t.Errorf("routes in %q: %v", network, err)
+		}
+		if _, err := core.setInvites(t.Context(), network, "tls/443/app.example", []string{"visitor@mail.example"}); !errors.Is(err, sidecar.ErrTlsSignInWrongNetwork) {
+			t.Errorf("invites in %q: %v", network, err)
+		}
 	}
 }
 
