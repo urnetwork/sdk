@@ -168,8 +168,8 @@ export interface CryptoInvoiceState {
    * and on the paid screen, and ask the buyer to keep it with the receipt.
    * The server does not show it again once the payment is credited, and keeps
    * only its keyed hash once it is final; the saved invoice keeps it. "" for
-   * an invoice made without (an open invoice handed out again keeps the
-   * choice it was made with).
+   * an invoice made without, and for an open invoice the server hands out
+   * again: only the status token the invoice was made with is shown its code.
    */
   readonly refundCode: string;
   /** a requote is in flight */
@@ -621,7 +621,7 @@ export class CryptoInvoice {
 
   // ---- actions ---------------------------------------------------------------
 
-  /** Starts an invoice for the signed-in network; the server returns its open invoice for the same asset and item, if any. */
+  /** Starts an invoice for the signed-in network; the server returns its open invoice for the same asset and item, if any, without its refund code. */
   startInvoice(args: StartCryptoInvoiceArgs): Promise<void> {
     const body: CreateCryptoPaymentIntentArgs = { asset: args.asset };
     if (args.plan) body.plan = args.plan;
@@ -631,7 +631,7 @@ export class CryptoInvoice {
     return this.start(args.asset, args.plan ?? "", args.itemId ?? "", false, () => this.client.cryptoPaymentIntent(body, this.keyedOptions()));
   }
 
-  /** Starts a data-pack invoice without a sign-in, for a named network or a balance code. */
+  /** Starts a data-pack invoice without a sign-in, for a named network or a balance code; each start makes a new invoice. */
   startDataInvoice(args: StartDataCryptoInvoiceArgs): Promise<void> {
     const body: CreateDataCryptoPaymentIntentArgs = {
       asset: args.asset,
