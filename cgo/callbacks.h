@@ -341,6 +341,8 @@ typedef void (*urnet_peers_cb)(void* user_data, const char* peers_json);
 void urnet_invoke_peers(urnet_peers_cb cb, void* user_data, const char* peers_json);
 typedef void (*urnet_performance_profile_change_cb)(void* user_data, const char* performance_profile_json);
 void urnet_invoke_performance_profile_change(urnet_performance_profile_change_cb cb, void* user_data, const char* performance_profile_json);
+typedef int64_t (*urnet_physical_footprint_source_cb)(void* user_data);
+int64_t urnet_invoke_physical_footprint_source(urnet_physical_footprint_source_cb cb, void* user_data);
 typedef void (*urnet_points_leaderboard_cb)(void* user_data);
 void urnet_invoke_points_leaderboard(urnet_points_leaderboard_cb cb, void* user_data);
 typedef void (*urnet_post_quantum_identity_cb)(void* user_data);

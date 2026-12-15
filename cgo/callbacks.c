@@ -673,6 +673,10 @@ void urnet_invoke_performance_profile_change(urnet_performance_profile_change_cb
 	cb(user_data, performance_profile_json);
 }
 
+int64_t urnet_invoke_physical_footprint_source(urnet_physical_footprint_source_cb cb, void* user_data) {
+	return cb(user_data);
+}
+
 void urnet_invoke_points_leaderboard(urnet_points_leaderboard_cb cb, void* user_data) {
 	cb(user_data);
 }

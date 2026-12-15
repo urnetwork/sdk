@@ -441,6 +441,8 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	return &DeviceLocalSettings{
 		MemoryTargetByteCount: memoryTargetByteCount,
 		LowMemoryProfile:      lowMemoryProfile,
+		// off until a platform's defaults engage it
+		memoryBrake: defaultMemoryBrakeSettings(),
 		// the steady-memory gate has not failed: the limited window follows
 		// connect's fraction (D11.5; set 1 here if it fails)
 		lowMemoryLimitedWindowSizeMax: 0,
@@ -787,6 +789,13 @@ type DeviceLocalSettings struct {
 	// Go-only for now.
 	//gomobile:noexport Go-only runtime reserve.
 	RuntimeReserveByteCount int64 `json:"-"`
+	// The memory brake (memory_brake.go), a backstop on the process's
+	// footprint: past a threshold the transfer root shrinks until the
+	// footprint falls again. Off by default; the iOS defaults engage it
+	// (applyIosDeviceLocalSettings). Nil is off. The sdk's own: neither the C
+	// ABI nor the mobile bindings carry it (the brake settings are Go-only,
+	// owner 2026-12-15).
+	memoryBrake *memoryBrakeSettings
 	// The most clients the limited window holds under the low-memory policy
 	// (server FP2-PROTOCOL.md §7.4, D11.5). The steady-memory gate decides it
 	// before each client release, with every window filled against the
@@ -1523,6 +1532,10 @@ type DeviceLocal struct {
 	// is derived from MemoryTargetByteCount.
 	platformTransportBudget *connect.PlatformTransportBudget
 	transferMemory          *deviceLocalTransferMemory
+	// Shrinks the transfer root while the process's footprint nears its
+	// limit (memory_brake.go). Nil when the settings leave it off.
+	// Immutable after construction.
+	memoryBrake *memoryBrake
 	// At most one deferred constructor waits for shared root space. Its channel
 	// joins that admission worker without waiting on unrelated device work.
 	// Guarded by stateLock; nil means no admission worker is pending.
@@ -2126,6 +2139,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	settingsCopy := *settings
 	settings = &settingsCopy
 	settings.ClientSettings = *cloneDeviceClientSettings(&settings.ClientSettings)
+	if settings.memoryBrake != nil {
+		brakeSettings := *settings.memoryBrake
+		settings.memoryBrake = &brakeSettings
+	}
 	if settings.postQuantumSupply == nil {
 		settings.postQuantumSupply = defaultPostQuantumSupplySettings()
 	} else {
@@ -2250,6 +2267,15 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 	transferMemory := newDeviceLocalTransferMemoryForPlatform(settings, settings.LowMemoryProfile)
 	configureDeviceLocalClientMemoryForPlatform(settings, transferMemory, settings.LowMemoryProfile)
+	// the footprint backstop over the root this device owns (memory_brake.go)
+	var memoryBrake *memoryBrake
+	if transferMemory != nil {
+		memoryBrake = newMemoryBrake(settings.memoryBrake, log, transferMemory.root, func(byteCount int64) {
+			// the process's footprint gauges and quiet reclaim, as the host's
+			// RecordExtensionPhysicalFootprint feeds them
+			recordMobilePhysicalFootprint(byteCount)
+		})
+	}
 	if settings.testingBeforePeerPinStoreAdmission != nil {
 		settings.testingBeforePeerPinStoreAdmission(transferMemory)
 	}
@@ -2431,6 +2457,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		dnsMemoryTarget:           dnsMemoryTarget,
 		platformTransportBudget:   platformTransportBudget,
 		transferMemory:            transferMemory,
+		memoryBrake:               memoryBrake,
 		generatorFunc:             settings.GeneratorFunc,
 		provider:                  provider,
 		moveDecline:               moveDecline,
@@ -2731,6 +2758,15 @@ func newDeviceLocalWithOverridesForPlatform(
 		defer deviceLocal.lifecycleWorkers.Done()
 		deviceLocal.deliverNetworkChanges()
 	})
+
+	// the memory brake samples and decides on its own goroutine
+	if memoryBrake != nil {
+		deviceLocal.lifecycleWorkers.Add(1)
+		go connect.HandleError(func() {
+			defer deviceLocal.lifecycleWorkers.Done()
+			memoryBrake.run(deviceLocal.ctx)
+		})
+	}
 
 	// the retry of a failed connect decides off the host's thread too
 	deviceLocal.lifecycleWorkers.Add(1)

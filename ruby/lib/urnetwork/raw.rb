@@ -169,6 +169,7 @@ module URnetwork
       callback :urnet_payments_cb, [:pointer], :void
       callback :urnet_peers_cb, [:pointer, :string], :void
       callback :urnet_performance_profile_change_cb, [:pointer, :string], :void
+      callback :urnet_physical_footprint_source_cb, [:pointer], :int64
       callback :urnet_points_leaderboard_cb, [:pointer], :void
       callback :urnet_post_quantum_identity_cb, [:pointer], :void
       callback :urnet_post_quantum_unavailable_change_cb, [:pointer, :string], :void
@@ -1120,6 +1121,7 @@ module URnetwork
       attach_function :urnet_device_local_set_limited_window_size_fraction, [:uint64, :double], :void, blocking: true
       attach_function :urnet_device_local_set_network_metered, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_device_local_set_performance_degraded, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_device_local_set_physical_footprint_source, [:uint64, :urnet_physical_footprint_source_cb, :pointer], :void, blocking: true
       attach_function :urnet_device_local_set_reliability_settings, [:uint64, :string], :void, blocking: true
       attach_function :urnet_device_local_set_routing_tier, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_device_local_set_rpc_server, [:uint64, :string, :string, :string, :pointer], :bool, blocking: true

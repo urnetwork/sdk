@@ -83,9 +83,20 @@ func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
 // from 6 exits to 2). The ledger is then 20 MiB of the 32: dns 1.6, transfer
 // root 9.4 beside the 1-MiB dial ledger, carriers 8.0. The ledger in use at
 // that point was 10.5, carriers' claims included.
+//
+// Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
+// at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the
+// burst in flight when it engages; the field's extensions ran at 34-39 MiB
+// and peaked at 42-50 before they were killed (2026.12.13 jetsam reports), so
+// 38 releases inside the running range, 4 MiB under the threshold.
 func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 	settings.DialMemoryByteCount = 1024 * 1024
 	settings.RuntimeReserveByteCount = 12 * 1024 * 1024
+	if settings.memoryBrake == nil {
+		settings.memoryBrake = defaultMemoryBrakeSettings()
+	}
+	settings.memoryBrake.EngageByteCount = 42 * 1024 * 1024
+	settings.memoryBrake.ReleaseByteCount = 38 * 1024 * 1024
 }
 
 // The explicit host-facing constructor chooses its final low-profile target

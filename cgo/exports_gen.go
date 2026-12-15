@@ -2645,6 +2645,17 @@ func (self *cAdapterPerformanceProfileChangeListener) PerformanceProfileChanged(
 	}
 }
 
+type cAdapterPhysicalFootprintSource struct {
+	cbPhysicalFootprintByteCount C.urnet_physical_footprint_source_cb
+	userData                     unsafe.Pointer
+}
+
+func (self *cAdapterPhysicalFootprintSource) PhysicalFootprintByteCount() int64 {
+	defer cgoGuard("urnet_physical_footprint_source_cb")
+	r0_ := C.urnet_invoke_physical_footprint_source(self.cbPhysicalFootprintByteCount, self.userData)
+	return int64(r0_)
+}
+
 type cAdapterPointsLeaderboardListener struct {
 	cbPointsLeaderboardChanged C.urnet_points_leaderboard_cb
 	userData                   unsafe.Pointer
@@ -16850,6 +16861,20 @@ func urnet_device_local_set_performance_degraded(self C.uint64_t, degraded C.boo
 		return
 	}
 	self_.SetPerformanceDegraded(bool(degraded))
+}
+
+//export urnet_device_local_set_physical_footprint_source
+func urnet_device_local_set_physical_footprint_source(self C.uint64_t, source_physical_footprint_byte_count C.urnet_physical_footprint_source_cb, source_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_device_local_set_physical_footprint_source")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_set_physical_footprint_source")
+	if !ok {
+		return
+	}
+	var source_ sdk.PhysicalFootprintSource
+	if source_physical_footprint_byte_count != nil {
+		source_ = &cAdapterPhysicalFootprintSource{cbPhysicalFootprintByteCount: source_physical_footprint_byte_count, userData: source_user_data}
+	}
+	self_.SetPhysicalFootprintSource(source_)
 }
 
 //export urnet_device_local_set_reliability_settings

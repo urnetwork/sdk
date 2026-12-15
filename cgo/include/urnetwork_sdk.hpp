@@ -29924,6 +29924,7 @@ using ParseByJwtCallback = std::function<void(std::optional<ByJwt> result, bool 
 using PaymentsListener = std::function<void()>;
 using PeersListener = std::function<void(std::optional<NetworkPeerList> peers)>;
 using PerformanceProfileChangeListener = std::function<void(std::optional<PerformanceProfile> performance_profile)>;
+using PhysicalFootprintSource = std::function<int64_t()>;
 using PointsLeaderboardListener = std::function<void()>;
 using PostQuantumIdentityListener = std::function<void()>;
 using PostQuantumUnavailableChangeListener = std::function<void(std::optional<PostQuantumUnavailable> post_quantum_unavailable)>;
@@ -31066,6 +31067,7 @@ public:
 	void setLimitedWindowSizeFraction(double fraction) const;
 	void setNetworkMetered(bool metered) const;
 	void setPerformanceDegraded(bool degraded) const;
+	void setPhysicalFootprintSource(PhysicalFootprintSource source) const;
 	void setReliabilitySettings(const std::optional<ReliabilitySettings>& reliability_settings) const;
 	void setRoutingTier(int64_t tier) const;
 	void setRpcServer(const std::string& server_pem, const std::string& client_cert_pem, const std::string& host_port) const;
@@ -36981,6 +36983,30 @@ inline void oneshot_performance_profile_change(void* user_data, const char* perf
 	} catch (...) {
 	}
 	delete f;
+}
+
+inline int64_t retained_physical_footprint_source(void* user_data) {
+	auto* f = static_cast<PhysicalFootprintSource*>(user_data);
+	int64_t r{};
+	try {
+		r = (*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	return r;
+}
+inline int64_t oneshot_physical_footprint_source(void* user_data) {
+	auto* f = static_cast<PhysicalFootprintSource*>(user_data);
+	int64_t r{};
+	try {
+		r = (*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+	return r;
 }
 
 inline void retained_points_leaderboard(void* user_data) {
@@ -45603,6 +45629,16 @@ inline void DeviceLocal::setNetworkMetered(bool metered) const {
 }
 inline void DeviceLocal::setPerformanceDegraded(bool degraded) const {
 	urnet_device_local_set_performance_degraded(handle(), degraded);
+}
+inline void DeviceLocal::setPhysicalFootprintSource(PhysicalFootprintSource source) const {
+	std::shared_ptr<PhysicalFootprintSource> source_fn;
+	if (source) {
+		source_fn = std::make_shared<PhysicalFootprintSource>(std::move(source));
+	}
+	if (source_fn) {
+		retain(source_fn);
+	}
+	urnet_device_local_set_physical_footprint_source(handle(), source_fn ? &detail::retained_physical_footprint_source : nullptr, source_fn.get());
 }
 inline void DeviceLocal::setReliabilitySettings(const std::optional<ReliabilitySettings>& reliability_settings) const {
 	std::string reliability_settings_json;

@@ -169,6 +169,7 @@ urnet_parse_by_jwt_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_bool)
 urnet_payments_cb = CFUNCTYPE(None, c_void_p)
 urnet_peers_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_performance_profile_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
+urnet_physical_footprint_source_cb = CFUNCTYPE(c_int64, c_void_p)
 urnet_points_leaderboard_cb = CFUNCTYPE(None, c_void_p)
 urnet_post_quantum_identity_cb = CFUNCTYPE(None, c_void_p)
 urnet_post_quantum_unavailable_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
@@ -1942,6 +1943,8 @@ def bind(lib):
     lib.urnet_device_local_set_network_metered.restype = None
     lib.urnet_device_local_set_performance_degraded.argtypes = [c_uint64, c_bool]
     lib.urnet_device_local_set_performance_degraded.restype = None
+    lib.urnet_device_local_set_physical_footprint_source.argtypes = [c_uint64, urnet_physical_footprint_source_cb, c_void_p]
+    lib.urnet_device_local_set_physical_footprint_source.restype = None
     lib.urnet_device_local_set_reliability_settings.argtypes = [c_uint64, c_char_p]
     lib.urnet_device_local_set_reliability_settings.restype = None
     lib.urnet_device_local_set_routing_tier.argtypes = [c_uint64, c_int64]
