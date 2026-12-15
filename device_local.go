@@ -232,6 +232,8 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 		self.moveDeclineHook(),
 	)
 	settings.Placement = self.settings.PlatformPlacement
+	// every carrier dial of the device takes its turn in the device's ledger
+	settings.DialMemoryBudget = self.transferMemory.dialBudget()
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
 	// a hosted device's host runs the window transports of many devices, and
@@ -743,6 +745,14 @@ type DeviceLocalSettings struct {
 	// or changes the process Go limit/message pools. Zero target still opts
 	// out of per-device sizing; actual mobile hosts retain their policy.
 	LowMemoryProfile bool
+	// The device's ledger of carrier dials in flight (connect
+	// transport_dial_memory.go), taken out of the transfer root: each window
+	// and provider carrier dial reserves its measured worst case from it
+	// before it starts, and waits its turn while the ledger is full.
+	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
+	// set it (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only dial ledger size.
+	DialMemoryByteCount int64 `json:"-"`
 	// The most clients the limited window holds under the low-memory policy
 	// (server FP2-PROTOCOL.md §7.4, D11.5). The steady-memory gate decides it
 	// before each client release, with every window filled against the
@@ -3123,8 +3133,13 @@ type DeviceLocalMemoryUsage struct {
 	// The root includes client/provider queues, the shared Pack queue once,
 	// all P2P generations, and both NATs. Child samples are diagnostic subsets,
 	// not additional memory. Root and group fields share one coherent snapshot.
-	TransferRootBudgetByteCount      int64
-	TransferRootUsedByteCount        int64
+	TransferRootBudgetByteCount int64
+	TransferRootUsedByteCount   int64
+	// The ledger of carrier dials in flight, taken out of the root
+	// (DeviceLocalSettings.DialMemoryByteCount). Its use is part of
+	// TotalByteCount; zero without a ledger.
+	DialLedgerBudgetByteCount        int64
+	DialLedgerUsedByteCount          int64
 	TransferRootReservedByteCount    int64
 	TransferRootReleasedByteCount    int64
 	ClientTransferBudgetByteCount    int64
@@ -3231,7 +3246,7 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
-		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.PlatformTransportUsedByteCount
+		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
 	}
 	return usage
 }

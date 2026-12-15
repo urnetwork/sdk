@@ -59,7 +59,12 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 	for _, device := range []*DeviceLocal{iosDevice, hostedDevice, androidDevice} {
 		memory := device.transferMemory
 		_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
-		if memory == nil || memory.root.TotalByteCount() != clientShare+providerShare ||
+		// the iOS dial ledger comes out of the root, beside it
+		dialByteCount := ByteCount(0)
+		if dial := memory.dialBudget(); dial != nil {
+			dialByteCount = dial.TotalByteCount()
+		}
+		if memory == nil || memory.root.TotalByteCount()+dialByteCount != clientShare+providerShare ||
 			memory.client.Parent() != memory.root || memory.provider.Parent() != memory.root ||
 			memory.nat.Parent() != memory.root ||
 			device.settings.ReceiveBufferSettings.PackQueueBudget.Parent() != memory.client ||
@@ -67,7 +72,7 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 			!device.settings.ReceiveBufferSettings.ReceiveQueueRetainedByteAccounting {
 			t.Fatal("profile lost the shared retained-byte ownership topology")
 		}
-		if providerShare != 0 || memory.client.TotalByteCount() != memory.root.TotalByteCount() {
+		if providerShare != 0 || memory.client.TotalByteCount() != clientShare+providerShare {
 			t.Fatal("provider-disabled capacity did not fold into the client")
 		}
 		if got := device.platformTransportBudget.Stats().TotalByteCount; got != device.settings.MemoryTargetByteCount/4 {
@@ -119,7 +124,8 @@ func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
 	}{
 		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20 carriers)
 		{"dns share", device.dnsMemoryTarget.Capacity(), 2936012},
-		{"transfer root", memory.root.TotalByteCount(), 19084082},
+		// the iOS dial ledger, 1 MiB, comes out of the root
+		{"transfer root", memory.root.TotalByteCount(), 18035506},
 		{"client parent, providing off", memory.client.TotalByteCount(), 19084082},
 		{"carrier budget", device.platformTransportBudget.Stats().TotalByteCount, 7340032},
 		// the receive leaf: logical credit, its retained-byte backing, and the wire units

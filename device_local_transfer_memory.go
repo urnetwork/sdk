@@ -59,6 +59,11 @@ type deviceLocalTransferMemory struct {
 	peerKeyPins          *connect.TransferMemoryBudget
 	headRecovery         *connect.TransferMemoryBudget
 	providerHeadRecovery *connect.TransferMemoryBudget
+	// The ledger of the device's carrier dials in flight, beside the root
+	// and taken out of it (DeviceLocalSettings.DialMemoryByteCount); nil
+	// without one. Its own root: a dial is recovery, and must not wait on
+	// transfer owners that only a connected carrier can drain.
+	dial *connect.TransferMemoryBudget
 
 	clientShare   ByteCount
 	providerShare ByteCount
@@ -69,7 +74,10 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 		return nil
 	}
 	_, clientShare, _, providerShare := deviceMemoryShares(settings)
-	root := connect.NewTransferMemoryBudget(clientShare + providerShare)
+	// the dial ledger comes out of the root, at most a quarter of it; the
+	// root's children keep their ceilings, which overlap under the root
+	dialShare := min(max(0, ByteCount(settings.DialMemoryByteCount)), (clientShare+providerShare)/4)
+	root := connect.NewTransferMemoryBudget(clientShare + providerShare - dialShare)
 	memory := &deviceLocalTransferMemory{
 		root:          root,
 		client:        connect.NewTransferMemoryBudgetWithParent(clientShare+providerShare, root),
@@ -83,7 +91,20 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 	// effective RX ceiling. Configuration grants permission without reserving.
 	memory.headRecovery = connect.NewTransferMemoryBudgetWithParent(0, memory.client)
 	memory.providerHeadRecovery = connect.NewTransferMemoryBudgetWithParent(0, memory.provider)
+	if 0 < dialShare {
+		memory.dial = connect.NewTransferMemoryBudget(dialShare)
+	}
 	return memory
+}
+
+// The device's dial ledger, which every window and provider carrier it builds
+// shares (connect PlatformTransportSettings.DialMemoryBudget); nil without
+// one.
+func (self *deviceLocalTransferMemory) dialBudget() *connect.TransferMemoryBudget {
+	if self == nil {
+		return nil
+	}
+	return self.dial
 }
 
 // The actual provider generation shares one device-owned recovery partition.
@@ -212,6 +233,11 @@ func applyDeviceLocalTransferMemoryUsage(usage *DeviceLocalMemoryUsage, memory *
 	usage.PeerKeyPinUsedByteCount = pins.UsedByteCount
 	usage.PeerKeyPinReservedByteCount = pins.ReservedByteCount
 	usage.PeerKeyPinReleasedByteCount = pins.ReleasedByteCount
+	if memory.dial != nil {
+		dial := memory.dial.Stats()
+		usage.DialLedgerBudgetByteCount = dial.TotalByteCount
+		usage.DialLedgerUsedByteCount = dial.UsedByteCount
+	}
 	usage.TransferRootBudgetByteCount = root.TotalByteCount
 	usage.TransferRootUsedByteCount = root.UsedByteCount
 	usage.TransferRootReservedByteCount = root.ReservedByteCount

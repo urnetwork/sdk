@@ -305,7 +305,14 @@ func assertSyntheticFastProviderOwnershipEqual(t *testing.T, actual, expected *D
 		if nat.UsedByteCount <= 0 || nat.ReservedByteCount < nat.UsedByteCount {
 			t.Fatal("constructed fallback NAT has no retained ownership charge")
 		}
-		return []int64{memory.root.TotalByteCount(), memory.client.TotalByteCount(), memory.provider.TotalByteCount(),
+		// the iOS platform device splits a dial ledger off its root, which the
+		// public low-memory profile, the hosted proxies' too, does not: the
+		// whole transfer memory is the same
+		transferByteCount := memory.root.TotalByteCount()
+		if dial := memory.dialBudget(); dial != nil {
+			transferByteCount += dial.TotalByteCount()
+		}
+		return []int64{transferByteCount, memory.client.TotalByteCount(), memory.provider.TotalByteCount(),
 			send.TotalByteCount(), receive.TotalByteCount(), memory.providerHeadRecovery.TotalByteCount(),
 			nat.TotalByteCount, nat.UsedByteCount, int64(carrier.TransportBufferSize), int64(carrier.H1AckPriorityBufferSize),
 			carrier.H1BudgetByteCount, carrier.H3BudgetByteCount, carrier.H3MaxStreamReceiveWindowByteCount,
