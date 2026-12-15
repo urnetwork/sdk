@@ -79,7 +79,7 @@ func TestApiErrorKindForReplaysTheSharedVectors(t *testing.T) {
 	if err := json.Unmarshal(data, &vectors); err != nil {
 		t.Fatal(err)
 	}
-	if len(vectors.Vectors) < 15 {
+	if len(vectors.Vectors) < 20 {
 		t.Fatalf("read %d vectors", len(vectors.Vectors))
 	}
 	for _, v := range vectors.Vectors {

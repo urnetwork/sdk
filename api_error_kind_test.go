@@ -302,3 +302,46 @@ func TestApiKeyedCallOutlastsOneRequestBudget(t *testing.T) {
 		t.Errorf("keys %q, want the retry to carry the first request's key", server.keys)
 	}
 }
+
+// The root cause of the owner's fix of 2026-12-15: two 409 answers by which
+// the server says it cannot give a keyed request's answer read as failed,
+// which tells an app to try again, and a new attempt runs the request a
+// second time. 409 idempotency_answer_not_retained answers a repeat of a
+// request that ran but whose answer was too large to keep; connect's
+// operation hands it back as the key's answer, bare, so a keyed call ends
+// with it as it is. 409 idempotency_outcome_unknown says a copy ended without
+// an answer; connect's operation wraps it in ErrIdempotentOperationFailed,
+// which already read as outcome_unknown (TestApiErrorKindForEachServerAnswer),
+// so its case here is the bare answer, as a path without connect's operation
+// meets it. Both now read as outcome_unknown: the app re-checks.
+func TestApiErrorKindForAnAnswerTheServerCannotGiveIsOutcomeUnknown(t *testing.T) {
+	for _, code := range []string{"idempotency_answer_not_retained", "idempotency_outcome_unknown"} {
+		statusError := testingIdempotencyRefusal(http.StatusConflict, code, 0)
+		for _, err := range []error{statusError, fmt.Errorf("POST /synthetic: %w", statusError)} {
+			if kind := ApiErrorKindFor(err); kind != ApiErrorKindOutcomeUnknown {
+				t.Errorf("the bare 409 %s (%v) reads as %q, want %q", code, err, kind, ApiErrorKindOutcomeUnknown)
+			}
+		}
+	}
+
+	// a keyed call whose repeat is answered not retained
+	var requestsLock sync.Mutex
+	requests := 0
+	ctx, api := newApiIdempotencyMessageTestApi(t, "/auth/email-change", func(w http.ResponseWriter, r *http.Request) {
+		requestsLock.Lock()
+		requests += 1
+		requestsLock.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		fmt.Fprint(w, `{"error":"synthetic","code":"idempotency_answer_not_retained"}`)
+	})
+	_, err := api.AuthEmailChangeSyncWithContext(ctx, &AuthEmailChangeArgs{NewEmail: "new@example.com"})
+	if kind := ApiErrorKindFor(err); kind != ApiErrorKindOutcomeUnknown {
+		t.Errorf("a keyed call answered not retained ended with %v, kind %q, want %q", err, kind, ApiErrorKindOutcomeUnknown)
+	}
+	requestsLock.Lock()
+	defer requestsLock.Unlock()
+	if requests != 1 {
+		t.Errorf("the call sent %d requests, want 1: the answer ends the operation", requests)
+	}
+}

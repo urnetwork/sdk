@@ -10,6 +10,8 @@
     {"name": "the store of keys is unavailable", "failure": {"status": 503, "code": "idempotency_unavailable", "retry_after_seconds": 1}, "kind": "retry_shortly", "retry_after_millis": 1000},
     {"name": "a 503 without a code", "failure": {"status": 503}, "kind": "retry_shortly", "retry_after_millis": 0},
     {"name": "in progress when the caller ended the call", "failure": {"status": 409, "code": "idempotency_in_progress", "retry_after_seconds": 1}, "kind": "in_progress", "retry_after_millis": 1000},
+    {"name": "a repeat of a request that ran, whose answer was too large to keep", "failure": {"status": 409, "code": "idempotency_answer_not_retained"}, "kind": "outcome_unknown", "retry_after_millis": 0},
+    {"name": "a copy ended without an answer, met without an operation", "failure": {"status": 409, "code": "idempotency_outcome_unknown"}, "kind": "outcome_unknown", "retry_after_millis": 0},
     {"name": "a key reused for another request", "failure": {"status": 422, "code": "idempotency_key_reused"}, "kind": "failed", "retry_after_millis": 0},
     {"name": "the session limit", "failure": {"status": 409, "code": "session_limit_reached"}, "kind": "failed", "retry_after_millis": 0},
     {"name": "a refusal without a result", "failure": {"status": 400}, "kind": "failed", "retry_after_millis": 0},

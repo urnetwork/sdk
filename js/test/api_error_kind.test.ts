@@ -83,7 +83,7 @@ test("apiErrorKindFor replays the vectors the Go classifier replays", () => {
     assert.equal(apiErrorKindFor(error), v.kind, v.name);
     assert.equal(apiErrorRetryAfterMillisFor(error), v.retry_after_millis, v.name);
   }
-  assert.ok(17 <= replayed, `replayed ${replayed} vectors`);
+  assert.ok(19 <= replayed, `replayed ${replayed} vectors`);
 });
 
 test("apiErrorKindFor reads the kind the wasm set on its Error as it is", () => {
