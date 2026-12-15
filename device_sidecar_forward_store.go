@@ -68,18 +68,21 @@ type deviceForwardFileOps struct {
 	remove    func(string) error
 	removeAll func(string) error
 	syncDir   func(string) error
+	// flushes a record's temp file before its rename: F_FULLFSYNC on darwin
+	syncFile func(*os.File) error
 }
 
 var deviceForwardPathOps = &deviceForwardFileOps{
 	open: os.Open, openFile: os.OpenFile, readDir: os.ReadDir, readFile: os.ReadFile,
 	stat: os.Stat, mkdir: os.Mkdir, rename: os.Rename, remove: os.Remove, removeAll: os.RemoveAll,
-	syncDir: syncSdkPostureDirectory,
+	syncDir: syncSdkPostureDirectory, syncFile: (*os.File).Sync,
 }
 
 func newDeviceForwardRootOps(root *os.Root) *deviceForwardFileOps {
 	return &deviceForwardFileOps{
 		open: root.Open, openFile: root.OpenFile, readFile: root.ReadFile,
 		stat: root.Stat, mkdir: root.Mkdir, rename: root.Rename, remove: root.Remove, removeAll: root.RemoveAll,
+		syncFile: (*os.File).Sync,
 		readDir: func(path string) ([]os.DirEntry, error) {
 			return fs.ReadDir(root.FS(), filepath.ToSlash(path))
 		},
@@ -195,7 +198,7 @@ func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer)
 	if err := buffered.Flush(); err != nil {
 		return sdkPostureStoreFault(err)
 	}
-	if err := file.Sync(); err != nil {
+	if err := self.ops.syncFile(file); err != nil {
 		return sdkPostureStoreFault(err)
 	}
 	if err := file.Close(); err != nil {
