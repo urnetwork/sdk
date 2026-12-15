@@ -8,12 +8,39 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Settings returns the stored mode and the current personal disclosure status as JSON on the native local backend.
+// The daemon's approval settings methods a remote-mode app calls (DESIGN-COMPUTE §27.10; DESIGN §5.8): the read, and
+// the switch's Confirm method, which the app calls only once the person confirmed in its UI.
+const (
+	sidecarControlMethodApprovalsSettings = "approvals.settings"
+	sidecarControlMethodApprovalsMode     = "approvals.mode"
+)
+
+// approvals.settings' params: the paired network.
+type sidecarControlApprovalsParams struct {
+	Network string `json:"network,omitempty"`
+}
+
+// approvals.mode's params: the paired network and the switch.
+type sidecarControlApprovalsModeParams struct {
+	Network string `json:"network,omitempty"`
+	Mode    string `json:"mode"`
+}
+
+// Settings returns the stored mode and the current personal disclosure status as JSON: the local core's read on a
+// native backend, the daemon's approvals.settings as it wrote it in remote mode.
 func (self *SidecarAutoApprovals) Settings() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		local, err := self.localCore()
+		local, remote, err := self.backend()
 		if err != nil {
 			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			if err := remote.call(self.ctx, sidecarControlMethodApprovalsSettings,
+				&sidecarControlApprovalsParams{Network: sidecarSupportNetwork(remote)}, false, &result); err != nil {
+				return "", err
+			}
+			return string(result), nil
 		}
 		settings, err := local.SafetyApprovalSettings(self.ctx)
 		if err != nil {
@@ -27,12 +54,23 @@ func (self *SidecarAutoApprovals) Settings() (string, error) {
 	})
 }
 
-// SetSettings saves the mode the person selected in the app's UI. The input is an object with a single field, mode.
+// SetSettings saves the mode the person selected in the app's UI. The input is an object with a single field, mode. In
+// remote mode the switch goes to the daemon's approvals.mode as a confirmed call, after the same strict parse the local
+// write makes, so nothing malformed is sent.
 func (self *SidecarAutoApprovals) SetSettings(settingsJson string) error {
 	return traceWithError(func() error {
-		local, err := self.localCore()
+		local, remote, err := self.backend()
 		if err != nil {
 			return err
+		}
+		if remote != nil {
+			mode, err := sidecar.SafetyApprovalModeOf(settingsJson)
+			if err != nil {
+				return err
+			}
+			var result json.RawMessage
+			return remote.call(self.ctx, sidecarControlMethodApprovalsMode,
+				&sidecarControlApprovalsModeParams{Network: sidecarSupportNetwork(remote), Mode: mode}, true, &result)
 		}
 		return local.SetSafetyApprovalSettings(self.ctx, &sidecar.MemberHarnessConfigUpdateArgs{
 			Origin: sidecar.SidecarActConfirmed,
@@ -40,13 +78,17 @@ func (self *SidecarAutoApprovals) SetSettings(settingsJson string) error {
 	})
 }
 
-// Gets the local core while the SDK wrapper's operation context is available.
-func (self *SidecarAutoApprovals) localCore() (*sidecar.Sidecar, error) {
+// The local core, else the daemon in remote mode, while the SDK wrapper's operation context is available.
+func (self *SidecarAutoApprovals) backend() (*sidecar.Sidecar, sidecarBackend, error) {
 	if self.ctx != nil && self.ctx.Err() != nil {
-		return nil, sidecar.ErrSidecarClosed
+		return nil, nil, sidecar.ErrSidecarClosed
 	}
-	if self.args == nil || self.args.local == nil {
-		return nil, ErrSidecarComputeNotBuilt
+	switch {
+	case self.args == nil:
+	case self.args.local != nil:
+		return self.args.local, nil, nil
+	case self.args.remote != nil:
+		return nil, self.args.remote, nil
 	}
-	return self.args.local, nil
+	return nil, nil, ErrSidecarComputeNotBuilt
 }
