@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"fmt"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -67,20 +68,13 @@ func recordExtensionMemorySample(event string, physicalFootprintByteCount int64,
 		&extensionMemoryGoPeakByteCount,
 		stats.TotalRuntimeByteCount,
 	)
-	poolHeldCount := max(int64(0), stats.PoolTakenCount-stats.PoolReturnedCount)
-
-	line := fmt.Sprintf(
-		"[memory] event=%s go_total_bytes=%d go_heap_live_bytes=%d go_heap_goal_bytes=%d go_limit_bytes=%d phys_footprint_bytes=%d go_peak_bytes=%d phys_peak_bytes=%d goroutines=%d pool_held=%d%s",
+	line := extensionMemoryLine(
 		event,
-		stats.TotalRuntimeByteCount,
-		stats.HeapLiveByteCount,
-		stats.HeapGoalByteCount,
-		stats.MemoryLimitByteCount,
-		max(int64(0), physicalFootprintByteCount),
+		stats,
+		physicalFootprintByteCount,
 		goPeakByteCount,
 		physicalPeakByteCount,
-		stats.GoroutineCount,
-		poolHeldCount,
+		runtime.GOMAXPROCS(0),
 		suffix,
 	)
 	glog.Info(line)
