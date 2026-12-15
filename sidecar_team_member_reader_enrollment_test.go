@@ -466,6 +466,12 @@ type testTeamEnrolledOwner struct {
 // when set, makes the reopened Sidecar's store backend over its state directory; nil keeps the OS backend the SDK opens.
 func newTestTeamEnrolledOwner(t *testing.T, ctx context.Context, backend func(stateDir string) sidecar.SidecarStoreBackend) *testTeamEnrolledOwner {
 	t.Helper()
+	return newTestTeamEnrolledOwnerWith(t, ctx, backend, nil)
+}
+
+// newTestTeamEnrolledOwner with adjust, when set, applied to the core's settings at both opens after the wire's own.
+func newTestTeamEnrolledOwnerWith(t *testing.T, ctx context.Context, backend func(stateDir string) sidecar.SidecarStoreBackend, adjust func(settings *sidecar.SidecarSettings)) *testTeamEnrolledOwner {
+	t.Helper()
 	networkId, memberId := sidecar.NewId(), sidecar.NewId()
 	clientId, userId := sidecar.NewId(), sidecar.NewId()
 	_, jwtKey, err := ed25519.GenerateKey(rand.Reader)
@@ -489,10 +495,21 @@ func newTestTeamEnrolledOwner(t *testing.T, ctx context.Context, backend func(st
 		authKey:   "ur-authkey-" + b32.EncodeToString(userId.Bytes()) + "-" + b32.EncodeToString(bytes.Repeat([]byte{0x2d}, 32)),
 		clientJwt: sign(gojwt.MapClaims{"client_id": clientId.String(), "device_id": sidecar.NewId().String(), "strict_exp": true}),
 	}
+	options := func(built func()) *sidecarLocalOptions {
+		options := wire.options(built)
+		if adjust != nil {
+			wired := options.adjustCoreSettings
+			options.adjustCoreSettings = func(settings *sidecar.SidecarSettings) {
+				wired(settings)
+				adjust(settings)
+			}
+		}
+		return options
+	}
 	world := newTestSidecarWorld(t)
 	settings := DefaultSidecarSettings()
 	settings.HostClass, settings.Instance = SidecarHostClassIos, "team-enrollment"
-	first := world.openWith(t, settings, wire.options(nil))
+	first := world.openWith(t, settings, options(nil))
 	awaitTestSidecarState(t, first, sidecar.SidecarStateUnenrolled, "")
 	if err := first.Core().Enroll(ctx, &sidecar.SidecarEnrollCredential{AuthKey: wire.authKey}); err != nil {
 		t.Fatal(err)
@@ -520,11 +537,11 @@ func newTestTeamEnrolledOwner(t *testing.T, ctx context.Context, backend func(st
 	settings = DefaultSidecarSettings()
 	settings.HostClass, settings.Instance = SidecarHostClassIos, "team-enrollment"
 	built := make(chan struct{}, 1)
-	options := wire.options(func() { built <- struct{}{} })
+	reopen := options(func() { built <- struct{}{} })
 	if backend != nil {
-		options.backend = backend(world.stateDir)
+		reopen.backend = backend(world.stateDir)
 	}
-	local := world.openWith(t, settings, options)
+	local := world.openWith(t, settings, reopen)
 	select {
 	case <-built:
 	case <-ctx.Done():
