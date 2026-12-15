@@ -10,8 +10,11 @@
 //	Catalog()            every model this device and policy see (the root's InferModelsListing): T4's list by mode
 //	                     (local, TEE, direct), each with its label, efforts, prices, its disclosure's line, and for a
 //	                     local model its file's size and state, its decode rates and why this device can't run it;
-//	                     T1's model pill reads the default's entry, T10 whether the old model runs here; remote:
-//	                     models.list
+//	                     T1's model pill reads the default's entry, T10 whether the old model runs here; and T4's
+//	                     search row (AN-15, UI-17), "search": each available, priced web search endpoint of the catalog
+//	                     {name, provider, label, usd_per_search, disclosure}, its price an exact decimal of USD and the
+//	                     signed policy's own summary, listed only while the newest verified policy carries the search
+//	                     line and that endpoint's disclosure, the key absent otherwise; remote: models.list
 //	Recommended()        §6.5's default for this device, its entry, or none and why: the Bot tab's first open (§15.4,
 //	                     CO-19), which then offers credit and a remote model; from the same listing
 //	Pull(name, listener) a local model pulled through the chunked download (CO-49), resumed at the first chunk
@@ -254,7 +257,8 @@ func (self *SidecarModels) listing() (*sidecar.InferModelsListing, string, error
 }
 
 // Every model this device and policy see, JSON (§6.3, §15.3): the root's InferModelsListing, its entries by canonical
-// name, the local model §6.5 recommends, and why no local or no remote model is listed where none is.
+// name, the local model §6.5 recommends, why no local or no remote model is listed where none is, and the web search
+// endpoints the signed policy's search line offers (its search rows, absent without the line).
 func (self *SidecarModels) Catalog() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		_, listingJson, err := self.listing()
