@@ -33710,6 +33710,7 @@ public:
 	std::string inbox(const std::string& request_json) const;
 	std::string list() const;
 	std::string send(const std::string& request_json) const;
+	std::string state() const;
 };
 
 class SidecarApprovals final : public detail::Handle {
@@ -51477,6 +51478,14 @@ inline std::string SidecarAgents::list() const {
 inline std::string SidecarAgents::send(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_agents_send(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarAgents::state() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_agents_state(handle(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

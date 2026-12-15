@@ -3092,6 +3092,8 @@ def bind(lib):
     lib.urnet_sidecar_agents_list.restype = c_void_p
     lib.urnet_sidecar_agents_send.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_agents_send.restype = c_void_p
+    lib.urnet_sidecar_agents_state.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_sidecar_agents_state.restype = c_void_p
     lib.urnet_sidecar_approvals_add_pending_listener.argtypes = [c_uint64, urnet_sidecar_approval_cb, c_void_p]
     lib.urnet_sidecar_approvals_add_pending_listener.restype = c_uint64
     lib.urnet_sidecar_approvals_create_recovery_code.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]

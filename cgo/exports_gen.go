@@ -26813,6 +26813,21 @@ func urnet_sidecar_agents_send(self C.uint64_t, requestJson *C.char, outError **
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_agents_state
+func urnet_sidecar_agents_state(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_agents_state")
+	self_, ok := resolveHandle[*sdk.SidecarAgents](uint64(self), "urnet_sidecar_agents_state")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.State()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_approvals_add_pending_listener
 func urnet_sidecar_approvals_add_pending_listener(self C.uint64_t, listener_approvals_changed C.urnet_sidecar_approval_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_approvals_add_pending_listener")

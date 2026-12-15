@@ -1707,6 +1707,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_agents_inbox(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_agents_list(long a0, PointerByReference a1);
   Pointer urnet_sidecar_agents_send(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_agents_state(long a0, PointerByReference a1);
   long urnet_sidecar_approvals_add_pending_listener(long a0, urnet_sidecar_approval_cb a1, Pointer a2);
   void urnet_sidecar_approvals_create_recovery_code(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   void urnet_sidecar_approvals_decide(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);

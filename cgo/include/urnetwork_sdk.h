@@ -3347,6 +3347,7 @@ char* urnet_sidecar_agents_graph(uint64_t self, const char* request_json, char**
 char* urnet_sidecar_agents_inbox(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_agents_list(uint64_t self, char** out_error);
 char* urnet_sidecar_agents_send(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_agents_state(uint64_t self, char** out_error);
 
 /* ----- SidecarApprovals ----- */
 
