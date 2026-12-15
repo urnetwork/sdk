@@ -53,8 +53,8 @@ import (
 // The server keeps a feedback's log zip only when it is at most 100 MiB
 // (server controller.LogFileMaxByteCount) and drops a larger one whole. The
 // files under a log root are not bounded by that on their own: retention
-// (clearOldLogs) keeps the 4 newest files of a process directory only when the
-// process starts, glog starts a new 16 MiB file each time one fills, and on ios
+// (clearOldLogs) bounds a process directory to 32 MiB only when the process
+// starts, glog starts a new 16 MiB file each time one fills, and on ios
 // the app and the network extension each have a directory. Each file counts
 // against this with its zip entry (uploadLogsEntryByteCount). Deflate adds at
 // most a few bytes per 16 KiB block of bytes that do not compress, and the zip
@@ -69,8 +69,9 @@ const uploadLogsMaxByteCount = int64(96 * 1024 * 1024)
 const uploadLogsEntryByteCount = int64(1024)
 
 // Bounds the files of other processes one upload considers. A process's log
-// directory holds a handful of glog files (retention keeps 4 at a start, and a
-// long run adds one per 16 MiB), so this only stops a caller that hands over
+// directory holds a few dozen glog files at most (retention keeps those of 12
+// processes at a start, three at most each, and a long run adds one per 16
+// MiB), so this only stops a caller that hands over
 // far more descriptors than any log directory holds.
 const uploadLogsMaxOpenFileCount = 64
 

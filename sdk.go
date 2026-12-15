@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -89,66 +91,134 @@ func initGlog() {
 	redirectStderrForPlatform()
 }
 
-func clearOldLogs(logDir string) {
+// Bounds what a process's log directory keeps when a process starts
+// (clearOldLogs).
+//
+// Retention counts processes, not files. A process that writes a warning or an
+// error leaves three glog files (INFO, WARNING, ERROR), so a count of files
+// lets a few short lives erase everything before them: on 2026-12-15 an iOS
+// packet tunnel that was killed and restarted about 25 times in 18 minutes kept
+// only its last two lives, and the logs of every earlier exit were gone from
+// the user's export.
+type logRetentionSettings struct {
+	// The most processes whose files are kept, the newest first; the process
+	// that starts is one of them. Non-positive keeps every process the byte
+	// count allows.
+	MaxProcessCount int
+	// The most bytes the kept files take. The newest process is kept whatever
+	// its size; an older one is kept only while the total stays within this.
+	// Two directories (an ios app and its packet tunnel) together stay under
+	// the 96 MiB one upload carries (uploadLogsMaxByteCount). Non-positive
+	// keeps every process the count allows.
+	MaxByteCount int64
+}
 
-	// get all files that contain .log.INFO in the string
+func defaultLogRetentionSettings() *logRetentionSettings {
+	return &logRetentionSettings{
+		// a restart loop leaves a few small files a life; 12 lives keep the
+		// minutes before the newest, and at most 36 files, under the 64 the
+		// upload opens from another process (uploadLogsMaxOpenFileCount)
+		MaxProcessCount: 12,
+		// two 16 MiB glog files (setLogDirWithRoot) of a long life, beside the
+		// newest
+		MaxByteCount: 32 * 1024 * 1024,
+	}
+}
+
+func clearOldLogs(logDir string) {
+	clearOldLogsWithSettings(logDir, defaultLogRetentionSettings())
+}
+
+// Keeps the glog files of the newest processes of logDir, as settings bound
+// them, and removes the rest. A glog file's name ends in the pid of the
+// process that wrote it (<program>.<host>.<user>.log.<severity>.<time>.<pid>),
+// so the files of one life share that suffix; a process is as new as its
+// newest file. Other files in the directory (the go crash file, the exit
+// diagnostics) are never touched.
+func clearOldLogsWithSettings(logDir string, settings *logRetentionSettings) {
 	files, err := os.ReadDir(logDir)
 	if err != nil {
 		glog.Errorf("Failed to read log directory %q: %v", logDir, err)
 		return
 	}
 
-	logPaths := []string{}
-
+	type logProcess struct {
+		paths     []string
+		byteCount int64
+		modTime   time.Time
+	}
+	processes := map[string]*logProcess{}
+	fileCount := 0
 	for _, file := range files {
 		name := file.Name()
-		if !file.IsDir() && (bytes.Contains([]byte(name), []byte(".log.INFO")) || bytes.Contains([]byte(name), []byte(".log.WARNING")) || bytes.Contains([]byte(name), []byte(".log.ERROR")) || bytes.Contains([]byte(name), []byte(".log.FATAL"))) {
-			fullPath := logDir + "/" + name
-			logPaths = append(logPaths, fullPath)
+		if file.IsDir() || !(bytes.Contains([]byte(name), []byte(".log.INFO")) || bytes.Contains([]byte(name), []byte(".log.WARNING")) || bytes.Contains([]byte(name), []byte(".log.ERROR")) || bytes.Contains([]byte(name), []byte(".log.FATAL"))) {
+			continue
 		}
-	}
-
-	// order by modification time, oldest first
-	type fileInfo struct {
-		path    string
-		modTime int64
-	}
-
-	fileInfos := []fileInfo{}
-
-	for _, path := range logPaths {
+		path := filepath.Join(logDir, name)
 		info, err := os.Stat(path)
 		if err != nil {
 			glog.Errorf("Failed to stat log file %q: %v", path, err)
 			continue
 		}
-		fileInfos = append(fileInfos, fileInfo{path: path, modTime: info.ModTime().Unix()})
-	}
-
-	// sort by modTime
-	for i := 0; i < len(fileInfos)-1; i++ {
-		for j := i + 1; j < len(fileInfos); j++ {
-			if fileInfos[i].modTime > fileInfos[j].modTime {
-				fileInfos[i], fileInfos[j] = fileInfos[j], fileInfos[i]
+		fileCount += 1
+		// the pid suffix; a name without one is a process of its own
+		processKey := path
+		if i := bytes.LastIndexByte([]byte(name), '.'); 0 <= i {
+			if _, err := strconv.Atoi(name[i+1:]); err == nil {
+				processKey = name[i+1:]
 			}
+		}
+		process, ok := processes[processKey]
+		if !ok {
+			process = &logProcess{}
+			processes[processKey] = process
+		}
+		process.paths = append(process.paths, path)
+		process.byteCount += info.Size()
+		if process.modTime.Before(info.ModTime()) {
+			process.modTime = info.ModTime()
 		}
 	}
 
-	glog.Infof("Found %d log files in %q", len(fileInfos), logDir)
+	glog.Infof("Found %d log files of %d processes in %q", fileCount, len(processes), logDir)
 
-	// keep only the 4 most recent logs
-	if len(fileInfos) > 4 {
-		toDelete := fileInfos[:len(fileInfos)-4]
-		for _, fi := range toDelete {
-			err := os.Remove(fi.path)
-			if err != nil {
-				glog.Errorf("Failed to remove old log file %q: %v", fi.path, err)
+	// newest first
+	orderedProcesses := []*logProcess{}
+	for _, process := range processes {
+		orderedProcesses = append(orderedProcesses, process)
+	}
+	slices.SortStableFunc(orderedProcesses, func(a *logProcess, b *logProcess) int {
+		if c := b.modTime.Compare(a.modTime); c != 0 {
+			return c
+		}
+		// a stable order for files written in the same instant
+		return cmp.Compare(b.paths[0], a.paths[0])
+	})
+
+	// the kept processes are the newest, without a gap: once one is dropped,
+	// every older one is too
+	keptProcessCount := 0
+	keptByteCount := int64(0)
+	full := false
+	for _, process := range orderedProcesses {
+		if !full {
+			full = 0 < keptProcessCount &&
+				((0 < settings.MaxProcessCount && settings.MaxProcessCount <= keptProcessCount) ||
+					(0 < settings.MaxByteCount && settings.MaxByteCount < keptByteCount+process.byteCount))
+		}
+		if !full {
+			keptProcessCount += 1
+			keptByteCount += process.byteCount
+			continue
+		}
+		for _, path := range process.paths {
+			if err := os.Remove(path); err != nil {
+				glog.Errorf("Failed to remove old log file %q: %v", path, err)
 			} else {
-				glog.Infof("Removed old log file %q", fi.path)
+				glog.Infof("Removed old log file %q", path)
 			}
 		}
 	}
-
 }
 
 // currentLogDir is the directory glog was last pointed at, guarded by
@@ -232,8 +302,8 @@ var currentLogRoot string
 
 // SetLogDirForProcess points glog at <root>/<processName> and records root.
 //
-// Each process gets its own subdirectory because clearOldLogs keeps the 4
-// newest files in whatever directory it is handed: processes sharing one
+// Each process gets its own subdirectory because clearOldLogs keeps the files
+// of the newest processes in whatever directory it is handed: processes sharing one
 // directory delete each other's history. On ios that is the app and the
 // network extension, which both log. The subdirectory name is also a reliable
 // label for which process wrote a file, rather than parsing it back out of
