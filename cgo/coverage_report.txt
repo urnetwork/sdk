@@ -1986,7 +1986,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1687) ==
+== skipped (1692) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -2285,6 +2285,7 @@ DecodeBase58: skipped: byte buffer result; manual export in exports_manual.go
 DecryptData: skipped: byte buffer result; manual export in exports_manual.go
 DefaultLocationChangeListener: callback interface: crosses as c function pointer
 DefaultPostQuantumEncryption: unmappable: constant kind
+DefaultTunnelStartBackoffSettings: skipped: mobile tunnel restart pace (gomobile only)
 DeleteApiKeyArgs: data: crosses as json
 DeleteApiKeyCallback: callback interface: crosses as c function pointer
 DeleteApiKeyResult: data: crosses as json
@@ -3181,6 +3182,8 @@ NewTransportModePriorityList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewTransportPacketStatsList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewTransportShareList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewTunnelConnectOnce: skipped: apple VPN status notifications (gomobile only)
+NewTunnelStartBackoff: skipped: mobile tunnel restart pace (gomobile only)
+NewTunnelStartBackoffWithDefaults: skipped: mobile tunnel restart pace (gomobile only)
 NewUploadLogsFileList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewValidateAddressCallback: unmappable: result: unexported type validateAddressCallbackImpl
 NewVerifyServerKeyList: skipped: pattern ^New[A-Za-z0-9]*List$
@@ -3604,6 +3607,8 @@ TrialStatus: data: crosses as json
 TunnelChangeListener: callback interface: crosses as c function pointer
 TunnelConnectOnce: skipped: apple VPN status notifications (gomobile only)
 TunnelDnsSetting: data: crosses as json
+TunnelStartBackoff: skipped: mobile tunnel restart pace (gomobile only)
+TunnelStartBackoffSettings: skipped: mobile tunnel restart pace (gomobile only)
 UnlinkReferralNetworkCallback: callback interface: crosses as c function pointer
 UnlinkReferralNetworkResult: data: crosses as json
 UnpaidByteCountListener: callback interface: crosses as c function pointer

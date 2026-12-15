@@ -192,6 +192,10 @@ var skipTypes = map[string]string{
 	// notifications (tunnel_connect_once.go): windows and linux read the
 	// tunnel state from their own service
 	"TunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the mobile apps' tunnel restart pace (tunnel_start_backoff.go): the
+	// windows and linux services never start the tunnel again on their own
+	"TunnelStartBackoff":         "mobile tunnel restart pace (gomobile only)",
+	"TunnelStartBackoffSettings": "mobile tunnel restart pace (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -235,6 +239,10 @@ var skipFuncs = map[string]string{
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	// the apple apps' once per connect decision, see skipTypes
 	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the mobile apps' tunnel restart pace, see skipTypes
+	"NewTunnelStartBackoff":             "mobile tunnel restart pace (gomobile only)",
+	"NewTunnelStartBackoffWithDefaults": "mobile tunnel restart pace (gomobile only)",
+	"DefaultTunnelStartBackoffSettings": "mobile tunnel restart pace (gomobile only)",
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
