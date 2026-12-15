@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -114,21 +115,28 @@ func TestDialLedgerIsOnByDefaultOnlyOnIos(t *testing.T) {
 // the device relays, DeviceLocalRpc.HttpGetRaw and HttpPostRaw) hold their
 // bodies in the device's connect ledger beside its carrier dials. An answer
 // with no Content-Length larger than the ledger is read anyway, and the
-// capacity the ledger refused shows in the device's memory usage. The device
-// gives the ledger back when it closes; a device without a ledger leaves the
-// strategy reading with none. Before, every answer was read outside any
-// ledger.
+// capacity the ledger refused shows in the device's memory usage. An answer
+// of the whole ledger with a Content-Length holds only the answers' half of
+// it, the rest counted, so the dials keep room. The device gives the ledger
+// back when it closes; a device without a ledger leaves the strategy reading
+// with none. Before, every answer was read outside any ledger.
 func TestDeviceLocalApiAnswersReadIntoTheDevicesConnectLedger(t *testing.T) {
 	const kib = 1024
 	answer := bytes.Repeat([]byte{0x6a}, 1536*kib)
+	sizedAnswer := bytes.Repeat([]byte{0x6b}, dialLedgerTestMib)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/synthetic-answer" {
+		switch r.URL.Path {
+		case "/synthetic-answer":
+			// larger than the server buffers: sent with no Content-Length
+			w.WriteHeader(http.StatusOK)
+			w.Write(answer)
+		case "/synthetic-sized-answer":
+			w.Header().Set("Content-Length", strconv.Itoa(len(sizedAnswer)))
+			w.WriteHeader(http.StatusOK)
+			w.Write(sizedAnswer)
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		// larger than the server buffers: sent with no Content-Length
-		w.WriteHeader(http.StatusOK)
-		w.Write(answer)
 	}))
 	t.Cleanup(server.Close)
 	fixture := testingAuthClientShapeSpaceWithApiUrl(t, server.URL)
@@ -151,6 +159,17 @@ func TestDeviceLocalApiAnswersReadIntoTheDevicesConnectLedger(t *testing.T) {
 	// read past it
 	if got := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount; got < int64(len(answer))-dialLedgerTestMib {
 		t.Fatalf("the memory usage reports %d read past the ledger, want at least %d", got, int64(len(answer))-dialLedgerTestMib)
+	}
+	// an answer of the whole ledger with a Content-Length reserves only the
+	// answers' half of it, and the other half is counted, so the device's
+	// dials keep room while it is read
+	overflowByteCount := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount
+	read, err = connect.HttpGetWithStrategyRaw(ctx, device.clientStrategy, server.URL+"/synthetic-sized-answer", "")
+	if err != nil || !bytes.Equal(read, sizedAnswer) {
+		t.Fatalf("the sized answer read %d bytes, %v; want the %d sent", len(read), err, len(sizedAnswer))
+	}
+	if got := device.MemoryUsed().DialLedgerResponseBodyOverflowByteCount - overflowByteCount; got != dialLedgerTestMib/2 {
+		t.Fatalf("the 1-MiB answer counted %d past its share of the 1-MiB ledger, want the half it could not reserve %d", got, dialLedgerTestMib/2)
 	}
 
 	device.Close()

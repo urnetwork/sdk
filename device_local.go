@@ -775,7 +775,9 @@ type DeviceLocalSettings struct {
 	// net_http_body_ledger.go), taken out of the transfer root: each window
 	// and provider carrier dial reserves its measured worst case from it
 	// before it starts, and each API answer the device's strategy reads holds
-	// its body there while it reads; both wait their turn while it is full.
+	// its body there while it reads, the answers together at most half of it
+	// (connect ClientStrategySettings.ResponseBodyLedgerFraction) so the dials
+	// keep room; both wait their turn while it is full.
 	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
 	// set it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only dial ledger size.
