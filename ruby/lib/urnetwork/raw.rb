@@ -1907,6 +1907,16 @@ module URnetwork
       attach_function :urnet_tunnel_cancel, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_close, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_get_done, [:uint64], :bool, blocking: true
+      attach_function :urnet_tunnel_start_backoff_connected, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_tunnel_start_backoff_delay_millis_after_failures, [:uint64, :int64], :int64, blocking: true
+      attach_function :urnet_tunnel_start_backoff_failing, [:uint64, :int64], :bool, blocking: true
+      attach_function :urnet_tunnel_start_backoff_failure_count, [:uint64, :int64], :int64, blocking: true
+      attach_function :urnet_tunnel_start_backoff_next_start_time_unix_milli, [:uint64, :int64], :int64, blocking: true
+      attach_function :urnet_tunnel_start_backoff_reset, [:uint64], :void, blocking: true
+      attach_function :urnet_tunnel_start_backoff_set_wanted, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_tunnel_start_backoff_start_delay_millis, [:uint64, :int64], :int64, blocking: true
+      attach_function :urnet_tunnel_start_backoff_started, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_tunnel_start_backoff_stopped, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_wallet_view_controller_add_account_wallets_listener, [:uint64, :urnet_account_wallets_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_wallet_view_controller_add_is_removing_wallet_listener, [:uint64, :urnet_is_removing_wallet_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_wallet_view_controller_add_payments_listener, [:uint64, :urnet_payments_cb, :pointer], :uint64, blocking: true
@@ -2020,6 +2030,7 @@ module URnetwork
       attach_function :urnet_default_transport_mode_priority, [:string], :int64, blocking: true
       attach_function :urnet_default_transport_settings, [], :pointer, blocking: true
       attach_function :urnet_default_tunnel_dns_setting, [], :pointer, blocking: true
+      attach_function :urnet_default_tunnel_start_backoff_settings, [], :pointer, blocking: true
       attach_function :urnet_default_verify_resend_settings, [], :pointer, blocking: true
       attach_function :urnet_delete_account_error_kind_for, [:string, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_describe_dns_lookup, [:string], :pointer, blocking: true
@@ -2186,6 +2197,8 @@ module URnetwork
       attach_function :urnet_new_time_unix_milli, [:int64], :int64, blocking: true
       attach_function :urnet_new_transfer_path, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_tunnel, [], :uint64, blocking: true
+      attach_function :urnet_new_tunnel_start_backoff, [:string], :uint64, blocking: true
+      attach_function :urnet_new_tunnel_start_backoff_with_defaults, [], :uint64, blocking: true
       attach_function :urnet_new_urls_network_space, [:string, :string], :uint64, blocking: true
       attach_function :urnet_new_vless_settings, [], :pointer, blocking: true
       attach_function :urnet_new_wallet_circle_transfer_out_args, [:string, :int64, :bool], :pointer, blocking: true

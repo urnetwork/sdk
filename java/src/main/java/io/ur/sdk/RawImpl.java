@@ -1627,6 +1627,16 @@ public final class RawImpl implements Raw {
     void urnet_tunnel_cancel(long a0);
     void urnet_tunnel_close(long a0);
     byte urnet_tunnel_get_done(long a0);
+    void urnet_tunnel_start_backoff_connected(long a0, long a1);
+    long urnet_tunnel_start_backoff_delay_millis_after_failures(long a0, long a1);
+    byte urnet_tunnel_start_backoff_failing(long a0, long a1);
+    long urnet_tunnel_start_backoff_failure_count(long a0, long a1);
+    long urnet_tunnel_start_backoff_next_start_time_unix_milli(long a0, long a1);
+    void urnet_tunnel_start_backoff_reset(long a0);
+    void urnet_tunnel_start_backoff_set_wanted(long a0, byte a1);
+    long urnet_tunnel_start_backoff_start_delay_millis(long a0, long a1);
+    void urnet_tunnel_start_backoff_started(long a0, long a1);
+    void urnet_tunnel_start_backoff_stopped(long a0, long a1);
     long urnet_wallet_view_controller_add_account_wallets_listener(long a0, Raw.urnet_account_wallets_cb a1, Pointer a2);
     long urnet_wallet_view_controller_add_is_removing_wallet_listener(long a0, Raw.urnet_is_removing_wallet_cb a1, Pointer a2);
     long urnet_wallet_view_controller_add_payments_listener(long a0, Raw.urnet_payments_cb a1, Pointer a2);
@@ -1740,6 +1750,7 @@ public final class RawImpl implements Raw {
     long urnet_default_transport_mode_priority(String a0);
     Pointer urnet_default_transport_settings();
     Pointer urnet_default_tunnel_dns_setting();
+    Pointer urnet_default_tunnel_start_backoff_settings();
     Pointer urnet_default_verify_resend_settings();
     Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2);
     Pointer urnet_describe_dns_lookup(String a0);
@@ -1809,6 +1820,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_host_base_name(String a0);
     Pointer urnet_hotspot_proxy_device_link(String a0);
     Pointer urnet_hotspot_proxy_device_notification_tag(String a0);
+  }
+  public interface Part6 extends Library {
     Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2);
     Pointer urnet_ingress_country_codes();
     Pointer urnet_ingress_doh_urls(String a0);
@@ -1820,8 +1833,6 @@ public final class RawImpl implements Raw {
     byte urnet_is_fixed_ip_performance_profile(String a0);
     byte urnet_is_invalid_user_auth_phone(String a0);
     byte urnet_is_microsoft_sign_in_return_url(String a0);
-  }
-  public interface Part6 extends Library {
     byte urnet_is_points_leaderboard_sort(String a0);
     byte urnet_is_purchase_report_terminal(String a0);
     byte urnet_is_sandbox_purchase_refusal(String a0);
@@ -1908,6 +1919,8 @@ public final class RawImpl implements Raw {
     long urnet_new_time_unix_milli(long a0);
     Pointer urnet_new_transfer_path(String a0, String a1, String a2);
     long urnet_new_tunnel();
+    long urnet_new_tunnel_start_backoff(String a0);
+    long urnet_new_tunnel_start_backoff_with_defaults();
     long urnet_new_urls_network_space(String a0, String a1);
     Pointer urnet_new_vless_settings();
     Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);
@@ -3666,6 +3679,16 @@ public final class RawImpl implements Raw {
   public void urnet_tunnel_cancel(long a0) { part5.urnet_tunnel_cancel(a0); }
   public void urnet_tunnel_close(long a0) { part5.urnet_tunnel_close(a0); }
   public byte urnet_tunnel_get_done(long a0) { return part5.urnet_tunnel_get_done(a0); }
+  public void urnet_tunnel_start_backoff_connected(long a0, long a1) { part5.urnet_tunnel_start_backoff_connected(a0, a1); }
+  public long urnet_tunnel_start_backoff_delay_millis_after_failures(long a0, long a1) { return part5.urnet_tunnel_start_backoff_delay_millis_after_failures(a0, a1); }
+  public byte urnet_tunnel_start_backoff_failing(long a0, long a1) { return part5.urnet_tunnel_start_backoff_failing(a0, a1); }
+  public long urnet_tunnel_start_backoff_failure_count(long a0, long a1) { return part5.urnet_tunnel_start_backoff_failure_count(a0, a1); }
+  public long urnet_tunnel_start_backoff_next_start_time_unix_milli(long a0, long a1) { return part5.urnet_tunnel_start_backoff_next_start_time_unix_milli(a0, a1); }
+  public void urnet_tunnel_start_backoff_reset(long a0) { part5.urnet_tunnel_start_backoff_reset(a0); }
+  public void urnet_tunnel_start_backoff_set_wanted(long a0, byte a1) { part5.urnet_tunnel_start_backoff_set_wanted(a0, a1); }
+  public long urnet_tunnel_start_backoff_start_delay_millis(long a0, long a1) { return part5.urnet_tunnel_start_backoff_start_delay_millis(a0, a1); }
+  public void urnet_tunnel_start_backoff_started(long a0, long a1) { part5.urnet_tunnel_start_backoff_started(a0, a1); }
+  public void urnet_tunnel_start_backoff_stopped(long a0, long a1) { part5.urnet_tunnel_start_backoff_stopped(a0, a1); }
   public long urnet_wallet_view_controller_add_account_wallets_listener(long a0, Raw.urnet_account_wallets_cb a1, Pointer a2) { return part5.urnet_wallet_view_controller_add_account_wallets_listener(a0, a1, a2); }
   public long urnet_wallet_view_controller_add_is_removing_wallet_listener(long a0, Raw.urnet_is_removing_wallet_cb a1, Pointer a2) { return part5.urnet_wallet_view_controller_add_is_removing_wallet_listener(a0, a1, a2); }
   public long urnet_wallet_view_controller_add_payments_listener(long a0, Raw.urnet_payments_cb a1, Pointer a2) { return part5.urnet_wallet_view_controller_add_payments_listener(a0, a1, a2); }
@@ -3779,6 +3802,7 @@ public final class RawImpl implements Raw {
   public long urnet_default_transport_mode_priority(String a0) { return part5.urnet_default_transport_mode_priority(a0); }
   public Pointer urnet_default_transport_settings() { return part5.urnet_default_transport_settings(); }
   public Pointer urnet_default_tunnel_dns_setting() { return part5.urnet_default_tunnel_dns_setting(); }
+  public Pointer urnet_default_tunnel_start_backoff_settings() { return part5.urnet_default_tunnel_start_backoff_settings(); }
   public Pointer urnet_default_verify_resend_settings() { return part5.urnet_default_verify_resend_settings(); }
   public Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2) { return part5.urnet_delete_account_error_kind_for(a0, a1, a2); }
   public Pointer urnet_describe_dns_lookup(String a0) { return part5.urnet_describe_dns_lookup(a0); }
@@ -3848,17 +3872,17 @@ public final class RawImpl implements Raw {
   public Pointer urnet_host_base_name(String a0) { return part5.urnet_host_base_name(a0); }
   public Pointer urnet_hotspot_proxy_device_link(String a0) { return part5.urnet_hotspot_proxy_device_link(a0); }
   public Pointer urnet_hotspot_proxy_device_notification_tag(String a0) { return part5.urnet_hotspot_proxy_device_notification_tag(a0); }
-  public Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2) { return part5.urnet_id_from_bytes(a0, a1, a2); }
-  public Pointer urnet_ingress_country_codes() { return part5.urnet_ingress_country_codes(); }
-  public Pointer urnet_ingress_doh_urls(String a0) { return part5.urnet_ingress_doh_urls(a0); }
-  public Pointer urnet_ingress_plain_dns_servers(String a0) { return part5.urnet_ingress_plain_dns_servers(a0); }
-  public byte urnet_is_balance_code_format_valid(String a0) { return part5.urnet_is_balance_code_format_valid(a0); }
-  public byte urnet_is_cant_reach_error(String a0) { return part5.urnet_is_cant_reach_error(a0); }
-  public byte urnet_is_checkout_redirect(String a0) { return part5.urnet_is_checkout_redirect(a0); }
-  public byte urnet_is_favorite_exit(String a0) { return part5.urnet_is_favorite_exit(a0); }
-  public byte urnet_is_fixed_ip_performance_profile(String a0) { return part5.urnet_is_fixed_ip_performance_profile(a0); }
-  public byte urnet_is_invalid_user_auth_phone(String a0) { return part5.urnet_is_invalid_user_auth_phone(a0); }
-  public byte urnet_is_microsoft_sign_in_return_url(String a0) { return part5.urnet_is_microsoft_sign_in_return_url(a0); }
+  public Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2) { return part6.urnet_id_from_bytes(a0, a1, a2); }
+  public Pointer urnet_ingress_country_codes() { return part6.urnet_ingress_country_codes(); }
+  public Pointer urnet_ingress_doh_urls(String a0) { return part6.urnet_ingress_doh_urls(a0); }
+  public Pointer urnet_ingress_plain_dns_servers(String a0) { return part6.urnet_ingress_plain_dns_servers(a0); }
+  public byte urnet_is_balance_code_format_valid(String a0) { return part6.urnet_is_balance_code_format_valid(a0); }
+  public byte urnet_is_cant_reach_error(String a0) { return part6.urnet_is_cant_reach_error(a0); }
+  public byte urnet_is_checkout_redirect(String a0) { return part6.urnet_is_checkout_redirect(a0); }
+  public byte urnet_is_favorite_exit(String a0) { return part6.urnet_is_favorite_exit(a0); }
+  public byte urnet_is_fixed_ip_performance_profile(String a0) { return part6.urnet_is_fixed_ip_performance_profile(a0); }
+  public byte urnet_is_invalid_user_auth_phone(String a0) { return part6.urnet_is_invalid_user_auth_phone(a0); }
+  public byte urnet_is_microsoft_sign_in_return_url(String a0) { return part6.urnet_is_microsoft_sign_in_return_url(a0); }
   public byte urnet_is_points_leaderboard_sort(String a0) { return part6.urnet_is_points_leaderboard_sort(a0); }
   public byte urnet_is_purchase_report_terminal(String a0) { return part6.urnet_is_purchase_report_terminal(a0); }
   public byte urnet_is_sandbox_purchase_refusal(String a0) { return part6.urnet_is_sandbox_purchase_refusal(a0); }
@@ -3945,6 +3969,8 @@ public final class RawImpl implements Raw {
   public long urnet_new_time_unix_milli(long a0) { return part6.urnet_new_time_unix_milli(a0); }
   public Pointer urnet_new_transfer_path(String a0, String a1, String a2) { return part6.urnet_new_transfer_path(a0, a1, a2); }
   public long urnet_new_tunnel() { return part6.urnet_new_tunnel(); }
+  public long urnet_new_tunnel_start_backoff(String a0) { return part6.urnet_new_tunnel_start_backoff(a0); }
+  public long urnet_new_tunnel_start_backoff_with_defaults() { return part6.urnet_new_tunnel_start_backoff_with_defaults(); }
   public long urnet_new_urls_network_space(String a0, String a1) { return part6.urnet_new_urls_network_space(a0, a1); }
   public Pointer urnet_new_vless_settings() { return part6.urnet_new_vless_settings(); }
   public Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2) { return part6.urnet_new_wallet_circle_transfer_out_args(a0, a1, a2); }

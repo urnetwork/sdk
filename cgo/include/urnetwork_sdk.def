@@ -591,6 +591,7 @@ EXPORTS
 	urnet_default_transport_mode_priority
 	urnet_default_transport_settings
 	urnet_default_tunnel_dns_setting
+	urnet_default_tunnel_start_backoff_settings
 	urnet_default_verify_resend_settings
 	urnet_delete_account_error_kind_for
 	urnet_describe_dns_lookup
@@ -1567,6 +1568,8 @@ EXPORTS
 	urnet_new_time_unix_milli
 	urnet_new_transfer_path
 	urnet_new_tunnel
+	urnet_new_tunnel_start_backoff
+	urnet_new_tunnel_start_backoff_with_defaults
 	urnet_new_urls_network_space
 	urnet_new_vless_settings
 	urnet_new_wallet_circle_transfer_out_args
@@ -1969,6 +1972,16 @@ EXPORTS
 	urnet_tunnel_cancel
 	urnet_tunnel_close
 	urnet_tunnel_get_done
+	urnet_tunnel_start_backoff_connected
+	urnet_tunnel_start_backoff_delay_millis_after_failures
+	urnet_tunnel_start_backoff_failing
+	urnet_tunnel_start_backoff_failure_count
+	urnet_tunnel_start_backoff_next_start_time_unix_milli
+	urnet_tunnel_start_backoff_reset
+	urnet_tunnel_start_backoff_set_wanted
+	urnet_tunnel_start_backoff_start_delay_millis
+	urnet_tunnel_start_backoff_started
+	urnet_tunnel_start_backoff_stopped
 	urnet_upload_logs_inventory
 	urnet_usd_to_nano_cents
 	urnet_used_balance_byte_count

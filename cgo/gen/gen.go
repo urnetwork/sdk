@@ -123,6 +123,9 @@ var behavioralTypes = map[string]bool{
 	// one purchase attempt's events: lock-guarded state (started, ended) and
 	// methods that build each event once
 	"PurchaseAttempt": true,
+	// the tunnel and service restart pace: lock-guarded private run state and
+	// methods (tunnel_start_backoff.go)
+	"TunnelStartBackoff": true,
 
 	"AccountDeletionViewController":       true,
 	"AccountPointsViewController":         true,

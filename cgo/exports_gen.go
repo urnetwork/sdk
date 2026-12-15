@@ -12687,6 +12687,16 @@ func urnet_default_tunnel_dns_setting() *C.char {
 	return cJson(r0, "urnet_default_tunnel_dns_setting")
 }
 
+//export urnet_default_tunnel_start_backoff_settings
+func urnet_default_tunnel_start_backoff_settings() *C.char {
+	defer cgoGuard("urnet_default_tunnel_start_backoff_settings")
+	r0 := sdk.DefaultTunnelStartBackoffSettings()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_tunnel_start_backoff_settings")
+}
+
 //export urnet_default_verify_resend_settings
 func urnet_default_verify_resend_settings() *C.char {
 	defer cgoGuard("urnet_default_verify_resend_settings")
@@ -25551,6 +25561,33 @@ func urnet_new_tunnel() C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_tunnel_start_backoff
+func urnet_new_tunnel_start_backoff(settings *C.char) C.uint64_t {
+	defer cgoGuard("urnet_new_tunnel_start_backoff")
+	var settings_ *sdk.TunnelStartBackoffSettings
+	if settings != nil {
+		settings_ = &sdk.TunnelStartBackoffSettings{}
+		if !goJson(settings, settings_, "urnet_new_tunnel_start_backoff") {
+			return 0
+		}
+	}
+	r0 := sdk.NewTunnelStartBackoff(settings_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_tunnel_start_backoff_with_defaults
+func urnet_new_tunnel_start_backoff_with_defaults() C.uint64_t {
+	defer cgoGuard("urnet_new_tunnel_start_backoff_with_defaults")
+	r0 := sdk.NewTunnelStartBackoffWithDefaults()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_urls_network_space
 func urnet_new_urls_network_space(apiUrl *C.char, platformUrl *C.char) C.uint64_t {
 	defer cgoGuard("urnet_new_urls_network_space")
@@ -30227,6 +30264,111 @@ func urnet_tunnel_get_done(self C.uint64_t) C.bool {
 	}
 	r0 := self_.GetDone()
 	return C.bool(r0)
+}
+
+//export urnet_tunnel_start_backoff_connected
+func urnet_tunnel_start_backoff_connected(self C.uint64_t, nowUnixMilli C.int64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_connected")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_connected")
+	if !ok {
+		return
+	}
+	self_.Connected(int64(nowUnixMilli))
+}
+
+//export urnet_tunnel_start_backoff_delay_millis_after_failures
+func urnet_tunnel_start_backoff_delay_millis_after_failures(self C.uint64_t, failureCount C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_delay_millis_after_failures")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_delay_millis_after_failures")
+	if !ok {
+		return 0
+	}
+	r0 := self_.DelayMillisAfterFailures(int(int64(failureCount)))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_failing
+func urnet_tunnel_start_backoff_failing(self C.uint64_t, nowUnixMilli C.int64_t) C.bool {
+	defer cgoGuard("urnet_tunnel_start_backoff_failing")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_failing")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.Failing(int64(nowUnixMilli))
+	return C.bool(r0)
+}
+
+//export urnet_tunnel_start_backoff_failure_count
+func urnet_tunnel_start_backoff_failure_count(self C.uint64_t, nowUnixMilli C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_failure_count")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_failure_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.FailureCount(int64(nowUnixMilli))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_next_start_time_unix_milli
+func urnet_tunnel_start_backoff_next_start_time_unix_milli(self C.uint64_t, nowUnixMilli C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_next_start_time_unix_milli")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_next_start_time_unix_milli")
+	if !ok {
+		return 0
+	}
+	r0 := self_.NextStartTimeUnixMilli(int64(nowUnixMilli))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_reset
+func urnet_tunnel_start_backoff_reset(self C.uint64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_reset")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_reset")
+	if !ok {
+		return
+	}
+	self_.Reset()
+}
+
+//export urnet_tunnel_start_backoff_set_wanted
+func urnet_tunnel_start_backoff_set_wanted(self C.uint64_t, wanted C.bool) {
+	defer cgoGuard("urnet_tunnel_start_backoff_set_wanted")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_set_wanted")
+	if !ok {
+		return
+	}
+	self_.SetWanted(bool(wanted))
+}
+
+//export urnet_tunnel_start_backoff_start_delay_millis
+func urnet_tunnel_start_backoff_start_delay_millis(self C.uint64_t, nowUnixMilli C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_start_delay_millis")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_start_delay_millis")
+	if !ok {
+		return 0
+	}
+	r0 := self_.StartDelayMillis(int64(nowUnixMilli))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_started
+func urnet_tunnel_start_backoff_started(self C.uint64_t, nowUnixMilli C.int64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_started")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_started")
+	if !ok {
+		return
+	}
+	self_.Started(int64(nowUnixMilli))
+}
+
+//export urnet_tunnel_start_backoff_stopped
+func urnet_tunnel_start_backoff_stopped(self C.uint64_t, nowUnixMilli C.int64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_stopped")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_stopped")
+	if !ok {
+		return
+	}
+	self_.Stopped(int64(nowUnixMilli))
 }
 
 //export urnet_upload_logs_inventory
