@@ -1912,6 +1912,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_members(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_members_for_member(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_team_members_for_member_with_api(long a0, long a1, String a2, String a3, PointerByReference a4);
+  Pointer urnet_sidecar_team_networks(long a0, PointerByReference a1);
   Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_team_refresh(long a0);
   Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
