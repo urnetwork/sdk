@@ -1781,6 +1781,13 @@ EXPORTS
 	urnet_sidecar_open_disclosure
 	urnet_sidecar_open_disclosure_shown
 	urnet_sidecar_open_ssh
+	urnet_sidecar_programs
+	urnet_sidecar_programs_add_listener
+	urnet_sidecar_programs_favorite
+	urnet_sidecar_programs_list
+	urnet_sidecar_programs_run
+	urnet_sidecar_programs_show
+	urnet_sidecar_programs_stop
 	urnet_sidecar_recover_with_code
 	urnet_sidecar_remote_harnesses
 	urnet_sidecar_remote_harnesses_add_listener

@@ -207,6 +207,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarConnectedApps": true,
 	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.
 	"SidecarTlsSignIn": true,
+	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
+	// watches; later tasks add their pairs to it, which bind as its methods when they land.
+	"SidecarPrograms": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
