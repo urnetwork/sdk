@@ -1179,6 +1179,7 @@ EXPORTS
 	urnet_get_memory_stats
 	urnet_get_recommended_dns_resolver_settings
 	urnet_get_regional_dns_servers
+	urnet_get_total_runtime_byte_count
 	urnet_get_tunnel_capture_routes_ipv4
 	urnet_get_tunnel_capture_routes_ipv6
 	urnet_get_tunnel_excluded_routes_ipv4
@@ -1854,6 +1855,7 @@ EXPORTS
 	urnet_set_egress_interface_index
 	urnet_set_extender_network_client_enabled
 	urnet_set_extender_store_read_only
+	urnet_set_ios_memory_policy_for_testing
 	urnet_set_log_dir
 	urnet_set_log_dir_for_process
 	urnet_set_log_verbosity

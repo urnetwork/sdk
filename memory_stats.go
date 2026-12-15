@@ -265,6 +265,16 @@ func SetMemoryProfileRate(byteCount int) {
 // runtime/pprof costs compiled size in the iOS extension slice, which has
 // the tightest budget in build/check_apple_size.sh.
 
+// GetTotalRuntimeByteCount reads MemoryStats.TotalRuntimeByteCount alone: the
+// memory the Go runtime has mapped, less the heap it has released to the
+// system. It reads runtime/metrics only, without GetMemoryStats's stop of the
+// world (runtime.ReadMemStats), so a host may call it several times a second:
+// the Android iOS surrogate's footprint source for the memory brake does,
+// four times a second.
+func GetTotalRuntimeByteCount() int64 {
+	return runtimeTotalByteCount()
+}
+
 // runtimeTotalByteCount samples the memory counted against the Go soft
 // memory limit (runtime total mapped minus released heap pages).
 func runtimeTotalByteCount() int64 {

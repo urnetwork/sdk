@@ -2093,6 +2093,7 @@ public interface Raw extends Library {
   Pointer urnet_get_memory_stats();
   Pointer urnet_get_recommended_dns_resolver_settings(String a0);
   Pointer urnet_get_regional_dns_servers();
+  long urnet_get_total_runtime_byte_count();
   Pointer urnet_get_tunnel_capture_routes_ipv4();
   Pointer urnet_get_tunnel_capture_routes_ipv6();
   Pointer urnet_get_tunnel_excluded_routes_ipv4();
@@ -2268,6 +2269,7 @@ public interface Raw extends Library {
   void urnet_set_egress_interface_index(long a0, long a1);
   byte urnet_set_extender_network_client_enabled(byte a0);
   void urnet_set_extender_store_read_only(byte a0);
+  byte urnet_set_ios_memory_policy_for_testing(byte a0);
   byte urnet_set_log_dir(String a0, PointerByReference a1);
   byte urnet_set_log_dir_for_process(String a0, String a1, PointerByReference a2);
   byte urnet_set_log_verbosity(long a0, PointerByReference a1);

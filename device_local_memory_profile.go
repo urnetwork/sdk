@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"runtime"
+	"sync/atomic"
 
 	"github.com/urnetwork/connect"
 )
@@ -41,21 +42,58 @@ func DefaultLowMemoryDeviceLocalSettings() *DeviceLocalSettings {
 
 // Platform defaults select policy, not a process-wide memory limit.
 func DefaultDeviceLocalSettings() *DeviceLocalSettings {
-	return defaultDeviceLocalSettingsForPlatform(runtime.GOOS)
+	return defaultDeviceLocalSettingsForPlatformPolicy(runtime.GOOS, iosMemoryPolicyTestingEnabled.Load())
+}
+
+// Whether the Android devices the public constructors build take the iOS
+// packet tunnel's memory policy (SetIosMemoryPolicyForTesting). Read once,
+// where a public constructor selects its platform's defaults.
+var iosMemoryPolicyTestingEnabled atomic.Bool
+
+// SetIosMemoryPolicyForTesting is test only. It gives the Android devices the
+// public constructors build after it the iOS packet tunnel's memory policy
+// (applyIosDeviceLocalSettings: the 1-MiB connect ledger, the 12-MiB runtime
+// reserve and the footprint brake), and returns the previous setting. The
+// Android app's debug iOS surrogate profile (ios-memory-audit-v4) calls it at
+// startup, before its first device, so the phones can measure the iOS memory
+// budget; it then gives each device a footprint source
+// (DeviceLocal.SetPhysicalFootprintSource), or the brake stays idle. Release
+// apps never call it. Off by default; iOS has the policy whatever this says,
+// and every other platform ignores it. A device already built keeps the
+// policy it was built with.
+func SetIosMemoryPolicyForTesting(enabled bool) bool {
+	return iosMemoryPolicyTestingEnabled.Swap(enabled)
+}
+
+// Whether a platform's devices take the iOS memory policy: always on iOS, on
+// Android only with the testing switch on, never elsewhere.
+func iosMemoryPolicyOnPlatform(goos string, iosMemoryPolicyTesting bool) bool {
+	return goos == "ios" || (goos == "android" && iosMemoryPolicyTesting)
+}
+
+// The platform's defaults without the testing switch.
+func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
+	return defaultDeviceLocalSettingsForPlatformPolicy(goos, false)
 }
 
 // Android retains its existing default; the Android app's explicit 64-MiB
 // target is rederived at device construction using the same scaled policy.
-func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
+// With the testing switch on, Android keeps its own profile and takes the iOS
+// policy on top, as iOS takes it on the shared low-memory profile.
+func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTesting bool) *DeviceLocalSettings {
 	if goos == "ios" {
 		settings := DefaultLowMemoryDeviceLocalSettings()
 		applyIosDeviceLocalSettings(settings)
 		return settings
 	}
 	mobile := goos == "android"
-	return defaultDeviceLocalSettingsWithProfile(
+	settings := defaultDeviceLocalSettingsWithProfile(
 		defaultDeviceLocalMemoryTargetByteCountForPlatform(mobile), mobile,
 	)
+	if iosMemoryPolicyOnPlatform(goos, iosMemoryPolicyTesting) {
+		applyIosDeviceLocalSettings(settings)
+	}
+	return settings
 }
 
 // The iOS packet tunnel's own policy beside the low-memory profile it shares
@@ -98,6 +136,9 @@ func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {
 // burst in flight when it engages; the field's extensions ran at 34-39 MiB
 // and peaked at 42-50 before they were killed (2026.12.13 jetsam reports), so
 // 38 releases inside the running range, 4 MiB under the threshold.
+//
+// The Android iOS surrogate takes the same policy on Android under the
+// testing switch (SetIosMemoryPolicyForTesting).
 func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 	settings.DialMemoryByteCount = 1024 * 1024
 	settings.RuntimeReserveByteCount = 14 * 1024 * 1024
@@ -115,10 +156,20 @@ func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
 // their historical provisional defaults and targetless compatibility. The
 // platform's own policy carries over to the re-derived profile.
 func defaultDeviceLocalSettingsWithMemoryTargetForPlatform(memoryTargetByteCount ByteCount, goos string) *DeviceLocalSettings {
-	settings := defaultDeviceLocalSettingsForPlatform(goos)
+	return defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(memoryTargetByteCount, goos, false)
+}
+
+// As defaultDeviceLocalSettingsWithMemoryTargetForPlatform, with the testing
+// switch's value (SetIosMemoryPolicyForTesting).
+func defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(
+	memoryTargetByteCount ByteCount,
+	goos string,
+	iosMemoryPolicyTesting bool,
+) *DeviceLocalSettings {
+	settings := defaultDeviceLocalSettingsForPlatformPolicy(goos, iosMemoryPolicyTesting)
 	if settings.LowMemoryProfile && 0 < memoryTargetByteCount {
 		profileSettings := defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount, true)
-		if goos == "ios" {
+		if iosMemoryPolicyOnPlatform(goos, iosMemoryPolicyTesting) {
 			applyIosDeviceLocalSettings(profileSettings)
 		}
 		return profileSettings
@@ -127,7 +178,10 @@ func defaultDeviceLocalSettingsWithMemoryTargetForPlatform(memoryTargetByteCount
 	return settings
 }
 
-// Keep platform selection at the public constructor boundary.
+// Keep platform selection, and the read of the testing switch, at the public
+// constructor boundary.
 func defaultDeviceLocalSettingsWithMemoryTarget(memoryTargetByteCount ByteCount) *DeviceLocalSettings {
-	return defaultDeviceLocalSettingsWithMemoryTargetForPlatform(memoryTargetByteCount, runtime.GOOS)
+	return defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(
+		memoryTargetByteCount, runtime.GOOS, iosMemoryPolicyTestingEnabled.Load(),
+	)
 }

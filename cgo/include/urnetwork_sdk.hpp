@@ -51664,6 +51664,10 @@ inline std::optional<RegionalDnsServerList> getRegionalDnsServers() {
 	}
 	return detail::parseJson<RegionalDnsServerList>(r_s->c_str());
 }
+inline int64_t getTotalRuntimeByteCount() {
+	int64_t r = urnet_get_total_runtime_byte_count();
+	return r;
+}
 inline std::optional<StringList> getTunnelCaptureRoutesIpv4() {
 	char* r_c = urnet_get_tunnel_capture_routes_ipv4();
 	auto r_s = detail::takeStringOpt(r_c);
@@ -52941,6 +52945,10 @@ inline bool setExtenderNetworkClientEnabled(bool enabled) {
 }
 inline void setExtenderStoreReadOnly(bool read_only) {
 	urnet_set_extender_store_read_only(read_only);
+}
+inline bool setIosMemoryPolicyForTesting(bool enabled) {
+	bool r = urnet_set_ios_memory_policy_for_testing(enabled);
+	return r;
 }
 inline void setLogDir(const std::string& log_dir) {
 	char* err_c = nullptr;

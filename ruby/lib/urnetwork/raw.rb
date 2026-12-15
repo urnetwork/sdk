@@ -2092,6 +2092,7 @@ module URnetwork
       attach_function :urnet_get_memory_stats, [], :pointer, blocking: true
       attach_function :urnet_get_recommended_dns_resolver_settings, [:string], :pointer, blocking: true
       attach_function :urnet_get_regional_dns_servers, [], :pointer, blocking: true
+      attach_function :urnet_get_total_runtime_byte_count, [], :int64, blocking: true
       attach_function :urnet_get_tunnel_capture_routes_ipv4, [], :pointer, blocking: true
       attach_function :urnet_get_tunnel_capture_routes_ipv6, [], :pointer, blocking: true
       attach_function :urnet_get_tunnel_excluded_routes_ipv4, [], :pointer, blocking: true
@@ -2267,6 +2268,7 @@ module URnetwork
       attach_function :urnet_set_egress_interface_index, [:int64, :int64], :void, blocking: true
       attach_function :urnet_set_extender_network_client_enabled, [:bool], :bool, blocking: true
       attach_function :urnet_set_extender_store_read_only, [:bool], :void, blocking: true
+      attach_function :urnet_set_ios_memory_policy_for_testing, [:bool], :bool, blocking: true
       attach_function :urnet_set_log_dir, [:string, :pointer], :bool, blocking: true
       attach_function :urnet_set_log_dir_for_process, [:string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_set_log_verbosity, [:int64, :pointer], :bool, blocking: true
