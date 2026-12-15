@@ -201,11 +201,11 @@ type CryptoPaymentIntentResult struct {
 	// the invoice's refund code ("REFUND-XXXX-..."), the value its buyer
 	// presents to claim a refund once it is paid, which names no account:
 	// show it with the invoice and keep it with the receipt, kept like the
-	// status token. Only for an invoice made with ShowsRefundCode ("" for any
-	// other; an open invoice returned again keeps the choice it was made
-	// with): the payment is unlinked from the account once it is credited
-	// and final on its chain, and the server does not show the code again
-	// once it is credited
+	// status token. Only for an invoice made with ShowsRefundCode, and only in
+	// the answer that made it and to its status token ("" for any other, and
+	// for an open invoice returned again): the payment is unlinked from the
+	// account once it is credited and final on its chain, and the server does
+	// not show the code again once it is credited
 	RefundCode  string `json:"refund_code,omitempty"`
 	Asset       string `json:"asset,omitempty"`
 	Plan        string `json:"plan,omitempty"`
@@ -283,7 +283,8 @@ func (self *Api) CreateCryptoPaymentIntent(args *CreateCryptoPaymentIntentArgs, 
 }
 
 // Starts a data-pack invoice without a sign-in, for a named network or a
-// balance code.
+// balance code. Each call makes a new invoice: a network's name is no
+// credential, so no open invoice is handed out again here.
 func (self *Api) CreateDataCryptoPaymentIntent(args *CreateDataCryptoPaymentIntentArgs, callback CryptoPaymentIntentCallback) {
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(

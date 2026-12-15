@@ -143,8 +143,9 @@ type CryptoInvoiceState struct {
 	// SetShowsRefundCode(true): show it with the invoice, and on the paid
 	// screen, and ask the buyer to keep it with the receipt. The server does
 	// not show it again once the payment is credited, and keeps only its keyed
-	// hash once it is final. "" for an invoice made without (an open invoice
-	// handed out again keeps the choice it was made with)
+	// hash once it is final. "" for an invoice made without, and for an open
+	// invoice the server hands out again: only the status token the invoice
+	// was made with is shown its code
 	RefundCode string `json:"refund_code"`
 	// a requote is in flight
 	Refreshing bool `json:"refreshing"`
@@ -649,7 +650,8 @@ func (self *CryptoInvoiceViewController) closedLocked() bool {
 // and final on its chain, after which only that code claims a refund. False,
 // the default, keeps a payment linked for 30 days, as before refund codes, so
 // support refunds it by its invoice. An invoice keeps the choice it was made
-// with.
+// with, and its code is shown only to the start that made it: an open invoice
+// the server hands out again comes without it.
 func (self *CryptoInvoiceViewController) SetShowsRefundCode(showsRefundCode bool) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -659,7 +661,8 @@ func (self *CryptoInvoiceViewController) SetShowsRefundCode(showsRefundCode bool
 // Starts an invoice for the signed-in network: one of CryptoAsset*, and either
 // a plan (PlanYearly, PlanYearlyOnboarding) or a data pack's item id. The
 // server returns the network's open invoice for the same asset and item, if
-// there is one. A failure ends in CryptoInvoicePhaseFailed with ErrorCode.
+// there is one, without its refund code. A failure ends in
+// CryptoInvoicePhaseFailed with ErrorCode.
 func (self *CryptoInvoiceViewController) StartInvoice(asset string, plan string, itemId string, storefrontCountry string) {
 	var generation int
 	var networkId string
@@ -1336,8 +1339,9 @@ func (self *CryptoInvoiceViewController) applyStatusLocked(status *CryptoPayment
 		self.state.ConfirmationGraceSeconds = status.ConfirmationGraceSeconds
 	}
 	self.state.BalanceCode = status.BalanceCode
-	// the status repeats the refund code only while the invoice is open; the
-	// device keeps it after
+	// the status repeats the refund code only while the invoice is open, and
+	// only to the status token the invoice was made with; the device keeps it
+	// after
 	if status.RefundCode != "" {
 		self.state.RefundCode = status.RefundCode
 	}
