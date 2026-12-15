@@ -225,6 +225,7 @@ module URnetwork
       callback :urnet_sidecar_one_time_codes_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_presence_signer_get_attestation_cb, [:pointer], :pointer
       callback :urnet_sidecar_presence_signer_sign_with_presence_cb, [:pointer, :string], :pointer
+      callback :urnet_sidecar_recovery_result_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_remote_harnesses_cb, [:pointer, :string], :void
       callback :urnet_sidecar_repo_change_cb, [:pointer, :string], :void
       callback :urnet_sidecar_result_cb, [:pointer, :string, :string], :void
@@ -1683,6 +1684,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_disclosure, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_open_disclosure_shown, [:uint64, :string, :int64, :int64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_open_ssh, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_ssh_cb, :pointer, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_recover_with_code, [:uint64, :pointer, :int32, :urnet_sidecar_recovery_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_remote_harnesses, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_remove_network_disclosure, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_run_window, [:uint64, :string, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
@@ -1703,6 +1705,7 @@ module URnetwork
       attach_function :urnet_sidecar_agents_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_agents_send, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_approvals_add_pending_listener, [:uint64, :urnet_sidecar_approval_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_approvals_create_recovery_code, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_decide, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_decide_events, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_get_devices, [:uint64], :pointer, blocking: true

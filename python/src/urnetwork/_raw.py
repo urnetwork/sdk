@@ -225,6 +225,7 @@ urnet_sidecar_models_pull_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_one_time_codes_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_presence_signer_get_attestation_cb = CFUNCTYPE(c_void_p, c_void_p)
 urnet_sidecar_presence_signer_sign_with_presence_cb = CFUNCTYPE(c_void_p, c_void_p, c_char_p)
+urnet_sidecar_recovery_result_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_remote_harnesses_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_repo_change_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_result_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
@@ -3048,6 +3049,8 @@ def bind(lib):
     lib.urnet_sidecar_open_disclosure_shown.restype = c_bool
     lib.urnet_sidecar_open_ssh.argtypes = [c_uint64, c_char_p, c_char_p, c_int64, c_int64, urnet_sidecar_ssh_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_open_ssh.restype = c_uint64
+    lib.urnet_sidecar_recover_with_code.argtypes = [c_uint64, POINTER(c_uint8), c_int32, urnet_sidecar_recovery_result_cb, c_void_p]
+    lib.urnet_sidecar_recover_with_code.restype = None
     lib.urnet_sidecar_remote_harnesses.argtypes = [c_uint64]
     lib.urnet_sidecar_remote_harnesses.restype = c_uint64
     lib.urnet_sidecar_remove_network_disclosure.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -3088,6 +3091,8 @@ def bind(lib):
     lib.urnet_sidecar_agents_send.restype = c_void_p
     lib.urnet_sidecar_approvals_add_pending_listener.argtypes = [c_uint64, urnet_sidecar_approval_cb, c_void_p]
     lib.urnet_sidecar_approvals_add_pending_listener.restype = c_uint64
+    lib.urnet_sidecar_approvals_create_recovery_code.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_approvals_create_recovery_code.restype = None
     lib.urnet_sidecar_approvals_decide.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_approvals_decide.restype = None
     lib.urnet_sidecar_approvals_decide_events.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
