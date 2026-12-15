@@ -108,8 +108,10 @@ public final class RawImpl implements Raw {
     void urnet_api_auth_code_create(long a0, String a1, Raw.urnet_auth_code_create_cb a2, Pointer a3);
     void urnet_api_auth_code_login(long a0, String a1, Raw.urnet_auth_code_login_cb a2, Pointer a3);
     void urnet_api_auth_email_change(long a0, String a1, Raw.urnet_auth_email_change_cb a2, Pointer a3);
+    void urnet_api_auth_email_change_and_recheck(long a0, String a1, Raw.urnet_auth_email_change_recheck_cb a2, Pointer a3);
     void urnet_api_auth_email_change_cancel(long a0, Raw.urnet_auth_email_change_cancel_cb a1, Pointer a2);
     void urnet_api_auth_email_change_confirm(long a0, String a1, Raw.urnet_auth_email_change_confirm_cb a2, Pointer a3);
+    void urnet_api_auth_email_change_confirm_and_recheck(long a0, String a1, String a2, Raw.urnet_auth_email_change_confirm_recheck_cb a3, Pointer a4);
     void urnet_api_auth_email_change_status(long a0, Raw.urnet_auth_email_change_status_cb a1, Pointer a2);
     void urnet_api_auth_login(long a0, String a1, Raw.urnet_auth_login_cb a2, Pointer a3);
     void urnet_api_auth_login_with_password(long a0, String a1, Raw.urnet_auth_login_with_password_cb a2, Pointer a3);
@@ -201,6 +203,7 @@ public final class RawImpl implements Raw {
     long urnet_api_open_points_leaderboard_view_controller(long a0);
     long urnet_api_open_pro_features_view_controller(long a0);
     long urnet_api_open_referral_code_view_controller(long a0);
+    Pointer urnet_api_pending_sign_up(long a0, byte a1);
     void urnet_api_redeem_balance_code(long a0, String a1, Raw.urnet_redeem_balance_code_cb a2, Pointer a3);
     void urnet_api_redeem_balance_code_and_classify(long a0, String a1, Raw.urnet_redeem_balance_code_and_classify_cb a2, Pointer a3);
     void urnet_api_refresh_jwt(long a0, Raw.urnet_refresh_jwt_cb a1, Pointer a2);
@@ -249,6 +252,7 @@ public final class RawImpl implements Raw {
     void urnet_api_sn_top_me(long a0, Raw.urnet_sn_top_me_cb a1, Pointer a2);
     void urnet_api_sn_validate_wallet(long a0, String a1, Raw.urnet_sn_validate_wallet_cb a2, Pointer a3);
     void urnet_api_sn_wallet_disconnect(long a0, String a1, Raw.urnet_sn_wallet_disconnect_cb a2, Pointer a3);
+    void urnet_api_sn_wallet_disconnect_and_recheck(long a0, String a1, Raw.urnet_sn_wallet_disconnect_recheck_cb a2, Pointer a3);
     void urnet_api_sn_wallet_disconnect_code(long a0, Raw.urnet_sn_wallet_disconnect_code_cb a1, Pointer a2);
     Pointer urnet_api_sn_wallet_mapping_challenge_sync(long a0, String a1, PointerByReference a2);
     void urnet_api_start_jwt_refresh(long a0);
@@ -306,12 +310,12 @@ public final class RawImpl implements Raw {
     void urnet_bittensor_local_key_flow_reminder_delivered(long a0);
     void urnet_bittensor_local_key_flow_reminder_scheduled(long a0, long a1);
     void urnet_bittensor_local_key_flow_retry_save_now(long a0);
+  }
+  public interface Part1 extends Library {
     void urnet_bittensor_local_key_flow_reveal(long a0, byte a1);
     Pointer urnet_bittensor_local_key_flow_revealed_words(long a0);
     void urnet_bittensor_local_key_flow_save_first(long a0, byte a1);
     void urnet_bittensor_local_key_flow_set_capture_active(long a0, byte a1);
-  }
-  public interface Part1 extends Library {
     void urnet_bittensor_local_key_flow_set_consent(long a0, byte a1, String a2, long a3);
     void urnet_bittensor_local_key_flow_set_consent_unavailable(long a0);
     void urnet_bittensor_local_key_flow_set_current_epoch(long a0, long a1);
@@ -608,12 +612,12 @@ public final class RawImpl implements Raw {
     Pointer urnet_device_get_connect_location(long a0);
     Pointer urnet_device_get_connected_provider_locations(long a0);
     Pointer urnet_device_get_contract_status(long a0);
+  }
+  public interface Part2 extends Library {
     long urnet_device_get_control_ip_family_policy(long a0);
     Pointer urnet_device_get_control_ip_family_status(long a0);
     Pointer urnet_device_get_default_location(long a0);
     long urnet_device_get_dns_blocked_count(long a0);
-  }
-  public interface Part2 extends Library {
     Pointer urnet_device_get_dns_lookups(long a0);
     Pointer urnet_device_get_dns_resolver_settings(long a0);
     Pointer urnet_device_get_dns_resolver_status(long a0);
@@ -910,12 +914,12 @@ public final class RawImpl implements Raw {
     void urnet_device_remote_close_provider_locations_view_controller(long a0, long a1);
     void urnet_device_remote_close_provider_status_view_controller(long a0, long a1);
     void urnet_device_remote_close_proxy_view_controller(long a0, long a1);
+  }
+  public interface Part3 extends Library {
     void urnet_device_remote_close_referral_code_view_controller(long a0, long a1);
     void urnet_device_remote_close_view_controller(long a0, Raw.urnet_view_controller_close_cb a1, Raw.urnet_view_controller_start_cb a2, Raw.urnet_view_controller_stop_cb a3, Pointer a4);
     void urnet_device_remote_connect_sn_wallet(long a0, String a1, String a2, String a3, Raw.urnet_sn_connect_wallet_cb a4, Pointer a5);
     byte urnet_device_remote_drop_exit(long a0, String a1);
-  }
-  public interface Part3 extends Library {
     Pointer urnet_device_remote_get_client_jwt(long a0);
     Pointer urnet_device_remote_get_connect_location_checked(long a0, PointerByReference a1);
     Pointer urnet_device_remote_get_destination_exits(long a0);
@@ -1212,12 +1216,12 @@ public final class RawImpl implements Raw {
     void urnet_network_menu_view_controller_menu_closed(long a0);
     void urnet_network_menu_view_controller_menu_opened(long a0);
     long urnet_network_name_validation_view_controller_add_network_name_check_listener(long a0, Raw.urnet_network_name_check_cb a1, Pointer a2);
+  }
+  public interface Part4 extends Library {
     void urnet_network_name_validation_view_controller_close(long a0);
     Pointer urnet_network_name_validation_view_controller_get_network_name_check(long a0);
     void urnet_network_name_validation_view_controller_network_check(long a0, String a1, Raw.urnet_network_check_cb a2, Pointer a3);
     void urnet_network_name_validation_view_controller_set_network_name(long a0, String a1);
-  }
-  public interface Part4 extends Library {
     void urnet_network_name_validation_view_controller_start(long a0);
     void urnet_network_name_validation_view_controller_stop(long a0);
     long urnet_network_session_info_get_accept_until(long a0);
@@ -1514,12 +1518,12 @@ public final class RawImpl implements Raw {
     long urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(long a0, Raw.urnet_referral_code_fetch_error_cb a1, Pointer a2);
     long urnet_referral_code_view_controller_add_referral_code_listener(long a0, Raw.urnet_referral_code_cb a1, Pointer a2);
     long urnet_referral_code_view_controller_add_snapshot_listener(long a0, Raw.urnet_referral_snapshot_cb a1, Pointer a2);
+  }
+  public interface Part5 extends Library {
     void urnet_referral_code_view_controller_close(long a0);
     Pointer urnet_referral_code_view_controller_get_referral_code_result(long a0);
     Pointer urnet_referral_code_view_controller_get_snapshot(long a0);
     void urnet_referral_code_view_controller_refresh_referral_network(long a0);
-  }
-  public interface Part5 extends Library {
     void urnet_referral_code_view_controller_retry(long a0);
     void urnet_referral_code_view_controller_start(long a0);
     void urnet_referral_code_view_controller_stop(long a0);
@@ -1651,6 +1655,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_account_points_payment_sums_of(String a0, String a1);
     Pointer urnet_account_points_sums_of(String a0);
     double urnet_alpha_from_rao(long a0);
+    Pointer urnet_api_error_kind_for(String a0);
+    long urnet_api_error_retry_after_millis_for(String a0);
     byte urnet_auth_email_change_error_ends_request(String a0);
     Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2);
     void urnet_bittensor_convert_estimate(String a0, String a1, long a2, Raw.urnet_bittensor_convert_estimate_cb a3, Pointer a4);
@@ -1729,6 +1735,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_default_proxy_device_settings();
     Pointer urnet_default_referral_snapshot();
     Pointer urnet_default_sign_in_methods();
+    Pointer urnet_default_sign_up_resume_settings();
     Pointer urnet_default_sn_chain_settings();
     long urnet_default_transport_mode_priority(String a0);
     Pointer urnet_default_transport_settings();
@@ -1813,6 +1820,8 @@ public final class RawImpl implements Raw {
     byte urnet_is_fixed_ip_performance_profile(String a0);
     byte urnet_is_invalid_user_auth_phone(String a0);
     byte urnet_is_microsoft_sign_in_return_url(String a0);
+  }
+  public interface Part6 extends Library {
     byte urnet_is_points_leaderboard_sort(String a0);
     byte urnet_is_purchase_report_terminal(String a0);
     byte urnet_is_sandbox_purchase_refusal(String a0);
@@ -1820,8 +1829,6 @@ public final class RawImpl implements Raw {
     byte urnet_is_valid_user_auth_phone(String a0);
     byte urnet_is_x_sign_in_return_url(String a0);
     byte urnet_kill_switch_notice_visible(byte a0, String a1);
-  }
-  public interface Part6 extends Library {
     void urnet_log_app_info(String a0, String a1);
     void urnet_log_google_sign_in_failure(String a0, String a1, long a2);
     Pointer urnet_log_inventory();
@@ -2150,8 +2157,10 @@ public final class RawImpl implements Raw {
   public void urnet_api_auth_code_create(long a0, String a1, Raw.urnet_auth_code_create_cb a2, Pointer a3) { part0.urnet_api_auth_code_create(a0, a1, a2, a3); }
   public void urnet_api_auth_code_login(long a0, String a1, Raw.urnet_auth_code_login_cb a2, Pointer a3) { part0.urnet_api_auth_code_login(a0, a1, a2, a3); }
   public void urnet_api_auth_email_change(long a0, String a1, Raw.urnet_auth_email_change_cb a2, Pointer a3) { part0.urnet_api_auth_email_change(a0, a1, a2, a3); }
+  public void urnet_api_auth_email_change_and_recheck(long a0, String a1, Raw.urnet_auth_email_change_recheck_cb a2, Pointer a3) { part0.urnet_api_auth_email_change_and_recheck(a0, a1, a2, a3); }
   public void urnet_api_auth_email_change_cancel(long a0, Raw.urnet_auth_email_change_cancel_cb a1, Pointer a2) { part0.urnet_api_auth_email_change_cancel(a0, a1, a2); }
   public void urnet_api_auth_email_change_confirm(long a0, String a1, Raw.urnet_auth_email_change_confirm_cb a2, Pointer a3) { part0.urnet_api_auth_email_change_confirm(a0, a1, a2, a3); }
+  public void urnet_api_auth_email_change_confirm_and_recheck(long a0, String a1, String a2, Raw.urnet_auth_email_change_confirm_recheck_cb a3, Pointer a4) { part0.urnet_api_auth_email_change_confirm_and_recheck(a0, a1, a2, a3, a4); }
   public void urnet_api_auth_email_change_status(long a0, Raw.urnet_auth_email_change_status_cb a1, Pointer a2) { part0.urnet_api_auth_email_change_status(a0, a1, a2); }
   public void urnet_api_auth_login(long a0, String a1, Raw.urnet_auth_login_cb a2, Pointer a3) { part0.urnet_api_auth_login(a0, a1, a2, a3); }
   public void urnet_api_auth_login_with_password(long a0, String a1, Raw.urnet_auth_login_with_password_cb a2, Pointer a3) { part0.urnet_api_auth_login_with_password(a0, a1, a2, a3); }
@@ -2243,6 +2252,7 @@ public final class RawImpl implements Raw {
   public long urnet_api_open_points_leaderboard_view_controller(long a0) { return part0.urnet_api_open_points_leaderboard_view_controller(a0); }
   public long urnet_api_open_pro_features_view_controller(long a0) { return part0.urnet_api_open_pro_features_view_controller(a0); }
   public long urnet_api_open_referral_code_view_controller(long a0) { return part0.urnet_api_open_referral_code_view_controller(a0); }
+  public Pointer urnet_api_pending_sign_up(long a0, byte a1) { return part0.urnet_api_pending_sign_up(a0, a1); }
   public void urnet_api_redeem_balance_code(long a0, String a1, Raw.urnet_redeem_balance_code_cb a2, Pointer a3) { part0.urnet_api_redeem_balance_code(a0, a1, a2, a3); }
   public void urnet_api_redeem_balance_code_and_classify(long a0, String a1, Raw.urnet_redeem_balance_code_and_classify_cb a2, Pointer a3) { part0.urnet_api_redeem_balance_code_and_classify(a0, a1, a2, a3); }
   public void urnet_api_refresh_jwt(long a0, Raw.urnet_refresh_jwt_cb a1, Pointer a2) { part0.urnet_api_refresh_jwt(a0, a1, a2); }
@@ -2291,6 +2301,7 @@ public final class RawImpl implements Raw {
   public void urnet_api_sn_top_me(long a0, Raw.urnet_sn_top_me_cb a1, Pointer a2) { part0.urnet_api_sn_top_me(a0, a1, a2); }
   public void urnet_api_sn_validate_wallet(long a0, String a1, Raw.urnet_sn_validate_wallet_cb a2, Pointer a3) { part0.urnet_api_sn_validate_wallet(a0, a1, a2, a3); }
   public void urnet_api_sn_wallet_disconnect(long a0, String a1, Raw.urnet_sn_wallet_disconnect_cb a2, Pointer a3) { part0.urnet_api_sn_wallet_disconnect(a0, a1, a2, a3); }
+  public void urnet_api_sn_wallet_disconnect_and_recheck(long a0, String a1, Raw.urnet_sn_wallet_disconnect_recheck_cb a2, Pointer a3) { part0.urnet_api_sn_wallet_disconnect_and_recheck(a0, a1, a2, a3); }
   public void urnet_api_sn_wallet_disconnect_code(long a0, Raw.urnet_sn_wallet_disconnect_code_cb a1, Pointer a2) { part0.urnet_api_sn_wallet_disconnect_code(a0, a1, a2); }
   public Pointer urnet_api_sn_wallet_mapping_challenge_sync(long a0, String a1, PointerByReference a2) { return part0.urnet_api_sn_wallet_mapping_challenge_sync(a0, a1, a2); }
   public void urnet_api_start_jwt_refresh(long a0) { part0.urnet_api_start_jwt_refresh(a0); }
@@ -2348,10 +2359,10 @@ public final class RawImpl implements Raw {
   public void urnet_bittensor_local_key_flow_reminder_delivered(long a0) { part0.urnet_bittensor_local_key_flow_reminder_delivered(a0); }
   public void urnet_bittensor_local_key_flow_reminder_scheduled(long a0, long a1) { part0.urnet_bittensor_local_key_flow_reminder_scheduled(a0, a1); }
   public void urnet_bittensor_local_key_flow_retry_save_now(long a0) { part0.urnet_bittensor_local_key_flow_retry_save_now(a0); }
-  public void urnet_bittensor_local_key_flow_reveal(long a0, byte a1) { part0.urnet_bittensor_local_key_flow_reveal(a0, a1); }
-  public Pointer urnet_bittensor_local_key_flow_revealed_words(long a0) { return part0.urnet_bittensor_local_key_flow_revealed_words(a0); }
-  public void urnet_bittensor_local_key_flow_save_first(long a0, byte a1) { part0.urnet_bittensor_local_key_flow_save_first(a0, a1); }
-  public void urnet_bittensor_local_key_flow_set_capture_active(long a0, byte a1) { part0.urnet_bittensor_local_key_flow_set_capture_active(a0, a1); }
+  public void urnet_bittensor_local_key_flow_reveal(long a0, byte a1) { part1.urnet_bittensor_local_key_flow_reveal(a0, a1); }
+  public Pointer urnet_bittensor_local_key_flow_revealed_words(long a0) { return part1.urnet_bittensor_local_key_flow_revealed_words(a0); }
+  public void urnet_bittensor_local_key_flow_save_first(long a0, byte a1) { part1.urnet_bittensor_local_key_flow_save_first(a0, a1); }
+  public void urnet_bittensor_local_key_flow_set_capture_active(long a0, byte a1) { part1.urnet_bittensor_local_key_flow_set_capture_active(a0, a1); }
   public void urnet_bittensor_local_key_flow_set_consent(long a0, byte a1, String a2, long a3) { part1.urnet_bittensor_local_key_flow_set_consent(a0, a1, a2, a3); }
   public void urnet_bittensor_local_key_flow_set_consent_unavailable(long a0) { part1.urnet_bittensor_local_key_flow_set_consent_unavailable(a0); }
   public void urnet_bittensor_local_key_flow_set_current_epoch(long a0, long a1) { part1.urnet_bittensor_local_key_flow_set_current_epoch(a0, a1); }
@@ -2648,10 +2659,10 @@ public final class RawImpl implements Raw {
   public Pointer urnet_device_get_connect_location(long a0) { return part1.urnet_device_get_connect_location(a0); }
   public Pointer urnet_device_get_connected_provider_locations(long a0) { return part1.urnet_device_get_connected_provider_locations(a0); }
   public Pointer urnet_device_get_contract_status(long a0) { return part1.urnet_device_get_contract_status(a0); }
-  public long urnet_device_get_control_ip_family_policy(long a0) { return part1.urnet_device_get_control_ip_family_policy(a0); }
-  public Pointer urnet_device_get_control_ip_family_status(long a0) { return part1.urnet_device_get_control_ip_family_status(a0); }
-  public Pointer urnet_device_get_default_location(long a0) { return part1.urnet_device_get_default_location(a0); }
-  public long urnet_device_get_dns_blocked_count(long a0) { return part1.urnet_device_get_dns_blocked_count(a0); }
+  public long urnet_device_get_control_ip_family_policy(long a0) { return part2.urnet_device_get_control_ip_family_policy(a0); }
+  public Pointer urnet_device_get_control_ip_family_status(long a0) { return part2.urnet_device_get_control_ip_family_status(a0); }
+  public Pointer urnet_device_get_default_location(long a0) { return part2.urnet_device_get_default_location(a0); }
+  public long urnet_device_get_dns_blocked_count(long a0) { return part2.urnet_device_get_dns_blocked_count(a0); }
   public Pointer urnet_device_get_dns_lookups(long a0) { return part2.urnet_device_get_dns_lookups(a0); }
   public Pointer urnet_device_get_dns_resolver_settings(long a0) { return part2.urnet_device_get_dns_resolver_settings(a0); }
   public Pointer urnet_device_get_dns_resolver_status(long a0) { return part2.urnet_device_get_dns_resolver_status(a0); }
@@ -2948,10 +2959,10 @@ public final class RawImpl implements Raw {
   public void urnet_device_remote_close_provider_locations_view_controller(long a0, long a1) { part2.urnet_device_remote_close_provider_locations_view_controller(a0, a1); }
   public void urnet_device_remote_close_provider_status_view_controller(long a0, long a1) { part2.urnet_device_remote_close_provider_status_view_controller(a0, a1); }
   public void urnet_device_remote_close_proxy_view_controller(long a0, long a1) { part2.urnet_device_remote_close_proxy_view_controller(a0, a1); }
-  public void urnet_device_remote_close_referral_code_view_controller(long a0, long a1) { part2.urnet_device_remote_close_referral_code_view_controller(a0, a1); }
-  public void urnet_device_remote_close_view_controller(long a0, Raw.urnet_view_controller_close_cb a1, Raw.urnet_view_controller_start_cb a2, Raw.urnet_view_controller_stop_cb a3, Pointer a4) { part2.urnet_device_remote_close_view_controller(a0, a1, a2, a3, a4); }
-  public void urnet_device_remote_connect_sn_wallet(long a0, String a1, String a2, String a3, Raw.urnet_sn_connect_wallet_cb a4, Pointer a5) { part2.urnet_device_remote_connect_sn_wallet(a0, a1, a2, a3, a4, a5); }
-  public byte urnet_device_remote_drop_exit(long a0, String a1) { return part2.urnet_device_remote_drop_exit(a0, a1); }
+  public void urnet_device_remote_close_referral_code_view_controller(long a0, long a1) { part3.urnet_device_remote_close_referral_code_view_controller(a0, a1); }
+  public void urnet_device_remote_close_view_controller(long a0, Raw.urnet_view_controller_close_cb a1, Raw.urnet_view_controller_start_cb a2, Raw.urnet_view_controller_stop_cb a3, Pointer a4) { part3.urnet_device_remote_close_view_controller(a0, a1, a2, a3, a4); }
+  public void urnet_device_remote_connect_sn_wallet(long a0, String a1, String a2, String a3, Raw.urnet_sn_connect_wallet_cb a4, Pointer a5) { part3.urnet_device_remote_connect_sn_wallet(a0, a1, a2, a3, a4, a5); }
+  public byte urnet_device_remote_drop_exit(long a0, String a1) { return part3.urnet_device_remote_drop_exit(a0, a1); }
   public Pointer urnet_device_remote_get_client_jwt(long a0) { return part3.urnet_device_remote_get_client_jwt(a0); }
   public Pointer urnet_device_remote_get_connect_location_checked(long a0, PointerByReference a1) { return part3.urnet_device_remote_get_connect_location_checked(a0, a1); }
   public Pointer urnet_device_remote_get_destination_exits(long a0) { return part3.urnet_device_remote_get_destination_exits(a0); }
@@ -3248,10 +3259,10 @@ public final class RawImpl implements Raw {
   public void urnet_network_menu_view_controller_menu_closed(long a0) { part3.urnet_network_menu_view_controller_menu_closed(a0); }
   public void urnet_network_menu_view_controller_menu_opened(long a0) { part3.urnet_network_menu_view_controller_menu_opened(a0); }
   public long urnet_network_name_validation_view_controller_add_network_name_check_listener(long a0, Raw.urnet_network_name_check_cb a1, Pointer a2) { return part3.urnet_network_name_validation_view_controller_add_network_name_check_listener(a0, a1, a2); }
-  public void urnet_network_name_validation_view_controller_close(long a0) { part3.urnet_network_name_validation_view_controller_close(a0); }
-  public Pointer urnet_network_name_validation_view_controller_get_network_name_check(long a0) { return part3.urnet_network_name_validation_view_controller_get_network_name_check(a0); }
-  public void urnet_network_name_validation_view_controller_network_check(long a0, String a1, Raw.urnet_network_check_cb a2, Pointer a3) { part3.urnet_network_name_validation_view_controller_network_check(a0, a1, a2, a3); }
-  public void urnet_network_name_validation_view_controller_set_network_name(long a0, String a1) { part3.urnet_network_name_validation_view_controller_set_network_name(a0, a1); }
+  public void urnet_network_name_validation_view_controller_close(long a0) { part4.urnet_network_name_validation_view_controller_close(a0); }
+  public Pointer urnet_network_name_validation_view_controller_get_network_name_check(long a0) { return part4.urnet_network_name_validation_view_controller_get_network_name_check(a0); }
+  public void urnet_network_name_validation_view_controller_network_check(long a0, String a1, Raw.urnet_network_check_cb a2, Pointer a3) { part4.urnet_network_name_validation_view_controller_network_check(a0, a1, a2, a3); }
+  public void urnet_network_name_validation_view_controller_set_network_name(long a0, String a1) { part4.urnet_network_name_validation_view_controller_set_network_name(a0, a1); }
   public void urnet_network_name_validation_view_controller_start(long a0) { part4.urnet_network_name_validation_view_controller_start(a0); }
   public void urnet_network_name_validation_view_controller_stop(long a0) { part4.urnet_network_name_validation_view_controller_stop(a0); }
   public long urnet_network_session_info_get_accept_until(long a0) { return part4.urnet_network_session_info_get_accept_until(a0); }
@@ -3548,10 +3559,10 @@ public final class RawImpl implements Raw {
   public long urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(long a0, Raw.urnet_referral_code_fetch_error_cb a1, Pointer a2) { return part4.urnet_referral_code_view_controller_add_referral_code_fetch_error_listener(a0, a1, a2); }
   public long urnet_referral_code_view_controller_add_referral_code_listener(long a0, Raw.urnet_referral_code_cb a1, Pointer a2) { return part4.urnet_referral_code_view_controller_add_referral_code_listener(a0, a1, a2); }
   public long urnet_referral_code_view_controller_add_snapshot_listener(long a0, Raw.urnet_referral_snapshot_cb a1, Pointer a2) { return part4.urnet_referral_code_view_controller_add_snapshot_listener(a0, a1, a2); }
-  public void urnet_referral_code_view_controller_close(long a0) { part4.urnet_referral_code_view_controller_close(a0); }
-  public Pointer urnet_referral_code_view_controller_get_referral_code_result(long a0) { return part4.urnet_referral_code_view_controller_get_referral_code_result(a0); }
-  public Pointer urnet_referral_code_view_controller_get_snapshot(long a0) { return part4.urnet_referral_code_view_controller_get_snapshot(a0); }
-  public void urnet_referral_code_view_controller_refresh_referral_network(long a0) { part4.urnet_referral_code_view_controller_refresh_referral_network(a0); }
+  public void urnet_referral_code_view_controller_close(long a0) { part5.urnet_referral_code_view_controller_close(a0); }
+  public Pointer urnet_referral_code_view_controller_get_referral_code_result(long a0) { return part5.urnet_referral_code_view_controller_get_referral_code_result(a0); }
+  public Pointer urnet_referral_code_view_controller_get_snapshot(long a0) { return part5.urnet_referral_code_view_controller_get_snapshot(a0); }
+  public void urnet_referral_code_view_controller_refresh_referral_network(long a0) { part5.urnet_referral_code_view_controller_refresh_referral_network(a0); }
   public void urnet_referral_code_view_controller_retry(long a0) { part5.urnet_referral_code_view_controller_retry(a0); }
   public void urnet_referral_code_view_controller_start(long a0) { part5.urnet_referral_code_view_controller_start(a0); }
   public void urnet_referral_code_view_controller_stop(long a0) { part5.urnet_referral_code_view_controller_stop(a0); }
@@ -3683,6 +3694,8 @@ public final class RawImpl implements Raw {
   public Pointer urnet_account_points_payment_sums_of(String a0, String a1) { return part5.urnet_account_points_payment_sums_of(a0, a1); }
   public Pointer urnet_account_points_sums_of(String a0) { return part5.urnet_account_points_sums_of(a0); }
   public double urnet_alpha_from_rao(long a0) { return part5.urnet_alpha_from_rao(a0); }
+  public Pointer urnet_api_error_kind_for(String a0) { return part5.urnet_api_error_kind_for(a0); }
+  public long urnet_api_error_retry_after_millis_for(String a0) { return part5.urnet_api_error_retry_after_millis_for(a0); }
   public byte urnet_auth_email_change_error_ends_request(String a0) { return part5.urnet_auth_email_change_error_ends_request(a0); }
   public Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2) { return part5.urnet_balance_code_redeem_classification_for(a0, a1, a2); }
   public void urnet_bittensor_convert_estimate(String a0, String a1, long a2, Raw.urnet_bittensor_convert_estimate_cb a3, Pointer a4) { part5.urnet_bittensor_convert_estimate(a0, a1, a2, a3, a4); }
@@ -3761,6 +3774,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_default_proxy_device_settings() { return part5.urnet_default_proxy_device_settings(); }
   public Pointer urnet_default_referral_snapshot() { return part5.urnet_default_referral_snapshot(); }
   public Pointer urnet_default_sign_in_methods() { return part5.urnet_default_sign_in_methods(); }
+  public Pointer urnet_default_sign_up_resume_settings() { return part5.urnet_default_sign_up_resume_settings(); }
   public Pointer urnet_default_sn_chain_settings() { return part5.urnet_default_sn_chain_settings(); }
   public long urnet_default_transport_mode_priority(String a0) { return part5.urnet_default_transport_mode_priority(a0); }
   public Pointer urnet_default_transport_settings() { return part5.urnet_default_transport_settings(); }
@@ -3845,13 +3859,13 @@ public final class RawImpl implements Raw {
   public byte urnet_is_fixed_ip_performance_profile(String a0) { return part5.urnet_is_fixed_ip_performance_profile(a0); }
   public byte urnet_is_invalid_user_auth_phone(String a0) { return part5.urnet_is_invalid_user_auth_phone(a0); }
   public byte urnet_is_microsoft_sign_in_return_url(String a0) { return part5.urnet_is_microsoft_sign_in_return_url(a0); }
-  public byte urnet_is_points_leaderboard_sort(String a0) { return part5.urnet_is_points_leaderboard_sort(a0); }
-  public byte urnet_is_purchase_report_terminal(String a0) { return part5.urnet_is_purchase_report_terminal(a0); }
-  public byte urnet_is_sandbox_purchase_refusal(String a0) { return part5.urnet_is_sandbox_purchase_refusal(a0); }
-  public byte urnet_is_valid_payment_reference(String a0) { return part5.urnet_is_valid_payment_reference(a0); }
-  public byte urnet_is_valid_user_auth_phone(String a0) { return part5.urnet_is_valid_user_auth_phone(a0); }
-  public byte urnet_is_x_sign_in_return_url(String a0) { return part5.urnet_is_x_sign_in_return_url(a0); }
-  public byte urnet_kill_switch_notice_visible(byte a0, String a1) { return part5.urnet_kill_switch_notice_visible(a0, a1); }
+  public byte urnet_is_points_leaderboard_sort(String a0) { return part6.urnet_is_points_leaderboard_sort(a0); }
+  public byte urnet_is_purchase_report_terminal(String a0) { return part6.urnet_is_purchase_report_terminal(a0); }
+  public byte urnet_is_sandbox_purchase_refusal(String a0) { return part6.urnet_is_sandbox_purchase_refusal(a0); }
+  public byte urnet_is_valid_payment_reference(String a0) { return part6.urnet_is_valid_payment_reference(a0); }
+  public byte urnet_is_valid_user_auth_phone(String a0) { return part6.urnet_is_valid_user_auth_phone(a0); }
+  public byte urnet_is_x_sign_in_return_url(String a0) { return part6.urnet_is_x_sign_in_return_url(a0); }
+  public byte urnet_kill_switch_notice_visible(byte a0, String a1) { return part6.urnet_kill_switch_notice_visible(a0, a1); }
   public void urnet_log_app_info(String a0, String a1) { part6.urnet_log_app_info(a0, a1); }
   public void urnet_log_google_sign_in_failure(String a0, String a1, long a2) { part6.urnet_log_google_sign_in_failure(a0, a1, a2); }
   public Pointer urnet_log_inventory() { return part6.urnet_log_inventory(); }

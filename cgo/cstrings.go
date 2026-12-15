@@ -59,11 +59,13 @@ func goJson(p *C.char, out any, name string) bool {
 	return true
 }
 
+// Sets out_error to err's text, kept with err so an error parameter resolves
+// the text back to it (errors.go).
 func setErrorOut(outError **C.char, err error) {
 	if outError == nil || err == nil {
 		return
 	}
-	*outError = C.CString(err.Error())
+	*outError = cError(err)
 }
 
 func goBytes(p *C.uint8_t, n C.int32_t) []byte {

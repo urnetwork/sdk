@@ -58,6 +58,8 @@ import {
 } from "./crypto_pay";
 import type { CryptoPaymentStep } from "./crypto_pay";
 import { parseRfc3339 } from "./rfc3339";
+import { apiErrorKindFor } from "../api_error_kind";
+import type { RequestOptions } from "../api_client";
 
 // The invoice's phases (`CryptoInvoiceState.phase`).
 
@@ -172,17 +174,27 @@ export interface CryptoInvoiceState {
   readonly refundCode: string;
   /** a requote is in flight */
   readonly refreshing: boolean;
-  /** the last start or requote failure: a purchase error code, "" for a transport failure or an answer that could not be read */
+  /**
+   * the last start or requote failure: a purchase error code when the server
+   * refused, the kind of a call that failed (apiErrorKindFor: "outcome_unknown"
+   * and "in_progress" when it may have taken effect, so starting again
+   * returns an account's or a network's open invoice), or "" for an answer
+   * that could not be read, as the Go controller's (SDK-W9). The message is
+   * the server's, or the call's for a log, never for display.
+   */
   readonly errorCode: string;
   readonly errorMessage: string;
 }
 
-/** The api calls the invoice makes; the generated URNetworkApiClient is one. */
+/**
+ * The api calls the invoice makes; the generated URNetworkApiClient is one.
+ * With `keyed`, a start and a requote pass `{ idempotent: true }` in options.
+ */
 export interface CryptoInvoiceClient {
-  cryptoPaymentIntent(body: CreateCryptoPaymentIntentArgs): Promise<CryptoPaymentIntentResult>;
-  payDataCryptoIntent(body: CreateDataCryptoPaymentIntentArgs): Promise<CryptoPaymentIntentResult>;
+  cryptoPaymentIntent(body: CreateCryptoPaymentIntentArgs, options?: RequestOptions): Promise<CryptoPaymentIntentResult>;
+  payDataCryptoIntent(body: CreateDataCryptoPaymentIntentArgs, options?: RequestOptions): Promise<CryptoPaymentIntentResult>;
   cryptoPaymentStatus(body: CryptoPaymentStatusArgs): Promise<CryptoPaymentStatusResult>;
-  cryptoPaymentRequote(body: CryptoPaymentRequoteArgs): Promise<CryptoPaymentIntentResult>;
+  cryptoPaymentRequote(body: CryptoPaymentRequoteArgs, options?: RequestOptions): Promise<CryptoPaymentIntentResult>;
 }
 
 /**
@@ -225,6 +237,15 @@ export interface CryptoInvoiceOptions {
    * support refunds it by its invoice. The invoice never sets it on its own.
    */
   showsRefundCode?: boolean;
+  /**
+   * Send a start and a requote as one keyed operation each
+   * (`{ idempotent: true }`, idempotent_operation.ts): a request whose answer
+   * was lost is sent again with its key until a minute passes, as the Go
+   * controller's calls are. Only against an api whose CORS allows the key's
+   * header (X-UR-Idempotency-Key); false, the default, sends each once, as
+   * before keys.
+   */
+  keyed?: boolean;
 }
 
 export interface StartCryptoInvoiceArgs {
@@ -529,6 +550,8 @@ export class CryptoInvoice {
   private startOwnedByBrowser = false;
   // the panel shows the buyer the refund code (CryptoInvoiceOptions.showsRefundCode)
   private readonly showsRefundCode: boolean;
+  /** a start and a requote are keyed operations (CryptoInvoiceOptions.keyed) */
+  private readonly keyed: boolean;
   // the invoice's saved form; null while there is none on screen
   private record: CryptoInvoiceRecord | null = null;
   // what storage holds for it, as this instance last wrote or read it
@@ -551,6 +574,7 @@ export class CryptoInvoice {
   constructor(options: CryptoInvoiceOptions) {
     this.client = options.client;
     this.showsRefundCode = options.showsRefundCode === true;
+    this.keyed = options.keyed === true;
     this.storage = options.storage === undefined ? defaultStorage() : options.storage;
     this.clock = options.clock ?? defaultClock;
     this.networkIdSource = options.networkId ?? (() => null);
@@ -604,7 +628,7 @@ export class CryptoInvoice {
     if (args.itemId) body.item_id = args.itemId;
     if (args.storefrontCountry) body.storefront_country = args.storefrontCountry;
     if (this.showsRefundCode) body.shows_refund_code = true;
-    return this.start(args.asset, args.plan ?? "", args.itemId ?? "", false, () => this.client.cryptoPaymentIntent(body));
+    return this.start(args.asset, args.plan ?? "", args.itemId ?? "", false, () => this.client.cryptoPaymentIntent(body, this.keyedOptions()));
   }
 
   /** Starts a data-pack invoice without a sign-in, for a named network or a balance code. */
@@ -616,7 +640,7 @@ export class CryptoInvoice {
       email: args.email ?? "",
     };
     if (this.showsRefundCode) body.shows_refund_code = true;
-    return this.start(args.asset, "", args.itemId, true, () => this.client.payDataCryptoIntent(body));
+    return this.start(args.asset, "", args.itemId, true, () => this.client.payDataCryptoIntent(body, this.keyedOptions()));
   }
 
   /**
@@ -722,7 +746,7 @@ export class CryptoInvoice {
     this.notify();
     this.step();
     return this.call(() =>
-      this.client.cryptoPaymentRequote(this.requoteBody(record)),
+      this.client.cryptoPaymentRequote(this.requoteBody(record), this.keyedOptions()),
     ).then(
       (result) => this.requoteDone(generation, result, null),
       (error: unknown) => this.requoteDone(generation, null, error),
@@ -817,6 +841,11 @@ export class CryptoInvoice {
     );
   }
 
+  /** A keyed start's or requote's options, or none (CryptoInvoiceOptions.keyed). */
+  private keyedOptions(): RequestOptions | undefined {
+    return this.keyed ? { idempotent: true } : undefined;
+  }
+
   private call<R>(request: () => Promise<R>): Promise<R> {
     try {
       return Promise.resolve(request());
@@ -836,7 +865,9 @@ export class CryptoInvoice {
       return;
     }
     if (error !== null) {
-      this.fail("", errorMessage(error));
+      // the failure's kind, which a page words; an unknown outcome may have
+      // opened the invoice, and starting again returns it
+      this.fail(apiErrorKindFor(error), errorMessage(error));
     } else if (!result) {
       this.fail("", "no invoice");
     } else if (result.error) {
@@ -863,7 +894,8 @@ export class CryptoInvoice {
     if (this.closed || generation !== this.generation || !record) return;
     this.state.refreshing = false;
     if (error !== null) {
-      this.state.errorCode = "";
+      // the failure's kind, which a page words
+      this.state.errorCode = apiErrorKindFor(error);
       this.state.errorMessage = errorMessage(error);
     } else if (!result) {
       this.state.errorCode = "";

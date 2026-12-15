@@ -10,6 +10,11 @@ export * from "./client_info";
 export * from "./session_limit";
 export * from "./sign_in_code";
 export * from "./insufficient_balance_notice";
+// the kind of a call's failure, and one keyed operation (SDK-W1)
+export * from "./api_error_kind";
+export * from "./idempotent_operation";
+// a sign-up that resumes with its key after its answer was lost (SDK-W2)
+export * from "./sign_up_resume";
 export {
   URNetworkApiClient,
   createURNetworkApiClient,

@@ -255,6 +255,11 @@ func main() {
 	js.Global().Set("URnetworkSuggestEmojiTag", js.FuncOf(func(this js.Value, args []js.Value) any {
 		return js.ValueOf(sdk.SuggestEmojiTag(int(int64Arg(args, 0))))
 	}))
+	// ApiErrorKindFor(error), ApiErrorRetryAfterMillisFor(error): the sdk's
+	// reading of a failure it rejected with (api_error.go): its kind, and the
+	// wait the server asked for
+	js.Global().Set("URnetworkApiErrorKindFor", js.FuncOf(jsApiErrorKindFor))
+	js.Global().Set("URnetworkApiErrorRetryAfterMillisFor", js.FuncOf(jsApiErrorRetryAfterMillisFor))
 	registerSnExports()
 	registerBittensorWalletExports()
 

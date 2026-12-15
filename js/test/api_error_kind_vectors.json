@@ -1,0 +1,23 @@
+{
+  "comment": "The kind of an api call's failure (sdk api_error_kind.go and its TypeScript twin, src/api_error_kind.ts), for each failure both can meet. A failure: keyed, the call's operation ended without a definitive answer (Go connect.ErrIdempotentOperationFailed, TypeScript IdempotentOperationFailedError) with this last outcome; otherwise the call's own error. status with code and retry_after_seconds is a server's answer; timeout is a request that got no answer in time; network one that got no answer otherwise; not_sent one refused before sending (in TypeScript, the client's own token source refused; it reads its token once, before the first request of an operation, so a keyed not_sent is Go only). Both suites replay every vector they can build.",
+  "vectors": [
+    {"name": "no failure", "failure": null, "kind": "", "retry_after_millis": 0},
+    {"name": "the deadline passed between requests", "failure": {"keyed": true}, "kind": "outcome_unknown", "retry_after_millis": 0},
+    {"name": "a copy ended without an answer", "failure": {"keyed": true, "status": 409, "code": "idempotency_outcome_unknown"}, "kind": "outcome_unknown", "retry_after_millis": 0},
+    {"name": "another copy in progress at the deadline", "failure": {"keyed": true, "status": 409, "code": "idempotency_in_progress", "retry_after_seconds": 1}, "kind": "in_progress", "retry_after_millis": 1000},
+    {"name": "the last request timed out", "failure": {"keyed": true, "timeout": true}, "kind": "in_progress", "retry_after_millis": 0},
+    {"name": "the last request got no answer", "failure": {"keyed": true, "network": true}, "kind": "outcome_unknown", "retry_after_millis": 0},
+    {"name": "the store of keys is unavailable", "failure": {"status": 503, "code": "idempotency_unavailable", "retry_after_seconds": 1}, "kind": "retry_shortly", "retry_after_millis": 1000},
+    {"name": "a 503 without a code", "failure": {"status": 503}, "kind": "retry_shortly", "retry_after_millis": 0},
+    {"name": "in progress when the caller ended the call", "failure": {"status": 409, "code": "idempotency_in_progress", "retry_after_seconds": 1}, "kind": "in_progress", "retry_after_millis": 1000},
+    {"name": "a key reused for another request", "failure": {"status": 422, "code": "idempotency_key_reused"}, "kind": "failed", "retry_after_millis": 0},
+    {"name": "the session limit", "failure": {"status": 409, "code": "session_limit_reached"}, "kind": "failed", "retry_after_millis": 0},
+    {"name": "a refusal without a result", "failure": {"status": 400}, "kind": "failed", "retry_after_millis": 0},
+    {"name": "a rate limit", "failure": {"status": 429, "retry_after_seconds": 30}, "kind": "failed", "retry_after_millis": 30000},
+    {"name": "a server error", "failure": {"status": 500}, "kind": "failed", "retry_after_millis": 0},
+    {"name": "a call without a key timed out", "failure": {"timeout": true}, "kind": "failed", "retry_after_millis": 0},
+    {"name": "a call without a key got no answer", "failure": {"network": true}, "kind": "failed", "retry_after_millis": 0},
+    {"name": "refused before sending", "failure": {"not_sent": true}, "kind": "not_sent", "retry_after_millis": 0},
+    {"name": "refused before sending after a request that was sent", "failure": {"keyed": true, "not_sent": true}, "kind": "outcome_unknown", "retry_after_millis": 0}
+  ]
+}

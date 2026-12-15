@@ -104,9 +104,26 @@ type Api struct {
 	// the operations whose POSTs carry an idempotency key: one per call of a
 	// keyed route, which the app makes for each action it starts; inside the
 	// call, a request whose outcome is unknown is retried with the call's key
-	// until its deadline, the strategy's request budget, when the call ends as
-	// it did before keys (connect api_idempotency.go)
+	// until its deadline (defaultApiIdempotentOperationSettings), when the
+	// call fails with its outcome unknown (connect api_idempotency.go)
 	idempotentOperationSettings *connect.IdempotentOperationSettings
+	// the sign-ups whose answer was lost, kept to resume with their keys
+	// (api_sign_up_resume.go)
+	signUps *apiSignUps
+}
+
+// The settings of the api's keyed operations (connect api_idempotency.go), a
+// new instance on every call: connect's defaults, whose deadline is a minute.
+// The server holds the claim of a key's first copy for a minute (server
+// router/idempotency.go ClaimTimeout, which assumes the clients' one minute
+// operation), so a keyed call waits out a first copy that runs long, rather
+// than ending at the strategy's request budget (15 s) while it still runs,
+// when the person's natural retry would run beside it. The deadline still ends
+// before the server's shortest record of a key's answer (5 minutes). Each
+// request of the operation keeps the strategy's request budget
+// (RequestTimeout), as a plain request does.
+func defaultApiIdempotentOperationSettings() *connect.IdempotentOperationSettings {
+	return connect.DefaultIdempotentOperationSettings()
 }
 
 // Delivers at most one terminal result. Marking delivery before entering the
@@ -190,7 +207,8 @@ func newApi(
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
 		signOutSettings:                 defaultApiSignOutSettings(),
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
-		idempotentOperationSettings:     clientStrategy.IdempotentOperationSettings(),
+		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
+		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
@@ -1012,19 +1030,29 @@ type NetworkCreateResultError struct {
 	Message string `json:"message"`
 }
 
-// One call is one operation: a request whose answer is lost is retried with
-// the call's idempotency key, and is answered with the network the first
-// request created, its token and a seedphrase sign-up's phrase included,
-// rather than making a second network for a seedphrase sign-up, which loses
-// the first phrase with its answer, or refusing any other sign-up's retry with
-// a 409. A user who tries again calls again, with a new key.
+// A request whose answer is lost is retried with the sign-up's idempotency
+// key, and is answered with the network the first request created, its token
+// and a seedphrase sign-up's phrase included, rather than making a second
+// network for a seedphrase sign-up, which loses the first phrase with its
+// answer, or refusing any other sign-up's retry because the name or the
+// account is taken. A sign-up whose outcome is still unknown when the call
+// ends keeps its key until a definitive answer (api_sign_up_resume.go): the
+// next call for the same sign-up sends the first request again with it, a
+// seedphrase sign-up's after a restart too, and is answered with what the
+// first request did. A different sign-up, or one past its wait, gets a new
+// key.
 func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback NetworkCreateCallback) {
 	networkCreate = networkCreateArgsWithNormalAcquisition(self.networkCreateArgsWithMailLocale(networkCreate))
 	runAsyncApiRequest[*NetworkCreateResult](callback, func(callback connect.ApiCallback[*NetworkCreateResult]) {
+		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
+		signUp, requestArgs, storeErr := self.signUps.begin(networkCreate, operation.Key())
+		if storeErr != nil {
+			self.logger().Infof("[api]the sign-up was not saved to resume after a restart: %s\n", storeErr)
+		}
 		// the key sits under the refusal readers, so it sees the transport's
-		// own outcome
-		httpPostRaw := sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()))
-		if networkCreate != nil && networkCreate.ResultErrors {
+		// own outcome; every request carries the sign-up's key
+		httpPostRaw := sessionLimitRefusalHttpPostRaw(operation.HttpPostRaw(signUp.httpPostRaw(self.getHttpPostRaw())))
+		if requestArgs != nil && requestArgs.ResultErrors {
 			// a coded refusal keeps its 401, with the result as the body
 			httpPostRaw = codedRefusalResult(httpPostRaw)
 		}
@@ -1032,10 +1060,16 @@ func (self *Api) NetworkCreate(networkCreate *NetworkCreateArgs, callback Networ
 			self.ctx,
 			httpPostRaw,
 			fmt.Sprintf("%s/auth/network-create", self.apiUrl),
-			networkCreate,
+			requestArgs,
 			self.GetByJwt(),
 			&NetworkCreateResult{},
-			callback,
+			connect.NewApiCallback[*NetworkCreateResult](func(result *NetworkCreateResult, err error) {
+				// a definitive answer ends the sign-up before the app hears it
+				if storeErr := self.signUps.end(signUp, err); storeErr != nil {
+					self.logger().Infof("[api]the ended sign-up was not removed from storage: %s\n", storeErr)
+				}
+				callback.Result(result, err)
+			}),
 		)
 	})
 }

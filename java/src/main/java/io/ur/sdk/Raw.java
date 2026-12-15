@@ -23,6 +23,8 @@ public interface Raw extends Library {
   interface urnet_auth_email_change_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_email_change_cancel_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_email_change_confirm_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_auth_email_change_confirm_recheck_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_auth_email_change_recheck_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_email_change_status_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_login_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_auth_login_with_password_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -256,6 +258,7 @@ public interface Raw extends Library {
   interface urnet_sn_wallet_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sn_wallet_disconnect_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sn_wallet_disconnect_code_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sn_wallet_disconnect_recheck_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_solana_payment_intent_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_stripe_create_checkout_session_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_stripe_create_customer_portal_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -396,8 +399,10 @@ public interface Raw extends Library {
   void urnet_api_auth_code_create(long a0, String a1, urnet_auth_code_create_cb a2, Pointer a3);
   void urnet_api_auth_code_login(long a0, String a1, urnet_auth_code_login_cb a2, Pointer a3);
   void urnet_api_auth_email_change(long a0, String a1, urnet_auth_email_change_cb a2, Pointer a3);
+  void urnet_api_auth_email_change_and_recheck(long a0, String a1, urnet_auth_email_change_recheck_cb a2, Pointer a3);
   void urnet_api_auth_email_change_cancel(long a0, urnet_auth_email_change_cancel_cb a1, Pointer a2);
   void urnet_api_auth_email_change_confirm(long a0, String a1, urnet_auth_email_change_confirm_cb a2, Pointer a3);
+  void urnet_api_auth_email_change_confirm_and_recheck(long a0, String a1, String a2, urnet_auth_email_change_confirm_recheck_cb a3, Pointer a4);
   void urnet_api_auth_email_change_status(long a0, urnet_auth_email_change_status_cb a1, Pointer a2);
   void urnet_api_auth_login(long a0, String a1, urnet_auth_login_cb a2, Pointer a3);
   void urnet_api_auth_login_with_password(long a0, String a1, urnet_auth_login_with_password_cb a2, Pointer a3);
@@ -489,6 +494,7 @@ public interface Raw extends Library {
   long urnet_api_open_points_leaderboard_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);
   long urnet_api_open_referral_code_view_controller(long a0);
+  Pointer urnet_api_pending_sign_up(long a0, byte a1);
   void urnet_api_redeem_balance_code(long a0, String a1, urnet_redeem_balance_code_cb a2, Pointer a3);
   void urnet_api_redeem_balance_code_and_classify(long a0, String a1, urnet_redeem_balance_code_and_classify_cb a2, Pointer a3);
   void urnet_api_refresh_jwt(long a0, urnet_refresh_jwt_cb a1, Pointer a2);
@@ -537,6 +543,7 @@ public interface Raw extends Library {
   void urnet_api_sn_top_me(long a0, urnet_sn_top_me_cb a1, Pointer a2);
   void urnet_api_sn_validate_wallet(long a0, String a1, urnet_sn_validate_wallet_cb a2, Pointer a3);
   void urnet_api_sn_wallet_disconnect(long a0, String a1, urnet_sn_wallet_disconnect_cb a2, Pointer a3);
+  void urnet_api_sn_wallet_disconnect_and_recheck(long a0, String a1, urnet_sn_wallet_disconnect_recheck_cb a2, Pointer a3);
   void urnet_api_sn_wallet_disconnect_code(long a0, urnet_sn_wallet_disconnect_code_cb a1, Pointer a2);
   Pointer urnet_api_sn_wallet_mapping_challenge_sync(long a0, String a1, PointerByReference a2);
   void urnet_api_start_jwt_refresh(long a0);
@@ -1929,6 +1936,8 @@ public interface Raw extends Library {
   Pointer urnet_account_points_payment_sums_of(String a0, String a1);
   Pointer urnet_account_points_sums_of(String a0);
   double urnet_alpha_from_rao(long a0);
+  Pointer urnet_api_error_kind_for(String a0);
+  long urnet_api_error_retry_after_millis_for(String a0);
   byte urnet_auth_email_change_error_ends_request(String a0);
   Pointer urnet_balance_code_redeem_classification_for(String a0, String a1, String a2);
   void urnet_bittensor_convert_estimate(String a0, String a1, long a2, urnet_bittensor_convert_estimate_cb a3, Pointer a4);
@@ -2007,6 +2016,7 @@ public interface Raw extends Library {
   Pointer urnet_default_proxy_device_settings();
   Pointer urnet_default_referral_snapshot();
   Pointer urnet_default_sign_in_methods();
+  Pointer urnet_default_sign_up_resume_settings();
   Pointer urnet_default_sn_chain_settings();
   long urnet_default_transport_mode_priority(String a0);
   Pointer urnet_default_transport_settings();

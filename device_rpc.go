@@ -5538,7 +5538,8 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 			}
 			return httpResponse.BodyBytes, httpResponse.toError()
 		case <-requestCtx.Done():
-			return nil, fmt.Errorf("Done")
+			// forwarded, so the device process's copy may still run
+			return nil, &deviceRemoteHttpDoneError{cause: requestCtx.Err()}
 		}
 	} else {
 		if self.settings.RequireRemoteApi {
@@ -5641,7 +5642,8 @@ func (self *DeviceRemote) httpGetRaw(ctx context.Context, requestUrl string, byJ
 			}
 			return httpResponse.BodyBytes, httpResponse.toError()
 		case <-requestCtx.Done():
-			return nil, fmt.Errorf("Done")
+			// forwarded, so the device process's copy may still run
+			return nil, &deviceRemoteHttpDoneError{cause: requestCtx.Err()}
 		}
 	} else {
 		if self.settings.RequireRemoteApi {
@@ -10530,32 +10532,80 @@ func newDeviceRemoteHttpResponseWithLimit(requestId connect.Id, bodyBytes []byte
 		if limited, limitedOk := err.(*connect.HttpRateLimitedError); limitedOk && limited.Refusal != nil {
 			status, ok = limited.Refusal, true
 		}
-		if ok && len(status.Body) <= maxBodyBytes {
+		if ok && status != nil && len(status.Body) <= maxBodyBytes {
 			httpResponse.Error.StatusCode = status.StatusCode
 			httpResponse.Error.Status = status.Status
 			httpResponse.Error.Body = status.Body
+			httpResponse.Error.RetryAfterMillis = status.RetryAfter.Milliseconds()
+		} else if !ok && !apiErrorHoldsNilPointer(err) {
+			// what the remote's api reads from a failure's type
+			// (api_error_kind.go): a request that timed out may still run,
+			// and one refused before sending never reached the server
+			httpResponse.Error.TimedOut = apiErrorTimedOut(err)
+			httpResponse.Error.NotSent = apiErrorNotSent(err)
 		}
 	}
 	return httpResponse
 }
 
 // An answer the server gave is the same typed connect.HttpStatusError a direct
-// request returns, so the remote's API reads the same verdict: a 401 rejects
-// its credential with the structured code as the cause, a 202 carries its
-// body. Every other failure, and an answer from a device process that
-// predates the status fields, is the untyped message, as before.
+// request returns, with its Retry-After, so the remote's API reads the same
+// verdict: a 401 rejects its credential with the structured code as the
+// cause, a 202 carries its body, and its operation waits as the server asked.
+// A failure without an answer keeps what its type said (SDK-A1): a timeout is
+// an error that reports Timeout(), so an operation that ends on it reads as
+// in progress, and a refusal before sending is a connect.RequestNotSentError.
+// Every other failure, and an answer from a device process that predates the
+// fields, is the untyped message, as before.
 func (self *DeviceRemoteHttpResponse) toError() error {
 	if self.Error != nil {
-		if self.Error.StatusCode != 0 {
+		switch {
+		case self.Error.StatusCode != 0:
 			return &connect.HttpStatusError{
 				StatusCode: self.Error.StatusCode,
 				Status:     self.Error.Status,
 				Body:       self.Error.Body,
+				RetryAfter: time.Duration(self.Error.RetryAfterMillis) * time.Millisecond,
 			}
+		case self.Error.NotSent:
+			return &connect.RequestNotSentError{Err: errors.New(self.Error.Error)}
+		case self.Error.TimedOut:
+			return &deviceRemoteHttpTimeoutError{message: self.Error.Error}
 		}
 		return fmt.Errorf("%s", self.Error.Error)
 	}
 	return nil
+}
+
+// A forwarded request that timed out in the device process, as its text: it
+// reports Timeout(), as the device process's own error did.
+type deviceRemoteHttpTimeoutError struct {
+	message string
+}
+
+func (self *deviceRemoteHttpTimeoutError) Error() string {
+	return self.message
+}
+
+func (self *deviceRemoteHttpTimeoutError) Timeout() bool {
+	return true
+}
+
+// A forwarded request whose answer the remote stopped waiting for: its
+// context ended (cause), while the device process's copy may still run. The
+// text stays "Done", as before; errors.Is sees the context's error, so an
+// operation that ends on its deadline here reads as in progress, not as an
+// outcome whose copy ended.
+type deviceRemoteHttpDoneError struct {
+	cause error
+}
+
+func (self *deviceRemoteHttpDoneError) Error() string {
+	return "Done"
+}
+
+func (self *deviceRemoteHttpDoneError) Unwrap() error {
+	return self.cause
 }
 
 //gomobile:noexport
@@ -10567,6 +10617,12 @@ type DeviceRemoteHttpResponseError struct {
 	StatusCode int
 	Status     string
 	Body       []byte
+	// the answer's Retry-After, in milliseconds; 0 for none
+	RetryAfterMillis int64
+	// a request that got no answer: it timed out, so it may still run, or it
+	// was refused before any of it was sent
+	TimedOut bool
+	NotSent  bool
 }
 
 type deviceLocalRpcManager struct {

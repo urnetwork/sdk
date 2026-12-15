@@ -22,6 +22,8 @@ module URnetwork
       callback :urnet_auth_email_change_cb, [:pointer, :string, :string], :void
       callback :urnet_auth_email_change_cancel_cb, [:pointer, :string, :string], :void
       callback :urnet_auth_email_change_confirm_cb, [:pointer, :string, :string], :void
+      callback :urnet_auth_email_change_confirm_recheck_cb, [:pointer, :string, :string], :void
+      callback :urnet_auth_email_change_recheck_cb, [:pointer, :string, :string], :void
       callback :urnet_auth_email_change_status_cb, [:pointer, :string, :string], :void
       callback :urnet_auth_login_cb, [:pointer, :string, :string], :void
       callback :urnet_auth_login_with_password_cb, [:pointer, :string, :string], :void
@@ -255,6 +257,7 @@ module URnetwork
       callback :urnet_sn_wallet_change_cb, [:pointer, :string], :void
       callback :urnet_sn_wallet_disconnect_cb, [:pointer, :string, :string], :void
       callback :urnet_sn_wallet_disconnect_code_cb, [:pointer, :string, :string], :void
+      callback :urnet_sn_wallet_disconnect_recheck_cb, [:pointer, :string, :string], :void
       callback :urnet_solana_payment_intent_cb, [:pointer, :string, :string], :void
       callback :urnet_stripe_create_checkout_session_cb, [:pointer, :string, :string], :void
       callback :urnet_stripe_create_customer_portal_cb, [:pointer, :string, :string], :void
@@ -395,8 +398,10 @@ module URnetwork
       attach_function :urnet_api_auth_code_create, [:uint64, :string, :urnet_auth_code_create_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_auth_code_login, [:uint64, :string, :urnet_auth_code_login_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_auth_email_change, [:uint64, :string, :urnet_auth_email_change_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_auth_email_change_and_recheck, [:uint64, :string, :urnet_auth_email_change_recheck_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_auth_email_change_cancel, [:uint64, :urnet_auth_email_change_cancel_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_auth_email_change_confirm, [:uint64, :string, :urnet_auth_email_change_confirm_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_auth_email_change_confirm_and_recheck, [:uint64, :string, :string, :urnet_auth_email_change_confirm_recheck_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_auth_email_change_status, [:uint64, :urnet_auth_email_change_status_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_auth_login, [:uint64, :string, :urnet_auth_login_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_auth_login_with_password, [:uint64, :string, :urnet_auth_login_with_password_cb, :pointer], :void, blocking: true
@@ -488,6 +493,7 @@ module URnetwork
       attach_function :urnet_api_open_points_leaderboard_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_pro_features_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_referral_code_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_pending_sign_up, [:uint64, :bool], :pointer, blocking: true
       attach_function :urnet_api_redeem_balance_code, [:uint64, :string, :urnet_redeem_balance_code_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_redeem_balance_code_and_classify, [:uint64, :string, :urnet_redeem_balance_code_and_classify_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_refresh_jwt, [:uint64, :urnet_refresh_jwt_cb, :pointer], :void, blocking: true
@@ -536,6 +542,7 @@ module URnetwork
       attach_function :urnet_api_sn_top_me, [:uint64, :urnet_sn_top_me_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_sn_validate_wallet, [:uint64, :string, :urnet_sn_validate_wallet_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_sn_wallet_disconnect, [:uint64, :string, :urnet_sn_wallet_disconnect_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_sn_wallet_disconnect_and_recheck, [:uint64, :string, :urnet_sn_wallet_disconnect_recheck_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_sn_wallet_disconnect_code, [:uint64, :urnet_sn_wallet_disconnect_code_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_sn_wallet_mapping_challenge_sync, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_api_start_jwt_refresh, [:uint64], :void, blocking: true
@@ -1928,6 +1935,8 @@ module URnetwork
       attach_function :urnet_account_points_payment_sums_of, [:string, :string], :pointer, blocking: true
       attach_function :urnet_account_points_sums_of, [:string], :pointer, blocking: true
       attach_function :urnet_alpha_from_rao, [:int64], :double, blocking: true
+      attach_function :urnet_api_error_kind_for, [:string], :pointer, blocking: true
+      attach_function :urnet_api_error_retry_after_millis_for, [:string], :int64, blocking: true
       attach_function :urnet_auth_email_change_error_ends_request, [:string], :bool, blocking: true
       attach_function :urnet_balance_code_redeem_classification_for, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_bittensor_convert_estimate, [:string, :string, :int64, :urnet_bittensor_convert_estimate_cb, :pointer], :void, blocking: true
@@ -2006,6 +2015,7 @@ module URnetwork
       attach_function :urnet_default_proxy_device_settings, [], :pointer, blocking: true
       attach_function :urnet_default_referral_snapshot, [], :pointer, blocking: true
       attach_function :urnet_default_sign_in_methods, [], :pointer, blocking: true
+      attach_function :urnet_default_sign_up_resume_settings, [], :pointer, blocking: true
       attach_function :urnet_default_sn_chain_settings, [], :pointer, blocking: true
       attach_function :urnet_default_transport_mode_priority, [:string], :int64, blocking: true
       attach_function :urnet_default_transport_settings, [], :pointer, blocking: true

@@ -11,6 +11,12 @@
  *   your ui thread. do not destroy state captured by a listener while a
  *   callback may be in flight.
  * - functions that can fail throw urnet::Error.
+ * - an error parameter (apiErrorKindFor) takes a callback's error, or an
+ *   urnet::Error's what(), as it was handed out: the sdk reads the error it
+ *   handed out under that text. Classify an error in its callback, on the
+ *   sdk's thread, and carry the kind rather than the text: the sdk keeps the
+ *   256 most recent errors that have a kind or a wait (any other error is
+ *   "failed" either way), and only those this process handed out.
  * - a std::string result marked "error id" is empty on success, else the id
  *   of the refusal, or ErrorIdInternal when the call could not run.
  */
@@ -164,6 +170,11 @@ inline constexpr const char* AdvancedSummaryKindFixedIpBackup = "fixed_ip_backup
 inline constexpr const char* AdvancedSummaryKindProviders = "providers";
 inline constexpr const char* AdvancedSummaryKindResidentialOnly = "residential_only";
 inline constexpr const char* AdvancedSummaryKindUniqueIp = "unique_ip";
+inline constexpr const char* ApiErrorKindFailed = "failed";
+inline constexpr const char* ApiErrorKindInProgress = "in_progress";
+inline constexpr const char* ApiErrorKindNotSent = "not_sent";
+inline constexpr const char* ApiErrorKindOutcomeUnknown = "outcome_unknown";
+inline constexpr const char* ApiErrorKindRetryShortly = "retry_shortly";
 inline constexpr const char* AppProviderStatusOff = "off";
 inline constexpr const char* AppProviderStatusRunning = "running";
 inline constexpr const char* AppProviderStatusStarting = "starting";
@@ -804,7 +815,10 @@ inline constexpr const char* ProductUpdatesEmailErrorEmailLogin = "email_login";
 inline constexpr const char* ProductUpdatesEmailErrorEmpty = "empty";
 inline constexpr const char* ProductUpdatesEmailErrorFailed = "failed";
 inline constexpr const char* ProductUpdatesEmailErrorInvalid = "invalid";
+inline constexpr const char* ProductUpdatesEmailErrorNotSent = "not_sent";
+inline constexpr const char* ProductUpdatesEmailErrorOutcomeUnknown = "outcome_unknown";
 inline constexpr const char* ProductUpdatesEmailErrorRateLimited = "rate_limited";
+inline constexpr const char* ProductUpdatesEmailErrorRetryShortly = "retry_shortly";
 inline constexpr const char* ProductUpdatesSurfacePrompt = "prompt";
 inline constexpr const char* ProductUpdatesSurfaceSettings = "settings";
 inline constexpr const char* ProvideControlModeAlways = "always";
@@ -920,6 +934,9 @@ inline constexpr const char* PurchaseReportStatusPending = "pending";
 inline constexpr const char* PurchaseReportStatusWrongNetwork = "wrong_network";
 inline constexpr const char* RankModeQuality = "quality";
 inline constexpr const char* RankModeSpeed = "speed";
+inline constexpr const char* RecheckOutcomeDone = "done";
+inline constexpr const char* RecheckOutcomeNotDone = "not_done";
+inline constexpr const char* RecheckOutcomeUnknown = "outcome_unknown";
 inline constexpr const char* ReengageAutoConnectAlwaysOn = "always_on";
 inline constexpr const char* ReengageAutoConnectLaunchAtStartup = "launch_at_startup";
 inline constexpr const char* ReengageAutoConnectOnDemand = "on_demand";
@@ -1016,13 +1033,17 @@ inline constexpr const char* SnErrorCodeClaimFailed = "claim_failed";
 inline constexpr const char* SnErrorCodeConnectWalletFirst = "connect_wallet_first";
 inline constexpr const char* SnErrorCodeCtfUnavailable = "ctf_unavailable";
 inline constexpr const char* SnErrorCodeExpired = "claims_for_epoch_expired";
+inline constexpr const char* SnErrorCodeInProgress = "in_progress";
 inline constexpr const char* SnErrorCodeInvalidAddress = "invalid_ss58_address";
 inline constexpr const char* SnErrorCodeLedgerUnavailable = "ledger_unavailable";
 inline constexpr const char* SnErrorCodeLocalState = "local_state_unavailable";
 inline constexpr const char* SnErrorCodeNeedsGas = "needs_gas";
 inline constexpr const char* SnErrorCodeNetworkOwnerOnly = "network_owner_only";
 inline constexpr const char* SnErrorCodeNotClaimable = "not_claimable";
+inline constexpr const char* SnErrorCodeNotSent = "not_sent";
+inline constexpr const char* SnErrorCodeOutcomeUnknown = "outcome_unknown";
 inline constexpr const char* SnErrorCodeProofMismatch = "proof_mismatch";
+inline constexpr const char* SnErrorCodeRetryShortly = "retry_shortly";
 inline constexpr const char* SnErrorCodeServer = "server_error";
 inline constexpr const char* SnErrorCodeSignatureMismatch = "signature_mismatch";
 inline constexpr const char* SnErrorCodeWalletBlocked = "wallet_blocked";
@@ -1367,7 +1388,9 @@ struct AuthEmailChangeError;
 struct AuthEmailChangeCancelResult;
 struct AuthEmailChangeConfirmArgs;
 struct AuthEmailChangeConfirmResult;
+struct AuthEmailChangeConfirmRecheck;
 struct AuthEmailChangeResult;
+struct AuthEmailChangeRecheck;
 struct AuthEmailChangeStatusResult;
 struct AuthLoginArgs;
 struct AuthLoginResultError;
@@ -1643,6 +1666,7 @@ struct PacketStats;
 struct PaySheetDisclosure;
 struct PaymentFailedNotice;
 struct PaymentPastDue;
+struct PendingSignUp;
 struct PointsLeaderboardError;
 struct PointsLeaderboardKey;
 struct PointsLeaderboardRow;
@@ -1725,6 +1749,7 @@ struct SetPointsLeaderboardPublicArgs;
 struct SetPointsLeaderboardPublicError;
 struct SetPointsLeaderboardPublicResult;
 struct SignInMethodsResult;
+struct SignUpResumeSettings;
 struct SnClaimNowResult;
 struct SnClaimRelayAccount;
 struct SnClaimRelayClaimNowArgs;
@@ -1780,6 +1805,7 @@ struct SnValidateWalletResult;
 struct SnWalletDisconnectError;
 struct SnWalletDisconnectCodeResult;
 struct SnWalletDisconnectResult;
+struct SnWalletDisconnectRecheck;
 struct SnWalletMappingChallengeArgs;
 struct SnWalletMappingChallengeResult;
 struct SocketRead;
@@ -2316,11 +2342,25 @@ struct AuthEmailChangeConfirmResult {
 	std::optional<AuthEmailChangeError> error;
 };
 
+struct AuthEmailChangeConfirmRecheck {
+	std::string outcome{};
+	std::optional<AuthEmailChangeConfirmResult> result;
+	std::optional<std::string> error_kind;
+	std::optional<int64_t> retry_after_millis;
+};
+
 struct AuthEmailChangeResult {
 	std::optional<std::string> current_email;
 	std::optional<std::string> new_email;
 	std::optional<int64_t> expires_at_millis;
 	std::optional<AuthEmailChangeError> error;
+};
+
+struct AuthEmailChangeRecheck {
+	std::string outcome{};
+	std::optional<AuthEmailChangeResult> result;
+	std::optional<std::string> error_kind;
+	std::optional<int64_t> retry_after_millis;
 };
 
 struct AuthEmailChangeStatusResult {
@@ -2613,6 +2653,8 @@ struct BalanceCodeRedeemClassification {
 	int64_t added_byte_count{};
 	std::optional<RedeemBalanceCodePro> pro;
 	std::optional<std::string> refusal_message;
+	std::optional<std::string> error_kind;
+	std::optional<int64_t> retry_after_millis;
 };
 
 struct BittensorChallengeMessage {
@@ -4860,6 +4902,17 @@ struct PaymentPastDue {
 	std::optional<bool> first_charge;
 };
 
+struct PendingSignUp {
+	bool seedphrase{};
+	int64_t remaining_millis{};
+	int64_t start_time_millis{};
+	bool product_updates_opt_out{};
+	std::optional<std::string> referral_code;
+	bool has_balance_code{};
+	std::optional<std::string> user_auth;
+	std::optional<std::string> network_name;
+};
+
 struct PointsLeaderboardError {
 	std::string message{};
 };
@@ -5515,6 +5568,10 @@ struct SignInMethodsResult {
 	std::optional<StringList> methods;
 };
 
+struct SignUpResumeSettings {
+	int64_t resume_timeout_millis{};
+};
+
 struct SnClaimNowResult {
 	bool requested{};
 	std::optional<std::string> reason;
@@ -6089,6 +6146,13 @@ struct SnWalletDisconnectCodeResult {
 struct SnWalletDisconnectResult {
 	bool disconnected{};
 	std::optional<SnWalletDisconnectError> error;
+};
+
+struct SnWalletDisconnectRecheck {
+	std::string outcome{};
+	std::optional<SnWalletDisconnectResult> result;
+	std::optional<std::string> error_kind;
+	std::optional<int64_t> retry_after_millis;
 };
 
 struct SnWalletMappingChallengeArgs {
@@ -6765,8 +6829,12 @@ inline void to_json(nlohmann::json& j, const AuthEmailChangeConfirmArgs& v);
 inline void from_json(const nlohmann::json& j, AuthEmailChangeConfirmArgs& v);
 inline void to_json(nlohmann::json& j, const AuthEmailChangeConfirmResult& v);
 inline void from_json(const nlohmann::json& j, AuthEmailChangeConfirmResult& v);
+inline void to_json(nlohmann::json& j, const AuthEmailChangeConfirmRecheck& v);
+inline void from_json(const nlohmann::json& j, AuthEmailChangeConfirmRecheck& v);
 inline void to_json(nlohmann::json& j, const AuthEmailChangeResult& v);
 inline void from_json(const nlohmann::json& j, AuthEmailChangeResult& v);
+inline void to_json(nlohmann::json& j, const AuthEmailChangeRecheck& v);
+inline void from_json(const nlohmann::json& j, AuthEmailChangeRecheck& v);
 inline void to_json(nlohmann::json& j, const AuthEmailChangeStatusResult& v);
 inline void from_json(const nlohmann::json& j, AuthEmailChangeStatusResult& v);
 inline void to_json(nlohmann::json& j, const AuthLoginArgs& v);
@@ -7317,6 +7385,8 @@ inline void to_json(nlohmann::json& j, const PaymentFailedNotice& v);
 inline void from_json(const nlohmann::json& j, PaymentFailedNotice& v);
 inline void to_json(nlohmann::json& j, const PaymentPastDue& v);
 inline void from_json(const nlohmann::json& j, PaymentPastDue& v);
+inline void to_json(nlohmann::json& j, const PendingSignUp& v);
+inline void from_json(const nlohmann::json& j, PendingSignUp& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardError& v);
 inline void from_json(const nlohmann::json& j, PointsLeaderboardError& v);
 inline void to_json(nlohmann::json& j, const PointsLeaderboardKey& v);
@@ -7481,6 +7551,8 @@ inline void to_json(nlohmann::json& j, const SetPointsLeaderboardPublicResult& v
 inline void from_json(const nlohmann::json& j, SetPointsLeaderboardPublicResult& v);
 inline void to_json(nlohmann::json& j, const SignInMethodsResult& v);
 inline void from_json(const nlohmann::json& j, SignInMethodsResult& v);
+inline void to_json(nlohmann::json& j, const SignUpResumeSettings& v);
+inline void from_json(const nlohmann::json& j, SignUpResumeSettings& v);
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v);
 inline void from_json(const nlohmann::json& j, SnClaimNowResult& v);
 inline void to_json(nlohmann::json& j, const SnClaimRelayAccount& v);
@@ -7591,6 +7663,8 @@ inline void to_json(nlohmann::json& j, const SnWalletDisconnectCodeResult& v);
 inline void from_json(const nlohmann::json& j, SnWalletDisconnectCodeResult& v);
 inline void to_json(nlohmann::json& j, const SnWalletDisconnectResult& v);
 inline void from_json(const nlohmann::json& j, SnWalletDisconnectResult& v);
+inline void to_json(nlohmann::json& j, const SnWalletDisconnectRecheck& v);
+inline void from_json(const nlohmann::json& j, SnWalletDisconnectRecheck& v);
 inline void to_json(nlohmann::json& j, const SnWalletMappingChallengeArgs& v);
 inline void from_json(const nlohmann::json& j, SnWalletMappingChallengeArgs& v);
 inline void to_json(nlohmann::json& j, const SnWalletMappingChallengeResult& v);
@@ -9448,6 +9522,43 @@ inline void from_json(const nlohmann::json& j, AuthEmailChangeConfirmResult& v) 
 	}
 }
 
+inline void to_json(nlohmann::json& j, const AuthEmailChangeConfirmRecheck& v) {
+	j = nlohmann::json::object();
+	j["outcome"] = v.outcome;
+	if (v.result) {
+		j["result"] = *v.result;
+	}
+	if (v.error_kind) {
+		j["error_kind"] = *v.error_kind;
+	}
+	if (v.retry_after_millis) {
+		j["retry_after_millis"] = *v.retry_after_millis;
+	}
+}
+inline void from_json(const nlohmann::json& j, AuthEmailChangeConfirmRecheck& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
+		it->get_to(v.outcome);
+	}
+	if (auto it = j.find("result"); it != j.end() && !it->is_null()) {
+		AuthEmailChangeConfirmResult tmp{};
+		it->get_to(tmp);
+		v.result = std::move(tmp);
+	}
+	if (auto it = j.find("error_kind"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.error_kind = std::move(tmp);
+	}
+	if (auto it = j.find("retry_after_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.retry_after_millis = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const AuthEmailChangeResult& v) {
 	j = nlohmann::json::object();
 	if (v.current_email) {
@@ -9486,6 +9597,43 @@ inline void from_json(const nlohmann::json& j, AuthEmailChangeResult& v) {
 		AuthEmailChangeError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const AuthEmailChangeRecheck& v) {
+	j = nlohmann::json::object();
+	j["outcome"] = v.outcome;
+	if (v.result) {
+		j["result"] = *v.result;
+	}
+	if (v.error_kind) {
+		j["error_kind"] = *v.error_kind;
+	}
+	if (v.retry_after_millis) {
+		j["retry_after_millis"] = *v.retry_after_millis;
+	}
+}
+inline void from_json(const nlohmann::json& j, AuthEmailChangeRecheck& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
+		it->get_to(v.outcome);
+	}
+	if (auto it = j.find("result"); it != j.end() && !it->is_null()) {
+		AuthEmailChangeResult tmp{};
+		it->get_to(tmp);
+		v.result = std::move(tmp);
+	}
+	if (auto it = j.find("error_kind"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.error_kind = std::move(tmp);
+	}
+	if (auto it = j.find("retry_after_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.retry_after_millis = std::move(tmp);
 	}
 }
 
@@ -11076,6 +11224,12 @@ inline void to_json(nlohmann::json& j, const BalanceCodeRedeemClassification& v)
 	if (v.refusal_message) {
 		j["refusal_message"] = *v.refusal_message;
 	}
+	if (v.error_kind) {
+		j["error_kind"] = *v.error_kind;
+	}
+	if (v.retry_after_millis) {
+		j["retry_after_millis"] = *v.retry_after_millis;
+	}
 }
 inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& v) {
 	if (!j.is_object()) {
@@ -11096,6 +11250,16 @@ inline void from_json(const nlohmann::json& j, BalanceCodeRedeemClassification& 
 		std::string tmp{};
 		it->get_to(tmp);
 		v.refusal_message = std::move(tmp);
+	}
+	if (auto it = j.find("error_kind"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.error_kind = std::move(tmp);
+	}
+	if (auto it = j.find("retry_after_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.retry_after_millis = std::move(tmp);
 	}
 }
 
@@ -21168,6 +21332,59 @@ inline void from_json(const nlohmann::json& j, PaymentPastDue& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const PendingSignUp& v) {
+	j = nlohmann::json::object();
+	j["seedphrase"] = v.seedphrase;
+	j["remaining_millis"] = v.remaining_millis;
+	j["start_time_millis"] = v.start_time_millis;
+	j["product_updates_opt_out"] = v.product_updates_opt_out;
+	if (v.referral_code) {
+		j["referral_code"] = *v.referral_code;
+	}
+	j["has_balance_code"] = v.has_balance_code;
+	if (v.user_auth) {
+		j["user_auth"] = *v.user_auth;
+	}
+	if (v.network_name) {
+		j["network_name"] = *v.network_name;
+	}
+}
+inline void from_json(const nlohmann::json& j, PendingSignUp& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("seedphrase"); it != j.end() && !it->is_null()) {
+		it->get_to(v.seedphrase);
+	}
+	if (auto it = j.find("remaining_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.remaining_millis);
+	}
+	if (auto it = j.find("start_time_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.start_time_millis);
+	}
+	if (auto it = j.find("product_updates_opt_out"); it != j.end() && !it->is_null()) {
+		it->get_to(v.product_updates_opt_out);
+	}
+	if (auto it = j.find("referral_code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.referral_code = std::move(tmp);
+	}
+	if (auto it = j.find("has_balance_code"); it != j.end() && !it->is_null()) {
+		it->get_to(v.has_balance_code);
+	}
+	if (auto it = j.find("user_auth"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.user_auth = std::move(tmp);
+	}
+	if (auto it = j.find("network_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.network_name = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const PointsLeaderboardError& v) {
 	j = nlohmann::json::object();
 	j["message"] = v.message;
@@ -24030,6 +24247,19 @@ inline void from_json(const nlohmann::json& j, SignInMethodsResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SignUpResumeSettings& v) {
+	j = nlohmann::json::object();
+	j["resume_timeout_millis"] = v.resume_timeout_millis;
+}
+inline void from_json(const nlohmann::json& j, SignUpResumeSettings& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("resume_timeout_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.resume_timeout_millis);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SnClaimNowResult& v) {
 	j = nlohmann::json::object();
 	j["requested"] = v.requested;
@@ -26698,6 +26928,43 @@ inline void from_json(const nlohmann::json& j, SnWalletDisconnectResult& v) {
 		SnWalletDisconnectError tmp{};
 		it->get_to(tmp);
 		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SnWalletDisconnectRecheck& v) {
+	j = nlohmann::json::object();
+	j["outcome"] = v.outcome;
+	if (v.result) {
+		j["result"] = *v.result;
+	}
+	if (v.error_kind) {
+		j["error_kind"] = *v.error_kind;
+	}
+	if (v.retry_after_millis) {
+		j["retry_after_millis"] = *v.retry_after_millis;
+	}
+}
+inline void from_json(const nlohmann::json& j, SnWalletDisconnectRecheck& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("outcome"); it != j.end() && !it->is_null()) {
+		it->get_to(v.outcome);
+	}
+	if (auto it = j.find("result"); it != j.end() && !it->is_null()) {
+		SnWalletDisconnectResult tmp{};
+		it->get_to(tmp);
+		v.result = std::move(tmp);
+	}
+	if (auto it = j.find("error_kind"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.error_kind = std::move(tmp);
+	}
+	if (auto it = j.find("retry_after_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.retry_after_millis = std::move(tmp);
 	}
 }
 
@@ -29401,6 +29668,8 @@ using AuthCodeLoginCallback = std::function<void(std::optional<AuthCodeLoginResu
 using AuthEmailChangeCallback = std::function<void(std::optional<AuthEmailChangeResult> result, std::optional<std::string> err_param)>;
 using AuthEmailChangeCancelCallback = std::function<void(std::optional<AuthEmailChangeCancelResult> result, std::optional<std::string> err_param)>;
 using AuthEmailChangeConfirmCallback = std::function<void(std::optional<AuthEmailChangeConfirmResult> result, std::optional<std::string> err_param)>;
+using AuthEmailChangeConfirmRecheckCallback = std::function<void(std::optional<AuthEmailChangeConfirmRecheck> result, std::optional<std::string> err_param)>;
+using AuthEmailChangeRecheckCallback = std::function<void(std::optional<AuthEmailChangeRecheck> result, std::optional<std::string> err_param)>;
 using AuthEmailChangeStatusCallback = std::function<void(std::optional<AuthEmailChangeStatusResult> result, std::optional<std::string> err_param)>;
 using AuthLoginCallback = std::function<void(std::optional<AuthLoginResult> result, std::optional<std::string> err_param)>;
 using AuthLoginWithPasswordCallback = std::function<void(std::optional<AuthLoginWithPasswordResult> result, std::optional<std::string> err_param)>;
@@ -29644,6 +29913,7 @@ using SnValidateWalletCallback = std::function<void(std::optional<SnValidateWall
 using SnWalletChangeListener = std::function<void(std::optional<SnWallet> wallet)>;
 using SnWalletDisconnectCallback = std::function<void(std::optional<SnWalletDisconnectResult> result, std::optional<std::string> err_param)>;
 using SnWalletDisconnectCodeCallback = std::function<void(std::optional<SnWalletDisconnectCodeResult> result, std::optional<std::string> err_param)>;
+using SnWalletDisconnectRecheckCallback = std::function<void(std::optional<SnWalletDisconnectRecheck> result, std::optional<std::string> err_param)>;
 using SolanaPaymentIntentCallback = std::function<void(std::optional<SolanaPaymentIntentResult> result, std::optional<std::string> err_param)>;
 using StripeCreateCheckoutSessionCallback = std::function<void(std::optional<StripeCreateCheckoutSessionResult> result, std::optional<std::string> err_param)>;
 using StripeCreateCustomerPortalCallback = std::function<void(std::optional<StripeCreateCustomerPortalResult> result, std::optional<std::string> err_param)>;
@@ -30004,8 +30274,10 @@ public:
 	void authCodeCreate(const std::optional<AuthCodeCreateArgs>& code_create_args, AuthCodeCreateCallback callback) const;
 	void authCodeLogin(const std::optional<AuthCodeLoginArgs>& args, AuthCodeLoginCallback callback) const;
 	void authEmailChange(const std::optional<AuthEmailChangeArgs>& args, AuthEmailChangeCallback callback) const;
+	void authEmailChangeAndRecheck(const std::optional<AuthEmailChangeArgs>& args, AuthEmailChangeRecheckCallback callback) const;
 	void authEmailChangeCancel(AuthEmailChangeCancelCallback callback) const;
 	void authEmailChangeConfirm(const std::optional<AuthEmailChangeConfirmArgs>& args, AuthEmailChangeConfirmCallback callback) const;
+	void authEmailChangeConfirmAndRecheck(const std::optional<AuthEmailChangeConfirmArgs>& args, const std::string& new_email, AuthEmailChangeConfirmRecheckCallback callback) const;
 	void authEmailChangeStatus(AuthEmailChangeStatusCallback callback) const;
 	void authLogin(const std::optional<AuthLoginArgs>& auth_login, AuthLoginCallback callback) const;
 	void authLoginWithPassword(const std::optional<AuthLoginWithPasswordArgs>& auth_login_with_password, AuthLoginWithPasswordCallback callback) const;
@@ -30097,6 +30369,7 @@ public:
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
 	ProFeaturesViewController openProFeaturesViewController() const;
 	ReferralCodeViewController openReferralCodeViewController() const;
+	std::optional<PendingSignUp> pendingSignUp(bool seedphrase) const;
 	void redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const;
 	void redeemBalanceCodeAndClassify(const std::string& secret, RedeemBalanceCodeAndClassifyCallback callback) const;
 	void refreshJwt(RefreshJwtCallback callback) const;
@@ -30145,6 +30418,7 @@ public:
 	void snTopMe(SnTopMeCallback callback) const;
 	void snValidateWallet(const std::string& address, SnValidateWalletCallback callback) const;
 	void snWalletDisconnect(const std::string& code, SnWalletDisconnectCallback callback) const;
+	void snWalletDisconnectAndRecheck(const std::string& code, SnWalletDisconnectRecheckCallback callback) const;
 	void snWalletDisconnectCode(SnWalletDisconnectCodeCallback callback) const;
 	std::optional<SnWalletMappingChallengeResult> snWalletMappingChallengeSync(const std::optional<SnWalletMappingChallengeArgs>& args) const;
 	void startJwtRefresh() const;
@@ -32439,6 +32713,78 @@ inline void oneshot_auth_email_change_confirm(void* user_data, const char* resul
 		std::optional<AuthEmailChangeConfirmResult> result_v;
 		if (result_json) {
 			result_v = parseJson<AuthEmailChangeConfirmResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_auth_email_change_confirm_recheck(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<AuthEmailChangeConfirmRecheckCallback*>(user_data);
+	try {
+		std::optional<AuthEmailChangeConfirmRecheck> result_v;
+		if (result_json) {
+			result_v = parseJson<AuthEmailChangeConfirmRecheck>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_auth_email_change_confirm_recheck(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<AuthEmailChangeConfirmRecheckCallback*>(user_data);
+	try {
+		std::optional<AuthEmailChangeConfirmRecheck> result_v;
+		if (result_json) {
+			result_v = parseJson<AuthEmailChangeConfirmRecheck>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_auth_email_change_recheck(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<AuthEmailChangeRecheckCallback*>(user_data);
+	try {
+		std::optional<AuthEmailChangeRecheck> result_v;
+		if (result_json) {
+			result_v = parseJson<AuthEmailChangeRecheck>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_auth_email_change_recheck(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<AuthEmailChangeRecheckCallback*>(user_data);
+	try {
+		std::optional<AuthEmailChangeRecheck> result_v;
+		if (result_json) {
+			result_v = parseJson<AuthEmailChangeRecheck>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -38902,6 +39248,42 @@ inline void oneshot_sn_wallet_disconnect_code(void* user_data, const char* resul
 	delete f;
 }
 
+inline void retained_sn_wallet_disconnect_recheck(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SnWalletDisconnectRecheckCallback*>(user_data);
+	try {
+		std::optional<SnWalletDisconnectRecheck> result_v;
+		if (result_json) {
+			result_v = parseJson<SnWalletDisconnectRecheck>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sn_wallet_disconnect_recheck(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SnWalletDisconnectRecheckCallback*>(user_data);
+	try {
+		std::optional<SnWalletDisconnectRecheck> result_v;
+		if (result_json) {
+			result_v = parseJson<SnWalletDisconnectRecheck>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_solana_payment_intent(void* user_data, const char* result_json, const char* err_param) {
 	auto* f = static_cast<SolanaPaymentIntentCallback*>(user_data);
 	try {
@@ -41823,6 +42205,16 @@ inline void Api::authEmailChange(const std::optional<AuthEmailChangeArgs>& args,
 	auto* callback_fn = callback ? new AuthEmailChangeCallback(std::move(callback)) : nullptr;
 	urnet_api_auth_email_change(handle(), args_c, callback_fn ? &detail::oneshot_auth_email_change : nullptr, callback_fn);
 }
+inline void Api::authEmailChangeAndRecheck(const std::optional<AuthEmailChangeArgs>& args, AuthEmailChangeRecheckCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new AuthEmailChangeRecheckCallback(std::move(callback)) : nullptr;
+	urnet_api_auth_email_change_and_recheck(handle(), args_c, callback_fn ? &detail::oneshot_auth_email_change_recheck : nullptr, callback_fn);
+}
 inline void Api::authEmailChangeCancel(AuthEmailChangeCancelCallback callback) const {
 	auto* callback_fn = callback ? new AuthEmailChangeCancelCallback(std::move(callback)) : nullptr;
 	urnet_api_auth_email_change_cancel(handle(), callback_fn ? &detail::oneshot_auth_email_change_cancel : nullptr, callback_fn);
@@ -41836,6 +42228,16 @@ inline void Api::authEmailChangeConfirm(const std::optional<AuthEmailChangeConfi
 	}
 	auto* callback_fn = callback ? new AuthEmailChangeConfirmCallback(std::move(callback)) : nullptr;
 	urnet_api_auth_email_change_confirm(handle(), args_c, callback_fn ? &detail::oneshot_auth_email_change_confirm : nullptr, callback_fn);
+}
+inline void Api::authEmailChangeConfirmAndRecheck(const std::optional<AuthEmailChangeConfirmArgs>& args, const std::string& new_email, AuthEmailChangeConfirmRecheckCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new AuthEmailChangeConfirmRecheckCallback(std::move(callback)) : nullptr;
+	urnet_api_auth_email_change_confirm_and_recheck(handle(), args_c, new_email.c_str(), callback_fn ? &detail::oneshot_auth_email_change_confirm_recheck : nullptr, callback_fn);
 }
 inline void Api::authEmailChangeStatus(AuthEmailChangeStatusCallback callback) const {
 	auto* callback_fn = callback ? new AuthEmailChangeStatusCallback(std::move(callback)) : nullptr;
@@ -42507,6 +42909,14 @@ inline ReferralCodeViewController Api::openReferralCodeViewController() const {
 	ReferralCodeViewController r(urnet_api_open_referral_code_view_controller(handle()));
 	return r;
 }
+inline std::optional<PendingSignUp> Api::pendingSignUp(bool seedphrase) const {
+	char* r_c = urnet_api_pending_sign_up(handle(), seedphrase);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PendingSignUp>(r_s->c_str());
+}
 inline void Api::redeemBalanceCode(const std::optional<RedeemBalanceCodeArgs>& args, RedeemBalanceCodeCallback callback) const {
 	std::string args_json;
 	const char* args_c = nullptr;
@@ -42943,6 +43353,10 @@ inline void Api::snValidateWallet(const std::string& address, SnValidateWalletCa
 inline void Api::snWalletDisconnect(const std::string& code, SnWalletDisconnectCallback callback) const {
 	auto* callback_fn = callback ? new SnWalletDisconnectCallback(std::move(callback)) : nullptr;
 	urnet_api_sn_wallet_disconnect(handle(), code.c_str(), callback_fn ? &detail::oneshot_sn_wallet_disconnect : nullptr, callback_fn);
+}
+inline void Api::snWalletDisconnectAndRecheck(const std::string& code, SnWalletDisconnectRecheckCallback callback) const {
+	auto* callback_fn = callback ? new SnWalletDisconnectRecheckCallback(std::move(callback)) : nullptr;
+	urnet_api_sn_wallet_disconnect_and_recheck(handle(), code.c_str(), callback_fn ? &detail::oneshot_sn_wallet_disconnect_recheck : nullptr, callback_fn);
 }
 inline void Api::snWalletDisconnectCode(SnWalletDisconnectCodeCallback callback) const {
 	auto* callback_fn = callback ? new SnWalletDisconnectCodeCallback(std::move(callback)) : nullptr;
@@ -49875,6 +50289,14 @@ inline double alphaFromRao(int64_t rao) {
 	double r = urnet_alpha_from_rao(rao);
 	return r;
 }
+inline std::string apiErrorKindFor(const std::optional<std::string>& err_param) {
+	char* r_c = urnet_api_error_kind_for(err_param ? err_param->c_str() : nullptr);
+	return detail::takeString(r_c);
+}
+inline int64_t apiErrorRetryAfterMillisFor(const std::optional<std::string>& err_param) {
+	int64_t r = urnet_api_error_retry_after_millis_for(err_param ? err_param->c_str() : nullptr);
+	return r;
+}
 inline bool authEmailChangeErrorEndsRequest(const std::optional<AuthEmailChangeError>& err_param) {
 	std::string err_param_json;
 	const char* err_param_c = nullptr;
@@ -50535,6 +50957,14 @@ inline std::optional<StringList> defaultSignInMethods() {
 		return std::nullopt;
 	}
 	return detail::parseJson<StringList>(r_s->c_str());
+}
+inline std::optional<SignUpResumeSettings> defaultSignUpResumeSettings() {
+	char* r_c = urnet_default_sign_up_resume_settings();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SignUpResumeSettings>(r_s->c_str());
 }
 inline std::optional<SnChainSettings> defaultSnChainSettings() {
 	char* r_c = urnet_default_sn_chain_settings();

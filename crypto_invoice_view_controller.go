@@ -149,9 +149,11 @@ type CryptoInvoiceState struct {
 	// a requote is in flight
 	Refreshing bool `json:"refreshing"`
 	// the last start or requote failure: a PurchaseErrorCode* value (for
-	// example PurchaseErrorCodeAssetUnavailable), "" for a transport failure
-	// or an answer that could not be read, with the server's or the
-	// transport's message
+	// example PurchaseErrorCodeAssetUnavailable) when the server refused, the
+	// kind of a call that failed (ApiErrorKind*: "outcome_unknown" and
+	// "in_progress" when it may have taken effect, so starting again returns
+	// the open invoice), or "" for an answer that could not be read. The
+	// message is the server's, or the call's for a log, never for display
 	ErrorCode    string `json:"error_code"`
 	ErrorMessage string `json:"error_message"`
 }
@@ -1010,7 +1012,9 @@ func (self *CryptoInvoiceViewController) intentStarted(generation int, networkId
 		applied = true
 		switch {
 		case err != nil:
-			self.failLocked("", err.Error())
+			// the failure's kind, which an app words; an unknown outcome may
+			// have opened the invoice, and starting again returns it
+			self.failLocked(ApiErrorKindFor(err), err.Error())
 		case result == nil:
 			self.failLocked("", "no invoice")
 		case result.Error != nil:
@@ -1046,7 +1050,8 @@ func (self *CryptoInvoiceViewController) requoteDone(generation int, result *Cry
 		self.state.Refreshing = false
 		switch {
 		case err != nil:
-			self.state.ErrorCode = ""
+			// the failure's kind, which an app words
+			self.state.ErrorCode = ApiErrorKindFor(err)
 			self.state.ErrorMessage = err.Error()
 		case result == nil:
 			self.state.ErrorCode = ""

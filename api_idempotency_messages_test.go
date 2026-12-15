@@ -22,6 +22,9 @@ type apiIdempotencyMessageTestCall struct {
 	path   string
 	answer string
 	call   func(ctx context.Context, api *Api) error
+	// a sign-up, whose key the call made again resumes while its outcome is
+	// unknown (api_sign_up_resume.go)
+	resumesItsKey bool
 }
 
 // The sign-in, password reset, email change, disconnect code, auth code and

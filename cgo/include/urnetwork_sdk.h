@@ -18,6 +18,13 @@
  *   to callbacks are owned by the receiver and must be released.
  * - functions with a char** out_error parameter set a malloc'd error message on
  *   failure (free with urnet_free_string). pass NULL to ignore the error text.
+ * - a const char* error parameter (urnet_api_error_kind_for) takes an error's
+ *   text as a callback or an out_error handed it out, copied as it is: the sdk
+ *   reads the error it handed out under that text. NULL is no error, and text
+ *   the sdk did not hand out, or no longer holds, is an error of no kind.
+ *   classify an error in its callback: the sdk keeps the 256 most recent errors
+ *   that have a kind or a wait (any other error is "failed" either way), per
+ *   process, so an error that crossed from another process has no kind.
  * - a char* result marked "error id" is "" on success, else the id of the
  *   refusal (the URNET_*_ERROR_* defines), or URNET_ERROR_ID_INTERNAL when the
  *   call could not run (an unknown handle, json that does not decode, a
@@ -118,6 +125,11 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_ADVANCED_SUMMARY_KIND_PROVIDERS "providers"
 #define URNET_ADVANCED_SUMMARY_KIND_RESIDENTIAL_ONLY "residential_only"
 #define URNET_ADVANCED_SUMMARY_KIND_UNIQUE_IP "unique_ip"
+#define URNET_API_ERROR_KIND_FAILED "failed"
+#define URNET_API_ERROR_KIND_IN_PROGRESS "in_progress"
+#define URNET_API_ERROR_KIND_NOT_SENT "not_sent"
+#define URNET_API_ERROR_KIND_OUTCOME_UNKNOWN "outcome_unknown"
+#define URNET_API_ERROR_KIND_RETRY_SHORTLY "retry_shortly"
 #define URNET_APPEARANCE_AUTO "auto"
 #define URNET_APPEARANCE_DARK "dark"
 #define URNET_APPEARANCE_LIGHT "light"
@@ -745,7 +757,10 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PRODUCT_UPDATES_EMAIL_ERROR_EMPTY "empty"
 #define URNET_PRODUCT_UPDATES_EMAIL_ERROR_FAILED "failed"
 #define URNET_PRODUCT_UPDATES_EMAIL_ERROR_INVALID "invalid"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_NOT_SENT "not_sent"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_OUTCOME_UNKNOWN "outcome_unknown"
 #define URNET_PRODUCT_UPDATES_EMAIL_ERROR_RATE_LIMITED "rate_limited"
+#define URNET_PRODUCT_UPDATES_EMAIL_ERROR_RETRY_SHORTLY "retry_shortly"
 #define URNET_PRODUCT_UPDATES_SURFACE_PROMPT "prompt"
 #define URNET_PRODUCT_UPDATES_SURFACE_SETTINGS "settings"
 #define URNET_PROVIDER_DEMAND_AREA_BARS "bars"
@@ -874,6 +889,9 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PURCHASE_REPORT_STATUS_WRONG_NETWORK "wrong_network"
 #define URNET_RANK_MODE_QUALITY "quality"
 #define URNET_RANK_MODE_SPEED "speed"
+#define URNET_RECHECK_OUTCOME_DONE "done"
+#define URNET_RECHECK_OUTCOME_NOT_DONE "not_done"
+#define URNET_RECHECK_OUTCOME_UNKNOWN "outcome_unknown"
 #define URNET_REENGAGE_AUTO_CONNECT_ALWAYS_ON "always_on"
 #define URNET_REENGAGE_AUTO_CONNECT_LAUNCH_AT_STARTUP "launch_at_startup"
 #define URNET_REENGAGE_AUTO_CONNECT_ON_DEMAND "on_demand"
@@ -970,12 +988,16 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_ERROR_CODE_CTF_UNAVAILABLE "ctf_unavailable"
 #define URNET_SN_ERROR_CODE_EXPIRED "claims_for_epoch_expired"
 #define URNET_SN_ERROR_CODE_INVALID_ADDRESS "invalid_ss58_address"
+#define URNET_SN_ERROR_CODE_IN_PROGRESS "in_progress"
 #define URNET_SN_ERROR_CODE_LEDGER_UNAVAILABLE "ledger_unavailable"
 #define URNET_SN_ERROR_CODE_LOCAL_STATE "local_state_unavailable"
 #define URNET_SN_ERROR_CODE_NEEDS_GAS "needs_gas"
 #define URNET_SN_ERROR_CODE_NETWORK_OWNER_ONLY "network_owner_only"
 #define URNET_SN_ERROR_CODE_NOT_CLAIMABLE "not_claimable"
+#define URNET_SN_ERROR_CODE_NOT_SENT "not_sent"
+#define URNET_SN_ERROR_CODE_OUTCOME_UNKNOWN "outcome_unknown"
 #define URNET_SN_ERROR_CODE_PROOF_MISMATCH "proof_mismatch"
+#define URNET_SN_ERROR_CODE_RETRY_SHORTLY "retry_shortly"
 #define URNET_SN_ERROR_CODE_SERVER "server_error"
 #define URNET_SN_ERROR_CODE_SIGNATURE_MISMATCH "signature_mismatch"
 #define URNET_SN_ERROR_CODE_WALLET_BLOCKED "wallet_blocked"
@@ -1223,6 +1245,10 @@ typedef void (*urnet_auth_email_change_cb)(void* user_data, const char* result_j
 typedef void (*urnet_auth_email_change_cancel_cb)(void* user_data, const char* result_json, const char* err_param);
 /* AuthEmailChangeConfirmCallback */
 typedef void (*urnet_auth_email_change_confirm_cb)(void* user_data, const char* result_json, const char* err_param);
+/* AuthEmailChangeConfirmRecheckCallback */
+typedef void (*urnet_auth_email_change_confirm_recheck_cb)(void* user_data, const char* result_json, const char* err_param);
+/* AuthEmailChangeRecheckCallback */
+typedef void (*urnet_auth_email_change_recheck_cb)(void* user_data, const char* result_json, const char* err_param);
 /* AuthEmailChangeStatusCallback */
 typedef void (*urnet_auth_email_change_status_cb)(void* user_data, const char* result_json, const char* err_param);
 /* AuthLoginCallback */
@@ -1675,6 +1701,8 @@ typedef void (*urnet_sn_wallet_change_cb)(void* user_data, const char* wallet_js
 typedef void (*urnet_sn_wallet_disconnect_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SnWalletDisconnectCodeCallback */
 typedef void (*urnet_sn_wallet_disconnect_code_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SnWalletDisconnectRecheckCallback */
+typedef void (*urnet_sn_wallet_disconnect_recheck_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SolanaPaymentIntentCallback */
 typedef void (*urnet_solana_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
 /* StripeCreateCheckoutSessionCallback */
@@ -1838,8 +1866,10 @@ uint64_t urnet_api_add_network_sessions_change_listener(uint64_t self, urnet_net
 void urnet_api_auth_code_create(uint64_t self, const char* code_create_args_json, urnet_auth_code_create_cb callback_result, void* callback_user_data);
 void urnet_api_auth_code_login(uint64_t self, const char* args_json, urnet_auth_code_login_cb callback_result, void* callback_user_data);
 void urnet_api_auth_email_change(uint64_t self, const char* args_json, urnet_auth_email_change_cb callback_result, void* callback_user_data);
+void urnet_api_auth_email_change_and_recheck(uint64_t self, const char* args_json, urnet_auth_email_change_recheck_cb callback_result, void* callback_user_data);
 void urnet_api_auth_email_change_cancel(uint64_t self, urnet_auth_email_change_cancel_cb callback_result, void* callback_user_data);
 void urnet_api_auth_email_change_confirm(uint64_t self, const char* args_json, urnet_auth_email_change_confirm_cb callback_result, void* callback_user_data);
+void urnet_api_auth_email_change_confirm_and_recheck(uint64_t self, const char* args_json, const char* new_email, urnet_auth_email_change_confirm_recheck_cb callback_result, void* callback_user_data);
 void urnet_api_auth_email_change_status(uint64_t self, urnet_auth_email_change_status_cb callback_result, void* callback_user_data);
 void urnet_api_auth_login(uint64_t self, const char* auth_login_json, urnet_auth_login_cb callback_result, void* callback_user_data);
 void urnet_api_auth_login_with_password(uint64_t self, const char* auth_login_with_password_json, urnet_auth_login_with_password_cb callback_result, void* callback_user_data);
@@ -1931,6 +1961,7 @@ uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
 uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
+char* urnet_api_pending_sign_up(uint64_t self, bool seedphrase);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
 void urnet_api_redeem_balance_code_and_classify(uint64_t self, const char* secret, urnet_redeem_balance_code_and_classify_cb callback_result, void* callback_user_data);
 void urnet_api_refresh_jwt(uint64_t self, urnet_refresh_jwt_cb callback_result, void* callback_user_data);
@@ -1979,6 +2010,7 @@ void urnet_api_sn_top(uint64_t self, const char* args_json, urnet_sn_top_cb call
 void urnet_api_sn_top_me(uint64_t self, urnet_sn_top_me_cb callback_result, void* callback_user_data);
 void urnet_api_sn_validate_wallet(uint64_t self, const char* address, urnet_sn_validate_wallet_cb callback_result, void* callback_user_data);
 void urnet_api_sn_wallet_disconnect(uint64_t self, const char* code, urnet_sn_wallet_disconnect_cb callback_result, void* callback_user_data);
+void urnet_api_sn_wallet_disconnect_and_recheck(uint64_t self, const char* code, urnet_sn_wallet_disconnect_recheck_cb callback_result, void* callback_user_data);
 void urnet_api_sn_wallet_disconnect_code(uint64_t self, urnet_sn_wallet_disconnect_code_cb callback_result, void* callback_user_data);
 char* urnet_api_sn_wallet_mapping_challenge_sync(uint64_t self, const char* args_json, char** out_error);
 void urnet_api_start_jwt_refresh(uint64_t self);
@@ -3628,6 +3660,8 @@ char* urnet_account_points_load_after_read(const char* before, bool answered);
 char* urnet_account_points_payment_sums_of(const char* points_json, const char* account_payment_id);
 char* urnet_account_points_sums_of(const char* points_json);
 double urnet_alpha_from_rao(int64_t rao);
+char* urnet_api_error_kind_for(const char* err_param);
+int64_t urnet_api_error_retry_after_millis_for(const char* err_param);
 bool urnet_auth_email_change_error_ends_request(const char* err_param_json);
 char* urnet_balance_code_redeem_classification_for(const char* result_json, const char* redeemed_codes_json, const char* secret);
 void urnet_bittensor_convert_estimate(const char* settings_json, const char* coldkey_ss58, int64_t amount_rao, urnet_bittensor_convert_estimate_cb callback_result, void* callback_user_data);
@@ -3706,6 +3740,7 @@ char* urnet_default_proxy_config(void);
 char* urnet_default_proxy_device_settings(void);
 char* urnet_default_referral_snapshot(void);
 char* urnet_default_sign_in_methods(void);
+char* urnet_default_sign_up_resume_settings(void);
 char* urnet_default_sn_chain_settings(void);
 int64_t urnet_default_transport_mode_priority(const char* mode);
 char* urnet_default_transport_settings(void);
@@ -4324,6 +4359,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   new_code?: string
  */
 
+/* AuthEmailChangeConfirmRecheck (json):
+ *   outcome: string
+ *   result?: AuthEmailChangeConfirmResult | null
+ *   error_kind?: string
+ *   retry_after_millis?: number
+ */
+
 /* AuthEmailChangeConfirmResult (json):
  *   current_confirmed: boolean
  *   new_confirmed: boolean
@@ -4337,6 +4379,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   code: string
  *   message: string
  *   retry_after_seconds?: number
+ */
+
+/* AuthEmailChangeRecheck (json):
+ *   outcome: string
+ *   result?: AuthEmailChangeResult | null
+ *   error_kind?: string
+ *   retry_after_millis?: number
  */
 
 /* AuthEmailChangeResult (json):
@@ -4506,6 +4555,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   added_byte_count: number
  *   pro?: RedeemBalanceCodePro | null
  *   refusal_message?: string
+ *   error_kind?: string
+ *   retry_after_millis?: number
  */
 
 /* BittensorChallengeMessage (json):
@@ -6891,6 +6942,17 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   first_charge?: boolean
  */
 
+/* PendingSignUp (json):
+ *   seedphrase: boolean
+ *   remaining_millis: number
+ *   start_time_millis: number
+ *   product_updates_opt_out: boolean
+ *   referral_code?: string
+ *   has_balance_code: boolean
+ *   user_auth?: string
+ *   network_name?: string
+ */
+
 /* PerformanceProfile (json):
  *   window_type: string
  *   window_size: WindowSizeSettings | null
@@ -7798,6 +7860,10 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   methods: StringList | null
  */
 
+/* SignUpResumeSettings (json):
+ *   resume_timeout_millis: number
+ */
+
 /* SnChainSettings (json):
  *   chain_id: number
  *   vault_address: string
@@ -8438,6 +8504,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   code: string
  *   message: string
  *   retry_after_seconds?: number
+ */
+
+/* SnWalletDisconnectRecheck (json):
+ *   outcome: string
+ *   result?: SnWalletDisconnectResult | null
+ *   error_kind?: string
+ *   retry_after_millis?: number
  */
 
 /* SnWalletDisconnectResult (json):
