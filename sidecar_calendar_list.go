@@ -16,7 +16,8 @@
 //
 // Event text is untrusted (an invitation puts anyone's words in a calendar): the app shows it as such and never acts
 // on it. A link reached through a connection waits on its service's disclosure, refused until the person acknowledged
-// it. Safe for concurrent use.
+// it; on the remote backend a limited_use connection's calendar marks the runs above the caller, as the taint does, and
+// on the local one, whose listing reaches the person's screen alone, nothing. Safe for concurrent use.
 
 package sdk
 
@@ -62,6 +63,9 @@ func (self *SidecarCalendar) List(requestJson string) (string, error) {
 				}
 				return check.Require(ctx, id, sidecarCalendarDisclosureLocale)
 			},
+			// what the app lists reaches the person's own screen, no model and no run: a limited_use connection's
+			// calendar marks nothing here (§25.10's mark is a run's)
+			MarkRead: func(ctx context.Context) error { return nil },
 		}))
 	})
 }
