@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
@@ -789,4 +790,52 @@ func testingListenersStatus(state string) *BridgeStatus {
 	status.Forwards.Add(&BridgeForwardStatus{Protocol: "tcp", Port: 15432, Binds: stringListFromStrings([]string{"0.0.0.0"}), To: "db1:5432",
 		ExpiresMillis: 1_800_003_600_000})
 	return status
+}
+
+// The island source lists only online top-level clients and refuses another network before issuing a request.
+// The server currently leaves network_id zero on some rows, so the core also checks each signed binding.
+func TestSidecarListenersCommunityOnlineTopLevelClients(t *testing.T) {
+	network, foreign := sidecar.NewId(), sidecar.NewId()
+	online, second, offline, child, wrong, inconsistent := sidecar.NewId(), sidecar.NewId(), sidecar.NewId(),
+		sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	connection := func(id sidecar.Id) map[string]any { return map[string]any{"client_id": id} }
+	closed := connection(offline)
+	closed["disconnect_time"] = "2026-01-01T00:00:00Z"
+	rows := []map[string]any{
+		{"network_id": network, "client_id": online, "connections": []any{connection(online), connection(online)}},
+		{"network_id": sidecar.Id{}, "client_id": second, "connections": []any{connection(second)}},
+		{"client_id": offline, "connections": []any{closed}},
+		{"client_id": child, "source_client_id": online, "connections": []any{connection(child)}},
+		{"network_id": foreign, "client_id": wrong, "connections": []any{connection(wrong)}},
+		{"client_id": inconsistent, "connections": []any{connection(online)}},
+	}
+	login := credentialTestNetworkJwt(t, network.String())
+	var calls atomic.Int32
+	ctx, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		calls.Add(1)
+		if request.URL.Path != "/network/clients" || request.Method != http.MethodGet || request.Header.Get("Authorization") != "Bearer "+login {
+			t.Error("unexpected online clients request")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(map[string]any{"clients": rows}); err != nil {
+			t.Error(err)
+		}
+	}))
+	api.SetByJwt(login)
+	ids, err := sidecarListenersOnlineClients(ctx, api, network)
+	if err != nil || !slices.Equal(ids, []sidecar.Id{online, second}) {
+		t.Fatalf("online clients: %v, %v", ids, err)
+	}
+	if _, err := sidecarListenersOnlineClients(ctx, api, foreign); !errors.Is(err, ErrNetworkCredentialRequired) {
+		t.Errorf("another network: %v", err)
+	}
+	api.SetByJwt(credentialTestClientJwt(t, network.String(), "listeners"))
+	if _, err := sidecarListenersOnlineClients(ctx, api, network); !errors.Is(err, ErrNetworkCredentialRequired) {
+		t.Errorf("client token alone: %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Errorf("got %d requests, want one", calls.Load())
+	}
 }

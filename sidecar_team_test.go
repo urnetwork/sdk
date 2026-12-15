@@ -892,10 +892,14 @@ func TestSidecarTeamAcceptInviteSendsTheBearerAlone(t *testing.T) {
 	}
 	bearer := "ur-invite-" + strings.ToLower(encoding.EncodeToString(inviteId[:])) + "-" + strings.ToLower(encoding.EncodeToString(secret))
 	genesis := make([]byte, 32)
-	identityKey := make([]byte, 32)
 	chain := make([]byte, 32)
 	for i := range genesis {
-		genesis[i], identityKey[i], chain[i] = byte(0x40+i), byte(0x80+i), byte(0xc0+i)
+		genesis[i], chain[i] = byte(0x40+i), byte(0xc0+i)
+	}
+	// the inviter's identity key, a double key's 1,984 bytes, which the fragment names by its hash
+	identityKey := make([]byte, bridge.SigningPublicKeySize)
+	for i := range identityKey {
+		identityKey[i] = byte(0x80 + i)
 	}
 	fragment, err := sidecar.NewMemberInviteFragment(genesis, &bridge.AuthPin{Version: 3, Chain: chain}, teamTestSidecarId(t, teamTestOtherMemberId), identityKey)
 	if err != nil {

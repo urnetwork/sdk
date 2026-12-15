@@ -25,6 +25,8 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodComputeCharges:      sidecar.DaemonMethodComputeCharges,
 		sidecarControlMethodComputeSpend:        sidecar.DaemonMethodComputeSpend,
 		sidecarControlMethodComputeBudgetRaise:  sidecar.DaemonMethodComputeBudgetRaise,
+		sidecarControlMethodComputeTerms:        sidecar.DaemonMethodComputeTerms,
+		sidecarControlMethodComputeTermsAccept:  sidecar.DaemonMethodComputeTermsAccept,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -34,6 +36,15 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	confirms := map[string]bool{}
 	for _, method := range sidecar.DaemonComputeMethods(nil) {
 		confirms[method.Name] = method.Confirm
+	}
+	for _, method := range sidecar.DaemonComputeTermsMethods(nil) {
+		confirms[method.Name] = method.Confirm
+		if !method.Network {
+			t.Errorf("the daemon's compute terms method %s is not network-scoped", method.Name)
+		}
+	}
+	if confirms[sidecarControlMethodComputeTerms] || !confirms[sidecarControlMethodComputeTermsAccept] {
+		t.Error("only the terms write should require confirmation")
 	}
 	if !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeAutoRenewSet] || confirms[sidecarControlMethodComputeBudgetRaise] {
 		t.Errorf("the daemon's Confirm methods are %v", confirms)
@@ -51,6 +62,12 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	strict("balance", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
+	strict("terms", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
+	acceptTerms := &sidecar.DaemonComputeTermsAcceptParams{}
+	strict("terms.accept", &sidecarControlComputeTermsAcceptParams{Network: "n", Version: 2}, acceptTerms)
+	if acceptTerms.Network != "n" || acceptTerms.Version != 2 {
+		t.Errorf("the daemon reads the acceptance %+v", acceptTerms)
+	}
 	packs := &sidecar.DaemonComputePacksParams{}
 	strict("packs", &sidecarControlComputePacksParams{Network: "n", Market: "stripe"}, packs)
 	redeem := &sidecar.DaemonComputeRedeemParams{}
