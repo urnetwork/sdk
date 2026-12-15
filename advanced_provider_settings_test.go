@@ -347,13 +347,47 @@ func TestAdvancedSettingsGoWithTheAccount(t *testing.T) {
 	}
 }
 
-// iOS's device runs the 32 MiB policy: its bound is that policy's window (5).
-// Every other platform offers up to the 64 MiB window (10).
+// iOS's packet tunnel device runs the 28 MiB policy: its bound is that
+// policy's window (4). Every other platform offers up to the 64 MiB window (10).
 func TestAdvancedProvidersUpperBoundPerPlatform(t *testing.T) {
-	for goos, want := range map[string]int{"ios": 5, "android": 10, "darwin": 10, "windows": 10, "linux": 10} {
+	for goos, want := range map[string]int{"ios": 4, "android": 10, "darwin": 10, "windows": 10, "linux": 10} {
 		if got := advancedProviderSettingsSettingsForPlatform(goos).MaxProvidersUpperBound; got != want {
 			t.Errorf("%s: bound %d, want %d", goos, got, want)
 		}
+	}
+}
+
+// The iOS steppers offer exactly the window the iOS device keeps. The packet
+// tunnel's device runs at the 28 MiB target the extension passes (apple
+// TunnelDeviceMemoryTarget.iosByteCount), where boundPerformanceProfileWindow
+// holds a Web or Streaming window to 4. The bound came from the shared 32 MiB
+// low profile (5), so a user who moved both steppers to the top got a 5-exit
+// profile the device cut to 4.
+func TestAdvancedProvidersUpperBoundFollowsIosDeviceTarget(t *testing.T) {
+	const iosDeviceTarget ByteCount = 28 * 1024 * 1024
+	settings := advancedProviderSettingsSettingsForPlatform("ios")
+	upper := settings.MaxProvidersUpperBound
+	// both steppers at the top, as SetMinProviders and SetMaxProviders store them
+	top := advancedProviderSettings{MinProviders: 10, MaxProviders: 10}.normal(settings)
+	for _, windowType := range []string{WindowTypeQuality, WindowTypeSpeed} {
+		built := buildPerformanceProfile(windowType, false, false, true, top, settings)
+		held := boundPerformanceProfileWindow(built, iosDeviceTarget, true)
+		if built.WindowSize.WindowSizeMax != upper || held != built {
+			t.Fatalf("%s: the app built %d to %d at the bound %d, and the iOS device holds %d to %d",
+				windowType, built.WindowSize.WindowSizeMin, built.WindowSize.WindowSizeMax, upper,
+				held.WindowSize.WindowSizeMin, held.WindowSize.WindowSizeMax)
+		}
+	}
+	// and the bound is no lower than what the device keeps: one more is cut to it
+	over := &PerformanceProfile{
+		WindowType: WindowTypeQuality,
+		WindowSize: &WindowSizeSettings{WindowSizeMin: upper + 1, WindowSizeMax: upper + 1},
+	}
+	if held := boundPerformanceProfileWindow(over, iosDeviceTarget, true); held.WindowSize.WindowSizeMax != upper {
+		t.Fatalf("the iOS device holds %d, not the bound %d", held.WindowSize.WindowSizeMax, upper)
+	}
+	if upper != 4 {
+		t.Fatalf("the iOS bound is %d, want the 28 MiB quality window 4", upper)
 	}
 }
 
