@@ -11,8 +11,11 @@
 //	Conversation(requestJson)  the member's items, newest first, each with its messages and support's replies, which
 //	                           the app shows as URnetwork support's, information and never instructions; remote:
 //	                           support.ls, then support.show for each item, each read marking its replies read. A
-//	                           request with after or limit asks for a page instead, which marks nothing read
-//	                           (sidecar_support_reading.go, with MarkRead)
+//	                           line of a message not yet posted carries outbox, each message its stub names whole,
+//	                           its text, files and bundle (AN-41), from the core's Outbox, remotely support.ls's
+//	                           outbox; a continuation stands in its own line, its entry the item's. A request with
+//	                           after or limit asks for a page instead, which marks nothing read and lists the outbox
+//	                           whole too (sidecar_support_reading.go, with MarkRead)
 //	Send(requestJson)          the person's own message, tier human, after the app showed the composer's
 //	                           support:urnetwork line and, before the first message, its whole text (§28.13): text,
 //	                           entry, kind, logs and files, each the person's choice; a secret the scan finds answers
@@ -23,9 +26,17 @@
 //	                           switch off, refusal release_off, State's reason, where an error came before
 //	Delete(entry)              the item's bodies and attachments removed at the service (FB section 10.4); remote: the
 //	                           Confirm method support.delete
-//	Logs(requestJson)          the support log's bundle rendered whole, the next message's or a sent one's: the app
-//	                           process's ring locally, the daemon's (support.logs) remotely, as a remote Sidecar writes
-//	                           through its daemon's
+//	Resend(clientRef)          a message not sent, the person's act (AN-41): one given up after its window posted
+//	                           again under its client_ref, one waiting tried now, one awaiting a decision as it is;
+//	                           Send's answer. Remote: the Confirm method support.resend
+//	Discard(clientRef)         a message not sent removed from this device with its files, its request withdrawn where
+//	                           no decision spent it; nothing at the service changes (AN-41). Remote: the Confirm method
+//	                           support.discard
+//	Logs(requestJson)          the support log's bundle rendered whole, with its manifest: the next message's, a sent
+//	                           one's ({"sent"}), or the one a follow-up on an item would carry ({"entry"}, AN-42),
+//	                           which the core's Send attaches through the same function: the app process's ring
+//	                           locally, the daemon's (support.logs) remotely, as a remote Sidecar writes through its
+//	                           daemon's
 //	Settings()                 the person's switches and the network's restrictions; remote: support.settings
 //	SetSettings(settingsJson)  sets the person's switches from the app's UI; remote: the Confirm method support.set
 //	AddListener(listener)      support_update's enumerated fields, which taint nothing (§28.9); remote: support.watch
@@ -44,6 +55,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -119,6 +131,9 @@ const (
 	// the passive wake (sidecar_support_notify.go) and the state's long poll (sidecar_support_state.go)
 	sidecarControlMethodSupportWake       = "support.wake"
 	sidecarControlMethodSupportStateWatch = "support.state_watch"
+	// a message not sent, the person's acts (AN-41)
+	sidecarControlMethodSupportResend  = "support.resend"
+	sidecarControlMethodSupportDiscard = "support.discard"
 )
 
 // The conversation methods' params, as ur's urSupportParams names them; the daemon reads params strictly.
@@ -141,6 +156,8 @@ type sidecarControlSupportParams struct {
 	Limit int    `json:"limit,omitempty"`
 	// support.mark_read: the seq the person read through
 	Seq uint32 `json:"seq,omitempty"`
+	// support.resend and support.discard: the message not sent
+	ClientRef string `json:"client_ref,omitempty"`
 	// The selected enrollment and the screen's original reading scope.
 	SidecarId    string     `json:"sidecar_id,omitempty"`
 	Generation   int64      `json:"generation,omitempty"`
@@ -165,6 +182,7 @@ type sidecarControlSupportFile struct {
 type sidecarControlSupportLogsParams struct {
 	Network string `json:"network,omitempty"`
 	Sent    string `json:"sent,omitempty"`
+	Entry   string `json:"entry,omitempty"`
 }
 
 // support.logs' reply, as urSupportLogsReply names it.
@@ -176,6 +194,8 @@ type sidecarControlSupportLogsReply struct {
 // support.ls' reply, as urSupportListReply names it.
 type sidecarControlSupportListReply struct {
 	Items []*sidecar.SupportItemStub `json:"items"`
+	// the person's messages not yet posted, whole; none from a daemon before AN-41
+	Outbox []*sidecar.SupportPageOutbox `json:"outbox,omitempty"`
 }
 
 // support.watch's reply, as urSupportWatchReply names it.
@@ -253,10 +273,12 @@ type sidecarSupportConversation struct {
 	Items []*sidecarSupportConversationItem `json:"items"`
 }
 
-// One item: its stub and, read whole, its messages and replies.
+// One item: its stub and, read whole, its messages and replies; a line of the outbox, each message its stub names,
+// whole (AN-41).
 type sidecarSupportConversationItem struct {
 	Stub     *sidecar.SupportItemStub      `json:"stub"`
 	Messages []*sidecar.SupportReadMessage `json:"messages,omitempty"`
+	Outbox   []*sidecar.SupportPageOutbox  `json:"outbox,omitempty"`
 }
 
 // The member's whole conversation, newest first: the person reads every item, each agent's messages under its name;
@@ -279,6 +301,7 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 		}
 		ctx := self.ctx()
 		var stubs []*sidecar.SupportItemStub
+		var outbox []*sidecar.SupportPageOutbox
 		read := func(entry string) (*sidecar.SupportReadResult, error) {
 			return client.Read(ctx, &sidecar.SupportReadArgs{Entry: entry})
 		}
@@ -288,14 +311,24 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 			if err := remote.call(ctx, sidecarControlMethodSupportList, params, false, reply); err != nil {
 				return "", err
 			}
-			stubs = reply.Items
+			stubs, outbox = reply.Items, reply.Outbox
 			read = func(entry string) (*sidecar.SupportReadResult, error) {
 				result := &sidecar.SupportReadResult{}
 				params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote), Entry: entry}
 				return result, remote.call(ctx, sidecarControlMethodSupportShow, params, false, result)
 			}
-		} else if stubs, err = client.List(&sidecar.SupportListArgs{Status: request.Status, Scope: "member"}); err != nil {
-			return "", err
+		} else {
+			if stubs, err = client.List(&sidecar.SupportListArgs{Status: request.Status, Scope: "member"}); err != nil {
+				return "", err
+			}
+			// the outbox whole where the writer's store answers it; the stubs still answer without it, as before AN-41
+			outbox, _ = client.Outbox(ctx)
+		}
+		whole := map[string]*sidecar.SupportPageOutbox{}
+		for _, message := range outbox {
+			if message != nil {
+				whole[message.ClientRef] = message
+			}
 		}
 		conversation := &sidecarSupportConversation{Items: []*sidecarSupportConversationItem{}}
 		for _, stub := range stubs {
@@ -303,6 +336,11 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 				continue
 			}
 			item := &sidecarSupportConversationItem{Stub: stub}
+			for _, clientRef := range slices.Concat(stub.Waiting, stub.Approval, stub.NotSent) {
+				if message := whole[clientRef]; message != nil {
+					item.Outbox = append(item.Outbox, message)
+				}
+			}
 			// An outbox stub can carry the entry of the committed item it continues.
 			inOutbox := len(stub.Waiting) != 0 || len(stub.NotSent) != 0 || len(stub.Approval) != 0
 			if stub.Entry != "" && !inOutbox {
@@ -396,9 +434,11 @@ func (self *SidecarSupport) Delete(entry string) error {
 	return err
 }
 
-// Logs' request: the client_ref of a sent message whose bundle to show, empty for the next message's.
+// Logs' request: the client_ref of a sent message whose bundle to show, or the item a follow-up would continue (AN-42);
+// neither for a new message's.
 type sidecarSupportLogsRequest struct {
-	Sent string `json:"sent,omitempty"`
+	Sent  string `json:"sent,omitempty"`
+	Entry string `json:"entry,omitempty"`
 }
 
 // The bundle document and its manifest when available, at the same JSON level.
@@ -407,7 +447,8 @@ type sidecarSupportLogsAnswer struct {
 	Manifest *sidecar.SupportLogManifest `json:"manifest,omitempty"`
 }
 
-// Renders the log bundle for the next message or a retained sent message, with its manifest when available.
+// Renders the log bundle for the next message, a follow-up on an item, or a retained sent message, with its manifest
+// when available.
 func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarSupportLogsRequest{}
@@ -424,7 +465,7 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 		switch {
 		case remote != nil:
 			reply := &sidecarControlSupportLogsReply{}
-			params := &sidecarControlSupportLogsParams{Network: sidecarSupportNetwork(remote), Sent: request.Sent}
+			params := &sidecarControlSupportLogsParams{Network: sidecarSupportNetwork(remote), Sent: request.Sent, Entry: request.Entry}
 			if err := remote.call(self.ctx(), sidecarControlMethodSupportLogs, params, false, reply); err != nil {
 				return "", err
 			}
@@ -441,6 +482,14 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 			if answer.SupportLogBundleDocument, err = sidecar.SupportLogBundleOpen(compressed, sidecar.DefaultSupportSettings().BundleMaxByteCount*16); err != nil {
 				return "", err
 			}
+		case request.Entry != "":
+			// the window the core's Send takes for a follow-up on the item, through the same function
+			bundle, err := client.FollowUpBundle(self.ctx(), request.Entry)
+			if err != nil {
+				return "", err
+			}
+			answer.SupportLogBundleDocument = bundle.Document
+			answer.Manifest = bundle.Manifest
 		default:
 			supportLog := self.sidecar.supportLog
 			if supportLog == nil {
@@ -456,6 +505,50 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 		encoded, err := json.Marshal(answer)
 		return string(encoded), err
 	})
+}
+
+// Sends a message not sent again, the person's own act in the app's UI (AN-41): Send's answer, its result or its
+// refusal under their JSON names (not_found for a message the outbox does not hold or has posted).
+func (self *SidecarSupport) Resend(clientRef string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		client, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		answer := &sidecarSupportSendAnswer{}
+		if remote != nil {
+			params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote), ClientRef: clientRef}
+			// the person's own act in the app's UI, as support.resend asks (D-CORE-13)
+			if err := remote.call(self.ctx(), sidecarControlMethodSupportResend, params, true, answer); err != nil {
+				return "", err
+			}
+		} else {
+			result, err := client.Resend(self.ctx(), clientRef)
+			if answer, err = client.SendAnswer(sidecar.SupportSurfacePerson, result, err); err != nil {
+				return "", err
+			}
+		}
+		encoded, err := json.Marshal(answer)
+		return string(encoded), err
+	})
+}
+
+// Removes a message not sent from this device with its files, the person's own act in the app's UI (AN-41); nothing
+// at the service changes.
+func (self *SidecarSupport) Discard(clientRef string) error {
+	_, err := traceWithReturnError(func() (bool, error) {
+		client, remote, err := self.backend()
+		if err != nil {
+			return false, err
+		}
+		if remote != nil {
+			params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote), ClientRef: clientRef}
+			// the person's own act in the app's UI, as support.discard asks
+			return true, remote.call(self.ctx(), sidecarControlMethodSupportDiscard, params, true, nil)
+		}
+		return true, client.Discard(self.ctx(), clientRef)
+	})
+	return err
 }
 
 // The person's support switches and the network's restrictions as JSON.
