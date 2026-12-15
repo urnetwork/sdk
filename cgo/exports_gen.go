@@ -29344,6 +29344,21 @@ func urnet_sidecar_support_logs(self C.uint64_t, requestJson *C.char, outError *
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_support_mark_read
+func urnet_sidecar_support_mark_read(self C.uint64_t, entry *C.char, seq C.int64_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_support_mark_read")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_mark_read")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.MarkRead(goString(entry), int64(seq))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_support_send
 func urnet_sidecar_support_send(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_support_send")

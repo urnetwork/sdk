@@ -1875,6 +1875,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_support_conversation(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_delete(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_logs(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_support_mark_read(long a0, String a1, long a2, PointerByReference a3);
   Pointer urnet_sidecar_support_send(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_settings(long a0, PointerByReference a1);
