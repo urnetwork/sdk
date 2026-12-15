@@ -3420,6 +3420,18 @@ func (self *cAdapterSidecarPresenceSigner) SignWithPresence(messageBase64 string
 	return r0
 }
 
+type cAdapterSidecarProgramsListener struct {
+	cbOnChange C.urnet_sidecar_programs_cb
+	userData   unsafe.Pointer
+}
+
+func (self *cAdapterSidecarProgramsListener) OnChange(changeJson string) {
+	defer cgoGuard("urnet_sidecar_programs_cb")
+	changeJson_ := cString(string(changeJson))
+	C.urnet_invoke_sidecar_programs(self.cbOnChange, self.userData, changeJson_)
+	cStringFree(changeJson_)
+}
+
 type cAdapterSidecarRecoveryResultCallback struct {
 	cbResult C.urnet_sidecar_recovery_result_cb
 	userData unsafe.Pointer
@@ -26496,6 +26508,20 @@ func urnet_sidecar_open_ssh(self C.uint64_t, host *C.char, user *C.char, cols C.
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_programs
+func urnet_sidecar_programs(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_programs")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_programs")
+	if !ok {
+		return 0
+	}
+	r0 := self_.Programs()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_recover_with_code
 func urnet_sidecar_recover_with_code(self C.uint64_t, words *C.uint8_t, words_len C.int32_t, callback_result C.urnet_sidecar_recovery_result_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_sidecar_recover_with_code")
@@ -28957,6 +28983,96 @@ func urnet_sidecar_models_settings(self C.uint64_t, outError **C.char) *C.char {
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_add_listener
+func urnet_sidecar_programs_add_listener(self C.uint64_t, listener_on_change C.urnet_sidecar_programs_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_programs_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarProgramsListener
+	if listener_on_change != nil {
+		listener_ = &cAdapterSidecarProgramsListener{cbOnChange: listener_on_change, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_programs_favorite
+func urnet_sidecar_programs_favorite(self C.uint64_t, programId *C.char, on C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_favorite")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_favorite")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Favorite(goString(programId), bool(on))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_programs_list
+func urnet_sidecar_programs_list(self C.uint64_t, filterJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_list")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_list")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.List(goString(filterJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_run
+func urnet_sidecar_programs_run(self C.uint64_t, programId *C.char, inputsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_run")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_run")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Run(goString(programId), goString(inputsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_show
+func urnet_sidecar_programs_show(self C.uint64_t, programId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_show")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_show")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Show(goString(programId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_stop
+func urnet_sidecar_programs_stop(self C.uint64_t, programId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_stop")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_stop")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Stop(goString(programId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
 }
 
 //export urnet_sidecar_remote_harnesses_add_listener

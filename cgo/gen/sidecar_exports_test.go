@@ -49,6 +49,8 @@ var sidecarHandleTypes = []string{
 	"SidecarSshSession",
 	"SidecarSupport",
 	"SidecarConnectedApps",
+	// the person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06)
+	"SidecarPrograms",
 }
 
 // The Go-only members, each skipped by name with its reason.
@@ -419,7 +421,7 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
-		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener",
+		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {
