@@ -27,10 +27,12 @@
 //
 // The writes are the person's confirmed act in the app's UI (D-CORE-13): the local core gets SidecarActConfirmed, and
 // the daemon the Confirm call sent confirmed. Each acts only on a name the latest read lists for the network the
-// Sidecar acts on now. The daemon's calls name that network, so the daemon acts on no other; the local core saves for
-// its own network, which no call names, so a change of network in the instant between that check and the core's save
-// is answered wrong_network after the save rather than refused before it. An action answers {"ok": true, "rules":
-// "saved" or "unchanged", "grant_needed"?} or {"ok": false, "code", "message"}, the code one of:
+// Sidecar acts on now, and names that network: the daemon's calls in their params, and the local core's as
+// SetTlsRoutes' and SetTlsInvites' network, which the core saves in alone, refusing before the save where it is
+// enrolled elsewhere by then (the root's ErrTlsSignInWrongNetwork). So neither saves in a network the person did not
+// see; a change of network after the save answers wrong_network as well, the save having been made in the network
+// named. An action answers {"ok": true, "rules": "saved" or "unchanged", "grant_needed"?} or {"ok": false, "code",
+// "message"}, the code one of:
 //
 //	request            the call's arguments do not parse
 //	invalid            a name, route or invite the tls block refuses (the core's ErrTlsSignInRulesInvalid)
@@ -42,7 +44,8 @@
 //	unbuilt            SetSignIn on a name this device publishes: the re-file waits on the approved atomic grant
 //	                   replacement and the visitors-pay Off cutover (T11's build order; the sidecar tracks
 //	                   tls-signin-br5-refile and tls-signin-br5-charge-off), so nothing is filed or changed
-//	wrong_network      the network changed while the call ran, or the daemon acts on no network of that id
+//	wrong_network      the network changed while the call ran, before the save (the core's or the daemon's
+//	                   refusal: nothing was saved) or after it, or the daemon acts on no network of that id
 //	unsupported        the daemon predates these methods
 //	unavailable        no verified config to read, no core or daemon, a failed save, or an answer that does not
 //	                   parse
@@ -148,7 +151,8 @@ var (
 )
 
 // What the controller reads and writes: the local core, the daemon, or a test's. network is the network the call acts
-// on as the scope read it: the daemon's calls name it, and the local core acts on its own, the one the scope read.
+// on as the scope read it: the daemon's calls and the local core's writes name it, and the local core's read takes the
+// network the core acts on, the one the scope read, a read crossed by a change of network being thrown away.
 type sidecarTlsSignInCore interface {
 	// The network's names with their grants and rules.
 	state(ctx context.Context, network string) (*sidecar.TlsSignInState, error)
@@ -181,14 +185,32 @@ func (self *sidecarTlsSignInLocalCore) state(ctx context.Context, network string
 	return self.local.TlsSignInState()
 }
 
-// See sidecarTlsSignInCore.
+// See sidecarTlsSignInCore: in network alone, so a core enrolled elsewhere by the save saves nothing.
 func (self *sidecarTlsSignInLocalCore) setRoutes(ctx context.Context, network string, name string, routes []sidecar.TlsSignInRoute) (*sidecar.TlsSignInRulesResult, error) {
-	return self.local.SetTlsRoutes(ctx, name, routes, sidecar.SidecarActConfirmed)
+	networkId, err := sidecarTlsSignInLocalNetworkId(network)
+	if err != nil {
+		return nil, err
+	}
+	return self.local.SetTlsRoutes(ctx, networkId, name, routes, sidecar.SidecarActConfirmed)
 }
 
-// See sidecarTlsSignInCore.
+// See sidecarTlsSignInCore: in network alone, as setRoutes.
 func (self *sidecarTlsSignInLocalCore) setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error) {
-	return self.local.SetTlsInvites(ctx, name, invites, sidecar.SidecarActConfirmed)
+	networkId, err := sidecarTlsSignInLocalNetworkId(network)
+	if err != nil {
+		return nil, err
+	}
+	return self.local.SetTlsInvites(ctx, networkId, name, invites, sidecar.SidecarActConfirmed)
+}
+
+// The network a local write names: the one the scope read, which the core saves in alone. A scope that read none
+// names no network to save in, the core's refusal.
+func sidecarTlsSignInLocalNetworkId(network string) (sidecar.Id, error) {
+	networkId, err := sidecar.ParseId(network)
+	if err != nil {
+		return sidecar.Id{}, sidecar.ErrTlsSignInWrongNetwork
+	}
+	return networkId, nil
 }
 
 // The daemon's side: its tls methods on the network the call names, the writes sent confirmed.
@@ -726,6 +748,8 @@ func sidecarTlsSignInRefusalOf(err error) (string, string) {
 	switch {
 	case errors.Is(err, sidecar.ErrTlsSignInRulesInvalid):
 		return sidecarTlsSignInCodeInvalid, "These routes or invites cannot be saved."
+	case errors.Is(err, sidecar.ErrTlsSignInWrongNetwork):
+		return sidecarTlsSignInCodeWrongNetwork, "The network changed before the change was saved, so nothing was saved. Read the public names again."
 	case errors.Is(err, errSidecarRemoteClosed):
 		return sidecarTlsSignInCodeClosed, "The Sidecar closed."
 	case errors.Is(err, sidecar.ErrTlsPublishUnavailable):
