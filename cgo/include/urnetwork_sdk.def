@@ -108,6 +108,7 @@ EXPORTS
 	urnet_api_get_provider_locations
 	urnet_api_get_provider_status
 	urnet_api_get_referral_network
+	urnet_api_get_sidecar_availability
 	urnet_api_get_transfer_stats
 	urnet_api_has_account_sign_in_notice
 	urnet_api_has_network_credential
@@ -1591,6 +1592,7 @@ EXPORTS
 	urnet_sidecar_ack_disclosure
 	urnet_sidecar_ack_disclosure_shown
 	urnet_sidecar_ack_network_disclosure
+	urnet_sidecar_add_components_listener
 	urnet_sidecar_add_disclosures_listener
 	urnet_sidecar_add_event_listener
 	urnet_sidecar_agents
@@ -1643,8 +1645,14 @@ EXPORTS
 	urnet_sidecar_connected_apps_set_api
 	urnet_sidecar_connected_apps_state
 	urnet_sidecar_connections
+	urnet_sidecar_connections_add_feature
+	urnet_sidecar_connections_answer
+	urnet_sidecar_connections_connect
+	urnet_sidecar_connections_disconnect
 	urnet_sidecar_connections_list
 	urnet_sidecar_connections_services
+	urnet_sidecar_connections_services_with_disclosures
+	urnet_sidecar_connections_use_here
 	urnet_sidecar_directory_announce_repo
 	urnet_sidecar_directory_get
 	urnet_sidecar_directory_get_repo_id
@@ -1674,6 +1682,7 @@ EXPORTS
 	urnet_sidecar_get_approvals
 	urnet_sidecar_get_auth_features
 	urnet_sidecar_get_carried_config_records
+	urnet_sidecar_get_component_state
 	urnet_sidecar_get_directory
 	urnet_sidecar_get_discovery
 	urnet_sidecar_get_enrollment
@@ -1804,9 +1813,11 @@ EXPORTS
 	urnet_sidecar_support
 	urnet_sidecar_support_add_listener
 	urnet_sidecar_support_add_notification_listener
+	urnet_sidecar_support_add_state_listener
 	urnet_sidecar_support_conversation
 	urnet_sidecar_support_delete
 	urnet_sidecar_support_logs
+	urnet_sidecar_support_mark_read
 	urnet_sidecar_support_send
 	urnet_sidecar_support_set_settings
 	urnet_sidecar_support_settings
@@ -1827,8 +1838,10 @@ EXPORTS
 	urnet_sidecar_team_create_team
 	urnet_sidecar_team_invite
 	urnet_sidecar_team_invite_for_member
+	urnet_sidecar_team_invite_for_member_with_api
 	urnet_sidecar_team_members
 	urnet_sidecar_team_members_for_member
+	urnet_sidecar_team_members_for_member_with_api
 	urnet_sidecar_team_plan_remove_member
 	urnet_sidecar_team_refresh
 	urnet_sidecar_team_remove_audit_webhook
@@ -1842,6 +1855,13 @@ EXPORTS
 	urnet_sidecar_team_state
 	urnet_sidecar_team_switch_network
 	urnet_sidecar_team_verify_domain
+	urnet_sidecar_tls_sign_in
+	urnet_sidecar_tls_sign_in_add_listener
+	urnet_sidecar_tls_sign_in_refresh
+	urnet_sidecar_tls_sign_in_set_invites
+	urnet_sidecar_tls_sign_in_set_routes
+	urnet_sidecar_tls_sign_in_set_sign_in
+	urnet_sidecar_tls_sign_in_state
 	urnet_sidecar_turn_on_auth_feature
 	urnet_sidecar_unlock
 	urnet_sn_claim_transactions_for

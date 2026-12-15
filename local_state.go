@@ -60,6 +60,8 @@ type LocalState struct {
 	// Changes on committed auth mutations, including explicit equality no-ops.
 	// Unlike durable Generation, logout must not reset this in-process epoch.
 	deviceAuthGeneration uint64
+	// The effective persisted network credential observed under authStateLock.
+	networkCredentialObservation localNetworkCredentialObservation
 	// The sign-in fence (local_state_sign_in.go), guarded by authStateLock.
 	// Every sign-out advances the generation and sets signedOut; a stored
 	// credential clears it. Credential renewal changes neither.

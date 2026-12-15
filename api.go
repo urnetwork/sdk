@@ -32,8 +32,8 @@ type Api struct {
 
 	apiUrl string
 
-	// Serializes credential mutations through a durable startup commit without
-	// holding mutex across I/O. Never held during callback delivery or joins.
+	// Serializes credential mutations and non-streaming transport publications
+	// without holding mutex across I/O. Never held during callback delivery or joins.
 	// Lock order: authMutationLock -> LocalState.authStateLock -> mutex.
 	authMutationLock     sync.Mutex
 	mutex                sync.Mutex
@@ -79,7 +79,10 @@ type Api struct {
 	selfRevokedSessionId *connect.Id
 
 	httpPostRaw            connect.HttpPostRawFunction
+	httpPostRawGeneration  uint64 // POST binding epoch, guarded by mutex
+	httpPostRawOrigin      apiHttpPostOrigin
 	httpGetRaw             connect.HttpGetRawFunction
+	httpGetRawGeneration   uint64 // GET binding epoch, guarded by mutex
 	httpPostStreamRaw      connect.HttpPostStreamRawFunction
 	deviceAuthOwner        *deviceAuthPublicationGate
 	httpPostRawOwner       *deviceAuthPublicationGate
@@ -211,7 +214,8 @@ func (self *Api) newSessionWithStrategy(ctx context.Context, strategy *connect.C
 	session := newApi(ctx, strategy, self.apiUrl)
 	session.SetClientInfo(self.GetClientInfo())
 	session.setMailLocale(self.getMailLocale())
-	session.setHttpPostRaw(self.transportHttpPostRaw())
+	post := self.captureHttpPostInstallation()
+	session.setHttpPostRawWithOrigin(post.raw, post.origin)
 	session.setHttpGetRaw(self.transportHttpGetRaw())
 	session.setHttpPostStreamRaw(self.transportHttpPostStreamRaw())
 	return session
@@ -409,35 +413,99 @@ func (self *Api) remoteTransportAvailable() {
 	self.networkRenewer.transportAvailable()
 }
 
-func (self *Api) setHttpPostRaw(httpPostRaw connect.HttpPostRawFunction) {
-	self.mutex.Lock()
-	defer self.mutex.Unlock()
-
-	self.httpPostRaw = httpPostRaw
-	self.httpPostRawOwner = nil
+// Records the built-in strategy even when a session copies its legacy closure.
+// The zero value describes an opaque POST transport.
+type apiHttpPostOrigin struct {
+	builtIn  bool
+	strategy *connect.ClientStrategy
 }
 
-// transportHttpPostRaw is the installed POST transport, without the credential
-// selection of getHttpPostRaw.
-func (self *Api) transportHttpPostRaw() connect.HttpPostRawFunction {
+// A capture pins the callable and its provenance to one API publication.
+type apiHttpPostInstallation struct {
+	api        *Api
+	generation uint64
+	owner      *deviceAuthPublicationGate
+	raw        connect.HttpPostRawFunction
+	origin     apiHttpPostOrigin
+}
+
+// Replaces the installed transport, with nil returning to the API's own default.
+func (self *Api) setHttpPostRaw(httpPostRaw connect.HttpPostRawFunction) {
+	self.setHttpPostRawWithOrigin(httpPostRaw, apiHttpPostOrigin{})
+}
+
+// Publishes an unowned binding, including a new session's copy of a transport.
+func (self *Api) setHttpPostRawWithOrigin(httpPostRaw connect.HttpPostRawFunction, origin apiHttpPostOrigin) {
+	self.authMutationLock.Lock()
+	defer self.authMutationLock.Unlock()
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
+	self.installHttpPostRawWithLock(httpPostRaw, nil, origin)
+}
 
-	if self.httpPostRaw != nil {
-		return self.httpPostRaw
-	}
+// Advances the installation on every publication. Both API locks are held.
+func (self *Api) installHttpPostRawWithLock(httpPostRaw connect.HttpPostRawFunction, owner *deviceAuthPublicationGate, origin apiHttpPostOrigin) {
+	self.httpPostRaw = httpPostRaw
+	self.httpPostRawOwner = owner
+	self.httpPostRawOrigin = origin
+	self.httpPostRawGeneration++
+}
 
-	return func(ctx context.Context, requestUrl string, requestBodyBytes []byte, byJwt string) ([]byte, error) {
-		return connect.HttpPostWithStrategyRaw(ctx, self.clientStrategy, requestUrl, requestBodyBytes, byJwt)
+// Snapshots the binding for legacy dispatch or for copying into a new session.
+func (self *Api) captureHttpPostInstallation() apiHttpPostInstallation {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	return self.captureHttpPostInstallationWithLock()
+}
+
+// Reads the transport together with other scope facts under the API mutex.
+func (self *Api) captureHttpPostInstallationWithLock() apiHttpPostInstallation {
+	installation := apiHttpPostInstallation{
+		api:        self,
+		generation: self.httpPostRawGeneration,
+		owner:      self.httpPostRawOwner,
+		raw:        self.httpPostRaw,
+		origin:     self.httpPostRawOrigin,
 	}
+	if installation.raw == nil {
+		strategy := self.clientStrategy
+		installation.raw = func(ctx context.Context, requestUrl string, requestBodyBytes []byte, byJwt string) ([]byte, error) {
+			return connect.HttpPostWithStrategyRaw(ctx, strategy, requestUrl, requestBodyBytes, byJwt)
+		}
+		// A remote publication with no callable still uses the legacy fallback.
+		// Only an unowned default has built-in provenance.
+		if installation.owner == nil {
+			installation.origin = apiHttpPostOrigin{builtIn: true, strategy: strategy}
+		}
+	}
+	return installation
+}
+
+// Checks this API's exact publication under its mutex. The caller checks the
+// API lifetime and the rest of the request scope separately.
+func (self *Api) httpPostInstallationCurrentWithLock(installation apiHttpPostInstallation) bool {
+	return installation.api == self && installation.generation == self.httpPostRawGeneration &&
+		installation.owner == self.httpPostRawOwner
+}
+
+// Resolves the ordinary POST route before credential selection.
+func (self *Api) transportHttpPostRaw() connect.HttpPostRawFunction {
+	return self.captureHttpPostInstallation().raw
 }
 
 func (self *Api) setHttpGetRaw(httpGetRaw connect.HttpGetRawFunction) {
+	self.authMutationLock.Lock()
+	defer self.authMutationLock.Unlock()
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
+	self.installHttpGetRawWithLock(httpGetRaw, nil)
+}
 
+// Publishes a GET binding, including a return to the default transport. Both API locks are held.
+func (self *Api) installHttpGetRawWithLock(httpGetRaw connect.HttpGetRawFunction, owner *deviceAuthPublicationGate) {
 	self.httpGetRaw = httpGetRaw
-	self.httpGetRawOwner = nil
+	self.httpGetRawOwner = owner
+	self.httpGetRawGeneration++
 }
 
 // transportHttpGetRaw is the installed GET transport, without the credential

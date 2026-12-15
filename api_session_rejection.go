@@ -126,11 +126,21 @@ func (self *Api) networkRequestTarget(sent string) (networkRenewalTarget, bool) 
 // still the stored one), so its API leaves it here. required keeps the
 // account's sign-in requirement, with its cause, across restarts when the
 // device stays signed in; false is a sign-out, which ends any.
-func (self *LocalState) rejectNetworkCredential(expected string, removeRelatedClient bool, anyClient bool, required bool, cause string) error {
-	return self.updateAuthState(func(state *persistedLocalAuthState) (bool, error) {
+// The caller holds authStateLock.
+func (self *LocalState) rejectNetworkCredentialWithLock(expected string, removeRelatedClient bool, anyClient bool, required bool, cause string, admit func() bool) (bool, error) {
+	// Loading auth state can migrate older files. Check after any lock wait, before loading.
+	if admit != nil && !admit() {
+		return false, errNetworkCredentialEndScope
+	}
+	admitted := false
+	err := self.updateAuthStateWithLock(func(state *persistedLocalAuthState) (bool, error) {
+		if admit != nil && (state.ByJwt != expected || !admit()) {
+			return false, errNetworkCredentialEndScope
+		}
 		if state.ByJwt != expected {
 			return false, nil
 		}
+		admitted = true
 		state.ByJwt = ""
 		state.setAccountSignInRequired(required, cause)
 		if removeRelatedClient && (anyClient || sameTaggedSession(expected, state.ByClientJwt)) {
@@ -139,7 +149,11 @@ func (self *LocalState) rejectNetworkCredential(expected string, removeRelatedCl
 		}
 		return true, nil
 	})
+	return admitted, err
 }
+
+// A scoped reaction lost its authority before it could commit a credential change.
+var errNetworkCredentialEndScope = errors.New("the sign-in changed before the request completed")
 
 // API-only callers may attach persistence without constructing a Device.
 func (self *Api) SetNetworkCredentialStore(store *LocalState) {
@@ -188,13 +202,37 @@ func (self *Api) signOutNetworkCredential(target networkRenewalTarget) bool {
 
 // rejectNetworkCredential, or with signOut signOutNetworkCredential.
 func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string, signOut bool) bool {
-	self.authMutationLock.Lock()
+	_, ended := self.endNetworkCredentialWithCheck(target, cause, signOut, nil)
+	return ended
+}
+
+// The epochs published by a credential rejection, before observers run.
+type networkCredentialEndStamp struct {
+	network uint64
+	device  uint64
+	get     uint64
+	store   localNetworkCredentialStamp
+}
+
+// Checks a request's authority before a paired rejection may enter the auth loader.
+type networkCredentialEndAdmission struct {
+	store              localNetworkCredentialStamp
+	currentWithApiLock func() bool
+}
+
+// Ends the exact credential. A scoped rejection pins the backing store through API publication.
+func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, cause string, signOut bool, scope *networkCredentialEndAdmission) (networkCredentialEndStamp, bool) {
+	if scope == nil {
+		self.authMutationLock.Lock()
+	} else if !self.authMutationLock.TryLock() {
+		return networkCredentialEndStamp{}, false
+	}
 	self.mutex.Lock()
 	current := self.networkByJwt == target.byJwt && self.networkByJwtGeneration == target.generation && self.networkByJwtStore == target.store
-	if !current {
+	if !current || scope != nil && !scope.currentWithApiLock() {
 		self.mutex.Unlock()
 		self.authMutationLock.Unlock()
-		return false
+		return networkCredentialEndStamp{}, false
 	}
 	// this app's own sign-out ends the whole sign-in, also when the rejection
 	// of another request comes before the revoke's answer
@@ -209,11 +247,41 @@ func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string,
 		requiredCause = self.trustedRejectionCauseWithLock(target.byJwt, cause)
 	}
 	self.mutex.Unlock()
+	var admit func() bool
+	if scope != nil && target.store != nil {
+		admit = func() bool {
+			if !target.store.networkCredentialStampCurrentWithLock(scope.store) || !self.mutex.TryLock() {
+				return false
+			}
+			defer self.mutex.Unlock()
+			return scope.currentWithApiLock() && target.store.networkCredentialStampCurrentWithLock(scope.store)
+		}
+	}
+	var admitted bool
 	var persistenceErr error
-	if target.store != nil {
-		persistenceErr = target.store.rejectNetworkCredential(target.byJwt, !deviceOwned, signOut, !logout, requiredCause)
+	var pinnedStore *LocalState
+	if store := target.store; store != nil {
+		store.authStateLock.Lock()
+		admitted, persistenceErr = store.rejectNetworkCredentialWithLock(target.byJwt, !deviceOwned, signOut, !logout, requiredCause, admit)
+		if scope == nil {
+			store.authStateLock.Unlock()
+		} else {
+			pinnedStore = store
+		}
 	}
 	self.mutex.Lock()
+	unlock := func() {
+		self.mutex.Unlock()
+		if pinnedStore != nil {
+			pinnedStore.authStateLock.Unlock()
+		}
+		self.authMutationLock.Unlock()
+	}
+	if persistenceErr == errNetworkCredentialEndScope || !admitted && scope != nil &&
+		(!scope.currentWithApiLock() || pinnedStore != nil && !pinnedStore.networkCredentialStampCurrentWithLock(scope.store)) {
+		unlock()
+		return networkCredentialEndStamp{}, false
+	}
 	self.credentialPersistenceError = nil
 	if persistenceErr != nil {
 		self.credentialPersistenceError = ErrCredentialPersistence
@@ -238,8 +306,15 @@ func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string,
 		self.authLogoutGeneration = self.deviceAuthGeneration
 		logoutGeneration = self.authLogoutGeneration
 	}
-	self.mutex.Unlock()
-	self.authMutationLock.Unlock()
+	stamp := networkCredentialEndStamp{
+		network: self.networkByJwtGeneration,
+		device:  self.deviceAuthGeneration,
+		get:     self.httpGetRawGeneration,
+	}
+	if pinnedStore != nil {
+		stamp.store = pinnedStore.networkCredentialStampWithLock()
+	}
+	unlock()
 	self.networkRenewer.credentialChanged()
 	if logout {
 		for _, listener := range self.authLogoutListeners.Get() {
@@ -251,5 +326,5 @@ func (self *Api) endNetworkCredential(target networkRenewalTarget, cause string,
 			connect.HandleError(listener.AccountSignInRequired)
 		}
 	}
-	return true
+	return stamp, true
 }

@@ -3872,7 +3872,7 @@ entries:
     copyright: Copyright (c) 2017-2021 Uber Technologies, Inc.
     text: dcdabe03bef2
   - name: golang.org/x/crypto
-    version: v0.59.0
+    version: v0.60.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]
@@ -3917,7 +3917,7 @@ entries:
     copyright: Copyright 2009 The Go Authors.
     text: 911f8f578293
   - name: golang.org/x/net
-    version: v0.63.0
+    version: v0.64.0
     kind: software
     origin: go
     apps: [android, apple, windows, linux, web, extension]

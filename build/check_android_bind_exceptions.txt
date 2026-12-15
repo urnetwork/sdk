@@ -1,0 +1,13 @@
+# The generated accessors of //gomobile:noexport fields that the Android binding keeps, each by an
+# owner decision. check_android_bind.sh hands this file to mobileexports -check-noexport, which
+# reports each exception on every run, fails the run when the binding no longer generates the
+# field's getter or setter or the sources no longer mark the field (the decision then needs the
+# owner's revisit), and refuses every other generated setter of a marked field.
+#
+# One exception per line: <go package>.<type>.<field> <decision>
+#
+# QD-1757 (the owner, 2026-12-08): keep the mobile ABI. The pinned gomobile binds
+# DeviceLocalSettings.DisableLimitedWindow, a Go-only field that only the proxy service sets,
+# despite its marker; android and apple call neither accessor. No patched gomobile: the Go field
+# and the proxy's behavior stay.
+sdk.DeviceLocalSettings.DisableLimitedWindow QD-1757

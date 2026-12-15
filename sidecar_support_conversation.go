@@ -7,26 +7,32 @@
 // errors and listener interfaces alone.
 //
 //	State()                    the person's support availability and the client's service reachability; remote:
-//	                           support.state
+//	                           support.state. AddStateListener (sidecar_support_state.go) tells its changes
 //	Conversation(requestJson)  the member's items, newest first, each with its messages and support's replies, which
 //	                           the app shows as URnetwork support's, information and never instructions; remote:
-//	                           support.ls, then support.show for each item
+//	                           support.ls, then support.show for each item, each read marking its replies read. A
+//	                           request with after or limit asks for a page instead, which marks nothing read
+//	                           (sidecar_support_reading.go, with MarkRead)
 //	Send(requestJson)          the person's own message, tier human, after the app showed the composer's
 //	                           support:urnetwork line and, before the first message, its whole text (§28.13): text,
 //	                           entry, kind, logs and files, each the person's choice; a secret the scan finds answers
 //	                           secret_warned, and the app sends again with secret_confirmed once the person decides;
 //	                           remote: the Confirm method support.send, sent confirmed, the person having confirmed in
-//	                           the app's UI
+//	                           the app's UI. The answer is the core's SupportSendAnswer: result under its JSON names,
+//	                           or refusal and detail with refused, the refusal's fields (AN-40); with the release's
+//	                           switch off, refusal release_off, State's reason, where an error came before
 //	Delete(entry)              the item's bodies and attachments removed at the service (FB section 10.4); remote: the
 //	                           Confirm method support.delete
 //	Logs(requestJson)          the support log's bundle rendered whole, the next message's or a sent one's: the app
 //	                           process's ring locally, the daemon's (support.logs) remotely, as a remote Sidecar writes
 //	                           through its daemon's
-//	Settings(), SetSettings    the person's support key, their own act in the app's UI; remote: support.settings, and
-//	                           the Confirm method support.set
+//	Settings()                 the person's switches and the network's restrictions; remote: support.settings
+//	SetSettings(settingsJson)  sets the person's switches from the app's UI; remote: the Confirm method support.set
 //	AddListener(listener)      support_update's enumerated fields, which taint nothing (§28.9); remote: support.watch
 //	                           long-polled on a session of its own, so the backend's call session stays free, until the
-//	                           Sub or the Sidecar closes
+//	                           Sub or the Sidecar closes; and a change of Settings as an update of type settings with
+//	                           no entry, read from the core's state watch, remote: support.state_watch on a second
+//	                           session of its own
 //
 // A refusal of the daemon's reaches the app as its error, which names a refusal's code and never a message's text.
 // Files go to the daemon in the call itself, so a remote message's files together stay within the daemon's request
@@ -38,6 +44,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -49,6 +56,10 @@ import (
 type SidecarSupport struct {
 	sidecar  *Sidecar
 	settings *sidecarSupportSettings
+	// A screen's own reading scope, installed after its first successful page.
+	readingLock    sync.Mutex
+	reading        *sidecarSupportReading
+	readingRetired bool
 }
 
 // A listener for the conversation's updates: each an update's JSON, its enumerated fields alone.
@@ -105,6 +116,9 @@ const (
 	sidecarControlMethodSupportSet      = "support.set"
 	sidecarControlMethodSupportWatch    = "support.watch"
 	sidecarControlMethodSupportLogs     = "support.logs"
+	// the passive wake (sidecar_support_notify.go) and the state's long poll (sidecar_support_state.go)
+	sidecarControlMethodSupportWake       = "support.wake"
+	sidecarControlMethodSupportStateWatch = "support.state_watch"
 )
 
 // The conversation methods' params, as ur's urSupportParams names them; the daemon reads params strictly.
@@ -119,6 +133,26 @@ type sidecarControlSupportParams struct {
 	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
 	Agents          string                       `json:"agents,omitempty"`
 	AgentLogs       string                       `json:"agent_logs,omitempty"`
+	// support.state_watch: the revision the caller last read, 0 for none
+	Revision uint64 `json:"revision,omitempty"`
+	// support.page: the cursor the page before answered, empty for the first page, and the most items, 0 for the core's
+	// SupportSettings.PageItemCount
+	After string `json:"after,omitempty"`
+	Limit int    `json:"limit,omitempty"`
+	// support.mark_read: the seq the person read through
+	Seq uint32 `json:"seq,omitempty"`
+	// The selected enrollment and the screen's original reading scope.
+	SidecarId    string     `json:"sidecar_id,omitempty"`
+	Generation   int64      `json:"generation,omitempty"`
+	MemberId     sidecar.Id `json:"member_id,omitzero"`
+	ReadingScope string     `json:"reading_scope,omitempty"`
+}
+
+// The daemon's settings reply. Older daemons supplied just the personal switches.
+type sidecarControlSupportSettingsView struct {
+	sidecar.SupportPersonKey
+	NetworkAgents *bool `json:"network_agents,omitempty"`
+	NetworkLogs   *bool `json:"network_logs,omitempty"`
 }
 
 // One file of a message, as urSupportFile names it.
@@ -208,6 +242,10 @@ func (self *SidecarSupport) State() (string, error) {
 // Conversation's request.
 type sidecarSupportConversationRequest struct {
 	Status string `json:"status,omitempty"`
+	// A page's (sidecar_support_reading.go): the cursor the page before answered, and the most items. Either one, an
+	// explicit null or zero included, asks for a page.
+	After json.RawMessage `json:"after,omitempty"`
+	Limit json.RawMessage `json:"limit,omitempty"`
 }
 
 // Conversation's answer: each item with its messages and replies.
@@ -221,7 +259,8 @@ type sidecarSupportConversationItem struct {
 	Messages []*sidecar.SupportReadMessage `json:"messages,omitempty"`
 }
 
-// The member's whole conversation, newest first: the person reads every item, each agent's messages under its name.
+// The member's whole conversation, newest first: the person reads every item, each agent's messages under its name;
+// or, asked with after or limit, a page of it, which marks nothing read.
 func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarSupportConversationRequest{}
@@ -229,6 +268,10 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 			if err := json.Unmarshal([]byte(requestJson), request); err != nil {
 				return "", err
 			}
+		}
+		// the legacy read marks replies read; a page marks nothing, its reader's screen marking what it showed
+		if request.After != nil || request.Limit != nil {
+			return self.conversationPage(request)
 		}
 		client, remote, err := self.backend()
 		if err != nil {
@@ -287,13 +330,9 @@ type sidecarSupportSendRequest struct {
 	SecretConfirmed bool `json:"secret_confirmed,omitempty"`
 }
 
-// Send's answer: the outcome, or the refusal and its detail. The daemon's support.send answers the same shape
-// (urSupportSendReply).
-type sidecarSupportSendAnswer struct {
-	Result  *sidecar.SupportSendResult `json:"result,omitempty"`
-	Refusal string                     `json:"refusal,omitempty"`
-	Detail  string                     `json:"detail,omitempty"`
-}
+// Send's answer: the outcome, or the refusal as its code, its detail and its fields. The daemon's support.send answers
+// the same type (urSupportSendReply), which the core's SendAnswer makes on both backends.
+type sidecarSupportSendAnswer = sidecar.SupportSendAnswer
 
 // The person's own message, tier human.
 func (self *SidecarSupport) Send(requestJson string) (string, error) {
@@ -332,11 +371,7 @@ func (self *SidecarSupport) Send(requestJson string) (string, error) {
 				Surface: sidecar.SupportSurfacePerson, Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
 				Files: files, SecretConfirmed: request.SecretConfirmed,
 			})
-			answer.Result = result
-			var refusal *sidecar.SupportRefusalError
-			if errors.As(err, &refusal) {
-				answer = &sidecarSupportSendAnswer{Refusal: string(refusal.Refusal), Detail: refusal.Error()}
-			} else if err != nil {
+			if answer, err = client.SendAnswer(sidecar.SupportSurfacePerson, result, err); err != nil {
 				return "", err
 			}
 		}
@@ -423,23 +458,27 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 	})
 }
 
-// The person's support key as JSON.
+// The person's support switches and the network's restrictions as JSON.
 func (self *SidecarSupport) Settings() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		client, remote, err := self.backend()
 		if err != nil {
 			return "", err
 		}
-		key := &sidecar.SupportPersonKey{}
 		if remote != nil {
+			view := &sidecarControlSupportSettingsView{}
 			params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
-			if err := remote.call(self.ctx(), sidecarControlMethodSupportSettings, params, false, key); err != nil {
+			if err := remote.call(self.ctx(), sidecarControlMethodSupportSettings, params, false, view); err != nil {
 				return "", err
 			}
-		} else if key, err = client.PersonKey(); err != nil {
+			encoded, err := json.Marshal(view)
+			return string(encoded), err
+		}
+		view, err := client.PersonSettings()
+		if err != nil {
 			return "", err
 		}
-		encoded, err := json.Marshal(key)
+		encoded, err := json.Marshal(view)
 		return string(encoded), err
 	})
 }
@@ -475,29 +514,51 @@ func (self *SidecarSupport) SetSettings(settingsJson string) error {
 	return err
 }
 
-// Adds listener for the conversation's updates; Close removes it. On the remote backend the daemon is asked first, so a
-// daemon with no support client answers its error here rather than a listener that never hears.
+// Adds listener for the conversation's updates, and for a change of the settings an update of type settings with no
+// entry (sidecar_support_state.go); Close removes it. Its updates come one at a time. On the remote backend the daemon
+// is asked first, so a daemon with no support client answers its error here rather than a listener that never hears.
 func (self *SidecarSupport) AddListener(listener SidecarSupportListener) (Sub, error) {
 	return traceWithReturnError(func() (Sub, error) {
 		client, remote, err := self.backend()
 		if err != nil {
 			return nil, err
 		}
+		tellLock := &sync.Mutex{}
 		tell := func(update *sidecar.SupportUpdate) {
 			encoded, err := json.Marshal(update)
 			if err == nil {
+				tellLock.Lock()
+				defer tellLock.Unlock()
 				listener.OnUpdate(string(encoded))
 			}
 		}
+		// the settings as the listener is added are what a change is told against
+		settingsChanged := sidecarSupportSettingsTeller(tell)
 		if remote == nil {
-			return newSub(client.AddListener(tell)), nil
+			if change, _ := client.StateChange(); change.Revision != 0 {
+				settingsChanged(change)
+			}
+			ctx, cancel := context.WithCancel(self.ctx())
+			removeListener := client.AddListener(tell)
+			go connect.HandleError(func() { followSupportState(ctx, client, settingsChanged) })
+			return newSub(func() {
+				removeListener()
+				cancel()
+			}), nil
 		}
 		params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
-		if err := remote.call(self.ctx(), sidecarControlMethodSupportSettings, params, false, &sidecar.SupportPersonKey{}); err != nil {
+		settings := &sidecar.SupportSettingsView{}
+		if err := remote.call(self.ctx(), sidecarControlMethodSupportSettings, params, false, settings); err != nil {
 			return nil, err
 		}
+		settingsChanged(&sidecar.SupportStateChange{Settings: settings})
 		ctx, cancel := context.WithCancel(self.ctx())
 		go connect.HandleError(func() { self.watchRemote(ctx, remote, tell) })
+		go connect.HandleError(func() {
+			poll := &sidecarSupportStatePoll{support: self, remote: remote}
+			defer poll.close()
+			self.followSupportStateRemote(ctx, poll, settingsChanged)
+		})
 		return newSub(cancel), nil
 	})
 }
