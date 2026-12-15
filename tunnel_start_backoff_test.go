@@ -297,3 +297,77 @@ func TestTunnelStartBackoffKeepsItsOwnSettings(t *testing.T) {
 		t.Fatal("the defaults are one shared instance")
 	}
 }
+
+// The schedule apart from any run is the wait a run's failures lead to: the
+// numbers the desktop service managers carry (the Windows service's failure
+// actions, the systemd unit's restart steps).
+func TestTunnelStartBackoffDelayAfterFailuresIsTheSchedule(t *testing.T) {
+	backoff := NewTunnelStartBackoffWithDefaults()
+	expectedDelayMillis := []int64{0, 5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000}
+	for failureCount, expected := range expectedDelayMillis {
+		if delay := backoff.DelayMillisAfterFailures(failureCount); delay != expected {
+			t.Fatalf("the wait after %d failures is %d ms, want %d ms", failureCount, delay, expected)
+		}
+	}
+
+	backoff.SetWanted(true)
+	nowUnixMilli := testingTunnelStartTime
+	for failureCount := 1; failureCount <= 9; failureCount += 1 {
+		backoff.Started(nowUnixMilli)
+		nowUnixMilli += 1_000
+		backoff.Stopped(nowUnixMilli)
+		if delay, expected := backoff.StartDelayMillis(nowUnixMilli), backoff.DelayMillisAfterFailures(failureCount); delay != expected {
+			t.Fatalf("after %d failures a run waits %d ms, the schedule says %d ms", failureCount, delay, expected)
+		}
+		nowUnixMilli += backoff.StartDelayMillis(nowUnixMilli)
+	}
+}
+
+// A desktop app reports its service's runs: a run starts and connects when
+// the app reaches the service, and stops when the service goes away. The
+// service manager, not the app, starts the next run. After three runs that
+// went away within the stable uptime, Failing says so while the service is
+// gone, not while a run is up, and a run that stays up ends it.
+func TestTunnelStartBackoffServiceRunsFailingWhileDown(t *testing.T) {
+	backoff := NewTunnelStartBackoffWithDefaults()
+	backoff.SetWanted(true)
+	nowUnixMilli := testingTunnelStartTime
+	serviceRun := func(upMillis int64) {
+		backoff.Started(nowUnixMilli)
+		backoff.Connected(nowUnixMilli)
+		nowUnixMilli += upMillis
+		backoff.Stopped(nowUnixMilli)
+	}
+	for i := range 2 {
+		serviceRun(30_000)
+		if backoff.Failing(nowUnixMilli) {
+			t.Fatalf("Failing after %d quick service stops, want only after 3", i+1)
+		}
+		nowUnixMilli += backoff.StartDelayMillis(nowUnixMilli)
+	}
+	serviceRun(30_000)
+	if !backoff.Failing(nowUnixMilli) {
+		t.Fatal("not Failing while the service is gone after 3 quick stops in a row")
+	}
+
+	nowUnixMilli += backoff.StartDelayMillis(nowUnixMilli)
+	backoff.Started(nowUnixMilli)
+	backoff.Connected(nowUnixMilli)
+	if backoff.Failing(nowUnixMilli + 1_000) {
+		t.Fatal("Failing while a service run is up")
+	}
+	nowUnixMilli += 30_000
+	backoff.Stopped(nowUnixMilli)
+	if !backoff.Failing(nowUnixMilli) {
+		t.Fatal("not Failing after a 4th quick stop")
+	}
+
+	nowUnixMilli += backoff.StartDelayMillis(nowUnixMilli)
+	serviceRun((5 * time.Minute).Milliseconds())
+	if backoff.Failing(nowUnixMilli) {
+		t.Fatal("Failing after a service run that stayed up for the stable uptime")
+	}
+	if delay := backoff.StartDelayMillis(nowUnixMilli); delay != 0 {
+		t.Fatalf("after a stable service run the next one waits %d ms, want 0", delay)
+	}
+}

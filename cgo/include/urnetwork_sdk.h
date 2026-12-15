@@ -3621,6 +3621,19 @@ void urnet_tunnel_cancel(uint64_t self);
 void urnet_tunnel_close(uint64_t self);
 bool urnet_tunnel_get_done(uint64_t self);
 
+/* ----- TunnelStartBackoff ----- */
+
+void urnet_tunnel_start_backoff_connected(uint64_t self, int64_t now_unix_milli);
+int64_t urnet_tunnel_start_backoff_delay_millis_after_failures(uint64_t self, int64_t failure_count);
+bool urnet_tunnel_start_backoff_failing(uint64_t self, int64_t now_unix_milli);
+int64_t urnet_tunnel_start_backoff_failure_count(uint64_t self, int64_t now_unix_milli);
+int64_t urnet_tunnel_start_backoff_next_start_time_unix_milli(uint64_t self, int64_t now_unix_milli);
+void urnet_tunnel_start_backoff_reset(uint64_t self);
+void urnet_tunnel_start_backoff_set_wanted(uint64_t self, bool wanted);
+int64_t urnet_tunnel_start_backoff_start_delay_millis(uint64_t self, int64_t now_unix_milli);
+void urnet_tunnel_start_backoff_started(uint64_t self, int64_t now_unix_milli);
+void urnet_tunnel_start_backoff_stopped(uint64_t self, int64_t now_unix_milli);
+
 /* ----- WalletViewController ----- */
 
 uint64_t urnet_wallet_view_controller_add_account_wallets_listener(uint64_t self, urnet_account_wallets_cb listener_account_wallets_changed, void* listener_user_data);
@@ -3745,6 +3758,7 @@ char* urnet_default_sn_chain_settings(void);
 int64_t urnet_default_transport_mode_priority(const char* mode);
 char* urnet_default_transport_settings(void);
 char* urnet_default_tunnel_dns_setting(void);
+char* urnet_default_tunnel_start_backoff_settings(void);
 char* urnet_default_verify_resend_settings(void);
 char* urnet_delete_account_error_kind_for(const char* call_error, bool has_result, bool has_error);
 char* urnet_describe_dns_lookup(const char* dns_lookup_json);
@@ -3911,6 +3925,8 @@ uint64_t urnet_new_subscription_state_tracker(uint64_t api, bool crypto_pay_supp
 int64_t urnet_new_time_unix_milli(int64_t unix_milli);
 char* urnet_new_transfer_path(const char* source_id, const char* destination_id, const char* stream_id);
 uint64_t urnet_new_tunnel(void);
+uint64_t urnet_new_tunnel_start_backoff(const char* settings_json);
+uint64_t urnet_new_tunnel_start_backoff_with_defaults(void);
 uint64_t urnet_new_urls_network_space(const char* api_url, const char* platform_url);
 char* urnet_new_vless_settings(void);
 char* urnet_new_wallet_circle_transfer_out_args(const char* to_address, int64_t amount_usdc_nano_cents, bool terms);
@@ -8940,6 +8956,13 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   Doh: boolean
  *   Server: string
  *   DohUrl: string
+ */
+
+/* TunnelStartBackoffSettings (json):
+ *   initial_delay_millis: number
+ *   max_delay_millis: number
+ *   stable_uptime_millis: number
+ *   failing_count: number
  */
 
 /* UnlinkReferralNetworkResult (json):

@@ -1,6 +1,6 @@
 //go:build !js && !ios_extension
 
-// The pace at which a mobile app starts its VPN tunnel again.
+// The pace at which an app starts its VPN tunnel again.
 //
 // While the user wants the VPN, an app starts its tunnel again when the
 // tunnel stops on its own. A tunnel that stops as it starts made that a loop
@@ -17,6 +17,16 @@
 // and is started again at the slower pace, never disconnected for the user.
 // After FailingCount failures in a row the app says so, with the time of the
 // next start, and offers a start now.
+//
+// On windows and linux the tunnel lives in a system service, and the app never
+// starts it again on its own: a start there is always the user's. What starts
+// again by itself is the service process, which its service manager restarts
+// after it stops, at this pace: the Windows service's failure actions and the
+// systemd unit's RestartSec, RestartSteps and RestartMaxDelaySec carry these
+// defaults, and a run that stays up starts their count over. Those apps report
+// each service run here (a run starts and connects when the app reaches the
+// service, and stops when the service goes away), so that Failing says when
+// the service keeps stopping.
 package sdk
 
 import (
@@ -25,7 +35,7 @@ import (
 	"time"
 )
 
-// The restart pace of TunnelStartBackoff. Exported to gomobile.
+// The restart pace of TunnelStartBackoff. Exported to gomobile and the c abi.
 type TunnelStartBackoffSettings struct {
 	// The wait before the start that follows the first failure, in
 	// milliseconds. Each further failure in a row doubles the wait. 5 s, the
@@ -49,7 +59,7 @@ type TunnelStartBackoffSettings struct {
 	FailingCount int `json:"failing_count"`
 }
 
-// A new instance on every call. Exported to gomobile.
+// A new instance on every call. Exported to gomobile and the c abi.
 func DefaultTunnelStartBackoffSettings() *TunnelStartBackoffSettings {
 	return &TunnelStartBackoffSettings{
 		InitialDelayMillis: (5 * time.Second).Milliseconds(),
@@ -93,12 +103,12 @@ type TunnelStartBackoff struct {
 	failureTimeUnixMilli int64
 }
 
-// Exported to gomobile.
+// Exported to gomobile and the c abi.
 func NewTunnelStartBackoffWithDefaults() *TunnelStartBackoff {
 	return NewTunnelStartBackoff(DefaultTunnelStartBackoffSettings())
 }
 
-// A nil `settings` uses the defaults. Exported to gomobile.
+// A nil `settings` uses the defaults. Exported to gomobile and the c abi.
 func NewTunnelStartBackoff(settings *TunnelStartBackoffSettings) *TunnelStartBackoff {
 	if settings == nil {
 		settings = DefaultTunnelStartBackoffSettings()
@@ -222,6 +232,14 @@ func (self *TunnelStartBackoff) delayMillisLocked(failureCount int) int64 {
 		delayMillis = self.settings.MaxDelayMillis
 	}
 	return delayMillis
+}
+
+// The wait after `failureCount` failures in a row, in milliseconds: the
+// schedule itself, apart from any run. The desktop apps check their service
+// manager's restart pace against it.
+func (self *TunnelStartBackoff) DelayMillisAfterFailures(failureCount int) int64 {
+	// the settings never change after construction
+	return self.delayMillisLocked(failureCount)
 }
 
 // The time of the next start the app makes on its own, in unix milliseconds:

@@ -1908,6 +1908,16 @@ public interface Raw extends Library {
   void urnet_tunnel_cancel(long a0);
   void urnet_tunnel_close(long a0);
   byte urnet_tunnel_get_done(long a0);
+  void urnet_tunnel_start_backoff_connected(long a0, long a1);
+  long urnet_tunnel_start_backoff_delay_millis_after_failures(long a0, long a1);
+  byte urnet_tunnel_start_backoff_failing(long a0, long a1);
+  long urnet_tunnel_start_backoff_failure_count(long a0, long a1);
+  long urnet_tunnel_start_backoff_next_start_time_unix_milli(long a0, long a1);
+  void urnet_tunnel_start_backoff_reset(long a0);
+  void urnet_tunnel_start_backoff_set_wanted(long a0, byte a1);
+  long urnet_tunnel_start_backoff_start_delay_millis(long a0, long a1);
+  void urnet_tunnel_start_backoff_started(long a0, long a1);
+  void urnet_tunnel_start_backoff_stopped(long a0, long a1);
   long urnet_wallet_view_controller_add_account_wallets_listener(long a0, urnet_account_wallets_cb a1, Pointer a2);
   long urnet_wallet_view_controller_add_is_removing_wallet_listener(long a0, urnet_is_removing_wallet_cb a1, Pointer a2);
   long urnet_wallet_view_controller_add_payments_listener(long a0, urnet_payments_cb a1, Pointer a2);
@@ -2021,6 +2031,7 @@ public interface Raw extends Library {
   long urnet_default_transport_mode_priority(String a0);
   Pointer urnet_default_transport_settings();
   Pointer urnet_default_tunnel_dns_setting();
+  Pointer urnet_default_tunnel_start_backoff_settings();
   Pointer urnet_default_verify_resend_settings();
   Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2);
   Pointer urnet_describe_dns_lookup(String a0);
@@ -2187,6 +2198,8 @@ public interface Raw extends Library {
   long urnet_new_time_unix_milli(long a0);
   Pointer urnet_new_transfer_path(String a0, String a1, String a2);
   long urnet_new_tunnel();
+  long urnet_new_tunnel_start_backoff(String a0);
+  long urnet_new_tunnel_start_backoff_with_defaults();
   long urnet_new_urls_network_space(String a0, String a1);
   Pointer urnet_new_vless_settings();
   Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);

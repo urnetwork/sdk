@@ -1338,6 +1338,7 @@ class SubscriptionBalanceViewController;
 class SubscriptionProTracker;
 class SubscriptionStateTracker;
 class Tunnel;
+class TunnelStartBackoff;
 class WalletViewController;
 class WebsocketDeviceRpcDialer;
 class WebsocketDeviceRpcListener;
@@ -1856,6 +1857,7 @@ struct TransportStatus;
 struct TrialReminder;
 struct TrialReminderPlan;
 struct TunnelDnsSetting;
+struct TunnelStartBackoffSettings;
 struct UnlinkReferralNetworkResult;
 struct UpgradeGuestArgs;
 struct UpgradeGuestExistingArgs;
@@ -6531,6 +6533,13 @@ struct TunnelDnsSetting {
 	std::string DohUrl{};
 };
 
+struct TunnelStartBackoffSettings {
+	int64_t initial_delay_millis{};
+	int64_t max_delay_millis{};
+	int64_t stable_uptime_millis{};
+	int64_t failing_count{};
+};
+
 struct UnlinkReferralNetworkResult {
 };
 
@@ -7765,6 +7774,8 @@ inline void to_json(nlohmann::json& j, const TrialReminderPlan& v);
 inline void from_json(const nlohmann::json& j, TrialReminderPlan& v);
 inline void to_json(nlohmann::json& j, const TunnelDnsSetting& v);
 inline void from_json(const nlohmann::json& j, TunnelDnsSetting& v);
+inline void to_json(nlohmann::json& j, const TunnelStartBackoffSettings& v);
+inline void from_json(const nlohmann::json& j, TunnelStartBackoffSettings& v);
 inline void to_json(nlohmann::json& j, const UnlinkReferralNetworkResult& v);
 inline void from_json(const nlohmann::json& j, UnlinkReferralNetworkResult& v);
 inline void to_json(nlohmann::json& j, const UpgradeGuestArgs& v);
@@ -28710,6 +28721,31 @@ inline void from_json(const nlohmann::json& j, TunnelDnsSetting& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const TunnelStartBackoffSettings& v) {
+	j = nlohmann::json::object();
+	j["initial_delay_millis"] = v.initial_delay_millis;
+	j["max_delay_millis"] = v.max_delay_millis;
+	j["stable_uptime_millis"] = v.stable_uptime_millis;
+	j["failing_count"] = v.failing_count;
+}
+inline void from_json(const nlohmann::json& j, TunnelStartBackoffSettings& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("initial_delay_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.initial_delay_millis);
+	}
+	if (auto it = j.find("max_delay_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.max_delay_millis);
+	}
+	if (auto it = j.find("stable_uptime_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.stable_uptime_millis);
+	}
+	if (auto it = j.find("failing_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.failing_count);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const UnlinkReferralNetworkResult& v) {
 	j = nlohmann::json::object();
 }
@@ -32104,6 +32140,22 @@ public:
 	void cancel() const;
 	void close() const;
 	bool getDone() const;
+};
+
+class TunnelStartBackoff final : public detail::Handle {
+public:
+	TunnelStartBackoff() = default;
+	explicit TunnelStartBackoff(uint64_t h) : detail::Handle(h) {}
+	void connected(int64_t now_unix_milli) const;
+	int64_t delayMillisAfterFailures(int64_t failure_count) const;
+	bool failing(int64_t now_unix_milli) const;
+	int64_t failureCount(int64_t now_unix_milli) const;
+	int64_t nextStartTimeUnixMilli(int64_t now_unix_milli) const;
+	void reset() const;
+	void setWanted(bool wanted) const;
+	int64_t startDelayMillis(int64_t now_unix_milli) const;
+	void started(int64_t now_unix_milli) const;
+	void stopped(int64_t now_unix_milli) const;
 };
 
 class WalletViewController final : public detail::Handle {
@@ -50098,6 +50150,41 @@ inline bool Tunnel::getDone() const {
 	bool r = urnet_tunnel_get_done(handle());
 	return r;
 }
+inline void TunnelStartBackoff::connected(int64_t now_unix_milli) const {
+	urnet_tunnel_start_backoff_connected(handle(), now_unix_milli);
+}
+inline int64_t TunnelStartBackoff::delayMillisAfterFailures(int64_t failure_count) const {
+	int64_t r = urnet_tunnel_start_backoff_delay_millis_after_failures(handle(), failure_count);
+	return r;
+}
+inline bool TunnelStartBackoff::failing(int64_t now_unix_milli) const {
+	bool r = urnet_tunnel_start_backoff_failing(handle(), now_unix_milli);
+	return r;
+}
+inline int64_t TunnelStartBackoff::failureCount(int64_t now_unix_milli) const {
+	int64_t r = urnet_tunnel_start_backoff_failure_count(handle(), now_unix_milli);
+	return r;
+}
+inline int64_t TunnelStartBackoff::nextStartTimeUnixMilli(int64_t now_unix_milli) const {
+	int64_t r = urnet_tunnel_start_backoff_next_start_time_unix_milli(handle(), now_unix_milli);
+	return r;
+}
+inline void TunnelStartBackoff::reset() const {
+	urnet_tunnel_start_backoff_reset(handle());
+}
+inline void TunnelStartBackoff::setWanted(bool wanted) const {
+	urnet_tunnel_start_backoff_set_wanted(handle(), wanted);
+}
+inline int64_t TunnelStartBackoff::startDelayMillis(int64_t now_unix_milli) const {
+	int64_t r = urnet_tunnel_start_backoff_start_delay_millis(handle(), now_unix_milli);
+	return r;
+}
+inline void TunnelStartBackoff::started(int64_t now_unix_milli) const {
+	urnet_tunnel_start_backoff_started(handle(), now_unix_milli);
+}
+inline void TunnelStartBackoff::stopped(int64_t now_unix_milli) const {
+	urnet_tunnel_start_backoff_stopped(handle(), now_unix_milli);
+}
 inline Sub WalletViewController::addAccountWalletsListener(AccountWalletsListener listener) const {
 	std::shared_ptr<AccountWalletsListener> listener_fn;
 	if (listener) {
@@ -50993,6 +51080,14 @@ inline std::optional<TunnelDnsSetting> defaultTunnelDnsSetting() {
 		return std::nullopt;
 	}
 	return detail::parseJson<TunnelDnsSetting>(r_s->c_str());
+}
+inline std::optional<TunnelStartBackoffSettings> defaultTunnelStartBackoffSettings() {
+	char* r_c = urnet_default_tunnel_start_backoff_settings();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<TunnelStartBackoffSettings>(r_s->c_str());
 }
 inline std::optional<VerifyResendSettings> defaultVerifyResendSettings() {
 	char* r_c = urnet_default_verify_resend_settings();
@@ -52206,6 +52301,20 @@ inline std::optional<TransferPath> newTransferPath(const std::string& source_id,
 }
 inline Tunnel newTunnel() {
 	Tunnel r(urnet_new_tunnel());
+	return r;
+}
+inline TunnelStartBackoff newTunnelStartBackoff(const std::optional<TunnelStartBackoffSettings>& settings) {
+	std::string settings_json;
+	const char* settings_c = nullptr;
+	if (settings) {
+		settings_json = nlohmann::json(*settings).dump();
+		settings_c = settings_json.c_str();
+	}
+	TunnelStartBackoff r(urnet_new_tunnel_start_backoff(settings_c));
+	return r;
+}
+inline TunnelStartBackoff newTunnelStartBackoffWithDefaults() {
+	TunnelStartBackoff r(urnet_new_tunnel_start_backoff_with_defaults());
 	return r;
 }
 inline NetworkSpace newUrlsNetworkSpace(const std::string& api_url, const std::string& platform_url) {
