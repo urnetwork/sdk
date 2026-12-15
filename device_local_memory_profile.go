@@ -6,8 +6,10 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The iOS and hosted-proxy low profile share one per-device target. Runtime
-// memory limits and allocator pools remain separate process-owned resources.
+// The low profile's per-device target: the hosted proxies' and an iOS device
+// made without one. The iOS packet tunnel passes its own, 28 MiB (apple
+// TunnelDeviceMemoryTarget.iosByteCount), inside the same tier. Runtime memory
+// limits and allocator pools remain separate process-owned resources.
 const LowMemoryDeviceTargetByteCount int64 = 32 * 1024 * 1024
 
 // The most flows the tunnel nat of a device in the low-memory tier holds
@@ -21,8 +23,8 @@ const lowMemoryTunnelNatMaxFlowCount = 4 * 1024
 
 // The tunnel nat's flow cap for a device's memory profile:
 // lowMemoryTunnelNatMaxFlowCount in the low-memory tier at or below
-// LowMemoryDeviceTargetByteCount, the iOS extension's and the hosted proxies',
-// and connect's default elsewhere, Android's 64-MiB target and the desktop
+// LowMemoryDeviceTargetByteCount, the iOS extension's 28 MiB and the hosted
+// proxies' 32 MiB, and connect's default elsewhere, Android's 64-MiB target and the desktop
 // included.
 func tunnelNatMaxFlowCountForProfile(memoryTargetByteCount ByteCount, lowMemoryProfile bool) int {
 	if lowMemoryProfile && 0 < memoryTargetByteCount && memoryTargetByteCount <= LowMemoryDeviceTargetByteCount {

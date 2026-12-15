@@ -86,6 +86,101 @@ func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
 	}
 }
 
+// The iOS packet tunnel's device at the 28 MiB target its extension passes
+// NewDeviceLocalWithMemoryTarget (apple TunnelDeviceMemoryTarget.iosByteCount;
+// owner, 2026-12-15, inside the unchanged 32 MiB Go soft limit), providing
+// off as in the MEMSTEADY sessions. Every share, budget and depth the target
+// sizes, as literal receipts. The consumer RX keeps the 7/2 retained backing of
+// the 32 MiB profile: before, backing began at 32 MiB, and 28 fell back to the
+// unbacked leaf (1,908,408 physical bytes) at H1 depth 74, below the 85 that
+// failed strict zero-loss on 2026-11-11.
+func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
+	const target ByteCount = 28 * 1024 * 1024
+	fixture := testingAuthClientShapeSpace(t)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, "ios")
+	if !settings.LowMemoryProfile || settings.MemoryTargetByteCount != target || !settings.AllowProvider {
+		t.Fatal("the iOS constructor did not select the low profile at its explicit target")
+	}
+	settings.DisableLogging = true
+	device := newSettingsOwnershipDevice(t, fixture, settings, true)
+	if device.provider != nil {
+		device.provider.platformTransport.Close()
+	}
+	settings = device.settings
+	send, receive := settings.SendBufferSettings, settings.ReceiveBufferSettings
+	memory := device.transferMemory
+	if memory == nil {
+		t.Fatal("the iOS device has no transfer root")
+	}
+	numerator, denominator := privateH1RetainedScale(receive)
+	for _, c := range []struct {
+		name      string
+		got, want int64
+	}{
+		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20 carriers)
+		{"dns share", device.dnsMemoryTarget.Capacity(), 2936012},
+		{"transfer root", memory.root.TotalByteCount(), 19084082},
+		{"client parent, providing off", memory.client.TotalByteCount(), 19084082},
+		{"carrier budget", device.platformTransportBudget.Stats().TotalByteCount, 7340032},
+		// the receive leaf: logical credit, its retained-byte backing, and the wire units
+		{"receive leaf, logical (head)", receive.ReceiveHeadRecoveryBudget.TotalByteCount(), 1908408},
+		{"receive leaf, physical", receive.ReceiveQueueBudget.TotalByteCount(), 6679428},
+		{"advertised numerator", int64(numerator), 2},
+		{"advertised denominator", int64(denominator), 7},
+		{"per-sequence logical ceiling", receive.ReceiveQueueMaxByteCount, 2446677},
+		{"pack handoff", receive.PackQueueBudget.TotalByteCount(), 1908408},
+		{"H1 receive depth", int64(receive.H1SequenceBufferSize), 224},
+		{"H1 receive slot bytes", receive.H1SequenceBufferByteCount, 152917},
+		{"receive sequence depth", int64(receive.SequenceBufferSize), 18},
+		// the send side
+		{"resend budget", send.ResendQueueBudget.TotalByteCount(), 8178892},
+		{"send sequence buffers", int64(send.SequenceBufferSize), 18},
+		{"ack buffers", int64(send.AckBufferSize), 74},
+		{"unreliable flight bytes", send.UnreliableMaximumFlightByteCount, 152917},
+		{"p2p budget", settings.WebRtcSettings.MemoryBudget.TotalByteCount(), 1651507},
+		{"tunnel nat flows", int64(tunnelNatMaxFlowCountForProfile(target, settings.LowMemoryProfile)), 4096},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, c.got, c.want)
+		}
+	}
+
+	// the windows Auto keeps: quality 4T/24, speed T/24, limited half the larger
+	multiClientSettings := connect.DefaultMultiClientSettings()
+	applyMobileLowMemoryMultiClientSettingsForPlatform(multiClientSettings, target, true)
+	applyMobileLimitedWindowSettingsForPlatform(multiClientSettings,
+		settings.lowMemoryLimitedWindowSizeMax, settings.lowMemoryLimitedWindowSizeFraction, target, true)
+	quality := multiClientSettings.WindowSizes[connect.WindowTypeQuality]
+	speed := multiClientSettings.WindowSizes[connect.WindowTypeSpeed]
+	limited := int(multiClientSettings.LimitedWindowSizeFraction * float64(max(quality.WindowSizeMax, speed.WindowSizeMax)))
+	if quality.WindowSizeMax != 4 || quality.WindowSizeHardMax != 4 || speed.WindowSizeMax != 1 || limited != 2 {
+		t.Errorf("windows quality %d (hard %d), speed %d, limited %d, want 4, 1, 2",
+			quality.WindowSizeMax, quality.WindowSizeHardMax, speed.WindowSizeMax, limited)
+	}
+
+	// an explicit H1 window client asks for 8T/24 logical lanes and keeps the backed depth
+	device.SetTransportSettings(&TransportSettings{Mode: TransportModeH1})
+	upgrade := connect.DefaultUpgradeMuxSettings()
+	upgrade.Dns = nil
+	device.SetUpgradeMuxSettings(upgrade)
+	device.SetConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}})
+	device.stateLock.Lock()
+	generator := device.apiMultiClientGenerator
+	device.stateLock.Unlock()
+	if generator == nil {
+		t.Fatal("the iOS device built no window settings factory")
+	}
+	window := generator.NewClientSettings()
+	if window.SendBufferSettings.LogicalDataLaneCount != 9 || window.ReceiveBufferSettings.H1SequenceBufferSize != 224 ||
+		window.ReceiveBufferSettings.ReceiveQueueBudget != receive.ReceiveQueueBudget {
+		t.Errorf("H1 window client: lanes %d, H1 depth %d, shared RX %t, want 9, 224, true",
+			window.SendBufferSettings.LogicalDataLaneCount, window.ReceiveBufferSettings.H1SequenceBufferSize,
+			window.ReceiveBufferSettings.ReceiveQueueBudget == receive.ReceiveQueueBudget)
+	}
+	device.SetConnectLocation(nil)
+	privateH1RetainedSizingClose(t, device)
+}
+
 // The actual destination/reconnect factory must use the selected owner policy,
 // not runtime.GOOS. Caller-selected performance profiles still reach the owner.
 func TestLowMemoryProfileDestinationGenerationsAndCustomProfile(t *testing.T) {

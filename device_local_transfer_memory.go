@@ -6,11 +6,14 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The measured 32/64 MiB profiles back the same encoded credit with retained
-// decode ownership. Smaller/default Android and targetless profiles keep their
-// existing calibration. These remain overlapping ceilings under the same root.
+// The 28 MiB iOS packet tunnel (owner, 2026-12-15) and the measured 32/64 MiB
+// profiles back the same encoded credit with retained decode ownership. Every
+// backed quantity is proportional to the target, so 28 MiB keeps the 32 MiB
+// geometry at 7/8 scale. The smaller Android default (24 MiB) and targetless
+// profiles keep their existing calibration. These remain overlapping ceilings
+// under the same root.
 func deviceLocalReceiveBackingEnabled(target ByteCount, mobile bool) bool {
-	return mobileMemoryPolicyEnabledForPlatform(target, mobile) && 32*1024*1024 <= target
+	return mobileMemoryPolicyEnabledForPlatform(target, mobile) && 28*1024*1024 <= target
 }
 
 func deviceLocalPhysicalReceiveBytes(logical ByteCount, target ByteCount, mobile bool) ByteCount {
@@ -26,7 +29,7 @@ func deviceLocalPhysicalReceiveBytes(logical ByteCount, target ByteCount, mobile
 }
 
 func deviceLocalBackedH1ReceiveCount(target ByteCount) int {
-	// 256 at32 MiB and512 at64 MiB. Keep a fixed512-slot ceiling for larger
+	// 224 at 28 MiB, 256 at32 MiB and512 at64 MiB. Keep a fixed512-slot ceiling for larger
 	// targets rather than allowing a host-supplied target to size a huge channel.
 	return int(min(target, ByteCount(64*1024*1024)) / (128 * 1024))
 }

@@ -752,16 +752,17 @@ type DeviceLocalSettings struct {
 	// settings and the c abi json do not change.
 	lowMemoryLimitedWindowSizeMax int
 	// The limited window's fraction of the largest normal window under the
-	// low-memory policy at or below LowMemoryDeviceTargetByteCount: iOS and
-	// the hosted proxies that share its 32-MiB target. Connect's default is 1,
-	// the normal window's size (server FP2-PROTOCOL.md D8, 2026-11-13); this
-	// tier keeps 0.5, 2 limited clients beside its quality window of 5, until
-	// the owner decides (hold of 2026-11-13). Its iOS extension already runs
-	// its Go heap at the 32-MiB soft limit and 35-40 MiB of phys_footprint
-	// with 8 window clients, under frequent memory-pressure frees, and the
-	// full size would make 11. A larger target, Android's 64 MiB, and desktop
-	// take connect's. Non-positive takes connect's everywhere. A
-	// developer-menu fraction overrides it. Unexported, like the bound.
+	// low-memory policy at or below LowMemoryDeviceTargetByteCount: iOS's
+	// 28-MiB packet tunnel and the hosted proxies' 32-MiB target. Connect's
+	// default is 1, the normal window's size (server FP2-PROTOCOL.md D8,
+	// 2026-11-13); this tier keeps 0.5, 2 limited clients beside a quality
+	// window of 4 at 28 MiB or 5 at 32 MiB, until the owner decides (hold of
+	// 2026-11-13). At 32/32 MiB its iOS extension ran its Go heap at the
+	// soft limit and 35-40 MiB of phys_footprint with 8 window clients, under
+	// frequent memory-pressure frees, and the full size would have made 11. A
+	// larger target, Android's 64 MiB, and desktop take connect's.
+	// Non-positive takes connect's everywhere. A developer-menu fraction
+	// overrides it. Unexported, like the bound.
 	lowMemoryLimitedWindowSizeFraction float64
 	// Preserve constructor provenance when a caller overrides the target.
 	// A different H1 count is an explicit caller cap, including zero.
@@ -10066,9 +10067,9 @@ func (self *DeviceLocal) installedPerformanceProfile(performanceProfile *Perform
 }
 
 // Holds a Web or Streaming window of a memory-targeted device to the providers
-// the mobile memory policy gives Auto's quality window: 4 at the 24 MiB target,
-// 5 at 32, 10 at 64 (mobileTargetScaledCount). The fewest follows the most
-// down. Today's 2 to 4 and Fixed IP's one fit every target, so only a larger
+// the mobile memory policy gives Auto's quality window: 4 at the 24 MiB target
+// and at iOS's 28, 5 at 32, 10 at 64 (mobileTargetScaledCount). The fewest
+// follows the most down. Today's 2 to 4 and Fixed IP's one fit every target, so only a larger
 // choice (LocalState.SetMaxProviders) is cut. Auto, a desktop and a server
 // keep the profile as it is. Returns the profile itself when nothing is cut.
 func boundPerformanceProfileWindow(
