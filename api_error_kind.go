@@ -10,9 +10,17 @@ package sdk
 //   - ApiErrorKindOutcomeUnknown: the operation ended without a definitive
 //     answer (connect.ErrIdempotentOperationFailed): the server answered that
 //     a copy of the request ended without an answer, or the deadline passed
-//     with no answer. The request may or may not have taken effect: re-check
-//     the state before saying it failed, and say "couldn't confirm" when the
-//     state cannot tell.
+//     with no answer. Or the server answered that it cannot give the
+//     request's answer, met as it is (a bare connect.HttpStatusError, owner
+//     2026-12-15): 409 idempotency_answer_not_retained answers a repeat of a
+//     request that ran but whose answer was too large to keep, and that does
+//     not run again under the key, and connect's operation hands it back as
+//     the key's answer; 409 idempotency_outcome_unknown met without an
+//     operation says a copy of the request ended without an answer (server
+//     router/idempotency.go). The request may or may not have taken effect:
+//     re-check the state before saying it failed, and say "couldn't
+//     confirm" when the state cannot tell. Never offer "try again" at once,
+//     which would run it a second time.
 //   - ApiErrorKindInProgress: the same, while the first copy may still be
 //     running: the server's last answer was that the key's request is in
 //     progress (409 idempotency_in_progress), or the last request timed out.
@@ -67,10 +75,17 @@ const (
 	ApiErrorKindFailed = "failed"
 )
 
-// The code of the server's answer to a copy of a keyed request while another
-// copy holds the key (server router/idempotency.go
-// IdempotencyErrorCodeInProgress). A protocol value.
-const apiIdempotencyErrorCodeInProgress = "idempotency_in_progress"
+// The codes of the server's 409 answers about a keyed request (server
+// router/idempotency.go). Protocol values.
+const (
+	// another copy holds the key (IdempotencyErrorCodeInProgress)
+	apiIdempotencyErrorCodeInProgress = "idempotency_in_progress"
+	// a repeat of a request that ran, whose answer was too large to keep
+	// (IdempotencyErrorCodeNotRetained)
+	apiIdempotencyErrorCodeAnswerNotRetained = "idempotency_answer_not_retained"
+	// a copy ended without an answer (IdempotencyErrorCodeOutcomeUnknown)
+	apiIdempotencyErrorCodeOutcomeUnknown = "idempotency_outcome_unknown"
+)
 
 // The kind of err, an api call's failure (see the file comment): "" for nil,
 // else one of ApiErrorKind*.
@@ -100,6 +115,9 @@ func ApiErrorKindFor(err error) string {
 			// a call whose caller ended it while another copy ran: the key's
 			// first copy may still be running
 			return ApiErrorKindInProgress
+		case apiStatusErrorOutcomeUnknown(statusError):
+			// the server cannot give the answer: the request may have run
+			return ApiErrorKindOutcomeUnknown
 		}
 	}
 	return ApiErrorKindFailed
@@ -143,13 +161,34 @@ func apiErrorTimedOut(err error) bool {
 // Whether statusError is the server's answer that another copy of the keyed
 // request holds its key.
 func apiStatusErrorInProgress(statusError *connect.HttpStatusError) bool {
-	if statusError.StatusCode != http.StatusConflict {
+	return apiIdempotencyConflictCode(statusError) == apiIdempotencyErrorCodeInProgress
+}
+
+// Whether statusError is the server's answer that it cannot give the keyed
+// request's answer, which may have run: its answer was not kept, or a copy
+// ended without one.
+func apiStatusErrorOutcomeUnknown(statusError *connect.HttpStatusError) bool {
+	switch apiIdempotencyConflictCode(statusError) {
+	case apiIdempotencyErrorCodeAnswerNotRetained, apiIdempotencyErrorCodeOutcomeUnknown:
+		return true
+	default:
 		return false
+	}
+}
+
+// The code of a 409 answer's json body, "" for another status or a body
+// without one.
+func apiIdempotencyConflictCode(statusError *connect.HttpStatusError) string {
+	if statusError.StatusCode != http.StatusConflict {
+		return ""
 	}
 	var refusal struct {
 		Code string `json:"code"`
 	}
-	return json.Unmarshal(statusError.Body, &refusal) == nil && refusal.Code == apiIdempotencyErrorCodeInProgress
+	if json.Unmarshal(statusError.Body, &refusal) != nil {
+		return ""
+	}
+	return refusal.Code
 }
 
 // Whether err was refused before any of its request was sent: a
