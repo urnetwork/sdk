@@ -3964,6 +3964,10 @@ def bind(lib):
     lib.urnet_network_changed.restype = None
     lib.urnet_network_user_email_sign_in.argtypes = [c_char_p]
     lib.urnet_network_user_email_sign_in.restype = c_void_p
+    lib.urnet_new_alert_data_low_shown_event.argtypes = []
+    lib.urnet_new_alert_data_low_shown_event.restype = c_void_p
+    lib.urnet_new_alert_pro_ending_shown_event.argtypes = []
+    lib.urnet_new_alert_pro_ending_shown_event.restype = c_void_p
     lib.urnet_new_async_local_state.argtypes = [c_char_p]
     lib.urnet_new_async_local_state.restype = c_uint64
     lib.urnet_new_bittensor_local_key_flow.argtypes = [c_uint64, c_char_p, urnet_bittensor_local_key_store_add_key_cb, urnet_bittensor_local_key_store_delete_key_cb, urnet_bittensor_local_key_store_key_address_cb, urnet_bittensor_local_key_store_key_phrase_cb, urnet_bittensor_local_key_store_read_note_cb, urnet_bittensor_local_key_store_write_note_cb, c_void_p]
@@ -4100,6 +4104,10 @@ def bind(lib):
     lib.urnet_new_tunnel_start_backoff.restype = c_uint64
     lib.urnet_new_tunnel_start_backoff_with_defaults.argtypes = []
     lib.urnet_new_tunnel_start_backoff_with_defaults.restype = c_uint64
+    lib.urnet_new_upsell_out_of_data_shown_event.argtypes = [c_char_p, c_char_p]
+    lib.urnet_new_upsell_out_of_data_shown_event.restype = c_void_p
+    lib.urnet_new_upsell_out_of_data_tapped_event.argtypes = [c_char_p, c_char_p]
+    lib.urnet_new_upsell_out_of_data_tapped_event.restype = c_void_p
     lib.urnet_new_urls_network_space.argtypes = [c_char_p, c_char_p]
     lib.urnet_new_urls_network_space.restype = c_uint64
     lib.urnet_new_vless_settings.argtypes = []

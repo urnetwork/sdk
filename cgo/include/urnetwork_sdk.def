@@ -1502,6 +1502,8 @@ EXPORTS
 	urnet_network_user_view_controller_start
 	urnet_network_user_view_controller_stop
 	urnet_network_user_view_controller_update_network_user
+	urnet_new_alert_data_low_shown_event
+	urnet_new_alert_pro_ending_shown_event
 	urnet_new_async_local_state
 	urnet_new_bittensor_local_key_flow
 	urnet_new_bittensor_wallet_session
@@ -1570,6 +1572,8 @@ EXPORTS
 	urnet_new_tunnel
 	urnet_new_tunnel_start_backoff
 	urnet_new_tunnel_start_backoff_with_defaults
+	urnet_new_upsell_out_of_data_shown_event
+	urnet_new_upsell_out_of_data_tapped_event
 	urnet_new_urls_network_space
 	urnet_new_vless_settings
 	urnet_new_wallet_circle_transfer_out_args

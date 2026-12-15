@@ -1853,6 +1853,8 @@ public final class RawImpl implements Raw {
     double urnet_nano_points_to_points(long a0);
     void urnet_network_changed();
     Pointer urnet_network_user_email_sign_in(String a0);
+    Pointer urnet_new_alert_data_low_shown_event();
+    Pointer urnet_new_alert_pro_ending_shown_event();
     long urnet_new_async_local_state(String a0);
     long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8);
     long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4);
@@ -1921,6 +1923,8 @@ public final class RawImpl implements Raw {
     long urnet_new_tunnel();
     long urnet_new_tunnel_start_backoff(String a0);
     long urnet_new_tunnel_start_backoff_with_defaults();
+    Pointer urnet_new_upsell_out_of_data_shown_event(String a0, String a1);
+    Pointer urnet_new_upsell_out_of_data_tapped_event(String a0, String a1);
     long urnet_new_urls_network_space(String a0, String a1);
     Pointer urnet_new_vless_settings();
     Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);
@@ -3903,6 +3907,8 @@ public final class RawImpl implements Raw {
   public double urnet_nano_points_to_points(long a0) { return part6.urnet_nano_points_to_points(a0); }
   public void urnet_network_changed() { part6.urnet_network_changed(); }
   public Pointer urnet_network_user_email_sign_in(String a0) { return part6.urnet_network_user_email_sign_in(a0); }
+  public Pointer urnet_new_alert_data_low_shown_event() { return part6.urnet_new_alert_data_low_shown_event(); }
+  public Pointer urnet_new_alert_pro_ending_shown_event() { return part6.urnet_new_alert_pro_ending_shown_event(); }
   public long urnet_new_async_local_state(String a0) { return part6.urnet_new_async_local_state(a0); }
   public long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8) { return part6.urnet_new_bittensor_local_key_flow(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
   public long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4) { return part6.urnet_new_bittensor_wallet_session(a0, a1, a2, a3, a4); }
@@ -3971,6 +3977,8 @@ public final class RawImpl implements Raw {
   public long urnet_new_tunnel() { return part6.urnet_new_tunnel(); }
   public long urnet_new_tunnel_start_backoff(String a0) { return part6.urnet_new_tunnel_start_backoff(a0); }
   public long urnet_new_tunnel_start_backoff_with_defaults() { return part6.urnet_new_tunnel_start_backoff_with_defaults(); }
+  public Pointer urnet_new_upsell_out_of_data_shown_event(String a0, String a1) { return part6.urnet_new_upsell_out_of_data_shown_event(a0, a1); }
+  public Pointer urnet_new_upsell_out_of_data_tapped_event(String a0, String a1) { return part6.urnet_new_upsell_out_of_data_tapped_event(a0, a1); }
   public long urnet_new_urls_network_space(String a0, String a1) { return part6.urnet_new_urls_network_space(a0, a1); }
   public Pointer urnet_new_vless_settings() { return part6.urnet_new_vless_settings(); }
   public Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2) { return part6.urnet_new_wallet_circle_transfer_out_args(a0, a1, a2); }

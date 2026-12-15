@@ -157,6 +157,13 @@ var clientEventPropKeys = map[string][]string{
 	EventProductUpdatesPromptShown:     {"connected_days"},
 	EventProductUpdatesPromptOpened:    {"connected_days"},
 	EventProductUpdatesPromptDismissed: {"connected_days"},
+
+	// the out-of-data upsell and the data and plan alerts
+	// (client_events_out_of_data.go)
+	EventAlertDataLowShown:     {},
+	EventAlertProEndingShown:   {},
+	EventUpsellOutOfDataShown:  {"plan", "offer"},
+	EventUpsellOutOfDataTapped: {"plan", "offer"},
 }
 
 // ClientEventNames lists the event names a client may send, sorted.
