@@ -34023,6 +34023,7 @@ public:
 	std::string conversation(const std::string& request_json) const;
 	void delete_(const std::string& entry) const;
 	std::string logs(const std::string& request_json) const;
+	void markRead(const std::string& entry, int64_t seq) const;
 	std::string send(const std::string& request_json) const;
 	void setSettings(const std::string& settings_json) const;
 	std::string settings() const;
@@ -52804,6 +52805,16 @@ inline std::string SidecarSupport::logs(const std::string& request_json) const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarSupport::markRead(const std::string& entry, int64_t seq) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_support_mark_read(handle(), entry.c_str(), seq, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_support_mark_read failed");
+	}
 }
 inline std::string SidecarSupport::send(const std::string& request_json) const {
 	char* err_c = nullptr;

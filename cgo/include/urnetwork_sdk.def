@@ -1819,6 +1819,7 @@ EXPORTS
 	urnet_sidecar_support_conversation
 	urnet_sidecar_support_delete
 	urnet_sidecar_support_logs
+	urnet_sidecar_support_mark_read
 	urnet_sidecar_support_send
 	urnet_sidecar_support_set_settings
 	urnet_sidecar_support_settings
