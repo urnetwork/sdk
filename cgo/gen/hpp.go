@@ -1306,6 +1306,18 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 `, g.hppSignature(e, class, true), e.cName, e.cName)
 		return
 	}
+	if e.cName == sidecarTlsSignInAddListenerCName {
+		fmt.Fprintf(b, `%s {
+	if (!listener) {
+		return Sub(%s(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SidecarTlsSignInListener>(std::move(listener));
+	return Sub(%s(handle(), &detail::retained_sidecar_tls_sign_in, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SidecarTlsSignInListener*>(user_data); }));
+}
+`, g.hppSignature(e, class, true), e.cName, e.cName)
+		return
+	}
 	if e.cName == sidecarHarnessWorkSubscribeCName {
 		fmt.Fprintf(b, `%s {
 	if (!handle()) {

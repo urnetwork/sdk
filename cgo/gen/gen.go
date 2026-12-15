@@ -46,6 +46,7 @@ const sdkPath = "github.com/urnetwork/sdk"
 
 const snTopStandingAddListenerCName = "urnet_sn_top_standing_view_controller_add_standing_listener"
 const sidecarConnectedAppsAddListenerCName = "urnet_sidecar_connected_apps_add_listener"
+const sidecarTlsSignInAddListenerCName = "urnet_sidecar_tls_sign_in_add_listener"
 const sidecarHarnessWorkSubscribeCName = "urnet_sidecar_harness_work_subscribe"
 const sidecarHarnessWorkListenerName = "SidecarHarnessWorkListener"
 const sidecarHarnessWorkReleaseCallback = "urnet_sidecar_harness_work_release_cb"
@@ -204,6 +205,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeam": true,
 	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
 	"SidecarConnectedApps": true,
+	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.
+	"SidecarTlsSignIn": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -1159,6 +1162,13 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
 			"\treturn cAddSidecarConnectedAppsListener(self, listener_on_connected_apps_changed, listener_user_data, release_user_data)",
 		}
+	case sidecarTlsSignInAddListenerCName:
+		goParams = append(goParams, "release_user_data C.urnet_sidecar_tls_sign_in_cb")
+		cParams = append(cParams, "urnet_sidecar_tls_sign_in_cb release_user_data")
+		body = []string{
+			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
+			"\treturn cAddSidecarTlsSignInListener(self, listener_on_tls_sign_in_changed, listener_user_data, release_user_data)",
+		}
 	case sidecarHarnessWorkSubscribeCName:
 		goParams = slices.Insert(goParams, len(goParams)-1, "release_user_data C."+sidecarHarnessWorkReleaseCallback)
 		cParams = slices.Insert(cParams, len(cParams)-1, sidecarHarnessWorkReleaseCallback+" release_user_data")
@@ -2006,7 +2016,8 @@ func (g *gen) write() error {
 					b.WriteString("\n")
 				}
 				switch e.cName {
-				case snTopStandingAddListenerCName, sidecarConnectedAppsAddListenerCName, sidecarHarnessWorkSubscribeCName:
+				case snTopStandingAddListenerCName, sidecarConnectedAppsAddListenerCName, sidecarTlsSignInAddListenerCName,
+					sidecarHarnessWorkSubscribeCName:
 					b.WriteString(retainedListenerHeaderDoc)
 					b.WriteString("\n")
 				}
