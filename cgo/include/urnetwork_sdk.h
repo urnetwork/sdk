@@ -474,6 +474,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EMOJI_TAG_REASON_NOT_EMOJI "not_emoji"
 #define URNET_EMOJI_TAG_REASON_TOO_MANY "too_many"
 #define URNET_EMOJI_TAG_SUGGEST_MAX_COUNT 3
+#define URNET_EVENT_ALERT_DATA_LOW_SHOWN "alert.data_low.shown"
+#define URNET_EVENT_ALERT_PRO_ENDING_SHOWN "alert.pro_ending.shown"
 #define URNET_EVENT_CONNECT_FIRST "connect.first"
 #define URNET_EVENT_FEEDBACK_SUBMITTED "feedback.submitted"
 #define URNET_EVENT_OFFER_CARD_TAPPED "offer.card.tapped"
@@ -518,6 +520,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_EVENT_STORE_SOLANA "solana"
 #define URNET_EVENT_STORE_STRIPE "stripe"
 #define URNET_EVENT_STORE_ZCASH "zcash"
+#define URNET_EVENT_UPSELL_OUT_OF_DATA_SHOWN "upsell.out_of_data.shown"
+#define URNET_EVENT_UPSELL_OUT_OF_DATA_TAPPED "upsell.out_of_data.tapped"
 #define URNET_EVENT_WIDGET_ADDED "widget.added"
 #define URNET_EXIT_FILTER_STATUS_CARRIER_UNSUPPORTED "carrier_unsupported"
 #define URNET_EXIT_FILTER_STATUS_NONE ""
@@ -691,6 +695,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_OFFER_SURFACE_EMAIL_LINK "email_link"
 #define URNET_OFFER_SURFACE_FINAL_SCREEN "final_screen"
 #define URNET_OFFER_SURFACE_INTRO_STEP "intro_step"
+#define URNET_OFFER_SURFACE_OUT_OF_DATA "out_of_data"
 #define URNET_ONBOARDING_DESTINATION_CONNECT "onboarding/connect"
 #define URNET_ONBOARDING_DESTINATION_FEEDBACK "onboarding/feedback"
 #define URNET_ONBOARDING_DESTINATION_OFFER "onboarding/offer"
@@ -1169,6 +1174,11 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_MONTHLY "trial_status_then_monthly"
 #define URNET_TRIAL_STATUS_MESSAGE_THEN_YEARLY "trial_status_then_yearly"
 #define URNET_TUNNEL_LOCAL_PREFIX_LENGTH_IPV6 64
+#define URNET_UPSELL_OFFER_DATA "data"
+#define URNET_UPSELL_OFFER_TRIAL "trial"
+#define URNET_UPSELL_OFFER_WELCOME "welcome"
+#define URNET_UPSELL_PLAN_FREE "free"
+#define URNET_UPSELL_PLAN_PRO "pro"
 #define URNET_USER_AUTH_KIND_EMAIL "email"
 #define URNET_USER_AUTH_KIND_EMPTY "empty"
 #define URNET_USER_AUTH_KIND_INVALID "invalid"
@@ -3845,6 +3855,8 @@ double urnet_nano_cents_to_usd(int64_t nano_cents);
 double urnet_nano_points_to_points(int64_t nano_points);
 void urnet_network_changed(void);
 char* urnet_network_user_email_sign_in(const char* user_json);
+char* urnet_new_alert_data_low_shown_event(void);
+char* urnet_new_alert_pro_ending_shown_event(void);
 uint64_t urnet_new_async_local_state(const char* local_storage_home);
 uint64_t urnet_new_bittensor_local_key_flow(uint64_t api, const char* network_id, urnet_bittensor_local_key_store_add_key_cb store_add_key, urnet_bittensor_local_key_store_delete_key_cb store_delete_key, urnet_bittensor_local_key_store_key_address_cb store_key_address, urnet_bittensor_local_key_store_key_phrase_cb store_key_phrase, urnet_bittensor_local_key_store_read_note_cb store_read_note, urnet_bittensor_local_key_store_write_note_cb store_write_note, void* store_user_data);
 uint64_t urnet_new_bittensor_wallet_session(const char* wallet_id, const char* platform, const char* purpose, const char* redirect_link, char** out_error);
@@ -3911,6 +3923,8 @@ uint64_t urnet_new_subscription_state_tracker(uint64_t api, bool crypto_pay_supp
 int64_t urnet_new_time_unix_milli(int64_t unix_milli);
 char* urnet_new_transfer_path(const char* source_id, const char* destination_id, const char* stream_id);
 uint64_t urnet_new_tunnel(void);
+char* urnet_new_upsell_out_of_data_shown_event(const char* plan, const char* offer);
+char* urnet_new_upsell_out_of_data_tapped_event(const char* plan, const char* offer);
 uint64_t urnet_new_urls_network_space(const char* api_url, const char* platform_url);
 char* urnet_new_vless_settings(void);
 char* urnet_new_wallet_circle_transfer_out_args(const char* to_address, int64_t amount_usdc_nano_cents, bool terms);

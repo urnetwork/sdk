@@ -2120,6 +2120,8 @@ module URnetwork
       attach_function :urnet_nano_points_to_points, [:int64], :double, blocking: true
       attach_function :urnet_network_changed, [], :void, blocking: true
       attach_function :urnet_network_user_email_sign_in, [:string], :pointer, blocking: true
+      attach_function :urnet_new_alert_data_low_shown_event, [], :pointer, blocking: true
+      attach_function :urnet_new_alert_pro_ending_shown_event, [], :pointer, blocking: true
       attach_function :urnet_new_async_local_state, [:string], :uint64, blocking: true
       attach_function :urnet_new_bittensor_local_key_flow, [:uint64, :string, :urnet_bittensor_local_key_store_add_key_cb, :urnet_bittensor_local_key_store_delete_key_cb, :urnet_bittensor_local_key_store_key_address_cb, :urnet_bittensor_local_key_store_key_phrase_cb, :urnet_bittensor_local_key_store_read_note_cb, :urnet_bittensor_local_key_store_write_note_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_new_bittensor_wallet_session, [:string, :string, :string, :string, :pointer], :uint64, blocking: true
@@ -2186,6 +2188,8 @@ module URnetwork
       attach_function :urnet_new_time_unix_milli, [:int64], :int64, blocking: true
       attach_function :urnet_new_transfer_path, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_tunnel, [], :uint64, blocking: true
+      attach_function :urnet_new_upsell_out_of_data_shown_event, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_new_upsell_out_of_data_tapped_event, [:string, :string], :pointer, blocking: true
       attach_function :urnet_new_urls_network_space, [:string, :string], :uint64, blocking: true
       attach_function :urnet_new_vless_settings, [], :pointer, blocking: true
       attach_function :urnet_new_wallet_circle_transfer_out_args, [:string, :int64, :bool], :pointer, blocking: true

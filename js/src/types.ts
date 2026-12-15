@@ -1685,7 +1685,7 @@ export interface AccountHost {
   // ----- onboarding program (mmm/onboarding/PLAN.md) -----
   /** The plan response (SubscriptionBalanceResult) with price_tier, onboarding_offer and experiments; storefontCountry "" when the page has no store. */
   subscriptionBalanceForStorefront(storefrontCountry?: string): Promise<any>;
-  /** Issue the welcome offer once (idempotent); surface intro_step | final_screen | account. */
+  /** Issue the welcome offer once (idempotent); surface intro_step | final_screen | account | out_of_data. */
   onboardingOfferIssue(surface?: string, storefrontCountry?: string): Promise<any>;
   /** Send a batch (<= 200) of product events: a json array of {name, at?, props?} checked against the closed schema (rejects on an unknown name/prop). Stamped platform "web" plus the given app version, locale and session. */
   clientEventsSend(eventsJson: string, appVersion?: string, locale?: string, session?: string): Promise<any>;

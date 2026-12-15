@@ -24582,6 +24582,26 @@ func urnet_network_user_view_controller_update_network_user(self C.uint64_t, net
 	self_.UpdateNetworkUser(goString(networkName))
 }
 
+//export urnet_new_alert_data_low_shown_event
+func urnet_new_alert_data_low_shown_event() *C.char {
+	defer cgoGuard("urnet_new_alert_data_low_shown_event")
+	r0 := sdk.NewAlertDataLowShownEvent()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_alert_data_low_shown_event")
+}
+
+//export urnet_new_alert_pro_ending_shown_event
+func urnet_new_alert_pro_ending_shown_event() *C.char {
+	defer cgoGuard("urnet_new_alert_pro_ending_shown_event")
+	r0 := sdk.NewAlertProEndingShownEvent()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_alert_pro_ending_shown_event")
+}
+
 //export urnet_new_async_local_state
 func urnet_new_async_local_state(localStorageHome *C.char) C.uint64_t {
 	defer cgoGuard("urnet_new_async_local_state")
@@ -25549,6 +25569,26 @@ func urnet_new_tunnel() C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_upsell_out_of_data_shown_event
+func urnet_new_upsell_out_of_data_shown_event(plan *C.char, offer *C.char) *C.char {
+	defer cgoGuard("urnet_new_upsell_out_of_data_shown_event")
+	r0 := sdk.NewUpsellOutOfDataShownEvent(goString(plan), goString(offer))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_upsell_out_of_data_shown_event")
+}
+
+//export urnet_new_upsell_out_of_data_tapped_event
+func urnet_new_upsell_out_of_data_tapped_event(plan *C.char, offer *C.char) *C.char {
+	defer cgoGuard("urnet_new_upsell_out_of_data_tapped_event")
+	r0 := sdk.NewUpsellOutOfDataTappedEvent(goString(plan), goString(offer))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_upsell_out_of_data_tapped_event")
 }
 
 //export urnet_new_urls_network_space

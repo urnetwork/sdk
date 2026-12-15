@@ -58,6 +58,10 @@ const (
 	OfferSurfaceFinalScreen = "final_screen"
 	OfferSurfaceEmailLink   = "email_link"
 	OfferSurfaceAccount     = "account"
+	// a free account ran out of today's free data (the out-of-data upsell,
+	// client_events_out_of_data.go). An older server answers "Unknown
+	// surface."; the app then shows the regular trial.
+	OfferSurfaceOutOfData = "out_of_data"
 )
 
 // Experiment surfaces the plan response keys its assignments by, and the
@@ -382,7 +386,7 @@ func (self *Api) SubscriptionBalanceForStorefront(storefrontCountry string, call
 
 type OnboardingOfferIssueArgs struct {
 	// where the offer is shown: OfferSurfaceIntroStep (default),
-	// OfferSurfaceFinalScreen or OfferSurfaceAccount
+	// OfferSurfaceFinalScreen, OfferSurfaceAccount or OfferSurfaceOutOfData
 	Surface string `json:"surface,omitempty"`
 	// the store's storefront country, when the app knows it
 	StorefrontCountry string `json:"storefront_country,omitempty"`

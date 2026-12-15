@@ -2121,6 +2121,8 @@ public interface Raw extends Library {
   double urnet_nano_points_to_points(long a0);
   void urnet_network_changed();
   Pointer urnet_network_user_email_sign_in(String a0);
+  Pointer urnet_new_alert_data_low_shown_event();
+  Pointer urnet_new_alert_pro_ending_shown_event();
   long urnet_new_async_local_state(String a0);
   long urnet_new_bittensor_local_key_flow(long a0, String a1, urnet_bittensor_local_key_store_add_key_cb a2, urnet_bittensor_local_key_store_delete_key_cb a3, urnet_bittensor_local_key_store_key_address_cb a4, urnet_bittensor_local_key_store_key_phrase_cb a5, urnet_bittensor_local_key_store_read_note_cb a6, urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8);
   long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4);
@@ -2187,6 +2189,8 @@ public interface Raw extends Library {
   long urnet_new_time_unix_milli(long a0);
   Pointer urnet_new_transfer_path(String a0, String a1, String a2);
   long urnet_new_tunnel();
+  Pointer urnet_new_upsell_out_of_data_shown_event(String a0, String a1);
+  Pointer urnet_new_upsell_out_of_data_tapped_event(String a0, String a1);
   long urnet_new_urls_network_space(String a0, String a1);
   Pointer urnet_new_vless_settings();
   Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);

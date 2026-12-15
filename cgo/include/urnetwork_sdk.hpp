@@ -519,6 +519,8 @@ inline constexpr const char* EmojiTagReasonEmpty = "empty";
 inline constexpr const char* EmojiTagReasonNotEmoji = "not_emoji";
 inline constexpr const char* EmojiTagReasonTooMany = "too_many";
 inline constexpr int64_t EmojiTagSuggestMaxCount = 3;
+inline constexpr const char* EventAlertDataLowShown = "alert.data_low.shown";
+inline constexpr const char* EventAlertProEndingShown = "alert.pro_ending.shown";
 inline constexpr const char* EventConnectFirst = "connect.first";
 inline constexpr const char* EventFeedbackSubmitted = "feedback.submitted";
 inline constexpr const char* EventOfferCardTapped = "offer.card.tapped";
@@ -563,6 +565,8 @@ inline constexpr const char* EventStorePlay = "play";
 inline constexpr const char* EventStoreSolana = "solana";
 inline constexpr const char* EventStoreStripe = "stripe";
 inline constexpr const char* EventStoreZcash = "zcash";
+inline constexpr const char* EventUpsellOutOfDataShown = "upsell.out_of_data.shown";
+inline constexpr const char* EventUpsellOutOfDataTapped = "upsell.out_of_data.tapped";
 inline constexpr const char* EventWidgetAdded = "widget.added";
 inline constexpr const char* ExitFilterStatusCarrierUnsupported = "carrier_unsupported";
 inline constexpr const char* ExitFilterStatusNoResidentialSupply = "no_residential_supply";
@@ -741,6 +745,7 @@ inline constexpr const char* OfferSurfaceAccount = "account";
 inline constexpr const char* OfferSurfaceEmailLink = "email_link";
 inline constexpr const char* OfferSurfaceFinalScreen = "final_screen";
 inline constexpr const char* OfferSurfaceIntroStep = "intro_step";
+inline constexpr const char* OfferSurfaceOutOfData = "out_of_data";
 inline constexpr const char* OnboardingDestinationConnect = "onboarding/connect";
 inline constexpr const char* OnboardingDestinationFeedback = "onboarding/feedback";
 inline constexpr const char* OnboardingDestinationOffer = "onboarding/offer";
@@ -1214,6 +1219,11 @@ inline constexpr const char* TrialStatusMessageRenews = "trial_status_renews";
 inline constexpr const char* TrialStatusMessageThenMonthly = "trial_status_then_monthly";
 inline constexpr const char* TrialStatusMessageThenYearly = "trial_status_then_yearly";
 inline constexpr int64_t TunnelLocalPrefixLengthIpv6 = 64;
+inline constexpr const char* UpsellOfferData = "data";
+inline constexpr const char* UpsellOfferTrial = "trial";
+inline constexpr const char* UpsellOfferWelcome = "welcome";
+inline constexpr const char* UpsellPlanFree = "free";
+inline constexpr const char* UpsellPlanPro = "pro";
 inline constexpr const char* UserAuthKindEmail = "email";
 inline constexpr const char* UserAuthKindEmpty = "empty";
 inline constexpr const char* UserAuthKindInvalid = "invalid";
@@ -51705,6 +51715,22 @@ inline std::string networkUserEmailSignIn(const std::optional<NetworkUser>& user
 	char* r_c = urnet_network_user_email_sign_in(user_c);
 	return detail::takeString(r_c);
 }
+inline std::optional<ClientEvent> newAlertDataLowShownEvent() {
+	char* r_c = urnet_new_alert_data_low_shown_event();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newAlertProEndingShownEvent() {
+	char* r_c = urnet_new_alert_pro_ending_shown_event();
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
 inline AsyncLocalState newAsyncLocalState(const std::string& local_storage_home) {
 	AsyncLocalState r(urnet_new_async_local_state(local_storage_home.c_str()));
 	return r;
@@ -52207,6 +52233,22 @@ inline std::optional<TransferPath> newTransferPath(const std::string& source_id,
 inline Tunnel newTunnel() {
 	Tunnel r(urnet_new_tunnel());
 	return r;
+}
+inline std::optional<ClientEvent> newUpsellOutOfDataShownEvent(const std::string& plan, const std::string& offer) {
+	char* r_c = urnet_new_upsell_out_of_data_shown_event(plan.c_str(), offer.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newUpsellOutOfDataTappedEvent(const std::string& plan, const std::string& offer) {
+	char* r_c = urnet_new_upsell_out_of_data_tapped_event(plan.c_str(), offer.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
 }
 inline NetworkSpace newUrlsNetworkSpace(const std::string& api_url, const std::string& platform_url) {
 	NetworkSpace r(urnet_new_urls_network_space(api_url.c_str(), platform_url.c_str()));
