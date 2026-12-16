@@ -102,6 +102,12 @@ func (self *pageNetwork) pageApprovals() (*sidecar.PageApprovalChannel, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the browser's presence keeps its credential ids in this network's sealed store, so the page's own requests can
+	// be decided on the page (CO-48); a store or settings it cannot use refuses the channel
+	if err := approvals.EnablePresence(self.local.LocalStore()); err != nil {
+		approvals.Close()
+		return nil, err
+	}
 	if attachSupportLog != nil {
 		attachSupportLog()
 	}
