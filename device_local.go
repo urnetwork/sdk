@@ -787,7 +787,9 @@ type DeviceLocalSettings struct {
 	// before it starts, and each API answer the device's strategy reads holds
 	// its body there while it reads, the answers together at most half of it
 	// (connect ClientStrategySettings.ResponseBodyLedgerFraction) so the dials
-	// keep room; both wait their turn while it is full.
+	// keep room; both wait their turn while it is full. Past the half one
+	// answer at a time reads on, held beside the ledger (connect's overflow
+	// turn).
 	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
 	// set it (applyIosDeviceLocalSettings). Go-only for now.
 	//gomobile:noexport Go-only dial ledger size.
@@ -3239,8 +3241,9 @@ type DeviceLocalMemoryUsage struct {
 	// Its use is part of TotalByteCount; zero without a ledger.
 	DialLedgerBudgetByteCount int64
 	DialLedgerUsedByteCount   int64
-	// The capacity the API answers read into the ledger held past it, read
-	// anyway (connect ClientStrategy.ResponseBodyOverflowByteCount).
+	// The capacity the API answers read into the ledger held past their
+	// reservations, read anyway, one answer at a time (connect
+	// ClientStrategy.ResponseBodyOverflowByteCount).
 	// Cumulative for the device's strategy; zero without a ledger.
 	DialLedgerResponseBodyOverflowByteCount int64
 
