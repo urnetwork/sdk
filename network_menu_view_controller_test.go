@@ -216,28 +216,45 @@ func testingNetworkMenuClient(clientId *Id, name string, spec string, authMillis
 // testingNetworkMenu is a controller over the stand-ins, with a hook that
 // says when each read of the devices has been applied.
 type testingNetworkMenu struct {
-	vc       *NetworkMenuViewController
-	clock    *testingNetworkMenuClock
-	listener *testingNetworkMenuListener
-	reads    chan struct{}
-	asks     chan []string
+	vc            *NetworkMenuViewController
+	clock         *testingNetworkMenuClock
+	listener      *testingNetworkMenuListener
+	reads         chan struct{}
+	listenerReads chan struct{}
+	asks          chan []string
 }
 
 func newTestingNetworkMenu(t *testing.T, api *Api, source networkMenuListenersSource) *testingNetworkMenu {
+	t.Helper()
+	return newTestingNetworkMenuWithPrograms(t, api, source, nil)
+}
+
+// A controller over the stand-ins, with a Programs section when programs is
+// not nil.
+func newTestingNetworkMenuWithPrograms(
+	t *testing.T,
+	api *Api,
+	source networkMenuListenersSource,
+	programs networkMenuProgramsSection,
+) *testingNetworkMenu {
 	t.Helper()
 	clock := newTestingNetworkMenuClock()
 	settings := defaultNetworkMenuSettings()
 	settings.now = clock.now
 	settings.after = clock.after
 	menu := &testingNetworkMenu{
-		clock:    clock,
-		listener: newTestingNetworkMenuListener(),
-		reads:    make(chan struct{}, 64),
-		asks:     make(chan []string, 64),
+		clock:         clock,
+		listener:      newTestingNetworkMenuListener(),
+		reads:         make(chan struct{}, 64),
+		listenerReads: make(chan struct{}, 64),
+		asks:          make(chan []string, 64),
 	}
-	menu.vc = newNetworkMenuViewController(t.Context(), api, source, settings)
+	menu.vc = newNetworkMenuViewController(t.Context(), api, source, programs, settings)
 	menu.vc.testingAfterDevicesRead = func() {
 		menu.reads <- struct{}{}
+	}
+	menu.vc.testingAfterListenersRead = func() {
+		menu.listenerReads <- struct{}{}
 	}
 	menu.vc.testingAfterListenersAsked = func(sidecarIds []string) {
 		menu.asks <- sidecarIds
@@ -255,6 +272,16 @@ func (self *testingNetworkMenu) read(t *testing.T) {
 	case <-self.reads:
 	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("no read of the devices finished")
+	}
+}
+
+// waits for a listener list read to complete
+func (self *testingNetworkMenu) listenersRead(t *testing.T) {
+	t.Helper()
+	select {
+	case <-self.listenerReads:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("no listener list read completed")
 	}
 }
 
@@ -427,8 +454,8 @@ func TestNetworkMenuOpeningWithoutACloseEnds(t *testing.T) {
 
 	// the expired opening ends with no read
 	for {
-		open, notify := menu.vc.open.Get()
-		if !open {
+		opening, notify := menu.vc.open.Get()
+		if opening == nil {
 			break
 		}
 		select {
@@ -443,6 +470,47 @@ func TestNetworkMenuOpeningWithoutACloseEnds(t *testing.T) {
 	menu.vc.MenuOpened()
 	menu.read(t)
 	connect.AssertEqual(t, server.requestCount(), 2)
+}
+
+// Duplicate host notices keep the original deadline, even without periodic
+// refresh. An expiry belonging to the old menu leaves its replacement open.
+func TestNetworkMenuOpeningExpiresFromFirstNotice(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	clock := newTestingNetworkMenuClock()
+	settings := defaultNetworkMenuSettings()
+	settings.OpenRefreshInterval = 0
+	settings.now = clock.now
+	settings.after = clock.after
+	vc := newNetworkMenuViewController(t.Context(), api, nil, nil, settings)
+	t.Cleanup(vc.Close)
+
+	vc.MenuOpened()
+	expiry := clock.armed(t)
+	first := vc.open.Value()
+	if first == nil || !first.deadline.Equal(clock.now().Add(settings.OpenMaxDuration)) {
+		t.Fatal("first opening did not arm its deadline")
+	}
+	clock.advance(settings.OpenMaxDuration - time.Second)
+	vc.MenuOpened()
+	if vc.open.Value() != first {
+		t.Fatal("duplicate notice started another opening")
+	}
+	clock.advance(time.Second)
+	expiry <- clock.now()
+	select {
+	case <-first.ctx.Done():
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("duplicate notice extended the opening's deadline")
+	}
+
+	vc.MenuOpened()
+	replacement := vc.open.Value()
+	vc.closeOpening(first)
+	if replacement == nil || replacement == first || vc.open.Value() != replacement || replacement.ctx.Err() != nil {
+		t.Fatal("the old opening's expiry closed its replacement")
+	}
 }
 
 // One read runs at a time: an opening while a read is in flight starts no
@@ -612,6 +680,11 @@ type testingNetworkMenuListeners struct {
 	refreshes   []string
 	changeds    map[int]func()
 	nextChanged int
+
+	afterList              func(int)
+	afterRefresh           func(string)
+	beforeSubscription     func()
+	afterSubscriptionClose func()
 }
 
 func newTestingNetworkMenuListeners(listJson string) *testingNetworkMenuListeners {
@@ -619,30 +692,45 @@ func newTestingNetworkMenuListeners(listJson string) *testingNetworkMenuListener
 }
 
 func (self *testingNetworkMenuListeners) List(optionsJson string) (string, error) {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.listCount += 1
-	self.options = append(self.options, optionsJson)
-	return self.listJson, nil
+	count, listJson := func() (int, string) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.listCount += 1
+		self.options = append(self.options, optionsJson)
+		return self.listCount, self.listJson
+	}()
+	if self.afterList != nil {
+		self.afterList(count)
+	}
+	return listJson, nil
 }
 
 func (self *testingNetworkMenuListeners) Refresh(sidecarId string) error {
 	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
 	self.refreshes = append(self.refreshes, sidecarId)
+	self.stateLock.Unlock()
+	if self.afterRefresh != nil {
+		self.afterRefresh(sidecarId)
+	}
 	return nil
 }
 
 func (self *testingNetworkMenuListeners) addChangeCallback(changed func()) Sub {
+	if self.beforeSubscription != nil {
+		self.beforeSubscription()
+	}
 	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
 	id := self.nextChanged
 	self.nextChanged += 1
 	self.changeds[id] = changed
+	self.stateLock.Unlock()
 	return newSub(func() {
 		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
 		delete(self.changeds, id)
+		self.stateLock.Unlock()
+		if self.afterSubscriptionClose != nil {
+			self.afterSubscriptionClose()
+		}
 	})
 }
 
@@ -748,7 +836,7 @@ func TestNetworkMenuListenersReviewInAppUntilAcknowledged(t *testing.T) {
 	connect.AssertEqual(t, menu.vc.GetSnapshot().ListenersState, NetworkMenuListenersLoading)
 
 	menu.vc.MenuOpened()
-	connect.AssertEqual(t, menu.asked(t), []string(nil))
+	connect.AssertEqual(t, len(menu.asked(t)), 0)
 	snapshot := menu.vc.GetSnapshot()
 	connect.AssertEqual(t, snapshot.ListenersState, NetworkMenuListenersReviewInApp)
 	connect.AssertEqual(t, snapshot.ListenerGroups.Len(), 0)
@@ -892,7 +980,7 @@ func TestNetworkMenuListenersAskOnlineDevicesWhenListsAreOwn(t *testing.T) {
 	})
 	menu.vc.MenuClosed()
 	menu.vc.MenuOpened()
-	connect.AssertEqual(t, menu.asked(t), []string{})
+	connect.AssertEqual(t, len(menu.asked(t)), 0)
 
 	// after it, each again
 	menu.vc.MenuClosed()
@@ -937,6 +1025,439 @@ func TestNetworkMenuListenersChangeReadsWhileOpen(t *testing.T) {
 	menu.listener.until(t, "the opening never read the change", func(s *NetworkMenuSnapshot) bool { return description(s) == "third" })
 }
 
+// An old List result belongs to the menu that requested it, including its
+// proposed live asks.
+func TestNetworkMenuListenersDropsClosedOpeningRead(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	listJson := func(lists, name string) string {
+		return testingNetworkMenuListJson(t, "acknowledged", lists, []map[string]any{
+			testingNetworkMenuListDevice("s-peer", name, "member", true, nil,
+				testingNetworkMenuListEntry("socket", "192.0.2.20:5432", name, "reachable", ""),
+			),
+		})
+	}
+	source := newTestingNetworkMenuListeners(listJson("own", "old"))
+	oldRead := make(chan struct{})
+	releaseOldRead := make(chan struct{})
+	releaseCurrentRead := make(chan struct{})
+	source.afterList = func(count int) {
+		var release chan struct{}
+		switch count {
+		case 1:
+			close(oldRead)
+			release = releaseOldRead
+		case 2:
+			release = releaseCurrentRead
+		default:
+			return
+		}
+		select {
+		case <-release:
+		case <-t.Context().Done():
+		}
+	}
+	menu := newTestingNetworkMenu(t, api, source)
+	menu.vc.MenuOpened()
+	select {
+	case <-oldRead:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("old opening did not start its read")
+	}
+	menu.vc.MenuClosed()
+	source.change(listJson("all", "current"))
+	menu.vc.MenuOpened()
+	close(releaseOldRead)
+	menu.listenersRead(t)
+	connect.AssertEqual(t, len(menu.asked(t)), 0)
+	connect.AssertEqual(t, len(source.refreshedSidecarIds()), 0)
+	connect.AssertEqual(t, menu.vc.GetSnapshot().ListenersState, NetworkMenuListenersLoading)
+	close(releaseCurrentRead)
+	menu.asked(t)
+	connect.AssertEqual(t, testingNetworkMenuGroupNames(menu.vc.GetSnapshot().ListenerGroups), []string{"current"})
+}
+
+// Closing the controller also releases a subscription whose registration
+// finishes after the close, without starting the opening's initial List.
+func TestNetworkMenuListenersClosesLateSubscription(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	source := newTestingNetworkMenuListeners(testingNetworkMenuListJson(t, "acknowledged", "all", nil))
+	subscribing := make(chan struct{})
+	releaseSubscription := make(chan struct{})
+	unsubscribed := make(chan struct{})
+	source.beforeSubscription = func() {
+		close(subscribing)
+		select {
+		case <-releaseSubscription:
+		case <-t.Context().Done():
+		}
+	}
+	source.afterSubscriptionClose = func() { close(unsubscribed) }
+	menu := newTestingNetworkMenu(t, api, source)
+	menu.vc.MenuOpened()
+	select {
+	case <-subscribing:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("opening never registered its subscription")
+	}
+	menu.vc.Close()
+	close(releaseSubscription)
+	select {
+	case <-unsubscribed:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("late subscription was not released")
+	}
+	connect.AssertEqual(t, source.listCountNow(), 0)
+}
+
+// A close can interrupt the opening's batch of live asks. Remaining devices
+// keep their refresh budget for the next opening.
+func TestNetworkMenuListenersStopsLiveAsksOnClose(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	source := newTestingNetworkMenuListeners(testingNetworkMenuListJson(t, "acknowledged", "own", []map[string]any{
+		testingNetworkMenuListDevice("s-a", "A", "member", true, nil),
+		testingNetworkMenuListDevice("s-b", "B", "member", true, nil),
+	}))
+	firstAsk := make(chan struct{})
+	releaseFirstAsk := make(chan struct{})
+	source.afterRefresh = func(sidecarId string) {
+		if sidecarId == "s-a" {
+			close(firstAsk)
+			select {
+			case <-releaseFirstAsk:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	menu := newTestingNetworkMenu(t, api, source)
+	menu.vc.MenuOpened()
+	select {
+	case <-firstAsk:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("opening never made its first live ask")
+	}
+	menu.vc.MenuClosed()
+	close(releaseFirstAsk)
+	connect.AssertEqual(t, menu.asked(t), []string{"s-a"})
+	menu.vc.MenuOpened()
+	connect.AssertEqual(t, menu.asked(t), []string{"s-b"})
+}
+
+// An initial list that returns after a newer disclosure state cannot admit
+// any live ask.
+func TestNetworkMenuListenersRejectsAsksFromSupersededInitialList(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	source := newTestingNetworkMenuListeners(testingNetworkMenuListJson(t, "acknowledged", "own", []map[string]any{
+		testingNetworkMenuListDevice("s-peer", "Peer", "member", true, nil),
+	}))
+	initialRead := make(chan struct{})
+	releaseInitialRead := make(chan struct{})
+	source.afterList = func(count int) {
+		if count == 1 {
+			close(initialRead)
+			select {
+			case <-releaseInitialRead:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	menu := newTestingNetworkMenu(t, api, source)
+	menu.vc.MenuOpened()
+	select {
+	case <-initialRead:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("opening never started its initial list")
+	}
+	source.change(testingNetworkMenuListJson(t, "required", "own", nil))
+	menu.listener.until(t, "the required disclosure never showed", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ListenersState == NetworkMenuListenersReviewInApp
+	})
+	menu.listenersRead(t)
+	close(releaseInitialRead)
+	menu.listenersRead(t)
+	connect.AssertEqual(t, len(menu.asked(t)), 0)
+	connect.AssertEqual(t, len(source.refreshedSidecarIds()), 0)
+}
+
+// The opening waits for the changed list and skips a withdrawn peer even
+// when the earlier list reached the live ask worker.
+func TestNetworkMenuListenersDropsWithdrawnLiveAsk(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	first := testingNetworkMenuListDevice("s-a", "A", "member", true, nil)
+	second := testingNetworkMenuListDevice("s-b", "B", "member", true, nil)
+	source := newTestingNetworkMenuListeners(testingNetworkMenuListJson(t, "acknowledged", "own", []map[string]any{
+		first, second,
+	}))
+	firstAsk := make(chan struct{})
+	releaseFirstAsk := make(chan struct{})
+	source.afterRefresh = func(sidecarId string) {
+		if sidecarId == "s-a" {
+			close(firstAsk)
+			select {
+			case <-releaseFirstAsk:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	changedRead := make(chan struct{})
+	releaseChangedRead := make(chan struct{})
+	source.afterList = func(count int) {
+		if count == 2 {
+			close(changedRead)
+			select {
+			case <-releaseChangedRead:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	menu := newTestingNetworkMenu(t, api, source)
+	menu.vc.MenuOpened()
+	select {
+	case <-firstAsk:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("opening never made its first live ask")
+	}
+	menu.listenersRead(t)
+	source.change(testingNetworkMenuListJson(t, "acknowledged", "own", []map[string]any{first}))
+	select {
+	case <-changedRead:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("opening did not read the change that withdrew the second peer")
+	}
+	if sidecarId, notify := menu.vc.nextListenerAsk(menu.vc.open.Value(), []string{"s-a"}); sidecarId != "" || notify == nil {
+		t.Fatal("a pending list did not suspend the remaining asks")
+	}
+	close(releaseChangedRead)
+	menu.listenersRead(t)
+	close(releaseFirstAsk)
+	connect.AssertEqual(t, menu.asked(t), []string{"s-a"})
+	connect.AssertEqual(t, source.refreshedSidecarIds(), []string{"s-a"})
+}
+
+// Current rows can start the asks while the first List is still pending. A
+// further authorized update keeps the opening's earlier asks and total cap.
+func TestNetworkMenuListenersContinuesLiveAsksAfterAuthorizedChange(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	listJson := func(disclosure, description string) string {
+		return testingNetworkMenuListJson(t, disclosure, "own", []map[string]any{
+			testingNetworkMenuListDevice("s-a", "A", "member", true, nil,
+				testingNetworkMenuListEntry("socket", "192.0.2.20:5432", description, "reachable", ""),
+			),
+			testingNetworkMenuListDevice("s-b", "B", "member", true, nil),
+			testingNetworkMenuListDevice("s-c", "C", "member", true, nil),
+		})
+	}
+	source := newTestingNetworkMenuListeners(listJson("acknowledged", "before"))
+	initialRead := make(chan struct{})
+	releaseInitialRead := make(chan struct{})
+	source.afterList = func(count int) {
+		if count == 1 {
+			close(initialRead)
+			select {
+			case <-releaseInitialRead:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	firstAsk := make(chan struct{})
+	releaseFirstAsk := make(chan struct{})
+	var firstAskOnce sync.Once
+	source.afterRefresh = func(sidecarId string) {
+		if sidecarId == "s-a" {
+			firstAskOnce.Do(func() {
+				close(firstAsk)
+				select {
+				case <-releaseFirstAsk:
+				case <-t.Context().Done():
+				}
+			})
+		}
+	}
+	menu := newTestingNetworkMenu(t, api, source)
+	menu.vc.settings.ListenersRefreshMaxCount = 2
+	menu.vc.MenuOpened()
+	select {
+	case <-initialRead:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("opening never started its initial list")
+	}
+	source.change(listJson("acknowledged", "current"))
+	select {
+	case <-firstAsk:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("the current list did not start the live asks")
+	}
+	menu.listenersRead(t)
+	menu.clock.advance(menu.vc.settings.ListenersRefreshMinInterval)
+	source.change(listJson("grace", "after"))
+	description := func(snapshot *NetworkMenuSnapshot) string {
+		if snapshot.ListenerGroups.Len() == 0 {
+			return ""
+		}
+		return snapshot.ListenerGroups.Get(0).Entries.Get(0).ListenerDescription
+	}
+	menu.listener.until(t, "the authorized description change never showed", func(snapshot *NetworkMenuSnapshot) bool {
+		return description(snapshot) == "after"
+	})
+	menu.listenersRead(t)
+	close(releaseFirstAsk)
+	connect.AssertEqual(t, menu.asked(t), []string{"s-a", "s-b"})
+	close(releaseInitialRead)
+	menu.listenersRead(t)
+	connect.AssertEqual(t, source.refreshedSidecarIds(), []string{"s-a", "s-b"})
+	connect.AssertEqual(t, description(menu.vc.GetSnapshot()), "after")
+}
+
+// Once an accepted list requires disclosure, a renewed acknowledgment can
+// update the menu but cannot resume the same opening's live asks.
+func TestNetworkMenuListenersDoesNotResumeLiveAsksAfterRequiredDisclosure(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	authorized := testingNetworkMenuListJson(t, "acknowledged", "own", []map[string]any{
+		testingNetworkMenuListDevice("s-a", "A", "member", true, nil),
+		testingNetworkMenuListDevice("s-b", "B", "member", true, nil),
+	})
+	source := newTestingNetworkMenuListeners(authorized)
+	firstAsk := make(chan struct{})
+	releaseFirstAsk := make(chan struct{})
+	source.afterRefresh = func(sidecarId string) {
+		if sidecarId == "s-a" {
+			close(firstAsk)
+			select {
+			case <-releaseFirstAsk:
+			case <-t.Context().Done():
+			}
+		}
+	}
+	menu := newTestingNetworkMenu(t, api, source)
+	menu.vc.MenuOpened()
+	select {
+	case <-firstAsk:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("opening never made its first live ask")
+	}
+	source.change(testingNetworkMenuListJson(t, "required", "own", nil))
+	menu.listener.until(t, "the required disclosure never showed", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ListenersState == NetworkMenuListenersReviewInApp
+	})
+	source.change(authorized)
+	menu.listener.until(t, "the renewed acknowledgment never showed", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ListenersState == NetworkMenuListenersShown
+	})
+	close(releaseFirstAsk)
+	connect.AssertEqual(t, menu.asked(t), []string{"s-a"})
+	connect.AssertEqual(t, source.refreshedSidecarIds(), []string{"s-a"})
+}
+
+// A changed list needs an unambiguous version and authorization before
+// showing entries or admitting asks, even if an older list later returns.
+func TestNetworkMenuListenersRejectsMalformedDisclosureChange(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		fields string
+	}{
+		{"unknown disclosure", `"v":1,"disclosure":"unrecognized","lists":"own"`},
+		{"omitted disclosure", `"v":1,"lists":"own"`},
+		{"uppercase disclosure", `"v":1,"Disclosure":"acknowledged","lists":"own"`},
+		{"duplicate disclosure", `"v":1,"disclosure":"required","disclosure":"acknowledged","lists":"own"`},
+		{"disclosure case alias", `"v":1,"Disclosure":"required","disclosure":"acknowledged","lists":"own"`},
+		{"uppercase version", `"V":1,"disclosure":"acknowledged","lists":"own"`},
+		{"duplicate version", `"v":2,"v":1,"disclosure":"acknowledged","lists":"own"`},
+		{"unknown scope", `"v":1,"disclosure":"acknowledged","lists":"unrecognized"`},
+		{"uppercase scope", `"v":1,"disclosure":"acknowledged","Lists":"own"`},
+		{"duplicate scope", `"v":1,"disclosure":"acknowledged","lists":"all","lists":"own"`},
+	} {
+		api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+		server := &testingNetworkMenuServer{}
+		server.install(t, api)
+		devices := []map[string]any{
+			testingNetworkMenuListDevice("s-peer", "Peer", "member", true, nil,
+				testingNetworkMenuListEntry("socket", "192.0.2.20:5432", "Peer's listener", "reachable", ""),
+			),
+		}
+		source := newTestingNetworkMenuListeners(testingNetworkMenuListJson(t, "acknowledged", "own", devices))
+		initialRead := make(chan struct{})
+		releaseInitialRead := make(chan struct{})
+		source.afterList = func(count int) {
+			if count == 1 {
+				close(initialRead)
+				select {
+				case <-releaseInitialRead:
+				case <-t.Context().Done():
+				}
+			}
+		}
+		menu := newTestingNetworkMenu(t, api, source)
+		menu.vc.MenuOpened()
+		select {
+		case <-initialRead:
+		case <-time.After(testingScaled(30 * time.Second)):
+			t.Fatal("opening never started its initial list")
+		}
+
+		changedDevices, err := json.Marshal(devices)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source.change(fmt.Sprintf(`{%s,"devices":%s}`, test.fields, changedDevices))
+		menu.listenersRead(t)
+		snapshot := menu.vc.GetSnapshot()
+		if snapshot.ListenersState != NetworkMenuListenersFailed || snapshot.ListenerGroups.Len() != 0 ||
+			snapshot.ListenerOverflowCount != 0 {
+			t.Errorf("%s exposed the changed list: state %q, groups %d, overflow %d",
+				test.name, snapshot.ListenersState, snapshot.ListenerGroups.Len(), snapshot.ListenerOverflowCount)
+		}
+		close(releaseInitialRead)
+		menu.listenersRead(t)
+		connect.AssertEqual(t, len(menu.asked(t)), 0)
+		connect.AssertEqual(t, len(source.refreshedSidecarIds()), 0)
+		menu.vc.Close()
+	}
+}
+
+// Unrelated fields can extend a v1 reply without changing its current
+// listener rows or live-ask candidates.
+func TestNetworkMenuListenersAcceptsAdditionalJsonFields(t *testing.T) {
+	listJson := `{
+		"v":1, "disclosure":"grace", "disclosure_version":2, "lists":"own",
+		"future":{"disclosure":"required"},
+		"devices":[{
+			"sidecar":"s-peer", "name":"Peer", "whose":"member", "online":true, "future_badges":[],
+			"entries":[
+				{"kind":"socket", "address":"192.0.2.20:5432", "desc":"Peer's listener", "future_flags":{}},
+				{"kind":"socket", "address":"192.0.2.20:5433", "Hidden":true}
+			]
+		}]
+	}`
+	list, err := parseNetworkMenuListenersJson(listJson)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, groups, overflowCount, askSidecarIds := networkMenuListenersFrom(list, 50)
+	if state != NetworkMenuListenersShown || len(groups) != 1 || groups[0].Entries.Len() != 1 || overflowCount != 0 {
+		t.Fatalf("additional fields changed the supported list: state %q, groups %d, overflow %d",
+			state, len(groups), overflowCount)
+	}
+	connect.AssertEqual(t, groups[0].Entries.Get(0).ListenerDescription, "Peer's listener")
+	connect.AssertEqual(t, askSidecarIds, []string{"s-peer"})
+	duplicateVisibility := strings.Replace(listJson, `"Hidden":true`, `"Hidden":true,"hidden":false`, 1)
+	if _, err := parseNetworkMenuListenersJson(duplicateVisibility); err == nil {
+		t.Fatal("the parser accepted conflicting visibility keys")
+	}
+}
+
 // A list this build can't read leaves the section failed, not empty.
 func TestNetworkMenuListenersUnreadableListFails(t *testing.T) {
 	this := NewId()
@@ -949,4 +1470,23 @@ func TestNetworkMenuListenersUnreadableListFails(t *testing.T) {
 	menu.vc.MenuOpened()
 	menu.asked(t)
 	connect.AssertEqual(t, menu.vc.GetSnapshot().ListenersState, NetworkMenuListenersFailed)
+}
+
+// With no programs section the snapshot says so, and carries no programs.
+func TestNetworkMenuProgramsUnavailableWithoutASection(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	menu := newTestingNetworkMenu(t, api, nil)
+	unavailable := func(snapshot *NetworkMenuSnapshot) {
+		t.Helper()
+		if snapshot.ProgramsState != NetworkMenuProgramsUnavailable || snapshot.Programs == nil ||
+			snapshot.Programs.Len() != 0 || snapshot.ProgramOverflowCount != 0 {
+			t.Fatalf("a menu without a programs section showed programs: %+v", snapshot)
+		}
+	}
+	unavailable(menu.vc.GetSnapshot())
+	menu.vc.MenuOpened()
+	menu.read(t)
+	unavailable(menu.vc.GetSnapshot())
 }

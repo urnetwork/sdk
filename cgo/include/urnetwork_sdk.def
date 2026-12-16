@@ -127,6 +127,7 @@ EXPORTS
 	urnet_api_open_client_session_view_controller
 	urnet_api_open_manage_devices_view_controller
 	urnet_api_open_network_menu_view_controller
+	urnet_api_open_network_menu_view_controller_with_sidecar
 	urnet_api_open_pro_features_view_controller
 	urnet_api_redeem_balance_code
 	urnet_api_refresh_jwt
@@ -1634,6 +1635,18 @@ EXPORTS
 	urnet_sidecar_check_clock
 	urnet_sidecar_close
 	urnet_sidecar_close_with_callback
+	urnet_sidecar_cloud_setup
+	urnet_sidecar_cloud_setup_clouds
+	urnet_sidecar_cloud_setup_create
+	urnet_sidecar_cloud_setup_delete
+	urnet_sidecar_cloud_setup_plan
+	urnet_sidecar_cloud_setup_resize
+	urnet_sidecar_cloud_setup_resource
+	urnet_sidecar_cloud_setup_sign_in
+	urnet_sidecar_cloud_setup_sign_in_to
+	urnet_sidecar_cloud_setup_start
+	urnet_sidecar_cloud_setup_status
+	urnet_sidecar_cloud_setup_stop
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
 	urnet_sidecar_compute_add_listener
@@ -1784,6 +1797,11 @@ EXPORTS
 	urnet_sidecar_mail_mark_seen
 	urnet_sidecar_mail_send
 	urnet_sidecar_mail_set_receiver_enabled
+	urnet_sidecar_migrations_list
+	urnet_sidecar_migrations_pause
+	urnet_sidecar_migrations_resolve
+	urnet_sidecar_migrations_resume
+	urnet_sidecar_migrations_start
 	urnet_sidecar_models
 	urnet_sidecar_models_add_listener
 	urnet_sidecar_models_catalog
@@ -1798,6 +1816,12 @@ EXPORTS
 	urnet_sidecar_open_disclosure
 	urnet_sidecar_open_disclosure_shown
 	urnet_sidecar_open_ssh
+	urnet_sidecar_pairings_candidates
+	urnet_sidecar_pairings_confirm
+	urnet_sidecar_pairings_list
+	urnet_sidecar_pairings_open
+	urnet_sidecar_pairings_start
+	urnet_sidecar_pairings_unpair
 	urnet_sidecar_programs
 	urnet_sidecar_programs_add_listener
 	urnet_sidecar_programs_export
@@ -1851,6 +1875,19 @@ EXPORTS
 	urnet_sidecar_sockets_listen
 	urnet_sidecar_sockets_listen_expires
 	urnet_sidecar_start_over_as_new_device
+	urnet_sidecar_storage
+	urnet_sidecar_storage_add_listener
+	urnet_sidecar_storage_export
+	urnet_sidecar_storage_import
+	urnet_sidecar_storage_migrations
+	urnet_sidecar_storage_pairings
+	urnet_sidecar_storage_refresh
+	urnet_sidecar_storage_set_backup
+	urnet_sidecar_storage_set_cache_cap
+	urnet_sidecar_storage_set_cap
+	urnet_sidecar_storage_set_store_indexer
+	urnet_sidecar_storage_state
+	urnet_sidecar_storage_status
 	urnet_sidecar_support
 	urnet_sidecar_support_add_listener
 	urnet_sidecar_support_add_notification_listener

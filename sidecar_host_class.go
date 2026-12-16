@@ -46,6 +46,11 @@ type sidecarHostClass struct {
 	foregroundOnly bool
 	// how the class's search keeps the index
 	search *sidecarSearchHostClassSettings
+	// the class holds a phone's island and cache (§18.4's storage row, D-SDK-34): the core's app-host storage
+	// settings, its 2 GiB cache and 4 MiB of store state (sidecar.ApplyAppHostStorageSettings), whatever leg built it
+	appHostStorage bool
+	// the island rides the phone's OS backup unless the person turns it off (Storage.OsBackup; SetBackup)
+	osBackup bool
 }
 
 // How one host class's search keeps the index (§18.4's Search block, D-SDK-21, D-SDK-25), which applySidecarSearchHost
@@ -101,12 +106,16 @@ func defaultSidecarHostClassSettings() *sidecarHostClassSettings {
 			memoryBudgetByteCount: 32 * 1024 * 1024,
 			foregroundOnly:        true,
 			search:                phoneSearch(),
+			appHostStorage:        true,
+			osBackup:              true,
 		},
 		Android: &sidecarHostClass{
 			name:                  SidecarHostClassAndroid,
 			memoryBudgetByteCount: 16 * 1024 * 1024,
 			foregroundOnly:        true,
 			search:                phoneSearch(),
+			appHostStorage:        true,
+			osBackup:              true,
 		},
 		Desktop: &sidecarHostClass{
 			name:                  SidecarHostClassDesktop,
@@ -161,6 +170,13 @@ func applySidecarHostClass(settings *SidecarSettings, coreSettings *sidecar.Side
 	coreSettings.MemoryBudgetByteCount = hostClass.memoryBudgetByteCount
 	if 0 < settings.MemoryBudgetByteCount {
 		coreSettings.MemoryBudgetByteCount = settings.MemoryBudgetByteCount
+	}
+	if hostClass.appHostStorage {
+		if coreSettings.Storage == nil {
+			coreSettings.Storage = sidecar.DefaultSidecarStorageSettings()
+		}
+		sidecar.ApplyAppHostStorageSettings(coreSettings.Storage)
+		coreSettings.Storage.OsBackup = hostClass.osBackup
 	}
 	return hostClass, nil
 }

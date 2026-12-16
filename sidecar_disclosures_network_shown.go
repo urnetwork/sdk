@@ -111,7 +111,7 @@ func notifySidecarNetworkDisclosure(signIn *sidecarDisclosureSignIn, enrollmentC
 		return
 	}
 	memory := signIn.owner.disclosureMemoryOf()
-	var listeners []SidecarDisclosuresListener
+	var listeners []*sidecarDisclosuresSubscription
 	err := signIn.withCurrent(func() error {
 		listeners = memory.listeners.Get()
 		return nil

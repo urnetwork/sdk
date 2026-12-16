@@ -179,6 +179,8 @@ type Sidecar struct {
 	remoteHarnesses *SidecarRemoteHarnesses
 	// The person's programs (sidecar_programs.go), made at the first Programs call.
 	programs *SidecarPrograms
+	// The cloud setup wizard's calls (sidecar_cloud_setup.go), made at the first CloudSetup call.
+	cloudSetup *SidecarCloudSetup
 
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
@@ -186,6 +188,8 @@ type Sidecar struct {
 	team *SidecarTeam
 	// the Connected apps controller, made at the first ConnectedApps and closed with the Sidecar
 	connectedApps *SidecarConnectedApps
+	// the storage view controller (sidecar_storage.go), made at the first Storage and closed with the Sidecar
+	storage *SidecarStorage
 	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
 	// Sidecar
 	tlsSignIn *SidecarTlsSignIn
@@ -600,6 +604,7 @@ func (self *Sidecar) Close() {
 		var search *SidecarSearch
 		var team *SidecarTeam
 		var connectedApps *SidecarConnectedApps
+		var storage *SidecarStorage
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		alreadyClosed := func() bool {
@@ -617,6 +622,7 @@ func (self *Sidecar) Close() {
 			search = self.search
 			team = self.team
 			connectedApps = self.connectedApps
+			storage = self.storage
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			return false
@@ -658,6 +664,10 @@ func (self *Sidecar) Close() {
 		}
 		if connectedApps != nil {
 			connectedApps.close()
+		}
+		// and no storage state reaches a listener after it, an act in flight answering closed
+		if storage != nil {
+			storage.close()
 		}
 		// and no sign-in state reaches a listener after it, a write in flight answering closed
 		if tlsSignIn != nil {
@@ -767,6 +777,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
 	add(self.programs, self.programs != nil)
+	add(self.cloudSetup, self.cloudSetup != nil)
 	return wrappers
 }
 
@@ -824,6 +835,17 @@ func (self *Sidecar) Programs() *SidecarPrograms {
 		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
 	})
 	return programs
+}
+
+// The cloud setup wizard's calls: resources in the person's own Google Cloud project or AWS account (owner decision
+// 817; §18.5's CloudSetup(), D-SDK-38, D-SDK-39; sidecar_cloud_setup.go). Nil on js (sidecar_cloud_setup_js.go).
+func (self *Sidecar) CloudSetup() *SidecarCloudSetup {
+	cloudSetup, _ := traceWithReturn(func() *SidecarCloudSetup {
+		return sidecarComputeWrapperOf(self, &self.cloudSetup, func(args *sidecarComputeArgs) *SidecarCloudSetup {
+			return newSidecarCloudSetup(args, self)
+		})
+	})
+	return cloudSetup
 }
 
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).

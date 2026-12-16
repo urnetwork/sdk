@@ -34,9 +34,18 @@
 | `compute/terms.json` | `Sidecar.Compute().Terms()` | The web search clause published at version 3 and accepted at version 2 by one member. |
 | `compute/spend-by-member.json` | `Sidecar.Compute().Spend({"by":"member"})` | The spend view by member over a three-day window: an inference line with its member's row named and a search line with a refund, the holds apart, the window's bounds and the services without charge. |
 | `compute/charges.json` | `Sidecar.Compute().Charges({"cursor":"page-2"})` | A page of an agent's inference charge and a search charge, each id named, and the next page's cursor. |
+| `programs/list-status.json` | `Sidecar.Programs().List({"status":true})` | Four programs on fixed sources, each row with its status object: one running, a favorite with no run, one idle on another device, one stopped. |
+| `programs/status-working.json` | `Sidecar.Programs().Status(...)` | A running program's v1 status: its entry's plan of two steps, working, one approval waiting. |
+| `programs/status-no-runs.json` | `Sidecar.Programs().Status(...)` | A program with no run seen: `"run": null`. |
+| `programs/status-idle-elsewhere.json` | `Sidecar.Programs().Status(...)` | A program whose entry runs on another device, idle for five minutes, with no plan. |
+| `programs/status-stopped.json` | `Sidecar.Programs().Status(...)` | A program whose last run was stopped at 12 of 20 steps. |
 
 `TestAppSupportStateGolden` calls the SDK on a synthetic local Sidecar. It checks the full JSON answer and verifies
 that a Sidecar without a backend returns the Support error with an empty answer.
+
+`TestAppProgramsListGolden` and `TestAppProgramsStatusGolden` read the programs of one world of fixed ids and times
+(`newTestAppPrograms`) through Programs() on the local backend; the app's program list (android's ProgramsJson) decodes
+these bytes. A List without `status` carries no row status.
 
 `TestAppListenersListGolden` compares the local SDK response with the same component's response through the daemon's
 `listeners.view` method. Invalid list options return an SDK error with an empty answer.
@@ -77,14 +86,16 @@ error and the empty answer.
 Of the bot half, the Listeners list, PlanRule's and AddRule's answers and Agents' State carry `"v"` today. The other
 object answers above have none yet. Each gains `"v": 1` in its own type (the core's, so ur daemon writes it too, or the
 SDK's own struct) in QD-1846's follow-up, with its goldens regenerated in the same change; the tracks that changed
-these surfaces (sdk-ui-agents, sdk-ui-spend, sdk-ui-bridge) have landed. Harness's agents and Calendar's links are bare
+these surfaces (sdk-ui-agents, sdk-ui-spend, sdk-ui-bridge) have landed. Programs' status objects carry `"v": 1`; its List
+is unversioned, as the other lists are. Harness's agents and Calendar's links are bare
 lists. They stay unversioned until an app needs a versioned list, which then comes as a new call beside the old one.
 
 ## Not here yet
 
 - Listeners' `lan_devices` and device roles: no SDK call answers them yet (lan_devices waits on a discovery track,
   QD-1863; roles on DESIGN-UI TM5 to TM7).
-- Storage, Programs and Enclaves: no SDK call answers them yet, so no golden is made up for them.
+- Storage and Enclaves: no SDK call answers them yet, so no golden is made up for them. Programs' List with status
+  and Status have goldens (above); its Show, Items and the sheets' pairs do not yet.
 - Calls whose answers have no golden yet: Team's other actions, Harness's Work, Items, PrunePlan and history,
   Calendar's CheckLink and LinksToReplace, Models' Pulls, RemoteHarnesses, Agents' Broadcast (Send's shape), and
   Compute's Redeem, RaiseBudget and StorePurchase. Compute's Checkout answers a url, not JSON.
@@ -98,4 +109,5 @@ go test . -run '^TestAppListenersListGolden$' -args -update-app-goldens
 go test . -run '^TestAppSupportStateGolden$' -args -update-app-goldens
 go test . -run '^(TestAppTeamStateGolden|TestAppTeamRefusalGoldens|TestAppModelsGoldens|TestAppHarnessGoldens|TestAppCalendarGoldens|TestAppComputeGoldens)$' -args -update-app-goldens
 go test . -run '^(TestAppAgentsGoldens|TestAppComputeSpendGoldens|TestAppListenersOtherDevicesGoldens|TestAppListenersRuleAndSubnetGoldens)$' -args -update-app-goldens
+go test . -run '^(TestAppProgramsListGolden|TestAppProgramsStatusGolden)$' -args -update-app-goldens
 ```

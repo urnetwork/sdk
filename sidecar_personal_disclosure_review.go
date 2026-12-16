@@ -101,7 +101,7 @@ func (self *sidecarPersonalDisclosureReview) act(id string, version, revision in
 			return err
 		}
 		memory := owner.disclosureMemoryOf()
-		var listeners []SidecarDisclosuresListener
+		var listeners []*sidecarDisclosuresSubscription
 		if err := self.review.WithCurrent(func() error {
 			listeners = memory.listeners.Get()
 			return nil

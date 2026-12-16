@@ -45,9 +45,10 @@
 //	                           It changes nothing of what Disclosures() last returned, which the acts take, since it
 //	                           shows no text
 //	AddDisclosuresListener(l)  DisclosuresChanged after each act through this Sidecar (a locale set, an acknowledgment, an
-//	                           opening), so the app reads Disclosures() again
+//	                           opening) and when the followed sidecar holds a newer verified policy. A remote ring gap
+//	                           or a slow listener coalesces changes into a refresh of the latest policy.
 //
-// The memory these keep lives on the Sidecar (sidecar.go's disclosures field), made at the first call that needs it.
+// Disclosure memory lives on the Sidecar. The remote backend installs its event wake before starting the event reader.
 // Nothing here runs in the VPN extension. Safe for concurrent use.
 
 package sdk
@@ -58,6 +59,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -68,6 +71,7 @@ import (
 // them to that source on the legs that build it.
 const (
 	sidecarControlMethodDisclosureList          = "compute.disclosure.list"
+	sidecarControlMethodDisclosurePolicyVersion = "compute.disclosure.policy_version"
 	sidecarControlMethodDisclosureAck           = "compute.disclosure.ack"
 	sidecarControlMethodDisclosureOpen          = "compute.disclosure.open"
 	sidecarControlMethodDisclosureAckNetwork    = "compute.disclosure.ack_network"
@@ -117,10 +121,232 @@ var (
 	errSidecarDisclosureNotShown = errors.New("disclosures: Disclosures() has not returned this id here, so its text was not shown")
 )
 
-// A listener for the disclosures' state: told after each act made through this Sidecar, so the app reads Disclosures()
-// again.
+// Tells the app to read Disclosures again after an act or when the followed sidecar has a newer policy.
 type SidecarDisclosuresListener interface {
 	DisclosuresChanged()
+}
+
+// One listener and its independent wake for bringing the verified policy version up to date.
+type sidecarDisclosuresSubscription struct {
+	ctx      context.Context
+	listener SidecarDisclosuresListener
+	closed   atomic.Bool
+	wake     chan struct{}
+}
+
+// Tells the listener if its subscription is still open.
+func (self *sidecarDisclosuresSubscription) DisclosuresChanged() {
+	if !self.closed.Load() && self.ctx.Err() == nil {
+		self.listener.DisclosuresChanged()
+	}
+}
+
+// Retains a wake while the listener is busy or the initial policy read is in flight.
+func (self *sidecarDisclosuresSubscription) wakePolicy() {
+	select {
+	case self.wake <- struct{}{}:
+	default:
+	}
+}
+
+// The scope of an accepted-policy event. Its policy content comes from a separate verified read.
+type sidecarDisclosureAcceptance struct {
+	networkId     sidecar.Id
+	sidecarId     sidecar.Id
+	generation    int64
+	local         bool
+	stateRevision uint64
+}
+
+// Whether this wake can be reconciled against the read. Local wakes come from the same core, during one state epoch.
+func (self *sidecarDisclosureAcceptance) matches(snapshot *sidecar.ComputeDisclosurePolicySnapshot) bool {
+	return self != nil && snapshot.Generation == self.generation &&
+		(self.local || snapshot.NetworkId == self.networkId && snapshot.SidecarId == self.sidecarId)
+}
+
+// Signals from an installed local core. An enrollment change ends earlier acceptance hints without a lock.
+type sidecarLocalDisclosureEvents struct {
+	acceptance    atomic.Pointer[sidecarDisclosureAcceptance]
+	stateRevision atomic.Uint64
+}
+
+// Records the raw event and reports whether to wake the policy reader.
+func (self *sidecarLocalDisclosureEvents) receive(event sidecar.SidecarEvent) bool {
+	switch event.Kind {
+	case sidecar.SidecarEventComputePolicyChanged:
+		if 0 < event.Generation {
+			self.acceptance.Store(&sidecarDisclosureAcceptance{
+				generation: event.Generation, local: true, stateRevision: self.stateRevision.Load(),
+			})
+		}
+	case sidecar.SidecarEventState:
+		acceptance := self.acceptance.Load()
+		if event.State == sidecar.SidecarStateLocked || event.State == sidecar.SidecarStateUnenrolled ||
+			event.State == sidecar.SidecarStateRevoked || acceptance != nil && acceptance.generation != event.Generation {
+			self.stateRevision.Add(1)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// The latest acceptance hint, if the core's enrollment has stayed in the same state epoch.
+func (self *sidecarLocalDisclosureEvents) currentAcceptance() *sidecarDisclosureAcceptance {
+	acceptance := self.acceptance.Load()
+	if acceptance != nil && acceptance.stateRevision == self.stateRevision.Load() {
+		return acceptance
+	}
+	return nil
+}
+
+// Establishes the baseline in the subscription's worker and reconciles the newest verified policy on a wake.
+func (self *sidecarDisclosuresSubscription) followPolicy(
+	read func(context.Context) (*sidecar.ComputeDisclosurePolicySnapshot, error),
+	current func(*sidecar.ComputeDisclosurePolicySnapshot) bool,
+	currentAcceptance func() *sidecarDisclosureAcceptance,
+	registeredAcceptance *sidecarDisclosureAcceptance,
+	pollInterval time.Duration,
+	retryDelay time.Duration,
+) {
+	var poll <-chan time.Time
+	if pollInterval > 0 {
+		ticker := time.NewTicker(pollInterval)
+		defer ticker.Stop()
+		poll = ticker.C
+	}
+	var baseline *sidecar.ComputeDisclosurePolicySnapshot
+	var notifiedVersion uint64
+	observedAcceptance := registeredAcceptance
+	for self.ctx.Err() == nil {
+		select {
+		case <-self.wake:
+		default:
+		}
+		acceptance := currentAcceptance()
+		snapshot, err := read(self.ctx)
+		if err == nil && snapshot != nil {
+			if latest := currentAcceptance(); latest != acceptance {
+				if latest.matches(snapshot) {
+					// Reconcile a matching wake against a reply requested after that wake.
+					continue
+				}
+				acceptance = nil
+			}
+		}
+		if self.ctx.Err() != nil {
+			return
+		}
+		if err != nil || snapshot == nil || !current(snapshot) {
+			// A failed read stays pending. A newer acceptance can prompt a read before the retry timer.
+			retry := time.NewTimer(retryDelay)
+		waitForRetry:
+			for {
+				select {
+				case <-self.ctx.Done():
+					break waitForRetry
+				case <-retry.C:
+					break waitForRetry
+				case <-self.wake:
+					if latest := currentAcceptance(); latest != nil && latest != acceptance {
+						break waitForRetry
+					}
+				}
+			}
+			retry.Stop()
+			continue
+		}
+		if baseline == nil || baseline.SidecarId != snapshot.SidecarId || baseline.NetworkId != snapshot.NetworkId {
+			baseline = snapshot
+			notifiedVersion = 0
+		}
+		advanced := baseline.PolicyVersion < snapshot.PolicyVersion
+		if advanced {
+			baseline = snapshot
+		}
+		// An acceptance can reach the SDK after the first read already saw its version.
+		accepted := acceptance != registeredAcceptance && acceptance != observedAcceptance && acceptance.matches(snapshot) &&
+			snapshot.PolicyVersion == baseline.PolicyVersion && notifiedVersion < snapshot.PolicyVersion
+		observedAcceptance = acceptance
+		if advanced || accepted {
+			notifiedVersion = snapshot.PolicyVersion
+			connect.HandleError(self.DisclosuresChanged)
+		}
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.wake:
+		case <-poll:
+		}
+	}
+}
+
+// Records an admitted remote event before the general app event queue, without taking the Sidecar's lock.
+func (self *sidecarDisclosureMemory) wakeRemotePolicy(event *sidecarControlEvent) {
+	if event != nil && event.NetworkId != nil && event.OriginSidecarId != nil {
+		self.remoteAcceptance.Store(&sidecarDisclosureAcceptance{
+			networkId: sidecar.Id(event.NetworkId.id), sidecarId: sidecar.Id(event.OriginSidecarId.id), generation: event.Generation,
+		})
+	}
+	select {
+	case self.remoteWake <- struct{}{}:
+	default:
+	}
+}
+
+// Pulses the disclosure listeners independently of the bounded general event dispatcher.
+func (self *sidecarDisclosureMemory) followRemotePolicyWakes(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-self.remoteWake:
+		}
+		for _, subscription := range self.listeners.Get() {
+			subscription.wakePolicy()
+		}
+	}
+}
+
+// The remote authority the SDK follows and the generation its next policy reply must match.
+func (self *sidecarRemoteBackend) disclosureSelection() (networkId, sidecarId *Id, generation int64, revision uint64) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed {
+		return nil, nil, 0, 0
+	}
+	return self.followedWithLock(), self.status.sidecarId, self.generationFloor, self.identityRevision
+}
+
+// Whether snapshot still belongs to the currently followed remote identity and generation.
+func (self *sidecarRemoteBackend) disclosurePolicyCurrent(snapshot *sidecar.ComputeDisclosurePolicySnapshot) bool {
+	networkId, sidecarId, generation, _ := self.disclosureSelection()
+	return networkId != nil && snapshot.NetworkId == sidecar.Id(networkId.id) && snapshot.SidecarId != (sidecar.Id{}) &&
+		(sidecarId == nil || snapshot.SidecarId == sidecar.Id(sidecarId.id)) && snapshot.Generation == generation
+}
+
+// Reads only the selected daemon's policy version, fencing replies that cross a pairing or lifecycle change.
+func (self *sidecarRemoteBackend) readDisclosurePolicy(ctx context.Context) (*sidecar.ComputeDisclosurePolicySnapshot, error) {
+	networkId, _, _, revision := self.disclosureSelection()
+	if networkId == nil {
+		return nil, errSidecarDisclosuresNoCore
+	}
+	// A subscription cancellation ends only its own read.
+	callCtx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
+	defer cancel()
+	channel, err := self.dialOwn(callCtx)
+	if err != nil {
+		return nil, err
+	}
+	defer channel.close()
+	reply := &sidecar.ComputeDisclosurePolicySnapshot{}
+	if err := channel.call(callCtx, sidecarControlMethodDisclosurePolicyVersion, &sidecarControlNetworkParams{Network: networkId.String()}, false, reply); err != nil {
+		return nil, err
+	}
+	if self.revision() != revision || !self.disclosurePolicyCurrent(reply) {
+		return nil, errSidecarDisclosuresNoCore
+	}
+	return reply, nil
 }
 
 // What Disclosures() last returned for one id: the version, locale and revision the app showed.
@@ -130,10 +356,23 @@ type sidecarDisclosureShown struct {
 	revision uint32
 }
 
+// Disclosure listener timing. A clean local listener remains idle between policy wakes.
+type sidecarDisclosureSettings struct {
+	PolicyReadRetryDelay time.Duration
+}
+
+// The only default for the local policy read retry.
+func defaultSidecarDisclosureSettings() *sidecarDisclosureSettings {
+	return &sidecarDisclosureSettings{PolicyReadRetryDelay: time.Second}
+}
+
 // A Sidecar's disclosure state for its app: the locale SetDisclosureLocale set, what Disclosures() last returned per id,
 // and its listeners.
 type sidecarDisclosureMemory struct {
-	listeners *connect.CallbackList[SidecarDisclosuresListener]
+	settings         *sidecarDisclosureSettings
+	listeners        *connect.CallbackList[*sidecarDisclosuresSubscription]
+	remoteWake       chan struct{}
+	remoteAcceptance atomic.Pointer[sidecarDisclosureAcceptance]
 
 	stateLock sync.Mutex
 	locale    string
@@ -143,7 +382,8 @@ type sidecarDisclosureMemory struct {
 // An empty memory.
 func newSidecarDisclosureMemory() *sidecarDisclosureMemory {
 	return &sidecarDisclosureMemory{
-		listeners: connect.NewCallbackList[SidecarDisclosuresListener](),
+		settings:  defaultSidecarDisclosureSettings(),
+		listeners: connect.NewCallbackList[*sidecarDisclosuresSubscription](),
 		idShowns:  map[string]*sidecarDisclosureShown{},
 	}
 }
@@ -227,8 +467,9 @@ func (self *sidecarDisclosureMemory) changed() {
 	notifySidecarDisclosureListeners(self.listeners.Get())
 }
 
-// Delivers the selected listeners' refresh hint without holding the Sidecar or sign-in locks.
-func notifySidecarDisclosureListeners(listeners []SidecarDisclosuresListener) {
+// Delivers the selected subscriptions' refresh hint without holding the Sidecar or sign-in locks; a subscription
+// closed since it was selected tells its listener nothing.
+func notifySidecarDisclosureListeners(listeners []*sidecarDisclosuresSubscription) {
 	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.DisclosuresChanged()
@@ -457,9 +698,46 @@ func (self *Sidecar) NetworkDisclosures() (*SidecarNetworkDisclosureList, error)
 
 // Adds a listener for the disclosures' state (SidecarDisclosuresListener); Close on the answer removes it.
 func (self *Sidecar) AddDisclosuresListener(listener SidecarDisclosuresListener) Sub {
+	if listener == nil {
+		return newSub(func() {})
+	}
+	args := self.computeArgs()
+	parent := sidecarDisclosuresCtx(args)
+	if self.events != nil {
+		parent = self.events.ctx
+	}
+	ctx, cancel := context.WithCancel(parent)
 	memory := self.disclosureMemoryOf()
-	callbackId := memory.listeners.Add(listener)
+	subscription := &sidecarDisclosuresSubscription{ctx: ctx, listener: listener, wake: make(chan struct{}, 1)}
+	previousAcceptance := memory.remoteAcceptance.Load()
+	callbackId := memory.listeners.Add(subscription)
+	switch {
+	case args.local != nil:
+		var events sidecarLocalDisclosureEvents
+		remove := args.local.AddEventCallback(func(event sidecar.SidecarEvent) {
+			if events.receive(event) {
+				subscription.wakePolicy()
+			}
+		})
+		context.AfterFunc(ctx, remove)
+		go subscription.followPolicy(func(context.Context) (*sidecar.ComputeDisclosurePolicySnapshot, error) {
+			return args.local.CurrentDisclosurePolicy()
+		}, func(snapshot *sidecar.ComputeDisclosurePolicySnapshot) bool {
+			identity := args.local.Identity()
+			return identity != nil && snapshot.NetworkId == identity.NetworkId && snapshot.SidecarId == identity.SidecarId &&
+				snapshot.Generation == identity.Generation
+		}, events.currentAcceptance, nil, 0, memory.settings.PolicyReadRetryDelay)
+	case args.remote != nil:
+		if remote, ok := args.remote.(*sidecarRemoteBackend); ok {
+			go subscription.followPolicy(remote.readDisclosurePolicy, remote.disclosurePolicyCurrent,
+				memory.remoteAcceptance.Load, previousAcceptance, remote.settings.EventWaitTimeout,
+				max(memory.settings.PolicyReadRetryDelay, remote.settings.EventWaitTimeout))
+		}
+	}
 	return newSub(func() {
-		memory.listeners.Remove(callbackId)
+		if subscription.closed.CompareAndSwap(false, true) {
+			cancel()
+			memory.listeners.Remove(callbackId)
+		}
 	})
 }
