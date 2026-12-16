@@ -1,0 +1,18 @@
+{
+  "terms_version": 1,
+  "web_search_clause": {
+    "version": 3,
+    "text": "A synthetic clause, test only."
+  },
+  "accepted": [
+    {
+      "clause": "web_search",
+      "version": 2,
+      "member_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1e01",
+      "accept_time": "2026-11-20T09:30:00Z"
+    }
+  ],
+  "may_accept": true,
+  "search_accepted": true,
+  "search_current": false
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "repo_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1d01",
+    "label": "holidays",
+    "form": "ics",
+    "host": "ics.calendar.example",
+    "calendar": "Holidays",
+    "writable": false,
+    "default": false,
+    "egress": "auto"
+  },
+  {
+    "repo_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1d02",
+    "label": "personal",
+    "form": "caldav",
+    "host": "caldav.calendar.example",
+    "calendar": "Personal",
+    "writable": true,
+    "default": true,
+    "egress": "auto"
+  }
+]
