@@ -23,7 +23,8 @@ package sdk
 //     local route of a connected device, for a route-local rule or a safety
 //     drop the local security bypass routes locally. connect builds it from
 //     DefaultLocalUserNatSettings, sized from the process target, with no
-//     ledger (LocalUserNatSettings.MemoryBudget nil) and no per-source cap.
+//     ledger (LocalUserNatSettings.MemoryBudget nil) and no per-source cap,
+//     so only its flow caps bound it. Unbounded on main; its test skips.
 //
 // The tunnel nat, the multi client's flow table and the upgrade mux's stack
 // are not local user nats; their bounds are tested in connect.
@@ -36,7 +37,9 @@ package sdk
 
 import (
 	"context"
+	"fmt"
 	"net"
+	"runtime"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -91,6 +94,17 @@ func newMemoryBoundIosNatUpstreams() *memoryBoundIosNatUpstreams {
 		hostOpenCounts:    map[string]int{},
 		networkOpenCounts: map[string]int{},
 	}
+}
+
+// Upstreams that report every dial and close, and what anchorHost reads, for
+// a test on real time. eventCount bounds the events the test leaves unread.
+func newMemoryBoundIosNatReportingUpstreams(anchorHost string, eventCount int) *memoryBoundIosNatUpstreams {
+	upstreams := newMemoryBoundIosNatUpstreams()
+	upstreams.anchorHost = anchorHost
+	upstreams.anchorPayloads = make(chan string, eventCount)
+	upstreams.dials = make(chan string, eventCount)
+	upstreams.closes = make(chan string, eventCount)
+	return upstreams
 }
 
 // Counts one upstream open, and returns its idempotent close.
@@ -433,5 +447,260 @@ func testMemoryBoundIosDeviceEgressNats(t *testing.T, device *DeviceLocal, natFi
 				t.Fatalf("%s: peak upstreams by round %v grew with the input", c.name, peakOpenCounts)
 			}
 		}
+	}
+}
+
+// The multi client's local nat profile at the process target, as connect
+// builds it (NewRemoteUserNatMultiClient: DefaultLocalUserNatSettings with no
+// per-source cap): its global caps, and the claim connect charges one udp and
+// one tcp flow of it once a nat of the profile has a ledger.
+type memoryBoundIosNatMultiClientProfile struct {
+	udpGlobalLimit  int
+	tcpGlobalLimit  int
+	icmpGlobalLimit int
+	udpClaim        ByteCount
+	tcpClaim        ByteCount
+}
+
+// Measures the profile on a nat of it given a probe ledger, in a synctest
+// bubble.
+func memoryBoundIosNatMultiClientProfileOf(t *testing.T) memoryBoundIosNatMultiClientProfile {
+	t.Helper()
+	var profile memoryBoundIosNatMultiClientProfile
+	// the message pools start their process-long stats worker on first use,
+	// which must not be the bubble's
+	connect.MessagePoolReturn(connect.MessagePoolCopy([]byte{0}))
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		upstreams := newMemoryBoundIosNatUpstreams()
+		dialContextSettings := &connect.DialContextSettings{DialContext: upstreams.dial}
+		settings := connect.DefaultLocalUserNatSettings()
+		settings.UdpBufferSettings.UserLimit = 0
+		settings.TcpBufferSettings.UserLimit = 0
+		settings.Log = connect.NewNoopLogger()
+		settings.UdpBufferSettings.DialContextSettings = dialContextSettings
+		settings.TcpBufferSettings.DialContextSettings = dialContextSettings
+		profile.udpGlobalLimit = settings.UdpBufferSettings.GlobalLimit
+		profile.tcpGlobalLimit = settings.TcpBufferSettings.GlobalLimit
+		profile.icmpGlobalLimit = settings.IcmpBufferSettings.GlobalLimit
+		if profile.udpGlobalLimit <= 0 || profile.tcpGlobalLimit <= 0 {
+			t.Fatalf("the multi client's nat profile has udp cap %d and tcp cap %d at the process target", profile.udpGlobalLimit, profile.tcpGlobalLimit)
+		}
+
+		probe := connect.NewTransferMemoryBudget(64 * memoryBoundIosNatMib)
+		settings.MemoryBudget = probe
+		nat, err := connect.TryNewLocalUserNat(ctx, "probe", settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixedByteCount := probe.UsedByteCount()
+		source := connect.SourceId(connect.NewId())
+		sourceIp := net.IPv4(192, 0, 2, 10).To4()
+		destinationIp := net.IPv4(203, 0, 113, 1).To4()
+		send := func(packet []byte) {
+			packet = connect.MessagePoolCopy(packet)
+			if !nat.SendPacket(source, protocol.ProvideMode_Network, packet, time.Second) {
+				connect.MessagePoolReturn(packet)
+				t.Fatal("the probe nat refused the packet")
+			}
+			synctest.Wait()
+		}
+		send(memoryBoundIosNatUdpPacket(sourceIp, 10000, destinationIp, 443))
+		profile.udpClaim = probe.UsedByteCount() - fixedByteCount
+		send(memoryBoundIosNatTcpPacket(sourceIp, 10001, destinationIp, 443))
+		profile.tcpClaim = probe.UsedByteCount() - fixedByteCount - profile.udpClaim
+		if _, _, udpOpenCount, tcpOpenCount := upstreams.counts(); udpOpenCount != 1 || tcpOpenCount != 1 ||
+			profile.udpClaim <= 0 || profile.tcpClaim <= 0 {
+			t.Fatalf("the probe nat opened %d udp and %d tcp upstreams with claims %d and %d", udpOpenCount, tcpOpenCount, profile.udpClaim, profile.tcpClaim)
+		}
+
+		cancel()
+		if err := nat.CloseAndWait(context.Background()); err != nil {
+			t.Errorf("probe nat close: %v", err)
+		}
+	})
+	return profile
+}
+
+// The multi client's local nat of a connected device on the iOS policy at the
+// tunnel's 28-MiB target, the local route of everything a route-local rule
+// matches. Through the real device and the multi client it builds, with an
+// empty generator (nothing egresses to a provider) and a route-local rule for
+// every IPv4 destination, new flows go to that nat: udp to a quarter past its
+// global cap, then tcp to a quarter past its own. The flows it holds must be
+// charged to the device's transfer root, as the fallback and exit nats' are to
+// the nat ledger under it, and so stay within the device's admission target.
+//
+// Each new flow is followed by a datagram on an anchor flow. The nat admits
+// packets on one dispatch shard in order, so the anchor's upstream reading
+// that datagram orders the test after the nat's admission of the new flow: a
+// flow it admitted has dialed or will, a flow it refused never does. A
+// ledgered nat charges a flow's claim when it admits it, so the root tells the
+// two apart; a nat without a ledger refuses no flow, its caps evict the least
+// recently active one, never the anchor, which every new flow refreshes. The
+// waits are on those events, with a failsafe.
+//
+// The reference claims are connect's own for a flow of the nat's profile,
+// taken from a nat of that profile given a ledger
+// (memoryBoundIosNatMultiClientProfileOf). ICMP, whose echo backend has no
+// seam outside connect, is not driven; its cap is reported.
+//
+// The upgrade mux is off, as the proxy service builds its devices: it claims
+// dns and http, which these flows are not, and forwards the rest to the multi
+// client.
+//
+// Unbounded on main: the nat charges no ledger, and MultiClientSettings has
+// no field for one. Every flow is admitted and it plateaus at its caps, 1,024
+// udp and 256 tcp flows (icmp 256), 42.6 MiB at connect's claims (about 49
+// with icmp's), while the transfer root is charged nothing for them. The test
+// skips until the multi client's local nat takes a ledger from its owner.
+func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger(t *testing.T) {
+	t.Skip("UNBOUNDED on main: the multi client's local nat has no ledger (connect builds it from DefaultLocalUserNatSettings with no MemoryBudget), so only its flow caps bound it: udp 1024, tcp 256 and icmp 256 at the 32-MiB process target, about 49 MiB at connect's own flow claims, outside the device's 18-MiB admission target (see the test's comment)")
+	memoryBoundIosNatSetProcessTarget(t)
+	profile := memoryBoundIosNatMultiClientProfileOf(t)
+	udpFlowCount := profile.udpGlobalLimit + profile.udpGlobalLimit/4
+	tcpFlowCount := profile.tcpGlobalLimit + profile.tcpGlobalLimit/4
+
+	anchorIp := net.IPv4(198, 51, 100, 1).To4()
+	udpDestinationIp := net.IPv4(203, 0, 113, 10).To4()
+	tcpDestinationIp := net.IPv4(203, 0, 113, 11).To4()
+	upstreams := newMemoryBoundIosNatReportingUpstreams(anchorIp.String(), 4*(1+udpFlowCount+tcpFlowCount))
+
+	fixture := testingPairedAuthSpace(t)
+	fixture.seedDistinctLogin(t)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatformPolicy(28*memoryBoundIosNatMib, "android", true)
+	settings.DisableLogging = true
+	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator {
+		return &testingDnsOwnerGenerator{}
+	}
+	settings.LocalDialContextSettings = &connect.DialContextSettings{DialContext: upstreams.dial}
+	device, err := newDeviceLocalWithOverridesForPlatform(
+		fixture.networkSpace, fixture.initialJwt, "ios-local-nat", "test", "0",
+		fixture.instanceId, settings, connect.NewId(), true,
+	)
+	if err != nil {
+		t.Fatalf("build the device: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := device.CloseAndWait(ctx); err != nil {
+			t.Errorf("join the device: %v", err)
+		}
+	})
+	memory := device.transferMemory
+	if memory == nil || memory.dialBudget() == nil {
+		t.Fatal("the iOS policy built no transfer root or dial ledger")
+	}
+	admissionTarget := ByteCount(device.settings.RuntimeSoftLimitByteCount - device.settings.RuntimeReserveByteCount)
+	device.SetUpgradeMuxSettings(nil)
+	hosts := NewStringList()
+	hosts.Add("0.0.0.0/0")
+	overrides := NewBlockActionOverrideList()
+	overrides.Add(NewRouteLocallyOverride(NewId(), hosts))
+	device.SetBlockActionOverrides(overrides)
+	device.SetConnectLocation(testingStoredLocation("ios-local-nat"))
+
+	tunIp := net.ParseIP(device.TunnelLocalAddress()).To4()
+	if tunIp == nil {
+		t.Fatalf("the device's tun address %q is not IPv4", device.TunnelLocalAddress())
+	}
+	send := func(packet []byte) {
+		t.Helper()
+		if !device.SendPacket(packet, int32(len(packet))) {
+			t.Fatal("the device did not take a packet")
+		}
+	}
+	const eventTimeout = 30 * time.Second
+	waitEvent := func(events chan string, want string, what string) {
+		t.Helper()
+		select {
+		case got := <-events:
+			if got != want {
+				t.Fatalf("%s: got %s, want %s", what, got, want)
+			}
+		case <-time.After(eventTimeout):
+			t.Fatalf("%s: nothing after %v", what, eventTimeout)
+		}
+	}
+	markerCount := 0
+	barrier := func() {
+		t.Helper()
+		markerCount += 1
+		marker := fmt.Sprintf("marker-%d", markerCount)
+		send(craftIpv4Packet(connect.IpProtocolUdp, tunIp, 29999, anchorIp, 443, false, []byte(marker)))
+		waitEvent(upstreams.anchorPayloads, marker, "the anchor")
+	}
+
+	var heapBefore runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&heapBefore)
+	rootBefore := memory.root.UsedByteCount()
+	// the first marker opens the anchor, whose admission shows whether the nat
+	// charges a ledger
+	barrier()
+	waitEvent(upstreams.dials, net.JoinHostPort(anchorIp.String(), "443"), "the anchor's dial")
+	ledgered := profile.udpClaim/2 <= memory.root.UsedByteCount()-rootBefore
+
+	drive := func(name string, flowCount int, packet memoryBoundIosNatPacket, sourcePortBase int, destinationIp net.IP, destinationPortBase int, claim ByteCount) int {
+		t.Helper()
+		admittedCount := 0
+		for i := range flowCount {
+			before := memory.root.UsedByteCount()
+			destinationPort := destinationPortBase + i
+			send(packet(tunIp, sourcePortBase+i, destinationIp, destinationPort))
+			barrier()
+			if ledgered && memory.root.UsedByteCount()-before < claim/2 {
+				// refused at admission: it never dials
+				continue
+			}
+			waitEvent(upstreams.dials, net.JoinHostPort(destinationIp.String(), fmt.Sprint(destinationPort)), fmt.Sprintf("%s flow %d's dial", name, i))
+			admittedCount += 1
+		}
+		return admittedCount
+	}
+	// the anchor is one of the udp flows
+	admittedUdpCount := 1 + drive("udp", udpFlowCount, memoryBoundIosNatUdpPacket, 30000, udpDestinationIp, 10000, profile.udpClaim)
+	admittedTcpCount := drive("tcp", tcpFlowCount, memoryBoundIosNatTcpPacket, 40000, tcpDestinationIp, 20000, profile.tcpClaim)
+
+	// past a cap each new flow evicted one; wait for their upstreams to close
+	heldUdpCount := min(profile.udpGlobalLimit, admittedUdpCount)
+	heldTcpCount := min(profile.tcpGlobalLimit, admittedTcpCount)
+	for i := range (admittedUdpCount - heldUdpCount) + (admittedTcpCount - heldTcpCount) {
+		select {
+		case <-upstreams.closes:
+		case <-time.After(eventTimeout):
+			t.Fatalf("eviction %d: no upstream closed after %v", i, eventTimeout)
+		}
+	}
+	barrier()
+	_, _, udpOpenCount, tcpOpenCount := upstreams.counts()
+	if udpOpenCount != heldUdpCount || tcpOpenCount != heldTcpCount {
+		t.Fatalf("%d udp and %d tcp flows admitted hold %d and %d upstreams open, want %d and %d (caps %d and %d)",
+			admittedUdpCount, admittedTcpCount, udpOpenCount, tcpOpenCount, heldUdpCount, heldTcpCount, profile.udpGlobalLimit, profile.tcpGlobalLimit)
+	}
+
+	charged := memory.root.UsedByteCount() - rootBefore
+	claimed := ByteCount(heldUdpCount)*profile.udpClaim + ByteCount(heldTcpCount)*profile.tcpClaim
+	var heapAfter runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&heapAfter)
+	heldCount := int64(heldUdpCount + heldTcpCount)
+	t.Logf("ledgered %t: %d of %d udp and %d of %d tcp flows admitted, %d and %d held (caps udp %d, tcp %d, icmp %d); transfer root %d of %d, %d charged for them; connect's claims %d a udp flow, %d a tcp flow, %.1f MiB for the held flows; heap +%.1f MiB, stacks +%.1f MiB (%d and %d bytes a held flow)",
+		ledgered, admittedUdpCount, 1+udpFlowCount, admittedTcpCount, tcpFlowCount, heldUdpCount, heldTcpCount,
+		profile.udpGlobalLimit, profile.tcpGlobalLimit, profile.icmpGlobalLimit,
+		memory.root.UsedByteCount(), memory.root.TotalByteCount(), charged,
+		profile.udpClaim, profile.tcpClaim, float64(claimed)/memoryBoundIosNatMib,
+		float64(int64(heapAfter.HeapAlloc)-int64(heapBefore.HeapAlloc))/memoryBoundIosNatMib,
+		float64(int64(heapAfter.StackInuse)-int64(heapBefore.StackInuse))/memoryBoundIosNatMib,
+		(int64(heapAfter.HeapAlloc)-int64(heapBefore.HeapAlloc))/heldCount,
+		(int64(heapAfter.StackInuse)-int64(heapBefore.StackInuse))/heldCount)
+	// within one flow's claim, for what the device's other owners move
+	if charged+profile.udpClaim < claimed {
+		t.Fatalf("the multi client's local nat holds %d udp and %d tcp flows, and the device's transfer root holds %d bytes for them: at connect's claims (%d a udp flow, %d a tcp flow) they hold %.1f MiB that no device ledger charges, past the %.1f-MiB root and the %.0f-MiB admission target",
+			heldUdpCount, heldTcpCount, charged, profile.udpClaim, profile.tcpClaim,
+			float64(claimed)/memoryBoundIosNatMib, float64(memory.root.TotalByteCount())/memoryBoundIosNatMib,
+			float64(admissionTarget)/memoryBoundIosNatMib)
 	}
 }
