@@ -249,6 +249,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_send_check_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_send_result_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_storage_bar_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_storage_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_storage_status_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_support_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -1949,7 +1950,9 @@ public interface Raw extends Library {
   long urnet_sidecar_sockets_dial(long a0, String a1, long a2, PointerByReference a3);
   long urnet_sidecar_sockets_listen(long a0, String a1, long a2, PointerByReference a3);
   long urnet_sidecar_sockets_listen_expires(long a0, String a1, long a2, long a3, PointerByReference a4);
+  long urnet_sidecar_storage_add_bar_listener(long a0, urnet_sidecar_storage_bar_cb a1, Pointer a2);
   long urnet_sidecar_storage_add_listener(long a0, urnet_sidecar_storage_cb a1, Pointer a2);
+  Pointer urnet_sidecar_storage_bar(long a0);
   void urnet_sidecar_storage_export(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_import(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_storage_migrations(long a0);

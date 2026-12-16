@@ -22,6 +22,7 @@
 //	                   island's directory at each start and change (QD-1563)
 //	Migrations()       sidecar_storage_migrations.go
 //	Pairings()         sidecar_storage_pairings.go
+//	Bar()              the migration bar's one line, and AddBarListener (sidecar_storage_bar.go)
 //
 // Two backends: local over the core in this process (a phone's, or a desktop's own; storage_acts.go's acts), remote
 // over ur daemon's storage methods (§5.8), each act that the daemon holds Confirm sent with confirmed set, the bound
@@ -220,9 +221,14 @@ type SidecarStorage struct {
 	storeRoot func() string
 	// Admits a local act that can write the state directory, and ends it; nil admits always (remote, a test).
 	beginWork func() (end func(), ok bool)
-	// The clock a refresh's spacing and a remote export's poll wait on.
+	// The clock a refresh's spacing, a remote export's poll and the bar's deadline wait on.
 	after func(time.Duration) <-chan time.Time
-	wake  chan struct{}
+	// The time the bar's deadlines are read against.
+	now  func() time.Time
+	wake chan struct{}
+	// The migration bar's answer and its listeners (sidecar_storage_bar.go); its own lock, taken under stateLock and
+	// never the other way.
+	bar sidecarStorageBarFeed
 
 	migrationsView *SidecarMigrations
 	pairingsView   *SidecarPairings
@@ -247,6 +253,10 @@ type SidecarStorage struct {
 	backupAppliedRoot     string
 	backupAppliedIncluded bool
 	backupApplied         bool
+	// This device is an Owner's, as the last read of every part found it where a bar line needed it.
+	barOwner bool
+	// The bar's deadline a wait is set for, 0 none.
+	barExpiryMillis int64
 }
 
 // One subscription: two registrations of one listener close independently.
@@ -273,6 +283,7 @@ func newSidecarStorageIdle(ctx context.Context, backend sidecarStorageBackend, e
 		settings:        settings,
 		storeRoot:       func() string { return "" },
 		after:           time.After,
+		now:             time.Now,
 		wake:            make(chan struct{}, 1),
 		listeners:       map[*sidecarStorageListen]struct{}{},
 		clashMigrations: map[[16]byte][16]byte{},
@@ -371,6 +382,8 @@ func (self *SidecarStorage) close() {
 		self.stateLock.Lock()
 		self.listeners = map[*sidecarStorageListen]struct{}{}
 		self.stateLock.Unlock()
+		// the bar's listeners hear its answer go, once
+		self.bar.close()
 	})
 }
 
@@ -420,10 +433,15 @@ func (self *SidecarStorage) read() {
 	if pairingsErr != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartPairings, pairingsErr))
 	}
+	owner := false
+	if err == nil && migrationsErr == nil {
+		owner = self.readBarOwner(ctx, status, migrations)
+	}
 	if self.ctx.Err() != nil {
 		return
 	}
 	self.update(func(state *sidecarStorageState) {
+		self.barOwner = owner
 		if err == nil {
 			state.Status = status
 		}
@@ -503,8 +521,17 @@ func (self *SidecarStorage) applyStatus(status *SidecarStorageStatus) {
 	self.applyBackup()
 }
 
-// Changes the state under the lock and tells each listener once the JSON differs.
+// Changes the state under the lock and tells each listener once the JSON differs; the bar reads it again, its listeners
+// hearing a change of its answer.
 func (self *SidecarStorage) update(change func(state *sidecarStorageState)) {
+	self.updateAt(0, change)
+}
+
+// update, the bar read as of floorMillis at the earliest.
+func (self *SidecarStorage) updateAt(floorMillis int64, change func(state *sidecarStorageState)) {
+	var bar *sidecarStorageBarRead
+	var barOk bool
+	var barMillis int64
 	listeners := func() []SidecarStorageListener {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -512,6 +539,7 @@ func (self *SidecarStorage) update(change func(state *sidecarStorageState)) {
 			return nil
 		}
 		change(&self.state)
+		bar, barOk, barMillis = self.beginBarWithLock(floorMillis)
 		encoded := self.encodeWithLock()
 		if encoded == self.stateJson {
 			return nil
@@ -526,6 +554,7 @@ func (self *SidecarStorage) update(change func(state *sidecarStorageState)) {
 	for _, listener := range listeners {
 		trace(listener.OnStorageChanged)
 	}
+	self.finishBar(bar, barOk, barMillis)
 }
 
 // The state as JSON. Called with stateLock held.

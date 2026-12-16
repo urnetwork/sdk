@@ -1682,6 +1682,8 @@ typedef void (*urnet_sidecar_send_check_cb)(void* user_data, const char* result_
 typedef void (*urnet_sidecar_send_result_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarSshListener */
 typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
+/* SidecarStorageBarListener */
+typedef void (*urnet_sidecar_storage_bar_cb)(void* user_data);
 /* SidecarStorageListener */
 typedef void (*urnet_sidecar_storage_cb)(void* user_data);
 /* SidecarStorageStatusCallback */
@@ -3725,7 +3727,9 @@ uint64_t urnet_sidecar_sockets_listen_expires(uint64_t self, const char* address
 
 /* ----- SidecarStorage ----- */
 
+uint64_t urnet_sidecar_storage_add_bar_listener(uint64_t self, urnet_sidecar_storage_bar_cb listener_on_storage_bar_changed, void* listener_user_data);
 uint64_t urnet_sidecar_storage_add_listener(uint64_t self, urnet_sidecar_storage_cb listener_on_storage_changed, void* listener_user_data);
+char* urnet_sidecar_storage_bar(uint64_t self);
 void urnet_sidecar_storage_export(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_storage_import(uint64_t self, const char* dir, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_storage_migrations(uint64_t self);
