@@ -31,12 +31,15 @@ func (self *SidecarSearch) SetConditions(unmetered bool, charging bool, lowPower
 // this host's class rule (sidecarSearchHost.mayRun).
 func (self *SidecarSearch) SetForeground(foreground bool) {
 	trace(func() {
+		publish := func(effective bool) {
+			if self.ctx.Err() == nil {
+				self.backend.setForeground(effective)
+			}
+		}
 		if self.host != nil {
-			self.host.setForeground(foreground)
+			self.host.reportForeground(foreground, false, publish)
+		} else {
+			publish(foreground)
 		}
-		if self.ctx.Err() != nil {
-			return
-		}
-		self.backend.setForeground(foreground)
 	})
 }

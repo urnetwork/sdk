@@ -19,7 +19,7 @@ import (
 
 // LinkCountMax per platform (§17.5's memory row): none in the iOS tunnel until §22.9 measures a link there (owner
 // decision 100), a phone's 8 on Android and on any low-memory device, the desktop's 64 elsewhere, each beside its pin
-// table; and every platform's egress spec off until EnableBridgeEgress.
+// table, and every platform's egress spec off until its release gate opens.
 func TestBridgeLinkCountMaxPerPlatform(t *testing.T) {
 	cases := []struct {
 		goos         string
@@ -46,12 +46,12 @@ func TestBridgeLinkCountMaxPerPlatform(t *testing.T) {
 		if !bridgeSettings.EgressSpecOff || bridgeSettings.PolicyProfile != sidecardevice.BridgePolicyProfileSdkProvider {
 			t.Errorf("%s: egress off %t, table %v", testCase.goos, bridgeSettings.EgressSpecOff, bridgeSettings.PolicyProfile)
 		}
-		settings.EnableBridgeEgress = true
+		settings.setBridgeReleaseGates(false, false, true)
 		if deviceLocalBridgeSettingsFor(settings, testCase.goos).EgressSpecOff {
-			t.Errorf("%s: EnableBridgeEgress leaves the spec off", testCase.goos)
+			t.Errorf("%s: the egress gate leaves the spec off when open", testCase.goos)
 		}
 	}
-	if DefaultDeviceLocalSettings().EnableBridgeEgress {
+	if DefaultDeviceLocalSettings().enableBridgeEgress {
 		t.Error("the egress spec is on by default")
 	}
 }
@@ -62,7 +62,7 @@ func testingEgressOutcome(t *testing.T, mode bridge.BridgeEgressMode, egress boo
 	t.Helper()
 	role := newTestingDeviceRole(t)
 	device := role.device(t, func(settings *DeviceLocalSettings) {
-		settings.EnableBridgeEgress = egress
+		settings.setBridgeReleaseGates(true, false, egress)
 	})
 	rules := testingBridgeRules()
 	rules.Egress = &bridge.BridgeRuleEgress{Mode: mode}
@@ -70,7 +70,7 @@ func testingEgressOutcome(t *testing.T, mode bridge.BridgeEgressMode, egress boo
 		rules.Egress.Exits = []*bridge.BridgeRuleLink{{
 			TargetClientId:          []byte("exit-client-id16"),
 			TargetSidecarId:         []byte("exit-sidecar-id1"),
-			TargetIdentityPublicKey: make([]byte, 32),
+			TargetIdentityKeySha256: make([]byte, 32),
 			RuleId:                  make([]byte, 32),
 			Weight:                  1,
 		}}
@@ -118,7 +118,7 @@ func TestBridgeEgressOnSendsOnlyToAnExitOrNowhere(t *testing.T) {
 	// the same device with no spec in its state keeps its own route, so the rejects above are the spec's
 	role := newTestingDeviceRole(t)
 	device := role.device(t, func(settings *DeviceLocalSettings) {
-		settings.EnableBridgeEgress = true
+		settings.setBridgeReleaseGates(true, false, true)
 	})
 	role.enforce(t, device, testingBridgeRules())
 	held := func() deviceBridge {

@@ -16,6 +16,12 @@
 // one. Rows stream through the seal in 64 KiB chunks both ways; the Forwarder's writes go through Create, which the
 // adapter holds whole until Commit, as the Forwarder writes a record it holds whole already.
 //
+// A head's signing keys go through CreateBatched instead (sidecar.ForwarderBatchStore; QD-1837): each is still sealed,
+// written to a temp file and renamed in whole, but only handed toward the drive (internal/storesync's Member: fsync(2)
+// on darwin, nothing on Linux and Android, FlushFileBuffers on Windows) with its directory not flushed, and the
+// Forwarder's SyncBatch then makes every record under the network's directory durable at once (storesync's Sync: one
+// F_FULLFSYNC on darwin after fsync(2) on each directory, one syncfs on Linux and Android). The format is the same.
+//
 // Absent means only that nothing was ever written under the name: a directory that exists and cannot be read fails
 // every call, which a posture restores as pending, never legacy (DP1). Logs name no path, since a path names the
 // network (I-13). Untagged: the tunnel links it. Safe for concurrent use.
@@ -34,6 +40,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -42,6 +49,8 @@ import (
 
 	"github.com/urnetwork/sidecar"
 	sidecardevice "github.com/urnetwork/sidecar/device"
+
+	"github.com/urnetwork/sdk/internal/storesync"
 )
 
 // The store's layout's names (the file's comment). Format values.
@@ -56,9 +65,67 @@ const (
 // What one segment of a record's name may be: lowercase letters, digits and dashes, starting with a letter or digit.
 var deviceForwardSegmentPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,127}$`)
 
+type deviceForwardFileOps struct {
+	open      func(string) (*os.File, error)
+	openFile  func(string, int, os.FileMode) (*os.File, error)
+	readDir   func(string) ([]os.DirEntry, error)
+	readFile  func(string) ([]byte, error)
+	stat      func(string) (os.FileInfo, error)
+	mkdir     func(string, os.FileMode) error
+	rename    func(string, string) error
+	remove    func(string) error
+	removeAll func(string) error
+	syncDir   func(string) error
+	// flushes a record's temp file before its rename: F_FULLFSYNC on darwin
+	syncFile func(*os.File) error
+	// hands a batched record's temp file to the drive before its rename (storesync.Member)
+	syncBatchedFile func(*os.File) error
+	// makes every record under the network's directory durable, the batch's sync (storesync.Sync)
+	syncBatch func(string) error
+}
+
+var deviceForwardPathOps = &deviceForwardFileOps{
+	open: os.Open, openFile: os.OpenFile, readDir: os.ReadDir, readFile: os.ReadFile,
+	stat: os.Stat, mkdir: os.Mkdir, rename: os.Rename, remove: os.Remove, removeAll: os.RemoveAll,
+	syncDir: syncSdkPostureDirectory, syncFile: (*os.File).Sync, syncBatchedFile: storesync.Member,
+	syncBatch: func(directory string) error {
+		return storesync.Sync(os.Open, os.ReadDir, directory)
+	},
+}
+
+func newDeviceForwardRootOps(root *os.Root) *deviceForwardFileOps {
+	readDir := func(path string) ([]os.DirEntry, error) {
+		return fs.ReadDir(root.FS(), filepath.ToSlash(path))
+	}
+	return &deviceForwardFileOps{
+		open: root.Open, openFile: root.OpenFile, readFile: root.ReadFile,
+		stat: root.Stat, mkdir: root.Mkdir, rename: root.Rename, remove: root.Remove, removeAll: root.RemoveAll,
+		syncFile: (*os.File).Sync, syncBatchedFile: storesync.Member, readDir: readDir,
+		syncBatch: func(directory string) error {
+			return storesync.Sync(root.Open, readDir, directory)
+		},
+		syncDir: func(path string) error {
+			if runtime.GOOS == "windows" {
+				return nil
+			}
+			dir, err := root.Open(path)
+			if err != nil {
+				return sdkPostureStoreFault(err)
+			}
+			defer dir.Close()
+			if err := dir.Sync(); err != nil {
+				return sdkPostureStoreFault(err)
+			}
+			return nil
+		},
+	}
+}
+
 // One network's records on disk: a device.PostureStore whose names are one segment or two, the first a directory.
 type sdkForwardFileStore struct {
 	directoryPath string
+	fileDirectory string
+	ops           *deviceForwardFileOps
 
 	stateLock sync.Mutex
 	// directories made durable, by path
@@ -72,7 +139,18 @@ func newSdkForwardFileStore(directoryPath string) (*sdkForwardFileStore, error) 
 	if directoryPath == "" || !filepath.IsAbs(directoryPath) {
 		return nil, errors.New("the forwarding store's directory is not absolute")
 	}
-	return &sdkForwardFileStore{directoryPath: directoryPath, madeDirectories: map[string]bool{}}, nil
+	return &sdkForwardFileStore{
+		directoryPath: directoryPath, fileDirectory: directoryPath, ops: deviceForwardPathOps,
+		madeDirectories: map[string]bool{},
+	}, nil
+}
+
+// A live forwarding role resolves records relative to its leased directory handle.
+func newRootedSdkForwardFileStore(root *os.Root, ops *deviceForwardFileOps, directory string) *sdkForwardFileStore {
+	return &sdkForwardFileStore{
+		directoryPath: filepath.Join(root.Name(), directory), fileDirectory: directory, ops: ops,
+		madeDirectories: map[string]bool{},
+	}
 }
 
 // The file of name, or an error for a name outside the store.
@@ -86,7 +164,7 @@ func (self *sdkForwardFileStore) path(name string) (string, error) {
 			return "", fmt.Errorf("%w: a record name outside the store", sidecardevice.ErrPostureStoreFailed)
 		}
 	}
-	return filepath.Join(append([]string{self.directoryPath}, segments...)...), nil
+	return filepath.Join(append([]string{self.fileDirectory}, segments...)...), nil
 }
 
 // Streams the record; device.ErrPostureStoreAbsent only for one that is not there.
@@ -95,7 +173,7 @@ func (self *sdkForwardFileStore) Open(name string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.Open(path)
+	file, err := self.ops.open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, sidecardevice.ErrPostureStoreAbsent
 	}
@@ -107,6 +185,12 @@ func (self *sdkForwardFileStore) Open(name string) (io.ReadCloser, error) {
 
 // Replaces the record whole and durably with what write writes.
 func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer) error) error {
+	return self.write(name, write, false)
+}
+
+// Replaces the record whole with what write writes: durably, or where batched with its data only handed to the drive
+// and neither it nor its directory flushed, so durable at the next syncBatch (the file's comment).
+func (self *sdkForwardFileStore) write(name string, write func(writer io.Writer) error, batched bool) error {
 	path, err := self.path(name)
 	if err != nil {
 		return err
@@ -120,7 +204,7 @@ func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer)
 		return err
 	}
 	tempPath := filepath.Join(directory, deviceForwardTempPrefix+hex.EncodeToString(suffix))
-	file, err := os.OpenFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	file, err := self.ops.openFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return sdkPostureStoreFault(err)
 	}
@@ -128,7 +212,7 @@ func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer)
 	defer func() {
 		if !keep {
 			file.Close()
-			os.Remove(tempPath)
+			self.ops.remove(tempPath)
 		}
 	}()
 	buffered := bufio.NewWriter(file)
@@ -138,17 +222,38 @@ func (self *sdkForwardFileStore) Write(name string, write func(writer io.Writer)
 	if err := buffered.Flush(); err != nil {
 		return sdkPostureStoreFault(err)
 	}
-	if err := file.Sync(); err != nil {
+	syncFile := self.ops.syncFile
+	if batched {
+		syncFile = self.ops.syncBatchedFile
+	}
+	if err := syncFile(file); err != nil {
 		return sdkPostureStoreFault(err)
 	}
 	if err := file.Close(); err != nil {
 		return sdkPostureStoreFault(err)
 	}
-	if err := os.Rename(tempPath, path); err != nil {
+	if err := self.ops.rename(tempPath, path); err != nil {
 		return sdkPostureStoreFault(err)
 	}
 	keep = true
-	return syncSdkPostureDirectory(directory)
+	if batched {
+		return nil
+	}
+	return self.ops.syncDir(directory)
+}
+
+// Makes every record written so far durable, batched ones among them, whichever process wrote them: one sync of the
+// network's directory (the file's comment). Nothing to do before the first record makes it.
+func (self *sdkForwardFileStore) syncBatch() error {
+	if _, err := self.ops.stat(self.fileDirectory); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return sdkPostureStoreFault(err)
+	}
+	if err := self.ops.syncBatch(self.fileDirectory); err != nil {
+		return sdkPostureStoreFault(err)
+	}
+	return nil
 }
 
 // Takes the record away; absent is not an error.
@@ -157,7 +262,7 @@ func (self *sdkForwardFileStore) Remove(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := self.ops.remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return sdkPostureStoreFault(err)
 	}
 	return nil
@@ -166,7 +271,7 @@ func (self *sdkForwardFileStore) Remove(name string) error {
 // The names held, sorted; a write in progress is never listed.
 func (self *sdkForwardFileStore) List() ([]string, error) {
 	names := []string{}
-	entries, err := os.ReadDir(self.directoryPath)
+	entries, err := self.ops.readDir(self.fileDirectory)
 	if errors.Is(err, fs.ErrNotExist) {
 		return names, nil
 	}
@@ -181,7 +286,7 @@ func (self *sdkForwardFileStore) List() ([]string, error) {
 			names = append(names, entry.Name())
 			continue
 		}
-		children, err := os.ReadDir(filepath.Join(self.directoryPath, entry.Name()))
+		children, err := self.ops.readDir(filepath.Join(self.fileDirectory, entry.Name()))
 		if err != nil {
 			return nil, sdkPostureStoreFault(err)
 		}
@@ -201,7 +306,7 @@ func (self *sdkForwardFileStore) byteCount(name string) int64 {
 	if err != nil {
 		return 0
 	}
-	info, err := os.Stat(path)
+	info, err := self.ops.stat(path)
 	if err != nil {
 		return 0
 	}
@@ -217,7 +322,7 @@ func (self *sdkForwardFileStore) makeDirectories(directory string) error {
 	}
 	missing := []string{}
 	for path := directory; ; path = filepath.Dir(path) {
-		if _, err := os.Stat(path); err == nil {
+		if _, err := self.ops.stat(path); err == nil {
 			break
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return sdkPostureStoreFault(err)
@@ -228,10 +333,10 @@ func (self *sdkForwardFileStore) makeDirectories(directory string) error {
 		}
 	}
 	for i := len(missing) - 1; 0 <= i; i -= 1 {
-		if err := os.Mkdir(missing[i], LocalStorageDirectoryPermissions); err != nil && !errors.Is(err, fs.ErrExist) {
+		if err := self.ops.mkdir(missing[i], LocalStorageDirectoryPermissions); err != nil && !errors.Is(err, fs.ErrExist) {
 			return sdkPostureStoreFault(err)
 		}
-		if err := syncSdkPostureDirectory(filepath.Dir(missing[i])); err != nil {
+		if err := self.ops.syncDir(filepath.Dir(missing[i])); err != nil {
 			return err
 		}
 	}
@@ -241,13 +346,42 @@ func (self *sdkForwardFileStore) makeDirectories(directory string) error {
 
 // Removes every record of the network, its directory included: the sidecar's own sign-out (4.2.6's wiped).
 func (self *sdkForwardFileStore) removeAll() error {
-	if err := os.RemoveAll(self.directoryPath); err != nil {
+	if err := self.ops.removeAll(self.fileDirectory); err != nil {
 		return sdkPostureStoreFault(err)
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	clear(self.madeDirectories)
-	return syncSdkPostureDirectory(filepath.Dir(self.directoryPath))
+	return self.ops.syncDir(filepath.Dir(self.fileDirectory))
+}
+
+// The network's records as a batch writes them (deviceForwarderStore's CreateBatched): each swapped in whole at its
+// Write but durable only at the store's syncBatch, so no PostureStore whose Write is durable when it returns. Only the
+// batch's seal writes through it.
+type sdkForwardBatchFiles struct {
+	files *sdkForwardFileStore
+}
+
+var _ sidecardevice.PostureStore = (*sdkForwardBatchFiles)(nil)
+
+// The store's record, as it reads any.
+func (self *sdkForwardBatchFiles) Open(name string) (io.ReadCloser, error) {
+	return self.files.Open(name)
+}
+
+// Replaces the record whole, durable at the store's next syncBatch.
+func (self *sdkForwardBatchFiles) Write(name string, write func(writer io.Writer) error) error {
+	return self.files.write(name, write, true)
+}
+
+// The store's removal, durable or not as the store's is.
+func (self *sdkForwardBatchFiles) Remove(name string) error {
+	return self.files.Remove(name)
+}
+
+// The store's names, batched records among them once written.
+func (self *sdkForwardBatchFiles) List() ([]string, error) {
+	return self.files.List()
 }
 
 // A view of a store under a name prefix: the posture's records as posture/<name>, which device.Posture names alone.
@@ -284,14 +418,26 @@ func (self *deviceForwardPrefixStore) List() ([]string, error) {
 	return viewed, nil
 }
 
-// The Forwarder's records over the sealed store (sidecar.ForwarderStore): its absent is the root's, and a record is
-// held until Commit, then written whole.
+// The Forwarder's records over the sealed store (sidecar.ForwarderBatchStore): its absent is the root's, and a record
+// is held until Commit, then written whole, durably, or through the batch at CreateBatched.
 type deviceForwarderStore struct {
 	sealed sidecardevice.PostureStore
-	files  *sdkForwardFileStore
+	// the same seal under the same root key over files' batched writes (sdkForwardBatchFiles); sealed where nil
+	batched sidecardevice.PostureStore
+	files   *sdkForwardFileStore
 }
 
-var _ sidecar.ForwarderStore = (*deviceForwarderStore)(nil)
+var _ sidecar.ForwarderBatchStore = (*deviceForwarderStore)(nil)
+
+// The Forwarder's records over files, sealed under rootKey; sealed is the network's seal over the same files and key,
+// which the posture's records share.
+func newDeviceForwarderStore(files *sdkForwardFileStore, sealed sidecardevice.PostureStore, rootKey []byte) (*deviceForwarderStore, error) {
+	batched, err := sidecardevice.NewSealedPostureStore(&sdkForwardBatchFiles{files: files}, rootKey)
+	if err != nil {
+		return nil, err
+	}
+	return &deviceForwarderStore{sealed: sealed, batched: batched, files: files}, nil
+}
 
 // Streams the record; sidecar.ErrSidecarStoreAbsent only for one never written.
 func (self *deviceForwarderStore) Open(name string) (io.ReadCloser, error) {
@@ -302,12 +448,29 @@ func (self *deviceForwarderStore) Open(name string) (io.ReadCloser, error) {
 	return reader, err
 }
 
-// A writer that replaces name at Commit.
+// A writer that replaces name at Commit, durably.
 func (self *deviceForwarderStore) Create(name string) (sidecar.SidecarStoreWriter, error) {
 	if _, err := self.files.path(name); err != nil {
 		return nil, err
 	}
-	return &deviceForwarderStoreWriter{store: self, name: name}, nil
+	return &deviceForwarderStoreWriter{seal: self.sealed, name: name}, nil
+}
+
+// A writer that replaces name whole at Commit, durable at the next SyncBatch.
+func (self *deviceForwarderStore) CreateBatched(name string) (sidecar.SidecarStoreWriter, error) {
+	if _, err := self.files.path(name); err != nil {
+		return nil, err
+	}
+	seal := self.batched
+	if seal == nil {
+		seal = self.sealed
+	}
+	return &deviceForwarderStoreWriter{seal: seal, name: name}, nil
+}
+
+// Makes every record committed so far durable, at one sync of the network's directory.
+func (self *deviceForwarderStore) SyncBatch() error {
+	return self.files.syncBatch()
 }
 
 // Absent is not an error.
@@ -330,9 +493,9 @@ func (self *deviceForwarderStore) List(prefix string) ([]sidecar.SidecarStoreEnt
 	return entries, nil
 }
 
-// One record being written.
+// One record being written, through the seal of Create or of CreateBatched.
 type deviceForwarderStoreWriter struct {
-	store  *deviceForwarderStore
+	seal   sidecardevice.PostureStore
 	name   string
 	buffer bytes.Buffer
 	done   bool
@@ -345,14 +508,14 @@ func (self *deviceForwarderStoreWriter) Write(p []byte) (int, error) {
 	return self.buffer.Write(p)
 }
 
-// Seals and swaps the record in, durably.
+// Seals and swaps the record in: durably, or for a batched record durable at the next SyncBatch.
 func (self *deviceForwarderStoreWriter) Commit() error {
 	if self.done {
 		return errors.New("the record was committed or closed")
 	}
 	self.done = true
 	data := self.buffer.Bytes()
-	return self.store.sealed.Write(self.name, func(writer io.Writer) error {
+	return self.seal.Write(self.name, func(writer io.Writer) error {
 		_, err := writer.Write(data)
 		return err
 	})
@@ -368,6 +531,7 @@ func (self *deviceForwarderStoreWriter) Close() error {
 // The networks file under the component's container: the ids with a forwarding role, in the order they joined.
 type deviceForwardNetworks struct {
 	directoryPath string
+	rootedFiles   *sdkForwardFileStore
 
 	stateLock sync.Mutex
 }
@@ -381,7 +545,11 @@ func (self *deviceForwardNetworks) list() ([]connect.Id, error) {
 }
 
 func (self *deviceForwardNetworks) listWithLock() ([]connect.Id, error) {
-	data, err := os.ReadFile(filepath.Join(self.directoryPath, deviceForwardNetworksFileName))
+	files, err := self.fileStore()
+	if err != nil {
+		return nil, err
+	}
+	data, err := files.ops.readFile(filepath.Join(files.fileDirectory, deviceForwardNetworksFileName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -432,7 +600,7 @@ func (self *deviceForwardNetworks) remove(networkId connect.Id) error {
 
 // Writes the file whole and durably.
 func (self *deviceForwardNetworks) writeWithLock(networkIds []connect.Id) error {
-	files, err := newSdkForwardFileStore(self.directoryPath)
+	files, err := self.fileStore()
 	if err != nil {
 		return err
 	}
@@ -444,4 +612,11 @@ func (self *deviceForwardNetworks) writeWithLock(networkIds []connect.Id) error 
 		}
 		return nil
 	})
+}
+
+func (self *deviceForwardNetworks) fileStore() (*sdkForwardFileStore, error) {
+	if self.rootedFiles != nil {
+		return self.rootedFiles, nil
+	}
+	return newSdkForwardFileStore(self.directoryPath)
 }

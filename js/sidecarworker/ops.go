@@ -714,6 +714,10 @@ func runEnroll(worker *Worker, ctx context.Context, request *Request, fields *re
 	if request.Code == "" {
 		return refusalReply("", CodeInvalid)
 	}
+	// the mint and the binding sign: not before the browser's TLS group read X25519MLKEM768 (tls_group.go)
+	if err := worker.waitTlsGroup(ctx); err != nil {
+		return errorReply(err)
+	}
 	if err := worker.args.Enroll(ctx, request.Code); err != nil && !errors.Is(err, sidecar.ErrSidecarEnrolled) {
 		return errorReply(err)
 	}

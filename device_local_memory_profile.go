@@ -17,6 +17,12 @@ func DefaultDeviceLocalSettings() *DeviceLocalSettings {
 	return defaultDeviceLocalSettingsForPlatform(runtime.GOOS)
 }
 
+// DefaultDeviceLocalSettingsWithMemoryTarget returns the settings used by
+// NewDeviceLocalWithMemoryTarget, for callers that also configure other options.
+func DefaultDeviceLocalSettingsWithMemoryTarget(memoryTargetByteCount int64) *DeviceLocalSettings {
+	return defaultDeviceLocalSettingsWithMemoryTarget(memoryTargetByteCount)
+}
+
 // Android retains its existing default; the Android app's explicit 64-MiB
 // target is rederived at device construction using the same scaled policy.
 func defaultDeviceLocalSettingsForPlatform(goos string) *DeviceLocalSettings {

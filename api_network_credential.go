@@ -190,6 +190,12 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/oauth-client-revoke": apiRouteAccessNetwork,
 	"GET /network/admin-events":         apiRouteAccessNetwork,
 	"POST /network/audit-webhook":       apiRouteAccessNetwork,
+	// AN-12's reads: a team's IdP, SCIM, domains and seats for its Owners
+	// and Admins, and the networks the person signs in to, which every role
+	// may read. The server takes no client token, API key or admin token on
+	// either
+	"GET /network/team-settings": apiRouteAccessNetwork,
+	"GET /account/networks":      apiRouteAccessNetwork,
 	// a person's own sign-in, which every role may send (§7.5): the invitee's,
 	// which joins it to a team from an invite, and the caller's, which buys it
 	// a credential of another network it signs in to. The server takes no
@@ -469,6 +475,12 @@ func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (s
 // An invocation-bound request supplies its credential generation so dispatch
 // cannot attribute its rejection to a later sign-in with equal token bytes.
 func (self *Api) getHttpPostRaw(expectedNetworkGeneration ...uint64) connect.HttpPostRawFunction {
+	return self.getHttpPostRawWithAdmission(nil, expectedNetworkGeneration...)
+}
+
+// The optional admission runs after request preparation, at the boundary to
+// the transport. It returns before the transport runs.
+func (self *Api) getHttpPostRawWithAdmission(admit func(context.Context) error, expectedNetworkGeneration ...uint64) connect.HttpPostRawFunction {
 	httpPostRaw := self.transportHttpPostRaw()
 	return func(ctx context.Context, requestUrl string, requestBodyBytes []byte, byJwt string) ([]byte, error) {
 		byJwt, err := self.requestByJwt(http.MethodPost, requestUrl, byJwt)
@@ -487,6 +499,11 @@ func (self *Api) getHttpPostRaw(expectedNetworkGeneration ...uint64) connect.Htt
 		ctx = self.clientInfoContext(ctx)
 		var result []byte
 		var requestErr error
+		if admit != nil {
+			if err := admit(ctx); err != nil {
+				return nil, err
+			}
+		}
 		if proof != "" {
 			result, requestErr = self.transportHttpDpopRaw()(ctx, http.MethodPost, requestUrl, requestBodyBytes, byJwt, proof)
 		} else {
@@ -505,6 +522,10 @@ func (self *Api) getHttpPostRaw(expectedNetworkGeneration ...uint64) connect.Htt
 // A read bound to an invocation can supply the network credential generation
 // it captured, so a rejection cannot end a later sign-in with equal bytes.
 func (self *Api) getHttpGetRaw(expectedNetworkGeneration ...uint64) connect.HttpGetRawFunction {
+	return self.getHttpGetRawWithAdmission(nil, expectedNetworkGeneration...)
+}
+
+func (self *Api) getHttpGetRawWithAdmission(admit func(context.Context) error, expectedNetworkGeneration ...uint64) connect.HttpGetRawFunction {
 	httpGetRaw := self.transportHttpGetRaw()
 	return func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
 		byJwt, err := self.requestByJwt(http.MethodGet, requestUrl, byJwt)
@@ -523,6 +544,11 @@ func (self *Api) getHttpGetRaw(expectedNetworkGeneration ...uint64) connect.Http
 		ctx = self.clientInfoContext(ctx)
 		var result []byte
 		var requestErr error
+		if admit != nil {
+			if err := admit(ctx); err != nil {
+				return nil, err
+			}
+		}
 		if proof != "" {
 			result, requestErr = self.transportHttpDpopRaw()(ctx, http.MethodGet, requestUrl, nil, byJwt, proof)
 		} else {

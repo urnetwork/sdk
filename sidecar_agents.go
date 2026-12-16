@@ -12,8 +12,8 @@
 //	Send(requestJson)      {"to", "subject", "body", "thread", "close"}: the person's own message, reply or close
 //	                       (§20.7's kind (a), bound to no run), the person's act in the app's UI; a reply with no to
 //	                       answers the thread's last other sender; remote: agents.send, sent confirmed
-//	Broadcast(requestJson) {"subject", "body", "thread"}: a thread to every agent, or, with thread, the person's answer to
-//	                       all in it; remote: agents.send with broadcast, sent confirmed
+//	Broadcast(requestJson) {"subject", "body", "thread", "scope"}: a thread to the member's agents (mine) or the Team's
+//	                       agents (team), or, with thread, the person's answer to all in it; remote: agents.send, confirmed
 //	Inbox(requestJson)     {"thread"}: the person's threads (one the person wrote in, one to the person's me, one to
 //	                       every agent), every message with its verified sender and trust, newest thread first; or one
 //	                       thread; remote: agents.inbox with untrusted include
@@ -56,12 +56,15 @@ type SidecarAgents struct {
 	args     *sidecarComputeArgs
 	settings *sidecarAgentsSettings
 
-	stateLock sync.Mutex
+	listenerCtx     context.Context
+	cancelListeners context.CancelFunc
+	stateLock       sync.Mutex
 	// the local watches the listeners hold, closed with the Sidecar
 	watches map[*sidecar.AgentPersonWatch]bool
 }
 
-// A listener of the person's view of the member's agents.
+// A listener of the person's view of the member's agents. A callback may close its Sub or Sidecar. Its current
+// invocation can finish after Close returns.
 type SidecarAgentsListener interface {
 	// One new message of the member's threads: the thread_message JSON.
 	OnThreadMessage(messageJson string)
@@ -94,7 +97,9 @@ func defaultSidecarAgentsSettings() *sidecarAgentsSettings {
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarAgents(args *sidecarComputeArgs) *SidecarAgents {
-	return &SidecarAgents{args: args, settings: defaultSidecarAgentsSettings(), watches: map[*sidecar.AgentPersonWatch]bool{}}
+	agents := &SidecarAgents{args: args, settings: defaultSidecarAgentsSettings(), watches: map[*sidecar.AgentPersonWatch]bool{}}
+	agents.listenerCtx, agents.cancelListeners = context.WithCancel(agents.ctx())
+	return agents
 }
 
 // The daemon's agents methods, as agents_daemon.go names them; TestAgentsControlWireMatchesTheDaemon holds them to
@@ -131,6 +136,7 @@ type sidecarControlAgentsSendParams struct {
 	Body      string `json:"body,omitempty"`
 	Thread    string `json:"thread,omitempty"`
 	Broadcast bool   `json:"broadcast,omitempty"`
+	Scope     string `json:"scope,omitempty"`
 	Close     bool   `json:"close,omitempty"`
 }
 
@@ -187,6 +193,7 @@ type sidecarAgentsSendRequest struct {
 type sidecarAgentsBroadcastRequest struct {
 	Subject string `json:"subject,omitempty"`
 	Body    string `json:"body"`
+	Scope   string `json:"scope,omitempty"`
 	// A thread to all to answer all in; empty opens one.
 	Thread string `json:"thread,omitempty"`
 }
@@ -288,7 +295,10 @@ func (self *SidecarAgents) Broadcast(requestJson string) (string, error) {
 		if err := sidecarAgentsDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		args := &sidecar.AgentPersonSendArgs{Subject: request.Subject, Body: request.Body, Broadcast: true}
+		if request.Scope != "" && (request.Thread != "" || (request.Scope != sidecar.AgentFindScopeMine && request.Scope != sidecar.AgentFindScopeTeam)) {
+			return "", errSidecarAgentsRequest
+		}
+		args := &sidecar.AgentPersonSendArgs{Subject: request.Subject, Body: request.Body, Broadcast: true, Scope: request.Scope}
 		if request.Thread != "" {
 			args.Thread, args.To, args.Broadcast = request.Thread, "*", false
 		}
@@ -306,7 +316,7 @@ func (self *SidecarAgents) send(args *sidecar.AgentPersonSendArgs) (string, erro
 		// the person confirmed it in the app's UI (D-CORE-13); the daemon writes it as theirs
 		return self.remoteJson(remote, sidecarControlMethodAgentsSend, &sidecarControlAgentsSendParams{
 			Network: sidecarSupportNetwork(remote), To: args.To, Subject: args.Subject, Body: args.Body, Thread: args.Thread,
-			Broadcast: args.Broadcast, Close: args.Close,
+			Broadcast: args.Broadcast, Scope: args.Scope, Close: args.Close,
 		}, true)
 	}
 	result, err := client.SendAsPerson(self.ctx(), args)
@@ -363,53 +373,114 @@ func (self *SidecarAgents) AddListener(listener SidecarAgentsListener) (Sub, err
 		if listener == nil {
 			return nil, errSidecarAgentsRequest
 		}
+		ctx := self.listenerCtx
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		client, remote, err := self.backend()
 		if err != nil {
 			return nil, err
 		}
 		if remote == nil {
-			watch, err := client.WatchPerson(self.ctx(), &sidecar.AgentPersonWatchArgs{
-				Message: func(message *sidecar.AgentThreadMessage, notification *sidecar.AgentNotification) {
-					sidecarAgentsTell(listener, message, notification)
-				},
-				Changed: listener.OnAgentsChanged,
-			})
-			if err != nil {
-				return nil, err
-			}
-			func() {
-				self.stateLock.Lock()
-				defer self.stateLock.Unlock()
-				self.watches[watch] = true
-			}()
-			return newSub(func() {
-				self.stateLock.Lock()
-				delete(self.watches, watch)
-				self.stateLock.Unlock()
-				watch.Close()
-			}), nil
+			return self.addLocalListener(client, listener)
 		}
 		params := &sidecarControlAgentsWatchParams{Network: sidecarSupportNetwork(remote), Untrusted: sidecarAgentsUntrustedInclude}
 		first := &sidecarControlAgentsWatchReply{}
-		if err := remote.call(self.ctx(), sidecarControlMethodAgentsWatch, params, false, first); err != nil {
+		if err := remote.call(ctx, sidecarControlMethodAgentsWatch, params, false, first); err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithCancel(self.ctx())
-		go connect.HandleError(func() { self.watchRemote(ctx, remote, first.Cursor, listener) })
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		watchCtx, cancel := context.WithCancel(ctx)
+		go connect.HandleError(func() { self.watchRemote(watchCtx, remote, first.Cursor, listener) })
 		return newSub(cancel), nil
 	})
 }
 
-// Tells listener a message and its notification, as JSON.
-func sidecarAgentsTell(listener SidecarAgentsListener, message *sidecar.AgentThreadMessage, notification *sidecar.AgentNotification) {
-	if encoded, err := json.Marshal(message); err == nil {
-		listener.OnThreadMessage(string(encoded))
+// Publishes the native watch to its owner before the Core can take an inbox baseline or deliver a callback.
+func (self *SidecarAgents) addLocalListener(client *sidecar.AgentsClient, listener SidecarAgentsListener) (Sub, error) {
+	ctx, cancel := context.WithCancel(self.listenerCtx)
+	watch, err := client.WatchPerson(ctx, &sidecar.AgentPersonWatchArgs{
+		Lifetime: ctx,
+		Admit: func(watch *sidecar.AgentPersonWatch) error {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			self.watches[watch] = true
+			return nil
+		},
+		Deliver: func(message *sidecar.AgentThreadMessage, notification *sidecar.AgentNotification) error {
+			return sidecarAgentsTell(ctx, listener, message, notification)
+		},
+		Changed: func() { sidecarAgentsInvoke(ctx, listener.OnAgentsChanged) },
+	})
+	if err != nil {
+		cancel()
+		return nil, err
 	}
+	return newSub(func() {
+		cancel()
+		watch.Close()
+		self.stateLock.Lock()
+		delete(self.watches, watch)
+		self.stateLock.Unlock()
+	}), nil
+}
+
+// Serializes the message before admission, so an encode error or a Close while it is prepared leaves it unread.
+func sidecarAgentsTell(ctx context.Context, listener SidecarAgentsListener, message any, notification *sidecar.AgentNotification) error {
+	messageJson, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	var notificationJson []byte
 	if notification != nil {
 		if encoded, err := json.Marshal(notification); err == nil {
-			listener.OnNotification(string(encoded))
+			notificationJson = encoded
 		}
 	}
+	text, notice := string(messageJson), string(notificationJson)
+	return sidecarAgentsInvoke(ctx, func() {
+		listener.OnThreadMessage(text)
+		if notice != "" && ctx.Err() == nil {
+			listener.OnNotification(notice)
+		}
+	})
+}
+
+// Calls the app off the Core watch. Ordinarily the watch waits for the invocation to finish. If the app closes
+// the watch or Sidecar from a callback, cancellation releases the watch to settle the admitted delivery and join.
+func sidecarAgentsInvoke(ctx context.Context, call func()) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	var stateLock sync.Mutex
+	admitted := false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		trace(func() {
+			stateLock.Lock()
+			admitted = ctx.Err() == nil
+			stateLock.Unlock()
+			if admitted {
+				call()
+			}
+		})
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+	stateLock.Lock()
+	defer stateLock.Unlock()
+	if admitted {
+		return nil
+	}
+	return ctx.Err()
 }
 
 // Long-polls agents.watch from cursor on a session of its own until ctx ends, telling each message in order, and
@@ -475,7 +546,7 @@ func (self *SidecarAgents) watchRemote(ctx context.Context, remote sidecarBacken
 				continue
 			}
 			listener.OnThreadMessage(string(message.Message))
-			if len(message.Notification) != 0 && string(message.Notification) != "null" {
+			if len(message.Notification) != 0 && string(message.Notification) != "null" && ctx.Err() == nil {
 				listener.OnNotification(string(message.Notification))
 			}
 		}
@@ -485,11 +556,12 @@ func (self *SidecarAgents) watchRemote(ctx context.Context, remote sidecarBacken
 	}
 }
 
-// Closes the local watches the listeners hold, at the Sidecar's Close.
+// Cancels starting listeners and closes the local watches already admitted at the Sidecar's Close.
 func (self *SidecarAgents) close() {
 	watches := func() []*sidecar.AgentPersonWatch {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		self.cancelListeners()
 		watches := []*sidecar.AgentPersonWatch{}
 		for watch := range self.watches {
 			watches = append(watches, watch)

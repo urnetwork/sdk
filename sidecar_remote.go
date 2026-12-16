@@ -28,6 +28,7 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -205,6 +206,39 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			core.Erasure.ErasureId = *erasureId
 		}
 	}
+	if storage := event.Storage; storage != nil {
+		core.Storage = &sidecar.SidecarStorageState{
+			Mode:            storage.Mode,
+			Holder:          storage.Holder,
+			HolderId:        idOf(storage.HolderId),
+			HolderThis:      storage.HolderThis,
+			HolderEnclave:   storage.HolderEnclave,
+			HolderProvider:  storage.HolderProvider,
+			HolderEnd:       timeOf(storage.HolderEndMs),
+			HolderCloud:     storage.HolderCloud,
+			HolderAccount:   storage.HolderAccount,
+			GraceKind:       storage.GraceKind,
+			GraceEnd:        timeOf(storage.GraceEndMs),
+			GraceWarning:    timeOf(storage.GraceWarningMs),
+			Clearable:       storage.Clearable,
+			Backup:          storage.Backup,
+			BackupRecovery:  storage.BackupRecovery,
+			StoreBytes:      storage.StoreBytes,
+			CapBytes:        storage.CapBytes,
+			DiskBytes:       storage.DiskBytes,
+			FreeBytes:       storage.FreeBytes,
+			Full:            storage.Full,
+			CacheBytes:      storage.CacheBytes,
+			CacheCapBytes:   storage.CacheCapBytes,
+			Queued:          storage.Queued,
+			HolderReachable: storage.HolderReachable,
+			MigrationBytes:  storage.MigrationBytes,
+			Migrations:      storage.Migrations,
+			Migration:       storage.Migration,
+			Paired:          storage.Paired,
+			PairingPending:  storage.PairingPending,
+		}
+	}
 	return core
 }
 
@@ -219,6 +253,10 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 	deviceJwt := deviceApi.GetByJwt()
 	if deviceJwt == "" {
 		return "", errors.New("the device holds no client token to mint the daemon's client with")
+	}
+	backend, ok := remote.(*sidecarRemoteBackend)
+	if !ok || backend == nil {
+		return "", errSidecarNotRemote
 	}
 	if err := remote.refresh(ctx); err != nil {
 		return "", err
@@ -242,7 +280,7 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		removeChild()
 		return "", errSidecarRemoteChildMarks
 	}
-	_, err = remote.pair(ctx, child.ByClientJwt)
+	pair, err := remote.pair(ctx, child.ByClientJwt)
 	// the daemon holds the child's token now, or nobody does
 	child.ByClientJwt = ""
 	if err != nil {
@@ -254,14 +292,58 @@ func (self *Sidecar) pairWithDeviceApi(ctx context.Context, remote sidecarBacken
 		}
 		return "", err
 	}
-	if err := remote.refresh(ctx); err != nil {
+	// The daemon committed this child. Observation failure leaves the binding standing.
+	readyCtx, cancel := context.WithTimeout(ctx, backend.settings.CallTimeout)
+	defer cancel()
+	stop := context.AfterFunc(backend.ctx, cancel)
+	defer stop()
+	sidecarId, err := getPairedSidecarIdentity(readyCtx, deviceApi, deviceJwt, child.ClientId, pair)
+	if err != nil {
+		if backend.ctx.Err() != nil {
+			return "", errSidecarRemoteClosed
+		}
+		return "", errors.Join(errSidecarRemotePairNotReady, err)
+	}
+	if err := backend.waitForPairIdentity(readyCtx, pair, newId([16]byte(sidecarId))); err != nil {
 		return "", err
 	}
-	sidecarId := remote.sidecarId()
-	if sidecarId == nil {
-		return "", errors.New("the daemon paired and names no sidecar_id")
-	}
 	return sidecarId.String(), nil
+}
+
+type sidecarPairedIdentityReply struct {
+	SidecarId         sidecar.Id `json:"sidecar_id"`
+	IdentityPublicKey []byte     `json:"identity_public_key"`
+	Status            string     `json:"status"`
+	Binding           []byte     `json:"binding"`
+}
+
+// Read the binding with the same bearer that minted this child, even if the device signed in again during Pair.
+// The selected network and generation identify a slot; the child's signed binding identifies who owns it.
+func getPairedSidecarIdentity(ctx context.Context, deviceApi *Api, deviceJwt string, clientId sidecar.Id, pair *sidecarControlPairReply) (sidecar.Id, error) {
+	reply, err := connect.HttpGetWithRawFunction(
+		ctx,
+		deviceApi.getHttpGetRaw(),
+		fmt.Sprintf("%s/sidecar/identity?client_id=%s", deviceApi.apiUrl, clientId.String()),
+		deviceJwt,
+		&sidecarPairedIdentityReply{},
+		connect.NewNoopApiCallback[*sidecarPairedIdentityReply](),
+	)
+	if err != nil {
+		return sidecar.Id{}, err
+	}
+	if reply == nil || reply.Status != "active" {
+		return sidecar.Id{}, errSidecarRemotePairReply
+	}
+	binding, err := sidecar.VerifySidecarIdentityBinding(reply.Binding)
+	if err != nil {
+		return sidecar.Id{}, err
+	}
+	if binding.ClientId != clientId || binding.NetworkId.String() != pair.NetworkId.String() ||
+		binding.Generation != pair.Generation || binding.SidecarId != reply.SidecarId ||
+		!bytes.Equal(binding.IdentityPublicKey, reply.IdentityPublicKey) {
+		return sidecar.Id{}, errSidecarRemotePairReply
+	}
+	return binding.SidecarId, nil
 }
 
 // POST /network/remove-client on the device's token, for a child the daemon did not take.
