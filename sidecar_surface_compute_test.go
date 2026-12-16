@@ -213,9 +213,6 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarConnections.UseHere",
 	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
-	// declared, answering not built until PROG-M13-05's ProgramRun lands
-	"SidecarPrograms.Run",
-	"SidecarPrograms.ReviewExport", "SidecarPrograms.Export",
 	"SidecarPrograms.ReviewImport", "SidecarPrograms.Import", "SidecarPrograms.Trust",
 	"SidecarPrograms.ReviewSchedule", "SidecarPrograms.Schedule", "SidecarPrograms.Unschedule",
 	"SidecarPrograms.ReviewShare", "SidecarPrograms.Share", "SidecarPrograms.Unshare", "SidecarPrograms.UnshareAll",
