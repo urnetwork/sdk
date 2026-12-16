@@ -1,6 +1,6 @@
 //go:build sidecar_http || sidecar_page || !js
 
-// The page Worker's logic (§18.8, §18.10; D-SDK-18, D-SDK-19): one network's read_only sidecar answering the requests
+// The page Worker's logic (§18.8, §18.10; D-SDK-18, D-SDK-19): one network's sidecar answering the requests
 // of the ur.io pages that frame its key origin, each naming one operation with a correlation id, with plaintext views
 // only. It names no syscall/js, so it builds and tests natively on sidecartest as well as inside sidecar.wasm, whose
 // main (sdk/js/cmd/sidecarwasm) is the thin shell that builds this leg's sidecar.Sidecar on IndexedDB and the
@@ -12,14 +12,9 @@
 // row; I-2, I-7). Ids cross as strings and versions as decimal strings, since a JS number holds an integer exactly
 // only up to 2^53 (§6.8).
 //
-// What a Worker does: it reads (list, read_view, record_view, and for RS2's team console directory_view, config_view
-// and drop_states) and it signs itself out (sign_out). A page Worker is admitted read_only (§7.9) and its client
-// admin_refused (§18.8's Identity bullet), so beyond its sign-out SidecarRevoke, its own key upkeep and read receipts,
-// which the root signs where they belong, it signs nothing: the seams it holds have no signing call (WorkerSidecar,
-// WorkerDirectory), and it files no approval, request or decision and offers no revocation (§18.5's js row, §16.11's
-// console row). enroll and admission_status exist as operations and answer unavailable: the owner chose the ur.io
-// session's one-time code as the key origin's credential (plan-SDK-key-origin-credential, option 2), and until the root
-// can mint a top-level client from it the interim holds, so no page Worker enrolls.
+// The original Worker operations read verified views, enroll a browser through the key origin's sign-in handoff,
+// and sign out that browser. The console still uses this surface. On a protected member page the host can also
+// install the core's approval channel, which checks the signed admission before reading cards or taking decisions.
 //
 // js/wasm runs one thread (§18.10's threads row): an operation yields between its steps once YieldInterval has
 // passed since its last yield, through the host's Yield, which on the page Worker hands the thread to the browser's
@@ -191,6 +186,8 @@ type WorkerArgs struct {
 	Enroll func(context.Context, string) error
 	// The local binding and verified admission of this browser.
 	Admission func() *AdmissionView
+	// The protected page's approval channel. Nil on the legacy worker and burner.
+	PageApprovals func() (*sidecar.PageApprovalChannel, error)
 	// The repo of repoId: on the page Worker, its EvsClient's. An error is what the reply reports.
 	Repo func(repoId sidecar.Id) (WorkerRepo, error)
 	// The record reader: on the page Worker, the Sidecar's record's. An error is what the reply reports.
@@ -305,6 +302,9 @@ func (self *Worker) Handle(ctx context.Context, request *Request) *Reply {
 		return refusalReply("", CodeInvalid)
 	}
 	operation, ok := workerOperations[request.Operation]
+	if !ok && self.args.PageApprovals != nil && !self.args.Ephemeral {
+		operation, ok = pageApprovalOperations[request.Operation]
+	}
 	if !ok {
 		return refusalReply(request.Id, CodeUnknownOperation)
 	}
