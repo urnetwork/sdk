@@ -832,7 +832,11 @@ func (self *Sidecar) Programs() *SidecarPrograms {
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
 func (self *Sidecar) Compute() *SidecarCompute {
 	compute, _ := traceWithReturn(func() *SidecarCompute {
-		return sidecarComputeWrapperOf(self, &self.compute, newSidecarCompute)
+		return sidecarComputeWrapperOf(self, &self.compute, func(args *sidecarComputeArgs) *SidecarCompute {
+			compute := newSidecarCompute(args)
+			compute.owner = self
+			return compute
+		})
 	})
 	return compute
 }
@@ -872,7 +876,9 @@ func (self *Sidecar) Agents() *SidecarAgents {
 // The person's calendar links and events (§15.3, §23; sidecar_calendar.go).
 func (self *Sidecar) Calendar() *SidecarCalendar {
 	calendar, _ := traceWithReturn(func() *SidecarCalendar {
-		return sidecarComputeWrapperOf(self, &self.calendar, newSidecarCalendar)
+		return sidecarComputeWrapperOf(self, &self.calendar, func(args *sidecarComputeArgs) *SidecarCalendar {
+			return newSidecarCalendar(args, self)
+		})
 	})
 	return calendar
 }

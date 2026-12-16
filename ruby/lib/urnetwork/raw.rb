@@ -199,6 +199,7 @@ module URnetwork
       callback :urnet_sidecar_bytes_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_calendar_cb, [:pointer], :void
       callback :urnet_sidecar_components_cb, [:pointer], :void
+      callback :urnet_sidecar_compute_cb, [:pointer], :void
       callback :urnet_sidecar_connect_cb, [:pointer, :string], :void
       callback :urnet_sidecar_connected_apps_cb, [:pointer], :void
       callback :urnet_sidecar_directory_cb, [:pointer, :string], :void
@@ -1721,6 +1722,7 @@ module URnetwork
       attach_function :urnet_sidecar_auto_approvals_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_add_listener, [:uint64, :string, :urnet_sidecar_calendar_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_calendar_check_link, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_calendar_connect, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_calendar_links, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_links_for_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_links_to_replace, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -1730,6 +1732,7 @@ module URnetwork
       attach_function :urnet_sidecar_calendar_set_default, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_calendar_set_link, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_accept_terms, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_compute_add_listener, [:uint64, :urnet_sidecar_compute_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_compute_auto_renew, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_balance, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_charges, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -1835,6 +1838,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_book_delete_address, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_delete_entry, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_entry, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_book_generate_password, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_pause_category, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_put_entry, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_remove_group_member, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -1892,8 +1896,10 @@ module URnetwork
       attach_function :urnet_sidecar_support_add_state_listener, [:uint64, :urnet_sidecar_support_state_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_support_conversation, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_delete, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_support_discard, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_logs, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_mark_read, [:uint64, :string, :int64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_support_resend, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_send, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_set_settings, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_settings, [:uint64, :pointer], :pointer, blocking: true

@@ -33,7 +33,7 @@ func testSidecarCalendarViews() []*sidecar.CalendarLinkView {
 // Links answers the daemon's views unconfirmed, with no secret, user name or path in them.
 func TestSidecarCalendarLinksNoSecret(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarLinkLs: testSidecarCalendarViews()})
-	linksJson, err := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}).Links()
+	linksJson, err := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil).Links()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestSidecarCalendarLinksNoSecret(t *testing.T) {
 func TestSidecarCalendarLinksForMemberRefusesUnboundRead(t *testing.T) {
 	memberId := sidecar.NewId().String()
 	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarLinkLs: testSidecarCalendarViews()})
-	remote := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	remote := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
 	for _, invalid := range []string{"", "malformed", (sidecar.Id{}).String()} {
 		if answer, err := remote.LinksForMember(invalid); answer != "" || !errors.Is(err, errSidecarCalendarRequest) {
 			t.Fatalf("an invalid ID returned %q and %v", answer, err)
@@ -75,13 +75,13 @@ func TestSidecarCalendarLinksForMemberRefusesUnboundRead(t *testing.T) {
 		t.Fatalf("the legacy list sent %+v", calls)
 	}
 
-	local := newSidecarCalendar(&sidecarComputeArgs{local: &sidecar.Sidecar{}})
+	local := newSidecarCalendar(&sidecarComputeArgs{local: &sidecar.Sidecar{}}, nil)
 	if answer, err := local.LinksForMember(memberId); err != nil || answer != `{"refusal":{"code":"refused"}}` {
 		t.Fatalf("a native read without admission returned %q and %v", answer, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	closed := newSidecarCalendar(&sidecarComputeArgs{ctx: ctx, local: &sidecar.Sidecar{}})
+	closed := newSidecarCalendar(&sidecarComputeArgs{ctx: ctx, local: &sidecar.Sidecar{}}, nil)
 	if answer, err := closed.LinksForMember(memberId); answer != "" || !errors.Is(err, context.Canceled) {
 		t.Fatalf("a canceled native read returned %q and %v", answer, err)
 	}
@@ -97,7 +97,7 @@ func TestSidecarCalendarSetLinkConfirmed(t *testing.T) {
 		sidecarControlMethodCalendarLinkCheck: check,
 		sidecarControlMethodCalendarLinkSet:   &sidecar.CalendarLinkSaveResult{Check: check, Link: testSidecarCalendarViews()[1]},
 	})
-	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
 	request := `{"label":"personal","form":"caldav","address":"caldav.calendar.example","username":"person","secret":"` + testSidecarCalendarSecret + `"}`
 	checkJson, err := calendar.CheckLink(request)
 	if err != nil || !strings.Contains(checkJson, "read-only address or a credential that writes") || strings.Contains(checkJson, testSidecarCalendarSecret) {
@@ -119,14 +119,14 @@ func TestSidecarCalendarSetLinkConfirmed(t *testing.T) {
 	refused := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodCalendarLinkSet: &sidecar.DaemonCalendarRefusalReply{Refusal: &sidecar.DaemonCalendarRefusal{Code: string(sidecar.CalendarCodeLinkRejected)}},
 	})
-	err = newSidecarCalendar(&sidecarComputeArgs{remote: refused}).SetLink(request)
+	err = newSidecarCalendar(&sidecarComputeArgs{remote: refused}, nil).SetLink(request)
 	var refusal *sidecarCalendarRefusalError
 	if !errors.As(err, &refusal) || refusal.code != string(sidecar.CalendarCodeLinkRejected) || strings.Contains(err.Error(), testSidecarCalendarSecret) {
 		t.Errorf("a rejected link: %v", err)
 	}
 	empty := newTestComputeDaemon(map[string]any{})
 	for _, bad := range []string{`{"label":"personal","form":"caldav"}`, `{"label":"personal","secret":"x","password":"y"}`, `not json`} {
-		if err := newSidecarCalendar(&sidecarComputeArgs{remote: empty}).SetLink(bad); !errors.Is(err, errSidecarCalendarRequest) {
+		if err := newSidecarCalendar(&sidecarComputeArgs{remote: empty}, nil).SetLink(bad); !errors.Is(err, errSidecarCalendarRequest) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
@@ -141,7 +141,7 @@ func TestSidecarCalendarRemoveAndDefaultConfirmed(t *testing.T) {
 		sidecarControlMethodCalendarLinkRm:      &sidecar.CalendarLinkRemoved{Label: "personal"},
 		sidecarControlMethodCalendarLinkDefault: testSidecarCalendarViews()[1],
 	})
-	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
 	if err := calendar.RemoveLink("personal"); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestSidecarCalendarReconcileConfirmed(t *testing.T) {
 	daemon := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodCalendarReconcile: &sidecar.CalendarWriteAnswer{Index: 2, State: "done"},
 	})
-	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
 	if err := calendar.Reconcile(approvalId, 2, true); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestSidecarCalendarReconcileConfirmed(t *testing.T) {
 	refused := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodCalendarReconcile: &sidecar.DaemonCalendarRefusalReply{Refusal: &sidecar.DaemonCalendarRefusal{Code: "reconcile_required"}},
 	})
-	if err := newSidecarCalendar(&sidecarComputeArgs{remote: refused}).Reconcile(approvalId, 0, false); err == nil ||
+	if err := newSidecarCalendar(&sidecarComputeArgs{remote: refused}, nil).Reconcile(approvalId, 0, false); err == nil ||
 		!strings.Contains(err.Error(), "reconcile_required") {
 		t.Errorf("a refusal: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestSidecarCalendarOauthLinkRequests(t *testing.T) {
 		sidecarControlMethodCalendarLinkCheck: &sidecar.CalendarLinkCheck{Label: "outlook", Form: sidecar.CalendarLinkFormMicrosoft, Connection: "work"},
 		sidecarControlMethodCalendarLinkSet:   &sidecar.CalendarLinkSaveResult{Link: &sidecar.CalendarLinkView{Label: "outlook"}},
 	})
-	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
 	if _, err := calendar.CheckLink(`{"label":"outlook","form":"microsoft","connection":"work"}`); err != nil {
 		t.Fatal(err)
 	}

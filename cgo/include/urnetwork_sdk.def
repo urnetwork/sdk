@@ -1617,6 +1617,7 @@ EXPORTS
 	urnet_sidecar_calendar
 	urnet_sidecar_calendar_add_listener
 	urnet_sidecar_calendar_check_link
+	urnet_sidecar_calendar_connect
 	urnet_sidecar_calendar_links
 	urnet_sidecar_calendar_links_for_member
 	urnet_sidecar_calendar_links_to_replace
@@ -1630,6 +1631,7 @@ EXPORTS
 	urnet_sidecar_close_with_callback
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
+	urnet_sidecar_compute_add_listener
 	urnet_sidecar_compute_auto_renew
 	urnet_sidecar_compute_balance
 	urnet_sidecar_compute_charges
@@ -1745,6 +1747,7 @@ EXPORTS
 	urnet_sidecar_mail_book_delete_address
 	urnet_sidecar_mail_book_delete_entry
 	urnet_sidecar_mail_book_entry
+	urnet_sidecar_mail_book_generate_password
 	urnet_sidecar_mail_book_pause_category
 	urnet_sidecar_mail_book_put_entry
 	urnet_sidecar_mail_book_remove_group_member
@@ -1832,8 +1835,10 @@ EXPORTS
 	urnet_sidecar_support_add_state_listener
 	urnet_sidecar_support_conversation
 	urnet_sidecar_support_delete
+	urnet_sidecar_support_discard
 	urnet_sidecar_support_logs
 	urnet_sidecar_support_mark_read
+	urnet_sidecar_support_resend
 	urnet_sidecar_support_send
 	urnet_sidecar_support_set_settings
 	urnet_sidecar_support_settings

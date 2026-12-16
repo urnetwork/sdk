@@ -200,6 +200,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_calendar_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_components_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_compute_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_connect_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_connected_apps_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_directory_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -1722,6 +1723,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_auto_approvals_settings(long a0, PointerByReference a1);
   long urnet_sidecar_calendar_add_listener(long a0, String a1, urnet_sidecar_calendar_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_calendar_check_link(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_calendar_connect(long a0, String a1, urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_calendar_links(long a0, PointerByReference a1);
   Pointer urnet_sidecar_calendar_links_for_member(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_calendar_links_to_replace(long a0, String a1, PointerByReference a2);
@@ -1731,6 +1733,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_calendar_set_default(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_set_link(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_compute_accept_terms(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_compute_add_listener(long a0, urnet_sidecar_compute_cb a1, Pointer a2);
   byte urnet_sidecar_compute_auto_renew(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_compute_balance(long a0, PointerByReference a1);
   Pointer urnet_sidecar_compute_charges(long a0, String a1, PointerByReference a2);
@@ -1836,6 +1839,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_book_delete_address(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_delete_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_entry(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_generate_password(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_pause_category(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_put_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_remove_group_member(long a0, String a1, PointerByReference a2);
@@ -1893,8 +1897,10 @@ public interface Raw extends Library {
   long urnet_sidecar_support_add_state_listener(long a0, urnet_sidecar_support_state_cb a1, Pointer a2, PointerByReference a3);
   Pointer urnet_sidecar_support_conversation(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_delete(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_support_discard(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_logs(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_mark_read(long a0, String a1, long a2, PointerByReference a3);
+  Pointer urnet_sidecar_support_resend(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_send(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_settings(long a0, PointerByReference a1);

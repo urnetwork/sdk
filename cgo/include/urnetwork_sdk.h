@@ -1555,6 +1555,8 @@ typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
 /* SidecarComponentsListener */
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
+/* SidecarComputeListener */
+typedef void (*urnet_sidecar_compute_cb)(void* user_data);
 /* SidecarConnectListener */
 typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_json);
 /* SidecarConnectedAppsListener */
@@ -3373,6 +3375,7 @@ char* urnet_sidecar_auto_approvals_settings(uint64_t self, char** out_error);
 
 uint64_t urnet_sidecar_calendar_add_listener(uint64_t self, const char* expected_member_id, urnet_sidecar_calendar_cb listener_on_links_changed, void* listener_user_data, char** out_error);
 char* urnet_sidecar_calendar_check_link(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_calendar_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_calendar_links(uint64_t self, char** out_error);
 char* urnet_sidecar_calendar_links_for_member(uint64_t self, const char* expected_member_id, char** out_error);
 char* urnet_sidecar_calendar_links_to_replace(uint64_t self, const char* request_json, char** out_error);
@@ -3385,6 +3388,7 @@ bool urnet_sidecar_calendar_set_link(uint64_t self, const char* request_json, ch
 /* ----- SidecarCompute ----- */
 
 bool urnet_sidecar_compute_accept_terms(uint64_t self, const char* version, char** out_error);
+uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute_cb listener_on_compute_changed, void* listener_user_data);
 bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
@@ -3526,6 +3530,7 @@ char* urnet_sidecar_mail_book_create_group(uint64_t self, const char* request_js
 char* urnet_sidecar_mail_book_delete_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_delete_entry(uint64_t self, const char* entry_id, char** out_error);
 char* urnet_sidecar_mail_book_entry(uint64_t self, const char* entry_id, char** out_error);
+char* urnet_sidecar_mail_book_generate_password(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
@@ -3610,8 +3615,10 @@ uint64_t urnet_sidecar_support_add_notification_listener(uint64_t self, urnet_si
 uint64_t urnet_sidecar_support_add_state_listener(uint64_t self, urnet_sidecar_support_state_cb listener_on_state_changed, void* listener_user_data, char** out_error);
 char* urnet_sidecar_support_conversation(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_error);
+bool urnet_sidecar_support_discard(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_mark_read(uint64_t self, const char* entry, int64_t seq, char** out_error);
+char* urnet_sidecar_support_resend(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_send(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
