@@ -1896,6 +1896,8 @@ module URnetwork
       attach_function :urnet_sidecar_support_conversation, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_delete, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_discard, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_support_erase_record, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_support_erase_record_progress, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_logs, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_mark_read, [:uint64, :string, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_resend, [:uint64, :string, :pointer], :pointer, blocking: true

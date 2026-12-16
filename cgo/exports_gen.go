@@ -29672,6 +29672,36 @@ func urnet_sidecar_support_discard(self C.uint64_t, clientRef *C.char, outError 
 	return C.bool(true)
 }
 
+//export urnet_sidecar_support_erase_record
+func urnet_sidecar_support_erase_record(self C.uint64_t, entry *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_support_erase_record")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_erase_record")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.EraseRecord(goString(entry))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_support_erase_record_progress
+func urnet_sidecar_support_erase_record_progress(self C.uint64_t, erasureId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_support_erase_record_progress")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_erase_record_progress")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.EraseRecordProgress(goString(erasureId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_support_logs
 func urnet_sidecar_support_logs(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_support_logs")

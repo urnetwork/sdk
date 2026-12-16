@@ -34104,6 +34104,8 @@ public:
 	std::string conversation(const std::string& request_json) const;
 	void delete_(const std::string& entry) const;
 	void discard(const std::string& client_ref) const;
+	std::string eraseRecord(const std::string& entry) const;
+	std::string eraseRecordProgress(const std::string& erasure_id) const;
 	std::string logs(const std::string& request_json) const;
 	void markRead(const std::string& entry, int64_t seq) const;
 	std::string resend(const std::string& client_ref) const;
@@ -53109,6 +53111,22 @@ inline void SidecarSupport::discard(const std::string& client_ref) const {
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_support_discard failed");
 	}
+}
+inline std::string SidecarSupport::eraseRecord(const std::string& entry) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_support_erase_record(handle(), entry.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarSupport::eraseRecordProgress(const std::string& erasure_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_support_erase_record_progress(handle(), erasure_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarSupport::logs(const std::string& request_json) const {
 	char* err_c = nullptr;

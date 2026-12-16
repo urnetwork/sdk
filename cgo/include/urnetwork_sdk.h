@@ -3614,6 +3614,8 @@ uint64_t urnet_sidecar_support_add_state_listener(uint64_t self, urnet_sidecar_s
 char* urnet_sidecar_support_conversation(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_error);
 bool urnet_sidecar_support_discard(uint64_t self, const char* client_ref, char** out_error);
+char* urnet_sidecar_support_erase_record(uint64_t self, const char* entry, char** out_error);
+char* urnet_sidecar_support_erase_record_progress(uint64_t self, const char* erasure_id, char** out_error);
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_mark_read(uint64_t self, const char* entry, int64_t seq, char** out_error);
 char* urnet_sidecar_support_resend(uint64_t self, const char* client_ref, char** out_error);
