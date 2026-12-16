@@ -3452,6 +3452,10 @@ def bind(lib):
     lib.urnet_sidecar_support_conversation.restype = c_void_p
     lib.urnet_sidecar_support_delete.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_delete.restype = c_bool
+    lib.urnet_sidecar_support_erase_record.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_support_erase_record.restype = c_void_p
+    lib.urnet_sidecar_support_erase_record_progress.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_support_erase_record_progress.restype = c_void_p
     lib.urnet_sidecar_support_logs.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_support_logs.restype = c_void_p
     lib.urnet_sidecar_support_mark_read.argtypes = [c_uint64, c_char_p, c_int64, POINTER(c_void_p)]
