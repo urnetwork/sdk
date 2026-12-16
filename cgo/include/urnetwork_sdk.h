@@ -3554,8 +3554,10 @@ char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
 /* ----- SidecarPrograms ----- */
 
 uint64_t urnet_sidecar_programs_add_listener(uint64_t self, urnet_sidecar_programs_cb listener_on_change, void* listener_user_data);
+char* urnet_sidecar_programs_export(uint64_t self, const char* review_id, const char* path, char** out_error);
 bool urnet_sidecar_programs_favorite(uint64_t self, const char* program_id, bool on, char** out_error);
 char* urnet_sidecar_programs_list(uint64_t self, const char* filter_json, char** out_error);
+char* urnet_sidecar_programs_review_export(uint64_t self, const char* program_id, const char* options_json, char** out_error);
 char* urnet_sidecar_programs_run(uint64_t self, const char* program_id, const char* inputs_json, char** out_error);
 char* urnet_sidecar_programs_show(uint64_t self, const char* program_id, char** out_error);
 bool urnet_sidecar_programs_stop(uint64_t self, const char* program_id, char** out_error);

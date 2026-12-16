@@ -33967,8 +33967,10 @@ public:
 	SidecarPrograms() = default;
 	explicit SidecarPrograms(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarProgramsListener listener) const;
+	std::string export_(const std::string& review_id, const std::string& path) const;
 	void favorite(const std::string& program_id, bool on) const;
 	std::string list(const std::string& filter_json) const;
+	std::string reviewExport(const std::string& program_id, const std::string& options_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
 	std::string show(const std::string& program_id) const;
 	void stop(const std::string& program_id) const;
@@ -52698,6 +52700,14 @@ inline Sub SidecarPrograms::addListener(SidecarProgramsListener listener) const 
 	}
 	return r;
 }
+inline std::string SidecarPrograms::export_(const std::string& review_id, const std::string& path) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_export(handle(), review_id.c_str(), path.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarPrograms::favorite(const std::string& program_id, bool on) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_programs_favorite(handle(), program_id.c_str(), on, &err_c);
@@ -52711,6 +52721,14 @@ inline void SidecarPrograms::favorite(const std::string& program_id, bool on) co
 inline std::string SidecarPrograms::list(const std::string& filter_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_list(handle(), filter_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::reviewExport(const std::string& program_id, const std::string& options_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_review_export(handle(), program_id.c_str(), options_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
