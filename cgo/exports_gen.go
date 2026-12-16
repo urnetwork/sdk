@@ -29431,6 +29431,21 @@ func urnet_sidecar_remote_harnesses_list(self C.uint64_t, outError **C.char) *C.
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_remote_harnesses_list_for_member
+func urnet_sidecar_remote_harnesses_list_for_member(self C.uint64_t, expectedMemberId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_remote_harnesses_list_for_member")
+	self_, ok := resolveHandle[*sdk.SidecarRemoteHarnesses](uint64(self), "urnet_sidecar_remote_harnesses_list_for_member")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ListForMember(goString(expectedMemberId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_remote_harnesses_manage
 func urnet_sidecar_remote_harnesses_manage(self C.uint64_t, harness *C.char, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_remote_harnesses_manage")

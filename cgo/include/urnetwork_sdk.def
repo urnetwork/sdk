@@ -1809,6 +1809,7 @@ EXPORTS
 	urnet_sidecar_remote_harnesses_add_listener
 	urnet_sidecar_remote_harnesses_attach
 	urnet_sidecar_remote_harnesses_list
+	urnet_sidecar_remote_harnesses_list_for_member
 	urnet_sidecar_remote_harnesses_manage
 	urnet_sidecar_remove_network_disclosure
 	urnet_sidecar_run_window

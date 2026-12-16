@@ -3586,6 +3586,7 @@ bool urnet_sidecar_programs_stop(uint64_t self, const char* program_id, char** o
 uint64_t urnet_sidecar_remote_harnesses_add_listener(uint64_t self, urnet_sidecar_remote_harnesses_cb listener_on_change, void* listener_user_data);
 char* urnet_sidecar_remote_harnesses_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);
 char* urnet_sidecar_remote_harnesses_list(uint64_t self, char** out_error);
+char* urnet_sidecar_remote_harnesses_list_for_member(uint64_t self, const char* expected_member_id, char** out_error);
 bool urnet_sidecar_remote_harnesses_manage(uint64_t self, const char* harness, char** out_error);
 
 /* ----- SidecarSearch ----- */

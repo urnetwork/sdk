@@ -3435,6 +3435,8 @@ def bind(lib):
     lib.urnet_sidecar_remote_harnesses_attach.restype = c_void_p
     lib.urnet_sidecar_remote_harnesses_list.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_remote_harnesses_list.restype = c_void_p
+    lib.urnet_sidecar_remote_harnesses_list_for_member.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_remote_harnesses_list_for_member.restype = c_void_p
     lib.urnet_sidecar_remote_harnesses_manage.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_remote_harnesses_manage.restype = c_bool
     lib.urnet_sidecar_search_acknowledge_indexer.argtypes = [c_uint64, c_char_p, c_bool, urnet_sidecar_result_cb, c_void_p]
