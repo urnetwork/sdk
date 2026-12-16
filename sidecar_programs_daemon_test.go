@@ -66,8 +66,8 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	list := &sidecar.DaemonProgramListParams{}
-	strict("list", &sidecarControlProgramListParams{Network: "n", Part: "running", Search: "nightly"}, list)
-	if list.Part != "running" || list.Search != "nightly" || list.Favorites {
+	strict("list", &sidecarControlProgramListParams{Network: "n", Part: "running", Search: "nightly", Status: true}, list)
+	if list.Part != "running" || list.Search != "nightly" || !list.Status || list.Favorites {
 		t.Errorf("list's params read %+v", list)
 	}
 	strict("show", &sidecarControlProgramParams{Network: "n", Program: "p"}, &sidecar.DaemonProgramParams{})
@@ -129,7 +129,7 @@ func TestProgramsListLocalAndOverDaemon(t *testing.T) {
 	}
 	local := world.wrapper()
 	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
-	for _, filter := range []string{"", `{"part":"running"}`, `{"part":"all","search":"WEEKLY"}`} {
+	for _, filter := range []string{"", `{"part":"running"}`, `{"part":"all","search":"WEEKLY"}`, `{"status":true}`} {
 		localJson, err := local.List(filter)
 		if err != nil {
 			t.Fatal(err)

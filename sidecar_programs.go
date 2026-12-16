@@ -6,9 +6,11 @@
 // process, or, on the remote backend, over ur daemon's program.* methods (the root's program_daemon.go, the ones
 // ur program calls), so a desktop app shows what its daemon holds and both answer the same JSON.
 //
-//	List(filterJson)         {"part", "search"}: §29.6's parts with T13's row fields (sidecar.ProgramListView); part is
-//	                         running, scheduled, favorites, recent, all or external, "" for every part; search narrows
-//	                         Recent and All; remote: program.list
+//	List(filterJson)         {"part", "search", "status"}: §29.6's parts with T13's row fields (sidecar.ProgramListView);
+//	                         part is running, scheduled, favorites, recent, all or external, "" for every part; search
+//	                         narrows Recent and All; status true has each row carry its program's status object, as
+//	                         Status answers it, where the agents' cards were read (none where they were not); remote:
+//	                         program.list
 //	Show(programId)          T14 (sidecar.ProgramPage): the graph with each agent's role, model and live state, the runs
 //	                         with their spend, the schedule, the shares and the actions its trust allows; remote:
 //	                         program.show
@@ -165,6 +167,7 @@ type sidecarControlProgramListParams struct {
 	Network string `json:"network,omitempty"`
 	Part    string `json:"part,omitempty"`
 	Search  string `json:"search,omitempty"`
+	Status  bool   `json:"status,omitempty"`
 }
 
 type sidecarControlProgramParams struct {
@@ -212,6 +215,7 @@ type sidecarProgramsItemsQuery struct {
 type sidecarProgramsFilter struct {
 	Part   string `json:"part,omitempty"`
 	Search string `json:"search,omitempty"`
+	Status bool   `json:"status,omitempty"`
 }
 
 // The local core's list, or the remote backend to call; one of them.
@@ -272,13 +276,15 @@ func (self *SidecarPrograms) List(filterJson string) (string, error) {
 		}
 		if remote != nil {
 			var result json.RawMessage
-			params := &sidecarControlProgramListParams{Network: sidecarSupportNetwork(remote), Part: string(part), Search: filter.Search}
+			params := &sidecarControlProgramListParams{Network: sidecarSupportNetwork(remote), Part: string(part), Search: filter.Search,
+				Status: filter.Status}
 			if err := remote.call(self.ctx(), sidecarControlMethodProgramList, params, false, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(list.List(self.ctx(), &sidecar.ProgramListArgs{Part: part, Search: filter.Search}))
+		return sidecarProgramsJson(list.List(self.ctx(), &sidecar.ProgramListArgs{Part: part, Search: filter.Search,
+			Status: filter.Status}))
 	})
 }
 
