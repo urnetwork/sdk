@@ -4,7 +4,6 @@ package sdk
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -36,13 +35,9 @@ func dialDeviceRpcWs(ctx context.Context, proxyUrl string, signedProxyId string,
 	u.RawQuery = ""
 	header := http.Header{"Authorization": []string{"Bearer " + signedProxyId}}
 
-	netDialer := &net.Dialer{
-		Timeout:         settings.RpcConnectTimeout,
-		KeepAliveConfig: deviceRpcKeepAliveConfig(settings),
-	}
 	dialer := &websocket.Dialer{
 		HandshakeTimeout: settings.RpcConnectTimeout,
-		NetDialContext:   netDialer.DialContext,
+		NetDialContext:   deviceRpcProxyHostConnectSettings(settings).DialContext,
 	}
 	if u.Scheme == "wss" {
 		dialer.TLSClientConfig = deviceRpcWsTlsConfig(u.Hostname())
@@ -57,6 +52,23 @@ func dialDeviceRpcWs(ctx context.Context, proxyUrl string, signedProxyId string,
 	ws.SetWriteDeadline(time.Time{})
 	ws.SetReadDeadline(time.Time{})
 	return ws, nil
+}
+
+// The dial of the proxy host. The proxy host is an operator service, which
+// never goes through this process's tunnel (connect CODESTYLE.md, "Operator
+// services are excluded from the tunnel"), so the socket comes from connect's
+// dialer: while this process provides a tunnel it is bound to the egress
+// interface (SetEgressInterfaceIndex) and the name resolves in-process (connect
+// egress.go, egress_dial.go); otherwise the dial is an ordinary one. The
+// connect timeout and keepalive are the rpc's own.
+func deviceRpcProxyHostConnectSettings(settings *deviceRpcSettings) *connect.ConnectSettings {
+	connectSettings := connect.DefaultConnectSettings()
+	connectSettings.ConnectTimeout = settings.RpcConnectTimeout
+	// as in the plain dialer this replaced; the keepalive config is enabled,
+	// which leaves the plain interval unused anyway
+	connectSettings.KeepAliveTimeout = 0
+	connectSettings.KeepAliveConfig = deviceRpcKeepAliveConfig(settings)
+	return connectSettings
 }
 
 // interface assertion is here (native) because the js build has no gorilla type
