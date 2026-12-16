@@ -780,6 +780,29 @@ func (self *testingNetworkMenuSidecar) feedClosed(t *testing.T) {
 	}
 }
 
+// Replaces a measured agent of the world with a changed copy under the world's
+// lock. The world's local agents are shared pointers the core reads outside
+// that lock, so a read in flight while the menu is open keeps the agent it
+// took rather than racing a change in place (testProgramsWorld.measure).
+func testingNetworkMenuReplaceMeasured(
+	world *testProgramsWorld,
+	agent *sidecar.ProgramLocalAgent,
+	change func(member *sidecar.AgentWorkMember),
+) *sidecar.ProgramLocalAgent {
+	world.stateLock.Lock()
+	defer world.stateLock.Unlock()
+	member := *agent.Measured
+	change(&member)
+	replaced := *agent
+	replaced.Measured = &member
+	for i, local := range world.local {
+		if local == agent {
+			world.local[i] = &replaced
+		}
+	}
+	return &replaced
+}
+
 // A controller opened by the exported entry over a Sidecar, the devices read
 // from the in-process stand-in, with the Programs section's reads and short
 // waits the test's.
@@ -881,7 +904,7 @@ func TestNetworkMenuProgramsFromASidecarsPrograms(t *testing.T) {
 	}
 
 	// a question for the person while the menu is open moves the program to Needs you
-	world.measure(migrator, func(member *sidecar.AgentWorkMember) {
+	testingNetworkMenuReplaceMeasured(world, migrator, func(member *sidecar.AgentWorkMember) {
 		member.Busy = sidecar.AgentStateWaiting
 		member.Attention = []sidecar.AgentWorkAttention{{Kind: sidecar.AgentWorkAttentionQuestion, Id: "question-1", At: member.LastActive}}
 	})
