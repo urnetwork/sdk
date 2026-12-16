@@ -393,6 +393,10 @@ typedef void (*urnet_sidecar_agents_on_thread_message_cb)(void* user_data, const
 void urnet_invoke_sidecar_agents_on_thread_message(urnet_sidecar_agents_on_thread_message_cb cb, void* user_data, const char* message_json);
 typedef void (*urnet_sidecar_approval_cb)(void* user_data, const char* pending_json);
 void urnet_invoke_sidecar_approval(urnet_sidecar_approval_cb cb, void* user_data, const char* pending_json);
+typedef void (*urnet_sidecar_areas_cb)(void* user_data, const char* areas_json);
+void urnet_invoke_sidecar_areas(urnet_sidecar_areas_cb cb, void* user_data, const char* areas_json);
+typedef void (*urnet_sidecar_badges_cb)(void* user_data, const char* badges_json);
+void urnet_invoke_sidecar_badges(urnet_sidecar_badges_cb cb, void* user_data, const char* badges_json);
 typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sidecar_burner(urnet_sidecar_burner_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -401,6 +405,8 @@ typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
 void urnet_invoke_sidecar_calendar(urnet_sidecar_calendar_cb cb, void* user_data);
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
 void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data);
+typedef void (*urnet_sidecar_compute_cb)(void* user_data);
+void urnet_invoke_sidecar_compute(urnet_sidecar_compute_cb cb, void* user_data);
 typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_json);
 void urnet_invoke_sidecar_connect(urnet_sidecar_connect_cb cb, void* user_data, const char* result_json);
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);
@@ -477,6 +483,8 @@ typedef void (*urnet_sidecar_support_cb)(void* user_data, const char* update_jso
 void urnet_invoke_sidecar_support(urnet_sidecar_support_cb cb, void* user_data, const char* update_json);
 typedef void (*urnet_sidecar_support_notification_cb)(void* user_data, const char* notification_json);
 void urnet_invoke_sidecar_support_notification(urnet_sidecar_support_notification_cb cb, void* user_data, const char* notification_json);
+typedef void (*urnet_sidecar_support_send_cb)(void* user_data, const char* answer_json, const char* err_param);
+void urnet_invoke_sidecar_support_send(urnet_sidecar_support_send_cb cb, void* user_data, const char* answer_json, const char* err_param);
 typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 void urnet_invoke_sidecar_support_state(urnet_sidecar_support_state_cb cb, void* user_data, const char* state_json);
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
