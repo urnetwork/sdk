@@ -357,15 +357,23 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 
 // Send's request: the person's message and what the person chose to attach.
 type sidecarSupportSendRequest struct {
-	Text  string `json:"text"`
-	Entry string `json:"entry,omitempty"`
-	Kind  string `json:"kind,omitempty"`
-	Logs  bool   `json:"logs,omitempty"`
-	Files []*struct {
-		Name string `json:"name"`
-		Data []byte `json:"data"`
-	} `json:"files,omitempty"`
-	SecretConfirmed bool `json:"secret_confirmed,omitempty"`
+	Text            string                       `json:"text"`
+	Entry           string                       `json:"entry,omitempty"`
+	Kind            string                       `json:"kind,omitempty"`
+	Logs            bool                         `json:"logs,omitempty"`
+	Files           []*sidecarControlSupportFile `json:"files,omitempty"`
+	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
+}
+
+// Clears the attachment bytes owned by this request's JSON decode.
+func (self *sidecarSupportSendRequest) clearFiles() {
+	for _, file := range self.Files {
+		if file != nil {
+			clear(file.Data)
+			file.Data = nil
+		}
+	}
+	self.Files = nil
 }
 
 // Send's answer: the outcome, or the refusal as its code, its detail and its fields. The daemon's support.send answers
@@ -376,46 +384,53 @@ type sidecarSupportSendAnswer = sidecar.SupportSendAnswer
 func (self *SidecarSupport) Send(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarSupportSendRequest{}
+		defer request.clearFiles()
 		if err := json.Unmarshal([]byte(requestJson), request); err != nil {
 			return "", err
 		}
-		client, remote, err := self.backend()
-		if err != nil {
+		return self.sendRequest(request)
+	})
+}
+
+// Sends one prepared request, borrowing its attachment bytes only through return. The local client writes its
+// sealed outbox before returning. The remote backend encodes the params synchronously for its confirmed call.
+func (self *SidecarSupport) sendRequest(request *sidecarSupportSendRequest) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	answer := &sidecarSupportSendAnswer{}
+	if remote != nil {
+		params := &sidecarControlSupportParams{
+			Network: sidecarSupportNetwork(remote), Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
+			SecretConfirmed: request.SecretConfirmed,
+		}
+		for _, file := range request.Files {
+			if file != nil {
+				params.Files = append(params.Files, file)
+			}
+		}
+		// the person confirmed it in the app's UI, as support.send asks (D-CORE-13)
+		if err := remote.call(self.ctx(), sidecarControlMethodSupportSend, params, true, answer); err != nil {
 			return "", err
 		}
-		answer := &sidecarSupportSendAnswer{}
-		if remote != nil {
-			params := &sidecarControlSupportParams{
-				Network: sidecarSupportNetwork(remote), Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
-				SecretConfirmed: request.SecretConfirmed,
-			}
-			for _, file := range request.Files {
-				if file != nil {
-					params.Files = append(params.Files, &sidecarControlSupportFile{Name: file.Name, Data: file.Data})
-				}
-			}
-			// the person confirmed it in the app's UI, as support.send asks (D-CORE-13)
-			if err := remote.call(self.ctx(), sidecarControlMethodSupportSend, params, true, answer); err != nil {
-				return "", err
-			}
-		} else {
-			files := []*sidecar.SupportFile{}
-			for _, file := range request.Files {
-				if file != nil {
-					files = append(files, &sidecar.SupportFile{Name: file.Name, Data: file.Data})
-				}
-			}
-			result, err := client.Send(self.ctx(), &sidecar.SupportSendArgs{
-				Surface: sidecar.SupportSurfacePerson, Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
-				Files: files, SecretConfirmed: request.SecretConfirmed,
-			})
-			if answer, err = client.SendAnswer(sidecar.SupportSurfacePerson, result, err); err != nil {
-				return "", err
+	} else {
+		files := []*sidecar.SupportFile{}
+		for _, file := range request.Files {
+			if file != nil {
+				files = append(files, &sidecar.SupportFile{Name: file.Name, Data: file.Data})
 			}
 		}
-		encoded, err := json.Marshal(answer)
-		return string(encoded), err
-	})
+		result, err := client.Send(self.ctx(), &sidecar.SupportSendArgs{
+			Surface: sidecar.SupportSurfacePerson, Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
+			Files: files, SecretConfirmed: request.SecretConfirmed,
+		})
+		if answer, err = client.SendAnswer(sidecar.SupportSurfacePerson, result, err); err != nil {
+			return "", err
+		}
+	}
+	encoded, err := json.Marshal(answer)
+	return string(encoded), err
 }
 
 // Removes an item's bodies and attachments at the service.
