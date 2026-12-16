@@ -1,0 +1,89 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+// The native remote harness list: an enrolled SDK Sidecar reading its member's signed roster from entry to answer, and
+// the refusals before any read.
+
+package sdk
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// The list a member with no other device answers.
+const testRemoteHarnessesEmptyList = `{"harnesses":[],"not_built":["enclaves","probe","reach","agents"]}`
+
+// The answer a member other than the enrolled one gets.
+const testRemoteHarnessesRefused = `{"refusal":{"code":"refused"}}`
+
+// Reads until the answer is not a refusal, as readTestTeamEnrolled does: a capture takes no lock another call holds at
+// that instant and refuses instead, so a reader asks again.
+func readTestRemoteHarnesses(t *testing.T, ctx context.Context, controller *SidecarRemoteHarnesses, expectedMemberId string) (string, error) {
+	t.Helper()
+	for attempt := 1; ; attempt++ {
+		answer, err := controller.ListForMember(expectedMemberId)
+		if err != nil || answer != testRemoteHarnessesRefused || attempt == testTeamEnrolledReadAttempts {
+			return answer, err
+		}
+		select {
+		case <-ctx.Done():
+			return answer, err
+		case <-time.After(testTeamEnrolledReadPause):
+		}
+	}
+}
+
+// The first path: an enrolled Owner's SDK Sidecar answers its member's roster from the verified native config (this
+// first Owner has no other device), refuses another member, and ends with the Sidecar.
+func TestSidecarRemoteHarnessesListForMemberReadsTheEnrolledRoster(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	owner := newTestTeamEnrolledOwner(t, ctx, nil)
+	controller := owner.local.RemoteHarnesses()
+
+	answer, err := readTestRemoteHarnesses(t, ctx, controller, owner.memberId.String())
+	if err != nil || answer != testRemoteHarnessesEmptyList {
+		t.Fatalf("the enrolled member's list = %s, %v, want %s", answer, err, testRemoteHarnessesEmptyList)
+	}
+	if answer, err := controller.ListForMember(sidecar.NewId().String()); err != nil || answer != testRemoteHarnessesRefused {
+		t.Fatalf("another member's list = %s, %v", answer, err)
+	}
+	for _, malformed := range []string{"", "not an id", (sidecar.Id{}).String()} {
+		if answer, err := controller.ListForMember(malformed); answer != "" || !errors.Is(err, errSidecarRemoteHarnessesRequest) {
+			t.Errorf("ListForMember(%q) = %q, %v", malformed, answer, err)
+		}
+	}
+	if output, err := controller.List(); output != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Errorf("List = %q, %v", output, err)
+	}
+
+	owner.local.Close()
+	if answer, err := controller.ListForMember(owner.memberId.String()); answer != "" || err == nil {
+		t.Fatalf("the closed Sidecar's list = %q, %v", answer, err)
+	}
+}
+
+// A daemon-backed Sidecar sends nothing for a list, and one with no backend answers an error rather than a list.
+func TestSidecarRemoteHarnessesListForMemberRefusesWithoutACore(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	backend := &testRemoteHarnessesBackend{}
+	remote := newSidecarRemoteHarnesses(&sidecarComputeArgs{ctx: ctx, remote: backend})
+	memberId := sidecar.NewId().String()
+	if answer, err := remote.ListForMember(memberId); answer != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Errorf("remote list = %q, %v", answer, err)
+	}
+	if answer, err := remote.ListForMember("not an id"); answer != "" || !errors.Is(err, errSidecarRemoteHarnessesRequest) {
+		t.Errorf("remote malformed list = %q, %v", answer, err)
+	}
+	if calls := backend.calls.Load(); calls != 0 {
+		t.Errorf("the list reached the daemon %d times", calls)
+	}
+	if answer, err := (&Sidecar{}).RemoteHarnesses().ListForMember(memberId); answer != "" || !errors.Is(err, errSidecarRemoteHarnessesNoCore) {
+		t.Errorf("coreless list = %q, %v", answer, err)
+	}
+}
