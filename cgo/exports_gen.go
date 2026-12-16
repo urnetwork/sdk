@@ -29089,6 +29089,21 @@ func urnet_sidecar_programs_favorite(self C.uint64_t, programId *C.char, on C.bo
 	return C.bool(true)
 }
 
+//export urnet_sidecar_programs_import
+func urnet_sidecar_programs_import(self C.uint64_t, reviewId *C.char, choicesJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_import")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_import")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Import(goString(reviewId), goString(choicesJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_programs_list
 func urnet_sidecar_programs_list(self C.uint64_t, filterJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_programs_list")
@@ -29112,6 +29127,21 @@ func urnet_sidecar_programs_review_export(self C.uint64_t, programId *C.char, op
 		return nil
 	}
 	r0, err := self_.ReviewExport(goString(programId), goString(optionsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_review_import
+func urnet_sidecar_programs_review_import(self C.uint64_t, path *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_review_import")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_review_import")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReviewImport(goString(path))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -29157,6 +29187,21 @@ func urnet_sidecar_programs_stop(self C.uint64_t, programId *C.char, outError **
 		return C.bool(false)
 	}
 	err := self_.Stop(goString(programId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_programs_trust
+func urnet_sidecar_programs_trust(self C.uint64_t, programId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_trust")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_trust")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Trust(goString(programId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
