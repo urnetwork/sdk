@@ -213,7 +213,6 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarConnections.UseHere",
 	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
-	"SidecarPrograms.ReviewImport", "SidecarPrograms.Import", "SidecarPrograms.Trust",
 	"SidecarPrograms.ReviewSchedule", "SidecarPrograms.Schedule", "SidecarPrograms.Unschedule",
 	"SidecarPrograms.ReviewShare", "SidecarPrograms.Share", "SidecarPrograms.Unshare", "SidecarPrograms.UnshareAll",
 }

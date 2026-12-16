@@ -228,6 +228,7 @@ pub type urnet_sidecar_models_pull_cb = Option<unsafe extern "C" fn(*mut c_void,
 pub type urnet_sidecar_one_time_codes_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_presence_signer_get_attestation_cb = Option<unsafe extern "C" fn(*mut c_void) -> *mut c_char>;
 pub type urnet_sidecar_presence_signer_sign_with_presence_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char>;
+pub type urnet_sidecar_program_status_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_programs_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_recovery_result_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_remote_harnesses_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -1876,11 +1877,17 @@ pub struct Raw {
     pub urnet_sidecar_programs_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_programs_cb, *mut c_void) -> u64,
     pub urnet_sidecar_programs_export: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_programs_favorite: unsafe extern "C" fn(u64, *const c_char, bool, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_programs_import: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_programs_items: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_programs_list: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_programs_review_export: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_programs_review_import: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_programs_run: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_programs_show: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_programs_status: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_programs_stop: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_programs_subscribe: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_program_status_cb, *mut c_void, *mut *mut c_char) -> u64,
+    pub urnet_sidecar_programs_trust: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_remote_harnesses_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_remote_harnesses_cb, *mut c_void) -> u64,
     pub urnet_sidecar_remote_harnesses_attach: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_remote_harnesses_list: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
@@ -3939,11 +3946,17 @@ impl Raw {
             urnet_sidecar_programs_add_listener: unsafe { *library.get(b"urnet_sidecar_programs_add_listener\0")? },
             urnet_sidecar_programs_export: unsafe { *library.get(b"urnet_sidecar_programs_export\0")? },
             urnet_sidecar_programs_favorite: unsafe { *library.get(b"urnet_sidecar_programs_favorite\0")? },
+            urnet_sidecar_programs_import: unsafe { *library.get(b"urnet_sidecar_programs_import\0")? },
+            urnet_sidecar_programs_items: unsafe { *library.get(b"urnet_sidecar_programs_items\0")? },
             urnet_sidecar_programs_list: unsafe { *library.get(b"urnet_sidecar_programs_list\0")? },
             urnet_sidecar_programs_review_export: unsafe { *library.get(b"urnet_sidecar_programs_review_export\0")? },
+            urnet_sidecar_programs_review_import: unsafe { *library.get(b"urnet_sidecar_programs_review_import\0")? },
             urnet_sidecar_programs_run: unsafe { *library.get(b"urnet_sidecar_programs_run\0")? },
             urnet_sidecar_programs_show: unsafe { *library.get(b"urnet_sidecar_programs_show\0")? },
+            urnet_sidecar_programs_status: unsafe { *library.get(b"urnet_sidecar_programs_status\0")? },
             urnet_sidecar_programs_stop: unsafe { *library.get(b"urnet_sidecar_programs_stop\0")? },
+            urnet_sidecar_programs_subscribe: unsafe { *library.get(b"urnet_sidecar_programs_subscribe\0")? },
+            urnet_sidecar_programs_trust: unsafe { *library.get(b"urnet_sidecar_programs_trust\0")? },
             urnet_sidecar_remote_harnesses_add_listener: unsafe { *library.get(b"urnet_sidecar_remote_harnesses_add_listener\0")? },
             urnet_sidecar_remote_harnesses_attach: unsafe { *library.get(b"urnet_sidecar_remote_harnesses_attach\0")? },
             urnet_sidecar_remote_harnesses_list: unsafe { *library.get(b"urnet_sidecar_remote_harnesses_list\0")? },

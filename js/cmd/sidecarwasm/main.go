@@ -68,6 +68,8 @@ func main() {
 type pageOpenConfig struct {
 	NetworkId string           `json:"network_id"`
 	Urls      *pageServiceUrls `json:"urls,omitempty"`
+	// The promoted loader enables member actions only for a protected page origin.
+	MemberDevice bool `json:"member_device,omitempty"`
 	// A quick burner (§18.8, SDK-M8-14): memory only, on newBurnerInstance, with no Web Lock and no IndexedDB, its
 	// close capability handed to the frame's document alone (keystore_memory.go).
 	Burner bool `json:"burner,omitempty"`
@@ -86,10 +88,11 @@ type pageServiceUrls struct {
 
 // What open answers: the opened network's state, ids as strings.
 type pageStatusView struct {
-	NetworkId string `json:"network_id"`
-	SidecarId string `json:"sidecar_id,omitempty"`
-	State     string `json:"state"`
-	Reason    string `json:"reason,omitempty"`
+	NetworkId    string `json:"network_id"`
+	SidecarId    string `json:"sidecar_id,omitempty"`
+	State        string `json:"state"`
+	Reason       string `json:"reason,omitempty"`
+	MemberDevice bool   `json:"member_device,omitempty"`
 	// The parts this leg added to the network, each running or unavailable (components_js.go); none on the
 	// sidecar_http leg.
 	Components []*pageComponentView `json:"components,omitempty"`
@@ -112,15 +115,17 @@ func newPageWorker(ctx context.Context) *pageWorker {
 
 // One opened network: its instance, its Sidecar and the Worker over them.
 type pageNetwork struct {
-	ctx        context.Context
-	ephemeral  bool
-	networkId  sidecar.Id
-	settings   *sidecar.SidecarSettings
-	instance   *sidecar.SidecarInstance
-	local      *sidecar.Sidecar
-	worker     *sidecarworker.Worker
-	tlsGroup   *sidecarworker.TlsGroupGate
-	unlockOnce sync.Once
+	ctx          context.Context
+	ephemeral    bool
+	memberDevice bool
+	networkId    sidecar.Id
+	settings     *sidecar.SidecarSettings
+	instance     *sidecar.SidecarInstance
+	local        *sidecar.Sidecar
+	worker       *sidecarworker.Worker
+	supportLog   *pageSupportLog
+	tlsGroup     *sidecarworker.TlsGroupGate
+	unlockOnce   sync.Once
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
 	// the parts the leg registers, started once the network opened; none for a quick burner
@@ -128,6 +133,7 @@ type pageNetwork struct {
 
 	replicaLock sync.Mutex
 	replica     *sidecar.MemberReplica
+	approvals   *sidecar.PageApprovalChannel
 	closed      bool
 	cardsConfig *sidecar.ConfigClient
 	cardsEvs    *sidecar.EvsClient
@@ -214,25 +220,35 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
+	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
+	supportLog := newPageSupportLog(settings, memberDevice)
 	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
 	if err != nil {
+		supportLog.Close()
 		instance.Close()
 		return nil, err
 	}
 	network := &pageNetwork{
-		ctx:       self.ctx,
-		networkId: networkId,
-		settings:  settings,
-		instance:  instance,
-		local:     local,
-		tlsGroup:  tlsGroup,
+		ctx:          self.ctx,
+		networkId:    networkId,
+		memberDevice: memberDevice,
+		settings:     settings,
+		instance:     instance,
+		local:        local,
+		supportLog:   supportLog,
+		tlsGroup:     tlsGroup,
 	}
 	workerSettings := sidecarworker.DefaultWorkerSettings()
 	workerSettings.DirectoryViewCoalesce = settings.Directory.ViewCoalesce
+	var pageApprovals func() (*sidecar.PageApprovalChannel, error)
+	if network.memberDevice {
+		pageApprovals = network.pageApprovals
+	}
 	worker, err := sidecarworker.NewWorker(&sidecarworker.WorkerArgs{
 		Sidecar:        local,
 		Enroll:         network.enroll,
 		Admission:      network.admission,
+		PageApprovals:  pageApprovals,
 		Repo:           network.repo,
 		Records:        network.records,
 		RecordReadable: network.recordReadable,
@@ -241,11 +257,13 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		Search:         network.search,
 		Drops:          network.drops,
 		Yield:          yieldToEventLoop,
+		SignedOut:      network.closeReplica,
 		TlsGroup:       network,
 		Settings:       workerSettings,
 	})
 	if err != nil {
 		local.Close()
+		supportLog.Close()
 		instance.Close()
 		return nil, err
 	}
@@ -349,10 +367,11 @@ func (self pageUnopenedSidecar) Logout(ctx context.Context) error {
 func (self *pageNetwork) status() *pageStatusView {
 	status := self.local.Status()
 	view := &pageStatusView{
-		NetworkId:  self.networkId.String(),
-		State:      string(status.State),
-		Reason:     string(status.Reason),
-		Components: pageComponentViews(self.components),
+		NetworkId:    self.networkId.String(),
+		State:        string(status.State),
+		Reason:       string(status.Reason),
+		MemberDevice: self.memberDevice,
+		Components:   pageComponentViews(self.components),
 	}
 	if identity := self.local.Identity(); identity != nil {
 		view.SidecarId = identity.SidecarId.String()

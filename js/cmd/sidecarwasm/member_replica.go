@@ -27,7 +27,11 @@ func (self *pageNetwork) standingReplica() (*sidecar.ConfigClient, *sidecar.EvsC
 		if self.local.Identity() == nil {
 			return nil, nil, sidecar.ErrEvsNoConfig
 		}
-		replica, err := self.local.OpenPageMemberReplica(self.ctx)
+		open := self.local.OpenPageMemberReplica
+		if self.memberDevice {
+			open = self.local.OpenFullPageMemberReplica
+		}
+		replica, err := open(self.ctx)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -45,14 +49,20 @@ func (self *pageNetwork) closeReplica() {
 	self.closed = true
 	replica := self.replica
 	self.replica = nil
+	approvals := self.approvals
+	self.approvals = nil
 	self.replicaLock.Unlock()
+	if approvals != nil {
+		approvals.Close()
+	}
 	if replica != nil {
 		replica.Close()
 	}
+	self.supportLog.Close()
 }
 
-// All page reads require this identity's own active, untagged, read-only admission.
-// A durable page also needs member consent; a burner proves its separate mailbox share.
+// Reads require this identity's active browser admission. The HTTP leg and a
+// page opened without member operations keep their read-only enrollment path.
 func (self *pageNetwork) admittedMember(state *sidecar.ConfigState) *sidecar.AclSidecar {
 	identity := self.local.Identity()
 	status := self.local.Status()
@@ -60,18 +70,43 @@ func (self *pageNetwork) admittedMember(state *sidecar.ConfigState) *sidecar.Acl
 		(status.State != sidecar.SidecarStateOnline && status.State != sidecar.SidecarStateOffline) {
 		return nil
 	}
-	own := state.Sidecar(identity.SidecarId)
-	if own == nil || own.Row == nil || own.MemberId == (sidecar.Id{}) || len(own.TagIds) != 0 ||
-		own.Ephemeral != self.ephemeral || (!self.ephemeral && own.Row.GetCapabilities()&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) == 0) ||
-		own.Row.GetRevokedAt() != 0 || own.Row.GetParkedAt() != 0 || state.Suspended(identity.SidecarId) ||
-		!bytes.Equal(state.IdentityKey(identity.SidecarId), identity.IdentityPublicKey) {
-		return nil
-	}
-	acl, err := state.Acl()
-	if err != nil || (!self.ephemeral && !acl.ConsentedFor(identity.SidecarId, own.MemberId)) {
-		return nil
+	own := sidecar.PageDeviceAdmission(state, identity, self.ephemeral)
+	if own != nil && !self.ephemeral {
+		caps := own.Row.GetCapabilities()
+		if caps&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) == 0 && (caps != 0 || !self.memberDevice) {
+			return nil
+		}
 	}
 	return own
+}
+
+func (self *pageNetwork) pageApprovals() (*sidecar.PageApprovalChannel, error) {
+	if !self.memberDevice || self.ephemeral {
+		return nil, sidecar.ErrSidecarApprovalNotEligible
+	}
+	if _, _, err := self.standingReplica(); err != nil {
+		return nil, err
+	}
+	self.replicaLock.Lock()
+	defer self.replicaLock.Unlock()
+	if self.closed || self.replica == nil {
+		return nil, sidecar.ErrSidecarClosed
+	}
+	if approvals := self.approvals; approvals != nil {
+		return approvals, nil
+	}
+	// Capture this enrollment before verifying the channel. Latching it under replicaLock keeps explicit close from
+	// overtaking the capture. The support writer does all store I/O on its own goroutine.
+	attachSupportLog := self.supportLog.PrepareAttach(self.local.LocalStore())
+	approvals, err := self.replica.OpenPageApprovals(self.ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if attachSupportLog != nil {
+		attachSupportLog()
+	}
+	self.approvals = approvals
+	return approvals, nil
 }
 
 func (self *pageNetwork) sharedMailbox() (sidecar.Id, bool) {
