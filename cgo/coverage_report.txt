@@ -2010,7 +2010,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1690) ==
+== skipped (1691) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -3251,6 +3251,7 @@ PointsLeaderboardScrollLabelParts: data: crosses as json
 PostQuantumIdentityListener: callback interface: crosses as c function pointer
 PostQuantumIdentityRow: data: crosses as json
 PostQuantumIdentityRowList: data: crosses as json
+PostQuantumIdentityViewController.GetIdenticonPng: skipped: manual export urnet_post_quantum_identity_view_controller_get_identicon_png
 PostQuantumIdentityViewController.GetPublicIdentityKey: skipped: device-level key; manual export urnet_device_get_public_identity_key
 PostQuantumUnavailable: data: crosses as json
 PostQuantumUnavailableChangeListener: callback interface: crosses as c function pointer

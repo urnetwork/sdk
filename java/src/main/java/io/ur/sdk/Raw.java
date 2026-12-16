@@ -333,6 +333,7 @@ public interface Raw extends Library {
   byte urnet_device_local_key_material_get_extender_key_seed(long a0, Pointer a1, IntByReference a2);
   byte urnet_render_identicon_png(Pointer a0, int a1, int a2, Pointer a3, IntByReference a4, PointerByReference a5);
   byte urnet_device_get_public_identity_key(long a0, Pointer a1, IntByReference a2);
+  byte urnet_post_quantum_identity_view_controller_get_identicon_png(long a0, Pointer a1, int a2, int a3, Pointer a4, IntByReference a5);
   byte urnet_packet_batch_get(long a0, long a1, Pointer a2, IntByReference a3);
   void urnet_device_local_start_hotspot_proxy(long a0);
   long urnet_account_deletion_view_controller_add_account_deletion_listener(long a0, urnet_account_deletion_cb a1, Pointer a2);

@@ -333,6 +333,7 @@ public static partial class Raw {
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern byte urnet_device_local_key_material_get_extender_key_seed(ulong a0, IntPtr a1, ref int a2);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern byte urnet_render_identicon_png(IntPtr a0, int a1, int a2, IntPtr a3, ref int a4, out IntPtr a5);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern byte urnet_device_get_public_identity_key(ulong a0, IntPtr a1, ref int a2);
+  [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern byte urnet_post_quantum_identity_view_controller_get_identicon_png(ulong a0, IntPtr a1, int a2, int a3, IntPtr a4, ref int a5);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern byte urnet_packet_batch_get(ulong a0, long a1, IntPtr a2, ref int a3);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern void urnet_device_local_start_hotspot_proxy(ulong a0);
   [DllImport("URnetworkSdk", CallingConvention = CallingConvention.Cdecl)] public static extern ulong urnet_account_deletion_view_controller_add_account_deletion_listener(ulong a0, urnet_account_deletion_cb a1, IntPtr a2);

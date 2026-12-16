@@ -332,6 +332,7 @@ module URnetwork
       attach_function :urnet_device_local_key_material_get_extender_key_seed, [:uint64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_render_identicon_png, [:pointer, :int32, :int32, :pointer, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_get_public_identity_key, [:uint64, :pointer, :pointer], :bool, blocking: true
+      attach_function :urnet_post_quantum_identity_view_controller_get_identicon_png, [:uint64, :pointer, :int32, :int32, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_packet_batch_get, [:uint64, :int64, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_start_hotspot_proxy, [:uint64], :void, blocking: true
       attach_function :urnet_account_deletion_view_controller_add_account_deletion_listener, [:uint64, :urnet_account_deletion_cb, :pointer], :uint64, blocking: true
