@@ -1876,11 +1876,14 @@ public interface Raw extends Library {
   long urnet_sidecar_programs_add_listener(long a0, urnet_sidecar_programs_cb a1, Pointer a2);
   Pointer urnet_sidecar_programs_export(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_sidecar_programs_favorite(long a0, String a1, byte a2, PointerByReference a3);
+  Pointer urnet_sidecar_programs_import(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_list(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_review_export(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_programs_review_import(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_programs_stop(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_programs_trust(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_remote_harnesses_add_listener(long a0, urnet_sidecar_remote_harnesses_cb a1, Pointer a2);
   Pointer urnet_sidecar_remote_harnesses_attach(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_remote_harnesses_list(long a0, PointerByReference a1);

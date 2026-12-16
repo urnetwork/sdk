@@ -1772,11 +1772,14 @@ urnet_sidecar_programs <- Sidecar.Programs
 urnet_sidecar_programs_add_listener <- SidecarPrograms.AddListener
 urnet_sidecar_programs_export <- SidecarPrograms.Export
 urnet_sidecar_programs_favorite <- SidecarPrograms.Favorite
+urnet_sidecar_programs_import <- SidecarPrograms.Import
 urnet_sidecar_programs_list <- SidecarPrograms.List
 urnet_sidecar_programs_review_export <- SidecarPrograms.ReviewExport
+urnet_sidecar_programs_review_import <- SidecarPrograms.ReviewImport
 urnet_sidecar_programs_run <- SidecarPrograms.Run
 urnet_sidecar_programs_show <- SidecarPrograms.Show
 urnet_sidecar_programs_stop <- SidecarPrograms.Stop
+urnet_sidecar_programs_trust <- SidecarPrograms.Trust
 urnet_sidecar_recover_with_code <- Sidecar.RecoverWithCode
 urnet_sidecar_remote_harnesses <- Sidecar.RemoteHarnesses
 urnet_sidecar_remote_harnesses_add_listener <- SidecarRemoteHarnesses.AddListener
