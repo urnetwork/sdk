@@ -13,11 +13,15 @@ package sdk
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // A legacy guest network's name: "g" and its network id, with or without the
-// id's dashes. Nobody signs in with it.
-var planAccountGuestNamePattern = regexp.MustCompile(`^g[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$`)
+// id's dashes. Nobody signs in with it. Compiled on first use, so it is not
+// carried from init (the ios network extension's memory budget).
+var planAccountGuestNamePattern = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^g[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$`)
+})
 
 // The account name the plan surfaces show with the plan (the Account screen's
 // plan, the Connect screen's plan card, the subscription screen) and in the
@@ -30,7 +34,7 @@ var planAccountGuestNamePattern = regexp.MustCompile(`^g[0-9a-f]{8}-?[0-9a-f]{4}
 // never names another network.
 func PlanAccountName(networkName string, guest bool) string {
 	name := strings.TrimSpace(networkName)
-	if guest || planAccountGuestNamePattern.MatchString(name) {
+	if guest || planAccountGuestNamePattern().MatchString(name) {
 		return ""
 	}
 	return name

@@ -96,8 +96,11 @@ func (self logSpecialFile) carriedByteCount(byteCount int64) int64 {
 // An email address, which a log line or an exception message can carry and
 // the redacted export does not mask. connect.ScrubLogIdsFunc finds the
 // addresses a mail server delivers to; this finds the rest, such as a local
-// part that ends with a dot.
-var logEmailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
+// part that ends with a dot. Compiled on first use, so it is not carried from
+// init (the ios network extension's memory budget).
+var logEmailPattern = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
+})
 
 // Literals no masked line may carry: each network space's EnvSecret, which
 // rides as a path segment of the space's derived service urls (ServiceUrl),
@@ -191,7 +194,7 @@ func (self *logRedactor) maskLogLine(line string) string {
 	text = connect.ScrubDeviceLogLine(text)
 	text = connect.ScrubLogIdsFunc(text, self.maskIdentifier)
 	if bytes.IndexByte(text, '@') >= 0 {
-		text = logEmailPattern.ReplaceAll(text, []byte("<email>"))
+		text = logEmailPattern().ReplaceAll(text, []byte("<email>"))
 	}
 	text = self.redactAddrsThenIds(text, self.maskIdentifier)
 	text = connect.ScrubLogDomainsFunc(text, self.settings.LogDomainSettings, self.domainToken)

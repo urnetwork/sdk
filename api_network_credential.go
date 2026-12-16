@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
@@ -167,8 +168,10 @@ type apiAdminRoutePattern struct {
 }
 
 // the admin routes with a path parameter, matched the way the server's router
-// matches a route (an anchored regexp)
-var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
+// matches a route (an anchored regexp). Compiled on first use, so they are not
+// carried from init (the ios network extension's memory budget). Read-only once
+// returned.
+var apiAdminRoutePatterns = sync.OnceValue(func() []apiAdminRoutePattern {
 	patterns := []apiAdminRoutePattern{}
 	for route, access := range apiAdminRouteAccess {
 		method, pattern, _ := strings.Cut(route, " ")
@@ -182,7 +185,7 @@ var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
 		})
 	}
 	return patterns
-}()
+})
 
 // apiSessionRenewingRoutes carry the network credential when the API holds
 // one, and no credential otherwise: never the device's client token. The
@@ -199,7 +202,7 @@ func apiRouteAccessFor(method string, path string) apiRouteAccess {
 	if access, ok := apiAdminRouteAccess[method+" "+path]; ok {
 		return access
 	}
-	for _, route := range apiAdminRoutePatterns {
+	for _, route := range apiAdminRoutePatterns() {
 		if route.method == method && route.pattern.MatchString(path) {
 			return route.access
 		}
