@@ -19,7 +19,7 @@ import (
 func TestSidecarCalendarLinksListenerRequiresNativeAdmission(t *testing.T) {
 	member := sidecar.NewId().String()
 	listener := newTestCalendarLinksListener()
-	local := newSidecarCalendar(&sidecarComputeArgs{ctx: t.Context(), local: &sidecar.Sidecar{}})
+	local := newSidecarCalendar(&sidecarComputeArgs{ctx: t.Context(), local: &sidecar.Sidecar{}}, nil)
 	for _, invalid := range []string{"", "invalid", (sidecar.Id{}).String()} {
 		if sub, err := local.AddListener(invalid, listener); sub != nil || !errors.Is(err, errSidecarCalendarRequest) {
 			t.Fatalf("an invalid member ID returned a listener or the wrong error: %v", err)
@@ -32,7 +32,7 @@ func TestSidecarCalendarLinksListenerRequiresNativeAdmission(t *testing.T) {
 		t.Fatalf("a local Core without admission returned a listener or the wrong error: %v", err)
 	}
 	daemon := newTestComputeDaemon(nil)
-	remote := newSidecarCalendar(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	remote := newSidecarCalendar(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}, nil)
 	if sub, err := remote.AddListener(member, listener); sub != nil || !errors.Is(err, ErrSidecarComputeNotBuilt) {
 		t.Fatalf("a remote request returned a listener or the wrong error: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestSidecarCalendarLinksListenerDeliversLocalCommit(t *testing.T) {
 func TestSidecarCalendarLinksListenerOnlyWakesOnSuccess(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	calendar := newSidecarCalendar(&sidecarComputeArgs{ctx: ctx, local: &sidecar.Sidecar{}})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{ctx: ctx, local: &sidecar.Sidecar{}}, nil)
 	listeners := calendar.linkListeners
 	watch := &sidecarCalendarLinksWatch{
 		ctx: ctx, cancel: cancel, scope: sidecarCalendarLinksScope{generation: make(chan struct{})}, wake: make(chan struct{}, 1),
@@ -520,7 +520,7 @@ func TestSidecarCalendarLinksListenerRechecksConsentBetweenCallbacks(t *testing.
 // Controlled refresh and no production Core activity.
 func newTestCalendarLinksRefresh(t *testing.T) (*SidecarCalendar, chan chan time.Time) {
 	t.Helper()
-	calendar := newSidecarCalendar(&sidecarComputeArgs{ctx: t.Context()})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{ctx: t.Context()}, nil)
 	clock := make(chan chan time.Time, 8)
 	calendar.linkListeners.after = func(time.Duration) <-chan time.Time {
 		tick := make(chan time.Time, 1)
