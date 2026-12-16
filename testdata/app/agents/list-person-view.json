@@ -1,0 +1,46 @@
+{
+  "agents": [
+    {
+      "name": "dana",
+      "person": true,
+      "trusted": true
+    },
+    {
+      "name": "fix",
+      "host": "laptop",
+      "harness": "pi",
+      "model": "chutes-qwen3.8-27b-tee-high",
+      "parent": "planner",
+      "agent_repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2001",
+      "started": "2026-12-15T08:40:00Z",
+      "state": "working",
+      "status_age_seconds": 42,
+      "activity": "editing",
+      "task": "Fix the flaky upload test",
+      "run": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2003",
+      "updated": "2026-12-15T09:29:18Z",
+      "summary": "Found the race in the upload retry loop.",
+      "summary_age_seconds": 300,
+      "summary_source": "agent",
+      "trusted": true
+    },
+    {
+      "name": "planner",
+      "host": "laptop",
+      "harness": "pi",
+      "model": "local-gemma-4-e2b-off",
+      "agent_repo": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2002",
+      "started": "2026-12-15T08:30:00Z",
+      "retired": "2026-12-15T09:00:00Z",
+      "state": "offline",
+      "status_age_seconds": 1800,
+      "updated": "2026-12-15T09:00:00Z",
+      "trusted": true
+    }
+  ],
+  "untrusted_withheld": 0,
+  "untrusted": false,
+  "island": {
+    "name": "laptop"
+  }
+}
