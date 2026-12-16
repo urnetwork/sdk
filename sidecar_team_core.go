@@ -242,6 +242,22 @@ func (self *sidecarTeamRemoteCore) networkId() (connect.Id, bool) {
 	return networkId, true
 }
 
+// Reads the network selected by the authenticated daemon connection after
+// reopening, even when this SDK handle did not perform the original pairing.
+func (self *sidecarTeamRemoteCore) followedNetworkId() (connect.Id, bool) {
+	backend, ok := self.remote.(*sidecarRemoteBackend)
+	if !ok {
+		return self.networkId()
+	}
+	backend.stateLock.Lock()
+	defer backend.stateLock.Unlock()
+	networkId := backend.followedWithLock()
+	if backend.closed || networkId == nil || networkId.id == [16]byte{} {
+		return connect.Id{}, false
+	}
+	return connect.Id(networkId.id), true
+}
+
 // See sidecarTeamCore: the daemon answers no verified config's members here.
 func (self *sidecarTeamRemoteCore) signedMembers() (sidecarTeamSignedMembers, bool) {
 	return nil, false

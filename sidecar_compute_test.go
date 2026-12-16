@@ -14,7 +14,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -150,6 +152,12 @@ func TestSidecarComputeJsonShapes(t *testing.T) {
 	}
 	if err := nothing.AutoRenew(`{"mode":"threshold","on":false}`); !errors.Is(err, errSidecarComputeNoCore) {
 		t.Errorf("AutoRenew on no core: %v", err)
+	}
+	if _, err := nothing.Terms(); !errors.Is(err, errSidecarComputeNoCore) {
+		t.Errorf("Terms on no core: %v", err)
+	}
+	if err := nothing.AcceptTerms("1"); !errors.Is(err, errSidecarComputeNoCore) {
+		t.Errorf("AcceptTerms on no core: %v", err)
 	}
 	// a malformed request is refused before any backend
 	if _, err := compute.Charges(`{"cursor":"a","card":"4242"}`); !errors.Is(err, errSidecarComputeRequest) {
@@ -360,15 +368,116 @@ func TestPacksHiddenWhenSalesClosedOrMayNotBuy(t *testing.T) {
 	}
 }
 
+func TestSidecarComputeNativeSpendRequestsThirtyDays(t *testing.T) {
+	role := newTestT4Role(t, SidecarHostClassIos)
+	first := time.Date(2026, time.October, 26, 0, 0, 0, 0, time.UTC)
+	days := make([]string, 30)
+	figures := make([]*sidecar.ComputeSpendFigures, len(days))
+	for i := range days {
+		days[i] = first.AddDate(0, 0, i).Format(time.DateOnly)
+		figures[i] = &sidecar.ComputeSpendFigures{}
+	}
+	figures[0] = &sidecar.ComputeSpendFigures{AmountNanoUsd: 15, Count: 1}
+	answer, err := json.Marshal(map[string]any{
+		"by": "member", "days": days, "first_charge_day": "2025-12-10", "held_nano_usd": 11, "update_time_ms": 1,
+		"lines": []sidecar.ComputeSpendLine{{
+			Kind:  sidecar.ComputeChargeKindWebSearch,
+			Total: &sidecar.ComputeSpendFigures{AmountNanoUsd: 90, Count: 5},
+			Days:  figures,
+			Rows:  []*sidecar.ComputeSpendRow{},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := make(chan bool, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/compute/spend" {
+			role.coreServer.ServeHTTP(w, r)
+			return
+		}
+		token, hasBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		child, parseErr := parseByJwtClientId(token)
+		memberSpend := r.URL.RawQuery == "by=member&days=30"
+		agentSpend := r.URL.RawQuery == "by=agent&days=30"
+		exact := hasBearer && parseErr == nil && child.String() == role.childClientId.String() &&
+			r.Method == http.MethodGet && (memberSpend || agentSpend)
+		select {
+		case received <- exact:
+		default:
+			t.Error("spend sent more than two requests")
+		}
+		if !exact {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if agentSpend {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"code":"consent_required","retry_after_ms":0}`)
+			return
+		}
+		_, _ = w.Write(answer)
+	}))
+	t.Cleanup(server.Close)
+	role.coreUrl = server.URL
+	local, err := role.boot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	role.awaitUnenrolled()
+	if err := role.enroll(); err != nil {
+		t.Fatal(err)
+	}
+	// Offline status can be published before the run loop installs its generation.
+	ready, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	changes := time.NewTicker(time.Millisecond)
+	defer changes.Stop()
+	for local.Core().Stats().GenerationCount == 0 {
+		select {
+		case <-changes.C:
+		case <-ready.Done():
+			t.Fatal("the enrolled Sidecar did not start")
+		}
+	}
+	encoded, err := local.Compute().Spend(`{"by":"member"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(received) != 1 || !<-received {
+		t.Fatal("the native call did not send exactly one scoped 30-day request")
+	}
+	var view sidecar.ComputeSpendView
+	if err := json.Unmarshal([]byte(encoded), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.By != sidecar.ComputeSpendByMember || !slices.Equal(view.Days, days) || !view.WindowStart.Equal(first) ||
+		!view.WindowEnd.Equal(first.AddDate(0, 0, 30)) || view.FirstChargeDay != "2025-12-10" || view.HeldNanoUsd != 11 ||
+		view.AllTotal == nil || view.AllTotal.AmountNanoUsd != 90 || len(view.AllDays) != 30 || view.AllDays[0].AmountNanoUsd != 15 {
+		t.Fatal("the native view lost its UTC bounds, lifetime total, holds, or first day's spend")
+	}
+	refusal, err := local.Compute().Spend(`{"by":"agent"}`)
+	if err != nil || refusal != `{"refusal":{"code":"consent_required"}}` || len(received) != 1 || !<-received {
+		t.Fatalf("the native call did not keep its scoped refusal: %v", err)
+	}
+}
+
 // On the remote backend each call is ur daemon's compute method, naming the paired network: the reads and the budget
 // raise unconfirmed, a redemption and an auto-renew change, the person's own acts in the app's UI, its Confirm methods
 // sent confirmed; a refusal reaches the app as the daemon's answer, or for Checkout and AutoRenew as an error naming
 // its code alone.
 func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
+	legacySpend := &sidecar.ComputeSpendView{
+		By:          sidecar.ComputeSpendByModel,
+		Days:        []string{"2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24"},
+		WindowStart: time.Date(2026, time.November, 18, 0, 0, 0, 0, time.UTC),
+		WindowEnd:   time.Date(2026, time.November, 25, 0, 0, 0, 0, time.UTC),
+	}
 	daemon := newTestComputeDaemon(map[string]any{
 		sidecarControlMethodComputeBalance:      testComputeBalance(true, true),
 		sidecarControlMethodComputeCharges:      &sidecar.ComputeChargesView{Charges: []*sidecar.ComputeChargeViewRow{}, NextCursor: "next"},
-		sidecarControlMethodComputeSpend:        &sidecar.ComputeSpendView{By: sidecar.ComputeSpendByModel},
+		sidecarControlMethodComputeSpend:        legacySpend,
 		sidecarControlMethodComputeCheckout:     &sidecar.ComputeCheckout{Url: "https://checkout.example/c/test"},
 		sidecarControlMethodComputeRedeem:       &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "code_unknown"}},
 		sidecarControlMethodComputeAutoRenewSet: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "card_required"}},
@@ -381,8 +490,11 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	if answer, err := compute.Charges(`{"cursor":"page-2"}`); err != nil || !json.Valid([]byte(answer)) {
 		t.Fatalf("Charges: %s, %v", answer, err)
 	}
-	if answer, err := compute.Spend(`{"by":"model"}`); err != nil || !json.Valid([]byte(answer)) {
-		t.Fatalf("Spend: %s, %v", answer, err)
+	spendJson, err := compute.Spend(`{"by":"model"}`)
+	var spend sidecar.ComputeSpendView
+	if err != nil || json.Unmarshal([]byte(spendJson), &spend) != nil || spend.By != legacySpend.By ||
+		!slices.Equal(spend.Days, legacySpend.Days) || !spend.WindowStart.Equal(legacySpend.WindowStart) || !spend.WindowEnd.Equal(legacySpend.WindowEnd) {
+		t.Fatalf("Spend changed the old daemon's window: %s, %v", spendJson, err)
 	}
 	if url, err := compute.Checkout(`{"pack_credits":25,"auto_renew":"threshold"}`); err != nil || url != "https://checkout.example/c/test" {
 		t.Fatalf("Checkout: %s, %v", url, err)
@@ -390,7 +502,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	if answer, err := compute.Redeem("TESTCODE0001"); err != nil || answer != `{"refusal":{"code":"code_unknown"}}` {
 		t.Fatalf("Redeem: %s, %v", answer, err)
 	}
-	err := compute.AutoRenew(`{"mode":"threshold","on":true}`)
+	err = compute.AutoRenew(`{"mode":"threshold","on":true}`)
 	if err == nil || err.Error() != "compute refused: card_required" {
 		t.Fatalf("AutoRenew: %v", err)
 	}
@@ -427,13 +539,92 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		if w.field != "" && params[w.field] != w.value {
 			t.Errorf("call %d's %s is %v", i, w.field, params[w.field])
 		}
+		if w.method == sidecarControlMethodComputeSpend && len(params) != 2 {
+			t.Errorf("the spend command added fields to the old daemon's network and by parameters: %v", params)
+		}
+	}
+}
+
+// A read returns the full text. The explicit human action sends exactly the shown int64 version, with confirmation,
+// to the same network. Choose a version that cannot round-trip through a float64.
+func TestSidecarComputeTermsKeepTheShownVersion(t *testing.T) {
+	const version = 9_007_199_254_740_993
+	clause := &sidecar.ComputeTermsClause{Version: version, Text: "A synthetic clause.\nIts whole second line.\n"}
+	memberId := sidecar.Id{1}
+	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeTerms: &sidecar.ComputeTerms{
+			TermsVersion: 1, WebSearchClause: clause, Accepted: []*sidecar.ComputeTermsAcceptance{}, MayAccept: true,
+		},
+		sidecarControlMethodComputeTermsAccept: &sidecar.ComputeTerms{
+			TermsVersion: 1, WebSearchClause: clause, MayAccept: true, SearchAccepted: true, SearchCurrent: true,
+			Accepted: []*sidecar.ComputeTermsAcceptance{{
+				Clause: sidecar.ComputeTermsClauseWebSearch, Version: version, MemberId: memberId, AcceptTime: at,
+			}},
+		},
+	})
+	app := &Sidecar{remote: daemon}
+	compute := app.Compute()
+	raw, err := compute.Terms()
+	view := &sidecar.ComputeTerms{}
+	if err != nil || json.Unmarshal([]byte(raw), view) != nil || view.WebSearchClause == nil || *view.WebSearchClause != *clause ||
+		!view.MayAccept || view.SearchAccepted || view.SearchCurrent || len(view.Accepted) != 0 {
+		t.Fatalf("read the complete unaccepted clause: %s, %v", raw, err)
+	}
+	if err := compute.AcceptTerms("9007199254740993"); err != nil {
+		t.Fatalf("accept the shown version: %v", err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 2 || calls[0].method != sidecarControlMethodComputeTerms || calls[0].confirmed ||
+		calls[1].method != sidecarControlMethodComputeTermsAccept || !calls[1].confirmed {
+		t.Fatalf("expected exactly an unconfirmed read then a confirmed write: %+v", calls)
+	}
+	var readParams sidecarControlComputeParams
+	var acceptParams sidecarControlComputeTermsAcceptParams
+	if json.Unmarshal(calls[0].params, &readParams) != nil || json.Unmarshal(calls[1].params, &acceptParams) != nil ||
+		readParams.Network != "the paired network" || acceptParams.Network != readParams.Network || acceptParams.Version != version {
+		t.Fatalf("the read and write did not name the same network and exact shown version: %+v, %+v", readParams, acceptParams)
+	}
+}
+
+// Invalid input never reaches the control session, and the SDK keeps declines or missing receipts distinct from success.
+func TestSidecarComputeTermsRejectRefusalsAndMissingReceipts(t *testing.T) {
+	daemon := newTestComputeDaemon(nil)
+	compute := (&Sidecar{remote: daemon}).Compute()
+	for _, invalid := range []string{"", "0", "-1", "+1", "01", "2.5", "1e2", "9223372036854775808"} {
+		if err := compute.AcceptTerms(invalid); !errors.Is(err, errSidecarComputeRequest) {
+			t.Errorf("malformed version %q returned %v", invalid, err)
+		}
+	}
+	if len(daemon.taken()) != 0 {
+		t.Fatal("an invalid version reached the daemon")
+	}
+	for _, code := range []string{sidecar.ComputeRefusalTermsChanged, sidecar.ComputeRefusalTermsUnpublished, sidecar.ComputeRefusalRoleRequired} {
+		reply := &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: code}}
+		daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeTermsAccept: reply})
+		compute := (&Sidecar{remote: daemon}).Compute()
+		var refusal *sidecarComputeRefusalError
+		if err := compute.AcceptTerms("2"); !errors.As(err, &refusal) || refusal.code != code {
+			t.Errorf("refusal %q returned %v", code, err)
+		}
+	}
+	oldReceipt := &sidecar.ComputeTermsAcceptance{
+		Clause: sidecar.ComputeTermsClauseWebSearch, Version: 1, MemberId: sidecar.Id{1},
+		AcceptTime: time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC),
+	}
+	for _, terms := range []*sidecar.ComputeTerms{nil, {Accepted: []*sidecar.ComputeTermsAcceptance{nil, oldReceipt}}} {
+		daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeTermsAccept: terms})
+		compute := (&Sidecar{remote: daemon}).Compute()
+		if err := compute.AcceptTerms("2"); !errors.Is(err, sidecar.ErrSidecarApiReply) {
+			t.Errorf("a missing new receipt returned %v", err)
+		}
 	}
 }
 
 // Every exported signature the file adds is one gomobile binds (sidecar_accessors_compute_test.go's check), the app's
 // Api among them.
 func TestSidecarComputeSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go"}, map[string]string{"Sidecar": "struct", "Api": "struct"})
+	findings := testComputeSignatureFindings(t, []string{"sidecar_compute.go"}, map[string]string{"Sidecar": "struct", "Api": "struct", "Sub": "interface"})
 	for _, finding := range findings {
 		t.Error(finding)
 	}

@@ -64,6 +64,7 @@ type sidecarBackend interface {
 const (
 	sidecarControlMethodStatus            = "status"
 	sidecarControlMethodPair              = "pair"
+	sidecarControlMethodEnrollment        = "sidecar.enrollment"
 	sidecarControlMethodForwardingSetup   = "bridge.forwarding.setup"
 	sidecarControlMethodForwardingWitness = "bridge.forwarding.witness"
 	sidecarControlMethodEvents            = "events"
@@ -94,6 +95,8 @@ type sidecarControlStatus struct {
 	Generation int64                         `json:"generation"`
 	Networks   []sidecarControlNetworkStatus `json:"networks"`
 	NoSidecar  string                        `json:"no_sidecar,omitempty"`
+	// The backend stamps the reply before releasing its control session.
+	sequence uint64
 }
 
 // One hosted network in status.
@@ -200,6 +203,7 @@ type sidecarControlEvent struct {
 	MailReceiverAlarm string                      `json:"mail_receiver_alarm,omitempty"`
 	AuthFeatures      string                      `json:"auth_features,omitempty"`
 	DisclosureId      string                      `json:"disclosure_id,omitempty"`
+	Storage           *sidecarControlEventStorage `json:"storage,omitempty"`
 }
 
 // An event's erasure: the root's DaemonEventErasure.
@@ -249,6 +253,7 @@ func (self *sidecarControlEvent) boundEvent() *SidecarEvent {
 		MailReceiverAlarm:   self.MailReceiverAlarm,
 		AuthFeatures:        self.AuthFeatures,
 		DisclosureId:        self.DisclosureId,
+		Storage:             self.Storage.boundStatus(),
 	}
 	if erasure := self.Erasure; erasure != nil {
 		bound.Erasure = &SidecarErasure{
@@ -312,6 +317,9 @@ var (
 	errSidecarRemoteClosed = errors.New("the remote-mode sidecar is closed")
 	// A pairing the daemon answered without a network or a generation.
 	errSidecarRemotePairReply = errors.New("the daemon answered the pairing with no binding")
+	// The daemon accepted the child's binding; the SDK has not observed that identity yet.
+	errSidecarRemotePairNotReady   = errors.New("the daemon paired but did not publish its sidecar identity")
+	errSidecarRemotePairSuperseded = errors.New("the daemon's pairing was superseded before its identity became visible")
 	// A pairing's refusal whose text repeated the child's token.
 	errSidecarRemotePairRefused = errors.New("the daemon refused the pairing")
 )
@@ -389,9 +397,10 @@ type sidecarRemoteBackend struct {
 	// closed once followEvents has returned, its session closed
 	eventsDone chan struct{}
 
-	// one call at a time, as the daemon answers them; guards channel
-	callLock sync.Mutex
-	channel  sidecarControlChannel
+	// One call at a time, as the daemon answers them. Guards the channel and the status reply sequence.
+	callLock            sync.Mutex
+	channel             sidecarControlChannel
+	statusReplySequence uint64
 
 	stateLock sync.Mutex
 	status    sidecarRemoteStatus
@@ -399,13 +408,18 @@ type sidecarRemoteBackend struct {
 	generationFloor int64
 	// A status read that crosses a pairing or state event must not clear the resulting identity.
 	identityRevision uint64
+	// The newest accepted control reply. An event refresh can use it when an ordinary read overtakes it.
+	acceptedStatus *sidecarControlStatus
 	// Events still queued at a reconnect can predate the logout already observed in status.
 	loggedOutSidecarId *Id
 	// the network the pairing bound, nil before one
-	networkId *Id
-	// the networks the last status named, and its first, which an unpaired backend follows; nil while it names none
-	statusNetworkIds   []*Id
-	statusFirstNetwork *Id
+	networkId  *Id
+	latestPair *sidecarControlPairReply
+	// The networks in the last status and its first row, which an unpaired backend follows. Its revision also
+	// advances when the first row leaves and returns with the same identity.
+	statusNetworkIds    []*Id
+	statusFirstNetwork  sidecarControlNetworkStatus
+	statusFirstRevision uint64
 	// the events long-poll answers, so its state events move the state and status reads by anything else leave it
 	eventsCarryState bool
 	// the next state or event emitted is the first of a sidecar this backend did not follow before: a pairing moved
@@ -666,7 +680,7 @@ func (self *sidecarRemoteBackend) followedWithLock() *Id {
 	if self.networkId != nil {
 		return self.networkId
 	}
-	return self.statusFirstNetwork
+	return self.statusFirstNetwork.NetworkId
 }
 
 // Whether what is emitted now is the first of a sidecar this backend did not follow before: another sidecar_id than
@@ -768,6 +782,11 @@ func (self *sidecarRemoteBackend) dialOwn(ctx context.Context) (sidecarControlCh
 // One call within timeout, dialing a session when none is open. A session that fails is dropped and the backend reads
 // offline, so the next call dials again; a daemon's refusal keeps the session.
 func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any) error {
+	return self.callBoundedThen(ctx, timeout, method, params, confirmed, result, nil)
+}
+
+// Runs onAnswer under the same call lock after the daemon accepts the request.
+func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, onAnswer func() error) error {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// a close ends a call in flight
@@ -779,6 +798,11 @@ func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.
 	if self.ctx.Err() != nil {
 		return errSidecarRemoteClosed
 	}
+	// A caller's budget includes its turn in the queue. It must not send an already
+	// canceled request or disturb the healthy session used by the call ahead of it.
+	if err := callCtx.Err(); err != nil {
+		return err
+	}
 	if self.channel == nil {
 		channel, err := self.dial(callCtx)
 		if err != nil {
@@ -789,6 +813,13 @@ func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.
 	}
 	err := self.channel.call(callCtx, method, params, confirmed, result)
 	if err == nil {
+		if status, ok := result.(*sidecarControlStatus); method == sidecarControlMethodStatus && ok {
+			self.statusReplySequence++
+			status.sequence = self.statusReplySequence
+		}
+		if onAnswer != nil {
+			return onAnswer()
+		}
 		return nil
 	}
 	var refusal *sidecarControlError
@@ -811,36 +842,103 @@ func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*s
 		return nil, errors.New("a pairing needs the child's token")
 	}
 	reply := &sidecarControlPairReply{}
-	err := self.callBounded(ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, false, reply)
+	err := self.callBoundedThen(
+		ctx, self.settings.PairTimeout, sidecarControlMethodPair, &sidecarControlPairParams{ChildJwt: childJwt}, false, reply,
+		func() error {
+			if reply.NetworkId == nil || reply.Generation <= 0 {
+				return errSidecarRemotePairReply
+			}
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.latestPair = reply
+			self.identityRevision++
+			if !sidecarControlSameId(self.networkId, reply.NetworkId) {
+				// The paired network's first event replaces the previously followed network's state.
+				self.networkId = reply.NetworkId
+				self.status.sidecarId = nil
+				self.generationFloor = reply.Generation
+				self.freshPending = true
+			} else if self.generationFloor < reply.Generation {
+				self.generationFloor = reply.Generation
+			}
+			return nil
+		},
+	)
 	if err != nil {
 		if strings.Contains(err.Error(), childJwt) {
 			return nil, errSidecarRemotePairRefused
 		}
 		return nil, err
 	}
-	if reply.NetworkId == nil || reply.Generation <= 0 {
-		return nil, errSidecarRemotePairReply
-	}
-	func() {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.networkId == nil || self.networkId.Cmp(reply.NetworkId) != 0 {
-			self.identityRevision++
-			// the daemon's sidecar of this network, which the next status names: its own id and generations, which its
-			// first event delivers past whatever another network's left
-			self.networkId = reply.NetworkId
-			self.status.sidecarId = nil
-			self.generationFloor = reply.Generation
-			self.freshPending = true
-			return
-		}
-		// the same sidecar's next generation: nothing older ends it from here on
-		if self.generationFloor < reply.Generation {
-			self.identityRevision++
-			self.generationFloor = reply.Generation
-		}
-	}()
 	return reply, nil
+}
+
+// Pair replies from the keychain. Its exact identity may appear in status after the reply.
+// Use a separate read-only session so other local control calls cannot delay cancellation.
+func (self *sidecarRemoteBackend) waitForPairIdentity(ctx context.Context, pair *sidecarControlPairReply, sidecarId *Id) error {
+	waitError := func(err error) error {
+		if self.ctx.Err() != nil {
+			return errSidecarRemoteClosed
+		}
+		if cause := ctx.Err(); cause != nil {
+			err = cause
+		}
+		return errors.Join(errSidecarRemotePairNotReady, err)
+	}
+	if _, _, err := self.pairIdentityState(pair, sidecarId); err != nil {
+		return err
+	}
+	channel, err := self.dialOwn(ctx)
+	if err != nil {
+		return waitError(err)
+	}
+	defer channel.close()
+	poll := time.NewTicker(self.settings.StatusPollInterval)
+	defer poll.Stop()
+	for {
+		revision, _, err := self.pairIdentityState(pair, sidecarId)
+		if err != nil {
+			return err
+		}
+		status := &sidecarControlStatus{}
+		if err := channel.call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {
+			return waitError(err)
+		}
+		observed, hosted := self.statusOf(status, pair.NetworkId)
+		match := status.NoSidecar == "" && hosted && sidecarControlSameId(observed.sidecarId, sidecarId)
+		if match && observed.generation > pair.Generation {
+			return errSidecarRemotePairSuperseded
+		}
+		if match && observed.generation == pair.Generation {
+			self.applyStatusAt(status, false, false, revision)
+			_, ready, err := self.pairIdentityState(pair, sidecarId)
+			if err != nil {
+				return err
+			}
+			if ready {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return waitError(ctx.Err())
+		case <-poll.C:
+		}
+	}
+}
+
+// Captures a revision only while this Pair still owns the selected network.
+func (self *sidecarRemoteBackend) pairIdentityState(pair *sidecarControlPairReply, sidecarId *Id) (uint64, bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.closed {
+		return 0, false, errSidecarRemoteClosed
+	}
+	if self.latestPair != pair || !sidecarControlSameId(self.networkId, pair.NetworkId) ||
+		self.generationFloor > pair.Generation || sidecarControlSameId(self.loggedOutSidecarId, sidecarId) {
+		return 0, false, errSidecarRemotePairSuperseded
+	}
+	return self.identityRevision, sidecarControlSameId(self.status.sidecarId, sidecarId), nil
 }
 
 // Relays forwarding's setup for the app's VPN component (§18.6; BRIDGE-M8-06): the component's public keys out and
@@ -927,8 +1025,18 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 		if self.closed || revision != self.identityRevision {
 			return false, self.status
 		}
+		if accepted := self.acceptedStatus; accepted != nil && reply.sequence != 0 && reply.sequence <= accepted.sequence {
+			if !fromEvents || reply.sequence == accepted.sequence {
+				return false, self.status
+			}
+			// An event refresh still supplies state. The newer ordinary read may have deferred it.
+			reply = accepted
+		}
 		// A daemon with no running core cannot report which enrollments still exist.
 		if reply.NoSidecar != "" {
+			if reply.sequence != 0 {
+				self.acceptedStatus = reply
+			}
 			if self.status.state != sidecarRemoteStateOffline || self.status.reason != "" {
 				self.status.state, self.status.reason = sidecarRemoteStateOffline, ""
 				self.identityRevision++
@@ -939,27 +1047,53 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 			return true, self.status
 		}
 		next, hosted := self.statusOf(reply, self.networkId)
+		var first sidecarControlNetworkStatus
+		if len(reply.Networks) != 0 {
+			first = reply.Networks[0]
+		}
+		previous := self.statusFirstNetwork
+		firstNetworkSame := sidecarControlSameId(previous.NetworkId, first.NetworkId)
+		firstSidecarSame := sidecarControlSameId(previous.SidecarId, first.SidecarId)
+		sameNetwork := self.networkId != nil || firstNetworkSame
+		current := self.status
+		sameSidecar := sameNetwork && (current.sidecarId == nil || next.sidecarId == nil || current.sidecarId.Cmp(next.sidecarId) == 0)
+		generation := next.generation
+		observedSidecarId := next.sidecarId
+		if self.networkId == nil && first.NetworkId != nil {
+			generation = first.Generation
+			observedSidecarId = first.SidecarId
+			if previous.SidecarId != nil && first.SidecarId != nil {
+				sameSidecar = firstNetworkSame && firstSidecarSame
+			}
+			if firstNetworkSame && firstSidecarSame && generation < previous.Generation {
+				return false, current
+			}
+		}
 		// A status row can still name the removed identity while the daemon finishes detaching its sidecar.
-		if next.sidecarId != nil && sidecarControlSameId(next.sidecarId, self.loggedOutSidecarId) {
+		if observedSidecarId != nil && sidecarControlSameId(observedSidecarId, self.loggedOutSidecarId) {
 			return false, self.status
 		}
 		// After a paired logout, the daemon may still list the old generation without its sidecar_id.
 		if self.networkId != nil && self.generationFloor == 0 && next.sidecarId == nil && next.generation > 0 {
 			return false, self.status
 		}
-		followedBefore := self.followedWithLock()
+		if hosted && sameSidecar && generation < self.generationFloor {
+			return false, current
+		}
+		if reply.sequence != 0 {
+			self.acceptedStatus = reply
+		}
 		self.statusNetworkIds = nil
-		self.statusFirstNetwork = nil
 		for i := range reply.Networks {
 			if networkId := reply.Networks[i].NetworkId; networkId != nil {
 				self.statusNetworkIds = append(self.statusNetworkIds, networkId)
 			}
 		}
-		if 0 < len(reply.Networks) {
-			self.statusFirstNetwork = reply.Networks[0].NetworkId
+		if !firstNetworkSame || !firstSidecarSame || previous.Generation != first.Generation {
+			self.statusFirstRevision++
 		}
+		self.statusFirstNetwork = first
 		next.state, next.reason = sidecarRemoteStateOf(next.state, next.reason)
-		current := self.status
 		if !hosted {
 			if current.sidecarId != nil {
 				self.loggedOutSidecarId = current.sidecarId
@@ -973,15 +1107,10 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 			fresh = self.takeFreshWithLock(changed)
 			return changed || always, next
 		}
-		sameSidecar := current.sidecarId == nil || next.sidecarId == nil || current.sidecarId.Cmp(next.sidecarId) == 0
-		if sameSidecar && next.generation < self.generationFloor {
-			// an answer from before a re-pair
-			return false, current
-		}
 		if sameSidecar && next.sidecarId == nil {
 			next.sidecarId = current.sidecarId
 		}
-		if self.eventsCarryState && !fromEvents && sidecarControlSameId(followedBefore, self.followedWithLock()) {
+		if self.eventsCarryState && !fromEvents && sameNetwork {
 			// the events move the state; this read names the sidecar alone
 			if !sidecarControlSameId(current.sidecarId, next.sidecarId) {
 				self.identityRevision++
@@ -989,7 +1118,7 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 			self.status.sidecarId = next.sidecarId
 			return false, self.status
 		}
-		self.generationFloor = next.generation
+		self.generationFloor = generation
 		self.status = next
 		changed := next.state != current.state || next.reason != current.reason || next.generation != current.generation || !sidecarControlSameId(current.sidecarId, next.sidecarId)
 		if changed {

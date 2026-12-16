@@ -4,11 +4,19 @@
 # private diagnostic artifact. Preserve any compatibility defaults selected by
 # the module's Go version when adding the mobile-specific setting.
 MOBILE_MEMORY_PROFILE_RATE ?= 0
-MOBILE_RUNTIME_GODEBUG := $(shell mobile_default_godebug="$$(go list -f '{{.DefaultGODEBUG}}' .)"; if [ -n "$$mobile_default_godebug" ]; then printf '%s,memprofilerate=%s' "$$mobile_default_godebug" "$(MOBILE_MEMORY_PROFILE_RATE)"; else printf 'memprofilerate=%s' "$(MOBILE_MEMORY_PROFILE_RATE)"; fi)
-MOBILE_RUNTIME_LDFLAG := -X=runtime.godebugDefault=$(MOBILE_RUNTIME_GODEBUG)
+MOBILE_RUNTIME_GODEBUG_COMMAND = mobile_default_godebug="$$(go list -f '{{.DefaultGODEBUG}}' .)" && \
+	printf '%smemprofilerate=%s' "$${mobile_default_godebug:+$$mobile_default_godebug,}" "$(MOBILE_MEMORY_PROFILE_RATE)"
+MOBILE_RUNTIME_GODEBUG = $(shell $(MOBILE_RUNTIME_GODEBUG_COMMAND) || printf 'memprofilerate=%s' "$(MOBILE_MEMORY_PROFILE_RATE)")
+MOBILE_RUNTIME_LDFLAG = -X=runtime.godebugDefault=$(MOBILE_RUNTIME_GODEBUG)
 SDK_BUILD_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 ANDROID_OUTPUT_GATE := $(dir $(SDK_BUILD_MAKEFILE))sdk-android-output-lock.sh
 GOMOBILE_BIND_RETRY := $(dir $(SDK_BUILD_MAKEFILE))gomobile-bind-retry.sh
+MOBILE_TOOL_ENV = PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin" GOEXPERIMENT=greenteagc
+
+# The SDK binding checks read the release tags and package names from the recipe.
+ANDROID_BIND_FLAGS = -javapkg com.bringyour \
+	-trimpath -gcflags "-dwarf=false" \
+	-ldflags "-w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(1) -compressdwarf=false -buildid= -checklinkname=0"
 
 # Android SDK staging, publication, cleanup, and input initialization share a
 # nonblocking kernel lock. Waiting would hide overlapping build ownership and
@@ -46,6 +54,29 @@ _clean:
 build_android:
 	@"$(ANDROID_OUTPUT_GATE)" sdk-build-android -- \
 		"$(MAKE)" --no-print-directory -f "$(SDK_BUILD_MAKEFILE)" _build_android
+
+# AN-6's Android bind check, opt in: check_android_bind.sh binds android/arm64 at API 24 with the
+# release's flags and tags into a directory under ../temp that git ignores, then runs mobileexports'
+# strict check on the generated Java. It downloads nothing: the module proxy is off, so a module the
+# module cache lacks fails the check rather than being fetched, and GOSUMDB=off only stands beside
+# that. The generated accessors an owner decision keeps are declared in
+# check_android_bind_exceptions.txt, and the check reports each on every run. The tools come from
+# where build_android finds them: PATH with MOBILE_TOOL_ENV's additions (go, gomobile, jar), and the
+# NDK gomobile finds through ANDROID_NDK_HOME or ANDROID_HOME. Like the release, it reads the
+# module's DefaultGODEBUG, here from the build module wherever make started.
+.PHONY: check_android_bind
+check_android_bind:
+	@set -e; \
+	cd "$(dir $(SDK_BUILD_MAKEFILE))"; \
+	export $(MOBILE_TOOL_ENV); \
+	export GOPROXY=off GONOPROXY=none GOSUMDB=off GOTOOLCHAIN=local GOENV=off GOWORK=off; \
+	export GOFLAGS="$${GOFLAGS:+$$GOFLAGS }-mod=readonly"; \
+	mobile_runtime_godebug="$$( $(MOBILE_RUNTIME_GODEBUG_COMMAND) )"; \
+	"$(dir $(SDK_BUILD_MAKEFILE))check_android_bind.sh" \
+		-androidapi 24 -tags sdk_mobile_bind \
+		$(call ANDROID_BIND_FLAGS,-X=runtime.godebugDefault=$$mobile_runtime_godebug) \
+		"github.com/urnetwork/sdk" \
+		"github.com/urnetwork/sdk/hotspot"
 
 .PHONY: _build_android
 _build_android:
@@ -90,8 +121,7 @@ _build_android:
 	BUILD_OWNER="$${URNETWORK_ANDROID_SDK_BUILD_OWNER:-unattributed}"; \
 	case "$$BUILD_OWNER" in ''|*[!A-Za-z0-9._:-]*) \
 		echo "invalid Android SDK build owner" >&2; exit 64;; esac; \
-	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
-	export GOEXPERIMENT=greenteagc; \
+	export $(MOBILE_TOOL_ENV); \
 	OBJCOPY=`find "$$ANDROID_NDK_HOME" -type f -iname 'llvm-objcopy' -print -quit`; \
 	test -n "$$OBJCOPY"; \
 	BUILD_DIR=android.`date +%s`; \
@@ -100,10 +130,7 @@ _build_android:
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target android/arm64,android/arm,android/amd64 -androidapi 24 \
 		-tags sdk_mobile_bind \
-		-javapkg com.bringyour \
-		-trimpath \
-		-gcflags "-dwarf=false" \
-		-ldflags "-w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid= -checklinkname=0" \
+		$(call ANDROID_BIND_FLAGS,$(MOBILE_RUNTIME_LDFLAG)) \
 		-o "$$BUILD_DIR/URnetworkSdk.aar" \
 		"github.com/urnetwork/sdk" \
 		"github.com/urnetwork/sdk/hotspot"; \

@@ -4,6 +4,8 @@ package sdk
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,14 +19,16 @@ func TestMailGroupsRemoteCallsMatchTheDaemon(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	approvalId := sidecar.NewId()
-	me, other := sidecar.Id{0x01}, sidecar.Id{0x02}
+	me, other, createdRepo := sidecar.Id{0x01}, sidecar.Id{0x02}, sidecar.Id{0x54}
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodIdCreate:
 			return map[string]any{"address": map[string]any{"address": "receipts@net.example", "kind": "id", "known": true}}, nil, true
 		case sidecarControlMethodIdRemove:
 			return map[string]any{"approval_id": approvalId}, nil, true
-		case sidecarControlMethodIdGroupCreate, sidecarControlMethodIdGroupAdd, sidecarControlMethodIdGroupRemove:
+		case sidecarControlMethodIdGroupCreate:
+			return map[string]any{"repo_id": createdRepo}, nil, true
+		case sidecarControlMethodIdGroupAdd, sidecarControlMethodIdGroupRemove:
 			return map[string]any{}, nil, true
 		case sidecarControlMethodIdGroups:
 			return map[string]any{"groups": []any{map[string]any{
@@ -50,9 +54,12 @@ func TestMailGroupsRemoteCallsMatchTheDaemon(t *testing.T) {
 	if held, err := book.DeleteAddress(`{"local_part":"receipts"}`); err != nil || !strings.Contains(held, `"approval_id":"`+approvalId.String()+`"`) {
 		t.Fatalf("a removal the gate holds %s, %v", held, err)
 	}
-	if group, err := book.CreateGroup(`{"local_part":"cabin","display_name":"Cabin trip","private":true,"member_ids":["` + other.String() + `"]}`); err != nil ||
-		!strings.Contains(group, `"ok":true`) {
-		t.Fatalf("a group made %s, %v", group, err)
+	group := testMailBookAction(t, book.CreateGroup, fmt.Sprintf(`{"local_part":"cabin","display_name":"Cabin trip","private":true,"member_ids":[%q]}`, other))
+	if !group.Ok || group.RepoId == nil || group.RepoId.id != [16]byte(createdRepo) || len(group.Added) != 1 || group.Added[0].id != [16]byte(other) {
+		t.Fatalf("a group made %+v", group)
+	}
+	if added := testMailBookAction(t, book.AddGroupMembers, fmt.Sprintf(`{"group":"cabin","member_ids":[%q]}`, me)); !added.Ok || len(added.Added) != 1 {
+		t.Fatalf("a legacy add %+v", added)
 	}
 	if removed, err := book.RemoveGroupMember(`{"group":"cabin","member_id":"` + other.String() + `"}`); err != nil || !strings.Contains(removed, `"ok":true`) {
 		t.Fatalf("a member removed %s, %v", removed, err)
@@ -81,9 +88,23 @@ func TestMailGroupsRemoteCallsMatchTheDaemon(t *testing.T) {
 			}
 		}
 		if request.Method == sidecarControlMethodIdGroupAdd || request.Method == sidecarControlMethodIdGroupRemove {
-			if !strings.Contains(string(request.Params), other.String()) || !strings.Contains(string(request.Params), `"name":"cabin"`) {
+			params := map[string]any{}
+			if err := json.Unmarshal(request.Params, &params); err != nil {
+				t.Fatal(err)
+			}
+			if params["name"] != "cabin" || params["member_id"] != me.String() && params["member_id"] != other.String() {
 				t.Errorf("%s's params %s", request.Method, request.Params)
 			}
+			if request.Method == sidecarControlMethodIdGroupAdd && params["member_id"] == other.String() {
+				if params["expected_repo_id"] != createdRepo.String() {
+					t.Errorf("the initial add did not carry the returned repo: %s", request.Params)
+				}
+			} else if _, ok := params["expected_repo_id"]; ok {
+				t.Errorf("a legacy member write carried a repo: %s", request.Params)
+			}
+		}
+		if request.Method == sidecarControlMethodIdRemove && strings.Contains(string(request.Params), `"expected_repo_id"`) {
+			t.Errorf("a legacy delete carried a repo: %s", request.Params)
 		}
 	}
 	for method, want := range map[string]bool{
@@ -95,6 +116,148 @@ func TestMailGroupsRemoteCallsMatchTheDaemon(t *testing.T) {
 		if !ok || got != want {
 			t.Errorf("%s: called %v, confirmed %v", method, ok, got)
 		}
+	}
+}
+
+// The remote Book retains its selected repo across writes and uses the daemon's exact stale refusal.
+func TestMailGroupsRemoteWritesKeepSelectedRepo(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	createdRepo, staleRepo, approvalId := sidecar.Id{0x52}, sidecar.Id{0x53}, sidecar.Id{0x54}
+	addedMember, refusedMember := sidecar.Id{0x01}, sidecar.Id{0x02}
+	message := fmt.Errorf("%w: %w", sidecar.ErrMailConfigGroupChanged, sidecar.ErrEvsPathMoved).Error()
+	stale := &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: message}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodIdGroupCreate:
+			return map[string]any{"repo_id": createdRepo}, nil, true
+		case sidecarControlMethodIdGroupAdd:
+			if strings.Contains(string(request.Params), refusedMember.String()) {
+				return nil, stale, true
+			}
+			return struct{}{}, nil, true
+		case sidecarControlMethodIdGroupRemove:
+			return nil, stale, true
+		case sidecarControlMethodIdRemove:
+			if strings.Contains(string(request.Params), createdRepo.String()) {
+				return map[string]any{"approval_id": approvalId}, nil, true
+			}
+			return nil, stale, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	book := remote.GetMail().Book()
+
+	created := testMailBookAction(t, book.CreateGroup, fmt.Sprintf(`{"local_part":"family","member_ids":[%q,%q]}`, addedMember, refusedMember))
+	if !created.Ok || created.RepoId == nil || created.RepoId.id != [16]byte(createdRepo) || len(created.Added) != 1 ||
+		created.Added[0].id != [16]byte(addedMember) || len(created.Failed) != 1 || created.Failed[0].MemberId.id != [16]byte(refusedMember) ||
+		created.Failed[0].Code != "group_changed" || created.Failed[0].Message != message {
+		t.Fatalf("a group with one refused initial member %+v", created)
+	}
+	added := testMailBookAction(t, book.AddGroupMembers, fmt.Sprintf(`{"group":"family","expected_repo_id":%q,"member_ids":[%q]}`, staleRepo, refusedMember))
+	if added.Ok || len(added.Added) != 0 || len(added.Failed) != 1 || added.Failed[0].MemberId.id != [16]byte(refusedMember) ||
+		added.Failed[0].Code != "group_changed" || added.Failed[0].Message != message {
+		t.Fatalf("a stale add %+v", added)
+	}
+	removed := testMailBookAction(t, book.RemoveGroupMember, fmt.Sprintf(`{"group":"family","expected_repo_id":%q,"member_id":%q}`, staleRepo, refusedMember))
+	deleted := testMailBookAction(t, book.DeleteAddress, fmt.Sprintf(`{"local_part":"family","expected_repo_id":%q}`, staleRepo))
+	for _, answer := range []*sidecarMailBookAnswer{removed, deleted} {
+		if answer.Ok || answer.Code != "group_changed" || answer.Message != message || answer.ApprovalId != nil {
+			t.Errorf("a stale write %+v", answer)
+		}
+	}
+	held := testMailBookAction(t, book.DeleteAddress, fmt.Sprintf(`{"local_part":"family","expected_repo_id":%q}`, createdRepo))
+	if held.Ok || held.ApprovalId == nil || held.ApprovalId.id != [16]byte(approvalId) {
+		t.Fatalf("the scoped delete lost the approval %+v", held)
+	}
+
+	var writes []testMailGroupWrite
+	for _, request := range daemon.seen() {
+		switch request.Method {
+		case sidecarControlMethodIdGroupCreate, sidecarControlMethodIdGroupAdd, sidecarControlMethodIdGroupRemove, sidecarControlMethodIdRemove:
+			if request.UrConfirmed != (request.Method != sidecarControlMethodIdRemove) {
+				t.Errorf("%s went confirmed %v", request.Method, request.UrConfirmed)
+			}
+			var params sidecarControlIdGroupWriteParams
+			if err := json.Unmarshal(request.Params, &params); err != nil {
+				t.Fatal(err)
+			}
+			write := testMailGroupWrite{action: request.Method, group: params.Name, expectedRepoId: params.ExpectedRepoId}
+			if params.MemberId != nil {
+				write.memberId = sidecar.Id(params.MemberId.id)
+			}
+			writes = append(writes, write)
+		}
+	}
+	expected := []testMailGroupWrite{
+		{action: sidecarControlMethodIdGroupCreate, group: "family"},
+		{action: sidecarControlMethodIdGroupAdd, group: "family", expectedRepoId: createdRepo, memberId: addedMember},
+		{action: sidecarControlMethodIdGroupAdd, group: "family", expectedRepoId: createdRepo, memberId: refusedMember},
+		{action: sidecarControlMethodIdGroupAdd, group: "family", expectedRepoId: staleRepo, memberId: refusedMember},
+		{action: sidecarControlMethodIdGroupRemove, group: "family", expectedRepoId: staleRepo, memberId: refusedMember},
+		{action: sidecarControlMethodIdRemove, group: "family", expectedRepoId: staleRepo},
+		{action: sidecarControlMethodIdRemove, group: "family", expectedRepoId: createdRepo},
+	}
+	if !slices.Equal(writes, expected) {
+		t.Fatalf("daemon writes %+v, want %+v", writes, expected)
+	}
+}
+
+// An older create still reports success. Its initial members and other scoped writes cannot fall back to an address.
+func TestMailGroupsRemoteOlderDaemonKeepsScopedWritesClosed(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	message := `json: unknown field "expected_repo_id"`
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodIdGroupCreate:
+			return struct{}{}, nil, true
+		case sidecarControlMethodIdGroupAdd, sidecarControlMethodIdGroupRemove, sidecarControlMethodIdRemove:
+			if strings.Contains(string(request.Params), `"expected_repo_id"`) {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: message}, true
+			}
+			return struct{}{}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	book := remote.GetMail().Book()
+	member, other, repoId := sidecar.Id{0x01}, sidecar.Id{0x02}, sidecar.Id{0x52}
+	created := testMailBookAction(t, book.CreateGroup, fmt.Sprintf(`{"local_part":"family","member_ids":[%q,%q]}`, member, other))
+	if !created.Ok || created.RepoId != nil || len(created.Added) != 0 || len(created.Failed) != 2 {
+		t.Fatalf("an older create %+v", created)
+	}
+	for index, id := range []sidecar.Id{member, other} {
+		if failure := created.Failed[index]; failure.MemberId.id != [16]byte(id) || failure.Code != sidecarMailCodeUnavailable {
+			t.Errorf("an unbound initial member %+v", failure)
+		}
+	}
+	added := testMailBookAction(t, book.AddGroupMembers, fmt.Sprintf(`{"group":"family","expected_repo_id":%q,"member_ids":[%q]}`, repoId, member))
+	if added.Ok || len(added.Failed) != 1 || added.Failed[0].Message != message || added.Failed[0].Code != sidecarMailCodeRefused {
+		t.Fatalf("the older daemon's scoped add %+v", added)
+	}
+	removed := testMailBookAction(t, book.RemoveGroupMember, fmt.Sprintf(`{"group":"family","expected_repo_id":%q,"member_id":%q}`, repoId, member))
+	deleted := testMailBookAction(t, book.DeleteAddress, fmt.Sprintf(`{"local_part":"family","expected_repo_id":%q}`, repoId))
+	for _, answer := range []*sidecarMailBookAnswer{removed, deleted} {
+		if answer.Ok || answer.Code != sidecarMailCodeRefused || answer.Message != message {
+			t.Errorf("the older daemon's scoped refusal %+v", answer)
+		}
+	}
+	var writes []string
+	for _, request := range daemon.seen() {
+		switch request.Method {
+		case sidecarControlMethodIdGroupAdd, sidecarControlMethodIdGroupRemove, sidecarControlMethodIdRemove:
+			writes = append(writes, request.Method)
+			if !strings.Contains(string(request.Params), `"expected_repo_id":"`+repoId.String()+`"`) {
+				t.Errorf("a write lost its expected repo: %s", request.Params)
+			}
+		}
+	}
+	if !slices.Equal(writes, []string{sidecarControlMethodIdGroupAdd, sidecarControlMethodIdGroupRemove, sidecarControlMethodIdRemove}) {
+		t.Fatalf("an older daemon received extra writes: %v", writes)
 	}
 }
 

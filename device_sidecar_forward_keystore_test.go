@@ -45,7 +45,7 @@ func (self *testingForwardDevice) settingsWithNoKeyStore() *DeviceLocalSettings 
 	settings := DefaultDeviceLocalSettings()
 	settings.DisableLogging = true
 	settings.AllowProvider = false
-	settings.EnableBridge = true
+	settings.setBridgeReleaseGates(true, false, false)
 	settings.GeneratorFunc = func([]*connect.ProviderSpec) connect.MultiClientGenerator {
 		return &testingDnsOwnerGenerator{}
 	}
@@ -198,16 +198,15 @@ func TestNewDeviceLocalWithForwardKeyStoreArgumentIsTheStore(t *testing.T) {
 	}
 }
 
-// Behind the device role's release gate, which is EnableBridge and off by default, a device given a key store and a
-// directory runs no forwarding role: every forwarding call refuses, and the store takes no call. So does one given a
-// store and no absolute directory with the gate open.
+// With the device role's release gate closed, every forwarding call refuses and the store takes no call. An absolute
+// directory is required when the gate is open.
 func TestNewDeviceLocalWithForwardKeyStoreStaysOffBehindTheGate(t *testing.T) {
 	forward := newTestingForwardDevice(t)
 	networkId := forward.role.vectors.networkId()
 	store := &testingCountingForwardKeyStore{store: forward.store}
 
 	gated := forward.settingsWithNoKeyStore()
-	gated.EnableBridge = false
+	gated.setBridgeReleaseGates(false, false, false)
 	off := forward.deviceWithKeyStore(t, gated, store)
 	if off.forwardingHost() != nil {
 		t.Fatal("a device behind the gate has a forwarding host")

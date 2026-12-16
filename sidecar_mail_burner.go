@@ -16,8 +16,11 @@
 //	codes      GetOneTimeCodes(since) merges the vault's TOTP and the mailbox index's one_time_code
 //	           (MailClient.OneTimeCodes), newest first; a device that may not read the vault gets the mail codes alone
 //
-// The remote backend calls ur burner's methods (cli's cmd_burner.go): burner.create unconfirmed, since the daemon's
-// gate holds it for I-8 and no word of the app's stands in for that; burner.burn, a Confirm method, sent confirmed,
+// A category's rotation (§15.9's Rotation, AN-10) is the book's RotateAddress over rotateBurner, MailClient.RotateBurner,
+// an outward action as a creation is.
+//
+// The remote backend calls ur burner's methods (cli's cmd_burner.go): burner.create and burner.rotate unconfirmed,
+// since the daemon's gate holds them for I-8 and no word of the app's stands in for that; burner.burn, a Confirm method, sent confirmed,
 // the bound call being the person's act in the app's UI; burner.pause and burner.ls, plain. mail.codes is a Confirm
 // method (cli's daemon_mail.go), since its TOTP codes come from vault secrets, sent confirmed as the vault's are. A
 // code is never logged (I-7). Safe for concurrent use.
@@ -41,6 +44,7 @@ const (
 	sidecarControlMethodBurnerList   = "burner.ls"
 	sidecarControlMethodBurnerBurn   = "burner.burn"
 	sidecarControlMethodBurnerPause  = "burner.pause"
+	sidecarControlMethodBurnerRotate = "burner.rotate"
 	sidecarControlMethodMailCodes    = "mail.codes"
 )
 
@@ -70,6 +74,23 @@ type sidecarMailBurnerInfo struct {
 	state         string
 	replying      bool
 	createdMillis int64
+	// §15.9's Rotation: the name its category's address keeps, "" for none kept; the labels before and after it in
+	// its category, "" for none; once rotated, when, and when it stops receiving and burns, ms since the epoch
+	name          string
+	predecessor   string
+	successor     string
+	rotatedMillis int64
+	endsMillis    int64
+}
+
+// What a backend's rotation made (MailClient.RotateBurner).
+type sidecarMailBurnerRotated struct {
+	// the category's new address and label, the ones it replaced, and when the old one stops receiving and burns
+	address         string
+	label           string
+	previousAddress string
+	previousLabel   string
+	endsMillis      int64
 }
 
 // One CreateBurner's terminal answer. json in the C ABI and js.
@@ -192,7 +213,7 @@ func (self *SidecarMail) Burn(address string, callback SidecarResultCallback) {
 // the codes the index took from mail (§15.9).
 func (self *SidecarMail) GetOneTimeCodes(sinceMillis int64, callback SidecarOneTimeCodesCallback) {
 	trace(func() {
-		sidecarMailAnswer(self, func(ctx context.Context) *SidecarOneTimeCodes {
+		sidecarMailFillAnswer(self, func(ctx context.Context) *SidecarOneTimeCodes {
 			refuse := func(err error) *SidecarOneTimeCodes {
 				return &SidecarOneTimeCodes{Code: sidecarMailCodeOf(err), Message: err.Error()}
 			}
@@ -314,9 +335,26 @@ func (self *sidecarMailCoreBackend) burners(ctx context.Context) ([]*sidecarMail
 	for _, info := range infos {
 		burners = append(burners, &sidecarMailBurnerInfo{
 			label: info.Label, state: sidecarMailBurnerStateOf(info.State), replying: info.Replying, createdMillis: sidecarMailMillisOf(info.CreatedMillis),
+			name: info.Name, predecessor: info.Predecessor, successor: info.Successor,
+			rotatedMillis: sidecarMailMillisOf(info.RotatedMillis), endsMillis: sidecarMailMillisOf(info.EndsMillis),
 		})
 	}
 	return burners, nil
+}
+
+// See sidecarMailRotateBackend: MailClient.RotateBurner.
+func (self *sidecarMailCoreBackend) rotateBurner(ctx context.Context, address string, stopNow bool) (*sidecarMailBurnerRotated, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	rotated, err := self.client.RotateBurner(ctx, &sidecar.MailBurnerRotateArgs{Address: address, StopNow: stopNow})
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarMailBurnerRotated{
+		address: rotated.Address, label: rotated.Label, previousAddress: rotated.PreviousAddress, previousLabel: rotated.PreviousLabel,
+		endsMillis: sidecarMailMillisOf(rotated.EndsMillis),
+	}, nil
 }
 
 // See sidecarMailBackend: MailClient.OneTimeCodes.
@@ -324,13 +362,24 @@ func (self *sidecarMailCoreBackend) oneTimeCodes(ctx context.Context, since time
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
+	ctx, finish, check, err := self.client.ForegroundFillReadContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
 	codes, err := self.client.OneTimeCodes(ctx, since)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return nil, err
 	}
 	bound := []*SidecarOneTimeCode{}
 	for _, code := range codes {
 		bound = append(bound, sidecarOneTimeCodeOf(code))
+	}
+	if err := check(); err != nil {
+		return nil, err
 	}
 	return bound, nil
 }
@@ -341,6 +390,7 @@ type sidecarControlBurnerParams struct {
 	Site    string `json:"site,omitempty"`
 	Burner  string `json:"burner,omitempty"`
 	Paused  bool   `json:"paused,omitempty"`
+	StopNow bool   `json:"stop_now,omitempty"`
 }
 
 type sidecarControlBurnerReply struct {
@@ -350,13 +400,22 @@ type sidecarControlBurnerReply struct {
 	CoverageCopy string `json:"coverage_copy,omitempty"`
 	ApprovalId   *Id    `json:"approval_id,omitempty"`
 	NoVaultEntry bool   `json:"no_vault_entry,omitempty"`
+	// burner.rotate's
+	PreviousAddress string `json:"previous_address,omitempty"`
+	PreviousLabel   string `json:"previous_label,omitempty"`
+	EndsMs          int64  `json:"ends_ms,omitempty"`
 }
 
 type sidecarControlBurnerItem struct {
-	Label     string `json:"label"`
-	State     string `json:"state"`
-	Replying  bool   `json:"replying,omitempty"`
-	CreatedMs int64  `json:"created_ms"`
+	Label       string `json:"label"`
+	State       string `json:"state"`
+	Replying    bool   `json:"replying,omitempty"`
+	CreatedMs   int64  `json:"created_ms"`
+	Name        string `json:"name,omitempty"`
+	Predecessor string `json:"predecessor,omitempty"`
+	Successor   string `json:"successor,omitempty"`
+	RotatedMs   int64  `json:"rotated_ms,omitempty"`
+	EndsMs      int64  `json:"ends_ms,omitempty"`
 }
 
 type sidecarControlBurnerListReply struct {
@@ -432,9 +491,31 @@ func (self *sidecarMailRemoteBackend) burners(ctx context.Context) ([]*sidecarMa
 		if item == nil || item.Label == "" {
 			continue
 		}
-		burners = append(burners, &sidecarMailBurnerInfo{label: item.Label, state: item.State, replying: item.Replying, createdMillis: item.CreatedMs})
+		burners = append(burners, &sidecarMailBurnerInfo{
+			label: item.Label, state: item.State, replying: item.Replying, createdMillis: item.CreatedMs,
+			name: item.Name, predecessor: item.Predecessor, successor: item.Successor, rotatedMillis: item.RotatedMs, endsMillis: item.EndsMs,
+		})
 	}
 	return burners, nil
+}
+
+// See sidecarMailRotateBackend: burner.rotate, unconfirmed as burner.create is: the daemon's gate holds it for I-8,
+// answered with the approval it waits on.
+func (self *sidecarMailRemoteBackend) rotateBurner(ctx context.Context, address string, stopNow bool) (*sidecarMailBurnerRotated, error) {
+	reply := &sidecarControlBurnerReply{}
+	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, StopNow: stopNow}
+	if err := self.remote.call(ctx, sidecarControlMethodBurnerRotate, params, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "rotate burners through its daemon")
+	}
+	if reply.ApprovalId != nil {
+		return nil, &sidecar.ApprovalPendingError{ApprovalId: sidecar.Id(reply.ApprovalId.id)}
+	}
+	if reply.Address == "" || reply.Label == "" {
+		return nil, errSidecarMailNotLanded("rotate burners through its daemon (it answered no address)")
+	}
+	return &sidecarMailBurnerRotated{
+		address: reply.Address, label: reply.Label, previousAddress: reply.PreviousAddress, previousLabel: reply.PreviousLabel, endsMillis: reply.EndsMs,
+	}, nil
 }
 
 // See sidecarMailBackend: mail.codes, a Confirm method, sent confirmed, as the vault's calls are.

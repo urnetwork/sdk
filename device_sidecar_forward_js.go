@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"net/http"
+	"net/netip"
 
 	"github.com/urnetwork/connect"
 
@@ -31,8 +32,8 @@ type deviceForwardingDeps struct {
 }
 
 // None on js.
-func newDeviceLocalForwardingHost(settings *DeviceLocalSettings, networkId connect.Id, bridgeSettings *sidecardevice.BridgeSettings, log connect.Logger) *deviceLocalForwardingHost {
-	return nil
+func newDeviceLocalForwardingHost(settings *DeviceLocalSettings, networkId connect.Id, bridgeSettings *sidecardevice.BridgeSettings, log connect.Logger) (*deviceLocalForwardingHost, error) {
+	return nil, nil
 }
 
 func (self *deviceLocalForwardingHost) restore(owner *deviceLocalBridgeOwner) error {
@@ -40,6 +41,10 @@ func (self *deviceLocalForwardingHost) restore(owner *deviceLocalBridgeOwner) er
 }
 
 func (self *deviceLocalForwardingHost) close() {}
+
+func (self *deviceLocalForwardingHost) releaseDirectory() {}
+
+func (self *deviceLocalForwardingHost) publishTunnelExclusions(prefixes []netip.Prefix) {}
 
 // No role's clock to check on js.
 func (self *deviceLocalForwardingHost) checkClock() {}
@@ -54,6 +59,10 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 
 func (self *deviceLocalForwardingHost) witness(networkId connect.Id, pin *bridge.AuthPin, fork bool) error {
 	return errDeviceBridgeBrowser
+}
+
+func (self *deviceLocalForwardingHost) community(page *DeviceRemoteForwardingCommunity) (*DeviceRemoteForwardingCommunityStanding, error) {
+	return nil, errDeviceBridgeBrowser
 }
 
 func (self *deviceLocalForwardingHost) status() []deviceForwardingStatus {

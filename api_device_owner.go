@@ -147,10 +147,8 @@ func (self *Api) installDeviceRemote(
 		self.newLoginWithLock(byJwt)
 		noticeAdopted = self.adoptAccountSignInRequiredWithLock(prepared.localState, prepared.state)
 		self.log = log
-		self.httpPostRaw = httpPostRaw
-		self.httpPostRawOwner = owner
-		self.httpGetRaw = httpGetRaw
-		self.httpGetRawOwner = owner
+		self.installHttpPostRawWithLock(httpPostRaw, owner, apiHttpPostOrigin{})
+		self.installHttpGetRawWithLock(httpGetRaw, owner)
 		if httpPostStreamRaw != nil {
 			self.httpPostStreamRaw = httpPostStreamRaw
 			self.httpPostStreamRawOwner = owner
@@ -191,12 +189,10 @@ func (self *Api) closeDeviceOwner(owner *deviceAuthPublicationGate) {
 		self.rejectedByJwt = ""
 	}
 	if self.httpPostRawOwner == owner {
-		self.httpPostRaw = nil
-		self.httpPostRawOwner = nil
+		self.installHttpPostRawWithLock(nil, nil, apiHttpPostOrigin{})
 	}
 	if self.httpGetRawOwner == owner {
-		self.httpGetRaw = nil
-		self.httpGetRawOwner = nil
+		self.installHttpGetRawWithLock(nil, nil)
 	}
 	if self.httpPostStreamRawOwner == owner {
 		self.httpPostStreamRaw = nil

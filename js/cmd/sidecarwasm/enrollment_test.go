@@ -49,7 +49,9 @@ func TestBrowserBindsMarkedClientAndWaitsForAdmission(t *testing.T) {
 			binds.Add(1)
 			status, body = 200, `{"generation":1}`
 		}
-		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+		// every answer names the group of the connection, as the lb's do (§18.8's tls row)
+		header := http.Header{"Content-Type": {"application/json"}, sidecarworker.TlsGroupHeader: {sidecarworker.TlsGroupRequired}}
+		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = previousTransport })
 	var mints atomic.Int32

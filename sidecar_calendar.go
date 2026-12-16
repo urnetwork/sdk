@@ -9,6 +9,12 @@
 //	Links()           the member's links, JSON: each one's repo id, label, form, provider host, calendar, writable,
 //	                  default, egress, zone and a private name's marks; never a secret, a user name or an ics address's
 //	                  path or query; remote: calendar.link.ls
+//	LinksForMember(expectedMemberId)
+//	                  the same views on a native Sidecar when the expected member matches its verified admission
+//	                  and the read's identity stays current. The daemon's legacy Links call remains available
+//	AddListener(expectedMemberId, listener)
+//	                  native link change notifications for the verified member's current client generation
+//	                  (sidecar_calendar_links_listener.go); remote: not built, ErrSidecarComputeNotBuilt, nothing sent
 //	CheckLink(json)   what the calendar settings' save sheet shows before anything is written, JSON: the calendars the
 //	                  credential reaches with their summaries ("Personal (Fastmail): reads and adds events"), each host
 //	                  reached, what else the credential opens, what to ask the provider for instead, a private name's key
@@ -28,19 +34,23 @@
 //	                  calendar.reconcile, sent confirmed, its name and params the sdk's own, since the daemon's file
 //	                  builds on desktop legs alone
 //
-// The json CheckLink and SetLink take: {"label", "form" (caldav or ics), "address" (caldav: the URL or host the person
-// typed), "username", "secret" (caldav's app password, ics's address), "egress" (auto or direct), "pin" (the key the
-// person confirmed), "calendar" (the URL of the calendar the person picked), "default"}. A refusal reads, for the JSON
-// answers, as {"refusal": {"code"}, "check"?}, and for the error answers as an error naming the code alone: §23.11's
-// codes (link_rejected, address_refused, unreachable...) and the store's (unconfirmed, max_count, not_found, refused for
-// a read_only device, invalid, unbuilt for google and microsoft until MAILCAL-M13-12, incomplete while a pin or a
-// calendar waits on the person, its check beside). The screens that bind it: the calendar settings and the add sheet
-// (DESIGN-UI.md's B18, events added to the linked calendar). Links change on no event of their own yet: a screen reads
-// Links again after each action and as it opens.
+// The json CheckLink and SetLink take: {"label", "form" (caldav, ics, google or microsoft), "address" (caldav: the URL or
+// host the person typed), "username", "secret" (caldav's app password, ics's address; none for google and microsoft,
+// whose tokens are their connection's), "egress" (auto or direct), "pin" (the key the person confirmed), "calendar" (the
+// URL of the calendar the person picked, or for google and microsoft its id), "default", "connection" (google and
+// microsoft: the label of the connection the link names; none takes the only one carrying the calendar feature)}. A
+// refusal reads, for the JSON answers, as {"refusal": {"code"}, "check"?}, and for the error answers as an error naming
+// the code alone: §23.11's codes (link_rejected, address_refused, unreachable...) and the store's (unconfirmed,
+// max_count, not_found, refused for a read_only device, invalid, no_connection for google and microsoft with no single
+// connection carrying the calendar feature, incomplete while a pin or a calendar waits on the person, its check beside).
+// The screens that bind it are the calendar settings and the add sheet (DESIGN-UI.md's B18, events added to the linked
+// calendar).
 //
-// Connect and List are MAILCAL-M13-12's and -10's, not built yet. Calendar writes ship with no Undo (the owner's
-// S-REACH-9, QD-1662): the person fixes a mistake in their calendar app. Nothing here runs in the VPN extension. Safe
-// for concurrent use.
+// Connect, a google or microsoft calendar's connection made or given the calendar feature by CONN's flow, is
+// sidecar_calendar_connect.go's (MAILCAL-M13-12); List, the person's events, is sidecar_calendar_list.go's
+// (MAILCAL-M13-10).
+// Calendar writes ship with no Undo (the owner's S-REACH-9, QD-1662): the person fixes a mistake in their calendar app.
+// Nothing here runs in the VPN extension. Safe for concurrent use.
 
 package sdk
 
@@ -88,11 +98,15 @@ var (
 type SidecarCalendar struct {
 	// the Sidecar's ctx and backends, which its methods call
 	args *sidecarComputeArgs
+	// the native refresh for the member and generation its listeners admitted
+	linkListeners *sidecarCalendarLinksListeners
+	// the Sidecar, whose Connections Connect runs CONN's flow through; nil in a test's wrapper
+	owner *Sidecar
 }
 
-// The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
-func newSidecarCalendar(args *sidecarComputeArgs) *SidecarCalendar {
-	return &SidecarCalendar{args: args}
+// The wrapper over args, for owner. It runs under the Sidecar's stateLock, so it only builds.
+func newSidecarCalendar(args *sidecarComputeArgs, owner *Sidecar) *SidecarCalendar {
+	return &SidecarCalendar{args: args, linkListeners: newSidecarCalendarLinksListeners(), owner: owner}
 }
 
 // A refusal answered with a code, for the methods that answer no JSON: its text names the code alone.
@@ -115,12 +129,16 @@ type sidecarCalendarLinkRequest struct {
 	Pin      string                   `json:"pin,omitempty"`
 	Calendar string                   `json:"calendar,omitempty"`
 	Default  bool                     `json:"default,omitempty"`
+	// google, microsoft: the connection's label.
+	Connection string `json:"connection,omitempty"`
 }
 
-// A request's json read strictly; an error names nothing of it.
+// A request's json read strictly: a secret for caldav and ics, none for google and microsoft; an error names nothing
+// of it.
 func sidecarCalendarLinkRequestOf(requestJson string) (*sidecarCalendarLinkRequest, error) {
 	request := &sidecarCalendarLinkRequest{}
-	if err := sidecarCalendarDecodeStrict(requestJson, request); err != nil || request.Label == "" || request.Secret == "" {
+	if err := sidecarCalendarDecodeStrict(requestJson, request); err != nil || request.Label == "" ||
+		(request.Secret == "") != request.Form.Oauth() {
 		return nil, errSidecarCalendarRequest
 	}
 	return request, nil
@@ -212,34 +230,55 @@ func (self *SidecarCalendar) Links() (string, error) {
 	})
 }
 
+// Lists an expected member's redacted links on the native backend. An identity mismatch answers the calendar
+// refusal JSON. A malformed member ID or a daemon-backed Sidecar answers an error.
+func (self *SidecarCalendar) LinksForMember(expectedMemberId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		memberId, err := sidecar.ParseId(expectedMemberId)
+		if err != nil || memberId == (sidecar.Id{}) {
+			return "", errSidecarCalendarRequest
+		}
+		local, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			return "", ErrSidecarComputeNotBuilt
+		}
+		return sidecarCalendarJson(local.CalendarLinksForMember(self.ctx(), memberId))
+	})
+}
+
 // The daemon's params for a request on remote.
 func sidecarCalendarLinkParams(remote sidecarBackend, request *sidecarCalendarLinkRequest) *sidecar.DaemonCalendarLinkParams {
 	return &sidecar.DaemonCalendarLinkParams{
-		Network:  sidecarCalendarNetwork(remote),
-		Label:    request.Label,
-		Form:     request.Form,
-		Address:  request.Address,
-		Username: request.Username,
-		Secret:   request.Secret,
-		Egress:   request.Egress,
-		Pin:      request.Pin,
-		Calendar: request.Calendar,
-		Default:  request.Default,
+		Network:    sidecarCalendarNetwork(remote),
+		Label:      request.Label,
+		Form:       request.Form,
+		Address:    request.Address,
+		Username:   request.Username,
+		Secret:     request.Secret,
+		Egress:     request.Egress,
+		Pin:        request.Pin,
+		Calendar:   request.Calendar,
+		Default:    request.Default,
+		Connection: request.Connection,
 	}
 }
 
 // The core's args for a request, its secret a copy the caller clears.
 func sidecarCalendarLinkArgs(request *sidecarCalendarLinkRequest) *sidecar.CalendarLinkCheckArgs {
 	return &sidecar.CalendarLinkCheckArgs{
-		Label:    request.Label,
-		Form:     request.Form,
-		Address:  request.Address,
-		Username: request.Username,
-		Secret:   []byte(request.Secret),
-		Egress:   request.Egress,
-		Pin:      request.Pin,
-		Calendar: request.Calendar,
-		Default:  request.Default,
+		Label:      request.Label,
+		Form:       request.Form,
+		Address:    request.Address,
+		Username:   request.Username,
+		Secret:     []byte(request.Secret),
+		Egress:     request.Egress,
+		Pin:        request.Pin,
+		Calendar:   request.Calendar,
+		Default:    request.Default,
+		Connection: request.Connection,
 	}
 }
 
@@ -284,7 +323,10 @@ func (self *SidecarCalendar) SetLink(requestJson string) error {
 		}
 		args := sidecarCalendarLinkArgs(request)
 		defer clear(args.Secret)
-		_, err = local.SaveCalendarLink(self.ctx(), args, true)
+		err = self.linkListeners.mutate(func() error {
+			_, err := local.SaveCalendarLink(self.ctx(), args, true)
+			return err
+		})
 		if code := sidecarCalendarRefusalCode(err); code != "" {
 			return &sidecarCalendarRefusalError{code: code}
 		}
@@ -310,7 +352,10 @@ func (self *SidecarCalendar) RemoveLink(label string) error {
 			}
 			return sidecarCalendarAnswerError(answer)
 		}
-		_, err = local.RemoveCalendarLink(self.ctx(), label, true)
+		err = self.linkListeners.mutate(func() error {
+			_, err := local.RemoveCalendarLink(self.ctx(), label, true)
+			return err
+		})
 		if code := sidecarCalendarRefusalCode(err); code != "" {
 			return &sidecarCalendarRefusalError{code: code}
 		}
@@ -336,7 +381,10 @@ func (self *SidecarCalendar) SetDefault(label string) error {
 			}
 			return sidecarCalendarAnswerError(answer)
 		}
-		_, err = local.SetDefaultCalendarLink(self.ctx(), label, true)
+		err = self.linkListeners.mutate(func() error {
+			_, err := local.SetDefaultCalendarLink(self.ctx(), label, true)
+			return err
+		})
 		if code := sidecarCalendarRefusalCode(err); code != "" {
 			return &sidecarCalendarRefusalError{code: code}
 		}

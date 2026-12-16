@@ -35,12 +35,19 @@ var sidecarComponentNames = []string{
 
 // What NewSidecarLocal takes. json in the C ABI and js.
 type SidecarSettings struct {
-	// The instance (§5.9): a lowercase letter or digit, then up to 31 of those and dashes. Empty is "default".
+	// The instance (§5.9): a lowercase letter or digit, then up to 31 of those and dashes. Required for local iOS and
+	// Android hosts. On other hosts, empty takes UR_INSTANCE or the default.
 	Instance string `json:"instance,omitempty"`
 	// The directory of the instance's sealed state, absolute: the app's no-backup files directory on Android, its
 	// container on iOS. Required on the local backend; nothing in it is readable without the key store's wrap or
 	// the pass.
 	StateDir string `json:"state_dir,omitempty"`
+	// How long a local reopen may wait for the previous owner of StateDir. Zero takes the default.
+	StateDirCloseWaitMillis int64 `json:"state_dir_close_wait_millis,omitempty"`
+	// How long a phone's app role stays up for a picker after leaving the foreground. Zero takes the default.
+	ForegroundPauseGraceMillis int64 `json:"foreground_pause_grace_millis,omitempty"`
+	// Start a local phone's app role paused, for a cold open that will use an OS grant such as autofill.
+	InitiallyPaused bool `json:"initially_paused,omitempty"`
 	// The components the core attaches, by name: evs, mail, sockets, bridge and tls (§5.4). A name this sdk has not
 	// bound yet is refused, never dropped.
 	Components *StringList `json:"components,omitempty"`
@@ -59,8 +66,10 @@ type SidecarSettings struct {
 // The defaults: the default instance, no components, and the core's budget.
 func DefaultSidecarSettings() *SidecarSettings {
 	return &SidecarSettings{
-		Instance:   "default",
-		Components: NewStringList(),
+		Instance:                   "default",
+		Components:                 NewStringList(),
+		StateDirCloseWaitMillis:    3_000,
+		ForegroundPauseGraceMillis: 1_000,
 	}
 }
 
@@ -71,7 +80,7 @@ type SidecarResult struct {
 	// What the call names: a repo id, a send id, approval_pending:<id> while an outward action waits for a person's
 	// decision, or authority_pending:<proposal_id> while other AdminSet devices' cosigns are due.
 	Value string `json:"value,omitempty"`
-	// A REVOKE_ or EVS_ code, for a refusal that has one.
+	// The API or core's code for a refusal that has one.
 	Code string `json:"code,omitempty"`
 	// What went wrong, for a person. Never a token, a key or a secret (I-7).
 	Message string `json:"message,omitempty"`
@@ -101,6 +110,10 @@ func sidecarResultOf(value string, err error) *SidecarResult {
 	var revokeErr *sidecar.DeviceRevokeError
 	if errors.As(err, &revokeErr) {
 		return &SidecarResult{Code: revokeErr.Code, Message: revokeErr.Error()}
+	}
+	var mintRefusal *sidecarChildMintRefusal
+	if errors.As(err, &mintRefusal) {
+		return &SidecarResult{Code: mintRefusal.code, Message: mintRefusal.message}
 	}
 	return &SidecarResult{Message: err.Error()}
 }

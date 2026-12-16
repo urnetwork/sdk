@@ -5,7 +5,7 @@
 //	exit NAT      remoteUserNatProviderLocalUserNat, which egresses other clients' flows, holds the held bridge's hook,
 //	              the policy table of BridgePolicyProfileSdkProvider until C16, since an Opportunistic provider's
 //	              sources may be plaintext (§17.6's sdk exit NAT), and BridgePolicyProfileSdkHost's on a device that
-//	              hosts once its client's network's forwarding role takes the primary (EnableBridgeHosting, whose
+//	              hosts once its client's network's forwarding role takes the primary (the SDK's hosting gate, whose
 //	              provider client runs C16; BRIDGE-M8-01). A NAT built while a bridge is held takes the hook at
 //	              construction; a live NAT takes it through SetEgressHook when a bridge is first held, and gives it up
 //	              when none is, so the hook follows the holds and nothing else. A publish changes what the hook decides,
@@ -41,7 +41,7 @@ var errDeviceBridgeBrowser = errors.New("a browser device runs no device role: j
 // that order.
 func deviceBridgeRefusal(settings *DeviceLocalSettings, goos string) error {
 	switch {
-	case !settings.EnableBridge:
+	case !settings.enableBridge:
 		return errDeviceBridgeOff
 	case settings.HostedIncompatible:
 		return errDeviceBridgeHosted
@@ -98,17 +98,47 @@ func (self *DeviceLocal) installExitNatHook() {
 func (self *deviceLocalBridgeOwner) tunnelAvoidPrefixes() []netip.Prefix {
 	self.operationLock.Lock()
 	defer self.operationLock.Unlock()
-	if self.bridge == nil {
-		return nil
+	if self.pendingBridge != nil {
+		return slices.Clone(self.pendingTunnelExclusions)
 	}
-	status := self.bridge.Status()
-	prefixes := []netip.Prefix{}
+	return appendBridgeTunnelExclusions(nil, self.bridge)
+}
+
+func (self *deviceLocalBridgeOwner) forwardingTunnelExclusions() []netip.Prefix {
+	self.operationLock.Lock()
+	defer self.operationLock.Unlock()
+	return self.forwardingTunnelExclusionsWithLock()
+}
+
+// These already-held prefixes only exclude choices of tunnel address.
+func (self *deviceLocalBridgeOwner) forwardingTunnelExclusionsWithLock() []netip.Prefix {
+	prefixes := appendBridgeTunnelExclusions(nil, self.bridge)
+	for _, role := range self.others {
+		prefixes = appendBridgeTunnelExclusions(prefixes, role.bridge)
+	}
+	return prefixes
+}
+
+func appendBridgeTunnelExclusions(prefixes []netip.Prefix, bridge deviceBridgeOwned) []netip.Prefix {
+	if bridge == nil {
+		return prefixes
+	}
+	status := bridge.Status()
 	for _, block := range []netip.Prefix{status.Block, status.PreviousBlock} {
 		if block.IsValid() {
 			prefixes = append(prefixes, block)
 		}
 	}
-	return append(prefixes, self.bridge.Routes()...)
+	return append(prefixes, bridge.Routes()...)
+}
+
+// RandomLocalIpv4 excludes its whole /24. TakeLocalIpv4Address reserves one address.
+func deviceLocalTunnelAllocation(address netip.Addr, experimental bool) netip.Prefix {
+	bits := address.BitLen()
+	if experimental && address.Is4() {
+		bits = 24
+	}
+	return netip.PrefixFrom(address, bits).Masked()
 }
 
 // The tunnel's address in 10/8 (UseExperimentalTunnelAddress): connect.RandomLocalIpv4 over this device's local

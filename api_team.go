@@ -8,6 +8,8 @@ package sdk
 //	POST /network/team-create            teamCreate
 //	POST /network/team-checkout          teamCheckout
 //	POST /auth/network-switch            teamNetworkSwitch
+//	GET  /account/networks               teamNetworksFor
+//	GET  /network/team-settings          teamSettingsFor
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
@@ -36,7 +38,8 @@ package sdk
 // device's client token, and refuses with ErrNetworkCredentialRequired before sending where the Api holds none. A
 // refusal is connect's *HttpStatusError as it came: a 403 RolePermissionRefused leaves the person signed in, a 402
 // names the QuotaRefusal of a network outside the team tier, and a confirmed 401 rejects the network credential as any
-// admin call's does. The answers of create routes hold credentials shown once (an invite's bearer, an auth key, an
+// admin call's does. The member-bound variants send a captured credential through the same transport.
+// The answers of create routes hold credentials shown once (an invite's bearer, an auth key, an
 // OAuth client's secret, a SCIM bearer, a webhook's signing key, a switched network's sign-in token): nothing here
 // logs a body.
 
@@ -45,7 +48,63 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+
+	"github.com/urnetwork/connect"
 )
+
+// The network credential and installed transports of one member-bound call.
+type apiTeamMemberSession struct {
+	api         *Api
+	target      networkRenewalTarget
+	httpGetRaw  connect.HttpGetRawFunction
+	httpPostRaw connect.HttpPostRawFunction
+}
+
+// Reads the credential and transport bindings together. An installed device
+// can replace them together as part of its auth publication.
+func (self *Api) captureTeamMemberSession() *apiTeamMemberSession {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	return &apiTeamMemberSession{
+		api: self,
+		target: networkRenewalTarget{
+			byJwt:      self.networkByJwt,
+			generation: self.networkByJwtGeneration,
+			store:      self.networkByJwtStore,
+		},
+		httpGetRaw:  self.httpGetRaw,
+		httpPostRaw: self.httpPostRaw,
+	}
+}
+
+// Sends the captured credential over the installed GET or POST transport (a
+// nil body selects GET). The default is the same immutable client strategy
+// the ordinary API transport uses. The caller attributes any rejection.
+func (self *apiTeamMemberSession) send(ctx context.Context, requestUrl string, requestBody []byte) (result []byte, err error) {
+	defer func() {
+		if recover() != nil {
+			// The transport's panic can contain request details.
+			result, err = nil, errApiRequestFailed
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ctx = self.api.clientInfoContext(ctx)
+	byJwt := self.target.byJwt
+	switch {
+	case requestBody == nil && self.httpGetRaw != nil:
+		result, err = self.httpGetRaw(ctx, requestUrl, byJwt)
+	case requestBody == nil:
+		result, err = connect.HttpGetWithStrategyRaw(ctx, self.api.clientStrategy, requestUrl, byJwt)
+	case self.httpPostRaw != nil:
+		result, err = self.httpPostRaw(ctx, requestUrl, requestBody, byJwt)
+	default:
+		result, err = connect.HttpPostWithStrategyRaw(ctx, self.api.clientStrategy, requestUrl, requestBody, byJwt)
+	}
+	noteCantReachApiResult(err)
+	return result, err
+}
 
 // One GET of a team route with the Api's current credential, which requestByJwt replaces by the network credential.
 func (self *Api) teamGet(ctx context.Context, requestUrl string) ([]byte, error) {
@@ -82,18 +141,46 @@ func (self *Api) teamNetworkSwitch(ctx context.Context, requestBody []byte) ([]b
 	return self.teamPost(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
 }
 
+// GET /account/networks lists only the captured person's own sign-ins.
+func (self *Api) teamNetworksFor(ctx context.Context, session *apiTeamMemberSession) ([]byte, error) {
+	return session.send(ctx, self.apiUrl+"/account/networks", nil)
+}
+
+// GET /network/team-settings reads this team's nonsecret settings for the captured Owner or Admin.
+func (self *Api) teamSettingsFor(ctx context.Context, session *apiTeamMemberSession) ([]byte, error) {
+	return session.send(ctx, self.apiUrl+"/network/team-settings", nil)
+}
+
 // GET /network/members?after=<member_id>: a page of the team's members, the first for an empty after.
 func (self *Api) teamMembers(ctx context.Context, after string) ([]byte, error) {
+	return self.teamMembersFor(ctx, after, nil)
+}
+
+// Reads a members page with the captured session when one is supplied.
+func (self *Api) teamMembersFor(ctx context.Context, after string, session *apiTeamMemberSession) ([]byte, error) {
 	query := url.Values{}
 	if after != "" {
 		query.Set("after", after)
 	}
-	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/members", self.apiUrl), query))
+	requestUrl := teamRequestUrl(fmt.Sprintf("%s/network/members", self.apiUrl), query)
+	if session != nil {
+		return session.send(ctx, requestUrl, nil)
+	}
+	return self.teamGet(ctx, requestUrl)
 }
 
 // POST /network/member-invite {email, role, expire_days}.
 func (self *Api) teamInvite(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-invite", self.apiUrl), requestBody)
+	return self.teamInviteFor(ctx, requestBody, nil)
+}
+
+// Sends an invitation with the captured session when one is supplied.
+func (self *Api) teamInviteFor(ctx context.Context, requestBody []byte, session *apiTeamMemberSession) ([]byte, error) {
+	requestUrl := fmt.Sprintf("%s/network/member-invite", self.apiUrl)
+	if session != nil {
+		return session.send(ctx, requestUrl, requestBody)
+	}
+	return self.teamPost(ctx, requestUrl, requestBody)
 }
 
 // POST /network/member-invite-accept {invite_bearer}: the invitee's own sign-in joins the team. The body holds the

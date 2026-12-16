@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -62,6 +63,8 @@ type sidecarLocalOptions struct {
 	searchFreeByteCount func(dir string) (uint64, error)
 	// The clock a background window's deadline is read on. Nil: time.Now.
 	searchNow func() time.Time
+	// When a reopen has found the previous owner and is about to wait, if set.
+	stateDirWaiting func()
 }
 
 // The factory of name: a test's in place of the registry's.
@@ -74,7 +77,7 @@ func (self *sidecarLocalOptions) componentFactoryOf(name string) (sidecarCompone
 
 // A host whose credential scan a test set (sidecarLocalOptions.hostCredentialStores).
 type sdkSidecarScannedHost struct {
-	*sdkSidecarHost
+	*sdkSidecarLifecycleHost
 	stores func() []sidecar.SidecarHostCredentialStore
 }
 
@@ -90,15 +93,29 @@ type Sidecar struct {
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
 	events         *sidecarEventDispatch
+	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
+	// backend, whose components never change
+	componentsNotify *sidecarComponentsNotify
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class
 	hostClass *sidecarHostClass
 	// closed once Close's teardown has finished
 	closeDone chan struct{}
+	// holds the local state directory through the end of teardown
+	stateDirOwner *sidecarStateDirOwner
+	// tracks local work admitted before Close that can still write to the state directory
+	localWork sync.WaitGroup
+	// keeps the host's token session changes in the order the SDK enrolls clients
+	enrollmentLock sync.Mutex
 	// held across one build of the waiting components, so a second waits for the first to finish: an
 	// EnrollWithDevice that returns finds them built, whichever started them. Taken before stateLock, never inside it.
 	deferredBuildLock sync.Mutex
+	// Serializes the app's reports to the local core and to its search and Harness surfaces.
+	foregroundLock     sync.Mutex
+	foregroundReported bool
+	foreground         bool
+	foregroundHarness  *SidecarHarness
 
 	stateLock sync.Mutex
 	local     *sidecar.Sidecar
@@ -157,10 +174,21 @@ type Sidecar struct {
 	connections   *SidecarConnections
 	listeners     *SidecarListeners
 	autoApprovals *SidecarAutoApprovals
+
+	// The remote harness controller, made at the first RemoteHarnesses call.
+	remoteHarnesses *SidecarRemoteHarnesses
+	// The person's programs (sidecar_programs.go), made at the first Programs call.
+	programs *SidecarPrograms
+
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
 	// the Account and Team screens' view controller (sidecar_team.go), made at the first Team and closed with the Sidecar
 	team *SidecarTeam
+	// the Connected apps controller, made at the first ConnectedApps and closed with the Sidecar
+	connectedApps *SidecarConnectedApps
+	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
+	// Sidecar
+	tlsSignIn *SidecarTlsSignIn
 	// the app process's support log ring on the local backend (sidecar_support.go), nil on the remote one or where
 	// none opens
 	supportLog *sidecarSupportLog
@@ -172,6 +200,7 @@ type Sidecar struct {
 
 // A Sidecar on the local backend: the instance under settings' StateDir, the app's keyStore wrapping U, networkSpace's
 // service urls, and settings' components by name. presenceSigner may be nil, in which case another device approves.
+// A StateDir still in use past the configured close wait returns SidecarCodeStateDirBusy and may be retried.
 func NewSidecarLocal(networkSpace *NetworkSpace, keyStore SidecarKeyStore, presenceSigner SidecarPresenceSigner, settings *SidecarSettings) (*Sidecar, error) {
 	return traceWithReturnError(func() (*Sidecar, error) {
 		return newSidecarLocal(context.Background(), networkSpace, keyStore, presenceSigner, settings, &sidecarLocalOptions{})
@@ -192,6 +221,15 @@ func newSidecarLocal(
 	}
 	if keyStore == nil {
 		return nil, errors.New("a local sidecar needs the app's key store")
+	}
+	if settings != nil && settings.Instance == "" {
+		class, err := sidecarHostClassOf(settings.HostClass)
+		if err != nil {
+			return nil, err
+		}
+		if class.name == SidecarHostClassIos || class.name == SidecarHostClassAndroid {
+			return nil, errors.New("a local mobile sidecar needs an explicit instance name")
+		}
 	}
 	settings, err := checkedSidecarSettingsWith(settings, options.backend == nil, options.componentFactoryOf)
 	if err != nil {
@@ -215,12 +253,24 @@ func newSidecarLocal(
 		options.adjustCoreSettings(coreSettings)
 	}
 
+	closeDone := make(chan struct{})
+	var stateDirOwner *sidecarStateDirOwner
 	backend := options.backend
 	if backend == nil {
+		// The backend makes the directory if necessary. Reserve its identity before opening or sweeping any state.
 		backend, err = sidecar.NewSidecarOsBackend(settings.StateDir)
 		if err != nil {
 			return nil, err
 		}
+		stateDirOwner, err = claimSidecarStateDir(ctx, settings, closeDone, options.stateDirWaiting)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if stateDirOwner != nil {
+				stateDirOwner.finish()
+			}
+		}()
 	}
 	keyStoreAdapter := newSidecarKeyStoreAdapter(keyStore)
 	// §28.7's support log, which the core writes through (sidecar_support.go)
@@ -239,15 +289,13 @@ func newSidecarLocal(
 	}
 	// the ring writes once the instance has opened: nothing reaches the state directory while it is locked or failed
 	supportLog.startWhenOpen(cancelCtx, instance)
-	var networkId *sidecar.Id
-	if records := instance.Networks(); 0 < len(records) {
-		// one network a Sidecar until several networks land (CORE-M6-01)
-		networkId = &records[0].NetworkId
-	}
+	// one network a Sidecar until several networks land (CORE-M6-01), or the one that started over (sidecar_start_over.go)
+	networkId := sidecarHostNetworkId(instance)
 	host := &sdkSidecarHost{store: instance.Store(networkId), keyStore: keyStoreAdapter}
-	var coreHost sidecar.SidecarHost = host
+	lifecycleHost := &sdkSidecarLifecycleHost{sdkSidecarHost: host, foreground: hostClass.foregroundSettings(settings)}
+	var coreHost sidecar.SidecarHost = lifecycleHost
 	if options.hostCredentialStores != nil {
-		coreHost = &sdkSidecarScannedHost{sdkSidecarHost: host, stores: options.hostCredentialStores}
+		coreHost = &sdkSidecarScannedHost{sdkSidecarLifecycleHost: lifecycleHost, stores: options.hostCredentialStores}
 	}
 	local, err := sidecar.NewSidecar(cancelCtx, coreHost, nil, coreSettings)
 	if err != nil {
@@ -255,6 +303,11 @@ func newSidecarLocal(
 		supportLog.close()
 		cancel()
 		return nil, err
+	}
+	searchHost.core = local
+	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
+	if hostClass.foregroundOnly {
+		local.SetForeground(!settings.InitiallyPaused)
 	}
 
 	eventSettings := options.eventSettings
@@ -275,10 +328,13 @@ func newSidecarLocal(
 		settings:           settings,
 		presenceSigner:     presenceSigner,
 		events:             newSidecarEventDispatch(cancelCtx, eventSettings),
+		componentsNotify:   newSidecarComponentsNotify(cancelCtx),
 		host:               host,
 		hostClass:          hostClass,
 		searchHost:         searchHost,
-		closeDone:          make(chan struct{}),
+		foregroundReported: hostClass.foregroundOnly && settings.InitiallyPaused,
+		closeDone:          closeDone,
+		stateDirOwner:      stateDirOwner,
 		local:              local,
 		instance:           instance,
 		components:         map[string]sidecar.SidecarComponent{},
@@ -287,12 +343,18 @@ func newSidecarLocal(
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
 	}
+	stateDirOwner = nil // Close now owns release, including after a failed component startup.
+	ready := false
+	defer func() {
+		if !ready {
+			self.Close()
+		}
+	}()
 	self.removeEventCallback = local.AddEventCallback(self.events.offer)
 	// whatever components the app names, the network's label table, which every zone the core's DnsClient fetches
 	// writes, and the zone's hints, from the core's first client generation on (the core's dns component, §12.5's
 	// label row), as ur daemon adds it to each network's Sidecar; the core closes it with itself
 	if _, err := local.AddComponent(local.NewDnsComponent()); err != nil {
-		self.Close()
 		return nil, fmt.Errorf("the dns component: %w", err)
 	}
 	// D-TRUST-9's zone watch on a host class that stays up, as ur daemon adds it beside the dns component and as that
@@ -300,7 +362,6 @@ func newSidecarLocal(
 	if watch := newSidecarDnsWatchComponent(local, hostClass, options.dnsWatchSettings); watch != nil {
 		if _, err := local.AddComponent(watch); err != nil {
 			watch.Close()
-			self.Close()
 			return nil, fmt.Errorf("the zone watch: %w", err)
 		}
 	}
@@ -312,14 +373,15 @@ func newSidecarLocal(
 				self.deferredComponents = append(self.deferredComponents, name)
 				continue
 			}
-			self.Close()
 			return nil, fmt.Errorf("component %s: %w", name, err)
 		}
 	}
 	// the key store's wrap of U, as ur daemon opens it at start. A store that is locked, failed or lost creates
 	// nothing and leaves the core Locked or Unenrolled(keystore_lost); the app calls Unlock("") once it can answer
 	local.Unlock(nil)
+	self.localWork.Add(1)
 	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
+	ready = true
 	return self, nil
 }
 
@@ -328,11 +390,15 @@ func newSidecarLocal(
 // identity with no EnrollWithDevice to build them, and a component that needs the identity, tls among them, waits for
 // it (TLS-M8-01). A first enrollment builds them in EnrollWithDevice as well; whichever comes second finds none left.
 func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar, built func()) {
-	if _, err := awaitSidecarIdentity(self.ctx, local); err != nil {
-		return
-	}
-	self.addDeferredComponents(local)
-	if built != nil {
+	didBuild := func() bool {
+		defer self.localWork.Done()
+		if _, err := awaitSidecarIdentity(self.ctx, local); err != nil {
+			return false
+		}
+		self.addDeferredComponents(local)
+		return true
+	}()
+	if didBuild && built != nil {
 		built()
 	}
 }
@@ -365,7 +431,9 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 
 // Builds and attaches each component that waited for the enrollment, once EnrollWithDevice has enrolled the core. One
 // that still refuses waits on for the next enrollment, its wrapper answering unavailable meanwhile, and the enrollment
-// stands: it answers the names that wait. A build already running finishes before this one looks.
+// stands: it answers the names that wait. A build already running finishes before this one looks. Each attachment is
+// offered to the components listeners once addComponent has published it, so a listener told of it reads it attached
+// (AN-51); the constructor's attachments come before the app holds the Sidecar and offer nothing.
 func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	self.deferredBuildLock.Lock()
 	defer self.deferredBuildLock.Unlock()
@@ -385,6 +453,8 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	for _, name := range names {
 		if err := self.addComponent(local, name); err != nil {
 			waiting = append(waiting, name)
+		} else if self.componentsNotify != nil {
+			self.componentsNotify.offer()
 		}
 	}
 	if 0 < len(waiting) {
@@ -415,12 +485,15 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 		return nil, errors.New("a local sidecar needs settings")
 	}
 	checked := &SidecarSettings{
-		Instance:              settings.Instance,
-		StateDir:              settings.StateDir,
-		Components:            NewStringList(),
-		MemoryBudgetByteCount: settings.MemoryBudgetByteCount,
-		HostClass:             settings.HostClass,
-		DaemonSocketDir:       settings.DaemonSocketDir,
+		Instance:                   settings.Instance,
+		StateDir:                   settings.StateDir,
+		StateDirCloseWaitMillis:    settings.StateDirCloseWaitMillis,
+		ForegroundPauseGraceMillis: settings.ForegroundPauseGraceMillis,
+		InitiallyPaused:            settings.InitiallyPaused,
+		Components:                 NewStringList(),
+		MemoryBudgetByteCount:      settings.MemoryBudgetByteCount,
+		HostClass:                  settings.HostClass,
+		DaemonSocketDir:            settings.DaemonSocketDir,
 	}
 	if _, err := sidecarHostClassOf(settings.HostClass); err != nil {
 		return nil, err
@@ -432,6 +505,18 @@ func checkedSidecarSettingsWith(settings *SidecarSettings, needsStateDir bool, f
 	checked.Instance = instance
 	if needsStateDir && (settings.StateDir == "" || !filepath.IsAbs(settings.StateDir)) {
 		return nil, errors.New("a local sidecar's StateDir must be an absolute directory")
+	}
+	if checked.StateDirCloseWaitMillis < 0 || math.MaxInt64/int64(time.Millisecond) < checked.StateDirCloseWaitMillis {
+		return nil, errors.New("a sidecar's StateDir close wait is out of range")
+	}
+	if checked.StateDirCloseWaitMillis == 0 {
+		checked.StateDirCloseWaitMillis = DefaultSidecarSettings().StateDirCloseWaitMillis
+	}
+	if checked.ForegroundPauseGraceMillis < 0 || math.MaxInt64/int64(time.Millisecond) < checked.ForegroundPauseGraceMillis {
+		return nil, errors.New("a sidecar's foreground grace is out of range")
+	}
+	if checked.ForegroundPauseGraceMillis == 0 {
+		checked.ForegroundPauseGraceMillis = DefaultSidecarSettings().ForegroundPauseGraceMillis
 	}
 	if settings.MemoryBudgetByteCount < 0 {
 		return nil, errors.New("a sidecar's memory budget must not be negative")
@@ -514,6 +599,8 @@ func (self *Sidecar) Close() {
 		var approvals *SidecarApprovals
 		var search *SidecarSearch
 		var team *SidecarTeam
+		var connectedApps *SidecarConnectedApps
+		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
@@ -529,6 +616,8 @@ func (self *Sidecar) Close() {
 			approvals = self.approvals
 			search = self.search
 			team = self.team
+			connectedApps = self.connectedApps
+			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			return false
 		}()
@@ -539,6 +628,10 @@ func (self *Sidecar) Close() {
 			removeEventCallback()
 		}
 		self.events.close()
+		// nor does a components change (sidecar_component_state.go)
+		if self.componentsNotify != nil {
+			self.componentsNotify.close()
+		}
 		// no repo change reaches a listener after Close returns, as no event does
 		if evs != nil {
 			evs.close()
@@ -563,6 +656,13 @@ func (self *Sidecar) Close() {
 		if team != nil {
 			team.close()
 		}
+		if connectedApps != nil {
+			connectedApps.close()
+		}
+		// and no sign-in state reaches a listener after it, a write in flight answering closed
+		if tlsSignIn != nil {
+			tlsSignIn.close()
+		}
 		// and each compute wrapper its area gives a close ends what it holds (§15.3)
 		for _, wrapper := range computeWrappers {
 			if closer, ok := wrapper.(sidecarComputeWrapperCloser); ok {
@@ -581,9 +681,11 @@ func (self *Sidecar) Close() {
 		}
 		local.Close()
 		go func() {
-			defer close(self.closeDone)
+			defer self.finishClose()
 			// the instance outlives the run loop, which seals its last writes through it
 			local.CloseAndWait(context.Background())
+			self.cancel()
+			self.localWork.Wait()
 			instance.Close()
 			// the app's stop, recorded once the core can write nothing more (sidecar_support.go)
 			self.supportLog.close()
@@ -593,7 +695,6 @@ func (self *Sidecar) Close() {
 					session.close()
 				}
 			}
-			self.cancel()
 		}()
 	})
 }
@@ -629,6 +730,12 @@ type sidecarComputeArgs struct {
 	ctx    context.Context
 	local  *sidecar.Sidecar
 	remote sidecarBackend
+	// The most recent app-wide report, when a new local Harness joins after that report.
+	foreground *bool
+	// The local app's events context retires Work before core teardown.
+	harnessWorkCtx context.Context
+	// The owner's close flag also fences admission while event removal is in progress.
+	harnessWorkClosed func() bool
 }
 
 // This Sidecar's args, read under stateLock.
@@ -658,6 +765,8 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.connections, self.connections != nil)
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
+	add(self.remoteHarnesses, self.remoteHarnesses != nil)
+	add(self.programs, self.programs != nil)
 	return wrappers
 }
 
@@ -677,14 +786,54 @@ func sidecarComputeWrapperOf[T any](self *Sidecar, slot **T, newWrapper func(arg
 // (sidecar_harness.go).
 func (self *Sidecar) NewHarness(settingsJson string) (*SidecarHarness, error) {
 	return traceWithReturnError(func() (*SidecarHarness, error) {
-		return newSidecarHarness(self.computeArgs(), settingsJson)
+		self.foregroundLock.Lock()
+		defer self.foregroundLock.Unlock()
+		args := self.computeArgs()
+		if args.local != nil && self.events != nil {
+			args.harnessWorkCtx = self.events.ctx
+			args.harnessWorkClosed = func() bool {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				return self.closed
+			}
+		}
+		if self.foregroundReported && args.local != nil {
+			foreground := self.foreground
+			args.foreground = &foreground
+		}
+		harness, err := newSidecarHarness(args, settingsJson)
+		if err == nil && args.local != nil {
+			self.foregroundHarness = harness
+		}
+		return harness, err
 	})
+}
+
+// The member's remote harnesses (§7.10 and §15.3, sidecar_remote_harnesses.go).
+func (self *Sidecar) RemoteHarnesses() *SidecarRemoteHarnesses {
+	remoteHarnesses, _ := traceWithReturn(func() *SidecarRemoteHarnesses {
+		return sidecarComputeWrapperOf(self, &self.remoteHarnesses, newSidecarRemoteHarnesses)
+	})
+	return remoteHarnesses
+}
+
+// The person's programs: the list, a program's page, Run, Stop and Favorite, and the shell of export, import, trust,
+// share and schedule (DESIGN-COMPUTE §29.6, §15.3; sidecar_programs.go).
+func (self *Sidecar) Programs() *SidecarPrograms {
+	programs, _ := traceWithReturn(func() *SidecarPrograms {
+		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
+	})
+	return programs
 }
 
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
 func (self *Sidecar) Compute() *SidecarCompute {
 	compute, _ := traceWithReturn(func() *SidecarCompute {
-		return sidecarComputeWrapperOf(self, &self.compute, newSidecarCompute)
+		return sidecarComputeWrapperOf(self, &self.compute, func(args *sidecarComputeArgs) *SidecarCompute {
+			compute := newSidecarCompute(args)
+			compute.owner = self
+			return compute
+		})
 	})
 	return compute
 }
@@ -713,10 +862,19 @@ func (self *Sidecar) OpenSsh(host string, user string, cols int, rows int, liste
 	})
 }
 
-// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go).
+// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go). A wrapper first made
+// after Close took the wrappers it ends admits no listener, since the Sidecar's ctx can outlive Close until the core's
+// teardown ends.
 func (self *Sidecar) Agents() *SidecarAgents {
 	agents, _ := traceWithReturn(func() *SidecarAgents {
-		return sidecarComputeWrapperOf(self, &self.agents, newSidecarAgents)
+		return sidecarComputeWrapperOf(self, &self.agents, func(args *sidecarComputeArgs) *SidecarAgents {
+			agents := newSidecarAgents(args)
+			// under stateLock, where Close sets closed and takes the wrappers
+			if self.closed {
+				agents.cancelListeners()
+			}
+			return agents
+		})
 	})
 	return agents
 }
@@ -724,7 +882,9 @@ func (self *Sidecar) Agents() *SidecarAgents {
 // The person's calendar links and events (§15.3, §23; sidecar_calendar.go).
 func (self *Sidecar) Calendar() *SidecarCalendar {
 	calendar, _ := traceWithReturn(func() *SidecarCalendar {
-		return sidecarComputeWrapperOf(self, &self.calendar, newSidecarCalendar)
+		return sidecarComputeWrapperOf(self, &self.calendar, func(args *sidecarComputeArgs) *SidecarCalendar {
+			return newSidecarCalendar(args, self)
+		})
 	})
 	return calendar
 }
@@ -732,7 +892,9 @@ func (self *Sidecar) Calendar() *SidecarCalendar {
 // The member's connected services (§15.3, §25; sidecar_connections.go).
 func (self *Sidecar) Connections() *SidecarConnections {
 	connections, _ := traceWithReturn(func() *SidecarConnections {
-		return sidecarComputeWrapperOf(self, &self.connections, newSidecarConnections)
+		return sidecarComputeWrapperOf(self, &self.connections, func(args *sidecarComputeArgs) *SidecarConnections {
+			return newSidecarConnections(args, self)
+		})
 	})
 	return connections
 }

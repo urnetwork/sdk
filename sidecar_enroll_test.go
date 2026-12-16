@@ -182,3 +182,90 @@ func TestEnrollWithDeviceKeepsNothingFromARefusedMint(t *testing.T) {
 	}
 
 }
+
+type testSidecarEnrollmentDevice struct {
+	Device
+	api *Api
+}
+
+func (self *testSidecarEnrollmentDevice) GetApi() *Api {
+	return self.api
+}
+
+func TestEnrollWithDeviceReturnsApiRefusalDetails(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	_, coreUrl := newTestCoreServer(t)
+	local := openTestEnrollingSidecar(t, world, coreUrl)
+	deviceToken := dpopTestClientToken(t)
+	childToken := testSidecarChildToken(t, credentialTestNetworkId, sidecar.NewId().String(), 0)
+	for _, test := range []struct {
+		status  int
+		wire    any
+		refusal AuthNetworkClientError
+		code    string
+		message string
+	}{
+		{refusal: AuthNetworkClientError{Code: "not_preview", Message: "This network cannot hold sidecar clients yet."},
+			code: "not_preview", message: "This network cannot hold sidecar clients yet."},
+		{refusal: AuthNetworkClientError{Code: "upgrade_required", Message: "A plan upgrade is required."},
+			code: "upgrade_required", message: "A plan upgrade is required."},
+		{refusal: AuthNetworkClientError{Code: "client_limit_exceeded", Message: "This network holds too many clients."},
+			code: "client_limit_exceeded", message: "This network holds too many clients."},
+		{refusal: AuthNetworkClientError{Code: "future_refusal", Message: "A new API refusal.", UpgradeRequired: true},
+			code: "future_refusal", message: "A new API refusal."},
+		{refusal: AuthNetworkClientError{ClientLimitExceeded: true, UpgradeRequired: true, Message: "Upgrade to make room."},
+			code: "upgrade_required", message: "Upgrade to make room."},
+		{refusal: AuthNetworkClientError{ClientLimitExceeded: true},
+			code: "client_limit_exceeded", message: "the network has no room for another client"},
+		{refusal: AuthNetworkClientError{Message: "A refusal without a code."}, message: "A refusal without a code."},
+		{refusal: AuthNetworkClientError{Code: deviceToken, Message: deviceToken}, message: "api refused the sidecar's client"},
+		{status: http.StatusForbidden, refusal: AuthNetworkClientError{Code: "another_refusal", Message: "A forbidden mint."},
+			code: "another_refusal", message: "A forbidden mint."},
+		{status: http.StatusTooManyRequests, refusal: AuthNetworkClientError{ClientLimitExceeded: true, Message: "Try again later."},
+			code: "client_limit_exceeded", message: "Try again later."},
+		{status: http.StatusConflict, wire: map[string]string{"code": "session_limit_reached", "error": "Too many active sessions."},
+			code: "session_limit_reached", message: "Too many active sessions."},
+		{status: http.StatusPaymentRequired, wire: map[string]string{"error": "Upgrade to continue."},
+			code: "upgrade_required", message: "Upgrade to continue."},
+		{status: http.StatusPaymentRequired, wire: map[string]string{"error": "Cannot use " + childToken, "by_client_jwt": childToken},
+			code: "upgrade_required", message: "the network is at its plan's client limit"},
+		{status: http.StatusPaymentRequired, refusal: AuthNetworkClientError{Message: "This request needs an upgrade."},
+			code: "upgrade_required", message: "This request needs an upgrade."},
+		{status: http.StatusPaymentRequired, refusal: AuthNetworkClientError{ClientLimitExceeded: true, Message: "The cap still applies."},
+			code: "client_limit_exceeded", message: "The cap still applies."},
+		{status: http.StatusPaymentRequired, wire: "old payment required", code: "upgrade_required", message: "the network is at its plan's client limit"},
+		{status: http.StatusServiceUnavailable, wire: map[string]string{"code": "session_state_unavailable", "error": "The session store is unavailable."},
+			code: "session_state_unavailable", message: "The session store is unavailable."},
+		{status: http.StatusServiceUnavailable, refusal: AuthNetworkClientError{Code: "temporarily_unavailable", Message: "Please try again."},
+			code: "temporarily_unavailable", message: "Please try again."},
+		{status: http.StatusBadGateway, wire: deviceToken, message: "api refused the sidecar's client (HTTP 502)"},
+	} {
+		if test.status == 0 {
+			test.status = http.StatusOK
+		}
+		if test.wire == nil {
+			test.wire = &sidecarChildMintResult{Error: &test.refusal}
+		}
+		deviceServer := newTestSessionServer(func(request testSessionRequest) (int, any) {
+			return test.status, test.wire
+		})
+		ctx, api := newTestApi(t, deviceServer)
+		api.SetByJwt(deviceToken)
+		callback, results := testSidecarResultCallback()
+		local.EnrollWithDevice(&testSidecarEnrollmentDevice{api: api}, callback)
+		select {
+		case result := <-results:
+			if result.Ok || result.Value != "" || result.Code != test.code || result.Message != test.message {
+				t.Errorf("wrong refusal for expected code %q", test.code)
+			}
+		case <-ctx.Done():
+			t.Fatalf("no callback for expected code %q", test.code)
+		}
+		if requests := deviceServer.seen(); len(requests) != 1 || requests[0].path != "/network/auth-client" {
+			t.Fatal("a refused mint attempted another API action")
+		}
+	}
+	if local.host.TokenSource() != nil || local.Core().Identity() != nil || len(local.instance.Networks()) != 0 {
+		t.Fatal("a refused enrollment left state")
+	}
+}

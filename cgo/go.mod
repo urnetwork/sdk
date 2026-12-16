@@ -1,6 +1,6 @@
 module github.com/urnetwork/sdk/cgo
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/urnetwork/connect v0.0.0
@@ -120,11 +120,11 @@ require (
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
@@ -167,6 +167,8 @@ replace github.com/mjl-/mox => ../../sidecar/third_party/mox
 replace github.com/google/go-tdx-guest => ../../sidecar/third_party/go-tdx-guest
 
 replace github.com/google/go-sev-guest => ../../sidecar/third_party/go-sev-guest
+
+replace github.com/google/logger => ../../sidecar/third_party/logger
 
 // sidecar's vendored copy of rrule-go v1.8.2, which its root expands calendars' recurrences with, repeated as the
 // forks above are (sidecar/third_party/rrule-go/URNETWORK.md, QD-1469).

@@ -77,6 +77,10 @@ func (self *Sidecar) Unlock(passphrase string, callback SidecarResultCallback) {
 				case local == nil:
 					return sidecarResultOf("", sidecar.ErrSidecarClosed), nil
 				}
+				if !self.beginLocalWork() {
+					return sidecarResultOf("", sidecar.ErrSidecarClosed), nil
+				}
+				defer self.localWork.Done()
 				var pass []byte
 				if passphrase != "" {
 					pass = []byte(passphrase)

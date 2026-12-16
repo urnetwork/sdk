@@ -305,7 +305,7 @@ func TestForwardingChannelCarriesNoPrivateKey(t *testing.T) {
 		}
 	}
 	keys := &bridge.ForwardingKeys{}
-	if err := proto.Unmarshal(reply.Keys, keys); err != nil || len(keys.GetForwardPublicKey()) != 32 {
+	if err := proto.Unmarshal(reply.Keys, keys); err != nil || len(keys.GetForwardPublicKey()) != bridge.SigningPublicKeySize {
 		t.Errorf("the keys answer decodes as %v, %v", keys, err)
 	}
 }

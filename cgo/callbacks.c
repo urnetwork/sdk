@@ -743,6 +743,13 @@ void urnet_invoke_get_referral_network(urnet_get_referral_network_cb cb, void* u
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_get_sidecar_availability(urnet_get_sidecar_availability_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_get_transfer_stats(urnet_get_transfer_stats_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -1352,6 +1359,20 @@ void urnet_invoke_sidecar_approval(urnet_sidecar_approval_cb cb, void* user_data
 	cb(user_data, pending_json);
 }
 
+void urnet_invoke_sidecar_areas(urnet_sidecar_areas_cb cb, void* user_data, const char* areas_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, areas_json);
+}
+
+void urnet_invoke_sidecar_badges(urnet_sidecar_badges_cb cb, void* user_data, const char* badges_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, badges_json);
+}
+
 void urnet_invoke_sidecar_burner(urnet_sidecar_burner_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
@@ -1364,6 +1385,41 @@ void urnet_invoke_sidecar_bytes(urnet_sidecar_bytes_cb cb, void* user_data, cons
 		return;
 	}
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_calendar(urnet_sidecar_calendar_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_compute(urnet_sidecar_compute_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_connect(urnet_sidecar_connect_cb cb, void* user_data, const char* result_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json);
+}
+
+void urnet_invoke_sidecar_connected_apps(urnet_sidecar_connected_apps_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sidecar_directory(urnet_sidecar_directory_cb cb, void* user_data, const char* page_json) {
@@ -1527,6 +1583,34 @@ char* urnet_invoke_sidecar_presence_signer_sign_with_presence(urnet_sidecar_pres
 	return cb(user_data, message_base64);
 }
 
+void urnet_invoke_sidecar_program_status(urnet_sidecar_program_status_cb cb, void* user_data, const char* status_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, status_json);
+}
+
+void urnet_invoke_sidecar_programs(urnet_sidecar_programs_cb cb, void* user_data, const char* change_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, change_json);
+}
+
+void urnet_invoke_sidecar_recovery_result(urnet_sidecar_recovery_result_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_remote_harnesses(urnet_sidecar_remote_harnesses_cb cb, void* user_data, const char* change_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, change_json);
+}
+
 void urnet_invoke_sidecar_repo_change(urnet_sidecar_repo_change_cb cb, void* user_data, const char* change_json) {
 	if (cb == 0) {
 		return;
@@ -1590,7 +1674,28 @@ void urnet_invoke_sidecar_support_notification(urnet_sidecar_support_notificatio
 	cb(user_data, notification_json);
 }
 
+void urnet_invoke_sidecar_support_send(urnet_sidecar_support_send_cb cb, void* user_data, const char* answer_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, answer_json, err_param);
+}
+
+void urnet_invoke_sidecar_support_state(urnet_sidecar_support_state_cb cb, void* user_data, const char* state_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, state_json);
+}
+
 void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
+void urnet_invoke_sidecar_tls_sign_in(urnet_sidecar_tls_sign_in_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
 	}
@@ -1847,6 +1952,13 @@ void urnet_invoke_sn_top_me(urnet_sn_top_me_cb cb, void* user_data, const char* 
 		return;
 	}
 	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sn_top_standing(urnet_sn_top_standing_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
 }
 
 void urnet_invoke_sn_validate_wallet(urnet_sn_validate_wallet_cb cb, void* user_data, const char* result_json, const char* err_param) {

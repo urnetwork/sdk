@@ -58,6 +58,7 @@ func (self *pageNetwork) closeReplica() {
 	if replica != nil {
 		replica.Close()
 	}
+	self.supportLog.Close()
 }
 
 // Reads require this identity's active browser admission. The HTTP leg and a
@@ -91,14 +92,21 @@ func (self *pageNetwork) pageApprovals() (*sidecar.PageApprovalChannel, error) {
 	if self.closed || self.replica == nil {
 		return nil, sidecar.ErrSidecarClosed
 	}
-	if self.approvals == nil {
-		approvals, err := self.replica.OpenPageApprovals(self.ctx, nil)
-		if err != nil {
-			return nil, err
-		}
-		self.approvals = approvals
+	if approvals := self.approvals; approvals != nil {
+		return approvals, nil
 	}
-	return self.approvals, nil
+	// Capture this enrollment before verifying the channel. Latching it under replicaLock keeps explicit close from
+	// overtaking the capture. The support writer does all store I/O on its own goroutine.
+	attachSupportLog := self.supportLog.PrepareAttach(self.local.LocalStore())
+	approvals, err := self.replica.OpenPageApprovals(self.ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if attachSupportLog != nil {
+		attachSupportLog()
+	}
+	self.approvals = approvals
+	return approvals, nil
 }
 
 func (self *pageNetwork) sharedMailbox() (sidecar.Id, bool) {

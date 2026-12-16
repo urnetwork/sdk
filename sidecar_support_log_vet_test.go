@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -20,10 +19,14 @@ import (
 // calls of the constructors that code declares, read from the root's registry, so no string reaches the app's ring that
 // the registry did not declare.
 func TestSupportLogWritesHereAreDeclared(t *testing.T) {
-	// the Go name of each code, as the generator spells it
-	codes := map[string]sidecar.SupportLogCode{}
+	// Spell each code and its field constructors exactly as their component's generated part spells them.
+	codeFields := map[string]map[string]bool{}
 	for _, code := range sidecar.SupportLogCodes() {
-		codes["SupportLogCode"+testSupportLogCamel(strings.ReplaceAll(code.String(), ".", "_"))] = code
+		fields := map[string]bool{}
+		for _, field := range code.FieldNames() {
+			fields["SupportLogField"+testSupportLogCamel(field)] = true
+		}
+		codeFields["SupportLogCode"+testSupportLogCamel(strings.ReplaceAll(code.String(), ".", "_"))] = fields
 	}
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -52,7 +55,7 @@ func TestSupportLogWritesHereAreDeclared(t *testing.T) {
 			}
 			writes += 1
 			at := fileSet.Position(call.Pos())
-			code, declared := codes[codeName]
+			fields, declared := codeFields[codeName]
 			if !declared {
 				t.Errorf("%s: a support log write names %s, which the registry does not declare", at, codeName)
 				return true
@@ -67,7 +70,7 @@ func TestSupportLogWritesHereAreDeclared(t *testing.T) {
 				if ok {
 					constructor = testSupportLogName(fieldCall.Fun)
 				}
-				if !ok || !strings.HasPrefix(constructor, "SupportLogField") || !code.Declares(testSupportLogSnake(strings.TrimPrefix(constructor, "SupportLogField"))) {
+				if !ok || !fields[constructor] {
 					t.Errorf("%s: %s's write passes a field that is no constructor it declares", at, codeName)
 					continue
 				}
@@ -114,19 +117,4 @@ func testSupportLogCamel(name string) string {
 		}
 	}
 	return strings.Join(parts, "")
-}
-
-// AutoSpawned as auto_spawned, the registry's spelling of a constructor's field.
-func testSupportLogSnake(name string) string {
-	snake := strings.Builder{}
-	for i, r := range name {
-		if unicode.IsUpper(r) {
-			if 0 < i {
-				snake.WriteByte('_')
-			}
-			r = unicode.ToLower(r)
-		}
-		snake.WriteRune(r)
-	}
-	return snake.String()
 }
