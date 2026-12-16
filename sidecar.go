@@ -289,11 +289,8 @@ func newSidecarLocal(
 	}
 	// the ring writes once the instance has opened: nothing reaches the state directory while it is locked or failed
 	supportLog.startWhenOpen(cancelCtx, instance)
-	var networkId *sidecar.Id
-	if records := instance.Networks(); 0 < len(records) {
-		// one network a Sidecar until several networks land (CORE-M6-01)
-		networkId = &records[0].NetworkId
-	}
+	// one network a Sidecar until several networks land (CORE-M6-01), or the one that started over (sidecar_start_over.go)
+	networkId := sidecarHostNetworkId(instance)
 	host := &sdkSidecarHost{store: instance.Store(networkId), keyStore: keyStoreAdapter}
 	lifecycleHost := &sdkSidecarLifecycleHost{sdkSidecarHost: host, foreground: hostClass.foregroundSettings(settings)}
 	var coreHost sidecar.SidecarHost = lifecycleHost
