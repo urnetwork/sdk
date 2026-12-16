@@ -1784,6 +1784,11 @@ EXPORTS
 	urnet_sidecar_mail_mark_seen
 	urnet_sidecar_mail_send
 	urnet_sidecar_mail_set_receiver_enabled
+	urnet_sidecar_migrations_list
+	urnet_sidecar_migrations_pause
+	urnet_sidecar_migrations_resolve
+	urnet_sidecar_migrations_resume
+	urnet_sidecar_migrations_start
 	urnet_sidecar_models
 	urnet_sidecar_models_add_listener
 	urnet_sidecar_models_catalog
@@ -1798,6 +1803,12 @@ EXPORTS
 	urnet_sidecar_open_disclosure
 	urnet_sidecar_open_disclosure_shown
 	urnet_sidecar_open_ssh
+	urnet_sidecar_pairings_candidates
+	urnet_sidecar_pairings_confirm
+	urnet_sidecar_pairings_list
+	urnet_sidecar_pairings_open
+	urnet_sidecar_pairings_start
+	urnet_sidecar_pairings_unpair
 	urnet_sidecar_programs
 	urnet_sidecar_programs_add_listener
 	urnet_sidecar_programs_export
@@ -1847,6 +1858,19 @@ EXPORTS
 	urnet_sidecar_sockets_listen
 	urnet_sidecar_sockets_listen_expires
 	urnet_sidecar_start_over_as_new_device
+	urnet_sidecar_storage
+	urnet_sidecar_storage_add_listener
+	urnet_sidecar_storage_export
+	urnet_sidecar_storage_import
+	urnet_sidecar_storage_migrations
+	urnet_sidecar_storage_pairings
+	urnet_sidecar_storage_refresh
+	urnet_sidecar_storage_set_backup
+	urnet_sidecar_storage_set_cache_cap
+	urnet_sidecar_storage_set_cap
+	urnet_sidecar_storage_set_store_indexer
+	urnet_sidecar_storage_state
+	urnet_sidecar_storage_status
 	urnet_sidecar_support
 	urnet_sidecar_support_add_listener
 	urnet_sidecar_support_add_notification_listener

@@ -1,0 +1,810 @@
+//go:build !ios_extension && !js
+
+// Storage() (§18.5; owner decision 816; D-SDK-33, D-SDK-34, D-SDK-37, D-SDK-40): where a network's store lives, its
+// caps, its export and the migrations and pairings that move and reach it, for the apps' migration bar, wizard,
+// storage screen and quiet sync status (DESIGN-UI.md ST1 to ST18), which render what it reports and nothing more. It is
+// shaped as Team()'s view controller, beside §18.5's calls:
+//
+//	State()            the storage as last read, as JSON, at once and never waiting: the status, the migrations, the
+//	                   pairings and their candidates, an export in flight, and each part that could not be read with
+//	                   its code
+//	Refresh()          reads every part again in the background; the listeners hear a change
+//	AddListener        OnStorageChanged once a read differs from the one before: after Refresh, an act, and each
+//	                   storage event, whose status takes the state's place at once
+//	Status             §5.4's SidecarStorageState as SidecarStorageStatus (storage.status)
+//	SetCap             this device's cap on the store it holds: 0 none (storage.cap, confirmed)
+//	SetCacheCap        the cache of a store another device holds: 0 none, -1 the host class's default (storage.cache)
+//	SetStoreIndexer    an Owner's designation of the network's store indexer (storage.designate, confirmed)
+//	Export             the held store, sealed, into a folder; resumable; Value the bytes written (storage.export)
+//	Import             checks an export's manifest (storage.import, confirmed)
+//	SetFolders         the app host's folder seam for Export and Import (§18.7's storage hosts)
+//	SetBackup          a phone's backup switch for its island, the person's act; SetBackupHost applies it to the
+//	                   island's directory at each start and change (QD-1563)
+//	Migrations()       sidecar_storage_migrations.go
+//	Pairings()         sidecar_storage_pairings.go
+//
+// Two backends: local over the core in this process (a phone's, or a desktop's own; storage_acts.go's acts), remote
+// over ur daemon's storage methods (§5.8), each act that the daemon holds Confirm sent with confirmed set, the bound
+// call being the person's act in the app's UI (D-CORE-13). No MCP session, hook or harness reaches this. A refusal is
+// an answer, SidecarResult{Ok: false, Code: STORAGE_..., Message}; an error is a fault: a closed Sidecar, a daemon
+// that does not answer, a store that cannot be read. Nothing here logs a path, a name or an id (I-13).
+//
+// Incomplete: the local backend's migration acts (sidecar_storage_migrations.go) and a store indexer's removal
+// (SetStoreIndexer with neither id) answer UNAVAILABLE and STORAGE_REFUSED, and a phone holds no island of its own
+// until its host hands the core storage engines, which this sdk does not link yet (the core's StorageEngines seam). D-SDK-36's browser islands are a
+// note only (M13a), and the js leg has no Storage() yet.
+
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Storage()'s tunables.
+type sidecarStorageSettings struct {
+	// The bound of one act or one read of one part: 30 s, a control call's bound.
+	CallTimeout time.Duration
+	// The least time from one read's end to the next, so a burst of storage events reads once: 1 s. Non-positive
+	// reads again at once.
+	RefreshMinInterval time.Duration
+	// How often a remote export's progress is asked of the daemon while it runs: 1 s.
+	ExportPollInterval time.Duration
+	// The longest message from the core or the daemon that an answer or the state repeats, in bytes: 512; a longer
+	// one is cut at a character boundary.
+	MessageMaxByteCount int
+}
+
+// The defaults, a fresh value each call.
+func defaultSidecarStorageSettings() *sidecarStorageSettings {
+	return &sidecarStorageSettings{
+		CallTimeout:         30 * time.Second,
+		RefreshMinInterval:  1 * time.Second,
+		ExportPollInterval:  1 * time.Second,
+		MessageMaxByteCount: 512,
+	}
+}
+
+// What SetCap and SetCacheCap send for a byte count, as the core's acts and storage.cap and storage.cache take them.
+const (
+	sidecarStorageChoiceBytes   = "bytes"
+	sidecarStorageChoiceNone    = "none"
+	sidecarStorageChoiceDefault = "default"
+	// SetCacheCap's count for the host class's default.
+	sidecarStorageCacheDefaultCount = -1
+)
+
+// The parts of the state, as its unavailable list names them.
+const (
+	sidecarStoragePartStatus     = "status"
+	sidecarStoragePartMigrations = "migrations"
+	sidecarStoragePartPairings   = "pairings"
+	sidecarStoragePartBackup     = "backup"
+)
+
+// The section 3 refusal codes the sdk answers itself, as the core names them (storage_acts.go).
+const (
+	sidecarStorageRefused   = "STORAGE_REFUSED"
+	sidecarStorageNotDriver = "STORAGE_NOT_DRIVER"
+	sidecarStorageFolder    = "STORAGE_FOLDER"
+)
+
+// An export's states, as storage.export answers them.
+const (
+	sidecarStorageExportRunning = "running"
+	sidecarStorageExportDone    = "done"
+	sidecarStorageExportFailed  = "failed"
+)
+
+// The sdk's own refusals' words. None names an id or a path (I-13).
+const (
+	sidecarStorageRefusedBackupHost     = "only a phone's island goes into its OS backup"
+	sidecarStorageRefusedIndexerRemove  = "removing the store indexer is not built yet"
+	sidecarStorageRefusedExportRunning  = "an export of this network is running into another folder"
+	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but importing it as a migration source is not built yet"
+)
+
+// A storage refusal, as an act answers it: an answer for the app, never a fault.
+type sidecarStorageRefusal struct {
+	code    string
+	message string
+}
+
+// The code and message.
+func (self *sidecarStorageRefusal) Error() string {
+	if self.message == "" {
+		return self.code
+	}
+	return self.code + ": " + self.message
+}
+
+var (
+	// A daemon's reply that names neither the answer nor a refusal.
+	errSidecarStorageReply = errors.New("the daemon's storage reply named nothing")
+	// The Sidecar has no core and no daemon, or it closed.
+	errSidecarStorageClosed = errors.New("the sidecar's storage is closed")
+)
+
+// An export as the state carries it: the one this controller runs, and how it ended. json in State.
+type sidecarStorageExport struct {
+	// running, done or failed.
+	State string `json:"state"`
+	// What the snapshot listed so far, and what this run wrote, the rest already in the folder.
+	ObjectCount      int64 `json:"object_count"`
+	ByteCount        int64 `json:"byte_count"`
+	WrittenByteCount int64 `json:"written_byte_count"`
+	KeptByteCount    int64 `json:"kept_byte_count,omitempty"`
+	// failed: its refusal's code, and why.
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message,omitempty"`
+	// The folder, which State never carries: a path is the person's (I-13).
+	dir string
+}
+
+// One part that could not be read. json in State.
+type sidecarStorageUnavailable struct {
+	Part    string `json:"part"`
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// State's JSON.
+type sidecarStorageState struct {
+	Status     *SidecarStorageStatus `json:"status"`
+	Migrations []*SidecarMigration   `json:"migrations"`
+	// Pairing is open on this device until OpenUntilMillis.
+	PairingOpen            bool                  `json:"pairing_open,omitempty"`
+	PairingOpenUntilMillis int64                 `json:"pairing_open_until_millis,omitempty"`
+	Pairings               []*SidecarPairing     `json:"pairings"`
+	Candidates             []*SidecarDevice      `json:"candidates"`
+	Export                 *sidecarStorageExport `json:"export,omitempty"`
+	// A phone's backup seam has applied the switch the status names.
+	BackupApplied bool                         `json:"backup_applied,omitempty"`
+	Unavailable   []*sidecarStorageUnavailable `json:"unavailable,omitempty"`
+}
+
+// The pairings as a backend reads them.
+type sidecarStoragePairings struct {
+	open            bool
+	openUntilMillis int64
+	pairings        []*SidecarPairing
+	candidates      []*SidecarDevice
+}
+
+// What a backend's storage.migrate takes: a migration and its destination, or a clash and its answer.
+type sidecarStorageMigrateArgs struct {
+	migrationId   *Id
+	destinationId *Id
+	clashId       *Id
+	choice        string
+}
+
+// What Storage() reaches: the core in this process, or ur daemon. Each answers a *sidecarStorageRefusal for a refusal.
+type sidecarStorageBackend interface {
+	status(ctx context.Context) (*SidecarStorageStatus, error)
+	setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
+	setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
+	setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error)
+	setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error)
+	// Runs the export to its end, progress called as it moves; folders, where set, opens dir.
+	export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error)
+	importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error
+	migrations(ctx context.Context) ([]*SidecarMigration, error)
+	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
+	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
+	pairings(ctx context.Context) (*sidecarStoragePairings, error)
+	openPairing(ctx context.Context) (*sidecarStoragePairings, error)
+	startPairing(ctx context.Context, peerId *Id) (*SidecarPairing, error)
+	confirmPairing(ctx context.Context, peerId *Id, matches bool, signer SidecarPresenceSigner) (*SidecarPairing, error)
+	unpair(ctx context.Context, peerId *Id, signer SidecarPresenceSigner) error
+}
+
+// A Sidecar's storage view controller. Safe for concurrent use.
+type SidecarStorage struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	backend  sidecarStorageBackend
+	settings *sidecarStorageSettings
+	signer   SidecarPresenceSigner
+	// The host is a phone, whose island the backup seam applies.
+	phone bool
+	// The island's directory, "" before the network is known: StateDir's store/<network_id>.
+	storeRoot func() string
+	// Admits a local act that can write the state directory, and ends it; nil admits always (remote, a test).
+	beginWork func() (end func(), ok bool)
+	// The clock a refresh's spacing and a remote export's poll wait on.
+	after func(time.Duration) <-chan time.Time
+	wake  chan struct{}
+
+	migrationsView *SidecarMigrations
+	pairingsView   *SidecarPairings
+
+	closeOnce    sync.Once
+	removeEvents func()
+	// held across one apply of the backup switch (sidecar_storage_backup.go), never under stateLock
+	backupLock sync.Mutex
+
+	stateLock sync.Mutex
+	state     sidecarStorageState
+	stateJson string
+	listeners map[*sidecarStorageListen]struct{}
+	// The clash's migration, as the last list read it, which a raised clash's answer names.
+	clashMigrations map[[16]byte][16]byte
+	// The export this controller runs, nil for none since it was made.
+	export *sidecarStorageExport
+	// The app's seams, as it last set them.
+	folders    SidecarStorageFolders
+	backupHost SidecarStorageBackupHost
+	// What the backup seam last applied, and to which directory; applied false until it answered 0.
+	backupAppliedRoot     string
+	backupAppliedIncluded bool
+	backupApplied         bool
+}
+
+// One subscription: two registrations of one listener close independently.
+type sidecarStorageListen struct {
+	listener SidecarStorageListener
+}
+
+// A controller over backend, until ctx ends or close. events is the Sidecar's dispatch, whose storage events move the
+// status; nil hears none.
+func newSidecarStorage(ctx context.Context, backend sidecarStorageBackend, events *sidecarEventDispatch, settings *sidecarStorageSettings) *SidecarStorage {
+	self := newSidecarStorageIdle(ctx, backend, events, settings)
+	go self.run()
+	return self
+}
+
+// newSidecarStorage with no reader running: Refresh reads nothing, and the state moves only by the calls' own answers
+// and the storage events. A test of the calls alone takes it, so no read crosses a call.
+func newSidecarStorageIdle(ctx context.Context, backend sidecarStorageBackend, events *sidecarEventDispatch, settings *sidecarStorageSettings) *SidecarStorage {
+	cancelCtx, cancel := context.WithCancel(ctx)
+	self := &SidecarStorage{
+		ctx:             cancelCtx,
+		cancel:          cancel,
+		backend:         backend,
+		settings:        settings,
+		storeRoot:       func() string { return "" },
+		after:           time.After,
+		wake:            make(chan struct{}, 1),
+		listeners:       map[*sidecarStorageListen]struct{}{},
+		clashMigrations: map[[16]byte][16]byte{},
+	}
+	self.state = sidecarStorageState{Migrations: []*SidecarMigration{}, Pairings: []*SidecarPairing{}, Candidates: []*SidecarDevice{}}
+	self.stateJson = self.encodeWithLock()
+	self.migrationsView = &SidecarMigrations{storage: self}
+	self.pairingsView = &SidecarPairings{storage: self}
+	if events != nil {
+		self.removeEvents = events.addListener(&sidecarStorageEvents{storage: self})
+	}
+	return self
+}
+
+// Hears the Sidecar's storage events.
+type sidecarStorageEvents struct {
+	storage *SidecarStorage
+}
+
+// A storage event's status takes the state's place at once, and the other parts are read again.
+func (self *sidecarStorageEvents) SidecarEventReceived(event *SidecarEvent) {
+	if event == nil || event.Kind != string(sidecar.SidecarEventStorage) || event.Storage == nil {
+		return
+	}
+	self.storage.applyStatus(event.Storage)
+	self.storage.Refresh()
+}
+
+// The storage view controller of this Sidecar, made at the first call and the same one at every call after, the
+// Sidecar open or closed: nil on the local backend until the core runs its evs component (§18.5's "nil unless evs is
+// registered"); on the remote backend the daemon's. A closed Sidecar's answers closed.
+func (self *Sidecar) Storage() *SidecarStorage {
+	storage, err := traceWithReturn(func() *SidecarStorage {
+		self.stateLock.Lock()
+		made := self.storage
+		self.stateLock.Unlock()
+		if made != nil {
+			return made
+		}
+		local, remote := self.backends()
+		if local != nil {
+			if component, ok := self.component(SidecarComponentEvs).(*sidecar.EvsComponent); !ok || component == nil {
+				return nil
+			}
+		}
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.storage != nil {
+			return self.storage
+		}
+		settings := defaultSidecarStorageSettings()
+		var backend sidecarStorageBackend
+		switch {
+		case local != nil:
+			backend = &sidecarStorageLocalBackend{local: local, beginWork: self.beginStorageWork}
+		case remote != nil:
+			backend = &sidecarStorageRemoteBackend{remote: remote, exportPollInterval: settings.ExportPollInterval, after: time.After}
+		default:
+			return nil
+		}
+		storage := newSidecarStorage(self.ctx, backend, self.events, settings)
+		storage.signer = self.presenceSigner
+		if local != nil {
+			storage.beginWork = self.beginStorageWork
+			storage.phone = self.hostClass != nil && (self.hostClass.name == SidecarHostClassIos || self.hostClass.name == SidecarHostClassAndroid)
+			storage.storeRoot = sidecarStorageStoreRootOf(local, self.settings.StateDir)
+		}
+		if self.closed {
+			storage.close()
+		}
+		self.storage = storage
+		storage.Refresh()
+		return storage
+	})
+	if err != nil {
+		return nil
+	}
+	return storage
+}
+
+// Admits local work that writes the state directory, which Close joins.
+func (self *Sidecar) beginStorageWork() (func(), bool) {
+	if !self.beginLocalWork() {
+		return nil, false
+	}
+	return self.localWork.Done, true
+}
+
+// Ends reads, acts' answers to listeners and the storage events. A call in flight answers closed.
+func (self *SidecarStorage) close() {
+	self.closeOnce.Do(func() {
+		self.cancel()
+		if self.removeEvents != nil {
+			self.removeEvents()
+		}
+		self.stateLock.Lock()
+		self.listeners = map[*sidecarStorageListen]struct{}{}
+		self.stateLock.Unlock()
+	})
+}
+
+// Reads every part when woken, RefreshMinInterval apart, until close.
+func (self *SidecarStorage) run() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.wake:
+		}
+		self.read()
+		if 0 < self.settings.RefreshMinInterval {
+			select {
+			case <-self.ctx.Done():
+				return
+			case <-self.after(self.settings.RefreshMinInterval):
+			}
+		}
+	}
+}
+
+// Reads every part again in the background; the listeners hear a change.
+func (self *SidecarStorage) Refresh() {
+	trace(func() {
+		select {
+		case self.wake <- struct{}{}:
+		default:
+		}
+	})
+}
+
+// One read of every part: the status first, since the others' refusals depend on its mode.
+func (self *SidecarStorage) read() {
+	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	defer cancel()
+	unavailable := []*sidecarStorageUnavailable{}
+	status, err := self.backend.status(ctx)
+	if err != nil {
+		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartStatus, err))
+	}
+	migrations, migrationsErr := self.backend.migrations(ctx)
+	if migrationsErr != nil {
+		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartMigrations, migrationsErr))
+	}
+	pairings, pairingsErr := self.backend.pairings(ctx)
+	if pairingsErr != nil {
+		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartPairings, pairingsErr))
+	}
+	if self.ctx.Err() != nil {
+		return
+	}
+	self.update(func(state *sidecarStorageState) {
+		if err == nil {
+			state.Status = status
+		}
+		if migrationsErr == nil {
+			state.Migrations = migrations
+			self.clashMigrations = sidecarStorageClashMigrations(migrations)
+		}
+		if pairingsErr == nil {
+			state.PairingOpen, state.PairingOpenUntilMillis = pairings.open, pairings.openUntilMillis
+			state.Pairings, state.Candidates = pairings.pairings, pairings.candidates
+		}
+		// a part that did not read keeps its last answer and names why
+		kept := []*sidecarStorageUnavailable{}
+		for _, part := range state.Unavailable {
+			if part.Part == sidecarStoragePartBackup {
+				kept = append(kept, part)
+			}
+		}
+		state.Unavailable = append(kept, unavailable...)
+	})
+	self.applyBackup()
+}
+
+// The clash ids of migrations, each to its migration.
+func sidecarStorageClashMigrations(migrations []*SidecarMigration) map[[16]byte][16]byte {
+	clashes := map[[16]byte][16]byte{}
+	for _, migration := range migrations {
+		if migration.MigrationId == nil || migration.Clashes == nil {
+			continue
+		}
+		for _, clash := range migration.Clashes.getAll() {
+			if clash != nil && clash.ClashId != nil {
+				clashes[clash.ClashId.id] = migration.MigrationId.id
+			}
+		}
+	}
+	return clashes
+}
+
+// err as the part's unavailable row: a refusal's code and words, else a fault's words, cut.
+func (self *SidecarStorage) unavailableOf(part string, err error) *sidecarStorageUnavailable {
+	row := &sidecarStorageUnavailable{Part: part, Code: SidecarCodeUnavailable, Message: self.cut(err.Error())}
+	var refusal *sidecarStorageRefusal
+	if errors.As(err, &refusal) {
+		row.Code, row.Message = refusal.code, self.cut(refusal.message)
+	}
+	return row
+}
+
+// message cut at MessageMaxByteCount, at a character boundary.
+func (self *SidecarStorage) cut(message string) string {
+	if len(message) <= self.settings.MessageMaxByteCount {
+		return message
+	}
+	end := self.settings.MessageMaxByteCount
+	for 0 < end && !utf8.RuneStart(message[end]) {
+		end -= 1
+	}
+	return message[:end]
+}
+
+// The status a storage event or an act answered takes the state's place.
+func (self *SidecarStorage) applyStatus(status *SidecarStorageStatus) {
+	if status == nil {
+		return
+	}
+	self.update(func(state *sidecarStorageState) {
+		state.Status = status
+		kept := []*sidecarStorageUnavailable{}
+		for _, part := range state.Unavailable {
+			if part.Part != sidecarStoragePartStatus {
+				kept = append(kept, part)
+			}
+		}
+		state.Unavailable = kept
+	})
+	self.applyBackup()
+}
+
+// Changes the state under the lock and tells each listener once the JSON differs.
+func (self *SidecarStorage) update(change func(state *sidecarStorageState)) {
+	listeners := func() []SidecarStorageListener {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.ctx.Err() != nil {
+			return nil
+		}
+		change(&self.state)
+		encoded := self.encodeWithLock()
+		if encoded == self.stateJson {
+			return nil
+		}
+		self.stateJson = encoded
+		listeners := []SidecarStorageListener{}
+		for listen := range self.listeners {
+			listeners = append(listeners, listen.listener)
+		}
+		return listeners
+	}()
+	for _, listener := range listeners {
+		trace(listener.OnStorageChanged)
+	}
+}
+
+// The state as JSON. Called with stateLock held.
+func (self *SidecarStorage) encodeWithLock() string {
+	state := self.state
+	if self.export != nil {
+		export := *self.export
+		state.Export = &export
+	}
+	state.BackupApplied = self.backupApplied && self.backupAppliedIncluded
+	encoded, err := json.Marshal(&state)
+	if err != nil {
+		return `{"status":null,"migrations":[],"pairings":[],"candidates":[]}`
+	}
+	return string(encoded)
+}
+
+// The storage as last read, as JSON: see the file's header. Never waits on the core or the daemon.
+func (self *SidecarStorage) State() string {
+	state, _ := traceWithReturn(func() string {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.stateJson
+	})
+	return state
+}
+
+// Calls listener with each change of State until the answer closes; on a Go thread.
+func (self *SidecarStorage) AddListener(listener SidecarStorageListener) Sub {
+	sub, err := traceWithReturn(func() Sub {
+		if listener == nil {
+			return newSub(func() {})
+		}
+		listen := &sidecarStorageListen{listener: listener}
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.ctx.Err() != nil {
+			return newSub(func() {})
+		}
+		self.listeners[listen] = struct{}{}
+		return newSub(func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			delete(self.listeners, listen)
+		})
+	})
+	if err != nil {
+		return newSub(func() {})
+	}
+	return sub
+}
+
+// The bar's, the wizard's and the storage screen's migrations (sidecar_storage_migrations.go).
+func (self *SidecarStorage) Migrations() *SidecarMigrations {
+	return self.migrationsView
+}
+
+// This island's pairings with other islands of its network (sidecar_storage_pairings.go).
+func (self *SidecarStorage) Pairings() *SidecarPairings {
+	return self.pairingsView
+}
+
+// Runs call within CallTimeout on a goroutine of its own and answers once.
+func (self *SidecarStorage) run1(call func(ctx context.Context) error) {
+	go func() {
+		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		defer cancel()
+		trace(func() {
+			_ = call(ctx)
+		})
+	}()
+}
+
+// Answers callback once with err's result: a refusal as an answer, Ok for none, a fault as the error. value is the
+// result's Value on Ok.
+func (self *SidecarStorage) answer(callback SidecarResultCallback, value string, err error) {
+	if callback == nil {
+		return
+	}
+	result, err := self.resultOf(value, err)
+	trace(func() {
+		callback.Result(result, err)
+	})
+}
+
+// err as a SidecarResult, or as the fault it is; closed once the controller closed, whatever the call did.
+func (self *SidecarStorage) resultOf(value string, err error) (*SidecarResult, error) {
+	if self.ctx.Err() != nil {
+		return nil, errSidecarStorageClosed
+	}
+	if err == nil {
+		return &SidecarResult{Ok: true, Value: value}, nil
+	}
+	var refusal *sidecarStorageRefusal
+	if errors.As(err, &refusal) {
+		return &SidecarResult{Ok: false, Code: refusal.code, Message: self.cut(refusal.message)}, nil
+	}
+	var controlErr *sidecarControlError
+	if errors.As(err, &controlErr) {
+		// the daemon refused the call itself: a params error, a confirmation it requires, a locked sidecar
+		return &SidecarResult{Ok: false, Code: SidecarCodeFailedPrecondition, Message: self.cut(controlErr.Message)}, nil
+	}
+	return nil, err
+}
+
+// err, or closed once the controller closed: a typed call's answer.
+func (self *SidecarStorage) errOf(err error) error {
+	if self.ctx.Err() != nil {
+		return errSidecarStorageClosed
+	}
+	return err
+}
+
+// The network's storage now (storage.status). Its answer also takes the state's place.
+func (self *SidecarStorage) Status(callback SidecarStorageStatusCallback) {
+	self.run1(func(ctx context.Context) error {
+		status, err := self.backend.status(ctx)
+		if err == nil {
+			self.applyStatus(status)
+		}
+		if err = self.errOf(err); err != nil {
+			status = nil
+		}
+		if callback != nil {
+			trace(func() {
+				callback.Result(status, err)
+			})
+		}
+		return nil
+	})
+}
+
+// This device's cap on any store it holds, now or later: 0 none, the default; the person's act (storage.cap,
+// confirmed). STORAGE_REFUSED on a hosted network, STORAGE_NOT_DRIVER on a device that does not hold the store.
+func (self *SidecarStorage) SetCap(byteCount int64, callback SidecarResultCallback) {
+	choice := sidecarStorageChoiceBytes
+	switch {
+	case byteCount == 0:
+		choice = sidecarStorageChoiceNone
+	case byteCount < 0:
+		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a cap is 0 for none or a positive byte count"})
+		return
+	}
+	self.run1(func(ctx context.Context) error {
+		status, err := self.backend.setCap(ctx, choice, byteCount)
+		if err == nil {
+			self.applyStatus(status)
+		}
+		self.answer(callback, "", err)
+		return nil
+	})
+}
+
+// This device's cache of a store another device holds: 0 none, -1 the host class's default; a lower cap evicts clean,
+// unpinned content at once (storage.cache).
+func (self *SidecarStorage) SetCacheCap(byteCount int64, callback SidecarResultCallback) {
+	choice := sidecarStorageChoiceBytes
+	switch {
+	case byteCount == 0:
+		choice = sidecarStorageChoiceNone
+	case byteCount == sidecarStorageCacheDefaultCount:
+		choice, byteCount = sidecarStorageChoiceDefault, 0
+	case byteCount < 0:
+		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a cache cap is 0 for none, -1 for the default or a positive byte count"})
+		return
+	}
+	self.run1(func(ctx context.Context) error {
+		status, err := self.backend.setCache(ctx, choice, byteCount)
+		if err == nil {
+			self.applyStatus(status)
+		}
+		self.answer(callback, "", err)
+		return nil
+	})
+}
+
+// An Owner's designation of the network's store indexer, the person's act in the app's UI (storage.designate,
+// confirmed): sidecarId a ur daemon this device's store admits, or enclaveId the network's indexer enclave; exactly one.
+// With neither, the store indexer's removal, which is not built: STORAGE_REFUSED. STORAGE_REFUSED for any subject the
+// signer refuses before anything is signed.
+func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callback SidecarResultCallback) {
+	switch {
+	case sidecarId != nil && enclaveId != nil:
+		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
+		return
+	case sidecarId == nil && enclaveId == nil:
+		self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedIndexerRemove})
+		return
+	}
+	self.run1(func(ctx context.Context) error {
+		status, err := self.backend.setStoreIndexer(ctx, sidecarId, enclaveId, self.signer)
+		if err == nil {
+			self.applyStatus(status)
+			self.Refresh()
+		}
+		self.answer(callback, "", err)
+		return nil
+	})
+}
+
+// The store this device holds, sealed, with its manifest, into dir (storage.export): resumable, a second Export into
+// the same folder writing only what it lacks. Progress is State's export, the listeners hearing each step; the result's
+// Value the bytes this run wrote. One export at a time: another folder's answers STORAGE_REFUSED while one runs.
+func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
+	go func() {
+		var folders SidecarStorageFolders
+		started := func() *sidecarStorageRefusal {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.export != nil && self.export.State == sidecarStorageExportRunning {
+				return &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedExportRunning}
+			}
+			folders = self.folders
+			self.export = &sidecarStorageExport{State: sidecarStorageExportRunning, dir: dir}
+			return nil
+		}()
+		if started != nil {
+			self.answer(callback, "", started)
+			return
+		}
+		self.update(func(*sidecarStorageState) {})
+		result, err := self.backend.export(self.ctx, dir, folders, func(progress *sidecarStorageExport) {
+			self.update(func(*sidecarStorageState) {
+				self.export = &sidecarStorageExport{
+					State: progress.State, ObjectCount: progress.ObjectCount, ByteCount: progress.ByteCount,
+					WrittenByteCount: progress.WrittenByteCount, KeptByteCount: progress.KeptByteCount, dir: dir,
+				}
+			})
+		})
+		self.update(func(*sidecarStorageState) {
+			ended := &sidecarStorageExport{State: sidecarStorageExportFailed, dir: dir}
+			if result != nil {
+				copied := *result
+				ended = &copied
+				ended.dir = dir
+			}
+			if err != nil {
+				ended.State = sidecarStorageExportFailed
+				ended.Code, ended.Message = SidecarCodeUnavailable, self.cut(err.Error())
+				var refusal *sidecarStorageRefusal
+				if errors.As(err, &refusal) {
+					ended.Code, ended.Message = refusal.code, self.cut(refusal.message)
+				}
+			} else {
+				ended.State = sidecarStorageExportDone
+			}
+			self.export = ended
+		})
+		value := ""
+		if err == nil && result != nil {
+			value = strconv.FormatInt(result.WrittenByteCount, 10)
+		}
+		self.answer(callback, value, err)
+	}()
+}
+
+// Checks an export's manifest in dir, writing nothing (storage.import, confirmed): the person's act. Listing it as a
+// migration source is not built in the core (storage_import.go), so a whole check answers STORAGE_REFUSED saying so,
+// as the daemon does, and one that fails its check STORAGE_EXPORT_INVALID.
+func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
+	self.stateLock.Lock()
+	folders := self.folders
+	self.stateLock.Unlock()
+	self.run1(func(ctx context.Context) error {
+		self.answer(callback, "", self.backend.importCheck(ctx, dir, folders))
+		return nil
+	})
+}
+
+// A phone's switch for its island in its iCloud or Google backup, sealed objects only, on by default: the person's act
+// in the app's UI, kept in §5.9's storage.state; the backup host applies it to the island's directory. STORAGE_REFUSED
+// on any other host, and on a phone whose store is not its own island.
+func (self *SidecarStorage) SetBackup(enabled bool, callback SidecarResultCallback) {
+	self.run1(func(ctx context.Context) error {
+		status, err := self.backend.setBackup(ctx, enabled)
+		if err == nil {
+			self.applyStatus(status)
+		}
+		self.answer(callback, "", err)
+		return nil
+	})
+}

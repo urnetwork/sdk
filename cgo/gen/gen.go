@@ -213,6 +213,11 @@ var behavioralTypes = map[string]bool{
 	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
 	// watches; later tasks add their pairs to it, which bind as its methods when they land.
 	"SidecarPrograms": true,
+	// Storage() (sidecar §18.5; owner decision 816; storage-sdk): the storage view controller holds the Sidecar's core
+	// or daemon, its state, its listeners and a running export; its migrations and pairings act through it.
+	"SidecarStorage":    true,
+	"SidecarMigrations": true,
+	"SidecarPairings":   true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -234,6 +239,9 @@ var skipTypes = map[string]string{
 	"SidecarLocalInferenceHost":     "an app's compute host; see Sidecar.SetLocalInferenceHost",
 	"SidecarLocalInferenceListener": "the local inference host's listener; see Sidecar.SetLocalInferenceHost",
 	"SidecarSafetyClassifierHost":   "an app's compute host; see Sidecar.SetSafetyClassifierHost",
+	// the storage hosts' seams, whose setters skipMethods names with the reason
+	"SidecarStorageFolders":    "a phone's storage host; see SidecarStorage.SetFolders",
+	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
 	// the macOS app's provider and its handoff with the packet tunnel
 	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
 	// process, their service, so there is nothing to hand off
@@ -330,6 +338,10 @@ var skipMethods = map[string]string{
 	"Sidecar.SetConnectHost":          "the iOS and Android apps' browser seam; desktops take connect's callback on a loopback port (DESIGN-COMPUTE §25.5)",
 	"Sidecar.SetLocalInferenceHost":   "the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)",
 	"Sidecar.SetSafetyClassifierHost": "the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)",
+	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
+	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
+	"SidecarStorage.SetFolders":    "a phone's folder picker; desktops name a folder by path (sidecar §18.7's storage hosts)",
+	"SidecarStorage.SetBackupHost": "a phone's OS backup of its island; desktops hold no island in an app's backup (sidecar §18.7's storage hosts)",
 
 	// byte results cross via the buffer-out pattern, see exports_manual.go
 	"DeviceLocal.GetClientKeySeed":                           "manual export urnet_device_local_get_client_key_seed",
