@@ -1905,6 +1905,7 @@ EXPORTS
 	urnet_sidecar_tls_sign_in_state
 	urnet_sidecar_turn_on_auth_feature
 	urnet_sidecar_unlock
+	urnet_sidecar_unlock_with_recovery_code
 	urnet_sn_claim_transactions_for
 	urnet_sn_claims_for
 	urnet_sn_ctf_client_of

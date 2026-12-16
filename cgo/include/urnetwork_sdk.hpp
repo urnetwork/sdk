@@ -852,6 +852,14 @@ inline constexpr const char* SidecarCodeRecoveryOtherAttempt = "RECOVERY_OTHER_A
 inline constexpr const char* SidecarCodeRecoveryRefused = "RECOVERY_REFUSED";
 inline constexpr const char* SidecarCodeRecoveryRetry = "RECOVERY_RETRY";
 inline constexpr const char* SidecarCodeRecoveryStopped = "RECOVERY_STOPPED";
+inline constexpr const char* SidecarCodeRecoveryUnlockFailed = "RECOVERY_UNLOCK_FAILED";
+inline constexpr const char* SidecarCodeRecoveryUnlockKeychainLost = "RECOVERY_UNLOCK_KEYCHAIN_LOST";
+inline constexpr const char* SidecarCodeRecoveryUnlockNoCopy = "RECOVERY_UNLOCK_NO_COPY";
+inline constexpr const char* SidecarCodeRecoveryUnlockRestored = "RECOVERY_UNLOCK_RESTORED";
+inline constexpr const char* SidecarCodeRecoveryUnlockStoreFailed = "RECOVERY_UNLOCK_STORE_FAILED";
+inline constexpr const char* SidecarCodeRecoveryUnlockStoreLocked = "RECOVERY_UNLOCK_STORE_LOCKED";
+inline constexpr const char* SidecarCodeRecoveryUnlockUnavailable = "RECOVERY_UNLOCK_UNAVAILABLE";
+inline constexpr const char* SidecarCodeRecoveryUnlockWrongCode = "RECOVERY_UNLOCK_WRONG_CODE";
 inline constexpr const char* SidecarCodeRecoveryWords = "RECOVERY_CODE_WORDS";
 inline constexpr const char* SidecarCodeRevokeCancelled = "REVOKE_CANCELLED";
 inline constexpr const char* SidecarCodeRevokeNotCapable = "REVOKE_NOT_CAPABLE";
@@ -33762,6 +33770,7 @@ public:
 	SidecarTlsSignIn tlsSignIn() const;
 	std::optional<SidecarAuthFeature> turnOnAuthFeature(const std::string& name) const;
 	void unlock(const std::string& passphrase, SidecarResultCallback callback) const;
+	void unlockWithRecoveryCode(const uint8_t* words, int32_t words_len, SidecarResultCallback callback) const;
 };
 
 class SidecarAgents final : public detail::Handle {
@@ -51667,6 +51676,10 @@ inline std::optional<SidecarAuthFeature> Sidecar::turnOnAuthFeature(const std::s
 inline void Sidecar::unlock(const std::string& passphrase, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_unlock(handle(), passphrase.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void Sidecar::unlockWithRecoveryCode(const uint8_t* words, int32_t words_len, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_unlock_with_recovery_code(handle(), words, words_len, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline Sub SidecarAgents::addListener(SidecarAgentsListener listener) const {
 	std::shared_ptr<SidecarAgentsListener> listener_fn;

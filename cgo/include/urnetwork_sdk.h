@@ -805,6 +805,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_CODE_RECOVERY_REFUSED "RECOVERY_REFUSED"
 #define URNET_SIDECAR_CODE_RECOVERY_RETRY "RECOVERY_RETRY"
 #define URNET_SIDECAR_CODE_RECOVERY_STOPPED "RECOVERY_STOPPED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_FAILED "RECOVERY_UNLOCK_FAILED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_KEYCHAIN_LOST "RECOVERY_UNLOCK_KEYCHAIN_LOST"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_NO_COPY "RECOVERY_UNLOCK_NO_COPY"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_RESTORED "RECOVERY_UNLOCK_RESTORED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_STORE_FAILED "RECOVERY_UNLOCK_STORE_FAILED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_STORE_LOCKED "RECOVERY_UNLOCK_STORE_LOCKED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_UNAVAILABLE "RECOVERY_UNLOCK_UNAVAILABLE"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_WRONG_CODE "RECOVERY_UNLOCK_WRONG_CODE"
 #define URNET_SIDECAR_CODE_RECOVERY_WORDS "RECOVERY_CODE_WORDS"
 #define URNET_SIDECAR_CODE_REVOKE_CANCELLED "REVOKE_CANCELLED"
 #define URNET_SIDECAR_CODE_REVOKE_NOT_CAPABLE "REVOKE_NOT_CAPABLE"
@@ -3352,6 +3360,7 @@ uint64_t urnet_sidecar_team(uint64_t self);
 uint64_t urnet_sidecar_tls_sign_in(uint64_t self);
 char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char** out_error);
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_unlock_with_recovery_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarAgents ----- */
 
