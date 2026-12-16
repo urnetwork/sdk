@@ -1835,10 +1835,12 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_book_create_address(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_create_category(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_create_group(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_create_passkey(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_delete_address(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_delete_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_generate_password(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_get_passkey_assertion(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_pause_category(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_put_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_remove_group_member(long a0, String a1, PointerByReference a2);

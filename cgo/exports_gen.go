@@ -28743,6 +28743,21 @@ func urnet_sidecar_mail_book_create_group(self C.uint64_t, requestJson *C.char, 
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_book_create_passkey
+func urnet_sidecar_mail_book_create_passkey(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_create_passkey")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_create_passkey")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.CreatePasskey(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_mail_book_delete_address
 func urnet_sidecar_mail_book_delete_address(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_book_delete_address")
@@ -28796,6 +28811,21 @@ func urnet_sidecar_mail_book_generate_password(self C.uint64_t, requestJson *C.c
 		return nil
 	}
 	r0, err := self_.GeneratePassword(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_mail_book_get_passkey_assertion
+func urnet_sidecar_mail_book_get_passkey_assertion(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_get_passkey_assertion")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_get_passkey_assertion")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.GetPasskeyAssertion(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

@@ -3525,10 +3525,12 @@ char* urnet_sidecar_mail_book_codes(uint64_t self, int64_t since_millis, char** 
 char* urnet_sidecar_mail_book_create_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_create_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_create_group(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_create_passkey(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_delete_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_delete_entry(uint64_t self, const char* entry_id, char** out_error);
 char* urnet_sidecar_mail_book_entry(uint64_t self, const char* entry_id, char** out_error);
 char* urnet_sidecar_mail_book_generate_password(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_get_passkey_assertion(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
@@ -8176,6 +8178,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   created_millis?: number
  *   updated_millis?: number
  *   state: string
+ *   has_passkey?: boolean
+ *   passkey_credential_id?: string
+ *   passkey_rp_id?: string
+ *   passkey_user_handle?: string
+ *   passkey_user_name?: string
+ *   passkey_created_millis?: number
  */
 
 /* SidecarVaultEntryList (json):

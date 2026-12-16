@@ -12,6 +12,8 @@
 //	          (MailClient.UpdateVaultEntry): the TOTP secret, which no app reads back, stays unless the update sets or
 //	          clears one, and the password it replaces joins the entry's history
 //	delete    shreds every version of the entry (owner decision 61)
+//	passkey   an entry crosses with its passkey's public parts, the credential id, rp id, user handle and name and
+//	          when it was made, and never its private key, which stays in the core (sidecar_mail_passkeys.go)
 //
 // On the remote backend each is a Confirm method of the daemon's (cli's daemon_mail.go: mail.vault.ls, .get, .put,
 // .rm and .used_at), sent confirmed, the bound call being the person's act in the app's UI: no MCP session, hook or
@@ -54,6 +56,15 @@ type SidecarVaultEntry struct {
 	UpdatedMillis int64 `json:"updated_millis,omitempty"`
 	// live or burned (§15.9).
 	State string `json:"state"`
+	// The entry holds its site's passkey (§15.8), whose private key stays in the core. Its public parts follow:
+	// the credential id and the relying party's user handle, each base64url without padding, the rp id, the user
+	// name and when it was made; all empty where it holds none.
+	HasPasskey           bool   `json:"has_passkey,omitempty"`
+	PasskeyCredentialId  string `json:"passkey_credential_id,omitempty"`
+	PasskeyRpId          string `json:"passkey_rp_id,omitempty"`
+	PasskeyUserHandle    string `json:"passkey_user_handle,omitempty"`
+	PasskeyUserName      string `json:"passkey_user_name,omitempty"`
+	PasskeyCreatedMillis int64  `json:"passkey_created_millis,omitempty"`
 }
 
 // The vault's entries.
@@ -155,7 +166,7 @@ func (self *SidecarMail) GetUsedAt(entryId *Id, callback SidecarUsedAtCallback) 
 	})
 }
 
-// The bound entry of the core's, without its TOTP secret or earlier passwords.
+// The bound entry of the core's, without its TOTP secret, earlier passwords or passkey's private key.
 func sidecarVaultEntryOf(entry *protocol.VaultEntry) *SidecarVaultEntry {
 	bound := &SidecarVaultEntry{
 		Address:       entry.GetAddress(),
@@ -173,6 +184,14 @@ func sidecarVaultEntryOf(entry *protocol.VaultEntry) *SidecarVaultEntry {
 		bound.EntryId = newId([16]byte(entryId))
 	}
 	bound.Urls.addAll(entry.GetUrls()...)
+	if passkey := entry.GetPasskey(); passkey != nil {
+		bound.HasPasskey = true
+		bound.PasskeyCredentialId = sidecarMailPasskeyText(passkey.GetCredentialId())
+		bound.PasskeyRpId = passkey.GetRpId()
+		bound.PasskeyUserHandle = sidecarMailPasskeyText(passkey.GetUserHandle())
+		bound.PasskeyUserName = passkey.GetUserName()
+		bound.PasskeyCreatedMillis = sidecarMailMillisOf(passkey.GetCreated())
+	}
 	return bound
 }
 
@@ -331,6 +350,16 @@ type sidecarControlMailVaultEntry struct {
 	CreatedMs int64    `json:"created_ms,omitempty"`
 	UpdatedMs int64    `json:"updated_ms,omitempty"`
 	State     string   `json:"state"`
+	// The passkey's public parts (cli's urMailVaultPasskey).
+	Passkey *sidecarControlMailVaultPasskey `json:"passkey,omitempty"`
+}
+
+type sidecarControlMailVaultPasskey struct {
+	CredentialId []byte `json:"credential_id"`
+	RpId         string `json:"rp_id"`
+	UserHandle   []byte `json:"user_handle"`
+	UserName     string `json:"user_name,omitempty"`
+	CreatedMs    int64  `json:"created_ms,omitempty"`
 }
 
 type sidecarControlMailVaultListReply struct {
@@ -355,11 +384,20 @@ type sidecarControlMailUsedAtReply struct {
 func (self *sidecarControlMailVaultEntry) bound() *SidecarVaultEntry {
 	urls := NewStringList()
 	urls.addAll(self.Urls...)
-	return &SidecarVaultEntry{
+	bound := &SidecarVaultEntry{
 		EntryId: self.EntryId, Address: self.Address, Title: self.Title, Username: self.Username, Password: self.Password,
 		Urls: urls, Notes: self.Notes, HasTotp: self.HasTotp, CreatedMillis: self.CreatedMs, UpdatedMillis: self.UpdatedMs,
 		State: self.State,
 	}
+	if passkey := self.Passkey; passkey != nil {
+		bound.HasPasskey = true
+		bound.PasskeyCredentialId = sidecarMailPasskeyText(passkey.CredentialId)
+		bound.PasskeyRpId = passkey.RpId
+		bound.PasskeyUserHandle = sidecarMailPasskeyText(passkey.UserHandle)
+		bound.PasskeyUserName = passkey.UserName
+		bound.PasskeyCreatedMillis = passkey.CreatedMs
+	}
+	return bound
 }
 
 // See sidecarMailBackend: mail.vault.ls, sent confirmed (the file's comment).
