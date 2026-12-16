@@ -186,6 +186,21 @@ func urnet_device_get_public_identity_key(self C.uint64_t, out *C.uint8_t, inout
 	return copyOut(out, inoutLen, self_.GetPublicIdentityKey())
 }
 
+// The identity key screens' identicons, rendered by the controller off the
+// caller's thread (PostQuantumIdentityViewController.GetIdenticonPng): the
+// png once rendered, empty until then. The first ask queues the render; the
+// controller's listener is told once it is ready.
+
+//export urnet_post_quantum_identity_view_controller_get_identicon_png
+func urnet_post_quantum_identity_view_controller_get_identicon_png(self C.uint64_t, publicKey *C.uint8_t, publicKeyLen C.int32_t, size C.int32_t, out *C.uint8_t, inoutLen *C.int32_t) C.bool {
+	defer cgoGuard("urnet_post_quantum_identity_view_controller_get_identicon_png")
+	self_, ok := resolveHandle[*sdk.PostQuantumIdentityViewController](uint64(self), "urnet_post_quantum_identity_view_controller_get_identicon_png")
+	if !ok || self_ == nil {
+		return C.bool(false)
+	}
+	return copyOut(out, inoutLen, self_.GetIdenticonPng(goBytes(publicKey, publicKeyLen), int(size)))
+}
+
 //export urnet_packet_batch_get
 func urnet_packet_batch_get(self C.uint64_t, index C.int64_t, out *C.uint8_t, inoutLen *C.int32_t) C.bool {
 	defer cgoGuard("urnet_packet_batch_get")

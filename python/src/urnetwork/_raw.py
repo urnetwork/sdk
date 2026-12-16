@@ -365,6 +365,8 @@ def bind(lib):
     lib.urnet_render_identicon_png.restype = c_bool
     lib.urnet_device_get_public_identity_key.argtypes = [c_uint64, POINTER(c_uint8), POINTER(c_int32)]
     lib.urnet_device_get_public_identity_key.restype = c_bool
+    lib.urnet_post_quantum_identity_view_controller_get_identicon_png.argtypes = [c_uint64, POINTER(c_uint8), c_int32, c_int32, POINTER(c_uint8), POINTER(c_int32)]
+    lib.urnet_post_quantum_identity_view_controller_get_identicon_png.restype = c_bool
     lib.urnet_packet_batch_get.argtypes = [c_uint64, c_int64, POINTER(c_uint8), POINTER(c_int32)]
     lib.urnet_packet_batch_get.restype = c_bool
     lib.urnet_device_local_start_hotspot_proxy.argtypes = [c_uint64]

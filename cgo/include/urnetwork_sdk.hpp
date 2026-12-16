@@ -31866,6 +31866,10 @@ public:
 	void providerIdentitiesChanged() const;
 	void start() const;
 	void stop() const;
+	/* the identicon png of publicKey at size pixels, rendered by the
+	 * controller off the caller's thread: empty until rendered. The first ask
+	 * queues the render, and the listener is told once it is ready. */
+	std::vector<uint8_t> getIdenticonPng(const std::vector<uint8_t>& publicKey, int32_t size) const;
 };
 
 class ProFeaturesNoticeTracker final : public detail::Handle {
@@ -53653,6 +53657,9 @@ inline std::vector<uint8_t> DeviceRemote::getPublicIdentityKey() const {
 }
 inline std::vector<uint8_t> PacketBatch::get(int64_t index) const {
 	return detail::bufferOut([h = handle(), index](uint8_t* out, int32_t* len) { return urnet_packet_batch_get(h, index, out, len); });
+}
+inline std::vector<uint8_t> PostQuantumIdentityViewController::getIdenticonPng(const std::vector<uint8_t>& publicKey, int32_t size) const {
+	return detail::bufferOut([h = handle(), &publicKey, size](uint8_t* out, int32_t* len) { return urnet_post_quantum_identity_view_controller_get_identicon_png(h, publicKey.data(), (int32_t)publicKey.size(), size, out, len); });
 }
 
 inline void DeviceLocal::startHotspotProxy() const {

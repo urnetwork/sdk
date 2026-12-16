@@ -285,6 +285,7 @@ var skipMethods = map[string]string{
 	"RenderIdenticonPng":                                     "manual export urnet_render_identicon_png",
 	"Device.GetPublicIdentityKey":                            "manual export urnet_device_get_public_identity_key",
 	"PostQuantumIdentityViewController.GetPublicIdentityKey": "device-level key; manual export urnet_device_get_public_identity_key",
+	"PostQuantumIdentityViewController.GetIdenticonPng":      "manual export urnet_post_quantum_identity_view_controller_get_identicon_png",
 
 	// the hotspot package attaches its proxy in go; a desktop device process
 	// starts one with the manual export
@@ -2068,6 +2069,10 @@ bool urnet_device_local_key_material_get_extender_key_seed(uint64_t self, uint8_
 /* identity key screens (canonical identicon raster + raw Ed25519 identity key) */
 bool urnet_render_identicon_png(const uint8_t* input, int32_t input_len, int32_t size, uint8_t* out, int32_t* inout_len, char** out_error);
 bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* inout_len);
+/* the controller's identicon png for a key at a pixel size, rendered off the
+ * caller's thread: empty (*inout_len 0) until rendered. The first ask queues
+ * the render, and the controller's listener is told once it is ready. */
+bool urnet_post_quantum_identity_view_controller_get_identicon_png(uint64_t self, const uint8_t* public_key, int32_t public_key_len, int32_t size, uint8_t* out, int32_t* inout_len);
 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);

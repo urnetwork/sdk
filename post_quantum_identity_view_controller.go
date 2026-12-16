@@ -9,6 +9,11 @@
 // The key is the long-lived Ed25519 identity key, a classical key: the hash is
 // its fingerprint, and the screens title it "Identity key", never post-quantum
 // (owner, 2026-12-09).
+// The identicons (GetIdenticonPng) render on the controller's own goroutine,
+// never on the caller's: the apps read the controller on their ui thread, and
+// a render there held the Android main thread past its input deadline (factury
+// crash/android A22). Each (key, size) renders once, and the listeners are
+// told once a batch of renders is done, so a screen re-reads once per batch.
 // All methods are safe for concurrent use.
 package sdk
 
@@ -119,19 +124,54 @@ type PostQuantumIdentityListener interface {
 	ProviderIdentitiesChanged()
 }
 
+// One identicon raster: an identity key at a pixel size.
+type identiconKey struct {
+	publicKey string
+	size      int
+}
+
+// An identicon raster the controller holds: queued or rendering until done.
+type identiconRender struct {
+	done bool
+	// nil while not done, and when the render failed
+	png []byte
+}
+
 type PostQuantumIdentityViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	device Device
 
+	renderIdenticonPng func(input []byte, size int) ([]byte, error)
+
 	stateLock sync.Mutex
 
 	providerIdentitiesChangedSub Sub
+
+	// the rasters asked for, kept while their key is one the device lists
+	identiconKeyRenders map[identiconKey]*identiconRender
+	// asked for and not yet rendering, oldest first
+	pendingIdenticonKeys []identiconKey
+	// the device's identities changed: drop the rasters of keys it no longer
+	// lists
+	identiconPrunePending bool
+	// wakes run, which renders the pending rasters and prunes
+	identiconWork chan struct{}
 
 	postQuantumIdentityListeners *connect.CallbackList[PostQuantumIdentityListener]
 }
 
 func newPostQuantumIdentityViewController(ctx context.Context, device Device) *PostQuantumIdentityViewController {
+	return newPostQuantumIdentityViewControllerWithRenderer(ctx, device, RenderIdenticonPng)
+}
+
+// A controller that renders its identicons with `renderIdenticonPng`, which
+// tests replace.
+func newPostQuantumIdentityViewControllerWithRenderer(
+	ctx context.Context,
+	device Device,
+	renderIdenticonPng func(input []byte, size int) ([]byte, error),
+) *PostQuantumIdentityViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
 
 	vc := &PostQuantumIdentityViewController{
@@ -139,8 +179,14 @@ func newPostQuantumIdentityViewController(ctx context.Context, device Device) *P
 		cancel: cancel,
 		device: device,
 
+		renderIdenticonPng: renderIdenticonPng,
+
+		identiconKeyRenders: map[identiconKey]*identiconRender{},
+		identiconWork:       make(chan struct{}, 1),
+
 		postQuantumIdentityListeners: connect.NewCallbackList[PostQuantumIdentityListener](),
 	}
+	go vc.run()
 	return vc
 }
 
@@ -191,8 +237,160 @@ func (self *PostQuantumIdentityViewController) GetProviderIdentityRows() *PostQu
 	return rows
 }
 
+// GetIdenticonPng returns the canonical identicon png of `publicKey` at `size`
+// pixels (RenderIdenticonPng) once the controller has rendered it, and nil
+// until then. It never renders on the caller's thread, so a ui thread may call
+// it at every update: the first ask queues the render on the controller's own
+// goroutine, the listeners are told (ProviderIdentitiesChanged) once the queue
+// is drained, and a re-read then finds the png. Each (key, size) renders once;
+// a failed render stays nil. A raster is kept while its key is the device's
+// own or a listed provider's, and dropped at the first change after the key
+// leaves them. The png is shared and must not be modified.
+func (self *PostQuantumIdentityViewController) GetIdenticonPng(publicKey []byte, size int) []byte {
+	if len(publicKey) == 0 {
+		return nil
+	}
+	key := identiconKey{
+		publicKey: string(publicKey),
+		size:      size,
+	}
+	queued := false
+	png := func() []byte {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if render, ok := self.identiconKeyRenders[key]; ok {
+			return render.png
+		}
+		self.identiconKeyRenders[key] = &identiconRender{}
+		self.pendingIdenticonKeys = append(self.pendingIdenticonKeys, key)
+		queued = true
+		return nil
+	}()
+	if queued {
+		self.wakeIdenticonWork()
+	}
+	return png
+}
+
+func (self *PostQuantumIdentityViewController) wakeIdenticonWork() {
+	select {
+	case self.identiconWork <- struct{}{}:
+	default:
+		// already woken; run takes everything pending when it wakes
+	}
+}
+
+// Renders the pending identicons, oldest first, and tells the listeners once
+// none is left, so a screen that asks for many rasters re-reads once per
+// batch. Prunes the rasters of keys the device no longer lists after its
+// identities change, here rather than in the device's callback, which must
+// not read the device back. A prune asked for before a raster is taken runs
+// before that raster renders.
+func (self *PostQuantumIdentityViewController) run() {
+	for {
+		select {
+		case <-self.ctx.Done():
+			return
+		case <-self.identiconWork:
+		}
+
+		rendered := false
+		for {
+			// the prune and the queue are taken together, so a raster asked
+			// for after a change renders after the change's prune
+			prune, pendingKeys := func() (bool, []identiconKey) {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				prune := self.identiconPrunePending
+				self.identiconPrunePending = false
+				pendingKeys := self.pendingIdenticonKeys
+				self.pendingIdenticonKeys = nil
+				return prune, pendingKeys
+			}()
+			if prune {
+				self.pruneIdenticons()
+			}
+			pendingKeys = func() []identiconKey {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				// a key pruned while it waited is not rendered, and a key
+				// asked for again after a prune is rendered once
+				renderKeys := []identiconKey{}
+				seenKeys := map[identiconKey]bool{}
+				for _, key := range pendingKeys {
+					if render, ok := self.identiconKeyRenders[key]; ok && !render.done && !seenKeys[key] {
+						seenKeys[key] = true
+						renderKeys = append(renderKeys, key)
+					}
+				}
+				return renderKeys
+			}()
+			if !prune && len(pendingKeys) == 0 {
+				break
+			}
+			for _, key := range pendingKeys {
+				if self.ctx.Err() != nil {
+					return
+				}
+				var png []byte
+				connect.HandleError(func() {
+					var err error
+					png, err = self.renderIdenticonPng([]byte(key.publicKey), key.size)
+					if err != nil {
+						deviceLog(self.device).Infof("[pqivc]identicon render failed: %s", err)
+						png = nil
+					}
+				})
+				func() {
+					self.stateLock.Lock()
+					defer self.stateLock.Unlock()
+					// a raster pruned while it rendered is dropped
+					if render, ok := self.identiconKeyRenders[key]; ok && !render.done {
+						render.done = true
+						render.png = png
+					}
+				}()
+				rendered = true
+			}
+		}
+		if rendered {
+			self.providerIdentitiesChanged()
+		}
+	}
+}
+
+// Drops the rasters whose key is neither the device's own nor a listed
+// provider's.
+func (self *PostQuantumIdentityViewController) pruneIdenticons() {
+	publicKeys := map[string]bool{}
+	if publicKey := self.device.GetPublicIdentityKey(); 0 < len(publicKey) {
+		publicKeys[string(publicKey)] = true
+	}
+	if providerIdentities := self.device.GetProviderIdentities(); providerIdentities != nil {
+		for _, providerIdentity := range providerIdentities.getAll() {
+			if providerIdentity != nil && 0 < len(providerIdentity.PublicKey) {
+				publicKeys[string(providerIdentity.PublicKey)] = true
+			}
+		}
+	}
+
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	for key := range self.identiconKeyRenders {
+		if !publicKeys[key.publicKey] {
+			delete(self.identiconKeyRenders, key)
+		}
+	}
+}
+
 // ProviderIdentityChangeListener. re-emitted to the ui listeners
 func (self *PostQuantumIdentityViewController) ProviderIdentitiesChanged() {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.identiconPrunePending = true
+	}()
+	self.wakeIdenticonWork()
 	self.providerIdentitiesChanged()
 }
 
