@@ -199,6 +199,7 @@ urnet_sidecar_burner_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_bytes_cb = CFUNCTYPE(None, c_void_p, c_char_p, c_char_p)
 urnet_sidecar_calendar_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_components_cb = CFUNCTYPE(None, c_void_p)
+urnet_sidecar_compute_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_connect_cb = CFUNCTYPE(None, c_void_p, c_char_p)
 urnet_sidecar_connected_apps_cb = CFUNCTYPE(None, c_void_p)
 urnet_sidecar_directory_cb = CFUNCTYPE(None, c_void_p, c_char_p)
@@ -3139,6 +3140,8 @@ def bind(lib):
     lib.urnet_sidecar_calendar_set_link.restype = c_bool
     lib.urnet_sidecar_compute_accept_terms.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_accept_terms.restype = c_bool
+    lib.urnet_sidecar_compute_add_listener.argtypes = [c_uint64, urnet_sidecar_compute_cb, c_void_p]
+    lib.urnet_sidecar_compute_add_listener.restype = c_uint64
     lib.urnet_sidecar_compute_auto_renew.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_compute_auto_renew.restype = c_bool
     lib.urnet_sidecar_compute_balance.argtypes = [c_uint64, POINTER(c_void_p)]

@@ -401,6 +401,8 @@ typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
 void urnet_invoke_sidecar_calendar(urnet_sidecar_calendar_cb cb, void* user_data);
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
 void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data);
+typedef void (*urnet_sidecar_compute_cb)(void* user_data);
+void urnet_invoke_sidecar_compute(urnet_sidecar_compute_cb cb, void* user_data);
 typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_json);
 void urnet_invoke_sidecar_connect(urnet_sidecar_connect_cb cb, void* user_data, const char* result_json);
 typedef void (*urnet_sidecar_connected_apps_cb)(void* user_data);

@@ -198,6 +198,7 @@ pub type urnet_sidecar_burner_cb = Option<unsafe extern "C" fn(*mut c_void, *con
 pub type urnet_sidecar_bytes_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_calendar_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_components_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_sidecar_compute_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_connect_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_connected_apps_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_directory_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -1731,6 +1732,7 @@ pub struct Raw {
     pub urnet_sidecar_calendar_set_default: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_calendar_set_link: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_compute_accept_terms: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_compute_add_listener: unsafe extern "C" fn(u64, urnet_sidecar_compute_cb, *mut c_void) -> u64,
     pub urnet_sidecar_compute_auto_renew: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_compute_balance: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_compute_charges: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
@@ -3768,6 +3770,7 @@ impl Raw {
             urnet_sidecar_calendar_set_default: unsafe { *library.get(b"urnet_sidecar_calendar_set_default\0")? },
             urnet_sidecar_calendar_set_link: unsafe { *library.get(b"urnet_sidecar_calendar_set_link\0")? },
             urnet_sidecar_compute_accept_terms: unsafe { *library.get(b"urnet_sidecar_compute_accept_terms\0")? },
+            urnet_sidecar_compute_add_listener: unsafe { *library.get(b"urnet_sidecar_compute_add_listener\0")? },
             urnet_sidecar_compute_auto_renew: unsafe { *library.get(b"urnet_sidecar_compute_auto_renew\0")? },
             urnet_sidecar_compute_balance: unsafe { *library.get(b"urnet_sidecar_compute_balance\0")? },
             urnet_sidecar_compute_charges: unsafe { *library.get(b"urnet_sidecar_compute_charges\0")? },

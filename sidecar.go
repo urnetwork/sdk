@@ -832,7 +832,11 @@ func (self *Sidecar) Programs() *SidecarPrograms {
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
 func (self *Sidecar) Compute() *SidecarCompute {
 	compute, _ := traceWithReturn(func() *SidecarCompute {
-		return sidecarComputeWrapperOf(self, &self.compute, newSidecarCompute)
+		return sidecarComputeWrapperOf(self, &self.compute, func(args *sidecarComputeArgs) *SidecarCompute {
+			compute := newSidecarCompute(args)
+			compute.owner = self
+			return compute
+		})
 	})
 	return compute
 }

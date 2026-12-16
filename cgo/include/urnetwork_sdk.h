@@ -1555,6 +1555,8 @@ typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json,
 typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
 /* SidecarComponentsListener */
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
+/* SidecarComputeListener */
+typedef void (*urnet_sidecar_compute_cb)(void* user_data);
 /* SidecarConnectListener */
 typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_json);
 /* SidecarConnectedAppsListener */
@@ -3384,6 +3386,7 @@ bool urnet_sidecar_calendar_set_link(uint64_t self, const char* request_json, ch
 /* ----- SidecarCompute ----- */
 
 bool urnet_sidecar_compute_accept_terms(uint64_t self, const char* version, char** out_error);
+uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute_cb listener_on_compute_changed, void* listener_user_data);
 bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
