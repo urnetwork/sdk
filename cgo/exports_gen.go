@@ -3019,6 +3019,30 @@ func (self *cAdapterSidecarApprovalListener) ApprovalsChanged(pending *sdk.Sidec
 	}
 }
 
+type cAdapterSidecarAreasListener struct {
+	cbOnAreasChanged C.urnet_sidecar_areas_cb
+	userData         unsafe.Pointer
+}
+
+func (self *cAdapterSidecarAreasListener) OnAreasChanged(areasJson string) {
+	defer cgoGuard("urnet_sidecar_areas_cb")
+	areasJson_ := cString(string(areasJson))
+	C.urnet_invoke_sidecar_areas(self.cbOnAreasChanged, self.userData, areasJson_)
+	cStringFree(areasJson_)
+}
+
+type cAdapterSidecarBadgesListener struct {
+	cbOnBadgesChanged C.urnet_sidecar_badges_cb
+	userData          unsafe.Pointer
+}
+
+func (self *cAdapterSidecarBadgesListener) OnBadgesChanged(badgesJson string) {
+	defer cgoGuard("urnet_sidecar_badges_cb")
+	badgesJson_ := cString(string(badgesJson))
+	C.urnet_invoke_sidecar_badges(self.cbOnBadgesChanged, self.userData, badgesJson_)
+	cStringFree(badgesJson_)
+}
+
 type cAdapterSidecarBurnerCallback struct {
 	cbResult C.urnet_sidecar_burner_cb
 	userData unsafe.Pointer
@@ -25999,6 +26023,36 @@ func urnet_sidecar_ack_network_disclosure(self C.uint64_t, id *C.char, outError 
 	return C.bool(true)
 }
 
+//export urnet_sidecar_add_areas_listener
+func urnet_sidecar_add_areas_listener(self C.uint64_t, listener_on_areas_changed C.urnet_sidecar_areas_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_add_areas_listener")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_add_areas_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarAreasListener
+	if listener_on_areas_changed != nil {
+		listener_ = &cAdapterSidecarAreasListener{cbOnAreasChanged: listener_on_areas_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddAreasListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_add_badges_listener
+func urnet_sidecar_add_badges_listener(self C.uint64_t, listener_on_badges_changed C.urnet_sidecar_badges_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_add_badges_listener")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_add_badges_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarBadgesListener
+	if listener_on_badges_changed != nil {
+		listener_ = &cAdapterSidecarBadgesListener{cbOnBadgesChanged: listener_on_badges_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddBadgesListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_add_components_listener
 func urnet_sidecar_add_components_listener(self C.uint64_t, listener_on_components_changed C.urnet_sidecar_components_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_add_components_listener")
@@ -26058,6 +26112,21 @@ func urnet_sidecar_agents(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_areas
+func urnet_sidecar_areas(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_areas")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_areas")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Areas()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_auto_approvals
 func urnet_sidecar_auto_approvals(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_auto_approvals")
@@ -26070,6 +26139,21 @@ func urnet_sidecar_auto_approvals(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_badges
+func urnet_sidecar_badges(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_badges")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_badges")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Badges()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_calendar
