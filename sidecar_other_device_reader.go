@@ -14,8 +14,6 @@ import (
 
 var errSidecarOtherDeviceUnavailable = errors.New("the opening member's device review is unavailable")
 
-const sidecarOtherDeviceWatchInterval = 250 * time.Millisecond
-
 // SidecarOtherDeviceReader owns one local app opening and Core enrollment.
 // Closing it retires its inventory and every preview from that opening.
 type SidecarOtherDeviceReader struct {
@@ -26,6 +24,8 @@ type SidecarOtherDeviceReader struct {
 	ctx         context.Context
 	stop        context.CancelFunc
 	readTimeout time.Duration
+	// how often watch samples for a permanent change (sidecarApprovalsSettings.OtherDeviceWatchInterval)
+	watchInterval time.Duration
 }
 
 // OpenOtherDeviceReader opens a local Settings reader on the app's opening Api
@@ -52,7 +52,11 @@ func (self *Sidecar) OpenOtherDeviceReader(api *Api, expectedNetworkId, expected
 		if settings == nil {
 			settings = defaultSidecarApprovalsSettings()
 		}
-		reader := &SidecarOtherDeviceReader{signIn: signIn, readTimeout: settings.ReadTimeout}
+		// an unwatched reader could not end while its review is idle
+		if settings.OtherDeviceWatchInterval <= 0 {
+			return nil, errSidecarOtherDeviceUnavailable
+		}
+		reader := &SidecarOtherDeviceReader{signIn: signIn, readTimeout: settings.ReadTimeout, watchInterval: settings.OtherDeviceWatchInterval}
 		if err := signIn.withCurrent(func() error {
 			reader.getEpoch = api.httpGetRawGeneration
 			reader.post = api.captureHttpPostInstallationWithLock()
@@ -122,7 +126,7 @@ func (self *SidecarOtherDeviceReader) AddInvalidationListener(listener SidecarOt
 
 func (self *SidecarOtherDeviceReader) watch() {
 	defer self.Close()
-	tick := time.NewTicker(sidecarOtherDeviceWatchInterval)
+	tick := time.NewTicker(self.watchInterval)
 	defer tick.Stop()
 	for {
 		select {

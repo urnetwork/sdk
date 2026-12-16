@@ -120,30 +120,28 @@ func TestSidecarOtherDeviceReaderInvalidatesWhileIdle(t *testing.T) {
 		{"POST reinstallation", func() { api.setHttpPostRaw(api.transportHttpPostRaw()) }},
 		{"backing store closed", store.Close},
 	} {
-		t.Run(change.name, func(t *testing.T) {
-			reader := openTestOtherDeviceReader(t, ctx, owner, api)
-			invalidated := make(chan struct{})
-			count := &atomic.Int32{}
-			sub := reader.AddInvalidationListener(testOtherDeviceInvalidation(func() {
-				if count.Add(1) == 1 {
-					close(invalidated)
-				}
-			}))
-			defer sub.Close()
-			change.run()
-			select {
-			case <-invalidated:
-			case <-ctx.Done():
-				t.Fatal("the idle review did not publish its invalidation")
+		reader := openTestOtherDeviceReader(t, ctx, owner, api)
+		invalidated := make(chan struct{})
+		count := &atomic.Int32{}
+		sub := reader.AddInvalidationListener(testOtherDeviceInvalidation(func() {
+			if count.Add(1) == 1 {
+				close(invalidated)
 			}
-			if reader.IsActive() {
-				t.Fatal("the ended reader became active again")
-			}
-			reader.Close()
-			if count.Load() != 1 {
-				t.Fatal("the reader published more than one invalidation")
-			}
-		})
+		}))
+		change.run()
+		select {
+		case <-invalidated:
+		case <-ctx.Done():
+			t.Fatalf("%s: the idle review did not publish its invalidation", change.name)
+		}
+		if reader.IsActive() {
+			t.Fatalf("%s: the ended reader became active again", change.name)
+		}
+		reader.Close()
+		sub.Close()
+		if count.Load() != 1 {
+			t.Fatalf("%s: the reader published more than one invalidation", change.name)
+		}
 	}
 }
 
@@ -162,4 +160,22 @@ func TestSidecarOtherDeviceReaderWithholdsAContendedPublication(t *testing.T) {
 		t.Fatalf("a busy proof published rows or ended its reader: %v, %v, active %v", rows, err, active)
 	}
 	testOtherDeviceInventory(t, ctx, reader)
+}
+
+// A reader whose settings give it no watch interval could not publish its end while the review is idle, so none opens.
+func TestSidecarOtherDeviceReaderRefusesAnUnwatchedReader(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	owner := newTestTeamEnrolledOwner(t, ctx, nil)
+	api, _, _ := owner.api(t, ctx, nil)
+	settings := defaultSidecarApprovalsSettings()
+	settings.OtherDeviceWatchInterval = 0
+	owner.local.stateLock.Lock()
+	owner.local.approvalsSettings = settings
+	owner.local.stateLock.Unlock()
+	identity := owner.local.Core().Identity()
+	reader, err := owner.local.OpenOtherDeviceReader(api, identity.NetworkId.String(), owner.memberId.String(), identity.SidecarId.String())
+	if reader != nil || !errors.Is(err, errSidecarOtherDeviceUnavailable) {
+		t.Fatalf("an unwatched reader opened: %v", err)
+	}
 }
