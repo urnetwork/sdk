@@ -4,14 +4,16 @@ package sdk
 
 // The public names' sign-in controller (sidecar_tls_sign_in.go): it reads the network's names and keeps them for the
 // network they were read for, sends the rules the person confirmed for a name that read lists to that network alone,
-// answers each refusal with its code and the sdk's own message, leaves SetSignIn's re-file unbuilt, reads ur daemon's
-// tls methods as daemon_tls.go names them, and ends with its Sidecar.
+// answers each refusal with its code and the sdk's own message, re-files this device's own publish through SetSignIn and
+// ends an Off cutover's charges at api, reads ur daemon's tls methods as daemon_tls.go names them, and ends with its
+// Sidecar.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -33,13 +35,51 @@ type testTlsSignInWrite struct {
 	invites []string
 }
 
+// One re-file the core took.
+type testTlsSignInRefileCall struct {
+	network     string
+	name        string
+	audience    string
+	visitorPays string
+	openRoutes  bool
+}
+
 // A core answering reads and writes with the test's functions, recording each call.
 type testTlsSignInCore struct {
 	stateLock    sync.Mutex
 	readNetworks []string
 	writes       []testTlsSignInWrite
+	refiles      []testTlsSignInRefileCall
+	ended        []string
 	read         func(ctx context.Context, network string) (*sidecar.TlsSignInState, error)
 	write        func(ctx context.Context, write testTlsSignInWrite) (*sidecar.TlsSignInRulesResult, error)
+	refile       func(call testTlsSignInRefileCall) (*sidecarTlsSignInRefile, error)
+}
+
+func (self *testTlsSignInCore) setSignIn(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, audience string, visitorPays string, openRoutes bool) (*sidecarTlsSignInRefile, error) {
+	call := testTlsSignInRefileCall{network: network, name: endpoint.Name, audience: audience, visitorPays: visitorPays, openRoutes: openRoutes}
+	self.stateLock.Lock()
+	self.refiles = append(self.refiles, call)
+	refile := self.refile
+	self.stateLock.Unlock()
+	if refile == nil {
+		return nil, errors.New("this core takes no re-file")
+	}
+	return refile(call)
+}
+
+func (self *testTlsSignInCore) chargesEnded(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, grantId string) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.ended = append(self.ended, grantId)
+	return nil
+}
+
+// The re-files taken so far, and the grants whose charges were recorded ended.
+func (self *testTlsSignInCore) refilesTaken() ([]testTlsSignInRefileCall, []string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return slices.Clone(self.refiles), slices.Clone(self.ended)
 }
 
 func (self *testTlsSignInCore) state(ctx context.Context, network string) (*sidecar.TlsSignInState, error) {
@@ -565,10 +605,13 @@ func TestSidecarTlsSignInDiscardsAReadThatCrossedAWrite(t *testing.T) {
 	}
 }
 
-// SetSignIn checks its words, answers not_publisher for a name another device publishes, and answers unbuilt for this
-// device's own: the re-file waits on its approved prerequisite, so nothing is filed or written.
-func TestSidecarTlsSignInLeavesTheReFileUnbuilt(t *testing.T) {
+// SetSignIn checks its words and answers not_publisher for a name another device publishes, re-filing nothing; on this
+// device's own it re-files in the network the scope read, opening routes where the name's table opens one under an
+// audience that signs visitors in: approval_pending with the approval id while the approval waits, then saved; and the
+// core's refusals reach the screen as codes.
+func TestSidecarTlsSignInReFilesThisDevicesPublish(t *testing.T) {
 	published := testTlsSignInEndpoint("app.example", 443, true)
+	published.Routes = []sidecar.TlsSignInRoute{{Prefix: "/", Mode: "required"}, {Prefix: "/maybe", Mode: "optional"}}
 	elsewhere := testTlsSignInEndpoint("docs.example", 443, false)
 	core := &testTlsSignInCore{read: testTlsSignInRead(&sidecar.TlsSignInState{
 		MayEditRules: true, Endpoints: []*sidecar.TlsSignInEndpoint{published, elsewhere},
@@ -581,8 +624,6 @@ func TestSidecarTlsSignInLeavesTheReFileUnbuilt(t *testing.T) {
 		visitorsPay string
 		code        string
 	}{
-		{name: published.Name, audience: sidecar.TlsPublishAudienceInvited, visitorsPay: sidecar.TlsPublishVisitorPaysAsk, code: sidecarTlsSignInCodeUnbuilt},
-		{name: published.Name, audience: sidecar.TlsPublishAudienceMembers, visitorsPay: sidecar.TlsPublishVisitorPaysOff, code: sidecarTlsSignInCodeUnbuilt},
 		{name: elsewhere.Name, audience: sidecar.TlsPublishAudienceAccounts, visitorsPay: sidecar.TlsPublishVisitorPaysRequired, code: sidecarTlsSignInCodeNotPublisher},
 		{name: "tls/443/none.example", audience: sidecar.TlsPublishAudienceMembers, visitorsPay: sidecar.TlsPublishVisitorPaysOff, code: sidecarTlsSignInCodeUnknownName},
 		{name: published.Name, audience: "everyone", visitorsPay: sidecar.TlsPublishVisitorPaysOff, code: sidecarTlsSignInCodeRequest},
@@ -592,8 +633,152 @@ func TestSidecarTlsSignInLeavesTheReFileUnbuilt(t *testing.T) {
 		text, err := signIn.SetSignIn(call.name, call.audience, call.visitorsPay)
 		testTlsSignInAnswerOf(t, text, err, false, call.code)
 	}
+	if refiles, _ := core.refilesTaken(); len(refiles) != 0 {
+		t.Fatalf("SetSignIn re-filed %+v", refiles)
+	}
+
+	approved := false
+	core.stateLock.Lock()
+	core.refile = func(call testTlsSignInRefileCall) (*sidecarTlsSignInRefile, error) {
+		if !approved {
+			return &sidecarTlsSignInRefile{approvalId: "approval-1"}, nil
+		}
+		return &sidecarTlsSignInRefile{grantId: "ab12", serverNames: []string{"app.example"}, port: 443}, nil
+	}
+	core.stateLock.Unlock()
+	text, err := signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceInvited, sidecar.TlsPublishVisitorPaysAsk)
+	if answer := testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeApprovalPending); answer.ApprovalId != "approval-1" {
+		t.Errorf("the pending answer %s", text)
+	}
+	approved = true
+	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceInvited, sidecar.TlsPublishVisitorPaysAsk)
+	if answer := testTlsSignInAnswerOf(t, text, err, true, ""); answer.SignIn != sidecarTlsSignInSaved || answer.ChargesEnded {
+		t.Errorf("the saved answer %s", text)
+	}
+	// public opens no routes, whatever the table says
+	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudiencePublic, sidecar.TlsPublishVisitorPaysOff)
+	testTlsSignInAnswerOf(t, text, err, true, "")
+	refiles, ended := core.refilesTaken()
+	want := []testTlsSignInRefileCall{
+		{network: "network-a", name: published.Name, audience: sidecar.TlsPublishAudienceInvited, visitorPays: sidecar.TlsPublishVisitorPaysAsk, openRoutes: true},
+		{network: "network-a", name: published.Name, audience: sidecar.TlsPublishAudienceInvited, visitorPays: sidecar.TlsPublishVisitorPaysAsk, openRoutes: true},
+		{network: "network-a", name: published.Name, audience: sidecar.TlsPublishAudiencePublic, visitorPays: sidecar.TlsPublishVisitorPaysOff},
+	}
+	if !slices.Equal(refiles, want) || len(ended) != 0 {
+		t.Errorf("the re-files %+v, ended %v", refiles, ended)
+	}
+
+	for err, code := range map[error]string{
+		fmt.Errorf("%w: a standing grant", sidecar.ErrTlsRefileRefused): sidecarTlsSignInCodeRefused,
+		sidecar.ErrTlsPublishAbsent:                                     sidecarTlsSignInCodeNotPublisher,
+		fmt.Errorf("%w: no state", sidecar.ErrTlsPublishUnavailable):    sidecarTlsSignInCodeUnavailable,
+	} {
+		core.stateLock.Lock()
+		core.refile = func(call testTlsSignInRefileCall) (*sidecarTlsSignInRefile, error) { return nil, err }
+		core.stateLock.Unlock()
+		text, callErr := signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
+		if answer := testTlsSignInAnswerOf(t, text, callErr, false, code); strings.Contains(answer.Message, "standing") {
+			t.Errorf("the refusal carries the error's text: %s", text)
+		}
+	}
 	if writes := core.taken(); len(writes) != 0 {
-		t.Errorf("SetSignIn wrote %+v", writes)
+		t.Errorf("SetSignIn wrote rules %+v", writes)
+	}
+}
+
+// Turning visitors' paying off ends every visitor's charge at the endpoint at api, POST /oauth/endpoint-charges-end for
+// each server name under the person's network sign-in that Connected apps holds, and records it ended in the core
+// under the successor's grant, answering charges_ended; with no sign-in, one of another network, or api failing, it
+// answers charges_pending and records nothing.
+func TestSidecarTlsSignInOffEndsTheChargesAtApi(t *testing.T) {
+	ctx, api := newTestApi(t, http.NotFoundHandler())
+	token := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	api.SetByJwt(token)
+	api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) { return []byte(`{"sites":[]}`), nil })
+	var failing atomic.Bool
+	posts := make(chan apiEndpointChargesEndArgs, 8)
+	api.setHttpPostRaw(func(_ context.Context, requestUrl string, body []byte, credential string) ([]byte, error) {
+		if requestUrl != api.apiUrl+apiEndpointChargesEndPath || credential != token {
+			t.Error("the end used the wrong route or credential")
+		}
+		if failing.Load() {
+			return nil, errors.New("api is away")
+		}
+		var args apiEndpointChargesEndArgs
+		if err := json.Unmarshal(body, &args); err != nil {
+			return nil, err
+		}
+		posts <- args
+		return []byte(`{"grant_ids":[]}`), nil
+	})
+	apps, _ := testConnectedApps(t, ctx, credentialTestNetworkId)
+	apps.SetApi(api)
+
+	published := testTlsSignInEndpoint("app.example", 443, true)
+	published.VisitorPays = sidecar.TlsPublishVisitorPaysAsk
+	core := &testTlsSignInCore{
+		read: testTlsSignInRead(&sidecar.TlsSignInState{Endpoints: []*sidecar.TlsSignInEndpoint{published}}),
+		refile: func(call testTlsSignInRefileCall) (*sidecarTlsSignInRefile, error) {
+			return &sidecarTlsSignInRefile{grantId: "ab12", serverNames: []string{"app.example", "app.net.example"}, port: 443, chargesToEnd: true}, nil
+		},
+	}
+	owner := &Sidecar{}
+	network := newTestTlsSignInNetwork(credentialTestNetworkId)
+	settings := defaultSidecarTlsSignInSettings()
+	settings.RefreshInterval = 0
+	signIn := newSidecarTlsSignIn(t.Context(), owner, core, network.current, settings)
+	t.Cleanup(signIn.close)
+	listener := &testTlsSignInListener{signIn: signIn, states: make(chan string, 32)}
+	t.Cleanup(signIn.AddListener(listener).Close)
+	testAwaitTlsSignIn(t, listener.states, func(state *sidecarTlsSignInState) bool { return len(state.Endpoints) == 1 })
+
+	// no sign-in under Connected apps
+	text, err := signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
+	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeChargesPending)
+
+	owner.stateLock.Lock()
+	owner.connectedApps = apps
+	owner.stateLock.Unlock()
+	failing.Store(true)
+	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
+	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeChargesPending)
+	if _, ended := core.refilesTaken(); len(ended) != 0 {
+		t.Fatalf("recorded ended before api answered: %v", ended)
+	}
+
+	failing.Store(false)
+	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
+	if answer := testTlsSignInAnswerOf(t, text, err, true, ""); answer.SignIn != sidecarTlsSignInSaved || !answer.ChargesEnded {
+		t.Errorf("the off answer %s", text)
+	}
+	hosts := []string{}
+	for range 2 {
+		select {
+		case args := <-posts:
+			if args.Port != 443 {
+				t.Errorf("the end named port %d", args.Port)
+			}
+			hosts = append(hosts, args.Host)
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("api was not asked to end the charges")
+		}
+	}
+	if slices.Sort(hosts); !slices.Equal(hosts, []string{"app.example", "app.net.example"}) {
+		t.Errorf("the ends named %v", hosts)
+	}
+	if _, ended := core.refilesTaken(); !slices.Equal(ended, []string{"ab12"}) {
+		t.Errorf("recorded ended %v", ended)
+	}
+
+	// a sign-in of another network ends nothing
+	network.move("00000000-0000-0000-0000-00000000b002")
+	testAwaitTlsSignIn(t, listener.states, func(state *sidecarTlsSignInState) bool { return len(state.Endpoints) == 1 })
+	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
+	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeChargesPending)
+	select {
+	case args := <-posts:
+		t.Errorf("another network's sign-in ended %+v", args)
+	default:
 	}
 }
 
@@ -850,9 +1035,11 @@ func TestSidecarTlsSignInReadsTheDaemonAndWritesConfirmed(t *testing.T) {
 func TestSidecarTlsSignInRemoteMethodsMatchTheDaemon(t *testing.T) {
 	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_tls.go"), filepath.Join("..", "sidecar", "daemon_client.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodTlsSignInState: "DaemonMethodTlsSignInState",
-		sidecarControlMethodTlsSetRoutes:   "DaemonMethodTlsSetRoutes",
-		sidecarControlMethodTlsSetInvites:  "DaemonMethodTlsSetInvites",
+		sidecarControlMethodTlsSignInState:  "DaemonMethodTlsSignInState",
+		sidecarControlMethodTlsSetRoutes:    "DaemonMethodTlsSetRoutes",
+		sidecarControlMethodTlsSetInvites:   "DaemonMethodTlsSetInvites",
+		sidecarControlMethodTlsSetSignIn:    "DaemonMethodTlsSetSignIn",
+		sidecarControlMethodTlsChargesEnded: "DaemonMethodTlsChargesEnded",
 	} {
 		if !strings.Contains(root[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, root[name])
@@ -865,6 +1052,11 @@ func TestSidecarTlsSignInRemoteMethodsMatchTheDaemon(t *testing.T) {
 		"DaemonTlsSignInStateParams": {`json:"network,omitempty"`},
 		"DaemonTlsSetRoutesParams":   {`json:"network,omitempty"`, `json:"name"`, `json:"routes"`},
 		"DaemonTlsSetInvitesParams":  {`json:"network,omitempty"`, `json:"name"`, `json:"invites"`},
+		"DaemonTlsSetSignInParams": {`json:"network,omitempty"`, `json:"name"`, `json:"audience"`, `json:"visitor_pays,omitempty"`,
+			`json:"open_routes,omitempty"`},
+		"DaemonTlsChargesEndedParams": {`json:"network,omitempty"`, `json:"name"`, `json:"grant_id"`},
+		"DaemonTlsSetSignInReply": {`json:"approval_id,omitempty"`, `json:"publish,omitempty"`, `json:"port,omitempty"`,
+			`json:"charges_to_end,omitempty"`},
 	} {
 		for _, field := range fields {
 			if !strings.Contains(root[declaration], field) {
