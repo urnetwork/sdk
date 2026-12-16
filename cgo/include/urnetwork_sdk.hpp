@@ -34042,8 +34042,10 @@ public:
 	Sub addStateListener(SidecarSupportStateListener listener) const;
 	std::string conversation(const std::string& request_json) const;
 	void delete_(const std::string& entry) const;
+	void discard(const std::string& client_ref) const;
 	std::string logs(const std::string& request_json) const;
 	void markRead(const std::string& entry, int64_t seq) const;
+	std::string resend(const std::string& client_ref) const;
 	std::string send(const std::string& request_json) const;
 	void setSettings(const std::string& settings_json) const;
 	std::string settings() const;
@@ -52957,6 +52959,16 @@ inline void SidecarSupport::delete_(const std::string& entry) const {
 		throw Error("urnet: urnet_sidecar_support_delete failed");
 	}
 }
+inline void SidecarSupport::discard(const std::string& client_ref) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_support_discard(handle(), client_ref.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_support_discard failed");
+	}
+}
 inline std::string SidecarSupport::logs(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_support_logs(handle(), request_json.c_str(), &err_c);
@@ -52974,6 +52986,14 @@ inline void SidecarSupport::markRead(const std::string& entry, int64_t seq) cons
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_support_mark_read failed");
 	}
+}
+inline std::string SidecarSupport::resend(const std::string& client_ref) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_support_resend(handle(), client_ref.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarSupport::send(const std::string& request_json) const {
 	char* err_c = nullptr;

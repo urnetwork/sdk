@@ -29553,6 +29553,21 @@ func urnet_sidecar_support_delete(self C.uint64_t, entry *C.char, outError **C.c
 	return C.bool(true)
 }
 
+//export urnet_sidecar_support_discard
+func urnet_sidecar_support_discard(self C.uint64_t, clientRef *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_support_discard")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_discard")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Discard(goString(clientRef))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_sidecar_support_logs
 func urnet_sidecar_support_logs(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_support_logs")
@@ -29581,6 +29596,21 @@ func urnet_sidecar_support_mark_read(self C.uint64_t, entry *C.char, seq C.int64
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_support_resend
+func urnet_sidecar_support_resend(self C.uint64_t, clientRef *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_support_resend")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_resend")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Resend(goString(clientRef))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_support_send

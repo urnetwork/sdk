@@ -1800,8 +1800,10 @@ urnet_sidecar_support_add_notification_listener <- SidecarSupport.AddNotificatio
 urnet_sidecar_support_add_state_listener <- SidecarSupport.AddStateListener
 urnet_sidecar_support_conversation <- SidecarSupport.Conversation
 urnet_sidecar_support_delete <- SidecarSupport.Delete
+urnet_sidecar_support_discard <- SidecarSupport.Discard
 urnet_sidecar_support_logs <- SidecarSupport.Logs
 urnet_sidecar_support_mark_read <- SidecarSupport.MarkRead
+urnet_sidecar_support_resend <- SidecarSupport.Resend
 urnet_sidecar_support_send <- SidecarSupport.Send
 urnet_sidecar_support_set_settings <- SidecarSupport.SetSettings
 urnet_sidecar_support_settings <- SidecarSupport.Settings
