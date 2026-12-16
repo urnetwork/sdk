@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/url"
 	"sync"
 	"sync/atomic"
 
@@ -1459,16 +1460,43 @@ type NetworkClientConnection struct {
 	ConnectionBlock   string `json:"connection_block"`
 }
 
+// The network's devices, the whole list, read a page at a time so no answer
+// grows with the network (api_list_page.go). For one device, such as this
+// device's name, read it alone with GetNetworkClient.
 func (self *Api) GetNetworkClients(callback GetNetworkClientsCallback) {
 	go connect.HandleError(func() {
-		connect.HttpGetWithRawFunction(
+		result, err := self.readNetworkClients(self.ctx, self.GetByJwt())
+		callback.Result(result, err)
+	})
+}
+
+// One device of the network: the list holds the device whose client is
+// `clientId`, or none when the network has no such device (a child client, an
+// inactive or removed client, another network's client). It reads that device
+// alone (GET /network/clients?client_id=), however many devices the network
+// has. A server before the lookup answers the whole list, of which the result
+// keeps the one device.
+func (self *Api) GetNetworkClient(clientId *Id, callback GetNetworkClientsCallback) {
+	go connect.HandleError(func() {
+		if clientId == nil {
+			callback.Result(nil, errors.New("missing client id"))
+			return
+		}
+		query := url.Values{}
+		query.Set("client_id", clientId.String())
+		result, err := connect.HttpGetWithRawFunction(
 			self.ctx,
 			self.getHttpGetRaw(),
-			fmt.Sprintf("%s/network/clients", self.apiUrl),
+			fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
 			self.GetByJwt(),
 			&NetworkClientsResult{},
-			callback,
+			connect.NewNoopApiCallback[*NetworkClientsResult](),
 		)
+		if err != nil {
+			callback.Result(nil, err)
+			return
+		}
+		callback.Result(networkClientsResultFor(result, clientId), nil)
 	})
 }
 
@@ -3563,16 +3591,12 @@ type AccountPointsResult struct {
 
 type GetAccountPointsCallback connect.ApiCallback[*AccountPointsResult]
 
+// The network's points, every one, read a page at a time so no answer grows
+// with the points (api_list_page.go).
 func (self *Api) GetAccountPoints(callback GetAccountPointsCallback) {
 	go connect.HandleError(func() {
-		connect.HttpGetWithRawFunction(
-			self.ctx,
-			self.getHttpGetRaw(),
-			fmt.Sprintf("%s/account/points", self.apiUrl),
-			self.GetByJwt(),
-			&AccountPointsResult{},
-			callback,
-		)
+		result, err := self.readAccountPoints(self.ctx, self.GetByJwt())
+		callback.Result(result, err)
 	})
 }
 

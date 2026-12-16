@@ -30442,6 +30442,7 @@ public:
 	std::string getMailLocaleTimeZone() const;
 	std::optional<StringList> getMailLocales() const;
 	void getNetworkBlockedLocations(GetNetworkBlockedLocationsCallback callback) const;
+	void getNetworkClient(const std::string& client_id, GetNetworkClientsCallback callback) const;
 	void getNetworkClients(GetNetworkClientsCallback callback) const;
 	void getNetworkLeaderboardRanking(GetNetworkLeaderboardRankingCallback callback) const;
 	void getNetworkRedeemedBalanceCodes(GetNetworkRedeemedBalanceCodesCallback callback) const;
@@ -42851,6 +42852,10 @@ inline std::optional<StringList> Api::getMailLocales() const {
 inline void Api::getNetworkBlockedLocations(GetNetworkBlockedLocationsCallback callback) const {
 	auto* callback_fn = callback ? new GetNetworkBlockedLocationsCallback(std::move(callback)) : nullptr;
 	urnet_api_get_network_blocked_locations(handle(), callback_fn ? &detail::oneshot_get_network_blocked_locations : nullptr, callback_fn);
+}
+inline void Api::getNetworkClient(const std::string& client_id, GetNetworkClientsCallback callback) const {
+	auto* callback_fn = callback ? new GetNetworkClientsCallback(std::move(callback)) : nullptr;
+	urnet_api_get_network_client(handle(), client_id.c_str(), callback_fn ? &detail::oneshot_get_network_clients : nullptr, callback_fn);
 }
 inline void Api::getNetworkClients(GetNetworkClientsCallback callback) const {
 	auto* callback_fn = callback ? new GetNetworkClientsCallback(std::move(callback)) : nullptr;

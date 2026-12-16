@@ -454,6 +454,7 @@ module URnetwork
       attach_function :urnet_api_get_mail_locale_time_zone, [:uint64], :pointer, blocking: true
       attach_function :urnet_api_get_mail_locales, [:uint64], :pointer, blocking: true
       attach_function :urnet_api_get_network_blocked_locations, [:uint64, :urnet_get_network_blocked_locations_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_get_network_client, [:uint64, :string, :urnet_get_network_clients_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_network_clients, [:uint64, :urnet_get_network_clients_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_network_leaderboard_ranking, [:uint64, :urnet_get_network_leaderboard_ranking_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_network_redeemed_balance_codes, [:uint64, :urnet_get_network_redeemed_balance_codes_cb, :pointer], :void, blocking: true

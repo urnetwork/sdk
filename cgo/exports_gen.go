@@ -6634,6 +6634,20 @@ func urnet_api_get_network_blocked_locations(self C.uint64_t, callback_result C.
 	self_.GetNetworkBlockedLocations(callback_)
 }
 
+//export urnet_api_get_network_client
+func urnet_api_get_network_client(self C.uint64_t, clientId *C.char, callback_result C.urnet_get_network_clients_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_get_network_client")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_network_client")
+	if !ok {
+		return
+	}
+	var callback_ sdk.GetNetworkClientsCallback
+	if callback_result != nil {
+		callback_ = &cAdapterGetNetworkClientsCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetNetworkClient(goId(clientId, "urnet_api_get_network_client"), callback_)
+}
+
 //export urnet_api_get_network_clients
 func urnet_api_get_network_clients(self C.uint64_t, callback_result C.urnet_get_network_clients_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_get_network_clients")
