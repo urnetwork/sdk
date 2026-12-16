@@ -14,6 +14,9 @@
 //	conditions(json)     the frame's report of its browser (loader.js's browserConditions): unmetered, charging, low
 //	                     power and whether a tab of the network's pages is visible, which the search reads (SDK-M10-04)
 //
+// A leg's own file may add calls of its own (registerPageCall), as the sidecar_page leg's programs add programImport and
+// programExport for the archives a page drops and downloads (programs_js.go).
+//
 // A rejected promise carries an Error whose message is fixed per call, never a Go error's text, which could name a
 // path or a value (I-13). Nothing here holds a key or a token: those stay in the root, behind the Worker's views.
 
@@ -22,6 +25,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"syscall/js"
 
 	"github.com/urnetwork/sidecar"
@@ -29,9 +33,29 @@ import (
 	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
+// The calls a leg's own file adds to the global, beside the five every leg has, each registered from that file's init
+// function (pagePublishedCalls); a call takes the Worker and its arguments and answers a Promise, as the others do.
+type pagePublishedCall func(worker *pageWorker, args []js.Value) js.Value
+
+// Every leg-registered call by name. Written only during the package's init, so read without a lock after it.
+var pagePublishedCalls = map[string]pagePublishedCall{}
+
+// Registers a call on the global, from an init function in its own file. An empty name, one of the five every leg
+// has, or a name registered twice is a build error, which panics.
+func registerPageCall(name string, call pagePublishedCall) {
+	switch name {
+	case "", "version", "open", "handle", "conditions", "close":
+		panic(fmt.Sprintf("page call %q is reserved", name))
+	}
+	if _, registered := pagePublishedCalls[name]; registered || call == nil {
+		panic(fmt.Sprintf("page call %q registered twice or without a function", name))
+	}
+	pagePublishedCalls[name] = call
+}
+
 // Publishes worker's calls as the global worker.js reads.
 func publishPageWorker(worker *pageWorker) {
-	js.Global().Set(sidecarWasmGlobalName, js.ValueOf(map[string]any{
+	calls := map[string]any{
 		"version": sidecar.Version,
 		"open": js.FuncOf(func(this js.Value, args []js.Value) any {
 			configJson, ok := stringArgument(args)
@@ -86,7 +110,13 @@ func publishPageWorker(worker *pageWorker) {
 				return js.Undefined(), nil
 			})
 		}),
-	}))
+	}
+	for name, call := range pagePublishedCalls {
+		calls[name] = js.FuncOf(func(this js.Value, args []js.Value) any {
+			return call(worker, args)
+		})
+	}
+	js.Global().Set(sidecarWasmGlobalName, js.ValueOf(calls))
 }
 
 // The first argument, when it is a string.
