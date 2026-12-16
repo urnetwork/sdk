@@ -67,6 +67,10 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarConnectedApps",
 	// The public names' sign-in view controller (DESIGN-UI BR5).
 	"SidecarTlsSignIn",
+	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06).
+	"SidecarPrograms",
+	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).
+	"SidecarCloudSetup",
 }
 
 // The sdk's package functions that open a Sidecar.

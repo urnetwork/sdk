@@ -51,6 +51,8 @@ var sidecarHandleTypes = []string{
 	"SidecarConnectedApps",
 	// the person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06)
 	"SidecarPrograms",
+	// the cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; STORAGE-814 T73)
+	"SidecarCloudSetup",
 }
 
 // The Go-only members, each skipped by name with its reason.
@@ -424,6 +426,8 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
 		// the calendar settings' link changes (AN-7)
 		"SidecarCalendarListener",
+		// the cloud setup wizard's create listener and its reads' answers (§18.5's CloudSetup(), D-SDK-38)
+		"SidecarCloudListener", "SidecarCloudPlanCallback", "SidecarCloudResourceCallback", "SidecarCloudResourceListCallback",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {

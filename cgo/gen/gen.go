@@ -210,6 +210,9 @@ var behavioralTypes = map[string]bool{
 	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
 	// watches; later tasks add their pairs to it, which bind as its methods when they land.
 	"SidecarPrograms": true,
+	// The cloud setup wizard's calls (sidecar §18.5's CloudSetup(), D-SDK-38; STORAGE-814 T73) hold the Sidecar's core
+	// or daemon, the plans Plan answered and each running create's end.
+	"SidecarCloudSetup": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -231,6 +234,8 @@ var skipTypes = map[string]string{
 	"SidecarLocalInferenceHost":     "an app's compute host; see Sidecar.SetLocalInferenceHost",
 	"SidecarLocalInferenceListener": "the local inference host's listener; see Sidecar.SetLocalInferenceHost",
 	"SidecarSafetyClassifierHost":   "an app's compute host; see Sidecar.SetSafetyClassifierHost",
+	// the apps' hardware key for a cloud stack, whose setter skipMethods names with the reason
+	"SidecarCloudKeyHost": "an app's hardware key host; see SidecarCloudSetup.SetCloudKeyHost",
 	// the macOS app's provider and its handoff with the packet tunnel
 	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
 	// process, their service, so there is nothing to hand off
@@ -327,6 +332,8 @@ var skipMethods = map[string]string{
 	"Sidecar.SetConnectHost":          "the iOS and Android apps' browser seam; desktops take connect's callback on a loopback port (DESIGN-COMPUTE §25.5)",
 	"Sidecar.SetLocalInferenceHost":   "the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)",
 	"Sidecar.SetSafetyClassifierHost": "the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)",
+	// the cloud wizard's hardware key (D-SDK-39): a desktop's ur daemon keeps each stack's key in its own keychain
+	"SidecarCloudSetup.SetCloudKeyHost": "the iOS and Android apps' Secure Enclave or StrongBox key; desktops keep each stack's key in ur daemon's keychain (DESIGN-COMPUTE §11.3)",
 
 	// byte results cross via the buffer-out pattern, see exports_manual.go
 	"DeviceLocal.GetClientKeySeed":                           "manual export urnet_device_local_get_client_key_seed",
