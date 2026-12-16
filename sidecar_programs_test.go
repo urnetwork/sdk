@@ -568,6 +568,7 @@ func TestProgramsGomobileSignatures(t *testing.T) {
 	allowed := map[reflect.Type]bool{
 		reflect.TypeOf(""): true, reflect.TypeOf(true): true, reflect.TypeOf((*error)(nil)).Elem(): true,
 		reflect.TypeOf((*Sub)(nil)).Elem(): true, reflect.TypeOf((*SidecarProgramsListener)(nil)).Elem(): true,
+		reflect.TypeOf((*SidecarProgramStatusListener)(nil)).Elem(): true,
 	}
 	programsType := reflect.TypeOf(&SidecarPrograms{})
 	for i := 0; i < programsType.NumMethod(); i += 1 {
@@ -583,12 +584,14 @@ func TestProgramsGomobileSignatures(t *testing.T) {
 			}
 		}
 	}
-	listenerType := reflect.TypeOf((*SidecarProgramsListener)(nil)).Elem()
-	for i := 0; i < listenerType.NumMethod(); i += 1 {
-		method := listenerType.Method(i)
-		for j := 0; j < method.Type.NumIn(); j += 1 {
-			if method.Type.In(j) != reflect.TypeOf("") {
-				t.Errorf("the listener's %s takes %s", method.Name, method.Type.In(j))
+	for _, listenerType := range []reflect.Type{reflect.TypeOf((*SidecarProgramsListener)(nil)).Elem(),
+		reflect.TypeOf((*SidecarProgramStatusListener)(nil)).Elem()} {
+		for i := 0; i < listenerType.NumMethod(); i += 1 {
+			method := listenerType.Method(i)
+			for j := 0; j < method.Type.NumIn(); j += 1 {
+				if method.Type.In(j) != reflect.TypeOf("") {
+					t.Errorf("the listener's %s takes %s", method.Name, method.Type.In(j))
+				}
 			}
 		}
 	}
