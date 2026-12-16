@@ -3095,6 +3095,83 @@ func (self *cAdapterSidecarCalendarListener) OnLinksChanged() {
 	C.urnet_invoke_sidecar_calendar(self.cbOnLinksChanged, self.userData)
 }
 
+type cAdapterSidecarCloudListener struct {
+	cbCloudProgress C.urnet_sidecar_cloud_cb
+	userData        unsafe.Pointer
+}
+
+func (self *cAdapterSidecarCloudListener) CloudProgress(resource *sdk.SidecarCloudResource) {
+	defer cgoGuard("urnet_sidecar_cloud_cb")
+	resource_ := cJson(resource, "urnet_sidecar_cloud_cb")
+	C.urnet_invoke_sidecar_cloud(self.cbCloudProgress, self.userData, resource_)
+	if resource_ != nil {
+		cStringFree(resource_)
+	}
+}
+
+type cAdapterSidecarCloudPlanCallback struct {
+	cbResult C.urnet_sidecar_cloud_plan_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarCloudPlanCallback) Result(result *sdk.SidecarCloudPlan, errParam error) {
+	defer cgoGuard("urnet_sidecar_cloud_plan_cb")
+	result_ := cJson(result, "urnet_sidecar_cloud_plan_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sidecar_cloud_plan(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterSidecarCloudResourceCallback struct {
+	cbResult C.urnet_sidecar_cloud_resource_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarCloudResourceCallback) Result(result *sdk.SidecarCloudResource, errParam error) {
+	defer cgoGuard("urnet_sidecar_cloud_resource_cb")
+	result_ := cJson(result, "urnet_sidecar_cloud_resource_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sidecar_cloud_resource(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterSidecarCloudResourceListCallback struct {
+	cbResult C.urnet_sidecar_cloud_resource_list_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarCloudResourceListCallback) Result(result *sdk.SidecarCloudResourceList, errParam error) {
+	defer cgoGuard("urnet_sidecar_cloud_resource_list_cb")
+	result_ := cJson(result, "urnet_sidecar_cloud_resource_list_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sidecar_cloud_resource_list(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSidecarComponentsListener struct {
 	cbOnComponentsChanged C.urnet_sidecar_components_cb
 	userData              unsafe.Pointer
@@ -26331,6 +26408,20 @@ func urnet_sidecar_close_with_callback(self C.uint64_t, callback_result C.urnet_
 	self_.CloseWithCallback(callback_)
 }
 
+//export urnet_sidecar_cloud_setup
+func urnet_sidecar_cloud_setup(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_cloud_setup")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_cloud_setup")
+	if !ok {
+		return 0
+	}
+	r0 := self_.CloudSetup()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_compute
 func urnet_sidecar_compute(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_compute")
@@ -27463,6 +27554,167 @@ func urnet_sidecar_calendar_set_link(self C.uint64_t, requestJson *C.char, outEr
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_cloud_setup_clouds
+func urnet_sidecar_cloud_setup_clouds(self C.uint64_t, callback_result C.urnet_sidecar_bytes_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_clouds")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_clouds")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarBytesCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarBytesCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Clouds(callback_)
+}
+
+//export urnet_sidecar_cloud_setup_create
+func urnet_sidecar_cloud_setup_create(self C.uint64_t, planId *C.char, listener_cloud_progress C.urnet_sidecar_cloud_cb, listener_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_create")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_create")
+	if !ok {
+		return
+	}
+	var listener_ sdk.SidecarCloudListener
+	if listener_cloud_progress != nil {
+		listener_ = &cAdapterSidecarCloudListener{cbCloudProgress: listener_cloud_progress, userData: listener_user_data}
+	}
+	self_.Create(goId(planId, "urnet_sidecar_cloud_setup_create"), listener_)
+}
+
+//export urnet_sidecar_cloud_setup_delete
+func urnet_sidecar_cloud_setup_delete(self C.uint64_t, resourceId *C.char, withStore C.bool, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_delete")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_delete")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Delete(goId(resourceId, "urnet_sidecar_cloud_setup_delete"), bool(withStore), callback_)
+}
+
+//export urnet_sidecar_cloud_setup_plan
+func urnet_sidecar_cloud_setup_plan(self C.uint64_t, spec *C.char, callback_result C.urnet_sidecar_cloud_plan_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_plan")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_plan")
+	if !ok {
+		return
+	}
+	var spec_ *sdk.SidecarCloudSpec
+	if spec != nil {
+		spec_ = &sdk.SidecarCloudSpec{}
+		if !goJson(spec, spec_, "urnet_sidecar_cloud_setup_plan") {
+			return
+		}
+	}
+	var callback_ sdk.SidecarCloudPlanCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarCloudPlanCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Plan(spec_, callback_)
+}
+
+//export urnet_sidecar_cloud_setup_resize
+func urnet_sidecar_cloud_setup_resize(self C.uint64_t, resourceId *C.char, size *C.char, diskByteCount C.int64_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_resize")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_resize")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Resize(goId(resourceId, "urnet_sidecar_cloud_setup_resize"), goString(size), int64(diskByteCount), callback_)
+}
+
+//export urnet_sidecar_cloud_setup_resource
+func urnet_sidecar_cloud_setup_resource(self C.uint64_t, resourceId *C.char, callback_result C.urnet_sidecar_cloud_resource_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_resource")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_resource")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarCloudResourceCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarCloudResourceCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Resource(goId(resourceId, "urnet_sidecar_cloud_setup_resource"), callback_)
+}
+
+//export urnet_sidecar_cloud_setup_sign_in
+func urnet_sidecar_cloud_setup_sign_in(self C.uint64_t, cloud *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_sign_in")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_sign_in")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SignIn(goString(cloud), callback_)
+}
+
+//export urnet_sidecar_cloud_setup_sign_in_to
+func urnet_sidecar_cloud_setup_sign_in_to(self C.uint64_t, resourceId *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_sign_in_to")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_sign_in_to")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SignInTo(goId(resourceId, "urnet_sidecar_cloud_setup_sign_in_to"), callback_)
+}
+
+//export urnet_sidecar_cloud_setup_start
+func urnet_sidecar_cloud_setup_start(self C.uint64_t, resourceId *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_start")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_start")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Start(goId(resourceId, "urnet_sidecar_cloud_setup_start"), callback_)
+}
+
+//export urnet_sidecar_cloud_setup_status
+func urnet_sidecar_cloud_setup_status(self C.uint64_t, callback_result C.urnet_sidecar_cloud_resource_list_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_status")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_status")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarCloudResourceListCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarCloudResourceListCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Status(callback_)
+}
+
+//export urnet_sidecar_cloud_setup_stop
+func urnet_sidecar_cloud_setup_stop(self C.uint64_t, resourceId *C.char, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_cloud_setup_stop")
+	self_, ok := resolveHandle[*sdk.SidecarCloudSetup](uint64(self), "urnet_sidecar_cloud_setup_stop")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Stop(goId(resourceId, "urnet_sidecar_cloud_setup_stop"), callback_)
 }
 
 //export urnet_sidecar_compute_accept_terms

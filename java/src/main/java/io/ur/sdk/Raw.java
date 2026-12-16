@@ -201,6 +201,10 @@ public interface Raw extends Library {
   interface urnet_sidecar_burner_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_calendar_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_cloud_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_cloud_plan_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_cloud_resource_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_cloud_resource_list_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_components_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_compute_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_connect_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -1673,6 +1677,7 @@ public interface Raw extends Library {
   void urnet_sidecar_check_clock(long a0);
   void urnet_sidecar_close(long a0);
   void urnet_sidecar_close_with_callback(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  long urnet_sidecar_cloud_setup(long a0);
   long urnet_sidecar_compute(long a0);
   void urnet_sidecar_confirm_forwarding_setup(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_connected_apps(long a0);
@@ -1749,6 +1754,17 @@ public interface Raw extends Library {
   byte urnet_sidecar_calendar_remove_link(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_set_default(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_set_link(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_cloud_setup_clouds(long a0, urnet_sidecar_bytes_cb a1, Pointer a2);
+  void urnet_sidecar_cloud_setup_create(long a0, String a1, urnet_sidecar_cloud_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_delete(long a0, String a1, byte a2, urnet_sidecar_result_cb a3, Pointer a4);
+  void urnet_sidecar_cloud_setup_plan(long a0, String a1, urnet_sidecar_cloud_plan_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_resize(long a0, String a1, String a2, long a3, urnet_sidecar_result_cb a4, Pointer a5);
+  void urnet_sidecar_cloud_setup_resource(long a0, String a1, urnet_sidecar_cloud_resource_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_sign_in(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_sign_in_to(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_start(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_cloud_setup_status(long a0, urnet_sidecar_cloud_resource_list_cb a1, Pointer a2);
+  void urnet_sidecar_cloud_setup_stop(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   byte urnet_sidecar_compute_accept_terms(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_compute_add_listener(long a0, urnet_sidecar_compute_cb a1, Pointer a2);
   byte urnet_sidecar_compute_auto_renew(long a0, String a1, PointerByReference a2);

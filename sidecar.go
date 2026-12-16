@@ -179,6 +179,8 @@ type Sidecar struct {
 	remoteHarnesses *SidecarRemoteHarnesses
 	// The person's programs (sidecar_programs.go), made at the first Programs call.
 	programs *SidecarPrograms
+	// The cloud setup wizard's calls (sidecar_cloud_setup.go), made at the first CloudSetup call.
+	cloudSetup *SidecarCloudSetup
 
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
@@ -775,6 +777,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
 	add(self.programs, self.programs != nil)
+	add(self.cloudSetup, self.cloudSetup != nil)
 	return wrappers
 }
 
@@ -832,6 +835,17 @@ func (self *Sidecar) Programs() *SidecarPrograms {
 		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
 	})
 	return programs
+}
+
+// The cloud setup wizard's calls: resources in the person's own Google Cloud project or AWS account (owner decision
+// 817; §18.5's CloudSetup(), D-SDK-38, D-SDK-39; sidecar_cloud_setup.go). Nil on js (sidecar_cloud_setup_js.go).
+func (self *Sidecar) CloudSetup() *SidecarCloudSetup {
+	cloudSetup, _ := traceWithReturn(func() *SidecarCloudSetup {
+		return sidecarComputeWrapperOf(self, &self.cloudSetup, func(args *sidecarComputeArgs) *SidecarCloudSetup {
+			return newSidecarCloudSetup(args, self)
+		})
+	})
+	return cloudSetup
 }
 
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).

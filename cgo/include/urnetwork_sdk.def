@@ -1634,6 +1634,18 @@ EXPORTS
 	urnet_sidecar_check_clock
 	urnet_sidecar_close
 	urnet_sidecar_close_with_callback
+	urnet_sidecar_cloud_setup
+	urnet_sidecar_cloud_setup_clouds
+	urnet_sidecar_cloud_setup_create
+	urnet_sidecar_cloud_setup_delete
+	urnet_sidecar_cloud_setup_plan
+	urnet_sidecar_cloud_setup_resize
+	urnet_sidecar_cloud_setup_resource
+	urnet_sidecar_cloud_setup_sign_in
+	urnet_sidecar_cloud_setup_sign_in_to
+	urnet_sidecar_cloud_setup_start
+	urnet_sidecar_cloud_setup_status
+	urnet_sidecar_cloud_setup_stop
 	urnet_sidecar_compute
 	urnet_sidecar_compute_accept_terms
 	urnet_sidecar_compute_add_listener
