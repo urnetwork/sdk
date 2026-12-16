@@ -167,7 +167,8 @@ type sidecarControlProgramListParams struct {
 	Network string `json:"network,omitempty"`
 	Part    string `json:"part,omitempty"`
 	Search  string `json:"search,omitempty"`
-	Status  bool   `json:"status,omitempty"`
+	// each row with its status object, as the desktop menu reads them (network_menu_programs.go)
+	Status bool `json:"status,omitempty"`
 }
 
 type sidecarControlProgramParams struct {

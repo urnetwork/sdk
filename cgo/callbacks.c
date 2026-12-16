@@ -1394,6 +1394,34 @@ void urnet_invoke_sidecar_calendar(urnet_sidecar_calendar_cb cb, void* user_data
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_cloud(urnet_sidecar_cloud_cb cb, void* user_data, const char* resource_json) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, resource_json);
+}
+
+void urnet_invoke_sidecar_cloud_plan(urnet_sidecar_cloud_plan_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_cloud_resource(urnet_sidecar_cloud_resource_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
+void urnet_invoke_sidecar_cloud_resource_list(urnet_sidecar_cloud_resource_list_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

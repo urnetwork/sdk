@@ -78,6 +78,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarStorage",
 	"SidecarMigrations",
 	"SidecarPairings",
+	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).
+	"SidecarCloudSetup",
 }
 
 // The sdk's package functions that open a Sidecar.

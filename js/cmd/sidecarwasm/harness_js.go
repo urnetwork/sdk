@@ -16,6 +16,9 @@
 //     relays, nothing is posted.
 //   - Approvals a run raises reach the page as approval_pending events; the page decides them through the page
 //     Worker's approval channel (CACL-M13-02), as an approval-capable app does.
+//   - harness_continue continues one of the person's runs, another device's or a run this page left, through the
+//     Sidecar's continuer (SessionContinue) over its record, so a web chat and a desktop's take each other up
+//     (§24.7, CTXH-M13-02).
 //
 // It registers from this file, so main.go names no Harness. On close, the page host stops posting and each running
 // agent stops at its next item boundary; the Sidecar's compute component closes the Harness after.
@@ -57,12 +60,12 @@ func startPageHarness(network *pageNetwork) (pageComponent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newPageHarness(harness, pageHarnessEventPort{})
+	return newPageHarness(harness, network.local.SessionContinue, pageHarnessEventPort{})
 }
 
-// The page host over harness, posting to port.
-func newPageHarness(harness *sidecar.Harness, port sidecar.HarnessPagePort) (*pageHarness, error) {
-	host, err := sidecar.NewHarnessPageHost(&sidecar.HarnessPageHostArgs{Harness: harness, Port: port})
+// The page host over harness, posting to port, continuing runs through continues where it is not nil.
+func newPageHarness(harness *sidecar.Harness, continues func() (*sidecar.SessionContinue, error), port sidecar.HarnessPagePort) (*pageHarness, error) {
+	host, err := sidecar.NewHarnessPageHost(&sidecar.HarnessPageHostArgs{Harness: harness, Port: port, Continue: continues})
 	if err != nil {
 		return nil, err
 	}

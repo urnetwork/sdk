@@ -200,6 +200,10 @@ module URnetwork
       callback :urnet_sidecar_burner_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_bytes_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_calendar_cb, [:pointer], :void
+      callback :urnet_sidecar_cloud_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_cloud_plan_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_cloud_resource_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_cloud_resource_list_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_components_cb, [:pointer], :void
       callback :urnet_sidecar_compute_cb, [:pointer], :void
       callback :urnet_sidecar_connect_cb, [:pointer, :string], :void
@@ -492,6 +496,7 @@ module URnetwork
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_manage_devices_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_network_menu_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_network_menu_view_controller_with_sidecar, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_api_open_pro_features_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_redeem_balance_code, [:uint64, :string, :urnet_redeem_balance_code_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_refresh_jwt, [:uint64, :urnet_refresh_jwt_cb, :pointer], :void, blocking: true
@@ -1673,6 +1678,7 @@ module URnetwork
       attach_function :urnet_sidecar_check_clock, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_close_with_callback, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_compute, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_confirm_forwarding_setup, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_connected_apps, [:uint64], :uint64, blocking: true
@@ -1749,6 +1755,17 @@ module URnetwork
       attach_function :urnet_sidecar_calendar_remove_link, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_calendar_set_default, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_calendar_set_link, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_clouds, [:uint64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_create, [:uint64, :string, :urnet_sidecar_cloud_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_delete, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_plan, [:uint64, :string, :urnet_sidecar_cloud_plan_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_resize, [:uint64, :string, :string, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_resource, [:uint64, :string, :urnet_sidecar_cloud_resource_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_sign_in, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_sign_in_to, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_start, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_status, [:uint64, :urnet_sidecar_cloud_resource_list_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_stop, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_compute_accept_terms, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_add_listener, [:uint64, :urnet_sidecar_compute_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_compute_auto_renew, [:uint64, :string, :pointer], :bool, blocking: true

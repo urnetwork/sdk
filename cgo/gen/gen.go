@@ -218,6 +218,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorage":    true,
 	"SidecarMigrations": true,
 	"SidecarPairings":   true,
+	// The cloud setup wizard's calls (sidecar §18.5's CloudSetup(), D-SDK-38; STORAGE-814 T73) hold the Sidecar's core
+	// or daemon, the plans Plan answered and each running create's end.
+	"SidecarCloudSetup": true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -242,6 +245,8 @@ var skipTypes = map[string]string{
 	// the storage hosts' seams, whose setters skipMethods names with the reason
 	"SidecarStorageFolders":    "a phone's storage host; see SidecarStorage.SetFolders",
 	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
+	// the apps' hardware key for a cloud stack, whose setter skipMethods names with the reason
+	"SidecarCloudKeyHost": "an app's hardware key host; see SidecarCloudSetup.SetCloudKeyHost",
 	// the macOS app's provider and its handoff with the packet tunnel
 	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
 	// process, their service, so there is nothing to hand off
@@ -342,6 +347,8 @@ var skipMethods = map[string]string{
 	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
 	"SidecarStorage.SetFolders":    "a phone's folder picker; desktops name a folder by path (sidecar §18.7's storage hosts)",
 	"SidecarStorage.SetBackupHost": "a phone's OS backup of its island; desktops hold no island in an app's backup (sidecar §18.7's storage hosts)",
+	// the cloud wizard's hardware key (D-SDK-39): a desktop's ur daemon keeps each stack's key in its own keychain
+	"SidecarCloudSetup.SetCloudKeyHost": "the iOS and Android apps' Secure Enclave or StrongBox key; desktops keep each stack's key in ur daemon's keychain (DESIGN-COMPUTE §11.3)",
 
 	// byte results cross via the buffer-out pattern, see exports_manual.go
 	"DeviceLocal.GetClientKeySeed":                           "manual export urnet_device_local_get_client_key_seed",
