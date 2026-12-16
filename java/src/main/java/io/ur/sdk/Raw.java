@@ -1706,6 +1706,7 @@ public interface Raw extends Library {
   void urnet_sidecar_set_forwarding_device(long a0, long a1);
   void urnet_sidecar_set_push_token(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_sign_edge_login(long a0, String a1, String a2, urnet_sidecar_result_cb a3, Pointer a4);
+  void urnet_sidecar_start_over_as_new_device(long a0, urnet_sidecar_result_cb a1, Pointer a2);
   long urnet_sidecar_support(long a0);
   long urnet_sidecar_team(long a0);
   long urnet_sidecar_tls_sign_in(long a0);

@@ -3084,6 +3084,8 @@ def bind(lib):
     lib.urnet_sidecar_set_push_token.restype = None
     lib.urnet_sidecar_sign_edge_login.argtypes = [c_uint64, c_char_p, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_sign_edge_login.restype = None
+    lib.urnet_sidecar_start_over_as_new_device.argtypes = [c_uint64, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_start_over_as_new_device.restype = None
     lib.urnet_sidecar_support.argtypes = [c_uint64]
     lib.urnet_sidecar_support.restype = c_uint64
     lib.urnet_sidecar_team.argtypes = [c_uint64]
