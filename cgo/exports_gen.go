@@ -3617,6 +3617,25 @@ func (self *cAdapterSidecarSupportNotificationListener) OnNotification(notificat
 	cStringFree(notificationJson_)
 }
 
+type cAdapterSidecarSupportSendCallback struct {
+	cbResult C.urnet_sidecar_support_send_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarSupportSendCallback) Result(answerJson string, errParam error) {
+	defer cgoGuard("urnet_sidecar_support_send_cb")
+	answerJson_ := cString(string(answerJson))
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sidecar_support_send(self.cbResult, self.userData, answerJson_, errParam_)
+	cStringFree(answerJson_)
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSidecarSupportStateListener struct {
 	cbOnStateChanged C.urnet_sidecar_support_state_cb
 	userData         unsafe.Pointer
@@ -29569,6 +29588,20 @@ func urnet_sidecar_support_mark_read(self C.uint64_t, entry *C.char, seq C.int64
 	return C.bool(true)
 }
 
+//export urnet_sidecar_support_new_message
+func urnet_sidecar_support_new_message(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_support_new_message")
+	self_, ok := resolveHandle[*sdk.SidecarSupport](uint64(self), "urnet_sidecar_support_new_message")
+	if !ok {
+		return 0
+	}
+	r0 := self_.NewMessage()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_support_resend
 func urnet_sidecar_support_resend(self C.uint64_t, clientRef *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_support_resend")
@@ -29671,6 +29704,100 @@ func urnet_sidecar_support_wake(self C.uint64_t, callback_result C.urnet_sidecar
 		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.Wake(callback_)
+}
+
+//export urnet_sidecar_support_message_add_file
+func urnet_sidecar_support_message_add_file(self C.uint64_t, name *C.char, path *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_support_message_add_file")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_add_file")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.AddFile(goString(name), goString(path))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_support_message_send
+func urnet_sidecar_support_message_send(self C.uint64_t, callback_result C.urnet_sidecar_support_send_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_support_message_send")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_send")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarSupportSendCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarSupportSendCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.Send(callback_)
+}
+
+//export urnet_sidecar_support_message_set_entry
+func urnet_sidecar_support_message_set_entry(self C.uint64_t, entry *C.char) {
+	defer cgoGuard("urnet_sidecar_support_message_set_entry")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_set_entry")
+	if !ok {
+		return
+	}
+	self_.SetEntry(goString(entry))
+}
+
+//export urnet_sidecar_support_message_set_file_root
+func urnet_sidecar_support_message_set_file_root(self C.uint64_t, dir *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_support_message_set_file_root")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_set_file_root")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetFileRoot(goString(dir))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_support_message_set_kind
+func urnet_sidecar_support_message_set_kind(self C.uint64_t, kind *C.char) {
+	defer cgoGuard("urnet_sidecar_support_message_set_kind")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_set_kind")
+	if !ok {
+		return
+	}
+	self_.SetKind(goString(kind))
+}
+
+//export urnet_sidecar_support_message_set_logs
+func urnet_sidecar_support_message_set_logs(self C.uint64_t, logs C.bool) {
+	defer cgoGuard("urnet_sidecar_support_message_set_logs")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_set_logs")
+	if !ok {
+		return
+	}
+	self_.SetLogs(bool(logs))
+}
+
+//export urnet_sidecar_support_message_set_secret_confirmed
+func urnet_sidecar_support_message_set_secret_confirmed(self C.uint64_t, confirmed C.bool) {
+	defer cgoGuard("urnet_sidecar_support_message_set_secret_confirmed")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_set_secret_confirmed")
+	if !ok {
+		return
+	}
+	self_.SetSecretConfirmed(bool(confirmed))
+}
+
+//export urnet_sidecar_support_message_set_text
+func urnet_sidecar_support_message_set_text(self C.uint64_t, text *C.char) {
+	defer cgoGuard("urnet_sidecar_support_message_set_text")
+	self_, ok := resolveHandle[*sdk.SidecarSupportMessage](uint64(self), "urnet_sidecar_support_message_set_text")
+	if !ok {
+		return
+	}
+	self_.SetText(goString(text))
 }
 
 //export urnet_sidecar_team_accept_invite

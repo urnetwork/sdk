@@ -1624,6 +1624,8 @@ typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_support_cb)(void* user_data, const char* update_json);
 /* SidecarSupportNotificationListener */
 typedef void (*urnet_sidecar_support_notification_cb)(void* user_data, const char* notification_json);
+/* SidecarSupportSendCallback */
+typedef void (*urnet_sidecar_support_send_cb)(void* user_data, const char* answer_json, const char* err_param);
 /* SidecarSupportStateListener */
 typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 /* SidecarTeamListener */
@@ -3605,6 +3607,7 @@ bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_e
 bool urnet_sidecar_support_discard(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_mark_read(uint64_t self, const char* entry, int64_t seq, char** out_error);
+uint64_t urnet_sidecar_support_new_message(uint64_t self);
 char* urnet_sidecar_support_resend(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_send(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json, char** out_error);
@@ -3612,6 +3615,17 @@ char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
 char* urnet_sidecar_support_state(uint64_t self, char** out_error);
 int64_t urnet_sidecar_support_unread(uint64_t self, char** out_error);
 void urnet_sidecar_support_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarSupportMessage ----- */
+
+bool urnet_sidecar_support_message_add_file(uint64_t self, const char* name, const char* path, char** out_error);
+void urnet_sidecar_support_message_send(uint64_t self, urnet_sidecar_support_send_cb callback_result, void* callback_user_data);
+void urnet_sidecar_support_message_set_entry(uint64_t self, const char* entry);
+bool urnet_sidecar_support_message_set_file_root(uint64_t self, const char* dir, char** out_error);
+void urnet_sidecar_support_message_set_kind(uint64_t self, const char* kind);
+void urnet_sidecar_support_message_set_logs(uint64_t self, bool logs);
+void urnet_sidecar_support_message_set_secret_confirmed(uint64_t self, bool confirmed);
+void urnet_sidecar_support_message_set_text(uint64_t self, const char* text);
 
 /* ----- SidecarTeam ----- */
 

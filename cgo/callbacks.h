@@ -475,6 +475,8 @@ typedef void (*urnet_sidecar_support_cb)(void* user_data, const char* update_jso
 void urnet_invoke_sidecar_support(urnet_sidecar_support_cb cb, void* user_data, const char* update_json);
 typedef void (*urnet_sidecar_support_notification_cb)(void* user_data, const char* notification_json);
 void urnet_invoke_sidecar_support_notification(urnet_sidecar_support_notification_cb cb, void* user_data, const char* notification_json);
+typedef void (*urnet_sidecar_support_send_cb)(void* user_data, const char* answer_json, const char* err_param);
+void urnet_invoke_sidecar_support_send(urnet_sidecar_support_send_cb cb, void* user_data, const char* answer_json, const char* err_param);
 typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 void urnet_invoke_sidecar_support_state(urnet_sidecar_support_state_cb cb, void* user_data, const char* state_json);
 typedef void (*urnet_sidecar_team_cb)(void* user_data);

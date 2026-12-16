@@ -237,6 +237,7 @@ module URnetwork
       callback :urnet_sidecar_ssh_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_notification_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_support_send_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_support_state_cb, [:pointer, :string], :void
       callback :urnet_sidecar_team_cb, [:pointer], :void
       callback :urnet_sidecar_tls_sign_in_cb, [:pointer], :void
@@ -1889,6 +1890,7 @@ module URnetwork
       attach_function :urnet_sidecar_support_discard, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_logs, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_mark_read, [:uint64, :string, :int64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_support_new_message, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_support_resend, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_send, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_set_settings, [:uint64, :string, :pointer], :bool, blocking: true
@@ -1896,6 +1898,14 @@ module URnetwork
       attach_function :urnet_sidecar_support_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_unread, [:uint64, :pointer], :int64, blocking: true
       attach_function :urnet_sidecar_support_wake, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_support_message_add_file, [:uint64, :string, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_support_message_send, [:uint64, :urnet_sidecar_support_send_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_support_message_set_entry, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_support_message_set_file_root, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_support_message_set_kind, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_support_message_set_logs, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_support_message_set_secret_confirmed, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_support_message_set_text, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_accept_invite, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_add_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_add_domain, [:uint64, :string, :pointer], :pointer, blocking: true
