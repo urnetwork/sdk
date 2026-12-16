@@ -189,7 +189,7 @@ func TestGoTargetsKeepBuildModulesAtCheckoutRoot(t *testing.T) {
 	}
 }
 
-// The actual browser target must exclude cgo-only modules even when its caller enables cgo.
+// Both browser targets exclude cgo-only modules even when their caller enables cgo.
 func TestBrowserLicenseTargetDoesNotInheritNativeCgo(t *testing.T) {
 	oldTargets, oldSdk, oldRepo := goTargets, sdkDir, sdkRepoDir
 	t.Cleanup(func() { goTargets, sdkDir, sdkRepoDir = oldTargets, oldSdk, oldRepo })
@@ -199,8 +199,8 @@ func TestBrowserLicenseTargetDoesNotInheritNativeCgo(t *testing.T) {
 			browserTargets = append(browserTargets, target)
 		}
 	}
-	if len(browserTargets) != 1 {
-		t.Fatalf("browser license targets = %d, want 1", len(browserTargets))
+	if len(browserTargets) != 2 {
+		t.Fatalf("browser license targets = %d, want 2", len(browserTargets))
 	}
 	goTargets = browserTargets
 	sdkRepoDir = t.TempDir()
@@ -212,15 +212,33 @@ func TestBrowserLicenseTargetDoesNotInheritNativeCgo(t *testing.T) {
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOSUMDB", "off")
 	fixtureFiles := map[string]string{
-		"js/go.mod":      "module github.com/urnetwork/sdk/js\n\ngo 1.26\n\nrequire (\nfixture.example/pure v0.0.0\nfixture.example/native v0.0.0\n)\n\nreplace fixture.example/pure => ../pure\nreplace fixture.example/native => ../native\n",
-		"js/main.go":     "package main\n\nimport _ \"fixture.example/pure\"\nfunc main() {}\n",
-		"js/main_cgo.go": "//go:build cgo\n\npackage main\n\nimport _ \"fixture.example/native\"\n",
-		"pure/go.mod":    "module fixture.example/pure\n\ngo 1.26\n",
-		"pure/pure.go":   "package pure\n",
-		"pure/LICENSE":   "MIT License\nPermission is hereby granted, free of charge.\n",
-		"native/go.mod":  "module fixture.example/native\n\ngo 1.26\n",
-		"native/cgo.go":  "package native\n",
-		"native/LICENSE": "MIT License\nPermission is hereby granted, free of charge.\n",
+		"js/go.mod": `module github.com/urnetwork/sdk/js
+
+go 1.26
+
+require (
+	fixture.example/pure v0.0.0
+	fixture.example/native v0.0.0
+	fixture.example/page v0.0.0
+)
+
+replace fixture.example/pure => ../pure
+replace fixture.example/native => ../native
+replace fixture.example/page => ../page
+`,
+		"js/main.go":                     "package main\n\nimport _ \"fixture.example/pure\"\nfunc main() {}\n",
+		"js/main_cgo.go":                 "//go:build cgo\n\npackage main\n\nimport _ \"fixture.example/native\"\n",
+		"js/cmd/sidecarwasm/main.go":     "//go:build js && wasm && sidecar_page\n\npackage main\n\nimport _ \"fixture.example/page\"\nfunc main() {}\n",
+		"js/cmd/sidecarwasm/main_cgo.go": "//go:build cgo\n\npackage main\n\nimport _ \"fixture.example/native\"\n",
+		"pure/go.mod":                    "module fixture.example/pure\n\ngo 1.26\n",
+		"pure/pure.go":                   "package pure\n",
+		"pure/LICENSE":                   "MIT License\nPermission is hereby granted, free of charge.\n",
+		"native/go.mod":                  "module fixture.example/native\n\ngo 1.26\n",
+		"native/cgo.go":                  "package native\n",
+		"native/LICENSE":                 "MIT License\nPermission is hereby granted, free of charge.\n",
+		"page/go.mod":                    "module fixture.example/page\n\ngo 1.26\n",
+		"page/page.go":                   "package page\n",
+		"page/LICENSE":                   "MIT License\nPermission is hereby granted, free of charge.\n",
 	}
 	for name, contents := range fixtureFiles {
 		path := filepath.Join(sdkRepoDir, filepath.FromSlash(name))
@@ -241,8 +259,11 @@ func TestBrowserLicenseTargetDoesNotInheritNativeCgo(t *testing.T) {
 		if entry.Name == "fixture.example/pure" && strings.Join(entry.Apps, ",") != "web,extension" {
 			t.Errorf("browser license apps = %v, want extension and web", entry.Apps)
 		}
+		if entry.Name == "fixture.example/page" && strings.Join(entry.Apps, ",") != "web" {
+			t.Errorf("page Worker license apps = %v, want web", entry.Apps)
+		}
 	}
-	if !seen["fixture.example/pure"] || !seen["Go standard library"] {
+	if !seen["fixture.example/pure"] || !seen["fixture.example/page"] || !seen["Go standard library"] {
 		t.Fatalf("browser license positive controls missing: %v", seen)
 	}
 	if seen["fixture.example/native"] {

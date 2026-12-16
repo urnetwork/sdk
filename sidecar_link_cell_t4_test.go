@@ -5,14 +5,17 @@ package sdk
 // §22.9's link cell on T4's ios32 surrogate (BRIDGE-M8-03; D-BRIDGE-5, D-BRIDGE-12, R-BRIDGE-9, §17.5's memory row,
 // §18.4's budgets; owner decision 100; DESIGN-DETAILS 4.2.4, 4.4): what one link costs a VPN component; a forwarding
 // compile beside that link, at a personal network's six devices and at 1,000 in 4.2.4's mix (sidecartest/forwardcell's
-// network, compiled by a real Forwarder over the component's sealed store on disk), each peak reported beside the
-// admission rule's estimate for its rows and 4.4's figure for its size; and what an app host's exit NAT holds with public
-// egress flows under the sdk host table. Each is measured in t4cell's cell under the profile's Go limit and reported in
-// its table, since the link's figure is what decides links in the iOS tunnel and no surrogate figure is evidence for a
-// device. The cell is not vacuous: a planted link holding twice the forwarding role's steady budget fails its check, and
-// so does a planted compile holding twice the compile cap at its head read. Through the NAT a public flow's bytes reach
-// their destination exactly as with no hook, and its decision holds the NAT's own idle. 4.4's rows fixture itself is
-// rerun in every make check by the sidecar module's TestTheCompileEstimateCoversTheLoadedRows.
+// network, compiled by a real Forwarder over the component's sealed store on disk), each peak held to the ios32 compile
+// cap and its live heap at the hand to the admission rule's estimate for its rows, beside 4.4's figure for its size;
+// and what an app host's exit NAT holds with public egress flows under the sdk host table. Each is measured in t4cell's
+// cell under the profile's Go limit and the iOS collector pacing (gcPercentForPlatform) and reported in its table,
+// since the link's figure is what decides links in the iOS tunnel and no surrogate figure is evidence for a device. The
+// cell is not vacuous: a planted link holding twice the forwarding role's steady budget fails its check, and so does a
+// planted compile holding twice the compile cap at its head read. At 1,000 devices the compile peaked at 18 to 19 MB,
+// 11.7 MB live, until a head's signing keys stopped settling in the Forwarder's memory, the waits stopped carrying keys
+// and the sealed store stopped taking a 64 KiB buffer a record (forwarder-cell-memory-1000). Through the NAT a public
+// flow's bytes reach their destination exactly as with no hook, and its decision holds the NAT's own idle. 4.4's rows
+// fixture itself is rerun in every make check by the sidecar module's TestTheCompileEstimateCoversTheLoadedRows.
 //
 // A sidecar-role test file, so the cell harnesses' imports pass the sdk's import rule, which keeps t4cell and forwardcell
 // out of the device role's files (dependency_boundary_test.go); the plan named it device_sidecar_memory_test.go.
@@ -31,7 +34,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"testing"
@@ -50,27 +53,17 @@ import (
 )
 
 // The VPN component's sealed forwarding store on disk, empty, under a root key of its own: where a Forwarder's rows,
-// entries, heads and signing keys wait between compiles (DESIGN-DETAILS 4.2.2's store). Each record is sealed, written
-// to a temp file and renamed in as the component's is, but neither the file nor its directory is flushed: the cell
-// measures memory, and since QD-1816 a compile records each signing key its head carries as a record of its own,
-// 1,667 of them at 1,000 devices, whose two flushes (F_FULLFSYNC on darwin) took 30 to 50 ms a record on lowgo's temp
-// disk: 50 to 85 s of each 1,000-device compile, which ran the cell's compiles past their watchdog. The flushes are the
-// store's own tests' subject (device_sidecar_forward_store_test.go), and what they cost a compile is question
-// tip-link-cell-1235-forwarder-key-flushes.
+// entries, heads and signing keys wait between compiles (DESIGN-DETAILS 4.2.2's store), sealed, written and flushed as
+// the component's are. Since QD-1816 a compile records each signing key its head carries as a record of its own, 1,667
+// of them at 1,000 devices; since QD-1837 they are flushed together at one sync before the head's record, where each
+// took two flushes of its own (F_FULLFSYNC on darwin) and 50 to 85 s of each 1,000-device compile on lowgo's temp disk,
+// which ran the cell's compiles past their watchdog until the cell stopped flushing (tip-link-cell-1235).
 func testingLinkCellForwarderStore(t *testing.T) sidecar.ForwarderStore {
 	t.Helper()
 	files, err := newSdkForwardFileStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	unflushed := *files.ops
-	unflushed.syncFile = func(*os.File) error {
-		return nil
-	}
-	unflushed.syncDir = func(string) error {
-		return nil
-	}
-	files.ops = &unflushed
 	rootKey := make([]byte, 32)
 	if _, err := rand.Read(rootKey); err != nil {
 		t.Fatal(err)
@@ -79,7 +72,11 @@ func testingLinkCellForwarderStore(t *testing.T) sidecar.ForwarderStore {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &deviceForwarderStore{sealed: sealed, files: files}
+	store, err := newDeviceForwarderStore(files, sealed, rootKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
 }
 
 // The heap a forwarding compile of forwardcell's network of deviceCount devices holds live at its hand, from a run of its
@@ -249,6 +246,12 @@ func testingLinkCellPublicFlows(t *testing.T, ctx context.Context, hook connect.
 // over-budget link fails the cell's check; and public flows through the sdk host table arrive byte for byte as with no
 // hook.
 func TestLinkCellOnTheIos32Surrogate(t *testing.T) {
+	// the iOS extension's collector pacing beside its soft limit, which the cell's steps run under: the sdk runs the
+	// collector at GOGC 25 on iOS (gcPercentForPlatform), so the garbage a step leaves is collected at a quarter of the
+	// live heap past the last collection, where this host's default of 100 lets it reach the whole live heap, the test
+	// process's included, and a compile's sampled peak would measure the test binary's heap rather than the compile
+	previousGcPercent := debug.SetGCPercent(gcPercentForPlatform("ios"))
+	defer debug.SetGCPercent(previousGcPercent)
 	cell := t4cell.NewCell(t4cell.Ios32Profile())
 	profile := cell.Profile()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -284,8 +287,9 @@ func TestLinkCellOnTheIos32Surrogate(t *testing.T) {
 
 	// a forwarding compile beside the link, which keep holds: forwardcell's network at a personal network's six devices
 	// and at 1,000, compiled by a real Forwarder over the component's sealed store on disk, each step's peak over the heap
-	// with the link held, reported beside the admission rule's estimate for its rows and 4.4's figure for its size. The
-	// compiles run under a watchdog, which a loaded host's slowness must not trip, never a wait.
+	// with the link held to the ios32 compile cap, QD-620's 10 MiB, and the heap it holds live at its hand to the
+	// admission rule's estimate for its rows, which admits it on that figure, each reported beside 4.4's figure for its
+	// size. The compiles run under a watchdog, which a loaded host's slowness must not trip, never a wait.
 	compileCtx, compileCancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer compileCancel()
 	for _, size := range []struct {
@@ -298,9 +302,15 @@ func TestLinkCellOnTheIos32Surrogate(t *testing.T) {
 			t.Fatalf("%d devices did not compile: %+v", size.deviceCount, result)
 		}
 		live := testingLinkCellLiveAtHand(t, compileCtx, size.deviceCount)
-		t.Logf("cell=link profile=%s step=%q rows=%d estimate=%d design=%s peak=%d live=%d steady=%d state=%d took=%s within=%t (reported: 4.4's compile row on this host; the peak counts garbage not yet collected, live is the heap held at the hand, took counts no flush)",
+		t.Logf("cell=link profile=%s step=%q rows=%d estimate=%d design=%s peak=%d live=%d steady=%d state=%d took=%s within=%t (held: the peak to the cap, live to the estimate; 4.4's compile row on this host; the peak counts garbage not yet collected, live is the heap held at the hand, took counts the store's flushes, a head's keys at one sync)",
 			compileRow.Profile, compileRow.Step, result.RowsByteCount, result.EstimateByteCount, size.design, compileRow.PeakByteCount,
 			live, compileRow.SteadyByteCount, result.StateByteCount, result.Duration, compileRow.Within())
+		if !compileRow.Within() {
+			t.Errorf("%d devices: the compile peaked at %d B past the ios32 cap of %d B", size.deviceCount, compileRow.PeakByteCount, compileRow.BudgetByteCount)
+		}
+		if result.EstimateByteCount < live {
+			t.Errorf("%d devices: the compile held %d B live at its hand past the estimate of %d B that admitted it", size.deviceCount, live, result.EstimateByteCount)
+		}
 	}
 	// the cell catches a compile past the cap: a planted one taking twice the cap at its head read and holding it
 	// through its hand

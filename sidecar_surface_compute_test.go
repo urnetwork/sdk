@@ -98,7 +98,9 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarCompute", "Charges", "(json string) (string, error)", "BAL-M12-19"},
 	// a url, as text
 	{"SidecarCompute", "Checkout", "(pack string) (string, error)", "BAL-M12-19"},
-	{"SidecarCompute", "StorePurchase", "(market string, json string) (string, error)", "BAL-M12-19"},
+	// the app's own Api, which holds the network's credential, since that credential never enters the Sidecar (I-6;
+	// QD-1442, §15.3's line since the compute amendments fold)
+	{"SidecarCompute", "StorePurchase", "(api *Api, market string, json string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "Redeem", "(code string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "AutoRenew", "(json string) error", "BAL-M12-19"},
 	{"SidecarCompute", "RaiseBudget", "(json string) (string, error)", "BAL-M12-19"},
@@ -211,21 +213,15 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarConnections.UseHere",
 	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
-	// declared, answering not built until PROG-M13-05's ProgramRun lands
-	"SidecarPrograms.Run",
-	"SidecarPrograms.ReviewExport", "SidecarPrograms.Export",
 	"SidecarPrograms.ReviewImport", "SidecarPrograms.Import", "SidecarPrograms.Trust",
 	"SidecarPrograms.ReviewSchedule", "SidecarPrograms.Schedule", "SidecarPrograms.Unschedule",
 	"SidecarPrograms.ReviewShare", "SidecarPrograms.Share", "SidecarPrograms.Unshare", "SidecarPrograms.UnshareAll",
 }
 
 // Declared signatures §15.3 does not write yet, as receiver.name to the declared kinds, each with the answer that keeps
-// it: StorePurchase takes the app's own Api, which holds the network's credential, since that credential never enters
-// the Sidecar (I-6), as BAL-M12-19 built it; the owner took §15.3's line as built (csurf-m11-02-store-purchase-api,
-// QD-1442), and design-records' fold of it removes this entry.
-var sdkComputeMethodDiffers = map[string]string{
-	"SidecarCompute.StorePurchase": "(*Api, string, string) (string, error)",
-}
+// it. None is left: StorePurchase's, the one there was, left when the compute amendments fold wrote §15.3's line as
+// BAL-M12-19 built it (QD-1442, 2026-12-15).
+var sdkComputeMethodDiffers = map[string]string{}
 
 // The kinds §15.3's gomobile rule allows: strings, int64, int, bool and error, beside this package's interfaces and
 // its own structs by pointer.

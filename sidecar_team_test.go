@@ -1292,7 +1292,7 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 
 // Every exported signature the team adds is one gomobile binds.
 func TestSidecarTeamSignaturesAreGomobileSafe(t *testing.T) {
-	findings := testComputeSignatureFindings(t, []string{"sidecar_team.go", "sidecar_team_actions.go"}, map[string]string{
+	findings := testComputeSignatureFindings(t, []string{"sidecar_team.go", "sidecar_team_actions.go", "sidecar_team_reads.go"}, map[string]string{
 		"Sidecar": "struct", "Sub": "interface", "Api": "struct",
 	})
 	for _, finding := range findings {
