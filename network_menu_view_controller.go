@@ -38,10 +38,11 @@ package sdk
 //
 // The programs are D4's (network_menu_programs.go): the person's running
 // programs, and any that wait on them, from this device's Programs(), read at
-// each opening and at each change while open, and never while closed. Until a
-// programs section is set, ProgramsState is NetworkMenuProgramsUnavailable and
-// the menu has no Programs section. A row opens its program in the app (T14)
-// and "N more" opens the program list (T13); the menu acts on no program.
+// each opening and at each change while open, and never while closed.
+// OpenNetworkMenuViewControllerWithSidecar sets the section from a Sidecar;
+// without one, ProgramsState is NetworkMenuProgramsUnavailable and the menu
+// has no Programs section. A row opens its program in the app (T14) and
+// "N more" opens the program list (T13); the menu acts on no program.
 //
 // Safe for concurrent use. Change listeners are called on a goroutine of the
 // controller's, in order, never with its lock held.
@@ -388,8 +389,9 @@ type NetworkMenuChangeListener interface {
 // What the menu reads of sidecar's listeners (DESIGN-COMPUTE §15.3's
 // SidecarListeners): List's JSON (networkMenuListenersJson), the live ask, and
 // its changes, never its acts. Sidecar's SidecarListeners fills it once List,
-// Refresh and AddListener are built (M13a), and OpenNetworkMenuViewController
-// then sets it from the Sidecar beside the api. Until then none is set.
+// Refresh and AddListener are built (M13a), and
+// OpenNetworkMenuViewControllerWithSidecar then sets it from the Sidecar
+// beside its Programs section. Until then none is set.
 type networkMenuListenersSource interface {
 	// every device's entries, as networkMenuListenersJson
 	List(optionsJson string) (string, error)

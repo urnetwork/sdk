@@ -7,10 +7,17 @@ package sdk
 // The program id addresses T14, and a positive overflow opens T13. The
 // controller's Programs section (networkMenuPrograms) reads the source at
 // each opening and after each change while the menu stays open.
+//
+// The source a desktop host attaches is a Sidecar's Programs()
+// (sidecarNetworkMenuProgramsSource, through
+// Api.OpenNetworkMenuViewControllerWithSidecar): one read of the list's All
+// part with each program's v1 status object, on the local core or over ur
+// daemon's program.list, and Subscribe("") as the change signal.
 
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -561,4 +568,124 @@ func networkMenuProgramGroupId(group networkMenuProgramGroup) string {
 	default:
 		return NetworkMenuProgramGroupOffline
 	}
+}
+
+// Opens the menu's view of the network on this api, as
+// OpenNetworkMenuViewController does, with D4's Programs section over
+// sidecarInstance's Programs(): the person's running programs and those that
+// wait on them, read only while the menu is open. Closing the Sidecar, as the
+// app does at sign-out, ends the section signed out. A nil Sidecar opens the
+// menu with no Programs section. The listeners section stays unavailable
+// until a listeners source is wired (M13a). The caller closes the controller;
+// it ends with the api.
+func (self *Api) OpenNetworkMenuViewControllerWithSidecar(sidecarInstance *Sidecar) *NetworkMenuViewController {
+	var programs networkMenuProgramsSection
+	if sidecarInstance != nil {
+		programs = newNetworkMenuPrograms(newSidecarNetworkMenuProgramsSource(sidecarInstance.Programs()))
+	}
+	return newNetworkMenuViewController(self.ctx, self, nil, programs, defaultNetworkMenuSettings())
+}
+
+// A list read the menu cannot show: a program without its status object, a
+// status of another program, or a program listed twice. The text names no
+// value of the list.
+var errNetworkMenuProgramsUnread = errors.New("network menu: the programs' statuses could not be read")
+
+// The menu's source over a Sidecar's Programs(). The Sidecar's ctx is the
+// member's lifetime on this device. Safe for concurrent use, as Programs() is.
+type sidecarNetworkMenuProgramsSource struct {
+	programs *SidecarPrograms
+}
+
+func newSidecarNetworkMenuProgramsSource(programs *SidecarPrograms) *sidecarNetworkMenuProgramsSource {
+	return &sidecarNetworkMenuProgramsSource{programs: programs}
+}
+
+// The Sidecar's ctx, which its Close ends. Takes no lock.
+func (self *sidecarNetworkMenuProgramsSource) ownerContext() context.Context {
+	return self.programs.ctx()
+}
+
+// Every program of the member's list with its status object, from one read.
+// A row the list could not give a status (it builds statuses on the agents'
+// cards, and answers none where it could not read them) fails the read, so an
+// outage never reads as nothing running. A program with no run seen has no
+// progress.
+func (self *sidecarNetworkMenuProgramsSource) list(ctx context.Context) ([]networkMenuProgramStatus, error) {
+	list, remote, err := self.programs.backend()
+	if err != nil {
+		return nil, err
+	}
+	view := &sidecar.ProgramListView{}
+	if remote != nil {
+		params := &sidecarControlProgramListParams{
+			Network: sidecarSupportNetwork(remote), Part: string(sidecar.ProgramListPartAll), Status: true,
+		}
+		if err := remote.call(ctx, sidecarControlMethodProgramList, params, false, view); err != nil {
+			return nil, err
+		}
+	} else if view, err = list.List(ctx, &sidecar.ProgramListArgs{Part: sidecar.ProgramListPartAll, Status: true}); err != nil {
+		return nil, err
+	}
+	if view == nil {
+		return nil, errNetworkMenuProgramsUnread
+	}
+	programs := make([]networkMenuProgramStatus, 0, len(view.All))
+	listed := map[sidecar.Id]bool{}
+	for _, row := range view.All {
+		if row == nil || row.Status == nil || row.Status.Program != row.Id || listed[row.Id] {
+			return nil, errNetworkMenuProgramsUnread
+		}
+		listed[row.Id] = true
+		status := row.Status
+		program := networkMenuProgramStatus{
+			programId:       row.Id,
+			name:            row.Name,
+			runningRunCount: status.RunsRunning,
+			busy:            status.Busy,
+			needsYouCount:   status.NeedsYou,
+		}
+		if status.LastActive != nil {
+			program.lastActive = *status.LastActive
+		}
+		if status.Run != nil {
+			program.progress = networkMenuAgentWorkProgressOf(status.Progress)
+		}
+		programs = append(programs, program)
+	}
+	return programs, nil
+}
+
+// Subscribe("") over every program: each program's object as it stands, then
+// each change, at most twice a second. The menu reads the list again at each
+// signal rather than patching a row, so a signal carries nothing.
+func (self *sidecarNetworkMenuProgramsSource) subscribe(changed func()) (Sub, error) {
+	return self.programs.Subscribe("", networkMenuProgramStatusChanged(changed))
+}
+
+// A status listener that only signals.
+type networkMenuProgramStatusChanged func()
+
+func (self networkMenuProgramStatusChanged) OnStatus(statusJson string) {
+	self()
+}
+
+// A status object's progress, with the numbers the menu's words read
+// (networkMenuProgramProgressFrom).
+func networkMenuAgentWorkProgressOf(progress sidecar.ProgramStatusProgress) *sidecar.AgentWorkProgress {
+	work := &sidecar.AgentWorkProgress{
+		Kind:      progress.Kind,
+		Done:      progress.Done,
+		Failed:    progress.Failed,
+		Skipped:   progress.Skipped,
+		Open:      progress.Open,
+		Total:     progress.Total,
+		Done24h:   progress.Done24h,
+		TimeLeftS: progress.TimeLeftS,
+		Ended:     progress.Ended,
+	}
+	if progress.Unit != nil {
+		work.Unit = *progress.Unit
+	}
+	return work
 }

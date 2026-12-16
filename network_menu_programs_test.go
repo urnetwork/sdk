@@ -718,3 +718,268 @@ func TestNetworkMenuProgramsSignedOut(t *testing.T) {
 		t.Fatalf("signed out, the menu read again: %d reads, %d subscriptions", listCount, subscribeCount)
 	}
 }
+
+// A Sidecar whose Programs() is the local backend's over a world's program
+// list (sidecar_programs_test.go), owned by ownerCtx, as an app's Sidecar is
+// until it closes at sign-out. The status feed's wake and every wait of at
+// most SubscribeMinInterval are the test's; the longer periodic reads never
+// come, so only the feed drives the subscription.
+type testingNetworkMenuSidecar struct {
+	owner     *Sidecar
+	programs  *SidecarPrograms
+	feedLock  sync.Mutex
+	feed      func()
+	feedEnded chan struct{}
+	waits     chan chan time.Time
+}
+
+func newTestingNetworkMenuSidecar(ownerCtx context.Context, world *testProgramsWorld, waits chan chan time.Time) *testingNetworkMenuSidecar {
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: ownerCtx})
+	programs.localList = world.list
+	self := &testingNetworkMenuSidecar{owner: &Sidecar{ctx: ownerCtx}, programs: programs, feedEnded: make(chan struct{}, 16),
+		waits: waits}
+	programs.localStatusWatch = func(changed func()) (func(), error) {
+		self.feedLock.Lock()
+		defer self.feedLock.Unlock()
+		self.feed = changed
+		return func() { self.feedEnded <- struct{}{} }, nil
+	}
+	programs.after = func(d time.Duration) <-chan time.Time {
+		if programs.settings.SubscribeMinInterval < d {
+			return nil
+		}
+		wait := make(chan time.Time, 1)
+		waits <- wait
+		return wait
+	}
+	// Programs() answers the wrapper already made
+	self.owner.programs = programs
+	return self
+}
+
+// tells the subscription that a program's status may have changed
+func (self *testingNetworkMenuSidecar) wake(t *testing.T) {
+	t.Helper()
+	feed := func() func() {
+		self.feedLock.Lock()
+		defer self.feedLock.Unlock()
+		return self.feed
+	}()
+	if feed == nil {
+		t.Fatal("no status subscription is open")
+	}
+	feed()
+}
+
+func (self *testingNetworkMenuSidecar) feedClosed(t *testing.T) {
+	t.Helper()
+	select {
+	case <-self.feedEnded:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("the status subscription did not end")
+	}
+}
+
+// A controller opened by the exported entry over a Sidecar, the devices read
+// from the in-process stand-in, with the Programs section's reads and short
+// waits the test's.
+type testingNetworkMenuOverSidecar struct {
+	vc       *NetworkMenuViewController
+	listener *testingNetworkMenuListener
+	reads    chan struct{}
+	waits    chan chan time.Time
+}
+
+func newTestingNetworkMenuOverSidecar(t *testing.T, owner *Sidecar, waits chan chan time.Time) *testingNetworkMenuOverSidecar {
+	t.Helper()
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	menu := &testingNetworkMenuOverSidecar{listener: newTestingNetworkMenuListener(), reads: make(chan struct{}, 64), waits: waits}
+	menu.vc = api.OpenNetworkMenuViewControllerWithSidecar(owner)
+	t.Cleanup(menu.vc.Close)
+	section, ok := menu.vc.programs.(*networkMenuPrograms)
+	if !ok {
+		t.Fatalf("the menu opened over a Sidecar has no Programs section: %T", menu.vc.programs)
+	}
+	source, ok := section.source.(*sidecarNetworkMenuProgramsSource)
+	if !ok || source.programs != owner.Programs() {
+		t.Fatalf("the Programs section does not read the Sidecar's Programs(): %T", section.source)
+	}
+	section.testingAfterRead = func() {
+		menu.reads <- struct{}{}
+	}
+	section.after = func(time.Duration) <-chan time.Time {
+		wait := make(chan time.Time, 1)
+		waits <- wait
+		return wait
+	}
+	sub := menu.vc.AddNetworkMenuChangeListener(menu.listener)
+	t.Cleanup(sub.Close)
+	return menu
+}
+
+// Lets the menu and the subscription run, releasing each short wait, until a
+// snapshot satisfies done. The subscription tells each program's object as it
+// stands when it opens, so an opening reads once or twice before it settles.
+func (self *testingNetworkMenuOverSidecar) until(t *testing.T, message string, done func(*NetworkMenuSnapshot) bool) *NetworkMenuSnapshot {
+	t.Helper()
+	for {
+		select {
+		case snapshot := <-self.listener.snapshots:
+			if done(snapshot) {
+				return snapshot
+			}
+		case wait := <-self.waits:
+			wait <- time.Time{}
+		case <-self.reads:
+		case <-time.After(testingScaled(30 * time.Second)):
+			t.Fatal(message)
+			return nil
+		}
+	}
+}
+
+// The first path: the menu opened by OpenNetworkMenuViewControllerWithSidecar
+// reads the Sidecar's Programs() on the local core, the list's rows with
+// their v1 status objects, and shows the running program with the numbers the
+// app words, never an idle one with no run; a change of a program's status
+// while the menu is open reaches it through Subscribe; a closed menu holds no
+// subscription; and closing the Sidecar ends the section signed out.
+func TestNetworkMenuProgramsFromASidecarsPrograms(t *testing.T) {
+	world := newTestProgramsWorld()
+	migration := world.program("Repo migration", "migrator")
+	migrator := world.measuredAgent("migrator", migration.Id, sidecar.AgentStateWorking)
+	world.program("Weekly report", "entry")
+	ownerCtx, closeSidecar := context.WithCancel(t.Context())
+	defer closeSidecar()
+	waits := make(chan chan time.Time, 64)
+	owner := newTestingNetworkMenuSidecar(ownerCtx, world, waits)
+	menu := newTestingNetworkMenuOverSidecar(t, owner.owner, waits)
+
+	if snapshot := menu.vc.GetSnapshot(); snapshot.ProgramsState != NetworkMenuProgramsLoading || snapshot.Programs.Len() != 0 {
+		t.Fatalf("a menu not yet opened showed programs: %+v", snapshot)
+	}
+
+	menu.vc.MenuOpened()
+	snapshot := menu.until(t, "the opening did not show the running program", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsShown
+	})
+	if snapshot.Programs.Len() != 1 || snapshot.ProgramOverflowCount != 0 {
+		t.Fatalf("the menu listed %v with %d more; only the running program belongs", testingNetworkMenuProgramIds(snapshot.Programs),
+			snapshot.ProgramOverflowCount)
+	}
+	row := snapshot.Programs.Get(0)
+	if row.ProgramId != migration.Id.String() || row.Name != "Repo migration" || row.Group != NetworkMenuProgramGroupWorking ||
+		row.Busy != string(sidecar.AgentStateWorking) || row.RunningRunCount != 1 || row.NeedsYouCount != 0 ||
+		row.LastActiveTime != world.now.UnixMilli() {
+		t.Fatalf("the running program's row: %+v", row)
+	}
+	if row.ProgressKind != string(sidecar.AgentWorkProgressSteps) || row.ProgressFinished != 1 || row.ProgressFailed != 0 ||
+		row.ProgressOpen != 1 || row.ProgressTotal != 2 || row.HasTimeLeft || row.HasProgressDone24h || row.Ended != "" {
+		t.Fatalf("the running program's progress words: %+v", row)
+	}
+
+	// a question for the person while the menu is open moves the program to Needs you
+	world.measure(migrator, func(member *sidecar.AgentWorkMember) {
+		member.Busy = sidecar.AgentStateWaiting
+		member.Attention = []sidecar.AgentWorkAttention{{Kind: sidecar.AgentWorkAttentionQuestion, Id: "question-1", At: member.LastActive}}
+	})
+	owner.wake(t)
+	snapshot = menu.until(t, "the status change did not reach the open menu", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsShown && snapshot.Programs.Len() == 1 &&
+			snapshot.Programs.Get(0).Group == NetworkMenuProgramGroupNeedsYou
+	})
+	if row := snapshot.Programs.Get(0); row.NeedsYouCount != 1 || row.Busy != string(sidecar.AgentStateWaiting) {
+		t.Fatalf("the program that needs you: %+v", row)
+	}
+
+	// a closed menu ends its subscription and shows nothing
+	menu.vc.MenuClosed()
+	owner.feedClosed(t)
+	if snapshot := menu.vc.GetSnapshot(); snapshot.ProgramsState != NetworkMenuProgramsLoading || snapshot.Programs.Len() != 0 {
+		t.Fatalf("the closed menu kept its programs: %+v", snapshot)
+	}
+
+	// the Sidecar's close, the app's sign-out, ends an open menu's section signed out
+	menu.vc.MenuOpened()
+	menu.until(t, "the next opening did not read again", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsShown
+	})
+	closeSidecar()
+	owner.feedClosed(t)
+	menu.until(t, "the Sidecar's close did not end the Programs section", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsSignedOut && snapshot.Programs.Len() == 0
+	})
+	menu.vc.MenuClosed()
+	menu.vc.MenuOpened()
+	menu.until(t, "an opening after the close showed a Programs section", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsSignedOut
+	})
+}
+
+// Where the list could not read the agents' cards its statuses are built on,
+// its rows carry none, and the menu says it couldn't load the programs rather
+// than that nothing runs; once the cards read again, a status change shows
+// them.
+func TestNetworkMenuProgramsFromASidecarFailClosedWithoutStatuses(t *testing.T) {
+	world := newTestProgramsWorld()
+	migration := world.program("Repo migration", "migrator")
+	world.measuredAgent("migrator", migration.Id, sidecar.AgentStateWorking)
+	world.agentsErr = errors.New("synthetic agents repo failure")
+	waits := make(chan chan time.Time, 64)
+	owner := newTestingNetworkMenuSidecar(t.Context(), world, waits)
+	menu := newTestingNetworkMenuOverSidecar(t, owner.owner, waits)
+
+	source := newSidecarNetworkMenuProgramsSource(owner.programs)
+	if programs, err := source.list(t.Context()); !errors.Is(err, errNetworkMenuProgramsUnread) || programs != nil {
+		t.Fatalf("rows without statuses read as %+v, %v", programs, err)
+	}
+
+	menu.vc.MenuOpened()
+	menu.until(t, "rows without statuses did not fail the section", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsFailed && snapshot.Programs.Len() == 0
+	})
+
+	world.stateLock.Lock()
+	world.agentsErr = nil
+	world.stateLock.Unlock()
+	owner.wake(t)
+	snapshot := menu.until(t, "the statuses' return did not show the program", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsShown
+	})
+	if snapshot.Programs.Len() != 1 || snapshot.Programs.Get(0).ProgramId != migration.Id.String() {
+		t.Fatalf("after the statuses returned: %v", testingNetworkMenuProgramIds(snapshot.Programs))
+	}
+}
+
+// A Sidecar with no core fails the section, an api's menu opened with no
+// Sidecar has no Programs section, and a program with no run seen has no
+// progress, its status object's none kind notwithstanding.
+func TestNetworkMenuProgramsFromASidecarEdges(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	bare := api.OpenNetworkMenuViewControllerWithSidecar(nil)
+	defer bare.Close()
+	if bare.programs != nil || bare.GetSnapshot().ProgramsState != NetworkMenuProgramsUnavailable {
+		t.Fatalf("a menu opened with no Sidecar has a Programs section: %+v", bare.GetSnapshot())
+	}
+
+	waits := make(chan chan time.Time, 64)
+	noCore := &Sidecar{ctx: t.Context()}
+	menu := newTestingNetworkMenuOverSidecar(t, noCore, waits)
+	menu.vc.MenuOpened()
+	menu.until(t, "a Sidecar with no core did not fail the section", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsFailed
+	})
+
+	world := newTestProgramsWorld()
+	world.program("Weekly report", "entry")
+	owner := newTestingNetworkMenuSidecar(t.Context(), world, waits)
+	programs, err := newSidecarNetworkMenuProgramsSource(owner.programs).list(t.Context())
+	if err != nil || len(programs) != 1 || programs[0].name != "Weekly report" || programs[0].progress != nil ||
+		programs[0].runningRunCount != 0 || programs[0].busy != sidecar.AgentStateIdle {
+		t.Fatalf("a program with no run read as %+v, %v", programs, err)
+	}
+}
