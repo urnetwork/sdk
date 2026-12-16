@@ -12,8 +12,11 @@
 //	Show(programId)          T14 (sidecar.ProgramPage): the graph with each agent's role, model and live state, the runs
 //	                         with their spend, the schedule, the shares and the actions its trust allows; remote:
 //	                         program.show
-//	Run(programId, inputs)   PROG-M13-05's: until its ProgramRun lands it answers ErrSidecarComputeNotBuilt on both
-//	                         backends, never a run that did not start
+//	Run(programId, inputs)   Run again, the person's act in the app's UI (PROG-M13-05): a run from the program's
+//	                         manifest, inputs a JSON object of each input's name and value (a file input's text, a
+//	                         date as YYYY-MM-DD), answering sidecar.ProgramRunResult; a refusal before anything
+//	                         started names its agent or input and why (sidecar.ProgramRunRefusedError); local: the
+//	                         core's ProgramRun; remote: program.run, confirmed
 //	Stop(programId)          the person's act in the app's UI: aborts the program's agents this device's Harness runs,
 //	                         those elsewhere shown by Show as running where they run; remote: program.stop, confirmed
 //	Favorite(programId, on)  the person's act: a new version with the star set, following them to every device;
@@ -25,7 +28,7 @@
 //	                         this device's Harness, the spend view); remote: program.list read every
 //	                         ChangeCheckInterval, since the daemon has no program watch yet
 //
-// The person's acts here (Stop, Favorite) are the app's to confirm in its UI, as D-CORE-13 has every wrapper's: the
+// The person's acts here (Run, Stop, Favorite) are the app's to confirm in its UI, as D-CORE-13 has every wrapper's: the
 // local list takes them as confirmed, and the remote backend sends them confirmed, so the daemon's /dev/tty rule for a
 // caller under a harness (§29.6) does not apply to the app. A tagged sidecar refuses the star (tagged_sidecar, §29.12).
 // Errors keep their codes: the core's are returned as they are, and the daemon's refusal as the daemon wrote it.
@@ -57,9 +60,10 @@ type SidecarPrograms struct {
 	// the Sidecar's ctx and backends, which its methods call
 	args     *sidecarComputeArgs
 	settings *sidecarProgramsSettings
-	// The local core's list and its change feed, nil on the remote backend; tests set their own.
+	// The local core's list, its change feed and its runs, nil on the remote backend; tests set their own.
 	localList  func() (*sidecar.ProgramList, error)
 	localWatch func(changed func()) (func(), error)
+	localRun   func() (*sidecar.ProgramRun, error)
 	// The wait between a listener's reads; tests replace it with a channel they drive.
 	after func(d time.Duration) <-chan time.Time
 
@@ -95,6 +99,7 @@ func newSidecarPrograms(args *sidecarComputeArgs) *SidecarPrograms {
 	}
 	if local := args.local; local != nil {
 		programs.localList = local.ProgramList
+		programs.localRun = local.ProgramRun
 		programs.localWatch = func(changed func()) (func(), error) {
 			store, err := local.ProgramStore()
 			if err != nil {
@@ -113,6 +118,7 @@ const (
 	sidecarControlMethodProgramShow     = "program.show"
 	sidecarControlMethodProgramFavorite = "program.favorite"
 	sidecarControlMethodProgramStop     = "program.stop"
+	sidecarControlMethodProgramRun      = "program.run"
 )
 
 var (
@@ -138,6 +144,12 @@ type sidecarControlProgramFavoriteParams struct {
 	Network  string `json:"network,omitempty"`
 	Program  string `json:"program"`
 	Favorite *bool  `json:"favorite"`
+}
+
+type sidecarControlProgramRunParams struct {
+	Network string            `json:"network,omitempty"`
+	Program string            `json:"program"`
+	Inputs  map[string]string `json:"inputs,omitempty"`
 }
 
 // List's filter.
@@ -237,21 +249,38 @@ func (self *SidecarPrograms) Show(programId string) (string, error) {
 	})
 }
 
-// Starts a run of the program from its manifest with the inputs as JSON. PROG-M13-05's ProgramRun has not landed, so it
-// answers ErrSidecarComputeNotBuilt on both backends once the request reads.
+// Starts a run of the program from its manifest with the inputs as JSON, the person's act in the app's UI: the run as
+// it started, JSON (sidecar.ProgramRunResult).
 func (self *SidecarPrograms) Run(programId string, inputsJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		if _, err := sidecarProgramsId(programId); err != nil {
+		id, err := sidecarProgramsId(programId)
+		if err != nil {
 			return "", err
 		}
 		inputs := map[string]string{}
 		if err := sidecarComputeDecode(inputsJson, &inputs); err != nil {
 			return "", errSidecarProgramsRequest
 		}
-		if _, _, err := self.backend(); err != nil {
+		if self.localRun != nil {
+			run, err := self.localRun()
+			if err != nil {
+				return "", err
+			}
+			return sidecarProgramsJson(run.Start(self.ctx(), &sidecar.ProgramRunArgs{Program: id, Inputs: inputs, Confirmed: true}))
+		}
+		_, remote, err := self.backend()
+		if err != nil {
 			return "", err
 		}
-		return "", ErrSidecarComputeNotBuilt
+		if remote == nil {
+			return "", errSidecarProgramsNoCore
+		}
+		var result json.RawMessage
+		params := &sidecarControlProgramRunParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Inputs: inputs}
+		if err := remote.call(self.ctx(), sidecarControlMethodProgramRun, params, true, &result); err != nil {
+			return "", err
+		}
+		return string(result), nil
 	})
 }
 

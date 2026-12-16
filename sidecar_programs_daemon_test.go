@@ -25,6 +25,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodProgramShow:     sidecar.DaemonMethodProgramShow,
 		sidecarControlMethodProgramFavorite: sidecar.DaemonMethodProgramFavorite,
 		sidecarControlMethodProgramStop:     sidecar.DaemonMethodProgramStop,
+		sidecarControlMethodProgramRun:      sidecar.DaemonMethodProgramRun,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -42,7 +43,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	for _, name := range []string{sidecarControlMethodProgramList, sidecarControlMethodProgramShow,
-		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop} {
+		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
 		}
@@ -70,6 +71,11 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 	strict("favorite", &sidecarControlProgramFavoriteParams{Network: "n", Program: "p", Favorite: &on}, favorite)
 	if favorite.Favorite == nil || !*favorite.Favorite {
 		t.Errorf("favorite's params read %+v", favorite)
+	}
+	run := &sidecar.DaemonProgramRunParams{}
+	strict("run", &sidecarControlProgramRunParams{Network: "n", Program: "p", Inputs: map[string]string{"week": "2026-12-14"}}, run)
+	if run.Program != "p" || run.Inputs["week"] != "2026-12-14" || run.Enclave != "" {
+		t.Errorf("run's params read %+v", run)
 	}
 }
 
