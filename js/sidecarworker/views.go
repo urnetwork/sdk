@@ -123,7 +123,11 @@ type Reply struct {
 	Approvals        *sidecar.PageApprovalView     `json:"approvals,omitempty"`
 	BrowserAdmission *sidecar.PageBrowserAdmission `json:"browser_admission,omitempty"`
 	DecisionPending  bool                          `json:"decision_pending,omitempty"`
-	SignOut          *SignOutView                  `json:"sign_out,omitempty"`
+	// The browser's presence, and where an operation that takes it stands: the ceremony the protected page runs next
+	// on the person's click, or its end (sidecar's page_member_presence.go).
+	Presence     *sidecar.PagePresenceView `json:"presence,omitempty"`
+	PresenceStep *sidecar.PagePresenceStep `json:"presence_step,omitempty"`
+	SignOut      *SignOutView              `json:"sign_out,omitempty"`
 	// A quick burner's state (quick_burner.go).
 	QuickBurner *QuickBurnerView `json:"quick_burner,omitempty"`
 	// A search's page, or a repo's search status (ops_search.go).

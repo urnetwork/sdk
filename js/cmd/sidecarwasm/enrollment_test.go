@@ -113,9 +113,12 @@ func TestBrowserMemberModeRequiresTheStagedPageLegAndAdmission(t *testing.T) {
 			`{"op":"approvals_pending","id":"pending"}`,
 			fmt.Sprintf(`{"op":"approval_decide","id":"decide","approval_id":%q,"decision":"approve","confirmation":%q}`, sidecar.NewId(), strings.Repeat("a", 64)),
 			fmt.Sprintf(`{"op":"browser_admission_preview","id":"admit","target_sidecar_id":%q,"member_device":true}`, sidecar.NewId()),
+			`{"op":"presence_status","id":"presence"}`,
+			fmt.Sprintf(`{"op":"presence_enroll","id":"enroll-key","confirmation":%q}`, strings.Repeat("a", 64)),
+			fmt.Sprintf(`{"op":"presence_cancel","id":"cancel-key","presence_session_id":%q}`, sidecar.NewId()),
 		} {
 			reply := testPageReply(t, worker, request)
-			if reply.Ok || reply.Approvals != nil || reply.BrowserAdmission != nil {
+			if reply.Ok || reply.Approvals != nil || reply.BrowserAdmission != nil || reply.Presence != nil || reply.PresenceStep != nil {
 				t.Fatalf("an unenrolled Worker accepted %s: %+v", request, reply)
 			}
 		}
