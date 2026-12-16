@@ -1,0 +1,6 @@
+{
+  "agents": true,
+  "agent_logs": false,
+  "network_agents": true,
+  "network_logs": false
+}

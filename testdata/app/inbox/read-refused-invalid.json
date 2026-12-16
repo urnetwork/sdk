@@ -1,0 +1,5 @@
+{
+  "ok": false,
+  "code": "MAIL_INVALID",
+  "message": "mail: invalid: a message id is \u003cyyyymm\u003e/\u003cmessage id\u003e"
+}

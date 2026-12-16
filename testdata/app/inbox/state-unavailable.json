@@ -1,0 +1,13 @@
+{
+  "addresses": [],
+  "burners": [],
+  "inboxes": 0,
+  "complete": false,
+  "unavailable": [
+    {
+      "part": "unread",
+      "code": "MAIL_UNAVAILABLE",
+      "message": "mail: nothing to work on yet"
+    }
+  ]
+}

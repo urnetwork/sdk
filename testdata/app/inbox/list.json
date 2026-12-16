@@ -1,0 +1,54 @@
+{
+  "ok": true,
+  "messages": [
+    {
+      "id": "202611/4d010000-0000-0000-0000-000000000000",
+      "repo_id": "0b000000-0000-0000-0000-000000000000",
+      "address": "sam@net.example",
+      "address_kind": "id",
+      "time_millis": 1794312000010,
+      "from": "Dana \u003cdana@sender.example\u003e",
+      "subject": "Saturday plans",
+      "snippet": "Still on for the market?",
+      "byte_count": 1536,
+      "attachment_count": 1,
+      "seen": false,
+      "flagged": false,
+      "trash": false,
+      "archived": false,
+      "labels": [],
+      "spam": false,
+      "spam_score": 0,
+      "trust": "untrusted",
+      "tls_label": "validated",
+      "code": "482913"
+    },
+    {
+      "id": "202611/4d020000-0000-0000-0000-000000000000",
+      "repo_id": "0b000000-0000-0000-0000-000000000000",
+      "address": "shop@otter-4821.net.example",
+      "address_kind": "burner",
+      "burner_label": "otter-4821",
+      "time_millis": 1794311000000,
+      "from": "Deals \u003cdeals@offers.example\u003e",
+      "subject": "A synthetic offer",
+      "snippet": "A synthetic offer's first words.",
+      "byte_count": 2048,
+      "attachment_count": 0,
+      "seen": false,
+      "flagged": false,
+      "trash": false,
+      "archived": false,
+      "labels": [
+        "spam"
+      ],
+      "spam": true,
+      "spam_reason": "filter",
+      "spam_score": 912,
+      "trust": "untrusted",
+      "tls_label": "opportunistic"
+    }
+  ],
+  "next_cursor": "1794311000000.4d020000-0000-0000-0000-000000000000",
+  "unreadable": 0
+}
