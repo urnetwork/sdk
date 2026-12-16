@@ -21,10 +21,12 @@ package sdk
 //     ledger;
 //   - the multi client's local nat (connect NewRemoteUserNatMultiClient): the
 //     local route of a connected device, for a route-local rule or a safety
-//     drop the local security bypass routes locally. connect builds it from
+//     drop the local security bypass routes locally. The device passes it the
+//     fallback nat's settings and the same nat ledger
+//     (deviceMultiClientLocalUserNatSettings, connect
+//     MultiClientSettings.LocalUserNatSettings). Before, connect built it from
 //     DefaultLocalUserNatSettings, sized from the process target, with no
-//     ledger (LocalUserNatSettings.MemoryBudget nil) and no per-source cap,
-//     so only its flow caps bound it. Unbounded on main; its test skips.
+//     ledger, so only its flow caps bound it.
 //
 // The tunnel nat, the multi client's flow table and the upgrade mux's stack
 // are not local user nats; their bounds are tested in connect.
@@ -78,9 +80,11 @@ type memoryBoundIosNatUpstreams struct {
 	// the host whose reads are reported on anchorPayloads; empty for none
 	anchorHost     string
 	anchorPayloads chan string
-	// each dial's and each close's address; nil for none
-	dials  chan string
-	closes chan string
+	// each dial's and each close's address, and the address of each other
+	// upstream on its first read; nil for none
+	dials    chan string
+	closes   chan string
+	openings chan string
 
 	stateLock         sync.Mutex
 	hostOpenCounts    map[string]int
@@ -96,14 +100,16 @@ func newMemoryBoundIosNatUpstreams() *memoryBoundIosNatUpstreams {
 	}
 }
 
-// Upstreams that report every dial and close, and what anchorHost reads, for
-// a test on real time. eventCount bounds the events the test leaves unread.
+// Upstreams that report every dial and close, what anchorHost reads, and the
+// first read of every other upstream, for a test on real time. eventCount
+// bounds the events the test leaves unread.
 func newMemoryBoundIosNatReportingUpstreams(anchorHost string, eventCount int) *memoryBoundIosNatUpstreams {
 	upstreams := newMemoryBoundIosNatUpstreams()
 	upstreams.anchorHost = anchorHost
 	upstreams.anchorPayloads = make(chan string, eventCount)
 	upstreams.dials = make(chan string, eventCount)
 	upstreams.closes = make(chan string, eventCount)
+	upstreams.openings = make(chan string, eventCount)
 	return upstreams
 }
 
@@ -177,9 +183,14 @@ func (self *memoryBoundIosNatUpstreams) dial(ctx context.Context, network string
 			// a small buffer, so a parked upstream adds little to a heap
 			// measure (io.Discard would park 8 KiB)
 			buffer := make([]byte, 64)
+			opening := self.openings != nil
 			for {
 				if _, err := remote.Read(buffer); err != nil {
 					return
+				}
+				if opening {
+					opening = false
+					self.openings <- address
 				}
 			}
 		}()
@@ -550,13 +561,13 @@ func memoryBoundIosNatMultiClientProfileOf(t *testing.T) memoryBoundIosNatMultiC
 // dns and http, which these flows are not, and forwards the rest to the multi
 // client.
 //
-// Unbounded on main: the nat charges no ledger, and MultiClientSettings has
-// no field for one. Every flow is admitted and it plateaus at its caps, 1,024
+// The root cause: the nat charged no ledger, and MultiClientSettings had no
+// field for one. Every flow was admitted and it plateaued at its caps, 1,024
 // udp and 256 tcp flows (icmp 256), 42.6 MiB at connect's claims (about 49
-// with icmp's), while the transfer root is charged nothing for them. The test
-// skips until the multi client's local nat takes a ledger from its owner.
+// with icmp's), while the transfer root was charged nothing for them. With
+// the device's nat ledger the nat holds what that ledger admits, about 33 udp
+// flows at 28 MiB beside the fallback nat, and refuses the rest.
 func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger(t *testing.T) {
-	t.Skip("UNBOUNDED on main: the multi client's local nat has no ledger (connect builds it from DefaultLocalUserNatSettings with no MemoryBudget), so only its flow caps bound it: udp 1024, tcp 256 and icmp 256 at the 32-MiB process target, about 49 MiB at connect's own flow claims, outside the device's 18-MiB admission target (see the test's comment)")
 	memoryBoundIosNatSetProcessTarget(t)
 	profile := memoryBoundIosNatMultiClientProfileOf(t)
 	udpFlowCount := profile.udpGlobalLimit + profile.udpGlobalLimit/4
@@ -643,7 +654,28 @@ func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger
 	waitEvent(upstreams.dials, net.JoinHostPort(anchorIp.String(), "443"), "the anchor's dial")
 	ledgered := profile.udpClaim/2 <= memory.root.UsedByteCount()-rootBefore
 
-	drive := func(name string, flowCount int, packet memoryBoundIosNatPacket, sourcePortBase int, destinationIp net.IP, destinationPortBase int, claim ByteCount) int {
+	// An admitted flow holds its upstream once that upstream has read the
+	// flow's opening datagram, for udp, or has been dialed, for tcp, whose syn
+	// carries nothing. A udp flow of a nat with readiness workers (the fallback
+	// nat's profile) dials twice over an in-memory upstream, which the workers
+	// cannot poll: it closes the first at once and reads the second on its own
+	// worker (connect UdpSequence.startSharedSocket), which reads the opening.
+	// Each flow has its own address, so an event for another address is one
+	// of those first sockets, or a udp flow's dial seen in the tcp round.
+	waitOpen := func(events chan string, want string, what string) {
+		t.Helper()
+		for {
+			select {
+			case got := <-events:
+				if got == want {
+					return
+				}
+			case <-time.After(eventTimeout):
+				t.Fatalf("%s: nothing after %v", what, eventTimeout)
+			}
+		}
+	}
+	drive := func(name string, flowCount int, packet memoryBoundIosNatPacket, opened chan string, sourcePortBase int, destinationIp net.IP, destinationPortBase int, claim ByteCount) int {
 		t.Helper()
 		admittedCount := 0
 		for i := range flowCount {
@@ -655,14 +687,14 @@ func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger
 				// refused at admission: it never dials
 				continue
 			}
-			waitEvent(upstreams.dials, net.JoinHostPort(destinationIp.String(), fmt.Sprint(destinationPort)), fmt.Sprintf("%s flow %d's dial", name, i))
+			waitOpen(opened, net.JoinHostPort(destinationIp.String(), fmt.Sprint(destinationPort)), fmt.Sprintf("%s flow %d's upstream", name, i))
 			admittedCount += 1
 		}
 		return admittedCount
 	}
 	// the anchor is one of the udp flows
-	admittedUdpCount := 1 + drive("udp", udpFlowCount, memoryBoundIosNatUdpPacket, 30000, udpDestinationIp, 10000, profile.udpClaim)
-	admittedTcpCount := drive("tcp", tcpFlowCount, memoryBoundIosNatTcpPacket, 40000, tcpDestinationIp, 20000, profile.tcpClaim)
+	admittedUdpCount := 1 + drive("udp", udpFlowCount, memoryBoundIosNatUdpPacket, upstreams.openings, 30000, udpDestinationIp, 10000, profile.udpClaim)
+	admittedTcpCount := drive("tcp", tcpFlowCount, memoryBoundIosNatTcpPacket, upstreams.dials, 40000, tcpDestinationIp, 20000, profile.tcpClaim)
 
 	// past a cap each new flow evicted one; wait for their upstreams to close
 	heldUdpCount := min(profile.udpGlobalLimit, admittedUdpCount)
@@ -687,7 +719,7 @@ func TestMemoryBoundIosDeviceLocalNatMultiClientLocalRouteStaysInTheDeviceLedger
 	runtime.GC()
 	runtime.ReadMemStats(&heapAfter)
 	heldCount := int64(heldUdpCount + heldTcpCount)
-	t.Logf("ledgered %t: %d of %d udp and %d of %d tcp flows admitted, %d and %d held (caps udp %d, tcp %d, icmp %d); transfer root %d of %d, %d charged for them; connect's claims %d a udp flow, %d a tcp flow, %.1f MiB for the held flows; heap +%.1f MiB, stacks +%.1f MiB (%d and %d bytes a held flow)",
+	t.Logf("ledgered %t: %d of %d udp and %d of %d tcp flows admitted, %d and %d held (the default profile's caps udp %d, tcp %d, icmp %d); transfer root %d of %d, %d charged for them; connect's claims %d a udp flow, %d a tcp flow, %.1f MiB for the held flows; heap +%.1f MiB, stacks +%.1f MiB (%d and %d bytes a held flow)",
 		ledgered, admittedUdpCount, 1+udpFlowCount, admittedTcpCount, tcpFlowCount, heldUdpCount, heldTcpCount,
 		profile.udpGlobalLimit, profile.tcpGlobalLimit, profile.icmpGlobalLimit,
 		memory.root.UsedByteCount(), memory.root.TotalByteCount(), charged,

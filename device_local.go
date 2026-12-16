@@ -6355,6 +6355,11 @@ func (self *DeviceLocal) applyDestination(
 			settings.WindowCarrierCapacity = windowCarrierCapacity
 			settings.Log = self.log
 			settings.LocalDialContextSettings = self.settings.LocalDialContextSettings
+			// the local route's nat shares the device's nat ledger with the
+			// fallback and exit nats (device_local_multi_client_nat.go)
+			settings.LocalUserNatSettings = deviceMultiClientLocalUserNatSettings(
+				self.settings, self.transferMemory, self.log,
+			)
 			settings.DefaultPerformanceProfile = self.installedPerformanceProfile(self.performanceProfile)
 			// smart-routing tier (Phase 1): bake self.routingTier's knobs into
 			// the constructed baseline so a fresh window -- the very first one
