@@ -420,9 +420,9 @@ func TestProgramsListenerOnChange(t *testing.T) {
 	}
 }
 
-// Run answers not built on both backends once the request reads; Stop aborts this device's agents of the program
-// alone; Favorite writes the star as the person's act; and on the remote backend Stop and Favorite go confirmed with
-// their params, while a refusal keeps the daemon's code.
+// Run starts a run through the core's ProgramRun as the person's act, its refusals kept; Stop aborts this device's
+// agents of the program alone; Favorite writes the star as the person's act; and on the remote backend Run, Stop and
+// Favorite go confirmed with their params, while a refusal keeps the daemon's code.
 func TestProgramsRunAndStop(t *testing.T) {
 	world := newTestProgramsWorld()
 	program := world.program("Nightly review", "entry", "tester")
@@ -432,8 +432,30 @@ func TestProgramsRunAndStop(t *testing.T) {
 	world.localAgent("entry", other.Id)
 	programs := world.wrapper()
 
-	if _, err := programs.Run(program.Id.String(), `{"repo":"site"}`); !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Errorf("Run: %v", err)
+	// the core's run, whose Harness this test stands in for once every check before it passes
+	harnessReached := errors.New("the test's Harness")
+	programs.localRun = func() (*sidecar.ProgramRun, error) {
+		return sidecar.NewProgramRun(&sidecar.ProgramRunSources{
+			Program: func(ctx context.Context, id sidecar.Id) (*sidecar.ProgramVersion, error) {
+				world.stateLock.Lock()
+				defer world.stateLock.Unlock()
+				for _, version := range world.versions {
+					if version.Program.Id == id {
+						return version, nil
+					}
+				}
+				return nil, sidecar.ErrProgramNotFound
+			},
+			Harness: func() (*sidecar.Harness, error) { return nil, harnessReached },
+		}, nil)
+	}
+	refused := &sidecar.ProgramRunRefusedError{}
+	if _, err := programs.Run(program.Id.String(), `{"repo":"site"}`); !errors.As(err, &refused) ||
+		refused.Code != sidecar.ProgramRunRefusedInput || refused.Input != "repo" {
+		t.Errorf("Run with an input the program does not ask for: %v", err)
+	}
+	if _, err := programs.Run(program.Id.String(), ""); !errors.Is(err, harnessReached) {
+		t.Errorf("Run past its checks: %v", err)
 	}
 	if _, err := programs.Run(program.Id.String(), `["repo"]`); !errors.Is(err, errSidecarProgramsRequest) {
 		t.Errorf("Run with inputs that are not an object: %v", err)
@@ -468,14 +490,19 @@ func TestProgramsRunAndStop(t *testing.T) {
 		t.Fatalf("a second star wrote: %d puts", putCount)
 	}
 
-	// remote: the acts go confirmed; Run calls nothing
+	// remote: the acts go confirmed
+	started := &sidecar.ProgramRunResult{Program: program.Id, Agent: sidecar.NewId(), Name: "entry", Run: sidecar.NewId(),
+		Model: "example-model", Tainted: true}
 	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodProgramRun:      started,
 		sidecarControlMethodProgramStop:     &sidecar.ProgramStopResult{Stopped: []string{"entry"}},
 		sidecarControlMethodProgramFavorite: map[string]bool{"favorite": true, "changed": true},
 	})
 	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
-	if _, err := remote.Run(program.Id.String(), ""); !errors.Is(err, ErrSidecarComputeNotBuilt) {
-		t.Errorf("remote Run: %v", err)
+	runJson, err := remote.Run(program.Id.String(), `{"week":"2026-12-14"}`)
+	result := &sidecar.ProgramRunResult{}
+	if err != nil || json.Unmarshal([]byte(runJson), result) != nil || *result != *started {
+		t.Fatalf("remote Run: %s, %v", runJson, err)
 	}
 	if err := remote.Stop(program.Id.String()); err != nil {
 		t.Fatal(err)
@@ -484,24 +511,30 @@ func TestProgramsRunAndStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := daemon.taken()
-	if len(calls) != 2 || calls[0].method != sidecarControlMethodProgramStop || !calls[0].confirmed ||
-		calls[1].method != sidecarControlMethodProgramFavorite || !calls[1].confirmed {
+	if len(calls) != 3 || calls[0].method != sidecarControlMethodProgramRun || !calls[0].confirmed ||
+		calls[1].method != sidecarControlMethodProgramStop || !calls[1].confirmed ||
+		calls[2].method != sidecarControlMethodProgramFavorite || !calls[2].confirmed {
 		t.Fatalf("calls = %+v", calls)
 	}
+	run := &sidecarControlProgramRunParams{}
+	if err := json.Unmarshal(calls[0].params, run); err != nil || run.Program != program.Id.String() ||
+		run.Network != "the paired network" || len(run.Inputs) != 1 || run.Inputs["week"] != "2026-12-14" {
+		t.Fatalf("run's params %s: %v", calls[0].params, err)
+	}
 	stop := &sidecarControlProgramParams{}
-	if err := json.Unmarshal(calls[0].params, stop); err != nil || stop.Program != program.Id.String() || stop.Network != "the paired network" {
-		t.Fatalf("stop's params %s: %v", calls[0].params, err)
+	if err := json.Unmarshal(calls[1].params, stop); err != nil || stop.Program != program.Id.String() || stop.Network != "the paired network" {
+		t.Fatalf("stop's params %s: %v", calls[1].params, err)
 	}
 	favorite := &sidecarControlProgramFavoriteParams{}
-	if err := json.Unmarshal(calls[1].params, favorite); err != nil || favorite.Favorite == nil || *favorite.Favorite {
-		t.Fatalf("favorite's params %s: %v", calls[1].params, err)
+	if err := json.Unmarshal(calls[2].params, favorite); err != nil || favorite.Favorite == nil || *favorite.Favorite {
+		t.Fatalf("favorite's params %s: %v", calls[2].params, err)
 	}
 
 	// a refusal keeps its code: the daemon's error comes back as it wrote it
 	refusing := &testProgramsRefusingDaemon{testComputeDaemon: newTestComputeDaemon(nil),
 		refusal: &sidecarControlError{Code: -32000, Message: sidecar.ErrProgramTaggedSidecar.Error()}}
-	refused := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: refusing})
-	err := refused.Favorite(program.Id.String(), true)
+	refusedRemote := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: refusing})
+	err = refusedRemote.Favorite(program.Id.String(), true)
 	var controlErr *sidecarControlError
 	if !errors.As(err, &controlErr) || controlErr.Code != -32000 || !strings.HasPrefix(controlErr.Message, "tagged_sidecar:") {
 		t.Fatalf("a refused star: %v", err)
@@ -519,7 +552,7 @@ func (self *testProgramsRefusingDaemon) call(ctx context.Context, method string,
 }
 
 // The later tasks' pairs are §15.3's rows, owned by their tasks and listed unbuilt until each lands, and Run is
-// PROG-M13-05's, listed until it lands; the methods this task builds are declared and not listed.
+// PROG-M13-05's, built; the methods this task builds are declared and not listed.
 func TestProgramsPairsListedUnbuilt(t *testing.T) {
 	owners := map[string]string{}
 	for _, method := range sdkComputeMethodDesign {
@@ -556,9 +589,9 @@ func TestProgramsPairsListedUnbuilt(t *testing.T) {
 			t.Errorf("%s is built and still listed unbuilt", key)
 		}
 	}
-	// Run is declared, answering not built, and listed until PROG-M13-05 lands
-	if !slices.Contains(sdkComputeMethodUnbuilt, "SidecarPrograms.Run") {
-		t.Error("Run answers not built and is not listed unbuilt")
+	// Run is PROG-M13-05's, built and so not listed
+	if slices.Contains(sdkComputeMethodUnbuilt, "SidecarPrograms.Run") {
+		t.Error("Run is built and still listed unbuilt")
 	}
 }
 
@@ -568,6 +601,7 @@ func TestProgramsGomobileSignatures(t *testing.T) {
 	allowed := map[reflect.Type]bool{
 		reflect.TypeOf(""): true, reflect.TypeOf(true): true, reflect.TypeOf((*error)(nil)).Elem(): true,
 		reflect.TypeOf((*Sub)(nil)).Elem(): true, reflect.TypeOf((*SidecarProgramsListener)(nil)).Elem(): true,
+		reflect.TypeOf((*SidecarProgramStatusListener)(nil)).Elem(): true,
 	}
 	programsType := reflect.TypeOf(&SidecarPrograms{})
 	for i := 0; i < programsType.NumMethod(); i += 1 {
@@ -583,12 +617,14 @@ func TestProgramsGomobileSignatures(t *testing.T) {
 			}
 		}
 	}
-	listenerType := reflect.TypeOf((*SidecarProgramsListener)(nil)).Elem()
-	for i := 0; i < listenerType.NumMethod(); i += 1 {
-		method := listenerType.Method(i)
-		for j := 0; j < method.Type.NumIn(); j += 1 {
-			if method.Type.In(j) != reflect.TypeOf("") {
-				t.Errorf("the listener's %s takes %s", method.Name, method.Type.In(j))
+	for _, listenerType := range []reflect.Type{reflect.TypeOf((*SidecarProgramsListener)(nil)).Elem(),
+		reflect.TypeOf((*SidecarProgramStatusListener)(nil)).Elem()} {
+		for i := 0; i < listenerType.NumMethod(); i += 1 {
+			method := listenerType.Method(i)
+			for j := 0; j < method.Type.NumIn(); j += 1 {
+				if method.Type.In(j) != reflect.TypeOf("") {
+					t.Errorf("the listener's %s takes %s", method.Name, method.Type.In(j))
+				}
 			}
 		}
 	}

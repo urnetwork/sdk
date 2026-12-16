@@ -98,10 +98,12 @@ var errWorkerTooLarge = errors.New("content over the view's bound")
 
 // Browser enrollment shows only public identity and verified admission information.
 type AdmissionView struct {
-	State        string `json:"state"`
-	SidecarId    string `json:"sidecar_id,omitempty"`
-	SafetyNumber string `json:"safety_number,omitempty"`
-	VaultId      string `json:"vault_id,omitempty"`
+	State         string `json:"state"`
+	SidecarId     string `json:"sidecar_id,omitempty"`
+	SafetyNumber  string `json:"safety_number,omitempty"`
+	VaultId       string `json:"vault_id,omitempty"`
+	RequestedMode string `json:"requested_mode,omitempty"`
+	Mode          string `json:"mode,omitempty"`
 }
 
 // One request's answer.
@@ -112,13 +114,20 @@ type Reply struct {
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
 	// One view, as the operation gives.
-	Listing   *ListingView   `json:"listing,omitempty"`
-	File      *FileView      `json:"file,omitempty"`
-	Record    *RecordView    `json:"record,omitempty"`
-	Directory *DirectoryView `json:"directory,omitempty"`
-	Config    *ConfigView    `json:"config,omitempty"`
-	Admission *AdmissionView `json:"admission,omitempty"`
-	SignOut   *SignOutView   `json:"sign_out,omitempty"`
+	Listing          *ListingView                  `json:"listing,omitempty"`
+	File             *FileView                     `json:"file,omitempty"`
+	Record           *RecordView                   `json:"record,omitempty"`
+	Directory        *DirectoryView                `json:"directory,omitempty"`
+	Config           *ConfigView                   `json:"config,omitempty"`
+	Admission        *AdmissionView                `json:"admission,omitempty"`
+	Approvals        *sidecar.PageApprovalView     `json:"approvals,omitempty"`
+	BrowserAdmission *sidecar.PageBrowserAdmission `json:"browser_admission,omitempty"`
+	DecisionPending  bool                          `json:"decision_pending,omitempty"`
+	// The browser's presence, and where an operation that takes it stands: the ceremony the protected page runs next
+	// on the person's click, or its end (sidecar's page_member_presence.go).
+	Presence     *sidecar.PagePresenceView `json:"presence,omitempty"`
+	PresenceStep *sidecar.PagePresenceStep `json:"presence_step,omitempty"`
+	SignOut      *SignOutView              `json:"sign_out,omitempty"`
 	// A quick burner's state (quick_burner.go).
 	QuickBurner *QuickBurnerView `json:"quick_burner,omitempty"`
 	// A search's page, or a repo's search status (ops_search.go).

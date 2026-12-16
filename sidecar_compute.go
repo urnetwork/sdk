@@ -25,6 +25,8 @@
 //	                        kind 21 filed for the person to approve (§16.3): done, or approval_pending with the
 //	                        approval's id; remote: compute.budget.raise
 //	Spend(requestJson)      §9.13's spend view, its ids named on this device; remote: compute.spend
+//	AddListener(listener)   invalidates balance and spend after a change and at each refresh interval while held.
+//	                        Reads compute.balance to see booked charges and Stripe settlements.
 //
 // A refusal api answered with a code reads, for the methods that answer JSON, as {"refusal": {"code",
 // "retry_after_ms"}}, the daemon's own shape, with no error, so an app shows the code's fix whichever backend it runs
@@ -44,24 +46,354 @@ package sdk
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
+
+// Signals that the app should read the compute balance and spend again, after a change or on a scheduled refresh.
+// Calls run on a Go thread.
+type SidecarComputeListener interface {
+	OnComputeChanged()
+}
+
+type sidecarComputeSettings struct {
+	RefreshInterval time.Duration
+	RefreshTimeout  time.Duration
+}
+
+func defaultSidecarComputeSettings() *sidecarComputeSettings {
+	return &sidecarComputeSettings{
+		RefreshInterval: 30 * time.Second,
+		RefreshTimeout:  sidecar.DefaultComputeClientSettings().RequestTimeout,
+	}
+}
 
 // The network's compute balance for the apps: its credits, purchases, auto-renew, budgets and where credits went. Made
 // once per Sidecar, at Compute()'s first call; safe for concurrent use.
 type SidecarCompute struct {
 	// the Sidecar's ctx and backends, which its methods call
-	args *sidecarComputeArgs
+	args     *sidecarComputeArgs
+	settings *sidecarComputeSettings
+	clock    sidecar.Clock
+	owner    *Sidecar
+
+	stateLock   sync.Mutex
+	closed      bool
+	listeners   map[*sidecarComputeListen]struct{}
+	watch       *sidecarComputeWatch
+	changeEpoch uint64
+	changing    int
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarCompute(args *sidecarComputeArgs) *SidecarCompute {
-	return &SidecarCompute{args: args}
+	return &SidecarCompute{
+		args:      args,
+		settings:  defaultSidecarComputeSettings(),
+		clock:     sidecar.RealClock{},
+		listeners: map[*sidecarComputeListen]struct{}{},
+	}
+}
+
+type sidecarComputeListen struct {
+	listener SidecarComputeListener
+}
+
+type sidecarComputeWatch struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	wake   chan struct{}
+	done   chan struct{}
+	// A completed app action awaiting delivery, guarded by SidecarCompute.stateLock.
+	changed bool
+}
+
+// Starts refreshing when the first listener is added. Close the returned subscription to remove this listener.
+func (self *SidecarCompute) AddListener(listener SidecarComputeListener) Sub {
+	sub, err := traceWithReturn(func() Sub {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if listener == nil || (self.args.local == nil && self.args.remote == nil) || !self.listenerOpenWithLock(self.ctx()) {
+			return newSub(func() {})
+		}
+		listen := &sidecarComputeListen{listener: listener}
+		self.listeners[listen] = struct{}{}
+		if self.watch == nil {
+			ctx, cancel := context.WithCancel(self.ctx())
+			watch := &sidecarComputeWatch{ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), done: make(chan struct{})}
+			self.watch = watch
+			go self.refresh(watch)
+		}
+		return newSub(func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			delete(self.listeners, listen)
+			if len(self.listeners) == 0 && self.watch != nil {
+				self.watch.cancel()
+				self.watch = nil
+			}
+		})
+	})
+	if err != nil {
+		return newSub(func() {})
+	}
+	return sub
+}
+
+// Fences listener admission at the owner's public close flag. Compute takes its own lock first. Sidecar.Close
+// releases the owner lock before closing the wrapper, and Compute releases both locks before calling a listener.
+func (self *SidecarCompute) listenerOpenWithLock(ctx context.Context) bool {
+	if self.closed || ctx.Err() != nil {
+		return false
+	}
+	if owner := self.owner; owner != nil {
+		owner.stateLock.Lock()
+		closed := owner.closed
+		owner.stateLock.Unlock()
+		if closed {
+			return false
+		}
+	}
+	return ctx.Err() == nil
+}
+
+// Ends listener delivery, including when a callback closes its own Sidecar.
+func (self *SidecarCompute) close() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.closed = true
+	clear(self.listeners)
+	if self.watch != nil {
+		self.watch.cancel()
+		self.watch = nil
+	}
+}
+
+// Keeps a balance sample taken during an action from publishing that action's result. A scheduled invalidation can
+// still be delivered while the action runs. A completed action wakes the watcher to observe its result.
+func (self *SidecarCompute) beginChange() func(bool) {
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.changing++
+		self.changeEpoch++
+	}()
+	return func(changed bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.changing--
+		if self.watch != nil {
+			self.watch.changed = self.watch.changed || changed
+			select {
+			case self.watch.wake <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+
+type sidecarComputeSelection struct {
+	network             string
+	identityRevision    uint64
+	statusFirstRevision uint64
+}
+
+// Pins the followed network as well as the revisions that can move its identity while a read is in flight.
+func (self *sidecarRemoteBackend) computeSelection() sidecarComputeSelection {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	network := self.followedWithLock()
+	if self.closed || network == nil {
+		return sidecarComputeSelection{}
+	}
+	selection := sidecarComputeSelection{network: network.String(), identityRevision: self.identityRevision}
+	if self.networkId == nil {
+		selection.statusFirstRevision = self.statusFirstRevision
+	}
+	return selection
+}
+
+type sidecarComputeSnapshot struct {
+	sidecarComputeSelection
+	utcDay  string
+	balance [sha256.Size]byte
+}
+
+// Reads the existing balance on both backends. Booking moves the account's version even when its status does not
+// change. The UTC day also moves the spend window when the ledger has no new entry.
+func (self *SidecarCompute) refreshSnapshot(ctx context.Context) (sidecarComputeSnapshot, bool) {
+	var snapshot sidecarComputeSnapshot
+	client, remote, err := self.backend()
+	if err != nil {
+		return snapshot, false
+	}
+	ctx, cancel := context.WithTimeout(ctx, self.settings.RefreshTimeout)
+	defer cancel()
+	var balance *sidecar.ComputeBalance
+	if remote != nil {
+		selection := func() sidecarComputeSelection { return sidecarComputeSelection{network: sidecarSupportNetwork(remote)} }
+		if backend, ok := remote.(*sidecarRemoteBackend); ok {
+			selection = backend.computeSelection
+			if selection().network == "" {
+				if err := backend.refresh(ctx); err != nil {
+					return snapshot, false
+				}
+			}
+		}
+		snapshot.sidecarComputeSelection = selection()
+		if snapshot.network == "" {
+			return snapshot, false
+		}
+		reply := &struct {
+			sidecar.ComputeBalance
+			Refusal *sidecarComputeRefusal `json:"refusal"`
+		}{}
+		params := &sidecarControlComputeParams{Network: snapshot.network}
+		if err := remote.call(ctx, sidecarControlMethodComputeBalance, params, false, reply); err != nil || reply.Refusal != nil || reply.State == "" {
+			return snapshot, false
+		}
+		if selection() != snapshot.sidecarComputeSelection {
+			return snapshot, false
+		}
+		balance = &reply.ComputeBalance
+	} else {
+		identity := self.args.local.Identity()
+		if identity == nil {
+			return snapshot, false
+		}
+		balance, err = client.Balance(ctx)
+		if current := self.args.local.Identity(); err != nil || current == nil || current.NetworkId != identity.NetworkId ||
+			current.SidecarId != identity.SidecarId || current.Generation != identity.Generation {
+			return snapshot, false
+		}
+		snapshot.network = identity.NetworkId.String()
+	}
+	encoded, err := json.Marshal(balance)
+	if err != nil || ctx.Err() != nil {
+		return snapshot, false
+	}
+	snapshot.balance = sha256.Sum256(encoded)
+	snapshot.utcDay = self.clock.Now().UTC().Format(time.DateOnly)
+	return snapshot, true
+}
+
+// Samples once for a baseline and again after app actions. A scheduled refresh invalidates the view, including while
+// an action is still running. An action wake keeps the deadline so a due refresh can report the same settled result.
+func (self *SidecarCompute) refresh(watch *sidecarComputeWatch) {
+	defer close(watch.done)
+	var previous sidecarComputeSnapshot
+	var known bool
+	interval := self.settings.RefreshInterval
+	refreshAt := self.clock.Now().Add(interval)
+	var tick <-chan time.Time
+	var scheduled bool
+	for watch.ctx.Err() == nil {
+		select {
+		case <-watch.wake:
+		default:
+		}
+		epoch, read := func() (uint64, bool) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			return self.changeEpoch, self.watch == watch && self.changing == 0
+		}()
+		var snapshot sidecarComputeSnapshot
+		var ok bool
+		if read {
+			snapshot, ok = self.refreshSnapshot(watch.ctx)
+		}
+		if interval > 0 && !scheduled {
+			select {
+			case <-tick:
+				scheduled = true
+			default:
+				scheduled = !self.clock.Now().Before(refreshAt)
+			}
+			if scheduled {
+				tick = nil
+			}
+		}
+		changed, sampled, due := func() (bool, bool, bool) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.watch != watch || watch.ctx.Err() != nil {
+				return false, false, false
+			}
+			sampled := read && epoch == self.changeEpoch
+			// A read crossed by an already-completed action is sampled again on its wake. A pending action cannot
+			// postpone a due invalidation, which also covers any other actions that have already completed.
+			due := scheduled && (sampled || 0 < self.changing)
+			if !sampled && !due {
+				return false, false, false
+			}
+			changed := watch.changed
+			watch.changed = false
+			return changed, sampled, due
+		}()
+		moved := sampled && ok && known && snapshot != previous
+		if sampled && (ok || changed) {
+			previous, known = snapshot, ok
+		}
+		if due {
+			// An invalidation without a sample already asks the app to refresh. The next read establishes a baseline.
+			if !sampled {
+				known = false
+			}
+			refreshAt = refreshAt.Add(interval)
+			now := self.clock.Now()
+			if !now.Before(refreshAt) {
+				refreshAt = now.Add(interval)
+			}
+			scheduled = false
+		}
+		if due || changed || moved {
+			self.tell(watch)
+		}
+		if interval > 0 && tick == nil && !scheduled && watch.ctx.Err() == nil {
+			tick = self.clock.After(refreshAt.Sub(self.clock.Now()))
+		}
+		select {
+		case <-watch.ctx.Done():
+			return
+		case <-watch.wake:
+		case <-tick:
+			tick = nil
+			scheduled = true
+		}
+	}
+}
+
+// Delivers outside the state lock so a listener may read compute or close itself.
+func (self *SidecarCompute) tell(watch *sidecarComputeWatch) {
+	listeners := func() []*sidecarComputeListen {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		listeners := make([]*sidecarComputeListen, 0, len(self.listeners))
+		for listen := range self.listeners {
+			listeners = append(listeners, listen)
+		}
+		return listeners
+	}()
+	for _, listen := range listeners {
+		trace(func() {
+			active := func() bool {
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				_, held := self.listeners[listen]
+				return held && self.watch == watch && self.listenerOpenWithLock(watch.ctx)
+			}()
+			if active {
+				listen.listener.OnComputeChanged()
+			}
+		})
+	}
 }
 
 // The daemon's compute methods, as compute_daemon.go names them; TestComputeControlWireMatchesTheDaemon holds them to
@@ -388,11 +720,18 @@ func (self *SidecarCompute) Redeem(code string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		finish := self.beginChange()
+		changed := false
+		defer func() { finish(changed) }()
 		if remote != nil {
 			// the Confirm method, sent confirmed: the person typed the code in the app's UI
-			return self.remoteJson(remote, sidecarControlMethodComputeRedeem, &sidecarControlComputeRedeemParams{Network: sidecarSupportNetwork(remote), Code: code}, true)
+			answer, err := self.remoteJson(remote, sidecarControlMethodComputeRedeem, &sidecarControlComputeRedeemParams{Network: sidecarSupportNetwork(remote), Code: code}, true)
+			changed = err == nil && sidecarComputeRemoteRefusal(answer) == nil
+			return answer, err
 		}
-		return sidecarComputeJson(client.Redeem(self.ctx(), code))
+		redemption, err := client.Redeem(self.ctx(), code)
+		changed = err == nil
+		return sidecarComputeJson(redemption, err)
 	})
 }
 
@@ -412,6 +751,9 @@ func (self *SidecarCompute) AutoRenew(changeJson string) error {
 		if err != nil {
 			return err
 		}
+		finish := self.beginChange()
+		changed := false
+		defer func() { finish(changed) }()
 		if remote != nil {
 			params := &struct {
 				Network string `json:"network,omitempty"`
@@ -425,12 +767,14 @@ func (self *SidecarCompute) AutoRenew(changeJson string) error {
 			if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
 				return &sidecarComputeRefusalError{code: refusal.Code}
 			}
+			changed = true
 			return nil
 		}
 		_, err = client.SetAutoRenew(self.ctx(), change)
 		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
 			return &sidecarComputeRefusalError{code: refusal.Refusal.Code}
 		}
+		changed = err == nil
 		return err
 	})
 }
@@ -466,9 +810,9 @@ type sidecarComputeSpendRequest struct {
 	By string `json:"by,omitempty"`
 }
 
-// §9.13's spend view, JSON: each service's total since the network's first charge and its last 7 UTC days, with the
-// window's bounds, net of refunds, broken down by the request's dimension, every id named on this device from its
-// signed sources, an unresolved one as unknown.
+// §9.13's spend view, JSON: each service's total since the network's first charge and its recent UTC days, with the
+// window's bounds, net of refunds, and broken down by the request's dimension. The local app requests 30 days and
+// names each id from this device's signed sources. The paired daemon supplies its own view.
 func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarComputeSpendRequest{}
@@ -486,7 +830,7 @@ func (self *SidecarCompute) Spend(requestJson string) (string, error) {
 		if remote != nil {
 			return self.remoteJson(remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
 		}
-		return sidecarComputeJson(client.Spend(self.ctx(), by))
+		return client.SpendRecentJSON(self.ctx(), by)
 	})
 }
 
@@ -532,15 +876,23 @@ func (self *SidecarCompute) StorePurchase(api *Api, market string, purchaseJson 
 		if api == nil {
 			return "", fmt.Errorf("%w: the app's Api reports a purchase", errSidecarComputeRequest)
 		}
-		return sidecarComputeStorePurchaseReport(self.ctx(), api, market, purchaseJson)
+		finish := self.beginChange()
+		credited := false
+		defer func() { finish(credited) }()
+		answer, err := sidecarComputeStorePurchaseReport(self.ctx(), api, market, purchaseJson)
+		if err != nil {
+			return "", err
+		}
+		credited = answer.Status == PurchaseReportStatusCredited
+		return sidecarComputeJson(answer, nil)
 	})
 }
 
 // StorePurchase over any Api the report's calls take.
-func sidecarComputeStorePurchaseReport(ctx context.Context, api sidecarComputeStoreApi, market string, purchaseJson string) (string, error) {
+func sidecarComputeStorePurchaseReport(ctx context.Context, api sidecarComputeStoreApi, market string, purchaseJson string) (*sidecarComputeStorePurchaseAnswer, error) {
 	purchase := &sidecarComputeStorePurchase{}
 	if err := sidecarComputeDecode(purchaseJson, purchase); err != nil {
-		return "", err
+		return nil, err
 	}
 	answer := &sidecarComputeStorePurchaseAnswer{Market: market}
 	var result *VerifyStorePurchaseResult
@@ -548,24 +900,24 @@ func sidecarComputeStorePurchaseReport(ctx context.Context, api sidecarComputeSt
 	switch market {
 	case sidecarComputeMarketAppStore:
 		if purchase.SignedTransaction == "" || purchase.PurchaseToken != "" {
-			return "", errSidecarComputeRequest
+			return nil, errSidecarComputeRequest
 		}
 		result, err = api.VerifyAppleTransactionSyncWithContext(ctx, &VerifyAppleTransactionArgs{SignedTransaction: purchase.SignedTransaction})
 	case sidecarComputeMarketGooglePlay:
 		if purchase.PurchaseToken == "" || purchase.ProductId == "" || purchase.SignedTransaction != "" {
-			return "", errSidecarComputeRequest
+			return nil, errSidecarComputeRequest
 		}
 		result, err = api.VerifyPlayPurchaseSyncWithContext(ctx, &VerifyPlayPurchaseArgs{
 			PackageName: purchase.PackageName, ProductId: purchase.ProductId, PurchaseToken: purchase.PurchaseToken,
 		})
 	default:
-		return "", errSidecarComputeRequest
+		return nil, errSidecarComputeRequest
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if result == nil || result.Status == "" {
-		return "", fmt.Errorf("%w: the report's answer names no status", errSidecarComputeRequest)
+		return nil, fmt.Errorf("%w: the report's answer names no status", errSidecarComputeRequest)
 	}
 	answer.Status = result.Status
 	answer.Terminal = IsPurchaseReportTerminal(result.Status)
@@ -581,5 +933,5 @@ func sidecarComputeStorePurchaseReport(ctx context.Context, api sidecarComputeSt
 	default:
 		answer.Finalize = SidecarComputeFinalizeAcknowledge
 	}
-	return sidecarComputeJson(answer, nil)
+	return answer, nil
 }

@@ -56,6 +56,10 @@ type sidecarTeamMemberRead struct {
 	postInstallation *apiHttpPostInstallation
 	storeStamp       localNetworkCredentialStamp
 	clientStrategy   *connect.ClientStrategy
+	// Only a read of the configured API additionally checks SetApi. A cached
+	// settings read keeps a digest in place of the original credential.
+	configured   func() bool
+	cachedDigest *[sha256.Size]byte
 }
 
 // One page on the opening member's API and this Sidecar's verified local enrollment (the file's comment).
@@ -277,7 +281,7 @@ func (self *sidecarTeamMemberRead) refusalWithApiLock(ctx context.Context, ended
 	if owner.closed {
 		return teamMemberReadClosed()
 	}
-	if owner.local != self.local || owner.team != self.team {
+	if owner.local != self.local || owner.team != self.team || self.configured != nil && !self.configured() {
 		return teamMemberReadChanged()
 	}
 	if self.postInstallation != nil {
@@ -295,7 +299,11 @@ func (self *sidecarTeamMemberRead) refusalWithApiLock(ctx context.Context, ended
 	}
 	target := self.session.target
 	if ended == nil {
-		if api.networkByJwt != target.byJwt || api.networkByJwtStore != target.store || api.networkByJwtGeneration != target.generation ||
+		sameCredential := api.networkByJwt == target.byJwt
+		if self.cachedDigest != nil {
+			sameCredential = sha256.Sum256([]byte(api.networkByJwt)) == *self.cachedDigest
+		}
+		if !sameCredential || api.networkByJwtStore != target.store || api.networkByJwtGeneration != target.generation ||
 			api.deviceAuthGeneration != self.deviceEpoch {
 			return teamMemberReadChanged()
 		}

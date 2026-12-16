@@ -13,14 +13,22 @@
 // no reason text, which could name a path or a value (I-13), and leaves what it serves refusing while the rest of the
 // network runs, as the root's compute components do (compute_sidecar.go). The network closes the parts that started
 // in reverse order, once each, outside every lock, before its Sidecar ends. A quick burner, memory only, takes no part.
+//
+// A part may answer some of the page's operations itself, as the Harness's page host answers harness_* (harness_js.go):
+// its registration names them, and the Worker hands it each request of one of them before sidecarworker sees it, a
+// part that did not start answering unavailable, so its operations never fall through to another's.
 
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
 	"github.com/urnetwork/sidecar"
+
+	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 // One started part of an opened network.
@@ -36,6 +44,14 @@ type pageComponentRegistration struct {
 	configure func(settings *sidecar.SidecarSettings) error
 	// Starts the part on the opened network; nil for a part that only configures.
 	start func(network *pageNetwork) (pageComponent, error)
+	// Whether op is one of the page's operations the part answers; nil for none.
+	operations func(op string) bool
+}
+
+// A started part that answers the operations its registration names.
+type pageRequestHandler interface {
+	// The reply to requestJson, one of the part's operations.
+	HandleJson(ctx context.Context, requestJson []byte) []byte
 }
 
 // Every registration, in the order the files' init functions made them, their names' sorted order. Written only during
@@ -126,4 +142,49 @@ func pageComponentViews(entries []*pageComponentEntry) []*pageComponentView {
 		views = append(views, &pageComponentView{Name: entry.name, State: state})
 	}
 	return views
+}
+
+// The reply to requestJson where its operation is one a registration names: the started part's, or unavailable where
+// the part did not start. False where no registration names it, which leaves the request to the Worker.
+func handlePageComponentRequest(ctx context.Context, entries []*pageComponentEntry, registrations []*pageComponentRegistration, requestJson []byte) ([]byte, bool) {
+	request := &struct {
+		Id        string `json:"id"`
+		Operation string `json:"op"`
+	}{}
+	if json.Unmarshal(requestJson, request) != nil || request.Operation == "" {
+		return nil, false
+	}
+	for index, registration := range registrations {
+		if registration.operations == nil || !registration.operations(request.Operation) {
+			continue
+		}
+		if index < len(entries) && entries[index].name == registration.name {
+			if handler, ok := entries[index].component.(pageRequestHandler); ok {
+				return handler.HandleJson(ctx, requestJson), true
+			}
+		}
+		id := request.Id
+		if !pageRequestIdReadable(id) {
+			id = ""
+		}
+		refusal, err := json.Marshal(&sidecarworker.Reply{Id: id, Code: sidecarworker.CodeUnavailable})
+		if err != nil {
+			return nil, false
+		}
+		return refusal, true
+	}
+	return nil, false
+}
+
+// Whether a reply may repeat id: 1 to the Worker's RequestIdMaxByteCount of [A-Za-z0-9_-], as sidecarworker reads it.
+func pageRequestIdReadable(id string) bool {
+	if id == "" || sidecarworker.DefaultWorkerSettings().RequestIdMaxByteCount < len(id) {
+		return false
+	}
+	for _, c := range []byte(id) {
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }

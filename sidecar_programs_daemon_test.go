@@ -12,7 +12,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -25,6 +27,9 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodProgramShow:     sidecar.DaemonMethodProgramShow,
 		sidecarControlMethodProgramFavorite: sidecar.DaemonMethodProgramFavorite,
 		sidecarControlMethodProgramStop:     sidecar.DaemonMethodProgramStop,
+		sidecarControlMethodProgramRun:      sidecar.DaemonMethodProgramRun,
+		sidecarControlMethodProgramStatus:   sidecar.DaemonMethodProgramStatus,
+		sidecarControlMethodProgramItems:    sidecar.DaemonMethodProgramItems,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -42,7 +47,8 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	for _, name := range []string{sidecarControlMethodProgramList, sidecarControlMethodProgramShow,
-		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop} {
+		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun,
+		sidecarControlMethodProgramStatus, sidecarControlMethodProgramItems} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
 		}
@@ -60,8 +66,8 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	list := &sidecar.DaemonProgramListParams{}
-	strict("list", &sidecarControlProgramListParams{Network: "n", Part: "running", Search: "nightly"}, list)
-	if list.Part != "running" || list.Search != "nightly" || list.Favorites {
+	strict("list", &sidecarControlProgramListParams{Network: "n", Part: "running", Search: "nightly", Status: true}, list)
+	if list.Part != "running" || list.Search != "nightly" || !list.Status || list.Favorites {
 		t.Errorf("list's params read %+v", list)
 	}
 	strict("show", &sidecarControlProgramParams{Network: "n", Program: "p"}, &sidecar.DaemonProgramParams{})
@@ -70,6 +76,22 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 	strict("favorite", &sidecarControlProgramFavoriteParams{Network: "n", Program: "p", Favorite: &on}, favorite)
 	if favorite.Favorite == nil || !*favorite.Favorite {
 		t.Errorf("favorite's params read %+v", favorite)
+	}
+	run := &sidecar.DaemonProgramRunParams{}
+	strict("run", &sidecarControlProgramRunParams{Network: "n", Program: "p", Inputs: map[string]string{"week": "2026-12-14"}}, run)
+	if run.Program != "p" || run.Inputs["week"] != "2026-12-14" || run.Enclave != "" {
+		t.Errorf("run's params read %+v", run)
+	}
+	status := &sidecar.DaemonProgramStatusParams{}
+	strict("status", &sidecarControlProgramStatusParams{Network: "n", Program: "p"}, status)
+	if status.Program != "p" {
+		t.Errorf("status's params read %+v", status)
+	}
+	items := &sidecar.DaemonProgramItemsParams{}
+	strict("items", &sidecarControlProgramItemsParams{Network: "n", Program: "p", Step: "s", Run: "r", State: "failed",
+		Search: "q", Cursor: "c"}, items)
+	if items.Step != "s" || items.Run != "r" || items.State != "failed" || items.Search != "q" || items.Cursor != "c" {
+		t.Errorf("items's params read %+v", items)
 	}
 }
 
@@ -107,7 +129,7 @@ func TestProgramsListLocalAndOverDaemon(t *testing.T) {
 	}
 	local := world.wrapper()
 	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
-	for _, filter := range []string{"", `{"part":"running"}`, `{"part":"all","search":"WEEKLY"}`} {
+	for _, filter := range []string{"", `{"part":"running"}`, `{"part":"all","search":"WEEKLY"}`, `{"status":true}`} {
 		localJson, err := local.List(filter)
 		if err != nil {
 			t.Fatal(err)
@@ -130,6 +152,44 @@ func TestProgramsListLocalAndOverDaemon(t *testing.T) {
 	}
 	if localPage != remotePage {
 		t.Fatalf("Show: the local backend answered %s, the remote one %s", localPage, remotePage)
+	}
+	// the status object and a step's items answer alike on both backends, and a remote subscription hears the same
+	migrator := world.measuredAgent("migrator", program.Id, sidecar.AgentStateWorking)
+	query := `{"step":"migrate","run":"` + migrator.RunId.String() + `"}`
+	localStatus, err := local.Status(program.Id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteStatus, err := remote.Status(program.Id.String())
+	if err != nil || localStatus != remoteStatus || !strings.Contains(localStatus, `"v":1`) {
+		t.Fatalf("Status: the local backend answered %s, the remote one %s, %v", localStatus, remoteStatus, err)
+	}
+	localItems, err := local.Items(program.Id.String(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteItems, err := remote.Items(program.Id.String(), query)
+	if err != nil || localItems != remoteItems {
+		t.Fatalf("Items: the local backend answered %s, the remote one %s, %v", localItems, remoteItems, err)
+	}
+	absent := `{"step":"absent","run":"` + migrator.RunId.String() + `"}`
+	if _, err := remote.Items(program.Id.String(), absent); err == nil || err.Error() != "no such step" {
+		t.Fatalf("Items of an absent step over the daemon: %v", err)
+	}
+	listener := newTestProgramStatusListener()
+	sub, err := remote.Subscribe(program.Id.String(), listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heard := ""
+	select {
+	case heard = <-listener.heard:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("the remote subscription heard nothing")
+	}
+	sub.Close()
+	if heard != localStatus {
+		t.Fatalf("the remote subscription heard %s, the local Status answered %s", heard, localStatus)
 	}
 
 	// sent unconfirmed from under a harness, the daemon refuses the person's acts

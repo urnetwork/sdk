@@ -36,12 +36,23 @@ package sdk
 // ListenersRefreshMaxCount of them. The menu never acts: Label, Hide, Map,
 // Confirm and the disclosure stay the app's.
 //
+// The programs are D4's (network_menu_programs.go): the person's running
+// programs, and any that wait on them, from this device's Programs(), read at
+// each opening and at each change while open, and never while closed.
+// OpenNetworkMenuViewControllerWithSidecar sets the section from a Sidecar;
+// without one, ProgramsState is NetworkMenuProgramsUnavailable and the menu
+// has no Programs section. A row opens its program in the app (T14) and
+// "N more" opens the program list (T13); the menu acts on no program.
+//
 // Safe for concurrent use. Change listeners are called on a goroutine of the
 // controller's, in order, never with its lock held.
 
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -94,13 +105,46 @@ const (
 	NetworkMenuBadgeOffline     = "offline"
 )
 
+const (
+	// Keep these untyped so gomobile exports them on every app platform.
+
+	// no programs section here: the menu has no Programs section
+	NetworkMenuProgramsUnavailable = "unavailable"
+	// no member is signed in on this device: the menu has no Programs
+	// section (DESIGN-UI D1)
+	NetworkMenuProgramsSignedOut = "signed_out"
+	// not read yet at this opening: "Loading"
+	NetworkMenuProgramsLoading = "loading"
+	// nothing runs and nothing waits on the person: "No programs running"
+	NetworkMenuProgramsEmpty = "empty"
+	// the programs could not be read: "Couldn't load your programs."
+	NetworkMenuProgramsFailed = "failed"
+	// the programs are shown
+	NetworkMenuProgramsShown = "shown"
+)
+
+const (
+	// Keep these untyped so gomobile exports them on every app platform.
+
+	// D4's groups in menu order: what waits on the person first, then the
+	// busy dot's states
+	NetworkMenuProgramGroupNeedsYou = "needs_you"
+	NetworkMenuProgramGroupWorking  = "working"
+	NetworkMenuProgramGroupWaiting  = "waiting"
+	NetworkMenuProgramGroupIdle     = "idle"
+	NetworkMenuProgramGroupOffline  = "offline"
+)
+
 // List's words (sidecar DESIGN-UI.md, the List shape). Format values.
 const (
 	networkMenuListenersListVersion = 1
 	networkMenuListOptionsJson      = `{"include_own_view":false}`
 
-	networkMenuDisclosureRequired = "required"
-	networkMenuListsOwn           = "own"
+	networkMenuDisclosureAcknowledged = "acknowledged"
+	networkMenuDisclosureGrace        = "grace"
+	networkMenuDisclosureRequired     = "required"
+	networkMenuListsAll               = "all"
+	networkMenuListsOwn               = "own"
 
 	networkMenuWhoseThisDevice = "this_device"
 	networkMenuWhoseOwn        = "own"
@@ -247,6 +291,57 @@ func NewNetworkMenuListenerGroupList() *NetworkMenuListenerGroupList {
 	return &NetworkMenuListenerGroupList{exportedList: *newExportedList[*NetworkMenuListenerGroup]()}
 }
 
+// One program in the menu (DESIGN-UI D4): the numbers and states the app
+// words as `<dot> <name> — <words>`, its words the bar's ("12 of 20 · about 10
+// min left", "5 open"), with "needs you" where something waits. A menu shows
+// text, so there is no bar.
+type NetworkMenuProgram struct {
+	// what a click opens in the app (T14)
+	ProgramId string
+	// the program's name, which the menu shows as text alone
+	Name string
+	// its group, a NetworkMenuProgramGroup constant
+	Group string
+	// the busy dot: working, waiting, idle or offline
+	Busy string
+	// its runs running now
+	RunningRunCount int
+	// what waits on the person; positive puts it under Needs you
+	NeedsYouCount int
+	// when an agent of its run was last active, in unix epoch milliseconds; 0
+	// when none was seen active
+	LastActiveTime int64
+	// the bar's kind: steps, count, open_ended, or none for no goal, whose
+	// ProgressOpen counts the running agents; empty where no progress is known
+	ProgressKind string
+	// finished steps or units: done, failed and skipped
+	ProgressFinished int64
+	// of which failed
+	ProgressFailed int64
+	ProgressOpen   int64
+	ProgressTotal  int64
+	// a lone batch's unit, which the menu shows as text alone; may be empty
+	ProgressUnit string
+	// an open-ended goal's steps finished in the last 24 hours
+	ProgressDone24h    int
+	HasProgressDone24h bool
+	// the provider's rounded guess of the time left, for steps and counts
+	// while the run goes on
+	TimeLeftSeconds int64
+	HasTimeLeft     bool
+	// done, stopped, failed or ended once the run has ended; empty while it
+	// goes on
+	Ended string
+}
+
+type NetworkMenuProgramList struct {
+	exportedList[*NetworkMenuProgram]
+}
+
+func NewNetworkMenuProgramList() *NetworkMenuProgramList {
+	return &NetworkMenuProgramList{exportedList: *newExportedList[*NetworkMenuProgram]()}
+}
+
 // One readout of the menu.
 type NetworkMenuSnapshot struct {
 	// this device; nil before the devices are read, or when the api's
@@ -275,6 +370,15 @@ type NetworkMenuSnapshot struct {
 	ListenerGroups *NetworkMenuListenerGroupList
 	// entries past the cap, not listed
 	ListenerOverflowCount int
+
+	// a NetworkMenuPrograms constant
+	ProgramsState string
+	// the person's running programs and those that wait on them: Needs you
+	// first, then Working, Waiting, Idle and Offline, by name within each; at
+	// most 20, and empty unless ProgramsState is NetworkMenuProgramsShown
+	Programs *NetworkMenuProgramList
+	// programs past the cap, not listed: "N more", which opens the app at T13
+	ProgramOverflowCount int
 }
 
 // Receives every change of the snapshot.
@@ -285,8 +389,9 @@ type NetworkMenuChangeListener interface {
 // What the menu reads of sidecar's listeners (DESIGN-COMPUTE §15.3's
 // SidecarListeners): List's JSON (networkMenuListenersJson), the live ask, and
 // its changes, never its acts. Sidecar's SidecarListeners fills it once List,
-// Refresh and AddListener are built (M13a), and OpenNetworkMenuViewController
-// then sets it from the Sidecar beside the api. Until then none is set.
+// Refresh and AddListener are built (M13a), and
+// OpenNetworkMenuViewControllerWithSidecar then sets it from the Sidecar
+// beside its Programs section. Until then none is set.
 type networkMenuListenersSource interface {
 	// every device's entries, as networkMenuListenersJson
 	List(optionsJson string) (string, error)
@@ -296,17 +401,29 @@ type networkMenuListenersSource interface {
 	addChangeCallback(changed func()) Sub
 }
 
+// The menu's Programs section (network_menu_programs.go), which reads the
+// person's programs while the menu is open. Set before any opening and never
+// after.
+type networkMenuProgramsSection interface {
+	// Starts the opening's reads and returns at once. changed marks each
+	// readout the section applies; it takes the controller's lock.
+	opened(opening *networkMenuOpening, changed func())
+	// The section's readout. Called with the controller's lock held, so it
+	// takes no lock of the controller's.
+	readout() (state string, programs []*NetworkMenuProgram, overflowCount int)
+}
+
 // List's JSON, as the menu reads it (sidecar DESIGN-UI.md, the List shape).
 // Unknown keys are ignored, so sidecar may add fields.
 type networkMenuListenersJson struct {
-	V int `json:"v"`
+	V int `json:"v,case:strict"`
 	// acknowledged, grace, or required: the person has not acknowledged
 	// listeners:publish
-	Disclosure string `json:"disclosure"`
+	Disclosure string `json:"disclosure,case:strict"`
 	// all, or own where this device's stored lists hold only its own entries
 	// (owner decision 816)
-	Lists   string                            `json:"lists"`
-	Devices []*networkMenuListenersDeviceJson `json:"devices"`
+	Lists   string                            `json:"lists,case:strict"`
+	Devices []*networkMenuListenersDeviceJson `json:"devices,case:strict"`
 }
 
 type networkMenuListenersDeviceJson struct {
@@ -398,6 +515,30 @@ func defaultNetworkMenuSettings() *networkMenuSettings {
 	}
 }
 
+// One native menu opening, with the deadline measured from the first notice.
+type networkMenuOpening struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
+	deadline time.Time
+	now      func() time.Time
+
+	// The controller's stateLock guards List order and the opening's live asks.
+	listenersReadGeneration    uint64
+	listenersAppliedGeneration uint64
+	listenerAskSidecarIds      []string
+	listenerAsksDone           bool
+}
+
+// An opening admits reads only before its close or deadline.
+func (self *networkMenuOpening) active() bool {
+	return self.activeAt(self.now())
+}
+
+// Uses the same clock sample for admission and the operation's timing.
+func (self *networkMenuOpening) activeAt(now time.Time) bool {
+	return self.ctx.Err() == nil && (self.deadline.IsZero() || now.Before(self.deadline))
+}
+
 type NetworkMenuViewController struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -407,20 +548,18 @@ type NetworkMenuViewController struct {
 	settings *networkMenuSettings
 
 	changeListeners *connect.CallbackList[NetworkMenuChangeListener]
-	// whether the menu is open, for the refresh loop
-	open *connect.MonitorValue[bool]
+	// the current menu opening, or nil
+	open *connect.MonitorValue[*networkMenuOpening]
 
 	// the listeners, set before any opening and never after
 	listenersSource networkMenuListenersSource
-	listenersSub    Sub
-	closeOnce       sync.Once
+	// the programs, set before any opening and never after
+	programs networkMenuProgramsSection
 
 	stateLock sync.Mutex
 	// every change of the state below, which the publish loop delivers
 	stateMonitor *connect.Monitor
 	stateVersion uint64
-	// the last MenuOpened
-	openTime time.Time
 
 	thisDevice        *NetworkMenuDevice
 	peers             []*NetworkMenuDevice
@@ -437,17 +576,13 @@ type NetworkMenuViewController struct {
 	listenersState        string
 	listenerGroups        []*NetworkMenuListenerGroup
 	listenerOverflowCount int
-	// each List read takes the next generation; a read's result applies only
-	// over an older one's
-	listenersReadGeneration    uint64
-	listenersAppliedGeneration uint64
 	// the last live ask of each device, by sidecar id
 	sidecarAskTimes map[string]time.Time
 
-	// called after each read of the devices has been applied, and after an
-	// opening's live asks are made with the asked sidecar ids in order; tests
-	// only, set before any opening
+	// Test hooks for completion of each read and the opening's live asks.
+	// Set before any opening.
 	testingAfterDevicesRead    func()
+	testingAfterListenersRead  func()
 	testingAfterListenersAsked func(sidecarIds []string)
 }
 
@@ -456,13 +591,14 @@ type NetworkMenuViewController struct {
 // this device as the client its credential names. Nothing is read until the
 // menu opens (MenuOpened). The caller closes it; it ends with the api.
 func (self *Api) OpenNetworkMenuViewController() *NetworkMenuViewController {
-	return newNetworkMenuViewController(self.ctx, self, nil, defaultNetworkMenuSettings())
+	return newNetworkMenuViewController(self.ctx, self, nil, nil, defaultNetworkMenuSettings())
 }
 
 func newNetworkMenuViewController(
 	ctx context.Context,
 	api *Api,
 	listenersSource networkMenuListenersSource,
+	programs networkMenuProgramsSection,
 	settings *networkMenuSettings,
 ) *NetworkMenuViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
@@ -477,20 +613,13 @@ func newNetworkMenuViewController(
 		log:             api.log,
 		settings:        settings,
 		changeListeners: connect.NewCallbackList[NetworkMenuChangeListener](),
-		open:            connect.NewMonitorValue(false),
+		open:            connect.NewMonitorValue[*networkMenuOpening](nil),
 		listenersSource: listenersSource,
+		programs:        programs,
 		stateMonitor:    connect.NewMonitor(),
 		errorId:         NetworkMenuErrorNone,
 		listenersState:  listenersState,
 		sidecarAskTimes: map[string]time.Time{},
-	}
-	if listenersSource != nil {
-		vc.listenersSub = listenersSource.addChangeCallback(func() {
-			// a closed menu reads the list at its next opening
-			if vc.open.Value() {
-				vc.readListeners(false)
-			}
-		})
 	}
 	go connect.HandleError(vc.run)
 	go connect.HandleError(vc.runPublish)
@@ -499,25 +628,60 @@ func newNetworkMenuViewController(
 
 // MenuOpened says the menu opened. The devices are read if RefreshMinInterval
 // and any failure's backoff have passed since the last read, and the
-// listeners are read; while the menu stays open the devices are read every
-// OpenRefreshInterval. Returns at once.
+// listeners and the programs are read; while the menu stays open the devices
+// are read every OpenRefreshInterval. Returns at once.
 func (self *NetworkMenuViewController) MenuOpened() {
-	if self.ctx.Err() != nil {
-		return
-	}
-	func() {
+	opening := func() *networkMenuOpening {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.openTime = self.settings.now()
+		if self.ctx.Err() != nil || self.open.Value() != nil {
+			return nil
+		}
+		ctx, cancel := context.WithCancel(self.ctx)
+		opening := &networkMenuOpening{ctx: ctx, cancel: cancel, now: self.settings.now}
+		if maxDuration := self.settings.OpenMaxDuration; 0 < maxDuration {
+			opening.deadline = opening.now().Add(maxDuration)
+		}
+		self.open.Set(opening)
+		return opening
 	}()
-	self.open.Set(true)
-	self.readDevicesIfDue()
-	self.readListeners(true)
+	if opening == nil {
+		return
+	}
+	self.readDevicesIfDue(opening)
+	if self.listenersSource != nil {
+		go connect.HandleError(func() {
+			self.followListeners(opening)
+		})
+	}
+	if self.programs != nil {
+		self.programs.opened(opening, self.programsChanged)
+	}
+}
+
+// Marks a readout the programs section applied, for the publish loop.
+func (self *NetworkMenuViewController) programsChanged() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.changedWithLock()
 }
 
 // MenuClosed says the menu closed: nothing more is read until it opens again.
 func (self *NetworkMenuViewController) MenuClosed() {
-	self.open.Set(false)
+	self.closeOpening(nil)
+}
+
+// A timer may only close the opening it was armed for. A host close applies
+// to the current opening.
+func (self *NetworkMenuViewController) closeOpening(expected *networkMenuOpening) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	opening := self.open.Value()
+	if opening == nil || (expected != nil && expected != opening) {
+		return
+	}
+	opening.cancel()
+	self.open.Set(nil)
 }
 
 func (self *NetworkMenuViewController) AddNetworkMenuChangeListener(listener NetworkMenuChangeListener) Sub {
@@ -534,13 +698,8 @@ func (self *NetworkMenuViewController) GetSnapshot() *NetworkMenuSnapshot {
 }
 
 func (self *NetworkMenuViewController) Close() {
-	self.closeOnce.Do(func() {
-		self.cancel()
-		self.open.Set(false)
-		if self.listenersSub != nil {
-			self.listenersSub.Close()
-		}
-	})
+	self.cancel()
+	self.MenuClosed()
 }
 
 // the snapshot and the state version it reads
@@ -573,6 +732,15 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		}
 		listenerGroups.Add(&copiedGroup)
 	}
+	programsState := NetworkMenuProgramsUnavailable
+	programs := NewNetworkMenuProgramList()
+	programOverflowCount := 0
+	if self.programs != nil {
+		var rows []*NetworkMenuProgram
+		// the section's rows are new for each readout
+		programsState, rows, programOverflowCount = self.programs.readout()
+		programs.addAll(rows...)
+	}
 	return &NetworkMenuSnapshot{
 		ThisDevice:            thisDevice,
 		Peers:                 peers,
@@ -584,6 +752,9 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		ListenersState:        self.listenersState,
 		ListenerGroups:        listenerGroups,
 		ListenerOverflowCount: self.listenerOverflowCount,
+		ProgramsState:         programsState,
+		Programs:              programs,
+		ProgramOverflowCount:  programOverflowCount,
 	}
 }
 
@@ -630,58 +801,49 @@ func (self *NetworkMenuViewController) runPublish() {
 // Reads the devices again every OpenRefreshInterval while the menu is open,
 // and counts an opening as closed after OpenMaxDuration with no MenuClosed.
 func (self *NetworkMenuViewController) run() {
+	defer self.MenuClosed()
 	for {
-		open, openNotify := self.open.Get()
-		if !open {
-			select {
-			case <-self.ctx.Done():
-				return
-			case <-openNotify:
+		opening, openNotify := self.open.Get()
+		var next <-chan time.Time
+		if opening != nil {
+			now := opening.now()
+			if !opening.activeAt(now) {
+				self.closeOpening(opening)
+				continue
 			}
-			continue
-		}
-		var refresh <-chan time.Time
-		if 0 < self.settings.OpenRefreshInterval {
-			refresh = self.settings.after(self.settings.OpenRefreshInterval)
+			interval := self.settings.OpenRefreshInterval
+			if !opening.deadline.IsZero() {
+				remaining := opening.deadline.Sub(now)
+				if interval <= 0 || remaining < interval {
+					interval = remaining
+				}
+			}
+			if 0 < interval {
+				next = self.settings.after(interval)
+			}
 		}
 		select {
 		case <-self.ctx.Done():
 			return
 		case <-openNotify:
 			// closed, or the opening's MenuOpened read what was due
-		case <-refresh:
-			// a tick that raced MenuClosed reads nothing
-			if !self.open.Value() {
-				continue
+		case <-next:
+			if 0 < self.settings.OpenRefreshInterval {
+				self.readDevicesIfDue(opening)
 			}
-			if self.openExpired() {
-				self.open.Set(false)
-				continue
-			}
-			self.readDevicesIfDue()
 		}
 	}
 }
 
-func (self *NetworkMenuViewController) openExpired() bool {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	maxDuration := self.settings.OpenMaxDuration
-	return 0 < maxDuration && !self.settings.now().Before(self.openTime.Add(maxDuration))
-}
-
 // Starts a read of the devices unless one is in flight or the next may not
 // start yet. Returns at once.
-func (self *NetworkMenuViewController) readDevicesIfDue() {
+func (self *NetworkMenuViewController) readDevicesIfDue(opening *networkMenuOpening) {
 	var readStartTime time.Time
 	start := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.ctx.Err() != nil || self.loading {
-			return false
-		}
-		readStartTime = self.settings.now()
-		if readStartTime.Before(self.nextReadTime) {
+		readStartTime = opening.now()
+		if !opening.activeAt(readStartTime) || self.loading || readStartTime.Before(self.nextReadTime) {
 			return false
 		}
 		self.loading = true
@@ -866,107 +1028,181 @@ func networkMenuPlatformOf(spec string) string {
 	}
 }
 
-// Reads the listeners, if there is a source, on a goroutine of its own. At an
-// opening, where this device's stored lists hold only its own entries (owner
-// decision 816), it then asks the online devices live.
-func (self *NetworkMenuViewController) readListeners(opening bool) {
+// Subscribes before the opening's initial list so a change at admission is
+// visible either in that read or in a change callback.
+func (self *NetworkMenuViewController) followListeners(opening *networkMenuOpening) {
 	source := self.listenersSource
-	if source == nil || self.ctx.Err() != nil {
+	if !opening.active() {
 		return
 	}
-	var generation uint64
-	func() {
+	subscription := source.addChangeCallback(func() {
+		self.readListeners(opening)
+	})
+	if subscription != nil {
+		defer subscription.Close()
+	}
+	self.readListeners(opening)
+	go connect.HandleError(func() {
+		askedSidecarIds := self.refreshListenerSidecars(opening)
+		if self.testingAfterListenersAsked != nil {
+			self.testingAfterListenersAsked(askedSidecarIds)
+		}
+	})
+	<-opening.ctx.Done()
+}
+
+// Reads and applies a list for the current opening. A newer read suspends
+// live asks until their device list is current.
+func (self *NetworkMenuViewController) readListeners(opening *networkMenuOpening) {
+	source := self.listenersSource
+	generation := func() uint64 {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		self.listenersReadGeneration += 1
-		generation = self.listenersReadGeneration
+		if !opening.active() {
+			return 0
+		}
+		opening.listenersReadGeneration += 1
+		return opening.listenersReadGeneration
 	}()
+	if generation == 0 {
+		return
+	}
 	go connect.HandleError(func() {
+		if self.testingAfterListenersRead != nil {
+			defer self.testingAfterListenersRead()
+		}
+		if !opening.active() {
+			return
+		}
 		var list *networkMenuListenersJson
 		listJson, err := source.List(networkMenuListOptionsJson)
 		if err == nil {
 			list, err = parseNetworkMenuListenersJson(listJson)
 		}
-		if err != nil && self.ctx.Err() == nil {
+		if err != nil && opening.ctx.Err() == nil {
 			self.log.Infof("[nm]listeners read failed: %s", err)
 		}
-		state, groups, overflowCount := networkMenuListenersFrom(list, self.settings.ListenerEntryMaxCount)
-		var askSidecarIds []string
+		state, groups, overflowCount, askSidecarIds := networkMenuListenersFrom(list, self.settings.ListenerEntryMaxCount)
 		func() {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
-			if self.ctx.Err() != nil {
+			if !opening.active() || generation <= opening.listenersAppliedGeneration {
 				return
 			}
-			// an opening asks even when a newer read applied first: the asks
-			// are each device's, at most one a ListenersRefreshMinInterval
-			if opening && state == NetworkMenuListenersShown && list.Lists == networkMenuListsOwn {
-				askSidecarIds = self.sidecarsToAskWithLock(list)
+			if !opening.listenerAsksDone {
+				if askSidecarIds == nil {
+					// A read without live-ask authority ends the opening's remaining asks.
+					opening.listenerAsksDone = true
+					opening.listenerAskSidecarIds = nil
+				} else if generation == opening.listenersReadGeneration {
+					opening.listenerAskSidecarIds = askSidecarIds
+					self.pruneSidecarAskTimesWithLock(opening.now())
+				}
 			}
-			if generation <= self.listenersAppliedGeneration {
-				return
-			}
-			self.listenersAppliedGeneration = generation
+			opening.listenersAppliedGeneration = generation
 			self.listenersState = state
 			self.listenerGroups = groups
 			self.listenerOverflowCount = overflowCount
 			self.changedWithLock()
 		}()
-		for _, sidecarId := range askSidecarIds {
-			if err := source.Refresh(sidecarId); err != nil && self.ctx.Err() == nil {
-				self.log.Infof("[nm]listeners ask %s failed: %s", sidecarId, err)
-			}
-		}
-		if opening && self.testingAfterListenersAsked != nil {
-			self.testingAfterListenersAsked(askSidecarIds)
-		}
 	})
 }
 
-// The devices an opening asks live under owner decision 816: the online ones
-// but this one, in the list's order, each at most once a
-// ListenersRefreshMinInterval, and at most ListenersRefreshMaxCount of them.
+// Retains recent asks through list changes and across menu openings.
 // Callers hold stateLock.
-func (self *NetworkMenuViewController) sidecarsToAskWithLock(list *networkMenuListenersJson) []string {
-	now := self.settings.now()
-	devices := networkMenuListenersDevicesInOrder(list)
-	listed := map[string]bool{}
-	for _, device := range devices {
-		listed[device.SidecarId] = true
-	}
-	// a device that left the network is not asked again
-	for sidecarId := range self.sidecarAskTimes {
-		if !listed[sidecarId] {
+func (self *NetworkMenuViewController) pruneSidecarAskTimesWithLock(now time.Time) {
+	for sidecarId, askTime := range self.sidecarAskTimes {
+		if !now.Before(askTime.Add(self.settings.ListenersRefreshMinInterval)) {
 			delete(self.sidecarAskTimes, sidecarId)
 		}
 	}
-	sidecarIds := []string{}
-	for _, device := range devices {
-		if self.settings.ListenersRefreshMaxCount <= len(sidecarIds) {
+}
+
+// Finishes this opening's live asks, taking remaining peers from the latest
+// authorized list. A pending List pauses asks until its result applies.
+func (self *NetworkMenuViewController) refreshListenerSidecars(opening *networkMenuOpening) []string {
+	defer func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		opening.listenerAsksDone = true
+		opening.listenerAskSidecarIds = nil
+	}()
+	var sidecarIds []string
+	for len(sidecarIds) < self.settings.ListenersRefreshMaxCount {
+		sidecarId, notify := self.nextListenerAsk(opening, sidecarIds)
+		if notify != nil {
+			select {
+			case <-opening.ctx.Done():
+				return sidecarIds
+			case <-notify:
+			}
+			continue
+		}
+		if sidecarId == "" {
 			break
 		}
-		if device.SidecarId == "" || device.Whose == networkMenuWhoseThisDevice || !device.Online {
-			continue
+		sidecarIds = append(sidecarIds, sidecarId)
+		if err := self.listenersSource.Refresh(sidecarId); err != nil && opening.ctx.Err() == nil {
+			self.log.Infof("[nm]listeners ask %s failed: %s", sidecarId, err)
 		}
-		if askTime, ok := self.sidecarAskTimes[device.SidecarId]; ok &&
-			now.Before(askTime.Add(self.settings.ListenersRefreshMinInterval)) {
-			continue
-		}
-		self.sidecarAskTimes[device.SidecarId] = now
-		sidecarIds = append(sidecarIds, device.SidecarId)
 	}
 	return sidecarIds
 }
 
-func parseNetworkMenuListenersJson(listJson string) (*networkMenuListenersJson, error) {
-	list := &networkMenuListenersJson{}
-	if err := json.Unmarshal([]byte(listJson), list); err != nil {
-		return nil, err
+// Reserves the next eligible peer or returns the notification for a pending
+// list. The opening spends its budget only when a peer is reserved.
+func (self *NetworkMenuViewController) nextListenerAsk(opening *networkMenuOpening, askedSidecarIds []string) (string, <-chan struct{}) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	now := opening.now()
+	if !opening.activeAt(now) || opening.listenerAsksDone {
+		return "", nil
 	}
+	if opening.listenersAppliedGeneration == 0 || opening.listenersAppliedGeneration != opening.listenersReadGeneration {
+		return "", self.stateMonitor.NotifyChannel()
+	}
+	for _, sidecarId := range opening.listenerAskSidecarIds {
+		if slices.Contains(askedSidecarIds, sidecarId) {
+			continue
+		}
+		if askTime, ok := self.sidecarAskTimes[sidecarId]; ok &&
+			now.Before(askTime.Add(self.settings.ListenersRefreshMinInterval)) {
+			continue
+		}
+		self.sidecarAskTimes[sidecarId] = now
+		return sidecarId, nil
+	}
+	return "", nil
+}
+
+func parseNetworkMenuListenersJson(listJson string) (*networkMenuListenersJson, error) {
+	var response struct {
+		List             networkMenuListenersJson  `json:",embed"`
+		AdditionalFields map[string]jsontext.Value `json:",embed"`
+	}
+	// Preserve name matching for device and entry fields, including their
+	// visibility flags. The envelope's tags require exact names.
+	if err := jsonv2.Unmarshal([]byte(listJson), &response,
+		jsonv2.MatchCaseInsensitiveNames(true), json.MatchCaseSensitiveDelimiter(true),
+	); err != nil {
+		return nil, errors.New("listeners list has malformed or ambiguous JSON")
+	}
+	// Other fields may extend the response, but case aliases for existing
+	// names let a different decoder see a different version or authority.
+	for name := range response.AdditionalFields {
+		if strings.EqualFold(name, "v") || strings.EqualFold(name, "disclosure") ||
+			strings.EqualFold(name, "lists") || strings.EqualFold(name, "devices") {
+			return nil, errors.New("listeners list has a noncanonical field name")
+		}
+	}
+	list := response.List
 	if list.V != networkMenuListenersListVersion {
 		return nil, fmt.Errorf("listeners list v %d is not %d", list.V, networkMenuListenersListVersion)
 	}
-	return list, nil
+	if list.Lists != networkMenuListsAll && list.Lists != networkMenuListsOwn {
+		return nil, errors.New("listeners list has an invalid scope")
+	}
+	return &list, nil
 }
 
 // List's devices in the menu's order: this device, the person's other
@@ -1010,21 +1246,30 @@ func networkMenuListenersDevicesInOrder(list *networkMenuListenersJson) []*netwo
 // and a hidden or own-view entry never shown; this desktop's own list waiting
 // for its confirmation shown as "review in app"; another device that
 // publishes nothing yet shown as waiting; at most entryMaxCount entries over
-// every device.
+// every device. An own list can supply live-ask candidates in the same order.
 func networkMenuListenersFrom(
 	list *networkMenuListenersJson,
 	entryMaxCount int,
-) (state string, groups []*NetworkMenuListenerGroup, overflowCount int) {
+) (state string, groups []*NetworkMenuListenerGroup, overflowCount int, askSidecarIds []string) {
 	groups = []*NetworkMenuListenerGroup{}
 	if list == nil {
 		state = NetworkMenuListenersFailed
 		return
 	}
-	if list.Disclosure == networkMenuDisclosureRequired {
+	switch list.Disclosure {
+	case networkMenuDisclosureRequired:
 		state = NetworkMenuListenersReviewInApp
 		return
+	case networkMenuDisclosureAcknowledged, networkMenuDisclosureGrace:
+		state = NetworkMenuListenersShown
+	default:
+		state = NetworkMenuListenersFailed
+		return
 	}
-	state = NetworkMenuListenersShown
+	if list.Lists == networkMenuListsOwn {
+		// An authorized own list can have no eligible peers.
+		askSidecarIds = []string{}
+	}
 	badgeOf := func(badge string) string {
 		if slices.Contains(networkMenuListenerBadges, badge) {
 			return badge
@@ -1033,6 +1278,9 @@ func networkMenuListenersFrom(
 	}
 	listedCount := 0
 	for _, device := range networkMenuListenersDevicesInOrder(list) {
+		if askSidecarIds != nil && device.SidecarId != "" && device.Whose != networkMenuWhoseThisDevice && device.Online {
+			askSidecarIds = append(askSidecarIds, device.SidecarId)
+		}
 		withheld := ""
 		if device.Withheld != nil {
 			withheld = *device.Withheld
