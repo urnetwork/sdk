@@ -26856,6 +26856,20 @@ func urnet_sidecar_unlock(self C.uint64_t, passphrase *C.char, callback_result C
 	self_.Unlock(goString(passphrase), callback_)
 }
 
+//export urnet_sidecar_unlock_with_recovery_code
+func urnet_sidecar_unlock_with_recovery_code(self C.uint64_t, words *C.uint8_t, words_len C.int32_t, callback_result C.urnet_sidecar_result_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_unlock_with_recovery_code")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_unlock_with_recovery_code")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarResultCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarResultCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.UnlockWithRecoveryCode(goBytes(words, words_len), callback_)
+}
+
 //export urnet_sidecar_agents_add_listener
 func urnet_sidecar_agents_add_listener(self C.uint64_t, listener_on_agents_changed C.urnet_sidecar_agents_on_agents_changed_cb, listener_on_notification C.urnet_sidecar_agents_on_notification_cb, listener_on_thread_message C.urnet_sidecar_agents_on_thread_message_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_agents_add_listener")
@@ -28436,6 +28450,21 @@ func urnet_sidecar_listeners_add_listener(self C.uint64_t, listener_on_listeners
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_listeners_add_rule
+func urnet_sidecar_listeners_add_rule(self C.uint64_t, planId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_listeners_add_rule")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_add_rule")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.AddRule(goString(planId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_listeners_confirm
 func urnet_sidecar_listeners_confirm(self C.uint64_t, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_listeners_confirm")
@@ -28524,6 +28553,21 @@ func urnet_sidecar_listeners_map(self C.uint64_t, sidecarId *C.char, port C.int6
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_plan_rule
+func urnet_sidecar_listeners_plan_rule(self C.uint64_t, entryJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_listeners_plan_rule")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_plan_rule")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PlanRule(goString(entryJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_listeners_refresh

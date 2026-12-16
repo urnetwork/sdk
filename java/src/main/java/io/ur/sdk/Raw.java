@@ -1711,6 +1711,7 @@ public interface Raw extends Library {
   long urnet_sidecar_tls_sign_in(long a0);
   Pointer urnet_sidecar_turn_on_auth_feature(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_unlock(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
+  void urnet_sidecar_unlock_with_recovery_code(long a0, Pointer a1, int a2, urnet_sidecar_result_cb a3, Pointer a4);
   long urnet_sidecar_agents_add_listener(long a0, urnet_sidecar_agents_on_agents_changed_cb a1, urnet_sidecar_agents_on_notification_cb a2, urnet_sidecar_agents_on_thread_message_cb a3, Pointer a4, PointerByReference a5);
   Pointer urnet_sidecar_agents_broadcast(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_agents_graph(long a0, String a1, PointerByReference a2);
@@ -1815,12 +1816,14 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_harness_work_state(long a0, PointerByReference a1);
   long urnet_sidecar_harness_work_subscribe(long a0, urnet_sidecar_harness_work_cb a1, Pointer a2, urnet_sidecar_harness_work_release_cb a3, PointerByReference a4);
   long urnet_sidecar_listeners_add_listener(long a0, urnet_sidecar_listeners_on_listeners_changed_cb a1, urnet_sidecar_listeners_on_ui_request_cb a2, Pointer a3, PointerByReference a4);
+  Pointer urnet_sidecar_listeners_add_rule(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_listeners_confirm(long a0, PointerByReference a1);
   byte urnet_sidecar_listeners_hide(long a0, long a1, String a2, byte a3, PointerByReference a4);
   byte urnet_sidecar_listeners_hide_device(long a0, byte a1, PointerByReference a2);
   byte urnet_sidecar_listeners_label(long a0, long a1, String a2, String a3, String a4, PointerByReference a5);
   Pointer urnet_sidecar_listeners_list(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_listeners_map(long a0, String a1, long a2, String a3, PointerByReference a4);
+  Pointer urnet_sidecar_listeners_plan_rule(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_listeners_refresh(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_mail_book(long a0);
   void urnet_sidecar_mail_burn(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);

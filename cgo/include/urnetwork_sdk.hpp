@@ -852,6 +852,14 @@ inline constexpr const char* SidecarCodeRecoveryOtherAttempt = "RECOVERY_OTHER_A
 inline constexpr const char* SidecarCodeRecoveryRefused = "RECOVERY_REFUSED";
 inline constexpr const char* SidecarCodeRecoveryRetry = "RECOVERY_RETRY";
 inline constexpr const char* SidecarCodeRecoveryStopped = "RECOVERY_STOPPED";
+inline constexpr const char* SidecarCodeRecoveryUnlockFailed = "RECOVERY_UNLOCK_FAILED";
+inline constexpr const char* SidecarCodeRecoveryUnlockKeychainLost = "RECOVERY_UNLOCK_KEYCHAIN_LOST";
+inline constexpr const char* SidecarCodeRecoveryUnlockNoCopy = "RECOVERY_UNLOCK_NO_COPY";
+inline constexpr const char* SidecarCodeRecoveryUnlockRestored = "RECOVERY_UNLOCK_RESTORED";
+inline constexpr const char* SidecarCodeRecoveryUnlockStoreFailed = "RECOVERY_UNLOCK_STORE_FAILED";
+inline constexpr const char* SidecarCodeRecoveryUnlockStoreLocked = "RECOVERY_UNLOCK_STORE_LOCKED";
+inline constexpr const char* SidecarCodeRecoveryUnlockUnavailable = "RECOVERY_UNLOCK_UNAVAILABLE";
+inline constexpr const char* SidecarCodeRecoveryUnlockWrongCode = "RECOVERY_UNLOCK_WRONG_CODE";
 inline constexpr const char* SidecarCodeRecoveryWords = "RECOVERY_CODE_WORDS";
 inline constexpr const char* SidecarCodeRevokeCancelled = "REVOKE_CANCELLED";
 inline constexpr const char* SidecarCodeRevokeNotCapable = "REVOKE_NOT_CAPABLE";
@@ -33772,6 +33780,7 @@ public:
 	SidecarTlsSignIn tlsSignIn() const;
 	std::optional<SidecarAuthFeature> turnOnAuthFeature(const std::string& name) const;
 	void unlock(const std::string& passphrase, SidecarResultCallback callback) const;
+	void unlockWithRecoveryCode(const uint8_t* words, int32_t words_len, SidecarResultCallback callback) const;
 };
 
 class SidecarAgents final : public detail::Handle {
@@ -33960,12 +33969,14 @@ public:
 	SidecarListeners() = default;
 	explicit SidecarListeners(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarListenersListener listener) const;
+	std::string addRule(const std::string& plan_id) const;
 	void confirm() const;
 	void hide(int64_t port, const std::string& proto, bool on) const;
 	void hideDevice(bool on) const;
 	void label(int64_t port, const std::string& proto, const std::string& text, const std::string& service_type) const;
 	std::string list(const std::string& options_json) const;
 	void map(const std::string& sidecar_id, int64_t port, const std::string& proto) const;
+	std::string planRule(const std::string& entry_json) const;
 	void refresh(const std::string& sidecar_id) const;
 };
 
@@ -51682,6 +51693,10 @@ inline void Sidecar::unlock(const std::string& passphrase, SidecarResultCallback
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_unlock(handle(), passphrase.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline void Sidecar::unlockWithRecoveryCode(const uint8_t* words, int32_t words_len, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_unlock_with_recovery_code(handle(), words, words_len, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline Sub SidecarAgents::addListener(SidecarAgentsListener listener) const {
 	std::shared_ptr<SidecarAgentsListener> listener_fn;
 	if ((static_cast<bool>(listener.on_agents_changed) || static_cast<bool>(listener.on_notification) || static_cast<bool>(listener.on_thread_message))) {
@@ -52543,6 +52558,14 @@ inline Sub SidecarListeners::addListener(SidecarListenersListener listener) cons
 	}
 	return r;
 }
+inline std::string SidecarListeners::addRule(const std::string& plan_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_listeners_add_rule(handle(), plan_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarListeners::confirm() const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_listeners_confirm(handle(), &err_c);
@@ -52600,6 +52623,14 @@ inline void SidecarListeners::map(const std::string& sidecar_id, int64_t port, c
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_listeners_map failed");
 	}
+}
+inline std::string SidecarListeners::planRule(const std::string& entry_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_listeners_plan_rule(handle(), entry_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarListeners::refresh(const std::string& sidecar_id) const {
 	char* err_c = nullptr;

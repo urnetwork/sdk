@@ -3095,6 +3095,8 @@ def bind(lib):
     lib.urnet_sidecar_turn_on_auth_feature.restype = c_void_p
     lib.urnet_sidecar_unlock.argtypes = [c_uint64, c_char_p, urnet_sidecar_result_cb, c_void_p]
     lib.urnet_sidecar_unlock.restype = None
+    lib.urnet_sidecar_unlock_with_recovery_code.argtypes = [c_uint64, POINTER(c_uint8), c_int32, urnet_sidecar_result_cb, c_void_p]
+    lib.urnet_sidecar_unlock_with_recovery_code.restype = None
     lib.urnet_sidecar_agents_add_listener.argtypes = [c_uint64, urnet_sidecar_agents_on_agents_changed_cb, urnet_sidecar_agents_on_notification_cb, urnet_sidecar_agents_on_thread_message_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_agents_add_listener.restype = c_uint64
     lib.urnet_sidecar_agents_broadcast.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
@@ -3303,6 +3305,8 @@ def bind(lib):
     lib.urnet_sidecar_harness_work_subscribe.restype = c_uint64
     lib.urnet_sidecar_listeners_add_listener.argtypes = [c_uint64, urnet_sidecar_listeners_on_listeners_changed_cb, urnet_sidecar_listeners_on_ui_request_cb, c_void_p, POINTER(c_void_p)]
     lib.urnet_sidecar_listeners_add_listener.restype = c_uint64
+    lib.urnet_sidecar_listeners_add_rule.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_listeners_add_rule.restype = c_void_p
     lib.urnet_sidecar_listeners_confirm.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_listeners_confirm.restype = c_bool
     lib.urnet_sidecar_listeners_hide.argtypes = [c_uint64, c_int64, c_char_p, c_bool, POINTER(c_void_p)]
@@ -3315,6 +3319,8 @@ def bind(lib):
     lib.urnet_sidecar_listeners_list.restype = c_void_p
     lib.urnet_sidecar_listeners_map.argtypes = [c_uint64, c_char_p, c_int64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_listeners_map.restype = c_bool
+    lib.urnet_sidecar_listeners_plan_rule.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_listeners_plan_rule.restype = c_void_p
     lib.urnet_sidecar_listeners_refresh.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_listeners_refresh.restype = c_bool
     lib.urnet_sidecar_mail_book.argtypes = [c_uint64]
