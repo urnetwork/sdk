@@ -467,8 +467,9 @@ func (self *sidecarDisclosureMemory) changed() {
 	notifySidecarDisclosureListeners(self.listeners.Get())
 }
 
-// Delivers the selected listeners' refresh hint without holding the Sidecar or sign-in locks.
-func notifySidecarDisclosureListeners(listeners []SidecarDisclosuresListener) {
+// Delivers the selected subscriptions' refresh hint without holding the Sidecar or sign-in locks; a subscription
+// closed since it was selected tells its listener nothing.
+func notifySidecarDisclosureListeners(listeners []*sidecarDisclosuresSubscription) {
 	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.DisclosuresChanged()
