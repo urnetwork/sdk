@@ -7,7 +7,11 @@
 // daemon holds and both answer the same JSON. Every structure is JSON text, as gomobile binds strings, int64, bool,
 // errors and listener interfaces alone.
 //
-//	State()                  the book: the receiver coverage and its copy; the network's admin, id and agent
+//	State()                  the book: where the mail lives (sidecar_mail_place.go), and on a Community device that
+//	                         is not paired with the receiver only that, "Mail is on <receiver>" with Pair and Set up a
+//	                         store indexer offered in place of every list below (D-SDK-41; DESIGN-UI.md's B1, B2, B8),
+//	                         while a paired device whose receiver is away reads what it kept, each part it did not
+//	                         keep unavailable with EVS_HOLDER_OFFLINE; the receiver coverage and its copy; the network's admin, id and agent
 //	                         addresses, each with whether it delivers to this member; the groups, each with its
 //	                         members and whether this device manages it; the member's preferences on addresses
 //	                         and groups; the categories, this member's burners each
@@ -119,9 +123,62 @@ func (self *SidecarMail) Book() *SidecarMailBook {
 	return book
 }
 
+// The book's offers on a device the receiver's mail is not reachable from: Pair, Storage().Pairings()' (D-SDK-40),
+// and Set up a store indexer, Storage().SetStoreIndexer's, which the app shows an Owner alone, as the core refuses
+// anyone else (DESIGN-UI.md's B1, B2, B8; D-UI-14). Format values: apps read them.
+const (
+	sidecarMailBookOfferPair         = "pair"
+	sidecarMailBookOfferStoreIndexer = "store_indexer"
+)
+
+// Where the mail lives (sidecar_mail_place.go) as the book shows it: the place, a line of copy, and the offers.
+type sidecarMailBookPlace struct {
+	Mode               string `json:"mode"`
+	ReceiverId         *Id    `json:"receiver_id,omitempty"`
+	ReceiverClientId   *Id    `json:"receiver_client_id,omitempty"`
+	Receiver           string `json:"receiver,omitempty"`
+	ReceiverOnline     bool   `json:"receiver_online"`
+	OfflineSinceMillis int64  `json:"offline_since_millis,omitempty"`
+	// paired: "Live from <receiver>", or "<receiver> is offline" while it is away; elsewhere: "Mail is on <receiver>",
+	// or with none listed "Mail is on another of your devices, offline". A receiver whose name the core did not read
+	// is "another of your devices", which the app replaces with the name it resolves by receiver_client_id; "" for
+	// store and off.
+	Copy string `json:"copy,omitempty"`
+	// elsewhere's offers, in the order the screens show them; none otherwise.
+	Offers []string `json:"offers,omitempty"`
+}
+
+// The book's place of place.
+func sidecarMailBookPlaceOf(place *SidecarMailPlace) *sidecarMailBookPlace {
+	bound := &sidecarMailBookPlace{
+		Mode: place.Mode, ReceiverId: place.ReceiverId, ReceiverClientId: place.ReceiverClientId, Receiver: place.Receiver,
+		ReceiverOnline: place.ReceiverOnline, OfflineSinceMillis: place.OfflineSinceMillis,
+	}
+	name := place.Receiver
+	if name == "" {
+		name = "another of your devices"
+	}
+	switch place.Mode {
+	case SidecarMailPlacePaired:
+		bound.Copy = "Live from " + name
+		if !place.ReceiverOnline {
+			bound.Copy = name + " is offline"
+		}
+	case SidecarMailPlaceElsewhere:
+		bound.Copy = "Mail is on " + name
+		if place.ReceiverId == nil {
+			bound.Copy = "Mail is on another of your devices, offline"
+		}
+		bound.Offers = []string{sidecarMailBookOfferPair, sidecarMailBookOfferStoreIndexer}
+	}
+	return bound
+}
+
 // The book's state (the file's comment): every part of it in JSON, and each part that could not be read named in
 // unavailable.
 type sidecarMailBookState struct {
+	// Where the mail lives; nil on a backend that cannot tell, which predates remote mail.
+	Place        *sidecarMailBookPlace      `json:"place,omitempty"`
 	Coverage     string                     `json:"coverage"`
 	CoverageCopy string                     `json:"coverage_copy,omitempty"`
 	Addresses    []*sidecarMailBookAddress  `json:"addresses"`
@@ -371,6 +428,25 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	state := emptyState()
 	unavailable := func(part string, err error) {
 		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: part, Code: sidecarMailCodeOf(err), Message: err.Error()})
+	}
+
+	place, err := sidecarMailPlaceOf(ctx, backend)
+	var notLanded *sidecarMailNotLandedError
+	switch {
+	case err == nil:
+		state.Place = sidecarMailBookPlaceOf(place)
+	case errors.As(err, &notLanded):
+		// a backend that predates remote mail: its mail is where it always was
+	default:
+		unavailable("place", err)
+	}
+	if state.Place != nil && state.Place.Mode == SidecarMailPlaceElsewhere {
+		// the receiver's mail is not this device's to read: the place, its copy and its offers stand in for every list
+		if pinned != nil && pinned.networkSelection() != *pinned.bookSelection {
+			state = emptyState()
+			unavailable("book", errSidecarMailUnavailable)
+		}
+		return state
 	}
 
 	coverage, err := backend.receiverCoverage(ctx)

@@ -34,6 +34,9 @@
 //	inbox      sidecar_mail_inbox.go: Inbox(), Burner's view controller for the mail itself: the unread counts, the
 //	           lists of All inboxes, one inbox, a category and spam, a message, the flags, Not spam among them, and
 //	           mail's status
+//	place      sidecar_mail_place.go: GetMailPlace, where the network's mail lives for this device on Community with no
+//	           store indexer (D-SDK-41), and the codes every call answers there: MAIL_ON_RECEIVER on a device not
+//	           paired with the receiver, EVS_HOLDER_OFFLINE while the paired receiver is away
 //
 // The member scope (reading): §15.6 files the designation "in a personal network or a member scope". A member
 // scope covers this member's mail in a Team, and in a personal network, whose one member is the owner, it covers
@@ -366,6 +369,12 @@ func sidecarMailCodeOf(err error) string {
 		return ""
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
+	case errors.Is(err, sidecar.ErrMailOnReceiver):
+		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
+		return sidecarMailCodeOnReceiver
+	case errors.Is(err, sidecar.ErrEvsHolderOffline):
+		// the paired receiver is away: an act, or a read this device did not keep, never queued
+		return sidecarMailCodeHolderOffline
 	case errors.Is(err, errSidecarMailUnavailable), errors.Is(err, sidecar.ErrSidecarClosed),
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
@@ -407,6 +416,13 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 	switch refusal.Code {
 	case sidecarControlCodeMethodNotFound, sidecarControlCodeFailedPrecondition, sidecarControlCodeTimeout:
 		return sidecarMailCodeUnavailable
+	}
+	// the daemon's remote mail refusals carry their two codes in their text, as the core's errors spell them
+	switch {
+	case strings.Contains(refusal.Message, sidecar.MailOnReceiverCode), strings.Contains(refusal.Message, sidecar.ErrMailOnReceiver.Error()):
+		return sidecarMailCodeOnReceiver
+	case strings.Contains(refusal.Message, sidecar.EvsHolderOfflineCode), strings.Contains(refusal.Message, sidecar.ErrEvsHolderOffline.Error()):
+		return sidecarMailCodeHolderOffline
 	}
 	for _, named := range []struct {
 		err  error
