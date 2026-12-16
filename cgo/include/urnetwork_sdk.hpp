@@ -31738,6 +31738,8 @@ struct SidecarAgentsListener {
 	std::function<void(std::string message_json)> on_thread_message;
 };
 using SidecarApprovalListener = std::function<void(std::optional<SidecarApprovalList> pending)>;
+using SidecarAreasListener = std::function<void(std::string areas_json)>;
+using SidecarBadgesListener = std::function<void(std::string badges_json)>;
 using SidecarBurnerCallback = std::function<void(std::optional<SidecarBurner> result, std::optional<std::string> err_param)>;
 using SidecarBytesCallback = std::function<void(std::optional<SidecarBytes> result, std::optional<std::string> err_param)>;
 using SidecarCalendarListener = std::function<void()>;
@@ -33646,11 +33648,15 @@ public:
 	void ackDisclosure(const std::string& id) const;
 	void ackDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
 	void ackNetworkDisclosure(const std::string& id) const;
+	Sub addAreasListener(SidecarAreasListener listener) const;
+	Sub addBadgesListener(SidecarBadgesListener listener) const;
 	Sub addComponentsListener(SidecarComponentsListener listener) const;
 	Sub addDisclosuresListener(SidecarDisclosuresListener listener) const;
 	Sub addEventListener(SidecarEventListener listener) const;
 	SidecarAgents agents() const;
+	std::string areas() const;
 	SidecarAutoApprovals autoApprovals() const;
+	std::string badges() const;
 	SidecarCalendar calendar() const;
 	void checkClock() const;
 	void close() const;
@@ -39580,6 +39586,46 @@ inline void oneshot_sidecar_approval(void* user_data, const char* pending_json) 
 			pending_v = parseJson<SidecarApprovalList>(pending_json);
 		}
 		(*f)(std::move(pending_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_areas(void* user_data, const char* areas_json) {
+	auto* f = static_cast<SidecarAreasListener*>(user_data);
+	try {
+		(*f)(std::string(areas_json ? areas_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_areas(void* user_data, const char* areas_json) {
+	auto* f = static_cast<SidecarAreasListener*>(user_data);
+	try {
+		(*f)(std::string(areas_json ? areas_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_badges(void* user_data, const char* badges_json) {
+	auto* f = static_cast<SidecarBadgesListener*>(user_data);
+	try {
+		(*f)(std::string(badges_json ? badges_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_badges(void* user_data, const char* badges_json) {
+	auto* f = static_cast<SidecarBadgesListener*>(user_data);
+	try {
+		(*f)(std::string(badges_json ? badges_json : ""));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -51146,6 +51192,28 @@ inline void Sidecar::ackNetworkDisclosure(const std::string& id) const {
 		throw Error("urnet: urnet_sidecar_ack_network_disclosure failed");
 	}
 }
+inline Sub Sidecar::addAreasListener(SidecarAreasListener listener) const {
+	std::shared_ptr<SidecarAreasListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarAreasListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_add_areas_listener(handle(), listener_fn ? &detail::retained_sidecar_areas : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline Sub Sidecar::addBadgesListener(SidecarBadgesListener listener) const {
+	std::shared_ptr<SidecarBadgesListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarBadgesListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_add_badges_listener(handle(), listener_fn ? &detail::retained_sidecar_badges : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Sidecar::addComponentsListener(SidecarComponentsListener listener) const {
 	std::shared_ptr<SidecarComponentsListener> listener_fn;
 	if (listener) {
@@ -51183,9 +51251,25 @@ inline SidecarAgents Sidecar::agents() const {
 	SidecarAgents r(urnet_sidecar_agents(handle()));
 	return r;
 }
+inline std::string Sidecar::areas() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_areas(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline SidecarAutoApprovals Sidecar::autoApprovals() const {
 	SidecarAutoApprovals r(urnet_sidecar_auto_approvals(handle()));
 	return r;
+}
+inline std::string Sidecar::badges() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_badges(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline SidecarCalendar Sidecar::calendar() const {
 	SidecarCalendar r(urnet_sidecar_calendar(handle()));

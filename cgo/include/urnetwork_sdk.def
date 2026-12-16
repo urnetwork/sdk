@@ -1592,6 +1592,8 @@ EXPORTS
 	urnet_sidecar_ack_disclosure
 	urnet_sidecar_ack_disclosure_shown
 	urnet_sidecar_ack_network_disclosure
+	urnet_sidecar_add_areas_listener
+	urnet_sidecar_add_badges_listener
 	urnet_sidecar_add_components_listener
 	urnet_sidecar_add_disclosures_listener
 	urnet_sidecar_add_event_listener
@@ -1610,10 +1612,12 @@ EXPORTS
 	urnet_sidecar_approvals_get_pending
 	urnet_sidecar_approvals_preview_revoke_device
 	urnet_sidecar_approvals_revoke_device
+	urnet_sidecar_areas
 	urnet_sidecar_auto_approvals
 	urnet_sidecar_auto_approvals_history
 	urnet_sidecar_auto_approvals_set_settings
 	urnet_sidecar_auto_approvals_settings
+	urnet_sidecar_badges
 	urnet_sidecar_calendar
 	urnet_sidecar_calendar_add_listener
 	urnet_sidecar_calendar_check_link

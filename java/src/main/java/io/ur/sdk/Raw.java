@@ -196,6 +196,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_agents_on_notification_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_agents_on_thread_message_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_approval_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_areas_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_badges_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_burner_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_calendar_cb extends Callback { void invoke(Pointer a0); }
@@ -1649,11 +1651,15 @@ public interface Raw extends Library {
   byte urnet_sidecar_ack_disclosure(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_ack_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
   byte urnet_sidecar_ack_network_disclosure(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_add_areas_listener(long a0, urnet_sidecar_areas_cb a1, Pointer a2);
+  long urnet_sidecar_add_badges_listener(long a0, urnet_sidecar_badges_cb a1, Pointer a2);
   long urnet_sidecar_add_components_listener(long a0, urnet_sidecar_components_cb a1, Pointer a2);
   long urnet_sidecar_add_disclosures_listener(long a0, urnet_sidecar_disclosures_cb a1, Pointer a2);
   long urnet_sidecar_add_event_listener(long a0, urnet_sidecar_event_cb a1, Pointer a2);
   long urnet_sidecar_agents(long a0);
+  Pointer urnet_sidecar_areas(long a0, PointerByReference a1);
   long urnet_sidecar_auto_approvals(long a0);
+  Pointer urnet_sidecar_badges(long a0, PointerByReference a1);
   long urnet_sidecar_calendar(long a0);
   void urnet_sidecar_check_clock(long a0);
   void urnet_sidecar_close(long a0);

@@ -195,6 +195,8 @@ module URnetwork
       callback :urnet_sidecar_agents_on_notification_cb, [:pointer, :string], :void
       callback :urnet_sidecar_agents_on_thread_message_cb, [:pointer, :string], :void
       callback :urnet_sidecar_approval_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_areas_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_badges_cb, [:pointer, :string], :void
       callback :urnet_sidecar_burner_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_bytes_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_calendar_cb, [:pointer], :void
@@ -1648,11 +1650,15 @@ module URnetwork
       attach_function :urnet_sidecar_ack_disclosure, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_ack_disclosure_shown, [:uint64, :string, :int64, :int64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_ack_network_disclosure, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_add_areas_listener, [:uint64, :urnet_sidecar_areas_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_add_badges_listener, [:uint64, :urnet_sidecar_badges_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_add_components_listener, [:uint64, :urnet_sidecar_components_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_add_disclosures_listener, [:uint64, :urnet_sidecar_disclosures_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_add_event_listener, [:uint64, :urnet_sidecar_event_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_agents, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_areas, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_auto_approvals, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_badges, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_check_clock, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_close, [:uint64], :void, blocking: true
