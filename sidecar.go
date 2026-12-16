@@ -177,6 +177,8 @@ type Sidecar struct {
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses *SidecarRemoteHarnesses
+	// The person's programs (sidecar_programs.go), made at the first Programs call.
+	programs *SidecarPrograms
 
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
@@ -184,6 +186,11 @@ type Sidecar struct {
 	team *SidecarTeam
 	// the Connected apps controller, made at the first ConnectedApps and closed with the Sidecar
 	connectedApps *SidecarConnectedApps
+	// the storage view controller (sidecar_storage.go), made at the first Storage and closed with the Sidecar
+	storage *SidecarStorage
+	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
+	// Sidecar
+	tlsSignIn *SidecarTlsSignIn
 	// the app process's support log ring on the local backend (sidecar_support.go), nil on the remote one or where
 	// none opens
 	supportLog *sidecarSupportLog
@@ -284,11 +291,8 @@ func newSidecarLocal(
 	}
 	// the ring writes once the instance has opened: nothing reaches the state directory while it is locked or failed
 	supportLog.startWhenOpen(cancelCtx, instance)
-	var networkId *sidecar.Id
-	if records := instance.Networks(); 0 < len(records) {
-		// one network a Sidecar until several networks land (CORE-M6-01)
-		networkId = &records[0].NetworkId
-	}
+	// one network a Sidecar until several networks land (CORE-M6-01), or the one that started over (sidecar_start_over.go)
+	networkId := sidecarHostNetworkId(instance)
 	host := &sdkSidecarHost{store: instance.Store(networkId), keyStore: keyStoreAdapter}
 	lifecycleHost := &sdkSidecarLifecycleHost{sdkSidecarHost: host, foreground: hostClass.foregroundSettings(settings)}
 	var coreHost sidecar.SidecarHost = lifecycleHost
@@ -598,6 +602,8 @@ func (self *Sidecar) Close() {
 		var search *SidecarSearch
 		var team *SidecarTeam
 		var connectedApps *SidecarConnectedApps
+		var storage *SidecarStorage
+		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
@@ -614,6 +620,8 @@ func (self *Sidecar) Close() {
 			search = self.search
 			team = self.team
 			connectedApps = self.connectedApps
+			storage = self.storage
+			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			return false
 		}()
@@ -654,6 +662,14 @@ func (self *Sidecar) Close() {
 		}
 		if connectedApps != nil {
 			connectedApps.close()
+		}
+		// and no storage state reaches a listener after it, an act in flight answering closed
+		if storage != nil {
+			storage.close()
+		}
+		// and no sign-in state reaches a listener after it, a write in flight answering closed
+		if tlsSignIn != nil {
+			tlsSignIn.close()
 		}
 		// and each compute wrapper its area gives a close ends what it holds (§15.3)
 		for _, wrapper := range computeWrappers {
@@ -758,6 +774,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
+	add(self.programs, self.programs != nil)
 	return wrappers
 }
 
@@ -808,10 +825,23 @@ func (self *Sidecar) RemoteHarnesses() *SidecarRemoteHarnesses {
 	return remoteHarnesses
 }
 
+// The person's programs: the list, a program's page, Run, Stop and Favorite, and the shell of export, import, trust,
+// share and schedule (DESIGN-COMPUTE §29.6, §15.3; sidecar_programs.go).
+func (self *Sidecar) Programs() *SidecarPrograms {
+	programs, _ := traceWithReturn(func() *SidecarPrograms {
+		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
+	})
+	return programs
+}
+
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
 func (self *Sidecar) Compute() *SidecarCompute {
 	compute, _ := traceWithReturn(func() *SidecarCompute {
-		return sidecarComputeWrapperOf(self, &self.compute, newSidecarCompute)
+		return sidecarComputeWrapperOf(self, &self.compute, func(args *sidecarComputeArgs) *SidecarCompute {
+			compute := newSidecarCompute(args)
+			compute.owner = self
+			return compute
+		})
 	})
 	return compute
 }
@@ -840,10 +870,19 @@ func (self *Sidecar) OpenSsh(host string, user string, cols int, rows int, liste
 	})
 }
 
-// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go).
+// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go). A wrapper first made
+// after Close took the wrappers it ends admits no listener, since the Sidecar's ctx can outlive Close until the core's
+// teardown ends.
 func (self *Sidecar) Agents() *SidecarAgents {
 	agents, _ := traceWithReturn(func() *SidecarAgents {
-		return sidecarComputeWrapperOf(self, &self.agents, newSidecarAgents)
+		return sidecarComputeWrapperOf(self, &self.agents, func(args *sidecarComputeArgs) *SidecarAgents {
+			agents := newSidecarAgents(args)
+			// under stateLock, where Close sets closed and takes the wrappers
+			if self.closed {
+				agents.cancelListeners()
+			}
+			return agents
+		})
 	})
 	return agents
 }
@@ -851,7 +890,9 @@ func (self *Sidecar) Agents() *SidecarAgents {
 // The person's calendar links and events (§15.3, §23; sidecar_calendar.go).
 func (self *Sidecar) Calendar() *SidecarCalendar {
 	calendar, _ := traceWithReturn(func() *SidecarCalendar {
-		return sidecarComputeWrapperOf(self, &self.calendar, newSidecarCalendar)
+		return sidecarComputeWrapperOf(self, &self.calendar, func(args *sidecarComputeArgs) *SidecarCalendar {
+			return newSidecarCalendar(args, self)
+		})
 	})
 	return calendar
 }

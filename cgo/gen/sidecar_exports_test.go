@@ -49,6 +49,12 @@ var sidecarHandleTypes = []string{
 	"SidecarSshSession",
 	"SidecarSupport",
 	"SidecarConnectedApps",
+	// the person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06)
+	"SidecarPrograms",
+	// Storage() (§18.5; owner decision 816)
+	"SidecarStorage",
+	"SidecarMigrations",
+	"SidecarPairings",
 }
 
 // The Go-only members, each skipped by name with its reason.
@@ -74,6 +80,18 @@ var sidecarAppHostTypes = []string{
 	"SidecarSafetyClassifierHost",
 }
 
+// Storage()'s host seams (§18.7's storage hosts), a phone's: each setter skipped by name with its reason, and each
+// seam's interface, which no export takes.
+var sidecarStorageHostMethods = []string{
+	"SidecarStorage.SetFolders",
+	"SidecarStorage.SetBackupHost",
+}
+
+var sidecarStorageHostTypes = []string{
+	"SidecarStorageFolders",
+	"SidecarStorageBackupHost",
+}
+
 // Every handle crosses as a handle and emits each of its exported methods but the Go-only ones, which the generator
 // skips by name, never as unmappable: a new method that does not map fails here rather than vanishing.
 func TestSidecarHandlesCrossWithEveryMethod(t *testing.T) {
@@ -89,7 +107,7 @@ func TestSidecarHandlesCrossWithEveryMethod(t *testing.T) {
 		}
 		g.emitType(object)
 	}
-	for _, qualified := range append(slices.Clone(sidecarGoOnlyMethods), sidecarAppHostMethods...) {
+	for _, qualified := range slices.Concat(sidecarGoOnlyMethods, sidecarAppHostMethods, sidecarStorageHostMethods) {
 		if skipMethods[qualified] == "" {
 			t.Errorf("%s is not skipped by name", qualified)
 		}
@@ -155,6 +173,50 @@ func TestSidecarConnectedAppsListenerTransfersNativeCapture(t *testing.T) {
 		"inline Sub SidecarConnectedApps::addListener(SidecarConnectedAppsListener listener) const",
 		"&detail::retained_sidecar_connected_apps, listener_fn.release()",
 		"delete static_cast<SidecarConnectedAppsListener*>(user_data)",
+	} {
+		if !strings.Contains(wrapper.String(), want) {
+			t.Errorf("AddListener C++ wrapper is missing %q", want)
+		}
+	}
+}
+
+// The sign-in accessor returns a handle, every action crosses as JSON text, and the listener transfers ownership only
+// through its dedicated native entry.
+func TestSidecarTlsSignInListenerTransfersNativeCapture(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	const controller = "SidecarTlsSignIn"
+	g.emitType(testingPreferenceType(t, g, "Sidecar"))
+	g.emitType(testingPreferenceType(t, g, controller))
+	open := testingPreferenceExport(t, g, "Sidecar", "TlsSignIn")
+	if want := "uint64_t urnet_sidecar_tls_sign_in(uint64_t self);"; open.cDecl != want {
+		t.Errorf("TlsSignIn declares %q, want %q", open.cDecl, want)
+	}
+	for method, want := range map[string]string{
+		"State":      "char* urnet_sidecar_tls_sign_in_state(uint64_t self, char** out_error);",
+		"Refresh":    "void urnet_sidecar_tls_sign_in_refresh(uint64_t self);",
+		"SetRoutes":  "char* urnet_sidecar_tls_sign_in_set_routes(uint64_t self, const char* name, const char* routes_json, char** out_error);",
+		"SetInvites": "char* urnet_sidecar_tls_sign_in_set_invites(uint64_t self, const char* name, const char* emails_json, char** out_error);",
+		"SetSignIn":  "char* urnet_sidecar_tls_sign_in_set_sign_in(uint64_t self, const char* name, const char* audience, const char* visitors_pay, char** out_error);",
+	} {
+		if export := testingPreferenceExport(t, g, controller, method); export.cDecl != want {
+			t.Errorf("%s declares %q, want %q", method, export.cDecl, want)
+		}
+	}
+	add := testingPreferenceExport(t, g, controller, "AddListener")
+	wantDeclaration := "uint64_t " + sidecarTlsSignInAddListenerCName +
+		"(uint64_t self, urnet_sidecar_tls_sign_in_cb listener_on_tls_sign_in_changed, void* listener_user_data, urnet_sidecar_tls_sign_in_cb release_user_data);"
+	if add.cDecl != wantDeclaration {
+		t.Errorf("AddListener declares %q, want %q", add.cDecl, wantDeclaration)
+	}
+	if !strings.Contains(add.goCode, "cAddSidecarTlsSignInListener(self, listener_on_tls_sign_in_changed, listener_user_data, release_user_data)") {
+		t.Error("AddListener does not pass the release hook to the native subscription")
+	}
+	var wrapper strings.Builder
+	g.hppCallable(&wrapper, add, controller)
+	for _, want := range []string{
+		"inline Sub SidecarTlsSignIn::addListener(SidecarTlsSignInListener listener) const",
+		"&detail::retained_sidecar_tls_sign_in, listener_fn.release()",
+		"delete static_cast<SidecarTlsSignInListener*>(user_data)",
 	} {
 		if !strings.Contains(wrapper.String(), want) {
 			t.Errorf("AddListener C++ wrapper is missing %q", want)
@@ -313,6 +375,9 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarDropPreview", "SidecarDropLineage", "SidecarDropLineageList", "SidecarDrop", "SidecarDropList", "SidecarDrops",
 		// the authorization features' prompt (CACL-M11-02, CACL-M11-03)
 		"SidecarAuthFeature", "SidecarAuthFeatures",
+		// Storage()'s (§18.5; owner decision 816)
+		"SidecarStorageStatus", "SidecarMigration", "SidecarMigrationList", "SidecarMigrationRepo", "SidecarMigrationRepoList",
+		"SidecarMigrationClash", "SidecarMigrationClashList", "SidecarPairing", "SidecarPairingList",
 	} {
 		if info := g.classify(types.NewPointer(testingPreferenceType(t, g, name).Type())); info.kind != kindJson {
 			t.Errorf("%s crosses as kind %d", name, info.kind)
@@ -331,6 +396,11 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarHistoryVersionList": sdk.NewSidecarHistoryVersionList(),
 		// a list whose name lacks the List suffix
 		"SidecarAuthFeatures": sdk.NewSidecarAuthFeatures(),
+		// Storage()'s
+		"SidecarMigrationList":      sdk.NewSidecarMigrationList(),
+		"SidecarMigrationRepoList":  sdk.NewSidecarMigrationRepoList(),
+		"SidecarMigrationClashList": sdk.NewSidecarMigrationClashList(),
+		"SidecarPairingList":        sdk.NewSidecarPairingList(),
 	} {
 		encoded, err := json.Marshal(list)
 		if err != nil || !strings.HasPrefix(string(encoded), "[") {
@@ -375,7 +445,9 @@ func TestSidecarInterfacesCrossAsFunctionPointers(t *testing.T) {
 		"SidecarBytesCallback", "SidecarHistoryCallback", "SidecarDropPreviewCallback", "SidecarDropsCallback",
 		// DESIGN-COMPUTE §15.3's listeners: a Harness's events, a terminal session's and the support conversation's
 		"SidecarHarnessListener", "SidecarHarnessWorkListener", "SidecarSshListener", "SidecarSupportListener",
-		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener",
+		"SidecarConnectedAppsListener", "SidecarRemoteHarnessesListener", "SidecarProgramsListener",
+		// the calendar settings' link changes (AN-7)
+		"SidecarCalendarListener",
 	} {
 		object := testingPreferenceType(t, g, name)
 		if info := g.classify(object.Type()); info.kind != kindCallback {
@@ -418,6 +490,45 @@ func TestSidecarAppHostsAreSkippedByName(t *testing.T) {
 		}
 	}
 	for _, name := range sidecarAppHostTypes {
+		if skipTypes[name] == "" {
+			t.Errorf("%s is not skipped by name", name)
+		}
+		if info := g.classify(testingPreferenceType(t, g, name).Type()); info.kind != kindBad {
+			t.Errorf("%s crosses as kind %d", name, info.kind)
+		}
+	}
+}
+
+// Storage()'s host seams do not cross: each setter is skipped by name with §18.7's reason, never as unmappable, and
+// each seam's interface is skipped too, so no export takes one.
+func TestSidecarStorageHostsAreSkippedByName(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "SidecarStorage"))
+	for _, qualified := range sidecarStorageHostMethods {
+		reason := skipMethods[qualified]
+		if !strings.Contains(reason, "sidecar §18.7") {
+			t.Errorf("%s is not skipped by name with the design's reason: %q", qualified, reason)
+		}
+		found := false
+		for _, skipped := range g.skipped {
+			if skipped.symbol == qualified {
+				found = true
+				if skipped.reason != "skipped: "+reason {
+					t.Errorf("%s is skipped as %q", qualified, skipped.reason)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s is not in the generator's skips", qualified)
+		}
+		_, method, _ := strings.Cut(qualified, ".")
+		for _, export := range g.exports {
+			if export.sig.recvName == "SidecarStorage" && export.sig.goName == method {
+				t.Errorf("%s is exported", qualified)
+			}
+		}
+	}
+	for _, name := range sidecarStorageHostTypes {
 		if skipTypes[name] == "" {
 			t.Errorf("%s is not skipped by name", name)
 		}
@@ -477,6 +588,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 	for _, identifier := range []string{
 		"NewSidecarLocal", "NewSidecarRemote", "Sidecar.GetApprovals", "Sidecar.ConfirmForwardingSetup", "Sidecar.SetForwardingDevice",
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
+		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
@@ -523,7 +635,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		}
 	}
 	for _, identifier := range slices.Concat(sidecarGoOnlyMethods, sidecarAppHostMethods, sidecarAppHostTypes,
-		[]string{"NewSidecarAuthFeatures"}) {
+		sidecarStorageHostMethods, sidecarStorageHostTypes, []string{"NewSidecarAuthFeatures"}) {
 		if !accounted[identifier] {
 			t.Errorf("%s is not in the report", identifier)
 		}
@@ -531,9 +643,27 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 			t.Errorf("%s is exported", identifier)
 		}
 	}
-	for _, name := range sidecarAppHostTypes {
+	for _, name := range slices.Concat(sidecarAppHostTypes, sidecarStorageHostTypes) {
 		if !strings.Contains(report, "\n"+name+": skipped: ") {
 			t.Errorf("the report does not skip %s by name", name)
 		}
+	}
+}
+
+// A local recovery callback can hand the consumer a secret. Unlike the
+// shared result callbacks, its generated trampoline must not echo exceptions.
+func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
+	hpp := testingGeneratedFile(t, "..", "include", "urnetwork_sdk.hpp")
+	_, trampoline, found := strings.Cut(hpp, "inline void private_oneshot_sidecar_result(")
+	trampoline, _, closed := strings.Cut(trampoline, "\n}\n")
+	if !found || !closed || !strings.Contains(trampoline, "delete f;") ||
+		!strings.Contains(trampoline, "urnet callback failed") || strings.Contains(trampoline, "e.what()") {
+		t.Fatal("the private one-shot trampoline must release the callback without echoing the exception")
+	}
+	_, method, found := strings.Cut(hpp, "inline void SidecarApprovals::createRecoveryCode(")
+	method, _, closed = strings.Cut(method, "\n}\n")
+	if !found || !closed || !strings.Contains(method, "&detail::private_oneshot_sidecar_result") ||
+		!strings.Contains(method, "nullptr") {
+		t.Fatal("the recovery method must use the private trampoline only for a non-null callback")
 	}
 }

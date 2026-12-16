@@ -1,6 +1,6 @@
 //go:build sidecar_http || sidecar_page || !js
 
-// The page Worker's logic (§18.8, §18.10; D-SDK-18, D-SDK-19): one network's read_only sidecar answering the requests
+// The page Worker's logic (§18.8, §18.10; D-SDK-18, D-SDK-19): one network's sidecar answering the requests
 // of the ur.io pages that frame its key origin, each naming one operation with a correlation id, with plaintext views
 // only. It names no syscall/js, so it builds and tests natively on sidecartest as well as inside sidecar.wasm, whose
 // main (sdk/js/cmd/sidecarwasm) is the thin shell that builds this leg's sidecar.Sidecar on IndexedDB and the
@@ -12,18 +12,17 @@
 // row; I-2, I-7). Ids cross as strings and versions as decimal strings, since a JS number holds an integer exactly
 // only up to 2^53 (§6.8).
 //
-// What a Worker does: it reads (list, read_view, record_view, and for RS2's team console directory_view, config_view
-// and drop_states) and it signs itself out (sign_out). A page Worker is admitted read_only (§7.9) and its client
-// admin_refused (§18.8's Identity bullet), so beyond its sign-out SidecarRevoke, its own key upkeep and read receipts,
-// which the root signs where they belong, it signs nothing: the seams it holds have no signing call (WorkerSidecar,
-// WorkerDirectory), and it files no approval, request or decision and offers no revocation (§18.5's js row, §16.11's
-// console row). enroll and admission_status exist as operations and answer unavailable: the owner chose the ur.io
-// session's one-time code as the key origin's credential (plan-SDK-key-origin-credential, option 2), and until the root
-// can mint a top-level client from it the interim holds, so no page Worker enrolls.
+// The original Worker operations read verified views, enroll a browser through the key origin's sign-in handoff,
+// and sign out that browser. The console still uses this surface. On a protected member page the host can also
+// install the core's approval channel, which checks the signed admission before reading cards or taking decisions.
 //
 // js/wasm runs one thread (§18.10's threads row): an operation yields between its steps once YieldInterval has
 // passed since its last yield, through the host's Yield, which on the page Worker hands the thread to the browser's
 // event loop, so the long-poll's fetch and other requests interleave with a long read.
+//
+// On the sidecar_page leg a Worker signs, seals and opens nothing until an answer named the browser's TLS group
+// X25519MLKEM768 (§18.8's tls row, tls_group.go): its operations wait for the leg's gate, and once an answer named
+// another group each answers update_browser, whose message asks the person to update the browser.
 //
 // Safe for concurrent use: requests run at once, each on its caller's goroutine, and one sign_out at a time.
 
@@ -187,6 +186,8 @@ type WorkerArgs struct {
 	Enroll func(context.Context, string) error
 	// The local binding and verified admission of this browser.
 	Admission func() *AdmissionView
+	// The protected page's approval channel. Nil on the legacy worker and burner.
+	PageApprovals func() (*sidecar.PageApprovalChannel, error)
 	// The repo of repoId: on the page Worker, its EvsClient's. An error is what the reply reports.
 	Repo func(repoId sidecar.Id) (WorkerRepo, error)
 	// The record reader: on the page Worker, the Sidecar's record's. An error is what the reply reports.
@@ -215,6 +216,13 @@ type WorkerArgs struct {
 	Now func() time.Time
 	// Called once sign_out has signed out and wiped. Nil calls nothing.
 	SignedOut func()
+	// The page host checks its TLS group before it unlocks the keychain. While
+	// locked or enrolled, operations use the same gate. An unenrolled Worker
+	// checks again at its mint. Search cancellation never needs a key.
+	TlsGroup interface {
+		Ready(context.Context) error
+		Weak() bool
+	}
 	// Nil is the defaults.
 	Settings *WorkerSettings
 }
@@ -294,6 +302,9 @@ func (self *Worker) Handle(ctx context.Context, request *Request) *Reply {
 		return refusalReply("", CodeInvalid)
 	}
 	operation, ok := workerOperations[request.Operation]
+	if !ok && self.args.PageApprovals != nil && !self.args.Ephemeral {
+		operation, ok = pageApprovalOperations[request.Operation]
+	}
 	if !ok {
 		return refusalReply(request.Id, CodeUnknownOperation)
 	}
@@ -304,9 +315,40 @@ func (self *Worker) Handle(ctx context.Context, request *Request) *Reply {
 	if self.isSignedOut() {
 		return refusalReply(request.Id, CodeSignedOut)
 	}
+	if code := self.tlsGroupCode(ctx, request.Operation); code != "" {
+		return refusalReply(request.Id, code)
+	}
 	reply := operation.run(self, ctx, request, fields, self.newStep())
 	reply.Id = request.Id
 	return reply
+}
+
+// The refusal the TLS group gate answers operation with, empty to go on (WorkerArgs.TlsGroup): once the Worker holds an
+// identity or the host still has to unlock its keychain, the operation waits, answering update_browser where an answer named another group, unavailable where none
+// named one and cancelled where ctx ended first; before, when the Worker holds no key to sign or open with, it waits
+// for nothing and only update_browser refuses it, and an enrollment waits at its mint (waitTlsGroup).
+func (self *Worker) tlsGroupCode(ctx context.Context, operation string) string {
+	gate := self.args.TlsGroup
+	switch {
+	case gate == nil || operation == OperationSearchCancel:
+		return ""
+	case self.args.Sidecar.Identity() != nil || self.args.Sidecar.Status().State == sidecar.SidecarStateLocked:
+		if err := gate.Ready(ctx); err != nil {
+			return codeOf(err)
+		}
+	case gate.Weak():
+		return CodeUpdateBrowser
+	}
+	return ""
+}
+
+// Waits for the TLS group gate before a step that signs, an enrollment's mint: nil where there is no gate or once it
+// read X25519MLKEM768, else Ready's refusal.
+func (self *Worker) waitTlsGroup(ctx context.Context) error {
+	if self.args.TlsGroup == nil {
+		return nil
+	}
+	return self.args.TlsGroup.Ready(ctx)
 }
 
 // Handle on a request as the frame passes it, JSON, answering the reply as JSON. A request that does not parse, or

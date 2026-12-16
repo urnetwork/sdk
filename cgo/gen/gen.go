@@ -46,6 +46,7 @@ const sdkPath = "github.com/urnetwork/sdk"
 
 const snTopStandingAddListenerCName = "urnet_sn_top_standing_view_controller_add_standing_listener"
 const sidecarConnectedAppsAddListenerCName = "urnet_sidecar_connected_apps_add_listener"
+const sidecarTlsSignInAddListenerCName = "urnet_sidecar_tls_sign_in_add_listener"
 const sidecarHarnessWorkSubscribeCName = "urnet_sidecar_harness_work_subscribe"
 const sidecarHarnessWorkListenerName = "SidecarHarnessWorkListener"
 const sidecarHarnessWorkReleaseCallback = "urnet_sidecar_harness_work_release_cb"
@@ -193,6 +194,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarModels":        true,
 	"SidecarSshSession":    true,
 	"SidecarSupport":       true,
+	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
+	// (AN-39): its pieces live in the handle until its Send, which json would drop.
+	"SidecarSupportMessage": true,
 	// The remote harness controller keeps its identity even while discovery is unavailable.
 	"SidecarRemoteHarnesses": true,
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book (sdk-mail-wiring) and the inbox
@@ -204,6 +208,16 @@ var behavioralTypes = map[string]bool{
 	"SidecarTeam": true,
 	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
 	"SidecarConnectedApps": true,
+	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.
+	"SidecarTlsSignIn": true,
+	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
+	// watches; later tasks add their pairs to it, which bind as its methods when they land.
+	"SidecarPrograms": true,
+	// Storage() (sidecar §18.5; owner decision 816; storage-sdk): the storage view controller holds the Sidecar's core
+	// or daemon, its state, its listeners and a running export; its migrations and pairings act through it.
+	"SidecarStorage":    true,
+	"SidecarMigrations": true,
+	"SidecarPairings":   true,
 }
 
 // skipped types are not exported. mirror the gomobile validate exclusions
@@ -225,6 +239,9 @@ var skipTypes = map[string]string{
 	"SidecarLocalInferenceHost":     "an app's compute host; see Sidecar.SetLocalInferenceHost",
 	"SidecarLocalInferenceListener": "the local inference host's listener; see Sidecar.SetLocalInferenceHost",
 	"SidecarSafetyClassifierHost":   "an app's compute host; see Sidecar.SetSafetyClassifierHost",
+	// the storage hosts' seams, whose setters skipMethods names with the reason
+	"SidecarStorageFolders":    "a phone's storage host; see SidecarStorage.SetFolders",
+	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
 	// the macOS app's provider and its handoff with the packet tunnel
 	// (docs/MACOS-APP-PROVIDER.md): windows and linux run one provider
 	// process, their service, so there is nothing to hand off
@@ -321,6 +338,10 @@ var skipMethods = map[string]string{
 	"Sidecar.SetConnectHost":          "the iOS and Android apps' browser seam; desktops take connect's callback on a loopback port (DESIGN-COMPUTE §25.5)",
 	"Sidecar.SetLocalInferenceHost":   "the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)",
 	"Sidecar.SetSafetyClassifierHost": "the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)",
+	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
+	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
+	"SidecarStorage.SetFolders":    "a phone's folder picker; desktops name a folder by path (sidecar §18.7's storage hosts)",
+	"SidecarStorage.SetBackupHost": "a phone's OS backup of its island; desktops hold no island in an app's backup (sidecar §18.7's storage hosts)",
 
 	// byte results cross via the buffer-out pattern, see exports_manual.go
 	"DeviceLocal.GetClientKeySeed":                           "manual export urnet_device_local_get_client_key_seed",
@@ -1158,6 +1179,13 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 		body = []string{
 			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
 			"\treturn cAddSidecarConnectedAppsListener(self, listener_on_connected_apps_changed, listener_user_data, release_user_data)",
+		}
+	case sidecarTlsSignInAddListenerCName:
+		goParams = append(goParams, "release_user_data C.urnet_sidecar_tls_sign_in_cb")
+		cParams = append(cParams, "urnet_sidecar_tls_sign_in_cb release_user_data")
+		body = []string{
+			fmt.Sprintf("\tdefer cgoGuard(%q)", cName),
+			"\treturn cAddSidecarTlsSignInListener(self, listener_on_tls_sign_in_changed, listener_user_data, release_user_data)",
 		}
 	case sidecarHarnessWorkSubscribeCName:
 		goParams = slices.Insert(goParams, len(goParams)-1, "release_user_data C."+sidecarHarnessWorkReleaseCallback)
@@ -2006,7 +2034,8 @@ func (g *gen) write() error {
 					b.WriteString("\n")
 				}
 				switch e.cName {
-				case snTopStandingAddListenerCName, sidecarConnectedAppsAddListenerCName, sidecarHarnessWorkSubscribeCName:
+				case snTopStandingAddListenerCName, sidecarConnectedAppsAddListenerCName, sidecarTlsSignInAddListenerCName,
+					sidecarHarnessWorkSubscribeCName:
 					b.WriteString(retainedListenerHeaderDoc)
 					b.WriteString("\n")
 				}

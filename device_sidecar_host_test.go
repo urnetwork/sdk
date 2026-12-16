@@ -337,13 +337,19 @@ func (self testingFixedClock) AfterFunc(timeout time.Duration, function func()) 
 	return func() bool { return true }
 }
 
-// A forwarding signer for subject in networkId, its state in force linking target, at now.
-func testingForwardingSigner(t *testing.T, networkId connect.Id, subject connect.Id, target connect.Id, now time.Time) (*sidecar.ForwardingSigner, ed25519.PublicKey) {
+// A forwarding signer for subject in networkId, its state in force linking target, at now, and its forwarding key's
+// public key: a double signing key from a fresh seed (owner decision 821).
+func testingForwardingSigner(t *testing.T, networkId connect.Id, subject connect.Id, target connect.Id, now time.Time) (*sidecar.ForwardingSigner, []byte) {
 	t.Helper()
-	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	seed := make([]byte, bridge.SigningKeySeedSize)
+	if _, err := rand.Read(seed); err != nil {
+		t.Fatal(err)
+	}
+	forwardKey, err := bridge.NewSigningKey(seed)
 	if err != nil {
 		t.Fatal(err)
 	}
+	publicKey := forwardKey.PublicKey()
 	delegationId := [32]byte{}
 	if _, err := rand.Read(delegationId[:]); err != nil {
 		t.Fatal(err)
@@ -353,9 +359,7 @@ func testingForwardingSigner(t *testing.T, networkId connect.Id, subject connect
 		SidecarId:    sidecar.Id(subject),
 		DelegationId: delegationId,
 		PublicKey:    publicKey,
-		Sign: func(message []byte) ([]byte, error) {
-			return ed25519.Sign(privateKey, message), nil
-		},
+		Sign:         forwardKey.Sign,
 		LinkTargets: func() ([]sidecar.Id, bool) {
 			return []sidecar.Id{sidecar.Id(target)}, true
 		},
@@ -402,7 +406,8 @@ func TestNotAfterCapped(t *testing.T) {
 	if delegation.GetNotAfterMs() != strictExp.UnixMilli() || !bytes.Equal(delegation.GetSubjectSidecarId(), subject.Bytes()) {
 		t.Errorf("signed until %d for %x", delegation.GetNotAfterMs(), delegation.GetSubjectSidecarId())
 	}
-	if len(signed.GetSignerId()) != 32 || !ed25519.Verify(publicKey, bridge.SignedBytes(bridge.SignedPurposeWindowDelegation, bridge.SignedType(signed.GetType()), signed.GetBody()), signed.GetSignature()) {
+	if len(signed.GetSignerId()) != 32 || !bytes.Equal(signed.GetPublicKey(), publicKey) ||
+		bridge.Verify(publicKey, bridge.SignedPurposeWindowDelegation, bridge.SignedType(signed.GetType()), signed.GetBody(), signed.GetSignature()) != nil {
 		t.Error("the delegation is not the forwarding key's under the Delegation's id")
 	}
 	if _, err := deviceForwardSignWindowDelegation(signer, networkId, testingWindowDelegation(networkId, subject, target, now.Add(200*time.Hour))); !errors.Is(err, sidecar.ErrForwardingDelegationRefused) {

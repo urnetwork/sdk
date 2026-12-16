@@ -146,7 +146,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 		"SearchAlarm": true, "RequestId": true, "Outcome": true, "SendId": true, "ApprovalId": true, "HeadAlarm": true,
 		"Evidence": true, "Erasure": true, "EvsAlarm": true, "VerifiedSince": true, "RecordAlarm": true, "BridgeAlarm": true,
 		"DnsAlarm": true, "EvsAlarmDetail": true, "Version": true, "PushId": true, "Count": true, "CtAlarm": true,
-		"MailReceiverAlarm": true, "AuthFeatures": true, "DisclosureId": true,
+		"MailReceiverAlarm": true, "AuthFeatures": true, "DisclosureId": true, "Storage": true,
 	}
 	eventType := reflect.TypeFor[sidecar.SidecarEvent]()
 	for i := 0; i < eventType.NumField(); i += 1 {
@@ -215,7 +215,7 @@ func TestEveryEventKindMaps(t *testing.T) {
 
 	// unset fields stay unset: no time reads as 1970 and no id appears from nothing
 	empty := newSidecarEventOf(&sidecar.SidecarEvent{Kind: sidecar.SidecarEventState, Generation: 1})
-	if empty.NotBeforeMillis != 0 || empty.VerifiedSinceMillis != 0 || empty.RepoId != nil || empty.Erasure != nil ||
+	if empty.NotBeforeMillis != 0 || empty.VerifiedSinceMillis != 0 || empty.RepoId != nil || empty.Erasure != nil || empty.Storage != nil ||
 		empty.FirstEvidence != nil || empty.MailReceiverAlarm != "" {
 		t.Errorf("an empty event mapped as %+v", empty)
 	}
@@ -225,6 +225,8 @@ func TestEveryEventKindMaps(t *testing.T) {
 // hold one; false for a type with none here.
 func testSetSyntheticEventField(field reflect.Value, name string) bool {
 	switch {
+	case field.Kind() == reflect.Bool:
+		field.SetBool(true)
 	case field.Kind() == reflect.String:
 		field.SetString("synthetic-" + strings.ToLower(name))
 	case field.CanInt():
@@ -302,7 +304,7 @@ func TestEveryCoreEventFieldReachesTheBoundEvent(t *testing.T) {
 			t.Errorf("the core's event's %s reaches nothing of the bound event", leaf)
 		}
 	})
-	for _, leaf := range []string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish"} {
+	for _, leaf := range []string{"MailReceiverAlarm", "CtAlarm", "Evidence[1]", "Erasure.Finish", "Storage.HolderThis", "Storage.Migration"} {
 		if !slices.Contains(leaves, leaf) {
 			t.Errorf("CONTROL FAILED: no leaf %s among %v", leaf, leaves)
 		}

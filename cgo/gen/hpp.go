@@ -1132,7 +1132,7 @@ inline void release_sidecar_harness_work(void* user_data) noexcept {
 			answer = "v"
 		}
 
-		emitTramp := func(variant string, oneshot bool) {
+		emitTramp := func(variant string, oneshot, privateResult bool) {
 			fmt.Fprintf(b, "inline %s %s_%s(%s) {\n", cRet, variant, invokeName, cSig)
 			fmt.Fprintf(b, "\tauto* f = static_cast<%s*>(user_data);\n", info.ifaceName)
 			if ret != "void" {
@@ -1153,7 +1153,11 @@ inline void release_sidecar_harness_work(void* user_data) noexcept {
 				field := cppName(snake(cm.name))
 				fmt.Fprintf(b, "\t\tif (f->%s) {\n\t\t\t%sf->%s(%s);\n\t\t}\n", field, assign, field, argList)
 			}
-			b.WriteString("\t} catch (const std::exception& e) {\n\t\tstd::fprintf(stderr, \"urnet callback error: %s\\n\", e.what());\n\t} catch (...) {\n\t}\n")
+			if privateResult {
+				b.WriteString("\t} catch (...) {\n\t\tstd::fputs(\"urnet callback failed\\n\", stderr);\n\t}\n")
+			} else {
+				b.WriteString("\t} catch (const std::exception& e) {\n\t\tstd::fprintf(stderr, \"urnet callback error: %s\\n\", e.what());\n\t} catch (...) {\n\t}\n")
+			}
 			if oneshot {
 				b.WriteString("\tdelete f;\n")
 			}
@@ -1180,9 +1184,12 @@ inline void release_sidecar_harness_work(void* user_data) noexcept {
 			b.WriteString("}\n")
 		}
 
-		emitTramp("retained", false)
+		emitTramp("retained", false, false)
 		if len(info.methods) == 1 {
-			emitTramp("oneshot", true)
+			emitTramp("oneshot", true, false)
+			if info.ifaceName == "SidecarResultCallback" {
+				emitTramp("private_oneshot", true, true)
+			}
 		}
 	}
 	b.WriteString("\n")
@@ -1306,6 +1313,18 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 `, g.hppSignature(e, class, true), e.cName, e.cName)
 		return
 	}
+	if e.cName == sidecarTlsSignInAddListenerCName {
+		fmt.Fprintf(b, `%s {
+	if (!listener) {
+		return Sub(%s(handle(), nullptr, nullptr, nullptr));
+	}
+	auto listener_fn = std::make_unique<SidecarTlsSignInListener>(std::move(listener));
+	return Sub(%s(handle(), &detail::retained_sidecar_tls_sign_in, listener_fn.release(),
+		[](void* user_data) noexcept { delete static_cast<SidecarTlsSignInListener*>(user_data); }));
+}
+`, g.hppSignature(e, class, true), e.cName, e.cName)
+		return
+	}
 	if e.cName == sidecarHarnessWorkSubscribeCName {
 		fmt.Fprintf(b, `%s {
 	if (!handle()) {
@@ -1381,6 +1400,11 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 			variant := "retained"
 			if policy == "oneshot" {
 				variant = "oneshot"
+				// The recovery callback can hand the local UI twelve secret
+				// words, which a consumer's callback exception may contain.
+				if e.cName == "urnet_sidecar_approvals_create_recovery_code" && target == "SidecarResultCallback" {
+					variant = "private_oneshot"
+				}
 			}
 			for _, cm := range p.cb.methods {
 				callArgs = append(callArgs, fmt.Sprintf("%s_fn ? &detail::%s_%s : nullptr", n, variant, trampolineName(cm)))

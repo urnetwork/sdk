@@ -1,0 +1,230 @@
+//go:build !js && !ios && !android && !sdk_mobile_bind && !sidecar_http && !ios_extension
+
+package sdk
+
+// The remote backend's programs wire against ur daemon's own (the root's program_daemon.go, which builds on desktop
+// legs alone, as this file does): the method names are the daemon's, every params decodes whole into the daemon's,
+// and over one list the local and remote backends answer List and Show alike, the daemon refusing the person's acts
+// sent unconfirmed from under a harness and taking them as the app sends them.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Each method name is the daemon's, none a Confirm method (the daemon reads Confirmed itself, under a harness alone),
+// and each params decodes into the daemon's with no field left over.
+func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
+	for own, daemon := range map[string]string{
+		sidecarControlMethodProgramList:     sidecar.DaemonMethodProgramList,
+		sidecarControlMethodProgramShow:     sidecar.DaemonMethodProgramShow,
+		sidecarControlMethodProgramFavorite: sidecar.DaemonMethodProgramFavorite,
+		sidecarControlMethodProgramStop:     sidecar.DaemonMethodProgramStop,
+		sidecarControlMethodProgramRun:      sidecar.DaemonMethodProgramRun,
+		sidecarControlMethodProgramStatus:   sidecar.DaemonMethodProgramStatus,
+		sidecarControlMethodProgramItems:    sidecar.DaemonMethodProgramItems,
+	} {
+		if own != daemon {
+			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
+		}
+	}
+	served := map[string]bool{}
+	for _, method := range sidecar.NewDaemonProgramMethods(&sidecar.DaemonProgramArgs{
+		List: func(ctx context.Context, call *sidecar.DaemonCall, network string) (*sidecar.ProgramList, error) {
+			return nil, errors.New("no list")
+		},
+	}) {
+		served[method.Name] = true
+		if method.Confirm {
+			t.Errorf("%s is a Confirm method", method.Name)
+		}
+	}
+	for _, name := range []string{sidecarControlMethodProgramList, sidecarControlMethodProgramShow,
+		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun,
+		sidecarControlMethodProgramStatus, sidecarControlMethodProgramItems} {
+		if !served[name] {
+			t.Errorf("the daemon serves no %s", name)
+		}
+	}
+	strict := func(label string, params any, into any) {
+		t.Helper()
+		data, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(into); err != nil {
+			t.Errorf("%s's params %s do not decode as the daemon's: %v", label, data, err)
+		}
+	}
+	list := &sidecar.DaemonProgramListParams{}
+	strict("list", &sidecarControlProgramListParams{Network: "n", Part: "running", Search: "nightly", Status: true}, list)
+	if list.Part != "running" || list.Search != "nightly" || !list.Status || list.Favorites {
+		t.Errorf("list's params read %+v", list)
+	}
+	strict("show", &sidecarControlProgramParams{Network: "n", Program: "p"}, &sidecar.DaemonProgramParams{})
+	on := true
+	favorite := &sidecar.DaemonProgramFavoriteParams{}
+	strict("favorite", &sidecarControlProgramFavoriteParams{Network: "n", Program: "p", Favorite: &on}, favorite)
+	if favorite.Favorite == nil || !*favorite.Favorite {
+		t.Errorf("favorite's params read %+v", favorite)
+	}
+	run := &sidecar.DaemonProgramRunParams{}
+	strict("run", &sidecarControlProgramRunParams{Network: "n", Program: "p", Inputs: map[string]string{"week": "2026-12-14"}}, run)
+	if run.Program != "p" || run.Inputs["week"] != "2026-12-14" || run.Enclave != "" {
+		t.Errorf("run's params read %+v", run)
+	}
+	status := &sidecar.DaemonProgramStatusParams{}
+	strict("status", &sidecarControlProgramStatusParams{Network: "n", Program: "p"}, status)
+	if status.Program != "p" {
+		t.Errorf("status's params read %+v", status)
+	}
+	items := &sidecar.DaemonProgramItemsParams{}
+	strict("items", &sidecarControlProgramItemsParams{Network: "n", Program: "p", Step: "s", Run: "r", State: "failed",
+		Search: "q", Cursor: "c"}, items)
+	if items.Step != "s" || items.Run != "r" || items.State != "failed" || items.Search != "q" || items.Cursor != "c" {
+		t.Errorf("items's params read %+v", items)
+	}
+}
+
+// Over one list, the local backend and the remote one through the daemon's own methods answer List and Show alike;
+// from under a harness the daemon refuses Favorite and Stop sent unconfirmed, and the remote backend sends them
+// confirmed, so they are taken.
+func TestProgramsListLocalAndOverDaemon(t *testing.T) {
+	world := newTestProgramsWorld()
+	program := world.program("Nightly review", "entry", "tester")
+	world.program("Weekly report", "entry")
+	world.card("entry", program.Id, world.self, "", sidecar.AgentStateWorking, "")
+	world.card("tester", program.Id, sidecar.NewId(), "desk2", sidecar.AgentStateWaiting, "entry")
+	world.localAgent("entry", program.Id)
+	methods := map[string]*sidecar.DaemonMethod{}
+	for _, method := range sidecar.NewDaemonProgramMethods(&sidecar.DaemonProgramArgs{
+		List: func(ctx context.Context, call *sidecar.DaemonCall, network string) (*sidecar.ProgramList, error) {
+			if network != "the paired network" {
+				return nil, errors.New("another network")
+			}
+			return world.list()
+		},
+		// the caller runs under a harness, so an act needs its confirmation
+		HarnessAncestor: func(ctx context.Context, call *sidecar.DaemonCall) bool { return true },
+	}) {
+		methods[method.Name] = method
+	}
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
+		method := methods[name]
+		if method == nil {
+			return nil, errors.New("method not found")
+		}
+		return method.Handler(ctx, &sidecar.DaemonCall{Hello: &sidecar.DaemonHello{Mode: sidecar.DaemonModeControl},
+			Params: params, Confirmed: confirmed})
+	}
+	local := world.wrapper()
+	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
+	for _, filter := range []string{"", `{"part":"running"}`, `{"part":"all","search":"WEEKLY"}`, `{"status":true}`} {
+		localJson, err := local.List(filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		remoteJson, err := remote.List(filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if localJson != remoteJson {
+			t.Fatalf("%s: the local backend answered %s, the remote one %s", filter, localJson, remoteJson)
+		}
+	}
+	localPage, err := local.Show(program.Id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	remotePage, err := remote.Show(program.Id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if localPage != remotePage {
+		t.Fatalf("Show: the local backend answered %s, the remote one %s", localPage, remotePage)
+	}
+	// the status object and a step's items answer alike on both backends, and a remote subscription hears the same
+	migrator := world.measuredAgent("migrator", program.Id, sidecar.AgentStateWorking)
+	query := `{"step":"migrate","run":"` + migrator.RunId.String() + `"}`
+	localStatus, err := local.Status(program.Id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteStatus, err := remote.Status(program.Id.String())
+	if err != nil || localStatus != remoteStatus || !strings.Contains(localStatus, `"v":1`) {
+		t.Fatalf("Status: the local backend answered %s, the remote one %s, %v", localStatus, remoteStatus, err)
+	}
+	localItems, err := local.Items(program.Id.String(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteItems, err := remote.Items(program.Id.String(), query)
+	if err != nil || localItems != remoteItems {
+		t.Fatalf("Items: the local backend answered %s, the remote one %s, %v", localItems, remoteItems, err)
+	}
+	absent := `{"step":"absent","run":"` + migrator.RunId.String() + `"}`
+	if _, err := remote.Items(program.Id.String(), absent); err == nil || err.Error() != "no such step" {
+		t.Fatalf("Items of an absent step over the daemon: %v", err)
+	}
+	listener := newTestProgramStatusListener()
+	sub, err := remote.Subscribe(program.Id.String(), listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heard := ""
+	select {
+	case heard = <-listener.heard:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("the remote subscription heard nothing")
+	}
+	sub.Close()
+	if heard != localStatus {
+		t.Fatalf("the remote subscription heard %s, the local Status answered %s", heard, localStatus)
+	}
+
+	// sent unconfirmed from under a harness, the daemon refuses the person's acts
+	on := true
+	for _, act := range []struct {
+		method string
+		params any
+	}{
+		{method: sidecarControlMethodProgramFavorite, params: &sidecarControlProgramFavoriteParams{Network: "the paired network",
+			Program: program.Id.String(), Favorite: &on}},
+		{method: sidecarControlMethodProgramStop, params: &sidecarControlProgramParams{Network: "the paired network",
+			Program: program.Id.String()}},
+	} {
+		err := daemon.call(context.Background(), act.method, act.params, false, nil)
+		if err == nil || err.Error() != sidecar.ErrProgramPersonAct.Error() {
+			t.Errorf("%s unconfirmed: %v", act.method, err)
+		}
+	}
+	world.stateLock.Lock()
+	putCount, abortCount := len(world.puts), len(world.aborted)
+	world.stateLock.Unlock()
+	if putCount != 0 || abortCount != 0 {
+		t.Fatalf("an unconfirmed act was taken: %d puts, %d aborts", putCount, abortCount)
+	}
+	// the remote backend sends them as the person's
+	if err := remote.Favorite(program.Id.String(), true); err != nil {
+		t.Errorf("Favorite: %v", err)
+	}
+	if err := remote.Stop(program.Id.String()); err != nil {
+		t.Errorf("Stop: %v", err)
+	}
+	world.stateLock.Lock()
+	putCount, abortCount = len(world.puts), len(world.aborted)
+	world.stateLock.Unlock()
+	if putCount != 1 || abortCount != 1 {
+		t.Fatalf("the confirmed acts: %d puts, %d aborts", putCount, abortCount)
+	}
+}

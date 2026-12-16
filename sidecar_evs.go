@@ -104,12 +104,20 @@ const (
 	sidecarEvsCodeUnavailable       = "EVS_UNAVAILABLE"
 	sidecarEvsCodePathConflict      = "EVS_PATH_CONFLICT"
 	sidecarEvsCodeReadStale         = "EVS_READ_STALE"
+	// On Community, the store's holder is another device that cannot be reached now (D-SDK-37): the message is the
+	// holder's config device name, which the app shows as "on <holder>, offline", reading again once a storage event
+	// says it is back.
+	sidecarEvsCodeHolderOffline = "EVS_HOLDER_OFFLINE"
 	// The repo's prefix write rules hold the path (DESIGN-DETAILS 16.2.7, 16.2.5, 8.2.8; §18.5's {path, detail}): the
 	// message carries the detail, one of refused, pending, update, depth, unavailable, base and tag, and the result's
 	// Value the path the rules hold, the first file outside the device's prefixes for base and tag, empty where there
 	// is none to name. The path is the caller's own and goes into no log (I-13).
 	sidecarEvsCodePrefixRule = "EVS_PREFIX_RULE"
 )
+
+// Write's Value for a push the write queue holds while the store's holder is away (D-SDK-37; §18.5's Write), a format
+// value apps read; it lands once the holder is back, a newer version there answering PATH_CONFLICT as evs_conflict.
+const sidecarEvsValueQueued = "queued"
 
 // The kinds CreateRepo takes, as §11.12 names them: the ones an app makes for a person. Owner-bound kinds and the
 // network's own repos are made by their components' flows.
@@ -502,6 +510,9 @@ func sidecarEvsCodeOf(err error) string {
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return sidecarEvsCodeUnavailable
 	}
+	if _, offline := sidecar.EvsHolderOfflineOf(err); offline {
+		return sidecarEvsCodeHolderOffline
+	}
 	if code := sidecarEvsFormat2CodeOf(err); code != "" {
 		return code
 	}
@@ -535,6 +546,10 @@ func sidecarEvsCodeOf(err error) string {
 func sidecarEvsMessageOf(err error) string {
 	if errors.Is(err, sidecar.ErrEvsErased) {
 		return "this version was erased"
+	}
+	if offline, ok := sidecar.EvsHolderOfflineOf(err); ok && offline.Holder != "" {
+		// the holder's name alone, which the app shows as "on <holder>, offline" (D-SDK-37); never its id
+		return offline.Holder
 	}
 	return err.Error()
 }
@@ -581,7 +596,7 @@ func sidecarEvsResultOf(value string, err error) *SidecarResult {
 	if err != nil && result.Code == "" {
 		result.Code = sidecarEvsCodeOf(err)
 	}
-	if result.Code == sidecarEvsCodeErased {
+	if result.Code == sidecarEvsCodeErased || result.Code == sidecarEvsCodeHolderOffline {
 		result.Message = sidecarEvsMessageOf(err)
 	}
 	if err != nil && result.Code == sidecarEvsCodePrefixRule {
@@ -624,7 +639,8 @@ func (self *sidecarEvsBoundedBuffer) Write(p []byte) (int, error) {
 func (self *SidecarEvs) ReadHead(repoId *Id, path string, callback SidecarBytesCallback) {
 	trace(func() {
 		sidecarEvsAnswer(func() *SidecarBytes {
-			return self.read(repoId, &sidecar.EvsReadArgs{Path: path}, self.backend.ReadHead)
+			// away from the holder, content the cache lacks answers EVS_HOLDER_OFFLINE at once, never waits (D-SDK-37)
+			return self.read(repoId, &sidecar.EvsReadArgs{Path: path, NoWait: true}, self.backend.ReadHead)
 		}, connect.ApiCallback[*SidecarBytes](callback))
 	})
 }
@@ -640,7 +656,7 @@ func (self *SidecarEvs) ReadVersion(repoId *Id, path string, version int64, call
 			if version < 1 {
 				return &SidecarBytes{Code: sidecarEvsCodeInvalid, Message: fmt.Sprintf("version %d names no version: the first is 1", version)}
 			}
-			return self.read(repoId, &sidecar.EvsReadArgs{Path: path, Version: uint64(version)}, self.backend.ReadVersion)
+			return self.read(repoId, &sidecar.EvsReadArgs{Path: path, Version: uint64(version), NoWait: true}, self.backend.ReadVersion)
 		}, connect.ApiCallback[*SidecarBytes](callback))
 	})
 }
@@ -786,6 +802,10 @@ func (self *SidecarEvs) Write(repoId *Id, path string, data []byte, versioning s
 			})
 			if err != nil {
 				return sidecarEvsResultOf("", err)
+			}
+			if result.Queued != nil {
+				// the holder is away: the write queue holds the push until it is back (D-SDK-37)
+				return sidecarEvsResultOf(sidecarEvsValueQueued, nil)
 			}
 			return sidecarEvsResultOf(strconv.FormatUint(result.PathVersion, 10), nil)
 		}, connect.ApiCallback[*SidecarResult](callback))

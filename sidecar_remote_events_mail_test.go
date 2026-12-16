@@ -110,7 +110,7 @@ func TestRemoteMailReceiverAlarmReachesTheListener(t *testing.T) {
 	}
 }
 
-// Sets every field of value, a struct of the daemon's wire, to a value other than its zero, and every field of each
+// Sets every field of value, a struct of either side of the daemon wire, to a value other than its zero, and every field of each
 // struct it points to. A field of a type with no value here fails the test, so a field of a new type is named here
 // before anything passes over it.
 func testSetEveryDaemonField(t *testing.T, value reflect.Value) {
@@ -131,6 +131,8 @@ func testSetEveryDaemonField(t *testing.T, value reflect.Value) {
 			field.SetBytes([]byte{byte(i), 1})
 		case field.Type() == reflect.TypeFor[sidecar.Id]():
 			field.Set(reflect.ValueOf(sidecar.NewId()))
+		case field.Type() == reflect.TypeFor[*Id]():
+			field.Set(reflect.ValueOf(NewId()))
 		case field.Type() == reflect.TypeFor[*sidecar.Id]():
 			id := sidecar.NewId()
 			field.Set(reflect.ValueOf(&id))
@@ -144,13 +146,14 @@ func testSetEveryDaemonField(t *testing.T, value reflect.Value) {
 }
 
 // The remote backend's ring event reads every field of the daemon's DaemonEvent under the daemon's own name: a daemon
-// event with every field set, its erasure's too, crosses into it with unknown fields refused and comes back as the
+// event with every field set, its erasure and storage included, crosses into it with unknown fields refused and comes back as the
 // same json. A field the core adds to the daemon's event fails here until the remote backend reads it, as
 // mail_receiver_alarm would have.
 func TestRemoteControlEventReadsEveryDaemonField(t *testing.T) {
 	daemon := &sidecar.DaemonEvent{}
 	testSetEveryDaemonField(t, reflect.ValueOf(daemon).Elem())
-	if daemon.MailReceiverAlarm == "" || daemon.Erasure == nil || daemon.Erasure.FinishMs == 0 {
+	if daemon.MailReceiverAlarm == "" || daemon.Erasure == nil || daemon.Erasure.FinishMs == 0 ||
+		daemon.Storage == nil || daemon.Storage.HolderId == nil || !daemon.Storage.PairingPending {
 		t.Fatalf("CONTROL FAILED: the daemon's event %+v", daemon)
 	}
 	first, err := json.Marshal(daemon)
