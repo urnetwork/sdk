@@ -26537,6 +26537,34 @@ func urnet_post_quantum_identity_view_controller_stop(self C.uint64_t) {
 	self_.Stop()
 }
 
+//export urnet_pro_ending_banner_shows
+func urnet_pro_ending_banner_shows(ending *C.char, cryptoTermNoticeOnScreen C.bool, nowMillis C.int64_t) C.bool {
+	defer cgoGuard("urnet_pro_ending_banner_shows")
+	var ending_ *sdk.ProEndingStatus
+	if ending != nil {
+		ending_ = &sdk.ProEndingStatus{}
+		if !goJson(ending, ending_, "urnet_pro_ending_banner_shows") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.ProEndingBannerShows(ending_, bool(cryptoTermNoticeOnScreen), int64(nowMillis))
+	return C.bool(r0)
+}
+
+//export urnet_pro_ending_notification_due
+func urnet_pro_ending_notification_due(ending *C.char, nowMillis C.int64_t) C.bool {
+	defer cgoGuard("urnet_pro_ending_notification_due")
+	var ending_ *sdk.ProEndingStatus
+	if ending != nil {
+		ending_ = &sdk.ProEndingStatus{}
+		if !goJson(ending, ending_, "urnet_pro_ending_notification_due") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.ProEndingNotificationDue(ending_, int64(nowMillis))
+	return C.bool(r0)
+}
+
 //export urnet_pro_features_notice_tracker_dismiss
 func urnet_pro_features_notice_tracker_dismiss(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_pro_features_notice_tracker_dismiss")
@@ -30058,6 +30086,20 @@ func urnet_subscription_state_tracker_get_payment_failed_notice(self C.uint64_t)
 		return nil
 	}
 	return cJson(r0, "urnet_subscription_state_tracker_get_payment_failed_notice")
+}
+
+//export urnet_subscription_state_tracker_get_pro_ending
+func urnet_subscription_state_tracker_get_pro_ending(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_pro_ending")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_pro_ending")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProEnding()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_pro_ending")
 }
 
 //export urnet_subscription_state_tracker_get_state

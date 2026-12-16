@@ -1899,6 +1899,7 @@ module URnetwork
       attach_function :urnet_subscription_state_tracker_add_subscription_state_listener, [:uint64, :urnet_subscription_state_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_subscription_state_tracker_close, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_state_tracker_get_payment_failed_notice, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_state_tracker_get_pro_ending, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_get_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_get_trial_status, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_refresh, [:uint64], :void, blocking: true
@@ -2235,6 +2236,8 @@ module URnetwork
       attach_function :urnet_points_leaderboard_key_of, [:string], :pointer, blocking: true
       attach_function :urnet_points_leaderboard_scroll_label, [:int64, :int64], :pointer, blocking: true
       attach_function :urnet_points_to_nano_points, [:double], :int64, blocking: true
+      attach_function :urnet_pro_ending_banner_shows, [:string, :bool, :int64], :bool, blocking: true
+      attach_function :urnet_pro_ending_notification_due, [:string, :int64], :bool, blocking: true
       attach_function :urnet_pro_features_status_for, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_email_problem, [:string], :pointer, blocking: true
       attach_function :urnet_product_updates_set_result_error, [:string], :pointer, blocking: true

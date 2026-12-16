@@ -854,6 +854,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_AUTO "auto"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_MANUAL "manual"
 #define URNET_PROXY_UNIQUE_EXIT_REPLACE_STRICT "strict"
+#define URNET_PRO_ENDING_BODY "pro_ending_body"
+#define URNET_PRO_ENDING_TITLE "pro_ending_title"
 #define URNET_PRO_FEATURES_ERROR_LOAD_FAILED "load_failed"
 #define URNET_PRO_FEATURES_ERROR_NONE ""
 #define URNET_PRO_FEATURES_ERROR_SIGN_IN_REQUIRED "sign_in_required"
@@ -3619,6 +3621,7 @@ bool urnet_subscription_pro_tracker_set_jwt(uint64_t self, const char* by_jwt);
 uint64_t urnet_subscription_state_tracker_add_subscription_state_listener(uint64_t self, urnet_subscription_state_cb listener_subscription_state_changed, void* listener_user_data);
 void urnet_subscription_state_tracker_close(uint64_t self);
 char* urnet_subscription_state_tracker_get_payment_failed_notice(uint64_t self);
+char* urnet_subscription_state_tracker_get_pro_ending(uint64_t self);
 char* urnet_subscription_state_tracker_get_state(uint64_t self);
 char* urnet_subscription_state_tracker_get_trial_status(uint64_t self);
 void urnet_subscription_state_tracker_refresh(uint64_t self);
@@ -3973,6 +3976,8 @@ char* urnet_play_purchase_report_outcome(const char* status, bool linked_to_acco
 char* urnet_points_leaderboard_key_of(const char* row_json);
 char* urnet_points_leaderboard_scroll_label(int64_t rank, int64_t total);
 int64_t urnet_points_to_nano_points(double points);
+bool urnet_pro_ending_banner_shows(const char* ending_json, bool crypto_term_notice_on_screen, int64_t now_millis);
+bool urnet_pro_ending_notification_due(const char* ending_json, int64_t now_millis);
 char* urnet_pro_features_status_for(const char* result_json);
 char* urnet_product_updates_email_problem(const char* email);
 char* urnet_product_updates_set_result_error(const char* result_json);
@@ -7101,6 +7106,14 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   estimate: boolean
  */
 
+/* ProEndingStatus (json):
+ *   Store: string
+ *   EndTimeMillis: number
+ *   NoticeTimeMillis: number
+ *   Crypto: boolean
+ *   NotificationAllowed: boolean
+ */
+
 /* ProFeaturesSnapshot (json):
  *   Status: ProFeaturesStatus | null
  *   MainPrompt: string
@@ -8814,6 +8827,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   PaymentFailed: PaymentFailedNotice | null
  *   Trial: TrialStatus | null
  *   TrialKnown: boolean
+ *   ProEnding: ProEndingStatus | null
  */
 
 /* SubscriptionTrial (json):

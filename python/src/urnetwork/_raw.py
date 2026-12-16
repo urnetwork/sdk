@@ -3500,6 +3500,8 @@ def bind(lib):
     lib.urnet_subscription_state_tracker_close.restype = None
     lib.urnet_subscription_state_tracker_get_payment_failed_notice.argtypes = [c_uint64]
     lib.urnet_subscription_state_tracker_get_payment_failed_notice.restype = c_void_p
+    lib.urnet_subscription_state_tracker_get_pro_ending.argtypes = [c_uint64]
+    lib.urnet_subscription_state_tracker_get_pro_ending.restype = c_void_p
     lib.urnet_subscription_state_tracker_get_state.argtypes = [c_uint64]
     lib.urnet_subscription_state_tracker_get_state.restype = c_void_p
     lib.urnet_subscription_state_tracker_get_trial_status.argtypes = [c_uint64]
@@ -4172,6 +4174,10 @@ def bind(lib):
     lib.urnet_points_leaderboard_scroll_label.restype = c_void_p
     lib.urnet_points_to_nano_points.argtypes = [c_double]
     lib.urnet_points_to_nano_points.restype = c_int64
+    lib.urnet_pro_ending_banner_shows.argtypes = [c_char_p, c_bool, c_int64]
+    lib.urnet_pro_ending_banner_shows.restype = c_bool
+    lib.urnet_pro_ending_notification_due.argtypes = [c_char_p, c_int64]
+    lib.urnet_pro_ending_notification_due.restype = c_bool
     lib.urnet_pro_features_status_for.argtypes = [c_char_p]
     lib.urnet_pro_features_status_for.restype = c_void_p
     lib.urnet_product_updates_email_problem.argtypes = [c_char_p]
