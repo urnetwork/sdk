@@ -29,7 +29,9 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"math"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -124,6 +126,59 @@ const (
 	memoryBrakeRestoreStep
 	memoryBrakeRelease
 )
+
+func (self memoryBrakeTransition) String() string {
+	switch self {
+	case memoryBrakeEngage:
+		return "engage"
+	case memoryBrakeRestoreStep:
+		return "restore-step"
+	case memoryBrakeRelease:
+		return "release"
+	default:
+		return "none"
+	}
+}
+
+// The brake keeps its last transitions for a host's diagnostics (the
+// Android iOS surrogate's MemoryBrakeJson), so a run reads when it engaged
+// and released rather than inferring it from the footprint. It changes
+// state a few times a minute at most, and only a transition writes here.
+const memoryBrakeEventCapacity = 64
+
+// One transition of the brake: when it was, the footprint sample that made
+// it, and the transfer root's total after it.
+type memoryBrakeEvent struct {
+	// 1 for the brake's first transition, and so on
+	Sequence           int64  `json:"sequence"`
+	Transition         string `json:"transition"`
+	State              string `json:"state"`
+	UnixMillis         int64  `json:"unix_millis"`
+	FootprintByteCount int64  `json:"footprint_bytes"`
+	RootByteCount      int64  `json:"root_bytes"`
+	// the restore step this transition took (1 to RestoreStepCount), zero
+	// for an engage
+	RestoreStep int `json:"restore_step"`
+}
+
+// The brake's state and history: its thresholds, the root's total now and
+// in full, how often it engaged, took a restore step and released, and its
+// last memoryBrakeEventCapacity transitions, oldest first. A device without
+// a brake reports enabled false and nothing else.
+type memoryBrakeReport struct {
+	Enabled           bool               `json:"enabled"`
+	State             string             `json:"state"`
+	EngageByteCount   int64              `json:"engage_bytes"`
+	ReleaseByteCount  int64              `json:"release_bytes"`
+	RootByteCount     int64              `json:"root_bytes"`
+	RootFullByteCount int64              `json:"root_full_bytes"`
+	EngageCount       int64              `json:"engage_count"`
+	RestoreStepCount  int64              `json:"restore_step_count"`
+	ReleaseCount      int64              `json:"release_count"`
+	TransitionCount   int64              `json:"transition_count"`
+	DroppedEventCount int64              `json:"dropped_event_count"`
+	Events            []memoryBrakeEvent `json:"events"`
+}
 
 // The brake's decisions, from samples and their times alone, so tests drive
 // it with exact times. Not safe for concurrent use: the brake's goroutine
@@ -242,6 +297,13 @@ type memoryBrake struct {
 
 	state       atomic.Uint32
 	engageCount atomic.Int64
+
+	// the transitions, written on the brake's goroutine and read by reports
+	eventLock        sync.Mutex
+	events           [memoryBrakeEventCapacity]memoryBrakeEvent
+	transitionCount  int64
+	restoreStepCount int64
+	releaseCount     int64
 }
 
 type memoryBrakeSource struct {
@@ -317,6 +379,7 @@ func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
 	self.state.Store(uint32(self.core.state))
 	rootByteCount := ByteCount(math.Ceil(float64(self.rootByteCount) * self.core.rootFraction()))
 	self.root.SetTotalByteCount(rootByteCount)
+	self.recordTransition(transition, now, byteCount, rootByteCount)
 	switch transition {
 	case memoryBrakeEngage:
 		self.engageCount.Add(1)
@@ -340,6 +403,85 @@ func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
 			rootByteCount,
 		)
 	}
+}
+
+// Keeps one transition in the bounded history. Runs on the brake's goroutine,
+// after the transition's state and root total are set.
+func (self *memoryBrake) recordTransition(transition memoryBrakeTransition, now time.Time, byteCount ByteCount, rootByteCount ByteCount) {
+	self.eventLock.Lock()
+	defer self.eventLock.Unlock()
+	self.transitionCount += 1
+	switch transition {
+	case memoryBrakeRestoreStep:
+		self.restoreStepCount += 1
+	case memoryBrakeRelease:
+		self.restoreStepCount += 1
+		self.releaseCount += 1
+	}
+	event := memoryBrakeEvent{
+		Sequence:           self.transitionCount,
+		Transition:         transition.String(),
+		State:              self.core.state.String(),
+		UnixMillis:         now.UnixMilli(),
+		FootprintByteCount: byteCount,
+		RootByteCount:      rootByteCount,
+	}
+	if transition != memoryBrakeEngage {
+		// the release is the last restore step; the core has reset its count
+		event.RestoreStep = max(1, self.settings.RestoreStepCount)
+		if transition == memoryBrakeRestoreStep {
+			event.RestoreStep = self.core.restoreStep
+		}
+	}
+	self.events[(self.transitionCount-1)%memoryBrakeEventCapacity] = event
+}
+
+// The brake's report (memoryBrakeReport). Safe for concurrent use; a nil
+// brake, a device whose settings leave it off, reports enabled false.
+func (self *memoryBrake) report() memoryBrakeReport {
+	if self == nil {
+		return memoryBrakeReport{State: "off", Events: []memoryBrakeEvent{}}
+	}
+	report := memoryBrakeReport{
+		Enabled:           true,
+		State:             memoryBrakeState(self.state.Load()).String(),
+		EngageByteCount:   self.settings.EngageByteCount,
+		ReleaseByteCount:  self.core.releaseByteCount(),
+		RootByteCount:     self.root.TotalByteCount(),
+		RootFullByteCount: self.rootByteCount,
+		EngageCount:       self.engageCount.Load(),
+	}
+	self.eventLock.Lock()
+	defer self.eventLock.Unlock()
+	report.TransitionCount = self.transitionCount
+	report.RestoreStepCount = self.restoreStepCount
+	report.ReleaseCount = self.releaseCount
+	kept := min(self.transitionCount, memoryBrakeEventCapacity)
+	report.DroppedEventCount = self.transitionCount - kept
+	report.Events = make([]memoryBrakeEvent, 0, kept)
+	for sequence := self.transitionCount - kept + 1; sequence <= self.transitionCount; sequence += 1 {
+		report.Events = append(report.Events, self.events[(sequence-1)%memoryBrakeEventCapacity])
+	}
+	return report
+}
+
+// The brake's state now: released, engaged or restoring, or off for a
+// device without a brake. One atomic read.
+func (self *memoryBrake) stateName() string {
+	if self == nil {
+		return "off"
+	}
+	return memoryBrakeState(self.state.Load()).String()
+}
+
+// The device's brake report as one JSON object (memoryBrakeReport), for the
+// Android surrogate's diagnostics (MemoryBrakeJson).
+func (self *DeviceLocal) memoryBrakeJson() string {
+	encoded, err := json.Marshal(self.memoryBrake.report())
+	if err != nil {
+		return "{}"
+	}
+	return string(encoded)
 }
 
 // The brake's state and how often it has engaged, for diagnostics and tests.
