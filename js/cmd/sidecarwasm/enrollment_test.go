@@ -16,8 +16,6 @@ import (
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
 	"github.com/urnetwork/sidecar"
-
-	"github.com/urnetwork/sdk/js/sidecarworker"
 )
 
 type pageFixtureRoundTrip func(*http.Request) (*http.Response, error)
