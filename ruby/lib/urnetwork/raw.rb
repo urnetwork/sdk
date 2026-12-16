@@ -1813,12 +1813,14 @@ module URnetwork
       attach_function :urnet_sidecar_harness_work_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_work_subscribe, [:uint64, :urnet_sidecar_harness_work_cb, :pointer, :urnet_sidecar_harness_work_release_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_listeners_add_listener, [:uint64, :urnet_sidecar_listeners_on_listeners_changed_cb, :urnet_sidecar_listeners_on_ui_request_cb, :pointer, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_listeners_add_rule, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_listeners_confirm, [:uint64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_listeners_hide, [:uint64, :int64, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_listeners_hide_device, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_listeners_label, [:uint64, :int64, :string, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_listeners_list, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_listeners_map, [:uint64, :string, :int64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_listeners_plan_rule, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_listeners_refresh, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_mail_book, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_mail_burn, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true

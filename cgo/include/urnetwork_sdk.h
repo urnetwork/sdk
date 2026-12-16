@@ -3501,12 +3501,14 @@ uint64_t urnet_sidecar_harness_work_subscribe(uint64_t self, urnet_sidecar_harne
 /* ----- SidecarListeners ----- */
 
 uint64_t urnet_sidecar_listeners_add_listener(uint64_t self, urnet_sidecar_listeners_on_listeners_changed_cb listener_on_listeners_changed, urnet_sidecar_listeners_on_ui_request_cb listener_on_ui_request, void* listener_user_data, char** out_error);
+char* urnet_sidecar_listeners_add_rule(uint64_t self, const char* plan_id, char** out_error);
 bool urnet_sidecar_listeners_confirm(uint64_t self, char** out_error);
 bool urnet_sidecar_listeners_hide(uint64_t self, int64_t port, const char* proto, bool on, char** out_error);
 bool urnet_sidecar_listeners_hide_device(uint64_t self, bool on, char** out_error);
 bool urnet_sidecar_listeners_label(uint64_t self, int64_t port, const char* proto, const char* text, const char* service_type, char** out_error);
 char* urnet_sidecar_listeners_list(uint64_t self, const char* options_json, char** out_error);
 bool urnet_sidecar_listeners_map(uint64_t self, const char* sidecar_id, int64_t port, const char* proto, char** out_error);
+char* urnet_sidecar_listeners_plan_rule(uint64_t self, const char* entry_json, char** out_error);
 bool urnet_sidecar_listeners_refresh(uint64_t self, const char* sidecar_id, char** out_error);
 
 /* ----- SidecarMail ----- */

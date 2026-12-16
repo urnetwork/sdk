@@ -33950,12 +33950,14 @@ public:
 	SidecarListeners() = default;
 	explicit SidecarListeners(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarListenersListener listener) const;
+	std::string addRule(const std::string& plan_id) const;
 	void confirm() const;
 	void hide(int64_t port, const std::string& proto, bool on) const;
 	void hideDevice(bool on) const;
 	void label(int64_t port, const std::string& proto, const std::string& text, const std::string& service_type) const;
 	std::string list(const std::string& options_json) const;
 	void map(const std::string& sidecar_id, int64_t port, const std::string& proto) const;
+	std::string planRule(const std::string& entry_json) const;
 	void refresh(const std::string& sidecar_id) const;
 };
 
@@ -52528,6 +52530,14 @@ inline Sub SidecarListeners::addListener(SidecarListenersListener listener) cons
 	}
 	return r;
 }
+inline std::string SidecarListeners::addRule(const std::string& plan_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_listeners_add_rule(handle(), plan_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarListeners::confirm() const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_listeners_confirm(handle(), &err_c);
@@ -52585,6 +52595,14 @@ inline void SidecarListeners::map(const std::string& sidecar_id, int64_t port, c
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_listeners_map failed");
 	}
+}
+inline std::string SidecarListeners::planRule(const std::string& entry_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_listeners_plan_rule(handle(), entry_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline void SidecarListeners::refresh(const std::string& sidecar_id) const {
 	char* err_c = nullptr;
