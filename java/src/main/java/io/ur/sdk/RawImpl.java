@@ -1812,6 +1812,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_get_memory_stats();
     Pointer urnet_get_recommended_dns_resolver_settings(String a0);
     Pointer urnet_get_regional_dns_servers();
+    long urnet_get_total_runtime_byte_count();
     Pointer urnet_get_tunnel_capture_routes_ipv4();
     Pointer urnet_get_tunnel_capture_routes_ipv6();
     Pointer urnet_get_tunnel_excluded_routes_ipv4();
@@ -1989,6 +1990,7 @@ public final class RawImpl implements Raw {
     void urnet_set_egress_interface_index(long a0, long a1);
     byte urnet_set_extender_network_client_enabled(byte a0);
     void urnet_set_extender_store_read_only(byte a0);
+    byte urnet_set_ios_memory_policy_for_testing(byte a0);
     byte urnet_set_log_dir(String a0, PointerByReference a1);
     byte urnet_set_log_dir_for_process(String a0, String a1, PointerByReference a2);
     byte urnet_set_log_verbosity(long a0, PointerByReference a1);
@@ -3873,6 +3875,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_get_memory_stats() { return part5.urnet_get_memory_stats(); }
   public Pointer urnet_get_recommended_dns_resolver_settings(String a0) { return part5.urnet_get_recommended_dns_resolver_settings(a0); }
   public Pointer urnet_get_regional_dns_servers() { return part5.urnet_get_regional_dns_servers(); }
+  public long urnet_get_total_runtime_byte_count() { return part5.urnet_get_total_runtime_byte_count(); }
   public Pointer urnet_get_tunnel_capture_routes_ipv4() { return part5.urnet_get_tunnel_capture_routes_ipv4(); }
   public Pointer urnet_get_tunnel_capture_routes_ipv6() { return part5.urnet_get_tunnel_capture_routes_ipv6(); }
   public Pointer urnet_get_tunnel_excluded_routes_ipv4() { return part5.urnet_get_tunnel_excluded_routes_ipv4(); }
@@ -4048,6 +4051,7 @@ public final class RawImpl implements Raw {
   public void urnet_set_egress_interface_index(long a0, long a1) { part6.urnet_set_egress_interface_index(a0, a1); }
   public byte urnet_set_extender_network_client_enabled(byte a0) { return part6.urnet_set_extender_network_client_enabled(a0); }
   public void urnet_set_extender_store_read_only(byte a0) { part6.urnet_set_extender_store_read_only(a0); }
+  public byte urnet_set_ios_memory_policy_for_testing(byte a0) { return part6.urnet_set_ios_memory_policy_for_testing(a0); }
   public byte urnet_set_log_dir(String a0, PointerByReference a1) { return part6.urnet_set_log_dir(a0, a1); }
   public byte urnet_set_log_dir_for_process(String a0, String a1, PointerByReference a2) { return part6.urnet_set_log_dir_for_process(a0, a1, a2); }
   public byte urnet_set_log_verbosity(long a0, PointerByReference a1) { return part6.urnet_set_log_verbosity(a0, a1); }

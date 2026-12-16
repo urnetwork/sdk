@@ -20347,6 +20347,13 @@ func urnet_get_regional_dns_servers() *C.char {
 	return cJson(r0, "urnet_get_regional_dns_servers")
 }
 
+//export urnet_get_total_runtime_byte_count
+func urnet_get_total_runtime_byte_count() C.int64_t {
+	defer cgoGuard("urnet_get_total_runtime_byte_count")
+	r0 := sdk.GetTotalRuntimeByteCount()
+	return C.int64_t(r0)
+}
+
 //export urnet_get_tunnel_capture_routes_ipv4
 func urnet_get_tunnel_capture_routes_ipv4() *C.char {
 	defer cgoGuard("urnet_get_tunnel_capture_routes_ipv4")
@@ -28799,6 +28806,13 @@ func urnet_set_extender_network_client_enabled(enabled C.bool) C.bool {
 func urnet_set_extender_store_read_only(readOnly C.bool) {
 	defer cgoGuard("urnet_set_extender_store_read_only")
 	sdk.SetExtenderStoreReadOnly(bool(readOnly))
+}
+
+//export urnet_set_ios_memory_policy_for_testing
+func urnet_set_ios_memory_policy_for_testing(enabled C.bool) C.bool {
+	defer cgoGuard("urnet_set_ios_memory_policy_for_testing")
+	r0 := sdk.SetIosMemoryPolicyForTesting(bool(enabled))
+	return C.bool(r0)
 }
 
 //export urnet_set_log_dir

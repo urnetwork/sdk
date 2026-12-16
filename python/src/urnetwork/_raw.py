@@ -3887,6 +3887,8 @@ def bind(lib):
     lib.urnet_get_recommended_dns_resolver_settings.restype = c_void_p
     lib.urnet_get_regional_dns_servers.argtypes = []
     lib.urnet_get_regional_dns_servers.restype = c_void_p
+    lib.urnet_get_total_runtime_byte_count.argtypes = []
+    lib.urnet_get_total_runtime_byte_count.restype = c_int64
     lib.urnet_get_tunnel_capture_routes_ipv4.argtypes = []
     lib.urnet_get_tunnel_capture_routes_ipv4.restype = c_void_p
     lib.urnet_get_tunnel_capture_routes_ipv6.argtypes = []
@@ -4237,6 +4239,8 @@ def bind(lib):
     lib.urnet_set_extender_network_client_enabled.restype = c_bool
     lib.urnet_set_extender_store_read_only.argtypes = [c_bool]
     lib.urnet_set_extender_store_read_only.restype = None
+    lib.urnet_set_ios_memory_policy_for_testing.argtypes = [c_bool]
+    lib.urnet_set_ios_memory_policy_for_testing.restype = c_bool
     lib.urnet_set_log_dir.argtypes = [c_char_p, POINTER(c_void_p)]
     lib.urnet_set_log_dir.restype = c_bool
     lib.urnet_set_log_dir_for_process.argtypes = [c_char_p, c_char_p, POINTER(c_void_p)]
