@@ -133,7 +133,20 @@ func TestProgramsPageLegListAndRun(t *testing.T) {
 	trusted := pageProgramsTestProgram("Weekly summary", true)
 	untrusted := pageProgramsTestProgram("Imported digest", false)
 	store := newPageProgramsTestStore(trusted, untrusted)
-	list, err := sidecar.NewProgramList(&sidecar.ProgramListSources{Definitions: store.definitions,
+	// the page's Harness's agents, each with the program the test started it for, as the Sidecar's list reads them
+	var startedLock sync.Mutex
+	startedFor := map[sidecar.Id]sidecar.Id{}
+	localAgents := func() ([]*sidecar.ProgramLocalAgent, error) {
+		startedLock.Lock()
+		defer startedLock.Unlock()
+		agents := []*sidecar.ProgramLocalAgent{}
+		for _, agent := range harness.Agents() {
+			agents = append(agents, &sidecar.ProgramLocalAgent{AgentId: agent.Id(), Name: agent.Name(), Program: startedFor[agent.Id()],
+				Running: agent.Running(), Abort: agent.Abort, RunId: agent.Run().Id()})
+		}
+		return agents, nil
+	}
+	list, err := sidecar.NewProgramList(&sidecar.ProgramListSources{Definitions: store.definitions, LocalAgents: localAgents,
 		Tagged: func() bool { return false }, SidecarId: sidecar.NewId()}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -163,6 +176,9 @@ func TestProgramsPageLegListAndRun(t *testing.T) {
 		started.Program != trusted.Id || started.Name == "" || started.Model != pageHarnessTestModel || started.Tainted {
 		t.Fatalf("program_run: %v %+v", reply, started)
 	}
+	startedLock.Lock()
+	startedFor[started.Agent] = trusted.Id
+	startedLock.Unlock()
 	events := pageHarnessTestUntil(t, messages, started.Agent.String(), "agent_settled")
 	if len(events) == 0 || router.calls < 1 || runs.Tainted(started.Run) {
 		t.Fatalf("the run in the page's Harness: %d events, %d model calls, tainted %v", len(events), router.calls, runs.Tainted(started.Run))
@@ -180,8 +196,11 @@ func TestProgramsPageLegListAndRun(t *testing.T) {
 	if reply := pageProgramsTestCall(t, entries, `{"id":"s1","op":"program_show","program":"`+trusted.Id.String()+`"}`, page); reply["ok"] != true {
 		t.Fatalf("program_show: %v", reply)
 	}
-	if reply := pageProgramsTestCall(t, entries, `{"id":"s2","op":"program_stop","program":"`+trusted.Id.String()+`"}`, nil); reply["ok"] != true {
-		t.Fatalf("program_stop: %v", reply)
+	// the program's agent settled above, so the page's Harness has nothing of it running to stop
+	stopped := &sidecar.ProgramStopResult{}
+	if reply := pageProgramsTestCall(t, entries, `{"id":"s2","op":"program_stop","program":"`+trusted.Id.String()+`"}`, stopped); reply["ok"] != true ||
+		len(stopped.Stopped) != 0 {
+		t.Fatalf("program_stop: %v %+v", reply, stopped)
 	}
 	if reply := pageProgramsTestCall(t, entries, `{"id":"r3","op":"program_run","program":"`+sidecar.NewId().String()+`"}`, nil); reply["ok"] != false ||
 		reply["code"] != "not_found" || reply["id"] != "r3" {
