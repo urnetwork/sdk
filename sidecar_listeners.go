@@ -32,6 +32,13 @@
 //	                        change or its wait's end, a change told once, and listeners.prompt
 //	Confirm()               this desktop's first list, the person's act in the app's UI alone (§26.6); remote: the
 //	                        Confirm method listeners.confirm, sent confirmed
+//	PlanRule(entryJson)     BR4's blocked endpoint (AN-21 without roles; the root's listeners_rule_plan.go): the one rule
+//	                        that would open an entry of List's answer, {"sidecar", "kind", "proto", "port"}, and who else
+//	                        it would open it to, counted on the device over the whole signed policy, with a plan id and
+//	                        whether this device may add it; reading only; remote: listeners.plan_rule
+//	AddRule(planId)         adds the planned rule, the person's act in the app's UI alone: added, may_not_edit on a device
+//	                        that writes no policy (whose person asks instead), or stale where the plan lapsed or the
+//	                        policy moved; remote: the Confirm method listeners.add_rule, sent confirmed
 //
 // On a Community island (D-LSTN-14; DESIGN-COMPUTE §26.8's Community island row) List's lists is "own": this device's
 // store holds only its own island's files, so a device paired with this one, and a device of another island, shows only
@@ -58,8 +65,8 @@
 //
 // The screens it serves (DESIGN-UI.md): BR1 by device and BR2 a device (List's devices and entries with their badges,
 // Copy by an entry's address, Open by its open_url, Label, Hide, Hide device and Unhide), BR3 by endpoint (each entry's
-// kind and badge), BR4 a blocked endpoint (its blocked badge and the rule that would open it; who else that rule opens to
-// is not in the answer yet), and D3, the desktop menu (List with include_own_view false, AddListener's changes,
+// kind and badge), BR4 a blocked endpoint (its blocked badge and the fix List names, then PlanRule's rule and who else
+// it opens the entry to, and AddRule), and D3, the desktop menu (List with include_own_view false, AddListener's changes,
 // Refresh). Label, an unhide and Confirm are the app's UI's alone, never a tool's or a run's: no MCP tool or Harness
 // reaches them. Nothing here runs in the VPN extension. Safe for concurrent use.
 
@@ -95,6 +102,8 @@ const (
 	sidecarControlMethodListenersConfirm    = "listeners.confirm"
 	sidecarControlMethodListenersMap        = "listeners.map"
 	sidecarControlMethodListenersWatch      = "listeners.watch"
+	sidecarControlMethodListenersPlanRule   = "listeners.plan_rule"
+	sidecarControlMethodListenersAddRule    = "listeners.add_rule"
 )
 
 var (
@@ -188,6 +197,19 @@ type sidecarControlListenersWatchParams struct {
 	Cursor         string `json:"cursor,omitempty"`
 }
 
+type sidecarControlListenersPlanRuleParams struct {
+	Network string `json:"network,omitempty"`
+	Sidecar string `json:"sidecar"`
+	Kind    string `json:"kind"`
+	Proto   string `json:"proto,omitempty"`
+	Port    int64  `json:"port"`
+}
+
+type sidecarControlListenersAddRuleParams struct {
+	Network string `json:"network,omitempty"`
+	PlanId  string `json:"plan_id"`
+}
+
 type sidecarControlListenersWatchReply struct {
 	Cursor  string `json:"cursor"`
 	Changed bool   `json:"changed"`
@@ -252,6 +274,79 @@ func sidecarListenersDecode(optionsJson string, options any) error {
 		return errSidecarListenersRequest
 	}
 	return nil
+}
+
+// The one rule that would open a blocked entry and who else it opens it to (the file's PlanRule row), entryJson an entry
+// of List's answer with its device's sidecar id; reading only.
+func (self *SidecarListeners) PlanRule(entryJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		entry := &sidecar.ListenersRuleEntry{}
+		if entryJson == "" {
+			return "", errSidecarListenersRequest
+		}
+		if err := sidecarListenersDecode(entryJson, entry); err != nil {
+			return "", err
+		}
+		if _, err := sidecar.ParseId(entry.Sidecar); err != nil {
+			return "", errSidecarListenersRequest
+		}
+		if _, _, err := sidecar.ListenersAppPort(entry.Port, entry.Proto); err != nil {
+			return "", errSidecarListenersRequest
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			params := &sidecarControlListenersPlanRuleParams{Network: sidecarSupportNetwork(remote), Sidecar: entry.Sidecar,
+				Kind: entry.Kind, Proto: entry.Proto, Port: entry.Port}
+			if err := remote.call(self.ctx(), sidecarControlMethodListenersPlanRule, params, false, &result); err != nil {
+				return "", err
+			}
+			return string(result), nil
+		}
+		plan, err := component.PlanRule(self.ctx(), entry)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(plan)
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
+	})
+}
+
+// Adds the rule planId names (the file's AddRule row): the person's act in the app's UI alone.
+func (self *SidecarListeners) AddRule(planId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if planId == "" {
+			return "", errSidecarListenersRequest
+		}
+		component, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			params := &sidecarControlListenersAddRuleParams{Network: sidecarSupportNetwork(remote), PlanId: planId}
+			// the person confirmed it in the app's UI (D-CORE-13); the daemon refuses it otherwise
+			if err := remote.call(self.ctx(), sidecarControlMethodListenersAddRule, params, true, &result); err != nil {
+				return "", err
+			}
+			return string(result), nil
+		}
+		result, err := component.AddRule(self.ctx(), sidecar.SidecarActConfirmed, false, planId)
+		if err != nil {
+			return "", err
+		}
+		data, err := json.Marshal(result)
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
+	})
 }
 
 // Every device's entries with their badges and their lists' ages, as §26.8's answer (the file's List row).

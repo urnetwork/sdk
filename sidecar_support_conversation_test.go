@@ -237,7 +237,8 @@ func testSupportLiveAnswer(ctx context.Context, method testSupportLiveMethod, pa
 }
 
 // The daemon's support methods over client, each as cli/cmd_support_conversation.go's handler answers it from the same
-// core calls: the person's send and set, the reads, the passive wake and the state watch's long poll.
+// core calls: the person's send, set, resend and discard, the reads, the person's list with the outbox whole, the
+// passive wake and the state watch's long poll.
 func testSupportLiveMethods(client *sidecar.SupportClient) map[string]testSupportLiveMethod {
 	return map[string]testSupportLiveMethod{
 		sidecarControlMethodSupportState: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
@@ -248,7 +249,18 @@ func testSupportLiveMethods(client *sidecar.SupportClient) map[string]testSuppor
 			if err != nil {
 				return nil, err
 			}
-			return &sidecarControlSupportListReply{Items: items}, nil
+			reply := &sidecarControlSupportListReply{Items: items}
+			if outbox, err := client.Outbox(ctx); err == nil {
+				reply.Outbox = outbox
+			}
+			return reply, nil
+		},
+		sidecarControlMethodSupportResend: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			result, err := client.Resend(ctx, params.ClientRef)
+			return client.SendAnswer(sidecar.SupportSurfacePerson, result, err)
+		},
+		sidecarControlMethodSupportDiscard: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
+			return nil, client.Discard(ctx, params.ClientRef)
 		},
 		sidecarControlMethodSupportWake: func(ctx context.Context, params *sidecarControlSupportParams) (any, error) {
 			return client.PassiveWakeView(), nil
@@ -671,6 +683,8 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 		sidecarControlMethodSupportLogs:       "urMethodSupportLogs",
 		sidecarControlMethodSupportWake:       "urMethodSupportWake",
 		sidecarControlMethodSupportStateWatch: "urMethodSupportStateWatch",
+		sidecarControlMethodSupportResend:     "urMethodSupportResend",
+		sidecarControlMethodSupportDiscard:    "urMethodSupportDiscard",
 	} {
 		if !strings.Contains(cli[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, cli[name])
@@ -679,11 +693,11 @@ func TestSupportControlWireMatchesUr(t *testing.T) {
 	for declaration, fields := range map[string][]string{
 		"urSupportParams": {`json:"network,omitempty"`, `json:"entry,omitempty"`, `json:"status,omitempty"`, `json:"text,omitempty"`,
 			`json:"kind,omitempty"`, `json:"logs,omitempty"`, `json:"files,omitempty"`, `json:"secret_confirmed,omitempty"`,
-			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`, `json:"revision,omitempty"`},
+			`json:"agents,omitempty"`, `json:"agent_logs,omitempty"`, `json:"revision,omitempty"`, `json:"client_ref,omitempty"`},
 		"urSupportFile":       {`json:"name"`, `json:"data"`},
-		"urSupportLogsParams": {`json:"network,omitempty"`, `json:"sent,omitempty"`},
+		"urSupportLogsParams": {`json:"network,omitempty"`, `json:"sent,omitempty"`, `json:"entry,omitempty"`},
 		"urSupportLogsReply":  {`json:"manifest"`, `json:"document"`},
-		"urSupportListReply":  {`json:"items"`},
+		"urSupportListReply":  {`json:"items"`, `json:"outbox,omitempty"`, `[]*sidecar.SupportPageOutbox`},
 		"urSupportWatchReply": {`json:"updates"`},
 		"urSupportWatchLine":  {`json:"update"`},
 		// the send's answer is the core's own type on both sides, which sidecarSupportSendAnswer aliases too

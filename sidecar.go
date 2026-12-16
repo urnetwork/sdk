@@ -846,7 +846,11 @@ func (self *Sidecar) CloudSetup() *SidecarCloudSetup {
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
 func (self *Sidecar) Compute() *SidecarCompute {
 	compute, _ := traceWithReturn(func() *SidecarCompute {
-		return sidecarComputeWrapperOf(self, &self.compute, newSidecarCompute)
+		return sidecarComputeWrapperOf(self, &self.compute, func(args *sidecarComputeArgs) *SidecarCompute {
+			compute := newSidecarCompute(args)
+			compute.owner = self
+			return compute
+		})
 	})
 	return compute
 }
@@ -875,10 +879,19 @@ func (self *Sidecar) OpenSsh(host string, user string, cols int, rows int, liste
 	})
 }
 
-// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go).
+// The sidecar skill's agents, their inboxes and the agent graph (§15.3, §20; sidecar_agents.go). A wrapper first made
+// after Close took the wrappers it ends admits no listener, since the Sidecar's ctx can outlive Close until the core's
+// teardown ends.
 func (self *Sidecar) Agents() *SidecarAgents {
 	agents, _ := traceWithReturn(func() *SidecarAgents {
-		return sidecarComputeWrapperOf(self, &self.agents, newSidecarAgents)
+		return sidecarComputeWrapperOf(self, &self.agents, func(args *sidecarComputeArgs) *SidecarAgents {
+			agents := newSidecarAgents(args)
+			// under stateLock, where Close sets closed and takes the wrappers
+			if self.closed {
+				agents.cancelListeners()
+			}
+			return agents
+		})
 	})
 	return agents
 }
@@ -886,7 +899,9 @@ func (self *Sidecar) Agents() *SidecarAgents {
 // The person's calendar links and events (§15.3, §23; sidecar_calendar.go).
 func (self *Sidecar) Calendar() *SidecarCalendar {
 	calendar, _ := traceWithReturn(func() *SidecarCalendar {
-		return sidecarComputeWrapperOf(self, &self.calendar, newSidecarCalendar)
+		return sidecarComputeWrapperOf(self, &self.calendar, func(args *sidecarComputeArgs) *SidecarCalendar {
+			return newSidecarCalendar(args, self)
+		})
 	})
 	return calendar
 }

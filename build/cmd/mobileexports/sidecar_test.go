@@ -47,6 +47,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarDiscovery",
 	"SidecarAgents",
 	"SidecarAutoApprovals",
+	"SidecarAutoApprovalSettingsReview",
 	"SidecarCalendar",
 	"SidecarCompute",
 	"SidecarConnections",
@@ -55,9 +56,15 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarNetworkDisclosureReview",
+	"SidecarPendingApprovalsReview",
+	"SidecarPersonalDisclosureReview",
+	"SidecarPrograms",
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
+	// A support message built a piece at a time, its files named by their place in the app's storage (AN-39).
+	"SidecarSupportMessage",
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book and the inbox.
 	"SidecarMailBook",
 	"SidecarMailInbox",

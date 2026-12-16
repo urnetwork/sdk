@@ -194,6 +194,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarModels":        true,
 	"SidecarSshSession":    true,
 	"SidecarSupport":       true,
+	// A support message the app builds a piece at a time, its files named by their place in the app's own storage
+	// (AN-39): its pieces live in the handle until its Send, which json would drop.
+	"SidecarSupportMessage": true,
 	// The remote harness controller keeps its identity even while discovery is unavailable.
 	"SidecarRemoteHarnesses": true,
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book (sdk-mail-wiring) and the inbox
