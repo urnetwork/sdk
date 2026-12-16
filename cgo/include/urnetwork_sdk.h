@@ -1602,6 +1602,8 @@ typedef void (*urnet_sidecar_one_time_codes_cb)(void* user_data, const char* res
 /* SidecarPresenceSigner */
 typedef char* (*urnet_sidecar_presence_signer_get_attestation_cb)(void* user_data);
 typedef char* (*urnet_sidecar_presence_signer_sign_with_presence_cb)(void* user_data, const char* message_base64);
+/* SidecarProgramStatusListener */
+typedef void (*urnet_sidecar_program_status_cb)(void* user_data, const char* status_json);
 /* SidecarProgramsListener */
 typedef void (*urnet_sidecar_programs_cb)(void* user_data, const char* change_json);
 /* SidecarRecoveryResultCallback */
@@ -3555,10 +3557,13 @@ char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
 
 uint64_t urnet_sidecar_programs_add_listener(uint64_t self, urnet_sidecar_programs_cb listener_on_change, void* listener_user_data);
 bool urnet_sidecar_programs_favorite(uint64_t self, const char* program_id, bool on, char** out_error);
+char* urnet_sidecar_programs_items(uint64_t self, const char* program_id, const char* query_json, char** out_error);
 char* urnet_sidecar_programs_list(uint64_t self, const char* filter_json, char** out_error);
 char* urnet_sidecar_programs_run(uint64_t self, const char* program_id, const char* inputs_json, char** out_error);
 char* urnet_sidecar_programs_show(uint64_t self, const char* program_id, char** out_error);
+char* urnet_sidecar_programs_status(uint64_t self, const char* program_id, char** out_error);
 bool urnet_sidecar_programs_stop(uint64_t self, const char* program_id, char** out_error);
+uint64_t urnet_sidecar_programs_subscribe(uint64_t self, const char* program_id, urnet_sidecar_program_status_cb listener_on_status, void* listener_user_data, char** out_error);
 
 /* ----- SidecarRemoteHarnesses ----- */
 

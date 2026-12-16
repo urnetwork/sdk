@@ -31776,6 +31776,7 @@ struct SidecarPresenceSigner {
 	std::function<std::string()> get_attestation;
 	std::function<std::string(std::string message_base64)> sign_with_presence;
 };
+using SidecarProgramStatusListener = std::function<void(std::string status_json)>;
 using SidecarProgramsListener = std::function<void(std::string change_json)>;
 using SidecarRecoveryResultCallback = std::function<void(std::optional<SidecarRecoveryResult> result, std::optional<std::string> err_param)>;
 using SidecarRemoteHarnessesListener = std::function<void(std::string change_json)>;
@@ -33968,10 +33969,13 @@ public:
 	explicit SidecarPrograms(uint64_t h) : detail::Handle(h) {}
 	Sub addListener(SidecarProgramsListener listener) const;
 	void favorite(const std::string& program_id, bool on) const;
+	std::string items(const std::string& program_id, const std::string& query_json) const;
 	std::string list(const std::string& filter_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
 	std::string show(const std::string& program_id) const;
+	std::string status(const std::string& program_id) const;
 	void stop(const std::string& program_id) const;
+	Sub subscribe(const std::string& program_id, SidecarProgramStatusListener listener) const;
 };
 
 class SidecarRemoteHarnesses final : public detail::Handle {
@@ -40243,6 +40247,26 @@ inline char* retained_sidecar_presence_signer_sign_with_presence(void* user_data
 	} catch (...) {
 	}
 	return dupCString(r);
+}
+
+inline void retained_sidecar_program_status(void* user_data, const char* status_json) {
+	auto* f = static_cast<SidecarProgramStatusListener*>(user_data);
+	try {
+		(*f)(std::string(status_json ? status_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_program_status(void* user_data, const char* status_json) {
+	auto* f = static_cast<SidecarProgramStatusListener*>(user_data);
+	try {
+		(*f)(std::string(status_json ? status_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
 }
 
 inline void retained_sidecar_programs(void* user_data, const char* change_json) {
@@ -52708,6 +52732,14 @@ inline void SidecarPrograms::favorite(const std::string& program_id, bool on) co
 		throw Error("urnet: urnet_sidecar_programs_favorite failed");
 	}
 }
+inline std::string SidecarPrograms::items(const std::string& program_id, const std::string& query_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_items(handle(), program_id.c_str(), query_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::list(const std::string& filter_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_list(handle(), filter_json.c_str(), &err_c);
@@ -52732,6 +52764,14 @@ inline std::string SidecarPrograms::show(const std::string& program_id) const {
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarPrograms::status(const std::string& program_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_status(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline void SidecarPrograms::stop(const std::string& program_id) const {
 	char* err_c = nullptr;
 	bool ok = urnet_sidecar_programs_stop(handle(), program_id.c_str(), &err_c);
@@ -52741,6 +52781,21 @@ inline void SidecarPrograms::stop(const std::string& program_id) const {
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_programs_stop failed");
 	}
+}
+inline Sub SidecarPrograms::subscribe(const std::string& program_id, SidecarProgramStatusListener listener) const {
+	std::shared_ptr<SidecarProgramStatusListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarProgramStatusListener>(std::move(listener));
+	}
+	char* err_c = nullptr;
+	Sub r(urnet_sidecar_programs_subscribe(handle(), program_id.c_str(), listener_fn ? &detail::retained_sidecar_program_status : nullptr, listener_fn.get(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
 }
 inline Sub SidecarRemoteHarnesses::addListener(SidecarRemoteHarnessesListener listener) const {
 	std::shared_ptr<SidecarRemoteHarnessesListener> listener_fn;
