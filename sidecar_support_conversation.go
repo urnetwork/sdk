@@ -24,6 +24,9 @@
 //	                           the app's UI. The answer is the core's SupportSendAnswer: result under its JSON names,
 //	                           or refusal and detail with refused, the refusal's fields (AN-40); with the release's
 //	                           switch off, refusal release_off, State's reason, where an error came before
+//	NewMessage()               the same message built a piece at a time, each file named by its place in the app's
+//	                           own storage and read in pieces, never carried in a JSON string, sent once on a goroutine
+//	                           of its own (sidecar_support_message.go, AN-39)
 //	Delete(entry)              the item's bodies and attachments removed at the service (FB section 10.4); remote: the
 //	                           Confirm method support.delete
 //	Resend(clientRef)          a message not sent, the person's act (AN-41): one given up after its window posted
@@ -95,16 +98,25 @@ type sidecarSupportSettings struct {
 	// The notifications one subscription holds for its listener before it drops the next: 64. A dropped notification's
 	// event stays in the conversation, and the next notification's unread count covers it.
 	NotificationQueueCount int
+	// The daemon's bound on one request, which a message's files from storage ride in on the remote backend
+	// (sidecar_support_message.go): SidecarLocalSettings.RequestByteCount, 4 MiB, read from the core's defaults so it
+	// has one default.
+	RemoteRequestByteCount int64
+	// What a control call's envelope takes beside its params, its id, method and confirmation: 1 KiB, far past the few
+	// dozen bytes it takes, so params that fit the rest never meet the daemon's bound.
+	RemoteEnvelopeByteCount int64
 }
 
 // The defaults, the only place one is set.
 func defaultSidecarSupportSettings() *sidecarSupportSettings {
 	return &sidecarSupportSettings{
-		WatchCallTimeout:       35 * time.Second,
-		WatchRetryMinInterval:  1 * time.Second,
-		WatchRetryMaxInterval:  30 * time.Second,
-		WakeTimeout:            25 * time.Second,
-		NotificationQueueCount: 64,
+		WatchCallTimeout:        35 * time.Second,
+		WatchRetryMinInterval:   1 * time.Second,
+		WatchRetryMaxInterval:   30 * time.Second,
+		WakeTimeout:             25 * time.Second,
+		NotificationQueueCount:  64,
+		RemoteRequestByteCount:  sidecar.DefaultSidecarSettings().LocalSettings.RequestByteCount,
+		RemoteEnvelopeByteCount: 1024,
 	}
 }
 
