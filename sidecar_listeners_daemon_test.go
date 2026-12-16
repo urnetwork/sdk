@@ -34,6 +34,8 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodListenersConfirm:    sidecar.DaemonMethodListenersConfirm,
 		sidecarControlMethodListenersMap:        sidecar.DaemonMethodListenersMap,
 		sidecarControlMethodListenersWatch:      sidecar.DaemonMethodListenersWatch,
+		sidecarControlMethodListenersPlanRule:   sidecar.DaemonMethodListenersPlanRule,
+		sidecarControlMethodListenersAddRule:    sidecar.DaemonMethodListenersAddRule,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -47,7 +49,7 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodListenersView: false, sidecarControlMethodListenersPrompt: false, sidecarControlMethodListenersRefresh: false,
 		sidecarControlMethodListenersHide: false, sidecarControlMethodListenersHideDevice: false, sidecarControlMethodListenersLabel: true,
 		sidecarControlMethodListenersUnhide: true, sidecarControlMethodListenersConfirm: true, sidecarControlMethodListenersMap: true,
-		sidecarControlMethodListenersWatch: false,
+		sidecarControlMethodListenersWatch: false, sidecarControlMethodListenersPlanRule: false, sidecarControlMethodListenersAddRule: true,
 	} {
 		if held, ok := confirms[name]; !ok || held != confirm {
 			t.Errorf("%s: served %t, confirm %t", name, ok, held)
@@ -75,6 +77,8 @@ func TestListenersControlWireMatchesTheDaemon(t *testing.T) {
 	strict(&sidecarControlListenersMapParams{Network: "acme", Device: "agents", Port: "8000"}, &sidecar.DaemonListenersMapParams{})
 	strict(&sidecarControlListenersWatchParams{Network: "acme", IncludeOwnView: true, Cursor: "c"}, &sidecar.DaemonListenersWatchParams{})
 	strict(&sidecar.DaemonListenersWatchReply{Cursor: "c", Changed: true}, &sidecarControlListenersWatchReply{})
+	strict(&sidecarControlListenersPlanRuleParams{Network: "acme", Sidecar: "s", Kind: "socket", Proto: "udp", Port: 53}, &sidecar.DaemonListenersPlanRuleParams{})
+	strict(&sidecarControlListenersAddRuleParams{Network: "acme", PlanId: "p"}, &sidecar.DaemonListenersAddRuleParams{})
 	reply := &sidecarControlListenersPromptReply{}
 	strict(&sidecar.DaemonListenersPromptReply{UiRequest: &sidecar.HarnessUiRequest{Id: "a", Method: sidecar.HarnessUiDisclosure,
 		DisclosureId: sidecar.ListenersDisclosureId, DisclosureVersion: 2}}, reply)
@@ -148,6 +152,53 @@ func TestSidecarListenersBackendsAnswerAlike(t *testing.T) {
 	}
 	if !world.component.Confirmed() {
 		t.Fatal("the remote backend's Confirm was not taken")
+	}
+}
+
+// Over one component, the local backend and the remote one through the daemon's own methods answer AddRule alike, a plan
+// never made stale on both, and PlanRule's refusals alike: this device's own entry and an entry no list holds.
+func TestSidecarListenersRuleBackendsAnswerAlike(t *testing.T) {
+	world := newTestingListenersWorld(t, testingListenersVerdict(2, 0))
+	methods := map[string]*sidecar.DaemonMethod{}
+	for _, method := range sidecar.NewDaemonListeners(&sidecar.DaemonListenersArgs{
+		Component:       func(call *sidecar.DaemonCall) (*sidecar.ListenersComponent, error) { return world.component, nil },
+		HarnessAncestor: func(ctx context.Context, call *sidecar.DaemonCall) bool { return false },
+	}).Methods() {
+		methods[method.Name] = method
+	}
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
+		method := methods[name]
+		if method == nil {
+			return nil, errors.New("method not found")
+		}
+		return method.Handler(ctx, &sidecar.DaemonCall{Hello: &sidecar.DaemonHello{Mode: sidecar.DaemonModeControl},
+			Params: params, Confirmed: confirmed})
+	}
+	local := world.wrapper()
+	remote := newSidecarListeners(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
+	localJson, err := local.AddRule("never planned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteJson, err := remote.AddRule("never planned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if localJson != remoteJson || !bytes.Contains([]byte(localJson), []byte(`"result":"stale"`)) {
+		t.Fatalf("the local backend answered %s, the remote one %s", localJson, remoteJson)
+	}
+	for _, hostId := range []sidecar.Id{world.sidecarId, sidecar.NewId()} {
+		entryJson := `{"sidecar": "` + hostId.String() + `", "kind": "socket", "proto": "tcp", "port": 5432}`
+		_, localErr := local.PlanRule(entryJson)
+		_, remoteErr := remote.PlanRule(entryJson)
+		if localErr == nil || remoteErr == nil || !bytes.Contains([]byte(remoteErr.Error()), []byte(localErr.Error())) {
+			t.Errorf("a plan of %s: local %v, remote %v", hostId, localErr, remoteErr)
+		}
+	}
+	// sent unconfirmed, the daemon refuses an add
+	if err := daemon.call(context.Background(), sidecarControlMethodListenersAddRule, &sidecarControlListenersAddRuleParams{PlanId: "p"}, false, nil); err == nil {
+		t.Error("an add was taken unconfirmed")
 	}
 }
 

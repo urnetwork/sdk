@@ -413,6 +413,15 @@ urnet_sidecar_connected_apps_revoke
 urnet_sidecar_connected_apps_set_api
 urnet_sidecar_connected_apps_state
 
+# The public names' sign-in controller and its owned listener (BR5).
+urnet_sidecar_tls_sign_in
+urnet_sidecar_tls_sign_in_add_listener
+urnet_sidecar_tls_sign_in_refresh
+urnet_sidecar_tls_sign_in_set_invites
+urnet_sidecar_tls_sign_in_set_routes
+urnet_sidecar_tls_sign_in_set_sign_in
+urnet_sidecar_tls_sign_in_state
+
 # The local Harness Work view and its native subscription.
 urnet_sidecar_harness_work
 urnet_sidecar_harness_work_earlier_goals

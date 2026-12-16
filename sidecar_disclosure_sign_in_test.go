@@ -41,3 +41,49 @@ func TestDisclosureSignInRefusesOtherNetworkAndMember(t *testing.T) {
 		}
 	}
 }
+
+// A successful network write only notifies the listeners captured under its opening sign-in and enrollment.
+func TestDisclosureSignInScopesNetworkDisclosureNotice(t *testing.T) {
+	world := newTestTeamPageRead(t)
+	networkId := teamTestSidecarId(t, credentialTestNetworkId)
+	memberId := teamTestSidecarId(t, teamTestMemberId)
+	signIn := captureSidecarDisclosureSignIn(world.owner, world.owner.Core(), world.api, networkId, memberId)
+	if signIn == nil {
+		t.Fatal("the opening sign-in was unavailable")
+	}
+	openingNotices := 0
+	opening := world.owner.AddDisclosuresListener(testNetworkDisclosureNotice(func() {
+		if !signIn.current() {
+			t.Error("a listener ran under the sign-in proof locks")
+		}
+		openingNotices++
+	}))
+	defer opening.Close()
+	notifySidecarNetworkDisclosure(signIn, func() bool { return true })
+	if openingNotices != 1 {
+		t.Fatal("the current review did not notify its listener")
+	}
+
+	checks := 0
+	notifySidecarNetworkDisclosure(signIn, func() bool {
+		checks++
+		return checks == 1
+	})
+	if checks != 2 || openingNotices != 1 {
+		t.Fatal("a changed enrollment published a notice")
+	}
+
+	world.api.SetByJwt(world.jwt)
+	replacementNotices := 0
+	replacement := world.owner.AddDisclosuresListener(testNetworkDisclosureNotice(func() { replacementNotices++ }))
+	defer replacement.Close()
+	notifySidecarNetworkDisclosure(signIn, func() bool { return true })
+	if openingNotices != 1 || replacementNotices != 0 {
+		t.Fatal("the ended sign-in published a notice")
+	}
+}
+
+// Runs a test callback when a disclosure change is published.
+type testNetworkDisclosureNotice func()
+
+func (self testNetworkDisclosureNotice) DisclosuresChanged() { self() }

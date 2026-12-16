@@ -70,7 +70,7 @@ func testingEgressOutcome(t *testing.T, mode bridge.BridgeEgressMode, egress boo
 		rules.Egress.Exits = []*bridge.BridgeRuleLink{{
 			TargetClientId:          []byte("exit-client-id16"),
 			TargetSidecarId:         []byte("exit-sidecar-id1"),
-			TargetIdentityPublicKey: make([]byte, 32),
+			TargetIdentityKeySha256: make([]byte, 32),
 			RuleId:                  make([]byte, 32),
 			Weight:                  1,
 		}}

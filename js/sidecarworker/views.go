@@ -32,8 +32,9 @@ const (
 	CodeInvalid = "invalid"
 	// No such operation.
 	CodeUnknownOperation = "unknown_operation"
-	// Not on this Worker, or not reachable now: enroll and admission_status, a service that refused for now, and a read
-	// whose head another of the Worker's reads raised the pin past each time it was read (ErrEvsReadStale).
+	// Not on this Worker, or not reachable now: enroll and admission_status, a service that refused for now, a read
+	// whose head another of the Worker's reads raised the pin past each time it was read (ErrEvsReadStale), and an
+	// operation while no answer has named the browser's TLS group (tls_group.go).
 	CodeUnavailable = "unavailable"
 	// This Worker holds no enrolled identity.
 	CodeNotEnrolled = "not_enrolled"
@@ -63,6 +64,9 @@ const (
 	// The search a search_more names is no longer held here (it ended, went idle, or its Worker's tab closed), or the
 	// index changed under it: search again.
 	CodeSearchExpired = "search_expired"
+	// An answer named another TLS group than X25519MLKEM768: the browser offers no ML-KEM key exchange, so this Worker
+	// signs, seals and opens nothing, and the page asks the person to update the browser (§18.8's tls row).
+	CodeUpdateBrowser = "update_browser"
 	// Anything else.
 	CodeFailed = "failed"
 )
@@ -85,6 +89,7 @@ var codeMessages = map[string]string{
 	CodeNoDirectory:      "this network has no team directory",
 	CodeAmbiguous:        "more than one writer uses this id: name the writer",
 	CodeSearchExpired:    "the search ended: search again",
+	CodeUpdateBrowser:    "update this browser: its connection to the network has no post-quantum key exchange",
 	CodeFailed:           "the operation failed",
 }
 
@@ -93,10 +98,12 @@ var errWorkerTooLarge = errors.New("content over the view's bound")
 
 // Browser enrollment shows only public identity and verified admission information.
 type AdmissionView struct {
-	State        string `json:"state"`
-	SidecarId    string `json:"sidecar_id,omitempty"`
-	SafetyNumber string `json:"safety_number,omitempty"`
-	VaultId      string `json:"vault_id,omitempty"`
+	State         string `json:"state"`
+	SidecarId     string `json:"sidecar_id,omitempty"`
+	SafetyNumber  string `json:"safety_number,omitempty"`
+	VaultId       string `json:"vault_id,omitempty"`
+	RequestedMode string `json:"requested_mode,omitempty"`
+	Mode          string `json:"mode,omitempty"`
 }
 
 // One request's answer.
@@ -107,13 +114,16 @@ type Reply struct {
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
 	// One view, as the operation gives.
-	Listing   *ListingView   `json:"listing,omitempty"`
-	File      *FileView      `json:"file,omitempty"`
-	Record    *RecordView    `json:"record,omitempty"`
-	Directory *DirectoryView `json:"directory,omitempty"`
-	Config    *ConfigView    `json:"config,omitempty"`
-	Admission *AdmissionView `json:"admission,omitempty"`
-	SignOut   *SignOutView   `json:"sign_out,omitempty"`
+	Listing          *ListingView                  `json:"listing,omitempty"`
+	File             *FileView                     `json:"file,omitempty"`
+	Record           *RecordView                   `json:"record,omitempty"`
+	Directory        *DirectoryView                `json:"directory,omitempty"`
+	Config           *ConfigView                   `json:"config,omitempty"`
+	Admission        *AdmissionView                `json:"admission,omitempty"`
+	Approvals        *sidecar.PageApprovalView     `json:"approvals,omitempty"`
+	BrowserAdmission *sidecar.PageBrowserAdmission `json:"browser_admission,omitempty"`
+	DecisionPending  bool                          `json:"decision_pending,omitempty"`
+	SignOut          *SignOutView                  `json:"sign_out,omitempty"`
 	// A quick burner's state (quick_burner.go).
 	QuickBurner *QuickBurnerView `json:"quick_burner,omitempty"`
 	// A search's page, or a repo's search status (ops_search.go).
@@ -145,6 +155,10 @@ func errorReply(err error) *Reply {
 // err's code. Its text goes nowhere.
 func codeOf(err error) string {
 	switch {
+	case errors.Is(err, ErrTlsGroupWeak):
+		return CodeUpdateBrowser
+	case errors.Is(err, ErrTlsGroupUnread):
+		return CodeUnavailable
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return CodeCancelled
 	case errors.Is(err, errWorkerTooLarge):
@@ -173,6 +187,10 @@ func codeOf(err error) string {
 		errors.Is(err, sidecar.ErrEvsReceiptGate), errors.Is(err, sidecar.ErrSidecarClosed), errors.Is(err, sidecar.ErrDirectoryCardsUnavailable),
 		errors.Is(err, sidecar.ErrEvsReadStale):
 		return CodeUnavailable
+	}
+	// The Record transport reports a denied read scope by its EVS refusal code.
+	if code, ok := sidecar.RecordStreamRefusalCode(err); ok && code == protocol.EvsRefusalCode_EVS_REFUSAL_SCOPE {
+		return CodeRefused
 	}
 	// evs's answer by its status: its code and paths stay behind
 	var evsError *sidecar.EvsError

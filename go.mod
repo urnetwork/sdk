@@ -1,6 +1,6 @@
 module github.com/urnetwork/sdk
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/ChainSafe/go-schnorrkel v1.1.0
@@ -19,8 +19,8 @@ require (
 	github.com/urnetwork/proxy v0.0.0
 	github.com/urnetwork/quic-go v0.0.0
 	github.com/urnetwork/sidecar v0.0.0
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
 	google.golang.org/protobuf v1.36.12
@@ -180,6 +180,8 @@ replace github.com/mjl-/mox => ../sidecar/third_party/mox
 replace github.com/google/go-tdx-guest => ../sidecar/third_party/go-tdx-guest
 
 replace github.com/google/go-sev-guest => ../sidecar/third_party/go-sev-guest
+
+replace github.com/google/logger => ../sidecar/third_party/logger
 
 // sidecar's vendored copy of rrule-go v1.8.2, which its root expands calendars' recurrences with, repeated as the
 // forks above are (sidecar/third_party/rrule-go/URNETWORK.md, QD-1469).

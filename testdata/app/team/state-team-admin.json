@@ -1,0 +1,115 @@
+{
+  "signed_in": true,
+  "network_id": "00000000-0000-0000-0000-00000000a001",
+  "network_name": "team-test",
+  "team": true,
+  "member_id": "00000000-0000-0000-0000-0000000f0001",
+  "tier": "team",
+  "role": "admin",
+  "role_signed": true,
+  "members": [
+    {
+      "member_id": "00000000-0000-0000-0000-0000000f0001",
+      "user_id": "00000000-0000-0000-0000-00000000b001",
+      "email": "sam@team-test.example",
+      "role": "admin",
+      "role_signed": true,
+      "me": true
+    },
+    {
+      "member_id": "00000000-0000-0000-0000-0000000f0002",
+      "user_id": "00000000-0000-0000-0000-00000000b002",
+      "email": "priya@team-test.example",
+      "role": "auditor",
+      "role_signed": true,
+      "server_role": "member",
+      "pending": true,
+      "reauth_deadline_millis": 1796644800000
+    }
+  ],
+  "removals_owed": [
+    "00000000-0000-0000-0000-0000000f0003"
+  ],
+  "devices": [
+    {
+      "client_id": "00000000-0000-0000-0000-00000000c001",
+      "device_id": "00000000-0000-0000-0000-00000000d001",
+      "name": "sam-phone",
+      "description": "phone",
+      "spec": "ios",
+      "connected": true,
+      "create_millis": 1793491200000,
+      "auth_millis": 1795910400000
+    }
+  ],
+  "auth_keys": [
+    {
+      "auth_key_id": "00000000-0000-0000-0000-0000000a0001",
+      "creator_user_id": "00000000-0000-0000-0000-00000000b001",
+      "mine": true,
+      "tags": [
+        "0123456789abcdef0123456789abcdef"
+      ],
+      "create_millis": 1795910400000,
+      "expire_millis": 1798502400000,
+      "uses": 1,
+      "max_uses": 10
+    },
+    {
+      "auth_key_id": "00000000-0000-0000-0000-0000000a0002",
+      "creator_user_id": "00000000-0000-0000-0000-00000000b002",
+      "tags": [],
+      "create_millis": 1795910400000,
+      "expire_millis": 1795997100000,
+      "uses": 0,
+      "max_uses": 1,
+      "ephemeral": true
+    }
+  ],
+  "oauth_clients": [
+    {
+      "oauth_client_id": "00000000-0000-0000-0000-0000000a0003",
+      "client_id": "ur-oauth-test",
+      "scopes": [
+        "auth_keys"
+      ],
+      "creator_member_id": "00000000-0000-0000-0000-0000000f0001",
+      "mine": true
+    }
+  ],
+  "domains": [
+    {
+      "domain": "team-test.example",
+      "verified": true,
+      "acme_challenge_target": "tokentest.acme.ur.example",
+      "dkim_cnames": [
+        {
+          "name": "sel._domainkey.team-test.example",
+          "target": "sel._domainkey.team-test.ur.example"
+        }
+      ]
+    }
+  ],
+  "dns": {
+    "network_id": "00000000-0000-0000-0000-00000000a001",
+    "root": "ur.example.",
+    "label": "team-test",
+    "version": 3,
+    "record_sets": [],
+    "entry_count": 2,
+    "entry_limit": 100,
+    "custom_domains": [
+      {
+        "domain": "team-test.example",
+        "acme_challenge_target": "tokentest.acme.ur.example",
+        "dkim_cnames": [
+          {
+            "name": "sel._domainkey.team-test.example",
+            "target": "sel._domainkey.team-test.ur.example"
+          }
+        ]
+      }
+    ]
+  },
+  "read_millis": 1796040000000
+}

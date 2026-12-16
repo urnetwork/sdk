@@ -1,0 +1,6 @@
+{
+  "refusal": {
+    "code": "may_not_buy",
+    "retry_after_ms": 1500
+  }
+}
