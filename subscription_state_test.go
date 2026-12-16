@@ -2,6 +2,7 @@ package sdk
 
 // Tests of the subscription state (subscription_state.go): the vectors the
 // TypeScript twin replays too (js/test/subscription_state_vectors.json), the
+// Pro-ending notice among them (subscription_state_pro_ending.go), the
 // details' wire shape, and the trial reminder's plan.
 
 import (
@@ -17,7 +18,9 @@ type subscriptionStateVector struct {
 	CryptoPaySupported bool            `json:"crypto_pay_supported"`
 	Balance            json.RawMessage `json:"balance"`
 	Details            json.RawMessage `json:"details"`
-	Want               struct {
+	// the crypto term's own notice is on the screen (ProEndingBannerShows)
+	CryptoTermNoticeOnScreen bool `json:"crypto_term_notice_on_screen"`
+	Want                     struct {
 		PaymentFailed *struct {
 			Store            string `json:"store"`
 			FailTimeMillis   int64  `json:"fail_time_millis"`
@@ -38,6 +41,16 @@ type subscriptionStateVector struct {
 			MessageKey        string `json:"message_key"`
 		} `json:"trial"`
 		TrialKnown bool `json:"trial_known"`
+		ProEnding  *struct {
+			Store               string `json:"store"`
+			EndTimeMillis       int64  `json:"end_time_millis"`
+			NoticeTimeMillis    int64  `json:"notice_time_millis"`
+			Crypto              bool   `json:"crypto"`
+			NotificationAllowed bool   `json:"notification_allowed"`
+		} `json:"pro_ending"`
+		// at now: ProEndingBannerShows and ProEndingNotificationDue
+		ProEndingBannerShows     bool `json:"pro_ending_banner_shows"`
+		ProEndingNotificationDue bool `json:"pro_ending_notification_due"`
 	} `json:"want"`
 }
 
@@ -111,6 +124,25 @@ func TestSubscriptionStateVectors(t *testing.T) {
 				got.MessageKey != want.Trial.MessageKey {
 				t.Errorf("%s: trial %+v, want %+v", vector.Name, got, want.Trial)
 			}
+		}
+		switch {
+		case want.ProEnding == nil && state.ProEnding != nil:
+			t.Errorf("%s: pro ending %+v, want none", vector.Name, state.ProEnding)
+		case want.ProEnding != nil && state.ProEnding == nil:
+			t.Errorf("%s: no pro ending, want %+v", vector.Name, want.ProEnding)
+		case want.ProEnding != nil:
+			got := state.ProEnding
+			if got.Store != want.ProEnding.Store || got.EndTimeMillis != want.ProEnding.EndTimeMillis ||
+				got.NoticeTimeMillis != want.ProEnding.NoticeTimeMillis || got.Crypto != want.ProEnding.Crypto ||
+				got.NotificationAllowed != want.ProEnding.NotificationAllowed {
+				t.Errorf("%s: pro ending %+v, want %+v", vector.Name, got, want.ProEnding)
+			}
+		}
+		if got := ProEndingBannerShows(state.ProEnding, vector.CryptoTermNoticeOnScreen, now.UnixMilli()); got != want.ProEndingBannerShows {
+			t.Errorf("%s: pro ending banner shows %t, want %t", vector.Name, got, want.ProEndingBannerShows)
+		}
+		if got := ProEndingNotificationDue(state.ProEnding, now.UnixMilli()); got != want.ProEndingNotificationDue {
+			t.Errorf("%s: pro ending notification due %t, want %t", vector.Name, got, want.ProEndingNotificationDue)
 		}
 	}
 }

@@ -802,6 +802,8 @@ inline constexpr const char* PriceTierSourceDefault = "default";
 inline constexpr const char* PriceTierSourceIp = "ip";
 inline constexpr const char* PriceTierSourceStorefront = "storefront";
 inline constexpr const char* PriceTierStandard = "standard";
+inline constexpr const char* ProEndingBody = "pro_ending_body";
+inline constexpr const char* ProEndingTitle = "pro_ending_title";
 inline constexpr const char* ProFeatureOpenVpnProxy = "openvpn_proxy";
 inline constexpr const char* ProFeatureSocksProxy = "socks_proxy";
 inline constexpr const char* ProFeatureWireguardProxy = "wireguard_proxy";
@@ -1688,6 +1690,7 @@ struct PostQuantumIdentityRow;
 struct PostQuantumUnavailable;
 struct PriceEquivalent;
 struct PriceTier;
+struct ProEndingStatus;
 struct ProFeaturesSnapshot;
 struct ProbeResult;
 struct ProbeSuiteConfig;
@@ -5023,6 +5026,14 @@ struct PriceTier {
 	bool estimate{};
 };
 
+struct ProEndingStatus {
+	std::string Store{};
+	int64_t EndTimeMillis{};
+	int64_t NoticeTimeMillis{};
+	bool Crypto{};
+	bool NotificationAllowed{};
+};
+
 struct ProFeaturesSnapshot {
 	std::optional<ProFeaturesStatus> Status;
 	std::string MainPrompt{};
@@ -6427,6 +6438,7 @@ struct SubscriptionState {
 	std::optional<PaymentFailedNotice> PaymentFailed;
 	std::optional<TrialStatus> Trial;
 	bool TrialKnown{};
+	std::optional<ProEndingStatus> ProEnding;
 };
 
 struct ThroughputSample {
@@ -7426,6 +7438,8 @@ inline void to_json(nlohmann::json& j, const PriceEquivalent& v);
 inline void from_json(const nlohmann::json& j, PriceEquivalent& v);
 inline void to_json(nlohmann::json& j, const PriceTier& v);
 inline void from_json(const nlohmann::json& j, PriceTier& v);
+inline void to_json(nlohmann::json& j, const ProEndingStatus& v);
+inline void from_json(const nlohmann::json& j, ProEndingStatus& v);
 inline void to_json(nlohmann::json& j, const ProFeaturesSnapshot& v);
 inline void from_json(const nlohmann::json& j, ProFeaturesSnapshot& v);
 inline void to_json(nlohmann::json& j, const ProbeResult& v);
@@ -21856,6 +21870,35 @@ inline void from_json(const nlohmann::json& j, PriceTier& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const ProEndingStatus& v) {
+	j = nlohmann::json::object();
+	j["Store"] = v.Store;
+	j["EndTimeMillis"] = v.EndTimeMillis;
+	j["NoticeTimeMillis"] = v.NoticeTimeMillis;
+	j["Crypto"] = v.Crypto;
+	j["NotificationAllowed"] = v.NotificationAllowed;
+}
+inline void from_json(const nlohmann::json& j, ProEndingStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Store"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Store);
+	}
+	if (auto it = j.find("EndTimeMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.EndTimeMillis);
+	}
+	if (auto it = j.find("NoticeTimeMillis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NoticeTimeMillis);
+	}
+	if (auto it = j.find("Crypto"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Crypto);
+	}
+	if (auto it = j.find("NotificationAllowed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NotificationAllowed);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const ProFeaturesSnapshot& v) {
 	j = nlohmann::json::object();
 	if (v.Status) {
@@ -28240,6 +28283,9 @@ inline void to_json(nlohmann::json& j, const SubscriptionState& v) {
 		j["Trial"] = *v.Trial;
 	}
 	j["TrialKnown"] = v.TrialKnown;
+	if (v.ProEnding) {
+		j["ProEnding"] = *v.ProEnding;
+	}
 }
 inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 	if (!j.is_object()) {
@@ -28257,6 +28303,11 @@ inline void from_json(const nlohmann::json& j, SubscriptionState& v) {
 	}
 	if (auto it = j.find("TrialKnown"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TrialKnown);
+	}
+	if (auto it = j.find("ProEnding"); it != j.end() && !it->is_null()) {
+		ProEndingStatus tmp{};
+		it->get_to(tmp);
+		v.ProEnding = std::move(tmp);
 	}
 }
 
@@ -32136,6 +32187,7 @@ public:
 	Sub addSubscriptionStateListener(SubscriptionStateListener listener) const;
 	void close() const;
 	std::optional<PaymentFailedNotice> getPaymentFailedNotice() const;
+	std::optional<ProEndingStatus> getProEnding() const;
 	std::optional<SubscriptionState> getState() const;
 	std::optional<TrialStatus> getTrialStatus() const;
 	void refresh() const;
@@ -50114,6 +50166,14 @@ inline std::optional<PaymentFailedNotice> SubscriptionStateTracker::getPaymentFa
 	}
 	return detail::parseJson<PaymentFailedNotice>(r_s->c_str());
 }
+inline std::optional<ProEndingStatus> SubscriptionStateTracker::getProEnding() const {
+	char* r_c = urnet_subscription_state_tracker_get_pro_ending(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ProEndingStatus>(r_s->c_str());
+}
 inline std::optional<SubscriptionState> SubscriptionStateTracker::getState() const {
 	char* r_c = urnet_subscription_state_tracker_get_state(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -52599,6 +52659,26 @@ inline std::optional<PointsLeaderboardScrollLabelParts> pointsLeaderboardScrollL
 }
 inline int64_t pointsToNanoPoints(double points) {
 	int64_t r = urnet_points_to_nano_points(points);
+	return r;
+}
+inline bool proEndingBannerShows(const std::optional<ProEndingStatus>& ending, bool crypto_term_notice_on_screen, int64_t now_millis) {
+	std::string ending_json;
+	const char* ending_c = nullptr;
+	if (ending) {
+		ending_json = nlohmann::json(*ending).dump();
+		ending_c = ending_json.c_str();
+	}
+	bool r = urnet_pro_ending_banner_shows(ending_c, crypto_term_notice_on_screen, now_millis);
+	return r;
+}
+inline bool proEndingNotificationDue(const std::optional<ProEndingStatus>& ending, int64_t now_millis) {
+	std::string ending_json;
+	const char* ending_c = nullptr;
+	if (ending) {
+		ending_json = nlohmann::json(*ending).dump();
+		ending_c = ending_json.c_str();
+	}
+	bool r = urnet_pro_ending_notification_due(ending_c, now_millis);
 	return r;
 }
 inline std::optional<ProFeaturesStatus> proFeaturesStatusFor(const std::optional<NetworkClientsResult>& result) {

@@ -1900,6 +1900,7 @@ public interface Raw extends Library {
   long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, urnet_subscription_state_cb a1, Pointer a2);
   void urnet_subscription_state_tracker_close(long a0);
   Pointer urnet_subscription_state_tracker_get_payment_failed_notice(long a0);
+  Pointer urnet_subscription_state_tracker_get_pro_ending(long a0);
   Pointer urnet_subscription_state_tracker_get_state(long a0);
   Pointer urnet_subscription_state_tracker_get_trial_status(long a0);
   void urnet_subscription_state_tracker_refresh(long a0);
@@ -2236,6 +2237,8 @@ public interface Raw extends Library {
   Pointer urnet_points_leaderboard_key_of(String a0);
   Pointer urnet_points_leaderboard_scroll_label(long a0, long a1);
   long urnet_points_to_nano_points(double a0);
+  byte urnet_pro_ending_banner_shows(String a0, byte a1, long a2);
+  byte urnet_pro_ending_notification_due(String a0, long a1);
   Pointer urnet_pro_features_status_for(String a0);
   Pointer urnet_product_updates_email_problem(String a0);
   Pointer urnet_product_updates_set_result_error(String a0);
