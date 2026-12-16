@@ -2,15 +2,14 @@
 
 package sdk
 
-// AN-4's second half (sdk-ui-goldens-bot): the app goldens of Listeners, Team, Models, Harness, Calendar and Compute
-// under testdata/app/<surface>/<case>.json, each written by the SDK call its README row names, so a field that moves,
-// is renamed, is dropped or changes type fails here before an app's decoder meets it. Each golden is the call's whole
-// answer, compared byte for byte with checkAppGolden (sidecar_app_goldens_test.go), on synthetic values only: no golden
-// holds a secret, a token or a real address. A refusal the call answers as JSON has its own golden; one it answers as
-// an error is asserted as an error with an empty answer. The cases are listed once, in appBotGoldens, which the README
-// and the files must match. Agents, Compute's Spend and Charges, and Listeners' other shapes wait for the tracks that
-// change them (sdk-ui-agents, sdk-ui-spend, sdk-ui-bridge); Storage, Programs and Enclaves have no call yet, and the
-// README names them missing.
+// AN-4's second half (sdk-ui-goldens-bot): the app goldens of Agents, Listeners, Team, Models, Harness, Calendar and
+// Compute under testdata/app/<surface>/<case>.json, each written by the SDK call its README row names, so a field that
+// moves, is renamed, is dropped or changes type fails here before an app's decoder meets it. Each golden is the call's
+// whole answer, compared byte for byte with checkAppGolden (sidecar_app_goldens_test.go), on synthetic values only: no
+// golden holds a secret, a token or a real address. A refusal the call answers as JSON has its own golden; one it
+// answers as an error is asserted as an error with an empty answer. The cases are listed once, in appBotGoldens, which
+// the README and the files must match. Storage, Programs and Enclaves have no call yet, and the README names them
+// missing.
 
 import (
 	"bytes"
@@ -30,6 +29,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 )
 
 func TestAppListenersListGolden(t *testing.T) {
@@ -95,6 +95,373 @@ func TestAppListenersListGolden(t *testing.T) {
 	checkAppGolden(t, "Listeners list", "testdata/app/listeners/list-this-device.json", localJSON)
 }
 
+// The time the Listeners goldens' viewer reads its lists at.
+func appGoldenListenersNow() time.Time {
+	return time.Date(2026, time.December, 15, 9, 30, 0, 0, time.UTC)
+}
+
+// A listeners repo holding fixed files, each read whole at every List, whose lease tells of no change.
+type appGoldenListenersFiles struct {
+	repoId sidecar.Id
+	reads  []*sidecar.ListenersFileRead
+}
+
+// See sidecar.ListenersViewFiles.
+func (self *appGoldenListenersFiles) Read(ctx context.Context, known []sidecar.Id) (sidecar.Id, []*sidecar.ListenersFileRead, error) {
+	reads := []*sidecar.ListenersFileRead{}
+	for _, read := range self.reads {
+		copied := *read
+		reads = append(reads, &copied)
+	}
+	return self.repoId, reads, nil
+}
+
+// See sidecar.ListenersViewFiles.
+func (self *appGoldenListenersFiles) Lease(changed func()) (func(), error) {
+	return func() {}, nil
+}
+
+// The file sidecarId wrote at updated, as the core writes it, its push signed by sidecarId itself.
+func appGoldenListenersFile(t *testing.T, sidecarId sidecar.Id, updated time.Time, withheld protocol.ListenersWithheld, entries ...*protocol.ListenersEntry) *sidecar.ListenersFileRead {
+	t.Helper()
+	data, err := sidecar.MarshalListenersFile(&protocol.ListenersFile{V: sidecar.ListenersFileVersion, Sidecar: sidecarId.Bytes(),
+		Updated: updated.UnixMilli(), Withheld: withheld, Entries: entries}, sidecar.DefaultListenersSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &sidecar.ListenersFileRead{SidecarId: sidecarId, Data: data, Signer: sidecarId, Version: 1}
+}
+
+// The Listeners goldens' network as this phone's viewer reads it at appGoldenListenersNow: the phone; the person's
+// laptop, whose list holds a socket, a forward and a tls entry; a member's desktop, which withholds its list until its
+// person acknowledges listeners:publish; a tagged build box that has written no list; and the person's suspended
+// tablet. The phone's VPN is not up and the viewer holds no reach function, so the laptop's socket and forward read
+// not from here and its tls entry blocked.
+type appGoldenListenersWorld struct {
+	*testingListenersWorld
+	laptopId sidecar.Id
+}
+
+func newAppGoldenListenersWorld(t *testing.T) *appGoldenListenersWorld {
+	t.Helper()
+	phoneId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3001")
+	laptopId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3002")
+	desktopId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3003")
+	buildId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3004")
+	tabletId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3005")
+	personId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3101")
+	memberId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3102")
+	tagId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3103")
+	now := appGoldenListenersNow()
+	network := &testingListenersViewNetwork{config: &sidecar.ListenersViewConfig{
+		ViewerMemberId: personId,
+		Zone:           "acme.example",
+		Devices: []*sidecar.ListenersViewDevice{
+			{SidecarId: phoneId, ClientName: "phone", PrivateName: "phone.acme.example", MemberId: personId,
+				Address: netip.MustParseAddr("100.64.0.2")},
+			{SidecarId: laptopId, ClientName: "laptop", PrivateName: "laptop.acme.example", MemberId: personId,
+				Address: netip.MustParseAddr("100.64.0.3")},
+			{SidecarId: desktopId, ClientName: "priya-desktop", PrivateName: "priya-desktop.acme.example", MemberId: memberId,
+				Address: netip.MustParseAddr("100.64.0.4")},
+			{SidecarId: buildId, ClientName: "build-box", PrivateName: "build-box.acme.example", TagIds: []sidecar.Id{tagId},
+				Address: netip.MustParseAddr("100.64.0.5")},
+			{SidecarId: tabletId, ClientName: "tablet", PrivateName: "tablet.acme.example", MemberId: personId, Suspended: true,
+				Address: netip.MustParseAddr("100.64.0.6")},
+		},
+	}}
+	files := &appGoldenListenersFiles{
+		repoId: teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3201"),
+		reads: []*sidecar.ListenersFileRead{
+			appGoldenListenersFile(t, laptopId, now.Add(-5*time.Minute), protocol.ListenersWithheld_LISTENERS_WITHHELD_UNSPECIFIED,
+				&protocol.ListenersEntry{Kind: protocol.ListenersEntryKind_LISTENERS_ENTRY_KIND_SOCKET,
+					Proto: protocol.ListenersProtocol_LISTENERS_PROTOCOL_TCP, Port: 3000, Bind: "0.0.0.0", Desc: "Vite dev server",
+					DescBy: protocol.ListenersDescriptionSource_LISTENERS_DESCRIPTION_SOURCE_PROGRAM},
+				&protocol.ListenersEntry{Kind: protocol.ListenersEntryKind_LISTENERS_ENTRY_KIND_FORWARD,
+					Proto: protocol.ListenersProtocol_LISTENERS_PROTOCOL_TCP, Port: 8443, To: "nas:443",
+					Until: now.Add(6 * time.Hour).UnixMilli()},
+				&protocol.ListenersEntry{Kind: protocol.ListenersEntryKind_LISTENERS_ENTRY_KIND_TLS,
+					Proto: protocol.ListenersProtocol_LISTENERS_PROTOCOL_TCP, Port: 443, Name: "docs",
+					Audience: protocol.AclAudience_ACL_AUDIENCE_MEMBERS, Desc: "Team docs",
+					DescBy: protocol.ListenersDescriptionSource_LISTENERS_DESCRIPTION_SOURCE_LABEL}),
+			appGoldenListenersFile(t, desktopId, now.Add(-10*time.Minute), protocol.ListenersWithheld_LISTENERS_WITHHELD_DISCLOSURE),
+		},
+	}
+	acks := &testingListenersAcks{verdict: testingListenersVerdict(2, 2)}
+	store := newTestingListenersStore()
+	component, err := sidecar.NewListenersComponent(&sidecar.ListenersComponentArgs{
+		SidecarId:       func() (sidecar.Id, bool) { return phoneId, true },
+		Clock:           testingFixedClock{now: now},
+		Store:           func() (sidecar.SidecarStore, error) { return store, nil },
+		Acknowledgments: acks,
+		ViewNetwork:     network,
+		ViewFiles:       files,
+		Rules:           &testingListenersRules{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(component.Close)
+	return &appGoldenListenersWorld{
+		testingListenersWorld: &testingListenersWorld{sidecarId: phoneId, acks: acks, component: component, viewNetwork: network},
+		laptopId:              laptopId,
+	}
+}
+
+// A daemon answering each call with ur daemon's own registered Listeners method over component.
+func appGoldenListenersDaemon(component *sidecar.ListenersComponent) *testingListenersDaemon {
+	methods := map[string]*sidecar.DaemonMethod{}
+	for _, method := range sidecar.NewDaemonListeners(&sidecar.DaemonListenersArgs{
+		Component:       func(*sidecar.DaemonCall) (*sidecar.ListenersComponent, error) { return component, nil },
+		HarnessAncestor: func(context.Context, *sidecar.DaemonCall) bool { return false },
+	}).Methods() {
+		methods[method.Name] = method
+	}
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
+		method := methods[name]
+		if method == nil {
+			return nil, fmt.Errorf("no daemon method %s", name)
+		}
+		return method.Handler(ctx, &sidecar.DaemonCall{Hello: &sidecar.DaemonHello{Mode: sidecar.DaemonModeControl},
+			Params: params, Confirmed: confirmed})
+	}
+	return daemon
+}
+
+// Listeners' list of other devices from the real component, which ur daemon's own listeners.view answers alike over
+// the same component: another device's entries, each with its badge, address and private name, a forward's end and a
+// tls entry's audience; a withheld list; a device waiting for its first list; and a suspended device. AddRule of a plan
+// never made answers stale on both backends, an answer and not an error.
+func TestAppListenersOtherDevicesGoldens(t *testing.T) {
+	const request = `{"include_own_view":false}`
+	world := newAppGoldenListenersWorld(t)
+	local := world.wrapper()
+	remote := newSidecarListeners(&sidecarComputeArgs{ctx: t.Context(), remote: appGoldenListenersDaemon(world.component)})
+	localJson, err := local.List(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteJson, err := remote.List(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remoteJson != localJson {
+		t.Fatalf("the daemon list differs from the local list\ngot\n%s\nwant\n%s", remoteJson, localJson)
+	}
+	list := &sidecar.ListenersAppList{}
+	if err := json.Unmarshal([]byte(localJson), list); err != nil {
+		t.Fatal(err)
+	}
+	whose := []string{}
+	for _, device := range list.Devices {
+		whose = append(whose, device.Whose)
+	}
+	if !slices.Equal(whose, []string{"this_device", "own", "own", "member", "tagged"}) || list.Devices[1].Sidecar != world.laptopId.String() ||
+		len(list.Devices[1].Entries) != 3 || list.Devices[3].Withheld == nil || !list.Devices[2].Suspended {
+		t.Fatalf("want this device, the laptop's three entries, the suspended tablet, the withheld desktop and the build box, got %s", localJson)
+	}
+	checkAppGolden(t, "Listeners list of other devices", appBotGoldenFile(t, "list-other-devices.json"), localJson)
+
+	localAdd, err := local.AddRule("019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3301")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteAdd, err := remote.AddRule("019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3301")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := &sidecar.ListenersRuleResult{}
+	if remoteAdd != localAdd || json.Unmarshal([]byte(localAdd), result) != nil || result.Result != sidecar.ListenersRuleStale {
+		t.Fatalf("an add of a plan never made answered %s locally and %s through the daemon", localAdd, remoteAdd)
+	}
+	checkAppGolden(t, "Listeners rule add, stale", appBotGoldenFile(t, "add-rule-stale.json"), localAdd)
+
+	// an entry no list holds is an error on both backends, with no answer
+	missing := `{"sidecar":"019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3009","kind":"socket","proto":"tcp","port":3000}`
+	if answer, err := local.PlanRule(missing); answer != "" || err == nil {
+		t.Fatalf("a plan of no listed entry answered %q and %v", answer, err)
+	}
+	if answer, err := remote.PlanRule(missing); answer != "" || err == nil {
+		t.Fatalf("a plan of no listed entry through the daemon answered %q and %v", answer, err)
+	}
+}
+
+// Listeners' answers the sdk's tests cannot reach on a real component, from the core's own types over a scripted
+// daemon: the subnet column, which needs a Sidecar's config follower and its compiled hosts (the root's
+// listeners_opens.go), on the laptop of the other devices' list and left out whole as incomplete; and PlanRule's plan,
+// with who else the rule opens the entry to, and its answer naming why no rule is planned, which needs a verified
+// config state.
+func TestAppListenersRuleAndSubnetGoldens(t *testing.T) {
+	world := newAppGoldenListenersWorld(t)
+	listJson, err := world.wrapper().List(`{"include_own_view":false}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withSubnets := &sidecar.ListenersAppList{}
+	if err := json.Unmarshal([]byte(listJson), withSubnets); err != nil {
+		t.Fatal(err)
+	}
+	withSubnets.Devices[1].Subnets = []string{"198.51.100.0/24", "2001:db8:5::/64"}
+	incomplete := &sidecar.ListenersAppList{}
+	if err := json.Unmarshal([]byte(listJson), incomplete); err != nil {
+		t.Fatal(err)
+	}
+	incomplete.SubnetsIncomplete = true
+	entry := `{"sidecar":"` + world.laptopId.String() + `","kind":"socket","proto":"tcp","port":3000}`
+	plan := &sidecar.ListenersRulePlan{
+		V:         sidecar.ListenersRulePlanVersion,
+		Fix:       "listeners rule",
+		PlanId:    "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3301",
+		Rule:      `{"src": ["autogroup:member", "autogroup:untagged", "autogroup:tagged"], "dst": ["listener:*"], "allow": ["dial"]}`,
+		OpensAlso: []*sidecar.ListenersOpensAlso{{Whose: "own", Count: 1}, {Whose: "member", Count: 2}},
+		MayEdit:   true,
+		Until:     "2026-12-15T09:40Z",
+	}
+	unplanned := &sidecar.ListenersRulePlan{
+		V:         sidecar.ListenersRulePlanVersion,
+		Fix:       "listeners rule",
+		Unplanned: sidecar.ListenersRuleUnplannedNoDocument,
+		OpensAlso: []*sidecar.ListenersOpensAlso{},
+	}
+	for _, check := range []struct {
+		name  string
+		file  string
+		reply any
+		call  func(*SidecarListeners) (string, error)
+	}{
+		{name: "Listeners list with subnets", file: "list-subnets.json", reply: withSubnets,
+			call: func(listeners *SidecarListeners) (string, error) { return listeners.List(`{"include_own_view":false}`) }},
+		{name: "Listeners list, subnets incomplete", file: "list-subnets-incomplete.json", reply: incomplete,
+			call: func(listeners *SidecarListeners) (string, error) { return listeners.List(`{"include_own_view":false}`) }},
+		{name: "Listeners rule plan", file: "plan-rule.json", reply: plan,
+			call: func(listeners *SidecarListeners) (string, error) { return listeners.PlanRule(entry) }},
+		{name: "Listeners rule plan, unplanned", file: "plan-rule-unplanned.json", reply: unplanned,
+			call: func(listeners *SidecarListeners) (string, error) { return listeners.PlanRule(entry) }},
+	} {
+		method := sidecarControlMethodListenersView
+		if strings.HasPrefix(check.file, "plan-rule") {
+			method = sidecarControlMethodListenersPlanRule
+		}
+		daemon := newTestingListenersDaemon(map[string]any{method: check.reply})
+		answer, err := check.call(newSidecarListeners(&sidecarComputeArgs{ctx: t.Context(), remote: daemon}))
+		if err != nil {
+			t.Fatalf("%s: %v", check.name, err)
+		}
+		checkAppGolden(t, check.name, appBotGoldenFile(t, check.file), answer)
+	}
+}
+
+// Agents' answers on the remote backend from the core's own types, as ur daemon's agents methods write them: the
+// member's agents in the person's view with the person's me among them, the person's threads, the agent graph with one
+// agent's view, and the person's own message; and State, the bot's active-agent count, which only the local backend
+// answers, as it writes the core's count over an agents client whose repo holds no card. The remote State, a request
+// the calls cannot take and a Sidecar with no core answer an error and no JSON. That the local core's List, Inbox and
+// Graph are these types is TestSidecarAgentsRemoteJsonRoundTrips'.
+func TestAppAgentsGoldens(t *testing.T) {
+	const (
+		agentRepo   = "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2001"
+		plannerRepo = "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2002"
+		run         = "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2003"
+		thread      = "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2004"
+		allThread   = "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2005"
+		enclave     = "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2006"
+	)
+	fix := &sidecar.AgentListEntry{Name: "fix", Host: "laptop", Harness: "pi", Model: "chutes-qwen3.8-27b-tee-high",
+		Parent: "planner", AgentRepo: agentRepo, Started: "2026-12-15T08:40:00Z", State: "working", StatusAge: 42,
+		Activity: "editing", Task: "Fix the flaky upload test", Run: run, Updated: "2026-12-15T09:29:18Z",
+		Summary: "Found the race in the upload retry loop.", SummaryAge: 300, SummarySource: "agent", Trusted: true}
+	planner := &sidecar.AgentListEntry{Name: "planner", Host: "laptop", Harness: "pi", Model: "local-gemma-4-e2b-off",
+		AgentRepo: plannerRepo, Started: "2026-12-15T08:30:00Z", Retired: "2026-12-15T09:00:00Z", State: "offline",
+		StatusAge: 1800, Updated: "2026-12-15T09:00:00Z", Trusted: true}
+	list := &sidecar.AgentList{
+		Agents: []*sidecar.AgentListEntry{{Name: "dana", Person: true, Trusted: true}, fix, planner},
+		Island: &sidecar.AgentsIsland{Name: "laptop"},
+	}
+	inbox := &sidecar.AgentPersonInbox{Threads: []*sidecar.AgentPersonThread{
+		{Thread: thread, Repo: agentRepo, Latest: "2026-12-15T09:12:00Z", Messages: []*sidecar.AgentInboxMessage{
+			{Thread: thread, Repo: agentRepo, Id: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2101", Seq: 1, Kind: "message", From: "person",
+				Trust: "person", FromVerified: true, To: "fix", Subject: "status?", Body: "How close is the upload fix?",
+				Created: "2026-12-15T09:10:00Z"},
+			{Thread: thread, Repo: agentRepo, Id: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2102", Seq: 2, Kind: "reply", From: "fix",
+				Trust: "member_run", FromVerified: true, To: "dana", Body: "The retry loop races its own timer; a fix is up.",
+				Refs:    []*sidecar.AgentToolRef{{Repo: agentRepo, Path: "notes/upload-race.md", Version: 3}},
+				Created: "2026-12-15T09:12:00Z"},
+		}},
+		{Thread: allThread, Repo: plannerRepo, Closed: true, ToAll: true, Latest: "2026-12-15T08:31:00Z",
+			Messages: []*sidecar.AgentInboxMessage{{Thread: allThread, Repo: plannerRepo, Id: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2103",
+				Seq: 1, Kind: "message", From: "person", Trust: "person", FromVerified: true, To: "*", Subject: "Today",
+				Body: "Upload first, then the docs.", Created: "2026-12-15T08:31:00Z"}}},
+	}}
+	graph := &sidecar.AgentsGraph{
+		Nodes: []*sidecar.AgentsGraphNode{{AgentListEntry: fix, Enclave: enclave}, {AgentListEntry: planner}},
+		Edges: []*sidecar.AgentsGraphEdge{
+			{Kind: sidecar.AgentsGraphEdgeLaunch, From: "planner", To: "fix", Trusted: true},
+			{Kind: sidecar.AgentsGraphEdgeConversation, From: "planner", To: "fix", Thread: thread, Repo: agentRepo, Messages: 2,
+				Latest: "2026-12-15T09:12:00Z", Trusted: true},
+		},
+		Unverified: 1,
+		Enclaves:   []*sidecar.AgentsGraphEnclave{{Key: enclave, Name: "build-box", Agents: []string{"fix"}}},
+		Agent: &sidecar.AgentsGraphAgent{Name: "fix",
+			Summaries: []*sidecar.AgentsGraphSummary{{Version: 2, Time: "2026-12-15T09:25:00Z", Source: "agent",
+				Text: "Found the race in the upload retry loop.", Trusted: true}},
+			Threads: []*sidecar.AgentsGraphThread{{Thread: thread, Repo: agentRepo, Messages: 2}}},
+	}
+	sent := &sidecarAgentsSendReply{AgentSendToolResult: &sidecar.AgentSendToolResult{Id: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2104",
+		Thread: "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b2105", Repo: agentRepo, Seq: 1, Kind: "message", To: "fix",
+		RecipientState: "working"}, Person: true}
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodAgentsList: list, sidecarControlMethodAgentsInbox: inbox,
+		sidecarControlMethodAgentsGraph: graph, sidecarControlMethodAgentsSend: sent,
+	})
+	agents := (&Sidecar{remote: daemon}).Agents()
+	listJson, err := agents.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Agents list", appBotGoldenFile(t, "list-person-view.json"), listJson)
+	inboxJson, err := agents.Inbox(`{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Agents inbox", appBotGoldenFile(t, "inbox.json"), inboxJson)
+	graphJson, err := agents.Graph(`{"agent":"fix"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Agents graph with an agent", appBotGoldenFile(t, "graph-agent.json"), graphJson)
+	sendJson, err := agents.Send(`{"to":"fix","subject":"status?","body":"How close is the upload fix?"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Agents send", appBotGoldenFile(t, "send.json"), sendJson)
+	for _, call := range daemon.taken() {
+		if call.confirmed != (call.method == sidecarControlMethodAgentsSend) {
+			t.Fatalf("%s went with confirmation %t", call.method, call.confirmed)
+		}
+	}
+	if answer, err := agents.State(); answer != "" || !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Fatalf("the remote State answered %q and %v", answer, err)
+	}
+	if answer, err := agents.Graph(`{"agent":"fix","extra":1}`); answer != "" || !errors.Is(err, errSidecarAgentsRequest) {
+		t.Fatalf("a request Graph cannot take answered %q and %v", answer, err)
+	}
+
+	client := newTestAgentsListenerClient(t, newTestAgentsListenerLiveRepo())
+	stateJson, err := sidecarAgentsJson(client.State(t.Context()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &sidecar.AgentsState{}
+	if err := json.Unmarshal([]byte(stateJson), state); err != nil || state.Version != 1 || state.ActiveCount != 0 {
+		t.Fatalf("want version 1 and no agent active, got %s: %v", stateJson, err)
+	}
+	checkAppGolden(t, "Agents state", appBotGoldenFile(t, "state.json"), stateJson)
+
+	if answer, err := newSidecarAgents(&sidecarComputeArgs{}).List(); answer != "" || !errors.Is(err, errSidecarAgentsNoCore) {
+		t.Fatalf("a Sidecar with no core answered %q and %v", answer, err)
+	}
+}
+
 // One golden of the bot half: its file under the sdk root and the call that writes it, as the README's row names it.
 type appBotGolden struct {
 	file string
@@ -103,13 +470,24 @@ type appBotGolden struct {
 
 // The surfaces of the bot half, each a directory under testdata/app holding only the goldens appBotGoldens lists.
 func appBotGoldenSurfaces() []string {
-	return []string{"listeners", "team", "models", "harness", "calendar", "compute"}
+	return []string{"agents", "listeners", "team", "models", "harness", "calendar", "compute"}
 }
 
 // Every golden of the bot half, in the README's order.
 func appBotGoldens() []*appBotGolden {
 	return []*appBotGolden{
 		{file: "testdata/app/listeners/list-this-device.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
+		{file: "testdata/app/agents/list-person-view.json", call: `Sidecar.Agents().List()`},
+		{file: "testdata/app/agents/inbox.json", call: `Sidecar.Agents().Inbox({})`},
+		{file: "testdata/app/agents/graph-agent.json", call: `Sidecar.Agents().Graph({"agent":"fix"})`},
+		{file: "testdata/app/agents/send.json", call: `Sidecar.Agents().Send({"to":"fix","subject":"status?","body":"How close is the upload fix?"})`},
+		{file: "testdata/app/agents/state.json", call: `Sidecar.Agents().State()`},
+		{file: "testdata/app/listeners/list-other-devices.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
+		{file: "testdata/app/listeners/list-subnets.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
+		{file: "testdata/app/listeners/list-subnets-incomplete.json", call: `Sidecar.Listeners().List({"include_own_view":false})`},
+		{file: "testdata/app/listeners/plan-rule.json", call: `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})`},
+		{file: "testdata/app/listeners/plan-rule-unplanned.json", call: `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})`},
+		{file: "testdata/app/listeners/add-rule-stale.json", call: `Sidecar.Listeners().AddRule("<plan>")`},
 		{file: "testdata/app/team/state-team-admin.json", call: `Sidecar.Team().State()`},
 		{file: "testdata/app/team/state-no-credential.json", call: `Sidecar.Team().State()`},
 		{file: "testdata/app/team/invite-refused-credential.json", call: `Sidecar.Team().Invite({"email":"priya@team-test.example"})`},
@@ -127,19 +505,25 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/compute/balance-refused.json", call: `Sidecar.Compute().Balance()`},
 		{file: "testdata/app/compute/packs-not-buyable.json", call: `Sidecar.Compute().Packs("google_play")`},
 		{file: "testdata/app/compute/terms.json", call: `Sidecar.Compute().Terms()`},
+		{file: "testdata/app/compute/spend-by-member.json", call: `Sidecar.Compute().Spend({"by":"member"})`},
+		{file: "testdata/app/compute/charges.json", call: `Sidecar.Compute().Charges({"cursor":"page-2"})`},
 	}
 }
 
-// The case's golden file of name: its file, failing the test where appBotGoldens has no such case.
+// The case's golden file of name: its file, failing the test where appBotGoldens has no such case, or more than one
+// case of that name, so a test never writes or compares another surface's golden.
 func appBotGoldenFile(t *testing.T, name string) string {
 	t.Helper()
+	files := []string{}
 	for _, golden := range appBotGoldens() {
 		if filepath.Base(golden.file) == name {
-			return golden.file
+			files = append(files, golden.file)
 		}
 	}
-	t.Fatalf("no bot golden case %s", name)
-	return ""
+	if len(files) != 1 {
+		t.Fatalf("want one bot golden case %s, got %v", name, files)
+	}
+	return files[0]
 }
 
 // Team's state for a team network whose person is an Admin, every part read with the person's sign-in from the team
@@ -322,7 +706,7 @@ func TestAppCalendarGoldens(t *testing.T) {
 				Start: "2026-12-15T09:00:00Z", End: "2026-12-15T09:15:00Z", Attendees: 3}},
 		},
 	})
-	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
 	linksJson, err := calendar.Links()
 	if err != nil {
 		t.Fatal(err)
@@ -339,20 +723,20 @@ func TestAppCalendarGoldens(t *testing.T) {
 
 	refused := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarList: &sidecar.DaemonCalendarRefusalReply{
 		Refusal: &sidecar.DaemonCalendarRefusal{Code: string(sidecar.CalendarCodeNoLink)}}})
-	refusedJson, err := newSidecarCalendar(&sidecarComputeArgs{remote: refused}).List(`{"start":"2026-12-15","end":"2026-12-22"}`)
+	refusedJson, err := newSidecarCalendar(&sidecarComputeArgs{remote: refused}, nil).List(`{"start":"2026-12-15","end":"2026-12-22"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Calendar list refused", appBotGoldenFile(t, "list-refused-no-link.json"), refusedJson)
 
-	native := newSidecarCalendar(&sidecarComputeArgs{local: &sidecar.Sidecar{}})
+	native := newSidecarCalendar(&sidecarComputeArgs{local: &sidecar.Sidecar{}}, nil)
 	memberJson, err := native.LinksForMember("019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1d03")
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Calendar member links refused", appBotGoldenFile(t, "links-for-member-refused.json"), memberJson)
 
-	if answer, err := newSidecarCalendar(&sidecarComputeArgs{}).Links(); answer != "" || !errors.Is(err, errSidecarCalendarNoCore) {
+	if answer, err := newSidecarCalendar(&sidecarComputeArgs{}, nil).Links(); answer != "" || !errors.Is(err, errSidecarCalendarNoCore) {
 		t.Fatalf("a Sidecar with no core answered %q and %v", answer, err)
 	}
 }
@@ -415,6 +799,95 @@ func TestAppComputeGoldens(t *testing.T) {
 
 	if answer, err := newSidecarCompute(&sidecarComputeArgs{}).Balance(); answer != "" || !errors.Is(err, errSidecarComputeNoCore) {
 		t.Fatalf("a Sidecar with no core answered %q and %v", answer, err)
+	}
+}
+
+// Compute's spend view and a page of charges on the remote backend, each the view the core's labeler names from the
+// server's answer (ComputeLabeler.SpendView and ChargesView, which ur daemon's compute.spend and compute.charges and
+// the local core answer alike): the spend by member over a three-day window, its rows named, with the holds and the
+// services without charge; and a page of an agent's inference charge and a search charge, each id named. The local
+// backend asks the app's 30 days (TestSidecarComputeNativeSpendRequestsThirtyDays): the days' count is the window's,
+// the shape the same. A breakdown the view does not take answers an error and no JSON.
+func TestAppComputeSpendGoldens(t *testing.T) {
+	memberId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4001")
+	sidecarId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4002")
+	agentId := teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4003")
+	labeler := sidecar.NewComputeLabeler(t.Context(), &sidecar.ComputeLabelSources{
+		Members: func(context.Context) (map[sidecar.Id]string, error) {
+			return map[sidecar.Id]string{memberId: "Priya"}, nil
+		},
+		Sidecars: func(context.Context) (map[sidecar.Id]string, error) {
+			return map[sidecar.Id]string{sidecarId: "laptop"}, nil
+		},
+		Catalog: func(context.Context) (map[string]bool, error) {
+			return map[string]bool{"chutes-qwen3.8-27b-tee-high": true, "search/parallel/fast": true}, nil
+		},
+	}, nil, nil, nil)
+	figures := func(amount int64, count int64, units sidecar.ComputeUnits) *sidecar.ComputeSpendFigures {
+		return &sidecar.ComputeSpendFigures{AmountNanoUsd: amount, Count: count, Units: units}
+	}
+	inference := sidecar.ComputeUnits{InputTokens: 12_000, OutputTokens: 3_000, CachedTokens: 2_000}
+	search := sidecar.ComputeUnits{Searches: 4}
+	// four searches, one of them refunded: the refund nets out of the amount and counts apart
+	searched := &sidecar.ComputeSpendFigures{AmountNanoUsd: 36_000_000, RefundedNanoUsd: 12_000_000, Count: 4, Units: search}
+	spend := labeler.SpendView(&sidecar.ComputeSpend{
+		By:             sidecar.ComputeSpendByMember,
+		Days:           []string{"2026-12-13", "2026-12-14", "2026-12-15"},
+		FirstChargeDay: "2026-10-02",
+		HeldNanoUsd:    250_000_000,
+		UpdateTime:     time.Date(2026, time.December, 15, 9, 0, 0, 0, time.UTC),
+		Lines: []*sidecar.ComputeSpendLine{
+			{Kind: sidecar.ComputeChargeKindInference, Total: figures(84_000_000, 40, inference),
+				Days: []*sidecar.ComputeSpendFigures{figures(0, 0, sidecar.ComputeUnits{}), figures(4_200_000, 2, inference), figures(2_100_000, 1, inference)},
+				Rows: []*sidecar.ComputeSpendRow{{MemberId: &memberId, Total: figures(84_000_000, 40, inference),
+					Days: []*sidecar.ComputeSpendFigures{figures(0, 0, sidecar.ComputeUnits{}), figures(4_200_000, 2, inference), figures(2_100_000, 1, inference)}}}},
+			{Kind: sidecar.ComputeChargeKindWebSearch, Total: searched,
+				Days: []*sidecar.ComputeSpendFigures{figures(0, 0, sidecar.ComputeUnits{}), figures(0, 0, sidecar.ComputeUnits{}), searched},
+				Rows: []*sidecar.ComputeSpendRow{{Total: searched,
+					Days: []*sidecar.ComputeSpendFigures{figures(0, 0, sidecar.ComputeUnits{}), figures(0, 0, sidecar.ComputeUnits{}), searched}}}},
+		},
+	})
+	start := time.Date(2026, time.December, 15, 8, 59, 0, 0, time.UTC)
+	charges := labeler.ChargesView(&sidecar.ComputeCharges{
+		Charges: []*sidecar.ComputeChargeRow{
+			{ChargeId: teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4101"), Kind: sidecar.ComputeChargeKindInference,
+				SubjectRef: teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4102"), SidecarId: sidecarId, AgentId: &agentId,
+				MemberId: &memberId, CatalogId: "chutes-qwen3.8-27b-tee-high", Provider: 1, Units: inference,
+				AmountNanoUsd: 2_100_000, StartTime: start, EndTime: start.Add(20 * time.Second), SettleTime: start.Add(time.Minute)},
+			{ChargeId: teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4103"), Kind: sidecar.ComputeChargeKindWebSearch,
+				SubjectRef: teamTestSidecarId(t, "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4104"), SidecarId: sidecarId, MemberId: &memberId,
+				CatalogId: "search/parallel/fast", Provider: 8, Units: sidecar.ComputeUnits{Searches: 1}, AmountNanoUsd: 12_000_000,
+				StartTime: start, EndTime: start.Add(2 * time.Second), SettleTime: start.Add(time.Minute)},
+		},
+		NextCursor: "page-3",
+	})
+	daemon := newTestComputeDaemon(map[string]any{
+		sidecarControlMethodComputeSpend:   spend,
+		sidecarControlMethodComputeCharges: charges,
+	})
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	spendJson, err := compute.Spend(`{"by":"member"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := &sidecar.ComputeSpendView{}
+	if err := json.Unmarshal([]byte(spendJson), read); err != nil || len(read.Lines) != 2 || len(read.Lines[0].Rows) != 1 ||
+		read.Lines[0].Rows[0].Name == nil || read.Lines[0].Rows[0].Name.Text != "Priya" || len(read.WithoutCharge) == 0 {
+		t.Fatalf("want the spend by member with its rows named, got %s: %v", spendJson, err)
+	}
+	checkAppGolden(t, "Compute spend by member", appBotGoldenFile(t, "spend-by-member.json"), spendJson)
+	chargesJson, err := compute.Charges(`{"cursor":"page-2"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Compute charges", appBotGoldenFile(t, "charges.json"), chargesJson)
+	for _, call := range daemon.taken() {
+		if call.confirmed {
+			t.Fatalf("%s went confirmed", call.method)
+		}
+	}
+	if answer, err := compute.Spend(`{"by":"device"}`); answer != "" || !errors.Is(err, errSidecarComputeRequest) {
+		t.Fatalf("a breakdown the view does not take answered %q and %v", answer, err)
 	}
 }
 

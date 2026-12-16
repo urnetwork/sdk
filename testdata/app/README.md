@@ -4,6 +4,17 @@
 |---|---|---|
 | `listeners/list-this-device.json` | `Sidecar.Listeners().List({"include_own_view":false})` | Acknowledged disclosure and one configured device with no published entries. |
 | `support/state-release-off.json` | `Sidecar.Support().State()` | Local Support readiness with the release gate off. |
+| `agents/list-person-view.json` | `Sidecar.Agents().List()` | The member's agents in the person's view: the person's me, a working agent with its host, harness, model, status, task and newest summary, and its retired parent, on the laptop's island. |
+| `agents/inbox.json` | `Sidecar.Agents().Inbox({})` | The person's threads: one with an agent, the person's message and the agent's reply with a ref, and a closed thread to every agent. |
+| `agents/graph-agent.json` | `Sidecar.Agents().Graph({"agent":"fix"})` | The agent graph: two nodes, one in an enclave, a launch and a conversation edge, an unverified message counted, the enclave, and the chosen agent's summaries and threads. |
+| `agents/send.json` | `Sidecar.Agents().Send({"to":"fix","subject":"status?","body":"How close is the upload fix?"})` | The person's message sent: its id, thread, repo and sequence, and the recipient's state. |
+| `agents/state.json` | `Sidecar.Agents().State()` | The bot's active-agent count as the local backend writes the core's answer, over an agents repo that holds no card: none active. |
+| `listeners/list-other-devices.json` | `Sidecar.Listeners().List({"include_own_view":false})` | Five devices: this phone; the person's laptop listing a socket, a forward with its end and a tls entry with its audience, the first two not from here (this phone's VPN is not up) and the tls entry blocked; the person's suspended tablet; a member's desktop withholding its list until the disclosure; and a tagged build box with no list yet. |
+| `listeners/list-subnets.json` | `Sidecar.Listeners().List({"include_own_view":false})` | The same list with the laptop's subnet routes. |
+| `listeners/list-subnets-incomplete.json` | `Sidecar.Listeners().List({"include_own_view":false})` | The same list with the subnet column left out whole as incomplete. |
+| `listeners/plan-rule.json` | `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})` | A planned listeners rule for a blocked socket, who else it opens the socket to, its plan id and end, and that this device may add it. |
+| `listeners/plan-rule-unplanned.json` | `Sidecar.Listeners().PlanRule({"sidecar":"<laptop>","kind":"socket","proto":"tcp","port":3000})` | No rule planned, and why: the network has no document. |
+| `listeners/add-rule-stale.json` | `Sidecar.Listeners().AddRule("<plan>")` | An add of a plan never made, or one lapsed: stale, an answer and not an error. |
 | `team/state-team-admin.json` | `Sidecar.Team().State()` | A team network read with the person's sign-in, the person an Admin: two members, one removal the config still owes, a device, two auth keys, an OAuth client, a verified domain and the zone. |
 | `team/state-no-credential.json` | `Sidecar.Team().State()` | No network credential: nothing read, the network part named unavailable with the credential code. |
 | `team/invite-refused-credential.json` | `Sidecar.Team().Invite({"email":"priya@team-test.example"})` | An action without a network credential: ok false with the credential code, no error. |
@@ -21,6 +32,8 @@
 | `compute/balance-refused.json` | `Sidecar.Compute().Balance()` | The api refused with a code: the refusal with its code and wait, no error. |
 | `compute/packs-not-buyable.json` | `Sidecar.Compute().Packs("google_play")` | No products, with may_buy and sales_open saying why. |
 | `compute/terms.json` | `Sidecar.Compute().Terms()` | The web search clause published at version 3 and accepted at version 2 by one member. |
+| `compute/spend-by-member.json` | `Sidecar.Compute().Spend({"by":"member"})` | The spend view by member over a three-day window: an inference line with its member's row named and a search line with a refund, the holds apart, the window's bounds and the services without charge. |
+| `compute/charges.json` | `Sidecar.Compute().Charges({"cursor":"page-2"})` | A page of an agent's inference charge and a search charge, each id named, and the next page's cursor. |
 
 `TestAppSupportStateGolden` calls the SDK on a synthetic local Sidecar. It checks the full JSON answer and verifies
 that a Sidecar without a backend returns the Support error with an empty answer.
@@ -34,6 +47,22 @@ backend over a daemon answering the core's own types, which is the JSON the loca
 tests hold the two alike), and check that a Sidecar with no core answers an error and no JSON. `TestAppHarnessGoldens`
 lists a remote agent after `NewAgent` and reads the run view on a local view over a run history with fixed ids.
 
+`TestAppAgentsGoldens` calls Agents' remote backend over a daemon answering the core's own types (List, Inbox, Graph,
+and Send, sent confirmed as the person's act), and writes State's golden as the local backend writes the core's count,
+over an agents client whose repo holds no card: State reads only on the local backend, so the remote one answers
+`ErrSidecarComputeNotBuilt` and no JSON. `TestAppComputeSpendGoldens` calls Spend and Charges on the remote backend,
+each daemon answer the view the core's own labeler names from the server's answer, as ur daemon and the local core
+both do. The local backend asks the app's 30 days; the golden's three-day window has the same shape.
+
+`TestAppListenersOtherDevicesGoldens` lists the other devices' shapes on the real listeners component at a fixed time,
+over files the core's own writer made, and checks that ur daemon's registered `listeners.view` answers the same bytes;
+it also adds a plan never made on both backends (stale, an answer) and plans an entry no list holds (an error). The
+phone's VPN is not up and the viewer installs no reach function, so the laptop's socket and forward read not from
+here and its tls entry blocked, the closed direction. `TestAppListenersRuleAndSubnetGoldens` takes the subnet column
+and PlanRule's answers from a daemon answering the core's own types: the column needs a Sidecar's config follower and
+its compiled hosts, and a plan a verified config state, neither of which the SDK's tests build. The root's listeners
+tests hold those paths.
+
 `TestAppBotGoldensListed` checks that every case of the bot half exists and is named here with its call, that the bot
 surfaces' folders hold nothing else, and that every file this table names exists. `TestAppBotGoldensFailPlantedChanges`
 plants a field that changes type, is renamed, moves or is dropped in each bot golden and checks that the exact
@@ -45,19 +74,20 @@ error and the empty answer.
 
 ## Versions
 
-Only the Listeners list and Support state carry `"v"` today. The other object answers above have none yet. Each gains
-`"v": 1` in its own type (the core's, so ur daemon writes it too, or the SDK's own struct) once the tracks that change
-its surface have landed, with its goldens regenerated in the same change (QD-1846). Harness's agents and Calendar's
-links are bare lists. They stay unversioned until an app needs a versioned list, which then comes as a new call beside
-the old one.
+Of the bot half, the Listeners list, PlanRule's and AddRule's answers and Agents' State carry `"v"` today. The other
+object answers above have none yet. Each gains `"v": 1` in its own type (the core's, so ur daemon writes it too, or the
+SDK's own struct) in QD-1846's follow-up, with its goldens regenerated in the same change; the tracks that changed
+these surfaces (sdk-ui-agents, sdk-ui-spend, sdk-ui-bridge) have landed. Harness's agents and Calendar's links are bare
+lists. They stay unversioned until an app needs a versioned list, which then comes as a new call beside the old one.
 
 ## Not here yet
 
-- Agents (`Agents().List`, `Inbox`, `Graph` and the new `State`): after sdk-ui-agents lands, which changes them.
-- Compute's `Spend` and `Charges`: after sdk-ui-spend lands, which changes the spend view to 30 days.
-- Listeners' other shapes (another device's entries, withheld entries, a blocked entry's `opens_also`): after
-  sdk-ui-bridge lands, which adds fields to the device rows. Its landing rewrites `listeners/list-this-device.json`.
+- Listeners' `lan_devices` and device roles: no SDK call answers them yet (lan_devices waits on a discovery track,
+  QD-1863; roles on DESIGN-UI TM5 to TM7).
 - Storage, Programs and Enclaves: no SDK call answers them yet, so no golden is made up for them.
+- Calls whose answers have no golden yet: Team's other actions, Harness's Work, Items, PrunePlan and history,
+  Calendar's CheckLink and LinksToReplace, Models' Pulls, RemoteHarnesses, Agents' Broadcast (Send's shape), and
+  Compute's Redeem, RaiseBudget and StorePurchase. Compute's Checkout answers a url, not JSON.
 
 ## Regenerating
 
@@ -67,4 +97,5 @@ Regenerate a fixture from the SDK root after an intentional contract change, the
 go test . -run '^TestAppListenersListGolden$' -args -update-app-goldens
 go test . -run '^TestAppSupportStateGolden$' -args -update-app-goldens
 go test . -run '^(TestAppTeamStateGolden|TestAppTeamRefusalGoldens|TestAppModelsGoldens|TestAppHarnessGoldens|TestAppCalendarGoldens|TestAppComputeGoldens)$' -args -update-app-goldens
+go test . -run '^(TestAppAgentsGoldens|TestAppComputeSpendGoldens|TestAppListenersOtherDevicesGoldens|TestAppListenersRuleAndSubnetGoldens)$' -args -update-app-goldens
 ```
