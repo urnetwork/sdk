@@ -1846,6 +1846,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_inbox_read, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_status, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_unsubscribe, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_models_add_listener, [:uint64, :urnet_sidecar_models_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_models_catalog, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_models_pull, [:uint64, :string, :urnet_sidecar_models_pull_cb, :pointer, :pointer], :bool, blocking: true

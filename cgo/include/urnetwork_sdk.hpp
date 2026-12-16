@@ -33946,6 +33946,7 @@ public:
 	std::string read(const std::string& message_id) const;
 	std::string state() const;
 	std::string status() const;
+	std::string unsubscribe(const std::string& message_id) const;
 };
 
 class SidecarModels final : public detail::Handle {
@@ -52606,6 +52607,14 @@ inline std::string SidecarMailInbox::state() const {
 inline std::string SidecarMailInbox::status() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_inbox_status(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailInbox::unsubscribe(const std::string& message_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_inbox_unsubscribe(handle(), message_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

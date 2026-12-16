@@ -28924,6 +28924,21 @@ func urnet_sidecar_mail_inbox_status(self C.uint64_t, outError **C.char) *C.char
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_inbox_unsubscribe
+func urnet_sidecar_mail_inbox_unsubscribe(self C.uint64_t, messageId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_inbox_unsubscribe")
+	self_, ok := resolveHandle[*sdk.SidecarMailInbox](uint64(self), "urnet_sidecar_mail_inbox_unsubscribe")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Unsubscribe(goString(messageId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_models_add_listener
 func urnet_sidecar_models_add_listener(self C.uint64_t, listener_models_changed C.urnet_sidecar_models_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_models_add_listener")
