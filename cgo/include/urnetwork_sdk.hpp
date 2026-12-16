@@ -32903,6 +32903,7 @@ using SidecarSearchListener = std::function<void(std::optional<SidecarSearchHitL
 using SidecarSendCheckCallback = std::function<void(std::optional<SidecarSendCheck> result, std::optional<std::string> err_param)>;
 using SidecarSendResultCallback = std::function<void(std::optional<SidecarSendResult> result, std::optional<std::string> err_param)>;
 using SidecarSshListener = std::function<void(std::string event_json)>;
+using SidecarStorageBarListener = std::function<void()>;
 using SidecarStorageListener = std::function<void()>;
 using SidecarStorageStatusCallback = std::function<void(std::optional<SidecarStorageStatus> result, std::optional<std::string> err_param)>;
 using SidecarSupportListener = std::function<void(std::string update_json)>;
@@ -35153,12 +35154,16 @@ public:
 	std::string list(const std::string& filter_json) const;
 	std::string reviewExport(const std::string& program_id, const std::string& options_json) const;
 	std::string reviewImport(const std::string& path) const;
+	std::string reviewShare(const std::string& program_id, const std::string& options_json) const;
 	std::string run(const std::string& program_id, const std::string& inputs_json) const;
+	std::string share(const std::string& review_id) const;
 	std::string show(const std::string& program_id) const;
 	std::string status(const std::string& program_id) const;
 	void stop(const std::string& program_id) const;
 	Sub subscribe(const std::string& program_id, SidecarProgramStatusListener listener) const;
 	void trust(const std::string& program_id) const;
+	void unshare(const std::string& share_id) const;
+	void unshareAll(const std::string& program_id) const;
 };
 
 class SidecarRemoteHarnesses final : public detail::Handle {
@@ -35225,7 +35230,9 @@ class SidecarStorage final : public detail::Handle {
 public:
 	SidecarStorage() = default;
 	explicit SidecarStorage(uint64_t h) : detail::Handle(h) {}
+	Sub addBarListener(SidecarStorageBarListener listener) const;
 	Sub addListener(SidecarStorageListener listener) const;
+	std::string bar() const;
 	void export_(const std::string& dir, SidecarResultCallback callback) const;
 	void import(const std::string& dir, SidecarResultCallback callback) const;
 	SidecarMigrations migrations() const;
@@ -42144,6 +42151,26 @@ inline void oneshot_sidecar_ssh(void* user_data, const char* event_json) {
 	auto* f = static_cast<SidecarSshListener*>(user_data);
 	try {
 		(*f)(std::string(event_json ? event_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_storage_bar(void* user_data) {
+	auto* f = static_cast<SidecarStorageBarListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_storage_bar(void* user_data) {
+	auto* f = static_cast<SidecarStorageBarListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -54675,9 +54702,25 @@ inline std::string SidecarPrograms::reviewImport(const std::string& path) const 
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarPrograms::reviewShare(const std::string& program_id, const std::string& options_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_review_share(handle(), program_id.c_str(), options_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarPrograms::run(const std::string& program_id, const std::string& inputs_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_programs_run(handle(), program_id.c_str(), inputs_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarPrograms::share(const std::string& review_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_programs_share(handle(), review_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
@@ -54732,6 +54775,26 @@ inline void SidecarPrograms::trust(const std::string& program_id) const {
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_programs_trust failed");
+	}
+}
+inline void SidecarPrograms::unshare(const std::string& share_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_unshare(handle(), share_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_unshare failed");
+	}
+}
+inline void SidecarPrograms::unshareAll(const std::string& program_id) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_programs_unshare_all(handle(), program_id.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_programs_unshare_all failed");
 	}
 }
 inline Sub SidecarRemoteHarnesses::addListener(SidecarRemoteHarnessesListener listener) const {
@@ -54894,6 +54957,17 @@ inline SidecarSocketListener SidecarSockets::listenExpires(const std::string& ad
 	}
 	return r;
 }
+inline Sub SidecarStorage::addBarListener(SidecarStorageBarListener listener) const {
+	std::shared_ptr<SidecarStorageBarListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarStorageBarListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_storage_add_bar_listener(handle(), listener_fn ? &detail::retained_sidecar_storage_bar : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub SidecarStorage::addListener(SidecarStorageListener listener) const {
 	std::shared_ptr<SidecarStorageListener> listener_fn;
 	if (listener) {
@@ -54904,6 +54978,10 @@ inline Sub SidecarStorage::addListener(SidecarStorageListener listener) const {
 		r.retain(listener_fn);
 	}
 	return r;
+}
+inline std::string SidecarStorage::bar() const {
+	char* r_c = urnet_sidecar_storage_bar(handle());
+	return detail::takeString(r_c);
 }
 inline void SidecarStorage::export_(const std::string& dir, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;

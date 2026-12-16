@@ -249,6 +249,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_send_check_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_send_result_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_storage_bar_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_storage_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_storage_status_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_support_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -1919,12 +1920,16 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_programs_list(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_review_export(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_review_import(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_programs_review_share(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_programs_status(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_programs_stop(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_programs_subscribe(long a0, String a1, urnet_sidecar_program_status_cb a2, Pointer a3, PointerByReference a4);
   byte urnet_sidecar_programs_trust(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_programs_unshare(long a0, String a1, PointerByReference a2);
+  byte urnet_sidecar_programs_unshare_all(long a0, String a1, PointerByReference a2);
   long urnet_sidecar_remote_harnesses_add_listener(long a0, urnet_sidecar_remote_harnesses_cb a1, Pointer a2);
   Pointer urnet_sidecar_remote_harnesses_attach(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_remote_harnesses_list(long a0, PointerByReference a1);
@@ -1949,7 +1954,9 @@ public interface Raw extends Library {
   long urnet_sidecar_sockets_dial(long a0, String a1, long a2, PointerByReference a3);
   long urnet_sidecar_sockets_listen(long a0, String a1, long a2, PointerByReference a3);
   long urnet_sidecar_sockets_listen_expires(long a0, String a1, long a2, long a3, PointerByReference a4);
+  long urnet_sidecar_storage_add_bar_listener(long a0, urnet_sidecar_storage_bar_cb a1, Pointer a2);
   long urnet_sidecar_storage_add_listener(long a0, urnet_sidecar_storage_cb a1, Pointer a2);
+  Pointer urnet_sidecar_storage_bar(long a0);
   void urnet_sidecar_storage_export(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   void urnet_sidecar_storage_import(long a0, String a1, urnet_sidecar_result_cb a2, Pointer a3);
   long urnet_sidecar_storage_migrations(long a0);
