@@ -822,6 +822,15 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_CODE_REVOKE_SELF "REVOKE_SELF"
 #define URNET_SIDECAR_CODE_REVOKE_SINCE "REVOKE_SINCE"
 #define URNET_SIDECAR_CODE_REVOKE_STALE "REVOKE_STALE"
+#define URNET_SIDECAR_CODE_START_OVER_INSTANCE_LOST "START_OVER_INSTANCE_LOST"
+#define URNET_SIDECAR_CODE_START_OVER_LOCAL_ONLY "START_OVER_LOCAL_ONLY"
+#define URNET_SIDECAR_CODE_START_OVER_LOCKED "START_OVER_LOCKED"
+#define URNET_SIDECAR_CODE_START_OVER_NOTHING_LOST "START_OVER_NOTHING_LOST"
+#define URNET_SIDECAR_CODE_START_OVER_NOT_READY "START_OVER_NOT_READY"
+#define URNET_SIDECAR_CODE_START_OVER_REFUSED "START_OVER_REFUSED"
+#define URNET_SIDECAR_CODE_START_OVER_RETRY "START_OVER_RETRY"
+#define URNET_SIDECAR_CODE_START_OVER_REVOKED "START_OVER_REVOKED"
+#define URNET_SIDECAR_CODE_START_OVER_STORE_FAILED "START_OVER_STORE_FAILED"
 #define URNET_SIDECAR_CODE_STATE_DIR_BUSY "state_dir_busy"
 #define URNET_SIDECAR_CODE_UNAVAILABLE "UNAVAILABLE"
 #define URNET_SIDECAR_COMPONENT_BRIDGE "bridge"
@@ -3357,6 +3366,7 @@ void urnet_sidecar_set_foreground(uint64_t self, bool on);
 void urnet_sidecar_set_forwarding_device(uint64_t self, uint64_t device);
 void urnet_sidecar_set_push_token(uint64_t self, const char* platform, const char* token, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 void urnet_sidecar_sign_edge_login(uint64_t self, const char* origin, const char* nonce_base64, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_start_over_as_new_device(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 uint64_t urnet_sidecar_support(uint64_t self);
 uint64_t urnet_sidecar_team(uint64_t self);
 uint64_t urnet_sidecar_tls_sign_in(uint64_t self);
@@ -3558,6 +3568,7 @@ char* urnet_sidecar_mail_book_get_passkey_assertion(uint64_t self, const char* r
 char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_rotate_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_set_inbox_settings(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_book_used_at(uint64_t self, const char* entry_id, char** out_error);

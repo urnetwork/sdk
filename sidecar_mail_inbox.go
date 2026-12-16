@@ -22,7 +22,10 @@
 //	                     of the messages the selection takes: the member's All inboxes with "inboxes" (B3, each message tagged by
 //	                     its address and kind, its receiver label, validated, opportunistic or member-signed, and its
 //	                     sign-in code as "code"), one inbox or group by its address (B3's chips, B4's folders), a
-//	                     category by its burner's label (B14: its current address, every name at the label), or the
+//	                     category by its burner's label (B14: every name at the label and at each label its rotations
+//	                     left it, each message tagged with the address it reached and the category's current label
+//	                     as "category_label", for the screen to group by address; State's burner counts go by that
+//	                     current label too), or the
 //	                     spam folder (B20: each message's spam_reason, verdict, filter or sender_check, and spam_score,
 //	                     parts per thousand). archive is the Archive folder of B4, B14 and B20 (QD-1477): the
 //	                     messages carrying the archive label, which inbox leaves out, trash and spam keeping their
@@ -45,7 +48,7 @@
 // error is for a request that does not parse alone, and State's for a mail that has closed.
 //
 // What the screens still lack (sdk-mail-read's report, the Archive folder and B12's Archive button served since
-// QD-1477): a category's earlier addresses (B14, rotation waits for dr27-design-ui-fold); a spam message's model and
+// QD-1477, a category's earlier addresses since sdk-ui-mail-rotate): a spam message's model and
 // whether it was reported (B20, the mail tools' model and spam reports are unbuilt), and an unsure call's "maybe",
 // which no threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone;
 // the indexer's own status at B1's top (COMPUTE §7.6's enclave_status). Nothing here logs an
