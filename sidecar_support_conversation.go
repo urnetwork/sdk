@@ -24,6 +24,9 @@
 //	                           the app's UI. The answer is the core's SupportSendAnswer: result under its JSON names,
 //	                           or refusal and detail with refused, the refusal's fields (AN-40); with the release's
 //	                           switch off, refusal release_off, State's reason, where an error came before
+//	NewMessage()               the same message built a piece at a time, each file named by its place in the app's
+//	                           own storage and read in pieces, never carried in a JSON string, sent once on a goroutine
+//	                           of its own (sidecar_support_message.go, AN-39)
 //	Delete(entry)              the item's bodies and attachments removed at the service (FB section 10.4); remote: the
 //	                           Confirm method support.delete
 //	Resend(clientRef)          a message not sent, the person's act (AN-41): one given up after its window posted
@@ -95,16 +98,25 @@ type sidecarSupportSettings struct {
 	// The notifications one subscription holds for its listener before it drops the next: 64. A dropped notification's
 	// event stays in the conversation, and the next notification's unread count covers it.
 	NotificationQueueCount int
+	// The daemon's bound on one request, which a message's files from storage ride in on the remote backend
+	// (sidecar_support_message.go): SidecarLocalSettings.RequestByteCount, 4 MiB, read from the core's defaults so it
+	// has one default.
+	RemoteRequestByteCount int64
+	// What a control call's envelope takes beside its params, its id, method and confirmation: 1 KiB, far past the few
+	// dozen bytes it takes, so params that fit the rest never meet the daemon's bound.
+	RemoteEnvelopeByteCount int64
 }
 
 // The defaults, the only place one is set.
 func defaultSidecarSupportSettings() *sidecarSupportSettings {
 	return &sidecarSupportSettings{
-		WatchCallTimeout:       35 * time.Second,
-		WatchRetryMinInterval:  1 * time.Second,
-		WatchRetryMaxInterval:  30 * time.Second,
-		WakeTimeout:            25 * time.Second,
-		NotificationQueueCount: 64,
+		WatchCallTimeout:        35 * time.Second,
+		WatchRetryMinInterval:   1 * time.Second,
+		WatchRetryMaxInterval:   30 * time.Second,
+		WakeTimeout:             25 * time.Second,
+		NotificationQueueCount:  64,
+		RemoteRequestByteCount:  sidecar.DefaultSidecarSettings().LocalSettings.RequestByteCount,
+		RemoteEnvelopeByteCount: 1024,
 	}
 }
 
@@ -357,15 +369,23 @@ func (self *SidecarSupport) Conversation(requestJson string) (string, error) {
 
 // Send's request: the person's message and what the person chose to attach.
 type sidecarSupportSendRequest struct {
-	Text  string `json:"text"`
-	Entry string `json:"entry,omitempty"`
-	Kind  string `json:"kind,omitempty"`
-	Logs  bool   `json:"logs,omitempty"`
-	Files []*struct {
-		Name string `json:"name"`
-		Data []byte `json:"data"`
-	} `json:"files,omitempty"`
-	SecretConfirmed bool `json:"secret_confirmed,omitempty"`
+	Text            string                       `json:"text"`
+	Entry           string                       `json:"entry,omitempty"`
+	Kind            string                       `json:"kind,omitempty"`
+	Logs            bool                         `json:"logs,omitempty"`
+	Files           []*sidecarControlSupportFile `json:"files,omitempty"`
+	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
+}
+
+// Clears the attachment bytes owned by this request's JSON decode.
+func (self *sidecarSupportSendRequest) clearFiles() {
+	for _, file := range self.Files {
+		if file != nil {
+			clear(file.Data)
+			file.Data = nil
+		}
+	}
+	self.Files = nil
 }
 
 // Send's answer: the outcome, or the refusal as its code, its detail and its fields. The daemon's support.send answers
@@ -376,46 +396,53 @@ type sidecarSupportSendAnswer = sidecar.SupportSendAnswer
 func (self *SidecarSupport) Send(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &sidecarSupportSendRequest{}
+		defer request.clearFiles()
 		if err := json.Unmarshal([]byte(requestJson), request); err != nil {
 			return "", err
 		}
-		client, remote, err := self.backend()
-		if err != nil {
+		return self.sendRequest(request)
+	})
+}
+
+// Sends one prepared request, borrowing its attachment bytes only through return. The local client writes its
+// sealed outbox before returning. The remote backend encodes the params synchronously for its confirmed call.
+func (self *SidecarSupport) sendRequest(request *sidecarSupportSendRequest) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	answer := &sidecarSupportSendAnswer{}
+	if remote != nil {
+		params := &sidecarControlSupportParams{
+			Network: sidecarSupportNetwork(remote), Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
+			SecretConfirmed: request.SecretConfirmed,
+		}
+		for _, file := range request.Files {
+			if file != nil {
+				params.Files = append(params.Files, file)
+			}
+		}
+		// the person confirmed it in the app's UI, as support.send asks (D-CORE-13)
+		if err := remote.call(self.ctx(), sidecarControlMethodSupportSend, params, true, answer); err != nil {
 			return "", err
 		}
-		answer := &sidecarSupportSendAnswer{}
-		if remote != nil {
-			params := &sidecarControlSupportParams{
-				Network: sidecarSupportNetwork(remote), Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
-				SecretConfirmed: request.SecretConfirmed,
-			}
-			for _, file := range request.Files {
-				if file != nil {
-					params.Files = append(params.Files, &sidecarControlSupportFile{Name: file.Name, Data: file.Data})
-				}
-			}
-			// the person confirmed it in the app's UI, as support.send asks (D-CORE-13)
-			if err := remote.call(self.ctx(), sidecarControlMethodSupportSend, params, true, answer); err != nil {
-				return "", err
-			}
-		} else {
-			files := []*sidecar.SupportFile{}
-			for _, file := range request.Files {
-				if file != nil {
-					files = append(files, &sidecar.SupportFile{Name: file.Name, Data: file.Data})
-				}
-			}
-			result, err := client.Send(self.ctx(), &sidecar.SupportSendArgs{
-				Surface: sidecar.SupportSurfacePerson, Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
-				Files: files, SecretConfirmed: request.SecretConfirmed,
-			})
-			if answer, err = client.SendAnswer(sidecar.SupportSurfacePerson, result, err); err != nil {
-				return "", err
+	} else {
+		files := []*sidecar.SupportFile{}
+		for _, file := range request.Files {
+			if file != nil {
+				files = append(files, &sidecar.SupportFile{Name: file.Name, Data: file.Data})
 			}
 		}
-		encoded, err := json.Marshal(answer)
-		return string(encoded), err
-	})
+		result, err := client.Send(self.ctx(), &sidecar.SupportSendArgs{
+			Surface: sidecar.SupportSurfacePerson, Text: request.Text, Entry: request.Entry, Kind: request.Kind, Logs: request.Logs,
+			Files: files, SecretConfirmed: request.SecretConfirmed,
+		})
+		if answer, err = client.SendAnswer(sidecar.SupportSurfacePerson, result, err); err != nil {
+			return "", err
+		}
+	}
+	encoded, err := json.Marshal(answer)
+	return string(encoded), err
 }
 
 // Removes an item's bodies and attachments at the service.

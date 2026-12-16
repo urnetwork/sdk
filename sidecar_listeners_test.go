@@ -140,6 +140,61 @@ func TestSidecarListenersRemoteCallsAndTheirConfirmations(t *testing.T) {
 	}
 }
 
+// PlanRule and AddRule on the remote backend (AN-21's BR4): the plan reads unconfirmed with the entry as List named it,
+// the add goes as the person's confirmed act, each answer is the daemon's JSON as it is, and an entry or plan id no
+// one can have meant goes nowhere.
+func TestSidecarListenersRuleCallsAndTheirConfirmations(t *testing.T) {
+	plan := map[string]any{"v": 1, "plan_id": "p", "rule": "{}", "opens_also": []any{map[string]any{"whose": "member", "count": 2}}, "may_edit": true}
+	daemon := newTestingListenersDaemon(map[string]any{
+		sidecarControlMethodListenersPlanRule: plan,
+		sidecarControlMethodListenersAddRule:  map[string]any{"v": 1, "result": "added"},
+	})
+	listeners := newSidecarListeners(&sidecarComputeArgs{remote: daemon})
+	hostId := sidecar.NewId()
+	planJson, err := listeners.PlanRule(`{"sidecar": "` + hostId.String() + `", "kind": "socket", "proto": "tcp", "port": 5432}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := &sidecar.ListenersRulePlan{}
+	if err := json.Unmarshal([]byte(planJson), read); err != nil || read.PlanId != "p" || len(read.OpensAlso) != 1 || read.OpensAlso[0].Count != 2 {
+		t.Fatalf("PlanRule: %s, %v", planJson, err)
+	}
+	plans := testAgentsParams[sidecarControlListenersPlanRuleParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersPlanRule)
+	if len(plans) != 1 || plans[0].Sidecar != hostId.String() || plans[0].Kind != "socket" || plans[0].Port != 5432 ||
+		plans[0].Network != "the paired network" {
+		t.Fatalf("PlanRule's params: %+v", plans)
+	}
+	resultJson, err := listeners.AddRule("p")
+	if err != nil || !strings.Contains(resultJson, `"added"`) {
+		t.Fatalf("AddRule: %s, %v", resultJson, err)
+	}
+	if adds := testAgentsParams[sidecarControlListenersAddRuleParams](t, daemon.testComputeDaemon, sidecarControlMethodListenersAddRule); len(adds) != 1 ||
+		adds[0].PlanId != "p" {
+		t.Fatalf("AddRule's params: %+v", adds)
+	}
+	confirmed := map[string][]bool{}
+	for _, call := range daemon.taken() {
+		confirmed[call.method] = append(confirmed[call.method], call.confirmed)
+	}
+	if !slices.Equal(confirmed[sidecarControlMethodListenersPlanRule], []bool{false}) ||
+		!slices.Equal(confirmed[sidecarControlMethodListenersAddRule], []bool{true}) {
+		t.Errorf("confirmations %v", confirmed)
+	}
+	before := len(daemon.taken())
+	for _, entryJson := range []string{"", `{"sidecar": "not an id", "kind": "socket", "port": 80}`,
+		`{"sidecar": "` + hostId.String() + `", "kind": "socket", "port": 0}`, `{"sidecar": "` + hostId.String() + `", "port": 80, "extra": 1}`} {
+		if _, err := listeners.PlanRule(entryJson); !errors.Is(err, errSidecarListenersRequest) {
+			t.Errorf("%q: %v", entryJson, err)
+		}
+	}
+	if _, err := listeners.AddRule(""); !errors.Is(err, errSidecarListenersRequest) {
+		t.Errorf("no plan id: %v", err)
+	}
+	if len(daemon.taken()) != before {
+		t.Fatal("a refused request reached the daemon")
+	}
+}
+
 // A VPN component reports a forward and a map; the sidecar role lists both from its status, the forward with where it
 // leads and the map with its target, an every-port map left out, and reads the component's VPN as able to send only
 // past legacy with its tunnel up (R-LSTN-9, §26.5's own state).
@@ -439,6 +494,30 @@ func (self *testingListenersDaemon) call(ctx context.Context, method string, par
 	return json.Unmarshal(replyJson, result)
 }
 
+// A rules backend holding no verified state and no right to edit, so a plan of an entry the view lists answers no state
+// and an add of a plan never made is stale.
+type testingListenersRules struct{}
+
+// See sidecar.ListenersRules.
+func (self *testingListenersRules) Source(ctx context.Context) (*sidecar.ListenersRuleSource, error) {
+	return nil, sidecar.ErrListenersNoState
+}
+
+// See sidecar.ListenersRules.
+func (self *testingListenersRules) Plan(ctx context.Context, source *sidecar.ListenersRuleSource, document []byte) (*sidecar.AclSavePlan, error) {
+	return nil, sidecar.ErrListenersNoState
+}
+
+// See sidecar.ListenersRules.
+func (self *testingListenersRules) MayEdit() bool {
+	return false
+}
+
+// See sidecar.ListenersRules.
+func (self *testingListenersRules) Save(ctx context.Context, document []byte, base *sidecar.ListenersRuleBase) error {
+	return sidecar.ErrListenersNoState
+}
+
 // A listeners world for the sdk's tests: one component over an in-memory store, listeners:publish's verdict as the test
 // sets it, and a network holding this device alone, its repo empty.
 type testingListenersWorld struct {
@@ -463,6 +542,7 @@ func newTestingListenersWorld(t *testing.T, verdict *sidecar.ComputeDisclosureVe
 		Acknowledgments: world.acks,
 		ViewNetwork:     world.viewNetwork,
 		ViewFiles:       world.viewFiles,
+		Rules:           &testingListenersRules{},
 	})
 	if err != nil {
 		t.Fatal(err)

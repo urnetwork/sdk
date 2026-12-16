@@ -14,9 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/urnetwork/sidecar"
-
 	"github.com/urnetwork/sdk/js/sidecarworker"
+	"github.com/urnetwork/sidecar"
 )
 
 type pageFixtureRoundTrip func(*http.Request) (*http.Response, error)
@@ -87,5 +86,54 @@ func TestBrowserBindsMarkedClientAndWaitsForAdmission(t *testing.T) {
 	records := worker.current().instance.Networks()
 	if len(records) != 1 || records[0].Child || records[0].ClientId != clientId {
 		t.Fatal("incorrect persisted page identity")
+	}
+}
+
+func TestBrowserMemberModeRequiresTheStagedPageLegAndAdmission(t *testing.T) {
+	for _, staged := range []bool{false, true} {
+		networkId := sidecar.NewId()
+		worker := testPageWorker(t)
+		status, err := worker.open(&pageOpenConfig{NetworkId: networkId.String(), Urls: testPageServiceUrls(), MemberDevice: staged})
+		if err != nil {
+			t.Fatal(err)
+		}
+		full := staged && pageLegName == "sidecar_page"
+		if status.MemberDevice != full {
+			t.Fatalf("staged=%t on %s: %+v", staged, pageLegName, status)
+		}
+		wantMode := sidecar.BrowserAdmissionPage
+		if full {
+			wantMode = sidecar.BrowserAdmissionMemberPage
+		}
+		view := testPageReply(t, worker, `{"op":"admission_status","id":"status"}`)
+		if !view.Ok || view.Admission.RequestedMode != wantMode || view.Admission.Mode != "" {
+			t.Fatalf("before admission: %+v", view)
+		}
+		for _, request := range []string{
+			`{"op":"approvals_pending","id":"pending"}`,
+			fmt.Sprintf(`{"op":"approval_decide","id":"decide","approval_id":%q,"decision":"approve","confirmation":%q}`, sidecar.NewId(), strings.Repeat("a", 64)),
+			fmt.Sprintf(`{"op":"browser_admission_preview","id":"admit","target_sidecar_id":%q,"member_device":true}`, sidecar.NewId()),
+		} {
+			reply := testPageReply(t, worker, request)
+			if reply.Ok || reply.Approvals != nil || reply.BrowserAdmission != nil {
+				t.Fatalf("an unenrolled Worker accepted %s: %+v", request, reply)
+			}
+		}
+		reply := testPageReply(t, worker, `{"op":"approvals_pending","id":"invalid","approval_revision":"bad"}`)
+		wantCode := sidecarworker.CodeUnknownOperation
+		if full {
+			wantCode = sidecarworker.CodeInvalid
+		}
+		if reply.Code != wantCode {
+			t.Fatalf("malformed request: %+v", reply)
+		}
+		for _, selection := range []string{"[null]", "[0]"} {
+			request := fmt.Sprintf(`{"op":"approval_decide","id":"events","approval_id":%q,"decision":"approve","confirmation":%q,"selected":%s}`,
+				sidecar.NewId(), strings.Repeat("a", 64), selection)
+			reply := testPageReply(t, worker, request)
+			if reply.Ok || full && (reply.Code == sidecarworker.CodeInvalid) != (selection == "[null]") {
+				t.Fatalf("invalid boundary behavior for %s: %+v", selection, reply)
+			}
+		}
 	}
 }
