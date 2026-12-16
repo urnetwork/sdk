@@ -3549,6 +3549,7 @@ char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, cha
 char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
 char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
+char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);
 
 /* ----- SidecarModels ----- */
 

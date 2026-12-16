@@ -3385,6 +3385,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_inbox_state.restype = c_void_p
     lib.urnet_sidecar_mail_inbox_status.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_inbox_status.restype = c_void_p
+    lib.urnet_sidecar_mail_inbox_unsubscribe.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_inbox_unsubscribe.restype = c_void_p
     lib.urnet_sidecar_models_add_listener.argtypes = [c_uint64, urnet_sidecar_models_cb, c_void_p]
     lib.urnet_sidecar_models_add_listener.restype = c_uint64
     lib.urnet_sidecar_models_catalog.argtypes = [c_uint64, POINTER(c_void_p)]
