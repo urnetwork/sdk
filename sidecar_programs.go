@@ -27,6 +27,20 @@
 //	                         every ChangeCheckInterval for the live state no feed reaches here (the agents' statuses,
 //	                         this device's Harness, the spend view); remote: program.list read every
 //	                         ChangeCheckInterval, since the daemon has no program watch yet
+//	Status(programId)        the program's v1 status object (sidecar.ProgramStatus; DESIGN-UI.md "Program progress
+//	                         and activity"): its shown run, runs running, busy, activity, last active, Needs you,
+//	                         devices offline and progress, numbers and enums for the app to word; remote:
+//	                         program.status
+//	Subscribe(programId, l)  OnStatus with each status object as it stands, then again when it changes, at most once
+//	                         per SubscribeMinInterval (twice a second), beside AddListener, which it does not
+//	                         replace; programId "" follows every program, each object on its own. Local: woken by the
+//	                         member's program records and every event of this device's Harness
+//	                         (Sidecar.WatchProgramStatus) and read again every ChangeCheckInterval for other devices'
+//	                         statuses; remote: program.status read every StatusCheckInterval. A time-only change, a
+//	                         working run's last active, is no change; a failed read tells nothing
+//	Items(programId, query)  {"step", "run"?, "state"?, "search"?, "cursor"?}: a page of one step's whole item list,
+//	                         read on the device that runs the run (sidecar.ProgramItemsPage), items_elsewhere for a
+//	                         run another device runs; remote: program.items
 //
 // The person's acts here (Run, Stop, Favorite) are the app's to confirm in its UI, as D-CORE-13 has every wrapper's: the
 // local list takes them as confirmed, and the remote backend sends them confirmed, so the daemon's /dev/tty rule for a
@@ -60,12 +74,15 @@ type SidecarPrograms struct {
 	// the Sidecar's ctx and backends, which its methods call
 	args     *sidecarComputeArgs
 	settings *sidecarProgramsSettings
-	// The local core's list, its change feed and its runs, nil on the remote backend; tests set their own.
-	localList  func() (*sidecar.ProgramList, error)
-	localWatch func(changed func()) (func(), error)
-	localRun   func() (*sidecar.ProgramRun, error)
-	// The wait between a listener's reads; tests replace it with a channel they drive.
+	// The local core's list, its change feed, its status feed and its runs, nil on the remote backend; tests set their
+	// own.
+	localList        func() (*sidecar.ProgramList, error)
+	localWatch       func(changed func()) (func(), error)
+	localStatusWatch func(changed func()) (func(), error)
+	localRun         func() (*sidecar.ProgramRun, error)
+	// The wait between a listener's reads, and the time a subscription's deliveries are spaced by; tests replace them.
 	after func(d time.Duration) <-chan time.Time
+	now   func() time.Time
 
 	stateLock sync.Mutex
 	// each open listener's end, closed with the Sidecar
@@ -79,22 +96,34 @@ type SidecarProgramsListener interface {
 	OnChange(changeJson string)
 }
 
+// A listener of programs' status objects.
+type SidecarProgramStatusListener interface {
+	// A program's status as it stands, then at each change of it: sidecar.ProgramStatus's JSON.
+	OnStatus(statusJson string)
+}
+
 // The programs' tunables.
 type sidecarProgramsSettings struct {
 	// How often a listener reads the list again for what no change feed reaches: the agents' statuses, this device's
 	// Harness, the spend view, and everything on the remote backend: 5 s.
 	ChangeCheckInterval time.Duration
+	// The least time between a status subscription's reads, so it delivers at most twice a second (UI-27): 500 ms.
+	SubscribeMinInterval time.Duration
+	// How often a status subscription on the remote backend reads the daemon again, having no feed: 1 s.
+	StatusCheckInterval time.Duration
 }
 
 // The defaults, the only place one is set.
 func defaultSidecarProgramsSettings() *sidecarProgramsSettings {
-	return &sidecarProgramsSettings{ChangeCheckInterval: 5 * time.Second}
+	return &sidecarProgramsSettings{
+		ChangeCheckInterval: 5 * time.Second, SubscribeMinInterval: 500 * time.Millisecond, StatusCheckInterval: time.Second,
+	}
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarPrograms(args *sidecarComputeArgs) *SidecarPrograms {
 	programs := &SidecarPrograms{
-		args: args, settings: defaultSidecarProgramsSettings(), after: time.After,
+		args: args, settings: defaultSidecarProgramsSettings(), after: time.After, now: time.Now,
 		watches: map[*sidecarProgramsWatch]bool{},
 	}
 	if local := args.local; local != nil {
@@ -107,6 +136,7 @@ func newSidecarPrograms(args *sidecarComputeArgs) *SidecarPrograms {
 			}
 			return store.AddListener(changed)
 		}
+		programs.localStatusWatch = local.WatchProgramStatus
 	}
 	return programs
 }
@@ -119,6 +149,8 @@ const (
 	sidecarControlMethodProgramFavorite = "program.favorite"
 	sidecarControlMethodProgramStop     = "program.stop"
 	sidecarControlMethodProgramRun      = "program.run"
+	sidecarControlMethodProgramStatus   = "program.status"
+	sidecarControlMethodProgramItems    = "program.items"
 )
 
 var (
@@ -150,6 +182,30 @@ type sidecarControlProgramRunParams struct {
 	Network string            `json:"network,omitempty"`
 	Program string            `json:"program"`
 	Inputs  map[string]string `json:"inputs,omitempty"`
+}
+
+type sidecarControlProgramStatusParams struct {
+	Network string `json:"network,omitempty"`
+	Program string `json:"program,omitempty"`
+}
+
+type sidecarControlProgramItemsParams struct {
+	Network string `json:"network,omitempty"`
+	Program string `json:"program"`
+	Step    string `json:"step"`
+	Run     string `json:"run,omitempty"`
+	State   string `json:"state,omitempty"`
+	Search  string `json:"search,omitempty"`
+	Cursor  string `json:"cursor,omitempty"`
+}
+
+// Items's query.
+type sidecarProgramsItemsQuery struct {
+	Step   string `json:"step"`
+	Run    string `json:"run,omitempty"`
+	State  string `json:"state,omitempty"`
+	Search string `json:"search,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
 }
 
 // List's filter.
@@ -436,6 +492,230 @@ func (self *SidecarPrograms) changeOf(ctx context.Context) (string, string, erro
 		return "", "", err
 	}
 	return string(changeJson), string(key), nil
+}
+
+// The program's status object, JSON (sidecar.ProgramStatus).
+func (self *SidecarPrograms) Status(programId string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		id, err := sidecarProgramsId(programId)
+		if err != nil {
+			return "", err
+		}
+		list, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			params := &sidecarControlProgramStatusParams{Network: sidecarSupportNetwork(remote), Program: id.String()}
+			if err := remote.call(self.ctx(), sidecarControlMethodProgramStatus, params, false, &result); err != nil {
+				return "", err
+			}
+			return string(result), nil
+		}
+		return sidecarProgramsJson(list.Status(self.ctx(), id))
+	})
+}
+
+// A page of one step's items of the program's run, JSON in and out (see the file header).
+func (self *SidecarPrograms) Items(programId string, queryJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		id, err := sidecarProgramsId(programId)
+		if err != nil {
+			return "", err
+		}
+		query := &sidecarProgramsItemsQuery{}
+		if err := sidecarComputeDecode(queryJson, query); err != nil || query.Step == "" {
+			return "", errSidecarProgramsRequest
+		}
+		args := &sidecar.ProgramItemsArgs{Step: query.Step, State: sidecar.AgentWorkState(query.State), Search: query.Search,
+			Cursor: query.Cursor}
+		if query.Run != "" {
+			run, err := sidecarProgramsId(query.Run)
+			if err != nil {
+				return "", err
+			}
+			args.Run = &run
+		}
+		list, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote != nil {
+			var result json.RawMessage
+			params := &sidecarControlProgramItemsParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
+				Step: query.Step, Run: query.Run, State: query.State, Search: query.Search, Cursor: query.Cursor}
+			if err := remote.call(self.ctx(), sidecarControlMethodProgramItems, params, false, &result); err != nil {
+				return "", err
+			}
+			return string(result), nil
+		}
+		return sidecarProgramsJson(list.Items(self.ctx(), id, args))
+	})
+}
+
+// Calls listener's OnStatus with the program's status as it stands, then at each change of it, on a Go thread of its
+// own, until the Sub or the Sidecar closes; programId "" follows every program (see the file header). A nil listener
+// or a malformed id is refused, as is a Sidecar with no core; one closed answers an inert Sub.
+func (self *SidecarPrograms) Subscribe(programId string, listener SidecarProgramStatusListener) (Sub, error) {
+	return traceWithReturnError(func() (Sub, error) {
+		if listener == nil {
+			return nil, errSidecarProgramsRequest
+		}
+		var id *sidecar.Id
+		if programId != "" {
+			parsed, err := sidecarProgramsId(programId)
+			if err != nil {
+				return nil, err
+			}
+			id = &parsed
+		}
+		_, remote, err := self.backend()
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithCancel(self.ctx())
+		watch := &sidecarProgramsWatch{cancel: cancel}
+		opened := func() bool {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.closed {
+				return false
+			}
+			self.watches[watch] = true
+			return true
+		}()
+		if !opened {
+			cancel()
+			return newSub(func() {}), nil
+		}
+		wake := make(chan struct{}, 1)
+		stopFeed := func() {}
+		if remote == nil && self.localStatusWatch != nil {
+			// a feed that cannot be opened leaves the timed reads
+			if stop, err := self.localStatusWatch(func() {
+				select {
+				case wake <- struct{}{}:
+				default:
+				}
+			}); err == nil {
+				stopFeed = stop
+			}
+		}
+		interval := self.settings.ChangeCheckInterval
+		if remote != nil {
+			interval = self.settings.StatusCheckInterval
+		}
+		go connect.HandleError(func() {
+			defer stopFeed()
+			self.followStatus(ctx, id, interval, listener, wake)
+		})
+		var once sync.Once
+		return newSub(func() {
+			once.Do(func() {
+				cancel()
+				self.stateLock.Lock()
+				defer self.stateLock.Unlock()
+				delete(self.watches, watch)
+			})
+		}), nil
+	})
+}
+
+// Reads the statuses at each wake and each interval, no sooner than SubscribeMinInterval after the last read, and
+// tells listener each one that differs from what it last told it of that program. A failed read tells nothing.
+func (self *SidecarPrograms) followStatus(ctx context.Context, id *sidecar.Id, interval time.Duration,
+	listener SidecarProgramStatusListener, wake <-chan struct{}) {
+	told := map[sidecar.Id]string{}
+	for {
+		readAt := self.now()
+		statuses, err := self.statusesOf(ctx, id)
+		if err == nil {
+			for _, status := range statuses {
+				if status == nil {
+					continue
+				}
+				statusJson, key, err := sidecarProgramStatusChange(status)
+				if err != nil || told[status.Program] == key || ctx.Err() != nil {
+					continue
+				}
+				told[status.Program] = key
+				listener.OnStatus(statusJson)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		case <-self.after(interval):
+		}
+		// a wake within SubscribeMinInterval of the last read waits out the rest, so its changes coalesce
+		if rest := self.settings.SubscribeMinInterval - self.now().Sub(readAt); 0 < rest {
+			select {
+			case <-ctx.Done():
+				return
+			case <-self.after(rest):
+			}
+		}
+	}
+}
+
+// The statuses a subscription follows: the program's, or every program's.
+func (self *SidecarPrograms) statusesOf(ctx context.Context, id *sidecar.Id) ([]*sidecar.ProgramStatus, error) {
+	list, remote, err := self.backend()
+	if err != nil {
+		return nil, err
+	}
+	params := &sidecarControlProgramStatusParams{}
+	if id != nil {
+		params.Program = id.String()
+	}
+	switch {
+	case remote != nil && id != nil:
+		params.Network = sidecarSupportNetwork(remote)
+		status := &sidecar.ProgramStatus{}
+		if err := remote.call(ctx, sidecarControlMethodProgramStatus, params, false, status); err != nil {
+			return nil, err
+		}
+		return []*sidecar.ProgramStatus{status}, nil
+	case remote != nil:
+		params.Network = sidecarSupportNetwork(remote)
+		view := &sidecar.ProgramStatusView{}
+		if err := remote.call(ctx, sidecarControlMethodProgramStatus, params, false, view); err != nil {
+			return nil, err
+		}
+		return view.Programs, nil
+	case id != nil:
+		status, err := list.Status(ctx, *id)
+		if err != nil {
+			return nil, err
+		}
+		return []*sidecar.ProgramStatus{status}, nil
+	}
+	view, err := list.Statuses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return view.Programs, nil
+}
+
+// A status's JSON, and the same without a working run's last active, which moves with every read while it works and
+// so is no change.
+func sidecarProgramStatusChange(status *sidecar.ProgramStatus) (string, string, error) {
+	statusJson, err := json.Marshal(status)
+	if err != nil {
+		return "", "", err
+	}
+	if status.Busy != sidecar.AgentStateWorking {
+		return string(statusJson), string(statusJson), nil
+	}
+	keyed := *status
+	keyed.LastActive = nil
+	key, err := json.Marshal(&keyed)
+	if err != nil {
+		return "", "", err
+	}
+	return string(statusJson), string(key), nil
 }
 
 // Ends every listener's watch at the Sidecar's Close; a listener added after it is inert.
