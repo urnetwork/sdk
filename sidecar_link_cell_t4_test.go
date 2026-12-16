@@ -49,7 +49,11 @@ import (
 )
 
 // The VPN component's sealed forwarding store on disk, empty, under a root key of its own: where a Forwarder's rows,
-// entries and heads wait between compiles (DESIGN-DETAILS 4.2.2's store).
+// entries, heads and signing keys wait between compiles (DESIGN-DETAILS 4.2.2's store), sealed, written and flushed as
+// the component's are. Since QD-1816 a compile records each signing key its head carries as a record of its own, 1,667
+// of them at 1,000 devices; since QD-1837 they are flushed together at one sync before the head's record, where each
+// took two flushes of its own (F_FULLFSYNC on darwin) and 50 to 85 s of each 1,000-device compile on lowgo's temp disk,
+// which ran the cell's compiles past their watchdog until the cell stopped flushing (tip-link-cell-1235).
 func testingLinkCellForwarderStore(t *testing.T) sidecar.ForwarderStore {
 	t.Helper()
 	files, err := newSdkForwardFileStore(t.TempDir())
@@ -64,7 +68,11 @@ func testingLinkCellForwarderStore(t *testing.T) sidecar.ForwarderStore {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &deviceForwarderStore{sealed: sealed, files: files}
+	store, err := newDeviceForwarderStore(files, sealed, rootKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
 }
 
 // The heap a forwarding compile of forwardcell's network of deviceCount devices holds live at its hand, from a run of its
@@ -283,7 +291,7 @@ func TestLinkCellOnTheIos32Surrogate(t *testing.T) {
 			t.Fatalf("%d devices did not compile: %+v", size.deviceCount, result)
 		}
 		live := testingLinkCellLiveAtHand(t, compileCtx, size.deviceCount)
-		t.Logf("cell=link profile=%s step=%q rows=%d estimate=%d design=%s peak=%d live=%d steady=%d state=%d took=%s within=%t (reported: 4.4's compile row on this host; the peak counts garbage not yet collected, live is the heap held at the hand)",
+		t.Logf("cell=link profile=%s step=%q rows=%d estimate=%d design=%s peak=%d live=%d steady=%d state=%d took=%s within=%t (reported: 4.4's compile row on this host; the peak counts garbage not yet collected, live is the heap held at the hand, took counts the store's flushes, a head's keys at one sync)",
 			compileRow.Profile, compileRow.Step, result.RowsByteCount, result.EstimateByteCount, size.design, compileRow.PeakByteCount,
 			live, compileRow.SteadyByteCount, result.StateByteCount, result.Duration, compileRow.Within())
 	}

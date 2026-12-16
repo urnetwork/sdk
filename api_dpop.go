@@ -3,12 +3,19 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"slices"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
@@ -183,9 +190,8 @@ func newApiDpopTransport(ctx context.Context, strategy *connect.ClientStrategy) 
 		IdleConnTimeout:     connectSettings.IdleConnTimeout,
 		ForceAttemptHTTP2:   true,
 	}
-	if connectSettings.TlsConfig != nil {
-		transport.TLSClientConfig = connectSettings.TlsConfig.Clone()
-	}
+	// api is URnetwork's: §6.9's rule (apiServiceTlsConfig), on a clone that shares the session cache
+	transport.TLSClientConfig = apiServiceTlsConfig(connectSettings.TlsConfig)
 	unsubNetworkChange := connect.AddNetworkChangeListener(transport.CloseIdleConnections)
 	unsubMemoryShed := connect.AddMemoryShedder(transport.CloseIdleConnections)
 	go connect.HandleError(func() {
@@ -194,7 +200,7 @@ func newApiDpopTransport(ctx context.Context, strategy *connect.ClientStrategy) 
 		unsubMemoryShed()
 		transport.CloseIdleConnections()
 	})
-	return transport
+	return &apiServiceTlsTransport{transport: transport}
 }
 
 // Sends one request with its proof, as connect's raw functions send theirs:
@@ -239,4 +245,118 @@ func sendApiDpopRequest(ctx context.Context, transport http.RoundTripper, method
 		}
 	}
 	return responseBody, nil
+}
+
+// TLS toward URnetwork's api (DESIGN §6.9; owner decision 821's answer 4;
+// D-PROTO-29): TLS 1.3 offering these groups alone, and only a certificate
+// chain whose every key is RSA of 2,048 bits or more, or ECDSA P-384 or P-521.
+// A host without the group, or a chain with a weaker key, gets no connection,
+// reported as ErrApiServiceTlsUnavailable with the reason. There is no switch
+// that turns the rule off.
+var apiServiceKeyExchangeGroups = []tls.CurveID{tls.X25519MLKEM768}
+
+// The smallest RSA key an api chain may hold.
+const apiServiceMinRsaBitCount = 2048
+
+// What a connection to api that the rule refuses reports: UNAVAILABLE, with
+// the reason wrapped.
+var ErrApiServiceTlsUnavailable = errors.New("UNAVAILABLE: the URnetwork service's TLS is not post-quantum with an RSA or P-384 chain")
+
+// base (nil: a fresh config) held to the rule, base's own VerifyConnection first.
+func apiServiceTlsConfig(base *tls.Config) *tls.Config {
+	var config *tls.Config
+	if base == nil {
+		config = &tls.Config{}
+	} else {
+		config = base.Clone()
+	}
+	groups := slices.Clone(apiServiceKeyExchangeGroups)
+	config.MinVersion = tls.VersionTLS13
+	config.MaxVersion = tls.VersionTLS13
+	config.CurvePreferences = groups
+	baseVerify := config.VerifyConnection
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		if baseVerify != nil {
+			if err := baseVerify(state); err != nil {
+				return err
+			}
+		}
+		if state.Version != tls.VersionTLS13 {
+			return fmt.Errorf("%w: TLS version 0x%04x", ErrApiServiceTlsUnavailable, state.Version)
+		}
+		if !slices.Contains(groups, state.CurveID) {
+			return fmt.Errorf("%w: key exchange %s", ErrApiServiceTlsUnavailable, state.CurveID)
+		}
+		chains := state.VerifiedChains
+		if len(chains) == 0 {
+			chains = [][]*x509.Certificate{state.PeerCertificates}
+		}
+		var refusal error
+		for _, chain := range chains {
+			err := checkApiServiceChain(chain)
+			if err == nil {
+				return nil
+			}
+			if refusal == nil {
+				refusal = err
+			}
+		}
+		return refusal
+	}
+	return config
+}
+
+func checkApiServiceChain(chain []*x509.Certificate) error {
+	if len(chain) == 0 {
+		return fmt.Errorf("%w: no certificate", ErrApiServiceTlsUnavailable)
+	}
+	for _, certificate := range chain {
+		switch key := certificate.PublicKey.(type) {
+		case *rsa.PublicKey:
+			if key.N.BitLen() < apiServiceMinRsaBitCount {
+				return fmt.Errorf("%w: an RSA key of %d bits in the chain (%q)", ErrApiServiceTlsUnavailable, key.N.BitLen(), certificate.Subject.CommonName)
+			}
+		case *ecdsa.PublicKey:
+			if key.Curve != elliptic.P384() && key.Curve != elliptic.P521() {
+				return fmt.Errorf("%w: an ECDSA %s key in the chain (%q)", ErrApiServiceTlsUnavailable, key.Curve.Params().Name, certificate.Subject.CommonName)
+			}
+		default:
+			return fmt.Errorf("%w: a %T key in the chain (%q)", ErrApiServiceTlsUnavailable, certificate.PublicKey, certificate.Subject.CommonName)
+		}
+	}
+	return nil
+}
+
+// Wraps a round trip's TLS refusal, a server's alert for a group it lacks
+// among them, in ErrApiServiceTlsUnavailable.
+type apiServiceTlsTransport struct {
+	transport *http.Transport
+}
+
+func (self *apiServiceTlsTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := self.transport.RoundTrip(request)
+	if err != nil {
+		return nil, apiServiceTlsError(err)
+	}
+	return response, nil
+}
+
+func (self *apiServiceTlsTransport) CloseIdleConnections() {
+	self.transport.CloseIdleConnections()
+}
+
+func apiServiceTlsError(err error) error {
+	if errors.Is(err, ErrApiServiceTlsUnavailable) {
+		return err
+	}
+	var alert tls.AlertError
+	var certificateErr *tls.CertificateVerificationError
+	var recordErr tls.RecordHeaderError
+	// a peer's alert reaches a TCP connection as crypto/tls's "remote error"
+	var opErr *net.OpError
+	if (errors.As(err, &opErr) && opErr.Op == "remote error") || errors.As(err, &alert) ||
+		errors.As(err, &certificateErr) || errors.As(err, &recordErr) {
+		return fmt.Errorf("%w: %w", ErrApiServiceTlsUnavailable, err)
+	}
+	return err
 }

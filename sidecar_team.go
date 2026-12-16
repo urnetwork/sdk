@@ -10,13 +10,17 @@
 //	SetApi(api)               the Api whose network credential the calls carry: the app's device's, which keeps the
 //	                          sign-in beside its client token, or its network space's before a device starts. Every
 //	                          call reads its credential when it runs, so a sign-out or a new sign-in takes effect at once
+//	Networks()                the person's own memberships for A3's switcher, from GET /account/networks: each network's
+//	                          id, name, role and tier (sidecar_team_reads.go)
 //	State()                   the team as last read, at once and never waiting on the network: the network and its name,
 //	                          whether it is a team (the credential names a membership), the person's member, the tier
 //	                          (the plan), the person's role and whether the config signs it, the people (the first page,
 //	                          with members_more), the removals whose MemberRevoke is owed, the devices, the auth keys,
-//	                          the OAuth clients, the IdP and SCIM as this session's actions left them, the domains and
-//	                          the network's DNS, and each part that could not be read with its code. It carries no
-//	                          credential: no bearer, key or secret an action answered
+//	                          the OAuth clients, the domains and the network's DNS, and each part that could not be read
+//	                          with its code; for a signed Owner or Admin on a local enrollment, also the team's settings
+//	                          from GET /network/team-settings (the IdPs, SCIM on or off, every domain with its TXT
+//	                          record, and the seats paid and used), else the IdP and SCIM as this session's actions left
+//	                          them. It carries no credential: no bearer, key or secret an action answered
 //	Refresh()                 reads every part again in the background; the listeners hear a change
 //	AddListener(listener)     OnTeamChanged once a read differs from the one before: after Refresh, an action, a new
 //	                          Api, the Sidecar's member_added, member_removed and approval_pending events, and every
@@ -29,7 +33,8 @@
 // an auth key, an OAuth client's secret, a SCIM bearer, a webhook's signing key, a switched network's sign-in token, a
 // checkout's client secret), are in that action's answer alone: the state never holds one, and nothing here logs an
 // answer, a request or a credential (I-7, I-13). An action's error is for a request that does not parse alone; a
-// refusal is an answer.
+// refusal is an answer. MembersForMemberWithApi (sidecar_team_member_reader.go) reads one page of the people on an Api
+// the caller passes, under this Sidecar's verified enrollment of the member the app expects.
 //
 // No MCP session, hook or harness reaches this: it is the app's own, its every call the person's act in the app's UI,
 // so a removal's MemberRevoke goes confirmed (D-CORE-13). The server's role gate decides what each route answers; a role
@@ -37,9 +42,10 @@
 // A credential of another network than this Sidecar's is refused before anything is sent (wrong_network), since its
 // state and a removal's MemberRevoke would describe two networks.
 //
-// What the screens still lack is the report's: no route lists a person's networks for A3's switcher, nor reads a team's
-// IdP, SCIM state, unverified domains or seats; DESIGN-UI.md's roles with address ranges (TM5, TM6) and the access-rule
-// editor (TM7) are not designed yet, and an auth key's role and name with them; a pre-approved key's bundle and an
+// The team's settings are read only where a check can say, without waiting on the network, that the view is still the
+// signed Owner's or Admin's: on a local enrollment. Through ur daemon they stay unavailable (fail closed), since its
+// events cannot fence a later State against a role-only change (AN-124). DESIGN-UI.md's roles with address ranges
+// (TM5, TM6) and the access-rule editor (TM7) are not designed yet, and an auth key's role and name with them; a pre-approved key's bundle and an
 // invite link's fragment need the device's Delegation and join secret, which the core does not keep yet, so both are
 // refused or left out. The state keeps room for each. Safe for concurrent use.
 
@@ -147,6 +153,7 @@ const (
 	sidecarTeamPartAuthKeys     = "auth_keys"
 	sidecarTeamPartOauthClients = "oauth_clients"
 	sidecarTeamPartDns          = "dns"
+	sidecarTeamPartSettings     = "team_settings"
 )
 
 // The Account and Team screens' view controller (the file's comment). Safe for concurrent use.
@@ -155,6 +162,9 @@ type SidecarTeam struct {
 	cancel   context.CancelFunc
 	settings *sidecarTeamSettings
 	core     sidecarTeamCore
+	// the Sidecar whose Team() made this, whose core a member-bound read captures (sidecar_team_member_reader.go); nil
+	// for a team a test made, whose member-bound reads answer unavailable
+	owner *Sidecar
 	// takes one word that the state should be read again, dropped while one waits
 	wake chan struct{}
 	// the refresh's wait, time.After but where a test drives it
@@ -166,10 +176,17 @@ type SidecarTeam struct {
 
 	stateLock sync.Mutex
 	api       *Api
+	// moves at every SetApi that changes the Api and at close, so a read opened on an earlier Api never publishes
+	apiEpoch  uint64
 	listeners map[*sidecarTeamListen]bool
 	// the JSON of the state last read, and the hash of that JSON without its read time
 	stateJson   string
 	stateSha256 [sha256.Size]byte
+	// for a state that holds the team's settings: whether the read that made it still stands, checked without waiting
+	// on the network or a busy lock, and the state's JSON without those settings, which State answers when it does not
+	stateCurrent     func() bool
+	stateStaleJson   string
+	stateStaleSha256 [sha256.Size]byte
 	// what this session's actions learned that no route reads back
 	session *sidecarTeamSession
 }
@@ -190,6 +207,9 @@ type sidecarTeamSession struct {
 
 // The team's state (the file's comment).
 type sidecarTeamState struct {
+	// for a state that holds the team's settings, the check that the read still stands, and the state without them
+	current func() bool
+	stale   *sidecarTeamState
 	// An Api holding a network credential is set.
 	SignedIn    bool   `json:"signed_in"`
 	NetworkId   *Id    `json:"network_id,omitempty"`
@@ -215,11 +235,16 @@ type sidecarTeamState struct {
 	Devices      []*sidecarTeamDevice      `json:"devices"`
 	AuthKeys     []*sidecarTeamAuthKey     `json:"auth_keys"`
 	OauthClients []*sidecarTeamOauthClient `json:"oauth_clients"`
-	// The IdP this session added; nil when it added none, since no route reads a team's IdP.
+	// The team's IdPs as GET /network/team-settings reads them, or the IdP this session added where that is not read.
 	Idp *sidecarTeamIdp `json:"idp,omitempty"`
-	// SCIM as this session's last token call left it; nil before one, since no route reads it.
+	// SCIM on or off as the settings read it, or as this session's last token call left it. Never its bearer.
 	Scim *sidecarTeamScim `json:"scim,omitempty"`
-	// The verified domains GET /network/dns names, with the domains this session added or verified.
+	// The seats paid and used, the server's counts from the settings read; nil where that is not read, never 0.
+	Seats *sidecarTeamSeats `json:"seats,omitempty"`
+	// The settings read named more domains than it listed.
+	MoreDomains bool `json:"more_domains,omitempty"`
+	// Every domain the settings read names, verified or not, with its TXT record; else the verified domains GET
+	// /network/dns names, with the domains this session added or verified.
 	Domains []*sidecarTeamDomain `json:"domains"`
 	// The network's zone, its quota, its custom hosts and its verified domains, as GET /network/dns answers them.
 	Dns         *sidecar.NetworkDns       `json:"dns,omitempty"`
@@ -283,17 +308,40 @@ type sidecarTeamOauthClient struct {
 	Mine            bool     `json:"mine,omitempty"`
 }
 
-// The IdP this session added, never its secret.
+// A team's seats: the server's counts, never inferred from the people the first page lists.
+type sidecarTeamSeats struct {
+	Paid int64 `json:"paid"`
+	Used int64 `json:"used"`
+}
+
+// The team's IdPs as the settings read them, or the IdP this session added; never a secret. The single-IdP fields name
+// the one this session added where the settings still list it, else the first listed.
 type sidecarTeamIdp struct {
+	// From the settings read alone: an IdP is connected, sign-in through it is required, and the IdPs, with more
+	// saying the read listed only the first of them.
+	Connected   *bool                   `json:"connected,omitempty"`
+	SsoRequired *bool                   `json:"sso_required,omitempty"`
+	Providers   *[]*sidecarTeamProvider `json:"providers,omitempty"`
+	More        bool                    `json:"more,omitempty"`
+	IdpId       *Id                     `json:"idp_id"`
+	Issuer      string                  `json:"issuer"`
+	ClientId    string                  `json:"client_id"`
+	ClientAuth  string                  `json:"client_auth"`
+}
+
+// One of the team's IdPs, its public fields alone.
+type sidecarTeamProvider struct {
 	IdpId      *Id    `json:"idp_id"`
 	Issuer     string `json:"issuer"`
 	ClientId   string `json:"client_id"`
 	ClientAuth string `json:"client_auth"`
 }
 
-// SCIM as a token call left it.
+// SCIM as the settings read it, or as a token call left it.
 type sidecarTeamScim struct {
-	On bool `json:"on"`
+	// From the settings read alone.
+	Enabled *bool `json:"enabled,omitempty"`
+	On      bool  `json:"on"`
 	// The base URL the team's IdP calls with the bearer.
 	Url string `json:"url,omitempty"`
 }
@@ -316,7 +364,7 @@ type sidecarTeamDomain struct {
 
 // A part of the state that could not be read, and why.
 type sidecarTeamUnavailable struct {
-	// network, usage, members, devices, auth_keys, oauth_clients or dns.
+	// network, usage, members, devices, auth_keys, oauth_clients, dns or team_settings.
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
@@ -343,6 +391,7 @@ func (self *Sidecar) Team() *SidecarTeam {
 		defer self.stateLock.Unlock()
 		if self.team == nil {
 			self.team = newSidecarTeam(self.ctx, sidecarTeamCoreOfWithLock(self), self.events, defaultSidecarTeamSettings())
+			self.team.owner = self
 			if self.closed {
 				self.team.close()
 			}
@@ -408,6 +457,8 @@ func (self *SidecarTeam) close() {
 		removeEventListener := self.removeEventListener
 		self.removeEventListener = nil
 		self.api = nil
+		self.apiEpoch += 1
+		self.dropSettingsWithLock()
 		clear(self.listeners)
 		return removeEventListener
 	}()
@@ -442,10 +493,22 @@ func (self *SidecarTeam) SetApi(api *Api) {
 			if self.ctx.Err() != nil {
 				return
 			}
+			if self.api != api {
+				self.apiEpoch += 1
+				self.dropSettingsWithLock()
+			}
 			self.api = api
 		}()
 		self.Refresh()
 	})
+}
+
+// Forgets the team's settings the state holds, keeping the rest, once the Api they were read with is let go.
+func (self *SidecarTeam) dropSettingsWithLock() {
+	if self.stateCurrent != nil {
+		self.stateJson, self.stateSha256 = self.stateStaleJson, self.stateStaleSha256
+		self.stateCurrent, self.stateStaleJson = nil, ""
+	}
 }
 
 // The Api set, nil for none or once closed.
@@ -455,12 +518,20 @@ func (self *SidecarTeam) currentApi() *Api {
 	return self.api
 }
 
-// The team as last read (the file's comment), as JSON. Never waits on the network.
+// The team as last read (the file's comment), as JSON. Never waits on the network. A state holding the team's settings
+// answers without them, the part team_settings unavailable with session_changed, once the read that made it no longer
+// stands: a new sign-in, Api or GET, a moved config or role, an ended enrollment, or a lock busy at this instant.
 func (self *SidecarTeam) State() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return self.stateJson, nil
+		stateJson, staleJson, current := func() (string, string, func() bool) {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			return self.stateJson, self.stateStaleJson, self.stateCurrent
+		}()
+		if current != nil && !current() {
+			return staleJson, nil
+		}
+		return stateJson, nil
 	})
 }
 
@@ -557,6 +628,11 @@ func (self *SidecarTeam) publish(state *sidecarTeamState) {
 		}
 		moved := self.stateSha256 != stateSha256
 		self.stateJson, self.stateSha256 = stateJson, stateSha256
+		self.stateCurrent, self.stateStaleJson = nil, ""
+		if state.current != nil && state.stale != nil {
+			self.stateCurrent = state.current
+			self.stateStaleJson, self.stateStaleSha256 = sidecarTeamStateJson(state.stale)
+		}
 		if !moved {
 			return nil
 		}
@@ -772,6 +848,11 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	state.NetworkId, state.NetworkName = credential.networkId, credential.networkName
 	state.MemberId, state.Sso = credential.memberId, credential.sso
 	state.Team = credential.memberId != nil
+	// the settings read pins the Api, its sign-in and the enrollment before the other reads can race a new sign-in
+	var settings func() *sidecarTeamRefusal
+	if state.Team && self.owner != nil {
+		settings = self.prepareSettings(ctx, api, networkCredential, state)
+	}
 
 	usage := &struct {
 		Limits *struct {
@@ -846,9 +927,6 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		group.Go(func() { connect.HandleError(read) })
 	}
 	group.Wait()
-	slices.SortFunc(state.Unavailable, func(a *sidecarTeamUnavailable, b *sidecarTeamUnavailable) int {
-		return strings.Compare(a.Part, b.Part)
-	})
 
 	state.Dns = dns
 	// without the zone the session's word on verification stands; a zone read with none verified is an empty list
@@ -859,7 +937,37 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	state.Domains = sidecarTeamDomainsOf(verified, session.domains)
 
 	self.readRoles(state, members, credential)
+	if settings != nil {
+		// without the settings, a refused read shows none of the session's word on the IdP, SCIM or domains either:
+		// the person may no longer be an Owner or Admin
+		withoutSettings := func(target *sidecarTeamState) {
+			target.Idp, target.Scim, target.Seats, target.MoreDomains = nil, nil, nil, false
+			target.Domains = sidecarTeamDomainsOf(verified, nil)
+		}
+		stale := *state
+		if refusal := settings(); refusal != nil {
+			withoutSettings(state)
+			unavailable(sidecarTeamPartSettings, refusal)
+		} else {
+			withoutSettings(&stale)
+			stale.current, stale.stale = nil, nil
+			stale.Unavailable = append(slices.Clone(state.Unavailable), &sidecarTeamUnavailable{
+				Part: sidecarTeamPartSettings, Code: sidecarTeamCodeSessionChanged,
+				Message: "the team's settings were read under a sign-in, config or role that no longer stands",
+			})
+			sidecarTeamSortUnavailable(stale.Unavailable)
+			state.stale = &stale
+		}
+	}
+	sidecarTeamSortUnavailable(state.Unavailable)
 	return state
+}
+
+// Sorts the unavailable parts by name, so a state's JSON does not move with the order its reads ended in.
+func sidecarTeamSortUnavailable(unavailable []*sidecarTeamUnavailable) {
+	slices.SortFunc(unavailable, func(a *sidecarTeamUnavailable, b *sidecarTeamUnavailable) int {
+		return strings.Compare(a.Part, b.Part)
+	})
 }
 
 // The roles of the people and the person, and the removals the config holds that the server no longer lists: each
@@ -870,29 +978,16 @@ func (self *SidecarTeam) readRoles(state *sidecarTeamState, members *sidecarTeam
 	if members != nil {
 		state.MembersMore = members.More
 		serverMemberIds := []sidecar.Id{}
+		var signedRole func(sidecar.Id) (string, bool)
+		if signedOk {
+			signedRole = signed.role
+		}
 		for _, member := range members.Members {
-			if member == nil || member.MemberId == nil {
+			bound := sidecarTeamMemberOf(member, credential.memberId, signedRole)
+			if bound == nil {
 				continue
 			}
-			serverMemberIds = append(serverMemberIds, sidecar.Id(member.MemberId.id))
-			bound := &sidecarTeamMember{
-				MemberId: member.MemberId, UserId: member.UserId, Role: string(member.Role), Pending: member.Pending,
-				Me: credential.memberId != nil && member.MemberId.Cmp(credential.memberId) == 0,
-			}
-			if member.Email != nil {
-				bound.Email = *member.Email
-			}
-			if member.ReauthDeadline != nil {
-				bound.ReauthDeadlineMillis = member.ReauthDeadline.UnixMilli()
-			}
-			if signedOk {
-				if role, ok := signed.role(sidecar.Id(member.MemberId.id)); ok {
-					if role != bound.Role {
-						bound.ServerRole = bound.Role
-					}
-					bound.Role, bound.RoleSigned = role, true
-				}
-			}
+			serverMemberIds = append(serverMemberIds, sidecar.Id(bound.MemberId.id))
 			state.Members = append(state.Members, bound)
 			if bound.Me {
 				state.Role, state.RoleSigned = bound.Role, bound.RoleSigned
@@ -925,15 +1020,44 @@ func (self *SidecarTeam) get(ctx context.Context, route func(ctx context.Context
 
 // A page of GET /network/members, as the server's GetNetworkMembersResult names it.
 type sidecarTeamMembersPage struct {
-	Members []*struct {
-		MemberId       *Id        `json:"member_id"`
-		UserId         *Id        `json:"user_id"`
-		Email          *string    `json:"email,omitempty"`
-		Role           string     `json:"role"`
-		Pending        bool       `json:"pending,omitempty"`
-		ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
-	} `json:"members"`
-	More bool `json:"more,omitempty"`
+	Members []*sidecarTeamServerMember `json:"members"`
+	More    bool                       `json:"more,omitempty"`
+}
+
+// One member on the server's wire. The viewer is established locally.
+type sidecarTeamServerMember struct {
+	MemberId       *Id        `json:"member_id"`
+	UserId         *Id        `json:"user_id"`
+	Email          *string    `json:"email,omitempty"`
+	Role           string     `json:"role"`
+	Pending        bool       `json:"pending,omitempty"`
+	ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
+}
+
+// Projects a server row under the captured member identity and signed role lookup.
+func sidecarTeamMemberOf(member *sidecarTeamServerMember, memberId *Id, signedRole func(sidecar.Id) (string, bool)) *sidecarTeamMember {
+	if member == nil || member.MemberId == nil {
+		return nil
+	}
+	bound := &sidecarTeamMember{
+		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role, Pending: member.Pending,
+		Me: memberId != nil && member.MemberId.Cmp(memberId) == 0,
+	}
+	if member.Email != nil {
+		bound.Email = *member.Email
+	}
+	if member.ReauthDeadline != nil {
+		bound.ReauthDeadlineMillis = member.ReauthDeadline.UnixMilli()
+	}
+	if signedRole != nil {
+		if role, ok := signedRole(sidecar.Id(member.MemberId.id)); ok {
+			if role != bound.Role {
+				bound.ServerRole = bound.Role
+			}
+			bound.Role, bound.RoleSigned = role, true
+		}
+	}
+	return bound
 }
 
 // A page of the members after after, "" for the first.

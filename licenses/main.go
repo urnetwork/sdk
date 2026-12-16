@@ -372,6 +372,7 @@ var goTargets = []goTarget{
 	{"cgo", []string{"GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=1"}, "", []string{"."}, []string{"windows"}},
 	{"cgo", []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=1"}, "", []string{"."}, []string{"linux"}},
 	{dir: "js", env: []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, packages: []string{"."}, apps: []string{"web", "extension"}},
+	{dir: "js", env: []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, tags: "sidecar_page", packages: []string{"./cmd/sidecarwasm"}, apps: []string{"web"}},
 }
 
 type goPackage struct {

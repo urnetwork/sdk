@@ -93,6 +93,9 @@ type Sidecar struct {
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
 	events         *sidecarEventDispatch
+	// tells the app's components listeners of each deferred attachment (sidecar_component_state.go); nil on the remote
+	// backend, whose components never change
+	componentsNotify *sidecarComponentsNotify
 	// the local backend's host, whose token source EnrollWithDevice fills; nil on the remote one
 	host *sdkSidecarHost
 	// §18.4's host class
@@ -174,6 +177,8 @@ type Sidecar struct {
 
 	// The remote harness controller, made at the first RemoteHarnesses call.
 	remoteHarnesses *SidecarRemoteHarnesses
+	// The person's programs (sidecar_programs.go), made at the first Programs call.
+	programs *SidecarPrograms
 
 	// the disclosures' locale and what Disclosures() last returned per id (sidecar_disclosures.go), made at its first use
 	disclosures *sidecarDisclosureMemory
@@ -181,6 +186,9 @@ type Sidecar struct {
 	team *SidecarTeam
 	// the Connected apps controller, made at the first ConnectedApps and closed with the Sidecar
 	connectedApps *SidecarConnectedApps
+	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
+	// Sidecar
+	tlsSignIn *SidecarTlsSignIn
 	// the app process's support log ring on the local backend (sidecar_support.go), nil on the remote one or where
 	// none opens
 	supportLog *sidecarSupportLog
@@ -323,6 +331,7 @@ func newSidecarLocal(
 		settings:           settings,
 		presenceSigner:     presenceSigner,
 		events:             newSidecarEventDispatch(cancelCtx, eventSettings),
+		componentsNotify:   newSidecarComponentsNotify(cancelCtx),
 		host:               host,
 		hostClass:          hostClass,
 		searchHost:         searchHost,
@@ -425,7 +434,9 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 
 // Builds and attaches each component that waited for the enrollment, once EnrollWithDevice has enrolled the core. One
 // that still refuses waits on for the next enrollment, its wrapper answering unavailable meanwhile, and the enrollment
-// stands: it answers the names that wait. A build already running finishes before this one looks.
+// stands: it answers the names that wait. A build already running finishes before this one looks. Each attachment is
+// offered to the components listeners once addComponent has published it, so a listener told of it reads it attached
+// (AN-51); the constructor's attachments come before the app holds the Sidecar and offer nothing.
 func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	self.deferredBuildLock.Lock()
 	defer self.deferredBuildLock.Unlock()
@@ -445,6 +456,8 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	for _, name := range names {
 		if err := self.addComponent(local, name); err != nil {
 			waiting = append(waiting, name)
+		} else if self.componentsNotify != nil {
+			self.componentsNotify.offer()
 		}
 	}
 	if 0 < len(waiting) {
@@ -590,6 +603,7 @@ func (self *Sidecar) Close() {
 		var search *SidecarSearch
 		var team *SidecarTeam
 		var connectedApps *SidecarConnectedApps
+		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
@@ -606,6 +620,7 @@ func (self *Sidecar) Close() {
 			search = self.search
 			team = self.team
 			connectedApps = self.connectedApps
+			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			return false
 		}()
@@ -616,6 +631,10 @@ func (self *Sidecar) Close() {
 			removeEventCallback()
 		}
 		self.events.close()
+		// nor does a components change (sidecar_component_state.go)
+		if self.componentsNotify != nil {
+			self.componentsNotify.close()
+		}
 		// no repo change reaches a listener after Close returns, as no event does
 		if evs != nil {
 			evs.close()
@@ -642,6 +661,10 @@ func (self *Sidecar) Close() {
 		}
 		if connectedApps != nil {
 			connectedApps.close()
+		}
+		// and no sign-in state reaches a listener after it, a write in flight answering closed
+		if tlsSignIn != nil {
+			tlsSignIn.close()
 		}
 		// and each compute wrapper its area gives a close ends what it holds (§15.3)
 		for _, wrapper := range computeWrappers {
@@ -746,6 +769,7 @@ func (self *Sidecar) computeWrappersWithLock() []any {
 	add(self.listeners, self.listeners != nil)
 	add(self.autoApprovals, self.autoApprovals != nil)
 	add(self.remoteHarnesses, self.remoteHarnesses != nil)
+	add(self.programs, self.programs != nil)
 	return wrappers
 }
 
@@ -796,10 +820,23 @@ func (self *Sidecar) RemoteHarnesses() *SidecarRemoteHarnesses {
 	return remoteHarnesses
 }
 
+// The person's programs: the list, a program's page, Run, Stop and Favorite, and the shell of export, import, trust,
+// share and schedule (DESIGN-COMPUTE §29.6, §15.3; sidecar_programs.go).
+func (self *Sidecar) Programs() *SidecarPrograms {
+	programs, _ := traceWithReturn(func() *SidecarPrograms {
+		return sidecarComputeWrapperOf(self, &self.programs, newSidecarPrograms)
+	})
+	return programs
+}
+
 // The compute balance, purchases, auto-renew, budgets and the spend view (§15.3, §9; sidecar_compute.go).
 func (self *Sidecar) Compute() *SidecarCompute {
 	compute, _ := traceWithReturn(func() *SidecarCompute {
-		return sidecarComputeWrapperOf(self, &self.compute, newSidecarCompute)
+		return sidecarComputeWrapperOf(self, &self.compute, func(args *sidecarComputeArgs) *SidecarCompute {
+			compute := newSidecarCompute(args)
+			compute.owner = self
+			return compute
+		})
 	})
 	return compute
 }
@@ -839,7 +876,9 @@ func (self *Sidecar) Agents() *SidecarAgents {
 // The person's calendar links and events (§15.3, §23; sidecar_calendar.go).
 func (self *Sidecar) Calendar() *SidecarCalendar {
 	calendar, _ := traceWithReturn(func() *SidecarCalendar {
-		return sidecarComputeWrapperOf(self, &self.calendar, newSidecarCalendar)
+		return sidecarComputeWrapperOf(self, &self.calendar, func(args *sidecarComputeArgs) *SidecarCalendar {
+			return newSidecarCalendar(args, self)
+		})
 	})
 	return calendar
 }

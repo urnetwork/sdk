@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "disclosure": "acknowledged",
+  "disclosure_version": 2,
+  "lists": "all",
+  "devices": [
+    {
+      "sidecar": "019a7c2e-5b1d-7f3a-9c4e-0d2b8a6f1e30",
+      "name": "phone",
+      "address": "100.64.0.2",
+      "whose": "this_device",
+      "online": true,
+      "updated": "",
+      "withheld": null,
+      "badge": "waiting",
+      "truncated": false,
+      "entries": []
+    }
+  ]
+}

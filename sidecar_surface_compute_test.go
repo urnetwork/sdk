@@ -16,7 +16,7 @@ package sdk
 // written signatures do; `listener` stands for any of this package's listener interfaces, where §15.3 names a listener
 // without its type; `_` for any kind gomobile binds, where it names a parameter without its kind; "" where it names a
 // method without a signature. RemoteHarnesses() and its methods are §15.3's as CO-48 adds them (CSURF-M14-01, HARN-M14-09),
-// and Support() as CO-45 does.
+// Support() as CO-45 does, and Programs() and its methods as §29.6 names them for the sdk (CO-50, PROG-M13-06).
 
 import (
 	"go/ast"
@@ -68,13 +68,39 @@ var sdkComputeMethodDesign = []sdkComputeMethod{
 	{"SidecarRemoteHarnesses", "Attach", "(harness string, sessionId string) (string, error)", "HARN-M14-09"},
 	{"SidecarRemoteHarnesses", "Manage", "(harness string) error", "HARN-M14-09"},
 
+	// the person's programs (§29.6, §29.12; PROG-M13-06's follow-up to CSURF-M11-01 and -02): the view controller T13 and
+	// T14 bind, Run, and the pairs each later task declares in its own file, a review answering the sheet with a review id
+	// and a call acting on exactly what it showed, at the signatures PROG.md gives them
+	{"Sidecar", "Programs", "() *SidecarPrograms", "PROG-M13-06"},
+	{"SidecarPrograms", "List", "(filterJson string) (string, error)", "PROG-M13-06"},
+	{"SidecarPrograms", "Show", "(programId string) (string, error)", "PROG-M13-06"},
+	{"SidecarPrograms", "Run", "(programId string, inputsJson string) (string, error)", "PROG-M13-05"},
+	{"SidecarPrograms", "Stop", "(programId string) error", "PROG-M13-06"},
+	{"SidecarPrograms", "Favorite", "(programId string, on bool) error", "PROG-M13-06"},
+	{"SidecarPrograms", "AddListener", "(listener SidecarProgramsListener) Sub", "PROG-M13-06"},
+	{"SidecarProgramsListener", "OnChange", "(json string)", "PROG-M13-06"},
+	{"SidecarPrograms", "ReviewExport", "(programId string, optionsJson string) (string, error)", "PROG-M13-08"},
+	{"SidecarPrograms", "Export", "(reviewId string, path string) (string, error)", "PROG-M13-08"},
+	{"SidecarPrograms", "ReviewImport", "(path string) (string, error)", "PROG-M13-10"},
+	{"SidecarPrograms", "Import", "(reviewId string, choicesJson string) (string, error)", "PROG-M13-10"},
+	{"SidecarPrograms", "Trust", "(programId string) error", "PROG-M13-10"},
+	{"SidecarPrograms", "ReviewSchedule", "(programId string, scheduleJson string) (string, error)", "PROG-M13-11"},
+	{"SidecarPrograms", "Schedule", "(reviewId string) (string, error)", "PROG-M13-11"},
+	{"SidecarPrograms", "Unschedule", "(programId string) error", "PROG-M13-11"},
+	{"SidecarPrograms", "ReviewShare", "(programId string, optionsJson string) (string, error)", "PROG-M13-15"},
+	{"SidecarPrograms", "Share", "(reviewId string) (string, error)", "PROG-M13-15"},
+	{"SidecarPrograms", "Unshare", "(shareId string) error", "PROG-M13-15"},
+	{"SidecarPrograms", "UnshareAll", "(programId string) error", "PROG-M13-15"},
+
 	{"Sidecar", "Compute", "() *SidecarCompute", "CSURF-M11-01"},
 	{"SidecarCompute", "Balance", "() (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "Packs", "(market string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "Charges", "(json string) (string, error)", "BAL-M12-19"},
 	// a url, as text
 	{"SidecarCompute", "Checkout", "(pack string) (string, error)", "BAL-M12-19"},
-	{"SidecarCompute", "StorePurchase", "(market string, json string) (string, error)", "BAL-M12-19"},
+	// the app's own Api, which holds the network's credential, since that credential never enters the Sidecar (I-6;
+	// QD-1442, §15.3's line since the compute amendments fold)
+	{"SidecarCompute", "StorePurchase", "(api *Api, market string, json string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "Redeem", "(code string) (string, error)", "BAL-M12-19"},
 	{"SidecarCompute", "AutoRenew", "(json string) error", "BAL-M12-19"},
 	{"SidecarCompute", "RaiseBudget", "(json string) (string, error)", "BAL-M12-19"},
@@ -187,15 +213,18 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarConnections.UseHere",
 	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
+	// declared, answering not built until PROG-M13-05's ProgramRun lands
+	"SidecarPrograms.Run",
+	"SidecarPrograms.ReviewExport", "SidecarPrograms.Export",
+	"SidecarPrograms.ReviewImport", "SidecarPrograms.Import", "SidecarPrograms.Trust",
+	"SidecarPrograms.ReviewSchedule", "SidecarPrograms.Schedule", "SidecarPrograms.Unschedule",
+	"SidecarPrograms.ReviewShare", "SidecarPrograms.Share", "SidecarPrograms.Unshare", "SidecarPrograms.UnshareAll",
 }
 
 // Declared signatures §15.3 does not write yet, as receiver.name to the declared kinds, each with the answer that keeps
-// it: StorePurchase takes the app's own Api, which holds the network's credential, since that credential never enters
-// the Sidecar (I-6), as BAL-M12-19 built it; the owner took §15.3's line as built (csurf-m11-02-store-purchase-api,
-// QD-1442), and design-records' fold of it removes this entry.
-var sdkComputeMethodDiffers = map[string]string{
-	"SidecarCompute.StorePurchase": "(*Api, string, string) (string, error)",
-}
+// it. None is left: StorePurchase's, the one there was, left when the compute amendments fold wrote §15.3's line as
+// BAL-M12-19 built it (QD-1442, 2026-12-15).
+var sdkComputeMethodDiffers = map[string]string{}
 
 // The kinds §15.3's gomobile rule allows: strings, int64, int, bool and error, beside this package's interfaces and
 // its own structs by pointer.

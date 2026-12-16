@@ -47,6 +47,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarDiscovery",
 	"SidecarAgents",
 	"SidecarAutoApprovals",
+	"SidecarAutoApprovalSettingsReview",
 	"SidecarCalendar",
 	"SidecarCompute",
 	"SidecarConnections",
@@ -55,6 +56,10 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarHarnessWork",
 	"SidecarListeners",
 	"SidecarModels",
+	"SidecarNetworkDisclosureReview",
+	"SidecarPendingApprovalsReview",
+	"SidecarPersonalDisclosureReview",
+	"SidecarPrograms",
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
@@ -65,6 +70,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarTeam",
 	// The native Connected apps screen's view controller (DESIGN-UI A5).
 	"SidecarConnectedApps",
+	// The public names' sign-in view controller (DESIGN-UI BR5).
+	"SidecarTlsSignIn",
 }
 
 // The sdk's package functions that open a Sidecar.

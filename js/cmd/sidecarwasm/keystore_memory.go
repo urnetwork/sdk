@@ -37,12 +37,12 @@ func (self *pageWorker) openBurner(networkId sidecar.Id, settings *sidecar.Sidec
 	if err != nil {
 		return nil, err
 	}
-	local, err := newPageSidecar(self.ctx, &pageHost{instance: instance}, settings)
+	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance}, settings)
 	if err != nil {
 		instance.Close()
 		return nil, err
 	}
-	network := &pageNetwork{ctx: self.ctx, networkId: networkId, settings: settings, instance: instance, local: local, ephemeral: true}
+	network := &pageNetwork{ctx: self.ctx, networkId: networkId, settings: settings, instance: instance, local: local, ephemeral: true, tlsGroup: tlsGroup}
 	burner, err := sidecarworker.NewQuickBurner(&sidecarworker.WorkerArgs{
 		Sidecar:   local,
 		Enroll:    network.enroll,
@@ -51,13 +51,14 @@ func (self *pageWorker) openBurner(networkId sidecar.Id, settings *sidecar.Sidec
 		Records:   network.records,
 		Search:    network.search,
 		Yield:     yieldToEventLoop,
+		TlsGroup:  network,
 	}, &sidecarworker.QuickBurnerArgs{SharedMailbox: network.sharedMailbox})
 	if err != nil {
 		local.Close()
 		instance.Close()
 		return nil, err
 	}
-	network.unlock()
+	network.Ready(self.ctx)
 	network.burner = burner
 	return network, nil
 }

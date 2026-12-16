@@ -976,13 +976,10 @@ func logDeviceRpcAttempt(log connect.Logger, stage string, result string) {
 
 func (self *DeviceRemote) run() {
 	for {
-		// Rate-limit local reconnects: ensure at least RpcReconnectTimeout
-		// between attempt starts. Sync and transport replacement still wake the
-		// loop immediately, so explicit recovery never waits for the pace.
-		syncReconnect := connect.NewPacedReconnect(self.settings.RpcReconnectTimeout)
 		handleCtx, handleCancel := context.WithCancel(self.ctx)
 		notify := self.reconnectMonitor.NotifyChannel()
 		var resetNotify <-chan struct{}
+		var syncReconnect *connect.Reconnect
 
 		func() {
 			defer handleCancel()
@@ -996,9 +993,13 @@ func (self *DeviceRemote) run() {
 				return self.dialer
 			}()
 			if dialer == nil {
+				syncReconnect = connect.NewPacedReconnect(self.settings.RpcReconnectTimeout)
 				return
 			}
 			forwardConn, reverseConn, err := dialer.Dial(handleCtx)
+			// Begin the passive retry interval when Dial returns. This keeps
+			// delayed transport setup from clustering the next dial.
+			syncReconnect = connect.NewPacedReconnect(self.settings.RpcReconnectTimeout)
 			if err != nil {
 				logDeviceRpcAttempt(self.log, "dial", deviceRpcAttemptErrorResult(err))
 				return
@@ -1218,6 +1219,7 @@ func (self *DeviceRemote) run() {
 			self.tunnelChanged(false)
 		}()
 
+		// Explicit sync and transport replacement can bypass the pace.
 		select {
 		case <-self.ctx.Done():
 			return

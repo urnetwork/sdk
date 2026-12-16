@@ -3,7 +3,7 @@
 package sdk
 
 // Models() for the apps (sidecar_models.go; INFER-M11-09; DESIGN-COMPUTE §15.3, §6.5, CO-49): the catalog's JSON, the
-// core's and the daemon's alike; §6.5's recommendation, or none and why; a pull's status told by chunks, in order, to
+// core's and the daemon's alike, T4's search rows (AN-15) included; §6.5's recommendation, or none and why; a pull's status told by chunks, in order, to
 // every screen that asks, one joining late included, with one pull a model, the end told once and a corrupt chunk
 // named; a remote pull polled, resumed at the first chunk missing. The local core is the sdk's test world with the
 // test app's twin as its engine; a pull runs on a stand-in of the core's chunked download, whose own tests are the
@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -205,6 +206,85 @@ func TestModelsCatalogJson(t *testing.T) {
 
 	if _, err := newSidecarModels(&sidecarComputeArgs{}).Catalog(); !errors.Is(err, errSidecarModelsNoCore) {
 		t.Errorf("no core answered %v", err)
+	}
+}
+
+// T4's search row (AN-15, UI-17) on both backends: the daemon's models.list search rows reach the app whole, each price
+// the exact decimal the daemon wrote and each disclosure its own text, beside the same model entries and recommendation
+// as without them; a listing with no search line has no "search" key, on the daemon and on the local core, whose test
+// world's policy carries no search line. Which rows the core lists, each omission, and the core's listing equal to
+// the daemon's reply are the root's tests (infer_models_search_test.go).
+func TestModelsCatalogSearchRows(t *testing.T) {
+	const parallelDisclosure = "A synthetic summary of the parallel search disclosure."
+	const sampleDisclosure = "A synthetic summary of the sample search disclosure."
+	listing := testModelsListing()
+	listing.Search = []sidecar.InferModelsSearchEntry{
+		{Name: "search/parallel/fast", Provider: "parallel", Label: sidecar.ComputeLabelNone, UsdPerSearch: "0.012", Disclosure: parallelDisclosure},
+		{Name: "search/sample/fast", Provider: "sample", Label: sidecar.ComputeLabelNone, UsdPerSearch: "9223372036.854775807", Disclosure: sampleDisclosure},
+	}
+	models := testModelsRemote(t, newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: {listing, listing}}))
+	catalogJson, err := models.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := map[string]json.RawMessage{}
+	if err := json.Unmarshal([]byte(catalogJson), &wire); err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"name":"search/parallel/fast","provider":"parallel","label":"none","usd_per_search":0.012,"disclosure":"` + parallelDisclosure + `"},` +
+		`{"name":"search/sample/fast","provider":"sample","label":"none","usd_per_search":9223372036.854775807,"disclosure":"` + sampleDisclosure + `"}]`
+	if string(wire["search"]) != want {
+		t.Errorf("the remote search rows %s, want %s", wire["search"], want)
+	}
+	read := &sidecar.InferModelsListing{}
+	if err := json.Unmarshal([]byte(catalogJson), read); err != nil || len(read.Search) != 2 ||
+		read.Search[1].UsdPerSearch != "9223372036.854775807" || read.Search[0].Disclosure != parallelDisclosure {
+		t.Errorf("the catalog's search rows read %+v, %v", read.Search, err)
+	}
+	plainJson, err := json.Marshal(testModelsListing())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := map[string]json.RawMessage{}
+	if err := json.Unmarshal(plainJson, &plain); err != nil {
+		t.Fatal(err)
+	}
+	delete(wire, "search")
+	if !reflect.DeepEqual(wire, plain) {
+		t.Errorf("the search rows changed the model view: %v, want %v", wire, plain)
+	}
+	recommendedJson, err := models.Recommended()
+	recommendation := &sidecarModelsRecommendation{}
+	if err != nil || json.Unmarshal([]byte(recommendedJson), recommendation) != nil || recommendation.Name != "local-gemma-4-e2b-off" {
+		t.Errorf("the recommendation beside search rows %s, %v", recommendedJson, err)
+	}
+
+	// no search line: no rows, and no key, on the daemon
+	catalogJson, err = testModelsRemote(t, newTestModelsDaemon(map[string][]any{sidecarControlMethodModelsList: {testModelsListing()}})).Catalog()
+	wire = map[string]json.RawMessage{}
+	if err != nil || json.Unmarshal([]byte(catalogJson), &wire) != nil || len(wire["entries"]) == 0 {
+		t.Fatalf("the remote catalog without a search line %s, %v", catalogJson, err)
+	}
+	if search, ok := wire["search"]; ok {
+		t.Errorf("the remote catalog without a search line lists search %s", search)
+	}
+
+	// and on the local core
+	local := newTestSidecarWorld(t).open(t)
+	catalogJson, err = local.Models().Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	core, err := local.Core().InferModels(context.Background(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire = map[string]json.RawMessage{}
+	if err := json.Unmarshal([]byte(catalogJson), &wire); err != nil || len(core.Search) != 0 {
+		t.Fatalf("the local catalog without a search line %s, %v; the core lists search %+v", catalogJson, err, core.Search)
+	}
+	if search, ok := wire["search"]; ok {
+		t.Errorf("the local catalog without a search line lists search %s", search)
 	}
 }
 

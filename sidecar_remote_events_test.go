@@ -306,6 +306,18 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 			case reflect.TypeFor[*sidecar.Id]():
 				id := sidecar.NewId()
 				field.Set(reflect.ValueOf(&id))
+			case reflect.TypeFor[*sidecar.SidecarStorageState]():
+				holder := sidecar.NewId()
+				field.Set(reflect.ValueOf(&sidecar.SidecarStorageState{
+					Mode: "network", Holder: "store", HolderId: &holder, HolderThis: true,
+					HolderEnclave: true, HolderProvider: "provider", HolderEnd: at.Add(time.Minute),
+					HolderCloud: "gcp", HolderAccount: "project", GraceKind: "chosen",
+					GraceEnd: at.Add(time.Hour), GraceWarning: at, Clearable: true,
+					Backup: true, BackupRecovery: true, StoreBytes: 100, CapBytes: 101,
+					DiskBytes: 102, FreeBytes: 103, Full: true, CacheBytes: 104,
+					CacheCapBytes: 105, Queued: 106, HolderReachable: true, MigrationBytes: 107,
+					Migrations: 108, Migration: "running", Paired: 109, PairingPending: true,
+				}))
 			case reflect.TypeFor[*sidecar.SidecarErasure]():
 				field.Set(reflect.ValueOf(&sidecar.SidecarErasure{
 					ErasureId:   sidecar.NewId(),
@@ -335,30 +347,10 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 }
 
 // A ring event with every field set, for the wire's shape.
-func testFullControlEvent() *sidecarControlEvent {
+func testFullControlEvent(t *testing.T) *sidecarControlEvent {
+	t.Helper()
 	event := &sidecarControlEvent{}
-	value := reflect.ValueOf(event).Elem()
-	for i := 0; i < value.NumField(); i += 1 {
-		field := value.Field(i)
-		switch field.Kind() {
-		case reflect.String:
-			field.SetString("synthetic-" + value.Type().Field(i).Name)
-		case reflect.Int, reflect.Int64:
-			field.SetInt(int64(100 + i))
-		case reflect.Uint64:
-			field.SetUint(uint64(200 + i))
-		case reflect.Slice:
-			field.SetBytes([]byte{byte(i), 1})
-		case reflect.Pointer:
-			if field.Type() == reflect.TypeFor[*Id]() {
-				field.Set(reflect.ValueOf(NewId()))
-			} else {
-				field.Set(reflect.ValueOf(&sidecarControlEventErasure{
-					ErasureId: NewId(), State: "done", ObjectsLeft: 1, BytesLeft: 2, NextTryMs: 3, FinishMs: 4,
-				}))
-			}
-		}
-	}
+	testSetEveryDaemonField(t, reflect.ValueOf(event).Elem())
 	return event
 }
 
