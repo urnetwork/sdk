@@ -28789,6 +28789,21 @@ func urnet_sidecar_mail_book_remove_group_member(self C.uint64_t, requestJson *C
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_mail_book_rotate_address
+func urnet_sidecar_mail_book_rotate_address(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_mail_book_rotate_address")
+	self_, ok := resolveHandle[*sdk.SidecarMailBook](uint64(self), "urnet_sidecar_mail_book_rotate_address")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RotateAddress(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_mail_book_set_inbox_settings
 func urnet_sidecar_mail_book_set_inbox_settings(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_mail_book_set_inbox_settings")

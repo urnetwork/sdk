@@ -1748,6 +1748,7 @@ EXPORTS
 	urnet_sidecar_mail_book_pause_category
 	urnet_sidecar_mail_book_put_entry
 	urnet_sidecar_mail_book_remove_group_member
+	urnet_sidecar_mail_book_rotate_address
 	urnet_sidecar_mail_book_set_inbox_settings
 	urnet_sidecar_mail_book_state
 	urnet_sidecar_mail_book_used_at

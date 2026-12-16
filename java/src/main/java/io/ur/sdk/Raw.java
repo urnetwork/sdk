@@ -1838,6 +1838,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_mail_book_pause_category(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_put_entry(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_remove_group_member(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_mail_book_rotate_address(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_set_inbox_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_mail_book_state(long a0, PointerByReference a1);
   Pointer urnet_sidecar_mail_book_used_at(long a0, String a1, PointerByReference a2);

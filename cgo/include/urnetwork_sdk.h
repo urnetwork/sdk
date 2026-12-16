@@ -3527,6 +3527,7 @@ char* urnet_sidecar_mail_book_entry(uint64_t self, const char* entry_id, char** 
 char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_rotate_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_set_inbox_settings(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_book_used_at(uint64_t self, const char* entry_id, char** out_error);

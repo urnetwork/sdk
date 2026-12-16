@@ -33931,6 +33931,7 @@ public:
 	std::string pauseCategory(const std::string& request_json) const;
 	std::string putEntry(const std::string& request_json) const;
 	std::string removeGroupMember(const std::string& request_json) const;
+	std::string rotateAddress(const std::string& request_json) const;
 	std::string setInboxSettings(const std::string& request_json) const;
 	std::string state() const;
 	std::string usedAt(const std::string& entry_id) const;
@@ -52531,6 +52532,14 @@ inline std::string SidecarMailBook::putEntry(const std::string& request_json) co
 inline std::string SidecarMailBook::removeGroupMember(const std::string& request_json) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_mail_book_remove_group_member(handle(), request_json.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarMailBook::rotateAddress(const std::string& request_json) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_mail_book_rotate_address(handle(), request_json.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}

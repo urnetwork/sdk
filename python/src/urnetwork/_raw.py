@@ -3353,6 +3353,8 @@ def bind(lib):
     lib.urnet_sidecar_mail_book_put_entry.restype = c_void_p
     lib.urnet_sidecar_mail_book_remove_group_member.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_remove_group_member.restype = c_void_p
+    lib.urnet_sidecar_mail_book_rotate_address.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_mail_book_rotate_address.restype = c_void_p
     lib.urnet_sidecar_mail_book_set_inbox_settings.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_mail_book_set_inbox_settings.restype = c_void_p
     lib.urnet_sidecar_mail_book_state.argtypes = [c_uint64, POINTER(c_void_p)]
