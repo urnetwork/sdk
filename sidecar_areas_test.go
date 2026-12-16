@@ -176,14 +176,18 @@ func testAreasHoldReason(view *sidecar.SidecarAreasView, reason string) bool {
 	return false
 }
 
-// A closed Sidecar answers no areas and no counts, reads nothing, and its listeners are never called.
+// A closed Sidecar answers no areas and no counts and reads nothing; a listener added before Close is called no more
+// once CloseAndWait returns, and one added after is never called. (A listener added before may be called before Close,
+// for a change the opening Sidecar made meanwhile.)
 func TestSidecarAreasAndBadgesOfAClosedSidecar(t *testing.T) {
 	world := newTestSidecarWorld(t)
 	local := world.open(t)
+	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
 	var calls atomic.Int32
 	areasSub := local.AddAreasListener(testFuncAreasListener(func(string) { calls.Add(1) }))
 	badgesSub := local.AddBadgesListener(testFuncBadgesListener(func(string) { calls.Add(1) }))
 	world.close(t, local)
+	callsAtClose := calls.Load()
 
 	if encoded, err := local.Areas(); err != nil || encoded != `{"v":1,"areas":[]}` {
 		t.Fatalf("a closed Sidecar's areas: %s, %v", encoded, err)
@@ -197,8 +201,8 @@ func TestSidecarAreasAndBadgesOfAClosedSidecar(t *testing.T) {
 		sub.Close()
 		sub.Close()
 	}
-	if calls.Load() != 0 {
-		t.Fatalf("a closed Sidecar called its listeners %d times", calls.Load())
+	if after := calls.Load() - callsAtClose; after != 0 {
+		t.Fatalf("a closed Sidecar called its listeners %d times", after)
 	}
 	var nilSidecar *Sidecar
 	if encoded, err := nilSidecar.Areas(); err != nil || encoded != `{"v":1,"areas":[]}` {
