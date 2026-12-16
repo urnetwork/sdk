@@ -4,15 +4,16 @@ package sdk
 
 // The lists the api reads a page at a time (api_list_page.go): the network's
 // devices, 100 a page, and its points, 500 a page. Each answer is bounded by
-// its page, but the walk adds every page to one list it hands the caller
-// whole, so what the caller's process holds grows with the list: up to
-// listPageMaxCount (10,000) pages, 5,000,000 points or 1,000,000 devices,
-// before the walk refuses. The bound these tests want is the one the pages
-// were introduced to keep: the 2 MiB the iOS extension reads one answer
-// under.
+// its page, and the walk adds every page to one list it hands the caller
+// whole, so what the caller's process holds grows with the list. The bound
+// these tests want is the one the pages were introduced to keep: the 2 MiB
+// the iOS extension reads one answer under.
 //
-// Unbounded on main: the walk keeps every page. The tests skip until the walk
-// takes a bound of its own (see their skip reason).
+// Unbounded before the walk took a byte cap of its own
+// (apiListPageSettings.RetainedByteMaxCount): it kept every page, up to
+// 10,000 pages, 5,000,000 points or 1,000,000 devices; 64 pages held 7.36 MB
+// of points or 2.32 MB of devices. Now a list past the cap is refused whole,
+// with the typed refusal (ApiErrorKindListTooLong) and no list.
 
 import (
 	"context"
@@ -26,10 +27,6 @@ import (
 // What one walk may hold: the iOS extension's cap on one api answer, which
 // the paged walk was introduced to stay under.
 const memoryBoundListPageRetainedByteCount = 2 * 1024 * 1024
-
-const memoryBoundListPageSkip = "UNBOUNDED on main: the paged list walk (api_list_page.go readListPages) " +
-	"adds every page to the list it returns, so its retained bytes grow with the pages, bounded only by " +
-	"listPageMaxCount (10,000) times the page; a fix bounds the walk's rows or bytes and this test drops the skip"
 
 // Installs a server that answers pageCount full pages of the list at path,
 // each made when it is asked for, so the server itself holds none of them.
@@ -61,9 +58,8 @@ func memoryBoundListPageServer(t *testing.T, api *Api, path string, pageCount in
 
 // The network's points over 4, 16 and 64 full pages of 500: the walk's list
 // holds at most memoryBoundListPageRetainedByteCount, whatever the number of
-// pages (or the walk refuses the list).
+// pages (or the walk refuses the list whole, typed).
 func TestMemoryBoundApiListPageAccountPointsWalkRetainsABoundedList(t *testing.T) {
-	t.Skip(memoryBoundListPageSkip)
 	for _, pageCount := range []int{4, 16, 64} {
 		api := newTestingListPageApi(t)
 		memoryBoundListPageServer(t, api, "/account/points", pageCount, func(limit int, first int) map[string]any {
@@ -81,11 +77,14 @@ func TestMemoryBoundApiListPageAccountPointsWalkRetainsABoundedList(t *testing.T
 		})
 		result, err := api.readAccountPoints(t.Context(), testingManageDevicesNetworkJwt)
 		if err != nil {
-			// a walk may refuse a list past its bound, and then holds nothing;
-			// the shortest list is within it
-			if pageCount == 4 {
-				t.Fatalf("%d pages: %v", pageCount, err)
+			// a walk refuses a list past its bound whole, typed, and then
+			// holds nothing; the shortest list is within it. The kind is
+			// spelled as apps read it (ApiErrorKindListTooLong), so the test
+			// also builds, and fails on its bound, against a walk without one.
+			if pageCount == 4 || ApiErrorKindFor(err) != "list_too_long" || result != nil {
+				t.Fatalf("%d pages: %v, kind %q, result %v", pageCount, err, ApiErrorKindFor(err), result)
 			}
+			t.Logf("%d pages: the walk refused the list: %v", pageCount, err)
 			continue
 		}
 		encoded, err := json.Marshal(result)
@@ -102,9 +101,8 @@ func TestMemoryBoundApiListPageAccountPointsWalkRetainsABoundedList(t *testing.T
 
 // The network's devices over 4, 16 and 64 full pages of 100: the walk's list
 // holds at most memoryBoundListPageRetainedByteCount, whatever the number of
-// pages (or the walk refuses the list).
+// pages (or the walk refuses the list whole, typed).
 func TestMemoryBoundApiListPageNetworkClientsWalkRetainsABoundedList(t *testing.T) {
-	t.Skip(memoryBoundListPageSkip)
 	for _, pageCount := range []int{4, 16, 64} {
 		api := newTestingListPageApi(t)
 		memoryBoundListPageServer(t, api, "/network/clients", pageCount, func(limit int, first int) map[string]any {
@@ -116,9 +114,10 @@ func TestMemoryBoundApiListPageNetworkClientsWalkRetainsABoundedList(t *testing.
 		})
 		result, err := api.readNetworkClients(t.Context(), testingManageDevicesNetworkJwt)
 		if err != nil {
-			if pageCount == 4 {
-				t.Fatalf("%d pages: %v", pageCount, err)
+			if pageCount == 4 || ApiErrorKindFor(err) != "list_too_long" || result != nil {
+				t.Fatalf("%d pages: %v, kind %q, result %v", pageCount, err, ApiErrorKindFor(err), result)
 			}
+			t.Logf("%d pages: the walk refused the list: %v", pageCount, err)
 			continue
 		}
 		encoded, err := json.Marshal(result)

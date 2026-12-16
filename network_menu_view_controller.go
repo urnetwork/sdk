@@ -61,6 +61,10 @@ const (
 	NetworkMenuErrorSignInRequired = ManageDevicesErrorSignInRequired
 	// the devices could not be read; a later opening reads again
 	NetworkMenuErrorLoadFailed = ManageDevicesErrorLoadFailed
+	// the network has more devices than the sdk keeps in one list, so the
+	// read refused them whole (ApiErrorKindListTooLong), and the devices shown
+	// before stay as they were; a later opening reads again
+	NetworkMenuErrorListTooLong = ManageDevicesErrorListTooLong
 )
 
 const (

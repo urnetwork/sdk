@@ -130,7 +130,8 @@ const (
 // URnetworkApiErrorKindFor(error): the kind of a failure the sdk handed the
 // page (sdk.ApiErrorKindFor), as the sdk read it from the Go error when it made
 // the Error (jsError): "" for null or undefined, else one of
-// "outcome_unknown", "in_progress", "not_sent", "retry_shortly" and "failed".
+// "outcome_unknown", "in_progress", "not_sent", "retry_shortly",
+// "list_too_long" and "failed".
 // A failure the sdk did not make, such as a page's own Error, is "failed".
 func jsApiErrorKindFor(this js.Value, args []js.Value) any {
 	if len(args) < 1 || args[0].IsNull() || args[0].IsUndefined() {

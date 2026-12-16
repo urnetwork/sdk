@@ -570,7 +570,7 @@ test("api error kind declarations match WASM runtime keys", () => {
     .sort();
   const union = source("../src/api_error_kind.ts").match(/export type ApiErrorKind = ([^;]+);/)?.[1] || "";
   const tsKinds = [...union.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
-  assert.equal(goKinds.length, 5);
+  assert.equal(goKinds.length, 6);
   assert.deepEqual(tsKinds, goKinds);
 });
 
