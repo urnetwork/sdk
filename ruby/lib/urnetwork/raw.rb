@@ -1870,8 +1870,10 @@ module URnetwork
       attach_function :urnet_sidecar_models_set_settings, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_models_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_add_listener, [:uint64, :urnet_sidecar_programs_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_programs_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_favorite, [:uint64, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_list, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_review_export, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_run, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_show, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_stop, [:uint64, :string, :pointer], :bool, blocking: true

@@ -3415,10 +3415,14 @@ def bind(lib):
     lib.urnet_sidecar_models_settings.restype = c_void_p
     lib.urnet_sidecar_programs_add_listener.argtypes = [c_uint64, urnet_sidecar_programs_cb, c_void_p]
     lib.urnet_sidecar_programs_add_listener.restype = c_uint64
+    lib.urnet_sidecar_programs_export.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_export.restype = c_void_p
     lib.urnet_sidecar_programs_favorite.argtypes = [c_uint64, c_char_p, c_bool, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_favorite.restype = c_bool
     lib.urnet_sidecar_programs_list.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_list.restype = c_void_p
+    lib.urnet_sidecar_programs_review_export.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
+    lib.urnet_sidecar_programs_review_export.restype = c_void_p
     lib.urnet_sidecar_programs_run.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_sidecar_programs_run.restype = c_void_p
     lib.urnet_sidecar_programs_show.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
