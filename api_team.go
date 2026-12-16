@@ -8,6 +8,8 @@ package sdk
 //	POST /network/team-create            teamCreate
 //	POST /network/team-checkout          teamCheckout
 //	POST /auth/network-switch            teamNetworkSwitch
+//	GET  /account/networks               teamNetworksFor
+//	GET  /network/team-settings          teamSettingsFor
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
@@ -137,6 +139,16 @@ func (self *Api) teamCheckout(ctx context.Context, requestBody []byte) ([]byte, 
 // POST /auth/network-switch {network_id}: the person's sign-in token for another network it signs in to.
 func (self *Api) teamNetworkSwitch(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
+}
+
+// GET /account/networks lists only the captured person's own sign-ins.
+func (self *Api) teamNetworksFor(ctx context.Context, session *apiTeamMemberSession) ([]byte, error) {
+	return session.send(ctx, self.apiUrl+"/account/networks", nil)
+}
+
+// GET /network/team-settings reads this team's nonsecret settings for the captured Owner or Admin.
+func (self *Api) teamSettingsFor(ctx context.Context, session *apiTeamMemberSession) ([]byte, error) {
+	return session.send(ctx, self.apiUrl+"/network/team-settings", nil)
 }
 
 // GET /network/members?after=<member_id>: a page of the team's members, the first for an empty after.

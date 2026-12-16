@@ -27,7 +27,7 @@ func TestSidecarCalendarListRemote(t *testing.T) {
 		Events: []*sidecar.CalendarListedEvent{{Calendar: "personal", Uid: "standup@calendar.example", Title: "Standup",
 			Start: "2026-12-15T09:00:00Z", End: "2026-12-15T09:15:00Z", Attendees: 3}},
 	}})
-	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon})
+	calendar := newSidecarCalendar(&sidecarComputeArgs{remote: daemon}, nil)
 	answer, err := calendar.List(`{"start":"2026-12-15","end":"2026-12-22","calendar":"personal","query":"stand"}`)
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestSidecarCalendarListRemote(t *testing.T) {
 
 	refused := newTestComputeDaemon(map[string]any{sidecarControlMethodCalendarList: &sidecar.DaemonCalendarRefusalReply{
 		Refusal: &sidecar.DaemonCalendarRefusal{Code: string(sidecar.CalendarCodeNoLink)}}})
-	answer, err = newSidecarCalendar(&sidecarComputeArgs{remote: refused}).List(`{"start":"2026-12-15","end":"2026-12-22"}`)
+	answer, err = newSidecarCalendar(&sidecarComputeArgs{remote: refused}, nil).List(`{"start":"2026-12-15","end":"2026-12-22"}`)
 	if err != nil || !strings.Contains(answer, `"code":"no_link"`) {
 		t.Fatalf("a refusal: %s %v", answer, err)
 	}
@@ -62,7 +62,7 @@ func TestSidecarCalendarListRemote(t *testing.T) {
 
 // With neither backend, List answers the closed Sidecar's error and reads nothing.
 func TestSidecarCalendarListNoCore(t *testing.T) {
-	if _, err := newSidecarCalendar(&sidecarComputeArgs{}).List(`{"start":"2026-12-15","end":"2026-12-22"}`); !errors.Is(err, errSidecarCalendarNoCore) {
+	if _, err := newSidecarCalendar(&sidecarComputeArgs{}, nil).List(`{"start":"2026-12-15","end":"2026-12-22"}`); !errors.Is(err, errSidecarCalendarNoCore) {
 		t.Fatalf("no core: %v", err)
 	}
 }

@@ -805,6 +805,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_CODE_RECOVERY_REFUSED "RECOVERY_REFUSED"
 #define URNET_SIDECAR_CODE_RECOVERY_RETRY "RECOVERY_RETRY"
 #define URNET_SIDECAR_CODE_RECOVERY_STOPPED "RECOVERY_STOPPED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_FAILED "RECOVERY_UNLOCK_FAILED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_KEYCHAIN_LOST "RECOVERY_UNLOCK_KEYCHAIN_LOST"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_NO_COPY "RECOVERY_UNLOCK_NO_COPY"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_RESTORED "RECOVERY_UNLOCK_RESTORED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_STORE_FAILED "RECOVERY_UNLOCK_STORE_FAILED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_STORE_LOCKED "RECOVERY_UNLOCK_STORE_LOCKED"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_UNAVAILABLE "RECOVERY_UNLOCK_UNAVAILABLE"
+#define URNET_SIDECAR_CODE_RECOVERY_UNLOCK_WRONG_CODE "RECOVERY_UNLOCK_WRONG_CODE"
 #define URNET_SIDECAR_CODE_RECOVERY_WORDS "RECOVERY_CODE_WORDS"
 #define URNET_SIDECAR_CODE_REVOKE_CANCELLED "REVOKE_CANCELLED"
 #define URNET_SIDECAR_CODE_REVOKE_NOT_CAPABLE "REVOKE_NOT_CAPABLE"
@@ -1547,12 +1555,20 @@ typedef void (*urnet_sidecar_agents_on_notification_cb)(void* user_data, const c
 typedef void (*urnet_sidecar_agents_on_thread_message_cb)(void* user_data, const char* message_json);
 /* SidecarApprovalListener */
 typedef void (*urnet_sidecar_approval_cb)(void* user_data, const char* pending_json);
+/* SidecarAreasListener */
+typedef void (*urnet_sidecar_areas_cb)(void* user_data, const char* areas_json);
+/* SidecarBadgesListener */
+typedef void (*urnet_sidecar_badges_cb)(void* user_data, const char* badges_json);
 /* SidecarBurnerCallback */
 typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarBytesCallback */
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarCalendarListener */
+typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
 /* SidecarComponentsListener */
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
+/* SidecarComputeListener */
+typedef void (*urnet_sidecar_compute_cb)(void* user_data);
 /* SidecarConnectListener */
 typedef void (*urnet_sidecar_connect_cb)(void* user_data, const char* result_json);
 /* SidecarConnectedAppsListener */
@@ -1624,6 +1640,8 @@ typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
 typedef void (*urnet_sidecar_support_cb)(void* user_data, const char* update_json);
 /* SidecarSupportNotificationListener */
 typedef void (*urnet_sidecar_support_notification_cb)(void* user_data, const char* notification_json);
+/* SidecarSupportSendCallback */
+typedef void (*urnet_sidecar_support_send_cb)(void* user_data, const char* answer_json, const char* err_param);
 /* SidecarSupportStateListener */
 typedef void (*urnet_sidecar_support_state_cb)(void* user_data, const char* state_json);
 /* SidecarTeamListener */
@@ -3285,11 +3303,15 @@ bool urnet_session_sign_out_result_get_revocation_confirmed(uint64_t self);
 bool urnet_sidecar_ack_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_ack_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
 bool urnet_sidecar_ack_network_disclosure(uint64_t self, const char* id, char** out_error);
+uint64_t urnet_sidecar_add_areas_listener(uint64_t self, urnet_sidecar_areas_cb listener_on_areas_changed, void* listener_user_data);
+uint64_t urnet_sidecar_add_badges_listener(uint64_t self, urnet_sidecar_badges_cb listener_on_badges_changed, void* listener_user_data);
 uint64_t urnet_sidecar_add_components_listener(uint64_t self, urnet_sidecar_components_cb listener_on_components_changed, void* listener_user_data);
 uint64_t urnet_sidecar_add_disclosures_listener(uint64_t self, urnet_sidecar_disclosures_cb listener_disclosures_changed, void* listener_user_data);
 uint64_t urnet_sidecar_add_event_listener(uint64_t self, urnet_sidecar_event_cb listener_sidecar_event_received, void* listener_user_data);
 uint64_t urnet_sidecar_agents(uint64_t self);
+char* urnet_sidecar_areas(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_auto_approvals(uint64_t self);
+char* urnet_sidecar_badges(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_calendar(uint64_t self);
 void urnet_sidecar_check_clock(uint64_t self);
 void urnet_sidecar_close(uint64_t self);
@@ -3338,6 +3360,7 @@ uint64_t urnet_sidecar_team(uint64_t self);
 uint64_t urnet_sidecar_tls_sign_in(uint64_t self);
 char* urnet_sidecar_turn_on_auth_feature(uint64_t self, const char* name, char** out_error);
 void urnet_sidecar_unlock(uint64_t self, const char* passphrase, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+void urnet_sidecar_unlock_with_recovery_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarAgents ----- */
 
@@ -3347,6 +3370,7 @@ char* urnet_sidecar_agents_graph(uint64_t self, const char* request_json, char**
 char* urnet_sidecar_agents_inbox(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_agents_list(uint64_t self, char** out_error);
 char* urnet_sidecar_agents_send(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_agents_state(uint64_t self, char** out_error);
 
 /* ----- SidecarApprovals ----- */
 
@@ -3367,7 +3391,9 @@ char* urnet_sidecar_auto_approvals_settings(uint64_t self, char** out_error);
 
 /* ----- SidecarCalendar ----- */
 
+uint64_t urnet_sidecar_calendar_add_listener(uint64_t self, const char* expected_member_id, urnet_sidecar_calendar_cb listener_on_links_changed, void* listener_user_data, char** out_error);
 char* urnet_sidecar_calendar_check_link(uint64_t self, const char* request_json, char** out_error);
+bool urnet_sidecar_calendar_connect(uint64_t self, const char* request_json, urnet_sidecar_connect_cb listener_connect_ended, void* listener_user_data, char** out_error);
 char* urnet_sidecar_calendar_links(uint64_t self, char** out_error);
 char* urnet_sidecar_calendar_links_for_member(uint64_t self, const char* expected_member_id, char** out_error);
 char* urnet_sidecar_calendar_links_to_replace(uint64_t self, const char* request_json, char** out_error);
@@ -3380,6 +3406,7 @@ bool urnet_sidecar_calendar_set_link(uint64_t self, const char* request_json, ch
 /* ----- SidecarCompute ----- */
 
 bool urnet_sidecar_compute_accept_terms(uint64_t self, const char* version, char** out_error);
+uint64_t urnet_sidecar_compute_add_listener(uint64_t self, urnet_sidecar_compute_cb listener_on_compute_changed, void* listener_user_data);
 bool urnet_sidecar_compute_auto_renew(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_compute_balance(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_charges(uint64_t self, const char* request_json, char** out_error);
@@ -3483,12 +3510,14 @@ uint64_t urnet_sidecar_harness_work_subscribe(uint64_t self, urnet_sidecar_harne
 /* ----- SidecarListeners ----- */
 
 uint64_t urnet_sidecar_listeners_add_listener(uint64_t self, urnet_sidecar_listeners_on_listeners_changed_cb listener_on_listeners_changed, urnet_sidecar_listeners_on_ui_request_cb listener_on_ui_request, void* listener_user_data, char** out_error);
+char* urnet_sidecar_listeners_add_rule(uint64_t self, const char* plan_id, char** out_error);
 bool urnet_sidecar_listeners_confirm(uint64_t self, char** out_error);
 bool urnet_sidecar_listeners_hide(uint64_t self, int64_t port, const char* proto, bool on, char** out_error);
 bool urnet_sidecar_listeners_hide_device(uint64_t self, bool on, char** out_error);
 bool urnet_sidecar_listeners_label(uint64_t self, int64_t port, const char* proto, const char* text, const char* service_type, char** out_error);
 char* urnet_sidecar_listeners_list(uint64_t self, const char* options_json, char** out_error);
 bool urnet_sidecar_listeners_map(uint64_t self, const char* sidecar_id, int64_t port, const char* proto, char** out_error);
+char* urnet_sidecar_listeners_plan_rule(uint64_t self, const char* entry_json, char** out_error);
 bool urnet_sidecar_listeners_refresh(uint64_t self, const char* sidecar_id, char** out_error);
 
 /* ----- SidecarMail ----- */
@@ -3518,9 +3547,12 @@ char* urnet_sidecar_mail_book_codes(uint64_t self, int64_t since_millis, char** 
 char* urnet_sidecar_mail_book_create_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_create_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_create_group(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_create_passkey(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_delete_address(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_delete_entry(uint64_t self, const char* entry_id, char** out_error);
 char* urnet_sidecar_mail_book_entry(uint64_t self, const char* entry_id, char** out_error);
+char* urnet_sidecar_mail_book_generate_password(uint64_t self, const char* request_json, char** out_error);
+char* urnet_sidecar_mail_book_get_passkey_assertion(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_pause_category(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_put_entry(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_mail_book_remove_group_member(uint64_t self, const char* request_json, char** out_error);
@@ -3536,6 +3568,7 @@ char* urnet_sidecar_mail_inbox_list(uint64_t self, const char* request_json, cha
 char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char** out_error);
 char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
+char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);
 
 /* ----- SidecarModels ----- */
 
@@ -3551,8 +3584,10 @@ char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
 /* ----- SidecarPrograms ----- */
 
 uint64_t urnet_sidecar_programs_add_listener(uint64_t self, urnet_sidecar_programs_cb listener_on_change, void* listener_user_data);
+char* urnet_sidecar_programs_export(uint64_t self, const char* review_id, const char* path, char** out_error);
 bool urnet_sidecar_programs_favorite(uint64_t self, const char* program_id, bool on, char** out_error);
 char* urnet_sidecar_programs_list(uint64_t self, const char* filter_json, char** out_error);
+char* urnet_sidecar_programs_review_export(uint64_t self, const char* program_id, const char* options_json, char** out_error);
 char* urnet_sidecar_programs_run(uint64_t self, const char* program_id, const char* inputs_json, char** out_error);
 char* urnet_sidecar_programs_show(uint64_t self, const char* program_id, char** out_error);
 bool urnet_sidecar_programs_stop(uint64_t self, const char* program_id, char** out_error);
@@ -3562,6 +3597,7 @@ bool urnet_sidecar_programs_stop(uint64_t self, const char* program_id, char** o
 uint64_t urnet_sidecar_remote_harnesses_add_listener(uint64_t self, urnet_sidecar_remote_harnesses_cb listener_on_change, void* listener_user_data);
 char* urnet_sidecar_remote_harnesses_attach(uint64_t self, const char* harness, const char* session_id, char** out_error);
 char* urnet_sidecar_remote_harnesses_list(uint64_t self, char** out_error);
+char* urnet_sidecar_remote_harnesses_list_for_member(uint64_t self, const char* expected_member_id, char** out_error);
 bool urnet_sidecar_remote_harnesses_manage(uint64_t self, const char* harness, char** out_error);
 
 /* ----- SidecarSearch ----- */
@@ -3602,14 +3638,30 @@ uint64_t urnet_sidecar_support_add_notification_listener(uint64_t self, urnet_si
 uint64_t urnet_sidecar_support_add_state_listener(uint64_t self, urnet_sidecar_support_state_cb listener_on_state_changed, void* listener_user_data, char** out_error);
 char* urnet_sidecar_support_conversation(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_error);
+bool urnet_sidecar_support_discard(uint64_t self, const char* client_ref, char** out_error);
+char* urnet_sidecar_support_erase_record(uint64_t self, const char* entry, char** out_error);
+char* urnet_sidecar_support_erase_record_progress(uint64_t self, const char* erasure_id, char** out_error);
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_mark_read(uint64_t self, const char* entry, int64_t seq, char** out_error);
+uint64_t urnet_sidecar_support_new_message(uint64_t self);
+char* urnet_sidecar_support_resend(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_send(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
 char* urnet_sidecar_support_state(uint64_t self, char** out_error);
 int64_t urnet_sidecar_support_unread(uint64_t self, char** out_error);
 void urnet_sidecar_support_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
+
+/* ----- SidecarSupportMessage ----- */
+
+bool urnet_sidecar_support_message_add_file(uint64_t self, const char* name, const char* path, char** out_error);
+void urnet_sidecar_support_message_send(uint64_t self, urnet_sidecar_support_send_cb callback_result, void* callback_user_data);
+void urnet_sidecar_support_message_set_entry(uint64_t self, const char* entry);
+bool urnet_sidecar_support_message_set_file_root(uint64_t self, const char* dir, char** out_error);
+void urnet_sidecar_support_message_set_kind(uint64_t self, const char* kind);
+void urnet_sidecar_support_message_set_logs(uint64_t self, bool logs);
+void urnet_sidecar_support_message_set_secret_confirmed(uint64_t self, bool confirmed);
+void urnet_sidecar_support_message_set_text(uint64_t self, const char* text);
 
 /* ----- SidecarTeam ----- */
 
@@ -3630,6 +3682,7 @@ char* urnet_sidecar_team_invite_for_member_with_api(uint64_t self, uint64_t api,
 char* urnet_sidecar_team_members(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member(uint64_t self, const char* expected_member_id, const char* request_json, char** out_error);
 char* urnet_sidecar_team_members_for_member_with_api(uint64_t self, uint64_t api, const char* expected_member_id, const char* request_json, char** out_error);
+char* urnet_sidecar_team_networks(uint64_t self, char** out_error);
 char* urnet_sidecar_team_plan_remove_member(uint64_t self, const char* request_json, char** out_error);
 void urnet_sidecar_team_refresh(uint64_t self);
 char* urnet_sidecar_team_remove_audit_webhook(uint64_t self, const char* request_json, char** out_error);
@@ -8165,6 +8218,12 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   created_millis?: number
  *   updated_millis?: number
  *   state: string
+ *   has_passkey?: boolean
+ *   passkey_credential_id?: string
+ *   passkey_rp_id?: string
+ *   passkey_user_handle?: string
+ *   passkey_user_name?: string
+ *   passkey_created_millis?: number
  */
 
 /* SidecarVaultEntryList (json):

@@ -224,7 +224,12 @@ func (self *sidecarDisclosureMemory) shown(id string) *sidecarDisclosureShown {
 
 // Tells each listener, each call guarded.
 func (self *sidecarDisclosureMemory) changed() {
-	for _, listener := range self.listeners.Get() {
+	notifySidecarDisclosureListeners(self.listeners.Get())
+}
+
+// Delivers the selected listeners' refresh hint without holding the Sidecar or sign-in locks.
+func notifySidecarDisclosureListeners(listeners []SidecarDisclosuresListener) {
+	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.DisclosuresChanged()
 		})
