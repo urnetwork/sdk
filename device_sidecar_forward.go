@@ -772,8 +772,12 @@ func (self *deviceLocalForwarding) openStore(create bool) error {
 	if err != nil {
 		return err
 	}
+	forwarderStore, err := newDeviceForwarderStore(self.files, sealed, rootKey)
+	if err != nil {
+		return err
+	}
 	self.sealed = sealed
-	self.forwarderStore = &deviceForwarderStore{sealed: sealed, files: self.files}
+	self.forwarderStore = forwarderStore
 	return nil
 }
 
