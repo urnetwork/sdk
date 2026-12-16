@@ -29,9 +29,9 @@
 // an answer, SidecarResult{Ok: false, Code: STORAGE_..., Message}; an error is a fault: a closed Sidecar, a daemon
 // that does not answer, a store that cannot be read. Nothing here logs a path, a name or an id (I-13).
 //
-// Incomplete: the local backend's migration acts (sidecar_storage_migrations.go), a folder seam's export and import
-// (sidecar_storage_folders.go), a store indexer's removal (SetStoreIndexer with neither id), and a phone's own storage
-// engines (sidecar_storage_engines.go) answer refusals or UNAVAILABLE; see each file. D-SDK-36's browser islands are a
+// Incomplete: the local backend's migration acts (sidecar_storage_migrations.go) and a store indexer's removal
+// (SetStoreIndexer with neither id) answer UNAVAILABLE and STORAGE_REFUSED, and a phone holds no island of its own
+// until its host hands the core storage engines, which this sdk does not link yet (the core's StorageEngines seam). D-SDK-36's browser islands are a
 // note only (M13a), and the js leg has no Storage() yet.
 
 package sdk
@@ -193,9 +193,9 @@ type sidecarStorageBackend interface {
 	setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
 	setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error)
 	setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error)
-	// Runs the export to its end, progress called as it moves.
-	export(ctx context.Context, dir string, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error)
-	importCheck(ctx context.Context, dir string) error
+	// Runs the export to its end, progress called as it moves; folders, where set, opens dir.
+	export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error)
+	importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error
 	migrations(ctx context.Context) ([]*SidecarMigration, error)
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
@@ -731,15 +731,14 @@ func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callba
 // Value the bytes this run wrote. One export at a time: another folder's answers STORAGE_REFUSED while one runs.
 func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 	go func() {
+		var folders SidecarStorageFolders
 		started := func() *sidecarStorageRefusal {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			if self.export != nil && self.export.State == sidecarStorageExportRunning {
 				return &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedExportRunning}
 			}
-			if self.folders != nil {
-				return &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersNotBuilt}
-			}
+			folders = self.folders
 			self.export = &sidecarStorageExport{State: sidecarStorageExportRunning, dir: dir}
 			return nil
 		}()
@@ -748,7 +747,7 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 			return
 		}
 		self.update(func(*sidecarStorageState) {})
-		result, err := self.backend.export(self.ctx, dir, func(progress *sidecarStorageExport) {
+		result, err := self.backend.export(self.ctx, dir, folders, func(progress *sidecarStorageExport) {
 			self.update(func(*sidecarStorageState) {
 				self.export = &sidecarStorageExport{
 					State: progress.State, ObjectCount: progress.ObjectCount, ByteCount: progress.ByteCount,
@@ -790,12 +789,8 @@ func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 	self.stateLock.Lock()
 	folders := self.folders
 	self.stateLock.Unlock()
-	if folders != nil {
-		self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersNotBuilt})
-		return
-	}
 	self.run1(func(ctx context.Context) error {
-		self.answer(callback, "", self.backend.importCheck(ctx, dir))
+		self.answer(callback, "", self.backend.importCheck(ctx, dir, folders))
 		return nil
 	})
 }

@@ -229,8 +229,16 @@ func sidecarStorageLocalFolder(dir string) (sidecar.StorageFolder, error) {
 	return folder, nil
 }
 
+// The folder dir names: through the app's seam where set (sidecar_storage_folders.go), else a path the core opens.
+func sidecarStorageLocalFolderOf(dir string, folders SidecarStorageFolders) (sidecar.StorageFolder, error) {
+	if folders != nil {
+		return newSidecarStorageSeamFolder(folders, dir), nil
+	}
+	return sidecarStorageLocalFolder(dir)
+}
+
 // See sidecarStorageBackend. Only the holder writes its export: refused before the folder is touched elsewhere.
-func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
+func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
 	state := self.local.StorageStatus()
 	switch {
 	case state.Mode == sidecarStorageModeHosted:
@@ -238,7 +246,7 @@ func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, 
 	case !state.HolderThis:
 		return nil, &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds the store exports it"}
 	}
-	folder, err := sidecarStorageLocalFolder(dir)
+	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {
 		return nil, err
 	}
@@ -268,8 +276,8 @@ func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, 
 }
 
 // See sidecarStorageBackend: the whole check, then the refusal of what is not built, as the daemon answers.
-func (self *sidecarStorageLocalBackend) importCheck(ctx context.Context, dir string) error {
-	folder, err := sidecarStorageLocalFolder(dir)
+func (self *sidecarStorageLocalBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {
 		return err
 	}
@@ -357,8 +365,11 @@ func (self *sidecarStorageRemoteBackend) setStoreIndexer(ctx context.Context, si
 	return self.callStatus(ctx, sidecarControlMethodStorageDesignate, params, true)
 }
 
-// See sidecarStorageBackend: the daemon's job, asked again until it ends.
-func (self *sidecarStorageRemoteBackend) export(ctx context.Context, dir string, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
+// See sidecarStorageBackend: the daemon's job, asked again until it ends. The daemon opens a path alone.
+func (self *sidecarStorageRemoteBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
+	if folders != nil {
+		return nil, &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersRemote}
+	}
 	params := &sidecarControlStorageFolderParams{Network: self.network(), Dir: dir}
 	for {
 		reply := &sidecarControlStorageExportReply{}
@@ -395,7 +406,10 @@ func (self *sidecarStorageRemoteBackend) export(ctx context.Context, dir string,
 }
 
 // See sidecarStorageBackend: a whole check answers the refusal of what is not built; a check's own refusal its code.
-func (self *sidecarStorageRemoteBackend) importCheck(ctx context.Context, dir string) error {
+func (self *sidecarStorageRemoteBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+	if folders != nil {
+		return &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersRemote}
+	}
 	reply := &sidecarControlStorageImportReply{}
 	params := &sidecarControlStorageFolderParams{Network: self.network(), Dir: dir}
 	if err := self.remote.call(ctx, sidecarControlMethodStorageImport, params, true, reply); err != nil {

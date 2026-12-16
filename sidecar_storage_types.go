@@ -216,7 +216,9 @@ type SidecarPairingListCallback connect.ApiCallback[*SidecarPairingList]
 type SidecarDeviceListCallback connect.ApiCallback[*SidecarDeviceList]
 
 // The folder the person picked for Export or Import (§18.7's storage hosts), which dir names in the app's own terms:
-// app-implemented, gobind-safe, never throwing across (D-SDK-15's rule). Names are the export layout's paths.
+// app-implemented, gobind-safe, never throwing across (D-SDK-15's rule). Names are the export layout's paths. A file
+// is written under a name no object has and renamed over its own once whole, and a killed export's leftovers removed,
+// so an export through the seam resumes as one into a path does (sidecar_storage_folders.go).
 type SidecarStorageFolders interface {
 	// A new file at name in dir, its folders made as needed, open for writing: its descriptor, which the core owns and
 	// closes; -1 refused. Never replaces a file.
@@ -225,6 +227,10 @@ type SidecarStorageFolders interface {
 	OpenFile(dir string, name string) int32
 	// The folder's files, as such paths.
 	ListFiles(dir string) *StringList
+	// Renames from to to in dir, replacing any file there: 0 done, -1 refused (QD-1870).
+	RenameFile(dir string, from string, to string) int32
+	// Removes name in dir: 0 done or none there, -1 refused (QD-1870).
+	RemoveFile(dir string, name string) int32
 }
 
 // A phone's backup seam for its island (§18.7's storage hosts; QD-1563): app-implemented, gobind-safe, never throwing

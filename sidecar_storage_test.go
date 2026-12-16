@@ -132,7 +132,10 @@ func (self *testStorageBackend) setStoreIndexer(ctx context.Context, sidecarId *
 	return self.currentStatus(), nil
 }
 
-func (self *testStorageBackend) export(ctx context.Context, dir string, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
+func (self *testStorageBackend) export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error) {
+	if folders != nil {
+		dir = "seam:" + dir
+	}
 	if err := self.record("export " + dir); err != nil {
 		return nil, err
 	}
@@ -152,7 +155,10 @@ func (self *testStorageBackend) export(ctx context.Context, dir string, progress
 	return ended, nil
 }
 
-func (self *testStorageBackend) importCheck(ctx context.Context, dir string) error {
+func (self *testStorageBackend) importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error {
+	if folders != nil {
+		dir = "seam:" + dir
+	}
 	return self.record("import " + dir)
 }
 
@@ -501,8 +507,7 @@ func TestSidecarStorageExportReportsProgressOneAtATime(t *testing.T) {
 		t.Fatalf("the ended export: %s", storage.State())
 	}
 
-	// a folder seam cannot commit a file in place yet: both fail closed, nothing sent
-	sent := len(backend.acts())
+	// with a folder seam set, both go through it
 	storage.SetFolders(&testStorageFolders{})
 	for _, act := range []func(callback SidecarResultCallback){
 		func(callback SidecarResultCallback) { storage.Export("picked", callback) },
@@ -510,21 +515,23 @@ func TestSidecarStorageExportReportsProgressOneAtATime(t *testing.T) {
 	} {
 		callback := newTestEvsCallback[*SidecarResult]()
 		act(callback)
-		if result, err := callback.await(t); err != nil || result.Ok || result.Code != sidecarStorageFolder {
+		if result, err := callback.await(t); err != nil || !result.Ok {
 			t.Errorf("through the seam: %+v %v", result, err)
 		}
 	}
-	if acts := backend.acts(); len(acts) != sent {
-		t.Fatalf("the seam's acts were sent: %v", acts[sent:])
+	if acts := backend.acts(); strings.Join(acts[len(acts)-2:], ",") != "export seam:picked,import seam:picked" {
+		t.Fatalf("the seam's acts: %v", acts)
 	}
 }
 
-// A folder seam that is never called.
+// A folder seam that refuses every call.
 type testStorageFolders struct{}
 
-func (self *testStorageFolders) CreateFile(dir string, name string) int32 { return -1 }
-func (self *testStorageFolders) OpenFile(dir string, name string) int32   { return -1 }
-func (self *testStorageFolders) ListFiles(dir string) *StringList         { return NewStringList() }
+func (self *testStorageFolders) CreateFile(dir string, name string) int32            { return -1 }
+func (self *testStorageFolders) OpenFile(dir string, name string) int32              { return -1 }
+func (self *testStorageFolders) ListFiles(dir string) *StringList                    { return NewStringList() }
+func (self *testStorageFolders) RenameFile(dir string, from string, to string) int32 { return -1 }
+func (self *testStorageFolders) RemoveFile(dir string, name string) int32            { return -1 }
 
 // A local Sidecar whose core runs evs, as an app's does.
 func openTestStorageLocal(t *testing.T, world *testSidecarWorld) *Sidecar {
