@@ -9657,6 +9657,10 @@ type PacketStatsRpc struct {
 	BlockIngressPacketCount  int64
 	BlockIngressByteCount    int64
 	TransportStats           []*TransportPacketStatsRpc
+
+	TunnelNatUnheldIpv4DropPacketCount  int64
+	TunnelNatUnheldIpv6DropPacketCount  int64
+	TunnelNatUnheldOtherDropPacketCount int64
 }
 
 func newPacketStatsRpc(stats *PacketStats, includeTransportStats bool) *PacketStatsRpc {
@@ -9676,6 +9680,10 @@ func newPacketStatsRpc(stats *PacketStats, includeTransportStats bool) *PacketSt
 		BlockEgressByteCount:     stats.BlockEgressByteCount,
 		BlockIngressPacketCount:  stats.BlockIngressPacketCount,
 		BlockIngressByteCount:    stats.BlockIngressByteCount,
+
+		TunnelNatUnheldIpv4DropPacketCount:  stats.TunnelNatUnheldIpv4DropPacketCount,
+		TunnelNatUnheldIpv6DropPacketCount:  stats.TunnelNatUnheldIpv6DropPacketCount,
+		TunnelNatUnheldOtherDropPacketCount: stats.TunnelNatUnheldOtherDropPacketCount,
 	}
 	if includeTransportStats && stats.TransportStats != nil {
 		for _, transportStats := range stats.TransportStats.getAll() {
@@ -9710,6 +9718,10 @@ func (self *PacketStatsRpc) toPacketStats(includeTransportStats bool) *PacketSta
 		BlockEgressByteCount:     self.BlockEgressByteCount,
 		BlockIngressPacketCount:  self.BlockIngressPacketCount,
 		BlockIngressByteCount:    self.BlockIngressByteCount,
+
+		TunnelNatUnheldIpv4DropPacketCount:  self.TunnelNatUnheldIpv4DropPacketCount,
+		TunnelNatUnheldIpv6DropPacketCount:  self.TunnelNatUnheldIpv6DropPacketCount,
+		TunnelNatUnheldOtherDropPacketCount: self.TunnelNatUnheldOtherDropPacketCount,
 	}
 	if includeTransportStats {
 		stats.TransportStats = NewTransportPacketStatsList()

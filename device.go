@@ -361,6 +361,16 @@ type PacketStats struct {
 	BlockEgressByteCount     int64
 	BlockIngressPacketCount  int64
 	BlockIngressByteCount    int64
+	// Packets the device's tunnel nat dropped, unsent, because no tun mapped
+	// their source (connect TunnelNat.Egress), by the source's family: IPv4,
+	// IPv6, and anything that is neither. A tun that sends before its Map
+	// drops everything it sends, so a count that rises reads as a fault on
+	// the device, not a provider that never answered; the device's log reports
+	// the drops too. Client stats only: zero in provider stats and in the
+	// carrier breakdown.
+	TunnelNatUnheldIpv4DropPacketCount  int64
+	TunnelNatUnheldIpv6DropPacketCount  int64
+	TunnelNatUnheldOtherDropPacketCount int64
 	// TransportStats partitions the remote totals by the physical carrier.
 	// The top-level fields remain the aggregate; local and blocked traffic are
 	// intentionally absent from the carrier breakdown.
