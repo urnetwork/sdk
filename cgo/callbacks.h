@@ -489,6 +489,8 @@ typedef void (*urnet_sidecar_send_result_cb)(void* user_data, const char* result
 void urnet_invoke_sidecar_send_result(urnet_sidecar_send_result_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_ssh_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_ssh(urnet_sidecar_ssh_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_sidecar_storage_bar_cb)(void* user_data);
+void urnet_invoke_sidecar_storage_bar(urnet_sidecar_storage_bar_cb cb, void* user_data);
 typedef void (*urnet_sidecar_storage_cb)(void* user_data);
 void urnet_invoke_sidecar_storage(urnet_sidecar_storage_cb cb, void* user_data);
 typedef void (*urnet_sidecar_storage_status_cb)(void* user_data, const char* result_json, const char* err_param);

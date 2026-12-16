@@ -3733,6 +3733,16 @@ func (self *cAdapterSidecarSshListener) OnEvent(eventJson string) {
 	cStringFree(eventJson_)
 }
 
+type cAdapterSidecarStorageBarListener struct {
+	cbOnStorageBarChanged C.urnet_sidecar_storage_bar_cb
+	userData              unsafe.Pointer
+}
+
+func (self *cAdapterSidecarStorageBarListener) OnStorageBarChanged() {
+	defer cgoGuard("urnet_sidecar_storage_bar_cb")
+	C.urnet_invoke_sidecar_storage_bar(self.cbOnStorageBarChanged, self.userData)
+}
+
 type cAdapterSidecarStorageListener struct {
 	cbOnStorageChanged C.urnet_sidecar_storage_cb
 	userData           unsafe.Pointer
@@ -30195,6 +30205,21 @@ func urnet_sidecar_sockets_listen_expires(self C.uint64_t, address *C.char, weig
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_storage_add_bar_listener
+func urnet_sidecar_storage_add_bar_listener(self C.uint64_t, listener_on_storage_bar_changed C.urnet_sidecar_storage_bar_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_storage_add_bar_listener")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_add_bar_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarStorageBarListener
+	if listener_on_storage_bar_changed != nil {
+		listener_ = &cAdapterSidecarStorageBarListener{cbOnStorageBarChanged: listener_on_storage_bar_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddBarListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_storage_add_listener
 func urnet_sidecar_storage_add_listener(self C.uint64_t, listener_on_storage_changed C.urnet_sidecar_storage_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_storage_add_listener")
@@ -30208,6 +30233,17 @@ func urnet_sidecar_storage_add_listener(self C.uint64_t, listener_on_storage_cha
 	}
 	r0 := self_.AddListener(listener_)
 	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_storage_bar
+func urnet_sidecar_storage_bar(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_storage_bar")
+	self_, ok := resolveHandle[*sdk.SidecarStorage](uint64(self), "urnet_sidecar_storage_bar")
+	if !ok {
+		return nil
+	}
+	r0 := self_.Bar()
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_storage_export

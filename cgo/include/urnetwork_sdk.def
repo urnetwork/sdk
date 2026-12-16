@@ -1859,7 +1859,9 @@ EXPORTS
 	urnet_sidecar_sockets_listen_expires
 	urnet_sidecar_start_over_as_new_device
 	urnet_sidecar_storage
+	urnet_sidecar_storage_add_bar_listener
 	urnet_sidecar_storage_add_listener
+	urnet_sidecar_storage_bar
 	urnet_sidecar_storage_export
 	urnet_sidecar_storage_import
 	urnet_sidecar_storage_migrations
