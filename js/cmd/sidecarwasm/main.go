@@ -275,7 +275,8 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	return network.status(), nil
 }
 
-// Answers requestJson with its reply's JSON: the Worker's, or unavailable before open.
+// Answers requestJson with its reply's JSON: a part's where its registration names the operation
+// (components_js.go), else the Worker's, or unavailable before open.
 func (self *pageWorker) handle(ctx context.Context, requestJson []byte) []byte {
 	network := self.current()
 	if network == nil {
@@ -283,6 +284,9 @@ func (self *pageWorker) handle(ctx context.Context, requestJson []byte) []byte {
 	}
 	if network.burner != nil {
 		return network.burner.HandleJson(ctx, requestJson)
+	}
+	if reply, ok := handlePageComponentRequest(ctx, network.components, pageComponentRegistrations, requestJson); ok {
+		return reply
 	}
 	return network.worker.HandleJson(ctx, requestJson)
 }
