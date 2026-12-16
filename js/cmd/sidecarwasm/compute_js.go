@@ -3,9 +3,9 @@
 // ur.io's page Worker's compute (DESIGN-COMPUTE §7.5, D-HARN-15; HARN-M13-01): on the sidecar_page leg the root's
 // compute components construct with the network's Sidecar, as on the apps' leg (compute_sidecar.go), and this part
 // opens the Sidecar's Harness, whose component then joins the Sidecar as an app's bot tab adds it at first use. The page
-// host that carries the page's prompts to the Harness and its events back is HARN-M13-04's (harness_js.go), and the
-// in-memory workspace a local agent needs there is too: until both land the Harness starts no agent on this leg
-// (harness_workspace_js.go's refusal), so nothing here runs a model call or a tool.
+// host that carries the page's prompts to the Harness and its events back is harness_js.go's, and a local agent's
+// workspace on this leg is the browser's memory (sidecar's harness_workspace_js.go); nothing here runs a model call
+// or a tool itself.
 
 package main
 
