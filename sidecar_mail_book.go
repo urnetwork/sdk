@@ -33,7 +33,9 @@
 //	CreateCategory(json)     {"site"}: a burner and its site's vault entry (B8's new category), an outward action
 //	PauseCategory(json)      {"address", "paused"}: a burner, by address or label, paused or resumed (B6)
 //	BurnCategory(json)       {"address"}: a burner burned for good (B6)
-//	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card)
+//	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card),
+//	                         and its passkey's public parts, {"credential_id", "rp_id", "user_handle", "user_name",
+//	                         "created_millis"}, never its private key
 //	PutEntry(json)           {"entry_id", "address", "title", "username", "password", "urls", "notes", "totp",
 //	                         "clear_totp"}: only the fields given change, an empty one included; no entry_id makes an
 //	                         entry (B6's edits, B8's login for an existing category). totp is {"secret_base32",
@@ -48,6 +50,8 @@
 //	                         consented device's alone, on the local backend only: the remote one answers
 //	                         unavailable until ur daemon has its method (sidecar_mail_book_password.go). It writes
 //	                         nothing, so no listener hears of it
+//	CreatePasskey(json)      a site's passkey and its WebAuthn registration, and GetPasskeyAssertion(json) its
+//	                         signature: sidecar_mail_passkeys.go (AN-8); State's sites say has_passkey
 //
 // A supplied expected_repo_id must match the selected group's repo. Omission keeps the address-only call.
 // An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, using
@@ -59,9 +63,9 @@
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
 // people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules:
 // per-site cards with their notes and category notes, Rotate's password history and dated notes line
-// (sdk-ui-mail-cards), passkeys (sdk-ui-mail-passkeys) and address rotation (sdk-ui-mail-rotate): State's categories
-// and sites keep room for them. Nothing here logs an address, a password, a code or a secret (I-7, I-13). Safe for
-// concurrent use.
+// (sdk-ui-mail-cards) and address rotation (sdk-ui-mail-rotate): State's categories and sites keep room for them.
+// Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a secret (I-7, I-13).
+// Safe for concurrent use.
 
 package sdk
 
@@ -194,6 +198,7 @@ type sidecarMailBookSite struct {
 	HasPassword   bool     `json:"has_password"`
 	HasNotes      bool     `json:"has_notes"`
 	HasTotp       bool     `json:"has_totp"`
+	HasPasskey    bool     `json:"has_passkey"`
 	CreatedMillis int64    `json:"created_millis,omitempty"`
 	UpdatedMillis int64    `json:"updated_millis,omitempty"`
 	State         string   `json:"state"`
@@ -229,6 +234,18 @@ type sidecarMailBookEntry struct {
 	CreatedMillis int64    `json:"created_millis,omitempty"`
 	UpdatedMillis int64    `json:"updated_millis,omitempty"`
 	State         string   `json:"state"`
+	// The site's passkey's public parts; none where the entry holds none.
+	Passkey *sidecarMailBookEntryPasskey `json:"passkey,omitempty"`
+}
+
+// An entry's passkey without its private key, which stays in the core: the credential id and user handle in
+// base64url without padding.
+type sidecarMailBookEntryPasskey struct {
+	CredentialId  string `json:"credential_id"`
+	RpId          string `json:"rp_id"`
+	UserHandle    string `json:"user_handle"`
+	UserName      string `json:"user_name,omitempty"`
+	CreatedMillis int64  `json:"created_millis,omitempty"`
 }
 
 // What an action answers (the file's comment); each action fills the fields it names.
@@ -551,7 +568,7 @@ func sidecarMailBookCategoryOf(categories []*sidecarMailBookCategory, address st
 func sidecarMailBookSiteOf(entry *SidecarVaultEntry) *sidecarMailBookSite {
 	site := &sidecarMailBookSite{
 		EntryId: entry.EntryId, Address: entry.Address, Title: entry.Title, Username: entry.Username, Urls: []string{},
-		HasPassword: entry.Password != "", HasNotes: entry.Notes != "", HasTotp: entry.HasTotp,
+		HasPassword: entry.Password != "", HasNotes: entry.Notes != "", HasTotp: entry.HasTotp, HasPasskey: entry.HasPasskey,
 		CreatedMillis: entry.CreatedMillis, UpdatedMillis: entry.UpdatedMillis, State: entry.State,
 	}
 	if entry.Urls != nil {
@@ -569,6 +586,12 @@ func sidecarMailBookEntryOf(entry *SidecarVaultEntry) *sidecarMailBookEntry {
 	}
 	if entry.Urls != nil {
 		bound.Urls = append(bound.Urls, entry.Urls.getAll()...)
+	}
+	if entry.HasPasskey {
+		bound.Passkey = &sidecarMailBookEntryPasskey{
+			CredentialId: entry.PasskeyCredentialId, RpId: entry.PasskeyRpId, UserHandle: entry.PasskeyUserHandle,
+			UserName: entry.PasskeyUserName, CreatedMillis: entry.PasskeyCreatedMillis,
+		}
 	}
 	return bound
 }
