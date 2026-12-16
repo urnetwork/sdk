@@ -1569,6 +1569,13 @@ void urnet_invoke_sidecar_one_time_codes(urnet_sidecar_one_time_codes_cb cb, voi
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_sidecar_other_device_invalidation(urnet_sidecar_other_device_invalidation_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 char* urnet_invoke_sidecar_presence_signer_get_attestation(urnet_sidecar_presence_signer_get_attestation_cb cb, void* user_data) {
 	if (cb == 0) {
 		return 0;

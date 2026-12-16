@@ -1322,6 +1322,9 @@ class SidecarMail;
 class SidecarMailBook;
 class SidecarMailInbox;
 class SidecarModels;
+class SidecarOtherDeviceInventory;
+class SidecarOtherDeviceReader;
+class SidecarOtherDeviceReview;
 class SidecarPrograms;
 class SidecarRemoteHarnesses;
 class SidecarSearch;
@@ -31847,6 +31850,7 @@ using SidecarMailInboxListener = std::function<void()>;
 using SidecarModelsListener = std::function<void()>;
 using SidecarModelsPullListener = std::function<void(std::string status_json)>;
 using SidecarOneTimeCodesCallback = std::function<void(std::optional<SidecarOneTimeCodes> result, std::optional<std::string> err_param)>;
+using SidecarOtherDeviceInvalidationListener = std::function<void()>;
 struct SidecarPresenceSigner {
 	std::function<std::string()> get_attestation;
 	std::function<std::string(std::string message_base64)> sign_with_presence;
@@ -33764,6 +33768,7 @@ public:
 	SidecarHarness newHarness(const std::string& settings_json) const;
 	void openDisclosure(const std::string& id) const;
 	void openDisclosureShown(const std::string& id, int64_t version, int64_t revision, const std::string& locale) const;
+	SidecarOtherDeviceReader openOtherDeviceReader(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, const std::string& expected_sidecar_id) const;
 	SidecarSshSession openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const;
 	SidecarPrograms programs() const;
 	void recoverWithCode(const uint8_t* words, int32_t words_len, SidecarRecoveryResultCallback callback) const;
@@ -34053,6 +34058,32 @@ public:
 	void remove(const std::string& name) const;
 	void setSettings(const std::string& change_json) const;
 	std::string settings() const;
+};
+
+class SidecarOtherDeviceInventory final : public detail::Handle {
+public:
+	SidecarOtherDeviceInventory() = default;
+	explicit SidecarOtherDeviceInventory(uint64_t h) : detail::Handle(h) {}
+	std::optional<SidecarDeviceList> getDevices() const;
+};
+
+class SidecarOtherDeviceReader final : public detail::Handle {
+public:
+	SidecarOtherDeviceReader() = default;
+	explicit SidecarOtherDeviceReader(uint64_t h) : detail::Handle(h) {}
+	Sub addInvalidationListener(SidecarOtherDeviceInvalidationListener listener) const;
+	void close() const;
+	std::string getActingSidecarId() const;
+	SidecarOtherDeviceInventory getDevices() const;
+	bool isActive() const;
+	SidecarOtherDeviceReview previewRevokeDevice(const SidecarOtherDeviceInventory& inventory, const std::string& target_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n) const;
+};
+
+class SidecarOtherDeviceReview final : public detail::Handle {
+public:
+	SidecarOtherDeviceReview() = default;
+	explicit SidecarOtherDeviceReview(uint64_t h) : detail::Handle(h) {}
+	std::optional<SidecarRevokePlan> getPlan() const;
 };
 
 class SidecarPrograms final : public detail::Handle {
@@ -40392,6 +40423,26 @@ inline void oneshot_sidecar_one_time_codes(void* user_data, const char* result_j
 			err_param_v = std::string(err_param);
 		}
 		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_other_device_invalidation(void* user_data) {
+	auto* f = static_cast<SidecarOtherDeviceInvalidationListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_other_device_invalidation(void* user_data) {
+	auto* f = static_cast<SidecarOtherDeviceInvalidationListener*>(user_data);
+	try {
+		(*f)();
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -51628,6 +51679,14 @@ inline void Sidecar::openDisclosureShown(const std::string& id, int64_t version,
 		throw Error("urnet: urnet_sidecar_open_disclosure_shown failed");
 	}
 }
+inline SidecarOtherDeviceReader Sidecar::openOtherDeviceReader(const Api& api, const std::string& expected_network_id, const std::string& expected_member_id, const std::string& expected_sidecar_id) const {
+	char* err_c = nullptr;
+	SidecarOtherDeviceReader r(urnet_sidecar_open_other_device_reader(handle(), api.handle(), expected_network_id.c_str(), expected_member_id.c_str(), expected_sidecar_id.c_str(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
 inline SidecarSshSession Sidecar::openSsh(const std::string& host, const std::string& user, int64_t cols, int64_t rows, SidecarSshListener listener) const {
 	std::shared_ptr<SidecarSshListener> listener_fn;
 	if (listener) {
@@ -53053,6 +53112,68 @@ inline std::string SidecarModels::settings() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline std::optional<SidecarDeviceList> SidecarOtherDeviceInventory::getDevices() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_other_device_inventory_get_devices(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarDeviceList>(r_s->c_str());
+}
+inline Sub SidecarOtherDeviceReader::addInvalidationListener(SidecarOtherDeviceInvalidationListener listener) const {
+	std::shared_ptr<SidecarOtherDeviceInvalidationListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarOtherDeviceInvalidationListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_other_device_reader_add_invalidation_listener(handle(), listener_fn ? &detail::retained_sidecar_other_device_invalidation : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarOtherDeviceReader::close() const {
+	urnet_sidecar_other_device_reader_close(handle());
+}
+inline std::string SidecarOtherDeviceReader::getActingSidecarId() const {
+	char* r_c = urnet_sidecar_other_device_reader_get_acting_sidecar_id(handle());
+	return detail::takeString(r_c);
+}
+inline SidecarOtherDeviceInventory SidecarOtherDeviceReader::getDevices() const {
+	char* err_c = nullptr;
+	SidecarOtherDeviceInventory r(urnet_sidecar_other_device_reader_get_devices(handle(), &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
+inline bool SidecarOtherDeviceReader::isActive() const {
+	bool r = urnet_sidecar_other_device_reader_is_active(handle());
+	return r;
+}
+inline SidecarOtherDeviceReview SidecarOtherDeviceReader::previewRevokeDevice(const SidecarOtherDeviceInventory& inventory, const std::string& target_id, const std::string& reason, int64_t lost_at_millis, int64_t since_n) const {
+	char* err_c = nullptr;
+	SidecarOtherDeviceReview r(urnet_sidecar_other_device_reader_preview_revoke_device(handle(), inventory.handle(), target_id.c_str(), reason.c_str(), lost_at_millis, since_n, &err_c));
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return r;
+}
+inline std::optional<SidecarRevokePlan> SidecarOtherDeviceReview::getPlan() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_other_device_review_get_plan(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<SidecarRevokePlan>(r_s->c_str());
 }
 inline Sub SidecarPrograms::addListener(SidecarProgramsListener listener) const {
 	std::shared_ptr<SidecarProgramsListener> listener_fn;
