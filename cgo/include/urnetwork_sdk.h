@@ -1551,6 +1551,8 @@ typedef void (*urnet_sidecar_approval_cb)(void* user_data, const char* pending_j
 typedef void (*urnet_sidecar_burner_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarBytesCallback */
 typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarCalendarListener */
+typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
 /* SidecarComponentsListener */
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
 /* SidecarConnectListener */
@@ -3367,6 +3369,7 @@ char* urnet_sidecar_auto_approvals_settings(uint64_t self, char** out_error);
 
 /* ----- SidecarCalendar ----- */
 
+uint64_t urnet_sidecar_calendar_add_listener(uint64_t self, const char* expected_member_id, urnet_sidecar_calendar_cb listener_on_links_changed, void* listener_user_data, char** out_error);
 char* urnet_sidecar_calendar_check_link(uint64_t self, const char* request_json, char** out_error);
 char* urnet_sidecar_calendar_links(uint64_t self, char** out_error);
 char* urnet_sidecar_calendar_links_for_member(uint64_t self, const char* expected_member_id, char** out_error);

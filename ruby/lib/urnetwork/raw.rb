@@ -197,6 +197,7 @@ module URnetwork
       callback :urnet_sidecar_approval_cb, [:pointer, :string], :void
       callback :urnet_sidecar_burner_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_bytes_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_calendar_cb, [:pointer], :void
       callback :urnet_sidecar_components_cb, [:pointer], :void
       callback :urnet_sidecar_connect_cb, [:pointer, :string], :void
       callback :urnet_sidecar_connected_apps_cb, [:pointer], :void
@@ -1717,6 +1718,7 @@ module URnetwork
       attach_function :urnet_sidecar_auto_approvals_history, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_auto_approvals_set_settings, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_auto_approvals_settings, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_calendar_add_listener, [:uint64, :string, :urnet_sidecar_calendar_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_calendar_check_link, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_links, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_calendar_links_for_member, [:uint64, :string, :pointer], :pointer, blocking: true

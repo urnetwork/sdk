@@ -3061,6 +3061,16 @@ func (self *cAdapterSidecarBytesCallback) Result(result *sdk.SidecarBytes, errPa
 	}
 }
 
+type cAdapterSidecarCalendarListener struct {
+	cbOnLinksChanged C.urnet_sidecar_calendar_cb
+	userData         unsafe.Pointer
+}
+
+func (self *cAdapterSidecarCalendarListener) OnLinksChanged() {
+	defer cgoGuard("urnet_sidecar_calendar_cb")
+	C.urnet_invoke_sidecar_calendar(self.cbOnLinksChanged, self.userData)
+}
+
 type cAdapterSidecarComponentsListener struct {
 	cbOnComponentsChanged C.urnet_sidecar_components_cb
 	userData              unsafe.Pointer
@@ -26983,6 +26993,25 @@ func urnet_sidecar_auto_approvals_settings(self C.uint64_t, outError **C.char) *
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_calendar_add_listener
+func urnet_sidecar_calendar_add_listener(self C.uint64_t, expectedMemberId *C.char, listener_on_links_changed C.urnet_sidecar_calendar_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_calendar_add_listener")
+	self_, ok := resolveHandle[*sdk.SidecarCalendar](uint64(self), "urnet_sidecar_calendar_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarCalendarListener
+	if listener_on_links_changed != nil {
+		listener_ = &cAdapterSidecarCalendarListener{cbOnLinksChanged: listener_on_links_changed, userData: listener_user_data}
+	}
+	r0, err := self_.AddListener(goString(expectedMemberId), listener_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
 }
 
 //export urnet_sidecar_calendar_check_link

@@ -198,6 +198,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_approval_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_burner_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_calendar_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_components_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_connect_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_connected_apps_cb extends Callback { void invoke(Pointer a0); }
@@ -1718,6 +1719,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_auto_approvals_history(long a0, PointerByReference a1);
   byte urnet_sidecar_auto_approvals_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_auto_approvals_settings(long a0, PointerByReference a1);
+  long urnet_sidecar_calendar_add_listener(long a0, String a1, urnet_sidecar_calendar_cb a2, Pointer a3, PointerByReference a4);
   Pointer urnet_sidecar_calendar_check_link(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_calendar_links(long a0, PointerByReference a1);
   Pointer urnet_sidecar_calendar_links_for_member(long a0, String a1, PointerByReference a2);

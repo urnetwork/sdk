@@ -196,6 +196,7 @@ pub type urnet_sidecar_agents_on_thread_message_cb = Option<unsafe extern "C" fn
 pub type urnet_sidecar_approval_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_burner_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_bytes_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_sidecar_calendar_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_components_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_connect_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_connected_apps_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -1718,6 +1719,7 @@ pub struct Raw {
     pub urnet_sidecar_auto_approvals_history: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_auto_approvals_set_settings: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_auto_approvals_settings: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_calendar_add_listener: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_calendar_cb, *mut c_void, *mut *mut c_char) -> u64,
     pub urnet_sidecar_calendar_check_link: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_calendar_links: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_calendar_links_for_member: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
@@ -3749,6 +3751,7 @@ impl Raw {
             urnet_sidecar_auto_approvals_history: unsafe { *library.get(b"urnet_sidecar_auto_approvals_history\0")? },
             urnet_sidecar_auto_approvals_set_settings: unsafe { *library.get(b"urnet_sidecar_auto_approvals_set_settings\0")? },
             urnet_sidecar_auto_approvals_settings: unsafe { *library.get(b"urnet_sidecar_auto_approvals_settings\0")? },
+            urnet_sidecar_calendar_add_listener: unsafe { *library.get(b"urnet_sidecar_calendar_add_listener\0")? },
             urnet_sidecar_calendar_check_link: unsafe { *library.get(b"urnet_sidecar_calendar_check_link\0")? },
             urnet_sidecar_calendar_links: unsafe { *library.get(b"urnet_sidecar_calendar_links\0")? },
             urnet_sidecar_calendar_links_for_member: unsafe { *library.get(b"urnet_sidecar_calendar_links_for_member\0")? },
