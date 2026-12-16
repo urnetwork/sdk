@@ -626,6 +626,17 @@ inline constexpr const char* NetworkMenuListenersLoading = "loading";
 inline constexpr const char* NetworkMenuListenersReviewInApp = "review_in_app";
 inline constexpr const char* NetworkMenuListenersShown = "shown";
 inline constexpr const char* NetworkMenuListenersUnavailable = "unavailable";
+inline constexpr const char* NetworkMenuProgramGroupIdle = "idle";
+inline constexpr const char* NetworkMenuProgramGroupNeedsYou = "needs_you";
+inline constexpr const char* NetworkMenuProgramGroupOffline = "offline";
+inline constexpr const char* NetworkMenuProgramGroupWaiting = "waiting";
+inline constexpr const char* NetworkMenuProgramGroupWorking = "working";
+inline constexpr const char* NetworkMenuProgramsEmpty = "empty";
+inline constexpr const char* NetworkMenuProgramsFailed = "failed";
+inline constexpr const char* NetworkMenuProgramsLoading = "loading";
+inline constexpr const char* NetworkMenuProgramsShown = "shown";
+inline constexpr const char* NetworkMenuProgramsSignedOut = "signed_out";
+inline constexpr const char* NetworkMenuProgramsUnavailable = "unavailable";
 inline constexpr const char* OAuthPlatformAndroid = "android";
 inline constexpr const char* OAuthPlatformIos = "ios";
 inline constexpr const char* OAuthPlatformLinux = "linux";
@@ -1588,6 +1599,7 @@ struct NetworkDeleteResult;
 struct NetworkMenuDevice;
 struct NetworkMenuListenerEntry;
 struct NetworkMenuListenerGroup;
+struct NetworkMenuProgram;
 struct NetworkMenuSnapshot;
 struct NetworkPeer;
 struct NetworkPeers;
@@ -1933,6 +1945,7 @@ using NetworkClientInfoList = std::vector<NetworkClientInfo>;
 using NetworkMenuDeviceList = std::vector<NetworkMenuDevice>;
 using NetworkMenuListenerEntryList = std::vector<NetworkMenuListenerEntry>;
 using NetworkMenuListenerGroupList = std::vector<NetworkMenuListenerGroup>;
+using NetworkMenuProgramList = std::vector<NetworkMenuProgram>;
 using NetworkPeerList = std::vector<NetworkPeer>;
 using NetworkSpaceList = std::vector<nlohmann::json>;
 using NetworkUserUserAuthList = std::vector<NetworkUserUserAuth>;
@@ -4341,6 +4354,27 @@ struct NetworkMenuListenerGroup {
 	std::optional<NetworkMenuListenerEntryList> Entries;
 };
 
+struct NetworkMenuProgram {
+	std::string ProgramId{};
+	std::string Name{};
+	std::string Group{};
+	std::string Busy{};
+	int64_t RunningRunCount{};
+	int64_t NeedsYouCount{};
+	int64_t LastActiveTime{};
+	std::string ProgressKind{};
+	int64_t ProgressFinished{};
+	int64_t ProgressFailed{};
+	int64_t ProgressOpen{};
+	int64_t ProgressTotal{};
+	std::string ProgressUnit{};
+	int64_t ProgressDone24h{};
+	bool HasProgressDone24h{};
+	int64_t TimeLeftSeconds{};
+	bool HasTimeLeft{};
+	std::string Ended{};
+};
+
 struct NetworkMenuSnapshot {
 	std::optional<NetworkMenuDevice> ThisDevice;
 	std::optional<NetworkMenuDeviceList> Peers;
@@ -4352,6 +4386,9 @@ struct NetworkMenuSnapshot {
 	std::string ListenersState{};
 	std::optional<NetworkMenuListenerGroupList> ListenerGroups;
 	int64_t ListenerOverflowCount{};
+	std::string ProgramsState{};
+	std::optional<NetworkMenuProgramList> Programs;
+	int64_t ProgramOverflowCount{};
 };
 
 struct NetworkPeer {
@@ -7395,6 +7432,8 @@ inline void to_json(nlohmann::json& j, const NetworkMenuListenerEntry& v);
 inline void from_json(const nlohmann::json& j, NetworkMenuListenerEntry& v);
 inline void to_json(nlohmann::json& j, const NetworkMenuListenerGroup& v);
 inline void from_json(const nlohmann::json& j, NetworkMenuListenerGroup& v);
+inline void to_json(nlohmann::json& j, const NetworkMenuProgram& v);
+inline void from_json(const nlohmann::json& j, NetworkMenuProgram& v);
 inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v);
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v);
 inline void to_json(nlohmann::json& j, const NetworkPeer& v);
@@ -18814,6 +18853,87 @@ inline void from_json(const nlohmann::json& j, NetworkMenuListenerGroup& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const NetworkMenuProgram& v) {
+	j = nlohmann::json::object();
+	j["ProgramId"] = v.ProgramId;
+	j["Name"] = v.Name;
+	j["Group"] = v.Group;
+	j["Busy"] = v.Busy;
+	j["RunningRunCount"] = v.RunningRunCount;
+	j["NeedsYouCount"] = v.NeedsYouCount;
+	j["LastActiveTime"] = v.LastActiveTime;
+	j["ProgressKind"] = v.ProgressKind;
+	j["ProgressFinished"] = v.ProgressFinished;
+	j["ProgressFailed"] = v.ProgressFailed;
+	j["ProgressOpen"] = v.ProgressOpen;
+	j["ProgressTotal"] = v.ProgressTotal;
+	j["ProgressUnit"] = v.ProgressUnit;
+	j["ProgressDone24h"] = v.ProgressDone24h;
+	j["HasProgressDone24h"] = v.HasProgressDone24h;
+	j["TimeLeftSeconds"] = v.TimeLeftSeconds;
+	j["HasTimeLeft"] = v.HasTimeLeft;
+	j["Ended"] = v.Ended;
+}
+inline void from_json(const nlohmann::json& j, NetworkMenuProgram& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ProgramId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgramId);
+	}
+	if (auto it = j.find("Name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Name);
+	}
+	if (auto it = j.find("Group"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Group);
+	}
+	if (auto it = j.find("Busy"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Busy);
+	}
+	if (auto it = j.find("RunningRunCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RunningRunCount);
+	}
+	if (auto it = j.find("NeedsYouCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NeedsYouCount);
+	}
+	if (auto it = j.find("LastActiveTime"); it != j.end() && !it->is_null()) {
+		it->get_to(v.LastActiveTime);
+	}
+	if (auto it = j.find("ProgressKind"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgressKind);
+	}
+	if (auto it = j.find("ProgressFinished"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgressFinished);
+	}
+	if (auto it = j.find("ProgressFailed"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgressFailed);
+	}
+	if (auto it = j.find("ProgressOpen"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgressOpen);
+	}
+	if (auto it = j.find("ProgressTotal"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgressTotal);
+	}
+	if (auto it = j.find("ProgressUnit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgressUnit);
+	}
+	if (auto it = j.find("ProgressDone24h"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgressDone24h);
+	}
+	if (auto it = j.find("HasProgressDone24h"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasProgressDone24h);
+	}
+	if (auto it = j.find("TimeLeftSeconds"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TimeLeftSeconds);
+	}
+	if (auto it = j.find("HasTimeLeft"); it != j.end() && !it->is_null()) {
+		it->get_to(v.HasTimeLeft);
+	}
+	if (auto it = j.find("Ended"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Ended);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 	j = nlohmann::json::object();
 	if (v.ThisDevice) {
@@ -18832,6 +18952,11 @@ inline void to_json(nlohmann::json& j, const NetworkMenuSnapshot& v) {
 		j["ListenerGroups"] = *v.ListenerGroups;
 	}
 	j["ListenerOverflowCount"] = v.ListenerOverflowCount;
+	j["ProgramsState"] = v.ProgramsState;
+	if (v.Programs) {
+		j["Programs"] = *v.Programs;
+	}
+	j["ProgramOverflowCount"] = v.ProgramOverflowCount;
 }
 inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	if (!j.is_object()) {
@@ -18872,6 +18997,17 @@ inline void from_json(const nlohmann::json& j, NetworkMenuSnapshot& v) {
 	}
 	if (auto it = j.find("ListenerOverflowCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ListenerOverflowCount);
+	}
+	if (auto it = j.find("ProgramsState"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgramsState);
+	}
+	if (auto it = j.find("Programs"); it != j.end() && !it->is_null()) {
+		NetworkMenuProgramList tmp{};
+		it->get_to(tmp);
+		v.Programs = std::move(tmp);
+	}
+	if (auto it = j.find("ProgramOverflowCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ProgramOverflowCount);
 	}
 }
 
