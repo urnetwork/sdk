@@ -28436,6 +28436,21 @@ func urnet_sidecar_listeners_add_listener(self C.uint64_t, listener_on_listeners
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_sidecar_listeners_add_rule
+func urnet_sidecar_listeners_add_rule(self C.uint64_t, planId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_listeners_add_rule")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_add_rule")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.AddRule(goString(planId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_listeners_confirm
 func urnet_sidecar_listeners_confirm(self C.uint64_t, outError **C.char) C.bool {
 	defer cgoGuard("urnet_sidecar_listeners_confirm")
@@ -28524,6 +28539,21 @@ func urnet_sidecar_listeners_map(self C.uint64_t, sidecarId *C.char, port C.int6
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_listeners_plan_rule
+func urnet_sidecar_listeners_plan_rule(self C.uint64_t, entryJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_listeners_plan_rule")
+	self_, ok := resolveHandle[*sdk.SidecarListeners](uint64(self), "urnet_sidecar_listeners_plan_rule")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PlanRule(goString(entryJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_listeners_refresh
