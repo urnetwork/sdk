@@ -1,0 +1,60 @@
+{
+  "log": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c61",
+  "runs": [
+    {
+      "run": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c3e",
+      "agent": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d",
+      "agent_label": "planner",
+      "model": "chutes-qwen3.8-27b-tee-high",
+      "device": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c72",
+      "continues": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c4f",
+      "first_millis": 1797238800000,
+      "last_millis": 1797238890000,
+      "node_count": 12,
+      "blob_count": 2,
+      "node_byte_count": 9000,
+      "blob_byte_count": 16777216
+    }
+  ],
+  "by_agent": [
+    {
+      "id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d",
+      "run_count": 1,
+      "node_byte_count": 9000,
+      "blob_byte_count": 16777216
+    }
+  ],
+  "by_device": [
+    {
+      "id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c72",
+      "run_count": 1,
+      "node_byte_count": 9000,
+      "blob_byte_count": 16777216
+    }
+  ],
+  "node_byte_count": 9000,
+  "blob_byte_count": 16777216,
+  "vault_byte_count": 4096,
+  "caps": {
+    "storage_limit": 20971520,
+    "network_cap": 67108864,
+    "network_used": 16786216,
+    "member_share": 0.25,
+    "member_cap": 16777216,
+    "member_used": 16786216,
+    "at_member_cap": true,
+    "warning": "member",
+    "expiry_need": 4194304,
+    "checked_millis": 1797238920000
+  },
+  "tree": [
+    {
+      "node": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c50",
+      "type": 1,
+      "state": "live",
+      "byte_count": 750,
+      "part_count": 2,
+      "pruned_part_count": 1
+    }
+  ]
+}
