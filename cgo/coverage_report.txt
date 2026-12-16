@@ -1826,6 +1826,7 @@ urnet_sidecar_team_invite_for_member_with_api <- SidecarTeam.InviteForMemberWith
 urnet_sidecar_team_members <- SidecarTeam.Members
 urnet_sidecar_team_members_for_member <- SidecarTeam.MembersForMember
 urnet_sidecar_team_members_for_member_with_api <- SidecarTeam.MembersForMemberWithApi
+urnet_sidecar_team_networks <- SidecarTeam.Networks
 urnet_sidecar_team_plan_remove_member <- SidecarTeam.PlanRemoveMember
 urnet_sidecar_team_refresh <- SidecarTeam.Refresh
 urnet_sidecar_team_remove_audit_webhook <- SidecarTeam.RemoveAuditWebhook
