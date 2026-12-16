@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "items": [
+    {
+      "stub": {
+        "entry": "100171",
+        "status": "in_progress",
+        "final": false,
+        "senders": [
+          "you",
+          "release-bot"
+        ],
+        "messages": 2,
+        "replies": 1,
+        "unread_replies": 1,
+        "first_ms": 1794300000000,
+        "updated_ms": 1794312000000
+      },
+      "messages": [
+        {
+          "seq": 1,
+          "from": "you",
+          "tier": "human",
+          "text": "The VPN drops after sleep.",
+          "at_ms": 1794300000000,
+          "reply": false,
+          "unread": false,
+          "client_ref": "03030303030303030303030303030303",
+          "files": [
+            {
+              "name": "notes.txt",
+              "type": "text",
+              "bytes": 16
+            }
+          ],
+          "bundle": {
+            "events": 2,
+            "first": 1794311990000,
+            "last": 1794312000000,
+            "bytes": 512,
+            "kept": true
+          }
+        },
+        {
+          "seq": 2,
+          "from": "support",
+          "text": "Thanks: we are looking at it.",
+          "at_ms": 1794312000000,
+          "reply": true,
+          "unread": true
+        }
+      ]
+    }
+  ],
+  "cursor": "synthetic-next",
+  "outbox": [
+    {
+      "client_ref": "05050505050505050505050505050505",
+      "state": "sending",
+      "created_ms": 1794312100000
+    }
+  ]
+}

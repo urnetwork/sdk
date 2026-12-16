@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "entry_id": "7e000000-0000-0000-0000-000000000000",
+  "entry": {
+    "entry_id": "7e000000-0000-0000-0000-000000000000",
+    "title": "news.example",
+    "password": "another synthetic password",
+    "urls": [],
+    "has_totp": false,
+    "state": "live"
+  }
+}

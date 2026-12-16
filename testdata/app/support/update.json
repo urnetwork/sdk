@@ -1,0 +1,12 @@
+{
+  "product": "urnetwork",
+  "entry": "100171",
+  "seq": 3,
+  "type": "status",
+  "status": "fixed",
+  "fixed_in": "2026.12.15-1",
+  "final": true,
+  "agents": [
+    "release-bot"
+  ]
+}

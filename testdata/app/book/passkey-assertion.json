@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "assertion": {
+    "id": "YQAAAAAAAAAAAAAAAAAAAA",
+    "rawId": "YQAAAAAAAAAAAAAAAAAAAA",
+    "type": "public-key",
+    "authenticatorAttachment": "platform",
+    "response": {
+      "authenticatorData": "c3ludGhldGljIGFzc2VydGlvbiBkYXRh",
+      "signature": "c3ludGhldGljIHNpZ25hdHVyZQ",
+      "userHandle": "c3ludGhldGljIHVzZXIgaGFuZGxl"
+    },
+    "clientExtensionResults": {}
+  }
+}
