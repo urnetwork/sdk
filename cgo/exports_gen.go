@@ -29471,6 +29471,21 @@ func urnet_sidecar_programs_review_import(self C.uint64_t, path *C.char, outErro
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_programs_review_share
+func urnet_sidecar_programs_review_share(self C.uint64_t, programId *C.char, optionsJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_review_share")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_review_share")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.ReviewShare(goString(programId), goString(optionsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_programs_run
 func urnet_sidecar_programs_run(self C.uint64_t, programId *C.char, inputsJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_programs_run")
@@ -29479,6 +29494,21 @@ func urnet_sidecar_programs_run(self C.uint64_t, programId *C.char, inputsJson *
 		return nil
 	}
 	r0, err := self_.Run(goString(programId), goString(inputsJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_programs_share
+func urnet_sidecar_programs_share(self C.uint64_t, reviewId *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_programs_share")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_share")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Share(goString(reviewId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil
@@ -29558,6 +29588,36 @@ func urnet_sidecar_programs_trust(self C.uint64_t, programId *C.char, outError *
 		return C.bool(false)
 	}
 	err := self_.Trust(goString(programId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_programs_unshare
+func urnet_sidecar_programs_unshare(self C.uint64_t, shareId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_unshare")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_unshare")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.Unshare(goString(shareId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_sidecar_programs_unshare_all
+func urnet_sidecar_programs_unshare_all(self C.uint64_t, programId *C.char, outError **C.char) C.bool {
+	defer cgoGuard("urnet_sidecar_programs_unshare_all")
+	self_, ok := resolveHandle[*sdk.SidecarPrograms](uint64(self), "urnet_sidecar_programs_unshare_all")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.UnshareAll(goString(programId))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)
