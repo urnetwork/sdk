@@ -861,6 +861,15 @@ inline constexpr const char* SidecarCodeRevokeRefused = "REVOKE_REFUSED";
 inline constexpr const char* SidecarCodeRevokeSelf = "REVOKE_SELF";
 inline constexpr const char* SidecarCodeRevokeSince = "REVOKE_SINCE";
 inline constexpr const char* SidecarCodeRevokeStale = "REVOKE_STALE";
+inline constexpr const char* SidecarCodeStartOverInstanceLost = "START_OVER_INSTANCE_LOST";
+inline constexpr const char* SidecarCodeStartOverLocalOnly = "START_OVER_LOCAL_ONLY";
+inline constexpr const char* SidecarCodeStartOverLocked = "START_OVER_LOCKED";
+inline constexpr const char* SidecarCodeStartOverNotReady = "START_OVER_NOT_READY";
+inline constexpr const char* SidecarCodeStartOverNothingLost = "START_OVER_NOTHING_LOST";
+inline constexpr const char* SidecarCodeStartOverRefused = "START_OVER_REFUSED";
+inline constexpr const char* SidecarCodeStartOverRetry = "START_OVER_RETRY";
+inline constexpr const char* SidecarCodeStartOverRevoked = "START_OVER_REVOKED";
+inline constexpr const char* SidecarCodeStartOverStoreFailed = "START_OVER_STORE_FAILED";
 inline constexpr const char* SidecarCodeStateDirBusy = "state_dir_busy";
 inline constexpr const char* SidecarCodeUnavailable = "UNAVAILABLE";
 inline constexpr const char* SidecarComponentBridge = "bridge";
@@ -33694,6 +33703,7 @@ public:
 	void setForwardingDevice(const Device& device) const;
 	void setPushToken(const std::string& platform, const std::string& token, SidecarResultCallback callback) const;
 	void signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const;
+	void startOverAsNewDevice(SidecarResultCallback callback) const;
 	SidecarSupport support() const;
 	SidecarTeam team() const;
 	SidecarTlsSignIn tlsSignIn() const;
@@ -51421,6 +51431,10 @@ inline void Sidecar::setPushToken(const std::string& platform, const std::string
 inline void Sidecar::signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_sign_edge_login(handle(), origin.c_str(), nonce_base64.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void Sidecar::startOverAsNewDevice(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_start_over_as_new_device(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline SidecarSupport Sidecar::support() const {
 	SidecarSupport r(urnet_sidecar_support(handle()));

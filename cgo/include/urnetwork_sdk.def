@@ -1823,6 +1823,7 @@ EXPORTS
 	urnet_sidecar_sockets_dial
 	urnet_sidecar_sockets_listen
 	urnet_sidecar_sockets_listen_expires
+	urnet_sidecar_start_over_as_new_device
 	urnet_sidecar_support
 	urnet_sidecar_support_add_listener
 	urnet_sidecar_support_add_notification_listener
