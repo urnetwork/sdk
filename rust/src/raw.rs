@@ -238,6 +238,7 @@ pub type urnet_sidecar_send_result_cb = Option<unsafe extern "C" fn(*mut c_void,
 pub type urnet_sidecar_ssh_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_support_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_support_notification_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_sidecar_support_send_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_support_state_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_team_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_tls_sign_in_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
@@ -1901,6 +1902,7 @@ pub struct Raw {
     pub urnet_sidecar_support_erase_record_progress: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_support_logs: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_support_mark_read: unsafe extern "C" fn(u64, *const c_char, i64, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_support_new_message: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_support_resend: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_support_send: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_support_set_settings: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
@@ -1908,6 +1910,14 @@ pub struct Raw {
     pub urnet_sidecar_support_state: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_support_unread: unsafe extern "C" fn(u64, *mut *mut c_char) -> i64,
     pub urnet_sidecar_support_wake: unsafe extern "C" fn(u64, urnet_sidecar_result_cb, *mut c_void) -> (),
+    pub urnet_sidecar_support_message_add_file: unsafe extern "C" fn(u64, *const c_char, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_support_message_send: unsafe extern "C" fn(u64, urnet_sidecar_support_send_cb, *mut c_void) -> (),
+    pub urnet_sidecar_support_message_set_entry: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_support_message_set_file_root: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_support_message_set_kind: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_sidecar_support_message_set_logs: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_sidecar_support_message_set_secret_confirmed: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_sidecar_support_message_set_text: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_sidecar_team_accept_invite: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_team_add_audit_webhook: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_team_add_domain: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> *mut c_char,
@@ -3944,6 +3954,7 @@ impl Raw {
             urnet_sidecar_support_erase_record_progress: unsafe { *library.get(b"urnet_sidecar_support_erase_record_progress\0")? },
             urnet_sidecar_support_logs: unsafe { *library.get(b"urnet_sidecar_support_logs\0")? },
             urnet_sidecar_support_mark_read: unsafe { *library.get(b"urnet_sidecar_support_mark_read\0")? },
+            urnet_sidecar_support_new_message: unsafe { *library.get(b"urnet_sidecar_support_new_message\0")? },
             urnet_sidecar_support_resend: unsafe { *library.get(b"urnet_sidecar_support_resend\0")? },
             urnet_sidecar_support_send: unsafe { *library.get(b"urnet_sidecar_support_send\0")? },
             urnet_sidecar_support_set_settings: unsafe { *library.get(b"urnet_sidecar_support_set_settings\0")? },
@@ -3951,6 +3962,14 @@ impl Raw {
             urnet_sidecar_support_state: unsafe { *library.get(b"urnet_sidecar_support_state\0")? },
             urnet_sidecar_support_unread: unsafe { *library.get(b"urnet_sidecar_support_unread\0")? },
             urnet_sidecar_support_wake: unsafe { *library.get(b"urnet_sidecar_support_wake\0")? },
+            urnet_sidecar_support_message_add_file: unsafe { *library.get(b"urnet_sidecar_support_message_add_file\0")? },
+            urnet_sidecar_support_message_send: unsafe { *library.get(b"urnet_sidecar_support_message_send\0")? },
+            urnet_sidecar_support_message_set_entry: unsafe { *library.get(b"urnet_sidecar_support_message_set_entry\0")? },
+            urnet_sidecar_support_message_set_file_root: unsafe { *library.get(b"urnet_sidecar_support_message_set_file_root\0")? },
+            urnet_sidecar_support_message_set_kind: unsafe { *library.get(b"urnet_sidecar_support_message_set_kind\0")? },
+            urnet_sidecar_support_message_set_logs: unsafe { *library.get(b"urnet_sidecar_support_message_set_logs\0")? },
+            urnet_sidecar_support_message_set_secret_confirmed: unsafe { *library.get(b"urnet_sidecar_support_message_set_secret_confirmed\0")? },
+            urnet_sidecar_support_message_set_text: unsafe { *library.get(b"urnet_sidecar_support_message_set_text\0")? },
             urnet_sidecar_team_accept_invite: unsafe { *library.get(b"urnet_sidecar_team_accept_invite\0")? },
             urnet_sidecar_team_add_audit_webhook: unsafe { *library.get(b"urnet_sidecar_team_add_audit_webhook\0")? },
             urnet_sidecar_team_add_domain: unsafe { *library.get(b"urnet_sidecar_team_add_domain\0")? },

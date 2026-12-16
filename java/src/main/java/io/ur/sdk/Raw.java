@@ -240,6 +240,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_ssh_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_support_notification_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_support_send_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_support_state_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_team_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_tls_sign_in_cb extends Callback { void invoke(Pointer a0); }
@@ -1901,6 +1902,7 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_support_erase_record_progress(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_logs(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_mark_read(long a0, String a1, long a2, PointerByReference a3);
+  long urnet_sidecar_support_new_message(long a0);
   Pointer urnet_sidecar_support_resend(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_support_send(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_support_set_settings(long a0, String a1, PointerByReference a2);
@@ -1908,6 +1910,14 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_support_state(long a0, PointerByReference a1);
   long urnet_sidecar_support_unread(long a0, PointerByReference a1);
   void urnet_sidecar_support_wake(long a0, urnet_sidecar_result_cb a1, Pointer a2);
+  byte urnet_sidecar_support_message_add_file(long a0, String a1, String a2, PointerByReference a3);
+  void urnet_sidecar_support_message_send(long a0, urnet_sidecar_support_send_cb a1, Pointer a2);
+  void urnet_sidecar_support_message_set_entry(long a0, String a1);
+  byte urnet_sidecar_support_message_set_file_root(long a0, String a1, PointerByReference a2);
+  void urnet_sidecar_support_message_set_kind(long a0, String a1);
+  void urnet_sidecar_support_message_set_logs(long a0, byte a1);
+  void urnet_sidecar_support_message_set_secret_confirmed(long a0, byte a1);
+  void urnet_sidecar_support_message_set_text(long a0, String a1);
   Pointer urnet_sidecar_team_accept_invite(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_add_audit_webhook(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_add_domain(long a0, String a1, PointerByReference a2);

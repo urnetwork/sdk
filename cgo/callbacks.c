@@ -1653,6 +1653,13 @@ void urnet_invoke_sidecar_support_notification(urnet_sidecar_support_notificatio
 	cb(user_data, notification_json);
 }
 
+void urnet_invoke_sidecar_support_send(urnet_sidecar_support_send_cb cb, void* user_data, const char* answer_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, answer_json, err_param);
+}
+
 void urnet_invoke_sidecar_support_state(urnet_sidecar_support_state_cb cb, void* user_data, const char* state_json) {
 	if (cb == 0) {
 		return;

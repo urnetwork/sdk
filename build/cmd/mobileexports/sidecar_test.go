@@ -63,6 +63,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarRemoteHarnesses",
 	"SidecarSshSession",
 	"SidecarSupport",
+	// A support message built a piece at a time, its files named by their place in the app's storage (AN-39).
+	"SidecarSupportMessage",
 	// Burner's view controllers (UI-HANDOFF.md section 5.4): the book and the inbox.
 	"SidecarMailBook",
 	"SidecarMailInbox",
@@ -72,6 +74,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarConnectedApps",
 	// The public names' sign-in view controller (DESIGN-UI BR5).
 	"SidecarTlsSignIn",
+	// The person's programs (DESIGN-COMPUTE §29.6), bound in the C exports since sdk 448cff62.
+	"SidecarPrograms",
 }
 
 // The sdk's package functions that open a Sidecar.

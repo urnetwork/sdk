@@ -1313,6 +1313,7 @@ class SidecarSocketListener;
 class SidecarSockets;
 class SidecarSshSession;
 class SidecarSupport;
+class SidecarSupportMessage;
 class SidecarTeam;
 class SidecarTlsSignIn;
 class SnFleetClaim;
@@ -31843,6 +31844,7 @@ using SidecarSendResultCallback = std::function<void(std::optional<SidecarSendRe
 using SidecarSshListener = std::function<void(std::string event_json)>;
 using SidecarSupportListener = std::function<void(std::string update_json)>;
 using SidecarSupportNotificationListener = std::function<void(std::string notification_json)>;
+using SidecarSupportSendCallback = std::function<void(std::string answer_json, std::optional<std::string> err_param)>;
 using SidecarSupportStateListener = std::function<void(std::string state_json)>;
 using SidecarTeamListener = std::function<void()>;
 using SidecarTlsSignInListener = std::function<void()>;
@@ -34108,6 +34110,7 @@ public:
 	std::string eraseRecordProgress(const std::string& erasure_id) const;
 	std::string logs(const std::string& request_json) const;
 	void markRead(const std::string& entry, int64_t seq) const;
+	SidecarSupportMessage newMessage() const;
 	std::string resend(const std::string& client_ref) const;
 	std::string send(const std::string& request_json) const;
 	void setSettings(const std::string& settings_json) const;
@@ -34115,6 +34118,20 @@ public:
 	std::string state() const;
 	int64_t unread() const;
 	void wake(SidecarResultCallback callback) const;
+};
+
+class SidecarSupportMessage final : public detail::Handle {
+public:
+	SidecarSupportMessage() = default;
+	explicit SidecarSupportMessage(uint64_t h) : detail::Handle(h) {}
+	void addFile(const std::string& name, const std::string& path) const;
+	void send(SidecarSupportSendCallback callback) const;
+	void setEntry(const std::string& entry) const;
+	void setFileRoot(const std::string& dir) const;
+	void setKind(const std::string& kind) const;
+	void setLogs(bool logs) const;
+	void setSecretConfirmed(bool confirmed) const;
+	void setText(const std::string& text) const;
 };
 
 class SidecarTeam final : public detail::Handle {
@@ -40684,6 +40701,34 @@ inline void oneshot_sidecar_support_notification(void* user_data, const char* no
 	auto* f = static_cast<SidecarSupportNotificationListener*>(user_data);
 	try {
 		(*f)(std::string(notification_json ? notification_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_support_send(void* user_data, const char* answer_json, const char* err_param) {
+	auto* f = static_cast<SidecarSupportSendCallback*>(user_data);
+	try {
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::string(answer_json ? answer_json : ""), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_support_send(void* user_data, const char* answer_json, const char* err_param) {
+	auto* f = static_cast<SidecarSupportSendCallback*>(user_data);
+	try {
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::string(answer_json ? answer_json : ""), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -53146,6 +53191,10 @@ inline void SidecarSupport::markRead(const std::string& entry, int64_t seq) cons
 		throw Error("urnet: urnet_sidecar_support_mark_read failed");
 	}
 }
+inline SidecarSupportMessage SidecarSupport::newMessage() const {
+	SidecarSupportMessage r(urnet_sidecar_support_new_message(handle()));
+	return r;
+}
 inline std::string SidecarSupport::resend(const std::string& client_ref) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_support_resend(handle(), client_ref.c_str(), &err_c);
@@ -53199,6 +53248,45 @@ inline int64_t SidecarSupport::unread() const {
 inline void SidecarSupport::wake(SidecarResultCallback callback) const {
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_support_wake(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarSupportMessage::addFile(const std::string& name, const std::string& path) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_support_message_add_file(handle(), name.c_str(), path.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_support_message_add_file failed");
+	}
+}
+inline void SidecarSupportMessage::send(SidecarSupportSendCallback callback) const {
+	auto* callback_fn = callback ? new SidecarSupportSendCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_support_message_send(handle(), callback_fn ? &detail::oneshot_sidecar_support_send : nullptr, callback_fn);
+}
+inline void SidecarSupportMessage::setEntry(const std::string& entry) const {
+	urnet_sidecar_support_message_set_entry(handle(), entry.c_str());
+}
+inline void SidecarSupportMessage::setFileRoot(const std::string& dir) const {
+	char* err_c = nullptr;
+	bool ok = urnet_sidecar_support_message_set_file_root(handle(), dir.c_str(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_sidecar_support_message_set_file_root failed");
+	}
+}
+inline void SidecarSupportMessage::setKind(const std::string& kind) const {
+	urnet_sidecar_support_message_set_kind(handle(), kind.c_str());
+}
+inline void SidecarSupportMessage::setLogs(bool logs) const {
+	urnet_sidecar_support_message_set_logs(handle(), logs);
+}
+inline void SidecarSupportMessage::setSecretConfirmed(bool confirmed) const {
+	urnet_sidecar_support_message_set_secret_confirmed(handle(), confirmed);
+}
+inline void SidecarSupportMessage::setText(const std::string& text) const {
+	urnet_sidecar_support_message_set_text(handle(), text.c_str());
 }
 inline std::string SidecarTeam::acceptInvite(const std::string& request_json) const {
 	char* err_c = nullptr;
