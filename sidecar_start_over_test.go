@@ -1,0 +1,385 @@
+//go:build !ios_extension && !js
+
+package sdk
+
+// StartOverAsNewDevice end to end on a local Sidecar (QD-1764): a phone enrolls through EnrollWithDevice, its network's
+// keychain wrap is lost, and the bound call starts it over. The answer names the old device, the state listeners read
+// unenrolled with no reason, the old sealed files wait beside the live tree, and the next EnrollWithDevice enrolls a
+// new device of the same network, after which they are gone. A restart between the two still finds the network. The
+// call is refused, changing no file, when nothing was lost, while the store is locked, when the whole key store was
+// lost, once closed, and on the remote backend. Two local servers stand in for api, and the platform is a closed
+// loopback port, so nothing leaves the machine.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// A phone's app for a start over: its state directory and key store, the core's api, which binds whatever generation
+// the binding names, and the device's api, which mints a new child of the device's client at each enrollment.
+type testStartOverWorld struct {
+	*testSidecarWorld
+	coreUrl   string
+	deviceApi *Api
+	ctx       context.Context
+
+	stateLock sync.Mutex
+	children  []sidecar.Id
+}
+
+func newTestStartOverWorld(t *testing.T) *testStartOverWorld {
+	t.Helper()
+	world := &testStartOverWorld{testSidecarWorld: newTestSidecarWorld(t)}
+	core := httptest.NewServer(newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/sidecar/bind":
+			var args struct{ Binding []byte }
+			if err := json.Unmarshal(request.body, &args); err == nil {
+				if binding, err := sidecar.VerifySidecarIdentityBinding(args.Binding); err == nil {
+					return http.StatusOK, map[string]int64{"generation": binding.Generation}
+				}
+			}
+			return http.StatusBadRequest, nil
+		case "/sidecar/push-token", "/network/remove-client":
+			return http.StatusOK, map[string]any{}
+		}
+		return http.StatusNotFound, nil
+	}))
+	t.Cleanup(core.Close)
+	world.coreUrl = core.URL
+	deviceToken := dpopTestClientToken(t)
+	device := newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/network/auth-client":
+			if request.authorization != "Bearer "+deviceToken || !testSidecarMintHasDeviceParent(request) {
+				return http.StatusBadRequest, nil
+			}
+			child := sidecar.NewId()
+			world.stateLock.Lock()
+			world.children = append(world.children, child)
+			world.stateLock.Unlock()
+			token := testSidecarChildToken(t, credentialTestNetworkId, child.String(), 0)
+			return http.StatusOK, map[string]any{"by_client_jwt": token, "client_id": child.String(), "admin_refused": true, "strict_exp": true}
+		case "/auth/refresh":
+			return http.StatusOK, map[string]string{"by_jwt": request.authorization[len("Bearer "):]}
+		}
+		return http.StatusNotFound, nil
+	})
+	world.ctx, world.deviceApi = newTestApi(t, device)
+	world.deviceApi.SetByJwt(deviceToken)
+	return world
+}
+
+// A local Sidecar on the world's state directory, reaching the world's core api, whose host finds no readable network
+// credential.
+func (self *testStartOverWorld) openPhone(t *testing.T) *Sidecar {
+	t.Helper()
+	return self.openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			settings.ApiUrl = self.coreUrl
+			settings.PlatformUrl = "wss://127.0.0.1:1"
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+	})
+}
+
+// Enrolls local through the bound EnrollWithDevice and answers its sidecar_id, which the core now holds.
+func (self *testStartOverWorld) enroll(t *testing.T, local *Sidecar) string {
+	t.Helper()
+	callback, results := testSidecarResultCallback()
+	local.EnrollWithDevice(&testSidecarEnrollmentDevice{api: self.deviceApi}, callback)
+	result := self.await(t, results, "the enrollment")
+	if !result.Ok || result.Value == "" {
+		t.Fatalf("the enrollment: %+v", result)
+	}
+	if identity := local.Core().Identity(); identity == nil || identity.SidecarId.String() != result.Value ||
+		identity.NetworkId.String() != credentialTestNetworkId {
+		t.Fatalf("the identity %+v for %s", identity, result.Value)
+	}
+	if sidecarId := local.GetSidecarId(); sidecarId == nil || sidecarId.String() != result.Value {
+		t.Fatalf("GetSidecarId %v for %s", sidecarId, result.Value)
+	}
+	return result.Value
+}
+
+// Calls the bound StartOverAsNewDevice and answers its one result.
+func (self *testStartOverWorld) startOver(t *testing.T, local *Sidecar) *SidecarResult {
+	t.Helper()
+	callback, results := testSidecarResultCallback()
+	local.StartOverAsNewDevice(callback)
+	return self.await(t, results, "the start over")
+}
+
+func (self *testStartOverWorld) await(t *testing.T, results chan *SidecarResult, what string) *SidecarResult {
+	t.Helper()
+	select {
+	case result := <-results:
+		return result
+	case <-self.ctx.Done():
+		t.Fatalf("%s did not answer", what)
+	case <-time.After(testSidecarTimeout):
+		t.Fatalf("%s did not answer", what)
+	}
+	return nil
+}
+
+// The network's keychain wrap on disk, which a phone loses when its key store forgets the network's key.
+func (self *testStartOverWorld) keychainWrapPath() string {
+	return filepath.Join(self.stateDir, "net", credentialTestNetworkId, "keychain.wrap")
+}
+
+// Where the core keeps the old device's sealed files until the new enrollment commits.
+func (self *testStartOverWorld) retainedPath(oldSidecarId string) string {
+	return filepath.Join(self.stateDir, "retained-net", credentialTestNetworkId, oldSidecarId)
+}
+
+// A phone enrolled once, closed, its network's keychain wrap lost and reopened: Unenrolled(keystore_lost). Answers
+// the reopened Sidecar and the old device's sidecar_id.
+func (self *testStartOverWorld) lose(t *testing.T) (*Sidecar, string) {
+	t.Helper()
+	first := self.openPhone(t)
+	awaitTestSidecarState(t, first, sidecar.SidecarStateUnenrolled, "")
+	oldSidecarId := self.enroll(t, first)
+	self.close(t, first)
+	if _, err := os.Stat(self.keychainWrapPath()); err != nil {
+		t.Fatalf("the enrolled network has no keychain wrap at the expected path: %v", err)
+	}
+	if err := os.Remove(self.keychainWrapPath()); err != nil {
+		t.Fatal(err)
+	}
+	lost := self.openPhone(t)
+	awaitTestSidecarState(t, lost, sidecar.SidecarStateUnenrolled, sidecar.SidecarReasonKeystoreLost)
+	if sidecarId := lost.GetSidecarId(); sidecarId != nil {
+		t.Fatalf("a lost keychain still names %s", sidecarId)
+	}
+	return lost, oldSidecarId
+}
+
+// Fails unless local reads unenrolled with no reason and names no device, with the network waiting for its new device
+// and the old device's files retained.
+func (self *testStartOverWorld) requireWaiting(t *testing.T, local *Sidecar, oldSidecarId string) {
+	t.Helper()
+	if state, reason := local.GetState(), local.GetStateReason(); state != string(sidecar.SidecarStateUnenrolled) || reason != "" {
+		t.Fatalf("the state after the start over: %s %q", state, reason)
+	}
+	if sidecarId := local.GetSidecarId(); sidecarId != nil {
+		t.Fatalf("a started-over phone still names %s", sidecarId)
+	}
+	pending := local.instance.PendingStartOverNetworks()
+	if len(pending) != 1 || pending[0].NetworkId.String() != credentialTestNetworkId || pending[0].OldSidecarId.String() != oldSidecarId {
+		t.Fatalf("the networks waiting for a new device: %+v", pending)
+	}
+	if _, err := os.Stat(self.retainedPath(oldSidecarId)); err != nil {
+		t.Fatalf("the old device's sealed files are not retained: %v", err)
+	}
+}
+
+// Enrolls local as the network's new device and fails unless it is a new device whose old files are gone.
+func (self *testStartOverWorld) requireNewDevice(t *testing.T, local *Sidecar, oldSidecarId string) {
+	t.Helper()
+	newSidecarId := self.enroll(t, local)
+	if newSidecarId == oldSidecarId {
+		t.Fatal("the new enrollment kept the old device's sidecar_id")
+	}
+	if state := local.GetState(); state != string(sidecar.SidecarStateOffline) && state != string(sidecar.SidecarStateOnline) {
+		t.Fatalf("the state after the new enrollment: %s %q", state, local.GetStateReason())
+	}
+	if pending := local.instance.PendingStartOverNetworks(); len(pending) != 0 {
+		t.Fatalf("a network still waits after its new enrollment: %+v", pending)
+	}
+	if _, err := os.Stat(self.retainedPath(oldSidecarId)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the old device's sealed files remain after the new enrollment: %v", err)
+	}
+	if _, err := os.Stat(self.keychainWrapPath()); err != nil {
+		t.Fatalf("the new device has no keychain wrap: %v", err)
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if len(self.children) != 2 || self.children[0] == self.children[1] {
+		t.Fatalf("the device minted %d children", len(self.children))
+	}
+}
+
+// The lost network starts over through the bound call, the listeners hear unenrolled with no reason, and the same
+// Sidecar's EnrollWithDevice enrolls a new device of the same network.
+func TestSidecarStartOverAsNewDeviceThenEnrollsANewDevice(t *testing.T) {
+	world := newTestStartOverWorld(t)
+	local, oldSidecarId := world.lose(t)
+	listener := &testSidecarListener{events: make(chan *SidecarEvent, 64)}
+	sub := local.AddEventListener(listener)
+	defer sub.Close()
+
+	result := world.startOver(t, local)
+	if !result.Ok || result.Value != oldSidecarId || result.Code != "" {
+		t.Fatalf("the start over: %+v, the old device %s", result, oldSidecarId)
+	}
+	world.requireWaiting(t, local, oldSidecarId)
+	deadline := time.After(testSidecarTimeout)
+	for heard := false; !heard; {
+		select {
+		case event := <-listener.events:
+			heard = event.Kind == "state" && event.State == string(sidecar.SidecarStateUnenrolled) && event.Reason == ""
+		case <-deadline:
+			t.Fatal("no listener heard unenrolled with no reason")
+		}
+	}
+	// a second confirmation finds nothing lost: the network already waits for its new device
+	if again := world.startOver(t, local); again.Ok || again.Code != SidecarCodeStartOverNothingLost {
+		t.Fatalf("a second start over: %+v", again)
+	}
+
+	world.requireNewDevice(t, local, oldSidecarId)
+}
+
+// An app closed between the confirmation and the new enrollment reopens on the network that waits for its new device,
+// whose enrollment then commits.
+func TestSidecarStartOverAsNewDeviceSurvivesARestartBeforeEnrolling(t *testing.T) {
+	world := newTestStartOverWorld(t)
+	local, oldSidecarId := world.lose(t)
+	if result := world.startOver(t, local); !result.Ok || result.Value != oldSidecarId {
+		t.Fatalf("the start over: %+v", result)
+	}
+	world.close(t, local)
+
+	reopened := world.openPhone(t)
+	awaitTestSidecarState(t, reopened, sidecar.SidecarStateUnenrolled, "")
+	world.requireWaiting(t, reopened, oldSidecarId)
+	world.requireNewDevice(t, reopened, oldSidecarId)
+}
+
+// With nothing lost the call is refused and changes no file: a phone never enrolled, an enrolled phone whose keychain
+// opens, one whose key store is locked, and one that lost the whole key store, which §5.9's whole-instance rule covers
+// instead. A closed Sidecar refuses before reaching the core.
+func TestSidecarStartOverAsNewDeviceRefusedWhenNothingIsLost(t *testing.T) {
+	world := newTestStartOverWorld(t)
+	local := world.openPhone(t)
+	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
+	requireTestStartOverRefused(t, world, local, SidecarCodeStartOverNothingLost)
+
+	world.enroll(t, local)
+	requireTestStartOverRefused(t, world, local, SidecarCodeStartOverNothingLost)
+	if local.GetSidecarId() == nil {
+		t.Fatal("a refused start over dropped the identity")
+	}
+	world.close(t, local)
+
+	world.keyStore.setMode(testKeyStoreLocked)
+	locked := world.openPhone(t)
+	awaitTestSidecarState(t, locked, sidecar.SidecarStateLocked, "")
+	requireTestStartOverRefused(t, world, locked, SidecarCodeStartOverLocked)
+	world.close(t, locked)
+	world.keyStore.setMode(testKeyStoreWorking)
+
+	world.keyStore.lose()
+	instanceLost := world.openPhone(t)
+	awaitTestSidecarState(t, instanceLost, sidecar.SidecarStateUnenrolled, sidecar.SidecarReasonKeystoreLost)
+	requireTestStartOverRefused(t, world, instanceLost, SidecarCodeStartOverInstanceLost)
+	world.close(t, instanceLost)
+
+	if result := world.startOver(t, instanceLost); result.Ok || result.Code != SidecarCodeStartOverNotReady {
+		t.Fatalf("a closed Sidecar's start over: %+v", result)
+	}
+}
+
+// The state files a start over would move or write. A running enrolled generation writes its keychain's records as its
+// token refreshes, through the backend's tmp directory, so keychain.ur is held to being there and those are left out.
+func (self *testStartOverWorld) startOverFiles(t *testing.T) map[string][]byte {
+	t.Helper()
+	files := self.stateFiles(t)
+	for name := range files {
+		switch {
+		case strings.HasPrefix(name, "tmp"+string(filepath.Separator)):
+			delete(files, name)
+		case filepath.Base(name) == "keychain.ur":
+			files[name] = nil
+		}
+	}
+	return files
+}
+
+// Fails unless the bound call refuses with code and leaves the state directory as it was.
+func requireTestStartOverRefused(t *testing.T, world *testStartOverWorld, local *Sidecar, code string) {
+	t.Helper()
+	before := world.startOverFiles(t)
+	result := world.startOver(t, local)
+	if result.Ok || result.Value != "" || result.Code != code || result.Message == "" {
+		t.Fatalf("the start over answered %+v, not %s", result, code)
+	}
+	requireSameTestStateFiles(t, before, world.startOverFiles(t))
+	if pending := local.instance.PendingStartOverNetworks(); len(pending) != 0 {
+		t.Fatalf("a refused start over left a network waiting: %+v", pending)
+	}
+}
+
+type testSidecarStartOverRemote struct {
+	sidecarBackend
+	calls atomic.Int64
+}
+
+func (self *testSidecarStartOverRemote) call(context.Context, string, any, bool, any) error {
+	self.calls.Add(1)
+	return errors.New("a start over must not reach control mode")
+}
+
+// The remote backend refuses with its own code and sends nothing to the daemon.
+func TestSidecarStartOverAsNewDeviceRefusedOnTheRemoteBackend(t *testing.T) {
+	remote := &testSidecarStartOverRemote{}
+	app := &Sidecar{ctx: t.Context(), remote: remote}
+	callback, results := testSidecarResultCallback()
+	app.StartOverAsNewDevice(callback)
+	var result *SidecarResult
+	select {
+	case result = <-results:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the start over did not answer")
+	}
+	if result.Ok || result.Value != "" || result.Code != SidecarCodeStartOverLocalOnly || result.Message != errSidecarRemoteStartOver.Error() {
+		t.Fatalf("the remote start over: %+v", result)
+	}
+	if calls := remote.calls.Load(); calls != 0 {
+		t.Fatalf("the remote start over made %d control calls", calls)
+	}
+}
+
+// Each of the core's refusals has its code, a wrapped one included, and an answer with neither result nor error is
+// not a success.
+func TestSidecarStartOverResultCodes(t *testing.T) {
+	for _, test := range []struct {
+		err  error
+		code string
+	}{
+		{sidecar.ErrSidecarStartOverNothingLost, SidecarCodeStartOverNothingLost},
+		{sidecar.ErrSidecarStoreLocked, SidecarCodeStartOverLocked},
+		{sidecar.ErrSidecarStoreFailed, SidecarCodeStartOverStoreFailed},
+		{sidecar.ErrSidecarKeystoreLost, SidecarCodeStartOverInstanceLost},
+		{sidecar.ErrSidecarRevoked, SidecarCodeStartOverRevoked},
+		{sidecar.ErrSidecarActMode, SidecarCodeStartOverRefused},
+		{sidecar.ErrSidecarClosed, SidecarCodeStartOverNotReady},
+		{fmt.Errorf("moving the network: %w", sidecar.ErrSidecarRevoked), SidecarCodeStartOverRevoked},
+		{context.Canceled, SidecarCodeStartOverRetry},
+		{nil, SidecarCodeStartOverRetry},
+	} {
+		result := sidecarStartOverResultOf(nil, test.err)
+		if result.Ok || result.Value != "" || result.Code != test.code || result.Message == "" {
+			t.Errorf("%v answered %+v, not %s", test.err, result, test.code)
+		}
+	}
+	oldSidecarId := sidecar.NewId()
+	result := sidecarStartOverResultOf(&sidecar.SidecarStartOverResult{NetworkId: sidecar.NewId(), OldSidecarId: oldSidecarId}, nil)
+	if !result.Ok || result.Value != oldSidecarId.String() || result.Code != "" {
+		t.Fatalf("a start over answered %+v", result)
+	}
+}

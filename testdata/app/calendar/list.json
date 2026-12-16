@@ -1,0 +1,21 @@
+{
+  "kind": "calendar_list",
+  "calendars": [
+    {
+      "label": "personal",
+      "host": "caldav.calendar.example",
+      "writable": true,
+      "default": true
+    }
+  ],
+  "events": [
+    {
+      "calendar": "personal",
+      "uid": "standup@calendar.example",
+      "title": "Standup",
+      "start": "2026-12-15T09:00:00Z",
+      "end": "2026-12-15T09:15:00Z",
+      "attendees": 3
+    }
+  ]
+}
