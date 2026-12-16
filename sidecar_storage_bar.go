@@ -31,20 +31,14 @@
 // network store holder's and a hosted store's in its grace (ST1, ST12). AddBarListener's listener hears each change of
 // Bar(), after a read, a storage event or an act, and at a countdown's or a grace's end; never an unchanged answer.
 //
-// Whether this device is an Owner's: locally the core's verified member scope (CaptureMemberTeamScope, the Team reads'
-// check: this device's consented, undated and unrevoked admission names the member) and that member's signed role;
-// read only while a line needs it. No answer reads as no Owner's, failing closed. No write queue, cache, credential or
-// identifier enters the answer.
+// Whether this device is an Owner's is the core's one rule, §7.9's "an Owner's device" in the newest verified config
+// (QD-1877): locally Sidecar.StorageOwnerDevice, remotely storage.status's owner_device; read only while a line needs
+// it. No answer reads as no Owner's, failing closed. No write queue, cache, credential or identifier enters the answer.
 //
-// Incomplete: a remote Bar() treats this device as no Owner's, so a desktop app shows no countdown, no hosted grace's
-// line and no network store holder's migration: ur daemon answers a member's role only for a member id the app's
-// sign-in names (team.read.scope), and no storage method answers it (question
-// sdk-ui-storage-bar-remote-owner-device). No migration row says its holder runs no app, so an island or an export
-// held elsewhere shows only on its holder (ST1's app-less holder, failing closed). The core raises no downgrade's or
-// lapse's migration yet (only a designation proposes one), so a grace shows no line until it does. The local Owner
-// read is the Team scope's check, which does not read §7.9's read_only and paired-device bits as "an Owner's device"
-// (storageGraceOwnerDevice) does; it gates a display, and every act checks its driver again in the core. Book().State's
-// and Inbox().Status's receiver (AN-16's Burner part) is not built here. The js leg has no Storage().
+// Incomplete: no migration row says its holder runs no app, so an island or an export held elsewhere shows only on its
+// holder (ST1's app-less holder, failing closed). The core raises no downgrade's or lapse's migration yet (only a
+// designation proposes one), so a grace shows no line until it does. Book().State's and Inbox().Status's receiver
+// (AN-16's Burner part) is not built here. The js leg has no Storage().
 package sdk
 
 import (
@@ -59,7 +53,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/urnetwork/sidecar"
-	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // Hears Bar() change: Bar answers anew. On a Go thread, so hop to the UI's.
@@ -606,36 +599,16 @@ func (self *SidecarStorage) readBarOwner(ctx context.Context, status *SidecarSto
 	return reader.ownerDevice(ctx)
 }
 
-// See sidecarStorageOwnerReader: the core's verified member scope names this device's member, and its signed role is
-// Owner (the file's header). False before enrollment, while the store is locked, and wherever the scope refuses.
+// See sidecarStorageOwnerReader: the core's answer (Sidecar.StorageOwnerDevice), false while no verified config stands.
 func (self *sidecarStorageLocalBackend) ownerDevice(ctx context.Context) bool {
-	identity := self.local.Identity()
-	replica := self.local.MemberReplica()
-	if identity == nil || replica == nil {
-		return false
-	}
-	client := replica.Config()
-	if client == nil {
-		return false
-	}
-	state := client.VerifiedState()
-	if state == nil {
-		return false
-	}
-	admission := state.Sidecar(identity.SidecarId)
-	if admission == nil || admission.MemberId == (sidecar.Id{}) {
-		return false
-	}
-	scope, err := self.local.CaptureMemberTeamScope(ctx, admission.MemberId)
-	if err != nil {
-		return false
-	}
-	role, known := scope.MemberRole(admission.MemberId)
-	return known && role == bridge.MemberRole_MEMBER_ROLE_OWNER && scope.Current()
+	return self.local.StorageOwnerDevice()
 }
 
-// See sidecarStorageOwnerReader: ur daemon answers no Owner role without the member id an app's sign-in names, so a
-// remote bar treats this device as no Owner's (the file's incomplete).
+// See sidecarStorageOwnerReader: storage.status's owner_device, a plain read; false where the daemon does not answer.
 func (self *sidecarStorageRemoteBackend) ownerDevice(ctx context.Context) bool {
-	return false
+	reply := &sidecarControlStorageReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageStatus, &sidecarControlStorageParams{Network: self.network()}, false, reply); err != nil {
+		return false
+	}
+	return reply.Refusal == nil && reply.OwnerDevice
 }

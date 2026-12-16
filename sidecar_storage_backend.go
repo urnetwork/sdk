@@ -98,6 +98,8 @@ type sidecarControlStorageFolderParams struct {
 type sidecarControlStorageReply struct {
 	Storage *sidecarControlEventStorage   `json:"storage,omitempty"`
 	Refusal *sidecarControlStorageRefusal `json:"refusal,omitempty"`
+	// storage.status alone: this device is an Owner's (QD-1877), which the bar reads (sidecar_storage_bar.go).
+	OwnerDevice bool `json:"owner_device,omitempty"`
 }
 
 // The status, or the refusal, or errSidecarStorageReply for neither.

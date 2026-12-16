@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -764,7 +765,7 @@ func TestSidecarStorageBarCountsDownForAnOwnerUntilItsEnd(t *testing.T) {
 }
 
 // ur daemon's storage.status and storage.migrations through a remote Storage(): the bar counts the daemon's migration,
-// and a remote device is no Owner's (the file's incomplete), so a holder's migration and a countdown show no line.
+// and the Owner lines show by storage.status's owner_device (QD-1877), asked only while a line needs it.
 func TestSidecarStorageBarReadsTheDaemonsMigrations(t *testing.T) {
 	storage, daemon := openTestStorageRemote(t)
 	migrationId, holderId, destinationId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
@@ -788,21 +789,58 @@ func TestSidecarStorageBarReadsTheDaemonsMigrations(t *testing.T) {
 	if got := storage.Bar(); got != `{"v":1,"kind":"moving","repos":1,"bytes":1200,"moved_bytes":400,"holder_name":"desk","destination_name":"nas","skipped_repos":[],"ends_at_millis":0}` {
 		t.Fatalf("the daemon's move: %s", got)
 	}
+	statusCalls := func() int {
+		count := 0
+		for _, call := range daemon.taken() {
+			if call.method == sidecar.DaemonMethodStorageStatus {
+				count += 1
+			}
+		}
+		return count
+	}
+	if statusCalls() != 1 {
+		t.Fatalf("the Owner role asked with no Owner line: %d status calls", statusCalls())
+	}
 
 	// the holder's migration and an enclave's countdown, which only an Owner's device shows
-	daemon.on(sidecar.DaemonMethodStorageStatus, &sidecar.DaemonStorageReply{Storage: sidecar.NewDaemonStorageState(&sidecar.SidecarStorageState{
+	endsAt := time.Now().Add(time.Hour)
+	enclave := &sidecar.SidecarStorageState{
 		Mode: "network", Holder: "enclave", HolderId: &destinationId, HolderEnclave: true, HolderProvider: "Test provider",
-		HolderEnd: time.Now().Add(time.Hour),
-	})})
-	daemon.on(sidecar.DaemonMethodStorageMigrations, &sidecar.DaemonStorageMigrationsReply{Migrations: []*sidecar.DaemonStorageMigration{{
+		HolderEnd: endsAt,
+	}
+	held := &sidecar.DaemonStorageMigrationsReply{Migrations: []*sidecar.DaemonStorageMigration{{
 		MigrationId: migrationId, Reason: "store_moved", State: "pending", Holder: &destinationId,
 		Source: sidecar.DaemonStorageStore{Mode: "network", HolderId: &destinationId, Name: "enclave"},
 		Repos:  []*sidecar.DaemonStorageMigrationRepo{{RepoId: sidecar.NewId(), Name: "notes", ByteCount: 400, Step: "inventoried"}},
-	}}})
+	}}}
+	readAs := func(owner bool) string {
+		t.Helper()
+		// the read's status, then the Owner read's
+		daemon.on(sidecar.DaemonMethodStorageStatus, &sidecar.DaemonStorageReply{Storage: sidecar.NewDaemonStorageState(enclave)},
+			&sidecar.DaemonStorageReply{Storage: sidecar.NewDaemonStorageState(enclave), OwnerDevice: owner})
+		daemon.on(sidecar.DaemonMethodStorageMigrations, held)
+		daemon.on(sidecar.DaemonMethodStoragePairings, pairings)
+		storage.read()
+		return storage.Bar()
+	}
+	if got := testStorageBarKind(t, readAs(false)); got != sidecarStorageBarNone {
+		t.Fatalf("a member's device: %s", storage.Bar())
+	}
+	if statusCalls() != 3 {
+		t.Fatalf("the Owner role not asked: %d status calls", statusCalls())
+	}
+	want := `{"v":1,"kind":"countdown","repos":0,"bytes":0,"moved_bytes":0,"holder_name":"Test provider","destination_name":"","skipped_repos":[],"ends_at_millis":` +
+		strconv.FormatInt(endsAt.UnixMilli(), 10) + `}`
+	if got := readAs(true); got != want {
+		t.Fatalf("an Owner's device: %s, want %s", got, want)
+	}
+	// a daemon that does not answer the role: no Owner's
+	daemon.on(sidecar.DaemonMethodStorageStatus, &sidecar.DaemonStorageReply{Storage: sidecar.NewDaemonStorageState(enclave)})
+	daemon.on(sidecar.DaemonMethodStorageMigrations, held)
 	daemon.on(sidecar.DaemonMethodStoragePairings, pairings)
 	storage.read()
 	if got := testStorageBarKind(t, storage.Bar()); got != sidecarStorageBarNone {
-		t.Fatalf("a remote device's Owner lines: %s", storage.Bar())
+		t.Fatalf("an unanswered Owner read: %s", storage.Bar())
 	}
 	for _, call := range daemon.taken() {
 		if !strings.HasPrefix(call.method, "storage.") || call.confirmed {
@@ -811,8 +849,8 @@ func TestSidecarStorageBarReadsTheDaemonsMigrations(t *testing.T) {
 	}
 }
 
-// The local backend: the core's Storage() answers the bar once it reads, none before enrollment, and the Owner read
-// answers no Owner's device while no verified member scope stands.
+// The local backend: the core's Storage() answers the bar once it reads, none before enrollment, and the Owner read,
+// the core's StorageOwnerDevice, answers no Owner's device while no verified config stands.
 func TestSidecarStorageBarLocalIsTheCores(t *testing.T) {
 	world := newTestSidecarWorld(t)
 	local := openTestStorageLocal(t, world)
