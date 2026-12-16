@@ -97,9 +97,9 @@ func testEnrolledPageSupportStore(t *testing.T) (*pageNetwork, string) {
 		if request.Method == http.MethodPost && request.URL.Path == "/sidecar/bind" {
 			status, body = http.StatusOK, `{"generation":1}`
 		}
-		return &http.Response{
-			StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)),
-		}, nil
+		// every answer names the group of the connection, as the lb's do, so the page's TLS group gate opens its keychain
+		header := http.Header{"Content-Type": {"application/json"}, sidecarworker.TlsGroupHeader: {sidecarworker.TlsGroupRequired}}
+		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
 	t.Cleanup(func() { http.DefaultTransport = previousTransport })
 	worker := testPageWorker(t)
