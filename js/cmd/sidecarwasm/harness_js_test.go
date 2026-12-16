@@ -349,7 +349,7 @@ func TestPageHarnessPromptRunsLocalProfile(t *testing.T) {
 			t.Errorf("the local profile has no %s on this leg", name)
 		}
 	}
-	part, err := newPageHarness(harness, pageHarnessEventPort{})
+	part, err := newPageHarness(harness, nil, pageHarnessEventPort{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestPageHarnessOperationsReachThePart(t *testing.T) {
 		t.Fatal("config_view reached a part")
 	}
 	harness, _, _ := newPageHarnessTest(t, nil, "")
-	part, err := newPageHarness(harness, pageHarnessEventPort{})
+	part, err := newPageHarness(harness, nil, pageHarnessEventPort{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,5 +411,12 @@ func TestPageHarnessOperationsReachThePart(t *testing.T) {
 	}
 	if reply := pageHarnessTestCall(t, entries, `{"id":"o1","op":"harness_prompt","agent":"x","text":"hi","origin":"unknown"}`, nil); reply["ok"] != false || reply["code"] != "invalid" {
 		t.Fatalf("a request naming an origin: %v", reply)
+	}
+	// harness_continue reaches the part too, which answers it unavailable with no continuer, and names no enclave
+	if reply := pageHarnessTestCall(t, entries, `{"id":"k1","op":"harness_continue","run":"`+sidecar.NewId().String()+`"}`, nil); reply["ok"] != false || reply["code"] != "unavailable" || reply["id"] != "k1" {
+		t.Fatalf("harness_continue with no continuer: %v", reply)
+	}
+	if reply := pageHarnessTestCall(t, entries, `{"id":"k2","op":"harness_continue","run":"`+sidecar.NewId().String()+`","enclave":"agents"}`, nil); reply["ok"] != false || reply["code"] != "invalid" {
+		t.Fatalf("harness_continue naming an enclave: %v", reply)
 	}
 }

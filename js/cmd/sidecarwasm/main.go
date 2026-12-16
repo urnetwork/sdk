@@ -43,6 +43,7 @@ package main
 import (
 	"context"
 	"errors"
+	"net/url"
 	"sync"
 
 	"github.com/urnetwork/sidecar"
@@ -84,6 +85,9 @@ type pageServiceUrls struct {
 	Sockets  string `json:"sockets"`
 	Dns      string `json:"dns"`
 	Platform string `json:"platform"`
+	// The compute broker's, https://<host>[:port] with no path, which the staged config names where the environment's
+	// host list names one (mmm's stage.mjs); empty for none, every remote model then unavailable on the page.
+	Compute string `json:"compute,omitempty"`
 }
 
 // What open answers: the opened network's state, ids as strings.
@@ -404,20 +408,35 @@ func (self *pageNetwork) search() (sidecarworker.WorkerSearch, error) {
 	return self.local, nil
 }
 
-// settings' service urls: urls where given, whole, else §18.9's table's.
+// Whether text is an https origin with no user, path, query or fragment, as the compute client takes a base.
+func pageBaseUrl(text string) bool {
+	parsed, err := url.Parse(text)
+	return err == nil && parsed.Scheme == "https" && parsed.Host != "" && parsed.User == nil && parsed.Path == "" &&
+		parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == ""
+}
+
+// settings' service urls: urls where given, whole, else §18.9's table's, the compute broker's where it names one.
 func applyPageServiceUrls(settings *sidecar.SidecarSettings, urls *pageServiceUrls) error {
 	if urls == nil {
 		list, err := sidecar.SidecarHostListV1()
 		if err != nil {
 			return err
 		}
-		return list.ApplyServiceUrls(settings)
+		if err := list.ApplyServiceUrls(settings); err != nil {
+			return err
+		}
+		applyPageComputeUrl(settings, list.ComputeUrl())
+		return nil
 	}
 	for _, serviceUrl := range []string{urls.Api, urls.Auth, urls.Evs, urls.Gkm, urls.Sockets, urls.Dns} {
 		if serviceUrl == "" {
 			return errors.New("an environment's urls name every service")
 		}
 	}
+	if urls.Compute != "" && !pageBaseUrl(urls.Compute) {
+		return errors.New("an environment's compute url is an https origin")
+	}
+	applyPageComputeUrl(settings, urls.Compute)
 	settings.ApiUrl = urls.Api
 	settings.AuthUrl = urls.Auth
 	settings.EvsUrl = urls.Evs

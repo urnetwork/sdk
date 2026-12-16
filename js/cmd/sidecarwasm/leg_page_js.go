@@ -13,8 +13,8 @@
 //
 // The network signs, seals and opens nothing until an answer named the browser's TLS group X25519MLKEM768 (§18.8's tls
 // row; owner decision 821's answer 4): newPageSidecar puts the network's gate (sidecarworker's TlsGroupGate) under
-// api's transport, which every service client of the Sidecar sends by, and holds the client generation and C4's
-// carrier behind it. The browser's fetch carries both Sidecar service requests and connect's out-of-band control
+// api's transport, which every service client of the Sidecar sends by, the compute broker's among them
+// (SidecarComputePlatform), and holds the client generation and C4's carrier behind it. The browser's fetch carries both Sidecar service requests and connect's out-of-band control
 // and egress mint requests through that transport. A browser hides WebSocket upgrade headers, so the carrier
 // waits for a verified fetch response before opening.
 
@@ -71,7 +71,7 @@ func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sid
 	}
 	gate, err := sidecarworker.NewTlsGroupGate(ctx, &sidecarworker.TlsGroupArgs{
 		ApiUrl:      settings.ApiUrl,
-		ServiceUrls: []string{settings.AuthUrl, settings.EvsUrl, settings.GkmUrl, settings.SocketsUrl, settings.DnsUrl},
+		ServiceUrls: pageTlsGroupServiceUrls(settings),
 		Transport:   transport,
 	})
 	if err != nil {
@@ -94,6 +94,29 @@ func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sid
 		return nil, nil, err
 	}
 	return local, gate, nil
+}
+
+// Puts the compute broker's base url in settings, a copy of their inference settings taking it: the Harness's remote
+// models, BAL and web search reach the broker through the gate (pageTlsGroupPlatform's ComputeTransport). Empty leaves
+// every remote model, enclave and web search unavailable while local inference runs on.
+func applyPageComputeUrl(settings *sidecar.SidecarSettings, computeUrl string) {
+	infer := sidecar.DefaultInferSettings()
+	if settings.Infer != nil {
+		copied := *settings.Infer
+		infer = &copied
+	}
+	infer.ComputeServiceUrl = computeUrl
+	settings.Infer = infer
+}
+
+// The hosts besides api whose answers the gate reads: the network's services, and the compute broker, which the
+// Harness's remote models, BAL and web search reach by the same fetch (pageTlsGroupPlatform's ComputeTransport).
+func pageTlsGroupServiceUrls(settings *sidecar.SidecarSettings) []string {
+	urls := []string{settings.AuthUrl, settings.EvsUrl, settings.GkmUrl, settings.SocketsUrl, settings.DnsUrl}
+	if settings.Infer != nil && settings.Infer.ComputeServiceUrl != "" {
+		urls = append(urls, settings.Infer.ComputeServiceUrl)
+	}
+	return urls
 }
 
 // The page leg's platform where no part set one: api over the browser's fetch, and no client generation.
@@ -128,9 +151,16 @@ type pageTlsGroupPlatform struct {
 }
 
 var _ sidecar.SidecarApiPlatform = (*pageTlsGroupPlatform)(nil)
+var _ sidecar.SidecarComputePlatform = (*pageTlsGroupPlatform)(nil)
 
 // See SidecarApiPlatform: the browser's fetch behind the gate.
 func (self *pageTlsGroupPlatform) ApiTransport() http.RoundTripper {
+	return self.transport
+}
+
+// See SidecarComputePlatform: the same fetch behind the gate, so the compute service client signs nothing for the
+// broker before an answer named X25519MLKEM768, and the broker's answers are read as api's are.
+func (self *pageTlsGroupPlatform) ComputeTransport() http.RoundTripper {
 	return self.transport
 }
 
