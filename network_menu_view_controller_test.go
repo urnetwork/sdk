@@ -226,6 +226,18 @@ type testingNetworkMenu struct {
 
 func newTestingNetworkMenu(t *testing.T, api *Api, source networkMenuListenersSource) *testingNetworkMenu {
 	t.Helper()
+	return newTestingNetworkMenuWithPrograms(t, api, source, nil)
+}
+
+// A controller over the stand-ins, with a Programs section when programs is
+// not nil.
+func newTestingNetworkMenuWithPrograms(
+	t *testing.T,
+	api *Api,
+	source networkMenuListenersSource,
+	programs networkMenuProgramsSection,
+) *testingNetworkMenu {
+	t.Helper()
 	clock := newTestingNetworkMenuClock()
 	settings := defaultNetworkMenuSettings()
 	settings.now = clock.now
@@ -237,7 +249,7 @@ func newTestingNetworkMenu(t *testing.T, api *Api, source networkMenuListenersSo
 		listenerReads: make(chan struct{}, 64),
 		asks:          make(chan []string, 64),
 	}
-	menu.vc = newNetworkMenuViewController(t.Context(), api, source, settings)
+	menu.vc = newNetworkMenuViewController(t.Context(), api, source, programs, settings)
 	menu.vc.testingAfterDevicesRead = func() {
 		menu.reads <- struct{}{}
 	}
@@ -471,7 +483,7 @@ func TestNetworkMenuOpeningExpiresFromFirstNotice(t *testing.T) {
 	settings.OpenRefreshInterval = 0
 	settings.now = clock.now
 	settings.after = clock.after
-	vc := newNetworkMenuViewController(t.Context(), api, nil, settings)
+	vc := newNetworkMenuViewController(t.Context(), api, nil, nil, settings)
 	t.Cleanup(vc.Close)
 
 	vc.MenuOpened()
@@ -1458,4 +1470,23 @@ func TestNetworkMenuListenersUnreadableListFails(t *testing.T) {
 	menu.vc.MenuOpened()
 	menu.asked(t)
 	connect.AssertEqual(t, menu.vc.GetSnapshot().ListenersState, NetworkMenuListenersFailed)
+}
+
+// With no programs section the snapshot says so, and carries no programs.
+func TestNetworkMenuProgramsUnavailableWithoutASection(t *testing.T) {
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	menu := newTestingNetworkMenu(t, api, nil)
+	unavailable := func(snapshot *NetworkMenuSnapshot) {
+		t.Helper()
+		if snapshot.ProgramsState != NetworkMenuProgramsUnavailable || snapshot.Programs == nil ||
+			snapshot.Programs.Len() != 0 || snapshot.ProgramOverflowCount != 0 {
+			t.Fatalf("a menu without a programs section showed programs: %+v", snapshot)
+		}
+	}
+	unavailable(menu.vc.GetSnapshot())
+	menu.vc.MenuOpened()
+	menu.read(t)
+	unavailable(menu.vc.GetSnapshot())
 }

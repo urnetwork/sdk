@@ -36,6 +36,13 @@ package sdk
 // ListenersRefreshMaxCount of them. The menu never acts: Label, Hide, Map,
 // Confirm and the disclosure stay the app's.
 //
+// The programs are D4's (network_menu_programs.go): the person's running
+// programs, and any that wait on them, from this device's Programs(), read at
+// each opening and at each change while open, and never while closed. Until a
+// programs section is set, ProgramsState is NetworkMenuProgramsUnavailable and
+// the menu has no Programs section. A row opens its program in the app (T14)
+// and "N more" opens the program list (T13); the menu acts on no program.
+//
 // Safe for concurrent use. Change listeners are called on a goroutine of the
 // controller's, in order, never with its lock held.
 
@@ -95,6 +102,36 @@ const (
 	NetworkMenuBadgeNoAddress   = "no_address"
 	NetworkMenuBadgeWaiting     = "waiting"
 	NetworkMenuBadgeOffline     = "offline"
+)
+
+const (
+	// Keep these untyped so gomobile exports them on every app platform.
+
+	// no programs section here: the menu has no Programs section
+	NetworkMenuProgramsUnavailable = "unavailable"
+	// no member is signed in on this device: the menu has no Programs
+	// section (DESIGN-UI D1)
+	NetworkMenuProgramsSignedOut = "signed_out"
+	// not read yet at this opening: "Loading"
+	NetworkMenuProgramsLoading = "loading"
+	// nothing runs and nothing waits on the person: "No programs running"
+	NetworkMenuProgramsEmpty = "empty"
+	// the programs could not be read: "Couldn't load your programs."
+	NetworkMenuProgramsFailed = "failed"
+	// the programs are shown
+	NetworkMenuProgramsShown = "shown"
+)
+
+const (
+	// Keep these untyped so gomobile exports them on every app platform.
+
+	// D4's groups in menu order: what waits on the person first, then the
+	// busy dot's states
+	NetworkMenuProgramGroupNeedsYou = "needs_you"
+	NetworkMenuProgramGroupWorking  = "working"
+	NetworkMenuProgramGroupWaiting  = "waiting"
+	NetworkMenuProgramGroupIdle     = "idle"
+	NetworkMenuProgramGroupOffline  = "offline"
 )
 
 // List's words (sidecar DESIGN-UI.md, the List shape). Format values.
@@ -253,6 +290,57 @@ func NewNetworkMenuListenerGroupList() *NetworkMenuListenerGroupList {
 	return &NetworkMenuListenerGroupList{exportedList: *newExportedList[*NetworkMenuListenerGroup]()}
 }
 
+// One program in the menu (DESIGN-UI D4): the numbers and states the app
+// words as `<dot> <name> — <words>`, its words the bar's ("12 of 20 · about 10
+// min left", "5 open"), with "needs you" where something waits. A menu shows
+// text, so there is no bar.
+type NetworkMenuProgram struct {
+	// what a click opens in the app (T14)
+	ProgramId string
+	// the program's name, which the menu shows as text alone
+	Name string
+	// its group, a NetworkMenuProgramGroup constant
+	Group string
+	// the busy dot: working, waiting, idle or offline
+	Busy string
+	// its runs running now
+	RunningRunCount int
+	// what waits on the person; positive puts it under Needs you
+	NeedsYouCount int
+	// when an agent of its run was last active, in unix epoch milliseconds; 0
+	// when none was seen active
+	LastActiveTime int64
+	// the bar's kind: steps, count, open_ended, or none for no goal, whose
+	// ProgressOpen counts the running agents; empty where no progress is known
+	ProgressKind string
+	// finished steps or units: done, failed and skipped
+	ProgressFinished int64
+	// of which failed
+	ProgressFailed int64
+	ProgressOpen   int64
+	ProgressTotal  int64
+	// a lone batch's unit, which the menu shows as text alone; may be empty
+	ProgressUnit string
+	// an open-ended goal's steps finished in the last 24 hours
+	ProgressDone24h    int
+	HasProgressDone24h bool
+	// the provider's rounded guess of the time left, for steps and counts
+	// while the run goes on
+	TimeLeftSeconds int64
+	HasTimeLeft     bool
+	// done, stopped, failed or ended once the run has ended; empty while it
+	// goes on
+	Ended string
+}
+
+type NetworkMenuProgramList struct {
+	exportedList[*NetworkMenuProgram]
+}
+
+func NewNetworkMenuProgramList() *NetworkMenuProgramList {
+	return &NetworkMenuProgramList{exportedList: *newExportedList[*NetworkMenuProgram]()}
+}
+
 // One readout of the menu.
 type NetworkMenuSnapshot struct {
 	// this device; nil before the devices are read, or when the api's
@@ -281,6 +369,15 @@ type NetworkMenuSnapshot struct {
 	ListenerGroups *NetworkMenuListenerGroupList
 	// entries past the cap, not listed
 	ListenerOverflowCount int
+
+	// a NetworkMenuPrograms constant
+	ProgramsState string
+	// the person's running programs and those that wait on them: Needs you
+	// first, then Working, Waiting, Idle and Offline, by name within each; at
+	// most 20, and empty unless ProgramsState is NetworkMenuProgramsShown
+	Programs *NetworkMenuProgramList
+	// programs past the cap, not listed: "N more", which opens the app at T13
+	ProgramOverflowCount int
 }
 
 // Receives every change of the snapshot.
@@ -300,6 +397,18 @@ type networkMenuListenersSource interface {
 	Refresh(sidecarId string) error
 	// calls changed at each change of what List answers, until the Sub closes
 	addChangeCallback(changed func()) Sub
+}
+
+// The menu's Programs section (network_menu_programs.go), which reads the
+// person's programs while the menu is open. Set before any opening and never
+// after.
+type networkMenuProgramsSection interface {
+	// Starts the opening's reads and returns at once. changed marks each
+	// readout the section applies; it takes the controller's lock.
+	opened(opening *networkMenuOpening, changed func())
+	// The section's readout. Called with the controller's lock held, so it
+	// takes no lock of the controller's.
+	readout() (state string, programs []*NetworkMenuProgram, overflowCount int)
 }
 
 // List's JSON, as the menu reads it (sidecar DESIGN-UI.md, the List shape).
@@ -442,6 +551,8 @@ type NetworkMenuViewController struct {
 
 	// the listeners, set before any opening and never after
 	listenersSource networkMenuListenersSource
+	// the programs, set before any opening and never after
+	programs networkMenuProgramsSection
 
 	stateLock sync.Mutex
 	// every change of the state below, which the publish loop delivers
@@ -478,13 +589,14 @@ type NetworkMenuViewController struct {
 // this device as the client its credential names. Nothing is read until the
 // menu opens (MenuOpened). The caller closes it; it ends with the api.
 func (self *Api) OpenNetworkMenuViewController() *NetworkMenuViewController {
-	return newNetworkMenuViewController(self.ctx, self, nil, defaultNetworkMenuSettings())
+	return newNetworkMenuViewController(self.ctx, self, nil, nil, defaultNetworkMenuSettings())
 }
 
 func newNetworkMenuViewController(
 	ctx context.Context,
 	api *Api,
 	listenersSource networkMenuListenersSource,
+	programs networkMenuProgramsSection,
 	settings *networkMenuSettings,
 ) *NetworkMenuViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
@@ -501,6 +613,7 @@ func newNetworkMenuViewController(
 		changeListeners: connect.NewCallbackList[NetworkMenuChangeListener](),
 		open:            connect.NewMonitorValue[*networkMenuOpening](nil),
 		listenersSource: listenersSource,
+		programs:        programs,
 		stateMonitor:    connect.NewMonitor(),
 		errorId:         NetworkMenuErrorNone,
 		listenersState:  listenersState,
@@ -513,8 +626,8 @@ func newNetworkMenuViewController(
 
 // MenuOpened says the menu opened. The devices are read if RefreshMinInterval
 // and any failure's backoff have passed since the last read, and the
-// listeners are read; while the menu stays open the devices are read every
-// OpenRefreshInterval. Returns at once.
+// listeners and the programs are read; while the menu stays open the devices
+// are read every OpenRefreshInterval. Returns at once.
 func (self *NetworkMenuViewController) MenuOpened() {
 	opening := func() *networkMenuOpening {
 		self.stateLock.Lock()
@@ -539,6 +652,16 @@ func (self *NetworkMenuViewController) MenuOpened() {
 			self.followListeners(opening)
 		})
 	}
+	if self.programs != nil {
+		self.programs.opened(opening, self.programsChanged)
+	}
+}
+
+// Marks a readout the programs section applied, for the publish loop.
+func (self *NetworkMenuViewController) programsChanged() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.changedWithLock()
 }
 
 // MenuClosed says the menu closed: nothing more is read until it opens again.
@@ -607,6 +730,15 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		}
 		listenerGroups.Add(&copiedGroup)
 	}
+	programsState := NetworkMenuProgramsUnavailable
+	programs := NewNetworkMenuProgramList()
+	programOverflowCount := 0
+	if self.programs != nil {
+		var rows []*NetworkMenuProgram
+		// the section's rows are new for each readout
+		programsState, rows, programOverflowCount = self.programs.readout()
+		programs.addAll(rows...)
+	}
 	return &NetworkMenuSnapshot{
 		ThisDevice:            thisDevice,
 		Peers:                 peers,
@@ -618,6 +750,9 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		ListenersState:        self.listenersState,
 		ListenerGroups:        listenerGroups,
 		ListenerOverflowCount: self.listenerOverflowCount,
+		ProgramsState:         programsState,
+		Programs:              programs,
+		ProgramOverflowCount:  programOverflowCount,
 	}
 }
 

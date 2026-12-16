@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -376,5 +377,344 @@ func TestNetworkMenuProgramsRejectsElapsedOpeningBeforeTimer(t *testing.T) {
 	case <-menuOpening.ctx.Done():
 	case <-time.After(testingScaled(30 * time.Second)):
 		t.Fatal("the menu timer did not retire the opening")
+	}
+}
+
+// A stand-in for the member's local Programs catalog: what List answers, and
+// the change callback of the one subscription open.
+type testingNetworkMenuProgramsSource struct {
+	stateLock      sync.Mutex
+	ownerCtx       context.Context
+	programs       []networkMenuProgramStatus
+	listErr        error
+	subscribeErr   error
+	listCount      int
+	subscribeCount int
+	subscription   *int
+	changed        func()
+	// one value at each subscription's close
+	closes chan struct{}
+}
+
+func newTestingNetworkMenuProgramsSource(ownerCtx context.Context, programs []networkMenuProgramStatus) *testingNetworkMenuProgramsSource {
+	return &testingNetworkMenuProgramsSource{ownerCtx: ownerCtx, programs: programs, closes: make(chan struct{}, 16)}
+}
+
+func (self *testingNetworkMenuProgramsSource) ownerContext() context.Context {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.ownerCtx
+}
+
+func (self *testingNetworkMenuProgramsSource) list(ctx context.Context) ([]networkMenuProgramStatus, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.listCount++
+	if self.listErr != nil {
+		return nil, self.listErr
+	}
+	return slices.Clone(self.programs), nil
+}
+
+func (self *testingNetworkMenuProgramsSource) subscribe(changed func()) (Sub, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.subscribeErr != nil {
+		return nil, self.subscribeErr
+	}
+	self.subscribeCount++
+	subscription := new(int)
+	self.subscription, self.changed = subscription, changed
+	return newSub(func() {
+		func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			if self.subscription == subscription {
+				self.subscription, self.changed = nil, nil
+			}
+		}()
+		self.closes <- struct{}{}
+	}), nil
+}
+
+// Sets what List answers, then tells the open subscription, if any.
+func (self *testingNetworkMenuProgramsSource) change(programs []networkMenuProgramStatus, listErr error) {
+	changed := func() func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.programs, self.listErr = programs, listErr
+		return self.changed
+	}()
+	if changed != nil {
+		changed()
+	}
+}
+
+func (self *testingNetworkMenuProgramsSource) counts() (listCount int, subscribeCount int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.listCount, self.subscribeCount
+}
+
+func (self *testingNetworkMenuProgramsSource) closed(t *testing.T) {
+	t.Helper()
+	select {
+	case <-self.closes:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("the programs subscription did not close")
+	}
+}
+
+// A controller with a Programs section over the stand-in. Each read and each
+// wait of the section is the test's.
+type testingNetworkMenuProgramsMenu struct {
+	*testingNetworkMenu
+	source       *testingNetworkMenuProgramsSource
+	programReads chan struct{}
+	programWaits chan chan time.Time
+}
+
+func newTestingNetworkMenuProgramsMenu(t *testing.T, source *testingNetworkMenuProgramsSource) *testingNetworkMenuProgramsMenu {
+	t.Helper()
+	api := newTestingNetworkMenuApi(t, NewId(), testingNetworkMenuNetworkJwt)
+	server := &testingNetworkMenuServer{}
+	server.install(t, api)
+	menu := &testingNetworkMenuProgramsMenu{
+		source:       source,
+		programReads: make(chan struct{}, 64),
+		programWaits: make(chan chan time.Time, 64),
+	}
+	programs := newNetworkMenuPrograms(source)
+	programs.testingAfterRead = func() {
+		menu.programReads <- struct{}{}
+	}
+	programs.after = func(time.Duration) <-chan time.Time {
+		wait := make(chan time.Time, 1)
+		menu.programWaits <- wait
+		return wait
+	}
+	menu.testingNetworkMenu = newTestingNetworkMenuWithPrograms(t, api, nil, programs)
+	return menu
+}
+
+// waits for one read of the programs to be applied or dropped
+func (self *testingNetworkMenuProgramsMenu) programsRead(t *testing.T) {
+	t.Helper()
+	select {
+	case <-self.programReads:
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("no read of the programs finished")
+	}
+}
+
+// lets the read after a change start, once the section waits for it
+func (self *testingNetworkMenuProgramsMenu) releaseRead(t *testing.T) {
+	t.Helper()
+	select {
+	case wait := <-self.programWaits:
+		wait <- time.Time{}
+	case <-time.After(testingScaled(30 * time.Second)):
+		t.Fatal("a change did not wait to be read")
+	}
+}
+
+func (self *testingNetworkMenuProgramsMenu) shown(t *testing.T, message string, count int) *NetworkMenuSnapshot {
+	t.Helper()
+	return self.listener.until(t, message, func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsShown && snapshot.Programs.Len() == count
+	})
+}
+
+func testingNetworkMenuProgramIds(programs *NetworkMenuProgramList) []string {
+	ids := []string{}
+	for _, program := range programs.getAll() {
+		ids = append(ids, program.ProgramId)
+	}
+	return ids
+}
+
+// The menu reads the catalog when it opens and after each change while it
+// stays open, at most once a ReadMinInterval, and shows D4's rows in order
+// with the numbers and states the app words; closed, it reads nothing and
+// shows nothing.
+func TestNetworkMenuProgramsReadsWhileOpen(t *testing.T) {
+	lastActive := time.Date(2026, 12, 1, 11, 59, 0, 0, time.UTC)
+	timeLeft := int64(600)
+	done24h := 3
+	building := networkMenuProgramStatus{
+		programId: sidecar.Id{1}, name: "Builds", runningRunCount: 1, busy: sidecar.AgentStateWorking, lastActive: lastActive,
+		progress: &sidecar.AgentWorkProgress{
+			Kind: sidecar.AgentWorkProgressSteps, Done: 10, Failed: 1, Skipped: 1, Open: 8, Total: 20, TimeLeftS: &timeLeft,
+		},
+	}
+	archive := networkMenuProgramStatus{programId: sidecar.Id{2}, name: "Archive", busy: sidecar.AgentStateIdle, needsYouCount: 1}
+	finished := networkMenuProgramStatus{programId: sidecar.Id{3}, name: "Finished", busy: sidecar.AgentStateIdle}
+	crawler := networkMenuProgramStatus{
+		programId: sidecar.Id{4}, name: "crawler", runningRunCount: 2, busy: sidecar.AgentStateWaiting,
+		progress: &sidecar.AgentWorkProgress{Kind: sidecar.AgentWorkProgressOpenEnded, Open: 5, Done24h: &done24h},
+	}
+	source := newTestingNetworkMenuProgramsSource(t.Context(), []networkMenuProgramStatus{building, archive, finished, crawler})
+	menu := newTestingNetworkMenuProgramsMenu(t, source)
+
+	if snapshot := menu.vc.GetSnapshot(); snapshot.ProgramsState != NetworkMenuProgramsLoading || snapshot.Programs.Len() != 0 {
+		t.Fatalf("a menu not yet opened showed programs: %+v", snapshot)
+	}
+	if listCount, subscribeCount := source.counts(); listCount != 0 || subscribeCount != 0 {
+		t.Fatal("a closed menu read the programs")
+	}
+
+	menu.vc.MenuOpened()
+	menu.programsRead(t)
+	snapshot := menu.shown(t, "the opening did not show the programs", 3)
+	want := []string{archive.programId.String(), building.programId.String(), crawler.programId.String()}
+	if got := testingNetworkMenuProgramIds(snapshot.Programs); !slices.Equal(got, want) || snapshot.ProgramOverflowCount != 0 {
+		t.Fatalf("D4 order: got %v with %d more, want %v", got, snapshot.ProgramOverflowCount, want)
+	}
+	needsYou, working, waiting := snapshot.Programs.Get(0), snapshot.Programs.Get(1), snapshot.Programs.Get(2)
+	if needsYou.Group != NetworkMenuProgramGroupNeedsYou || needsYou.Busy != string(sidecar.AgentStateIdle) ||
+		needsYou.NeedsYouCount != 1 || needsYou.Name != "Archive" || needsYou.ProgressKind != "" || needsYou.LastActiveTime != 0 {
+		t.Fatalf("the program that needs you: %+v", needsYou)
+	}
+	if working.Group != NetworkMenuProgramGroupWorking || working.Busy != string(sidecar.AgentStateWorking) ||
+		working.RunningRunCount != 1 || working.LastActiveTime != lastActive.UnixMilli() ||
+		working.ProgressKind != string(sidecar.AgentWorkProgressSteps) || working.ProgressFinished != 12 ||
+		working.ProgressFailed != 1 || working.ProgressOpen != 8 || working.ProgressTotal != 20 ||
+		!working.HasTimeLeft || working.TimeLeftSeconds != 600 || working.Ended != "" {
+		t.Fatalf("the working program's words: %+v", working)
+	}
+	if waiting.Group != NetworkMenuProgramGroupWaiting || waiting.RunningRunCount != 2 ||
+		waiting.ProgressKind != string(sidecar.AgentWorkProgressOpenEnded) || waiting.ProgressOpen != 5 ||
+		!waiting.HasProgressDone24h || waiting.ProgressDone24h != 3 || waiting.HasTimeLeft {
+		t.Fatalf("the open-ended program's words: %+v", waiting)
+	}
+	if listCount, subscribeCount := source.counts(); listCount != 1 || subscribeCount != 1 {
+		t.Fatalf("the opening read %d times over %d subscriptions", listCount, subscribeCount)
+	}
+
+	finished.runningRunCount, finished.busy = 1, sidecar.AgentStateWorking
+	source.change([]networkMenuProgramStatus{building, archive, finished, crawler}, nil)
+	source.change([]networkMenuProgramStatus{building, archive, finished, crawler}, nil)
+	menu.releaseRead(t)
+	menu.programsRead(t)
+	snapshot = menu.shown(t, "a change did not reach the open menu", 4)
+	if got := testingNetworkMenuProgramIds(snapshot.Programs); got[2] != finished.programId.String() {
+		t.Fatalf("the changed program is not among the working ones by name: %v", got)
+	}
+	if listCount, _ := source.counts(); listCount != 2 {
+		t.Fatalf("two changes in a burst read %d times in all", listCount)
+	}
+
+	menu.vc.MenuClosed()
+	source.closed(t)
+	source.change([]networkMenuProgramStatus{archive}, nil)
+	if listCount, subscribeCount := source.counts(); listCount != 2 || subscribeCount != 1 {
+		t.Fatalf("the closed menu read again: %d reads, %d subscriptions", listCount, subscribeCount)
+	}
+	if snapshot := menu.vc.GetSnapshot(); snapshot.ProgramsState != NetworkMenuProgramsLoading || snapshot.Programs.Len() != 0 {
+		t.Fatalf("the closed menu kept its programs: %+v", snapshot)
+	}
+
+	menu.vc.MenuOpened()
+	menu.programsRead(t)
+	snapshot = menu.shown(t, "the next opening did not read again", 1)
+	if listCount, subscribeCount := source.counts(); listCount != 3 || subscribeCount != 2 ||
+		snapshot.Programs.Get(0).ProgramId != archive.programId.String() {
+		t.Fatalf("the next opening: %d reads, %d subscriptions, %+v", listCount, subscribeCount, snapshot.Programs.Get(0))
+	}
+}
+
+// Past 20 programs the menu says how many more there are, for "N more".
+func TestNetworkMenuProgramsCountsTheMore(t *testing.T) {
+	programs := []networkMenuProgramStatus{}
+	for i := 1; i <= 23; i++ {
+		programs = append(programs, networkMenuProgramStatus{
+			programId: sidecar.Id{byte(i)}, name: fmt.Sprintf("Program %02d", i), runningRunCount: 1, busy: sidecar.AgentStateIdle,
+		})
+	}
+	source := newTestingNetworkMenuProgramsSource(t.Context(), programs)
+	menu := newTestingNetworkMenuProgramsMenu(t, source)
+	menu.vc.MenuOpened()
+	menu.programsRead(t)
+	snapshot := menu.shown(t, "the programs were not shown", 20)
+	if snapshot.ProgramOverflowCount != 3 || snapshot.Programs.Get(19).Name != "Program 20" {
+		t.Fatalf("past the cap: %d more, last %+v", snapshot.ProgramOverflowCount, snapshot.Programs.Get(19))
+	}
+}
+
+// A failed read shows the failure until a read succeeds, and then tells
+// nothing; with nothing running and nothing waiting the menu says so.
+func TestNetworkMenuProgramsFailsUntilARead(t *testing.T) {
+	running := networkMenuProgramStatus{programId: sidecar.Id{1}, name: "Running", runningRunCount: 1, busy: sidecar.AgentStateWorking}
+	idle := networkMenuProgramStatus{programId: sidecar.Id{2}, name: "Idle", busy: sidecar.AgentStateIdle}
+	source := newTestingNetworkMenuProgramsSource(t.Context(), nil)
+	source.listErr = errors.New("synthetic catalog failure")
+	menu := newTestingNetworkMenuProgramsMenu(t, source)
+
+	menu.vc.MenuOpened()
+	menu.programsRead(t)
+	menu.listener.until(t, "the failed read was not shown", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsFailed && snapshot.Programs.Len() == 0
+	})
+
+	source.change([]networkMenuProgramStatus{running, idle}, nil)
+	menu.releaseRead(t)
+	menu.programsRead(t)
+	menu.shown(t, "a read after the failure did not show the programs", 1)
+
+	source.change(nil, errors.New("synthetic catalog failure"))
+	menu.releaseRead(t)
+	menu.programsRead(t)
+	if snapshot := menu.vc.GetSnapshot(); snapshot.ProgramsState != NetworkMenuProgramsShown || snapshot.Programs.Len() != 1 {
+		t.Fatalf("a failed read replaced what was shown: %+v", snapshot)
+	}
+
+	source.change([]networkMenuProgramStatus{idle}, nil)
+	menu.releaseRead(t)
+	menu.programsRead(t)
+	menu.listener.until(t, "the empty catalog was not shown", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsEmpty && snapshot.Programs.Len() == 0
+	})
+}
+
+// A subscription the catalog refuses shows the failure and reads nothing.
+func TestNetworkMenuProgramsFailsWithoutASubscription(t *testing.T) {
+	source := newTestingNetworkMenuProgramsSource(t.Context(), nil)
+	source.subscribeErr = errors.New("synthetic subscription failure")
+	menu := newTestingNetworkMenuProgramsMenu(t, source)
+	menu.vc.MenuOpened()
+	menu.programsRead(t)
+	menu.listener.until(t, "the refused subscription was not shown", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsFailed
+	})
+	if listCount, _ := source.counts(); listCount != 0 {
+		t.Fatalf("the menu read %d times without a subscription", listCount)
+	}
+}
+
+// Signed out, the menu has no Programs section: an opening reads nothing, and
+// a sign-out while the menu is open ends its subscription and its rows.
+func TestNetworkMenuProgramsSignedOut(t *testing.T) {
+	ownerCtx, signOut := context.WithCancel(t.Context())
+	defer signOut()
+	running := networkMenuProgramStatus{programId: sidecar.Id{1}, name: "Running", runningRunCount: 1, busy: sidecar.AgentStateWorking}
+	source := newTestingNetworkMenuProgramsSource(ownerCtx, []networkMenuProgramStatus{running})
+	menu := newTestingNetworkMenuProgramsMenu(t, source)
+
+	menu.vc.MenuOpened()
+	menu.programsRead(t)
+	menu.shown(t, "the signed-in opening did not show the programs", 1)
+	signOut()
+	source.closed(t)
+	menu.listener.until(t, "the sign-out did not end the Programs section", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsSignedOut && snapshot.Programs.Len() == 0
+	})
+
+	menu.vc.MenuClosed()
+	menu.vc.MenuOpened()
+	menu.listener.until(t, "a signed-out opening showed a Programs section", func(snapshot *NetworkMenuSnapshot) bool {
+		return snapshot.ProgramsState == NetworkMenuProgramsSignedOut
+	})
+	if listCount, subscribeCount := source.counts(); listCount != 1 || subscribeCount != 1 {
+		t.Fatalf("signed out, the menu read again: %d reads, %d subscriptions", listCount, subscribeCount)
 	}
 }

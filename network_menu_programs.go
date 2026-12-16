@@ -4,15 +4,19 @@ package sdk
 
 // Projects the signed-in person's program status for the desktop menu (D4).
 // The view takes complete readouts from an authorized source for one opening.
-// The program id addresses T14, and a positive overflow opens T13.
+// The program id addresses T14, and a positive overflow opens T13. The
+// controller's Programs section (networkMenuPrograms) reads the source at
+// each opening and after each change while the menu stays open.
 
 import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -20,11 +24,15 @@ import (
 type networkMenuProgramsSettings struct {
 	// D4's maximum number of rows before the overflow item.
 	ProgramMaxCount int
+	// The least time from the start of one read to the start of the next
+	// while the menu stays open, so a burst of changes is one read.
+	ReadMinInterval time.Duration
 }
 
-// D4 leaves further programs to the full Programs screen.
+// D4 leaves further programs to the full Programs screen. Reads follow
+// Subscribe's pace, at most twice a second (UI-27).
 func defaultNetworkMenuProgramsSettings() networkMenuProgramsSettings {
-	return networkMenuProgramsSettings{ProgramMaxCount: 20}
+	return networkMenuProgramsSettings{ProgramMaxCount: 20, ReadMinInterval: 500 * time.Millisecond}
 }
 
 // D4's groups in menu order. Needs you takes precedence over busy state.
@@ -71,6 +79,7 @@ type networkMenuProgramProgress struct {
 type networkMenuProgramRow struct {
 	programId       sidecar.Id
 	name            string
+	group           networkMenuProgramGroup
 	runningRunCount int
 	busy            sidecar.AgentState
 	lastActive      time.Time
@@ -167,6 +176,7 @@ func networkMenuProgramsFrom(
 		rows = append(rows, networkMenuProgramRow{
 			programId:       program.programId,
 			name:            program.name,
+			group:           ranked.group,
 			runningRunCount: program.runningRunCount,
 			busy:            program.busy,
 			lastActive:      program.lastActive,
@@ -340,4 +350,215 @@ func (self *networkMenuProgramsView) snapshot() networkMenuProgramsSnapshot {
 	snapshot := self.readout
 	snapshot.rows = slices.Clone(snapshot.rows)
 	return snapshot
+}
+
+// What the menu reads of the person's programs (DESIGN-UI D4): this device's
+// local Programs() catalog, through its List and its Subscribe, never its
+// acts. Both are local reads, so a program running on another device shows as
+// this device already knows it (Q-UI-94).
+type networkMenuProgramsSource interface {
+	// The signed-in member's lifetime on this device. It ends at sign-out,
+	// which retires the opening and leaves the section signed out. Called
+	// with the controller's lock held, so it takes no lock of the
+	// controller's.
+	ownerContext() context.Context
+	// Every program of the member's local catalog with its status, read at
+	// the opening and again after each change. Program ids are unique.
+	list(ctx context.Context) ([]networkMenuProgramStatus, error)
+	// Calls changed at each change of a program's status until the Sub
+	// closes. The opening subscribes before its first read, so a change at
+	// admission reaches that read or a later one.
+	subscribe(changed func()) (Sub, error)
+}
+
+// The controller's Programs section: one view over one source, read only
+// while the menu is open. Safe for concurrent use.
+type networkMenuPrograms struct {
+	source   networkMenuProgramsSource
+	settings networkMenuProgramsSettings
+	view     networkMenuProgramsView
+	// the order within a group
+	compareNames func(a, b string) int
+	// the wait before a read within ReadMinInterval of the last: time.After,
+	// replaced only by tests
+	after func(timeout time.Duration) <-chan time.Time
+
+	// Called after each read has been applied or dropped, and after a failed
+	// subscription; tests only, set before any opening.
+	testingAfterRead func()
+}
+
+func newNetworkMenuPrograms(source networkMenuProgramsSource) *networkMenuPrograms {
+	return &networkMenuPrograms{
+		source:   source,
+		settings: defaultNetworkMenuProgramsSettings(),
+		// the order the menu's device rows use
+		compareNames: func(a, b string) int {
+			return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+		},
+		after: time.After,
+	}
+}
+
+// Starts the opening's reads on a goroutine of their own and returns at once.
+// changed marks each readout this applies.
+func (self *networkMenuPrograms) opened(menu *networkMenuOpening, changed func()) {
+	ownerCtx := self.source.ownerContext()
+	opening := self.view.open(menu, ownerCtx)
+	if opening == nil {
+		if ownerCtx == nil || ownerCtx.Err() != nil {
+			// no member is signed in here: D1 has no Programs section
+			self.view.close(true)()
+			changed()
+		}
+		return
+	}
+	changed()
+	go connect.HandleError(func() {
+		self.follow(opening, ownerCtx, changed)
+	})
+}
+
+// Subscribes, then reads at the opening and after each change, at most once a
+// ReadMinInterval, until the opening ends. A failed read shows "Couldn't load
+// your programs." until a read succeeds; after that a failed read tells
+// nothing, as Subscribe's own failed reads tell nothing.
+func (self *networkMenuPrograms) follow(
+	opening *networkMenuProgramsOpening,
+	ownerCtx context.Context,
+	changed func(),
+) {
+	defer func() {
+		if ownerCtx.Err() != nil {
+			// sign-out retired the opening: the section ends signed out
+			changed()
+		}
+	}()
+	wake := make(chan struct{}, 1)
+	subscription, err := self.source.subscribe(func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		if self.view.update(opening, networkMenuProgramsSnapshot{state: networkMenuProgramsFailed}) {
+			changed()
+		}
+		if self.testingAfterRead != nil {
+			self.testingAfterRead()
+		}
+		return
+	}
+	if rejected := self.view.attach(opening, subscription); rejected != nil {
+		rejected.Close()
+		return
+	}
+	read := false
+	for {
+		readTime := opening.menu.now()
+		programs, err := self.source.list(opening.ctx)
+		applied := opening.active()
+		if err == nil || !read {
+			snapshot := networkMenuProgramsSnapshot{state: networkMenuProgramsFailed}
+			if err == nil {
+				snapshot = networkMenuProgramsFrom(programs, self.compareNames)
+				read = true
+			}
+			applied = self.view.update(opening, snapshot)
+			if applied {
+				changed()
+			}
+		}
+		if self.testingAfterRead != nil {
+			self.testingAfterRead()
+		}
+		if !applied {
+			return
+		}
+		select {
+		case <-opening.ctx.Done():
+			return
+		case <-wake:
+		}
+		// changes within ReadMinInterval of the last read wait out the rest,
+		// so they come to one read
+		if rest := self.settings.ReadMinInterval - opening.menu.now().Sub(readTime); 0 < rest {
+			select {
+			case <-opening.ctx.Done():
+				return
+			case <-self.after(rest):
+			}
+		}
+	}
+}
+
+// The section's readout, as the snapshot carries it. A closed menu shows
+// nothing, and its next opening reads first.
+func (self *networkMenuPrograms) readout() (state string, programs []*NetworkMenuProgram, overflowCount int) {
+	snapshot := self.view.snapshot()
+	switch snapshot.state {
+	case networkMenuProgramsSignedOut:
+		return NetworkMenuProgramsSignedOut, nil, 0
+	case networkMenuProgramsClosed:
+		if ownerCtx := self.source.ownerContext(); ownerCtx == nil || ownerCtx.Err() != nil {
+			return NetworkMenuProgramsSignedOut, nil, 0
+		}
+		return NetworkMenuProgramsLoading, nil, 0
+	case networkMenuProgramsLoading:
+		return NetworkMenuProgramsLoading, nil, 0
+	case networkMenuProgramsEmpty:
+		return NetworkMenuProgramsEmpty, nil, 0
+	case networkMenuProgramsShown:
+		programs = make([]*NetworkMenuProgram, 0, len(snapshot.rows))
+		for _, row := range snapshot.rows {
+			programs = append(programs, networkMenuProgramOf(row))
+		}
+		return NetworkMenuProgramsShown, programs, snapshot.overflowCount
+	default:
+		return NetworkMenuProgramsFailed, nil, 0
+	}
+}
+
+// A row as the app words it.
+func networkMenuProgramOf(row networkMenuProgramRow) *NetworkMenuProgram {
+	program := &NetworkMenuProgram{
+		ProgramId:          row.programId.String(),
+		Name:               row.name,
+		Group:              networkMenuProgramGroupId(row.group),
+		Busy:               string(row.busy),
+		RunningRunCount:    row.runningRunCount,
+		NeedsYouCount:      row.needsYouCount,
+		ProgressKind:       string(row.progress.kind),
+		ProgressFinished:   row.progress.finished,
+		ProgressFailed:     row.progress.failed,
+		ProgressOpen:       row.progress.open,
+		ProgressTotal:      row.progress.total,
+		ProgressUnit:       row.progress.unit,
+		ProgressDone24h:    row.progress.done24h,
+		HasProgressDone24h: row.progress.hasDone24h,
+		TimeLeftSeconds:    row.progress.timeLeftS,
+		HasTimeLeft:        row.progress.hasTimeLeft,
+		Ended:              string(row.progress.ended),
+	}
+	if !row.lastActive.IsZero() {
+		program.LastActiveTime = row.lastActive.UnixMilli()
+	}
+	return program
+}
+
+// A group as the snapshot names it.
+func networkMenuProgramGroupId(group networkMenuProgramGroup) string {
+	switch group {
+	case networkMenuProgramNeedsYou:
+		return NetworkMenuProgramGroupNeedsYou
+	case networkMenuProgramWorking:
+		return NetworkMenuProgramGroupWorking
+	case networkMenuProgramWaiting:
+		return NetworkMenuProgramGroupWaiting
+	case networkMenuProgramIdle:
+		return NetworkMenuProgramGroupIdle
+	default:
+		return NetworkMenuProgramGroupOffline
+	}
 }
