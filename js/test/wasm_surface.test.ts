@@ -561,7 +561,11 @@ test("api error kind declarations match WASM runtime keys", () => {
   assert.match(apiError, /jsApiErrorKindKey\s+= "apiErrorKind"/);
   assert.match(apiError, /jsApiErrorRetryAfterMillisKey\s+= "retryAfterMillis"/);
 
-  const goKinds = [...source("../../api_error_kind.go").matchAll(/^\tApiErrorKind\w+\s+=\s+"(\w+)"$/gm)]
+  // Release preparation moves the Go SDK to the major-version directory
+  // named by the JS module's dependency.
+  const sdkMajor = source("../go.mod").match(/^\s*github\.com\/urnetwork\/sdk\/(v\d+)\s+/m)?.[1];
+  const sdkSource = sdkMajor ? `../../${sdkMajor}/api_error_kind.go` : "../../api_error_kind.go";
+  const goKinds = [...source(sdkSource).matchAll(/^\tApiErrorKind\w+\s+=\s+"(\w+)"$/gm)]
     .map((match) => match[1])
     .sort();
   const union = source("../src/api_error_kind.ts").match(/export type ApiErrorKind = ([^;]+);/)?.[1] || "";
