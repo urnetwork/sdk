@@ -3359,6 +3359,27 @@ func (self *cAdapterSidecarMailInboxListener) OnInboxChanged() {
 	C.urnet_invoke_sidecar_mail_inbox(self.cbOnInboxChanged, self.userData)
 }
 
+type cAdapterSidecarMailPlaceCallback struct {
+	cbResult C.urnet_sidecar_mail_place_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSidecarMailPlaceCallback) Result(result *sdk.SidecarMailPlace, errParam error) {
+	defer cgoGuard("urnet_sidecar_mail_place_cb")
+	result_ := cJson(result, "urnet_sidecar_mail_place_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_sidecar_mail_place(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSidecarModelsListener struct {
 	cbModelsChanged C.urnet_sidecar_models_cb
 	userData        unsafe.Pointer
@@ -28440,6 +28461,20 @@ func urnet_sidecar_mail_get_aliases(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_sidecar_mail_get_aliases")
+}
+
+//export urnet_sidecar_mail_get_mail_place
+func urnet_sidecar_mail_get_mail_place(self C.uint64_t, callback_result C.urnet_sidecar_mail_place_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_sidecar_mail_get_mail_place")
+	self_, ok := resolveHandle[*sdk.SidecarMail](uint64(self), "urnet_sidecar_mail_get_mail_place")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SidecarMailPlaceCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSidecarMailPlaceCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetMailPlace(callback_)
 }
 
 //export urnet_sidecar_mail_get_one_time_codes

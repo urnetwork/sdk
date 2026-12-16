@@ -909,6 +909,10 @@ inline constexpr const char* SidecarIndexerUnreachable = "unreachable";
 inline constexpr int64_t SidecarKeyStoreFailed = 0;
 inline constexpr int64_t SidecarKeyStoreLocked = 4;
 inline constexpr int64_t SidecarKeyStoreOk = 1;
+inline constexpr const char* SidecarMailPlaceElsewhere = "elsewhere";
+inline constexpr const char* SidecarMailPlaceOff = "off";
+inline constexpr const char* SidecarMailPlacePaired = "paired";
+inline constexpr const char* SidecarMailPlaceStore = "store";
 inline constexpr const char* SidecarPushPlatformApns = "apns";
 inline constexpr const char* SidecarPushPlatformFcm = "fcm";
 inline constexpr const char* SidecarReceiverCoverageForegroundOnly = "foreground-only";
@@ -1717,6 +1721,7 @@ struct SidecarForwardSecret;
 struct SidecarHistory;
 struct SidecarHistoryVersion;
 struct SidecarIndexer;
+struct SidecarMailPlace;
 struct SidecarNetworkDisclosure;
 struct SidecarOneTimeCode;
 struct SidecarOneTimeCodes;
@@ -5515,6 +5520,18 @@ struct SidecarIndexer {
 	std::optional<IdList> served_repo_ids;
 };
 
+struct SidecarMailPlace {
+	bool ok{};
+	std::optional<std::string> mode;
+	std::optional<std::string> receiver_id;
+	std::optional<std::string> receiver_client_id;
+	std::optional<std::string> receiver;
+	bool receiver_online{};
+	std::optional<int64_t> offline_since_millis;
+	std::optional<std::string> code;
+	std::optional<std::string> message;
+};
+
 struct SidecarNetworkDisclosure {
 	std::string id{};
 	std::optional<int32_t> version;
@@ -7653,6 +7670,8 @@ inline void to_json(nlohmann::json& j, const SidecarHistoryVersion& v);
 inline void from_json(const nlohmann::json& j, SidecarHistoryVersion& v);
 inline void to_json(nlohmann::json& j, const SidecarIndexer& v);
 inline void from_json(const nlohmann::json& j, SidecarIndexer& v);
+inline void to_json(nlohmann::json& j, const SidecarMailPlace& v);
+inline void from_json(const nlohmann::json& j, SidecarMailPlace& v);
 inline void to_json(nlohmann::json& j, const SidecarNetworkDisclosure& v);
 inline void from_json(const nlohmann::json& j, SidecarNetworkDisclosure& v);
 inline void to_json(nlohmann::json& j, const SidecarOneTimeCode& v);
@@ -24927,6 +24946,79 @@ inline void from_json(const nlohmann::json& j, SidecarIndexer& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarMailPlace& v) {
+	j = nlohmann::json::object();
+	j["ok"] = v.ok;
+	if (v.mode) {
+		j["mode"] = *v.mode;
+	}
+	if (v.receiver_id) {
+		j["receiver_id"] = *v.receiver_id;
+	}
+	if (v.receiver_client_id) {
+		j["receiver_client_id"] = *v.receiver_client_id;
+	}
+	if (v.receiver) {
+		j["receiver"] = *v.receiver;
+	}
+	j["receiver_online"] = v.receiver_online;
+	if (v.offline_since_millis) {
+		j["offline_since_millis"] = *v.offline_since_millis;
+	}
+	if (v.code) {
+		j["code"] = *v.code;
+	}
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarMailPlace& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("ok"); it != j.end() && !it->is_null()) {
+		it->get_to(v.ok);
+	}
+	if (auto it = j.find("mode"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.mode = std::move(tmp);
+	}
+	if (auto it = j.find("receiver_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.receiver_id = std::move(tmp);
+	}
+	if (auto it = j.find("receiver_client_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.receiver_client_id = std::move(tmp);
+	}
+	if (auto it = j.find("receiver"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.receiver = std::move(tmp);
+	}
+	if (auto it = j.find("receiver_online"); it != j.end() && !it->is_null()) {
+		it->get_to(v.receiver_online);
+	}
+	if (auto it = j.find("offline_since_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.offline_since_millis = std::move(tmp);
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarNetworkDisclosure& v) {
 	j = nlohmann::json::object();
 	j["id"] = v.id;
@@ -31769,6 +31861,7 @@ struct SidecarListenersListener {
 };
 using SidecarMailBookListener = std::function<void()>;
 using SidecarMailInboxListener = std::function<void()>;
+using SidecarMailPlaceCallback = std::function<void(std::optional<SidecarMailPlace> result, std::optional<std::string> err_param)>;
 using SidecarModelsListener = std::function<void()>;
 using SidecarModelsPullListener = std::function<void(std::string status_json)>;
 using SidecarOneTimeCodesCallback = std::function<void(std::optional<SidecarOneTimeCodes> result, std::optional<std::string> err_param)>;
@@ -33902,6 +33995,7 @@ public:
 	void checkSend(const std::optional<SidecarDraft>& draft, SidecarSendCheckCallback callback) const;
 	void createBurner(const std::string& site, SidecarBurnerCallback callback) const;
 	std::optional<SidecarAliasList> getAliases() const;
+	void getMailPlace(SidecarMailPlaceCallback callback) const;
 	void getOneTimeCodes(int64_t since_millis, SidecarOneTimeCodesCallback callback) const;
 	std::string getReceiverCoverage() const;
 	void getSendResult(const std::string& send_id, SidecarSendResultCallback callback) const;
@@ -40135,6 +40229,42 @@ inline void oneshot_sidecar_mail_inbox(void* user_data) {
 	auto* f = static_cast<SidecarMailInboxListener*>(user_data);
 	try {
 		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_mail_place(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarMailPlaceCallback*>(user_data);
+	try {
+		std::optional<SidecarMailPlace> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarMailPlace>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_mail_place(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarMailPlaceCallback*>(user_data);
+	try {
+		std::optional<SidecarMailPlace> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarMailPlace>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -52372,6 +52502,10 @@ inline std::optional<SidecarAliasList> SidecarMail::getAliases() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<SidecarAliasList>(r_s->c_str());
+}
+inline void SidecarMail::getMailPlace(SidecarMailPlaceCallback callback) const {
+	auto* callback_fn = callback ? new SidecarMailPlaceCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_mail_get_mail_place(handle(), callback_fn ? &detail::oneshot_sidecar_mail_place : nullptr, callback_fn);
 }
 inline void SidecarMail::getOneTimeCodes(int64_t since_millis, SidecarOneTimeCodesCallback callback) const {
 	auto* callback_fn = callback ? new SidecarOneTimeCodesCallback(std::move(callback)) : nullptr;

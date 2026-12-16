@@ -351,6 +351,8 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarCleanupList", "SidecarAccessRequest",
 		// SidecarMail's send capability (SDK-M9-01)
 		"SidecarSendCheck", "SidecarSendResult", "SidecarSendDomain", "SidecarSendDomainList",
+		// SidecarMail's place on Community (D-SDK-41; STORAGE-814.md T63)
+		"SidecarMailPlace",
 		// SidecarSearch's (SDK-M10-01), and its indexer list (SDK-M10-03)
 		"SidecarSearchQuery", "SidecarSearchHit", "SidecarSearchHitList", "SidecarSearchProgress", "SidecarSearchStatus", "SidecarIndexer",
 		"SidecarIndexerList",

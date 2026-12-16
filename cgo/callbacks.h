@@ -443,6 +443,8 @@ typedef void (*urnet_sidecar_mail_book_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_book(urnet_sidecar_mail_book_cb cb, void* user_data);
 typedef void (*urnet_sidecar_mail_inbox_cb)(void* user_data);
 void urnet_invoke_sidecar_mail_inbox(urnet_sidecar_mail_inbox_cb cb, void* user_data);
+typedef void (*urnet_sidecar_mail_place_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_sidecar_mail_place(urnet_sidecar_mail_place_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_models_cb)(void* user_data);
 void urnet_invoke_sidecar_models(urnet_sidecar_models_cb cb, void* user_data);
 typedef void (*urnet_sidecar_models_pull_cb)(void* user_data, const char* status_json);
