@@ -34056,6 +34056,7 @@ public:
 	Sub addListener(SidecarRemoteHarnessesListener listener) const;
 	std::string attach(const std::string& harness, const std::string& session_id) const;
 	std::string list() const;
+	std::string listForMember(const std::string& expected_member_id) const;
 	void manage(const std::string& harness) const;
 };
 
@@ -53094,6 +53095,14 @@ inline std::string SidecarRemoteHarnesses::attach(const std::string& harness, co
 inline std::string SidecarRemoteHarnesses::list() const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_remote_harnesses_list(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
+inline std::string SidecarRemoteHarnesses::listForMember(const std::string& expected_member_id) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_remote_harnesses_list_for_member(handle(), expected_member_id.c_str(), &err_c);
 	if (err_c) {
 		detail::throwError(err_c);
 	}
