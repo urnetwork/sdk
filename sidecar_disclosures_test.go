@@ -16,7 +16,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -594,6 +596,186 @@ func TestSidecarDisclosureShownRemote(t *testing.T) {
 	calls = daemon.taken()[before:]
 	if len(calls) != 1 || calls[0].method != sidecarControlMethodDisclosureAckShown || listener.told() != 2 {
 		t.Fatalf("an older daemon caused fallback or a notice: %+v", calls)
+	}
+}
+
+// A callback that can signal the test as soon as it begins.
+type testDisclosuresPolicyListener func()
+
+// Signals the test when a disclosure callback runs.
+func (self testDisclosuresPolicyListener) DisclosuresChanged() {
+	self()
+}
+
+// A policy wake survives a racing baseline and a transient read error, while a changed authority starts fresh.
+func TestSidecarDisclosuresListenerOnPolicyAcceptance(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	noticed := make(chan struct{}, 8)
+	requests := make(chan chan *sidecar.ComputeDisclosurePolicySnapshot)
+	sub := &sidecarDisclosuresSubscription{ctx: ctx, wake: make(chan struct{}, 1),
+		listener: testDisclosuresPolicyListener(func() { noticed <- struct{}{} })}
+	read := func(ctx context.Context) (*sidecar.ComputeDisclosurePolicySnapshot, error) {
+		reply := make(chan *sidecar.ComputeDisclosurePolicySnapshot, 1)
+		select {
+		case requests <- reply:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		select {
+		case snapshot := <-reply:
+			if snapshot == nil {
+				return nil, errors.New("the test policy read is temporarily unavailable")
+			}
+			return snapshot, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	done := make(chan struct{})
+	var acceptances atomic.Pointer[sidecarDisclosureAcceptance]
+	var rejectRead atomic.Bool
+	settings := &sidecarDisclosureSettings{PolicyReadRetryDelay: time.Millisecond}
+	go func() {
+		defer close(done)
+		sub.followPolicy(read, func(snapshot *sidecar.ComputeDisclosurePolicySnapshot) bool {
+			return snapshot.Generation == 2 && !rejectRead.Swap(false)
+		}, acceptances.Load, nil, 0, settings.PolicyReadRetryDelay)
+	}()
+	nextRequest := func() chan *sidecar.ComputeDisclosurePolicySnapshot {
+		t.Helper()
+		select {
+		case reply := <-requests:
+			return reply
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the subscription did not ask for the policy")
+			return nil
+		}
+	}
+	snapshot := func(device byte, generation int64, version uint64) *sidecar.ComputeDisclosurePolicySnapshot {
+		return &sidecar.ComputeDisclosurePolicySnapshot{NetworkId: sidecar.Id{1}, SidecarId: sidecar.Id{device},
+			Generation: generation, PolicyVersion: version}
+	}
+	wantNotice := func() {
+		t.Helper()
+		select {
+		case <-noticed:
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("no newer-policy callback")
+		}
+	}
+	initial := nextRequest()
+	// An accept arrives while the initial answer is in flight. The baseline stays silent and the wake is retained.
+	sub.wakePolicy()
+	initial <- snapshot(1, 2, 3)
+	nextRequest() <- snapshot(1, 2, 8)
+	wantNotice()
+	sub.wakePolicy()
+	nextRequest() <- snapshot(1, 2, 8)
+	sub.wakePolicy()
+	nextRequest() <- snapshot(1, 1, 9)
+	sub.wakePolicy()
+	nextRequest() <- snapshot(2, 2, 10)
+	sub.wakePolicy()
+	afterPair := nextRequest()
+	if len(noticed) != 0 {
+		t.Fatal("a duplicate, old generation, or new authority's baseline triggered a callback")
+	}
+	afterPair <- snapshot(2, 2, 10)
+	// The verified version was already the new authority's silent baseline when its acceptance event arrived.
+	acceptances.Store(&sidecarDisclosureAcceptance{networkId: sidecar.Id{1}, sidecarId: sidecar.Id{2}, generation: 2})
+	sub.wakePolicy()
+	nextRequest() <- snapshot(2, 2, 10)
+	wantNotice()
+	acceptances.Store(&sidecarDisclosureAcceptance{networkId: sidecar.Id{1}, sidecarId: sidecar.Id{2}, generation: 2})
+	sub.wakePolicy()
+	nextRequest() <- snapshot(2, 2, 10)
+	sub.wakePolicy()
+	settled := nextRequest()
+	if len(noticed) != 0 {
+		t.Fatal("the same verified version notified twice")
+	}
+	settled <- nil
+	// The worker retries both an I/O failure and a rejected current-selection check without another wake.
+	rejected := nextRequest()
+	rejectRead.Store(true)
+	rejected <- snapshot(2, 2, 12)
+	nextRequest() <- snapshot(2, 2, 12)
+	wantNotice()
+	sub.wakePolicy()
+	parked := nextRequest()
+	cancel()
+	parked <- snapshot(2, 2, 13)
+	select {
+	case <-done:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the subscription stayed open")
+	}
+	if len(noticed) != 0 {
+		t.Fatal("a policy reply triggered a callback after closing")
+	}
+}
+
+// A listener's first acceptance prompts a read even if the in-flight read began before enrollment and failed.
+func TestLocalDisclosureListenerSeesFirstPolicyAfterEnrollment(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	entered := make(chan struct{})
+	releaseRead := make(chan struct{})
+	release := sync.OnceFunc(func() { close(releaseRead) })
+	defer release()
+	noticed := make(chan struct{}, 2)
+	done := make(chan struct{})
+	var events sidecarLocalDisclosureEvents
+	settings := &sidecarDisclosureSettings{PolicyReadRetryDelay: 8 * testSidecarTimeout}
+	sub := &sidecarDisclosuresSubscription{ctx: ctx, wake: make(chan struct{}, 1),
+		listener: testDisclosuresPolicyListener(func() { noticed <- struct{}{} })}
+	var initialRead bool
+	read := func(ctx context.Context) (*sidecar.ComputeDisclosurePolicySnapshot, error) {
+		if !initialRead {
+			initialRead = true
+			close(entered)
+			select {
+			case <-releaseRead:
+				return nil, errors.New("the first policy read began before enrollment")
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return &sidecar.ComputeDisclosurePolicySnapshot{
+			NetworkId: sidecar.Id{1}, SidecarId: sidecar.Id{2}, Generation: 1, PolicyVersion: 3,
+		}, nil
+	}
+	go func() {
+		defer close(done)
+		sub.followPolicy(read, func(snapshot *sidecar.ComputeDisclosurePolicySnapshot) bool { return snapshot.Generation == 1 },
+			events.currentAcceptance, nil, 0, settings.PolicyReadRetryDelay)
+	}()
+	select {
+	case <-entered:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the local subscription did not start a policy read")
+	}
+	for _, event := range []sidecar.SidecarEvent{
+		{Kind: sidecar.SidecarEventState, State: sidecar.SidecarStateOffline, Generation: 1},
+		{Kind: sidecar.SidecarEventComputePolicyChanged, Generation: 1},
+		{Kind: sidecar.SidecarEventState, State: sidecar.SidecarStateOnline, Generation: 1},
+	} {
+		if events.receive(event) {
+			sub.wakePolicy()
+		}
+	}
+	release()
+	select {
+	case <-noticed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the subscription did not read the first accepted policy before the retry timer")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the local subscription stayed open")
 	}
 }
 
