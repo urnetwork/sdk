@@ -2,8 +2,10 @@ package sdk
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -78,6 +80,77 @@ func (self *LocalState) setExtenders(stateBytes []byte) error {
 		return nil
 	}
 	return os.WriteFile(path, stateBytes, LocalStorageFilePermissions)
+}
+
+// The prefix of the temporary file a streamed write of the directory envelope
+// goes to before it replaces `.extenders` (setExtendersStream).
+const extenderStoreTempFilePrefix = extenderStoreFileName + ".tmp-"
+
+// Replaces the stored directory envelope with what `write` writes, atomically:
+// `write` writes a temporary file beside it, private to this user, which is
+// synced and renamed over `.extenders` only once `write` has returned nil. A
+// write that fails, or a process killed mid-write -- the iOS packet tunnel
+// extension under jetsam -- leaves the previous envelope whole, where
+// os.WriteFile had already truncated it. A failed write removes its temporary
+// file; one a killed write left behind is removed by a later write once it is
+// older than `staleTempTimeout`, which no write in flight ever is. An envelope
+// of no bytes removes the file, as setExtenders does.
+func (self *LocalState) setExtendersStream(write func(io.Writer) error, staleTempTimeout time.Duration) error {
+	path := filepath.Join(self.localStorageDir, extenderStoreFileName)
+	if matches, err := filepath.Glob(filepath.Join(self.localStorageDir, extenderStoreTempFilePrefix+"*")); err == nil {
+		staleBefore := time.Now().Add(-staleTempTimeout)
+		for _, match := range matches {
+			if info, err := os.Lstat(match); err == nil && info.Mode().IsRegular() && info.ModTime().Before(staleBefore) {
+				os.Remove(match)
+			}
+		}
+	}
+	temp, err := os.CreateTemp(self.localStorageDir, extenderStoreTempFilePrefix+"*")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	renamed := false
+	defer func() {
+		temp.Close()
+		if !renamed {
+			os.Remove(tempPath)
+		}
+	}()
+	if err := temp.Chmod(LocalStorageFilePermissions); err != nil {
+		return err
+	}
+	if err := write(temp); err != nil {
+		return err
+	}
+	info, err := temp.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() == 0 {
+		os.Remove(path)
+		return nil
+	}
+	if err := temp.Sync(); err != nil {
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		return err
+	}
+	renamed = true
+	// the directory sync makes the rename itself durable; a directory handle
+	// cannot be synced on Windows, and the rename has committed either way, so
+	// it is best effort (writeAuthStateLocked)
+	if runtime.GOOS != "windows" {
+		if directory, err := os.Open(self.localStorageDir); err == nil {
+			directory.Sync()
+			directory.Close()
+		}
+	}
+	return nil
 }
 
 // The persisted gossip mode. Unset, unreadable or unknown all read as auto,
@@ -364,16 +437,43 @@ func GetExtenderStoreReadOnly() bool {
 	return extenderStoreReadOnly.Load()
 }
 
-// localStateExtenderStore implements connect.ExtenderDirectoryStore over the
-// dot file above, so a connect.ExtenderDirectory persists across restarts.
-// Mirrors localStatePriorsStore's shape.
+// localStateExtenderStore implements connect.ExtenderDirectoryStreamStore over
+// the dot file above, so a connect.ExtenderDirectory persists across restarts.
+// A directory writes it through SaveStream, which holds no copy of the
+// envelope and replaces the file atomically; Save stays for a caller that has
+// the bytes. Mirrors localStatePriorsStore's shape.
 type localStateExtenderStore struct {
 	localState *LocalState
+	settings   *localStateExtenderStoreSettings
+}
+
+type localStateExtenderStoreSettings struct {
+	// A temporary file of a streamed write older than this is one a write that
+	// never finished left behind -- a process killed mid-write -- and the next
+	// write removes it (setExtendersStream). A write in flight lasts at most
+	// seconds; the default, an hour, is the age at which the auth state's
+	// temporary files are judged stale too (cleanupAuthStateTempsLocked).
+	// <= 0 removes every temporary file the next write finds.
+	StaleTempTimeout time.Duration
+}
+
+func defaultLocalStateExtenderStoreSettings() *localStateExtenderStoreSettings {
+	return &localStateExtenderStoreSettings{
+		StaleTempTimeout: time.Hour,
+	}
 }
 
 func newLocalStateExtenderStore(localState *LocalState) *localStateExtenderStore {
-	return &localStateExtenderStore{localState: localState}
+	return &localStateExtenderStore{
+		localState: localState,
+		settings:   defaultLocalStateExtenderStoreSettings(),
+	}
 }
+
+// The directory writes the store as a stream when it can (connect's
+// ExtenderDirectoryStreamStore), so this checks the signature where nothing
+// else would.
+var _ connect.ExtenderDirectoryStreamStore = (*localStateExtenderStore)(nil)
 
 func (self *localStateExtenderStore) Load() ([]byte, error) {
 	return self.localState.getExtenders()
@@ -387,6 +487,16 @@ func (self *localStateExtenderStore) Save(stateBytes []byte) error {
 		return nil
 	}
 	return self.localState.setExtenders(stateBytes)
+}
+
+// What the directory writes each save through: the envelope streamed into a
+// temporary file that replaces `.extenders` only whole (setExtendersStream).
+// A read-only process writes nothing and calls nothing, as Save.
+func (self *localStateExtenderStore) SaveStream(write func(io.Writer) error) error {
+	if GetExtenderStoreReadOnly() {
+		return nil
+	}
+	return self.localState.setExtendersStream(write, self.settings.StaleTempTimeout)
 }
 
 // The persisted extender identity key (B1). Phase 6 reuses the same file as
