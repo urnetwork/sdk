@@ -226,6 +226,7 @@ module URnetwork
       callback :urnet_sidecar_one_time_codes_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_presence_signer_get_attestation_cb, [:pointer], :pointer
       callback :urnet_sidecar_presence_signer_sign_with_presence_cb, [:pointer, :string], :pointer
+      callback :urnet_sidecar_program_status_cb, [:pointer, :string], :void
       callback :urnet_sidecar_programs_cb, [:pointer, :string], :void
       callback :urnet_sidecar_recovery_result_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_remote_harnesses_cb, [:pointer, :string], :void
@@ -1856,10 +1857,13 @@ module URnetwork
       attach_function :urnet_sidecar_models_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_add_listener, [:uint64, :urnet_sidecar_programs_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_programs_favorite, [:uint64, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_programs_items, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_list, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_run, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_show, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_status, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_stop, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_programs_subscribe, [:uint64, :string, :urnet_sidecar_program_status_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener, [:uint64, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_attach, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_list, [:uint64, :pointer], :pointer, blocking: true
