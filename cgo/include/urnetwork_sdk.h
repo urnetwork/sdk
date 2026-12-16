@@ -1653,6 +1653,8 @@ typedef void (*urnet_sidecar_models_cb)(void* user_data);
 typedef void (*urnet_sidecar_models_pull_cb)(void* user_data, const char* status_json);
 /* SidecarOneTimeCodesCallback */
 typedef void (*urnet_sidecar_one_time_codes_cb)(void* user_data, const char* result_json, const char* err_param);
+/* SidecarOtherDeviceInvalidationListener */
+typedef void (*urnet_sidecar_other_device_invalidation_cb)(void* user_data);
 /* SidecarPairingCallback */
 typedef void (*urnet_sidecar_pairing_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SidecarPairingListCallback */
@@ -3398,6 +3400,7 @@ char* urnet_sidecar_network_disclosures(uint64_t self, char** out_error);
 uint64_t urnet_sidecar_new_harness(uint64_t self, const char* settings_json, char** out_error);
 bool urnet_sidecar_open_disclosure(uint64_t self, const char* id, char** out_error);
 bool urnet_sidecar_open_disclosure_shown(uint64_t self, const char* id, int64_t version, int64_t revision, const char* locale, char** out_error);
+uint64_t urnet_sidecar_open_other_device_reader(uint64_t self, uint64_t api, const char* expected_network_id, const char* expected_member_id, const char* expected_sidecar_id, char** out_error);
 uint64_t urnet_sidecar_open_ssh(uint64_t self, const char* host, const char* user, int64_t cols, int64_t rows, urnet_sidecar_ssh_cb listener_on_event, void* listener_user_data, char** out_error);
 uint64_t urnet_sidecar_programs(uint64_t self);
 void urnet_sidecar_recover_with_code(uint64_t self, const uint8_t* words, int32_t words_len, urnet_sidecar_recovery_result_cb callback_result, void* callback_user_data);
@@ -3659,6 +3662,23 @@ char* urnet_sidecar_models_recommended(uint64_t self, char** out_error);
 bool urnet_sidecar_models_remove(uint64_t self, const char* name, char** out_error);
 bool urnet_sidecar_models_set_settings(uint64_t self, const char* change_json, char** out_error);
 char* urnet_sidecar_models_settings(uint64_t self, char** out_error);
+
+/* ----- SidecarOtherDeviceInventory ----- */
+
+char* urnet_sidecar_other_device_inventory_get_devices(uint64_t self, char** out_error);
+
+/* ----- SidecarOtherDeviceReader ----- */
+
+uint64_t urnet_sidecar_other_device_reader_add_invalidation_listener(uint64_t self, urnet_sidecar_other_device_invalidation_cb listener_other_device_reader_invalidated, void* listener_user_data);
+void urnet_sidecar_other_device_reader_close(uint64_t self);
+char* urnet_sidecar_other_device_reader_get_acting_sidecar_id(uint64_t self);
+uint64_t urnet_sidecar_other_device_reader_get_devices(uint64_t self, char** out_error);
+bool urnet_sidecar_other_device_reader_is_active(uint64_t self);
+uint64_t urnet_sidecar_other_device_reader_preview_revoke_device(uint64_t self, uint64_t inventory, const char* target_id, const char* reason, int64_t lost_at_millis, int64_t since_n, char** out_error);
+
+/* ----- SidecarOtherDeviceReview ----- */
+
+char* urnet_sidecar_other_device_review_get_plan(uint64_t self, char** out_error);
 
 /* ----- SidecarPairings ----- */
 

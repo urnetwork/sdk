@@ -3555,6 +3555,16 @@ func (self *cAdapterSidecarOneTimeCodesCallback) Result(result *sdk.SidecarOneTi
 	}
 }
 
+type cAdapterSidecarOtherDeviceInvalidationListener struct {
+	cbOtherDeviceReaderInvalidated C.urnet_sidecar_other_device_invalidation_cb
+	userData                       unsafe.Pointer
+}
+
+func (self *cAdapterSidecarOtherDeviceInvalidationListener) OtherDeviceReaderInvalidated() {
+	defer cgoGuard("urnet_sidecar_other_device_invalidation_cb")
+	C.urnet_invoke_sidecar_other_device_invalidation(self.cbOtherDeviceReaderInvalidated, self.userData)
+}
+
 type cAdapterSidecarPairingCallback struct {
 	cbResult C.urnet_sidecar_pairing_cb
 	userData unsafe.Pointer
@@ -26859,6 +26869,32 @@ func urnet_sidecar_open_disclosure_shown(self C.uint64_t, id *C.char, version C.
 	return C.bool(true)
 }
 
+//export urnet_sidecar_open_other_device_reader
+func urnet_sidecar_open_other_device_reader(self C.uint64_t, api C.uint64_t, expectedNetworkId *C.char, expectedMemberId *C.char, expectedSidecarId *C.char, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_open_other_device_reader")
+	self_, ok := resolveHandle[*sdk.Sidecar](uint64(self), "urnet_sidecar_open_other_device_reader")
+	if !ok {
+		return 0
+	}
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_sidecar_open_other_device_reader")
+		if !ok {
+			return 0
+		}
+	}
+	r0, err := self_.OpenOtherDeviceReader(api_, goString(expectedNetworkId), goString(expectedMemberId), goString(expectedSidecarId))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_sidecar_open_ssh
 func urnet_sidecar_open_ssh(self C.uint64_t, host *C.char, user *C.char, cols C.int64_t, rows C.int64_t, listener_on_event C.urnet_sidecar_ssh_cb, listener_user_data unsafe.Pointer, outError **C.char) C.uint64_t {
 	defer cgoGuard("urnet_sidecar_open_ssh")
@@ -29832,6 +29868,133 @@ func urnet_sidecar_models_settings(self C.uint64_t, outError **C.char) *C.char {
 		return nil
 	}
 	return cString(string(r0))
+}
+
+//export urnet_sidecar_other_device_inventory_get_devices
+func urnet_sidecar_other_device_inventory_get_devices(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_other_device_inventory_get_devices")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceInventory](uint64(self), "urnet_sidecar_other_device_inventory_get_devices")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.GetDevices()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_other_device_inventory_get_devices")
+}
+
+//export urnet_sidecar_other_device_reader_add_invalidation_listener
+func urnet_sidecar_other_device_reader_add_invalidation_listener(self C.uint64_t, listener_other_device_reader_invalidated C.urnet_sidecar_other_device_invalidation_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_other_device_reader_add_invalidation_listener")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceReader](uint64(self), "urnet_sidecar_other_device_reader_add_invalidation_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.SidecarOtherDeviceInvalidationListener
+	if listener_other_device_reader_invalidated != nil {
+		listener_ = &cAdapterSidecarOtherDeviceInvalidationListener{cbOtherDeviceReaderInvalidated: listener_other_device_reader_invalidated, userData: listener_user_data}
+	}
+	r0 := self_.AddInvalidationListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_other_device_reader_close
+func urnet_sidecar_other_device_reader_close(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_other_device_reader_close")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceReader](uint64(self), "urnet_sidecar_other_device_reader_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_sidecar_other_device_reader_get_acting_sidecar_id
+func urnet_sidecar_other_device_reader_get_acting_sidecar_id(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_sidecar_other_device_reader_get_acting_sidecar_id")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceReader](uint64(self), "urnet_sidecar_other_device_reader_get_acting_sidecar_id")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetActingSidecarId()
+	return cId(r0)
+}
+
+//export urnet_sidecar_other_device_reader_get_devices
+func urnet_sidecar_other_device_reader_get_devices(self C.uint64_t, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_other_device_reader_get_devices")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceReader](uint64(self), "urnet_sidecar_other_device_reader_get_devices")
+	if !ok {
+		return 0
+	}
+	r0, err := self_.GetDevices()
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_other_device_reader_is_active
+func urnet_sidecar_other_device_reader_is_active(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_sidecar_other_device_reader_is_active")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceReader](uint64(self), "urnet_sidecar_other_device_reader_is_active")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.IsActive()
+	return C.bool(r0)
+}
+
+//export urnet_sidecar_other_device_reader_preview_revoke_device
+func urnet_sidecar_other_device_reader_preview_revoke_device(self C.uint64_t, inventory C.uint64_t, targetId *C.char, reason *C.char, lostAtMillis C.int64_t, sinceN C.int64_t, outError **C.char) C.uint64_t {
+	defer cgoGuard("urnet_sidecar_other_device_reader_preview_revoke_device")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceReader](uint64(self), "urnet_sidecar_other_device_reader_preview_revoke_device")
+	if !ok {
+		return 0
+	}
+	var inventory_ *sdk.SidecarOtherDeviceInventory
+	if inventory != 0 {
+		var ok bool
+		inventory_, ok = resolveHandle[*sdk.SidecarOtherDeviceInventory](uint64(inventory), "urnet_sidecar_other_device_reader_preview_revoke_device")
+		if !ok {
+			return 0
+		}
+	}
+	r0, err := self_.PreviewRevokeDevice(inventory_, goId(targetId, "urnet_sidecar_other_device_reader_preview_revoke_device"), goString(reason), int64(lostAtMillis), int64(sinceN))
+	if err != nil {
+		setErrorOut(outError, err)
+		return 0
+	}
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_sidecar_other_device_review_get_plan
+func urnet_sidecar_other_device_review_get_plan(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_other_device_review_get_plan")
+	self_, ok := resolveHandle[*sdk.SidecarOtherDeviceReview](uint64(self), "urnet_sidecar_other_device_review_get_plan")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.GetPlan()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_sidecar_other_device_review_get_plan")
 }
 
 //export urnet_sidecar_pairings_candidates

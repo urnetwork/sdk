@@ -232,6 +232,7 @@ pub type urnet_sidecar_migration_list_cb = Option<unsafe extern "C" fn(*mut c_vo
 pub type urnet_sidecar_models_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_models_pull_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_one_time_codes_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_sidecar_other_device_invalidation_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_pairing_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_pairing_list_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_presence_signer_get_attestation_cb = Option<unsafe extern "C" fn(*mut c_void) -> *mut c_char>;
@@ -1708,6 +1709,7 @@ pub struct Raw {
     pub urnet_sidecar_new_harness: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> u64,
     pub urnet_sidecar_open_disclosure: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_open_disclosure_shown: unsafe extern "C" fn(u64, *const c_char, i64, i64, *const c_char, *mut *mut c_char) -> bool,
+    pub urnet_sidecar_open_other_device_reader: unsafe extern "C" fn(u64, u64, *const c_char, *const c_char, *const c_char, *mut *mut c_char) -> u64,
     pub urnet_sidecar_open_ssh: unsafe extern "C" fn(u64, *const c_char, *const c_char, i64, i64, urnet_sidecar_ssh_cb, *mut c_void, *mut *mut c_char) -> u64,
     pub urnet_sidecar_programs: unsafe extern "C" fn(u64) -> u64,
     pub urnet_sidecar_recover_with_code: unsafe extern "C" fn(u64, *const u8, i32, urnet_sidecar_recovery_result_cb, *mut c_void) -> (),
@@ -1906,6 +1908,14 @@ pub struct Raw {
     pub urnet_sidecar_models_remove: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_models_set_settings: unsafe extern "C" fn(u64, *const c_char, *mut *mut c_char) -> bool,
     pub urnet_sidecar_models_settings: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_other_device_inventory_get_devices: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
+    pub urnet_sidecar_other_device_reader_add_invalidation_listener: unsafe extern "C" fn(u64, urnet_sidecar_other_device_invalidation_cb, *mut c_void) -> u64,
+    pub urnet_sidecar_other_device_reader_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_sidecar_other_device_reader_get_acting_sidecar_id: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_other_device_reader_get_devices: unsafe extern "C" fn(u64, *mut *mut c_char) -> u64,
+    pub urnet_sidecar_other_device_reader_is_active: unsafe extern "C" fn(u64) -> bool,
+    pub urnet_sidecar_other_device_reader_preview_revoke_device: unsafe extern "C" fn(u64, u64, *const c_char, *const c_char, i64, i64, *mut *mut c_char) -> u64,
+    pub urnet_sidecar_other_device_review_get_plan: unsafe extern "C" fn(u64, *mut *mut c_char) -> *mut c_char,
     pub urnet_sidecar_pairings_candidates: unsafe extern "C" fn(u64, urnet_sidecar_device_list_cb, *mut c_void) -> (),
     pub urnet_sidecar_pairings_confirm: unsafe extern "C" fn(u64, *const c_char, bool, urnet_sidecar_result_cb, *mut c_void) -> (),
     pub urnet_sidecar_pairings_list: unsafe extern "C" fn(u64, urnet_sidecar_pairing_list_cb, *mut c_void) -> (),
@@ -3822,6 +3832,7 @@ impl Raw {
             urnet_sidecar_new_harness: unsafe { *library.get(b"urnet_sidecar_new_harness\0")? },
             urnet_sidecar_open_disclosure: unsafe { *library.get(b"urnet_sidecar_open_disclosure\0")? },
             urnet_sidecar_open_disclosure_shown: unsafe { *library.get(b"urnet_sidecar_open_disclosure_shown\0")? },
+            urnet_sidecar_open_other_device_reader: unsafe { *library.get(b"urnet_sidecar_open_other_device_reader\0")? },
             urnet_sidecar_open_ssh: unsafe { *library.get(b"urnet_sidecar_open_ssh\0")? },
             urnet_sidecar_programs: unsafe { *library.get(b"urnet_sidecar_programs\0")? },
             urnet_sidecar_recover_with_code: unsafe { *library.get(b"urnet_sidecar_recover_with_code\0")? },
@@ -4020,6 +4031,14 @@ impl Raw {
             urnet_sidecar_models_remove: unsafe { *library.get(b"urnet_sidecar_models_remove\0")? },
             urnet_sidecar_models_set_settings: unsafe { *library.get(b"urnet_sidecar_models_set_settings\0")? },
             urnet_sidecar_models_settings: unsafe { *library.get(b"urnet_sidecar_models_settings\0")? },
+            urnet_sidecar_other_device_inventory_get_devices: unsafe { *library.get(b"urnet_sidecar_other_device_inventory_get_devices\0")? },
+            urnet_sidecar_other_device_reader_add_invalidation_listener: unsafe { *library.get(b"urnet_sidecar_other_device_reader_add_invalidation_listener\0")? },
+            urnet_sidecar_other_device_reader_close: unsafe { *library.get(b"urnet_sidecar_other_device_reader_close\0")? },
+            urnet_sidecar_other_device_reader_get_acting_sidecar_id: unsafe { *library.get(b"urnet_sidecar_other_device_reader_get_acting_sidecar_id\0")? },
+            urnet_sidecar_other_device_reader_get_devices: unsafe { *library.get(b"urnet_sidecar_other_device_reader_get_devices\0")? },
+            urnet_sidecar_other_device_reader_is_active: unsafe { *library.get(b"urnet_sidecar_other_device_reader_is_active\0")? },
+            urnet_sidecar_other_device_reader_preview_revoke_device: unsafe { *library.get(b"urnet_sidecar_other_device_reader_preview_revoke_device\0")? },
+            urnet_sidecar_other_device_review_get_plan: unsafe { *library.get(b"urnet_sidecar_other_device_review_get_plan\0")? },
             urnet_sidecar_pairings_candidates: unsafe { *library.get(b"urnet_sidecar_pairings_candidates\0")? },
             urnet_sidecar_pairings_confirm: unsafe { *library.get(b"urnet_sidecar_pairings_confirm\0")? },
             urnet_sidecar_pairings_list: unsafe { *library.get(b"urnet_sidecar_pairings_list\0")? },

@@ -206,6 +206,11 @@ var behavioralTypes = map[string]bool{
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
 	// the team's state, its listeners and its reader.
 	"SidecarTeam": true,
+	// The other-device review's actor-bound reader and the inventory and preview it answers (ANDROID-UI L18): each
+	// holds one opening's native member scope, so it crosses as a handle with its methods.
+	"SidecarOtherDeviceReader":    true,
+	"SidecarOtherDeviceInventory": true,
+	"SidecarOtherDeviceReview":    true,
 	// The native Connected apps controller holds the Sidecar's selected API and its subscriptions.
 	"SidecarConnectedApps": true,
 	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.

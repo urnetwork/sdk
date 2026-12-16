@@ -234,6 +234,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_models_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_models_pull_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_one_time_codes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
+  interface urnet_sidecar_other_device_invalidation_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_pairing_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_pairing_list_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_presence_signer_get_attestation_cb extends Callback { Pointer invoke(Pointer a0); }
@@ -1708,6 +1709,7 @@ public interface Raw extends Library {
   long urnet_sidecar_new_harness(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_open_disclosure(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
+  long urnet_sidecar_open_other_device_reader(long a0, long a1, String a2, String a3, String a4, PointerByReference a5);
   long urnet_sidecar_open_ssh(long a0, String a1, String a2, long a3, long a4, urnet_sidecar_ssh_cb a5, Pointer a6, PointerByReference a7);
   long urnet_sidecar_programs(long a0);
   void urnet_sidecar_recover_with_code(long a0, Pointer a1, int a2, urnet_sidecar_recovery_result_cb a3, Pointer a4);
@@ -1906,6 +1908,14 @@ public interface Raw extends Library {
   byte urnet_sidecar_models_remove(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_models_set_settings(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_models_settings(long a0, PointerByReference a1);
+  Pointer urnet_sidecar_other_device_inventory_get_devices(long a0, PointerByReference a1);
+  long urnet_sidecar_other_device_reader_add_invalidation_listener(long a0, urnet_sidecar_other_device_invalidation_cb a1, Pointer a2);
+  void urnet_sidecar_other_device_reader_close(long a0);
+  Pointer urnet_sidecar_other_device_reader_get_acting_sidecar_id(long a0);
+  long urnet_sidecar_other_device_reader_get_devices(long a0, PointerByReference a1);
+  byte urnet_sidecar_other_device_reader_is_active(long a0);
+  long urnet_sidecar_other_device_reader_preview_revoke_device(long a0, long a1, String a2, String a3, long a4, long a5, PointerByReference a6);
+  Pointer urnet_sidecar_other_device_review_get_plan(long a0, PointerByReference a1);
   void urnet_sidecar_pairings_candidates(long a0, urnet_sidecar_device_list_cb a1, Pointer a2);
   void urnet_sidecar_pairings_confirm(long a0, String a1, byte a2, urnet_sidecar_result_cb a3, Pointer a4);
   void urnet_sidecar_pairings_list(long a0, urnet_sidecar_pairing_list_cb a1, Pointer a2);
