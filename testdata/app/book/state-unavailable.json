@@ -53,7 +53,14 @@
       "addresses": [],
       "state": "live",
       "created_millis": 1000,
-      "sites": []
+      "sites": [],
+      "address_history": [
+        {
+          "label": "otter-4821",
+          "current": true,
+          "state": "live"
+        }
+      ]
     },
     {
       "label": "heron-0937",
@@ -61,7 +68,14 @@
       "addresses": [],
       "state": "paused",
       "created_millis": 2000,
-      "sites": []
+      "sites": [],
+      "address_history": [
+        {
+          "label": "heron-0937",
+          "current": true,
+          "state": "paused"
+        }
+      ]
     }
   ],
   "entries": [],

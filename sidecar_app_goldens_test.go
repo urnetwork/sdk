@@ -11,15 +11,16 @@ package sdk
 // match.
 //
 // Book and Inbox are the SDK's own view controllers over SidecarMail's backend, which answer the same JSON on the local
-// core and on ur daemon, so they are read over the mail tests' scripted backend. Support and Disclosures are read on
-// the remote backend over a daemon answering the core's own types (each surface's own tests hold the local core and
-// the daemon alike), and Support's release gate is read on a real local core. Inbox's Unsubscribe, Support's
-// NewMessage and the Disclosures' shown acts wait for the tracks that add or change them (sdk-ui-mail-unsubscribe,
-// sdk-ui-support-files, sdk-ui-disclosures); the README names them missing.
+// core and on ur daemon, so they are read over the mail tests' scripted backends (the rotation, passkey and unsubscribe
+// tests' among them), and Book's password generator on a consented local book, its drawn password written as a fixed
+// text. Support and Disclosures are read on the remote backend over a daemon answering the core's own types (each
+// surface's own tests hold the local core and the daemon alike), and Support's release gate is read on a real local
+// core. A support message's Send is read as its callback hears it.
 
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -135,6 +136,14 @@ func appMailGoldens() []*appMailGolden {
 		{file: "testdata/app/book/put-entry.json", call: `Sidecar.GetMail().Book().PutEntry({"title":"news.example","password":"<password>"})`},
 		{file: "testdata/app/book/codes.json", call: `Sidecar.GetMail().Book().Codes(0)`},
 		{file: "testdata/app/book/used-at.json", call: `Sidecar.GetMail().Book().UsedAt("<entry>")`},
+		{file: "testdata/app/book/state-rotated.json", call: `Sidecar.GetMail().Book().State()`},
+		{file: "testdata/app/book/rotate-address.json", call: `Sidecar.GetMail().Book().RotateAddress({"address":"shop@kite-0042.net.example","stop_now":true})`},
+		{file: "testdata/app/book/entry-passkey.json", call: `Sidecar.GetMail().Book().Entry("<entry>")`},
+		{file: "testdata/app/book/create-passkey.json", call: `Sidecar.GetMail().Book().CreatePasskey({"entry_id":"<entry>","rp_id":"shop.example","user_handle":"<handle>","user_name":"shopper","challenge":"<challenge>","origin":"https://shop.example","user_verified":true})`},
+		{file: "testdata/app/book/create-passkey-refused-stands.json", call: `Sidecar.GetMail().Book().CreatePasskey({"entry_id":"<entry>","rp_id":"shop.example","user_handle":"<handle>","user_name":"shopper","challenge":"<challenge>","origin":"https://shop.example","user_verified":true})`},
+		{file: "testdata/app/book/passkey-assertion.json", call: `Sidecar.GetMail().Book().GetPasskeyAssertion({"entry_id":"<entry>","rp_id":"shop.example","client_data_hash":"<hash>","allow_credentials":["<credential>"]})`},
+		{file: "testdata/app/book/generate-password.json", call: `Sidecar.GetMail().Book().GeneratePassword({"policy":{"length":8,"classes":["digits"]}})`},
+		{file: "testdata/app/book/generate-password-unavailable.json", call: `Sidecar.GetMail().Book().GeneratePassword({"policy":{"length":8,"classes":["digits"]}})`},
 		{file: "testdata/app/inbox/state.json", call: `Sidecar.GetMail().Inbox().State()`},
 		{file: "testdata/app/inbox/state-unavailable.json", call: `Sidecar.GetMail().Inbox().State()`},
 		{file: "testdata/app/inbox/list.json", call: `Sidecar.GetMail().Inbox().List({"inboxes":true,"limit":2})`},
@@ -143,6 +152,9 @@ func appMailGoldens() []*appMailGolden {
 		{file: "testdata/app/inbox/read-refused-invalid.json", call: `Sidecar.GetMail().Inbox().Read("202611")`},
 		{file: "testdata/app/inbox/flag.json", call: `Sidecar.GetMail().Inbox().Flag({"ids":["<message>","<message>"],"verdict":"not_spam","seen":true})`},
 		{file: "testdata/app/inbox/status.json", call: `Sidecar.GetMail().Inbox().Status()`},
+		{file: "testdata/app/inbox/unsubscribe-pending.json", call: `Sidecar.GetMail().Inbox().Unsubscribe("<message>")`},
+		{file: "testdata/app/inbox/unsubscribe-sent.json", call: `Sidecar.GetMail().Inbox().Unsubscribe("<message>")`},
+		{file: "testdata/app/inbox/unsubscribe-refused-signature.json", call: `Sidecar.GetMail().Inbox().Unsubscribe("<message>")`},
 		{file: "testdata/app/support/state-release-off.json", call: `Sidecar.Support().State()`},
 		{file: "testdata/app/support/conversation.json", call: `Sidecar.Support().Conversation({"status":"in_progress"})`},
 		{file: "testdata/app/support/conversation-page.json", call: `Sidecar.Support().Conversation({"limit":20})`},
@@ -162,8 +174,16 @@ func appMailGoldens() []*appMailGolden {
 		{file: "testdata/app/support/notification-status.json", call: `Sidecar.Support().AddNotificationListener(listener): OnNotification(notificationJson)`},
 		{file: "testdata/app/support/state-change.json", call: `Sidecar.Support().AddStateListener(listener): OnStateChanged(stateJson)`},
 		{file: "testdata/app/support/state-change-unread.json", call: `Sidecar.Support().AddStateListener(listener): OnStateChanged(stateJson)`},
+		{file: "testdata/app/support/message-send-queued.json", call: `Sidecar.Support().NewMessage().Send(callback): Result(answerJson, err)`},
+		{file: "testdata/app/support/message-send-refused-file.json", call: `Sidecar.Support().NewMessage().Send(callback): Result(answerJson, err)`},
+		{file: "testdata/app/support/resend-queued.json", call: `Sidecar.Support().Resend("<client_ref>")`},
+		{file: "testdata/app/support/resend-refused-not-found.json", call: `Sidecar.Support().Resend("<client_ref>")`},
+		{file: "testdata/app/support/erase-record.json", call: `Sidecar.Support().EraseRecord("100171")`},
+		{file: "testdata/app/support/erase-record-progress.json", call: `Sidecar.Support().EraseRecordProgress("<erasure>")`},
+		{file: "testdata/app/support/erase-record-progress-waiting.json", call: `Sidecar.Support().EraseRecordProgress("<erasure>")`},
 		{file: "testdata/app/disclosures/list.json", call: `Sidecar.Disclosures()`},
 		{file: "testdata/app/disclosures/list-acknowledged.json", call: `Sidecar.Disclosures()`},
+		{file: "testdata/app/disclosures/list-policy-changed.json", call: `Sidecar.Disclosures()`},
 	}
 }
 
@@ -367,6 +387,142 @@ func TestAppBookActionGoldens(t *testing.T) {
 	}
 }
 
+// Book's rotation (sdk-ui-mail-rotate): the state with otter-4821 rotated to kite-0042, one category under its current
+// label with its addresses oldest first, and RotateAddress's answer, the new address, the old one and its end. A
+// request with no address is the call's error.
+func TestAppBookRotationGoldens(t *testing.T) {
+	stateJson, err := newTestSidecarMail(t, newTestMailRotateBookBackend()).Book().State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &sidecarMailBookState{}
+	if err := json.Unmarshal([]byte(stateJson), state); err != nil || len(state.Categories) != 2 || len(state.Categories[1].AddressHistory) != 2 {
+		t.Fatalf("want the rotated category with two addresses, got %s: %v", stateJson, err)
+	}
+	checkAppGolden(t, "Book state, rotated", appMailGoldenFile(t, "book", "state-rotated.json"), stateJson)
+
+	backend := &testMailRotateBackend{testMailBackend: newTestMailRotateBookBackend()}
+	backend.rotated = &sidecarMailBurnerRotated{
+		address: "shop@wren-0101.net.example", label: "wren-0101", previousAddress: "shop@kite-0042.net.example", endsMillis: 1794916800000,
+	}
+	book := newTestSidecarMail(t, backend).Book()
+	rotatedJson, err := book.RotateAddress(`{"address":"shop@kite-0042.net.example","stop_now":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rotated := testAppMailBookAnswer(t, rotatedJson); !rotated.Ok || rotated.PreviousAddress == "" || rotated.EndsAtMs == 0 {
+		t.Fatalf("want the rotation with its old address and end, got %s", rotatedJson)
+	}
+	checkAppGolden(t, "Book address rotated", appMailGoldenFile(t, "book", "rotate-address.json"), rotatedJson)
+	if answer, err := book.RotateAddress(`{"address":""}`); answer != "" || err == nil {
+		t.Fatalf("a request with no address answered %q and %v", answer, err)
+	}
+}
+
+// Book's passkeys (sdk-ui-mail-passkeys) over the passkey tests' backend: an entry carrying its passkey's public parts,
+// a passkey made with its WebAuthn registration, the refusal when the entry's passkey stands and the request did not
+// say replace, and an assertion over the platform's client data hash, which carries no clientDataJSON. The backend's
+// client data is synthetic bytes, not the JSON a real one is, so no golden spells a token's prefix. A request that
+// does not parse is the call's error.
+func TestAppBookPasskeyGoldens(t *testing.T) {
+	entryId := sidecar.Id{0x21}
+	credentialId := base64.RawURLEncoding.EncodeToString(sidecar.Id{0x61}.Bytes())
+
+	holding := newTestAppBookBackend()
+	holding.entries[0].HasPasskey, holding.entries[0].PasskeyCredentialId, holding.entries[0].PasskeyRpId = true, credentialId, "shop.example"
+	holding.entries[0].PasskeyUserHandle, holding.entries[0].PasskeyUserName = testMailPasskeyText("synthetic user handle"), "shopper"
+	holding.entries[0].PasskeyCreatedMillis = 1794312000000
+	entryJson, err := newTestSidecarMail(t, holding).Book().Entry(entryId.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(entryJson, `"passkey":{"credential_id":"`+credentialId+`"`) {
+		t.Fatalf("want the entry's passkey, got %s", entryJson)
+	}
+	checkAppGolden(t, "Book entry with a passkey", appMailGoldenFile(t, "book", "entry-passkey.json"), entryJson)
+
+	backend := newTestMailPasskeyBackend()
+	backend.registration.ClientDataJson = []byte("synthetic client data")
+	book := newTestSidecarMail(t, backend).Book()
+	createRequest := `{"entry_id":"` + entryId.String() + `","rp_id":"shop.example","user_handle":"` + testMailPasskeyText("synthetic user handle") +
+		`","user_name":"shopper","challenge":"` + testMailPasskeyText("a synthetic challenge of 32 b...") +
+		`","origin":"https://shop.example","user_verified":true}`
+	createdJson, err := book.CreatePasskey(createRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := &sidecarMailBookPasskeyAnswer{}
+	if err := json.Unmarshal([]byte(createdJson), created); err != nil || !created.Ok || created.Registration == nil ||
+		created.Registration.Response == nil || created.Registration.Response.ClientDataJson == "" {
+		t.Fatalf("want the registration with its client data, got %s", createdJson)
+	}
+	checkAppGolden(t, "Book passkey made", appMailGoldenFile(t, "book", "create-passkey.json"), createdJson)
+
+	clientDataHash := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x5a}, 32))
+	assertedJson, err := book.GetPasskeyAssertion(`{"entry_id":"` + entryId.String() + `","rp_id":"shop.example","client_data_hash":"` + clientDataHash +
+		`","allow_credentials":["` + credentialId + `"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(assertedJson, "clientDataJSON") {
+		t.Fatalf("an assertion over the platform's hash carried client data: %s", assertedJson)
+	}
+	checkAppGolden(t, "Book passkey assertion", appMailGoldenFile(t, "book", "passkey-assertion.json"), assertedJson)
+
+	backend.passkeyLock.Lock()
+	backend.passkeyErr = sidecar.ErrMailPasskeyStands
+	backend.passkeyLock.Unlock()
+	standsJson, err := book.CreatePasskey(createRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stands := testAppMailBookAnswer(t, standsJson); stands.Ok || stands.Code != "MAIL_PASSKEY_STANDS" {
+		t.Fatalf("want the standing passkey's refusal, got %s", standsJson)
+	}
+	checkAppGolden(t, "Book passkey refused, one stands", appMailGoldenFile(t, "book", "create-passkey-refused-stands.json"), standsJson)
+
+	if answer, err := book.GetPasskeyAssertion(`{"entry_id":"` + entryId.String() + `","rp_id":"shop.example","challenge":"AA=="}`); answer != "" || err == nil {
+		t.Fatalf("a padded challenge answered %q and %v", answer, err)
+	}
+}
+
+// What a golden holds in place of the password GeneratePassword drew, which is new on every call.
+const appMailGoldenDrawnPassword = "<drawn>"
+
+// Book's password generator (sdk-ui-mail-cards) on a consented local book, the drawn password checked against the
+// policy and then written as appMailGoldenDrawnPassword, since it is random; and the refusal on a backend that is not
+// a local book. A policy that does not parse is the call's error.
+func TestAppBookPasswordGoldens(t *testing.T) {
+	const request = `{"policy":{"length":8,"classes":["digits"]}}`
+	drawnJson, err := newTestMailBookPasswordOwner(t).Book().GeneratePassword(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawn := &sidecarMailBookPasswordAnswer{}
+	if err := json.Unmarshal([]byte(drawnJson), drawn); err != nil || !regexp.MustCompile(`^[0-9]{8}$`).MatchString(drawn.Password) {
+		t.Fatalf("want eight digits drawn, got %s: %v", drawnJson, err)
+	}
+	placed := strings.Replace(drawnJson, strconv.Quote(drawn.Password), strconv.Quote(appMailGoldenDrawnPassword), 1)
+	if placed == drawnJson {
+		t.Fatalf("the drawn password is not spelled plainly in %s", drawnJson)
+	}
+	checkAppGolden(t, "Book password drawn", appMailGoldenFile(t, "book", "generate-password.json"), placed)
+
+	unavailableJson, err := newTestSidecarMail(t, newTestAppBookBackend()).Book().GeneratePassword(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unavailable := testAppMailBookAnswer(t, unavailableJson); unavailable.Ok || unavailable.Code != sidecarMailCodeUnavailable {
+		t.Fatalf("want the generator unavailable off a local book, got %s", unavailableJson)
+	}
+	checkAppGolden(t, "Book password refused, no local book", appMailGoldenFile(t, "book", "generate-password-unavailable.json"), unavailableJson)
+
+	if answer, err := newTestSidecarMail(t, newTestAppBookBackend()).Book().GeneratePassword(`{"policy":{"length":8}}`); answer != "" ||
+		!errors.Is(err, errSidecarMailBookRequest) {
+		t.Fatalf("a policy with no classes answered %q and %v", answer, err)
+	}
+}
+
 // A burner's message in the spam folder by the filter's call, as a list names it.
 func testAppInboxSpamMessage() *sidecar.MailInboxMessage {
 	message := testMailInboxMessage(2)
@@ -450,6 +606,48 @@ func TestAppInboxGoldens(t *testing.T) {
 
 	if answer, err := inbox.List(`{"folder":"inbox","shadow":1}`); answer != "" || !errors.Is(err, errSidecarMailInboxRequest) {
 		t.Fatalf("a malformed request answered %q and %v", answer, err)
+	}
+}
+
+// Inbox's Unsubscribe (sdk-ui-mail-unsubscribe) over the unsubscribe tests' backend: pending while a person decides,
+// with the approval's id; sent with the list's status once approved, whose shape a list's refusal shares (state
+// refused); and a refusal by its MAIL_UNSUBSCRIBE_ code, an answer and not an error. An id out of shape is refused
+// MAIL_INVALID before any backend, the shape read-refused-invalid.json pins.
+func TestAppInboxUnsubscribeGoldens(t *testing.T) {
+	backend := &testMailUnsubscribeBackend{testMailReadBackend: newTestMailReadBackend()}
+	inbox := newTestSidecarMail(t, backend).Inbox()
+	message := testMailInboxMessage(1)
+
+	backend.set(nil, &sidecar.ApprovalPendingError{ApprovalId: sidecar.Id{0x0a, 0xa0}})
+	pendingJson, err := inbox.Unsubscribe(message.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending := testMailUnsubscribeAnswerer(t)(pendingJson, nil); !pending.Ok || pending.Unsubscribe == nil || pending.Unsubscribe.ApprovalId == "" {
+		t.Fatalf("want the unsubscribe pending with its approval, got %s", pendingJson)
+	}
+	checkAppGolden(t, "Inbox unsubscribe pending", appMailGoldenFile(t, "inbox", "unsubscribe-pending.json"), pendingJson)
+
+	backend.set(&sidecar.MailUnsubscribeResult{State: sidecar.MailUnsubscribeStateSent, Status: 200}, nil)
+	sentJson, err := inbox.Unsubscribe(message.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Inbox unsubscribe sent", appMailGoldenFile(t, "inbox", "unsubscribe-sent.json"), sentJson)
+
+	backend.set(nil, sidecar.ErrMailUnsubscribeSignature)
+	refusedJson, err := inbox.Unsubscribe(message.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refused := testMailUnsubscribeAnswerer(t)(refusedJson, nil); refused.Ok || refused.Code != sidecarMailCodeUnsubscribeSignature {
+		t.Fatalf("want the signature's refusal, got %s", refusedJson)
+	}
+	checkAppGolden(t, "Inbox unsubscribe refused", appMailGoldenFile(t, "inbox", "unsubscribe-refused-signature.json"), refusedJson)
+
+	calls := backend.calls()
+	if invalid := testMailUnsubscribeAnswerer(t)(inbox.Unsubscribe("202611")); invalid.Ok || invalid.Code != sidecarMailCodeInvalid || backend.calls() != calls {
+		t.Fatalf("an id out of shape answered %+v after %d calls", invalid, backend.calls()-calls)
 	}
 }
 
@@ -749,6 +947,151 @@ func TestAppSupportGoldens(t *testing.T) {
 	}
 }
 
+// The answer a support message's Send hands its callback (sdk-ui-support-files), on the remote backend: a message whose
+// file fits the daemon's request bound, queued, the daemon's answer to a confirmed support.send that carried the file;
+// and one whose second file would pass that bound, refused file_refused naming it, which the SDK answers itself before
+// anything is sent, in the shape the daemon answers a refusal. AddFile's and SetFileRoot's refusals are errors, not
+// JSON, so they have no golden.
+func TestAppSupportMessageGoldens(t *testing.T) {
+	dir := t.TempDir()
+	small := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 100)...)
+	big := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 3000)...)
+	for name, data := range map[string][]byte{"small.png": small, "big.png": big} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	daemon := newTestSupportDaemon(map[string]any{
+		sidecarControlMethodSupportSend: &sidecarSupportSendAnswer{Result: &sidecar.SupportSendResult{
+			Outcome: sidecar.SupportOutcomeQueued, ClientRef: "06060606060606060606060606060606", Entry: "100171",
+		}},
+	})
+	support := (&Sidecar{remote: daemon}).Support()
+	support.settings.RemoteRequestByteCount = 2048
+	support.settings.RemoteEnvelopeByteCount = 256
+
+	fits := support.NewMessage()
+	fits.SetText("One screen.")
+	fits.SetEntry("100171")
+	if err := fits.SetFileRoot(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := fits.AddFile("small.png", "small.png"); err != nil {
+		t.Fatal(err)
+	}
+	queuedJson, err := testSupportMessageSend(t, fits)
+	testSupportQueuedRef(t, "a message whose file fits", queuedJson, err)
+	call := daemon.last(t)
+	if params := testSupportParamsOf(t, call); call.method != sidecarControlMethodSupportSend || !call.confirmed || len(params.Files) != 1 ||
+		params.Files[0].Name != "small.png" || !bytes.Equal(params.Files[0].Data, small) {
+		t.Fatalf("support.send took %s confirmed %v", call.params, call.confirmed)
+	}
+	checkAppGolden(t, "Support message queued", appMailGoldenFile(t, "support", "message-send-queued.json"), queuedJson)
+
+	past := support.NewMessage()
+	past.SetText("Screens.")
+	if err := past.SetFileRoot(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"small.png", "big.png"} {
+		if err := past.AddFile(name, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := len(daemon.taken())
+	refusedJson, err := testSupportMessageSend(t, past)
+	refused := &sidecarSupportSendAnswer{}
+	if err != nil || json.Unmarshal([]byte(refusedJson), refused) != nil || refused.Refusal != string(sidecar.SupportRefusalFileRefused) ||
+		refused.Refused == nil || refused.Refused.FileIndex == nil || *refused.Refused.FileIndex != 1 {
+		t.Fatalf("want the second file refused, got %s, %v", refusedJson, err)
+	}
+	if calls := len(daemon.taken()); calls != sent {
+		t.Fatalf("a refused message made %d calls", calls-sent)
+	}
+	checkAppGolden(t, "Support message refused, past the daemon's bound", appMailGoldenFile(t, "support", "message-send-refused-file.json"), refusedJson)
+}
+
+// Support's Resend and the erasure of a deleted item's record on the remote backend from the daemon's own types:
+// Resend queued again under its client_ref, and refused not_found once the message is gone (the core's SendAnswer, which
+// support.resend answers); EraseRecord's erasure begun, and EraseRecordProgress done and waiting on its next try. A
+// daemon's refusal of an erasure is the call's error, and a Sidecar with no core answers an error and no JSON.
+func TestAppSupportResendAndEraseGoldens(t *testing.T) {
+	const clientRef = "07070707070707070707070707070707"
+	erasureId, logId := sidecar.Id{0x0e, 0x01}, sidecar.Id{0x0e, 0x02}
+	daemon := newTestSupportDaemon(map[string]any{
+		sidecarControlMethodSupportResend: &sidecarSupportSendAnswer{Result: &sidecar.SupportSendResult{
+			Outcome: sidecar.SupportOutcomeQueued, ClientRef: clientRef, Entry: "100171",
+		}},
+		sidecarControlMethodSupportErase: &sidecar.SupportRecordErasure{
+			ErasureId: erasureId, Entry: "100171", State: sidecar.SupportEraseStateErasing, Step: "planned", EntryCount: 3, LogId: logId,
+			TeamKeepsRow: true,
+		},
+		sidecarControlMethodSupportEraseProgress: &sidecar.SupportRecordErasure{
+			ErasureId: erasureId, Entry: "100171", State: sidecar.SupportEraseStateDone, EntryCount: 3, ErasedCount: 3, LogId: logId,
+			TeamKeepsRow: true,
+		},
+	})
+	support := (&Sidecar{remote: daemon}).Support()
+
+	resentJson, err := support.Resend(clientRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resent := daemon.last(t); resent.method != sidecarControlMethodSupportResend || !resent.confirmed {
+		t.Fatalf("support.resend went as %s confirmed %v", resent.method, resent.confirmed)
+	}
+	checkAppGolden(t, "Support message sent again", appMailGoldenFile(t, "support", "resend-queued.json"), resentJson)
+
+	core, err := newTestSidecarWorld(t).open(t).Core().Support()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, err := core.SendAnswer(sidecar.SupportSurfacePerson, nil, &sidecar.SupportRefusalError{Refusal: sidecar.SupportRefusalNotFound, FileIndex: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	testAppSupportReply(daemon, sidecarControlMethodSupportResend, gone)
+	goneJson, err := support.Resend(clientRef)
+	if err != nil || !strings.Contains(goneJson, `"refusal":"not_found"`) {
+		t.Fatalf("want the resend refused not_found, got %s, %v", goneJson, err)
+	}
+	checkAppGolden(t, "Support message sent again, refused", appMailGoldenFile(t, "support", "resend-refused-not-found.json"), goneJson)
+
+	erasureJson, err := support.EraseRecord("100171")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if erased := daemon.last(t); erased.method != sidecarControlMethodSupportErase || !erased.confirmed {
+		t.Fatalf("support.erase went as %s confirmed %v", erased.method, erased.confirmed)
+	}
+	checkAppGolden(t, "Support erasure begun", appMailGoldenFile(t, "support", "erase-record.json"), erasureJson)
+	doneJson, err := support.EraseRecordProgress(erasureId.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Support erasure done", appMailGoldenFile(t, "support", "erase-record-progress.json"), doneJson)
+
+	testAppSupportReply(daemon, sidecarControlMethodSupportEraseProgress, &sidecar.SupportRecordErasure{
+		ErasureId: erasureId, Entry: "100171", State: sidecar.SupportEraseStateWaiting, Step: "reread", EntryCount: 3, ErasedCount: 1,
+		UnreadCount: 1, LogId: logId, TeamKeepsRow: true, NextTryMillis: 1794312600000, Error: "support: the vault could not be reached",
+	})
+	waitingJson, err := support.EraseRecordProgress(erasureId.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Support erasure waiting", appMailGoldenFile(t, "support", "erase-record-progress-waiting.json"), waitingJson)
+
+	daemon.stateLock.Lock()
+	daemon.refusal = &sidecarControlError{Code: -32000, Message: sidecar.ErrSupportEraseNotDeleted.Error()}
+	daemon.stateLock.Unlock()
+	if answer, err := support.EraseRecord("100172"); answer != "" || err == nil {
+		t.Fatalf("the daemon's refusal answered %q and %v", answer, err)
+	}
+	if answer, err := (&Sidecar{}).Support().EraseRecord("100171"); answer != "" || !errors.Is(err, errSidecarSupportNoCore) {
+		t.Fatalf("a Sidecar with no core answered %q and %v", answer, err)
+	}
+}
+
 // Disclosures' list on the remote backend from the daemon's registry over a synthetic policy: as first read, and once
 // the person acknowledged engy's disclosure and an Owner acknowledged it for the network. A Sidecar with no core, and
 // a device with no verified policy, answer an error and no JSON.
@@ -779,6 +1122,26 @@ func TestAppDisclosuresGoldens(t *testing.T) {
 		t.Fatalf("want engy's disclosure covered and acknowledged for the network, got %s: %v", acknowledgedJson, err)
 	}
 	checkAppGolden(t, "Disclosures list, acknowledged", appMailGoldenFile(t, "disclosures", "list-acknowledged.json"), acknowledgedJson)
+
+	// a newer verified policy (sdk-ui-disclosures), DisclosuresChanged's cause: engy's disclosure at version 2 with a
+	// new summary, which neither acknowledgment holds; the shown acts at version 1 are refused disclosure_changed
+	moved := testSdkDisclosurePolicy()
+	moved.Version, moved.Disclosures[0].Version = 4, 2
+	moved.Disclosures[0].Locales[0].Summary = "Not in a TEE: engy reads and keeps this conversation."
+	source.set(moved)
+	if err := app.AckDisclosureShown("inference:engy", 1, 0, "en"); !errors.Is(err, sidecar.ErrDisclosureChanged) {
+		t.Fatalf("an acknowledgment of the old text answered %v", err)
+	}
+	changedJson, err := app.Disclosures()
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := &sidecar.ComputeDisclosureList{}
+	if err := json.Unmarshal([]byte(changedJson), changed); err != nil || changed.PolicyVersion != 4 || len(changed.Disclosures) == 0 ||
+		changed.Disclosures[0].Version != 2 || changed.Disclosures[0].Acknowledged != 1 {
+		t.Fatalf("want engy's disclosure at version 2 with version 1 acknowledged, got %s: %v", changedJson, err)
+	}
+	checkAppGolden(t, "Disclosures list, policy changed", appMailGoldenFile(t, "disclosures", "list-policy-changed.json"), changedJson)
 
 	source.set(nil)
 	if answer, err := app.Disclosures(); answer != "" || !errors.Is(err, sidecar.ErrComputeDisclosurePolicyUnavailable) {
