@@ -10,6 +10,7 @@ package sdk
 
 import (
 	"context"
+	"sync"
 	"time"
 )
 
@@ -17,6 +18,10 @@ import (
 type SidecarRemoteHarnesses struct {
 	args     *sidecarComputeArgs
 	settings *sidecarRemoteHarnessesSettings
+
+	stateLock sync.Mutex
+	// Set by the owning Sidecar's Close, before its context ends.
+	closed bool
 }
 
 // Changes to the list or a harness's state, as JSON.
@@ -40,6 +45,20 @@ func defaultSidecarRemoteHarnessesSettings() *sidecarRemoteHarnessesSettings {
 // Builds the wrapper under the owning Sidecar's state lock.
 func newSidecarRemoteHarnesses(args *sidecarComputeArgs) *SidecarRemoteHarnesses {
 	return &SidecarRemoteHarnesses{args: args, settings: defaultSidecarRemoteHarnessesSettings()}
+}
+
+// Called by the owning Sidecar's Close: a list read after it answers closed, and one in flight publishes nothing.
+func (self *SidecarRemoteHarnesses) close() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.closed = true
+}
+
+// Whether the owning Sidecar has closed.
+func (self *SidecarRemoteHarnesses) isClosed() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.closed
 }
 
 // The Sidecar's context, which its Close ends. A Sidecar a test makes with none never ends.

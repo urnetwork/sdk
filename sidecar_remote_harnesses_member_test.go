@@ -38,7 +38,7 @@ func readTestRemoteHarnesses(t *testing.T, ctx context.Context, controller *Side
 }
 
 // The first path: an enrolled Owner's SDK Sidecar answers its member's roster from the verified native config (this
-// first Owner has no other device), refuses another member, and ends with the Sidecar.
+// first Owner has no other device), refuses another member, and answers closed once the Sidecar closes.
 func TestSidecarRemoteHarnessesListForMemberReadsTheEnrolledRoster(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
@@ -62,7 +62,7 @@ func TestSidecarRemoteHarnessesListForMemberReadsTheEnrolledRoster(t *testing.T)
 	}
 
 	owner.local.Close()
-	if answer, err := controller.ListForMember(owner.memberId.String()); answer != "" || err == nil {
+	if answer, err := controller.ListForMember(owner.memberId.String()); answer != "" || !errors.Is(err, sidecar.ErrSidecarClosed) {
 		t.Fatalf("the closed Sidecar's list = %q, %v", answer, err)
 	}
 }

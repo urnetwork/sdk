@@ -14,7 +14,8 @@
 //	                  expected member's, or changed during the read. A malformed member id is an error, and so is a
 //	                  remote backend (ErrSidecarComputeNotBuilt), with nothing sent to the daemon.
 //
-// A read waits at most the settings' ReadTimeout for a keychain write in flight, and ends at the Sidecar's Close.
+// A read waits at most the settings' ReadTimeout for a keychain write in flight. After the Sidecar's Close a list
+// answers sidecar.ErrSidecarClosed, and one in flight at Close publishes nothing.
 
 package sdk
 
@@ -68,9 +69,15 @@ func (self *SidecarRemoteHarnesses) ListForMember(expectedMemberId string) (stri
 		default:
 			return "", errSidecarRemoteHarnessesNoCore
 		}
+		if self.isClosed() {
+			return "", sidecar.ErrSidecarClosed
+		}
 		ctx, cancel := context.WithTimeout(self.ctx(), self.settings.ReadTimeout)
 		defer cancel()
 		views, err := self.args.local.RemoteHarnessesForMember(ctx, memberId)
+		if self.isClosed() {
+			return "", sidecar.ErrSidecarClosed
+		}
 		var answer any
 		switch {
 		case err == nil:
