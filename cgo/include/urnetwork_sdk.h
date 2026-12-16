@@ -3602,8 +3602,10 @@ uint64_t urnet_sidecar_support_add_notification_listener(uint64_t self, urnet_si
 uint64_t urnet_sidecar_support_add_state_listener(uint64_t self, urnet_sidecar_support_state_cb listener_on_state_changed, void* listener_user_data, char** out_error);
 char* urnet_sidecar_support_conversation(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_delete(uint64_t self, const char* entry, char** out_error);
+bool urnet_sidecar_support_discard(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_logs(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_mark_read(uint64_t self, const char* entry, int64_t seq, char** out_error);
+char* urnet_sidecar_support_resend(uint64_t self, const char* client_ref, char** out_error);
 char* urnet_sidecar_support_send(uint64_t self, const char* request_json, char** out_error);
 bool urnet_sidecar_support_set_settings(uint64_t self, const char* settings_json, char** out_error);
 char* urnet_sidecar_support_settings(uint64_t self, char** out_error);
