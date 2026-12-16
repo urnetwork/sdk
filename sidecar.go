@@ -186,6 +186,8 @@ type Sidecar struct {
 	team *SidecarTeam
 	// the Connected apps controller, made at the first ConnectedApps and closed with the Sidecar
 	connectedApps *SidecarConnectedApps
+	// the storage view controller (sidecar_storage.go), made at the first Storage and closed with the Sidecar
+	storage *SidecarStorage
 	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
 	// Sidecar
 	tlsSignIn *SidecarTlsSignIn
@@ -603,6 +605,7 @@ func (self *Sidecar) Close() {
 		var search *SidecarSearch
 		var team *SidecarTeam
 		var connectedApps *SidecarConnectedApps
+		var storage *SidecarStorage
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		alreadyClosed := func() bool {
@@ -620,6 +623,7 @@ func (self *Sidecar) Close() {
 			search = self.search
 			team = self.team
 			connectedApps = self.connectedApps
+			storage = self.storage
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			return false
@@ -661,6 +665,10 @@ func (self *Sidecar) Close() {
 		}
 		if connectedApps != nil {
 			connectedApps.close()
+		}
+		// and no storage state reaches a listener after it, an act in flight answering closed
+		if storage != nil {
+			storage.close()
 		}
 		// and no sign-in state reaches a listener after it, a write in flight answering closed
 		if tlsSignIn != nil {
