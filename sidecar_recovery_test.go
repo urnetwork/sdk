@@ -29,7 +29,7 @@ func testSidecarUnlockWithRecoveryCode(t *testing.T, app *Sidecar, input []byte)
 	}
 	answers := make(chan answer, 2)
 	app.UnlockWithRecoveryCode(input, connect.NewApiCallback[*SidecarResult](func(result *SidecarResult, err error) {
-		answers <- answer{result, err != nil}
+		answers <- answer{result: result, receivedErr: err != nil}
 	}))
 	clear(input)
 	select {
@@ -105,10 +105,10 @@ func TestUnlockWithRecoveryCodeRefusesThroughTheCoreAndWritesNothing(t *testing.
 		input []byte
 		code  string
 	}{
-		{[]byte("synthetic invalid recovery entry"), SidecarCodeRecoveryWords},
-		{testSidecarRecoveryInput(t, true), SidecarCodeRecoveryChecksum},
+		{input: []byte("synthetic invalid recovery entry"), code: SidecarCodeRecoveryWords},
+		{input: testSidecarRecoveryInput(t, true), code: SidecarCodeRecoveryChecksum},
 		// recorded with no keychain, as a lost keychain.wrap leaves it: the code is good and opens nothing
-		{testSidecarRecoveryInput(t, false), SidecarCodeRecoveryUnlockKeychainLost},
+		{input: testSidecarRecoveryInput(t, false), code: SidecarCodeRecoveryUnlockKeychainLost},
 	}
 	for _, check := range checks {
 		words := bytes.Clone(check.input)
@@ -205,18 +205,18 @@ func TestSidecarRecoveryUnlockCodes(t *testing.T) {
 		err  error
 		code string
 	}{
-		{sidecar.ErrRecoveryCodeWords, SidecarCodeRecoveryWords},
-		{sidecar.ErrRecoveryCodeChecksum, SidecarCodeRecoveryChecksum},
-		{sidecar.ErrRecoveryCopyKey, SidecarCodeRecoveryUnlockWrongCode},
-		{sidecar.ErrRecoveryCopyAbsent, SidecarCodeRecoveryUnlockNoCopy},
-		{sidecar.ErrSidecarRecoveryUnlockUnavailable, SidecarCodeRecoveryUnlockUnavailable},
-		{sidecar.ErrSidecarKeystoreLost, SidecarCodeRecoveryUnlockKeychainLost},
-		{sidecar.ErrSidecarRestored, SidecarCodeRecoveryUnlockRestored},
-		{sidecar.ErrSidecarStoreLocked, SidecarCodeRecoveryUnlockStoreLocked},
-		{sidecar.ErrSidecarStoreFailed, SidecarCodeRecoveryUnlockStoreFailed},
-		{sidecar.ErrSidecarClosed, SidecarCodeRecoveryNotReady},
-		{fmt.Errorf("wrapped: %w", sidecar.ErrRecoveryCopyKey), SidecarCodeRecoveryUnlockWrongCode},
-		{errors.New("synthetic unnamed core failure"), SidecarCodeRecoveryUnlockFailed},
+		{err: sidecar.ErrRecoveryCodeWords, code: SidecarCodeRecoveryWords},
+		{err: sidecar.ErrRecoveryCodeChecksum, code: SidecarCodeRecoveryChecksum},
+		{err: sidecar.ErrRecoveryCopyKey, code: SidecarCodeRecoveryUnlockWrongCode},
+		{err: sidecar.ErrRecoveryCopyAbsent, code: SidecarCodeRecoveryUnlockNoCopy},
+		{err: sidecar.ErrSidecarRecoveryUnlockUnavailable, code: SidecarCodeRecoveryUnlockUnavailable},
+		{err: sidecar.ErrSidecarKeystoreLost, code: SidecarCodeRecoveryUnlockKeychainLost},
+		{err: sidecar.ErrSidecarRestored, code: SidecarCodeRecoveryUnlockRestored},
+		{err: sidecar.ErrSidecarStoreLocked, code: SidecarCodeRecoveryUnlockStoreLocked},
+		{err: sidecar.ErrSidecarStoreFailed, code: SidecarCodeRecoveryUnlockStoreFailed},
+		{err: sidecar.ErrSidecarClosed, code: SidecarCodeRecoveryNotReady},
+		{err: fmt.Errorf("wrapped: %w", sidecar.ErrRecoveryCopyKey), code: SidecarCodeRecoveryUnlockWrongCode},
+		{err: errors.New("synthetic unnamed core failure"), code: SidecarCodeRecoveryUnlockFailed},
 	}
 	for _, check := range checks {
 		result := sidecarRecoveryUnlockResult(check.err, sidecar.SidecarStateUnenrolled)
