@@ -496,6 +496,7 @@ public interface Raw extends Library {
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
+  long urnet_api_open_network_menu_view_controller_with_sidecar(long a0, long a1);
   long urnet_api_open_pro_features_view_controller(long a0);
   void urnet_api_redeem_balance_code(long a0, String a1, urnet_redeem_balance_code_cb a2, Pointer a3);
   void urnet_api_refresh_jwt(long a0, urnet_refresh_jwt_cb a1, Pointer a2);

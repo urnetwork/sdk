@@ -7391,6 +7391,28 @@ func urnet_api_open_network_menu_view_controller(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_network_menu_view_controller_with_sidecar
+func urnet_api_open_network_menu_view_controller_with_sidecar(self C.uint64_t, sidecarInstance C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_network_menu_view_controller_with_sidecar")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_network_menu_view_controller_with_sidecar")
+	if !ok {
+		return 0
+	}
+	var sidecarInstance_ *sdk.Sidecar
+	if sidecarInstance != 0 {
+		var ok bool
+		sidecarInstance_, ok = resolveHandle[*sdk.Sidecar](uint64(sidecarInstance), "urnet_api_open_network_menu_view_controller_with_sidecar")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenNetworkMenuViewControllerWithSidecar(sidecarInstance_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_pro_features_view_controller
 func urnet_api_open_pro_features_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_pro_features_view_controller")

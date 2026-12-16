@@ -654,6 +654,8 @@ def bind(lib):
     lib.urnet_api_open_manage_devices_view_controller.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_network_menu_view_controller.restype = c_uint64
+    lib.urnet_api_open_network_menu_view_controller_with_sidecar.argtypes = [c_uint64, c_uint64]
+    lib.urnet_api_open_network_menu_view_controller_with_sidecar.restype = c_uint64
     lib.urnet_api_open_pro_features_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_pro_features_view_controller.restype = c_uint64
     lib.urnet_api_redeem_balance_code.argtypes = [c_uint64, c_char_p, urnet_redeem_balance_code_cb, c_void_p]

@@ -580,6 +580,17 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_NETWORK_MENU_LISTENERS_REVIEW_IN_APP "review_in_app"
 #define URNET_NETWORK_MENU_LISTENERS_SHOWN "shown"
 #define URNET_NETWORK_MENU_LISTENERS_UNAVAILABLE "unavailable"
+#define URNET_NETWORK_MENU_PROGRAMS_EMPTY "empty"
+#define URNET_NETWORK_MENU_PROGRAMS_FAILED "failed"
+#define URNET_NETWORK_MENU_PROGRAMS_LOADING "loading"
+#define URNET_NETWORK_MENU_PROGRAMS_SHOWN "shown"
+#define URNET_NETWORK_MENU_PROGRAMS_SIGNED_OUT "signed_out"
+#define URNET_NETWORK_MENU_PROGRAMS_UNAVAILABLE "unavailable"
+#define URNET_NETWORK_MENU_PROGRAM_GROUP_IDLE "idle"
+#define URNET_NETWORK_MENU_PROGRAM_GROUP_NEEDS_YOU "needs_you"
+#define URNET_NETWORK_MENU_PROGRAM_GROUP_OFFLINE "offline"
+#define URNET_NETWORK_MENU_PROGRAM_GROUP_WAITING "waiting"
+#define URNET_NETWORK_MENU_PROGRAM_GROUP_WORKING "working"
 #define URNET_OFFER_DECLINE_CONTROL_BACK "back"
 #define URNET_OFFER_DECLINE_CONTROL_FREE_PLAN_LINK "free_plan_link"
 #define URNET_OFFER_DECLINE_CONTROL_SYSTEM_DISMISS "system_dismiss"
@@ -1971,6 +1982,7 @@ void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urne
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
+uint64_t urnet_api_open_network_menu_view_controller_with_sidecar(uint64_t self, uint64_t sidecar_instance);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 void urnet_api_redeem_balance_code(uint64_t self, const char* args_json, urnet_redeem_balance_code_cb callback_result, void* callback_user_data);
 void urnet_api_refresh_jwt(uint64_t self, urnet_refresh_jwt_cb callback_result, void* callback_user_data);
@@ -6611,6 +6623,31 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = NetworkMenuListenerGroup | null[]
  */
 
+/* NetworkMenuProgram (json):
+ *   ProgramId: string
+ *   Name: string
+ *   Group: string
+ *   Busy: string
+ *   RunningRunCount: number
+ *   NeedsYouCount: number
+ *   LastActiveTime: number
+ *   ProgressKind: string
+ *   ProgressFinished: number
+ *   ProgressFailed: number
+ *   ProgressOpen: number
+ *   ProgressTotal: number
+ *   ProgressUnit: string
+ *   ProgressDone24h: number
+ *   HasProgressDone24h: boolean
+ *   TimeLeftSeconds: number
+ *   HasTimeLeft: boolean
+ *   Ended: string
+ */
+
+/* NetworkMenuProgramList (json):
+ *   = NetworkMenuProgram | null[]
+ */
+
 /* NetworkMenuSnapshot (json):
  *   ThisDevice: NetworkMenuDevice | null
  *   Peers: NetworkMenuDeviceList | null
@@ -6622,6 +6659,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ListenersState: string
  *   ListenerGroups: NetworkMenuListenerGroupList | null
  *   ListenerOverflowCount: number
+ *   ProgramsState: string
+ *   Programs: NetworkMenuProgramList | null
+ *   ProgramOverflowCount: number
  */
 
 /* NetworkPeer (json):
