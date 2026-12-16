@@ -221,6 +221,7 @@ module URnetwork
       callback :urnet_sidecar_listeners_on_ui_request_cb, [:pointer, :string], :void
       callback :urnet_sidecar_mail_book_cb, [:pointer], :void
       callback :urnet_sidecar_mail_inbox_cb, [:pointer], :void
+      callback :urnet_sidecar_mail_place_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_models_cb, [:pointer], :void
       callback :urnet_sidecar_models_pull_cb, [:pointer, :string], :void
       callback :urnet_sidecar_one_time_codes_cb, [:pointer, :string, :string], :void
@@ -1814,6 +1815,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_check_send, [:uint64, :string, :urnet_sidecar_send_check_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_create_burner, [:uint64, :string, :urnet_sidecar_burner_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_get_aliases, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_get_mail_place, [:uint64, :urnet_sidecar_mail_place_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_get_one_time_codes, [:uint64, :int64, :urnet_sidecar_one_time_codes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_get_receiver_coverage, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_get_send_result, [:uint64, :string, :urnet_sidecar_send_result_cb, :pointer], :void, blocking: true
