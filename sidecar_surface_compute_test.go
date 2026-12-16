@@ -214,7 +214,6 @@ var sdkComputeMethodUnbuilt = []string{
 	"SidecarListeners.Map",
 	"SidecarAutoApprovals.Settings", "SidecarAutoApprovals.SetSettings", "SidecarAutoApprovals.Digest",
 	"SidecarPrograms.ReviewSchedule", "SidecarPrograms.Schedule", "SidecarPrograms.Unschedule",
-	"SidecarPrograms.ReviewShare", "SidecarPrograms.Share", "SidecarPrograms.Unshare", "SidecarPrograms.UnshareAll",
 }
 
 // Declared signatures §15.3 does not write yet, as receiver.name to the declared kinds, each with the answer that keeps
