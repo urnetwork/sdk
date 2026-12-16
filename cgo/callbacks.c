@@ -1716,6 +1716,13 @@ void urnet_invoke_sidecar_ssh(urnet_sidecar_ssh_cb cb, void* user_data, const ch
 	cb(user_data, event_json);
 }
 
+void urnet_invoke_sidecar_storage_bar(urnet_sidecar_storage_bar_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_storage(urnet_sidecar_storage_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;
