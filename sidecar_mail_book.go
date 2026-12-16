@@ -42,6 +42,12 @@
 //	Codes(sinceMillis)       the one-time codes, newest first (B1's and B6's live code); the app reads them again at
 //	                         each one's expires_millis, since State does not change with them
 //	UsedAt(entryId)          the domains the entry's address got mail from
+//	GeneratePassword(json)   {"policy": {"length", "classes"}}: {"password"}, a fresh draw from the system generator
+//	                         (B7's preview and redraw; AN-9), the classes from lowercase, uppercase, digits and
+//	                         symbols, each covered, within the core's MailSettings' Password bounds; the owner's
+//	                         consented device's alone, on the local backend only: the remote one answers
+//	                         unavailable until ur daemon has its method (sidecar_mail_book_password.go). It writes
+//	                         nothing, so no listener hears of it
 //
 // A supplied expected_repo_id must match the selected group's repo. Omission keeps the address-only call.
 // An action answers {"ok": true, ...} with what it made; {"ok": false, "code", "message"} for a refusal, using
@@ -51,8 +57,9 @@
 // preferences are the owner's consented devices' alone. The remote backend confirms each of these calls.
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
-// people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules, per-site cards
-// with passkeys, address rotation and the password generator, which wait for dr27-design-ui-fold: State's categories
+// people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules:
+// per-site cards with their notes and category notes, Rotate's password history and dated notes line
+// (sdk-ui-mail-cards), passkeys (sdk-ui-mail-passkeys) and address rotation (sdk-ui-mail-rotate): State's categories
 // and sites keep room for them. Nothing here logs an address, a password, a code or a secret (I-7, I-13). Safe for
 // concurrent use.
 
