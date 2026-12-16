@@ -1706,6 +1706,7 @@ module URnetwork
       attach_function :urnet_sidecar_set_forwarding_device, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_set_push_token, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_sign_edge_login, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_start_over_as_new_device, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_support, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_team, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_tls_sign_in, [:uint64], :uint64, blocking: true
@@ -1856,6 +1857,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_book_pause_category, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_put_entry, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_remove_group_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_book_rotate_address, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_set_inbox_settings, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_used_at, [:uint64, :string, :pointer], :pointer, blocking: true

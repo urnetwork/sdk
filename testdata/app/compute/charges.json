@@ -1,0 +1,111 @@
+{
+  "charges": [
+    {
+      "names": {
+        "sidecar": {
+          "text": "laptop",
+          "trust": "plain"
+        },
+        "member": {
+          "text": "Priya",
+          "trust": "plain"
+        },
+        "agent": {
+          "text": "agent of Priya",
+          "trust": "plain"
+        },
+        "enclave": {
+          "text": "none",
+          "trust": "plain"
+        },
+        "model": {
+          "text": "chutes-qwen3.8-27b-tee-high",
+          "trust": "plain"
+        },
+        "provider": {
+          "text": "chutes",
+          "trust": "plain"
+        }
+      },
+      "charge": {
+        "charge_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4101",
+        "kind": 1,
+        "subject_ref": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4102",
+        "sidecar_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4002",
+        "agent_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4003",
+        "member_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4001",
+        "enclave_id": null,
+        "catalog_id": "chutes-qwen3.8-27b-tee-high",
+        "provider": 1,
+        "units": {
+          "input_tokens": 12000,
+          "output_tokens": 3000,
+          "cached_tokens": 2000,
+          "seconds": 0,
+          "egress_bytes": 0,
+          "searches": 0
+        },
+        "amount_nano_usd": 2100000,
+        "absorbed_nano_usd": 0,
+        "overrun_nano_usd": 0,
+        "start_time": "2026-12-15T08:59:00Z",
+        "end_time": "2026-12-15T08:59:20Z",
+        "settle_time": "2026-12-15T09:00:00Z"
+      }
+    },
+    {
+      "names": {
+        "sidecar": {
+          "text": "laptop",
+          "trust": "plain"
+        },
+        "member": {
+          "text": "Priya",
+          "trust": "plain"
+        },
+        "agent": {
+          "text": "none",
+          "trust": "plain"
+        },
+        "enclave": {
+          "text": "none",
+          "trust": "plain"
+        },
+        "model": {
+          "text": "search/parallel/fast",
+          "trust": "plain"
+        },
+        "provider": {
+          "text": "parallel",
+          "trust": "plain"
+        }
+      },
+      "charge": {
+        "charge_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4103",
+        "kind": 6,
+        "subject_ref": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4104",
+        "sidecar_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4002",
+        "agent_id": null,
+        "member_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b4001",
+        "enclave_id": null,
+        "catalog_id": "search/parallel/fast",
+        "provider": 8,
+        "units": {
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cached_tokens": 0,
+          "seconds": 0,
+          "egress_bytes": 0,
+          "searches": 1
+        },
+        "amount_nano_usd": 12000000,
+        "absorbed_nano_usd": 0,
+        "overrun_nano_usd": 0,
+        "start_time": "2026-12-15T08:59:00Z",
+        "end_time": "2026-12-15T08:59:02Z",
+        "settle_time": "2026-12-15T09:00:00Z"
+      }
+    }
+  ],
+  "next_cursor": "page-3"
+}

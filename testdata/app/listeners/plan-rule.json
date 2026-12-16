@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "fix": "listeners rule",
+  "plan_id": "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b3301",
+  "rule": "{\"src\": [\"autogroup:member\", \"autogroup:untagged\", \"autogroup:tagged\"], \"dst\": [\"listener:*\"], \"allow\": [\"dial\"]}",
+  "opens_also": [
+    {
+      "whose": "own",
+      "count": 1
+    },
+    {
+      "whose": "member",
+      "count": 2
+    }
+  ],
+  "may_edit": true,
+  "until": "2026-12-15T09:40Z"
+}
