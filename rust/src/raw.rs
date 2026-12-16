@@ -168,6 +168,7 @@ pub type urnet_parse_by_jwt_cb = Option<unsafe extern "C" fn(*mut c_void, *const
 pub type urnet_payments_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_peers_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_performance_profile_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_physical_footprint_source_cb = Option<unsafe extern "C" fn(*mut c_void) -> i64>;
 pub type urnet_points_leaderboard_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_post_quantum_identity_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_post_quantum_unavailable_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -1121,6 +1122,7 @@ pub struct Raw {
     pub urnet_device_local_set_limited_window_size_fraction: unsafe extern "C" fn(u64, f64) -> (),
     pub urnet_device_local_set_network_metered: unsafe extern "C" fn(u64, bool) -> (),
     pub urnet_device_local_set_performance_degraded: unsafe extern "C" fn(u64, bool) -> (),
+    pub urnet_device_local_set_physical_footprint_source: unsafe extern "C" fn(u64, urnet_physical_footprint_source_cb, *mut c_void) -> (),
     pub urnet_device_local_set_reliability_settings: unsafe extern "C" fn(u64, *const c_char) -> (),
     pub urnet_device_local_set_routing_tier: unsafe extern "C" fn(u64, i64) -> (),
     pub urnet_device_local_set_rpc_server: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, *mut *mut c_char) -> bool,
@@ -3166,6 +3168,7 @@ impl Raw {
             urnet_device_local_set_limited_window_size_fraction: unsafe { *library.get(b"urnet_device_local_set_limited_window_size_fraction\0")? },
             urnet_device_local_set_network_metered: unsafe { *library.get(b"urnet_device_local_set_network_metered\0")? },
             urnet_device_local_set_performance_degraded: unsafe { *library.get(b"urnet_device_local_set_performance_degraded\0")? },
+            urnet_device_local_set_physical_footprint_source: unsafe { *library.get(b"urnet_device_local_set_physical_footprint_source\0")? },
             urnet_device_local_set_reliability_settings: unsafe { *library.get(b"urnet_device_local_set_reliability_settings\0")? },
             urnet_device_local_set_routing_tier: unsafe { *library.get(b"urnet_device_local_set_routing_tier\0")? },
             urnet_device_local_set_rpc_server: unsafe { *library.get(b"urnet_device_local_set_rpc_server\0")? },

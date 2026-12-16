@@ -128,9 +128,37 @@ func byteCountFraction(
 		byteCount%denominator*numerator/denominator
 }
 
+// The part of the device memory target left to the Go runtime's own memory
+// (DeviceLocalSettings.RuntimeReserveByteCount): span slack, metadata and
+// goroutine stacks, which no ledger can hold. The reserve counts against the
+// soft limit the device runs under (RuntimeSoftLimitByteCount): the gap
+// between the target and the soft limit is the runtime's already, and only
+// what the reserve needs past it comes out of the dns, client and provider
+// shares, at most two thirds of them, so a third stays for the ledger. The
+// carrier share keeps its quarter, which sizes the windows' carriers and so
+// their exits. Policy sized by the target itself, such as the receive backing
+// and its depth, keeps the target.
+func deviceRuntimeReserveByteCount(settings *DeviceLocalSettings) ByteCount {
+	target := settings.MemoryTargetByteCount
+	if target <= 0 || settings.RuntimeReserveByteCount <= 0 {
+		return 0
+	}
+	reserve := ByteCount(settings.RuntimeReserveByteCount)
+	if softLimit := ByteCount(settings.RuntimeSoftLimitByteCount); 0 < softLimit {
+		reserve -= max(0, softLimit-target)
+	}
+	if reserve <= 0 {
+		return 0
+	}
+	shareByteCount := target - byteCountFraction(target, deviceMemoryRatioPlatformTransport, deviceMemoryRatioParts)
+	return min(reserve, byteCountFraction(shareByteCount, 2, 3))
+}
+
 // deviceMemoryShares splits the device memory target into the dns, client,
 // and provider shares, folding the provider share into the client share
-// when the device cannot provide. A zero target returns zero shares (legacy
+// when the device cannot provide. The runtime reserve
+// (deviceRuntimeReserveByteCount) comes out of the dns, client and provider
+// shares in proportion. A zero target returns zero shares (legacy
 // process-budget scaling everywhere).
 func deviceMemoryShares(
 	settings *DeviceLocalSettings,
@@ -152,6 +180,12 @@ func deviceMemoryShares(
 		deviceMemoryRatioParts,
 	)
 	providerByteCount = byteCountFraction(target, deviceMemoryRatioProvider, deviceMemoryRatioParts)
+	if reserve := deviceRuntimeReserveByteCount(settings); 0 < reserve {
+		shareByteCount := dnsByteCount + clientByteCount + providerByteCount
+		dnsByteCount = byteCountFraction(dnsByteCount, shareByteCount-reserve, shareByteCount)
+		clientByteCount = byteCountFraction(clientByteCount, shareByteCount-reserve, shareByteCount)
+		providerByteCount = byteCountFraction(providerByteCount, shareByteCount-reserve, shareByteCount)
+	}
 	if settings.HostedIncompatible || !settings.AllowProvider {
 		clientByteCount += providerByteCount
 		providerByteCount = 0
@@ -232,6 +266,8 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 		self.moveDeclineHook(),
 	)
 	settings.Placement = self.settings.PlatformPlacement
+	// every carrier dial of the device takes its turn in the device's ledger
+	settings.DialMemoryBudget = self.transferMemory.dialBudget()
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
 	// a hosted device's host runs the window transports of many devices, and
@@ -415,6 +451,8 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	return &DeviceLocalSettings{
 		MemoryTargetByteCount: memoryTargetByteCount,
 		LowMemoryProfile:      lowMemoryProfile,
+		// off until a platform's defaults engage it
+		memoryBrake: defaultMemoryBrakeSettings(),
 		// the steady-memory gate has not failed: the limited window follows
 		// connect's fraction (D11.5; set 1 here if it fails)
 		lowMemoryLimitedWindowSizeMax: 0,
@@ -743,6 +781,41 @@ type DeviceLocalSettings struct {
 	// or changes the process Go limit/message pools. Zero target still opts
 	// out of per-device sizing; actual mobile hosts retain their policy.
 	LowMemoryProfile bool
+	// The device's connect ledger (connect transport_dial_memory.go,
+	// net_http_body_ledger.go), taken out of the transfer root: each window
+	// and provider carrier dial reserves its measured worst case from it
+	// before it starts, and each API answer the device's strategy reads holds
+	// its body there while it reads, the answers together at most half of it
+	// (connect ClientStrategySettings.ResponseBodyLedgerFraction) so the dials
+	// keep room; both wait their turn while it is full.
+	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
+	// set it (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only dial ledger size.
+	DialMemoryByteCount int64 `json:"-"`
+	// The Go runtime's own memory, which no ledger holds: span slack,
+	// metadata and goroutine stacks. With RuntimeSoftLimitByteCount the ledger
+	// and the reserve together fit the soft limit: the reserve takes the gap
+	// between the target and the soft limit first, and what that gap falls
+	// short of comes out of the dns, client and provider shares, at most two
+	// thirds of them (deviceRuntimeReserveByteCount); the carrier share keeps
+	// its quarter. Without a soft limit the whole reserve comes out of the
+	// shares. Non-positive: no reserve. Off by default; the iOS defaults set
+	// it (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only runtime reserve.
+	RuntimeReserveByteCount int64 `json:"-"`
+	// The Go soft memory limit the host runs the device under (SetMemoryLimit),
+	// which the runtime reserve is counted against. Non-positive: none, and
+	// the whole reserve comes out of the target. The iOS defaults set the
+	// packet tunnel's (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only runtime soft limit.
+	RuntimeSoftLimitByteCount int64 `json:"-"`
+	// The memory brake (memory_brake.go), a backstop on the process's
+	// footprint: past a threshold the transfer root shrinks until the
+	// footprint falls again. Off by default; the iOS defaults engage it
+	// (applyIosDeviceLocalSettings). Nil is off. The sdk's own: neither the C
+	// ABI nor the mobile bindings carry it (the brake settings are Go-only,
+	// owner 2026-12-15).
+	memoryBrake *memoryBrakeSettings
 	// The most clients the limited window holds under the low-memory policy
 	// (server FP2-PROTOCOL.md §7.4, D11.5). The steady-memory gate decides it
 	// before each client release, with every window filled against the
@@ -752,16 +825,17 @@ type DeviceLocalSettings struct {
 	// settings and the c abi json do not change.
 	lowMemoryLimitedWindowSizeMax int
 	// The limited window's fraction of the largest normal window under the
-	// low-memory policy at or below LowMemoryDeviceTargetByteCount: iOS and
-	// the hosted proxies that share its 32-MiB target. Connect's default is 1,
-	// the normal window's size (server FP2-PROTOCOL.md D8, 2026-11-13); this
-	// tier keeps 0.5, 2 limited clients beside its quality window of 5, until
-	// the owner decides (hold of 2026-11-13). Its iOS extension already runs
-	// its Go heap at the 32-MiB soft limit and 35-40 MiB of phys_footprint
-	// with 8 window clients, under frequent memory-pressure frees, and the
-	// full size would make 11. A larger target, Android's 64 MiB, and desktop
-	// take connect's. Non-positive takes connect's everywhere. A
-	// developer-menu fraction overrides it. Unexported, like the bound.
+	// low-memory policy at or below LowMemoryDeviceTargetByteCount: iOS's
+	// 28-MiB packet tunnel and the hosted proxies' 32-MiB target. Connect's
+	// default is 1, the normal window's size (server FP2-PROTOCOL.md D8,
+	// 2026-11-13); this tier keeps 0.5, 2 limited clients beside a quality
+	// window of 4 at 28 MiB or 5 at 32 MiB, until the owner decides (hold of
+	// 2026-11-13). At 32/32 MiB its iOS extension ran its Go heap at the
+	// soft limit and 35-40 MiB of phys_footprint with 8 window clients, under
+	// frequent memory-pressure frees, and the full size would have made 11. A
+	// larger target, Android's 64 MiB, and desktop take connect's.
+	// Non-positive takes connect's everywhere. A developer-menu fraction
+	// overrides it. Unexported, like the bound.
 	lowMemoryLimitedWindowSizeFraction float64
 	// Preserve constructor provenance when a caller overrides the target.
 	// A different H1 count is an explicit caller cap, including zero.
@@ -1478,6 +1552,10 @@ type DeviceLocal struct {
 	// is derived from MemoryTargetByteCount.
 	platformTransportBudget *connect.PlatformTransportBudget
 	transferMemory          *deviceLocalTransferMemory
+	// Shrinks the transfer root while the process's footprint nears its
+	// limit (memory_brake.go). Nil when the settings leave it off.
+	// Immutable after construction.
+	memoryBrake *memoryBrake
 	// At most one deferred constructor waits for shared root space. Its channel
 	// joins that admission worker without waiting on unrelated device work.
 	// Guarded by stateLock; nil means no admission worker is pending.
@@ -2081,6 +2159,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	settingsCopy := *settings
 	settings = &settingsCopy
 	settings.ClientSettings = *cloneDeviceClientSettings(&settings.ClientSettings)
+	if settings.memoryBrake != nil {
+		brakeSettings := *settings.memoryBrake
+		settings.memoryBrake = &brakeSettings
+	}
 	if settings.postQuantumSupply == nil {
 		settings.postQuantumSupply = defaultPostQuantumSupplySettings()
 	} else {
@@ -2205,6 +2287,15 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 	transferMemory := newDeviceLocalTransferMemoryForPlatform(settings, settings.LowMemoryProfile)
 	configureDeviceLocalClientMemoryForPlatform(settings, transferMemory, settings.LowMemoryProfile)
+	// the footprint backstop over the root this device owns (memory_brake.go)
+	var memoryBrake *memoryBrake
+	if transferMemory != nil {
+		memoryBrake = newMemoryBrake(settings.memoryBrake, log, transferMemory.root, func(byteCount int64) {
+			// the process's footprint gauges and quiet reclaim, as the host's
+			// RecordExtensionPhysicalFootprint feeds them
+			recordMobilePhysicalFootprint(byteCount)
+		})
+	}
 	if settings.testingBeforePeerPinStoreAdmission != nil {
 		settings.testingBeforePeerPinStoreAdmission(transferMemory)
 	}
@@ -2386,6 +2477,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		dnsMemoryTarget:           dnsMemoryTarget,
 		platformTransportBudget:   platformTransportBudget,
 		transferMemory:            transferMemory,
+		memoryBrake:               memoryBrake,
 		generatorFunc:             settings.GeneratorFunc,
 		provider:                  provider,
 		moveDecline:               moveDecline,
@@ -2686,6 +2778,22 @@ func newDeviceLocalWithOverridesForPlatform(
 		defer deviceLocal.lifecycleWorkers.Done()
 		deviceLocal.deliverNetworkChanges()
 	})
+
+	// the API answers the device's strategy reads hold their memory in the
+	// device's connect ledger, beside its carrier dials (connect
+	// net_http_body_ledger.go)
+	if dial := transferMemory.dialBudget(); dial != nil {
+		clientStrategy.SetResponseBodyBudget(dial)
+	}
+
+	// the memory brake samples and decides on its own goroutine
+	if memoryBrake != nil {
+		deviceLocal.lifecycleWorkers.Add(1)
+		go connect.HandleError(func() {
+			defer deviceLocal.lifecycleWorkers.Done()
+			memoryBrake.run(deviceLocal.ctx)
+		})
+	}
 
 	// the retry of a failed connect decides off the host's thread too
 	deviceLocal.lifecycleWorkers.Add(1)
@@ -3122,8 +3230,18 @@ type DeviceLocalMemoryUsage struct {
 	// The root includes client/provider queues, the shared Pack queue once,
 	// all P2P generations, and both NATs. Child samples are diagnostic subsets,
 	// not additional memory. Root and group fields share one coherent snapshot.
-	TransferRootBudgetByteCount      int64
-	TransferRootUsedByteCount        int64
+	TransferRootBudgetByteCount int64
+	TransferRootUsedByteCount   int64
+	// The connect ledger of carrier dials in flight and API answers being
+	// read, taken out of the root (DeviceLocalSettings.DialMemoryByteCount).
+	// Its use is part of TotalByteCount; zero without a ledger.
+	DialLedgerBudgetByteCount int64
+	DialLedgerUsedByteCount   int64
+	// The capacity the API answers read into the ledger held past it, read
+	// anyway (connect ClientStrategy.ResponseBodyOverflowByteCount).
+	// Cumulative for the device's strategy; zero without a ledger.
+	DialLedgerResponseBodyOverflowByteCount int64
+
 	TransferRootReservedByteCount    int64
 	TransferRootReleasedByteCount    int64
 	ClientTransferBudgetByteCount    int64
@@ -3230,7 +3348,10 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
-		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.PlatformTransportUsedByteCount
+		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
+	}
+	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
+		usage.DialLedgerResponseBodyOverflowByteCount = self.clientStrategy.ResponseBodyOverflowByteCount()
 	}
 	return usage
 }
@@ -7117,6 +7238,10 @@ func (self *DeviceLocal) close() {
 	if self.networkRetry != nil {
 		self.networkRetry.close()
 	}
+	// the strategy's API answers no longer read into this device's ledger
+	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
+		self.clientStrategy.ReleaseResponseBodyBudget(dial)
+	}
 	// the space's policy no longer follows this device
 	if !self.settings.HostedIncompatible {
 		self.networkSpace.removeDevicePostQuantumEncryption(self)
@@ -10066,9 +10191,9 @@ func (self *DeviceLocal) installedPerformanceProfile(performanceProfile *Perform
 }
 
 // Holds a Web or Streaming window of a memory-targeted device to the providers
-// the mobile memory policy gives Auto's quality window: 4 at the 24 MiB target,
-// 5 at 32, 10 at 64 (mobileTargetScaledCount). The fewest follows the most
-// down. Today's 2 to 4 and Fixed IP's one fit every target, so only a larger
+// the mobile memory policy gives Auto's quality window: 4 at the 24 MiB target
+// and at iOS's 28, 5 at 32, 10 at 64 (mobileTargetScaledCount). The fewest
+// follows the most down. Today's 2 to 4 and Fixed IP's one fit every target, so only a larger
 // choice (LocalState.SetMaxProviders) is cut. Auto, a desktop and a server
 // keep the profile as it is. Returns the profile itself when nothing is cut.
 func boundPerformanceProfileWindow(

@@ -170,6 +170,7 @@ public interface Raw extends Library {
   interface urnet_payments_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_peers_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_performance_profile_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_physical_footprint_source_cb extends Callback { long invoke(Pointer a0); }
   interface urnet_points_leaderboard_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_post_quantum_identity_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_post_quantum_unavailable_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -1121,6 +1122,7 @@ public interface Raw extends Library {
   void urnet_device_local_set_limited_window_size_fraction(long a0, double a1);
   void urnet_device_local_set_network_metered(long a0, byte a1);
   void urnet_device_local_set_performance_degraded(long a0, byte a1);
+  void urnet_device_local_set_physical_footprint_source(long a0, urnet_physical_footprint_source_cb a1, Pointer a2);
   void urnet_device_local_set_reliability_settings(long a0, String a1);
   void urnet_device_local_set_routing_tier(long a0, long a1);
   byte urnet_device_local_set_rpc_server(long a0, String a1, String a2, String a3, PointerByReference a4);

@@ -348,6 +348,8 @@ func newDeviceLocalProviderWithOverrides(
 		mobileRuntime() || transferMemory != nil,
 		moveDecline,
 	)
+	// the provider's carrier dials take their turn in the device's ledger
+	platformTransportSettings.DialMemoryBudget = transferMemory.dialBudget()
 	platformTransportSettings.AuthorizationClosed = func(cause connect.AuthorizationCloseCause) {
 		if cause != connect.AuthorizationCloseUnavailable {
 			providerApi.RequestJwtRefresh()

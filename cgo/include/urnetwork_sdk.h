@@ -1546,6 +1546,8 @@ typedef void (*urnet_payments_cb)(void* user_data);
 typedef void (*urnet_peers_cb)(void* user_data, const char* peers_json);
 /* PerformanceProfileChangeListener */
 typedef void (*urnet_performance_profile_change_cb)(void* user_data, const char* performance_profile_json);
+/* PhysicalFootprintSource */
+typedef int64_t (*urnet_physical_footprint_source_cb)(void* user_data);
 /* PointsLeaderboardListener */
 typedef void (*urnet_points_leaderboard_cb)(void* user_data);
 /* PostQuantumIdentityListener */
@@ -2675,6 +2677,7 @@ void urnet_device_local_set_key_material(uint64_t self, uint64_t key_material);
 void urnet_device_local_set_limited_window_size_fraction(uint64_t self, double fraction);
 void urnet_device_local_set_network_metered(uint64_t self, bool metered);
 void urnet_device_local_set_performance_degraded(uint64_t self, bool degraded);
+void urnet_device_local_set_physical_footprint_source(uint64_t self, urnet_physical_footprint_source_cb source_physical_footprint_byte_count, void* source_user_data);
 void urnet_device_local_set_reliability_settings(uint64_t self, const char* reliability_settings_json);
 void urnet_device_local_set_routing_tier(uint64_t self, int64_t tier);
 bool urnet_device_local_set_rpc_server(uint64_t self, const char* server_pem, const char* client_cert_pem, const char* host_port, char** out_error);
@@ -5404,6 +5407,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ProviderReceiveHeadRecoveryReleasedByteCount: number
  *   TransferRootBudgetByteCount: number
  *   TransferRootUsedByteCount: number
+ *   DialLedgerBudgetByteCount: number
+ *   DialLedgerUsedByteCount: number
+ *   DialLedgerResponseBodyOverflowByteCount: number
  *   TransferRootReservedByteCount: number
  *   TransferRootReleasedByteCount: number
  *   ClientTransferBudgetByteCount: number
