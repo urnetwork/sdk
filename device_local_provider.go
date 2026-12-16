@@ -1854,7 +1854,7 @@ func (self *deviceLocalProvider) extenderSettings() (*deviceLocalExtenderSetting
 		DnsPrivilegedPort:      self.extenderDnsPrivilegedPort,
 		WebRtcCarrier:          self.extenderWebRtc,
 		SignalingManager:       self.signalingManager,
-		DnsTld:                 connect.DefaultExtenderDnsTld,
+		DnsTld:                 connect.DefaultDnsTld,
 		ApiUrlV4:               networkSpace.GetApiUrlV4(),
 		ApiUrlV6:               networkSpace.GetApiUrlV6(),
 		ApiUrl:                 networkSpace.apiUrl,

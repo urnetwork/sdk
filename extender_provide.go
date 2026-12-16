@@ -503,7 +503,10 @@ type deviceLocalExtenderSettings struct {
 	TcpPort int
 	UdpPort int
 	DnsPort int
-	DnsTld  string
+	// The dns carrier's tld this extender advertises; the carrier decodes it
+	// and both well-known tlds (connect.ExtenderDnsTlds). Empty advertises
+	// connect.DefaultDnsTld.
+	DnsTld string
 	// DnsPrivilegedPort also binds the dns carrier on 53 beside DnsPort (L2).
 	// The provider fills it from the device setting
 	// (DeviceLocalSettings.ProvideExtenderDnsPrivilegedPort), off on every app
