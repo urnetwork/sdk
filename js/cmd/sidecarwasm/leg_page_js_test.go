@@ -520,6 +520,73 @@ func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	}
 }
 
+// The compute broker is one of the network's hosts behind the gate (HARN-M13-04): the staged config's compute url, else
+// §18.9's table's, becomes the Sidecar's broker, which its compute service client reaches by the gate's transport, and
+// the gate reads the broker's answers as api's: one naming another group stops the network, its answer dropped, and
+// nothing more goes to the broker. A compute url that is no https origin is refused.
+func TestPageComputeBrokerIsBehindTheGate(t *testing.T) {
+	installTestPageWebSocket(t)
+	api := installTestPageTlsGroupApi(t, sidecarworker.TlsGroupRequired)
+	worker := testPageWorker(t)
+	urls := testPageServiceUrls()
+	urls.Compute = "https://compute.pagetest.example"
+	if _, err := worker.open(&pageOpenConfig{NetworkId: sidecar.NewId().String(), Urls: urls}); err != nil {
+		t.Fatal(err)
+	}
+	settings := worker.current().settings
+	if settings.Infer == nil || settings.Infer.ComputeServiceUrl != urls.Compute {
+		t.Fatalf("the network's broker is not the staged one: %+v", settings.Infer)
+	}
+	platform, ok := settings.Connect.Platform.(*pageTlsGroupPlatform)
+	if !ok {
+		t.Fatalf("the network's platform is %T", settings.Connect.Platform)
+	}
+	if platform.ComputeTransport() == nil || platform.ComputeTransport() != platform.ApiTransport() {
+		t.Fatal("the broker is not reached by the gate's transport")
+	}
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, urls.Compute+"/v1/models", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.setGroup("X25519")
+	sentBefore := len(api.sentRequests())
+	if _, err := platform.ComputeTransport().RoundTrip(request); !errors.Is(err, sidecarworker.ErrTlsGroupWeak) || !worker.current().Weak() {
+		t.Fatalf("a broker answer naming an older group: %v", err)
+	}
+	sent := api.sentRequests()
+	if len(sent) != sentBefore+1 || sent[len(sent)-1].url != urls.Compute+"/v1/models" {
+		t.Fatalf("the broker request did not go by the browser's fetch: %+v", sent[sentBefore:])
+	}
+	if _, err := platform.ComputeTransport().RoundTrip(request.Clone(t.Context())); !errors.Is(err, sidecarworker.ErrTlsGroupWeak) ||
+		len(api.sentRequests()) != len(sent) {
+		t.Errorf("a broker request after the gate went weak: %v", err)
+	}
+
+	for _, refused := range []string{"http://compute.pagetest.example", "https://compute.pagetest.example/v1", "https://user@compute.pagetest.example",
+		"https://compute.pagetest.example?x=1", "https://compute.pagetest.example#f", "compute.pagetest.example"} {
+		bad := testPageServiceUrls()
+		bad.Compute = refused
+		if err := applyPageServiceUrls(newPageSettings(), bad); err == nil {
+			t.Errorf("the compute url %q was taken", refused)
+		}
+	}
+	none := newPageSettings()
+	if err := applyPageServiceUrls(none, testPageServiceUrls()); err != nil || none.Infer.ComputeServiceUrl != "" {
+		t.Errorf("urls naming no broker: %q %v", none.Infer.ComputeServiceUrl, err)
+	}
+	table := newPageSettings()
+	list, err := sidecar.SidecarHostListV1()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyPageServiceUrls(table, nil); err != nil || table.Infer.ComputeServiceUrl != list.ComputeUrl() {
+		t.Errorf("the table's broker: %q %v", table.Infer.ComputeServiceUrl, err)
+	}
+	if gated := pageTlsGroupServiceUrls(table); gated[len(gated)-1] != list.ComputeUrl() {
+		t.Errorf("the gate does not read the table's broker: %v", gated)
+	}
+}
+
 // A platform that opens clients and carries no api transport.
 type testPageTlsGroupConnectOnlyPlatform struct{}
 
