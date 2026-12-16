@@ -76,15 +76,41 @@ func (self *pageHarnessTestRouter) Infer(ctx context.Context, request *sidecar.I
 	return out, nil
 }
 
-// The journal: nodes in memory, and a request naming the model alone, which a scripted model never reads.
-type pageHarnessTestJournal struct{}
+// The journal: each run's newest system message in memory, and a request naming the model and the tools that message
+// offers, which the Harness admits calls against; the scripted model reads nothing else.
+type pageHarnessTestJournal struct {
+	stateLock sync.Mutex
+	systems   map[sidecar.Id]*sidecar.HarnessPiMessage
+}
 
 func (self *pageHarnessTestJournal) Journal(ctx context.Context, node *sidecar.HarnessJournalNode) error {
+	if node.Entry.Type() != sidecar.HarnessPiEntryMessage || node.Entry.Message().Role() != sidecar.HarnessPiRoleSystem {
+		return nil
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.systems[node.RunId] = node.Entry.Message()
 	return nil
 }
 
 func (self *pageHarnessTestJournal) Render(ctx context.Context, args *sidecar.HarnessRenderArgs) (*sidecar.InferRequest, error) {
-	return &sidecar.InferRequest{Model: args.Model, MaxOutput: args.MaxOutput}, nil
+	request := &sidecar.InferRequest{Model: args.Model, MaxOutput: args.MaxOutput}
+	self.stateLock.Lock()
+	system := self.systems[args.RunId]
+	self.stateLock.Unlock()
+	if system == nil {
+		return request, nil
+	}
+	tools := []*sidecar.HarnessPiTool{}
+	if added := system.Field("toolsAdded"); added != nil {
+		if err := json.Unmarshal(added, &tools); err != nil {
+			return nil, err
+		}
+	}
+	for _, tool := range tools {
+		request.Tools = append(request.Tools, &sidecar.InferTool{Name: tool.Name, Description: tool.Description, Schema: tool.Parameters})
+	}
+	return request, nil
 }
 
 func (self *pageHarnessTestJournal) TurnEnd(ctx context.Context, runId sidecar.Id) error {
@@ -156,9 +182,32 @@ func (self *pageHarnessTestRuns) Marks(runId sidecar.Id) ([]string, error) {
 	return nil, nil
 }
 
-// The root's Harness on this leg over a scripted router that calls turns' tools in order and then answers, with the
-// package's registered tools, the local profile's file tools among them.
+// The root's Harness on this leg over a scripted router that calls turns' tools in order and then answers, offering the
+// local profile's file tools as the package registered them on this leg: read, write, edit, ls, grep and find, so the
+// small set the whole registry would fall back to under the model's tool budget does not hide them.
 func newPageHarnessTest(t *testing.T, turns []*sidecar.InferToolCall, answer string) (*sidecar.Harness, *pageHarnessTestRouter, *pageHarnessTestRuns) {
+	t.Helper()
+	tools := pageHarnessTestFileTools(t)
+	catalog := pageHarnessTestCatalog(t)
+	router := &pageHarnessTestRouter{catalog: catalog, turns: turns, answer: answer}
+	runs := &pageHarnessTestRuns{runs: map[sidecar.Id]*sidecar.RunFile{}, taints: map[sidecar.Id][]sidecar.RunTaintReason{}}
+	harness, err := sidecar.NewHarness(&sidecar.HarnessArgs{
+		Router:    router,
+		Journal:   &pageHarnessTestJournal{systems: map[sidecar.Id]*sidecar.HarnessPiMessage{}},
+		Skill:     &pageHarnessTestSkill{},
+		Runs:      runs,
+		Tools:     tools,
+		TurnHooks: map[string]sidecar.HarnessTurnHook{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(harness.Close)
+	return harness, router, runs
+}
+
+// The scripted model's catalog: one remote model that takes tools.
+func pageHarnessTestCatalog(t *testing.T) *sidecar.InferCatalog {
 	t.Helper()
 	catalog, err := sidecar.NewInferCatalog([]*sidecar.InferCatalogEntry{{
 		Provider:         "engy",
@@ -178,20 +227,28 @@ func newPageHarnessTest(t *testing.T, turns []*sidecar.InferToolCall, answer str
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := &pageHarnessTestRouter{catalog: catalog, turns: turns, answer: answer}
-	runs := &pageHarnessTestRuns{runs: map[sidecar.Id]*sidecar.RunFile{}, taints: map[sidecar.Id][]sidecar.RunTaintReason{}}
-	harness, err := sidecar.NewHarness(&sidecar.HarnessArgs{
-		Router:    router,
-		Journal:   &pageHarnessTestJournal{},
-		Skill:     &pageHarnessTestSkill{},
-		Runs:      runs,
-		TurnHooks: map[string]sidecar.HarnessTurnHook{},
-	})
+	return catalog
+}
+
+// The local profile's file tools as the package registered them on this leg, read from a Harness built over the whole
+// registry; a tool missing there fails the test.
+func pageHarnessTestFileTools(t *testing.T) map[string]*sidecar.HarnessToolSpec {
+	t.Helper()
+	registry, err := sidecar.NewHarness(&sidecar.HarnessArgs{Router: &pageHarnessTestRouter{catalog: pageHarnessTestCatalog(t)},
+		TurnHooks: map[string]sidecar.HarnessTurnHook{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(harness.Close)
-	return harness, router, runs
+	defer registry.Close()
+	tools := map[string]*sidecar.HarnessToolSpec{}
+	for _, name := range []string{"read", "write", "edit", "ls", "grep", "find"} {
+		_, spec, ok := registry.Tools().Tool(name, sidecar.HarnessProfileLocal)
+		if !ok {
+			t.Fatalf("the local profile has no %s on this leg", name)
+		}
+		tools[name] = spec
+	}
+	return tools
 }
 
 // The event function worker.js sets, as a test sets it: every message it was given, removed at the test's end. Like
