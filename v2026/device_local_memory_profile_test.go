@@ -1,0 +1,334 @@
+package sdk
+
+import (
+	"reflect"
+	"runtime/metrics"
+	"testing"
+
+	"github.com/urnetwork/connect/v2026"
+)
+
+// Freeze capacity/policy values, never pointer identities or asynchronously
+// sampled usage, for exact platform-profile parity.
+func lowMemorySettingsSnapshot(settings *DeviceLocalSettings) []int64 {
+	send, receive, webRtc := settings.SendBufferSettings, settings.ReceiveBufferSettings, settings.WebRtcSettings
+	return []int64{
+		settings.MemoryTargetByteCount, int64(settings.SequenceBufferSize),
+		int64(send.SequenceBufferSize), int64(send.AckBufferSize), send.ResendQueueMaxByteCount,
+		send.ResendQueueBudget.TotalByteCount(), int64(receive.SequenceBufferSize),
+		int64(receive.H1SequenceBufferSize), receive.SequenceBufferByteCount, receive.H1SequenceBufferByteCount,
+		int64(receive.AdvertisedReceiveWindowBudgetScaleNumerator), int64(receive.AdvertisedReceiveWindowBudgetScaleDenominator),
+		receive.ReceiveQueueBudget.TotalByteCount(), receive.PackQueueBudget.TotalByteCount(),
+		webRtc.ReceiveBufferSize, webRtc.MemoryBudget.TotalByteCount(),
+	}
+}
+
+// iOS and explicit hosted low settings have one target; Android's default and
+// explicit 64-MiB override preserve their existing calibration.
+func TestLowMemoryProfileDefaultsAndAndroid64RemainDistinct(t *testing.T) {
+	ios := defaultDeviceLocalSettingsForPlatform("ios")
+	hosted := DefaultLowMemoryDeviceLocalSettings()
+	if LowMemoryDeviceTargetByteCount != 32*1024*1024 ||
+		!ios.LowMemoryProfile || !hosted.LowMemoryProfile ||
+		!reflect.DeepEqual(lowMemorySettingsSnapshot(ios), lowMemorySettingsSnapshot(hosted)) {
+		t.Fatal("iOS and hosted low defaults diverged")
+	}
+	android := defaultDeviceLocalSettingsForPlatform("android")
+	if android.MemoryTargetByteCount != mobileSteadyMemoryTargetByteCount || !android.LowMemoryProfile {
+		t.Fatal("Android default/calibration changed")
+	}
+	android.MemoryTargetByteCount = 64 * 1024 * 1024
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		legacy := defaultDeviceLocalSettingsForPlatform(goos)
+		if legacy.LowMemoryProfile || legacy.MemoryTargetByteCount != defaultDeviceLocalMemoryTargetByteCount {
+			t.Fatalf("%s desktop default silently opted into low policy", goos)
+		}
+	}
+	fixture := testingAuthClientShapeSpace(t)
+	for _, settings := range []*DeviceLocalSettings{ios, hosted, android} {
+		settings.HostedIncompatible = true
+		settings.AllowProvider = false
+		settings.DisableLogging = true
+	}
+	iosDevice := newSettingsOwnershipDevice(t, fixture, ios, true)
+	hostedDevice := newSettingsOwnershipDevice(t, fixture, hosted, false)
+	androidDevice := newSettingsOwnershipDevice(t, fixture, android, true)
+	// iOS is the shared low profile with its own policy on top (its dial
+	// ledger and runtime reserve, applyIosDeviceLocalSettings): the shared
+	// profile with that policy builds the same queues
+	iosPolicyHosted := DefaultLowMemoryDeviceLocalSettings()
+	applyIosDeviceLocalSettings(iosPolicyHosted)
+	iosPolicyHosted.HostedIncompatible = true
+	iosPolicyHosted.AllowProvider = false
+	iosPolicyHosted.DisableLogging = true
+	iosPolicyHostedDevice := newSettingsOwnershipDevice(t, fixture, iosPolicyHosted, false)
+	if !reflect.DeepEqual(lowMemorySettingsSnapshot(iosDevice.settings), lowMemorySettingsSnapshot(iosPolicyHostedDevice.settings)) {
+		t.Fatal("actual iOS and hosted device queue policies diverged")
+	}
+	for _, device := range []*DeviceLocal{iosDevice, hostedDevice, androidDevice} {
+		memory := device.transferMemory
+		_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
+		// the iOS dial ledger comes out of the root, beside it
+		dialByteCount := ByteCount(0)
+		if dial := memory.dialBudget(); dial != nil {
+			dialByteCount = dial.TotalByteCount()
+		}
+		if memory == nil || memory.root.TotalByteCount()+dialByteCount != clientShare+providerShare ||
+			memory.client.Parent() != memory.root || memory.provider.Parent() != memory.root ||
+			memory.nat.Parent() != memory.root ||
+			device.settings.ReceiveBufferSettings.PackQueueBudget.Parent() != memory.client ||
+			!device.settings.SendBufferSettings.ResendQueueRetainedByteAccounting ||
+			!device.settings.ReceiveBufferSettings.ReceiveQueueRetainedByteAccounting {
+			t.Fatal("profile lost the shared retained-byte ownership topology")
+		}
+		if providerShare != 0 || memory.client.TotalByteCount() != clientShare+providerShare {
+			t.Fatal("provider-disabled capacity did not fold into the client")
+		}
+		if got := device.platformTransportBudget.Stats().TotalByteCount; got != device.settings.MemoryTargetByteCount/4 {
+			t.Fatalf("carrier budget = %d", got)
+		}
+	}
+	if iosDevice.memorySampler == nil || androidDevice.memorySampler == nil ||
+		hostedDevice.memorySampler != nil || hostedDevice.mobilePacketPressure != nil {
+		t.Fatal("per-device profile changed actual-platform sampling/packet pressure selection")
+	}
+	if androidDevice.settings.ReceiveBufferSettings.H1SequenceBufferSize != 512 ||
+		hostedDevice.settings.ReceiveBufferSettings.H1SequenceBufferSize != 256 ||
+		androidDevice.settings.ReceiveBufferSettings.PackQueueBudget.TotalByteCount() <=
+			hostedDevice.settings.ReceiveBufferSettings.PackQueueBudget.TotalByteCount() {
+		t.Fatal("Android64 lost its existing larger scaled handoff capacity")
+	}
+}
+
+// The iOS packet tunnel's device at the 28 MiB target its extension passes
+// NewDeviceLocalWithMemoryTarget (apple TunnelDeviceMemoryTarget.iosByteCount;
+// owner, 2026-12-15, inside the unchanged 32 MiB Go soft limit), providing
+// off as in the MEMSTEADY sessions. Every share, budget and depth the target
+// sizes, as literal receipts. The consumer RX keeps the 7/2 retained backing of
+// the 32 MiB profile: before, backing began at 32 MiB, and 28 fell back to the
+// unbacked leaf (1,908,408 physical bytes) at H1 depth 74, below the 85 that
+// failed strict zero-loss on 2026-11-11.
+func TestLowMemoryProfileIos28PacketTunnelSizing(t *testing.T) {
+	const target ByteCount = 28 * 1024 * 1024
+	fixture := testingAuthClientShapeSpace(t)
+	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(target, "ios")
+	if !settings.LowMemoryProfile || settings.MemoryTargetByteCount != target || !settings.AllowProvider {
+		t.Fatal("the iOS constructor did not select the low profile at its explicit target")
+	}
+	settings.DisableLogging = true
+	device := newSettingsOwnershipDevice(t, fixture, settings, true)
+	if device.provider != nil {
+		device.provider.platformTransport.Close()
+	}
+	settings = device.settings
+	send, receive := settings.SendBufferSettings, settings.ReceiveBufferSettings
+	memory := device.transferMemory
+	if memory == nil {
+		t.Fatal("the iOS device has no transfer root")
+	}
+	numerator, denominator := privateH1RetainedScale(receive)
+	for _, c := range []struct {
+		name      string
+		got, want int64
+	}{
+		// shares of the target (2/20 dns, 9/20 client, 4/20 provider, 5/20
+		// carriers), the runtime reserve taken out of the first three: 14 MiB
+		// against the 32-MiB soft limit, 10 of them from the 28-MiB target
+		{"dns share", device.dnsMemoryTarget.Capacity(), 1537910},
+		// the iOS dial ledger, 1 MiB, comes out of the root
+		{"transfer root", memory.root.TotalByteCount(), 8947846},
+		{"client parent, providing off", memory.client.TotalByteCount(), 9996422},
+		{"carrier budget", device.platformTransportBudget.Stats().TotalByteCount, 7340032},
+		// the receive leaf: logical credit, its retained-byte backing, and the wire units
+		{"receive leaf, logical (head)", receive.ReceiveHeadRecoveryBudget.TotalByteCount(), 1835008},
+		{"receive leaf, physical", receive.ReceiveQueueBudget.TotalByteCount(), 6422528},
+		{"advertised numerator", int64(numerator), 2},
+		{"advertised denominator", int64(denominator), 7},
+		{"per-sequence logical ceiling", receive.ReceiveQueueMaxByteCount, 2446677},
+		{"pack handoff", receive.PackQueueBudget.TotalByteCount(), 1835008},
+		{"H1 receive depth", int64(receive.H1SequenceBufferSize), 224},
+		{"H1 receive slot bytes", receive.H1SequenceBufferByteCount, 152917},
+		{"receive sequence depth", int64(receive.SequenceBufferSize), 18},
+		// the send side
+		{"resend budget", send.ResendQueueBudget.TotalByteCount(), 4284180},
+		{"send sequence buffers", int64(send.SequenceBufferSize), 18},
+		{"ack buffers", int64(send.AckBufferSize), 74},
+		{"unreliable flight bytes", send.UnreliableMaximumFlightByteCount, 152917},
+		{"p2p budget", settings.WebRtcSettings.MemoryBudget.TotalByteCount(), 1048576},
+		{"tunnel nat flows", int64(tunnelNatMaxFlowCountForProfile(target, settings.LowMemoryProfile)), 4096},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, c.got, c.want)
+		}
+	}
+
+	// the windows Auto keeps: quality 4T/24, speed T/24, limited half the larger
+	multiClientSettings := connect.DefaultMultiClientSettings()
+	applyMobileLowMemoryMultiClientSettingsForPlatform(multiClientSettings, target, true)
+	applyMobileLimitedWindowSettingsForPlatform(multiClientSettings,
+		settings.lowMemoryLimitedWindowSizeMax, settings.lowMemoryLimitedWindowSizeFraction, target, true)
+	quality := multiClientSettings.WindowSizes[connect.WindowTypeQuality]
+	speed := multiClientSettings.WindowSizes[connect.WindowTypeSpeed]
+	limited := int(multiClientSettings.LimitedWindowSizeFraction * float64(max(quality.WindowSizeMax, speed.WindowSizeMax)))
+	if quality.WindowSizeMax != 4 || quality.WindowSizeHardMax != 4 || speed.WindowSizeMax != 1 || limited != 2 {
+		t.Errorf("windows quality %d (hard %d), speed %d, limited %d, want 4, 1, 2",
+			quality.WindowSizeMax, quality.WindowSizeHardMax, speed.WindowSizeMax, limited)
+	}
+
+	// an explicit H1 window client asks for 8T/24 logical lanes and keeps the backed depth
+	device.SetTransportSettings(&TransportSettings{Mode: TransportModeH1})
+	upgrade := connect.DefaultUpgradeMuxSettings()
+	upgrade.Dns = nil
+	device.SetUpgradeMuxSettings(upgrade)
+	device.SetConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}})
+	device.stateLock.Lock()
+	generator := device.apiMultiClientGenerator
+	device.stateLock.Unlock()
+	if generator == nil {
+		t.Fatal("the iOS device built no window settings factory")
+	}
+	window := generator.NewClientSettings()
+	if window.SendBufferSettings.LogicalDataLaneCount != 9 || window.ReceiveBufferSettings.H1SequenceBufferSize != 224 ||
+		window.ReceiveBufferSettings.ReceiveQueueBudget != receive.ReceiveQueueBudget {
+		t.Errorf("H1 window client: lanes %d, H1 depth %d, shared RX %t, want 9, 224, true",
+			window.SendBufferSettings.LogicalDataLaneCount, window.ReceiveBufferSettings.H1SequenceBufferSize,
+			window.ReceiveBufferSettings.ReceiveQueueBudget == receive.ReceiveQueueBudget)
+	}
+	device.SetConnectLocation(nil)
+	privateH1RetainedSizingClose(t, device)
+}
+
+// The actual destination/reconnect factory must use the selected owner policy,
+// not runtime.GOOS. Caller-selected performance profiles still reach the owner.
+func TestLowMemoryProfileDestinationGenerationsAndCustomProfile(t *testing.T) {
+	fixture := testingAuthClientShapeSpace(t)
+	settings := DefaultLowMemoryDeviceLocalSettings()
+	settings.HostedIncompatible = true
+	settings.AllowProvider = false
+	settings.DisableLogging = true
+	device := newSettingsOwnershipDevice(t, fixture, settings, false)
+	device.SetTransportSettings(&TransportSettings{Mode: TransportModeH1})
+	profile := &PerformanceProfile{
+		WindowType:  WindowTypeSpeed,
+		WindowSize:  &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 2, WindowSizeHardMax: 2, WindowSizeReconnectScale: 1},
+		AllowDirect: true,
+	}
+	device.SetPerformanceProfile(profile)
+	want := clonePerformanceProfile(profile)
+	want.AllowDirect = false
+	if !reflect.DeepEqual(device.GetPerformanceProfile(), want) || !profile.AllowDirect {
+		t.Fatal("low profile replaced caller performance settings or hosted direct restriction")
+	}
+	upgrade := connect.DefaultUpgradeMuxSettings()
+	upgrade.Dns = nil
+	device.SetUpgradeMuxSettings(upgrade)
+	var previous *connect.ApiMultiClientGenerator
+	for range 2 {
+		device.SetConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}})
+		device.stateLock.Lock()
+		generator := device.apiMultiClientGenerator
+		device.stateLock.Unlock()
+		if generator == nil || generator == previous {
+			t.Fatal("real destination factory did not create a fresh generation")
+		}
+		client := generator.NewClientSettings()
+		if client.ReceiveBufferSettings.PackQueueBudget != device.settings.ReceiveBufferSettings.PackQueueBudget ||
+			client.SendBufferSettings.ResendQueueBudget != device.settings.SendBufferSettings.ResendQueueBudget ||
+			!client.SendBufferSettings.ResendQueueRetainedByteAccounting ||
+			!client.ReceiveBufferSettings.ReceiveQueueRetainedByteAccounting ||
+			client.ReceiveBufferSettings.H1SequenceBufferSize != 256 ||
+			client.ReceiveBufferSettings.AdvertisedReceiveWindowBudgetScaleNumerator != 2 || client.ReceiveBufferSettings.AdvertisedReceiveWindowBudgetScaleDenominator != 7 ||
+			client.SendBufferSettings.LogicalDataLaneCount != 10 {
+			t.Fatal("reconnect factory escaped its low-profile owner policy")
+		}
+		if !reflect.DeepEqual(device.GetPerformanceProfile(), want) {
+			t.Fatal("reconnect discarded the custom profile")
+		}
+		previous = generator
+		device.SetConnectLocation(nil)
+	}
+}
+
+// Provider carriers use the same profile as destination carriers, including
+// on a non-mobile host; this leaves the current H3 window policy unchanged.
+func TestLowMemoryProfileProviderCarrierAndWindowParity(t *testing.T) {
+	fixture := testingAuthClientShapeSpace(t)
+	settings := DefaultLowMemoryDeviceLocalSettings()
+	settings.DisableLogging = true
+	device := newSettingsOwnershipDevice(t, fixture, settings, false)
+	if device.provider == nil {
+		t.Fatal("provider-capable fixture did not create its actual provider")
+	}
+	device.provider.platformTransport.Close()
+	provider := device.provider.platformTransportSettings
+	want := newDeviceLocalPlatformTransportSettingsForProfile(settings.MemoryTargetByteCount,
+		device.platformTransportBudget, nil, "", "", true, nil)
+	if provider.PlatformTransportBudget != device.platformTransportBudget ||
+		provider.H1AckPriorityBufferSize != want.H1AckPriorityBufferSize ||
+		provider.H3BudgetByteCount != want.H3BudgetByteCount ||
+		provider.H3MaxStreamReceiveWindowByteCount != want.H3MaxStreamReceiveWindowByteCount ||
+		provider.H3MaxConnectionReceiveWindowByteCount != want.H3MaxConnectionReceiveWindowByteCount {
+		t.Fatal("provider carrier used a different low-memory policy")
+	}
+	iosWindow, serverWindow := connect.DefaultMultiClientSettings(), connect.DefaultMultiClientSettings()
+	applyMobileLowMemoryMultiClientSettingsForPlatform(iosWindow, LowMemoryDeviceTargetByteCount, true)
+	applyMobileLowMemoryMultiClientSettingsForPlatform(serverWindow, device.settings.MemoryTargetByteCount, device.settings.LowMemoryProfile)
+	if !reflect.DeepEqual(iosWindow.WindowSizes, serverWindow.WindowSizes) ||
+		serverWindow.WindowSizes[connect.WindowTypeQuality].WindowSizeMin != 5 ||
+		serverWindow.WindowSizes[connect.WindowTypeSpeed].WindowSizeMin != 1 ||
+		!serverWindow.StrictWindowSizeHardMax || serverWindow.StandingReserve ||
+		serverWindow.PacketGroupMaxPacketCount != 16 || serverWindow.PacketGroupMaxByteCount != 24*1024 {
+		t.Fatal("shared profile changed the existing calibrated topology")
+	}
+}
+
+// Host low devices own only admission budgets; process Go pacing and all
+// allocator free-list capacities must survive construction and joined close.
+func TestLowMemoryProfileLeavesHostProcessLimitsUnchanged(t *testing.T) {
+	readRuntime := func() []uint64 {
+		samples := []metrics.Sample{{Name: "/gc/gomemlimit:bytes"}, {Name: "/gc/gogc:percent"}}
+		metrics.Read(samples)
+		return []uint64{samples[0].Value.Uint64(), samples[1].Value.Uint64()}
+	}
+	poolCapacities := func() map[int]int {
+		values := map[int]int{}
+		for _, stats := range connect.GetMessagePoolClassStats() {
+			values[stats.Size] = stats.Capacity
+		}
+		return values
+	}
+	beforeRuntime, beforePools, beforeBudget := readRuntime(), poolCapacities(), connect.MemoryBudget()
+	settings := DefaultLowMemoryDeviceLocalSettings()
+	assertDeviceLocalSettingsOwnerIndependence(t, settings, false)
+	if !reflect.DeepEqual(beforeRuntime, readRuntime()) ||
+		!reflect.DeepEqual(beforePools, poolCapacities()) || beforeBudget != connect.MemoryBudget() {
+		t.Fatal("per-device low profile changed process-owned limits")
+	}
+}
+
+// Cloning is deliberately not defaulting/auth installation. Explicit lower
+// caller caps and callbacks retain their identity until the existing client
+// boundary applies its own documented defaults.
+func TestLowMemoryProfileCloneAndConfiguredTargetCompatibility(t *testing.T) {
+	partial := &connect.ClientSettings{}
+	cloned := cloneDeviceClientSettings(partial)
+	if !reflect.DeepEqual(partial, cloned) || cloneDeviceClientSettings(nil) != nil {
+		t.Fatal("clone-only boundary installed defaults or callbacks")
+	}
+	fixture := testingAuthClientShapeSpace(t)
+	for _, target := range []int64{0, 48 * 1024 * 1024} {
+		settings := DefaultLowMemoryDeviceLocalSettings()
+		settings.MemoryTargetByteCount = target
+		settings.HostedIncompatible = true
+		settings.AllowProvider = false
+		settings.DisableLogging = true
+		settings.SendBufferSettings.SequenceBufferSize = 3
+		device := newSettingsOwnershipDevice(t, fixture, settings, false)
+		if device.MemoryUsed().TargetByteCount != target || device.settings.SendBufferSettings.SequenceBufferSize != 3 {
+			t.Fatal("low constructor discarded a configured target or smaller caller cap")
+		}
+		if (device.transferMemory == nil) != (target == 0) {
+			t.Fatal("zero target no longer preserves legacy opt-out")
+		}
+	}
+}
