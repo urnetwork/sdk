@@ -1477,3 +1477,77 @@ export interface SidecarDrops {
   message?: string;
 }
 
+export interface SidecarMigration {
+  migration_id: string | null;
+  reason: string;
+  source: string;
+  source_name?: string;
+  destination?: string;
+  destination_id?: string | null;
+  destination_name?: string;
+  choices: SidecarDevice[] | null;
+  state: string;
+  driver?: boolean;
+  held_elsewhere?: boolean;
+  repos: SidecarMigrationRepo[] | null;
+  clashes: SidecarMigrationClash[] | null;
+  byte_count: number;
+  moved_byte_count: number;
+  room_byte_count: number;
+  estimate_millis?: number;
+  needs_review?: boolean;
+  reviewed?: boolean;
+  running?: boolean;
+  readmit: SidecarDevice[] | null;
+  grace_end_millis?: number;
+  code?: string;
+  message?: string;
+}
+
+export interface SidecarMigrationRepo {
+  repo_id: string | null;
+  name?: string;
+  kind?: string;
+  object_count: number;
+  byte_count: number;
+  vault?: boolean;
+  admin: boolean;
+  admin_device_id?: string | null;
+  step?: string;
+  finished?: boolean;
+  clash_id?: string | null;
+  message?: string;
+}
+
+export interface SidecarMigrationClash {
+  clash_id: string | null;
+  detected?: boolean;
+  reason: string;
+  repo_id: string | null;
+  with_repo_id?: string | null;
+  name?: string;
+  kind?: string;
+  choices: string[] | null;
+  keep_both_name?: string;
+  choice?: string;
+  order?: number;
+  review?: boolean;
+  open: boolean;
+  message?: string;
+}
+
+export interface SidecarPairing {
+  pairing_id: string | null;
+  peer_id: string | null;
+  peer?: string;
+  state: string;
+  number?: string;
+  confirmed?: boolean;
+  peer_confirmed?: boolean;
+  receiver?: boolean;
+  unpaired_by_peer?: boolean;
+  hand_off_pending?: boolean;
+  unpair_needs_confirmation?: boolean;
+  since_millis?: number;
+}
+

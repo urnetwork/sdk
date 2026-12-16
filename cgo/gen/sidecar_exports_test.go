@@ -51,6 +51,10 @@ var sidecarHandleTypes = []string{
 	"SidecarConnectedApps",
 	// the person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06)
 	"SidecarPrograms",
+	// Storage() (§18.5; owner decision 816)
+	"SidecarStorage",
+	"SidecarMigrations",
+	"SidecarPairings",
 }
 
 // The Go-only members, each skipped by name with its reason.
@@ -76,6 +80,18 @@ var sidecarAppHostTypes = []string{
 	"SidecarSafetyClassifierHost",
 }
 
+// Storage()'s host seams (§18.7's storage hosts), a phone's: each setter skipped by name with its reason, and each
+// seam's interface, which no export takes.
+var sidecarStorageHostMethods = []string{
+	"SidecarStorage.SetFolders",
+	"SidecarStorage.SetBackupHost",
+}
+
+var sidecarStorageHostTypes = []string{
+	"SidecarStorageFolders",
+	"SidecarStorageBackupHost",
+}
+
 // Every handle crosses as a handle and emits each of its exported methods but the Go-only ones, which the generator
 // skips by name, never as unmappable: a new method that does not map fails here rather than vanishing.
 func TestSidecarHandlesCrossWithEveryMethod(t *testing.T) {
@@ -91,7 +107,7 @@ func TestSidecarHandlesCrossWithEveryMethod(t *testing.T) {
 		}
 		g.emitType(object)
 	}
-	for _, qualified := range append(slices.Clone(sidecarGoOnlyMethods), sidecarAppHostMethods...) {
+	for _, qualified := range slices.Concat(sidecarGoOnlyMethods, sidecarAppHostMethods, sidecarStorageHostMethods) {
 		if skipMethods[qualified] == "" {
 			t.Errorf("%s is not skipped by name", qualified)
 		}
@@ -359,6 +375,9 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarDropPreview", "SidecarDropLineage", "SidecarDropLineageList", "SidecarDrop", "SidecarDropList", "SidecarDrops",
 		// the authorization features' prompt (CACL-M11-02, CACL-M11-03)
 		"SidecarAuthFeature", "SidecarAuthFeatures",
+		// Storage()'s (§18.5; owner decision 816)
+		"SidecarStorageStatus", "SidecarMigration", "SidecarMigrationList", "SidecarMigrationRepo", "SidecarMigrationRepoList",
+		"SidecarMigrationClash", "SidecarMigrationClashList", "SidecarPairing", "SidecarPairingList",
 	} {
 		if info := g.classify(types.NewPointer(testingPreferenceType(t, g, name).Type())); info.kind != kindJson {
 			t.Errorf("%s crosses as kind %d", name, info.kind)
@@ -377,6 +396,11 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarHistoryVersionList": sdk.NewSidecarHistoryVersionList(),
 		// a list whose name lacks the List suffix
 		"SidecarAuthFeatures": sdk.NewSidecarAuthFeatures(),
+		// Storage()'s
+		"SidecarMigrationList":      sdk.NewSidecarMigrationList(),
+		"SidecarMigrationRepoList":  sdk.NewSidecarMigrationRepoList(),
+		"SidecarMigrationClashList": sdk.NewSidecarMigrationClashList(),
+		"SidecarPairingList":        sdk.NewSidecarPairingList(),
 	} {
 		encoded, err := json.Marshal(list)
 		if err != nil || !strings.HasPrefix(string(encoded), "[") {
@@ -466,6 +490,45 @@ func TestSidecarAppHostsAreSkippedByName(t *testing.T) {
 		}
 	}
 	for _, name := range sidecarAppHostTypes {
+		if skipTypes[name] == "" {
+			t.Errorf("%s is not skipped by name", name)
+		}
+		if info := g.classify(testingPreferenceType(t, g, name).Type()); info.kind != kindBad {
+			t.Errorf("%s crosses as kind %d", name, info.kind)
+		}
+	}
+}
+
+// Storage()'s host seams do not cross: each setter is skipped by name with §18.7's reason, never as unmappable, and
+// each seam's interface is skipped too, so no export takes one.
+func TestSidecarStorageHostsAreSkippedByName(t *testing.T) {
+	g := testingPreferenceGenerator(t)
+	g.emitType(testingPreferenceType(t, g, "SidecarStorage"))
+	for _, qualified := range sidecarStorageHostMethods {
+		reason := skipMethods[qualified]
+		if !strings.Contains(reason, "sidecar §18.7") {
+			t.Errorf("%s is not skipped by name with the design's reason: %q", qualified, reason)
+		}
+		found := false
+		for _, skipped := range g.skipped {
+			if skipped.symbol == qualified {
+				found = true
+				if skipped.reason != "skipped: "+reason {
+					t.Errorf("%s is skipped as %q", qualified, skipped.reason)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s is not in the generator's skips", qualified)
+		}
+		_, method, _ := strings.Cut(qualified, ".")
+		for _, export := range g.exports {
+			if export.sig.recvName == "SidecarStorage" && export.sig.goName == method {
+				t.Errorf("%s is exported", qualified)
+			}
+		}
+	}
+	for _, name := range sidecarStorageHostTypes {
 		if skipTypes[name] == "" {
 			t.Errorf("%s is not skipped by name", name)
 		}
@@ -572,7 +635,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		}
 	}
 	for _, identifier := range slices.Concat(sidecarGoOnlyMethods, sidecarAppHostMethods, sidecarAppHostTypes,
-		[]string{"NewSidecarAuthFeatures"}) {
+		sidecarStorageHostMethods, sidecarStorageHostTypes, []string{"NewSidecarAuthFeatures"}) {
 		if !accounted[identifier] {
 			t.Errorf("%s is not in the report", identifier)
 		}
@@ -580,7 +643,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 			t.Errorf("%s is exported", identifier)
 		}
 	}
-	for _, name := range sidecarAppHostTypes {
+	for _, name := range slices.Concat(sidecarAppHostTypes, sidecarStorageHostTypes) {
 		if !strings.Contains(report, "\n"+name+": skipped: ") {
 			t.Errorf("the report does not skip %s by name", name)
 		}

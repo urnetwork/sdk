@@ -917,6 +917,10 @@ inline constexpr const char* SidecarIndexerUnreachable = "unreachable";
 inline constexpr int64_t SidecarKeyStoreFailed = 0;
 inline constexpr int64_t SidecarKeyStoreLocked = 4;
 inline constexpr int64_t SidecarKeyStoreOk = 1;
+inline constexpr const char* SidecarMigrationKeepBoth = "keep-both";
+inline constexpr const char* SidecarMigrationMerge = "merge";
+inline constexpr const char* SidecarMigrationRetry = "retry";
+inline constexpr const char* SidecarMigrationSkip = "skip";
 inline constexpr const char* SidecarPushPlatformApns = "apns";
 inline constexpr const char* SidecarPushPlatformFcm = "fcm";
 inline constexpr const char* SidecarReceiverCoverageForegroundOnly = "foreground-only";
@@ -978,6 +982,10 @@ inline constexpr const char* SidecarSendOutcomeUnknown = "unknown";
 inline constexpr const char* SidecarSendPredictionOk = "ok";
 inline constexpr const char* SidecarSendPredictionTooLarge = "too_large";
 inline constexpr const char* SidecarSendPredictionUnknown = "unknown";
+inline constexpr const char* SidecarStorageStoreExport = "export";
+inline constexpr const char* SidecarStorageStoreHosted = "hosted";
+inline constexpr const char* SidecarStorageStoreIsland = "island";
+inline constexpr const char* SidecarStorageStoreNetwork = "network";
 inline constexpr const char* SidecarWakeClassSupport = "support";
 inline constexpr const char* SnAlphaSymbol = "SN25α";
 inline constexpr int64_t SnChainIdMainnet = 964;
@@ -1312,7 +1320,9 @@ class SidecarListeners;
 class SidecarMail;
 class SidecarMailBook;
 class SidecarMailInbox;
+class SidecarMigrations;
 class SidecarModels;
+class SidecarPairings;
 class SidecarPrograms;
 class SidecarRemoteHarnesses;
 class SidecarSearch;
@@ -1320,6 +1330,7 @@ class SidecarSearchHandle;
 class SidecarSocketListener;
 class SidecarSockets;
 class SidecarSshSession;
+class SidecarStorage;
 class SidecarSupport;
 class SidecarSupportMessage;
 class SidecarTeam;
@@ -1726,9 +1737,13 @@ struct SidecarForwardSecret;
 struct SidecarHistory;
 struct SidecarHistoryVersion;
 struct SidecarIndexer;
+struct SidecarMigration;
+struct SidecarMigrationClash;
+struct SidecarMigrationRepo;
 struct SidecarNetworkDisclosure;
 struct SidecarOneTimeCode;
 struct SidecarOneTimeCodes;
+struct SidecarPairing;
 struct SidecarRecoveryResult;
 struct SidecarRepoAnnouncement;
 struct SidecarRepoChange;
@@ -1976,8 +1991,12 @@ using SidecarDropList = std::vector<SidecarDrop>;
 using SidecarErasureList = std::vector<SidecarErasure>;
 using SidecarHistoryVersionList = std::vector<SidecarHistoryVersion>;
 using SidecarIndexerList = std::vector<SidecarIndexer>;
+using SidecarMigrationClashList = std::vector<SidecarMigrationClash>;
+using SidecarMigrationList = std::vector<SidecarMigration>;
+using SidecarMigrationRepoList = std::vector<SidecarMigrationRepo>;
 using SidecarNetworkDisclosureList = std::vector<SidecarNetworkDisclosure>;
 using SidecarOneTimeCodeList = std::vector<SidecarOneTimeCode>;
+using SidecarPairingList = std::vector<SidecarPairing>;
 using SidecarRevokeItemList = std::vector<SidecarRevokeItem>;
 using SidecarSearchHitList = std::vector<SidecarSearchHit>;
 using SidecarSendDomainList = std::vector<SidecarSendDomain>;
@@ -5524,6 +5543,65 @@ struct SidecarIndexer {
 	std::optional<IdList> served_repo_ids;
 };
 
+struct SidecarMigration {
+	std::optional<std::string> migration_id;
+	std::string reason{};
+	std::string source{};
+	std::optional<std::string> source_name;
+	std::optional<std::string> destination;
+	std::optional<std::string> destination_id;
+	std::optional<std::string> destination_name;
+	std::optional<SidecarDeviceList> choices;
+	std::string state{};
+	std::optional<bool> driver;
+	std::optional<bool> held_elsewhere;
+	std::optional<SidecarMigrationRepoList> repos;
+	std::optional<SidecarMigrationClashList> clashes;
+	int64_t byte_count{};
+	int64_t moved_byte_count{};
+	int64_t room_byte_count{};
+	std::optional<int64_t> estimate_millis;
+	std::optional<bool> needs_review;
+	std::optional<bool> reviewed;
+	std::optional<bool> running;
+	std::optional<SidecarDeviceList> readmit;
+	std::optional<int64_t> grace_end_millis;
+	std::optional<std::string> code;
+	std::optional<std::string> message;
+};
+
+struct SidecarMigrationClash {
+	std::optional<std::string> clash_id;
+	std::optional<bool> detected;
+	std::string reason{};
+	std::optional<std::string> repo_id;
+	std::optional<std::string> with_repo_id;
+	std::optional<std::string> name;
+	std::optional<std::string> kind;
+	std::optional<StringList> choices;
+	std::optional<std::string> keep_both_name;
+	std::optional<std::string> choice;
+	std::optional<int32_t> order;
+	std::optional<bool> review;
+	bool open{};
+	std::optional<std::string> message;
+};
+
+struct SidecarMigrationRepo {
+	std::optional<std::string> repo_id;
+	std::optional<std::string> name;
+	std::optional<std::string> kind;
+	int64_t object_count{};
+	int64_t byte_count{};
+	std::optional<bool> vault;
+	bool admin{};
+	std::optional<std::string> admin_device_id;
+	std::optional<std::string> step;
+	std::optional<bool> finished;
+	std::optional<std::string> clash_id;
+	std::optional<std::string> message;
+};
+
 struct SidecarNetworkDisclosure {
 	std::string id{};
 	std::optional<int32_t> version;
@@ -5555,6 +5633,21 @@ struct SidecarOneTimeCodes {
 	std::optional<SidecarOneTimeCodeList> codes;
 	std::optional<std::string> code;
 	std::optional<std::string> message;
+};
+
+struct SidecarPairing {
+	std::optional<std::string> pairing_id;
+	std::optional<std::string> peer_id;
+	std::optional<std::string> peer;
+	std::string state{};
+	std::optional<std::string> number;
+	std::optional<bool> confirmed;
+	std::optional<bool> peer_confirmed;
+	std::optional<bool> receiver;
+	std::optional<bool> unpaired_by_peer;
+	std::optional<bool> hand_off_pending;
+	std::optional<bool> unpair_needs_confirmation;
+	std::optional<int64_t> since_millis;
 };
 
 struct SidecarRecoveryResult {
@@ -7668,12 +7761,20 @@ inline void to_json(nlohmann::json& j, const SidecarHistoryVersion& v);
 inline void from_json(const nlohmann::json& j, SidecarHistoryVersion& v);
 inline void to_json(nlohmann::json& j, const SidecarIndexer& v);
 inline void from_json(const nlohmann::json& j, SidecarIndexer& v);
+inline void to_json(nlohmann::json& j, const SidecarMigration& v);
+inline void from_json(const nlohmann::json& j, SidecarMigration& v);
+inline void to_json(nlohmann::json& j, const SidecarMigrationClash& v);
+inline void from_json(const nlohmann::json& j, SidecarMigrationClash& v);
+inline void to_json(nlohmann::json& j, const SidecarMigrationRepo& v);
+inline void from_json(const nlohmann::json& j, SidecarMigrationRepo& v);
 inline void to_json(nlohmann::json& j, const SidecarNetworkDisclosure& v);
 inline void from_json(const nlohmann::json& j, SidecarNetworkDisclosure& v);
 inline void to_json(nlohmann::json& j, const SidecarOneTimeCode& v);
 inline void from_json(const nlohmann::json& j, SidecarOneTimeCode& v);
 inline void to_json(nlohmann::json& j, const SidecarOneTimeCodes& v);
 inline void from_json(const nlohmann::json& j, SidecarOneTimeCodes& v);
+inline void to_json(nlohmann::json& j, const SidecarPairing& v);
+inline void from_json(const nlohmann::json& j, SidecarPairing& v);
 inline void to_json(nlohmann::json& j, const SidecarRecoveryResult& v);
 inline void from_json(const nlohmann::json& j, SidecarRecoveryResult& v);
 inline void to_json(nlohmann::json& j, const SidecarRepoAnnouncement& v);
@@ -24942,6 +25043,389 @@ inline void from_json(const nlohmann::json& j, SidecarIndexer& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const SidecarMigration& v) {
+	j = nlohmann::json::object();
+	if (v.migration_id) {
+		j["migration_id"] = *v.migration_id;
+	}
+	j["reason"] = v.reason;
+	j["source"] = v.source;
+	if (v.source_name) {
+		j["source_name"] = *v.source_name;
+	}
+	if (v.destination) {
+		j["destination"] = *v.destination;
+	}
+	if (v.destination_id) {
+		j["destination_id"] = *v.destination_id;
+	}
+	if (v.destination_name) {
+		j["destination_name"] = *v.destination_name;
+	}
+	if (v.choices) {
+		j["choices"] = *v.choices;
+	}
+	j["state"] = v.state;
+	if (v.driver) {
+		j["driver"] = *v.driver;
+	}
+	if (v.held_elsewhere) {
+		j["held_elsewhere"] = *v.held_elsewhere;
+	}
+	if (v.repos) {
+		j["repos"] = *v.repos;
+	}
+	if (v.clashes) {
+		j["clashes"] = *v.clashes;
+	}
+	j["byte_count"] = v.byte_count;
+	j["moved_byte_count"] = v.moved_byte_count;
+	j["room_byte_count"] = v.room_byte_count;
+	if (v.estimate_millis) {
+		j["estimate_millis"] = *v.estimate_millis;
+	}
+	if (v.needs_review) {
+		j["needs_review"] = *v.needs_review;
+	}
+	if (v.reviewed) {
+		j["reviewed"] = *v.reviewed;
+	}
+	if (v.running) {
+		j["running"] = *v.running;
+	}
+	if (v.readmit) {
+		j["readmit"] = *v.readmit;
+	}
+	if (v.grace_end_millis) {
+		j["grace_end_millis"] = *v.grace_end_millis;
+	}
+	if (v.code) {
+		j["code"] = *v.code;
+	}
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarMigration& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("migration_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.migration_id = std::move(tmp);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("source"); it != j.end() && !it->is_null()) {
+		it->get_to(v.source);
+	}
+	if (auto it = j.find("source_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.source_name = std::move(tmp);
+	}
+	if (auto it = j.find("destination"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.destination = std::move(tmp);
+	}
+	if (auto it = j.find("destination_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.destination_id = std::move(tmp);
+	}
+	if (auto it = j.find("destination_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.destination_name = std::move(tmp);
+	}
+	if (auto it = j.find("choices"); it != j.end() && !it->is_null()) {
+		SidecarDeviceList tmp{};
+		it->get_to(tmp);
+		v.choices = std::move(tmp);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("driver"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.driver = std::move(tmp);
+	}
+	if (auto it = j.find("held_elsewhere"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.held_elsewhere = std::move(tmp);
+	}
+	if (auto it = j.find("repos"); it != j.end() && !it->is_null()) {
+		SidecarMigrationRepoList tmp{};
+		it->get_to(tmp);
+		v.repos = std::move(tmp);
+	}
+	if (auto it = j.find("clashes"); it != j.end() && !it->is_null()) {
+		SidecarMigrationClashList tmp{};
+		it->get_to(tmp);
+		v.clashes = std::move(tmp);
+	}
+	if (auto it = j.find("byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.byte_count);
+	}
+	if (auto it = j.find("moved_byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.moved_byte_count);
+	}
+	if (auto it = j.find("room_byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.room_byte_count);
+	}
+	if (auto it = j.find("estimate_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.estimate_millis = std::move(tmp);
+	}
+	if (auto it = j.find("needs_review"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.needs_review = std::move(tmp);
+	}
+	if (auto it = j.find("reviewed"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.reviewed = std::move(tmp);
+	}
+	if (auto it = j.find("running"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.running = std::move(tmp);
+	}
+	if (auto it = j.find("readmit"); it != j.end() && !it->is_null()) {
+		SidecarDeviceList tmp{};
+		it->get_to(tmp);
+		v.readmit = std::move(tmp);
+	}
+	if (auto it = j.find("grace_end_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.grace_end_millis = std::move(tmp);
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarMigrationClash& v) {
+	j = nlohmann::json::object();
+	if (v.clash_id) {
+		j["clash_id"] = *v.clash_id;
+	}
+	if (v.detected) {
+		j["detected"] = *v.detected;
+	}
+	j["reason"] = v.reason;
+	if (v.repo_id) {
+		j["repo_id"] = *v.repo_id;
+	}
+	if (v.with_repo_id) {
+		j["with_repo_id"] = *v.with_repo_id;
+	}
+	if (v.name) {
+		j["name"] = *v.name;
+	}
+	if (v.kind) {
+		j["kind"] = *v.kind;
+	}
+	if (v.choices) {
+		j["choices"] = *v.choices;
+	}
+	if (v.keep_both_name) {
+		j["keep_both_name"] = *v.keep_both_name;
+	}
+	if (v.choice) {
+		j["choice"] = *v.choice;
+	}
+	if (v.order) {
+		j["order"] = *v.order;
+	}
+	if (v.review) {
+		j["review"] = *v.review;
+	}
+	j["open"] = v.open;
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarMigrationClash& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("clash_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.clash_id = std::move(tmp);
+	}
+	if (auto it = j.find("detected"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.detected = std::move(tmp);
+	}
+	if (auto it = j.find("reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.reason);
+	}
+	if (auto it = j.find("repo_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.repo_id = std::move(tmp);
+	}
+	if (auto it = j.find("with_repo_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.with_repo_id = std::move(tmp);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.name = std::move(tmp);
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.kind = std::move(tmp);
+	}
+	if (auto it = j.find("choices"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.choices = std::move(tmp);
+	}
+	if (auto it = j.find("keep_both_name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.keep_both_name = std::move(tmp);
+	}
+	if (auto it = j.find("choice"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.choice = std::move(tmp);
+	}
+	if (auto it = j.find("order"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.order = std::move(tmp);
+	}
+	if (auto it = j.find("review"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.review = std::move(tmp);
+	}
+	if (auto it = j.find("open"); it != j.end() && !it->is_null()) {
+		it->get_to(v.open);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarMigrationRepo& v) {
+	j = nlohmann::json::object();
+	if (v.repo_id) {
+		j["repo_id"] = *v.repo_id;
+	}
+	if (v.name) {
+		j["name"] = *v.name;
+	}
+	if (v.kind) {
+		j["kind"] = *v.kind;
+	}
+	j["object_count"] = v.object_count;
+	j["byte_count"] = v.byte_count;
+	if (v.vault) {
+		j["vault"] = *v.vault;
+	}
+	j["admin"] = v.admin;
+	if (v.admin_device_id) {
+		j["admin_device_id"] = *v.admin_device_id;
+	}
+	if (v.step) {
+		j["step"] = *v.step;
+	}
+	if (v.finished) {
+		j["finished"] = *v.finished;
+	}
+	if (v.clash_id) {
+		j["clash_id"] = *v.clash_id;
+	}
+	if (v.message) {
+		j["message"] = *v.message;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarMigrationRepo& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("repo_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.repo_id = std::move(tmp);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.name = std::move(tmp);
+	}
+	if (auto it = j.find("kind"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.kind = std::move(tmp);
+	}
+	if (auto it = j.find("object_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.object_count);
+	}
+	if (auto it = j.find("byte_count"); it != j.end() && !it->is_null()) {
+		it->get_to(v.byte_count);
+	}
+	if (auto it = j.find("vault"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.vault = std::move(tmp);
+	}
+	if (auto it = j.find("admin"); it != j.end() && !it->is_null()) {
+		it->get_to(v.admin);
+	}
+	if (auto it = j.find("admin_device_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.admin_device_id = std::move(tmp);
+	}
+	if (auto it = j.find("step"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.step = std::move(tmp);
+	}
+	if (auto it = j.find("finished"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.finished = std::move(tmp);
+	}
+	if (auto it = j.find("clash_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.clash_id = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.message = std::move(tmp);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const SidecarNetworkDisclosure& v) {
 	j = nlohmann::json::object();
 	j["id"] = v.id;
@@ -25142,6 +25626,107 @@ inline void from_json(const nlohmann::json& j, SidecarOneTimeCodes& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.message = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const SidecarPairing& v) {
+	j = nlohmann::json::object();
+	if (v.pairing_id) {
+		j["pairing_id"] = *v.pairing_id;
+	}
+	if (v.peer_id) {
+		j["peer_id"] = *v.peer_id;
+	}
+	if (v.peer) {
+		j["peer"] = *v.peer;
+	}
+	j["state"] = v.state;
+	if (v.number) {
+		j["number"] = *v.number;
+	}
+	if (v.confirmed) {
+		j["confirmed"] = *v.confirmed;
+	}
+	if (v.peer_confirmed) {
+		j["peer_confirmed"] = *v.peer_confirmed;
+	}
+	if (v.receiver) {
+		j["receiver"] = *v.receiver;
+	}
+	if (v.unpaired_by_peer) {
+		j["unpaired_by_peer"] = *v.unpaired_by_peer;
+	}
+	if (v.hand_off_pending) {
+		j["hand_off_pending"] = *v.hand_off_pending;
+	}
+	if (v.unpair_needs_confirmation) {
+		j["unpair_needs_confirmation"] = *v.unpair_needs_confirmation;
+	}
+	if (v.since_millis) {
+		j["since_millis"] = *v.since_millis;
+	}
+}
+inline void from_json(const nlohmann::json& j, SidecarPairing& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("pairing_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.pairing_id = std::move(tmp);
+	}
+	if (auto it = j.find("peer_id"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.peer_id = std::move(tmp);
+	}
+	if (auto it = j.find("peer"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.peer = std::move(tmp);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("number"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.number = std::move(tmp);
+	}
+	if (auto it = j.find("confirmed"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.confirmed = std::move(tmp);
+	}
+	if (auto it = j.find("peer_confirmed"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.peer_confirmed = std::move(tmp);
+	}
+	if (auto it = j.find("receiver"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.receiver = std::move(tmp);
+	}
+	if (auto it = j.find("unpaired_by_peer"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.unpaired_by_peer = std::move(tmp);
+	}
+	if (auto it = j.find("hand_off_pending"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.hand_off_pending = std::move(tmp);
+	}
+	if (auto it = j.find("unpair_needs_confirmation"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.unpair_needs_confirmation = std::move(tmp);
+	}
+	if (auto it = j.find("since_millis"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.since_millis = std::move(tmp);
 	}
 }
 
@@ -31810,6 +32395,7 @@ using SidecarComponentsListener = std::function<void()>;
 using SidecarComputeListener = std::function<void()>;
 using SidecarConnectListener = std::function<void(std::string result_json)>;
 using SidecarConnectedAppsListener = std::function<void()>;
+using SidecarDeviceListCallback = std::function<void(std::optional<SidecarDeviceList> result, std::optional<std::string> err_param)>;
 using SidecarDirectoryListener = std::function<void(std::optional<SidecarDirectoryPage> page)>;
 using SidecarDisclosuresListener = std::function<void()>;
 using SidecarDropPreviewCallback = std::function<void(std::optional<SidecarDropPreview> result, std::optional<std::string> err_param)>;
@@ -31835,9 +32421,12 @@ struct SidecarListenersListener {
 };
 using SidecarMailBookListener = std::function<void()>;
 using SidecarMailInboxListener = std::function<void()>;
+using SidecarMigrationListCallback = std::function<void(std::optional<SidecarMigrationList> result, std::optional<std::string> err_param)>;
 using SidecarModelsListener = std::function<void()>;
 using SidecarModelsPullListener = std::function<void(std::string status_json)>;
 using SidecarOneTimeCodesCallback = std::function<void(std::optional<SidecarOneTimeCodes> result, std::optional<std::string> err_param)>;
+using SidecarPairingCallback = std::function<void(std::optional<SidecarPairing> result, std::optional<std::string> err_param)>;
+using SidecarPairingListCallback = std::function<void(std::optional<SidecarPairingList> result, std::optional<std::string> err_param)>;
 struct SidecarPresenceSigner {
 	std::function<std::string()> get_attestation;
 	std::function<std::string(std::string message_base64)> sign_with_presence;
@@ -31853,6 +32442,8 @@ using SidecarSearchListener = std::function<void(std::optional<SidecarSearchHitL
 using SidecarSendCheckCallback = std::function<void(std::optional<SidecarSendCheck> result, std::optional<std::string> err_param)>;
 using SidecarSendResultCallback = std::function<void(std::optional<SidecarSendResult> result, std::optional<std::string> err_param)>;
 using SidecarSshListener = std::function<void(std::string event_json)>;
+using SidecarStorageListener = std::function<void()>;
+using SidecarStorageStatusCallback = std::function<void(std::optional<SidecarStorageStatus> result, std::optional<std::string> err_param)>;
 using SidecarSupportListener = std::function<void(std::string update_json)>;
 using SidecarSupportNotificationListener = std::function<void(std::string notification_json)>;
 using SidecarSupportSendCallback = std::function<void(std::string answer_json, std::optional<std::string> err_param)>;
@@ -33766,6 +34357,7 @@ public:
 	void setForwardingDevice(const Device& device) const;
 	void setPushToken(const std::string& platform, const std::string& token, SidecarResultCallback callback) const;
 	void signEdgeLogin(const std::string& origin, const std::string& nonce_base64, SidecarResultCallback callback) const;
+	SidecarStorage storage() const;
 	SidecarSupport support() const;
 	SidecarTeam team() const;
 	SidecarTlsSignIn tlsSignIn() const;
@@ -34030,6 +34622,17 @@ public:
 	std::string unsubscribe(const std::string& message_id) const;
 };
 
+class SidecarMigrations final : public detail::Handle {
+public:
+	SidecarMigrations() = default;
+	explicit SidecarMigrations(uint64_t h) : detail::Handle(h) {}
+	void list(SidecarMigrationListCallback callback) const;
+	void pause(const std::string& migration_id, SidecarResultCallback callback) const;
+	void resolve(const std::string& clash_id, const std::string& choice, SidecarResultCallback callback) const;
+	void resume(const std::string& migration_id, SidecarResultCallback callback) const;
+	void start(const std::string& migration_id, const std::string& destination_id, SidecarResultCallback callback) const;
+};
+
 class SidecarModels final : public detail::Handle {
 public:
 	SidecarModels() = default;
@@ -34042,6 +34645,18 @@ public:
 	void remove(const std::string& name) const;
 	void setSettings(const std::string& change_json) const;
 	std::string settings() const;
+};
+
+class SidecarPairings final : public detail::Handle {
+public:
+	SidecarPairings() = default;
+	explicit SidecarPairings(uint64_t h) : detail::Handle(h) {}
+	void candidates(SidecarDeviceListCallback callback) const;
+	void confirm(const std::string& pairing_id, bool matches, SidecarResultCallback callback) const;
+	void list(SidecarPairingListCallback callback) const;
+	void open(SidecarResultCallback callback) const;
+	void start(const std::string& peer_id, SidecarPairingCallback callback) const;
+	void unpair(const std::string& peer_id, SidecarResultCallback callback) const;
 };
 
 class SidecarPrograms final : public detail::Handle {
@@ -34122,6 +34737,24 @@ class SidecarSshSession final : public detail::Handle {
 public:
 	SidecarSshSession() = default;
 	explicit SidecarSshSession(uint64_t h) : detail::Handle(h) {}
+};
+
+class SidecarStorage final : public detail::Handle {
+public:
+	SidecarStorage() = default;
+	explicit SidecarStorage(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(SidecarStorageListener listener) const;
+	void export_(const std::string& dir, SidecarResultCallback callback) const;
+	void import(const std::string& dir, SidecarResultCallback callback) const;
+	SidecarMigrations migrations() const;
+	SidecarPairings pairings() const;
+	void refresh() const;
+	void setBackup(bool enabled, SidecarResultCallback callback) const;
+	void setCacheCap(int64_t byte_count, SidecarResultCallback callback) const;
+	void setCap(int64_t byte_count, SidecarResultCallback callback) const;
+	void setStoreIndexer(const std::string& sidecar_id, const std::string& enclave_id, SidecarResultCallback callback) const;
+	std::string state() const;
+	void status(SidecarStorageStatusCallback callback) const;
 };
 
 class SidecarSupport final : public detail::Handle {
@@ -39909,6 +40542,42 @@ inline void oneshot_sidecar_connected_apps(void* user_data) {
 	delete f;
 }
 
+inline void retained_sidecar_device_list(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarDeviceListCallback*>(user_data);
+	try {
+		std::optional<SidecarDeviceList> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarDeviceList>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_device_list(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarDeviceListCallback*>(user_data);
+	try {
+		std::optional<SidecarDeviceList> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarDeviceList>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_sidecar_directory(void* user_data, const char* page_json) {
 	auto* f = static_cast<SidecarDirectoryListener*>(user_data);
 	try {
@@ -40312,6 +40981,42 @@ inline void oneshot_sidecar_mail_inbox(void* user_data) {
 	delete f;
 }
 
+inline void retained_sidecar_migration_list(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarMigrationListCallback*>(user_data);
+	try {
+		std::optional<SidecarMigrationList> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarMigrationList>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_migration_list(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarMigrationListCallback*>(user_data);
+	try {
+		std::optional<SidecarMigrationList> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarMigrationList>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_sidecar_models(void* user_data) {
 	auto* f = static_cast<SidecarModelsListener*>(user_data);
 	try {
@@ -40375,6 +41080,78 @@ inline void oneshot_sidecar_one_time_codes(void* user_data, const char* result_j
 		std::optional<SidecarOneTimeCodes> result_v;
 		if (result_json) {
 			result_v = parseJson<SidecarOneTimeCodes>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_pairing(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarPairingCallback*>(user_data);
+	try {
+		std::optional<SidecarPairing> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarPairing>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_pairing(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarPairingCallback*>(user_data);
+	try {
+		std::optional<SidecarPairing> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarPairing>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_pairing_list(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarPairingListCallback*>(user_data);
+	try {
+		std::optional<SidecarPairingList> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarPairingList>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_pairing_list(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarPairingListCallback*>(user_data);
+	try {
+		std::optional<SidecarPairingList> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarPairingList>(result_json);
 		}
 		std::optional<std::string> err_param_v;
 		if (err_param) {
@@ -40749,6 +41526,62 @@ inline void oneshot_sidecar_ssh(void* user_data, const char* event_json) {
 	auto* f = static_cast<SidecarSshListener*>(user_data);
 	try {
 		(*f)(std::string(event_json ? event_json : ""));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_storage(void* user_data) {
+	auto* f = static_cast<SidecarStorageListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_storage(void* user_data) {
+	auto* f = static_cast<SidecarStorageListener*>(user_data);
+	try {
+		(*f)();
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_sidecar_storage_status(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarStorageStatusCallback*>(user_data);
+	try {
+		std::optional<SidecarStorageStatus> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarStorageStatus>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_sidecar_storage_status(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<SidecarStorageStatusCallback*>(user_data);
+	try {
+		std::optional<SidecarStorageStatus> result_v;
+		if (result_json) {
+			result_v = parseJson<SidecarStorageStatus>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -51678,6 +52511,10 @@ inline void Sidecar::signEdgeLogin(const std::string& origin, const std::string&
 	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
 	urnet_sidecar_sign_edge_login(handle(), origin.c_str(), nonce_base64.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
+inline SidecarStorage Sidecar::storage() const {
+	SidecarStorage r(urnet_sidecar_storage(handle()));
+	return r;
+}
 inline SidecarSupport Sidecar::support() const {
 	SidecarSupport r(urnet_sidecar_support(handle()));
 	return r;
@@ -52955,6 +53792,26 @@ inline std::string SidecarMailInbox::unsubscribe(const std::string& message_id) 
 	}
 	return detail::takeString(r_c);
 }
+inline void SidecarMigrations::list(SidecarMigrationListCallback callback) const {
+	auto* callback_fn = callback ? new SidecarMigrationListCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_migrations_list(handle(), callback_fn ? &detail::oneshot_sidecar_migration_list : nullptr, callback_fn);
+}
+inline void SidecarMigrations::pause(const std::string& migration_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_migrations_pause(handle(), migration_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarMigrations::resolve(const std::string& clash_id, const std::string& choice, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_migrations_resolve(handle(), clash_id.c_str(), choice.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarMigrations::resume(const std::string& migration_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_migrations_resume(handle(), migration_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarMigrations::start(const std::string& migration_id, const std::string& destination_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_migrations_start(handle(), migration_id.c_str(), destination_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
 inline Sub SidecarModels::addListener(SidecarModelsListener listener) const {
 	std::shared_ptr<SidecarModelsListener> listener_fn;
 	if (listener) {
@@ -53030,6 +53887,30 @@ inline std::string SidecarModels::settings() const {
 		detail::throwError(err_c);
 	}
 	return detail::takeString(r_c);
+}
+inline void SidecarPairings::candidates(SidecarDeviceListCallback callback) const {
+	auto* callback_fn = callback ? new SidecarDeviceListCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_pairings_candidates(handle(), callback_fn ? &detail::oneshot_sidecar_device_list : nullptr, callback_fn);
+}
+inline void SidecarPairings::confirm(const std::string& pairing_id, bool matches, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_pairings_confirm(handle(), pairing_id.c_str(), matches, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarPairings::list(SidecarPairingListCallback callback) const {
+	auto* callback_fn = callback ? new SidecarPairingListCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_pairings_list(handle(), callback_fn ? &detail::oneshot_sidecar_pairing_list : nullptr, callback_fn);
+}
+inline void SidecarPairings::open(SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_pairings_open(handle(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarPairings::start(const std::string& peer_id, SidecarPairingCallback callback) const {
+	auto* callback_fn = callback ? new SidecarPairingCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_pairings_start(handle(), peer_id.c_str(), callback_fn ? &detail::oneshot_sidecar_pairing : nullptr, callback_fn);
+}
+inline void SidecarPairings::unpair(const std::string& peer_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_pairings_unpair(handle(), peer_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
 }
 inline Sub SidecarPrograms::addListener(SidecarProgramsListener listener) const {
 	std::shared_ptr<SidecarProgramsListener> listener_fn;
@@ -53318,6 +54199,60 @@ inline SidecarSocketListener SidecarSockets::listenExpires(const std::string& ad
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline Sub SidecarStorage::addListener(SidecarStorageListener listener) const {
+	std::shared_ptr<SidecarStorageListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<SidecarStorageListener>(std::move(listener));
+	}
+	Sub r(urnet_sidecar_storage_add_listener(handle(), listener_fn ? &detail::retained_sidecar_storage : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void SidecarStorage::export_(const std::string& dir, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_export(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::import(const std::string& dir, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_import(handle(), dir.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline SidecarMigrations SidecarStorage::migrations() const {
+	SidecarMigrations r(urnet_sidecar_storage_migrations(handle()));
+	return r;
+}
+inline SidecarPairings SidecarStorage::pairings() const {
+	SidecarPairings r(urnet_sidecar_storage_pairings(handle()));
+	return r;
+}
+inline void SidecarStorage::refresh() const {
+	urnet_sidecar_storage_refresh(handle());
+}
+inline void SidecarStorage::setBackup(bool enabled, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_set_backup(handle(), enabled, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::setCacheCap(int64_t byte_count, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_set_cache_cap(handle(), byte_count, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::setCap(int64_t byte_count, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_set_cap(handle(), byte_count, callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline void SidecarStorage::setStoreIndexer(const std::string& sidecar_id, const std::string& enclave_id, SidecarResultCallback callback) const {
+	auto* callback_fn = callback ? new SidecarResultCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_set_store_indexer(handle(), sidecar_id.c_str(), enclave_id.c_str(), callback_fn ? &detail::oneshot_sidecar_result : nullptr, callback_fn);
+}
+inline std::string SidecarStorage::state() const {
+	char* r_c = urnet_sidecar_storage_state(handle());
+	return detail::takeString(r_c);
+}
+inline void SidecarStorage::status(SidecarStorageStatusCallback callback) const {
+	auto* callback_fn = callback ? new SidecarStorageStatusCallback(std::move(callback)) : nullptr;
+	urnet_sidecar_storage_status(handle(), callback_fn ? &detail::oneshot_sidecar_storage_status : nullptr, callback_fn);
 }
 inline Sub SidecarSupport::addListener(SidecarSupportListener listener) const {
 	std::shared_ptr<SidecarSupportListener> listener_fn;
