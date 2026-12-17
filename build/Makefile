@@ -167,9 +167,6 @@ build_apple:
 	# gomobile sets CGO_CFLAGS and CGO_CXXFLAGS to Apple platform flags.
 	# Pass -Oz through CGO_CPPFLAGS to optimize the generated bindings for size.
 	# Build the pinned Apple binder without the obsolete LLVM bitcode flag.
-	# Disable inlining within the SDK package for the tunnel binding to limit
-	# duplicated Go code and metadata in the signed extension. Its transport
-	# dependencies and the full app binding use their usual optimization.
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	export GOEXPERIMENT=greenteagc; \
@@ -192,16 +189,15 @@ build_apple:
 		-o "$$BUILD_DIR/URnetworkSdk.xcframework" \
 		"github.com/urnetwork/sdk"; \
 	test -d "$$BUILD_DIR/URnetworkSdk.xcframework"; \
-	sdk_package="github.com/urnetwork/sdk"; \
 	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
 		-target ios/arm64,iossimulator/arm64,macos/arm64,macos/amd64 -iosversion 16.0 \
 		-bundleid network.ur \
 		-tags sdk_mobile_bind,ios_extension \
 		-trimpath \
-		-gcflags "$$sdk_package=-l -dwarf=false" \
+		-gcflags "-dwarf=false" \
 		-ldflags "-s -w -X github.com/urnetwork/sdk.Version=$${WARP_VERSION} $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid=" \
 		-o "$$BUILD_DIR/URnetworkExtensionSdk.xcframework" \
-		"$$sdk_package" \
+		"github.com/urnetwork/sdk" \
 		"github.com/urnetwork/sdk/hotspot"; \
 	test -d "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
 	./check_apple_size.sh \
