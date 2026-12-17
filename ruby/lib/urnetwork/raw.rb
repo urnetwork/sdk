@@ -2105,6 +2105,8 @@ module URnetwork
       attach_function :urnet_gossip_url, [:string, :string], :pointer, blocking: true
       attach_function :urnet_has_regional_dns_recommendation, [:string], :bool, blocking: true
       attach_function :urnet_host_base_name, [:string], :pointer, blocking: true
+      attach_function :urnet_host_wildcard_choices, [:string], :pointer, blocking: true
+      attach_function :urnet_host_wildcard_choices_list, [:string], :pointer, blocking: true
       attach_function :urnet_hotspot_proxy_device_link, [:string], :pointer, blocking: true
       attach_function :urnet_hotspot_proxy_device_notification_tag, [:string], :pointer, blocking: true
       attach_function :urnet_id_from_bytes, [:pointer, :int32, :pointer], :pointer, blocking: true

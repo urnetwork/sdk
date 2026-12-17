@@ -3911,6 +3911,10 @@ def bind(lib):
     lib.urnet_has_regional_dns_recommendation.restype = c_bool
     lib.urnet_host_base_name.argtypes = [c_char_p]
     lib.urnet_host_base_name.restype = c_void_p
+    lib.urnet_host_wildcard_choices.argtypes = [c_char_p]
+    lib.urnet_host_wildcard_choices.restype = c_void_p
+    lib.urnet_host_wildcard_choices_list.argtypes = [c_char_p]
+    lib.urnet_host_wildcard_choices_list.restype = c_void_p
     lib.urnet_hotspot_proxy_device_link.argtypes = [c_char_p]
     lib.urnet_hotspot_proxy_device_link.restype = c_void_p
     lib.urnet_hotspot_proxy_device_notification_tag.argtypes = [c_char_p]

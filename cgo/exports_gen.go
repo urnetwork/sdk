@@ -20457,6 +20457,34 @@ func urnet_host_base_name(host *C.char) *C.char {
 	return cString(string(r0))
 }
 
+//export urnet_host_wildcard_choices
+func urnet_host_wildcard_choices(hosts *C.char) *C.char {
+	defer cgoGuard("urnet_host_wildcard_choices")
+	var hosts_ []string
+	if !goJson(hosts, &hosts_, "urnet_host_wildcard_choices") {
+		return nil
+	}
+	r0 := sdk.HostWildcardChoices(hosts_)
+	return cJson(r0, "urnet_host_wildcard_choices")
+}
+
+//export urnet_host_wildcard_choices_list
+func urnet_host_wildcard_choices_list(hosts *C.char) *C.char {
+	defer cgoGuard("urnet_host_wildcard_choices_list")
+	var hosts_ *sdk.StringList
+	if hosts != nil {
+		hosts_ = &sdk.StringList{}
+		if !goJson(hosts, hosts_, "urnet_host_wildcard_choices_list") {
+			return nil
+		}
+	}
+	r0 := sdk.HostWildcardChoicesList(hosts_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_host_wildcard_choices_list")
+}
+
 //export urnet_hotspot_proxy_device_link
 func urnet_hotspot_proxy_device_link(deviceId *C.char) *C.char {
 	defer cgoGuard("urnet_hotspot_proxy_device_link")
