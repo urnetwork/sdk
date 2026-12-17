@@ -23,6 +23,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -81,6 +82,10 @@ type testProviderMoveRequest struct {
 type testProviderMoveEdge struct {
 	address  string
 	requests chan testProviderMoveRequest
+	// runs as each request arrives, before the edge answers its upgrade:
+	// the edge's answer lets the caller connect, so state checked after
+	// reading requests may already have moved past the arrival
+	beforeUpgrade atomic.Pointer[func()]
 }
 
 func newTestProviderMoveEdge(t *testing.T, certificate tls.Certificate) *testProviderMoveEdge {
@@ -93,6 +98,9 @@ func newTestProviderMoveEdge(t *testing.T, certificate tls.Certificate) *testPro
 		serverName := ""
 		if request.TLS != nil {
 			serverName = request.TLS.ServerName
+		}
+		if beforeUpgrade := self.beforeUpgrade.Load(); beforeUpgrade != nil {
+			(*beforeUpgrade)()
 		}
 		conn, err := upgrader.Upgrade(w, request, nil)
 		if err != nil {
@@ -256,6 +264,20 @@ func TestDeviceLocalProviderMoveSwapsToTheTargetMakeBeforeBreak(t *testing.T) {
 		t.Fatal("the provider did not connect")
 	}
 	oldGroup := old.(*connect.FamilyPlatformTransportGroup)
+	// make before break: whether the old group still carried when the
+	// replacement reached the target edge, read at the arrival itself, since
+	// once the edge answers, the replacement connects and the old group may
+	// close before this test reads the request
+	oldOpenAtArrival := make(chan bool, 16)
+	checkOldOpen := func() {
+		select {
+		case <-oldGroup.Done():
+			oldOpenAtArrival <- false
+		default:
+			oldOpenAtArrival <- true
+		}
+	}
+	edgeAtTarget.beforeUpgrade.Store(&checkOldOpen)
 
 	provider.handleControlFrames(
 		connect.SourceId(connect.ControlId),
@@ -266,12 +288,8 @@ func TestDeviceLocalProviderMoveSwapsToTheTargetMakeBeforeBreak(t *testing.T) {
 	if request.host != testProviderMoveHost || request.serverName != testProviderMoveHost || request.moveVersion != "1" {
 		t.Fatalf("target edge upgrade = %+v", request)
 	}
-	// make before break: the old group still carried when the replacement
-	// reached the target edge
-	select {
-	case <-oldGroup.Done():
+	if !<-oldOpenAtArrival {
 		t.Fatal("the old transports closed before the replacement reached the target")
-	default:
 	}
 	receiveTestProviderMove(t, oldGroup.Done(), "the old transports did not close after the arrival")
 	waitTestProviderMigration(t, provider)
