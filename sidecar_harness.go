@@ -1053,11 +1053,10 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 
 // What harness.agent takes, as harness_daemon.go names it.
 type sidecarControlHarnessAgentParams struct {
-	Network  string                  `json:"network,omitempty"`
-	Agent    string                  `json:"agent,omitempty"`
-	Name     string                  `json:"name,omitempty"`
-	Model    string                  `json:"model,omitempty"`
-	Strength sidecar.HarnessStrength `json:"harness,omitempty"`
+	Network string `json:"network,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Model   string `json:"model,omitempty"`
 }
 
 // What harness.agent answers.
