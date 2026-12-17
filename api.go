@@ -94,6 +94,9 @@ type Api struct {
 	networkRenewer                  *apiNetworkCredentialRenewer
 	// SignOut's budgets; tests change them before signing out
 	signOutSettings *apiSignOutSettings
+	// the bounds of the paged list walks (api_list_page.go); tests change
+	// them before reading
+	listPageSettings *apiListPageSettings
 	// the versioned registrations this API completed or has out
 	// (api_client_registration.go)
 	clientRegistrations *apiClientRegistrations
@@ -207,6 +210,7 @@ func newApi(
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
 		signOutSettings:                 defaultApiSignOutSettings(),
+		listPageSettings:                defaultApiListPageSettings(),
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
 		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
@@ -1461,8 +1465,10 @@ type NetworkClientConnection struct {
 }
 
 // The network's devices, the whole list, read a page at a time so no answer
-// grows with the network (api_list_page.go). For one device, such as this
-// device's name, read it alone with GetNetworkClient.
+// grows with the network (api_list_page.go). A list longer than the sdk keeps
+// in one list is refused whole, with no result: ApiErrorKindFor reads the
+// error as ApiErrorKindListTooLong. For one device, such as this device's
+// name, read it alone with GetNetworkClient.
 func (self *Api) GetNetworkClients(callback GetNetworkClientsCallback) {
 	go connect.HandleError(func() {
 		result, err := self.readNetworkClients(self.ctx, self.GetByJwt())
@@ -3592,7 +3598,9 @@ type AccountPointsResult struct {
 type GetAccountPointsCallback connect.ApiCallback[*AccountPointsResult]
 
 // The network's points, every one, read a page at a time so no answer grows
-// with the points (api_list_page.go).
+// with the points (api_list_page.go). Points more than the sdk keeps in one
+// list are refused whole, with no result: ApiErrorKindFor reads the error as
+// ApiErrorKindListTooLong.
 func (self *Api) GetAccountPoints(callback GetAccountPointsCallback) {
 	go connect.HandleError(func() {
 		result, err := self.readAccountPoints(self.ctx, self.GetByJwt())

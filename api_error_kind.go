@@ -33,6 +33,12 @@ package sdk
 //     (HTTP 503, such as the server's 503 idempotency_unavailable when its
 //     store of keys is unavailable). Nothing ran: back off for
 //     ApiErrorRetryAfterMillisFor, then make a new attempt.
+//   - ApiErrorKindListTooLong: a list the sdk reads a page at a time
+//     (api_list_page.go: the network's devices, its points) is longer than
+//     the sdk keeps in one list, so the read refused the whole list rather
+//     than hand on part of it as all of it (errListTooLong). Nothing failed
+//     to send or answer, and reading again refuses the same while the list is
+//     that long: say the list is too long to show here, not "try again".
 //   - ApiErrorKindFailed: any other failure, such as a refusal without a
 //     result, or a call without a key that got no answer.
 //
@@ -71,6 +77,9 @@ const (
 	ApiErrorKindNotSent = "not_sent"
 	// the server could not take it now: nothing ran; wait, then try again
 	ApiErrorKindRetryShortly = "retry_shortly"
+	// a list longer than the sdk keeps, refused whole: reading again refuses
+	// the same while it is that long
+	ApiErrorKindListTooLong = "list_too_long"
 	// any other failure
 	ApiErrorKindFailed = "failed"
 )
@@ -96,6 +105,9 @@ func ApiErrorKindFor(err error) string {
 	if apiErrorHoldsNilPointer(err) {
 		// malformed, so evidence of nothing; reading it would dereference nil
 		return ApiErrorKindFailed
+	}
+	if errors.Is(err, errListTooLong) {
+		return ApiErrorKindListTooLong
 	}
 	if errors.Is(err, connect.ErrIdempotentOperationFailed) {
 		if apiErrorLastRequestInProgress(err) {

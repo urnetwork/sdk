@@ -9,9 +9,17 @@ package sdk
 // callers the whole list, as before, so no caller changes; a caller that needs
 // one device reads it alone (GetNetworkClient).
 //
+// The list a walk hands on is held whole in the caller's process (the app's,
+// not the extension's), so the walk keeps at most
+// apiListPageSettings.RetainedByteMaxCount bytes of answers. A list past it is
+// refused whole (errListTooLong, ApiErrorKindListTooLong), never handed on cut
+// short: a caller never shows part of a list as all of it. A list within it is
+// read whole, every page.
+//
 // A server before pages answers the first page's request with the whole list
-// and no next cursor, and the walk ends there. A walk that a cursor would not
-// end (a cursor seen before, or more than listPageMaxCount pages) fails.
+// and no next cursor, and the walk ends there (or refuses it past the byte
+// cap). A walk that a cursor would not end (a cursor seen before, or more than
+// apiListPageSettings.PageMaxCount pages) fails.
 
 import (
 	"context"
@@ -22,17 +30,47 @@ import (
 	"github.com/urnetwork/connect"
 )
 
+// The rows a page asks for, within the server's largest page of each list
+// (500 devices, 1000 points), past which it refuses the request.
 const (
 	// a device row is up to about 2 KB (four text fields of up to 256
 	// characters and its connections): about 200 KB a page at most
 	networkClientsPageLimit = 100
 	// a point is about 300 bytes: about 150 KB a page
 	accountPointsPageLimit = 500
-	// pages of one walk, at most
-	listPageMaxCount = 10000
 )
 
-var errListPageWalkDoesNotEnd = errors.New("list page walk does not end")
+var (
+	errListPageWalkDoesNotEnd = errors.New("list page walk does not end")
+	// the walk refused its list as longer than its byte cap
+	// (apiListPageSettings.RetainedByteMaxCount): the caller gets no list
+	errListTooLong = errors.New("list too long")
+)
+
+// The bounds of a list walk (readListPages). The api reads one instance for
+// all its walks; tests change it before reading.
+type apiListPageSettings struct {
+	// The bytes of answers one walk keeps: the sum of its pages' bodies, which
+	// bounds the list it hands on (its rows, as json, are those bodies' rows).
+	// 2 MiB, the cap the iOS extension reads one api answer under, which the
+	// pages keep each answer within: about 7,000 points of about 300 bytes,
+	// and from about 1,000 devices of 2 KB to 5,000 of 400 bytes. A walk
+	// refuses the page that would pass it before decoding it, so it holds at
+	// most this and the one page it read. Non-positive keeps no byte cap.
+	RetainedByteMaxCount int
+	// The pages of one walk, at most: a backstop for a server whose cursors
+	// do not end. 10,000. Non-positive keeps no page cap; a cursor seen before,
+	// and the byte cap, still end a walk.
+	PageMaxCount int
+}
+
+// The bounds of the api's list walks, a new instance on every call.
+func defaultApiListPageSettings() *apiListPageSettings {
+	return &apiListPageSettings{
+		RetainedByteMaxCount: 2 * 1024 * 1024,
+		PageMaxCount:         10000,
+	}
+}
 
 // A page of GET /network/clients.
 type networkClientsPage struct {
@@ -59,21 +97,46 @@ func listPageUrl(listUrl string, limit int, cursor string) string {
 
 // Reads the list at `listUrl` from its first page until a page has no next
 // cursor, handing each page to `add`, which returns the page's next cursor.
+// The pages' bodies together stay within settings.RetainedByteMaxCount: the
+// page that would pass it is refused before it is decoded or handed to `add`,
+// and the walk ends with errListTooLong, after which the caller must drop what
+// `add` kept.
 func readListPages[P any](
 	ctx context.Context,
 	httpGetRaw connect.HttpGetRawFunction,
+	settings *apiListPageSettings,
 	listUrl string,
 	limit int,
 	byJwt string,
 	newPage func() P,
 	add func(page P) string,
 ) error {
+	retainedByteCount := 0
+	pageCount := 0
+	// counts each page's body, and refuses the one that would pass the cap
+	boundedHttpGetRaw := func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		bodyBytes, err := httpGetRaw(ctx, requestUrl, byJwt)
+		if err != nil {
+			return nil, err
+		}
+		retainedByteCount += len(bodyBytes)
+		if 0 < settings.RetainedByteMaxCount && settings.RetainedByteMaxCount < retainedByteCount {
+			return nil, fmt.Errorf(
+				"%w: %d bytes by page %d, past %d",
+				errListTooLong,
+				retainedByteCount,
+				pageCount+1,
+				settings.RetainedByteMaxCount,
+			)
+		}
+		return bodyBytes, nil
+	}
 	cursor := ""
 	seenCursors := map[string]bool{}
-	for range listPageMaxCount {
+	for settings.PageMaxCount <= 0 || pageCount < settings.PageMaxCount {
 		page, err := connect.HttpGetWithRawFunction(
 			ctx,
-			httpGetRaw,
+			boundedHttpGetRaw,
 			listPageUrl(listUrl, limit, cursor),
 			byJwt,
 			newPage(),
@@ -82,6 +145,7 @@ func readListPages[P any](
 		if err != nil {
 			return err
 		}
+		pageCount += 1
 		cursor = add(page)
 		if cursor == "" {
 			return nil
@@ -94,12 +158,14 @@ func readListPages[P any](
 	return errListPageWalkDoesNotEnd
 }
 
-// The network's devices list, whole, read a page at a time with `byJwt`.
+// The network's devices list, whole, read a page at a time with `byJwt`; no
+// list past the walk's byte cap (errListTooLong).
 func (self *Api) readNetworkClients(ctx context.Context, byJwt string) (*NetworkClientsResult, error) {
 	clients := NewNetworkClientInfoList()
 	err := readListPages(
 		ctx,
 		self.getHttpGetRaw(),
+		self.listPageSettings,
 		fmt.Sprintf("%s/network/clients", self.apiUrl),
 		networkClientsPageLimit,
 		byJwt,
@@ -119,7 +185,8 @@ func (self *Api) readNetworkClients(ctx context.Context, byJwt string) (*Network
 	return &NetworkClientsResult{Clients: clients}, nil
 }
 
-// The network's points, whole, read a page at a time with `byJwt`.
+// The network's points, whole, read a page at a time with `byJwt`; no list
+// past the walk's byte cap (errListTooLong).
 func (self *Api) readAccountPoints(ctx context.Context, byJwt string) (*AccountPointsResult, error) {
 	accountPoints := &AccountPointsList{
 		exportedList: *newExportedList[*AccountPoint](),
@@ -127,6 +194,7 @@ func (self *Api) readAccountPoints(ctx context.Context, byJwt string) (*AccountP
 	err := readListPages(
 		ctx,
 		self.getHttpGetRaw(),
+		self.listPageSettings,
 		fmt.Sprintf("%s/account/points", self.apiUrl),
 		accountPointsPageLimit,
 		byJwt,

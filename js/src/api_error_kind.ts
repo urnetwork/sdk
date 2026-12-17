@@ -38,17 +38,23 @@
 // - not_sent: refused before it was sent: nothing ran; sign in again;
 // - retry_shortly: the server could not take it now: nothing ran; try again
 //   after apiErrorRetryAfterMillisFor;
+// - list_too_long: a list the Go sdk reads a page at a time (the wasm's
+//   getNetworkClients) is longer than it keeps in one list, so it refused the
+//   whole list rather than hand on part of it; reading again refuses the same
+//   while the list is that long: say the list is too long to show here. Only
+//   the wasm makes it; this package's own client never does;
 // - failed: any other failure.
 //
 // This module imports nothing, so the error classes can use its rules.
 
 /** The kind of a failure (sdk ApiErrorKind* constants). */
-export type ApiErrorKind = "outcome_unknown" | "in_progress" | "not_sent" | "retry_shortly" | "failed";
+export type ApiErrorKind = "outcome_unknown" | "in_progress" | "not_sent" | "retry_shortly" | "list_too_long" | "failed";
 
 export const ApiErrorKindOutcomeUnknown = "outcome_unknown";
 export const ApiErrorKindInProgress = "in_progress";
 export const ApiErrorKindNotSent = "not_sent";
 export const ApiErrorKindRetryShortly = "retry_shortly";
+export const ApiErrorKindListTooLong = "list_too_long";
 export const ApiErrorKindFailed = "failed";
 
 const apiErrorKinds: readonly string[] = [
@@ -56,6 +62,7 @@ const apiErrorKinds: readonly string[] = [
   ApiErrorKindInProgress,
   ApiErrorKindNotSent,
   ApiErrorKindRetryShortly,
+  ApiErrorKindListTooLong,
   ApiErrorKindFailed,
 ];
 

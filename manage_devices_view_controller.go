@@ -66,6 +66,11 @@ const (
 	ManageDevicesErrorSignInRequired = "sign_in_required"
 	// the list could not be loaded; Refresh tries again
 	ManageDevicesErrorLoadFailed = "load_failed"
+	// the network has more devices than the sdk keeps in one list, so the
+	// load refused them whole (ApiErrorKindListTooLong), and a list shown
+	// before stays as it was; Refresh reads again, and refuses the same while
+	// the devices are that many
+	ManageDevicesErrorListTooLong = "list_too_long"
 	// the removal failed and the device is still listed; RemoveDevice may
 	// try again
 	ManageDevicesErrorRemoveFailed = "remove_failed"
@@ -468,11 +473,15 @@ func managedDevicesFrom(devicesResult *NetworkClientsResult, proxiesResult *Netw
 }
 
 // manageDevicesErrorFor maps a failed request: a missing network credential,
-// or one the server refused (401, 403), needs a new sign-in; any other failure
-// is the given retryable one.
+// or one the server refused (401, 403), needs a new sign-in; a devices list
+// longer than the sdk keeps is too long; any other failure is the given
+// retryable one.
 func manageDevicesErrorFor(err error, failed string) string {
 	if errors.Is(err, ErrNetworkCredentialRequired) {
 		return ManageDevicesErrorSignInRequired
+	}
+	if ApiErrorKindFor(err) == ApiErrorKindListTooLong {
+		return ManageDevicesErrorListTooLong
 	}
 	var statusError *connect.HttpStatusError
 	if errors.As(err, &statusError) &&
