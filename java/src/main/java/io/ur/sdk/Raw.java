@@ -266,6 +266,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_listeners_on_ui_request_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_mail_book_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_mail_inbox_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_mail_place_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_migration_list_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_models_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_models_pull_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -2144,6 +2145,7 @@ public interface Raw extends Library {
   void urnet_sidecar_mail_check_send(long a0, String a1, urnet_sidecar_send_check_cb a2, Pointer a3);
   void urnet_sidecar_mail_create_burner(long a0, String a1, urnet_sidecar_burner_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_get_aliases(long a0);
+  void urnet_sidecar_mail_get_mail_place(long a0, urnet_sidecar_mail_place_cb a1, Pointer a2);
   void urnet_sidecar_mail_get_one_time_codes(long a0, long a1, urnet_sidecar_one_time_codes_cb a2, Pointer a3);
   Pointer urnet_sidecar_mail_get_receiver_coverage(long a0);
   void urnet_sidecar_mail_get_send_result(long a0, String a1, urnet_sidecar_send_result_cb a2, Pointer a3);

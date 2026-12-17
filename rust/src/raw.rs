@@ -264,6 +264,7 @@ pub type urnet_sidecar_listeners_on_listeners_changed_cb = Option<unsafe extern 
 pub type urnet_sidecar_listeners_on_ui_request_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_sidecar_mail_book_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_mail_inbox_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
+pub type urnet_sidecar_mail_place_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_migration_list_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_sidecar_models_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_sidecar_models_pull_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
@@ -2144,6 +2145,7 @@ pub struct Raw {
     pub urnet_sidecar_mail_check_send: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_send_check_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_create_burner: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_burner_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_get_aliases: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_sidecar_mail_get_mail_place: unsafe extern "C" fn(u64, urnet_sidecar_mail_place_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_get_one_time_codes: unsafe extern "C" fn(u64, i64, urnet_sidecar_one_time_codes_cb, *mut c_void) -> (),
     pub urnet_sidecar_mail_get_receiver_coverage: unsafe extern "C" fn(u64) -> *mut c_char,
     pub urnet_sidecar_mail_get_send_result: unsafe extern "C" fn(u64, *const c_char, urnet_sidecar_send_result_cb, *mut c_void) -> (),
@@ -4626,6 +4628,7 @@ impl Raw {
             urnet_sidecar_mail_check_send: unsafe { *library.get(b"urnet_sidecar_mail_check_send\0")? },
             urnet_sidecar_mail_create_burner: unsafe { *library.get(b"urnet_sidecar_mail_create_burner\0")? },
             urnet_sidecar_mail_get_aliases: unsafe { *library.get(b"urnet_sidecar_mail_get_aliases\0")? },
+            urnet_sidecar_mail_get_mail_place: unsafe { *library.get(b"urnet_sidecar_mail_get_mail_place\0")? },
             urnet_sidecar_mail_get_one_time_codes: unsafe { *library.get(b"urnet_sidecar_mail_get_one_time_codes\0")? },
             urnet_sidecar_mail_get_receiver_coverage: unsafe { *library.get(b"urnet_sidecar_mail_get_receiver_coverage\0")? },
             urnet_sidecar_mail_get_send_result: unsafe { *library.get(b"urnet_sidecar_mail_get_send_result\0")? },

@@ -1835,6 +1835,13 @@ void urnet_invoke_sidecar_mail_inbox(urnet_sidecar_mail_inbox_cb cb, void* user_
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_mail_place(urnet_sidecar_mail_place_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_sidecar_migration_list(urnet_sidecar_migration_list_cb cb, void* user_data, const char* result_json, const char* err_param) {
 	if (cb == 0) {
 		return;
