@@ -101,3 +101,39 @@ func containsJsonKey(text string, key string) bool {
 	_, ok := decoded[key]
 	return ok
 }
+
+// Only the person's reviewed switch can leave this controller. Neither a
+// destination without a review nor a review for another run reaches the backend.
+func TestSidecarHarnessEnclaveContinueNeedsTheDisplayedPlan(t *testing.T) {
+	world := newSidecarHarnessTestWorld(t, nil, true)
+	run := sidecar.NewId()
+	target := sidecar.SessionEnclaveTarget{Name: "studio", Egress: sidecar.EnclaveEgressAuto, Incarnation: 2}
+	plan := &sidecar.SessionContinuePlan{RunId: run, NodeId: sidecar.NewId(), Tainted: true, Private: true, FlaggedCount: 1,
+		Enclave: &sidecar.SessionEnclaveReview{Target: target, ConfirmationId: sidecar.NewId()}}
+	history := &sidecarHarnessTestHistory{plan: plan, continued: &sidecar.SessionContinued{NewRunId: sidecar.NewId(), Plan: plan}}
+	world.view.history = history
+	spec := `{"run":"` + run.String() + `","enclave":"studio"}`
+	shown, err := world.view.ContinuePlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := &sidecar.SessionContinuePlan{}
+	if err := json.Unmarshal([]byte(shown), preview); err != nil || preview.Enclave == nil ||
+		*preview.Enclave != *plan.Enclave || !preview.Private || !preview.Tainted || preview.FlaggedCount != 1 {
+		t.Fatalf("preview %q, %v", shown, err)
+	}
+	switchSpec := func(runId sidecar.Id, name string) string {
+		return `{"run":"` + runId.String() + `","enclave":"` + name + `","confirmed_plan":` + shown + `}`
+	}
+	for _, refused := range []string{spec, switchSpec(sidecar.NewId(), "studio"), switchSpec(run, "other"), switchSpec(run, "")} {
+		if _, err := world.view.Continue(refused); err == nil || len(history.specs) != 1 {
+			t.Fatalf("refused request reached the backend, calls %d, error %v", len(history.specs), err)
+		}
+	}
+	id, err := world.view.Continue(switchSpec(run, "studio"))
+	if err != nil || id != history.continued.NewRunId.String() || len(history.specs) != 2 ||
+		history.specs[1].Confirmed == nil || history.specs[1].Confirmed.Enclave == nil ||
+		*history.specs[1].Confirmed.Enclave != *plan.Enclave {
+		t.Fatalf("confirmed switch %q, calls %d, error %v", id, len(history.specs), err)
+	}
+}
