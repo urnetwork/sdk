@@ -103,7 +103,7 @@ func scratchDeviceRpcCallValues(method string) (any, any) {
 }
 
 // The app's end of the reverse rpc: it answers each tunnel change and each
-// block action window at once and says so on its stdout.
+// block action window, whole or a delta, at once and says so on its stdout.
 type scratchDeviceRpcAppReverse struct {
 	notified func(name string)
 }
@@ -114,6 +114,14 @@ func (self *scratchDeviceRpcAppReverse) TunnelChanged(tunnelStarted bool, _ RpcV
 }
 
 func (self *scratchDeviceRpcAppReverse) BlockActionWindowChanged(window *DeviceRemoteBlockActionWindow, _ RpcVoid) error {
+	self.notified("BlockActionWindowChanged")
+	return nil
+}
+
+// A delta to the window the app holds, which it takes as the app's remote
+// does (device_rpc_block_action_window.go).
+func (self *scratchDeviceRpcAppReverse) BlockActionWindowDeltaChanged(delta *DeviceRemoteBlockActionWindowDelta, applied *bool) error {
+	*applied = true
 	self.notified("BlockActionWindowChanged")
 	return nil
 }
@@ -138,8 +146,9 @@ func (self *scratchDeviceRpcAppSession) close() {
 //	dial                  opens the session the commands below use
 //	calls <method> <n>    makes n calls, one after another
 //	burst <method> <n>    starts n calls at once and waits for them all
-//	reverse <listener>    asks for the reverse rpc and adds the listener
-//	                      (TunnelChange or BlockActionWindowChange)
+//	reverse <listener>    syncs as the app's remote does, asks for the
+//	                      reverse rpc and adds the listener (TunnelChange or
+//	                      BlockActionWindowChange)
 //	sessions <n>          opens n more sessions, each answering one call
 //	close-sessions        closes those
 //
@@ -247,10 +256,19 @@ func TestMemoryBoundScratchDeviceRpcAppProcess(t *testing.T) {
 				},
 			}
 			server := newDeviceRpcServer("DeviceRemoteRpc", reverse, newDeviceRpcMethods(map[string]any{
-				"TunnelChanged":            (*scratchDeviceRpcAppReverse).TunnelChanged,
-				"BlockActionWindowChanged": (*scratchDeviceRpcAppReverse).BlockActionWindowChanged,
+				"TunnelChanged":                 (*scratchDeviceRpcAppReverse).TunnelChanged,
+				"BlockActionWindowChanged":      (*scratchDeviceRpcAppReverse).BlockActionWindowChanged,
+				"BlockActionWindowDeltaChanged": (*scratchDeviceRpcAppReverse).BlockActionWindowDeltaChanged,
 			}))
 			go server.ServeConn(session.reverse)
+			// the remote's sync says what it takes, the block action
+			// window as deltas among it (DeviceRemote.takeSyncRequest)
+			var syncResponse *DeviceRemoteSyncResponse
+			syncRequest := &DeviceRemoteSyncRequest{RpcVersion: DeviceRpcVersion, BlockActionWindowDeltas: true}
+			if err := session.client.Call("DeviceLocalRpc.Sync", syncRequest, &syncResponse); err != nil {
+				answer("error sync %s", err)
+				continue
+			}
 			var void RpcVoid
 			if err := session.client.Call("DeviceLocalRpc.SyncReverse", RpcNoArg(0), &void); err != nil {
 				answer("error reverse %s", err)
@@ -620,14 +638,16 @@ func TestMemoryBoundScratchDeviceRpcSessionsIos(t *testing.T) {
 // The block action window the app's split rules screen follows, sent to the
 // app at each epoch that changes it: with the window full (256 actions, each
 // at the iOS cap of 16 addresses and 16 names), 100 epochs of one new action,
-// each delivered and answered before the next. The tunnel's bytes an epoch,
-// its own rebuild of the window and the notification's conversion and
-// encoding, are at most what the epoch is charged, which is nothing.
+// each delivered and answered before the next. The app syncs as its remote
+// does, so the notification is the epoch's change, not the whole window
+// (device_rpc_block_action_window.go). The tunnel's bytes an epoch, its own
+// rebuild of the window and the notification's conversion and encoding, are
+// at most what the epoch is charged, which is nothing.
 func TestMemoryBoundScratchDeviceRpcBlockActionWindowNotificationsIos(t *testing.T) {
 	scratchDeviceSkipUnbounded(t, "a block action epoch (at most one a second) with the window full (256) and the app listening, as "+
-		"the iOS app's BlockActionsStore does in the foreground, 10 runs: 506 KiB in the tunnel, 500 KiB "+
-		"of it the notification (295 KiB the mux's message pool buffers, 186 KiB the window's rpc copy); "+
-		"one queued (coalesced); charged 0")
+		"the iOS app's BlockActionsStore does in the foreground, 10 runs: 7.9 to 8.4 KiB in the tunnel, 1.8 to 2.4 KiB "+
+		"of it the notification (the epoch's one action as a delta; the whole window was 506 KiB, 500 KiB of it the "+
+		"notification), the rest the device's rebuild of its window; one queued (coalesced); charged 0")
 	if scratchDeviceInFreshProcess(t) {
 		return
 	}

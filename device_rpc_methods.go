@@ -279,6 +279,7 @@ var deviceRemoteRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"AllowForegroundChanged":                (*DeviceRemoteRpc).AllowForegroundChanged,
 		"BlockActionOverridesChanged":           (*DeviceRemoteRpc).BlockActionOverridesChanged,
 		"BlockActionWindowChanged":              (*DeviceRemoteRpc).BlockActionWindowChanged,
+		"BlockActionWindowDeltaChanged":         (*DeviceRemoteRpc).BlockActionWindowDeltaChanged,
 		"BlockStatsChanged":                     (*DeviceRemoteRpc).BlockStatsChanged,
 		"BlockerEnabledChanged":                 (*DeviceRemoteRpc).BlockerEnabledChanged,
 		"CanPromptIntroFunnelChanged":           (*DeviceRemoteRpc).CanPromptIntroFunnelChanged,

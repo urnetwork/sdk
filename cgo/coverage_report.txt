@@ -2028,7 +2028,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (1692) ==
+== skipped (1693) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -2760,6 +2760,7 @@ DeviceRemote.UploadLogs: device interface method: use urnet_device_upload_logs
 DeviceRemoteAddress: data: crosses as json
 DeviceRemoteBlockActionOverrides: data: crosses as json
 DeviceRemoteBlockActionWindow: data: crosses as json
+DeviceRemoteBlockActionWindowDelta: data: crosses as json
 DeviceRemoteBlockStats: data: crosses as json
 DeviceRemoteConnectLocation: data: crosses as json
 DeviceRemoteConnectLocationChangeEvent: data: crosses as json

@@ -976,6 +976,7 @@ func (self *DeviceRemote) takeSyncRequest() *DeviceRemoteSyncRequest {
 		ProviderIngressContractStatsChangeListenerIds:   slices.Collect(maps.Keys(self.providerIngressContractStatsChangeListeners)),
 		ProviderIngressContractDetailsChangeListenerIds: slices.Collect(maps.Keys(self.providerIngressContractDetailsChangeListeners)),
 		ProviderStateListener:                           self.settings.BrowserStateOnly,
+		BlockActionWindowDeltas:                         true,
 		WindowMonitorEventListenerIds:                   windowMonitorListenerIds,
 		State:                                           syncState,
 	}
@@ -8673,6 +8674,11 @@ func (self *DeviceRemoteState) Merge(update *DeviceRemoteState) {
 // setting is the gated exception that helper describes: a device process
 // without it also lacks the status method, reports the role unsupported, and
 // the app hides the row instead of reading the default.
+//
+// The block action window deltas are no bump either: the device calls
+// `DeviceRemoteRpc.BlockActionWindowDeltaChanged` only on a remote whose sync
+// asked for it (`DeviceRemoteSyncRequest.BlockActionWindowDeltas`), and sends
+// any other remote the whole window as before.
 const DeviceRpcVersion = 3
 
 //gomobile:noexport
@@ -8766,6 +8772,12 @@ type DeviceRemoteSyncRequest struct {
 	// not register their listener ids row by row. A device that predates it
 	// ignores it and answers no state.
 	ProviderStateListener bool
+	// the remote takes the block action window as changes to the window it
+	// last took (DeviceRemoteRpc.BlockActionWindowDeltaChanged), so the device
+	// sends what entered and left the window instead of all of it each epoch
+	// (device_rpc_block_action_window.go). A device that predates it ignores
+	// it and sends the whole window, which the remote takes as before.
+	BlockActionWindowDeltas bool
 }
 
 //gomobile:noexport
@@ -9625,6 +9637,10 @@ type DeviceRemoteBlockStats struct {
 //gomobile:noexport
 type DeviceRemoteBlockActionWindow struct {
 	BlockActionWindow *BlockActionWindowRpc
+	// numbers the window for the deltas that follow it on this connection
+	// (DeviceRemoteBlockActionWindowDelta.BaseSequence); 0 from a device that
+	// sends no deltas
+	Sequence uint64
 }
 
 //gomobile:noexport
@@ -10263,7 +10279,12 @@ func (self *rpcClientWithTimeout) Call(serviceMethod string, args any, reply any
 // transport failure (a dead reverse rpc is a dead tunnel).
 func (self *rpcClientWithTimeout) notifyBlocking(serviceMethod string, args any) error {
 	var void RpcVoid
-	return self.client.Call(serviceMethod, args, &void)
+	return self.callBlocking(serviceMethod, args, &void)
+}
+
+// callBlocking is notifyBlocking for a reverse rpc that answers a reply.
+func (self *rpcClientWithTimeout) callBlocking(serviceMethod string, args any, reply any) error {
+	return self.client.Call(serviceMethod, args, reply)
 }
 
 func (self *rpcClientWithTimeout) Close() error {
@@ -10934,6 +10955,15 @@ type DeviceLocalRpc struct {
 
 	service *rpcClient
 
+	// the remote takes the block action window as deltas
+	// (DeviceRemoteSyncRequest.BlockActionWindowDeltas)
+	blockActionWindowDeltas bool
+	// what the remote last took of the block action window, and the sequence
+	// the next window sent is numbered by. Only sendLoop reads and writes them
+	// (device_rpc_block_action_window.go).
+	blockActionWindowSent     *blockActionWindowSent
+	blockActionWindowSequence uint64
+
 	// reverse notification delivery (see sendLoop). producers enqueue and
 	// return; the blocking rpc runs on sendLoop, off stateLock, coalescing by
 	// key so a slow or suspended app cannot build unbounded backlog.
@@ -11433,8 +11463,16 @@ func (self *DeviceLocalRpc) reverseCall(name string, arg any) {
 		return
 	}
 
+	var void RpcVoid
+	self.reverseCallOn(service, name, arg, &void)
+}
+
+// reverseCallOn is reverseCall on a service the caller read, with the reply
+// the method answers. Reports whether the call was delivered; a transport
+// error tears down service if it is still the live one.
+func (self *DeviceLocalRpc) reverseCallOn(service *rpcClient, name string, arg any, reply any) bool {
 	service.log.Infof("[rpc]%s", name)
-	if err := service.notifyBlocking(name, arg); err != nil {
+	if err := service.callBlocking(name, arg, reply); err != nil {
 		service.log.Infof("[rpc]%s err = %s", name, err)
 		self.stateLock.Lock()
 		// only tear down if this is still the live service; a concurrent
@@ -11443,7 +11481,9 @@ func (self *DeviceLocalRpc) reverseCall(name string, arg any) {
 			self.closeService()
 		}
 		self.stateLock.Unlock()
+		return false
 	}
+	return true
 }
 
 // enqueueWindowMonitorEvent coalesces window monitor events. Unlike the
@@ -11896,6 +11936,7 @@ func (self *DeviceLocalRpc) Sync(
 	if syncRequest.ProviderStateListener {
 		self.addProviderStateListenerWithLock()
 	}
+	self.blockActionWindowDeltas = syncRequest.BlockActionWindowDeltas
 
 	// add listeners
 	for _, canShowRatingDialogChangeListenerId := range syncRequest.CanShowRatingDialogChangeListenerIds {
@@ -12803,8 +12844,17 @@ func (self *DeviceLocalRpc) BlockActionWindowChanged(blockActionWindow *BlockAct
 }
 
 // enqueues an async, coalescing reverse notification (see sendLoop).
-// the payload is the full window snapshot, so last-value coalescing is safe
+// the payload is the full window snapshot, so last-value coalescing is safe.
+// To a remote that takes deltas, sendLoop sends what changed since the window
+// the remote last took instead (sendBlockActionWindow), which coalescing to
+// the last window keeps right. Must be called with stateLock.
 func (self *DeviceLocalRpc) blockActionWindowChanged(blockActionWindow *BlockActionWindow) {
+	if self.blockActionWindowDeltas {
+		self.enqueueReverse("DeviceRemoteRpc.BlockActionWindowChanged", func() {
+			self.sendBlockActionWindow(blockActionWindow)
+		})
+		return
+	}
 	event := &DeviceRemoteBlockActionWindow{
 		BlockActionWindow: newBlockActionWindowRpc(blockActionWindow),
 	}
@@ -15569,6 +15619,12 @@ type DeviceRemoteRpc struct {
 	// callbacks are delivered serially by `run` to preserve event ordering
 	callbacks chan func()
 	done      chan struct{}
+
+	// the block action window this connection's device last sent, which its
+	// deltas apply to (device_rpc_block_action_window.go)
+	blockActionWindowLock     sync.Mutex
+	blockActionWindow         []*BlockActionRpc
+	blockActionWindowSequence uint64
 }
 
 func newDeviceRemoteRpc(ctx context.Context, deviceRemote *DeviceRemote) *DeviceRemoteRpc {
@@ -15874,6 +15930,7 @@ func (self *DeviceRemoteRpc) TransportDelayChanged(delay *TransportDelay, _ RpcV
 
 func (self *DeviceRemoteRpc) BlockActionWindowChanged(event *DeviceRemoteBlockActionWindow, _ RpcVoid) error {
 	self.deviceRemote.log.Infof("[drrpc]BlockActionWindowChanged")
+	self.tookBlockActionWindow(event)
 	self.dispatch(func() {
 		self.deviceRemote.blockActionWindowChanged(event.BlockActionWindow.toBlockActionWindow())
 	})
