@@ -15,6 +15,9 @@
 //	Abort, SetModel, Close    the turn ended; the next call's model, which passes §6.4's checks; the agent's run closed
 //	                          for good, its card staying (§20.7); remote: harness.prompt mode abort, harness.agent with
 //	                          model, harness.close
+//	ModelSwitchCost(id, m)    what switching the agent's run to m costs its cache now, which a person's switch shows
+//	                          before SetModel applies it (DESIGN-SECOND-PASS.md entry 25 §50.6, D-CACHE-29); remote:
+//	                          harness.model_switch without confirm
 //	Agents()                  the bot tab's state: each agent's id, name, model, run, whether it is at work, its parent
 //	                          and whether its run read untrusted content; remote: the agents this view made or reached
 //	AddListener(listener)     each agent's §7.6 events as JSON strings (OnEvent), text deltas batched to EventRate a
@@ -58,6 +61,8 @@ const (
 	sidecarControlMethodHarnessEvents    = "harness.events"
 	sidecarControlMethodHarnessRespondUi = "harness.respond_ui"
 	sidecarControlMethodHarnessClose     = "harness.close"
+	// what a model switch costs the run's cache, asked without confirm so it changes nothing
+	sidecarControlMethodHarnessModelSwitch = "harness.model_switch"
 
 	sidecarHarnessModePrompt   = "prompt"
 	sidecarHarnessModeSteer    = "steer"
@@ -371,6 +376,41 @@ func (self *SidecarHarness) SetModel(agentId string, model string) error {
 			return err
 		}
 		return agent.SetModel(model)
+	})
+}
+
+// What switching agentId's run to model would cost its cache now, as JSON: {from, to, context_tokens, cached_percent,
+// write_nano_usd, read_nano_usd}, the context the new model writes cold, the run's cached share of its input so far,
+// the new model's write of it and the current model's read of it from its cache (DESIGN-SECOND-PASS.md entry 25 §50.6,
+// D-CACHE-29). A person's switch shows it before SetModel applies the change; asking changes nothing. Refused for a
+// model the catalog does not name.
+func (self *SidecarHarness) ModelSwitchCost(agentId string, model string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		var cost *sidecar.HarnessModelSwitchCost
+		if self.harness == nil {
+			reply := &sidecarControlHarnessModelSwitchReply{}
+			params := &sidecarControlHarnessModelSwitchParams{Network: self.network(), Agent: agentId, Model: model}
+			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessModelSwitch, params, true, reply); err != nil {
+				return "", err
+			}
+			if reply.Cost == nil {
+				return "", errSidecarHarnessRequest
+			}
+			cost = reply.Cost
+		} else {
+			agent, err := self.agent(agentId)
+			if err != nil {
+				return "", err
+			}
+			if cost, err = agent.ModelSwitchCost(self.ctx(), model); err != nil {
+				return "", err
+			}
+		}
+		encoded, err := json.Marshal(cost)
+		if err != nil {
+			return "", err
+		}
+		return string(encoded), nil
 	})
 }
 
@@ -1063,6 +1103,20 @@ type sidecarControlHarnessRespondUiParams struct {
 type sidecarControlHarnessCloseParams struct {
 	Network string `json:"network,omitempty"`
 	Agent   string `json:"agent"`
+}
+
+// What harness.model_switch takes: without confirm it only answers the switch's cost.
+type sidecarControlHarnessModelSwitchParams struct {
+	Network string `json:"network,omitempty"`
+	Agent   string `json:"agent"`
+	Model   string `json:"model"`
+	Confirm bool   `json:"confirm,omitempty"`
+}
+
+// What harness.model_switch answers.
+type sidecarControlHarnessModelSwitchReply struct {
+	Cost     *sidecar.HarnessModelSwitchCost `json:"cost"`
+	Switched bool                            `json:"switched"`
 }
 
 // A backend that answers every call refused: a closed Sidecar's.
