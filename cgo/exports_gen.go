@@ -58,7 +58,7 @@ func (self *cAdapterAccountEpochsCallback) Result(result *sdk.AccountEpochsResul
 	result_ := cJson(result, "urnet_account_epochs_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_account_epochs(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -93,7 +93,7 @@ func (self *cAdapterAccountPreferencesGetCallback) Result(result *sdk.AccountPre
 	result_ := cJson(result, "urnet_account_preferences_get_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_account_preferences_get(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -114,7 +114,7 @@ func (self *cAdapterAccountPreferencesSetCallback) Result(result *sdk.AccountPre
 	result_ := cJson(result, "urnet_account_preferences_set_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_account_preferences_set(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -166,7 +166,7 @@ func (self *cAdapterAddAuthCallback) Result(result *sdk.AddAuthResult, errParam 
 	result_ := cJson(result, "urnet_add_auth_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_add_auth(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -243,7 +243,7 @@ func (self *cAdapterAuthCodeCreateCallback) Result(result *sdk.AuthCodeCreateRes
 	result_ := cJson(result, "urnet_auth_code_create_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_code_create(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -264,7 +264,7 @@ func (self *cAdapterAuthCodeLoginCallback) Result(result *sdk.AuthCodeLoginResul
 	result_ := cJson(result, "urnet_auth_code_login_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_code_login(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -285,7 +285,7 @@ func (self *cAdapterAuthEmailChangeCallback) Result(result *sdk.AuthEmailChangeR
 	result_ := cJson(result, "urnet_auth_email_change_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_email_change(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -306,7 +306,7 @@ func (self *cAdapterAuthEmailChangeCancelCallback) Result(result *sdk.AuthEmailC
 	result_ := cJson(result, "urnet_auth_email_change_cancel_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_email_change_cancel(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -327,9 +327,51 @@ func (self *cAdapterAuthEmailChangeConfirmCallback) Result(result *sdk.AuthEmail
 	result_ := cJson(result, "urnet_auth_email_change_confirm_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_email_change_confirm(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterAuthEmailChangeConfirmRecheckCallback struct {
+	cbResult C.urnet_auth_email_change_confirm_recheck_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterAuthEmailChangeConfirmRecheckCallback) Result(result *sdk.AuthEmailChangeConfirmRecheck, errParam error) {
+	defer cgoGuard("urnet_auth_email_change_confirm_recheck_cb")
+	result_ := cJson(result, "urnet_auth_email_change_confirm_recheck_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_auth_email_change_confirm_recheck(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterAuthEmailChangeRecheckCallback struct {
+	cbResult C.urnet_auth_email_change_recheck_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterAuthEmailChangeRecheckCallback) Result(result *sdk.AuthEmailChangeRecheck, errParam error) {
+	defer cgoGuard("urnet_auth_email_change_recheck_cb")
+	result_ := cJson(result, "urnet_auth_email_change_recheck_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_auth_email_change_recheck(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
 		cStringFree(result_)
 	}
@@ -348,7 +390,7 @@ func (self *cAdapterAuthEmailChangeStatusCallback) Result(result *sdk.AuthEmailC
 	result_ := cJson(result, "urnet_auth_email_change_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_email_change_status(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -369,7 +411,7 @@ func (self *cAdapterAuthLoginCallback) Result(result *sdk.AuthLoginResult, errPa
 	result_ := cJson(result, "urnet_auth_login_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_login(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -390,7 +432,7 @@ func (self *cAdapterAuthLoginWithPasswordCallback) Result(result *sdk.AuthLoginW
 	result_ := cJson(result, "urnet_auth_login_with_password_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_login_with_password(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -433,7 +475,7 @@ func (self *cAdapterAuthNetworkClientCallback) Result(result *sdk.AuthNetworkCli
 	result_ := cJson(result, "urnet_auth_network_client_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_network_client(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -454,7 +496,7 @@ func (self *cAdapterAuthPasswordResetCallback) Result(result *sdk.AuthPasswordRe
 	result_ := cJson(result, "urnet_auth_password_reset_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_password_reset(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -475,7 +517,7 @@ func (self *cAdapterAuthVerifyCallback) Result(result *sdk.AuthVerifyResult, err
 	result_ := cJson(result, "urnet_auth_verify_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_verify(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -496,7 +538,7 @@ func (self *cAdapterAuthVerifySendCallback) Result(result *sdk.AuthVerifySendRes
 	result_ := cJson(result, "urnet_auth_verify_send_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_verify_send(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -517,7 +559,7 @@ func (self *cAdapterAuthWalletChallengeCallback) Result(result *sdk.AuthWalletCh
 	result_ := cJson(result, "urnet_auth_wallet_challenge_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_auth_wallet_challenge(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -538,7 +580,7 @@ func (self *cAdapterBittensorConvertEstimateCallback) Result(result *sdk.Bittens
 	result_ := cJson(result, "urnet_bittensor_convert_estimate_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_bittensor_convert_estimate(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -559,7 +601,7 @@ func (self *cAdapterBittensorConvertReceiptCallback) Result(result *sdk.Bittenso
 	result_ := cJson(result, "urnet_bittensor_convert_receipt_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_bittensor_convert_receipt(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -580,7 +622,7 @@ func (self *cAdapterBittensorConvertSubmitCallback) Result(result *sdk.Bittensor
 	result_ := cJson(result, "urnet_bittensor_convert_submit_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_bittensor_convert_submit(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -802,7 +844,7 @@ func (self *cAdapterChangeNetworkNameCallback) Result(result *sdk.ChangeNetworkN
 	result_ := cJson(result, "urnet_change_network_name_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_change_network_name(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -823,7 +865,7 @@ func (self *cAdapterCheckBalanceCodeCallback) Result(result *sdk.CheckBalanceCod
 	result_ := cJson(result, "urnet_check_balance_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_check_balance_code(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -844,7 +886,7 @@ func (self *cAdapterClaimNetworkNameCallback) Result(result *sdk.ClaimNetworkNam
 	result_ := cJson(result, "urnet_claim_network_name_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_claim_network_name(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -865,7 +907,7 @@ func (self *cAdapterClientEventsSendCallback) Result(result *sdk.ClientEventsSen
 	result_ := cJson(result, "urnet_client_events_send_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_client_events_send(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1078,7 +1120,7 @@ func (self *cAdapterCreateAccountWalletCallback) Result(result *sdk.CreateAccoun
 	result_ := cJson(result, "urnet_create_account_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_create_account_wallet(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1099,9 +1141,30 @@ func (self *cAdapterCreateApiKeyCallback) Result(result *sdk.CreateApiKeyResult,
 	result_ := cJson(result, "urnet_create_api_key_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_create_api_key(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterCreateProxyOpenVpnProfileCallback struct {
+	cbResult C.urnet_create_proxy_open_vpn_profile_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterCreateProxyOpenVpnProfileCallback) Result(result *sdk.CreateProxyOpenVpnProfileResult, errParam error) {
+	defer cgoGuard("urnet_create_proxy_open_vpn_profile_cb")
+	result_ := cJson(result, "urnet_create_proxy_open_vpn_profile_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_create_proxy_open_vpn_profile(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
 		cStringFree(result_)
 	}
@@ -1120,7 +1183,7 @@ func (self *cAdapterCreateProxyWgConfigCallback) Result(result *sdk.CreateProxyW
 	result_ := cJson(result, "urnet_create_proxy_wg_config_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_create_proxy_wg_config(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1151,7 +1214,7 @@ func (self *cAdapterCryptoPaymentAssetsCallback) Result(result *sdk.CryptoPaymen
 	result_ := cJson(result, "urnet_crypto_payment_assets_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_crypto_payment_assets(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1172,7 +1235,7 @@ func (self *cAdapterCryptoPaymentIntentCallback) Result(result *sdk.CryptoPaymen
 	result_ := cJson(result, "urnet_crypto_payment_intent_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_crypto_payment_intent(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1193,7 +1256,7 @@ func (self *cAdapterCryptoPaymentStatusCallback) Result(result *sdk.CryptoPaymen
 	result_ := cJson(result, "urnet_crypto_payment_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_crypto_payment_status(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1238,7 +1301,7 @@ func (self *cAdapterDeleteApiKeyCallback) Result(result *sdk.DeleteApiKeyResult,
 	result_ := cJson(result, "urnet_delete_api_key_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_delete_api_key(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1279,7 +1342,7 @@ func (self *cAdapterDeviceSetNameCallback) Result(result *sdk.DeviceSetNameResul
 	result_ := cJson(result, "urnet_device_set_name_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_device_set_name(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1368,7 +1431,7 @@ func (self *cAdapterEpochEarningsEmailGetCallback) Result(result *sdk.EpochEarni
 	result_ := cJson(result, "urnet_epoch_earnings_email_get_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_epoch_earnings_email_get(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1389,7 +1452,7 @@ func (self *cAdapterEpochEarningsEmailSetCallback) Result(result *sdk.EpochEarni
 	result_ := cJson(result, "urnet_epoch_earnings_email_set_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_epoch_earnings_email_set(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1502,7 +1565,7 @@ func (self *cAdapterFindLocationsCallback) Result(result *sdk.FindLocationsResul
 	result_ := cJson(result, "urnet_find_locations_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_find_locations(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1523,7 +1586,7 @@ func (self *cAdapterFindProviderCarriersCallback) Result(result *sdk.FindProvide
 	result_ := cJson(result, "urnet_find_provider_carriers_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_find_provider_carriers(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1544,7 +1607,7 @@ func (self *cAdapterFindProviders2Callback) Result(result *sdk.FindProviders2Res
 	result_ := cJson(result, "urnet_find_providers2_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_find_providers2(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1565,7 +1628,7 @@ func (self *cAdapterFindProvidersCallback) Result(result *sdk.FindProvidersResul
 	result_ := cJson(result, "urnet_find_providers_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_find_providers(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1605,7 +1668,7 @@ func (self *cAdapterGenerateSeedphraseCallback) Result(result *sdk.GenerateSeedp
 	result_ := cJson(result, "urnet_generate_seedphrase_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_generate_seedphrase(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1626,7 +1689,7 @@ func (self *cAdapterGetAccountPaymentsCallback) Result(result *sdk.GetNetworkAcc
 	result_ := cJson(result, "urnet_get_account_payments_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_account_payments(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1647,7 +1710,7 @@ func (self *cAdapterGetAccountPointsCallback) Result(result *sdk.AccountPointsRe
 	result_ := cJson(result, "urnet_get_account_points_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_account_points(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1668,7 +1731,7 @@ func (self *cAdapterGetAccountWalletsCallback) Result(result *sdk.GetAccountWall
 	result_ := cJson(result, "urnet_get_account_wallets_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_account_wallets(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1727,7 +1790,7 @@ func (self *cAdapterGetLeaderboardCallback) Result(result *sdk.LeaderboardResult
 	result_ := cJson(result, "urnet_get_leaderboard_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_leaderboard(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1748,7 +1811,7 @@ func (self *cAdapterGetNetworkBlockedLocationsCallback) Result(result *sdk.GetNe
 	result_ := cJson(result, "urnet_get_network_blocked_locations_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_blocked_locations(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1769,7 +1832,7 @@ func (self *cAdapterGetNetworkClientsCallback) Result(result *sdk.NetworkClients
 	result_ := cJson(result, "urnet_get_network_clients_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_clients(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1790,7 +1853,7 @@ func (self *cAdapterGetNetworkLeaderboardRankingCallback) Result(result *sdk.Get
 	result_ := cJson(result, "urnet_get_network_leaderboard_ranking_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_leaderboard_ranking(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1811,7 +1874,7 @@ func (self *cAdapterGetNetworkRedeemedBalanceCodesCallback) Result(result *sdk.G
 	result_ := cJson(result, "urnet_get_network_redeemed_balance_codes_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_redeemed_balance_codes(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1832,7 +1895,7 @@ func (self *cAdapterGetNetworkReferralCodeCallback) Result(result *sdk.GetNetwor
 	result_ := cJson(result, "urnet_get_network_referral_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_referral_code(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1853,7 +1916,7 @@ func (self *cAdapterGetNetworkReliabilityCallback) Result(result *sdk.GetNetwork
 	result_ := cJson(result, "urnet_get_network_reliability_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_reliability(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1874,7 +1937,7 @@ func (self *cAdapterGetNetworkSessionsCallback) Result(result *sdk.NetworkSessio
 	result_ := C.uint64_t(newHandle(result))
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_sessions(self.cbResult, self.userData, result_, errParam_)
 	if errParam_ != nil {
@@ -1892,7 +1955,7 @@ func (self *cAdapterGetNetworkUserCallback) Result(result *sdk.GetNetworkUserRes
 	result_ := cJson(result, "urnet_get_network_user_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_network_user(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1913,7 +1976,7 @@ func (self *cAdapterGetPointsLeaderboardCallback) Result(result *sdk.PointsLeade
 	result_ := cJson(result, "urnet_get_points_leaderboard_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_points_leaderboard(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1934,7 +1997,7 @@ func (self *cAdapterGetProviderStatusCallback) Result(result *sdk.GetProviderSta
 	result_ := cJson(result, "urnet_get_provider_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_provider_status(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1955,7 +2018,7 @@ func (self *cAdapterGetReferralNetworkCallback) Result(result *sdk.GetReferralNe
 	result_ := cJson(result, "urnet_get_referral_network_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_referral_network(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1976,7 +2039,7 @@ func (self *cAdapterGetSignInMethodsCallback) Result(result *sdk.SignInMethodsRe
 	result_ := cJson(result, "urnet_get_sign_in_methods_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_sign_in_methods(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -1997,7 +2060,7 @@ func (self *cAdapterGetTransferStatsCallback) Result(result *sdk.TransferStatsRe
 	result_ := cJson(result, "urnet_get_transfer_stats_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_get_transfer_stats(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2128,7 +2191,7 @@ func (self *cAdapterListApiKeysCallback) Result(result *sdk.ListApiKeysResult, e
 	result_ := cJson(result, "urnet_list_api_keys_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_list_api_keys(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2204,7 +2267,7 @@ func (self *cAdapterNetworkBlockLocationCallback) Result(result *sdk.NetworkBloc
 	result_ := cJson(result, "urnet_network_block_location_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_network_block_location(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2225,7 +2288,7 @@ func (self *cAdapterNetworkCheckCallback) Result(result *sdk.NetworkCheckResult,
 	result_ := cJson(result, "urnet_network_check_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_network_check(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2260,7 +2323,7 @@ func (self *cAdapterNetworkCreateCallback) Result(result *sdk.NetworkCreateResul
 	result_ := cJson(result, "urnet_network_create_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_network_create(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2281,7 +2344,7 @@ func (self *cAdapterNetworkDeleteCallback) Result(result *sdk.NetworkDeleteResul
 	result_ := cJson(result, "urnet_network_delete_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_network_delete(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2379,7 +2442,7 @@ func (self *cAdapterNetworkUnblockLocationCallback) Result(result *sdk.NetworkUn
 	result_ := cJson(result, "urnet_network_unblock_location_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_network_unblock_location(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2410,7 +2473,7 @@ func (self *cAdapterNetworkUserUpdateCallback) Result(result *sdk.NetworkUserUpd
 	result_ := cJson(result, "urnet_network_user_update_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_network_user_update(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2463,7 +2526,7 @@ func (self *cAdapterOnboardingClickCallback) Result(result *sdk.OnboardingClickR
 	result_ := cJson(result, "urnet_onboarding_click_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_onboarding_click(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2484,7 +2547,7 @@ func (self *cAdapterOnboardingFeedbackTokenCallback) Result(result *sdk.Onboardi
 	result_ := cJson(result, "urnet_onboarding_feedback_token_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_onboarding_feedback_token(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2505,7 +2568,7 @@ func (self *cAdapterOnboardingOfferIssueCallback) Result(result *sdk.OnboardingO
 	result_ := cJson(result, "urnet_onboarding_offer_issue_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_onboarding_offer_issue(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2580,6 +2643,17 @@ func (self *cAdapterPerformanceProfileChangeListener) PerformanceProfileChanged(
 	if performanceProfile_ != nil {
 		cStringFree(performanceProfile_)
 	}
+}
+
+type cAdapterPhysicalFootprintSource struct {
+	cbPhysicalFootprintByteCount C.urnet_physical_footprint_source_cb
+	userData                     unsafe.Pointer
+}
+
+func (self *cAdapterPhysicalFootprintSource) PhysicalFootprintByteCount() int64 {
+	defer cgoGuard("urnet_physical_footprint_source_cb")
+	r0_ := C.urnet_invoke_physical_footprint_source(self.cbPhysicalFootprintByteCount, self.userData)
+	return int64(r0_)
 }
 
 type cAdapterPointsLeaderboardListener struct {
@@ -2881,7 +2955,7 @@ func (self *cAdapterRedeemBalanceCodeAndClassifyCallback) Result(result *sdk.Bal
 	result_ := cJson(result, "urnet_redeem_balance_code_and_classify_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_redeem_balance_code_and_classify(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2902,7 +2976,7 @@ func (self *cAdapterRedeemBalanceCodeCallback) Result(result *sdk.RedeemBalanceC
 	result_ := cJson(result, "urnet_redeem_balance_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_redeem_balance_code(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -2987,7 +3061,7 @@ func (self *cAdapterRefreshJwtCallback) Result(result *sdk.RefreshJwtResult, err
 	result_ := cJson(result, "urnet_refresh_jwt_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_refresh_jwt(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3008,7 +3082,7 @@ func (self *cAdapterRegenerateSeedphraseCallback) Result(result *sdk.RegenerateS
 	result_ := cJson(result, "urnet_regenerate_seedphrase_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_regenerate_seedphrase(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3039,7 +3113,7 @@ func (self *cAdapterRemoveAuthCallback) Result(result *sdk.RemoveAuthResult, err
 	result_ := cJson(result, "urnet_remove_auth_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_remove_auth(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3060,7 +3134,7 @@ func (self *cAdapterRemoveNetworkClientCallback) Result(result *sdk.RemoveNetwor
 	result_ := cJson(result, "urnet_remove_network_client_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_remove_network_client(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3081,9 +3155,30 @@ func (self *cAdapterRemoveWalletCallback) Result(result *sdk.RemoveWalletResult,
 	result_ := cJson(result, "urnet_remove_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_remove_wallet(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterRevokeProxyOpenVpnProfilesCallback struct {
+	cbResult C.urnet_revoke_proxy_open_vpn_profiles_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterRevokeProxyOpenVpnProfilesCallback) Result(result *sdk.RevokeProxyOpenVpnProfilesResult, errParam error) {
+	defer cgoGuard("urnet_revoke_proxy_open_vpn_profiles_cb")
+	result_ := cJson(result, "urnet_revoke_proxy_open_vpn_profiles_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_revoke_proxy_open_vpn_profiles(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
 		cStringFree(result_)
 	}
@@ -3102,7 +3197,7 @@ func (self *cAdapterRotateProxyExitCallback) Result(result *sdk.RotateProxyExitR
 	result_ := cJson(result, "urnet_rotate_proxy_exit_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_rotate_proxy_exit(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3157,7 +3252,7 @@ func (self *cAdapterSendFeedbackCallback) Result(result *sdk.FeedbackSendResult,
 	result_ := cJson(result, "urnet_send_feedback_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_send_feedback(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3178,7 +3273,7 @@ func (self *cAdapterSessionOperationCallback) Result(result *sdk.SessionOperatio
 	result_ := C.uint64_t(newHandle(result))
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_session_operation(self.cbResult, self.userData, result_, errParam_)
 	if errParam_ != nil {
@@ -3196,7 +3291,7 @@ func (self *cAdapterSessionSignOutCallback) Result(p0 *sdk.SessionSignOutResult,
 	p0_ := C.uint64_t(newHandle(p0))
 	var p1_ *C.char
 	if p1 != nil {
-		p1_ = cString(p1.Error())
+		p1_ = cError(p1)
 	}
 	C.urnet_invoke_session_sign_out(self.cbResult, self.userData, p0_, p1_)
 	if p1_ != nil {
@@ -3214,7 +3309,7 @@ func (self *cAdapterSetEmojiTagCallback) Result(result *sdk.SetEmojiTagResult, e
 	result_ := cJson(result, "urnet_set_emoji_tag_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_set_emoji_tag(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3235,7 +3330,7 @@ func (self *cAdapterSetNetworkLeaderboardPublicCallback) Result(result *sdk.SetN
 	result_ := cJson(result, "urnet_set_network_leaderboard_public_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_set_network_leaderboard_public(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3256,7 +3351,7 @@ func (self *cAdapterSetNetworkReferralCallback) Result(result *sdk.SetNetworkRef
 	result_ := cJson(result, "urnet_set_network_referral_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_set_network_referral(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3277,7 +3372,7 @@ func (self *cAdapterSetPointsLeaderboardPublicCallback) Result(result *sdk.SetPo
 	result_ := cJson(result, "urnet_set_points_leaderboard_public_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_set_points_leaderboard_public(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3348,7 +3443,7 @@ func (self *cAdapterSnClaimNowCallback) Result(result *sdk.SnClaimNowResult, err
 	result_ := cJson(result, "urnet_sn_claim_now_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_claim_now(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3369,7 +3464,7 @@ func (self *cAdapterSnClaimRelayCallback) Result(result *sdk.SnClaimRelayResult,
 	result_ := cJson(result, "urnet_sn_claim_relay_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_claim_relay(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3390,7 +3485,7 @@ func (self *cAdapterSnClaimRelayClaimNowCallback) Result(result *sdk.SnClaimRela
 	result_ := cJson(result, "urnet_sn_claim_relay_claim_now_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_claim_relay_claim_now(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3411,7 +3506,7 @@ func (self *cAdapterSnClaimStatusCallback) Result(result *sdk.SnClaimStatusResul
 	result_ := cJson(result, "urnet_sn_claim_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_claim_status(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3432,7 +3527,7 @@ func (self *cAdapterSnClaimsCallback) Result(result *sdk.SnClaimsResult, errPara
 	result_ := cJson(result, "urnet_sn_claims_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_claims(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3453,7 +3548,7 @@ func (self *cAdapterSnConnectWalletCallback) Result(result *sdk.SnConnectWalletR
 	result_ := cJson(result, "urnet_sn_connect_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_connect_wallet(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3474,7 +3569,7 @@ func (self *cAdapterSnCtfClientCallback) Result(result *sdk.SnCtfClientResult, e
 	result_ := cJson(result, "urnet_sn_ctf_client_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_ctf_client(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3495,7 +3590,7 @@ func (self *cAdapterSnEpochCallback) Result(result *sdk.SnEpochResult, errParam 
 	result_ := cJson(result, "urnet_sn_epoch_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_epoch(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3516,7 +3611,7 @@ func (self *cAdapterSnFleetClaimCallback) Result(result *sdk.SnFleetClaimState, 
 	result_ := cJson(result, "urnet_sn_fleet_claim_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_fleet_claim(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3578,7 +3673,7 @@ func (self *cAdapterSnFleetDeviceCheckCallback) Result(result *sdk.SnFleetDevice
 	result_ := cJson(result, "urnet_sn_fleet_device_check_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_fleet_device_check(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3599,7 +3694,7 @@ func (self *cAdapterSnFleetDeviceLeaveCallback) Result(result *sdk.SnFleetDevice
 	result_ := cJson(result, "urnet_sn_fleet_device_leave_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_fleet_device_leave(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3658,7 +3753,7 @@ func (self *cAdapterSnGasBalanceCallback) Result(result *sdk.SnGasBalanceResult,
 	result_ := cJson(result, "urnet_sn_gas_balance_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_gas_balance(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3679,7 +3774,7 @@ func (self *cAdapterSnGetWalletCallback) Result(result *sdk.SnGetWalletResult, e
 	result_ := cJson(result, "urnet_sn_get_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_get_wallet(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3700,7 +3795,7 @@ func (self *cAdapterSnHeadCallback) Result(result *sdk.SnHeadResult, errParam er
 	result_ := cJson(result, "urnet_sn_head_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_head(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3721,7 +3816,7 @@ func (self *cAdapterSnLedgerAccountsCallback) Result(result *sdk.SnLedgerAccount
 	result_ := cJson(result, "urnet_sn_ledger_accounts_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_ledger_accounts(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3776,7 +3871,7 @@ func (self *cAdapterSnNetworkConsentChallengeCallback) Result(result *sdk.SnNetw
 	result_ := cJson(result, "urnet_sn_network_consent_challenge_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_network_consent_challenge(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3797,7 +3892,7 @@ func (self *cAdapterSnNetworkConsentStatusCallback) Result(result *sdk.SnNetwork
 	result_ := cJson(result, "urnet_sn_network_consent_status_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_network_consent_status(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3818,7 +3913,7 @@ func (self *cAdapterSnSetWalletCallback) Result(result *sdk.SnSetWalletResult, e
 	result_ := cJson(result, "urnet_sn_set_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_set_wallet(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3839,7 +3934,7 @@ func (self *cAdapterSnTopCallback) Result(result *sdk.SnTopResult, errParam erro
 	result_ := cJson(result, "urnet_sn_top_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_top(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3860,7 +3955,7 @@ func (self *cAdapterSnTopMeCallback) Result(result *sdk.SnTopMeResult, errParam 
 	result_ := cJson(result, "urnet_sn_top_me_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_top_me(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3881,7 +3976,7 @@ func (self *cAdapterSnValidateWalletCallback) Result(result *sdk.SnValidateWalle
 	result_ := cJson(result, "urnet_sn_validate_wallet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_validate_wallet(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3916,7 +4011,7 @@ func (self *cAdapterSnWalletDisconnectCallback) Result(result *sdk.SnWalletDisco
 	result_ := cJson(result, "urnet_sn_wallet_disconnect_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_wallet_disconnect(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3937,9 +4032,30 @@ func (self *cAdapterSnWalletDisconnectCodeCallback) Result(result *sdk.SnWalletD
 	result_ := cJson(result, "urnet_sn_wallet_disconnect_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_sn_wallet_disconnect_code(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
+type cAdapterSnWalletDisconnectRecheckCallback struct {
+	cbResult C.urnet_sn_wallet_disconnect_recheck_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterSnWalletDisconnectRecheckCallback) Result(result *sdk.SnWalletDisconnectRecheck, errParam error) {
+	defer cgoGuard("urnet_sn_wallet_disconnect_recheck_cb")
+	result_ := cJson(result, "urnet_sn_wallet_disconnect_recheck_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_sn_wallet_disconnect_recheck(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
 		cStringFree(result_)
 	}
@@ -3958,7 +4074,7 @@ func (self *cAdapterSolanaPaymentIntentCallback) Result(result *sdk.SolanaPaymen
 	result_ := cJson(result, "urnet_solana_payment_intent_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_solana_payment_intent(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -3979,7 +4095,7 @@ func (self *cAdapterStripeCreateCheckoutSessionCallback) Result(result *sdk.Stri
 	result_ := cJson(result, "urnet_stripe_create_checkout_session_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_stripe_create_checkout_session(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4000,7 +4116,7 @@ func (self *cAdapterStripeCreateCustomerPortalCallback) Result(result *sdk.Strip
 	result_ := cJson(result, "urnet_stripe_create_customer_portal_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_stripe_create_customer_portal(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4021,7 +4137,7 @@ func (self *cAdapterStripePaymentIntentCallback) Result(result *sdk.StripeCreate
 	result_ := cJson(result, "urnet_stripe_payment_intent_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_stripe_payment_intent(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4042,7 +4158,7 @@ func (self *cAdapterStripePaymentSheetCallback) Result(result *sdk.StripePayment
 	result_ := cJson(result, "urnet_stripe_payment_sheet_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_stripe_payment_sheet(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4063,7 +4179,7 @@ func (self *cAdapterStripePricesCallback) Result(result *sdk.StripePricesResult,
 	result_ := cJson(result, "urnet_stripe_prices_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_stripe_prices(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4116,7 +4232,7 @@ func (self *cAdapterSubscriptionBalanceCallback) Result(result *sdk.Subscription
 	result_ := cJson(result, "urnet_subscription_balance_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_subscription_balance(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4169,7 +4285,7 @@ func (self *cAdapterSubscriptionCreatePaymentIdCallback) Result(result *sdk.Subs
 	result_ := cJson(result, "urnet_subscription_create_payment_id_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_subscription_create_payment_id(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4190,7 +4306,7 @@ func (self *cAdapterSubscriptionDetailsCallback) Result(result *sdk.Subscription
 	result_ := cJson(result, "urnet_subscription_details_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_subscription_details(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4293,7 +4409,7 @@ func (self *cAdapterUnlinkReferralNetworkCallback) Result(result *sdk.UnlinkRefe
 	result_ := cJson(result, "urnet_unlink_referral_network_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_unlink_referral_network(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4324,7 +4440,7 @@ func (self *cAdapterUpgradeGuestCallback) Result(result *sdk.UpgradeGuestResult,
 	result_ := cJson(result, "urnet_upgrade_guest_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_upgrade_guest(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4345,7 +4461,7 @@ func (self *cAdapterUpgradeGuestExistingCallback) Result(result *sdk.UpgradeGues
 	result_ := cJson(result, "urnet_upgrade_guest_existing_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_upgrade_guest_existing(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4366,7 +4482,7 @@ func (self *cAdapterUploadLogsCallback) Result(result *sdk.UploadLogsResult, err
 	result_ := cJson(result, "urnet_upload_logs_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_upload_logs(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4397,7 +4513,7 @@ func (self *cAdapterValidateReferralCodeCallback) Result(result *sdk.ValidateRef
 	result_ := cJson(result, "urnet_validate_referral_code_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_validate_referral_code(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4418,7 +4534,7 @@ func (self *cAdapterVerifyAppleTransactionCallback) Result(result *sdk.VerifySto
 	result_ := cJson(result, "urnet_verify_apple_transaction_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_verify_apple_transaction(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4439,7 +4555,7 @@ func (self *cAdapterVerifyPlayPurchaseCallback) Result(result *sdk.VerifyStorePu
 	result_ := cJson(result, "urnet_verify_play_purchase_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_verify_play_purchase(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4460,7 +4576,7 @@ func (self *cAdapterVerifySeekerNftHolderCallback) Result(result *sdk.VerifySeek
 	result_ := cJson(result, "urnet_verify_seeker_nft_holder_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_verify_seeker_nft_holder(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4481,7 +4597,7 @@ func (self *cAdapterVerifyStripeCheckoutCallback) Result(result *sdk.VerifyStore
 	result_ := cJson(result, "urnet_verify_stripe_checkout_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_verify_stripe_checkout(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4534,7 +4650,7 @@ func (self *cAdapterWalletBalanceCallback) Result(result *sdk.WalletBalanceResul
 	result_ := cJson(result, "urnet_wallet_balance_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_wallet_balance(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4555,7 +4671,7 @@ func (self *cAdapterWalletCircleInitCallback) Result(result *sdk.WalletCircleIni
 	result_ := cJson(result, "urnet_wallet_circle_init_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_wallet_circle_init(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4576,7 +4692,7 @@ func (self *cAdapterWalletCircleTransferOutCallback) Result(result *sdk.WalletCi
 	result_ := cJson(result, "urnet_wallet_circle_transfer_out_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_wallet_circle_transfer_out(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -4597,7 +4713,7 @@ func (self *cAdapterWalletValidateAddressCallback) Result(result *sdk.WalletVali
 	result_ := cJson(result, "urnet_wallet_validate_address_cb")
 	var errParam_ *C.char
 	if errParam != nil {
-		errParam_ = cString(errParam.Error())
+		errParam_ = cError(errParam)
 	}
 	C.urnet_invoke_wallet_validate_address(self.cbResult, self.userData, result_, errParam_)
 	if result_ != nil {
@@ -5485,6 +5601,27 @@ func urnet_api_auth_email_change(self C.uint64_t, args *C.char, callback_result 
 	self_.AuthEmailChange(args_, callback_)
 }
 
+//export urnet_api_auth_email_change_and_recheck
+func urnet_api_auth_email_change_and_recheck(self C.uint64_t, args *C.char, callback_result C.urnet_auth_email_change_recheck_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_auth_email_change_and_recheck")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_auth_email_change_and_recheck")
+	if !ok {
+		return
+	}
+	var args_ *sdk.AuthEmailChangeArgs
+	if args != nil {
+		args_ = &sdk.AuthEmailChangeArgs{}
+		if !goJson(args, args_, "urnet_api_auth_email_change_and_recheck") {
+			return
+		}
+	}
+	var callback_ sdk.AuthEmailChangeRecheckCallback
+	if callback_result != nil {
+		callback_ = &cAdapterAuthEmailChangeRecheckCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.AuthEmailChangeAndRecheck(args_, callback_)
+}
+
 //export urnet_api_auth_email_change_cancel
 func urnet_api_auth_email_change_cancel(self C.uint64_t, callback_result C.urnet_auth_email_change_cancel_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_auth_email_change_cancel")
@@ -5518,6 +5655,27 @@ func urnet_api_auth_email_change_confirm(self C.uint64_t, args *C.char, callback
 		callback_ = &cAdapterAuthEmailChangeConfirmCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.AuthEmailChangeConfirm(args_, callback_)
+}
+
+//export urnet_api_auth_email_change_confirm_and_recheck
+func urnet_api_auth_email_change_confirm_and_recheck(self C.uint64_t, args *C.char, newEmail *C.char, callback_result C.urnet_auth_email_change_confirm_recheck_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_auth_email_change_confirm_and_recheck")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_auth_email_change_confirm_and_recheck")
+	if !ok {
+		return
+	}
+	var args_ *sdk.AuthEmailChangeConfirmArgs
+	if args != nil {
+		args_ = &sdk.AuthEmailChangeConfirmArgs{}
+		if !goJson(args, args_, "urnet_api_auth_email_change_confirm_and_recheck") {
+			return
+		}
+	}
+	var callback_ sdk.AuthEmailChangeConfirmRecheckCallback
+	if callback_result != nil {
+		callback_ = &cAdapterAuthEmailChangeConfirmRecheckCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.AuthEmailChangeConfirmAndRecheck(args_, goString(newEmail), callback_)
 }
 
 //export urnet_api_auth_email_change_status
@@ -5907,6 +6065,52 @@ func urnet_api_create_data_crypto_payment_intent(self C.uint64_t, args *C.char, 
 		callback_ = &cAdapterCryptoPaymentIntentCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.CreateDataCryptoPaymentIntent(args_, callback_)
+}
+
+//export urnet_api_create_proxy_open_vpn_profile
+func urnet_api_create_proxy_open_vpn_profile(self C.uint64_t, args *C.char, callback_result C.urnet_create_proxy_open_vpn_profile_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_create_proxy_open_vpn_profile")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_create_proxy_open_vpn_profile")
+	if !ok {
+		return
+	}
+	var args_ *sdk.CreateProxyOpenVpnProfileArgs
+	if args != nil {
+		args_ = &sdk.CreateProxyOpenVpnProfileArgs{}
+		if !goJson(args, args_, "urnet_api_create_proxy_open_vpn_profile") {
+			return
+		}
+	}
+	var callback_ sdk.CreateProxyOpenVpnProfileCallback
+	if callback_result != nil {
+		callback_ = &cAdapterCreateProxyOpenVpnProfileCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.CreateProxyOpenVpnProfile(args_, callback_)
+}
+
+//export urnet_api_create_proxy_open_vpn_profile_sync
+func urnet_api_create_proxy_open_vpn_profile_sync(self C.uint64_t, args *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_api_create_proxy_open_vpn_profile_sync")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_create_proxy_open_vpn_profile_sync")
+	if !ok {
+		return nil
+	}
+	var args_ *sdk.CreateProxyOpenVpnProfileArgs
+	if args != nil {
+		args_ = &sdk.CreateProxyOpenVpnProfileArgs{}
+		if !goJson(args, args_, "urnet_api_create_proxy_open_vpn_profile_sync") {
+			return nil
+		}
+	}
+	r0, err := self_.CreateProxyOpenVpnProfileSync(args_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_create_proxy_open_vpn_profile_sync")
 }
 
 //export urnet_api_create_proxy_wg_config
@@ -6428,6 +6632,20 @@ func urnet_api_get_network_blocked_locations(self C.uint64_t, callback_result C.
 		callback_ = &cAdapterGetNetworkBlockedLocationsCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.GetNetworkBlockedLocations(callback_)
+}
+
+//export urnet_api_get_network_client
+func urnet_api_get_network_client(self C.uint64_t, clientId *C.char, callback_result C.urnet_get_network_clients_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_get_network_client")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_get_network_client")
+	if !ok {
+		return
+	}
+	var callback_ sdk.GetNetworkClientsCallback
+	if callback_result != nil {
+		callback_ = &cAdapterGetNetworkClientsCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.GetNetworkClient(goId(clientId, "urnet_api_get_network_client"), callback_)
 }
 
 //export urnet_api_get_network_clients
@@ -7046,6 +7264,20 @@ func urnet_api_open_referral_code_view_controller(self C.uint64_t) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_pending_sign_up
+func urnet_api_pending_sign_up(self C.uint64_t, seedphrase C.bool) *C.char {
+	defer cgoGuard("urnet_api_pending_sign_up")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_pending_sign_up")
+	if !ok {
+		return nil
+	}
+	r0 := self_.PendingSignUp(bool(seedphrase))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_pending_sign_up")
+}
+
 //export urnet_api_redeem_balance_code
 func urnet_api_redeem_balance_code(self C.uint64_t, args *C.char, callback_result C.urnet_redeem_balance_code_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_redeem_balance_code")
@@ -7314,6 +7546,52 @@ func urnet_api_revoke_other_network_sessions(self C.uint64_t, args *C.char, call
 		callback_ = &cAdapterSessionOperationCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.RevokeOtherNetworkSessions(args_, callback_)
+}
+
+//export urnet_api_revoke_proxy_open_vpn_profiles
+func urnet_api_revoke_proxy_open_vpn_profiles(self C.uint64_t, args *C.char, callback_result C.urnet_revoke_proxy_open_vpn_profiles_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_revoke_proxy_open_vpn_profiles")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_revoke_proxy_open_vpn_profiles")
+	if !ok {
+		return
+	}
+	var args_ *sdk.RevokeProxyOpenVpnProfilesArgs
+	if args != nil {
+		args_ = &sdk.RevokeProxyOpenVpnProfilesArgs{}
+		if !goJson(args, args_, "urnet_api_revoke_proxy_open_vpn_profiles") {
+			return
+		}
+	}
+	var callback_ sdk.RevokeProxyOpenVpnProfilesCallback
+	if callback_result != nil {
+		callback_ = &cAdapterRevokeProxyOpenVpnProfilesCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.RevokeProxyOpenVpnProfiles(args_, callback_)
+}
+
+//export urnet_api_revoke_proxy_open_vpn_profiles_sync
+func urnet_api_revoke_proxy_open_vpn_profiles_sync(self C.uint64_t, args *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_api_revoke_proxy_open_vpn_profiles_sync")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_revoke_proxy_open_vpn_profiles_sync")
+	if !ok {
+		return nil
+	}
+	var args_ *sdk.RevokeProxyOpenVpnProfilesArgs
+	if args != nil {
+		args_ = &sdk.RevokeProxyOpenVpnProfilesArgs{}
+		if !goJson(args, args_, "urnet_api_revoke_proxy_open_vpn_profiles_sync") {
+			return nil
+		}
+	}
+	r0, err := self_.RevokeProxyOpenVpnProfilesSync(args_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_api_revoke_proxy_open_vpn_profiles_sync")
 }
 
 //export urnet_api_rotate_proxy_exit
@@ -7893,6 +8171,20 @@ func urnet_api_sn_wallet_disconnect(self C.uint64_t, code *C.char, callback_resu
 	self_.SnWalletDisconnect(goString(code), callback_)
 }
 
+//export urnet_api_sn_wallet_disconnect_and_recheck
+func urnet_api_sn_wallet_disconnect_and_recheck(self C.uint64_t, code *C.char, callback_result C.urnet_sn_wallet_disconnect_recheck_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_sn_wallet_disconnect_and_recheck")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_sn_wallet_disconnect_and_recheck")
+	if !ok {
+		return
+	}
+	var callback_ sdk.SnWalletDisconnectRecheckCallback
+	if callback_result != nil {
+		callback_ = &cAdapterSnWalletDisconnectRecheckCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.SnWalletDisconnectAndRecheck(goString(code), callback_)
+}
+
 //export urnet_api_sn_wallet_disconnect_code
 func urnet_api_sn_wallet_disconnect_code(self C.uint64_t, callback_result C.urnet_sn_wallet_disconnect_code_cb, callback_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_api_sn_wallet_disconnect_code")
@@ -8377,6 +8669,20 @@ func urnet_api_wallet_validate_address(self C.uint64_t, walletValidateAddress *C
 		callback_ = &cAdapterWalletValidateAddressCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.WalletValidateAddress(walletValidateAddress_, callback_)
+}
+
+//export urnet_api_error_kind_for
+func urnet_api_error_kind_for(errParam *C.char) *C.char {
+	defer cgoGuard("urnet_api_error_kind_for")
+	r0 := sdk.ApiErrorKindFor(goError(errParam))
+	return cString(string(r0))
+}
+
+//export urnet_api_error_retry_after_millis_for
+func urnet_api_error_retry_after_millis_for(errParam *C.char) C.int64_t {
+	defer cgoGuard("urnet_api_error_retry_after_millis_for")
+	r0 := sdk.ApiErrorRetryAfterMillisFor(goError(errParam))
+	return C.int64_t(r0)
 }
 
 //export urnet_async_local_state_close
@@ -11989,6 +12295,16 @@ func urnet_crypto_invoice_view_controller_set_payment_method(self C.uint64_t, me
 	self_.SetPaymentMethod(goString(method))
 }
 
+//export urnet_crypto_invoice_view_controller_set_shows_refund_code
+func urnet_crypto_invoice_view_controller_set_shows_refund_code(self C.uint64_t, showsRefundCode C.bool) {
+	defer cgoGuard("urnet_crypto_invoice_view_controller_set_shows_refund_code")
+	self_, ok := resolveHandle[*sdk.CryptoInvoiceViewController](uint64(self), "urnet_crypto_invoice_view_controller_set_shows_refund_code")
+	if !ok {
+		return
+	}
+	self_.SetShowsRefundCode(bool(showsRefundCode))
+}
+
 //export urnet_crypto_invoice_view_controller_start
 func urnet_crypto_invoice_view_controller_start(self C.uint64_t) {
 	defer cgoGuard("urnet_crypto_invoice_view_controller_start")
@@ -12349,6 +12665,16 @@ func urnet_default_sign_in_methods() *C.char {
 	return cJson(r0, "urnet_default_sign_in_methods")
 }
 
+//export urnet_default_sign_up_resume_settings
+func urnet_default_sign_up_resume_settings() *C.char {
+	defer cgoGuard("urnet_default_sign_up_resume_settings")
+	r0 := sdk.DefaultSignUpResumeSettings()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_sign_up_resume_settings")
+}
+
 //export urnet_default_sn_chain_settings
 func urnet_default_sn_chain_settings() *C.char {
 	defer cgoGuard("urnet_default_sn_chain_settings")
@@ -12384,6 +12710,16 @@ func urnet_default_tunnel_dns_setting() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_default_tunnel_dns_setting")
+}
+
+//export urnet_default_tunnel_start_backoff_settings
+func urnet_default_tunnel_start_backoff_settings() *C.char {
+	defer cgoGuard("urnet_default_tunnel_start_backoff_settings")
+	r0 := sdk.DefaultTunnelStartBackoffSettings()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_default_tunnel_start_backoff_settings")
 }
 
 //export urnet_default_verify_resend_settings
@@ -16541,6 +16877,20 @@ func urnet_device_local_set_performance_degraded(self C.uint64_t, degraded C.boo
 	self_.SetPerformanceDegraded(bool(degraded))
 }
 
+//export urnet_device_local_set_physical_footprint_source
+func urnet_device_local_set_physical_footprint_source(self C.uint64_t, source_physical_footprint_byte_count C.urnet_physical_footprint_source_cb, source_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_device_local_set_physical_footprint_source")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_set_physical_footprint_source")
+	if !ok {
+		return
+	}
+	var source_ sdk.PhysicalFootprintSource
+	if source_physical_footprint_byte_count != nil {
+		source_ = &cAdapterPhysicalFootprintSource{cbPhysicalFootprintByteCount: source_physical_footprint_byte_count, userData: source_user_data}
+	}
+	self_.SetPhysicalFootprintSource(source_)
+}
+
 //export urnet_device_local_set_reliability_settings
 func urnet_device_local_set_reliability_settings(self C.uint64_t, reliabilitySettings *C.char) {
 	defer cgoGuard("urnet_device_local_set_reliability_settings")
@@ -19891,6 +20241,13 @@ func urnet_get_dns_preset_providers() *C.char {
 	return cJson(r0, "urnet_get_dns_preset_providers")
 }
 
+//export urnet_get_dns_resolver_post_quantum_key
+func urnet_get_dns_resolver_post_quantum_key(dohUrl *C.char) *C.char {
+	defer cgoGuard("urnet_get_dns_resolver_post_quantum_key")
+	r0 := sdk.GetDnsResolverPostQuantumKey(goString(dohUrl))
+	return cString(string(r0))
+}
+
 //export urnet_get_extender_color_hex
 func urnet_get_extender_color_hex(ip *C.char) *C.char {
 	defer cgoGuard("urnet_get_extender_color_hex")
@@ -19988,6 +20345,13 @@ func urnet_get_regional_dns_servers() *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_get_regional_dns_servers")
+}
+
+//export urnet_get_total_runtime_byte_count
+func urnet_get_total_runtime_byte_count() C.int64_t {
+	defer cgoGuard("urnet_get_total_runtime_byte_count")
+	r0 := sdk.GetTotalRuntimeByteCount()
+	return C.int64_t(r0)
 }
 
 //export urnet_get_tunnel_capture_routes_ipv4
@@ -24274,6 +24638,26 @@ func urnet_network_user_view_controller_update_network_user(self C.uint64_t, net
 	self_.UpdateNetworkUser(goString(networkName))
 }
 
+//export urnet_new_alert_data_low_shown_event
+func urnet_new_alert_data_low_shown_event() *C.char {
+	defer cgoGuard("urnet_new_alert_data_low_shown_event")
+	r0 := sdk.NewAlertDataLowShownEvent()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_alert_data_low_shown_event")
+}
+
+//export urnet_new_alert_pro_ending_shown_event
+func urnet_new_alert_pro_ending_shown_event() *C.char {
+	defer cgoGuard("urnet_new_alert_pro_ending_shown_event")
+	r0 := sdk.NewAlertProEndingShownEvent()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_alert_pro_ending_shown_event")
+}
+
 //export urnet_new_async_local_state
 func urnet_new_async_local_state(localStorageHome *C.char) C.uint64_t {
 	defer cgoGuard("urnet_new_async_local_state")
@@ -25243,6 +25627,53 @@ func urnet_new_tunnel() C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_tunnel_start_backoff
+func urnet_new_tunnel_start_backoff(settings *C.char) C.uint64_t {
+	defer cgoGuard("urnet_new_tunnel_start_backoff")
+	var settings_ *sdk.TunnelStartBackoffSettings
+	if settings != nil {
+		settings_ = &sdk.TunnelStartBackoffSettings{}
+		if !goJson(settings, settings_, "urnet_new_tunnel_start_backoff") {
+			return 0
+		}
+	}
+	r0 := sdk.NewTunnelStartBackoff(settings_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_tunnel_start_backoff_with_defaults
+func urnet_new_tunnel_start_backoff_with_defaults() C.uint64_t {
+	defer cgoGuard("urnet_new_tunnel_start_backoff_with_defaults")
+	r0 := sdk.NewTunnelStartBackoffWithDefaults()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_new_upsell_out_of_data_shown_event
+func urnet_new_upsell_out_of_data_shown_event(plan *C.char, offer *C.char) *C.char {
+	defer cgoGuard("urnet_new_upsell_out_of_data_shown_event")
+	r0 := sdk.NewUpsellOutOfDataShownEvent(goString(plan), goString(offer))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_upsell_out_of_data_shown_event")
+}
+
+//export urnet_new_upsell_out_of_data_tapped_event
+func urnet_new_upsell_out_of_data_tapped_event(plan *C.char, offer *C.char) *C.char {
+	defer cgoGuard("urnet_new_upsell_out_of_data_tapped_event")
+	r0 := sdk.NewUpsellOutOfDataTappedEvent(goString(plan), goString(offer))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_upsell_out_of_data_tapped_event")
+}
+
 //export urnet_new_urls_network_space
 func urnet_new_urls_network_space(apiUrl *C.char, platformUrl *C.char) C.uint64_t {
 	defer cgoGuard("urnet_new_urls_network_space")
@@ -26150,6 +26581,34 @@ func urnet_post_quantum_identity_view_controller_stop(self C.uint64_t) {
 		return
 	}
 	self_.Stop()
+}
+
+//export urnet_pro_ending_banner_shows
+func urnet_pro_ending_banner_shows(ending *C.char, cryptoTermNoticeOnScreen C.bool, nowMillis C.int64_t) C.bool {
+	defer cgoGuard("urnet_pro_ending_banner_shows")
+	var ending_ *sdk.ProEndingStatus
+	if ending != nil {
+		ending_ = &sdk.ProEndingStatus{}
+		if !goJson(ending, ending_, "urnet_pro_ending_banner_shows") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.ProEndingBannerShows(ending_, bool(cryptoTermNoticeOnScreen), int64(nowMillis))
+	return C.bool(r0)
+}
+
+//export urnet_pro_ending_notification_due
+func urnet_pro_ending_notification_due(ending *C.char, nowMillis C.int64_t) C.bool {
+	defer cgoGuard("urnet_pro_ending_notification_due")
+	var ending_ *sdk.ProEndingStatus
+	if ending != nil {
+		ending_ = &sdk.ProEndingStatus{}
+		if !goJson(ending, ending_, "urnet_pro_ending_notification_due") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.ProEndingNotificationDue(ending_, int64(nowMillis))
+	return C.bool(r0)
 }
 
 //export urnet_pro_features_notice_tracker_dismiss
@@ -27982,6 +28441,40 @@ func urnet_regional_control_doh_urls(countryCode *C.char) *C.char {
 	return cJson(r0, "urnet_regional_control_doh_urls")
 }
 
+//export urnet_reliability_chart_of
+func urnet_reliability_chart_of(window *C.char) *C.char {
+	defer cgoGuard("urnet_reliability_chart_of")
+	var window_ *sdk.ReliabilityWindow
+	if window != nil {
+		window_ = &sdk.ReliabilityWindow{}
+		if !goJson(window, window_, "urnet_reliability_chart_of") {
+			return nil
+		}
+	}
+	r0 := sdk.ReliabilityChartOf(window_)
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reliability_chart_of")
+}
+
+//export urnet_reliability_chart_of_last
+func urnet_reliability_chart_of_last(window *C.char, bucketCount C.int64_t) *C.char {
+	defer cgoGuard("urnet_reliability_chart_of_last")
+	var window_ *sdk.ReliabilityWindow
+	if window != nil {
+		window_ = &sdk.ReliabilityWindow{}
+		if !goJson(window, window_, "urnet_reliability_chart_of_last") {
+			return nil
+		}
+	}
+	r0 := sdk.ReliabilityChartOfLast(window_, int(int64(bucketCount)))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_reliability_chart_of_last")
+}
+
 //export urnet_report_memory_trim_level
 func urnet_report_memory_trim_level(level C.int64_t) {
 	defer cgoGuard("urnet_report_memory_trim_level")
@@ -28313,6 +28806,13 @@ func urnet_set_extender_network_client_enabled(enabled C.bool) C.bool {
 func urnet_set_extender_store_read_only(readOnly C.bool) {
 	defer cgoGuard("urnet_set_extender_store_read_only")
 	sdk.SetExtenderStoreReadOnly(bool(readOnly))
+}
+
+//export urnet_set_ios_memory_policy_for_testing
+func urnet_set_ios_memory_policy_for_testing(enabled C.bool) C.bool {
+	defer cgoGuard("urnet_set_ios_memory_policy_for_testing")
+	r0 := sdk.SetIosMemoryPolicyForTesting(bool(enabled))
+	return C.bool(r0)
 }
 
 //export urnet_set_log_dir
@@ -29641,6 +30141,20 @@ func urnet_subscription_state_tracker_get_payment_failed_notice(self C.uint64_t)
 	return cJson(r0, "urnet_subscription_state_tracker_get_payment_failed_notice")
 }
 
+//export urnet_subscription_state_tracker_get_pro_ending
+func urnet_subscription_state_tracker_get_pro_ending(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_subscription_state_tracker_get_pro_ending")
+	self_, ok := resolveHandle[*sdk.SubscriptionStateTracker](uint64(self), "urnet_subscription_state_tracker_get_pro_ending")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetProEnding()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_state_tracker_get_pro_ending")
+}
+
 //export urnet_subscription_state_tracker_get_state
 func urnet_subscription_state_tracker_get_state(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_subscription_state_tracker_get_state")
@@ -29885,6 +30399,111 @@ func urnet_tunnel_get_done(self C.uint64_t) C.bool {
 	}
 	r0 := self_.GetDone()
 	return C.bool(r0)
+}
+
+//export urnet_tunnel_start_backoff_connected
+func urnet_tunnel_start_backoff_connected(self C.uint64_t, nowUnixMilli C.int64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_connected")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_connected")
+	if !ok {
+		return
+	}
+	self_.Connected(int64(nowUnixMilli))
+}
+
+//export urnet_tunnel_start_backoff_delay_millis_after_failures
+func urnet_tunnel_start_backoff_delay_millis_after_failures(self C.uint64_t, failureCount C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_delay_millis_after_failures")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_delay_millis_after_failures")
+	if !ok {
+		return 0
+	}
+	r0 := self_.DelayMillisAfterFailures(int(int64(failureCount)))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_failing
+func urnet_tunnel_start_backoff_failing(self C.uint64_t, nowUnixMilli C.int64_t) C.bool {
+	defer cgoGuard("urnet_tunnel_start_backoff_failing")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_failing")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.Failing(int64(nowUnixMilli))
+	return C.bool(r0)
+}
+
+//export urnet_tunnel_start_backoff_failure_count
+func urnet_tunnel_start_backoff_failure_count(self C.uint64_t, nowUnixMilli C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_failure_count")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_failure_count")
+	if !ok {
+		return 0
+	}
+	r0 := self_.FailureCount(int64(nowUnixMilli))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_next_start_time_unix_milli
+func urnet_tunnel_start_backoff_next_start_time_unix_milli(self C.uint64_t, nowUnixMilli C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_next_start_time_unix_milli")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_next_start_time_unix_milli")
+	if !ok {
+		return 0
+	}
+	r0 := self_.NextStartTimeUnixMilli(int64(nowUnixMilli))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_reset
+func urnet_tunnel_start_backoff_reset(self C.uint64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_reset")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_reset")
+	if !ok {
+		return
+	}
+	self_.Reset()
+}
+
+//export urnet_tunnel_start_backoff_set_wanted
+func urnet_tunnel_start_backoff_set_wanted(self C.uint64_t, wanted C.bool) {
+	defer cgoGuard("urnet_tunnel_start_backoff_set_wanted")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_set_wanted")
+	if !ok {
+		return
+	}
+	self_.SetWanted(bool(wanted))
+}
+
+//export urnet_tunnel_start_backoff_start_delay_millis
+func urnet_tunnel_start_backoff_start_delay_millis(self C.uint64_t, nowUnixMilli C.int64_t) C.int64_t {
+	defer cgoGuard("urnet_tunnel_start_backoff_start_delay_millis")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_start_delay_millis")
+	if !ok {
+		return 0
+	}
+	r0 := self_.StartDelayMillis(int64(nowUnixMilli))
+	return C.int64_t(r0)
+}
+
+//export urnet_tunnel_start_backoff_started
+func urnet_tunnel_start_backoff_started(self C.uint64_t, nowUnixMilli C.int64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_started")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_started")
+	if !ok {
+		return
+	}
+	self_.Started(int64(nowUnixMilli))
+}
+
+//export urnet_tunnel_start_backoff_stopped
+func urnet_tunnel_start_backoff_stopped(self C.uint64_t, nowUnixMilli C.int64_t) {
+	defer cgoGuard("urnet_tunnel_start_backoff_stopped")
+	self_, ok := resolveHandle[*sdk.TunnelStartBackoff](uint64(self), "urnet_tunnel_start_backoff_stopped")
+	if !ok {
+		return
+	}
+	self_.Stopped(int64(nowUnixMilli))
 }
 
 //export urnet_upload_logs_inventory

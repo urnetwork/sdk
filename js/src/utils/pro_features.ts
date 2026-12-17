@@ -1,7 +1,7 @@
 /**
  * The "Pro features in use" notice: a network without Pro whose hosted
- * proxies hold SOCKS or WireGuard credentials, the two proxy features pro.yml
- * puts in Pro.
+ * proxies hold SOCKS or WireGuard credentials, or connected over OpenVPN, the
+ * three proxy features pro.yml puts in Pro.
  *
  * This is the TypeScript twin of `sdk/pro_features_status.go`: the functions
  * have the Go names in camelCase, and the constants the Go names in
@@ -10,16 +10,18 @@
  * step, and test/pro_features_vectors.json holds the vectors both test suites
  * replay.
  *
- * While the server's enforce_features switch is off, every plan uses SOCKS and
- * WireGuard. Once it is on, the proxy refuses them to a network without Pro: a
- * SOCKS sign-in fails, a WireGuard peer is dropped, and a new proxy is issued
- * neither. HTTP and HTTPS keep working.
+ * While the server's enforce_features switch is off, every plan uses SOCKS,
+ * WireGuard and OpenVPN. Once it is on, the proxy refuses them to a network
+ * without Pro: a SOCKS sign-in fails, a WireGuard peer is dropped, an OpenVPN
+ * connection is refused at its next handshake, and a new proxy is issued none
+ * of them. HTTP and HTTPS keep working.
  *
  * The server decides everything the notice says (GET /network/proxies): the
  * list's `plan` (whether the network holds Pro now, read live, and whether
  * enforce_features is on) and each proxy's `pro_features` (the Pro-only
- * features it holds credentials for). A server before the plan reports none,
- * and the notice stays off.
+ * features it holds credentials for, and openvpn_proxy when it connected over
+ * OpenVPN in the last 14 days). A server before the plan reports none, and the
+ * notice stays off.
  *
  * The prompt (proFeaturesStatusFor(...).prompt) is what a surface shows where
  * it lists the network's proxies; ProFeaturesNoticeTracker decides the notice
@@ -31,12 +33,13 @@ import type { NetworkClientsResult } from "../generated/openapi";
 /** The pro.yml feature names the server lists in a proxy's `pro_features`. */
 export const PRO_FEATURE_SOCKS_PROXY = "socks_proxy";
 export const PRO_FEATURE_WIREGUARD_PROXY = "wireguard_proxy";
+export const PRO_FEATURE_OPENVPN_PROXY = "openvpn_proxy";
 
-/** Nothing to say: the network holds Pro, holds no SOCKS or WireGuard proxy, or the server did not report its plan. */
+/** Nothing to say: the network holds Pro, holds no SOCKS, WireGuard or OpenVPN proxy, or the server did not report its plan. */
 export const PRO_FEATURES_PROMPT_NONE = "";
-/** Enforcement is off: SOCKS and WireGuard proxies are part of Pro, and an upgrade keeps them working. */
+/** Enforcement is off: SOCKS, WireGuard and OpenVPN proxies are part of Pro, and an upgrade keeps them working. */
 export const PRO_FEATURES_PROMPT_UPGRADE = "upgrade";
-/** Enforcement is on: SOCKS and WireGuard stopped working on the network's proxies, and an upgrade turns them back on. */
+/** Enforcement is on: SOCKS, WireGuard and OpenVPN stopped working on the network's proxies, and an upgrade turns them back on. */
 export const PRO_FEATURES_PROMPT_STOPPED = "stopped";
 
 export type ProFeaturesPrompt =
@@ -64,13 +67,15 @@ export interface ProFeaturesStatus {
   prompt: ProFeaturesPrompt;
   /** The proxies that hold a SOCKS url, of the features the free plan does not include. */
   socksProxyCount: number;
-  /** The proxies that hold a WireGuard config. A proxy with both counts in both. */
+  /** The proxies that hold a WireGuard config. A proxy with more than one feature counts in each. */
   wireguardProxyCount: number;
+  /** The proxies that connected over OpenVPN in the last 14 days. */
+  openVpnProxyCount: number;
   /** The server reported the network's plan with its proxies. */
   planKnown: boolean;
   /** The network holds Pro now (planKnown only). */
   pro: boolean;
-  /** The server refuses SOCKS and WireGuard to a network without Pro (planKnown only). */
+  /** The server refuses SOCKS, WireGuard and OpenVPN to a network without Pro (planKnown only). */
   proFeaturesEnforced: boolean;
 }
 
@@ -91,6 +96,7 @@ export function proFeaturesStatusFor(result: ProFeaturesProxiesList): ProFeature
     prompt: PRO_FEATURES_PROMPT_NONE,
     socksProxyCount: 0,
     wireguardProxyCount: 0,
+    openVpnProxyCount: 0,
     planKnown: false,
     pro: false,
     proFeaturesEnforced: false,
@@ -100,6 +106,7 @@ export function proFeaturesStatusFor(result: ProFeaturesProxiesList): ProFeature
     const features = Array.isArray(client?.pro_features) ? client.pro_features : [];
     if (features.includes(PRO_FEATURE_SOCKS_PROXY)) status.socksProxyCount += 1;
     if (features.includes(PRO_FEATURE_WIREGUARD_PROXY)) status.wireguardProxyCount += 1;
+    if (features.includes(PRO_FEATURE_OPENVPN_PROXY)) status.openVpnProxyCount += 1;
   }
   const plan = result.plan;
   if (!plan) return status;
@@ -112,7 +119,9 @@ export function proFeaturesStatusFor(result: ProFeaturesProxiesList): ProFeature
 
 function proFeaturesPromptFor(status: ProFeaturesStatus): ProFeaturesPrompt {
   if (!status.planKnown || status.pro) return PRO_FEATURES_PROMPT_NONE;
-  if (status.socksProxyCount === 0 && status.wireguardProxyCount === 0) return PRO_FEATURES_PROMPT_NONE;
+  if (status.socksProxyCount === 0 && status.wireguardProxyCount === 0 && status.openVpnProxyCount === 0) {
+    return PRO_FEATURES_PROMPT_NONE;
+  }
   return status.proFeaturesEnforced ? PRO_FEATURES_PROMPT_STOPPED : PRO_FEATURES_PROMPT_UPGRADE;
 }
 
@@ -124,8 +133,8 @@ function proFeaturesPromptFor(status: ProFeaturesStatus): ProFeaturesPrompt {
  *   - it alerts once per sign-in: a notice that returns after it went shows
  *     again without alerting, and a prompt change (enforcement turning on)
  *     replaces it in place;
- *   - it goes when the prompt ends (an upgrade, or no SOCKS or WireGuard proxy
- *     left) and at reset (sign out);
+ *   - it goes when the prompt ends (an upgrade, or no SOCKS, WireGuard or
+ *     OpenVPN proxy left) and at reset (sign out);
  *   - dismiss, the user closing it, withdraws it until its prompt changes or
  *     it ends and returns, and reset clears that.
  *

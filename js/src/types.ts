@@ -1,3 +1,4 @@
+import type { ApiErrorKind } from "./api_error_kind";
 import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 import type { SocketDevice } from "./socket";
@@ -49,6 +50,7 @@ export interface Device extends SocketDevice {
 
 /** the app a license list is for (sdk LicenseApp* constants) */
 export type LicenseApp = "android" | "apple" | "windows" | "linux" | "web" | "extension";
+
 
 /**
  * One component an app includes, and the license and notice that must be
@@ -1019,6 +1021,32 @@ export interface PointsLeaderboardScrollLabelParts {
   tier_percent: number;
 }
 
+/** A stretch of consecutive buckets of a ReliabilityChart, by the chart's bucket index. */
+export interface ReliabilityChartRun {
+  start_index: number;
+  /** the bucket after the last */
+  end_index: number;
+}
+
+/**
+ * ReliabilityChartOf / reliabilityChartOf: how a reliability window draws. An
+ * excused bucket (a network-wide event that counts against no one) is a gap in
+ * every series under a band in the hairline colour, and the legend explains
+ * the band. The chart's bucket i is the window's bucket start_index + i.
+ */
+export interface ReliabilityChart {
+  start_index: number;
+  bucket_count: number;
+  /** the stretches every series draws, each as one line; a stretch of one bucket is a dot */
+  draw_runs: ReliabilityChartRun[];
+  /** the stretches of excused buckets: a gap under a band */
+  excused_runs: ReliabilityChartRun[];
+  /** per bucket of the chart: a hover on an excused one explains the band instead of values */
+  excused: boolean[];
+  /** whether the legend explains the band */
+  show_excused_legend: boolean;
+}
+
 /**
  * ProviderLocationsViewController — the provider-locations screen's display
  * order, selection and scroll wheel, shared by every URnetwork app so they all
@@ -1401,8 +1429,14 @@ export interface BalanceCodeRedeemOutcome {
   pro?: { start_time: string | null; end_time: string; queued: boolean };
   /** the server's rejection, when it answered; code names a refusal the apps word themselves (gift_own_gift, gift_welcome_offer, already_redeemed) */
   error?: { message: string; code?: string };
-  /** the redeem call's own failure, when it got no answer */
-  transport_error?: { message: string; kind: "http" | "network" | "timeout" | "parse"; is_timeout: boolean };
+  /** the redeem call's own failure, when it got no answer; api_error_kind and retry_after_millis are the sdk's reading of it (ApiErrorKind) */
+  transport_error?: {
+    message: string;
+    kind: "http" | "network" | "timeout" | "parse";
+    is_timeout: boolean;
+    api_error_kind: ApiErrorKind;
+    retry_after_millis: number;
+  };
 }
 
 /** the referral code result through its json tags */
@@ -1629,6 +1663,12 @@ export interface AccountHost {
   getNetworkLeaderboardRanking(): Promise<any>;
   setNetworkLeaderboardPublic(isPublic: boolean): Promise<any>;
   getNetworkReliability(): Promise<any>;
+  /**
+   * synchronous: how the reliability_window of a getNetworkReliability answer
+   * draws, its newest bucketCount buckets (all when absent or 0); null for a
+   * window that does not read. A wasm before it has no such method.
+   */
+  reliabilityChartOf(window: any, bucketCount?: number): ReliabilityChart | null;
   getNetworkRedeemedBalanceCodes(): Promise<any>;
   redeemBalanceCode(secret: string): Promise<any>;
   /**
@@ -1645,7 +1685,7 @@ export interface AccountHost {
   // ----- onboarding program (mmm/onboarding/PLAN.md) -----
   /** The plan response (SubscriptionBalanceResult) with price_tier, onboarding_offer and experiments; storefontCountry "" when the page has no store. */
   subscriptionBalanceForStorefront(storefrontCountry?: string): Promise<any>;
-  /** Issue the welcome offer once (idempotent); surface intro_step | final_screen | account. */
+  /** Issue the welcome offer once (idempotent); surface intro_step | final_screen | account | out_of_data. */
   onboardingOfferIssue(surface?: string, storefrontCountry?: string): Promise<any>;
   /** Send a batch (<= 200) of product events: a json array of {name, at?, props?} checked against the closed schema (rejects on an unknown name/prop). Stamped platform "web" plus the given app version, locale and session. */
   clientEventsSend(eventsJson: string, appVersion?: string, locale?: string, session?: string): Promise<any>;
@@ -1669,7 +1709,70 @@ export interface AccountHost {
   snNetworkConsentSubmit(coldkeySs58: string, message: string, signatureHex: string): Promise<SnSetWalletResult>;
   /** The network's newest consent; active is false when none is in force or starts next epoch. */
   snNetworkConsentStatus(): Promise<SnNetworkConsentStatus>;
+
+  // ----- account changes that re-check what they did (sdk api_recheck.go) -----
+  /**
+   * Ask for the email change to `newEmail`. Never rejects for a failed call:
+   * when its answer was lost the sdk reads the waiting change, and `outcome`
+   * is "done" when it waits for `newEmail` (go on to the codes; asking again
+   * would void them), "not_done", or "outcome_unknown" ("couldn't confirm").
+   */
+  authEmailChangeAndRecheck(newEmail: string): Promise<AuthEmailChangeRecheck>;
+  /**
+   * Confirm the waiting change with one or both codes ("" for a code not
+   * entered). `newEmail`, the address the change is to, tells a completed
+   * change ("done", result.complete) from one that ended ("not_done",
+   * result.error.code "no_change").
+   */
+  authEmailChangeConfirmAndRecheck(currentCode: string, newCode: string, newEmail: string): Promise<AuthEmailChangeConfirmRecheck>;
+  /** The account's waiting email change. */
+  authEmailChangeStatus(): Promise<any>;
+  /** End the waiting email change; its codes stop working. */
+  authEmailChangeCancel(): Promise<any>;
+  /** Email the code that confirms the payout wallet's disconnect; a new code replaces the last one. */
+  snWalletDisconnectCode(): Promise<any>;
+  /**
+   * Disconnect the payout wallet with the emailed code. Never rejects for a
+   * failed call: when its answer was lost the sdk reads the wallets, and
+   * `outcome` is "done" when none is left to disconnect.
+   */
+  snWalletDisconnectAndRecheck(code: string): Promise<SnWalletDisconnectRecheck>;
 }
+
+/** What a re-checked account change did (sdk RecheckOutcome*). */
+export type RecheckOutcome = "done" | "not_done" | "outcome_unknown";
+
+/** The fields every re-check carries besides its result, through their json tags. */
+export interface Recheck<R> {
+  outcome: RecheckOutcome;
+  /** the server's answer, or what the re-check found; absent when there is neither */
+  result?: R;
+  /** the call's own failure, absent when the server answered */
+  error_kind?: ApiErrorKind;
+  /** the wait the server asked for, in milliseconds */
+  retry_after_millis?: number;
+}
+
+export type AuthEmailChangeRecheck = Recheck<{
+  current_email?: string;
+  new_email?: string;
+  expires_at_millis?: number;
+  error?: { code: string; message: string; retry_after_seconds?: number };
+}>;
+
+export type AuthEmailChangeConfirmRecheck = Recheck<{
+  current_confirmed: boolean;
+  new_confirmed: boolean;
+  complete: boolean;
+  email?: string;
+  other_sessions_signed_out?: boolean;
+  error?: { code: string; message: string; retry_after_seconds?: number };
+}>;
+
+export type SnWalletDisconnectRecheck = Recheck<{
+  disconnected: boolean;
+  error?: { code: string; message: string; retry_after_seconds?: number };
+}>;
 
 export interface PriceEquivalent {
   monthly_equivalent: number;

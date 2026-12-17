@@ -195,7 +195,7 @@ func runH1TopologyFailover(f *h1OwnerFixture, device *DeviceLocal, multi *connec
 		}
 	})
 	defer unsub()
-	packet := craftIpv4Packet(connect.IpProtocolUdp, net.IPv4(10, 0, 0, 5), 45000,
+	packet := craftIpv4Packet(connect.IpProtocolUdp, net.ParseIP(device.TunnelLocalAddress()), 45000,
 		net.IPv4(203, 0, 113, 201), 443, false, payload)
 	if !device.SendPacket(packet, int32(len(packet))) {
 		return result, fmt.Errorf("failover victim probe admission refused")

@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
 
@@ -61,12 +62,14 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-session":            apiRouteAccessNetwork,
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
-	"POST /auth/network-delete":               apiRouteAccessAppAdmin,
-	"POST /auth/code-create":                  apiRouteAccessAppAdmin,
-	"POST /auth/add-auth":                     apiRouteAccessAppAdmin,
-	"POST /auth/remove-auth":                  apiRouteAccessAppAdmin,
-	"POST /auth/regenerate-seedphrase":        apiRouteAccessAppAdmin,
-	"POST /auth/generate-seedphrase":          apiRouteAccessAppAdmin,
+	// account deletion and the sign-in method routes: network only on the
+	// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition)
+	"POST /auth/network-delete":               apiRouteAccessNetwork,
+	"POST /auth/code-create":                  apiRouteAccessNetwork,
+	"POST /auth/add-auth":                     apiRouteAccessNetwork,
+	"POST /auth/remove-auth":                  apiRouteAccessNetwork,
+	"POST /auth/regenerate-seedphrase":        apiRouteAccessNetwork,
+	"POST /auth/generate-seedphrase":          apiRouteAccessNetwork,
 	"GET /network/clients":                    apiRouteAccessAppAdmin,
 	"GET /network/user":                       apiRouteAccessAppAdmin,
 	"POST /network/ranking-visibility":        apiRouteAccessAppAdmin,
@@ -130,6 +133,10 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /device/remove-association":       apiRouteAccessNetwork,
 	"POST /device/set-association-name":     apiRouteAccessNetwork,
 	"POST /sn/wallet/network-consent":       apiRouteAccessNetwork,
+	// a proxy's OpenVPN profiles, as its WireGuard config above (api.go
+	// CreateProxyOpenVpnProfile, RevokeProxyOpenVpnProfiles)
+	"POST /network/proxy/openvpn-profile":        apiRouteAccessNetwork,
+	"POST /network/proxy/openvpn-profile/revoke": apiRouteAccessNetwork,
 	// the payout wallet disconnect and the account email change, network
 	// credential only (api_sn_wallet_disconnect.go, api_email_change.go)
 	"POST /sn/wallet/disconnect-code":   apiRouteAccessNetwork,
@@ -161,8 +168,10 @@ type apiAdminRoutePattern struct {
 }
 
 // the admin routes with a path parameter, matched the way the server's router
-// matches a route (an anchored regexp)
-var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
+// matches a route (an anchored regexp). Compiled on first use, so they are not
+// carried from init (the ios network extension's memory budget). Read-only once
+// returned.
+var apiAdminRoutePatterns = sync.OnceValue(func() []apiAdminRoutePattern {
 	patterns := []apiAdminRoutePattern{}
 	for route, access := range apiAdminRouteAccess {
 		method, pattern, _ := strings.Cut(route, " ")
@@ -176,7 +185,7 @@ var apiAdminRoutePatterns = func() []apiAdminRoutePattern {
 		})
 	}
 	return patterns
-}()
+})
 
 // apiSessionRenewingRoutes carry the network credential when the API holds
 // one, and no credential otherwise: never the device's client token. The
@@ -193,7 +202,7 @@ func apiRouteAccessFor(method string, path string) apiRouteAccess {
 	if access, ok := apiAdminRouteAccess[method+" "+path]; ok {
 		return access
 	}
-	for _, route := range apiAdminRoutePatterns {
+	for _, route := range apiAdminRoutePatterns() {
 		if route.method == method && route.pattern.MatchString(path) {
 			return route.access
 		}
@@ -359,7 +368,10 @@ func (self *Api) apiRequestPath(requestUrl string) (string, bool) {
 // the network carries the network credential, even when the caller read the
 // device's client token; a session-renewing route (apiSessionRenewingRoutes)
 // carries the network credential or none; every other request carries byJwt
-// unchanged.
+// unchanged. Without the network credential an admin request is refused
+// before anything is sent, so the refusal is marked as one
+// (connect.RequestNotSentError): a keyed call's operation ends with it at
+// once, rather than retrying it as an unknown outcome until its deadline.
 func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (string, error) {
 	path, ok := self.apiRequestPath(requestUrl)
 	if ok && apiSessionRenewingRoutes[method+" "+path] {
@@ -377,7 +389,7 @@ func (self *Api) requestByJwt(method string, requestUrl string, byJwt string) (s
 	if networkByJwt := self.networkCredential(); networkByJwt != "" {
 		return networkByJwt, nil
 	}
-	return "", fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)
+	return "", &connect.RequestNotSentError{Err: fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)}
 }
 
 // The request seams every API call goes through. Each sends the credential

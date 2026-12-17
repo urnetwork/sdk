@@ -71,8 +71,10 @@ EXPORTS
 	urnet_api_auth_code_create
 	urnet_api_auth_code_login
 	urnet_api_auth_email_change
+	urnet_api_auth_email_change_and_recheck
 	urnet_api_auth_email_change_cancel
 	urnet_api_auth_email_change_confirm
+	urnet_api_auth_email_change_confirm_and_recheck
 	urnet_api_auth_email_change_status
 	urnet_api_auth_login
 	urnet_api_auth_login_with_password
@@ -92,6 +94,8 @@ EXPORTS
 	urnet_api_create_api_key
 	urnet_api_create_crypto_payment_intent
 	urnet_api_create_data_crypto_payment_intent
+	urnet_api_create_proxy_open_vpn_profile
+	urnet_api_create_proxy_open_vpn_profile_sync
 	urnet_api_create_proxy_wg_config
 	urnet_api_create_proxy_wg_config_sync
 	urnet_api_create_solana_payment_intent
@@ -102,6 +106,8 @@ EXPORTS
 	urnet_api_dismiss_account_sign_in_notice
 	urnet_api_epoch_earnings_email_get
 	urnet_api_epoch_earnings_email_update
+	urnet_api_error_kind_for
+	urnet_api_error_retry_after_millis_for
 	urnet_api_find_locations
 	urnet_api_find_provider_carriers
 	urnet_api_find_provider_locations
@@ -122,6 +128,7 @@ EXPORTS
 	urnet_api_get_mail_locale_time_zone
 	urnet_api_get_mail_locales
 	urnet_api_get_network_blocked_locations
+	urnet_api_get_network_client
 	urnet_api_get_network_clients
 	urnet_api_get_network_leaderboard_ranking
 	urnet_api_get_network_redeemed_balance_codes
@@ -162,6 +169,7 @@ EXPORTS
 	urnet_api_open_points_leaderboard_view_controller
 	urnet_api_open_pro_features_view_controller
 	urnet_api_open_referral_code_view_controller
+	urnet_api_pending_sign_up
 	urnet_api_redeem_balance_code
 	urnet_api_redeem_balance_code_and_classify
 	urnet_api_refresh_jwt
@@ -176,6 +184,8 @@ EXPORTS
 	urnet_api_requote_crypto_payment
 	urnet_api_revoke_network_session
 	urnet_api_revoke_other_network_sessions
+	urnet_api_revoke_proxy_open_vpn_profiles
+	urnet_api_revoke_proxy_open_vpn_profiles_sync
 	urnet_api_rotate_proxy_exit
 	urnet_api_rotate_proxy_exit_sync
 	urnet_api_send_feedback
@@ -208,6 +218,7 @@ EXPORTS
 	urnet_api_sn_top_me
 	urnet_api_sn_validate_wallet
 	urnet_api_sn_wallet_disconnect
+	urnet_api_sn_wallet_disconnect_and_recheck
 	urnet_api_sn_wallet_disconnect_code
 	urnet_api_sn_wallet_mapping_challenge_sync
 	urnet_api_start_jwt_refresh
@@ -540,6 +551,7 @@ EXPORTS
 	urnet_crypto_invoice_view_controller_requote
 	urnet_crypto_invoice_view_controller_resume
 	urnet_crypto_invoice_view_controller_set_payment_method
+	urnet_crypto_invoice_view_controller_set_shows_refund_code
 	urnet_crypto_invoice_view_controller_start
 	urnet_crypto_invoice_view_controller_start_invoice
 	urnet_crypto_invoice_view_controller_stop
@@ -575,10 +587,12 @@ EXPORTS
 	urnet_default_proxy_device_settings
 	urnet_default_referral_snapshot
 	urnet_default_sign_in_methods
+	urnet_default_sign_up_resume_settings
 	urnet_default_sn_chain_settings
 	urnet_default_transport_mode_priority
 	urnet_default_transport_settings
 	urnet_default_tunnel_dns_setting
+	urnet_default_tunnel_start_backoff_settings
 	urnet_default_verify_resend_settings
 	urnet_delete_account_error_kind_for
 	urnet_describe_dns_lookup
@@ -863,6 +877,7 @@ EXPORTS
 	urnet_device_local_set_limited_window_size_fraction
 	urnet_device_local_set_network_metered
 	urnet_device_local_set_performance_degraded
+	urnet_device_local_set_physical_footprint_source
 	urnet_device_local_set_reliability_settings
 	urnet_device_local_set_routing_tier
 	urnet_device_local_set_rpc_server
@@ -1153,6 +1168,7 @@ EXPORTS
 	urnet_get_dns_preset
 	urnet_get_dns_preset_personal_id_for_edit
 	urnet_get_dns_preset_providers
+	urnet_get_dns_resolver_post_quantum_key
 	urnet_get_extender_color_hex
 	urnet_get_extender_store_read_only
 	urnet_get_filtered_locations_from_result
@@ -1164,6 +1180,7 @@ EXPORTS
 	urnet_get_memory_stats
 	urnet_get_recommended_dns_resolver_settings
 	urnet_get_regional_dns_servers
+	urnet_get_total_runtime_byte_count
 	urnet_get_tunnel_capture_routes_ipv4
 	urnet_get_tunnel_capture_routes_ipv6
 	urnet_get_tunnel_excluded_routes_ipv4
@@ -1488,6 +1505,8 @@ EXPORTS
 	urnet_network_user_view_controller_start
 	urnet_network_user_view_controller_stop
 	urnet_network_user_view_controller_update_network_user
+	urnet_new_alert_data_low_shown_event
+	urnet_new_alert_pro_ending_shown_event
 	urnet_new_async_local_state
 	urnet_new_bittensor_local_key_flow
 	urnet_new_bittensor_wallet_session
@@ -1554,6 +1573,10 @@ EXPORTS
 	urnet_new_time_unix_milli
 	urnet_new_transfer_path
 	urnet_new_tunnel
+	urnet_new_tunnel_start_backoff
+	urnet_new_tunnel_start_backoff_with_defaults
+	urnet_new_upsell_out_of_data_shown_event
+	urnet_new_upsell_out_of_data_tapped_event
 	urnet_new_urls_network_space
 	urnet_new_vless_settings
 	urnet_new_wallet_circle_transfer_out_args
@@ -1630,6 +1653,7 @@ EXPORTS
 	urnet_points_to_nano_points
 	urnet_post_quantum_identity_view_controller_add_post_quantum_identity_listener
 	urnet_post_quantum_identity_view_controller_close
+	urnet_post_quantum_identity_view_controller_get_identicon_png
 	urnet_post_quantum_identity_view_controller_get_own_identity
 	urnet_post_quantum_identity_view_controller_get_provider_identities
 	urnet_post_quantum_identity_view_controller_get_provider_identity_rows
@@ -1637,6 +1661,8 @@ EXPORTS
 	urnet_post_quantum_identity_view_controller_provider_identities_changed
 	urnet_post_quantum_identity_view_controller_start
 	urnet_post_quantum_identity_view_controller_stop
+	urnet_pro_ending_banner_shows
+	urnet_pro_ending_notification_due
 	urnet_pro_features_notice_tracker_dismiss
 	urnet_pro_features_notice_tracker_get_shown_prompt
 	urnet_pro_features_notice_tracker_reset
@@ -1796,6 +1822,8 @@ EXPORTS
 	urnet_referral_code_view_controller_update_referral_network
 	urnet_regional_control_doh_urls
 	urnet_release
+	urnet_reliability_chart_of
+	urnet_reliability_chart_of_last
 	urnet_render_identicon_png
 	urnet_report_memory_trim_level
 	urnet_saving_percent
@@ -1829,6 +1857,7 @@ EXPORTS
 	urnet_set_egress_interface_index
 	urnet_set_extender_network_client_enabled
 	urnet_set_extender_store_read_only
+	urnet_set_ios_memory_policy_for_testing
 	urnet_set_log_dir
 	urnet_set_log_dir_for_process
 	urnet_set_log_verbosity
@@ -1936,6 +1965,7 @@ EXPORTS
 	urnet_subscription_state_tracker_add_subscription_state_listener
 	urnet_subscription_state_tracker_close
 	urnet_subscription_state_tracker_get_payment_failed_notice
+	urnet_subscription_state_tracker_get_pro_ending
 	urnet_subscription_state_tracker_get_state
 	urnet_subscription_state_tracker_get_trial_status
 	urnet_subscription_state_tracker_refresh
@@ -1954,6 +1984,16 @@ EXPORTS
 	urnet_tunnel_cancel
 	urnet_tunnel_close
 	urnet_tunnel_get_done
+	urnet_tunnel_start_backoff_connected
+	urnet_tunnel_start_backoff_delay_millis_after_failures
+	urnet_tunnel_start_backoff_failing
+	urnet_tunnel_start_backoff_failure_count
+	urnet_tunnel_start_backoff_next_start_time_unix_milli
+	urnet_tunnel_start_backoff_reset
+	urnet_tunnel_start_backoff_set_wanted
+	urnet_tunnel_start_backoff_start_delay_millis
+	urnet_tunnel_start_backoff_started
+	urnet_tunnel_start_backoff_stopped
 	urnet_upload_logs_inventory
 	urnet_usd_to_nano_cents
 	urnet_used_balance_byte_count

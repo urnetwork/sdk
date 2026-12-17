@@ -82,7 +82,8 @@ func TestDeviceLocalWindowClientSettingsCarryTheHostWindowSizes(t *testing.T) {
 // A hosted device the host sized builds windows that ask find-providers2 for
 // the host's targets, two quality exits and one speed exit, where its 32-MiB
 // profile asks for five and one: the device sizes its windows after its
-// profile, at every window build.
+// profile, at every window build. The quality window's udp probe asks for
+// one provider whatever the window's size, so it sizes nothing here.
 func TestHostedWindowSizesReachTheWindows(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	discovery := newHostedWindowSelectorsTestDiscovery()
@@ -111,6 +112,9 @@ func TestHostedWindowSizesReachTheWindows(t *testing.T) {
 		update := discovery.asked.NotifyChannel()
 		requests, selects := discovery.recorded()
 		for i, request := range requests {
+			if hostedWindowSelectorsTestUdpProbe(selects[i]) {
+				continue
+			}
 			if _, ok := targetCounts[request.RankMode]; !ok {
 				targetCounts[request.RankMode] = selects[i].TargetCount
 			}

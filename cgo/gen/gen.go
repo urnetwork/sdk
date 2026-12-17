@@ -123,6 +123,9 @@ var behavioralTypes = map[string]bool{
 	// one purchase attempt's events: lock-guarded state (started, ended) and
 	// methods that build each event once
 	"PurchaseAttempt": true,
+	// the tunnel and service restart pace: lock-guarded private run state and
+	// methods (tunnel_start_backoff.go)
+	"TunnelStartBackoff": true,
 
 	"AccountDeletionViewController":       true,
 	"AccountPointsViewController":         true,
@@ -235,6 +238,9 @@ var skipFuncs = map[string]string{
 	"ExportClientIdentityJson":           "macOS app provider handoff (gomobile only)",
 	// the apple apps' once per connect decision, see skipTypes
 	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
+	// the api's own credential rejection rule, kept from the apps
+	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
+	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
 }
 
 var skipFuncPatterns = []*regexp.Regexp{
@@ -262,6 +268,7 @@ var skipMethods = map[string]string{
 	"DeviceLocal.SendPacketsNoCopy":                  "pool ownership does not cross the abi; use urnet_device_local_send_packet_batch",
 	"DeviceLocal.SendNativePacketsNoCopy":            "pool ownership does not cross the abi; use urnet_device_local_send_packet_batch",
 	"DeviceLocal.NoteUserActivity":                   "Go-only host activity signal (the proxy service's hosted devices)",
+	"DeviceLocal.MapTunnelNatAddresses":              "Go-only host tun mapping for the tunnel nat (the proxy service's hosted devices)",
 	"PacketBatch.Get":                                "manual export urnet_packet_batch_get",
 	"WebsocketDeviceRpcDialer.Dial":                  "net.Conn internal; used by DeviceRemote internally",
 	"WebsocketDeviceRpcListener.Accept":              "net.Conn internal; used by DeviceLocal internally",
@@ -278,6 +285,7 @@ var skipMethods = map[string]string{
 	"RenderIdenticonPng":                                     "manual export urnet_render_identicon_png",
 	"Device.GetPublicIdentityKey":                            "manual export urnet_device_get_public_identity_key",
 	"PostQuantumIdentityViewController.GetPublicIdentityKey": "device-level key; manual export urnet_device_get_public_identity_key",
+	"PostQuantumIdentityViewController.GetIdenticonPng":      "manual export urnet_post_quantum_identity_view_controller_get_identicon_png",
 
 	// the hotspot package attaches its proxy in go; a desktop device process
 	// starts one with the manual export
@@ -909,8 +917,12 @@ func (g *gen) emitCallable(cName string, symbol string, recv *typeInfo, recvName
 			fail(fmt.Sprintf("param %s: %s", pName, info.reason))
 			return
 		case kindError:
-			fail(fmt.Sprintf("param %s: error", pName))
-			return
+			// an error crosses as the text the abi handed it out with (a
+			// callback's error or an out_error), which goError resolves back
+			// to the Go error it was, so the sdk reads its type (errors.go)
+			goParams = append(goParams, pName+" *C.char")
+			cParams = append(cParams, "const char* "+snake(pName))
+			callArgs = append(callArgs, "goError("+pName+")")
 		case kindBool:
 			goParams = append(goParams, pName+" C.bool")
 			cParams = append(cParams, "bool "+snake(pName))
@@ -1373,10 +1385,12 @@ func (g *gen) callback(named *types.Named) (*callbackInfo, error) {
 				goShimArgs = append(goShimArgs, pName+"_", fmt.Sprintf("C.int32_t(len(%s))", pName))
 			case kindError:
 				cParams = append(cParams, "const char* "+snake(pName))
+				// the text, kept with its error for an error parameter to
+				// resolve (errors.go)
 				pre = append(pre,
 					fmt.Sprintf("\tvar %s_ *C.char", pName),
 					fmt.Sprintf("\tif %s != nil {", pName),
-					fmt.Sprintf("\t\t%s_ = cString(%s.Error())", pName, pName),
+					fmt.Sprintf("\t\t%s_ = cError(%s)", pName, pName),
 					"\t}",
 				)
 				post = append(post,
@@ -1798,6 +1812,13 @@ func (g *gen) write() error {
 		b.WriteString(" *   to callbacks are owned by the receiver and must be released.\n")
 		b.WriteString(" * - functions with a char** out_error parameter set a malloc'd error message on\n")
 		b.WriteString(" *   failure (free with urnet_free_string). pass NULL to ignore the error text.\n")
+		b.WriteString(" * - a const char* error parameter (urnet_api_error_kind_for) takes an error's\n")
+		b.WriteString(" *   text as a callback or an out_error handed it out, copied as it is: the sdk\n")
+		b.WriteString(" *   reads the error it handed out under that text. NULL is no error, and text\n")
+		b.WriteString(" *   the sdk did not hand out, or no longer holds, is an error of no kind.\n")
+		b.WriteString(" *   classify an error in its callback: the sdk keeps the 256 most recent errors\n")
+		b.WriteString(" *   that have a kind or a wait (any other error is \"failed\" either way), per\n")
+		b.WriteString(" *   process, so an error that crossed from another process has no kind.\n")
 		b.WriteString(" * - a char* result marked \"error id\" is \"\" on success, else the id of the\n")
 		b.WriteString(" *   refusal (the URNET_*_ERROR_* defines), or URNET_ERROR_ID_INTERNAL when the\n")
 		b.WriteString(" *   call could not run (an unknown handle, json that does not decode, a\n")
@@ -2048,6 +2069,10 @@ bool urnet_device_local_key_material_get_extender_key_seed(uint64_t self, uint8_
 /* identity key screens (canonical identicon raster + raw Ed25519 identity key) */
 bool urnet_render_identicon_png(const uint8_t* input, int32_t input_len, int32_t size, uint8_t* out, int32_t* inout_len, char** out_error);
 bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* inout_len);
+/* the controller's identicon png for a key at a pixel size, rendered off the
+ * caller's thread: empty (*inout_len 0) until rendered. The first ask queues
+ * the render, and the controller's listener is told once it is ready. */
+bool urnet_post_quantum_identity_view_controller_get_identicon_png(uint64_t self, const uint8_t* public_key, int32_t public_key_len, int32_t size, uint8_t* out, int32_t* inout_len);
 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);

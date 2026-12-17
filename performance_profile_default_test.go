@@ -295,27 +295,7 @@ func TestLocationsViewControllerListsPostQuantumLocations(t *testing.T) {
 	_, fixture := testingPreferenceSpaceAt(t, t.TempDir())
 	fixture.seedDistinctLogin(t)
 	device := testingPreferenceDevice(t, fixture)
-	requests := &testingLocationsRequests{request: make(chan struct{}, 1)}
-	empty := []byte(`{"groups":[],"locations":[],"devices":[]}`)
-	api := device.GetApi()
-	api.setHttpGetRaw(func(_ context.Context, requestUrl string, _ string) ([]byte, error) {
-		requests.record("GET " + filepath.Base(requestUrl))
-		return empty, nil
-	})
-	api.setHttpPostRaw(func(_ context.Context, requestUrl string, body []byte, _ string) ([]byte, error) {
-		fields := map[string]any{}
-		if err := json.Unmarshal(body, &fields); err != nil {
-			return nil, err
-		}
-		requireModernProvider, _ := fields["require_modern_provider"].(bool)
-		query, _ := fields["query"].(string)
-		if requireModernProvider {
-			requests.record("POST " + filepath.Base(requestUrl) + " post-quantum " + query)
-		} else {
-			requests.record("POST " + filepath.Base(requestUrl) + " " + query)
-		}
-		return empty, nil
-	})
+	requests := testingLocationsRequestsApi(t, device.GetApi())
 
 	vc := device.OpenLocationsViewController()
 	defer device.CloseLocationsViewController(vc)

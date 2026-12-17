@@ -6,6 +6,13 @@
 // worker, a web worker or node >= 18.
 
 import { fetchWithGetRetry, type FetchLike, type GetRetryOptions } from "./utils/fetch_retry";
+import {
+  IdempotentOperation,
+  defaultIdempotentOperationSettings,
+  retryAfterMillisOf,
+  type IdempotentOperationSettings,
+} from "./idempotent_operation";
+import { apiErrorKindOfCallFailure, markApiErrorNotSent, type ApiErrorKind } from "./api_error_kind";
 
 export type { FetchLike, GetRetryOptions } from "./utils/fetch_retry";
 
@@ -70,7 +77,10 @@ export interface URNetworkApiClientConfig {
    * The network JWT (`by_jwt`, or a client JWT) attached as
    * `Authorization: Bearer` to every operation whose security is BearerAuth.
    * A function is called per request, so a refreshed token is picked up
-   * without rebuilding the client.
+   * without rebuilding the client. A function that throws or rejects (a
+   * session guard refusing a stale sign-in) stops the call before it is
+   * sent: the call rejects with that error, marked "not_sent"
+   * (apiErrorKindFor, SDK-W6).
    */
   token?: ApiTokenSource;
   /** default: globalThis.fetch, looked up per request */
@@ -87,6 +97,11 @@ export interface URNetworkApiClientConfig {
    * requests are never replayed. `false` disables. Default: one jittered retry.
    */
   retry?: Omit<GetRetryOptions, "fetchImpl"> | false;
+  /**
+   * The operation of a keyed call (`options.idempotent`): its deadline and
+   * retry waits. Default: defaultIdempotentOperationSettings(), a minute.
+   */
+  idempotentOperationSettings?: IdempotentOperationSettings;
 }
 
 export interface RequestOptions {
@@ -101,6 +116,17 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** overrides config.timeoutMs for this call */
   timeoutMs?: number;
+  /**
+   * Make a POST (or another non-GET) one keyed operation
+   * (idempotent_operation.ts): it carries X-UR-Idempotency-Key, and a request
+   * whose outcome is unknown is sent again with the same key until the
+   * operation's deadline, when the call rejects with
+   * IdempotentOperationFailedError. `true` starts a new operation for this
+   * call, as one tap does; an IdempotentOperation is one the caller holds.
+   * For a keyed call `timeoutMs` bounds each request of the operation, not
+   * the operation. Send keys only to an api whose CORS allows the header.
+   */
+  idempotent?: boolean | IdempotentOperation;
 }
 
 export type URNetworkApiErrorKind = "http" | "network" | "timeout" | "parse";
@@ -130,6 +156,10 @@ export class URNetworkApiError extends Error {
   readonly operationId: string;
   readonly method: string;
   readonly url: string;
+  /** an `http` failure's Retry-After, in milliseconds; 0 for none */
+  readonly retryAfterMillis: number;
+  /** the failure's kind (api_error_kind.ts): "retry_shortly" for a 503, "in_progress" for a 409 idempotency_in_progress, else "failed" */
+  readonly apiErrorKind: ApiErrorKind;
   declare readonly cause?: unknown;
 
   constructor(init: {
@@ -142,6 +172,7 @@ export class URNetworkApiError extends Error {
     operationId: string;
     method: string;
     url: string;
+    retryAfterMillis?: number;
     cause?: unknown;
   }) {
     super(init.message);
@@ -154,6 +185,8 @@ export class URNetworkApiError extends Error {
     this.operationId = init.operationId;
     this.method = init.method;
     this.url = init.url;
+    this.retryAfterMillis = init.retryAfterMillis ?? 0;
+    this.apiErrorKind = apiErrorKindOfCallFailure(this.kind, this.status, this.body);
     if (init.cause !== undefined) {
       Object.defineProperty(this, "cause", {
         value: init.cause,
@@ -362,7 +395,12 @@ export class URNetworkApiClientBase {
     if (options && "token" in options) {
       token = options.token;
     } else if (op.auth === "bearer" || op.auth === "optional") {
-      token = typeof this.token === "function" ? await this.token() : this.token;
+      try {
+        token = typeof this.token === "function" ? await this.token() : this.token;
+      } catch (error) {
+        // the client's own refusal: nothing was sent
+        throw markApiErrorNotSent(error);
+      }
     }
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
@@ -396,14 +434,17 @@ export class URNetworkApiClientBase {
     }
     Object.assign(headers, options?.headers);
 
-    // cancellation: the caller's signal and the timeout share one controller
+    // cancellation: the caller's signal and the timeout share one controller,
+    // but for a keyed call, whose operation bounds each request by the
+    // timeout and the whole by its deadline
     const timeoutMs = options?.timeoutMs ?? this.config.timeoutMs;
     const callerSignal = options?.signal;
+    const keyed = options?.idempotent !== undefined && options.idempotent !== false && op.method !== "GET";
     let signal = callerSignal;
     let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let unlink: (() => void) | undefined;
-    if (timeoutMs !== undefined && 0 < timeoutMs) {
+    if (!keyed && timeoutMs !== undefined && 0 < timeoutMs) {
       const controller = new AbortController();
       if (callerSignal) {
         if (callerSignal.aborted) {
@@ -432,28 +473,39 @@ export class URNetworkApiClientBase {
 
     try {
       let response: Response;
-      try {
-        response = await fetchWithGetRetry(
-          url,
-          { method: op.method, headers, body: requestBody, signal },
-          retry === false ? { retryCount: 0, fetchImpl } : { ...retry, fetchImpl },
-        );
-      } catch (error) {
-        if (timedOut) {
+      if (keyed) {
+        const idempotent = options?.idempotent;
+        const operation =
+          idempotent instanceof IdempotentOperation
+            ? idempotent
+            : new IdempotentOperation(this.config.idempotentOperationSettings ?? defaultIdempotentOperationSettings());
+        // an operation that failed rejects as it is (apiErrorKindFor), and a
+        // caller's abort with its reason
+        response = await operation.post(url, { method: op.method, headers, body: requestBody, signal }, fetchImpl, timeoutMs ?? 0);
+      } else {
+        try {
+          response = await fetchWithGetRetry(
+            url,
+            { method: op.method, headers, body: requestBody, signal },
+            retry === false ? { retryCount: 0, fetchImpl } : { ...retry, fetchImpl },
+          );
+        } catch (error) {
+          if (timedOut) {
+            throw fail({
+              kind: "timeout",
+              message: `${op.method} ${op.path} timed out after ${timeoutMs}ms`,
+              cause: error,
+            });
+          }
+          if (isAbortError(error) || callerSignal?.aborted) {
+            throw error;
+          }
           throw fail({
-            kind: "timeout",
-            message: `${op.method} ${op.path} timed out after ${timeoutMs}ms`,
+            kind: "network",
+            message: error instanceof Error ? error.message : `${op.method} ${op.path} failed`,
             cause: error,
           });
         }
-        if (isAbortError(error) || callerSignal?.aborted) {
-          throw error;
-        }
-        throw fail({
-          kind: "network",
-          message: error instanceof Error ? error.message : `${op.method} ${op.path} failed`,
-          cause: error,
-        });
       }
 
       if (!response.ok) {
@@ -478,6 +530,7 @@ export class URNetworkApiClientBase {
           statusText: response.statusText,
           body: parsed,
           bodyText: text,
+          retryAfterMillis: retryAfterMillisOf(response),
         });
       }
 

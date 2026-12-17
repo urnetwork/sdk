@@ -1,10 +1,16 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -25,6 +31,43 @@ func TestDeviceClientSettingsInstallsPeerKeyFetcherWithoutMutatingInput(t *testi
 	connect.AssertEqual(t, settings.EncryptionSettings, originalEncryptionSettings)
 	connect.AssertEqual(t, settings.EncryptionSettings.NewPeerClientPublicKeyFetcher == nil, true)
 	connect.AssertEqual(t, clientSettings.EncryptionSettings.NewPeerClientPublicKeyFetcher != nil, true)
+}
+
+// Device and window clients get the post-quantum identity listing, as the
+// operator settings give it. Without it a required window client reads every
+// provider as listing no post-quantum key and seals on Ed25519 alone, so a
+// listed provider's missing proof would never be refused (connect/PQ-IDENTITY.md).
+func TestDeviceClientSettingsInstallsPeerKeyListingFetcher(t *testing.T) {
+	listingHash := bytes.Repeat([]byte{9}, 32)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/key/") {
+			http.NotFound(w, r)
+			return
+		}
+		json.NewEncoder(w).Encode(&connect.GetClientKeyResult{
+			PublicKey:      []byte{1, 2, 3},
+			PostQuantumKey: &connect.GetClientPostQuantumKeyResult{Kind: "ml-dsa-87", Hash: listingHash},
+		})
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	strategySettings := connect.DefaultClientStrategySettings()
+	strategySettings.EnableResilient = false
+	clientStrategy := connect.NewClientStrategy(ctx, strategySettings)
+	defer clientStrategy.Close()
+	settings := connect.DefaultClientSettings()
+
+	clientSettings := newDeviceClientSettings(settings, server.URL, clientStrategy)
+
+	connect.AssertEqual(t, settings.EncryptionSettings.NewPeerClientKeyListingFetcher == nil, true)
+	if clientSettings.EncryptionSettings.NewPeerClientKeyListingFetcher == nil {
+		t.Fatal("no listing fetcher installed")
+	}
+	listing, err := clientSettings.EncryptionSettings.NewPeerClientKeyListingFetcher(connect.NewId())(ctx)
+	if err != nil || listing.PostQuantumKey == nil || listing.PostQuantumKey.Hash != [32]byte(listingHash) {
+		t.Fatalf("listing %+v %v", listing, err)
+	}
 }
 
 func TestDeviceClientSettingsPreservesConfiguredPeerKeyFetcher(t *testing.T) {

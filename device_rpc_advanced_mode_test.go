@@ -297,16 +297,14 @@ func TestDeviceRemoteAdvancedModeActionsReachTheLocal(t *testing.T) {
 	// assertions is that each handler reached the local INDEPENDENTLY
 	dropClientId := NewId()
 	stallClientId := NewId()
-	idTail := func(id *Id) string {
-		return id.IdStr[len(id.IdStr)-8:]
-	}
 
-	// DropExit: the action ran AND the exit id arrived intact. The stub window
+	// DropExit: the action ran AND the exit id arrived intact (the `[rel]`
+	// grammar renders a client id whole). The stub window
 	// admits no clients, so the exit is not found and the bridge reports false
 	// -- which is itself the return value crossing back.
 	connect.AssertEqual(t, deviceRemote.DropExit(dropClientId.IdStr), false)
 	testingReliabilityWaitFor(t, "drop_exit reached the local with its exit id", func() bool {
-		return actionLogger.contains("drop_exit", "exit="+idTail(dropClientId))
+		return actionLogger.contains("drop_exit", "exit="+dropClientId.IdStr)
 	})
 
 	// StallExit in both directions: stall and unstall must each reach the
@@ -317,12 +315,12 @@ func TestDeviceRemoteAdvancedModeActionsReachTheLocal(t *testing.T) {
 	// distinguishes the two lines.
 	connect.AssertEqual(t, deviceRemote.StallExit(stallClientId.IdStr, true), false)
 	testingReliabilityWaitFor(t, "stall_exit(stalled) reached the local", func() bool {
-		return actionLogger.contains("stall_exit", "exit="+idTail(stallClientId), "stalled=1")
+		return actionLogger.contains("stall_exit", "exit="+stallClientId.IdStr, "stalled=1")
 	})
 
 	connect.AssertEqual(t, deviceRemote.StallExit(stallClientId.IdStr, false), false)
 	testingReliabilityWaitFor(t, "stall_exit(unstalled) reached the local", func() bool {
-		return actionLogger.contains("stall_exit", "exit="+idTail(stallClientId), "stalled=0")
+		return actionLogger.contains("stall_exit", "exit="+stallClientId.IdStr, "stalled=0")
 	})
 
 	// the counts the bridge used to drop. Against a stub window these are the

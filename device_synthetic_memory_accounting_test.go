@@ -12,6 +12,7 @@ func TestSyntheticPacketRejectionsRequireExactAccounting(t *testing.T) {
 		blocked       int64
 		collapsed     int64
 		nativeRefused int64
+		natDropped    int64
 		wantError     bool
 	}{
 		{name: "no refusals"},
@@ -25,8 +26,10 @@ func TestSyntheticPacketRejectionsRequireExactAccounting(t *testing.T) {
 		{name: "one unexplained refusal", rejected: 5, blocked: 4, wantError: true},
 		{name: "one unexplained refusal beside duplicates", rejected: 21, blocked: 4, collapsed: 16, wantError: true},
 		{name: "one missing refusal", rejected: 19, blocked: 4, collapsed: 16, wantError: true},
+		{name: "tunnel nat drops beside policy", rejected: 9, blocked: 4, natDropped: 5},
+		{name: "one unexplained beside tunnel nat drops", rejected: 10, blocked: 4, natDropped: 5, wantError: true},
 	} {
-		err := syntheticPacketRejectionError(testCase.rejected, testCase.blocked, testCase.collapsed, testCase.nativeRefused)
+		err := syntheticPacketRejectionError(testCase.rejected, testCase.blocked, testCase.collapsed, testCase.nativeRefused, testCase.natDropped)
 		if (err != nil) != testCase.wantError {
 			t.Errorf("%s: error=%v, want error=%t", testCase.name, err, testCase.wantError)
 		}

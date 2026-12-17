@@ -61,6 +61,10 @@ const (
 	NetworkMenuErrorSignInRequired = ManageDevicesErrorSignInRequired
 	// the devices could not be read; a later opening reads again
 	NetworkMenuErrorLoadFailed = ManageDevicesErrorLoadFailed
+	// the network has more devices than the sdk keeps in one list, so the
+	// read refused them whole (ApiErrorKindListTooLong), and the devices shown
+	// before stay as they were; a later opening reads again
+	NetworkMenuErrorListTooLong = ManageDevicesErrorListTooLong
 )
 
 const (
@@ -706,15 +710,9 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.RequestTimeout)
 	defer cancel()
 	// the api sends the network credential on this route, and nothing without
-	// one (api_network_credential.go)
-	result, err := connect.HttpGetWithRawFunction(
-		ctx,
-		self.api.getHttpGetRaw(),
-		fmt.Sprintf("%s/network/clients", self.api.apiUrl),
-		self.api.GetByJwt(),
-		&NetworkClientsResult{},
-		connect.NewNoopApiCallback[*NetworkClientsResult](),
-	)
+	// one (api_network_credential.go); a page at a time, so no answer grows
+	// with the network
+	result, err := self.api.readNetworkClients(ctx, self.api.GetByJwt())
 	if err != nil && self.ctx.Err() == nil {
 		self.log.Infof("[nm]devices read failed: %s", err)
 	}

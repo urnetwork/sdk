@@ -7,14 +7,13 @@ import (
 
 // The private extender's save, one rule for every app (owner 2026-12-08: "Fix
 // now, through the SDK"). Android and Windows handed every Save to the space
-// manager, which makes a new space generation for any value set it is handed,
+// manager, which made a new space generation for any value set it was handed,
 // so a Save with nothing changed rebuilt the space under the device and the
 // screen's controller. Apple and Linux compared first, and the four disagreed
 // on a blank address with a secret.
 
-// The root cause, and the save that does not reach it: the manager rebuilds
-// the space for an unchanged value set, and SetPrivateExtender with the value
-// in force writes nothing.
+// SetPrivateExtender with the value in force writes nothing, and the manager,
+// handed the same values, keeps the space too (crash cause A20).
 func TestNetworkSpacePrivateExtenderUnchangedSaveKeepsTheSpace(t *testing.T) {
 	storagePath, err := os.MkdirTemp("", "test_private_extender_unchanged")
 	if err != nil {
@@ -37,10 +36,10 @@ func TestNetworkSpacePrivateExtenderUnchangedSaveKeepsTheSpace(t *testing.T) {
 	}
 
 	// what the android and windows saves did: the same values, handed to the
-	// manager, came back as a new generation of the space
+	// manager, which keeps the space for them
 	values := networkSpace.valuesCopy()
-	if networkSpaceManager.UpdateNetworkSpaceValues(key, &values) == networkSpace {
-		t.Fatal("the manager kept the space for an unchanged value set; a save that skips it guards nothing")
+	if networkSpaceManager.UpdateNetworkSpaceValues(key, &values) != networkSpace {
+		t.Fatal("the manager replaced the space for an unchanged value set")
 	}
 }
 

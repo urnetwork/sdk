@@ -239,11 +239,23 @@ func newProbeHarness(ctx context.Context, device *DeviceLocal) (*probeHarness, e
 
 	localAddrs := tun.LocalAddresses()
 
+	// the tunnel nat holds the tun's addresses from its first packet until
+	// its pump stops, and each connection leaves from an entry of its own
+	unmapTunnelNat, err := device.MapTunnelNatAddresses(localAddrs)
+	if err != nil {
+		cancel()
+		tun.Close()
+		return nil, err
+	}
+
 	// egress: the tun's stack emits packets, the device sends them over the
 	// same exits the browser is using
 	pumpDone := make(chan struct{})
 	go func() {
 		defer close(pumpDone)
+		// after the last send, though a packet sent after the release would
+		// not leave: the tunnel nat drops a source it does not hold
+		defer unmapTunnelNat()
 		defer cancel()
 		for {
 			packet, err := tun.Read()

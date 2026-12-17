@@ -79,6 +79,10 @@ func tunnelOnlyTestPacket(t *testing.T) []byte {
 // send would leave through the local nat; with a remote route only the remote
 // carries it; and when the remote route ends it drops again.
 func TestDeviceLocalTunnelOnlySendNeverTakesTheLocalRoute(t *testing.T) {
+	// The root reconciliation reads process-wide pool counters.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	connect.MessagePoolReturn(connect.MessagePoolGet(256))
 	connect.GetMessagePoolAggregateStats()
 	baselineRoots := connect.MessagePoolOutstandingCount()

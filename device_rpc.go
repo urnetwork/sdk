@@ -5480,8 +5480,12 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 
 	if service != nil {
 		httpRequestId := connect.NewId()
+		// the operation's idempotency key crosses with the request, as its
+		// client info does, so the POST the device process sends carries it
+		idempotencyKey, _ := connect.IdempotencyKeyFromContext(ctx)
 		httpRequest := &DeviceRemoteHttpRequest{
 			ClientInfo:       connect.ClientInfoFromContext(ctx),
+			IdempotencyKey:   idempotencyKey,
 			RequestId:        httpRequestId,
 			RequestUrl:       requestUrl,
 			RequestBodyBytes: requestBodyBytes,
@@ -5534,7 +5538,8 @@ func (self *DeviceRemote) httpPostRaw(ctx context.Context, requestUrl string, re
 			}
 			return httpResponse.BodyBytes, httpResponse.toError()
 		case <-requestCtx.Done():
-			return nil, fmt.Errorf("Done")
+			// forwarded, so the device process's copy may still run
+			return nil, &deviceRemoteHttpDoneError{cause: requestCtx.Err()}
 		}
 	} else {
 		if self.settings.RequireRemoteApi {
@@ -5637,7 +5642,8 @@ func (self *DeviceRemote) httpGetRaw(ctx context.Context, requestUrl string, byJ
 			}
 			return httpResponse.BodyBytes, httpResponse.toError()
 		case <-requestCtx.Done():
-			return nil, fmt.Errorf("Done")
+			// forwarded, so the device process's copy may still run
+			return nil, &deviceRemoteHttpDoneError{cause: requestCtx.Err()}
 		}
 	} else {
 		if self.settings.RequireRemoteApi {
@@ -9523,8 +9529,10 @@ func (self *NetworkPeersRpc) toNetworkPeers() *NetworkPeers {
 
 //gomobile:noexport
 type ProviderIdentityRpc struct {
-	ClientId  connect.Id
-	PublicKey []byte
+	ClientId            connect.Id
+	PublicKey           []byte
+	PostQuantumVerified bool
+	PostQuantumKeyHash  []byte
 }
 
 func newProviderIdentityRpc(providerIdentity *ProviderIdentity) *ProviderIdentityRpc {
@@ -9532,7 +9540,9 @@ func newProviderIdentityRpc(providerIdentity *ProviderIdentity) *ProviderIdentit
 		return nil
 	}
 	providerIdentityRpc := &ProviderIdentityRpc{
-		PublicKey: providerIdentity.PublicKey,
+		PublicKey:           providerIdentity.PublicKey,
+		PostQuantumVerified: providerIdentity.PostQuantumVerified,
+		PostQuantumKeyHash:  providerIdentity.PostQuantumKeyHash,
 	}
 	if providerIdentity.ClientId != nil {
 		providerIdentityRpc.ClientId = providerIdentity.ClientId.toConnectId()
@@ -9545,8 +9555,10 @@ func (self *ProviderIdentityRpc) toProviderIdentity() *ProviderIdentity {
 		return nil
 	}
 	return &ProviderIdentity{
-		ClientId:  newId(self.ClientId),
-		PublicKey: self.PublicKey,
+		ClientId:            newId(self.ClientId),
+		PublicKey:           self.PublicKey,
+		PostQuantumVerified: self.PostQuantumVerified,
+		PostQuantumKeyHash:  self.PostQuantumKeyHash,
 	}
 }
 
@@ -9645,6 +9657,10 @@ type PacketStatsRpc struct {
 	BlockIngressPacketCount  int64
 	BlockIngressByteCount    int64
 	TransportStats           []*TransportPacketStatsRpc
+
+	TunnelNatUnheldIpv4DropPacketCount  int64
+	TunnelNatUnheldIpv6DropPacketCount  int64
+	TunnelNatUnheldOtherDropPacketCount int64
 }
 
 func newPacketStatsRpc(stats *PacketStats, includeTransportStats bool) *PacketStatsRpc {
@@ -9664,6 +9680,10 @@ func newPacketStatsRpc(stats *PacketStats, includeTransportStats bool) *PacketSt
 		BlockEgressByteCount:     stats.BlockEgressByteCount,
 		BlockIngressPacketCount:  stats.BlockIngressPacketCount,
 		BlockIngressByteCount:    stats.BlockIngressByteCount,
+
+		TunnelNatUnheldIpv4DropPacketCount:  stats.TunnelNatUnheldIpv4DropPacketCount,
+		TunnelNatUnheldIpv6DropPacketCount:  stats.TunnelNatUnheldIpv6DropPacketCount,
+		TunnelNatUnheldOtherDropPacketCount: stats.TunnelNatUnheldOtherDropPacketCount,
 	}
 	if includeTransportStats && stats.TransportStats != nil {
 		for _, transportStats := range stats.TransportStats.getAll() {
@@ -9698,6 +9718,10 @@ func (self *PacketStatsRpc) toPacketStats(includeTransportStats bool) *PacketSta
 		BlockEgressByteCount:     self.BlockEgressByteCount,
 		BlockIngressPacketCount:  self.BlockIngressPacketCount,
 		BlockIngressByteCount:    self.BlockIngressByteCount,
+
+		TunnelNatUnheldIpv4DropPacketCount:  self.TunnelNatUnheldIpv4DropPacketCount,
+		TunnelNatUnheldIpv6DropPacketCount:  self.TunnelNatUnheldIpv6DropPacketCount,
+		TunnelNatUnheldOtherDropPacketCount: self.TunnelNatUnheldOtherDropPacketCount,
 	}
 	if includeTransportStats {
 		stats.TransportStats = NewTransportPacketStatsList()
@@ -10467,7 +10491,12 @@ func (self *DeviceRemoteUploadLogsResult) uploadLogsResult() (*UploadLogsResult,
 
 //gomobile:noexport
 type DeviceRemoteHttpRequest struct {
-	ClientInfo       connect.ClientInfo
+	ClientInfo connect.ClientInfo
+	// the idempotency key of the POST's operation (connect
+	// api_idempotency.go), empty for a request without one. Gob drops it
+	// between a peer that predates it and one that does not, and the POST
+	// then leaves without a key, as before keys.
+	IdempotencyKey   string
 	RequestId        connect.Id
 	RequestUrl       string
 	RequestBodyBytes []byte
@@ -10515,32 +10544,80 @@ func newDeviceRemoteHttpResponseWithLimit(requestId connect.Id, bodyBytes []byte
 		if limited, limitedOk := err.(*connect.HttpRateLimitedError); limitedOk && limited.Refusal != nil {
 			status, ok = limited.Refusal, true
 		}
-		if ok && len(status.Body) <= maxBodyBytes {
+		if ok && status != nil && len(status.Body) <= maxBodyBytes {
 			httpResponse.Error.StatusCode = status.StatusCode
 			httpResponse.Error.Status = status.Status
 			httpResponse.Error.Body = status.Body
+			httpResponse.Error.RetryAfterMillis = status.RetryAfter.Milliseconds()
+		} else if !ok && !apiErrorHoldsNilPointer(err) {
+			// what the remote's api reads from a failure's type
+			// (api_error_kind.go): a request that timed out may still run,
+			// and one refused before sending never reached the server
+			httpResponse.Error.TimedOut = apiErrorTimedOut(err)
+			httpResponse.Error.NotSent = apiErrorNotSent(err)
 		}
 	}
 	return httpResponse
 }
 
 // An answer the server gave is the same typed connect.HttpStatusError a direct
-// request returns, so the remote's API reads the same verdict: a 401 rejects
-// its credential with the structured code as the cause, a 202 carries its
-// body. Every other failure, and an answer from a device process that
-// predates the status fields, is the untyped message, as before.
+// request returns, with its Retry-After, so the remote's API reads the same
+// verdict: a 401 rejects its credential with the structured code as the
+// cause, a 202 carries its body, and its operation waits as the server asked.
+// A failure without an answer keeps what its type said (SDK-A1): a timeout is
+// an error that reports Timeout(), so an operation that ends on it reads as
+// in progress, and a refusal before sending is a connect.RequestNotSentError.
+// Every other failure, and an answer from a device process that predates the
+// fields, is the untyped message, as before.
 func (self *DeviceRemoteHttpResponse) toError() error {
 	if self.Error != nil {
-		if self.Error.StatusCode != 0 {
+		switch {
+		case self.Error.StatusCode != 0:
 			return &connect.HttpStatusError{
 				StatusCode: self.Error.StatusCode,
 				Status:     self.Error.Status,
 				Body:       self.Error.Body,
+				RetryAfter: time.Duration(self.Error.RetryAfterMillis) * time.Millisecond,
 			}
+		case self.Error.NotSent:
+			return &connect.RequestNotSentError{Err: errors.New(self.Error.Error)}
+		case self.Error.TimedOut:
+			return &deviceRemoteHttpTimeoutError{message: self.Error.Error}
 		}
 		return fmt.Errorf("%s", self.Error.Error)
 	}
 	return nil
+}
+
+// A forwarded request that timed out in the device process, as its text: it
+// reports Timeout(), as the device process's own error did.
+type deviceRemoteHttpTimeoutError struct {
+	message string
+}
+
+func (self *deviceRemoteHttpTimeoutError) Error() string {
+	return self.message
+}
+
+func (self *deviceRemoteHttpTimeoutError) Timeout() bool {
+	return true
+}
+
+// A forwarded request whose answer the remote stopped waiting for: its
+// context ended (cause), while the device process's copy may still run. The
+// text stays "Done", as before; errors.Is sees the context's error, so an
+// operation that ends on its deadline here reads as in progress, not as an
+// outcome whose copy ended.
+type deviceRemoteHttpDoneError struct {
+	cause error
+}
+
+func (self *deviceRemoteHttpDoneError) Error() string {
+	return "Done"
+}
+
+func (self *deviceRemoteHttpDoneError) Unwrap() error {
+	return self.cause
 }
 
 //gomobile:noexport
@@ -10552,6 +10629,12 @@ type DeviceRemoteHttpResponseError struct {
 	StatusCode int
 	Status     string
 	Body       []byte
+	// the answer's Retry-After, in milliseconds; 0 for none
+	RetryAfterMillis int64
+	// a request that got no answer: it timed out, so it may still run, or it
+	// was refused before any of it was sent
+	TimedOut bool
+	NotSent  bool
 }
 
 type deviceLocalRpcManager struct {
@@ -15352,8 +15435,14 @@ func (self *DeviceLocalRpc) HttpPostRaw(httpRequest *DeviceRemoteHttpRequest, _ 
 			}
 		}()
 
+		requestCtx := connect.WithClientInfo(self.ctx, httpRequest.ClientInfo)
+		if httpRequest.IdempotencyKey != "" {
+			// the remote's key, so every attempt the strategy sends, and the
+			// remote's retry of an operation that got no answer, carry it
+			requestCtx = connect.WithIdempotencyKey(requestCtx, httpRequest.IdempotencyKey)
+		}
 		bodyBytes, err := connect.HttpPostWithStrategyRaw(
-			connect.WithClientInfo(self.ctx, httpRequest.ClientInfo),
+			requestCtx,
 			self.deviceLocal.clientStrategy,
 			httpRequest.RequestUrl,
 			httpRequest.RequestBodyBytes,

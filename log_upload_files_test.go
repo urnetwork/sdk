@@ -111,9 +111,10 @@ func TestDeviceLocalUploadLogsWithFilesHoldTheAppsLogs(t *testing.T) {
 	entryNameContents := readTestingZip(t, zipBytes)
 
 	wantEntryNameContents := map[string]string{
-		serviceName:           "service line\n",
-		"app/" + appInfoName:  "app line\n",
-		"app/" + appErrorName: "app error line\n",
+		// named without the host and account glog put in the file name
+		connect.ScrubGlogFileName(serviceName): "service line\n",
+		"app/" + appInfoName:                   "app line\n",
+		"app/" + appErrorName:                  "app error line\n",
 	}
 	for entryName, wantContent := range wantEntryNameContents {
 		if entryNameContents[entryName] != wantContent {

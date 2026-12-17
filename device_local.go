@@ -128,9 +128,37 @@ func byteCountFraction(
 		byteCount%denominator*numerator/denominator
 }
 
+// The part of the device memory target left to the Go runtime's own memory
+// (DeviceLocalSettings.RuntimeReserveByteCount): span slack, metadata and
+// goroutine stacks, which no ledger can hold. The reserve counts against the
+// soft limit the device runs under (RuntimeSoftLimitByteCount): the gap
+// between the target and the soft limit is the runtime's already, and only
+// what the reserve needs past it comes out of the dns, client and provider
+// shares, at most two thirds of them, so a third stays for the ledger. The
+// carrier share keeps its quarter, which sizes the windows' carriers and so
+// their exits. Policy sized by the target itself, such as the receive backing
+// and its depth, keeps the target.
+func deviceRuntimeReserveByteCount(settings *DeviceLocalSettings) ByteCount {
+	target := settings.MemoryTargetByteCount
+	if target <= 0 || settings.RuntimeReserveByteCount <= 0 {
+		return 0
+	}
+	reserve := ByteCount(settings.RuntimeReserveByteCount)
+	if softLimit := ByteCount(settings.RuntimeSoftLimitByteCount); 0 < softLimit {
+		reserve -= max(0, softLimit-target)
+	}
+	if reserve <= 0 {
+		return 0
+	}
+	shareByteCount := target - byteCountFraction(target, deviceMemoryRatioPlatformTransport, deviceMemoryRatioParts)
+	return min(reserve, byteCountFraction(shareByteCount, 2, 3))
+}
+
 // deviceMemoryShares splits the device memory target into the dns, client,
 // and provider shares, folding the provider share into the client share
-// when the device cannot provide. A zero target returns zero shares (legacy
+// when the device cannot provide. The runtime reserve
+// (deviceRuntimeReserveByteCount) comes out of the dns, client and provider
+// shares in proportion. A zero target returns zero shares (legacy
 // process-budget scaling everywhere).
 func deviceMemoryShares(
 	settings *DeviceLocalSettings,
@@ -152,6 +180,12 @@ func deviceMemoryShares(
 		deviceMemoryRatioParts,
 	)
 	providerByteCount = byteCountFraction(target, deviceMemoryRatioProvider, deviceMemoryRatioParts)
+	if reserve := deviceRuntimeReserveByteCount(settings); 0 < reserve {
+		shareByteCount := dnsByteCount + clientByteCount + providerByteCount
+		dnsByteCount = byteCountFraction(dnsByteCount, shareByteCount-reserve, shareByteCount)
+		clientByteCount = byteCountFraction(clientByteCount, shareByteCount-reserve, shareByteCount)
+		providerByteCount = byteCountFraction(providerByteCount, shareByteCount-reserve, shareByteCount)
+	}
 	if settings.HostedIncompatible || !settings.AllowProvider {
 		clientByteCount += providerByteCount
 		providerByteCount = 0
@@ -232,6 +266,8 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 		self.moveDeclineHook(),
 	)
 	settings.Placement = self.settings.PlatformPlacement
+	// every carrier dial of the device takes its turn in the device's ledger
+	settings.DialMemoryBudget = self.transferMemory.dialBudget()
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
 	// a hosted device's host runs the window transports of many devices, and
@@ -415,6 +451,8 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	return &DeviceLocalSettings{
 		MemoryTargetByteCount: memoryTargetByteCount,
 		LowMemoryProfile:      lowMemoryProfile,
+		// off until a platform's defaults engage it
+		memoryBrake: defaultMemoryBrakeSettings(),
 		// the steady-memory gate has not failed: the limited window follows
 		// connect's fraction (D11.5; set 1 here if it fails)
 		lowMemoryLimitedWindowSizeMax: 0,
@@ -711,6 +749,9 @@ type DeviceLocalSettings struct {
 	PlatformPlacement connect.PlatformPlacement `json:"-"`
 	// Diagnostic-only injection of the existing allocator-error return path.
 	testingTakeLocalAddress func() (netip.Addr, bool)
+	// The device's lans for the experimental tunnel address, in place of the
+	// host's interfaces, so a test can place a device on a given network.
+	testingLocalIpv4Networks func() []netip.Prefix
 	// Constructor seams observe admission ordering without creating a client.
 	testingBeforePeerPinStoreAdmission func(*deviceLocalTransferMemory)
 	testingBeforeProviderConstruction  func()
@@ -740,6 +781,43 @@ type DeviceLocalSettings struct {
 	// or changes the process Go limit/message pools. Zero target still opts
 	// out of per-device sizing; actual mobile hosts retain their policy.
 	LowMemoryProfile bool
+	// The device's connect ledger (connect transport_dial_memory.go,
+	// net_http_body_ledger.go), taken out of the transfer root: each window
+	// and provider carrier dial reserves its measured worst case from it
+	// before it starts, and each API answer the device's strategy reads holds
+	// its body there while it reads, the answers together at most half of it
+	// (connect ClientStrategySettings.ResponseBodyLedgerFraction) so the dials
+	// keep room; both wait their turn while it is full. Past the half one
+	// answer at a time reads on, held beside the ledger (connect's overflow
+	// turn).
+	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
+	// set it (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only dial ledger size.
+	DialMemoryByteCount int64 `json:"-"`
+	// The Go runtime's own memory, which no ledger holds: span slack,
+	// metadata and goroutine stacks. With RuntimeSoftLimitByteCount the ledger
+	// and the reserve together fit the soft limit: the reserve takes the gap
+	// between the target and the soft limit first, and what that gap falls
+	// short of comes out of the dns, client and provider shares, at most two
+	// thirds of them (deviceRuntimeReserveByteCount); the carrier share keeps
+	// its quarter. Without a soft limit the whole reserve comes out of the
+	// shares. Non-positive: no reserve. Off by default; the iOS defaults set
+	// it (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only runtime reserve.
+	RuntimeReserveByteCount int64 `json:"-"`
+	// The Go soft memory limit the host runs the device under (SetMemoryLimit),
+	// which the runtime reserve is counted against. Non-positive: none, and
+	// the whole reserve comes out of the target. The iOS defaults set the
+	// packet tunnel's (applyIosDeviceLocalSettings). Go-only for now.
+	//gomobile:noexport Go-only runtime soft limit.
+	RuntimeSoftLimitByteCount int64 `json:"-"`
+	// The memory brake (memory_brake.go), a backstop on the process's
+	// footprint: past a threshold the transfer root shrinks until the
+	// footprint falls again. Off by default; the iOS defaults engage it
+	// (applyIosDeviceLocalSettings). Nil is off. The sdk's own: neither the C
+	// ABI nor the mobile bindings carry it (the brake settings are Go-only,
+	// owner 2026-12-15).
+	memoryBrake *memoryBrakeSettings
 	// The most clients the limited window holds under the low-memory policy
 	// (server FP2-PROTOCOL.md §7.4, D11.5). The steady-memory gate decides it
 	// before each client release, with every window filled against the
@@ -749,16 +827,17 @@ type DeviceLocalSettings struct {
 	// settings and the c abi json do not change.
 	lowMemoryLimitedWindowSizeMax int
 	// The limited window's fraction of the largest normal window under the
-	// low-memory policy at or below LowMemoryDeviceTargetByteCount: iOS and
-	// the hosted proxies that share its 32-MiB target. Connect's default is 1,
-	// the normal window's size (server FP2-PROTOCOL.md D8, 2026-11-13); this
-	// tier keeps 0.5, 2 limited clients beside its quality window of 5, until
-	// the owner decides (hold of 2026-11-13). Its iOS extension already runs
-	// its Go heap at the 32-MiB soft limit and 35-40 MiB of phys_footprint
-	// with 8 window clients, under frequent memory-pressure frees, and the
-	// full size would make 11. A larger target, Android's 64 MiB, and desktop
-	// take connect's. Non-positive takes connect's everywhere. A
-	// developer-menu fraction overrides it. Unexported, like the bound.
+	// low-memory policy at or below LowMemoryDeviceTargetByteCount: the iOS
+	// packet tunnel's and the hosted proxies' 32-MiB target. Connect's
+	// default is 1, the normal window's size (server FP2-PROTOCOL.md D8,
+	// 2026-11-13); this tier keeps 0.5, 2 limited clients beside a quality
+	// window of 5 at 32 MiB, until the owner decides (hold of
+	// 2026-11-13). At 32/32 MiB its iOS extension ran its Go heap at the
+	// soft limit and 35-40 MiB of phys_footprint with 8 window clients, under
+	// frequent memory-pressure frees, and the full size would have made 11. A
+	// larger target, Android's 64 MiB, and desktop take connect's.
+	// Non-positive takes connect's everywhere. A developer-menu fraction
+	// overrides it. Unexported, like the bound.
 	lowMemoryLimitedWindowSizeFraction float64
 	// Preserve constructor provenance when a caller overrides the target.
 	// A different H1 count is an explicit caller cap, including zero.
@@ -1184,10 +1263,14 @@ type DeviceLocalSettings struct {
 	//gomobile:noexport Go-only host hook.
 	HostedSmtpAttempt func() `json:"-"`
 
-	// UseExperimentalTunnelAddress, when set, assigns the TUN interface a random
-	// 10.x.y.h (RFC1918, DHCP-shaped) address instead of drawing from connect's
-	// 169.254/16 pool. 10.x is private, so the browser's mDNS obfuscation masks it
-	// in WebRTC peer discovery, and randomizing avoids a fixed signature.
+	// UseExperimentalTunnelAddress, when set, assigns the TUN interface the
+	// 10.a.b.150 (RFC1918, DHCP-shaped) address of connect.TunnelLocalIpv4
+	// instead of drawing from connect's 169.254/16 pool. 10.x is private, so the
+	// browser's mDNS obfuscation masks it in WebRTC peer discovery. The host is
+	// the same on every device, so an app that carries the address in its
+	// payloads, where no nat reaches, cannot mark the device by it. Providers
+	// never read it: packets leave from the tunnel nat's entries
+	// (connect tunnel_nat.go).
 	// EXPERIMENT: defaults true for now (testing).
 	UseExperimentalTunnelAddress bool
 
@@ -1283,14 +1366,24 @@ type DeviceLocal struct {
 	instanceId connect.Id
 
 	// tunnelLocalAddress is the address the platform assigns to the TUN interface.
-	// A random 10.x.y.h (RFC1918, DHCP-shaped) when settings.UseExperimentalTunnelAddress
-	// is set (default on for now); otherwise reserved from connect's shared
-	// local-address pool at construction (released in Close) so it never collides
-	// with an IpMux-reserved address.
+	// The 10.a.b.150 (RFC1918, DHCP-shaped) of connect.TunnelLocalIpv4 when
+	// settings.UseExperimentalTunnelAddress is set (default on for now), the
+	// same on every device on the same kind of network; otherwise reserved from
+	// connect's shared local-address pool at construction (released in Close)
+	// so it never collides with an IpMux-reserved address. The IPv6 counterpart
+	// is one address for every device (tunnel_address_ipv6.go). Providers
+	// never read either: packets leave from tunnelNat's entries.
 	tunnelLocalAddress netip.Addr
-	// tunnelLocalAddressIpv6 is the IPv6 counterpart: a random address in the
-	// fixed ULA /48 (see tunnel_address_ipv6.go). Not pooled, nothing to release.
-	tunnelLocalAddressIpv6 netip.Addr
+	// tunnelNat shows the providers of the device's windows, for each
+	// connection of its tuns, an entry of connect's reserved list drawn for
+	// that connection (connect tunnel_nat.go), and drops a packet from an
+	// address it does not hold. Every multi client the device builds shares
+	// it. The platform tun's addresses are held for the device's life, every
+	// other tun's from its creation to its close.
+	tunnelNat *connect.TunnelNat
+	// upgradeMuxTunnelNatUnmap releases the upgrade mux tun's addresses
+	// (closeUpgradeMuxWithLock).
+	upgradeMuxTunnelNatUnmap func()
 
 	// tunnelDnsSetting is the DNS config the platform applies to the TUN. It
 	// defaults to the URnetwork-owned plain-DNS identity: UpgradeMux claims :53
@@ -1461,6 +1554,10 @@ type DeviceLocal struct {
 	// is derived from MemoryTargetByteCount.
 	platformTransportBudget *connect.PlatformTransportBudget
 	transferMemory          *deviceLocalTransferMemory
+	// Shrinks the transfer root while the process's footprint nears its
+	// limit (memory_brake.go). Nil when the settings leave it off.
+	// Immutable after construction.
+	memoryBrake *memoryBrake
 	// At most one deferred constructor waits for shared root space. Its channel
 	// joins that admission worker without waiting on unrelated device work.
 	// Guarded by stateLock; nil means no admission worker is pending.
@@ -2064,6 +2161,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	settingsCopy := *settings
 	settings = &settingsCopy
 	settings.ClientSettings = *cloneDeviceClientSettings(&settings.ClientSettings)
+	if settings.memoryBrake != nil {
+		brakeSettings := *settings.memoryBrake
+		settings.memoryBrake = &brakeSettings
+	}
 	if settings.postQuantumSupply == nil {
 		settings.postQuantumSupply = defaultPostQuantumSupplySettings()
 	} else {
@@ -2188,6 +2289,15 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 	transferMemory := newDeviceLocalTransferMemoryForPlatform(settings, settings.LowMemoryProfile)
 	configureDeviceLocalClientMemoryForPlatform(settings, transferMemory, settings.LowMemoryProfile)
+	// the footprint backstop over the root this device owns (memory_brake.go)
+	var memoryBrake *memoryBrake
+	if transferMemory != nil {
+		memoryBrake = newMemoryBrake(settings.memoryBrake, log, transferMemory.root, func(byteCount int64) {
+			// the process's footprint gauges and quiet reclaim, as the host's
+			// RecordExtensionPhysicalFootprint feeds them
+			recordMobilePhysicalFootprint(byteCount)
+		})
+	}
 	if settings.testingBeforePeerPinStoreAdmission != nil {
 		settings.testingBeforePeerPinStoreAdmission(transferMemory)
 	}
@@ -2285,16 +2395,22 @@ func newDeviceLocalWithOverridesForPlatform(
 	blocker.SetEnabled(settings.DefaultBlockerEnabled)
 
 	// EXPERIMENT: when UseExperimentalTunnelAddress is set (default on for now),
-	// assign the TUN interface a 10.x.y.h address (minimum free /24, host
-	// randomized in 2..254 like a DHCP lease) instead of reserving from connect's
+	// assign the TUN interface a 10.a.b.150 address (minimum free /24, a host
+	// DHCP seldom leases) instead of reserving from connect's
 	// 169.254/16 pool. 10.0.0.0/8 is RFC1918, which libwebrtc classifies as
 	// private, so the browser's mDNS obfuscation rewrites the host candidate to
 	// <hash>.local and the tunnel address does not leak in WebRTC peer discovery.
-	// The randomized host avoids a fixed fingerprint; the /24 avoids a real local
-	// subnet. Not from the pool -> not returned in Close.
+	// The host is the same on every device (connect.TunnelLocalIpv4), and
+	// providers read in its place the tunnel nat's entry drawn for each
+	// connection; the /24 avoids a real local subnet. Not from the pool -> not
+	// returned in Close.
 	var tunnelLocalAddress netip.Addr
 	if settings.UseExperimentalTunnelAddress {
-		tunnelLocalAddress = connect.RandomLocalIpv4(connect.LocalIpv4Networks())
+		localIpv4Networks := connect.LocalIpv4Networks
+		if settings.testingLocalIpv4Networks != nil {
+			localIpv4Networks = settings.testingLocalIpv4Networks
+		}
+		tunnelLocalAddress = connect.TunnelLocalIpv4(localIpv4Networks())
 	} else {
 		var ok bool
 		takeLocalAddress := connect.TakeLocalIpv4Address
@@ -2311,6 +2427,25 @@ func newDeviceLocalWithOverridesForPlatform(
 		}
 	}
 
+	// the platform tun sends from these addresses for the device's life, so
+	// they are held before any packet and never released; the table's cap
+	// follows the device's memory profile, and the nat's line of a tun that
+	// sends before its Map goes to the device's log
+	tunnelNatSettings := connect.DefaultTunnelNatSettings()
+	tunnelNatSettings.MaxFlowCount = tunnelNatMaxFlowCountForProfile(settings.MemoryTargetByteCount, settings.LowMemoryProfile)
+	tunnelNatSettings.Log = log
+	tunnelNat := connect.NewTunnelNatWithSettings(tunnelNatSettings)
+	if _, err := tunnelNat.Map([]netip.Addr{tunnelLocalAddress, tunnelLocalAddressIpv6}); err != nil {
+		if !settings.UseExperimentalTunnelAddress {
+			connect.ReturnLocalIpv4Address(tunnelLocalAddress)
+		}
+		cancel()
+		if ownsApi {
+			_ = api.CloseAndWait(context.Background())
+		}
+		return nil, err
+	}
+
 	deviceLocal := &DeviceLocal{
 		networkSpace:       networkSpace,
 		api:                api,
@@ -2322,20 +2457,20 @@ func newDeviceLocalWithOverridesForPlatform(
 		networkId:          byJwtNetworkId(byJwt),
 		subprotocols:       newDeviceLocalSubprotocols(ctx, log),
 		// apiUrl:            apiUrl,
-		deviceDescription:      deviceDescription,
-		deviceSpec:             deviceSpec,
-		appVersion:             appVersion,
-		settings:               settings,
-		transferDiagStats:      transferDiagStats,
-		peerKeyPinStore:        peerKeyPinStore,
-		log:                    log,
-		clientId:               clientId,
-		instanceId:             instanceId.toConnectId(),
-		tunnelLocalAddress:     tunnelLocalAddress,
-		tunnelLocalAddressIpv6: randomTunnelLocalIpv6(),
-		tunnelDnsSetting:       DefaultTunnelDnsSetting(),
-		clientStrategy:         clientStrategy,
-		lifecycleDone:          make(chan struct{}),
+		deviceDescription:  deviceDescription,
+		deviceSpec:         deviceSpec,
+		appVersion:         appVersion,
+		settings:           settings,
+		transferDiagStats:  transferDiagStats,
+		peerKeyPinStore:    peerKeyPinStore,
+		log:                log,
+		clientId:           clientId,
+		instanceId:         instanceId.toConnectId(),
+		tunnelLocalAddress: tunnelLocalAddress,
+		tunnelNat:          tunnelNat,
+		tunnelDnsSetting:   DefaultTunnelDnsSetting(),
+		clientStrategy:     clientStrategy,
+		lifecycleDone:      make(chan struct{}),
 		// Identity persistence bridges a process restart. Destination
 		// generators overlap during asynchronous retirement, so this owner
 		// gives each one a generation-bound store view and permits restoration
@@ -2346,6 +2481,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		dnsMemoryTarget:           dnsMemoryTarget,
 		platformTransportBudget:   platformTransportBudget,
 		transferMemory:            transferMemory,
+		memoryBrake:               memoryBrake,
 		generatorFunc:             settings.GeneratorFunc,
 		provider:                  provider,
 		moveDecline:               moveDecline,
@@ -2647,6 +2783,22 @@ func newDeviceLocalWithOverridesForPlatform(
 		deviceLocal.deliverNetworkChanges()
 	})
 
+	// the API answers the device's strategy reads hold their memory in the
+	// device's connect ledger, beside its carrier dials (connect
+	// net_http_body_ledger.go)
+	if dial := transferMemory.dialBudget(); dial != nil {
+		clientStrategy.SetResponseBodyBudget(dial)
+	}
+
+	// the memory brake samples and decides on its own goroutine
+	if memoryBrake != nil {
+		deviceLocal.lifecycleWorkers.Add(1)
+		go connect.HandleError(func() {
+			defer deviceLocal.lifecycleWorkers.Done()
+			memoryBrake.run(deviceLocal.ctx)
+		})
+	}
+
 	// the retry of a failed connect decides off the host's thread too
 	deviceLocal.lifecycleWorkers.Add(1)
 	go connect.HandleError(func() {
@@ -2789,11 +2941,26 @@ func (self *DeviceLocal) logger() connect.Logger {
 
 // TunnelLocalAddress returns the IPv4 address the platform assigns to the TUN
 // interface. When settings.UseExperimentalTunnelAddress is set (default on for
-// now) this is a random 10.x.y.h (RFC1918, DHCP-shaped) so it is private and the
-// browser's mDNS obfuscation masks it in WebRTC peer discovery; otherwise it is
-// drawn from connect's shared 169.254/16 allocator (no IpMux collision).
+// now) this is the 10.a.b.150 of connect.TunnelLocalIpv4 (RFC1918,
+// DHCP-shaped), the same on every device on the same kind of network, so it is
+// private and the browser's mDNS obfuscation masks it in WebRTC peer
+// discovery; otherwise it is drawn from connect's shared 169.254/16 allocator
+// (no IpMux collision). Providers never read it: packets leave from an entry
+// of connect's reserved list (connect tunnel_nat.go).
 func (self *DeviceLocal) TunnelLocalAddress() string {
 	return self.tunnelLocalAddress.String()
+}
+
+// MapTunnelNatAddresses maps a host's own tun or peer addresses, at most one
+// per family, through the device's tunnel nat (connect tunnel_nat.go): their
+// packets leave from entries of the reserved list, and returns are restored
+// before delivery. Map before the first packet. unmap is idempotent. Errors,
+// mapping nothing, for an address of the reserved list, an invalid or zoned
+// address, or two of one family.
+//
+//gomobile:noexport Go-only host authority.
+func (self *DeviceLocal) MapTunnelNatAddresses(localAddresses []netip.Addr) (unmap func(), err error) {
+	return self.tunnelNat.Map(localAddresses)
 }
 
 // TunnelDnsSetting returns the DNS configuration the platform should apply to the
@@ -3067,8 +3234,19 @@ type DeviceLocalMemoryUsage struct {
 	// The root includes client/provider queues, the shared Pack queue once,
 	// all P2P generations, and both NATs. Child samples are diagnostic subsets,
 	// not additional memory. Root and group fields share one coherent snapshot.
-	TransferRootBudgetByteCount      int64
-	TransferRootUsedByteCount        int64
+	TransferRootBudgetByteCount int64
+	TransferRootUsedByteCount   int64
+	// The connect ledger of carrier dials in flight and API answers being
+	// read, taken out of the root (DeviceLocalSettings.DialMemoryByteCount).
+	// Its use is part of TotalByteCount; zero without a ledger.
+	DialLedgerBudgetByteCount int64
+	DialLedgerUsedByteCount   int64
+	// The capacity the API answers read into the ledger held past their
+	// reservations, read anyway, one answer at a time (connect
+	// ClientStrategy.ResponseBodyOverflowByteCount).
+	// Cumulative for the device's strategy; zero without a ledger.
+	DialLedgerResponseBodyOverflowByteCount int64
+
 	TransferRootReservedByteCount    int64
 	TransferRootReleasedByteCount    int64
 	ClientTransferBudgetByteCount    int64
@@ -3175,7 +3353,10 @@ func (self *DeviceLocal) MemoryUsed() *DeviceLocalMemoryUsage {
 		usage.ProviderSendByteCount + usage.ProviderReceiveByteCount +
 		usage.PlatformTransportUsedByteCount
 	if self.transferMemory != nil {
-		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.PlatformTransportUsedByteCount
+		usage.TotalByteCount = usage.DnsByteCount + usage.TransferRootUsedByteCount + usage.DialLedgerUsedByteCount + usage.PlatformTransportUsedByteCount
+	}
+	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil && self.clientStrategy.ResponseBodyBudget() == dial {
+		usage.DialLedgerResponseBodyOverflowByteCount = self.clientStrategy.ResponseBodyOverflowByteCount()
 	}
 	return usage
 }
@@ -3228,8 +3409,8 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		// the host learns of a refused port 25 packet, with nothing of it
 		settings.NeverLocalSmtpAttempt = deviceLocalSettings.HostedSmtpAttempt
 	}
-	// an app's windows leave a stalled exit in seconds
-	// (app_window_exit_timers.go)
+	// an app's windows leave a stalled exit in seconds while the device's
+	// link delivers (app_window_exit_timers.go)
 	applyAppWindowAckTimeout(settings, deviceLocalSettings)
 	settings.WindowClientStats = deviceLocalSettings.WindowClientStats
 	settings.StrictWindowHandover = deviceLocalSettings.StrictWindowHandover
@@ -3484,8 +3665,10 @@ func (self *DeviceLocal) GetProviderIdentities() *ProviderIdentityList {
 	if multi, ok := remoteUserNatClient.(*connect.RemoteUserNatMultiClient); ok {
 		for _, peerIdentity := range multi.PeerIdentities() {
 			providerIdentities.Add(&ProviderIdentity{
-				ClientId:  newId(peerIdentity.PeerId),
-				PublicKey: bytes.Clone(peerIdentity.PublicKey),
+				ClientId:            newId(peerIdentity.PeerId),
+				PublicKey:           bytes.Clone(peerIdentity.PublicKey),
+				PostQuantumVerified: peerIdentity.IdentityMode == connect.PeerIdentityModeHybrid,
+				PostQuantumKeyHash:  bytes.Clone(peerIdentity.PostQuantumKeyHash),
 			})
 		}
 	}
@@ -3975,7 +4158,7 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 		// (leaving room for the one appended below), then skip anything that
 		// aged out of the duration window. keep [i:] — slicing [:i] instead
 		// would retain exactly the updates that were meant to expire, which
-		// latches a stale Premium/error state forever and grows the slice
+		// latches a stale error state forever and grows the slice
 		// without bound
 		now := time.Now()
 		windowStartTime := now.Add(-self.settings.NetContractStatusDuration)
@@ -4008,9 +4191,6 @@ func (self *DeviceLocal) updateContractStatus(contractStatus *connect.ContractSt
 				// reset the error state
 				netContractStatus.InsufficientBalance = false
 				netContractStatus.NoPermission = false
-			}
-			if contractStatus.Premium {
-				netContractStatus.Premium = true
 			}
 		}
 		// a result that says nothing about the account (setup, reliability, trust,
@@ -6115,6 +6295,7 @@ func (self *DeviceLocal) applyDestination(
 						clientSettings.WebRtcSettings.UseEgressOnlyIceInterfaces =
 							self.settings.WebRtcSettings.UseEgressOnlyIceInterfaces
 						// an app's windows leave a gap-wedged exit in seconds
+						// while the device's link delivers
 						// (app_window_exit_timers.go)
 						applyAppWindowGapTimeout(clientSettings, self.settings)
 						return clientSettings
@@ -6174,6 +6355,11 @@ func (self *DeviceLocal) applyDestination(
 			settings.WindowCarrierCapacity = windowCarrierCapacity
 			settings.Log = self.log
 			settings.LocalDialContextSettings = self.settings.LocalDialContextSettings
+			// the local route's nat shares the device's nat ledger with the
+			// fallback and exit nats (device_local_multi_client_nat.go)
+			settings.LocalUserNatSettings = deviceMultiClientLocalUserNatSettings(
+				self.settings, self.transferMemory, self.log,
+			)
 			settings.DefaultPerformanceProfile = self.installedPerformanceProfile(self.performanceProfile)
 			// smart-routing tier (Phase 1): bake self.routingTier's knobs into
 			// the constructed baseline so a fresh window -- the very first one
@@ -6200,6 +6386,7 @@ func (self *DeviceLocal) applyDestination(
 			}
 			settings.SchedulerPauseDetector = self.settings.SchedulerPauseDetector
 			applyDeviceLocalWindowClientSettings(settings, self.settings)
+			settings.TunnelNat = self.tunnelNat
 			if self.clientSecurityPolicyGenerator != nil {
 				settings.SecurityPolicyGenerator = self.clientSecurityPolicyGenerator
 			}
@@ -6210,6 +6397,7 @@ func (self *DeviceLocal) applyDestination(
 			muxReceive := connect.ReceivePacketFunction(remoteReceive)
 			muxReceivePackets := connect.ReceivePacketsFunction(remoteReceivePackets)
 			var upgradeMux *connect.UpgradeMux
+			var upgradeMuxTunnelNatUnmap func()
 			if self.upgradeMuxSettings != nil {
 				if self.upgradeMuxSettings.Dns != nil {
 					// the device's dns byte budget bounds this mux's
@@ -6232,8 +6420,17 @@ func (self *DeviceLocal) applyDestination(
 				)
 				if err != nil {
 					self.log.Infof("[device]upgrade mux unavailable, passing through: %s\n", err)
+				} else if unmap, err := self.tunnelNat.Map(m.LocalAddresses()); err != nil {
+					// the device's tunnel nat would drop the mux's own
+					// connections
+					self.log.Warningf("[device]upgrade mux tun not held by the tunnel nat, passing through: %s\n", err)
+					m.Close()
+					self.startLifecycleWorkerWithLock(func() {
+						_ = m.WaitForPump(context.Background())
+					})
 				} else {
 					upgradeMux = m
+					upgradeMuxTunnelNatUnmap = unmap
 					// carry the prior mux's learned server names across the rebuild
 					upgradeMux.AdoptServerNames(priorUpgradeMux)
 					muxReceive = m.Receive
@@ -6283,6 +6480,7 @@ func (self *DeviceLocal) applyDestination(
 				// only by the window's readiness (ADBLOCK3RD C2, C7)
 				upgradeMux.SetTunnelReady(tunnelReady.Load)
 				self.upgradeMux = upgradeMux
+				self.upgradeMuxTunnelNatUnmap = upgradeMuxTunnelNatUnmap
 				self.upgradeMuxLiveSettings = self.upgradeMuxSettings
 				// the dns resolver status follows this mux's resolver health
 				self.dnsResolverMuxChangedWithLock(upgradeMux)
@@ -6356,7 +6554,7 @@ func (self *DeviceLocal) applyDestination(
 			// survives reconnects (SetFlowOwnerLookup stores it here for
 			// exactly this moment)
 			if self.flowOwnerLookup != nil {
-				applyFlowOwnerLookup(multi, self.flowOwnerLookup)
+				applyFlowOwnerLookup(multi, self.tunnelNat, self.flowOwnerLookup)
 			}
 			// re-apply the runtime reliability override for the same reason:
 			// the override lives on the multi client, and this is a fresh
@@ -7050,6 +7248,10 @@ func (self *DeviceLocal) close() {
 	if self.networkRetry != nil {
 		self.networkRetry.close()
 	}
+	// the strategy's API answers no longer read into this device's ledger
+	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
+		self.clientStrategy.ReleaseResponseBodyBudget(dial)
+	}
 	// the space's policy no longer follows this device
 	if !self.settings.HostedIncompatible {
 		self.networkSpace.removeDevicePostQuantumEncryption(self)
@@ -7656,6 +7858,12 @@ func (self *DeviceLocal) closeUpgradeMuxWithLock() *connect.UpgradeMux {
 	}
 	self.saveDohServerScoresWithLock(upgradeMux)
 	upgradeMux.Close()
+	// a packet the pump still sends is from an address the device's tunnel
+	// nat no longer holds, which it drops (connect TunnelNat.Egress)
+	if self.upgradeMuxTunnelNatUnmap != nil {
+		self.upgradeMuxTunnelNatUnmap()
+		self.upgradeMuxTunnelNatUnmap = nil
+	}
 	self.upgradeMux = nil
 	self.upgradeMuxLiveSettings = nil
 	// no resolver until the next mux: the status reads unknown
@@ -7946,6 +8154,9 @@ func addConnectPacketStats(out *connect.PacketStats, add *connect.PacketStats) {
 	out.BlockEgressByteCount += add.BlockEgressByteCount
 	out.BlockIngressPacketCount += add.BlockIngressPacketCount
 	out.BlockIngressByteCount += add.BlockIngressByteCount
+	out.TunnelNatUnheldIpv4DropPacketCount += add.TunnelNatUnheldIpv4DropPacketCount
+	out.TunnelNatUnheldIpv6DropPacketCount += add.TunnelNatUnheldIpv6DropPacketCount
+	out.TunnelNatUnheldOtherDropPacketCount += add.TunnelNatUnheldOtherDropPacketCount
 	transportStats := map[connect.TransportType]*connect.PacketStats{}
 	for transportType, stats := range out.TransportStats {
 		if stats == nil {
@@ -8034,6 +8245,10 @@ func packetStatsFlatFromConnect(packetStats *connect.PacketStats) *PacketStats {
 		BlockEgressByteCount:     packetStats.BlockEgressByteCount,
 		BlockIngressPacketCount:  packetStats.BlockIngressPacketCount,
 		BlockIngressByteCount:    packetStats.BlockIngressByteCount,
+
+		TunnelNatUnheldIpv4DropPacketCount:  packetStats.TunnelNatUnheldIpv4DropPacketCount,
+		TunnelNatUnheldIpv6DropPacketCount:  packetStats.TunnelNatUnheldIpv6DropPacketCount,
+		TunnelNatUnheldOtherDropPacketCount: packetStats.TunnelNatUnheldOtherDropPacketCount,
 	}
 }
 
@@ -9834,8 +10049,8 @@ func (self *DeviceLocal) GetControlIpFamilyStatus() string {
 	return GetControlIpFamilyStatus()
 }
 
-// zipWriteEntry writes one entry into an open zip. transform, when non-nil,
-// rewrites the content line by line -- this is how redaction is applied
+// Writes one entry into an open zip. transform, when non-nil, rewrites the
+// content line by line -- this is how redaction is applied
 // without ever holding a whole log file in memory.
 //
 // fi, when non-nil, is the source file's os.FileInfo: the header is built
@@ -9846,6 +10061,27 @@ func (self *DeviceLocal) GetControlIpFamilyStatus() string {
 // time.Now() so they carry a real date rather than zip's 1979 zero-value
 // sentinel.
 func zipWriteEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, transform func(string) string) error {
+	return zipWriteEntrySplit(zipWriter, name, r, fi, transform, bufio.ScanLines)
+}
+
+// zipWriteEntry for a log file, which a process may be writing as it is read:
+// a transformed entry leaves out a last line without a newline. That line was
+// cut off mid-write, and what is left of an id or an email in it matches no
+// mask (client 01234567-89ab-cdef-0123-4567, synthetic.owner@exam).
+func zipWriteLogFileEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, transform func(string) string) error {
+	return zipWriteEntrySplit(zipWriter, name, r, fi, transform, scanCompleteLines)
+}
+
+// bufio.ScanLines without a last line that has no newline.
+func scanCompleteLines(data []byte, atEOF bool) (int, []byte, error) {
+	if atEOF && 0 < len(data) && bytes.IndexByte(data, '\n') < 0 {
+		return len(data), nil, nil
+	}
+	return bufio.ScanLines(data, atEOF)
+}
+
+// zipWriteEntry, transforming the lines that split finds.
+func zipWriteEntrySplit(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileInfo, transform func(string) string, split bufio.SplitFunc) error {
 	var hdr *zip.FileHeader
 	if fi != nil {
 		var err error
@@ -9868,6 +10104,7 @@ func zipWriteEntry(zipWriter *zip.Writer, name string, r io.Reader, fi os.FileIn
 		return err
 	}
 	scanner := bufio.NewScanner(r)
+	scanner.Split(split)
 	// glog caps a message at MaxLogMessageLen = 15000, but a line carrying a
 	// backtrace can exceed the scanner's 64KiB default, and a truncated log is
 	// a misleading one.
@@ -9971,9 +10208,9 @@ func (self *DeviceLocal) installedPerformanceProfile(performanceProfile *Perform
 }
 
 // Holds a Web or Streaming window of a memory-targeted device to the providers
-// the mobile memory policy gives Auto's quality window: 4 at the 24 MiB target,
-// 5 at 32, 10 at 64 (mobileTargetScaledCount). The fewest follows the most
-// down. Today's 2 to 4 and Fixed IP's one fit every target, so only a larger
+// the mobile memory policy gives Auto's quality window: 4 at the 24 MiB target
+// and at iOS's 28, 5 at 32, 10 at 64 (mobileTargetScaledCount). The fewest
+// follows the most down. Today's 2 to 4 and Fixed IP's one fit every target, so only a larger
 // choice (LocalState.SetMaxProviders) is cut. Auto, a desktop and a server
 // keep the profile as it is. Returns the profile itself when nothing is cut.
 func boundPerformanceProfileWindow(

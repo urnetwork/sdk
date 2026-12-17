@@ -348,6 +348,8 @@ func newDeviceLocalProviderWithOverrides(
 		mobileRuntime() || transferMemory != nil,
 		moveDecline,
 	)
+	// the provider's carrier dials take their turn in the device's ledger
+	platformTransportSettings.DialMemoryBudget = transferMemory.dialBudget()
 	platformTransportSettings.AuthorizationClosed = func(cause connect.AuthorizationCloseCause) {
 		if cause != connect.AuthorizationCloseUnavailable {
 			providerApi.RequestJwtRefresh()
@@ -1557,6 +1559,11 @@ func newDeviceClientSettings(
 		}
 	}
 
+	// a caller's own history fetcher is kept as the one the sessions use
+	callerHistoryFetcher := clientSettings.EncryptionSettings != nil &&
+		(clientSettings.EncryptionSettings.NewPeerClientKeyHistoryFetcher != nil ||
+			clientSettings.EncryptionSettings.NewPeerClientKeyHistoryResultFetcher != nil)
+
 	// Install the signed-identity resolver when none is configured. Unlike the
 	// cross-check above this one is enforcing under `EncryptionModeRequired`:
 	// it withholds the session cipher until the contract-supplied identity key
@@ -1565,7 +1572,8 @@ func newDeviceClientSettings(
 	if clientSettings.EncryptionSettings != nil &&
 		clientSettings.EncryptionSettings.NewPeerClientKeyHistoryFetcher == nil {
 		clientSettings.EncryptionSettings.NewPeerClientKeyHistoryFetcher = func(peerId connect.Id) func(context.Context) ([][]byte, error) {
-			url := fmt.Sprintf("%s/key/%s/history", apiUrl, peerId)
+			// asks for registration v2, as connect's own fetchers do
+			url := fmt.Sprintf("%s/key/%s/history?%s", apiUrl, peerId, connect.ClientKeyHistoryRegistrationV2Query)
 			return func(fetchCtx context.Context) ([][]byte, error) {
 				r, err := connect.HttpGetWithStrategy(
 					fetchCtx,
@@ -1582,6 +1590,29 @@ func newDeviceClientSettings(
 				return r.History, nil
 			}
 		}
+	}
+
+	// The same resolver as the whole answer, which a PQ-on client asks to
+	// carry the platform's post-quantum attestation of the history's head,
+	// and the strategy's platform-auth policy, which checks it (G6, connect
+	// PLATFORM-AUTH.md §11). The sessions use it in place of the one above.
+	if clientSettings.EncryptionSettings != nil && !callerHistoryFetcher {
+		clientSettings.EncryptionSettings.NewPeerClientKeyHistoryResultFetcher = connect.NewApiPeerClientKeyHistoryResultFetcher(apiUrl, clientStrategy)
+	}
+	if clientSettings.EncryptionSettings != nil &&
+		clientSettings.EncryptionSettings.PlatformAuthPolicy == nil &&
+		clientStrategy != nil {
+		clientSettings.EncryptionSettings.PlatformAuthPolicy = clientStrategy.PlatformAuthPolicy()
+	}
+
+	// Install the post-quantum identity listing when none is configured, as
+	// connect.NewOperatorClientSettings does: under `EncryptionModeRequired` a
+	// session seals only once it holds the platform's listing for the peer's
+	// Ed25519 key, and checks the post-quantum key listed beside it
+	// (connect/PQ-IDENTITY.md). A failed read is retried, never read as "no key".
+	if clientSettings.EncryptionSettings != nil &&
+		clientSettings.EncryptionSettings.NewPeerClientKeyListingFetcher == nil {
+		clientSettings.EncryptionSettings.NewPeerClientKeyListingFetcher = connect.NewApiPeerClientKeyListingFetcher(apiUrl, clientStrategy)
 	}
 
 	return clientSettings
@@ -1823,7 +1854,7 @@ func (self *deviceLocalProvider) extenderSettings() (*deviceLocalExtenderSetting
 		DnsPrivilegedPort:      self.extenderDnsPrivilegedPort,
 		WebRtcCarrier:          self.extenderWebRtc,
 		SignalingManager:       self.signalingManager,
-		DnsTld:                 connect.DefaultExtenderDnsTld,
+		DnsTld:                 connect.DefaultDnsTld,
 		ApiUrlV4:               networkSpace.GetApiUrlV4(),
 		ApiUrlV6:               networkSpace.GetApiUrlV6(),
 		ApiUrl:                 networkSpace.apiUrl,

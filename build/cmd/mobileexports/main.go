@@ -131,6 +131,10 @@ func allowedMobileOmission(identifier string) bool {
 	if identifier == "DeviceLocal.DialTunnelOnlyContext" {
 		return true
 	}
+	// Hosted tunnel devices use Go netip addresses and an unmap function.
+	if identifier == "DeviceLocal.MapTunnelNatAddresses" {
+		return true
+	}
 
 	if typeName == "DeviceLocalRpc" || typeName == "DeviceProviderIdentities" ||
 		strings.HasPrefix(typeName, "DeviceRemote") ||

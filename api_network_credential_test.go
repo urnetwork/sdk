@@ -439,6 +439,25 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.CreateProxyWgConfigSync(&CreateProxyWgConfigArgs{})
 			return err
 		}},
+		// and giving a proxy a new OpenVPN profile, or revoking its profiles
+		{"CreateProxyOpenVpnProfile", "POST /network/proxy/openvpn-profile", "/network/proxy/openvpn-profile", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*CreateProxyOpenVpnProfileResult]) {
+				api.CreateProxyOpenVpnProfile(&CreateProxyOpenVpnProfileArgs{}, cb)
+			})
+		}},
+		{"CreateProxyOpenVpnProfileSync", "POST /network/proxy/openvpn-profile", "/network/proxy/openvpn-profile", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.CreateProxyOpenVpnProfileSync(&CreateProxyOpenVpnProfileArgs{})
+			return err
+		}},
+		{"RevokeProxyOpenVpnProfiles", "POST /network/proxy/openvpn-profile/revoke", "/network/proxy/openvpn-profile/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*RevokeProxyOpenVpnProfilesResult]) {
+				api.RevokeProxyOpenVpnProfiles(&RevokeProxyOpenVpnProfilesArgs{}, cb)
+			})
+		}},
+		{"RevokeProxyOpenVpnProfilesSync", "POST /network/proxy/openvpn-profile/revoke", "/network/proxy/openvpn-profile/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.RevokeProxyOpenVpnProfilesSync(&RevokeProxyOpenVpnProfilesArgs{})
+			return err
+		}},
 
 		// own-client payout routes: a provider client's subnet wallet. The
 		// server refuses a client token here only for an Embed network, whose
@@ -586,6 +605,9 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"GetNetworkClients", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkClientsResult]) { api.GetNetworkClients(cb) })
+		}},
+		{"GetNetworkClient", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*NetworkClientsResult]) { api.GetNetworkClient(NewId(), cb) })
 		}},
 		{"GetNetworkUser", "GET /network/user", "/network/user", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*GetNetworkUserResult]) { api.GetNetworkUser(cb) })
@@ -880,7 +902,10 @@ func TestEveryApiCallSendsTheCredentialItsRouteNeeds(t *testing.T) {
 
 // A device that an embed backend provisioned holds only its client token. No
 // admin call is sent at all: each fails with ErrNetworkCredentialRequired and
-// never falls back to the client token. Every other call works as before.
+// never falls back to the client token. A keyed call fails with the refusal as
+// it is: nothing was sent, so its operation neither retries it as an unknown
+// outcome nor reports a call that may have taken effect. Every other call
+// works as before.
 func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 	ctx, api, requests := newCredentialRecordingApi(t)
 	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "embed")
@@ -895,6 +920,9 @@ func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 			if c.sends == sendsNetwork {
 				if !errors.Is(err, ErrNetworkCredentialRequired) {
 					t.Fatalf("err = %v, want ErrNetworkCredentialRequired", err)
+				}
+				if errors.Is(err, connect.ErrIdempotentOperationFailed) {
+					t.Fatalf("the refusal before sending was reported as an operation that may have taken effect: %v", err)
 				}
 				if !strings.Contains(err.Error(), method+" "+c.path) {
 					t.Fatalf("the refusal does not name the route: %v", err)

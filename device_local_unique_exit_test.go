@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -13,9 +14,11 @@ import (
 
 // One request the controller made of the fake platform, answered by the test.
 type testingUniqueExitRequest struct {
-	name   string
-	args   *connect.ClientExitArgs
-	answer chan testingUniqueExitAnswer
+	name string
+	args *connect.ClientExitArgs
+	// a rotation's idempotent operation
+	operation *connect.IdempotentOperation
+	answer    chan testingUniqueExitAnswer
 }
 
 type testingUniqueExitAnswer struct {
@@ -33,8 +36,8 @@ func newTestingUniqueExitApi() *testingUniqueExitApi {
 	return &testingUniqueExitApi{requests: make(chan *testingUniqueExitRequest)}
 }
 
-func (self *testingUniqueExitApi) ask(ctx context.Context, name string, args *connect.ClientExitArgs) (*connect.ClientExitResult, error) {
-	request := &testingUniqueExitRequest{name: name, args: args, answer: make(chan testingUniqueExitAnswer, 1)}
+func (self *testingUniqueExitApi) ask(ctx context.Context, name string, args *connect.ClientExitArgs, operation *connect.IdempotentOperation) (*connect.ClientExitResult, error) {
+	request := &testingUniqueExitRequest{name: name, args: args, operation: operation, answer: make(chan testingUniqueExitAnswer, 1)}
 	select {
 	case self.requests <- request:
 	case <-ctx.Done():
@@ -49,19 +52,19 @@ func (self *testingUniqueExitApi) ask(ctx context.Context, name string, args *co
 }
 
 func (self *testingUniqueExitApi) setClientExit(ctx context.Context, args *connect.ClientExitArgs) (*connect.ClientExitResult, error) {
-	return self.ask(ctx, "set", args)
+	return self.ask(ctx, "set", args, nil)
 }
 
 func (self *testingUniqueExitApi) getClientExit(ctx context.Context) (*connect.ClientExitResult, error) {
-	return self.ask(ctx, "get", nil)
+	return self.ask(ctx, "get", nil, nil)
 }
 
-func (self *testingUniqueExitApi) rotateClientExit(ctx context.Context) (*connect.ClientExitResult, error) {
-	return self.ask(ctx, "rotate", nil)
+func (self *testingUniqueExitApi) rotateClientExit(ctx context.Context, operation *connect.IdempotentOperation) (*connect.ClientExitResult, error) {
+	return self.ask(ctx, "rotate", nil, operation)
 }
 
 func (self *testingUniqueExitApi) releaseClientExit(ctx context.Context) (*connect.ClientExitResult, error) {
-	return self.ask(ctx, "release", nil)
+	return self.ask(ctx, "release", nil, nil)
 }
 
 // Waits for the next request, which must be name, and answers it.
@@ -384,6 +387,50 @@ func TestUniqueExitRotate(t *testing.T) {
 
 // Unique IP's status stands over the exit filter's, and outlives a new
 // connection's start over.
+// Each rotate signal the loop takes is one rotation, sent as an idempotent
+// operation of its own. A rotation that failed is never sent again: the loop
+// reads the exit next, and only the next signal rotates again, under a new
+// operation with a new key.
+func TestUniqueExitRotationIsOneOperationPerSignal(t *testing.T) {
+	fixture := newTestingUniqueExit(t, time.Hour, false)
+	// read the exit at once after a failed request
+	fixture.controller.settings.RetryInterval = time.Millisecond
+	want := testingUniqueExitWant()
+	providerClientId := connect.NewId()
+	fixture.controller.update(want)
+	fixture.api.expect(t, "set", &connect.ClientExitResult{Exit: testingClientExit(providerClientId, "assigned")})
+	fixture.expectPinChange(t)
+
+	if !fixture.controller.rotate() {
+		t.Fatal("did not rotate")
+	}
+	var failed *testingUniqueExitRequest
+	select {
+	case failed = <-fixture.api.requests:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the controller did not rotate")
+	}
+	if failed.name != "rotate" || failed.operation == nil {
+		t.Fatalf("the controller asked %s with operation %v, want a rotation with its operation", failed.name, failed.operation)
+	}
+	failed.answer <- testingUniqueExitAnswer{err: errors.New("synthetic transport failure")}
+	// the failed rotation is not sent again
+	fixture.api.expect(t, "get", &connect.ClientExitResult{Exit: testingClientExit(providerClientId, "assigned")})
+
+	if !fixture.controller.rotate() {
+		t.Fatal("did not rotate again")
+	}
+	rotated := connect.NewId()
+	next := fixture.api.expect(t, "rotate", &connect.ClientExitResult{Exit: testingClientExit(rotated, "assigned")})
+	fixture.expectPinChange(t)
+	if next.operation == nil || next.operation == failed.operation || next.operation.Key() == failed.operation.Key() {
+		t.Fatal("the next rotation was sent under the failed rotation's operation")
+	}
+	if pin := fixture.controller.pin(want); pin.providerClientId != rotated {
+		t.Fatalf("rotated: %+v", pin)
+	}
+}
+
 func TestUniqueExitStatusStandsOverTheFilters(t *testing.T) {
 	status := newDeviceLocalExitFilterStatus()
 	generation, _ := status.reset(connect.ExitFilter{ExitClass: connect.ExitClassResidential})

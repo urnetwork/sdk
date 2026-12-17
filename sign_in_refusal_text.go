@@ -21,13 +21,20 @@ package sdk
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
-// a single token: letters, digits and the punctuation of protocol codes
-var signInRefusalCodePattern = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+// a single token: letters, digits and the punctuation of protocol codes.
+// Compiled on first use, as signInRefusalStatusPattern, so neither is carried
+// from init (the ios network extension's memory budget).
+var signInRefusalCodePattern = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+})
 
 // an HTTP status in front of the words
-var signInRefusalStatusPattern = regexp.MustCompile(`^[1-5][0-9][0-9] +`)
+var signInRefusalStatusPattern = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[1-5][0-9][0-9] +`)
+})
 
 // The words a sign-in screen shows for a failed sign-in call, on every app and
 // every path: the email-first discovery, password, code, recovery phrase,
@@ -53,8 +60,8 @@ func SignInErrorText(callError string, refusal string) string {
 // read: the app then shows its own generic line.
 func SignInRefusalText(message string) string {
 	text := strings.TrimSpace(message)
-	text = strings.TrimSpace(signInRefusalStatusPattern.ReplaceAllString(text, ""))
-	if text == "" || signInRefusalCodePattern.MatchString(text) {
+	text = strings.TrimSpace(signInRefusalStatusPattern().ReplaceAllString(text, ""))
+	if text == "" || signInRefusalCodePattern().MatchString(text) {
 		return ""
 	}
 	return text

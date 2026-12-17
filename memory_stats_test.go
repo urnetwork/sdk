@@ -87,6 +87,10 @@ func TestPhysicalFootprintRecorderTracksLatestAndPeak(t *testing.T) {
 }
 
 func TestTrimMemoryDecaysPoolsWithoutShrinkingCapacity(t *testing.T) {
+	// The retained free-list bytes are process-wide.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	const mib = int64(1024 * 1024)
 	connect.ResizeMessagePools(4*mib, 2*mib)
 	connect.ClearMessagePools()
@@ -143,6 +147,11 @@ func TestTrimMemoryDecaysPoolsWithoutShrinkingCapacity(t *testing.T) {
 }
 
 func TestAutomaticTrimSkipsForcedCollectionForTrivialRefill(t *testing.T) {
+	// The retained free-list bytes and the forced collection count are
+	// process-wide.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	const mib = int64(1024 * 1024)
 	connect.ResizeMessagePools(4*mib, 2*mib)
 	connect.ClearMessagePools()

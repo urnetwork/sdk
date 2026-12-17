@@ -27,7 +27,6 @@ import (
 // The tunnel-side source and the destinations. The documentation addresses
 // are public to the security policy and are never sent to.
 var (
-	testing_hostedNeverLocalSourceIp = net.ParseIP("10.0.0.20")
 	// tcp/22, a privileged port the port policy drops
 	testing_hostedNeverLocalDroppedIp = net.ParseIP("203.0.113.22")
 	testing_hostedNeverLocalSmtpIp    = net.ParseIP("198.51.100.25")
@@ -104,9 +103,10 @@ func testing_newHostedNeverLocalDevice(t *testing.T, hosted bool, configure ...f
 	}
 }
 
-// Sends one TCP SYN through the device and answers whether the route took it.
+// Sends one TCP SYN through the device, from the platform tun's address, which
+// the device's tunnel nat holds, and answers whether the route took it.
 func (self *testing_hostedNeverLocalDevice) sendSyn(destinationIp net.IP, destinationPort int) bool {
-	packet := craftIpv4Packet(connect.IpProtocolTcp, testing_hostedNeverLocalSourceIp, 43122, destinationIp, destinationPort, true, nil)
+	packet := craftIpv4Packet(connect.IpProtocolTcp, net.ParseIP(self.device.TunnelLocalAddress()), 43122, destinationIp, destinationPort, true, nil)
 	return self.device.SendPacket(packet, int32(len(packet)))
 }
 

@@ -45,6 +45,10 @@ typedef void (*urnet_auth_email_change_cancel_cb)(void* user_data, const char* r
 void urnet_invoke_auth_email_change_cancel(urnet_auth_email_change_cancel_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_auth_email_change_confirm_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_auth_email_change_confirm(urnet_auth_email_change_confirm_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_auth_email_change_confirm_recheck_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_auth_email_change_confirm_recheck(urnet_auth_email_change_confirm_recheck_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_auth_email_change_recheck_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_auth_email_change_recheck(urnet_auth_email_change_recheck_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_auth_email_change_status_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_auth_email_change_status(urnet_auth_email_change_status_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_auth_login_cb)(void* user_data, const char* result_json, const char* err_param);
@@ -149,6 +153,8 @@ typedef void (*urnet_create_account_wallet_cb)(void* user_data, const char* resu
 void urnet_invoke_create_account_wallet(urnet_create_account_wallet_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_create_api_key_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_create_api_key(urnet_create_api_key_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_create_proxy_open_vpn_profile_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_create_proxy_open_vpn_profile(urnet_create_proxy_open_vpn_profile_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_create_proxy_wg_config_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_create_proxy_wg_config(urnet_create_proxy_wg_config_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_crypto_invoice_cb)(void* user_data);
@@ -335,6 +341,8 @@ typedef void (*urnet_peers_cb)(void* user_data, const char* peers_json);
 void urnet_invoke_peers(urnet_peers_cb cb, void* user_data, const char* peers_json);
 typedef void (*urnet_performance_profile_change_cb)(void* user_data, const char* performance_profile_json);
 void urnet_invoke_performance_profile_change(urnet_performance_profile_change_cb cb, void* user_data, const char* performance_profile_json);
+typedef int64_t (*urnet_physical_footprint_source_cb)(void* user_data);
+int64_t urnet_invoke_physical_footprint_source(urnet_physical_footprint_source_cb cb, void* user_data);
 typedef void (*urnet_points_leaderboard_cb)(void* user_data);
 void urnet_invoke_points_leaderboard(urnet_points_leaderboard_cb cb, void* user_data);
 typedef void (*urnet_post_quantum_identity_cb)(void* user_data);
@@ -409,6 +417,8 @@ typedef void (*urnet_remove_network_client_cb)(void* user_data, const char* resu
 void urnet_invoke_remove_network_client(urnet_remove_network_client_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_remove_wallet_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_remove_wallet(urnet_remove_wallet_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_revoke_proxy_open_vpn_profiles_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_revoke_proxy_open_vpn_profiles(urnet_revoke_proxy_open_vpn_profiles_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_rotate_proxy_exit_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_rotate_proxy_exit(urnet_rotate_proxy_exit_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_route_local_change_cb)(void* user_data, bool route_local);
@@ -509,6 +519,8 @@ typedef void (*urnet_sn_wallet_disconnect_cb)(void* user_data, const char* resul
 void urnet_invoke_sn_wallet_disconnect(urnet_sn_wallet_disconnect_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sn_wallet_disconnect_code_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_sn_wallet_disconnect_code(urnet_sn_wallet_disconnect_code_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_sn_wallet_disconnect_recheck_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_sn_wallet_disconnect_recheck(urnet_sn_wallet_disconnect_recheck_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_solana_payment_intent_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_solana_payment_intent(urnet_solana_payment_intent_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_stripe_create_checkout_session_cb)(void* user_data, const char* result_json, const char* err_param);

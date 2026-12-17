@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Local state for the UR protocol layer. Everything is per network space,
@@ -23,7 +24,12 @@ const (
 	snArtifactMode = 0700
 )
 
-var snHexRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+// A sha-256 in lower case hex, compiled on first use: a process that never
+// reads an sn artifact does not carry it from init (the ios network
+// extension's memory budget).
+var snHexRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[0-9a-f]{64}$`)
+})
 
 func (self *LocalState) snPath(name string) string {
 	return filepath.Join(self.localStorageDir, name)
@@ -125,7 +131,7 @@ func (self *LocalState) setSnClaimTxHash(epoch int64, txHash string) error {
 }
 
 func (self *LocalState) getSnArtifact(hashHex string) []byte {
-	if !snHexRe.MatchString(hashHex) {
+	if !snHexRe().MatchString(hashHex) {
 		return nil
 	}
 	b, err := os.ReadFile(filepath.Join(self.snPath(snArtifactDir), hashHex+".json"))
@@ -136,7 +142,7 @@ func (self *LocalState) getSnArtifact(hashHex string) []byte {
 }
 
 func (self *LocalState) setSnArtifact(hashHex string, raw []byte) error {
-	if !snHexRe.MatchString(hashHex) {
+	if !snHexRe().MatchString(hashHex) {
 		return errors.New("invalid artifact hash")
 	}
 	dir := self.snPath(snArtifactDir)

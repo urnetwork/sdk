@@ -52,8 +52,19 @@ const (
 	ProductUpdatesEmailErrorRateLimited = "rate_limited"
 	// the network signs in with an email, and product updates go there
 	ProductUpdatesEmailErrorEmailLogin = "email_login"
-	// the change did not reach the server; nothing changed
+	// the change failed; nothing changed
 	ProductUpdatesEmailErrorFailed = "failed"
+	// the view controller's only: the change's outcome is unknown, and the
+	// preferences read after it did not show it, so the row shows what the
+	// server keeps ("couldn't confirm the change"); ApiErrorKindOutcomeUnknown
+	ProductUpdatesEmailErrorOutcomeUnknown = "outcome_unknown"
+	// the view controller's only: the change was refused before it was sent,
+	// for want of the network credential; nothing changed, and the person
+	// signs in again (ApiErrorKindNotSent)
+	ProductUpdatesEmailErrorNotSent = "not_sent"
+	// the view controller's only: the server could not take the change now;
+	// nothing changed, and a try in a moment can (ApiErrorKindRetryShortly)
+	ProductUpdatesEmailErrorRetryShortly = "retry_shortly"
 )
 
 // The longest address (RFC 5321's path limit, less the brackets) and the

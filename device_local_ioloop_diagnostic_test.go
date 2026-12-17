@@ -44,8 +44,13 @@ type ioLoopDiagnosticNativeFixture struct {
 
 // Reuse the qualified actual route and message-pool contract. Stream EOF is used
 // only to join an unobserved closer; those cases offer exactly one synthetic byte.
+// The root reconciliation reads process-wide pool counters, so each caller
+// starts with runIsolatedLoadTest and owns its process.
 func newIoLoopDiagnosticNativeFixture(t *testing.T) *ioLoopDiagnosticNativeFixture {
 	t.Helper()
+	if os.Getenv(isolatedLoadTestEnv) != t.Name() {
+		t.Fatal("io loop diagnostic pool custody needs its own process: start the test with runIsolatedLoadTest")
+	}
 	connect.MessagePoolReturn(connect.MessagePoolGet(60))
 	previous := connect.SetMessagePoolViolationHandler(func(err error, stack []byte) {
 		t.Errorf("diagnostic native pool violation: %v\n%s", err, stack)
@@ -178,6 +183,9 @@ func ioLoopDiagnosticScalarSlotForTest(session *IoLoopDiagnosticSession) *ioLoop
 }
 
 func TestIoLoopDiagnosticDefaultConstructorRemainsOff(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	fixture := newIoLoopDiagnosticNativeFixture(t)
 	loop := fixture.add(t, nil, false, 0x41)
 	if loop.observation != nil {
@@ -187,6 +195,9 @@ func TestIoLoopDiagnosticDefaultConstructorRemainsOff(t *testing.T) {
 }
 
 func TestIoLoopDiagnosticSessionRetainsReplacementLoops(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	fixture := newIoLoopDiagnosticNativeFixture(t)
 	session := NewIoLoopDiagnosticSession()
 	first := fixture.add(t, session, true, 0x41)
@@ -211,6 +222,9 @@ func TestIoLoopDiagnosticSessionRetainsReplacementLoops(t *testing.T) {
 }
 
 func TestIoLoopDiagnosticOverflowKeepsTrafficUnobserved(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	fixture := newIoLoopDiagnosticNativeFixture(t)
 	session := NewIoLoopDiagnosticSession()
 	for index := 0; index < ioLoopDiagnosticCapacity; index++ {
@@ -233,6 +247,9 @@ func TestIoLoopDiagnosticOverflowKeepsTrafficUnobserved(t *testing.T) {
 }
 
 func TestIoLoopDiagnosticSealJoinsRunAndFd(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	fixture := newIoLoopDiagnosticNativeFixture(t)
 	entered := make(chan struct{})
 	release := make(chan struct{})
@@ -325,6 +342,9 @@ func TestIoLoopDiagnosticSharedDeadlineRetainsPendingUnknown(t *testing.T) {
 }
 
 func TestIoLoopDiagnosticClosedSessionRefusesObservation(t *testing.T) {
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	fixture := newIoLoopDiagnosticNativeFixture(t)
 	session := NewIoLoopDiagnosticSession()
 	first := fixture.add(t, session, true, 0x41)

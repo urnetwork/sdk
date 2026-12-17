@@ -308,15 +308,22 @@ func snHttpNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }
 
-// snHttpGet reads a public document with a plain http client; what names the
-// document in the error for a status other than 2xx (snHttpStatusError).
+// snHttpGet reads a public document without credentials; what names the
+// document in the error for a status other than 2xx (snHttpStatusError). The
+// documents come from the operator's api host, so a native build dials it
+// outside this process's tunnel (snHttpClient).
 func snHttpGet(ctx context.Context, url string, what string) ([]byte, error) {
+	client, release := snHttpClient()
+	defer release()
+	return snHttpGetWithClient(ctx, client, url, what)
+}
+
+func snHttpGetWithClient(ctx context.Context, client *http.Client, url string, what string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	client := &http.Client{Timeout: snArtifactFetchTimeout}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err

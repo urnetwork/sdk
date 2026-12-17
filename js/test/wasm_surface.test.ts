@@ -538,3 +538,61 @@ test("dns resolver declarations match WASM runtime keys", () => {
     assert.match(deviceRuntime, new RegExp(`"${field}"\\s*:\\s*`), field);
   }
 });
+
+// The sdk's reading of a failure it rejects with (api_error.go, sdk
+// api_error_kind.go): main.go sets the two globals, the loader hands them to
+// URNetwork.apiErrorKindFor and apiErrorRetryAfterMillisFor, and the kinds
+// the page names are the sdk's own.
+test("api error kind declarations match WASM runtime keys", () => {
+  const runtime = source("../main.go");
+  const loader = source("../src/loader.ts");
+  const index = source("../src/index.ts");
+  const declarations = source("../src/types.ts");
+  for (const name of ["URnetworkApiErrorKindFor", "URnetworkApiErrorRetryAfterMillisFor"]) {
+    assert.match(runtime, new RegExp(`js\\.Global\\(\\)\\.Set\\("${name}"`), name);
+    assert.match(loader, new RegExp(`\\b${name}: any;`), name);
+    assert.match(loader, new RegExp(`\\b${name}: runtimeGlobal\\.${name},`), name);
+    assert.match(index, new RegExp(`const \\{ ${name} \\} = getWasmGlobals\\(\\)`), name);
+  }
+  assert.match(index, /\bapiErrorKindFor\(error: unknown\)/);
+  assert.match(index, /\bapiErrorRetryAfterMillisFor\(error: unknown\)/);
+
+  const apiError = source("../api_error.go");
+  assert.match(apiError, /jsApiErrorKindKey\s+= "apiErrorKind"/);
+  assert.match(apiError, /jsApiErrorRetryAfterMillisKey\s+= "retryAfterMillis"/);
+
+  // Release preparation moves the Go SDK to the major-version directory
+  // named by the JS module's dependency.
+  const sdkMajor = source("../go.mod").match(/^\s*github\.com\/urnetwork\/sdk\/(v\d+)\s+/m)?.[1];
+  const sdkSource = sdkMajor ? `../../${sdkMajor}/api_error_kind.go` : "../../api_error_kind.go";
+  const goKinds = [...source(sdkSource).matchAll(/^\tApiErrorKind\w+\s+=\s+"(\w+)"$/gm)]
+    .map((match) => match[1])
+    .sort();
+  const union = source("../src/api_error_kind.ts").match(/export type ApiErrorKind = ([^;]+);/)?.[1] || "";
+  const tsKinds = [...union.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
+  assert.equal(goKinds.length, 6);
+  assert.deepEqual(tsKinds, goKinds);
+});
+
+// The account changes that re-check what they did, on the account host
+// (SDK-W3): account_host.go registers each, and src/types.ts declares it.
+test("account host re-check declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../account_host.go");
+  const host = declarations.match(/export interface AccountHost\b[\s\S]*?\n}/)?.[0] || "";
+  for (const method of [
+    "authEmailChangeAndRecheck",
+    "authEmailChangeConfirmAndRecheck",
+    "authEmailChangeStatus",
+    "authEmailChangeCancel",
+    "snWalletDisconnectCode",
+    "snWalletDisconnectAndRecheck",
+  ]) {
+    assert.match(host, new RegExp(`\\b${method}\\s*\\(`), method);
+    assert.match(runtime, new RegExp(`m\\["${method}"\\]`), method);
+  }
+  for (const field of ["outcome", "result", "error_kind", "retry_after_millis"]) {
+    const recheck = declarations.match(/export interface Recheck<R>[\s\S]*?\n}/)?.[0] || "";
+    assert.match(recheck, new RegExp(`\\b${field}\\??\\s*:`), field);
+  }
+});

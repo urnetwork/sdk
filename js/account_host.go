@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"syscall/js"
 
 	"github.com/urnetwork/connect"
@@ -229,6 +230,21 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 			api.GetNetworkReliability(sdk.GetNetworkReliabilityCallback(cb))
 		})
 	})
+	// reliabilityChartOf(window, bucketCount?): synchronous; how the
+	// reliability_window of a getNetworkReliability answer draws
+	// (ReliabilityChart): its newest bucketCount buckets, all of them when the
+	// count is absent or 0. No window draws nothing; null for a window that
+	// does not read
+	m["reliabilityChartOf"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		var window *sdk.ReliabilityWindow
+		if 0 < len(args) && !args[0].IsNull() && !args[0].IsUndefined() {
+			window = &sdk.ReliabilityWindow{}
+			if err := json.Unmarshal([]byte(js.Global().Get("JSON").Call("stringify", args[0]).String()), window); err != nil {
+				return js.Null()
+			}
+		}
+		return jsJson(sdk.ReliabilityChartOfLast(window, int(int64Arg(args, 1))))
+	})
 	m["getNetworkRedeemedBalanceCodes"] = promiseMethod(func(args []js.Value) js.Value {
 		return apiPromise(func(cb connect.ApiCallback[*sdk.GetNetworkRedeemedBalanceCodesResult]) {
 			api.GetNetworkRedeemedBalanceCodes(sdk.GetNetworkRedeemedBalanceCodesCallback(cb))
@@ -397,6 +413,60 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 	m["snNetworkConsentStatus"] = promiseMethod(func(args []js.Value) js.Value {
 		return apiPromise(func(cb connect.ApiCallback[*sdk.SnNetworkConsentStatus]) {
 			api.SnNetworkConsentStatus(sdk.SnNetworkConsentStatusCallback(cb))
+		})
+	})
+
+	// ----- account changes that re-check what they did (sdk api_recheck.go) -----
+	// Each AndRecheck resolves { outcome, result?, error_kind?,
+	// retry_after_millis? } with outcome "done" | "not_done" |
+	// "outcome_unknown", and never rejects for a failed call: error_kind is
+	// its kind (SDK-W3). The flows' other calls are plain.
+
+	// authEmailChangeAndRecheck(newEmail): asks for the change, and when its
+	// answer was lost reads the waiting change: done when it waits for
+	// newEmail, with its addresses in result
+	m["authEmailChangeAndRecheck"] = promiseMethod(func(args []js.Value) js.Value {
+		newEmail := stringArg(args, 0)
+		return apiPromise(func(cb connect.ApiCallback[*sdk.AuthEmailChangeRecheck]) {
+			api.AuthEmailChangeAndRecheck(&sdk.AuthEmailChangeArgs{NewEmail: newEmail}, sdk.AuthEmailChangeRecheckCallback(cb))
+		})
+	})
+	// authEmailChangeConfirmAndRecheck(currentCode, newCode, newEmail): "" for
+	// a code not entered; newEmail is the address the change is to, which
+	// tells a completed change from an ended one
+	m["authEmailChangeConfirmAndRecheck"] = promiseMethod(func(args []js.Value) js.Value {
+		confirmArgs := &sdk.AuthEmailChangeConfirmArgs{CurrentCode: stringArg(args, 0), NewCode: stringArg(args, 1)}
+		newEmail := stringArg(args, 2)
+		return apiPromise(func(cb connect.ApiCallback[*sdk.AuthEmailChangeConfirmRecheck]) {
+			api.AuthEmailChangeConfirmAndRecheck(confirmArgs, newEmail, sdk.AuthEmailChangeConfirmRecheckCallback(cb))
+		})
+	})
+	// authEmailChangeStatus(): the account's waiting email change
+	m["authEmailChangeStatus"] = promiseMethod(func(args []js.Value) js.Value {
+		return apiPromise(func(cb connect.ApiCallback[*sdk.AuthEmailChangeStatusResult]) {
+			api.AuthEmailChangeStatus(sdk.AuthEmailChangeStatusCallback(cb))
+		})
+	})
+	// authEmailChangeCancel(): ends the waiting change; its codes stop working
+	m["authEmailChangeCancel"] = promiseMethod(func(args []js.Value) js.Value {
+		return apiPromise(func(cb connect.ApiCallback[*sdk.AuthEmailChangeCancelResult]) {
+			api.AuthEmailChangeCancel(sdk.AuthEmailChangeCancelCallback(cb))
+		})
+	})
+	// snWalletDisconnectCode(): emails the code that confirms the disconnect;
+	// a new code replaces the last one
+	m["snWalletDisconnectCode"] = promiseMethod(func(args []js.Value) js.Value {
+		return apiPromise(func(cb connect.ApiCallback[*sdk.SnWalletDisconnectCodeResult]) {
+			api.SnWalletDisconnectCode(sdk.SnWalletDisconnectCodeCallback(cb))
+		})
+	})
+	// snWalletDisconnectAndRecheck(code): disconnects the payout wallet, and
+	// when its answer was lost reads the wallets: done when none is left to
+	// disconnect
+	m["snWalletDisconnectAndRecheck"] = promiseMethod(func(args []js.Value) js.Value {
+		code := stringArg(args, 0)
+		return apiPromise(func(cb connect.ApiCallback[*sdk.SnWalletDisconnectRecheck]) {
+			api.SnWalletDisconnectAndRecheck(code, sdk.SnWalletDisconnectRecheckCallback(cb))
 		})
 	})
 

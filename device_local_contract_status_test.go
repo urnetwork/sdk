@@ -37,33 +37,32 @@ func testing_contractStatusUpdateCount(device *DeviceLocal) int {
 }
 
 // TestDeviceLocalContractStatusWindowExpires asserts the summarized status is
-// built only from updates inside the window: a premium status must stop being
-// reported once it ages out. The window trim previously kept exactly the
-// expired updates (slicing [:i] instead of [i:]), which latched Premium on for
-// the life of the device.
+// built only from updates inside the window. The window trim previously kept
+// exactly the expired updates (slicing [:i] instead of [i:]), which latched a
+// stale state for the life of the device. A healthy update resets the summary
+// whatever the window still holds, so it cannot show an expired refusal the
+// trim kept; a refusal of the other kind can, since the summary visits every
+// update the trim kept.
 func TestDeviceLocalContractStatusWindowExpires(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		device := newContractErrorLogDevice(connect.NewNoopLogger())
+		// past the window on the bubble's clock
+		ageOut := 2 * device.settings.NetContractStatusDuration
 
-	duration := 200 * time.Millisecond
-	device := testing_newContractStatusDevice(ctx, t, 10, duration)
-	defer device.Close()
+		device.updateContractStatus(testingContractErrorStatus(protocol.ContractError_InsufficientBalance))
+		connect.AssertEqual(t, true, device.GetContractStatus().InsufficientBalance)
 
-	device.updateContractStatus(&connect.ContractStatus{Premium: true})
-	connect.AssertEqual(t, true, device.GetContractStatus().Premium)
-
-	// age the premium update out of the window, then report a non-premium
-	// status: the expired update must no longer contribute
-	select {
-	case <-time.After(2 * duration):
-	}
-	device.updateContractStatus(&connect.ContractStatus{Premium: false})
-
-	if device.GetContractStatus().Premium {
-		t.Fatalf("premium latched on after the update aged out of the window")
-	}
-	// only the in-window update is retained
-	connect.AssertEqual(t, 1, testing_contractStatusUpdateCount(device))
+		// the refusal ages out of the window, then the other refusal arrives
+		time.Sleep(ageOut)
+		device.updateContractStatus(testingContractErrorStatus(protocol.ContractError_NoPermission))
+		contractStatus := device.GetContractStatus()
+		if contractStatus.InsufficientBalance {
+			t.Fatalf("an insufficient balance refusal latched on after it aged out of the window")
+		}
+		connect.AssertEqual(t, true, contractStatus.NoPermission)
+		// only the in-window update is retained
+		connect.AssertEqual(t, 1, testing_contractStatusUpdateCount(device))
+	})
 }
 
 // TestDeviceLocalContractStatusWindowBounded asserts the retained window is
@@ -79,7 +78,7 @@ func TestDeviceLocalContractStatusWindowBounded(t *testing.T) {
 
 	// a burst well inside the duration window: the count bound is what trims
 	for range 50 {
-		device.updateContractStatus(&connect.ContractStatus{Premium: false})
+		device.updateContractStatus(&connect.ContractStatus{})
 	}
 	if got := testing_contractStatusUpdateCount(device); count < got {
 		t.Fatalf("retained %d contract status updates, want at most %d", got, count)
