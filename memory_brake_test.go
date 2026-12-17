@@ -261,7 +261,8 @@ func TestMemoryBrakeIsOnByDefaultOnlyOnIos(t *testing.T) {
 
 // The device builds its brake over its own transfer root: a footprint the
 // host reports at the threshold halves that root, and nothing else of the
-// device changes. A device whose settings leave the brake off has none.
+// device changes. A device whose settings leave the brake and its startup
+// window off has none.
 func TestDeviceLocalMemoryBrakeShrinksTheDevicesOwnRoot(t *testing.T) {
 	fixture := testingAuthClientShapeSpace(t)
 	settings := defaultDeviceLocalSettingsWithMemoryTargetForPlatform(32*memoryBrakeTestMib, "ios")
@@ -309,9 +310,10 @@ func TestDeviceLocalMemoryBrakeShrinksTheDevicesOwnRoot(t *testing.T) {
 	plain.HostedIncompatible = true
 	plain.AllowProvider = false
 	plain.DisableLogging = true
+	plain.memoryBrake.StartupDuration = 0
 	unbraked := newSettingsOwnershipDevice(t, fixture, plain, true)
 	if unbraked.memoryBrake != nil {
-		t.Fatal("a device whose settings leave the brake off built one")
+		t.Fatal("a device whose settings leave the brake and its startup window off built one")
 	}
 	unbraked.SetPhysicalFootprintSource(source)
 }

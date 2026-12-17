@@ -451,7 +451,8 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	return &DeviceLocalSettings{
 		MemoryTargetByteCount: memoryTargetByteCount,
 		LowMemoryProfile:      lowMemoryProfile,
-		// off until a platform's defaults engage it
+		// the steady brake off until a platform's defaults engage it; the
+		// startup window on for every platform
 		memoryBrake: defaultMemoryBrakeSettings(),
 		// the steady-memory gate has not failed: the limited window follows
 		// connect's fraction (D11.5; set 1 here if it fails)
@@ -759,6 +760,12 @@ type DeviceLocalSettings struct {
 	// Constructor seams observe admission ordering without creating a client.
 	testingBeforePeerPinStoreAdmission func(*deviceLocalTransferMemory)
 	testingBeforeProviderConstruction  func()
+	// Called on the memory brake's goroutine after each of its samples, with
+	// the sample and the transfer root's total after it.
+	testingMemoryBrakeSampled func(sample memoryBrakeSample, rootTotalByteCount ByteCount)
+	// In place of runtime/metrics, the process's Go total and Go soft limit
+	// the memory brake reads (memoryBrake.readProcessMemory).
+	testingProcessMemory func() (totalByteCount ByteCount, softLimitByteCount ByteCount)
 	// testingAfterRpcStart, when set, runs on the constructor's goroutine just
 	// after the device starts its rpc manager, the first moment a remote can
 	// call the device. A test lands a remote's call there; production never
@@ -825,10 +832,12 @@ type DeviceLocalSettings struct {
 	SendSequenceMemoryByteCount int64 `json:"-"`
 	// The memory brake (memory_brake.go), a backstop on the process's
 	// footprint: past a threshold the transfer root shrinks until the
-	// footprint falls again. Off by default; the iOS defaults engage it
-	// (applyIosDeviceLocalSettings). Nil is off. The sdk's own: neither the C
-	// ABI nor the mobile bindings carry it (the brake settings are Go-only,
-	// owner 2026-12-15).
+	// footprint falls again. The steady brake is off by default; the iOS
+	// defaults engage it (applyIosDeviceLocalSettings). Its startup window,
+	// the first 30 s with fast samples, lines and a root cap sized from the
+	// process's Go soft limit, is on for every platform. Nil is off. The sdk's
+	// own: neither the C ABI nor the mobile bindings carry it (the brake
+	// settings are Go-only, owner 2026-12-15).
 	memoryBrake *memoryBrakeSettings
 	// The most clients the limited window holds under the low-memory policy
 	// (server FP2-PROTOCOL.md §7.4, D11.5). The steady-memory gate decides it
@@ -2369,7 +2378,8 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 	transferMemory := newDeviceLocalTransferMemoryForPlatform(settings, settings.LowMemoryProfile)
 	configureDeviceLocalClientMemoryForPlatform(settings, transferMemory, settings.LowMemoryProfile)
-	// the footprint backstop over the root this device owns (memory_brake.go)
+	// the footprint backstop over the root this device owns, with its
+	// startup window (memory_brake.go)
 	var memoryBrake *memoryBrake
 	if transferMemory != nil {
 		memoryBrake = newMemoryBrake(settings.memoryBrake, log, transferMemory.root, func(byteCount int64) {
@@ -2377,6 +2387,22 @@ func newDeviceLocalWithOverridesForPlatform(
 			// RecordExtensionPhysicalFootprint feeds them
 			recordMobilePhysicalFootprint(byteCount)
 		})
+	}
+	if memoryBrake != nil {
+		// the startup headroom's untracked memory is the Go total less what
+		// the device's own ledgers hold (memory_brake_headroom.go)
+		root, dial := transferMemory.root, transferMemory.dial
+		memoryBrake.chargedByteCount = func() ByteCount {
+			charged := root.UsedByteCount() + dnsMemoryTarget.Used() + platformTransportBudget.Stats().UsedByteCount
+			if dial != nil {
+				charged += dial.UsedByteCount()
+			}
+			return charged
+		}
+		memoryBrake.testingSampled = settings.testingMemoryBrakeSampled
+		if settings.testingProcessMemory != nil {
+			memoryBrake.processMemory = settings.testingProcessMemory
+		}
 	}
 	if settings.testingBeforePeerPinStoreAdmission != nil {
 		settings.testingBeforePeerPinStoreAdmission(transferMemory)

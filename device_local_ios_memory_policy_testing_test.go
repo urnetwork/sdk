@@ -116,10 +116,12 @@ func TestIosMemoryPolicyForTestingIsOffByDefaultAndOnlyForAndroid(t *testing.T) 
 	settings.DisableLogging = true
 	device := newSettingsOwnershipDevice(t, fixture, settings, true)
 	_, clientShare, _, providerShare := deviceMemoryShares(device.settings)
-	if device.transferMemory.dialBudget() != nil || device.memoryBrake != nil ||
+	// every platform's brake has its startup window (memory_brake.go); the
+	// switch adds the steady footprint threshold
+	if device.transferMemory.dialBudget() != nil || device.memoryBrake == nil || device.memoryBrake.settings.enabled() ||
 		deviceRuntimeReserveByteCount(device.settings) != 0 ||
 		device.transferMemory.root.TotalByteCount() != clientShare+providerShare {
-		t.Fatal("an android device without the switch built a connect ledger, a brake or a runtime reserve")
+		t.Fatal("an android device without the switch built a connect ledger, a steady brake or a runtime reserve")
 	}
 
 	for _, goos := range []string{"ios", "darwin", "windows", "linux"} {

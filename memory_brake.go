@@ -1,6 +1,7 @@
 package sdk
 
-// The memory brake: a footprint backstop (owner 2026-12-15).
+// The memory brake: a footprint backstop (owner 2026-12-15), with a fast
+// startup window (owner 2026-12-17).
 //
 // The iOS packet tunnel is killed near a 50-MiB phys_footprint, and some of
 // what reaches the kill is memory no Go budget sees: native memory beside the
@@ -24,13 +25,36 @@ package sdk
 // stay at or below ReleaseByteCount. A sample at or above EngageByteCount
 // engages it again from wherever it is.
 //
-// The sample is a cheap kernel read through the host: no ReadMemStats, and no
-// log line. Only a change of the brake's state logs a line.
+// The startup window. A tunnel start is the burst the steady brake misses:
+// the OS hands the new process every flow it held while the tunnel started,
+// and the owner's phone (2026-12-17, build 2026.12.16-1126789500) went from a
+// Go total of 29-31 MB at tunnel-started to the 50-MB kill in 0.2-0.4 s,
+// about 16 MB in 0.3 s, between two of the steady brake's 250-ms samples and
+// below its 42-MiB threshold. For StartupDuration after the device's
+// construction, while the process has a Go soft limit (SetMemoryLimit, the
+// memory budget every host sets), the brake samples every
+// StartupSampleInterval and engages on either of two lines sized from that
+// limit: the process's Go total (runtime/metrics, total less released) at
+// StartupGoTotalEngageFraction of it, or the footprint at
+// StartupFootprintEngageFraction of it. Where the host gives no footprint the
+// Go total stands in for it. The window also caps the root at the measured
+// headroom (memory_brake_headroom.go). After the window the brake is the
+// steady one above, with its own thresholds, as before; a brake the window
+// engaged releases by them, and with none, at its first quiet sample.
+//
+// Every platform runs the same rule; only the budget differs. A process
+// without a Go soft limit has no window, and a device whose settings have no
+// steady threshold stops sampling when its window ends.
+//
+// The sample is a cheap read: the host's kernel read, and runtime/metrics in
+// the window. No ReadMemStats, and no log line. Only a change of the brake's
+// state, and the end of a window that cut the root, log a line.
 
 import (
 	"context"
 	"encoding/json"
 	"math"
+	"runtime/metrics"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -38,14 +62,16 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// Tunes the device's memory brake. The defaults leave it off: a platform
-// engages it with a footprint threshold (applyIosDeviceLocalSettings). The
-// sdk's own, unexported, so neither the C ABI nor the mobile bindings carry it
-// (the brake settings are Go-only, owner 2026-12-15); a host gives the brake
-// only its footprint source (DeviceLocal.SetPhysicalFootprintSource).
+// Tunes the device's memory brake. The steady brake's defaults leave it off:
+// a platform engages it with a footprint threshold
+// (applyIosDeviceLocalSettings). The startup window's defaults are on for
+// every platform, sized from the process's Go soft limit. The sdk's own,
+// unexported, so neither the C ABI nor the mobile bindings carry it (the brake
+// settings are Go-only, owner 2026-12-15); a host gives the brake only its
+// footprint source (DeviceLocal.SetPhysicalFootprintSource).
 type memoryBrakeSettings struct {
 	// A sampled footprint at or above this engages the brake. Non-positive
-	// turns the brake off.
+	// turns the steady brake off.
 	EngageByteCount ByteCount
 	// The footprint every sample must stay at or below, for ReleaseHold,
 	// before the brake releases. Below EngageByteCount, so a footprint near
@@ -57,10 +83,10 @@ type memoryBrakeSettings struct {
 	// bursts that reach the threshold. Non-positive releases at the first
 	// sample at or below ReleaseByteCount.
 	ReleaseHold time.Duration
-	// How often the brake samples the footprint. 250 ms (4 Hz): a burst that
-	// would cross the 8 MiB between the iOS threshold and the kill must
-	// allocate it within one interval to get past the brake. Non-positive
-	// turns the brake off.
+	// How often the steady brake samples the footprint. 250 ms (4 Hz): a
+	// burst that would cross the 8 MiB between the iOS threshold and the kill
+	// must allocate it within one interval to get past the brake.
+	// Non-positive turns the steady brake off.
 	SampleInterval time.Duration
 	// The share of its total the transfer root keeps while the brake is
 	// engaged. Half. Outside (0, 1] the root keeps its total.
@@ -72,29 +98,109 @@ type memoryBrakeSettings struct {
 	// The least time between two restore steps, during which every sample
 	// must stay at or below ReleaseByteCount. 2 s.
 	RestoreStepInterval time.Duration
+
+	// How long after the device's construction its startup window lasts.
+	// 30 s: the phone's kills came 0.2-0.4 s after tunnel-started, about 1.5
+	// s after construction, and the held flows' own retries (a stub
+	// resolver's at 1 and 3 s, a TCP SYN's at 1, 3, 7 and 15 s) are over by
+	// then. A fixed time rather than "until stable": a phone whose steady Go
+	// total sits at its soft limit would never be stable, and the window's
+	// root cap would then hold for good. Non-positive: no window.
+	StartupDuration time.Duration
+	// How often the brake samples during the startup window. 50 ms: the
+	// phone's start burst rose about 2.7 MB in 50 ms, where 250 ms let 13
+	// MB pass between two samples. Non-positive: no window.
+	StartupSampleInterval time.Duration
+	// During the startup window, a process Go total at or above this share
+	// of the Go soft limit engages the brake. 1: past its soft limit the
+	// burst is outrunning the collector. Non-positive: the Go total never
+	// engages it.
+	StartupGoTotalEngageFraction float64
+	// During the startup window, the share of the soft limit the Go total
+	// must stay at or below to count as quiet. 7/8, the steady brake's gap of
+	// an eighth of the 32-MiB budget (42 to 38 MiB).
+	StartupGoTotalReleaseFraction float64
+	// During the startup window, a footprint at or above this share of the
+	// Go soft limit engages the brake, beside EngageByteCount. 9/8, 36 MiB at
+	// the iOS tunnel's 32: the footprint ran 1-3 MiB above the Go total at
+	// tunnel-started, so this catches memory beside the Go heap, and leaves
+	// 14 MiB below the iOS kill where the steady threshold leaves 8.
+	// Non-positive: only EngageByteCount.
+	StartupFootprintEngageFraction float64
+	// During the startup window, the share of the soft limit the footprint
+	// must stay at or below to count as quiet. 1, an eighth below the line.
+	StartupFootprintReleaseFraction float64
+
+	// During the startup window, how often at most the root's measured
+	// headroom (memory_brake_headroom.go) raises the root's admissible total.
+	// A sample that lowers it applies at once, so a rise waits this long
+	// and a fall none. 100 ms. Non-positive: every sample.
+	HeadroomInterval time.Duration
+	// The share of the Go soft limit the headroom leaves free below it, for
+	// what grows outside the ledgers between two samples and the collector's
+	// lag. 1/16, 2 MiB at 32. Outside [0, 1): no headroom cap.
+	HeadroomMarginFraction float64
+	// The least share of its total the headroom leaves the root, so the
+	// window's flows keep moving however little room the process has. 1/2,
+	// the steady brake's engaged share (RootFraction), 3.83 MiB of the
+	// 7.67-MiB root at 32/32. The root holds about 1.5 MiB that never drains
+	// (the 1-MiB peer pin store, the provider's local nat) and a 50-KiB
+	// envelope per live send sequence, which may take at most half of it
+	// (connect SendBufferSettings.SequenceMemoryMaxFraction): on the host's
+	// startup flood with the phone's baseline, a floor of 1/8 moved no bytes,
+	// 1/4 and 3/8 cut them by 80-90%, and 1/2 kept the window moving while
+	// cutting the Go total's peak by 4.3-5 MiB. The exact head of a held
+	// sequence and the run above it pass any cut up to the root's total
+	// (connect TransferMemoryBudget). Outside (0, 1]: no floor but zero.
+	HeadroomRootFloorFraction float64
+	// The headroom's admissible total moves in steps of this share of the
+	// root's total, rounded down, so a Go total that moves by a few KiB
+	// does not resize the root, and wake the receivers that follow it
+	// (connect TotalNotify), at every sample. 1/32, 245 KiB at 32/32.
+	// Outside (0, 1]: any byte.
+	HeadroomRootStepFraction float64
 }
 
 func defaultMemoryBrakeSettings() *memoryBrakeSettings {
 	return &memoryBrakeSettings{
-		EngageByteCount:     0,
-		ReleaseByteCount:    0,
-		ReleaseHold:         10 * time.Second,
-		SampleInterval:      250 * time.Millisecond,
-		RootFraction:        0.5,
-		RestoreStepCount:    4,
-		RestoreStepInterval: 2 * time.Second,
+		EngageByteCount:                 0,
+		ReleaseByteCount:                0,
+		ReleaseHold:                     10 * time.Second,
+		SampleInterval:                  250 * time.Millisecond,
+		RootFraction:                    0.5,
+		RestoreStepCount:                4,
+		RestoreStepInterval:             2 * time.Second,
+		StartupDuration:                 30 * time.Second,
+		StartupSampleInterval:           50 * time.Millisecond,
+		StartupGoTotalEngageFraction:    1,
+		StartupGoTotalReleaseFraction:   7.0 / 8.0,
+		StartupFootprintEngageFraction:  9.0 / 8.0,
+		StartupFootprintReleaseFraction: 1,
+		HeadroomInterval:                100 * time.Millisecond,
+		HeadroomMarginFraction:          1.0 / 16.0,
+		HeadroomRootFloorFraction:       1.0 / 2.0,
+		HeadroomRootStepFraction:        1.0 / 32.0,
 	}
 }
 
+// Whether the steady brake is on: a footprint threshold and a sample
+// interval.
 func (self *memoryBrakeSettings) enabled() bool {
 	return self != nil && 0 < self.SampleInterval && 0 < self.EngageByteCount
+}
+
+// Whether the brake has a startup window. It runs only while the process has
+// a Go soft limit to size its lines from.
+func (self *memoryBrakeSettings) startupEnabled() bool {
+	return self != nil && 0 < self.StartupDuration && 0 < self.StartupSampleInterval
 }
 
 // PhysicalFootprintSource reads the process's physical footprint, on iOS
 // TASK_VM_INFO.phys_footprint, the ledger jetsam compares with the process's
 // limit. Zero or negative means unavailable. The device's memory brake calls
-// it from its own goroutine every memoryBrakeSettings.SampleInterval: it must
-// be cheap, and must not call back into the device.
+// it from its own goroutine every memoryBrakeSettings.SampleInterval, and
+// every StartupSampleInterval in its startup window: it must be cheap, and
+// must not call back into the device.
 type PhysicalFootprintSource interface {
 	PhysicalFootprintByteCount() int64
 }
@@ -147,7 +253,8 @@ func (self memoryBrakeTransition) String() string {
 const memoryBrakeEventCapacity = 64
 
 // One transition of the brake: when it was, the footprint sample that made
-// it, and the transfer root's total after it.
+// it, the process's Go total then (zero when it was not read: outside the
+// startup window), and the transfer root's total after it.
 type memoryBrakeEvent struct {
 	// 1 for the brake's first transition, and so on
 	Sequence           int64  `json:"sequence"`
@@ -155,16 +262,22 @@ type memoryBrakeEvent struct {
 	State              string `json:"state"`
 	UnixMillis         int64  `json:"unix_millis"`
 	FootprintByteCount int64  `json:"footprint_bytes"`
+	GoTotalByteCount   int64  `json:"go_total_bytes"`
 	RootByteCount      int64  `json:"root_bytes"`
 	// the restore step this transition took (1 to RestoreStepCount), zero
 	// for an engage
 	RestoreStep int `json:"restore_step"`
+	// whether the startup window's lines applied to the sample
+	Startup bool `json:"startup"`
 }
 
 // The brake's state and history: its thresholds, the root's total now and
 // in full, how often it engaged, took a restore step and released, and its
-// last memoryBrakeEventCapacity transitions, oldest first. A device without
-// a brake reports enabled false and nothing else.
+// last memoryBrakeEventCapacity transitions, oldest first. The startup
+// window's part: whether it is open, the soft limit and untracked memory of
+// its last sample, the headroom's cap on the root now (zero for none) and
+// its lowest. A device without a brake reports enabled false and nothing
+// else.
 type memoryBrakeReport struct {
 	Enabled           bool               `json:"enabled"`
 	State             string             `json:"state"`
@@ -178,6 +291,33 @@ type memoryBrakeReport struct {
 	TransitionCount   int64              `json:"transition_count"`
 	DroppedEventCount int64              `json:"dropped_event_count"`
 	Events            []memoryBrakeEvent `json:"events"`
+
+	Startup                  bool  `json:"startup"`
+	SoftLimitByteCount       int64 `json:"soft_limit_bytes"`
+	UntrackedByteCount       int64 `json:"untracked_bytes"`
+	HeadroomRootByteCount    int64 `json:"headroom_root_bytes"`
+	HeadroomMinRootByteCount int64 `json:"headroom_min_root_bytes"`
+}
+
+// One sample of the brake. Negative is unread.
+type memoryBrakeSample struct {
+	// the host's footprint; in the startup window the Go total where the
+	// host gives none
+	footprintByteCount ByteCount
+	// the process's Go total (runtime/metrics: total less released heap)
+	goTotalByteCount ByteCount
+	// the process's Go soft limit; zero or negative: none
+	softLimitByteCount ByteCount
+}
+
+// The lines a sample is compared with. A non-positive engage line is off,
+// and its release line then does not hold the brake.
+type memoryBrakeLines struct {
+	footprintEngageByteCount  ByteCount
+	footprintReleaseByteCount ByteCount
+	goTotalEngageByteCount    ByteCount
+	goTotalReleaseByteCount   ByteCount
+	startup                   bool
 }
 
 // The brake's decisions, from samples and their times alone, so tests drive
@@ -194,7 +334,8 @@ type memoryBrakeCore struct {
 	restoreTime time.Time
 }
 
-// The footprint every sample must stay at or below to count as quiet.
+// The footprint every sample must stay at or below to count as quiet, for
+// the steady brake.
 func (self *memoryBrakeCore) releaseByteCount() ByteCount {
 	if 0 < self.settings.ReleaseByteCount {
 		return self.settings.ReleaseByteCount
@@ -202,14 +343,67 @@ func (self *memoryBrakeCore) releaseByteCount() ByteCount {
 	return self.settings.EngageByteCount - 1
 }
 
+// The steady brake's lines: its footprint thresholds, and no Go total.
+func (self *memoryBrakeCore) steadyLines() memoryBrakeLines {
+	if self.settings.EngageByteCount <= 0 {
+		return memoryBrakeLines{}
+	}
+	return memoryBrakeLines{
+		footprintEngageByteCount:  self.settings.EngageByteCount,
+		footprintReleaseByteCount: self.releaseByteCount(),
+	}
+}
+
+// The startup window's lines for a soft limit: each the lower of the steady
+// threshold and the soft limit's share, and the Go total's.
+func (self *memoryBrakeCore) startupLines(softLimitByteCount ByteCount) memoryBrakeLines {
+	settings := self.settings
+	share := func(fraction float64) ByteCount {
+		if fraction <= 0 {
+			return 0
+		}
+		return ByteCount(math.Ceil(float64(softLimitByteCount) * fraction))
+	}
+	lower := func(a ByteCount, b ByteCount) ByteCount {
+		if a <= 0 {
+			return b
+		}
+		if b <= 0 {
+			return a
+		}
+		return min(a, b)
+	}
+	lines := self.steadyLines()
+	lines.startup = true
+	if engage := share(settings.StartupFootprintEngageFraction); 0 < engage {
+		lines.footprintEngageByteCount = lower(lines.footprintEngageByteCount, engage)
+		lines.footprintReleaseByteCount = lower(lines.footprintReleaseByteCount,
+			min(engage-1, share(settings.StartupFootprintReleaseFraction)))
+	}
+	if engage := share(settings.StartupGoTotalEngageFraction); 0 < engage {
+		lines.goTotalEngageByteCount = engage
+		lines.goTotalReleaseByteCount = min(engage-1, share(settings.StartupGoTotalReleaseFraction))
+	}
+	return lines
+}
+
 // Takes one footprint sample at now (negative: none was read, which changes
-// nothing) and returns the transition it makes.
+// nothing) against the steady lines, and returns the transition it makes.
 func (self *memoryBrakeCore) observe(now time.Time, byteCount ByteCount) memoryBrakeTransition {
-	if byteCount < 0 {
+	return self.observeSample(now, memoryBrakeSample{footprintByteCount: byteCount, goTotalByteCount: -1}, self.steadyLines())
+}
+
+// Takes one sample at now against lines, and returns the transition it
+// makes. A sample with nothing read changes nothing.
+func (self *memoryBrakeCore) observeSample(now time.Time, sample memoryBrakeSample, lines memoryBrakeLines) memoryBrakeTransition {
+	if sample.footprintByteCount < 0 && sample.goTotalByteCount < 0 {
 		return memoryBrakeNoTransition
 	}
 	settings := self.settings
-	if 0 < settings.EngageByteCount && settings.EngageByteCount <= byteCount {
+	at := func(byteCount ByteCount, engage ByteCount) bool {
+		return 0 < engage && 0 <= byteCount && engage <= byteCount
+	}
+	if at(sample.footprintByteCount, lines.footprintEngageByteCount) || at(sample.goTotalByteCount, lines.goTotalEngageByteCount) {
 		self.quietTime = time.Time{}
 		if self.state == memoryBrakeEngaged {
 			return memoryBrakeNoTransition
@@ -221,7 +415,11 @@ func (self *memoryBrakeCore) observe(now time.Time, byteCount ByteCount) memoryB
 	if self.state == memoryBrakeReleased {
 		return memoryBrakeNoTransition
 	}
-	if self.releaseByteCount() < byteCount {
+	above := func(byteCount ByteCount, engage ByteCount, release ByteCount) bool {
+		return 0 < engage && release < byteCount
+	}
+	if above(sample.footprintByteCount, lines.footprintEngageByteCount, lines.footprintReleaseByteCount) ||
+		above(sample.goTotalByteCount, lines.goTotalEngageByteCount, lines.goTotalReleaseByteCount) {
 		// between the two thresholds: neither engages again nor counts as quiet
 		self.quietTime = time.Time{}
 		return memoryBrakeNoTransition
@@ -280,8 +478,9 @@ func (self *memoryBrakeCore) rootFraction() float64 {
 }
 
 // One device's memory brake, over the device's transfer root. The device
-// constructs it and runs it for its life. setSource is safe for concurrent
-// use; the rest runs on the brake's goroutine.
+// constructs it and runs it for its life; it is the only writer of the
+// root's total. setSource is safe for concurrent use; the rest runs on the
+// brake's goroutine.
 type memoryBrake struct {
 	settings *memoryBrakeSettings
 	log      connect.Logger
@@ -293,10 +492,38 @@ type memoryBrake struct {
 
 	source atomic.Pointer[memoryBrakeSource]
 
+	// the end of the startup window: the brake's construction and
+	// StartupDuration
+	startupEndTime time.Time
+	// the process's Go total and Go soft limit (zero or negative: none);
+	// readProcessMemory by default
+	processMemory func() (totalByteCount ByteCount, softLimitByteCount ByteCount)
+	// what the device's ledgers hold now, the root's included; nil counts
+	// the root alone
+	chargedByteCount func() ByteCount
+	// test only: called on the brake's goroutine after each sample is applied
+	testingSampled func(sample memoryBrakeSample, rootTotalByteCount ByteCount)
+	// runtime/metrics storage for readProcessMemory, the brake goroutine's
+	processMemorySamples [3]metrics.Sample
+
 	core memoryBrakeCore
+	// the soft limit of the last read, which decides the next interval
+	softLimitByteCount ByteCount
+	// the root's total as last set
+	rootTotalByteCount ByteCount
+	// the headroom's cap on the root, zero for none, and when it last
+	// changed
+	headroomByteCount  ByteCount
+	headroomChangeTime time.Time
 
 	state       atomic.Uint32
 	engageCount atomic.Int64
+	// the startup window's report values, written on the brake's goroutine
+	startup                  atomic.Bool
+	reportSoftLimitByteCount atomic.Int64
+	untrackedByteCount       atomic.Int64
+	reportHeadroomByteCount  atomic.Int64
+	headroomMinByteCount     atomic.Int64
 
 	// the transitions, written on the brake's goroutine and read by reports
 	eventLock        sync.Mutex
@@ -310,25 +537,38 @@ type memoryBrakeSource struct {
 	source PhysicalFootprintSource
 }
 
-// A brake for the device's transfer root, nil when the settings leave it off
-// or the device has no root.
+// A brake for the device's transfer root, nil when the settings leave both
+// the steady brake and the startup window off or the device has no root.
+// The startup window begins now.
 func newMemoryBrake(
 	settings *memoryBrakeSettings,
 	log connect.Logger,
 	root *connect.TransferMemoryBudget,
 	recordFootprint func(int64),
 ) *memoryBrake {
-	if !settings.enabled() || root == nil {
+	if root == nil || !settings.enabled() && !settings.startupEnabled() {
 		return nil
 	}
-	return &memoryBrake{
-		settings:        settings,
-		log:             log,
-		root:            root,
-		rootByteCount:   root.TotalByteCount(),
-		recordFootprint: recordFootprint,
-		core:            memoryBrakeCore{settings: settings},
+	rootByteCount := root.TotalByteCount()
+	brake := &memoryBrake{
+		settings:           settings,
+		log:                log,
+		root:               root,
+		rootByteCount:      rootByteCount,
+		recordFootprint:    recordFootprint,
+		core:               memoryBrakeCore{settings: settings},
+		rootTotalByteCount: rootByteCount,
 	}
+	if settings.startupEnabled() {
+		brake.startupEndTime = time.Now().Add(settings.StartupDuration)
+	}
+	brake.processMemory = brake.readProcessMemory
+	brake.processMemorySamples = [...]metrics.Sample{
+		{Name: "/memory/classes/total:bytes"},
+		{Name: "/memory/classes/heap/released:bytes"},
+		{Name: "/gc/gomemlimit:bytes"},
+	}
+	return brake
 }
 
 func (self *memoryBrake) setSource(source PhysicalFootprintSource) {
@@ -342,16 +582,83 @@ func (self *memoryBrake) setSource(source PhysicalFootprintSource) {
 	self.source.Store(&memoryBrakeSource{source: source})
 }
 
-// Samples and decides until ctx ends.
+// The process's Go total, the memory its Go soft limit governs, and that
+// limit (zero when none is set), from runtime/metrics: no stop of the world
+// and no allocation. Runs on the brake's goroutine.
+func (self *memoryBrake) readProcessMemory() (totalByteCount ByteCount, softLimitByteCount ByteCount) {
+	samples := self.processMemorySamples[:]
+	metrics.Read(samples)
+	value := func(i int) uint64 {
+		if samples[i].Value.Kind() != metrics.KindUint64 {
+			return 0
+		}
+		return samples[i].Value.Uint64()
+	}
+	total, released, limit := value(0), value(1), value(2)
+	if total < released {
+		total = released
+	}
+	totalByteCount = ByteCount(min(total-released, math.MaxInt64))
+	if limit < math.MaxInt64 {
+		softLimitByteCount = ByteCount(limit)
+	}
+	return totalByteCount, softLimitByteCount
+}
+
+// Whether the startup window's lines apply at now, for a soft limit.
+func (self *memoryBrake) inStartup(now time.Time, softLimitByteCount ByteCount) bool {
+	return self.settings.startupEnabled() && 0 < softLimitByteCount && now.Before(self.startupEndTime)
+}
+
+// Samples and decides until ctx ends, or until the startup window has ended
+// and nothing is left to watch: no steady brake, the brake released and the
+// root's cap lifted.
 func (self *memoryBrake) run(ctx context.Context) {
+	if self.settings.startupEnabled() {
+		_, self.softLimitByteCount = self.processMemory()
+	}
 	for {
+		now := time.Now()
+		interval := self.settings.SampleInterval
+		switch {
+		case self.inStartup(now, self.softLimitByteCount):
+			interval = self.settings.StartupSampleInterval
+		case self.settings.enabled():
+		case self.core.state != memoryBrakeReleased || 0 < self.headroomByteCount ||
+			self.settings.startupEnabled() && now.Before(self.startupEndTime):
+			// no steady brake: a brake the window engaged still releases, its
+			// cap still lifts, and a window waits for a soft limit
+			if interval <= 0 {
+				interval = self.settings.StartupSampleInterval
+			}
+		default:
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(self.settings.SampleInterval):
-			self.observe(time.Now(), self.sample())
+		case <-time.After(interval):
+			self.step(time.Now())
 		}
 	}
+}
+
+// Takes one sample at now and applies it. Runs on the brake's goroutine.
+func (self *memoryBrake) step(now time.Time) {
+	sample := memoryBrakeSample{footprintByteCount: -1, goTotalByteCount: -1}
+	if self.settings.startupEnabled() && now.Before(self.startupEndTime) || self.core.state != memoryBrakeReleased {
+		// in the window, and while a brake is to release: a brake with no
+		// steady lines releases on any sample read
+		sample.goTotalByteCount, sample.softLimitByteCount = self.processMemory()
+		self.softLimitByteCount = sample.softLimitByteCount
+	}
+	startup := self.inStartup(now, sample.softLimitByteCount)
+	sample.footprintByteCount = self.sample()
+	if startup && sample.footprintByteCount < 0 {
+		// no footprint from the host: the Go total stands in for it
+		sample.footprintByteCount = sample.goTotalByteCount
+	}
+	self.apply(now, sample, startup)
 }
 
 // The footprint now, or -1 when the host gives none.
@@ -370,16 +677,48 @@ func (self *memoryBrake) sample() ByteCount {
 	return byteCount
 }
 
-// Applies one sample. Runs on the brake's goroutine.
+// Applies one footprint sample against the steady lines. Runs on the
+// brake's goroutine.
 func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
-	transition := self.core.observe(now, byteCount)
+	self.apply(now, memoryBrakeSample{footprintByteCount: byteCount, goTotalByteCount: -1}, false)
+}
+
+// Applies one sample: the transition it makes, the headroom's cap in the
+// startup window, and the root's total from both. Runs on the brake's
+// goroutine.
+func (self *memoryBrake) apply(now time.Time, sample memoryBrakeSample, startup bool) {
+	lines := self.core.steadyLines()
+	if startup {
+		lines = self.core.startupLines(sample.softLimitByteCount)
+	}
+	transition := self.core.observeSample(now, sample, lines)
+	windowEnded := self.applyHeadroom(now, sample, startup)
+	if transition != memoryBrakeNoTransition {
+		self.state.Store(uint32(self.core.state))
+	}
+	rootByteCount := ByteCount(math.Ceil(float64(self.rootByteCount) * self.core.rootFraction()))
+	if 0 < self.headroomByteCount {
+		rootByteCount = min(rootByteCount, self.headroomByteCount)
+	}
+	if rootByteCount != self.rootTotalByteCount || transition != memoryBrakeNoTransition {
+		self.rootTotalByteCount = rootByteCount
+		self.root.SetTotalByteCount(rootByteCount)
+	}
+	if windowEnded {
+		self.log.Infof(
+			"[memory]startup window ended lowest_headroom_root_bytes=%d engages=%d root_bytes=%d\n",
+			self.headroomMinByteCount.Load(),
+			self.engageCount.Load(),
+			rootByteCount,
+		)
+	}
+	if self.testingSampled != nil {
+		self.testingSampled(sample, rootByteCount)
+	}
 	if transition == memoryBrakeNoTransition {
 		return
 	}
-	self.state.Store(uint32(self.core.state))
-	rootByteCount := ByteCount(math.Ceil(float64(self.rootByteCount) * self.core.rootFraction()))
-	self.root.SetTotalByteCount(rootByteCount)
-	event := self.recordTransition(transition, now, byteCount, rootByteCount)
+	event := self.recordTransition(transition, now, sample, rootByteCount, startup)
 	// the extension's memory report counts it and writes itself
 	// (memory_report.go)
 	noteExtensionMemoryReportBrakeTransition(event)
@@ -387,8 +726,10 @@ func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
 	case memoryBrakeEngage:
 		self.engageCount.Add(1)
 		self.log.Infof(
-			"[memory]brake engaged phys_footprint_bytes=%d root_bytes=%d\n",
-			byteCount,
+			"[memory]brake engaged phys_footprint_bytes=%d go_total_bytes=%d startup=%t root_bytes=%d\n",
+			sample.footprintByteCount,
+			sample.goTotalByteCount,
+			startup,
 			rootByteCount,
 		)
 	case memoryBrakeRestoreStep:
@@ -396,13 +737,13 @@ func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
 			"[memory]brake restoring step=%d/%d phys_footprint_bytes=%d root_bytes=%d\n",
 			self.core.restoreStep,
 			max(1, self.settings.RestoreStepCount),
-			byteCount,
+			sample.footprintByteCount,
 			rootByteCount,
 		)
 	case memoryBrakeRelease:
 		self.log.Infof(
 			"[memory]brake released phys_footprint_bytes=%d root_bytes=%d\n",
-			byteCount,
+			sample.footprintByteCount,
 			rootByteCount,
 		)
 	}
@@ -410,7 +751,13 @@ func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
 
 // Keeps one transition in the bounded history, and returns it. Runs on the
 // brake's goroutine, after the transition's state and root total are set.
-func (self *memoryBrake) recordTransition(transition memoryBrakeTransition, now time.Time, byteCount ByteCount, rootByteCount ByteCount) memoryBrakeEvent {
+func (self *memoryBrake) recordTransition(
+	transition memoryBrakeTransition,
+	now time.Time,
+	sample memoryBrakeSample,
+	rootByteCount ByteCount,
+	startup bool,
+) memoryBrakeEvent {
 	self.eventLock.Lock()
 	defer self.eventLock.Unlock()
 	self.transitionCount += 1
@@ -426,8 +773,10 @@ func (self *memoryBrake) recordTransition(transition memoryBrakeTransition, now 
 		Transition:         transition.String(),
 		State:              self.core.state.String(),
 		UnixMillis:         now.UnixMilli(),
-		FootprintByteCount: byteCount,
+		FootprintByteCount: sample.footprintByteCount,
+		GoTotalByteCount:   max(0, sample.goTotalByteCount),
 		RootByteCount:      rootByteCount,
+		Startup:            startup,
 	}
 	if transition != memoryBrakeEngage {
 		// the release is the last restore step; the core has reset its count
@@ -447,13 +796,18 @@ func (self *memoryBrake) report() memoryBrakeReport {
 		return memoryBrakeReport{State: "off", Events: []memoryBrakeEvent{}}
 	}
 	report := memoryBrakeReport{
-		Enabled:           true,
-		State:             memoryBrakeState(self.state.Load()).String(),
-		EngageByteCount:   self.settings.EngageByteCount,
-		ReleaseByteCount:  self.core.releaseByteCount(),
-		RootByteCount:     self.root.TotalByteCount(),
-		RootFullByteCount: self.rootByteCount,
-		EngageCount:       self.engageCount.Load(),
+		Enabled:                  true,
+		State:                    memoryBrakeState(self.state.Load()).String(),
+		EngageByteCount:          self.settings.EngageByteCount,
+		ReleaseByteCount:         self.core.releaseByteCount(),
+		RootByteCount:            self.root.TotalByteCount(),
+		RootFullByteCount:        self.rootByteCount,
+		EngageCount:              self.engageCount.Load(),
+		Startup:                  self.startup.Load(),
+		SoftLimitByteCount:       self.reportSoftLimitByteCount.Load(),
+		UntrackedByteCount:       self.untrackedByteCount.Load(),
+		HeadroomRootByteCount:    self.reportHeadroomByteCount.Load(),
+		HeadroomMinRootByteCount: self.headroomMinByteCount.Load(),
 	}
 	self.eventLock.Lock()
 	defer self.eventLock.Unlock()
@@ -497,9 +851,11 @@ func (self *memoryBrake) snapshot() (state memoryBrakeState, engageCount int64) 
 }
 
 // SetPhysicalFootprintSource gives the device's memory brake the process's
-// physical footprint to sample (memoryBrakeSettings.SampleInterval). The iOS
-// packet tunnel passes its TASK_VM_INFO read once it has the device. Nil
-// stops the samples. A device without a brake ignores it.
+// physical footprint to sample (memoryBrakeSettings.SampleInterval, and
+// StartupSampleInterval in its startup window). The iOS packet tunnel passes
+// its TASK_VM_INFO read once it has the device. Nil stops the samples, but
+// in the startup window the Go total stands in for them. A device without a
+// brake ignores it.
 func (self *DeviceLocal) SetPhysicalFootprintSource(source PhysicalFootprintSource) {
 	self.memoryBrake.setSource(source)
 }

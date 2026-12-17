@@ -163,7 +163,11 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the
 // burst in flight when it engages; the field's extensions ran at 34-39 MiB
 // and peaked at 42-50 before they were killed (2026.12.13 jetsam reports), so
-// 38 releases inside the running range, 4 MiB under the threshold.
+// 38 releases inside the running range, 4 MiB under the threshold. Its first
+// 30 s are the startup window every platform has, sized from the 32-MiB Go
+// soft limit: 50-ms samples, the brake engaged at a 32-MiB Go total or a
+// 36-MiB footprint, and the root capped at the measured headroom, at least
+// half of it (memory_brake.go, memory_brake_headroom.go).
 //
 // Its traffic windows, which no ledger charges and which fill whether or not
 // a screen listens, keep 256 block actions and 256 dns lookups (the screens
