@@ -247,6 +247,7 @@ func (self *SidecarHarness) agent(agentId string) (sidecar.HarnessAgent, error) 
 
 // NewAgent's spec.
 type sidecarHarnessAgentSpec struct {
+	SingleAttempt           bool     `json:"single_attempt,omitempty"`
 	PlanFirst               bool     `json:"plan_first,omitempty"`
 	Mentor                  string   `json:"mentor,omitempty"`
 	MentorLabelAcknowledged bool     `json:"mentor_label_acknowledged,omitempty"`
@@ -281,7 +282,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Network: self.network(), Name: spec.Name, Model: spec.Model, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
+			params := &sidecarControlHarnessAgentParams{Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
 			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
 				return "", err
 			}
@@ -290,7 +291,7 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			}
 			return reply.Agent, nil
 		}
-		agentSpec := &sidecar.HarnessAgentSpec{Name: spec.Name, Model: spec.Model, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
+		agentSpec := &sidecar.HarnessAgentSpec{Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback, Tools: spec.Tools, Instructions: spec.Instructions}
 		if spec.Budget != nil {
 			agentSpec.Budget = &sidecar.HarnessBudget{Id: sidecar.NewId(), DayNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Day),
 				MonthNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Month), RunNanoUsd: sidecarHarnessNanoUsd(spec.Budget.Run)}
@@ -1056,6 +1057,7 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 
 // What harness.agent takes, as harness_daemon.go names it.
 type sidecarControlHarnessAgentParams struct {
+	SingleAttempt           bool   `json:"single_attempt,omitempty"`
 	PlanFirst               bool   `json:"plan_first,omitempty"`
 	Mentor                  string `json:"mentor,omitempty"`
 	MentorLabelAcknowledged bool   `json:"mentor_label_acknowledged,omitempty"`
