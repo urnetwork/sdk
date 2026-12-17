@@ -9596,17 +9596,26 @@ func dnsUpgradeMaskAddress(value string) string {
 // with the resolver and the derived fallback applied, copy on write.
 // returns nil when the mux is disabled (base nil)
 //
+// Fast DNS on connect races its fallback over the host network only during
+// the connect window, while the window has no exit (FallbackUntilTunnelReady),
+// for every selection: the setting says it answers "while the tunnel's DNS
+// starts", and once connected every lookup resolves through the tunnel. Before,
+// "default", custom and regional selections raced the host network for every
+// query of the session, so a connected device sent a lookup the tunnel answered
+// in more than a second (250 ms while cold) to the local network from the
+// user's own address too: a DNS leak while connected (support inbox 10136,
+// monitor alert 223).
+//
 // While a catalog preset is selected (ADBLOCK3RD decisions 3 and 5):
 //   - an ad-blocking or no-filtering preset fails over to URnetwork's default
 //     resolver through the tunnel; a family, malware or personal preset has
 //     no failover and fails closed.
 //   - Fast DNS on connect races URnetwork's default resolver over the host
-//     network, never the preset, and only until the tunnel is ready, so the
-//     provider never sees the user's own address and no unfiltered answer
-//     races the preset once connected.
+//     network, never the preset, so the provider never sees the user's own
+//     address and no unfiltered answer races the preset once connected.
 //
-// "default", custom and regional selections keep the settings as before: no
-// failover, and the fallback as the host projection of the lists.
+// "default", custom and regional selections keep no failover, and their
+// fallback is the host projection of the lists.
 func upgradeMuxSettingsWithDnsResolverSettings(base *connect.UpgradeMuxSettings, dnsResolverSettings *DnsResolverSettings) *connect.UpgradeMuxSettings {
 	if base == nil {
 		return nil
@@ -9627,7 +9636,6 @@ func upgradeMuxSettingsWithDnsResolverSettings(base *connect.UpgradeMuxSettings,
 		} else {
 			nextDns.Fallback = nil
 		}
-		nextDns.FallbackUntilTunnelReady = true
 		if preset.failover {
 			nextDns.Failover = defaultDnsResolver()
 		} else {
@@ -9640,9 +9648,10 @@ func upgradeMuxSettingsWithDnsResolverSettings(base *connect.UpgradeMuxSettings,
 			// nil disables the fallback (see `connect.DnsUpgradeSettings`)
 			nextDns.Fallback = nil
 		}
-		nextDns.FallbackUntilTunnelReady = false
 		nextDns.Failover = nil
 	}
+	// the connect window only, for every selection (see above)
+	nextDns.FallbackUntilTunnelReady = true
 	nextSettings.Dns = &nextDns
 	return &nextSettings
 }

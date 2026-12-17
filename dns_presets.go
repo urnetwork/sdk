@@ -32,8 +32,9 @@
 //
 // "default", custom and regional selections keep today's behavior: no
 // failover, and the host-network fallback (Fast DNS on connect) as the host
-// projection of the lists. A preset selection resolves only through the
-// tunnel, with DoH alone (A6); its failover and Fast DNS rules are in
+// projection of the lists, raced only during the connect window as for a
+// preset. A preset selection resolves only through the tunnel, with DoH alone
+// (A6); its failover and Fast DNS rules are in
 // upgradeMuxSettingsWithDnsResolverSettings (decisions 3 and 5).
 //
 // A personal configuration id travels only in the DoH path (D1). No error or
