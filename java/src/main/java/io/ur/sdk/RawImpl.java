@@ -1825,6 +1825,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_gossip_url(String a0, String a1);
     byte urnet_has_regional_dns_recommendation(String a0);
     Pointer urnet_host_base_name(String a0);
+    Pointer urnet_host_wildcard_choices(String a0);
+    Pointer urnet_host_wildcard_choices_list(String a0);
     Pointer urnet_hotspot_proxy_device_link(String a0);
     Pointer urnet_hotspot_proxy_device_notification_tag(String a0);
     Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2);
@@ -3890,6 +3892,8 @@ public final class RawImpl implements Raw {
   public Pointer urnet_gossip_url(String a0, String a1) { return part6.urnet_gossip_url(a0, a1); }
   public byte urnet_has_regional_dns_recommendation(String a0) { return part6.urnet_has_regional_dns_recommendation(a0); }
   public Pointer urnet_host_base_name(String a0) { return part6.urnet_host_base_name(a0); }
+  public Pointer urnet_host_wildcard_choices(String a0) { return part6.urnet_host_wildcard_choices(a0); }
+  public Pointer urnet_host_wildcard_choices_list(String a0) { return part6.urnet_host_wildcard_choices_list(a0); }
   public Pointer urnet_hotspot_proxy_device_link(String a0) { return part6.urnet_hotspot_proxy_device_link(a0); }
   public Pointer urnet_hotspot_proxy_device_notification_tag(String a0) { return part6.urnet_hotspot_proxy_device_notification_tag(a0); }
   public Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2) { return part6.urnet_id_from_bytes(a0, a1, a2); }

@@ -1190,6 +1190,8 @@ EXPORTS
 	urnet_gossip_url
 	urnet_has_regional_dns_recommendation
 	urnet_host_base_name
+	urnet_host_wildcard_choices
+	urnet_host_wildcard_choices_list
 	urnet_hotspot_proxy_device_link
 	urnet_hotspot_proxy_device_notification_tag
 	urnet_id_from_bytes

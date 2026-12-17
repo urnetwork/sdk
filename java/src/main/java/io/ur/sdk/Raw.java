@@ -2105,6 +2105,8 @@ public interface Raw extends Library {
   Pointer urnet_gossip_url(String a0, String a1);
   byte urnet_has_regional_dns_recommendation(String a0);
   Pointer urnet_host_base_name(String a0);
+  Pointer urnet_host_wildcard_choices(String a0);
+  Pointer urnet_host_wildcard_choices_list(String a0);
   Pointer urnet_hotspot_proxy_device_link(String a0);
   Pointer urnet_hotspot_proxy_device_notification_tag(String a0);
   Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2);
