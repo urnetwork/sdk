@@ -164,8 +164,6 @@ func TestPayWebViewRefusesEveryOtherScheme(t *testing.T) {
 		"",
 		"file:///etc/passwd",
 		"content://com.example.provider/secret",
-		"data:text/html,<p>pay</p>",
-		"blob:https://ur.io/0f0e0d0c-0b0a-4908-8706-050403020100",
 		"javascript:alert(1)",
 		"intent://pay#Intent;scheme=bank;package=com.bank.example;end",
 		"bankapp://approve?ref=test",
@@ -212,5 +210,29 @@ func TestPayWebViewSystemBrowserTakesOnlyWebAndMailLinks(t *testing.T) {
 		if IsPayWebViewSystemBrowserUri(uri) {
 			t.Errorf("the system browser takes %q", uri)
 		}
+	}
+}
+
+func TestPayWebViewFramesOwnContentLoadsButNeverSpeaks(t *testing.T) {
+	for _, uri := range []string{
+		"data:text/html;base64,PHA+Y2hhbGxlbmdlPC9wPg==",
+		"blob:https://acs.bank.example/0f0e0d0c-0b0a-4908-8706-050403020100",
+	} {
+		if got := PayWebViewNavigationFor(uri, PaySheetUrl, false); got != PayWebViewNavigationLoad {
+			t.Errorf("a frame's own %s: %q, expected load", uri, got)
+		}
+		if got := PayWebViewNavigationFor(uri, PaySheetUrl, true); got != PayWebViewNavigationRefuse {
+			t.Errorf("a link to %s: %q, expected refuse", uri, got)
+		}
+		// a document with no origin of its own never hands back or speaks
+		if IsPayWebViewMessageSource(uri) {
+			t.Errorf("a message from %s counts", uri)
+		}
+		if got := PayWebViewNavigationFor(PaySheetReturnLink, uri, false); got != PayWebViewNavigationRefuse {
+			t.Errorf("a return from %s: %q, expected refuse", uri, got)
+		}
+	}
+	if IsPayWebViewMessageSource("blob:https://ur.io/0f0e0d0c-0b0a-4908-8706-050403020100") {
+		t.Error("a message from a blob document on the pay origin counts")
 	}
 }

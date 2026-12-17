@@ -21,8 +21,8 @@ package sdk
 //     Stripe's hosts load in the web view, a link the user follows off
 //     them opens in the system browser, a payment step's own loads (a payment
 //     method that goes through Stripe to the bank and back, the bank's pages)
-//     keep loading, and nothing else loads: no file, content, data, blob or
-//     javascript url, no plain http, and no other app's link;
+//     keep loading, and nothing else loads: no file, content or javascript
+//     url, no plain http, and no other app's link;
 //   - the system browser takes only web and mail links
 //     (IsPayWebViewSystemBrowserUri), never another scheme a page names.
 //
@@ -139,9 +139,12 @@ func IsPayWebViewMessageSource(documentUri string) bool {
 //     server redirect, and the bank's pages go on from there;
 //   - a plain http or mailto link the user followed opens in the system
 //     browser; otherwise it is refused;
-//   - about:blank and about:srcdoc load (blank windows and srcdoc frames);
-//   - anything else is refused: file, content, data, blob and javascript
-//     urls, intents, and any other app's link.
+//   - about:blank and about:srcdoc load (blank windows and srcdoc frames),
+//     and so do data and blob urls that are not a link the user followed (a
+//     frame's own content: a platform that cannot tell a frame's navigation
+//     from the top document's passes them here too);
+//   - anything else is refused: file, content and javascript urls, intents,
+//     and any other app's link.
 func PayWebViewNavigationFor(uri string, documentUri string, userLink bool) string {
 	u := payWebViewParse(uri)
 	if u == nil {
@@ -180,6 +183,14 @@ func PayWebViewNavigationFor(uri string, documentUri string, userLink bool) stri
 			return PayWebViewNavigationLoad
 		}
 		return PayWebViewNavigationRefuse
+	case "data", "blob":
+		// a frame's own content (a bank's challenge page can build one); its
+		// document has no origin of its own, so it never hands back or
+		// speaks for the payment, and a link to one loads nowhere
+		if userLink {
+			return PayWebViewNavigationRefuse
+		}
+		return PayWebViewNavigationLoad
 	}
 	return PayWebViewNavigationRefuse
 }
