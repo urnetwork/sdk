@@ -45,6 +45,7 @@ const processStartsFileName = "process-starts.txt"
 // A longer line is damaged and skipped.
 const processStartLineMaxByteCount = 64
 
+// How much start history a log directory keeps, and what its line counts.
 type processStartSettings struct {
 	// The most starts the file keeps, the newest. A start every 5 s fills 256
 	// in about 21 minutes. Non-positive keeps no history and writes no file.
@@ -61,6 +62,8 @@ type processStartSettings struct {
 	ListStartCount int
 }
 
+// A day of starts, a loop's 10-minute window and the hour, and the 12 latest
+// starts listed, as many as log retention keeps the files of.
 func defaultProcessStartSettings() *processStartSettings {
 	return &processStartSettings{
 		MaxStartCount:  256,
