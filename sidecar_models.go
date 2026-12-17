@@ -2,7 +2,7 @@
 
 // The model catalog for the apps (DESIGN-COMPUTE §15.3, §6.3-§6.5, §16.4; INFER-M11-09): Models(), gomobile-safe, its
 // structures JSON text, over the local core in process or, on the remote backend, over ur daemon's model methods (the
-// root's infer_daemon.go, the ones ur models calls), so both answer the same JSON. It is a view controller for the Bot
+// root's infer_daemon.go, the ones ur models calls), plus cache shares only on the local device. It drives the Bot
 // tab's model pill and model choice (DESIGN-UI.md's T1 and T4, and T10's model offered again): its state read through
 // Catalog, Recommended, Settings and Pulls, one listener told when any of it changes here, and its actions Pull,
 // Remove and SetSettings.
@@ -225,8 +225,21 @@ func (self *SidecarModels) remoteJson(remote sidecarBackend, method string, para
 	return string(result), nil
 }
 
-// The catalog as the core or the daemon lists it, and its JSON: the daemon's as it wrote it, the core's as the daemon
-// would.
+// The device's model catalog includes its own last 30 days of cache use
+// (§50.13). The daemon and the network never receive the device's book.
+// Missing or unreadable measurements leave the ordinary catalog intact.
+func sidecarDeviceModelCatalog(listing *sidecar.InferModelsListing, read func() ([]*sidecar.InferCacheShare, error)) ([]byte, error) {
+	shares, err := read()
+	if err != nil {
+		shares = nil
+	}
+	return json.Marshal(struct {
+		*sidecar.InferModelsListing
+		CacheShares []*sidecar.InferCacheShare `json:"cache_shares,omitempty"`
+	}{InferModelsListing: listing, CacheShares: shares})
+}
+
+// Return the daemon's own JSON unchanged. Only an in-process device has local cache shares.
 func (self *SidecarModels) listing() (*sidecar.InferModelsListing, string, error) {
 	local, remote, err := self.backend()
 	if err != nil {
@@ -249,7 +262,7 @@ func (self *SidecarModels) listing() (*sidecar.InferModelsListing, string, error
 	if err != nil {
 		return nil, "", err
 	}
-	encoded, err := json.Marshal(listing)
+	encoded, err := sidecarDeviceModelCatalog(listing, local.InferCacheShares)
 	if err != nil {
 		return nil, "", err
 	}
@@ -258,7 +271,7 @@ func (self *SidecarModels) listing() (*sidecar.InferModelsListing, string, error
 
 // Every model this device and policy see, JSON (§6.3, §15.3): the root's InferModelsListing, its entries by canonical
 // name, the local model §6.5 recommends, why no local or no remote model is listed where none is, and the web search
-// endpoints the signed policy's search line offers (its search rows, absent without the line).
+// endpoints the signed policy's search line offers. In process, cache_shares holds per-model input and cache counts.
 func (self *SidecarModels) Catalog() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		_, listingJson, err := self.listing()
