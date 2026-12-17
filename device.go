@@ -259,8 +259,16 @@ type BlockAction struct {
 	// renders these distinctly (green) at the front of the row.
 	MatchedIps   *StringList
 	MatchedHosts *StringList
-	Block        bool
-	Local        bool
+	// the cluster's addresses and names the action does not list: past the
+	// device's per-action bound, 16 of each on iOS, matched values first
+	// (DeviceLocalSettings.blockActionMaxIpCount, blockActionMaxHostCount).
+	// Zero when the lists hold the whole cluster. A row can show them as "and
+	// N more"; a rule made from a row ("Route locally") names only the listed
+	// hosts
+	OmittedIpCount   int
+	OmittedHostCount int
+	Block            bool
+	Local            bool
 	// the applied overrides, when an override determined the decision.
 	// `OverrideId` is the deciding override (see `BlockActionOverride.OverrideId`);
 	// the block override's id when the block and route decisions came from

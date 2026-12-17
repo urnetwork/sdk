@@ -99,9 +99,12 @@ type DnsLookup struct {
 	// gets an empty NOERROR.
 	Rcode string
 	// the addresses answered: the A and AAAA records, a block's 0.0.0.0 or ::
-	// included, and the hint addresses of an SVCB or HTTPS answer
+	// included, and the hint addresses of an SVCB or HTTPS answer. At most the
+	// first 8 in the answer's order on iOS, which keeps a window of large
+	// answers small (DeviceLocalSettings.dnsLookupMaxAddrCount); AnswerCount
+	// still counts every record
 	Addrs *StringList
-	// the records in the answer
+	// the records in the answer, whether or not Addrs keeps their addresses
 	AnswerCount int
 	// DnsLookupSource*, empty when nothing answered
 	Source string
@@ -127,10 +130,15 @@ type DnsLookup struct {
 }
 
 // A lookup as the device keeps it, from the mux's record and the selection in
-// force (DnsResolverSettings.PresetId).
-func newDnsLookup(lookup *connect.DnsLookup, presetId string) *DnsLookup {
+// force (DnsResolverSettings.PresetId), with at most maxAddrCount of its
+// addresses, the first in the answer's order
+// (DeviceLocalSettings.dnsLookupMaxAddrCount). Non-positive keeps every one.
+func newDnsLookup(lookup *connect.DnsLookup, presetId string, maxAddrCount int) *DnsLookup {
 	addrs := NewStringList()
 	for _, addr := range lookup.Addrs {
+		if 0 < maxAddrCount && maxAddrCount <= addrs.Len() {
+			break
+		}
 		addrs.Add(addr.String())
 	}
 	dnsLookup := &DnsLookup{
@@ -287,7 +295,7 @@ func (self *DeviceLocal) updateDnsLookups(lookups []*connect.DnsLookup) {
 	for _, lookup := range lookups {
 		entries = append(entries, dnsLookupEntry{
 			time:   lookup.Time,
-			lookup: newDnsLookup(lookup, presetId),
+			lookup: newDnsLookup(lookup, presetId, self.settings.dnsLookupMaxAddrCount),
 		})
 	}
 	window := func() *DnsLookupWindow {
