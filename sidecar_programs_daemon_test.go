@@ -26,6 +26,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodProgramList:     sidecar.DaemonMethodProgramList,
 		sidecarControlMethodProgramShow:     sidecar.DaemonMethodProgramShow,
 		sidecarControlMethodProgramFavorite: sidecar.DaemonMethodProgramFavorite,
+		sidecarControlMethodProgramPick:     sidecar.DaemonMethodProgramPick,
 		sidecarControlMethodProgramStop:     sidecar.DaemonMethodProgramStop,
 		sidecarControlMethodProgramRun:      sidecar.DaemonMethodProgramRun,
 		sidecarControlMethodProgramStatus:   sidecar.DaemonMethodProgramStatus,
@@ -47,7 +48,7 @@ func TestProgramsControlWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	for _, name := range []string{sidecarControlMethodProgramList, sidecarControlMethodProgramShow,
-		sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun,
+		sidecarControlMethodProgramPick, sidecarControlMethodProgramFavorite, sidecarControlMethodProgramStop, sidecarControlMethodProgramRun,
 		sidecarControlMethodProgramStatus, sidecarControlMethodProgramItems} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
@@ -226,5 +227,29 @@ func TestProgramsListLocalAndOverDaemon(t *testing.T) {
 	world.stateLock.Unlock()
 	if putCount != 1 || abortCount != 1 {
 		t.Fatalf("the confirmed acts: %d puts, %d aborts", putCount, abortCount)
+	}
+}
+
+// A paired program edit targets the reviewed program version and never models.set.
+func TestProgramsControlPicker(t *testing.T) {
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodProgramPick: map[string]bool{}})
+	remote := newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
+	program, version := sidecar.NewId(), sidecar.NewId()
+	if err := remote.SetPick(program.String(), "", "files", "worker", false); err == nil {
+		t.Fatal("accepted an absent version")
+	}
+	if err := remote.SetPick(program.String(), version.String(), "files", "worker+review:expert", true); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 1 || calls[0].method != sidecar.DaemonMethodProgramPick || !calls[0].confirmed {
+		t.Fatalf("calls %+v", calls)
+	}
+	params := &sidecar.DaemonProgramPickParams{}
+	decoder := json.NewDecoder(bytes.NewReader(calls[0].params))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(params); err != nil || params.Program != program.String() || params.Network != "the paired network" || !params.Acknowledged ||
+		params.Pick == nil || params.Pick.Version != version || params.Pick.Task != "files" || params.Pick.Id != "worker+review:expert" {
+		t.Fatalf("program choice %+v: %v", params, err)
 	}
 }
