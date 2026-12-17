@@ -4136,7 +4136,7 @@ struct EarlyAccessArgs {
 };
 
 struct EarlyAccessError {
-	std::optional<std::string> code;
+	std::string code{};
 	std::string message{};
 };
 
@@ -4147,7 +4147,8 @@ struct EarlyAccessLinks {
 };
 
 struct EarlyAccessProgram {
-	std::optional<std::string> state;
+	std::string state{};
+	int64_t daily_admit{};
 	std::optional<std::string> request_time;
 	bool paused{};
 	std::optional<std::string> pause_reason;
@@ -4167,6 +4168,7 @@ struct EarlyAccessSnapshot {
 	bool offered{};
 	bool guest{};
 	std::string state{};
+	int64_t daily_admit{};
 	std::string request_time{};
 	bool paused{};
 	std::string pause_reason{};
@@ -17578,9 +17580,7 @@ inline void from_json(const nlohmann::json& j, EarlyAccessArgs& v) {
 
 inline void to_json(nlohmann::json& j, const EarlyAccessError& v) {
 	j = nlohmann::json::object();
-	if (v.code) {
-		j["code"] = *v.code;
-	}
+	j["code"] = v.code;
 	j["message"] = v.message;
 }
 inline void from_json(const nlohmann::json& j, EarlyAccessError& v) {
@@ -17588,9 +17588,7 @@ inline void from_json(const nlohmann::json& j, EarlyAccessError& v) {
 		return;
 	}
 	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.code = std::move(tmp);
+		it->get_to(v.code);
 	}
 	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
 		it->get_to(v.message);
@@ -17632,9 +17630,8 @@ inline void from_json(const nlohmann::json& j, EarlyAccessLinks& v) {
 
 inline void to_json(nlohmann::json& j, const EarlyAccessProgram& v) {
 	j = nlohmann::json::object();
-	if (v.state) {
-		j["state"] = *v.state;
-	}
+	j["state"] = v.state;
+	j["daily_admit"] = v.daily_admit;
 	if (v.request_time) {
 		j["request_time"] = *v.request_time;
 	}
@@ -17657,9 +17654,10 @@ inline void from_json(const nlohmann::json& j, EarlyAccessProgram& v) {
 		return;
 	}
 	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
-		std::string tmp{};
-		it->get_to(tmp);
-		v.state = std::move(tmp);
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("daily_admit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.daily_admit);
 	}
 	if (auto it = j.find("request_time"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
@@ -17716,6 +17714,7 @@ inline void to_json(nlohmann::json& j, const EarlyAccessSnapshot& v) {
 	j["offered"] = v.offered;
 	j["guest"] = v.guest;
 	j["state"] = v.state;
+	j["daily_admit"] = v.daily_admit;
 	j["request_time"] = v.request_time;
 	j["paused"] = v.paused;
 	j["pause_reason"] = v.pause_reason;
@@ -17746,6 +17745,9 @@ inline void from_json(const nlohmann::json& j, EarlyAccessSnapshot& v) {
 	}
 	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
 		it->get_to(v.state);
+	}
+	if (auto it = j.find("daily_admit"); it != j.end() && !it->is_null()) {
+		it->get_to(v.daily_admit);
 	}
 	if (auto it = j.find("request_time"); it != j.end() && !it->is_null()) {
 		it->get_to(v.request_time);

@@ -6751,7 +6751,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* EarlyAccessError (json):
- *   code?: string
+ *   code: string
  *   message: string
  */
 
@@ -6762,7 +6762,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* EarlyAccessProgram (json):
- *   state?: string
+ *   state: string
+ *   daily_admit: number
  *   request_time?: string
  *   paused: boolean
  *   pause_reason?: string
@@ -6786,6 +6787,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   offered: boolean
  *   guest: boolean
  *   state: string
+ *   daily_admit: number
  *   request_time: string
  *   paused: boolean
  *   pause_reason: string

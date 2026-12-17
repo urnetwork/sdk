@@ -595,7 +595,8 @@ export interface OnboardingFeedbackTokenResult {
 }
 
 export interface EarlyAccessProgram {
-  state?: string;
+  state: string;
+  daily_admit: number;
   request_time?: string;
   paused: boolean;
   pause_reason?: string;
@@ -617,6 +618,7 @@ export interface EarlyAccessSnapshot {
   offered: boolean;
   guest: boolean;
   state: string;
+  daily_admit: number;
   request_time: string;
   paused: boolean;
   pause_reason: string;
@@ -636,7 +638,7 @@ export interface EarlyAccessResult {
 }
 
 export interface EarlyAccessError {
-  code?: string;
+  code: string;
   message: string;
 }
 
