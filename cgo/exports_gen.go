@@ -19477,6 +19477,20 @@ func urnet_dns_resolver_settings_as_custom(base *C.char) *C.char {
 	return cJson(r0, "urnet_dns_resolver_settings_as_custom")
 }
 
+//export urnet_dns_resolver_settings_has_resolver
+func urnet_dns_resolver_settings_has_resolver(settings *C.char) C.bool {
+	defer cgoGuard("urnet_dns_resolver_settings_has_resolver")
+	var settings_ *sdk.DnsResolverSettings
+	if settings != nil {
+		settings_ = &sdk.DnsResolverSettings{}
+		if !goJson(settings, settings_, "urnet_dns_resolver_settings_has_resolver") {
+			return C.bool(false)
+		}
+	}
+	r0 := sdk.DnsResolverSettingsHasResolver(settings_)
+	return C.bool(r0)
+}
+
 //export urnet_dns_resolver_settings_with_fallback
 func urnet_dns_resolver_settings_with_fallback(base *C.char, enableFallback C.bool) *C.char {
 	defer cgoGuard("urnet_dns_resolver_settings_with_fallback")

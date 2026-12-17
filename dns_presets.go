@@ -1150,11 +1150,14 @@ func (self *dnsPresetPersonalId) dohUrl(id string) (string, bool) {
 // there, as it must for custom records anyway. A regional selection of a
 // country that no longer has a recommendation keeps its selection with an
 // earlier derivation, and applies URnetwork's default with its notice (A7). A
-// bare selection, with no list and no toggle, is not an edit either.
+// bare selection, with no list and no toggle, is not an edit either. Custom
+// settings that name no resolver, given or edited, apply as URnetwork's
+// default (dnsResolverSettingsWithResolver).
 func dnsResolverSettingsAsEdited(dnsResolverSettings *DnsResolverSettings) *DnsResolverSettings {
 	if dnsResolverSettings == nil {
 		return nil
 	}
+	dnsResolverSettings = dnsResolverSettingsWithResolver(dnsResolverSettings)
 	presetId := dnsResolverSettings.PresetId
 	if presetId != DnsPresetIdDefault && !strings.HasPrefix(presetId, DnsPresetIdRegionalPrefix) {
 		return dnsResolverSettings
@@ -1183,7 +1186,7 @@ func dnsResolverSettingsAsEdited(dnsResolverSettings *DnsResolverSettings) *DnsR
 	edited := copyDnsResolverSettings(dnsResolverSettings)
 	edited.PresetId = ""
 	edited.PresetPersonalId = ""
-	return edited
+	return dnsResolverSettingsWithResolver(edited)
 }
 
 // Whether settings name no resolver toggle and no list: a selection alone.
@@ -1207,6 +1210,51 @@ func dnsResolverSettingsBare(dnsResolverSettings *DnsResolverSettings) bool {
 		}
 	}
 	return true
+}
+
+// Whether custom settings name a resolver the tunnel can ask: a resolver
+// toggle on with a server in one of its lists. A toggle with no server, or a
+// server whose toggle is off, asks no one (connect DohCache), so settings
+// that name none answer no lookup: the app shows connected and nothing loads
+// (factury alert 237, a custom editor saved with every toggle off).
+func dnsResolverSettingsNameResolver(dnsResolverSettings *DnsResolverSettings) bool {
+	named := func(lists ...*StringList) bool {
+		for _, list := range lists {
+			if list == nil {
+				continue
+			}
+			for _, value := range list.getAll() {
+				if strings.TrimSpace(value) != "" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return dnsResolverSettings.EnableRemoteDoh && named(dnsResolverSettings.RemoteDohUrlsIpv4, dnsResolverSettings.RemoteDohUrlsIpv6) ||
+		dnsResolverSettings.EnableLocalDoh && named(dnsResolverSettings.LocalDohUrlsIpv4, dnsResolverSettings.LocalDohUrlsIpv6) ||
+		dnsResolverSettings.EnableRemoteDns && named(dnsResolverSettings.RemoteDnsIpv4, dnsResolverSettings.RemoteDnsIpv6) ||
+		dnsResolverSettings.EnableLocalDns && named(dnsResolverSettings.LocalDnsIpv4, dnsResolverSettings.LocalDnsIpv6)
+}
+
+// Settings as they apply when custom settings name no resolver
+// (dnsResolverSettingsNameResolver): URnetwork's default selection with its
+// lists, and the Fast DNS on connect choice and the mask they had. The
+// default resolves through the tunnel alone, so the repair never sends a
+// lookup to the host network the user did not choose. Every setter, a stored
+// record's load and the summary go through here, so settings an editor or an
+// earlier release saved so resolve again with no user action. Any other
+// settings, a selection or custom settings with a resolver, are returned as
+// they are: a user's own resolver is always used, post quantum or not.
+func dnsResolverSettingsWithResolver(dnsResolverSettings *DnsResolverSettings) *DnsResolverSettings {
+	if dnsResolverSettings == nil || dnsResolverSettings.PresetId != "" || dnsResolverSettingsNameResolver(dnsResolverSettings) {
+		return dnsResolverSettings
+	}
+	repaired := dnsResolverSettingsFromConnect(defaultDnsResolver())
+	repaired.PresetId = DnsPresetIdDefault
+	repaired.EnableFallback = dnsResolverSettings.EnableFallback
+	repaired.DnsUpgradeMaskAddress = dnsUpgradeMaskAddress(dnsResolverSettings.DnsUpgradeMaskAddress)
+	return repaired
 }
 
 // Whether two settings resolve with the same toggles and lists, in order, an

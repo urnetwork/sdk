@@ -1100,6 +1100,7 @@ EXPORTS
 	urnet_dns_lookup_view_controller_start
 	urnet_dns_lookup_view_controller_stop
 	urnet_dns_resolver_settings_as_custom
+	urnet_dns_resolver_settings_has_resolver
 	urnet_dns_resolver_settings_with_fallback
 	urnet_dns_resolver_settings_with_preset
 	urnet_earnings_email_set_result_error

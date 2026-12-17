@@ -513,6 +513,8 @@ type DnsResolverSettings struct {
 	// The selection: DnsPresetIdDefault for URnetwork's built-in resolver,
 	// a catalog preset id, "regional-<cc>" for a country's regional
 	// recommendation, or empty for the explicit lists below (Custom).
+	// Custom settings that name no resolver, no toggle on with a server in
+	// its list, apply as DnsPresetIdDefault (DnsResolverSettingsHasResolver).
 	PresetId string
 	// The user's configuration id of a personal preset, else empty. It
 	// travels only in the DoH path and is never logged or sent to URnetwork.

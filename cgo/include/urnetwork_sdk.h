@@ -3790,6 +3790,7 @@ char* urnet_describe_dns_lookup(const char* dns_lookup_json);
 char* urnet_describe_dns_resolver_settings(const char* settings_json, const char* exit_country_code);
 char* urnet_describe_dns_resolver_status(const char* settings_json, const char* status_json);
 char* urnet_dns_resolver_settings_as_custom(const char* base_json);
+bool urnet_dns_resolver_settings_has_resolver(const char* settings_json);
 char* urnet_dns_resolver_settings_with_fallback(const char* base_json, bool enable_fallback);
 char* urnet_dns_resolver_settings_with_preset(const char* base_json, const char* preset_id, const char* personal_id);
 char* urnet_earnings_email_set_result_error(const char* result_json);
