@@ -106,6 +106,33 @@ func TestSidecarComputeStorageEstimate(t *testing.T) {
 	}
 }
 
+// QD-1983. The app and the subsequent SDK review use the same network.
+// A server-supplied id cannot substitute for the local enrollment.
+func TestSidecarComputeTierDisplayUsesEnrollment(t *testing.T) {
+	network, other, zero := sidecar.Id{1}, sidecar.Id{2}, sidecar.Id{}
+	offer := func() *sidecar.ComputeTiers {
+		return &sidecar.ComputeTiers{
+			NetworkId: &other, NetworkPlan: "community", SalesOpen: true, MayBuy: true,
+			Plans:     []*sidecar.ComputePlan{{Plan: "mini", Tier: "mini", MonthNanoUsd: 14_990_000_000}},
+			PriceList: json.RawMessage(`{}`),
+		}
+	}
+	word, plans, err := sidecarLocalComputeTiers(offer(), &network, &network)
+	shown := &sidecar.ComputeTiers{}
+	if err != nil || json.Unmarshal([]byte(word), shown) != nil || shown.NetworkId == nil || *shown.NetworkId != network {
+		t.Fatalf("wrong displayed network: %q, %v", word, err)
+	}
+	review := plans.Review(sidecar.ComputeTierMini)
+	if review == nil || review.NetworkId != network || review.MonthNanoUsd != shown.Plans[0].MonthNanoUsd {
+		t.Fatal("the confirmation differs from the displayed offer")
+	}
+	for _, pair := range [][2]*sidecar.Id{{nil, nil}, {nil, &network}, {&network, nil}, {&network, &other}, {&zero, &zero}} {
+		if word, plans, err := sidecarLocalComputeTiers(offer(), pair[0], pair[1]); err == nil || word != "" || plans != nil {
+			t.Fatal("displayed or saved a plan without one current enrollment")
+		}
+	}
+}
+
 // QD-1983. A confirmed subscription cannot move to another network,
 // use a changed price or run twice on a repeated Continue.
 func TestSidecarComputeTierReviewRequired(t *testing.T) {
