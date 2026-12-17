@@ -164,3 +164,63 @@ func TestMemoryBoundIosDeviceDnsLookupWindowFitsTheUnledgeredAllowance(t *testin
 	}
 	judgeMemoryBoundIosDeviceWindowsRounds(t, "dns lookup", "BlockActionWindowMaxCount", rounds)
 }
+
+// The destinations a local app reaches in one cluster of the multi client's
+// ip association, at its MaxComponentNodeCount of 256 addresses, each address
+// seen with a name of its own: one action per destination per epoch, each
+// carrying the whole cluster's addresses and names. The device copies every
+// address into a string of its own and every name into a slot (the name's
+// bytes stay shared with connect's). Rounds of 64, 1024 and 2048 actions: the
+// window holds exactly min(actions, BlockActionWindowMaxCount), and what it
+// retains must fit memoryBoundIosUnledgeredByteCount, as must the cap times
+// what one action retains.
+func TestMemoryBoundIosDeviceBlockActionWindowFitsTheUnledgeredAllowance(t *testing.T) {
+	t.Skip("UNBOUNDED on main: the iOS policy leaves BlockActionWindowMaxCount at 1024 actions, each keeps its " +
+		"destination cluster's addresses and names, and nothing charges the block action window to a ledger")
+	if runIsolatedLoadTest(t) {
+		return
+	}
+	connect.GetMessagePoolAggregateStats()
+	const clusterNodeCount = 256
+	const epochCount = 64
+	clusterIps := make([]netip.Addr, 0, clusterNodeCount)
+	clusterHosts := make([]string, 0, clusterNodeCount)
+	for i := range clusterNodeCount {
+		clusterIps = append(clusterIps, memoryBoundIosDeviceWindowsAddr(2*256+i))
+		clusterHosts = append(clusterHosts, fmt.Sprintf("n%03d.cluster.example", i))
+	}
+	rounds := []memoryBoundIosDeviceWindowsRound{}
+	for _, actionCount := range []int{64, 1024, 2048} {
+		synctest.Test(t, func(t *testing.T) {
+			device := newMemoryBoundIosDeviceWindowsDevice()
+			before := readMemoryBoundIosRetained()
+			for start := 0; start < actionCount; start += epochCount {
+				actions := []*connect.BlockAction{}
+				for range min(actionCount, start+epochCount) - start {
+					actions = append(actions, &connect.BlockAction{
+						Time:        time.Now(),
+						Ips:         clusterIps,
+						Hosts:       clusterHosts,
+						PacketCount: 1,
+						ByteCount:   1500,
+					})
+				}
+				device.updateBlockActions(actions)
+			}
+			after := readMemoryBoundIosRetained()
+			round := memoryBoundIosDeviceWindowsRound{
+				inputCount: actionCount,
+				limit:      device.settings.BlockActionWindowMaxCount,
+				entryCount: len(device.blockActions),
+				retained:   after.since(before),
+			}
+			for _, action := range device.blockActions {
+				round.itemCount += len(action.Ips.values) + len(action.Hosts.values)
+				round.knownByteCount += memoryBoundIosDeviceWindowsListByteCount(action.Ips, true) +
+					memoryBoundIosDeviceWindowsListByteCount(action.Hosts, false)
+			}
+			rounds = append(rounds, round)
+		})
+	}
+	judgeMemoryBoundIosDeviceWindowsRounds(t, "block action", "BlockActionWindowMaxCount", rounds)
+}
