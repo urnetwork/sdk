@@ -2043,6 +2043,7 @@ public interface Raw extends Library {
   Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
   Pointer urnet_describe_dns_resolver_status(String a0, String a1);
   Pointer urnet_dns_resolver_settings_as_custom(String a0);
+  byte urnet_dns_resolver_settings_has_resolver(String a0);
   Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1);
   Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2);
   Pointer urnet_earnings_email_set_result_error(String a0);
@@ -2118,6 +2119,8 @@ public interface Raw extends Library {
   byte urnet_is_fixed_ip_performance_profile(String a0);
   byte urnet_is_invalid_user_auth_phone(String a0);
   byte urnet_is_microsoft_sign_in_return_url(String a0);
+  byte urnet_is_pay_web_view_message_source(String a0);
+  byte urnet_is_pay_web_view_system_browser_uri(String a0);
   byte urnet_is_points_leaderboard_sort(String a0);
   byte urnet_is_purchase_report_terminal(String a0);
   byte urnet_is_sandbox_purchase_refusal(String a0);
@@ -2234,6 +2237,7 @@ public interface Raw extends Library {
   Pointer urnet_parse_vless_link(String a0);
   byte urnet_password_long_enough(String a0);
   Pointer urnet_pay_sheet_disclosure_for(String a0);
+  Pointer urnet_pay_web_view_navigation_for(String a0, String a1, byte a2);
   byte urnet_payment_method_allows_plan(String a0, String a1);
   Pointer urnet_payment_methods(String a0, String a1);
   Pointer urnet_plan_account_name(String a0, byte a1);

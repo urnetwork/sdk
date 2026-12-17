@@ -3785,6 +3785,8 @@ def bind(lib):
     lib.urnet_describe_dns_resolver_status.restype = c_void_p
     lib.urnet_dns_resolver_settings_as_custom.argtypes = [c_char_p]
     lib.urnet_dns_resolver_settings_as_custom.restype = c_void_p
+    lib.urnet_dns_resolver_settings_has_resolver.argtypes = [c_char_p]
+    lib.urnet_dns_resolver_settings_has_resolver.restype = c_bool
     lib.urnet_dns_resolver_settings_with_fallback.argtypes = [c_char_p, c_bool]
     lib.urnet_dns_resolver_settings_with_fallback.restype = c_void_p
     lib.urnet_dns_resolver_settings_with_preset.argtypes = [c_char_p, c_char_p, c_char_p]
@@ -3935,6 +3937,10 @@ def bind(lib):
     lib.urnet_is_invalid_user_auth_phone.restype = c_bool
     lib.urnet_is_microsoft_sign_in_return_url.argtypes = [c_char_p]
     lib.urnet_is_microsoft_sign_in_return_url.restype = c_bool
+    lib.urnet_is_pay_web_view_message_source.argtypes = [c_char_p]
+    lib.urnet_is_pay_web_view_message_source.restype = c_bool
+    lib.urnet_is_pay_web_view_system_browser_uri.argtypes = [c_char_p]
+    lib.urnet_is_pay_web_view_system_browser_uri.restype = c_bool
     lib.urnet_is_points_leaderboard_sort.argtypes = [c_char_p]
     lib.urnet_is_points_leaderboard_sort.restype = c_bool
     lib.urnet_is_purchase_report_terminal.argtypes = [c_char_p]
@@ -4167,6 +4173,8 @@ def bind(lib):
     lib.urnet_password_long_enough.restype = c_bool
     lib.urnet_pay_sheet_disclosure_for.argtypes = [c_char_p]
     lib.urnet_pay_sheet_disclosure_for.restype = c_void_p
+    lib.urnet_pay_web_view_navigation_for.argtypes = [c_char_p, c_char_p, c_bool]
+    lib.urnet_pay_web_view_navigation_for.restype = c_void_p
     lib.urnet_payment_method_allows_plan.argtypes = [c_char_p, c_char_p]
     lib.urnet_payment_method_allows_plan.restype = c_bool
     lib.urnet_payment_methods.argtypes = [c_char_p, c_char_p]

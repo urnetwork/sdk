@@ -741,6 +741,11 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PAY_SHEET_DISCLOSURE_TRIAL "trial"
 #define URNET_PAY_SHEET_RETURN_LINK "urnetwork://pay/done"
 #define URNET_PAY_SHEET_URL "https://ur.io/app/pay-sheet"
+#define URNET_PAY_WEB_VIEW_NAVIGATION_HAND_BACK "hand_back"
+#define URNET_PAY_WEB_VIEW_NAVIGATION_LOAD "load"
+#define URNET_PAY_WEB_VIEW_NAVIGATION_REFUSE "refuse"
+#define URNET_PAY_WEB_VIEW_NAVIGATION_SYSTEM_BROWSER "system_browser"
+#define URNET_PAY_WEB_VIEW_ORIGIN "https://ur.io"
 #define URNET_PLAN_MONTHLY "monthly"
 #define URNET_PLAN_YEARLY "yearly"
 #define URNET_PLAN_YEARLY_ONBOARDING "yearly_onboarding"
@@ -3866,6 +3871,8 @@ bool urnet_is_favorite_exit(const char* location_json);
 bool urnet_is_fixed_ip_performance_profile(const char* performance_profile_json);
 bool urnet_is_invalid_user_auth_phone(const char* user_auth);
 bool urnet_is_microsoft_sign_in_return_url(const char* return_url);
+bool urnet_is_pay_web_view_message_source(const char* document_uri);
+bool urnet_is_pay_web_view_system_browser_uri(const char* uri);
 bool urnet_is_points_leaderboard_sort(const char* sort);
 bool urnet_is_purchase_report_terminal(const char* status);
 bool urnet_is_sandbox_purchase_refusal(const char* result_json);
@@ -3982,6 +3989,7 @@ char* urnet_parse_play_install_referrer(const char* referrer);
 char* urnet_parse_vless_link(const char* link);
 bool urnet_password_long_enough(const char* password);
 char* urnet_pay_sheet_disclosure_for(const char* result_json);
+char* urnet_pay_web_view_navigation_for(const char* uri, const char* document_uri, bool user_link);
 bool urnet_payment_method_allows_plan(const char* method, const char* plan);
 char* urnet_payment_methods(const char* assets_json, const char* items_json);
 char* urnet_plan_account_name(const char* network_name, bool guest);

@@ -1761,6 +1761,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_describe_dns_resolver_settings(String a0, String a1);
     Pointer urnet_describe_dns_resolver_status(String a0, String a1);
     Pointer urnet_dns_resolver_settings_as_custom(String a0);
+    byte urnet_dns_resolver_settings_has_resolver(String a0);
     Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1);
     Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2);
     Pointer urnet_earnings_email_set_result_error(String a0);
@@ -1819,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_get_tunnel_excluded_routes_ipv4();
     Pointer urnet_get_tunnel_excluded_routes_ipv6();
     long urnet_get_tunnel_local_prefix_length_ipv6();
-    Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3);
   }
   public interface Part6 extends Library {
+    Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3);
     Pointer urnet_gossip_url(String a0, String a1);
     byte urnet_has_regional_dns_recommendation(String a0);
     Pointer urnet_host_base_name(String a0);
@@ -1838,6 +1839,8 @@ public final class RawImpl implements Raw {
     byte urnet_is_fixed_ip_performance_profile(String a0);
     byte urnet_is_invalid_user_auth_phone(String a0);
     byte urnet_is_microsoft_sign_in_return_url(String a0);
+    byte urnet_is_pay_web_view_message_source(String a0);
+    byte urnet_is_pay_web_view_system_browser_uri(String a0);
     byte urnet_is_points_leaderboard_sort(String a0);
     byte urnet_is_purchase_report_terminal(String a0);
     byte urnet_is_sandbox_purchase_refusal(String a0);
@@ -1954,6 +1957,7 @@ public final class RawImpl implements Raw {
     Pointer urnet_parse_vless_link(String a0);
     byte urnet_password_long_enough(String a0);
     Pointer urnet_pay_sheet_disclosure_for(String a0);
+    Pointer urnet_pay_web_view_navigation_for(String a0, String a1, byte a2);
     byte urnet_payment_method_allows_plan(String a0, String a1);
     Pointer urnet_payment_methods(String a0, String a1);
     Pointer urnet_plan_account_name(String a0, byte a1);
@@ -3825,6 +3829,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_describe_dns_resolver_settings(String a0, String a1) { return part5.urnet_describe_dns_resolver_settings(a0, a1); }
   public Pointer urnet_describe_dns_resolver_status(String a0, String a1) { return part5.urnet_describe_dns_resolver_status(a0, a1); }
   public Pointer urnet_dns_resolver_settings_as_custom(String a0) { return part5.urnet_dns_resolver_settings_as_custom(a0); }
+  public byte urnet_dns_resolver_settings_has_resolver(String a0) { return part5.urnet_dns_resolver_settings_has_resolver(a0); }
   public Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1) { return part5.urnet_dns_resolver_settings_with_fallback(a0, a1); }
   public Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2) { return part5.urnet_dns_resolver_settings_with_preset(a0, a1, a2); }
   public Pointer urnet_earnings_email_set_result_error(String a0) { return part5.urnet_earnings_email_set_result_error(a0); }
@@ -3883,7 +3888,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_get_tunnel_excluded_routes_ipv4() { return part5.urnet_get_tunnel_excluded_routes_ipv4(); }
   public Pointer urnet_get_tunnel_excluded_routes_ipv6() { return part5.urnet_get_tunnel_excluded_routes_ipv6(); }
   public long urnet_get_tunnel_local_prefix_length_ipv6() { return part5.urnet_get_tunnel_local_prefix_length_ipv6(); }
-  public Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3) { return part5.urnet_google_sign_in_failure_message(a0, a1, a2, a3); }
+  public Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3) { return part6.urnet_google_sign_in_failure_message(a0, a1, a2, a3); }
   public Pointer urnet_gossip_url(String a0, String a1) { return part6.urnet_gossip_url(a0, a1); }
   public byte urnet_has_regional_dns_recommendation(String a0) { return part6.urnet_has_regional_dns_recommendation(a0); }
   public Pointer urnet_host_base_name(String a0) { return part6.urnet_host_base_name(a0); }
@@ -3900,6 +3905,8 @@ public final class RawImpl implements Raw {
   public byte urnet_is_fixed_ip_performance_profile(String a0) { return part6.urnet_is_fixed_ip_performance_profile(a0); }
   public byte urnet_is_invalid_user_auth_phone(String a0) { return part6.urnet_is_invalid_user_auth_phone(a0); }
   public byte urnet_is_microsoft_sign_in_return_url(String a0) { return part6.urnet_is_microsoft_sign_in_return_url(a0); }
+  public byte urnet_is_pay_web_view_message_source(String a0) { return part6.urnet_is_pay_web_view_message_source(a0); }
+  public byte urnet_is_pay_web_view_system_browser_uri(String a0) { return part6.urnet_is_pay_web_view_system_browser_uri(a0); }
   public byte urnet_is_points_leaderboard_sort(String a0) { return part6.urnet_is_points_leaderboard_sort(a0); }
   public byte urnet_is_purchase_report_terminal(String a0) { return part6.urnet_is_purchase_report_terminal(a0); }
   public byte urnet_is_sandbox_purchase_refusal(String a0) { return part6.urnet_is_sandbox_purchase_refusal(a0); }
@@ -4016,6 +4023,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_parse_vless_link(String a0) { return part6.urnet_parse_vless_link(a0); }
   public byte urnet_password_long_enough(String a0) { return part6.urnet_password_long_enough(a0); }
   public Pointer urnet_pay_sheet_disclosure_for(String a0) { return part6.urnet_pay_sheet_disclosure_for(a0); }
+  public Pointer urnet_pay_web_view_navigation_for(String a0, String a1, byte a2) { return part6.urnet_pay_web_view_navigation_for(a0, a1, a2); }
   public byte urnet_payment_method_allows_plan(String a0, String a1) { return part6.urnet_payment_method_allows_plan(a0, a1); }
   public Pointer urnet_payment_methods(String a0, String a1) { return part6.urnet_payment_methods(a0, a1); }
   public Pointer urnet_plan_account_name(String a0, byte a1) { return part6.urnet_plan_account_name(a0, a1); }
