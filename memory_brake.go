@@ -379,7 +379,10 @@ func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
 	self.state.Store(uint32(self.core.state))
 	rootByteCount := ByteCount(math.Ceil(float64(self.rootByteCount) * self.core.rootFraction()))
 	self.root.SetTotalByteCount(rootByteCount)
-	self.recordTransition(transition, now, byteCount, rootByteCount)
+	event := self.recordTransition(transition, now, byteCount, rootByteCount)
+	// the extension's memory report counts it and writes itself
+	// (memory_report.go)
+	noteExtensionMemoryReportBrakeTransition(event)
 	switch transition {
 	case memoryBrakeEngage:
 		self.engageCount.Add(1)
@@ -405,9 +408,9 @@ func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {
 	}
 }
 
-// Keeps one transition in the bounded history. Runs on the brake's goroutine,
-// after the transition's state and root total are set.
-func (self *memoryBrake) recordTransition(transition memoryBrakeTransition, now time.Time, byteCount ByteCount, rootByteCount ByteCount) {
+// Keeps one transition in the bounded history, and returns it. Runs on the
+// brake's goroutine, after the transition's state and root total are set.
+func (self *memoryBrake) recordTransition(transition memoryBrakeTransition, now time.Time, byteCount ByteCount, rootByteCount ByteCount) memoryBrakeEvent {
 	self.eventLock.Lock()
 	defer self.eventLock.Unlock()
 	self.transitionCount += 1
@@ -434,6 +437,7 @@ func (self *memoryBrake) recordTransition(transition memoryBrakeTransition, now 
 		}
 	}
 	self.events[(self.transitionCount-1)%memoryBrakeEventCapacity] = event
+	return event
 }
 
 // The brake's report (memoryBrakeReport). Safe for concurrent use; a nil

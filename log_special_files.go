@@ -4,8 +4,9 @@ package sdk
 //
 // Beside a process's glog files sit files the process or its host writes that
 // say why it ended or what the host did: the exit diagnostics
-// (exit_diagnostics.go), the Go crash file (crash_output.go) and the java
-// crash file (java_crash.go), and on windows the host's own logs, in the same
+// (exit_diagnostics.go), the Go crash file (crash_output.go), the java crash
+// file (java_crash.go), the network extension's memory report and its summary
+// (memory_report.go), and on windows the host's own logs, in the same
 // directories its glog writes (windows Common/Log.cpp, Service/main.cpp):
 // urnetworkd.log, the service's; urnetwork-app.log, the app's; and
 // go-crash.log, the service's capture of a Go fatal from stderr. Until these
@@ -15,9 +16,9 @@ package sdk
 // hand the app's files over under these names as well as under glog names
 // (UploadLogsFile).
 //
-// Every file here but the exit diagnostics, which keep only what their writers
-// chose to keep, leaves the device masked, in the upload and in the export
-// alike, redacted or not: addresses and ids as the redacted export masks them,
+// Every file here but the exit diagnostics and the memory report, which keep
+// only what their writers chose to keep, leaves the device masked, in the
+// upload and in the export alike, redacted or not: addresses and ids as the redacted export masks them,
 // email addresses, domains but URnetwork's own, and the owner's account folder
 // and host name (maskLogLine).
 // In the upload every file is masked, the glog files and the exit diagnostics
@@ -56,6 +57,9 @@ type logSpecialFile struct {
 	// planned before the glog files: a small file, rarely written, that says
 	// why a process ended
 	First bool
+	// planned before every other file, the First ones too: the summary a
+	// reader opens first
+	Lead bool
 	// masked whenever it leaves the device (maskLogLine)
 	Masked bool
 	// the most of the file carried, its newest whole lines. Non-positive
@@ -76,6 +80,13 @@ func defaultLogSpecialFiles() map[string]logSpecialFile {
 		windowsAppLogFileName:     {Severity: "INFO", Masked: true, MaxByteCount: 8 * 1024 * 1024},
 		// as the Go crash file's own bound (goCrashSettings)
 		windowsServiceGoCrashFileName: {Severity: "ERROR", First: true, Masked: true, MaxByteCount: 1024 * 1024},
+
+		// the network extension's memory report (memory_report.go): its
+		// summary leads the upload, and the reports of this process and the
+		// one before it follow
+		memoryReportSummaryFileName:  {Severity: "INFO", First: true, Lead: true},
+		memoryReportFileName:         {Severity: "INFO", First: true},
+		memoryReportPreviousFileName: {Severity: "INFO", First: true},
 	}
 }
 
