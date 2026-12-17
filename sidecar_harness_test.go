@@ -126,7 +126,8 @@ func sidecarHarnessTestToolCall(id string, name string, arguments string) []*sid
 	}
 }
 
-// A journal a test reads back: each node kept in memory, each request the run's last user and tool texts.
+// A journal a test reads back: each node kept in memory, each request a fixed user text and the tools the agent's
+// system message offers, which the Harness admits the answer's tool calls against (DESIGN-COMPUTE §31.5).
 type sidecarHarnessTestJournal struct {
 	stateLock sync.Mutex
 	nodes     []*sidecar.HarnessJournalNode
@@ -140,8 +141,42 @@ func (self *sidecarHarnessTestJournal) Journal(ctx context.Context, node *sideca
 }
 
 func (self *sidecarHarnessTestJournal) Render(ctx context.Context, args *sidecar.HarnessRenderArgs) (*sidecar.InferRequest, error) {
-	return &sidecar.InferRequest{Model: args.Model, Messages: []*sidecar.InferMessage{{Role: sidecar.InferRoleUser,
-		Parts: []*sidecar.InferPart{{Kind: sidecar.InferPartText, Text: "go"}}}}}, nil
+	request := &sidecar.InferRequest{Model: args.Model, Messages: []*sidecar.InferMessage{{Role: sidecar.InferRoleUser,
+		Parts: []*sidecar.InferPart{{Kind: sidecar.InferPartText, Text: "go"}}}}}
+	system := self.system(args.RunId, args.SystemNodeId)
+	if system == nil {
+		return request, nil
+	}
+	tools := []*sidecar.HarnessPiTool{}
+	if added := system.Field("toolsAdded"); added != nil {
+		if err := json.Unmarshal(added, &tools); err != nil {
+			return nil, err
+		}
+	}
+	for _, tool := range tools {
+		request.Tools = append(request.Tools, &sidecar.InferTool{Name: tool.Name, Description: tool.Description, Schema: tool.Parameters})
+	}
+	return request, nil
+}
+
+// The system message journaled as id, the run's own before a parent run's (§24.7), nil for none.
+func (self *sidecarHarnessTestJournal) system(runId sidecar.Id, id string) *sidecar.HarnessPiMessage {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	var found *sidecar.HarnessJournalNode
+	for _, node := range self.nodes {
+		if node.Entry.Id() != id || node.Entry.Type() != sidecar.HarnessPiEntryMessage ||
+			node.Entry.Message().Role() != sidecar.HarnessPiRoleSystem {
+			continue
+		}
+		if found == nil || node.RunId == runId {
+			found = node
+		}
+	}
+	if found == nil {
+		return nil
+	}
+	return found.Entry.Message()
 }
 
 func (self *sidecarHarnessTestJournal) TurnEnd(ctx context.Context, runId sidecar.Id) error {
