@@ -143,7 +143,11 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // MiB: dns 1.33, transfer root 7.67 (3.83 with the brake engaged) beside the
 // 1-MiB dial ledger, carriers 8.0 (at 28/32 dns 1.47, root 8.53, carriers
 // 7.0). The receive backing stays on, its physical leaf 7 MiB at 2/7 beside a
-// logical credit of 2 MiB, and the H1 depth 256.
+// logical credit of 2 MiB, and the H1 depth 256. While the device does not
+// provide, its provider runs one carrier and the carriers' 8 MiB withhold the
+// other two family carriers' h1 claims, 1.32 MiB (owner 2026-12-17): the
+// windows keep their 9 carriers, and the ledger admits 16.68 MiB, the rest
+// left to the runtime beside its reserve.
 //
 // Each live send sequence of its clients is charged 50 KiB to the transfer
 // root (connect SendBufferSettings.SequenceMemoryByteCount), its heap alone,

@@ -769,6 +769,8 @@ func TestDeviceLocalProviderPlatformMigrationNeverBreaksBeforeMake(t *testing.T)
 // single platform transport, and a fixture as a connected agnostic carrier.
 func TestProviderResidentMoveTransports(t *testing.T) {
 	provider := newTestFamilyProvider(t, "wss://connect-v4.space.example", "wss://connect-v6.space.example")
+	// a providing provider runs its family group
+	provider.provideMode = ProvideModeNetwork
 	group := provider.newProviderPlatformTransport(provider.auth, connect.TransportModeH1, provider.platformTransportSettings)
 	defer waitTransportDone(t, group)
 	moveTransports := providerResidentMoveTransports(group)
@@ -971,6 +973,8 @@ func TestDeviceLocalProviderMoveOnAltMovesH1AndKeepsH3OnAlt(t *testing.T) {
 		clientStrategySettings:        strategySettings,
 		platformUrl:                   "wss://" + testProviderMoveHost,
 		platformUrlV4:                 "wss://" + testProviderMoveHostV4,
+		provideMode:                   ProvideModeNetwork,
+		platformTransportFamily:       true,
 		platformTransportSettings:     settings,
 		targetMode:                    connect.TransportModeAuto,
 		modePreferences:               modePreferences,

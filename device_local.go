@@ -501,6 +501,10 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		UseExperimentalTunnelAddress: true,
 
 		AllowProvider: true,
+		// a device that does not provide runs one provider carrier
+		ProviderFamilyTransportsWhileNotProviding: false,
+		ProviderCarrierRebuildRetryTimeout:        1 * time.Minute,
+		ProviderCarrierRebuildRetryMaxTimeout:     30 * time.Minute,
 		// the provider extender role follows providing by default (G1), and
 		// the setting is on until the user turns it off (F3)
 		ProvideExtenderEnabled: true,
@@ -938,6 +942,37 @@ type DeviceLocalSettings struct {
 	// The app constructors default this to true; the platform constructors
 	// set false (the device is embedded inside the platform).
 	AllowProvider bool
+	// Whether the provider builds its family transport group, a v4 and a v6
+	// pinned carrier beside a standby (connect/IPV6.md A4), while the device
+	// does not provide for discovery as well as while it does. Default false
+	// (owner 2026-12-17, "one carrier, keep windows"): the group is built only
+	// while the provide mode registers public or network, the modes the
+	// platform records a client's address facts and family proof for
+	// (provideModeProvidesForDiscovery). Otherwise the provider runs one
+	// family-agnostic carrier, which carries its control and contract
+	// traffic, and the device withholds the claims of the group's pinned
+	// carriers from its carrier budget: its windows keep the carriers they
+	// have beside the whole group, and what the pinned carriers claimed is
+	// memory nothing takes (deviceLocalProvider.familyCarrierClaims). A
+	// provide mode change across that line rebuilds the provider's carriers
+	// make-before-break. The rule is the same on every platform; what it frees
+	// follows each tier's memory target. True builds the group whatever the
+	// provide mode, as before.
+	ProviderFamilyTransportsWhileNotProviding bool
+	// How long after a rebuild of the provider's carriers across the provide
+	// line kept the old ones, because the new ones did not connect within the
+	// migrate timeout, the provider tries the rebuild again; each retry of a
+	// row waits twice the one before, up to
+	// ProviderCarrierRebuildRetryMaxTimeout. One minute: a provider that
+	// started providing offline, or on a network that refused the family
+	// names, proves its families within about two minutes of the network
+	// coming back, and a rebuild that keeps failing settles at one attempt
+	// every half hour beside the carrier that keeps working. Non-positive
+	// never retries: the next migration the platform asks for rebuilds them.
+	ProviderCarrierRebuildRetryTimeout time.Duration
+	// The longest wait between two of those retries. Non-positive does not
+	// cap the doubling.
+	ProviderCarrierRebuildRetryMaxTimeout time.Duration
 	// ProvideExtenderEnabled allows this device to run the provider extender
 	// role while it provides (EXTENDER.md G1, G2). Default on, which is what
 	// DefaultDeviceLocalSettings sets; an embedder that runs many providers in
@@ -2393,6 +2428,9 @@ func newDeviceLocalWithOverridesForPlatform(
 			settings.DnsPumpHost,
 			transferMemory,
 			moveDecline.hook(),
+			settings.ProviderFamilyTransportsWhileNotProviding,
+			settings.ProviderCarrierRebuildRetryTimeout,
+			settings.ProviderCarrierRebuildRetryMaxTimeout,
 			api,
 		)
 		if err != nil {
@@ -5798,23 +5836,39 @@ func (self *DeviceLocal) setProvideModeWithLock(provideMode ProvideMode) (change
 				self.closeRemoteUserNatProviderWithLock()
 			}
 
-			provideModes := map[protocol.ProvideMode]bool{}
-			switch provideMode {
-			case ProvideModePublic:
-				provideModes[protocol.ProvideMode_Public] = true
-				provideModes[protocol.ProvideMode_FriendsAndFamily] = true
-				provideModes[protocol.ProvideMode_Network] = true
-			case ProvideModeFriendsAndFamily:
-				provideModes[protocol.ProvideMode_FriendsAndFamily] = true
-				provideModes[protocol.ProvideMode_Network] = true
-			case ProvideModeNetwork:
-				provideModes[protocol.ProvideMode_Network] = true
-			}
-
-			client.ContractManager().SetProvideModesWithReturnTraffic(provideModes)
+			client.ContractManager().SetProvideModesWithReturnTraffic(deviceProvideModes(provideMode))
 		}
 	}
 	return
+}
+
+// The contract provide modes a device provide mode registers: each mode
+// includes the narrower relationships, and a stream mode or none registers
+// nothing.
+func deviceProvideModes(provideMode ProvideMode) map[protocol.ProvideMode]bool {
+	provideModes := map[protocol.ProvideMode]bool{}
+	switch provideMode {
+	case ProvideModePublic:
+		provideModes[protocol.ProvideMode_Public] = true
+		provideModes[protocol.ProvideMode_FriendsAndFamily] = true
+		provideModes[protocol.ProvideMode_Network] = true
+	case ProvideModeFriendsAndFamily:
+		provideModes[protocol.ProvideMode_FriendsAndFamily] = true
+		provideModes[protocol.ProvideMode_Network] = true
+	case ProvideModeNetwork:
+		provideModes[protocol.ProvideMode_Network] = true
+	}
+	return provideModes
+}
+
+// Whether a device provide mode provides for discovery: it registers public
+// or network, the modes for which the platform records a client's address
+// facts and keeps its family proof (server providesForDiscovery). The
+// provider builds its family transport group only then
+// (DeviceLocalSettings.ProviderFamilyTransportsWhileNotProviding).
+func provideModeProvidesForDiscovery(provideMode ProvideMode) bool {
+	provideModes := deviceProvideModes(provideMode)
+	return provideModes[protocol.ProvideMode_Public] || provideModes[protocol.ProvideMode_Network]
 }
 
 func (self *DeviceLocal) GetProvideMode() ProvideMode {

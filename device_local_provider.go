@@ -206,6 +206,13 @@ type deviceLocalProvider struct {
 	joinOnce              sync.Once
 	closeDoneOnce         sync.Once
 	closeDone             chan struct{}
+	// whether the installed generation is the family group, false while it is
+	// one carrier
+	platformTransportFamily bool
+	// the wait before the next rebuild retry (retryCarrierRebuild), zero
+	// before the first of a row, and whether one is pending
+	carrierRebuildRetryWait    time.Duration
+	carrierRebuildRetryPending bool
 
 	// the provider client's own transfer budget pair, when sized from the
 	// provider share of the device memory target (see
@@ -219,6 +226,22 @@ type deviceLocalProvider struct {
 	// (platformTransportNotify) moves to the generation that carries it. nil
 	// on a provider built without one (a test seam), which never notifies
 	platformTransportMonitor *connect.Monitor
+
+	// whether the provider builds its family group while it does not provide
+	// for discovery (DeviceLocalSettings.ProviderFamilyTransportsWhileNotProviding).
+	// False builds one carrier then. Immutable after construction.
+	familyTransportsWhileNotProviding bool
+	// the device's carrier budget, from which the claims of the family group's
+	// pinned carriers are withheld while the installed generation is one
+	// carrier (setFamilyCarriersWithheld). Nil withholds nothing, as on a
+	// provider built without a device. Immutable after construction.
+	platformTransportBudget *connect.PlatformTransportBudget
+	// how long after a rebuild across the provide line that kept the old
+	// carriers the provider asks for the new ones again, doubling up to the
+	// max (DeviceLocalSettings.ProviderCarrierRebuildRetryTimeout).
+	// Non-positive never retries. Immutable after construction.
+	carrierRebuildRetryTimeout    time.Duration
+	carrierRebuildRetryMaxTimeout time.Duration
 }
 
 // transferBudgets returns the provider client's own budget pair, or nils
@@ -245,6 +268,9 @@ func newDeviceLocalProviderWithOverrides(
 	dnsPumpHost string,
 	transferMemory *deviceLocalTransferMemory,
 	moveDecline func() bool,
+	familyTransportsWhileNotProviding bool,
+	carrierRebuildRetryTimeout time.Duration,
+	carrierRebuildRetryMaxTimeout time.Duration,
 	sessionApis ...*Api,
 ) (*deviceLocalProvider, error) {
 	providerApi := networkSpace.GetApi()
@@ -403,15 +429,26 @@ func newDeviceLocalProviderWithOverrides(
 		receiveQueueBudget:        receiveQueueBudget,
 		platformTransportMonitor:  connect.NewMonitor(),
 	}
-	// the provider proves both address families through its family-pinned
-	// transports (IPV6.md A1, A4); nothing else runs on the provider yet, so
-	// the transport is installed without the lock
+	provider.familyTransportsWhileNotProviding = familyTransportsWhileNotProviding
+	provider.platformTransportBudget = platformTransportBudget
+	provider.carrierRebuildRetryTimeout = carrierRebuildRetryTimeout
+	provider.carrierRebuildRetryMaxTimeout = carrierRebuildRetryMaxTimeout
+	// a providing provider proves both address families through its
+	// family-pinned transports (IPV6.md A1, A4); it starts at provide mode
+	// none, so with one carrier unless it builds the group whatever the mode,
+	// and the pinned carriers' claims are withheld meanwhile. Nothing else
+	// runs on the provider yet, so the transport is installed without the
+	// lock
 	platformTransportSettings.H1ConnectionStats = &provider.h1ConnectionStats
-	provider.platformTransport = provider.newProviderPlatformTransport(
+	family := provider.familyTransportsWanted()
+	provider.platformTransport = provider.newProviderPlatformTransportWithFamily(
 		auth,
 		targetMode,
 		platformTransportSettings,
+		family,
 	)
+	provider.platformTransportFamily = family
+	provider.setFamilyCarriersWithheld(!family)
 	// the platform asks the client to migrate its transport when the resident
 	// is draining (make-before-break, CONNECTDRAIN2.md §3.3)
 	client.AddReceiveCallback(provider.handleControlFrames)
@@ -478,11 +515,14 @@ func (self *deviceLocalProvider) standbyClientStrategy(
 // Records the device's effective provide mode. When the public flag flips, the
 // transports are rebuilt make-before-break so the new generation's standby
 // carries the right strategy (J4) and the new generation declares the provide
-// intent the flag calls for; a change that leaves the flag alone only records
-// the mode. The policy version is bumped for the
-// same reason SetTransportPolicy bumps it: a migration already in flight then
-// sees the change and repeats with the new mode instead of installing a
-// generation built for the old one.
+// intent the flag calls for. When the mode starts or stops providing for
+// discovery, they are rebuilt make-before-break as the family group or as one
+// carrier (familyTransportsWanted): the one carrier keeps carrying the
+// provider client until the group connects, and the group until the one
+// carrier does. A change that does neither only records the mode. The policy
+// version is bumped for the same reason SetTransportPolicy bumps it: a
+// migration already in flight then sees the change and repeats with the new
+// mode instead of installing a generation built for the old one.
 //
 // The current generation takes the new declaration too, so a redial before the
 // rebuild completes, or after a rebuild that timed out, declares it. The client
@@ -493,7 +533,7 @@ func (self *deviceLocalProvider) standbyClientStrategy(
 // the old reset generation.
 func (self *deviceLocalProvider) setProvideMode(provideMode ProvideMode) {
 	changed := false
-	flipped := func() bool {
+	rebuild := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.closed || self.provideMode == provideMode {
@@ -502,9 +542,15 @@ func (self *deviceLocalProvider) setProvideMode(provideMode ProvideMode) {
 		changed = true
 		flipped := provideModeIncludesPublic(self.provideMode) !=
 			provideModeIncludesPublic(provideMode)
+		familyWanted := self.familyTransportsWantedWithLock()
 		self.provideMode = provideMode
-		if flipped {
+		// starting or stopping to provide for discovery rebuilds the carriers
+		// as the family group or as one carrier
+		reshaped := familyWanted != self.familyTransportsWantedWithLock()
+		if flipped || reshaped {
 			self.transportPolicyVersion += 1
+		}
+		if flipped {
 			if self.clientLimitBackoff != nil {
 				self.clientLimitBackoff.Reset()
 			}
@@ -516,16 +562,90 @@ func (self *deviceLocalProvider) setProvideMode(provideMode ProvideMode) {
 				self.platformTransport.SetAuth(&auth)
 			}
 		}
-		return flipped
+		return flipped || reshaped
 	}()
 	if changed {
 		// the attestor follows the mode: installed when it leaves none,
 		// cleared when it returns to none
 		self.updateProbeAttestor()
 	}
-	if flipped {
+	if rebuild {
 		self.requestPlatformTransportMigration(time.Now())
 	}
+}
+
+// Whether the provider wants its family transport group now: it has family
+// urls, and it provides for discovery or builds the group whatever the mode
+// (familyTransportsWhileNotProviding). One carrier otherwise.
+func (self *deviceLocalProvider) familyTransportsWanted() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.familyTransportsWantedWithLock()
+}
+
+func (self *deviceLocalProvider) familyTransportsWantedWithLock() bool {
+	if self.platformUrlV4 == "" && self.platformUrlV6 == "" {
+		return false
+	}
+	return self.familyTransportsWhileNotProviding || provideModeProvidesForDiscovery(self.provideMode)
+}
+
+// The claims of the family group's pinned carriers under the provider's
+// carrier policy: what the group claims beside one carrier
+// (providerControlCarrierClaims), each pinned carrier's h1 claim, or its h3
+// claim under an h3 policy. The device's windows are sized beside the whole
+// group (deviceProviderControlCarriers), so these are what the provider frees
+// while it runs one carrier.
+func (self *deviceLocalProvider) familyCarrierClaims() (connect.ByteCount, int) {
+	self.stateLock.Lock()
+	familyPaths := 0
+	if self.platformUrlV4 != "" {
+		familyPaths += 1
+	}
+	if self.platformUrlV6 != "" {
+		familyPaths += 1
+	}
+	targetMode := self.targetMode
+	modePreferences := maps.Clone(self.modePreferences)
+	settings := self.platformTransportSettings
+	self.stateLock.Unlock()
+	if familyPaths == 0 || settings == nil {
+		return 0, 0
+	}
+	familyBytes, familySlots := providerControlCarrierClaims(settings, targetMode, modePreferences, familyPaths, nil)
+	singleBytes, singleSlots := providerControlCarrierClaims(settings, targetMode, modePreferences, 0, nil)
+	return max(0, familyBytes-singleBytes), max(0, familySlots-singleSlots)
+}
+
+// Withholds the claims of the family group's pinned carriers from the device's
+// carrier budget while withheld, and nothing otherwise. The migration owner
+// releases them before it builds the group and withholds them again once a
+// generation of one carrier is settled as the installed one, so the claims the
+// group would take are free for it while it starts, and taken by nothing while
+// the provider runs one carrier (DeviceLocalSettings.ProviderFamilyTransportsWhileNotProviding).
+func (self *deviceLocalProvider) setFamilyCarriersWithheld(withheld bool) {
+	if self.platformTransportBudget == nil {
+		return
+	}
+	var byteCount connect.ByteCount
+	var transportCount int
+	if withheld {
+		byteCount, transportCount = self.familyCarrierClaims()
+	}
+	self.platformTransportBudget.SetWithheld(byteCount, transportCount)
+}
+
+// Withholds what the installed generation leaves free: the pinned carriers'
+// claims while it is one carrier, nothing while it is the group.
+func (self *deviceLocalProvider) settleFamilyCarriersWithheld() {
+	self.stateLock.Lock()
+	family := self.platformTransportFamily
+	closed := self.closed
+	self.stateLock.Unlock()
+	if closed {
+		return
+	}
+	self.setFamilyCarriersWithheld(!family)
 }
 
 // clientLimitStatus is the readout of the client limit hold every transport
@@ -666,18 +786,35 @@ func clientLimitRetryFloor(count int, minInterval time.Duration, maxInterval tim
 	return max(minInterval, min(floor, maxInterval))
 }
 
-// newProviderPlatformTransport builds the provider's transport group: the
-// v4 and v6 pinned transports when the network space derives family urls,
-// plus the family-agnostic standby. Both construction and migration build
-// through here so a replacement carries the same pins as the original.
+// Builds the provider's transport group as the provide mode wants it now
+// (familyTransportsWanted).
 func (self *deviceLocalProvider) newProviderPlatformTransport(
 	auth *connect.ClientAuth,
 	targetMode connect.TransportMode,
 	settings *connect.PlatformTransportSettings,
 ) migratablePlatformTransport {
+	return self.newProviderPlatformTransportWithFamily(auth, targetMode, settings, self.familyTransportsWanted())
+}
+
+// Builds the provider's transport group. With family, the v4 and v6 pinned
+// transports when the network space derives family urls, plus the
+// family-agnostic standby; without, the standby alone, which dials at once and
+// carries the provider client's control and contract traffic. Both
+// construction and migration build through here so a replacement carries the
+// pins the provide mode calls for.
+func (self *deviceLocalProvider) newProviderPlatformTransportWithFamily(
+	auth *connect.ClientAuth,
+	targetMode connect.TransportMode,
+	settings *connect.PlatformTransportSettings,
+	family bool,
+) migratablePlatformTransport {
 	clientStrategySettings := self.clientStrategySettings
 	if clientStrategySettings == nil {
 		clientStrategySettings = connect.DefaultClientStrategySettings()
+	}
+	platformUrlV4, platformUrlV6 := "", ""
+	if family {
+		platformUrlV4, platformUrlV6 = self.platformUrlV4, self.platformUrlV6
 	}
 	return connect.NewFamilyPlatformTransportGroup(
 		self.client.Ctx(),
@@ -685,8 +822,8 @@ func (self *deviceLocalProvider) newProviderPlatformTransport(
 		self.standbyClientStrategy(clientStrategySettings),
 		self.client.RouteManager(),
 		self.platformUrl,
-		self.platformUrlV4,
-		self.platformUrlV6,
+		platformUrlV4,
+		platformUrlV6,
 		auth,
 		targetMode,
 		settings,
@@ -957,6 +1094,50 @@ func (self *deviceLocalProvider) requestPlatformTransportMove(move *connect.Resi
 	}
 }
 
+// Asks again for the carriers the provide mode wants after a rebuild across
+// the provide line kept the old ones, because the new ones did not connect
+// within the migrate timeout (an offline device that started providing). The
+// old carriers keep carrying the provider meanwhile. The first retry waits
+// carrierRebuildRetryTimeout and each one after it twice the one before, up
+// to carrierRebuildRetryMaxTimeout, until a rebuild settles. One is pending
+// at a time, and the wait holds no migration, so a migration the platform
+// asks for meanwhile runs, and builds the carriers the mode wants.
+func (self *deviceLocalProvider) retryCarrierRebuild() {
+	if self.carrierRebuildRetryTimeout <= 0 {
+		return
+	}
+	self.stateLock.Lock()
+	if self.closed || self.carrierRebuildRetryPending {
+		self.stateLock.Unlock()
+		return
+	}
+	wait := self.carrierRebuildRetryTimeout
+	if 0 < self.carrierRebuildRetryWait {
+		wait = self.carrierRebuildRetryWait * 2
+	}
+	if 0 < self.carrierRebuildRetryMaxTimeout {
+		wait = min(wait, max(self.carrierRebuildRetryTimeout, self.carrierRebuildRetryMaxTimeout))
+	}
+	self.carrierRebuildRetryWait = wait
+	self.carrierRebuildRetryPending = true
+	self.migrationWorkers.Add(1)
+	self.stateLock.Unlock()
+	go connect.HandleError(func() {
+		defer self.migrationWorkers.Done()
+		select {
+		case <-self.ctx.Done():
+		case <-time.After(wait):
+		}
+		self.stateLock.Lock()
+		self.carrierRebuildRetryPending = false
+		unsettled := self.platformTransportFamily != self.familyTransportsWantedWithLock()
+		self.stateLock.Unlock()
+		if self.ctx.Err() == nil && unsettled {
+			self.requestPlatformTransportMigration(time.Now())
+		}
+	})
+}
+
 // A carrier policy migration at `migrateTime`.
 func (self *deviceLocalProvider) requestPlatformTransportMigration(migrateTime time.Time) {
 	self.requestPlatformTransportMigrationWith(deviceLocalProviderMigration{migrateTime: migrateTime})
@@ -974,13 +1155,31 @@ func (self *deviceLocalProvider) requestPlatformTransportMigrationWith(migration
 	self.stateLock.Unlock()
 	go connect.HandleError(func() {
 		defer self.migrationWorkers.Done()
+		// a retry is scheduled once this migration no longer runs, so its
+		// request is never declined for this one
+		retry := false
+		defer func() {
+			if retry {
+				self.retryCarrierRebuild()
+			}
+		}()
 		defer self.migrating.Store(false)
 		for {
 			attemptedPolicyVersion := self.migratePlatformTransportWithPolicy(migration)
 			self.stateLock.Lock()
 			currentPolicyVersion := self.transportPolicyVersion
+			// a rebuild across the provide line whose new carriers did not
+			// connect in time kept the old ones
+			unsettled := self.platformTransportFamily != self.familyTransportsWantedWithLock()
+			if !unsettled {
+				self.carrierRebuildRetryWait = 0
+			}
 			self.stateLock.Unlock()
-			if attemptedPolicyVersion == 0 || attemptedPolicyVersion == currentPolicyVersion {
+			if attemptedPolicyVersion == 0 {
+				return
+			}
+			if attemptedPolicyVersion == currentPolicyVersion {
+				retry = unsettled
 				return
 			}
 			// The policy changed while the replacement was pending. Apply the
@@ -1038,6 +1237,7 @@ func (self *deviceLocalProvider) migratePlatformTransportWithPolicy(migration de
 		}
 	}
 
+	family, installedFamily := false, false
 	auth, authVersion, targetMode, modePreferences, policyVersion, platformTransportSettings := func() (
 		*connect.ClientAuth,
 		uint64,
@@ -1048,6 +1248,10 @@ func (self *deviceLocalProvider) migratePlatformTransportWithPolicy(migration de
 	) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		// the shape the provide mode wants, read with the policy version it
+		// is built for
+		family = self.familyTransportsWantedWithLock()
+		installedFamily = self.platformTransportFamily
 		auth := *self.auth
 		settings := *connect.DefaultPlatformTransportSettings()
 		if self.platformTransportSettings != nil {
@@ -1076,11 +1280,20 @@ func (self *deviceLocalProvider) migratePlatformTransportWithPolicy(migration de
 	// a move's replacement transports dial its targets, each the target of
 	// its own family (MOVE.md §5.2)
 	platformTransportSettings.ResidentMoveDial = migration.moveDial
+	if family && !installedFamily {
+		// the group's pinned carriers claim what one carrier left withheld,
+		// from before they are built
+		self.setFamilyCarriersWithheld(false)
+	}
+	// whatever generation this leaves installed, the budget withholds what it
+	// leaves free; the deferred settle runs after a replaced generation has
+	// been joined, so its claims are already released
+	defer self.settleFamilyCarriersWithheld()
 	var next migratablePlatformTransport
 	if self.newPlatformTransport != nil {
 		next = self.newPlatformTransport(auth, targetMode, platformTransportSettings)
 	} else {
-		next = self.newProviderPlatformTransport(auth, targetMode, platformTransportSettings)
+		next = self.newProviderPlatformTransportWithFamily(auth, targetMode, platformTransportSettings, family)
 	}
 	brokeBeforeMake := false
 	madeBeforeBreak := func() bool {
@@ -1129,6 +1342,7 @@ func (self *deviceLocalProvider) migratePlatformTransportWithPolicy(migration de
 		}
 		previous := self.platformTransport
 		self.platformTransport = next
+		self.platformTransportFamily = family
 		self.platformTransportChangedWithLock()
 		return previous, true
 	}
