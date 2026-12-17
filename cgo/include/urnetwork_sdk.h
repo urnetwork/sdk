@@ -2359,9 +2359,11 @@ uint64_t urnet_api_open_account_preferences_view_controller(uint64_t self);
 uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t store);
+uint64_t urnet_api_open_desktop_sidecar(uint64_t self, uint64_t local_state);
 uint64_t urnet_api_open_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_api_open_network_menu_view_controller(uint64_t self);
+uint64_t urnet_api_open_network_menu_view_controller_with_daemon(uint64_t self, uint64_t local_state);
 uint64_t urnet_api_open_network_menu_view_controller_with_sidecar(uint64_t self, uint64_t sidecar_instance);
 uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
@@ -7631,6 +7633,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* NetworkClientInfo (json):
+ *   sidecar_ids?: IdList | null
  *   client_id: string (uuid) | null
  *   source_client_id?: string (uuid) | null
  *   device_id: string (uuid) | null
@@ -7708,6 +7711,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* NetworkMenuDevice (json):
+ *   Paired: boolean
  *   ClientId: string (uuid) | null
  *   Name: string
  *   Platform: string
@@ -7776,6 +7780,11 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  */
 
 /* NetworkMenuSnapshot (json):
+ *   ShowPairDevice: boolean
+ *   ShowSyncStatus: boolean
+ *   SyncHolder: string
+ *   SyncOffline: boolean
+ *   SyncWaitingCount: number
  *   ThisDevice: NetworkMenuDevice | null
  *   Peers: NetworkMenuDeviceList | null
  *   OnlinePeerCount: number

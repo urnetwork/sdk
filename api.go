@@ -1435,7 +1435,9 @@ type NetworkClientsResult struct {
 }
 
 type NetworkClientInfo struct {
-	ClientId *Id `json:"client_id"`
+	// Active sidecars of this device and its direct children. Display only.
+	SidecarIds *IdList `json:"sidecar_ids,omitempty"`
+	ClientId   *Id     `json:"client_id"`
 	// SourceClientId is set on a child client created on behalf of another
 	// client; the network's device list only carries top-level clients
 	SourceClientId *Id `json:"source_client_id,omitempty"`

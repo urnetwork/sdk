@@ -594,9 +594,11 @@ public interface Raw extends Library {
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_crash_report_view_controller(long a0, long a1);
+  long urnet_api_open_desktop_sidecar(long a0, long a1);
   long urnet_api_open_locations_view_controller(long a0);
   long urnet_api_open_manage_devices_view_controller(long a0);
   long urnet_api_open_network_menu_view_controller(long a0);
+  long urnet_api_open_network_menu_view_controller_with_daemon(long a0, long a1);
   long urnet_api_open_network_menu_view_controller_with_sidecar(long a0, long a1);
   long urnet_api_open_points_leaderboard_view_controller(long a0);
   long urnet_api_open_pro_features_view_controller(long a0);

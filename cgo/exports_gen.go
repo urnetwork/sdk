@@ -8793,6 +8793,28 @@ func urnet_api_open_crash_report_view_controller(self C.uint64_t, store C.uint64
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_api_open_desktop_sidecar
+func urnet_api_open_desktop_sidecar(self C.uint64_t, localState C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_desktop_sidecar")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_desktop_sidecar")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_desktop_sidecar")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenDesktopSidecar(localState_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_api_open_locations_view_controller
 func urnet_api_open_locations_view_controller(self C.uint64_t) C.uint64_t {
 	defer cgoGuard("urnet_api_open_locations_view_controller")
@@ -8829,6 +8851,28 @@ func urnet_api_open_network_menu_view_controller(self C.uint64_t) C.uint64_t {
 		return 0
 	}
 	r0 := self_.OpenNetworkMenuViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_network_menu_view_controller_with_daemon
+func urnet_api_open_network_menu_view_controller_with_daemon(self C.uint64_t, localState C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_network_menu_view_controller_with_daemon")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_network_menu_view_controller_with_daemon")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_network_menu_view_controller_with_daemon")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenNetworkMenuViewControllerWithDaemon(localState_)
 	if r0 == nil {
 		return 0
 	}

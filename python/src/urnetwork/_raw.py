@@ -809,12 +809,16 @@ def bind(lib):
     lib.urnet_api_open_client_session_view_controller.restype = c_uint64
     lib.urnet_api_open_crash_report_view_controller.argtypes = [c_uint64, c_uint64]
     lib.urnet_api_open_crash_report_view_controller.restype = c_uint64
+    lib.urnet_api_open_desktop_sidecar.argtypes = [c_uint64, c_uint64]
+    lib.urnet_api_open_desktop_sidecar.restype = c_uint64
     lib.urnet_api_open_locations_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_manage_devices_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_manage_devices_view_controller.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_network_menu_view_controller.restype = c_uint64
+    lib.urnet_api_open_network_menu_view_controller_with_daemon.argtypes = [c_uint64, c_uint64]
+    lib.urnet_api_open_network_menu_view_controller_with_daemon.restype = c_uint64
     lib.urnet_api_open_network_menu_view_controller_with_sidecar.argtypes = [c_uint64, c_uint64]
     lib.urnet_api_open_network_menu_view_controller_with_sidecar.restype = c_uint64
     lib.urnet_api_open_points_leaderboard_view_controller.argtypes = [c_uint64]
