@@ -1198,6 +1198,15 @@ type DeviceLocalSettings struct {
 	// device.
 	//gomobile:noexport Go-only host activity reader.
 	UserActivitySince func(since time.Time) bool `json:"-"`
+	// The host's record of whether the device has carried user traffic since
+	// it opened (`connect.MultiClientSettings.UserTrafficCarried`): until it
+	// has, the device's discovery windows hold one exit between them (the
+	// cold hold), and the host calls DeviceLocal.NoteUserActivity at the
+	// first traffic, which expands them at once. Nil, as apps keep it, forms
+	// the windows in full from the start. Only the proxy service sets it, for
+	// its hosted devices, many of which are opened and never carry a byte.
+	//gomobile:noexport Go-only host traffic reader.
+	UserTrafficCarried func() bool `json:"-"`
 	// The capabilities the device's normal windows ask find-providers2 for
 	// (`connect.MultiClientSettings.NormalWindowSelectors`). Nil keeps
 	// connect's default, dualstack and dualproto, which apps keep. The proxy
@@ -3454,7 +3463,8 @@ func applyPlatformTransportMemoryUsage(
 // process counters its windows count into, whether its strict windows hand
 // drained slots over, whether its windows hold their refill while the payer is
 // out of balance or while no user is active, whose record of user activity
-// they read, which providers its normal windows ask for, whether it has a
+// they read, whether they hold one exit until the device's first user traffic
+// (the cold hold), which providers its normal windows ask for, whether it has a
 // limited window, and the sizes of its quality and speed windows. Applied
 // after the developer override of the limited window's fraction, so a host's
 // DisableLimitedWindow outranks it, and after the memory profile sized the
@@ -3479,6 +3489,7 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 	settings.OutOfBalanceRefillProbe = deviceLocalSettings.OutOfBalanceRefillProbe
 	settings.IdleRefillHold = deviceLocalSettings.IdleRefillHold
 	settings.UserActivitySince = deviceLocalSettings.UserActivitySince
+	settings.UserTrafficCarried = deviceLocalSettings.UserTrafficCarried
 	if deviceLocalSettings.NormalWindowSelectors != nil {
 		settings.NormalWindowSelectors = *deviceLocalSettings.NormalWindowSelectors
 	}
@@ -3702,9 +3713,11 @@ func (self *DeviceLocal) GetPublicIdentityKeyHash() string {
 }
 
 // NoteUserActivity tells the device's windows that the host recorded user
-// activity (DeviceLocalSettings.UserActivitySince): a window whose refill
-// waits for a user wakes and expands. Lock-free, so the host may call it on
-// its traffic path; a device with no multi client ignores it.
+// activity (DeviceLocalSettings.UserActivitySince, UserTrafficCarried): a
+// window whose refill waits for a user, or that the cold hold keeps at one
+// exit until the device's first user traffic, wakes and expands. Lock-free,
+// so the host may call it on its traffic path; a device with no multi client
+// ignores it.
 //
 //gomobile:noexport
 func (self *DeviceLocal) NoteUserActivity() {
