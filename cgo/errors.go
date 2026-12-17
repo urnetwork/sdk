@@ -9,8 +9,8 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/urnetwork/glog"
-	"github.com/urnetwork/sdk"
+	"github.com/urnetwork/glog/v2026"
+	"github.com/urnetwork/sdk/v2026"
 )
 
 // The errors the c abi handed out, by their text. An error crosses the abi as
