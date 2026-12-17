@@ -51,8 +51,8 @@ func newWindowCarrierTierDevice(t *testing.T, fixture *testingAuthClientShape, t
 //	tier              carriers  provider  windows   configured (quality, speed, limited)
 //	desktop 20 MiB    7         3         4         6, 1, 6
 //	macOS 128 MiB     16        3         13        6, 1, 6 (no candidate)
-//	iOS 28 MiB        10        3         7         4, 1, 2 (no candidate)
-//	low 32 MiB        12        3         9         5, 1, 2 (one candidate)
+//	28 MiB            10        3         7         4, 1, 2 (no candidate)
+//	iOS, low 32 MiB   12        3         9         5, 1, 2 (one candidate)
 //	phone 48 MiB      14        3         11        8, 2, 8
 //	Android 64 MiB    16        3         13        10, 2, 10 (the S21)
 //
@@ -72,8 +72,10 @@ func TestDeviceWindowCarrierCapacityAtEachTier(t *testing.T) {
 		{"desktop", 20 * 1024 * 1024, false, 7, 4, 3},
 		// a desktop's h3 claim at a large target is 16 MiB: one fits
 		{"macOS", 128 * 1024 * 1024, false, 16, 13, 1},
-		{"iOS", 28 * 1024 * 1024, true, 10, 7, 5},
-		{"low 32 MiB", 32 * 1024 * 1024, true, 12, 9, 6},
+		// the iOS packet tunnel's target from 2026-12-15 to 2026-12-17 (28/32)
+		{"28 MiB", 28 * 1024 * 1024, true, 10, 7, 5},
+		// the iOS packet tunnel's (32/32, owner 2026-12-17) and the hosted proxies'
+		{"iOS and low 32 MiB", 32 * 1024 * 1024, true, 12, 9, 6},
 		{"phone 48 MiB", 48 * 1024 * 1024, true, 14, 11, 10},
 		{"Android", 64 * 1024 * 1024, true, 16, 13, 14},
 	} {

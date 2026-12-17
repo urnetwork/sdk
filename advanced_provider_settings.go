@@ -75,7 +75,7 @@ type advancedProviderSettingsSettings struct {
 	// The most providers the user can choose. 10, the largest window the
 	// mobile memory policy gives (Android's 64 MiB device target). On iOS it is
 	// the window the packet tunnel's device holds a Web or Streaming profile to
-	// at its own target (boundPerformanceProfileWindow), 4 at 28 MiB, so the
+	// at its own target (boundPerformanceProfileWindow), 5 at 32 MiB, so the
 	// device never cuts a most the app offered. Not below
 	// advancedMaxProvidersLowerBound.
 	MaxProvidersUpperBound int
@@ -93,13 +93,13 @@ func advancedProviderSettingsSettingsForPlatform(goos string) *advancedProviderS
 	}
 	if goos == "ios" {
 		// The packet tunnel's device runs the low-memory profile at the target
-		// the extension passes NewDeviceLocalWithMemoryTarget, 28 MiB (apple
-		// TunnelDeviceMemoryTarget.iosByteCount; owner, 2026-12-15), not the
-		// shared low profile's 32 MiB. The app's process never holds that
-		// device, so this must move with the extension's target.
+		// the extension passes NewDeviceLocalWithMemoryTarget
+		// (iosPacketTunnelMemoryTargetByteCount, 32 MiB since owner
+		// 2026-12-17). The app's process never holds that device, so this must
+		// move with the extension's target.
 		settings.MaxProvidersUpperBound = min(
 			settings.MaxProvidersUpperBound,
-			mobileTargetScaledCount(mobileQualityWindowSize, 28*1024*1024),
+			mobileTargetScaledCount(mobileQualityWindowSize, iosPacketTunnelMemoryTargetByteCount),
 		)
 	}
 	settings.MaxProvidersUpperBound = max(settings.MaxProvidersUpperBound, advancedMaxProvidersLowerBound)
