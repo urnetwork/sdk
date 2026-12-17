@@ -38,7 +38,8 @@ package sdk
 // device's client token, and refuses with ErrNetworkCredentialRequired before sending where the Api holds none. A
 // refusal is connect's *HttpStatusError as it came: a 403 RolePermissionRefused leaves the person signed in, a 402
 // names the QuotaRefusal of a network outside the team tier, and a confirmed 401 rejects the network credential as any
-// admin call's does. The member-bound variants send a captured credential through the same transport.
+// admin call's does. The member-bound variants send a captured network credential through the same transport, and
+// refuse the same way before sending where the capture holds none.
 // The answers of create routes hold credentials shown once (an invite's bearer, an auth key, an
 // OAuth client's secret, a SCIM bearer, a webhook's signing key, a switched network's sign-in token): nothing here
 // logs a body.
@@ -46,6 +47,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 
@@ -80,6 +82,10 @@ func (self *Api) captureTeamMemberSession() *apiTeamMemberSession {
 // Sends the captured credential over the installed GET or POST transport (a
 // nil body selects GET). The default is the same immutable client strategy
 // the ordinary API transport uses. The caller attributes any rejection.
+// Every route a member-bound call sends administers the network, so a capture
+// without the network credential is refused with ErrNetworkCredentialRequired
+// naming the route, before anything is sent, as requestByJwt refuses an admin
+// route; the client token is never sent in its place (AUTHZ-CLIENT.md).
 func (self *apiTeamMemberSession) send(ctx context.Context, requestUrl string, requestBody []byte) (result []byte, err error) {
 	defer func() {
 		if recover() != nil {
@@ -90,8 +96,16 @@ func (self *apiTeamMemberSession) send(ctx context.Context, requestUrl string, r
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	ctx = self.api.clientInfoContext(ctx)
 	byJwt := self.target.byJwt
+	if !isNetworkCredential(byJwt) {
+		method := http.MethodPost
+		if requestBody == nil {
+			method = http.MethodGet
+		}
+		path, _ := self.api.apiRequestPath(requestUrl)
+		return nil, fmt.Errorf("%w: %s %s", ErrNetworkCredentialRequired, method, path)
+	}
+	ctx = self.api.clientInfoContext(ctx)
 	switch {
 	case requestBody == nil && self.httpGetRaw != nil:
 		result, err = self.httpGetRaw(ctx, requestUrl, byJwt)

@@ -10,10 +10,10 @@ sources:
     commit: 427807c2e41463d8d2866e8f82da9610ebc839c0
   - origin: swiftpm
     repo: apple
-    commit: d012a1f497683f11554aa95ed2d92872885b6e09
+    commit: 5bcda0136e2f8891f19dd44c49ab3b7c7e30442a
   - origin: npm-web
     repo: mmm
-    commit: 44f72cd1315e377d3cd49041619f29d0ce841d6c
+    commit: f6a9c5cddf58b863f743a7616e876735bd79804a
   - origin: npm-extension
     repo: extension
     commit: 16c86d6c35b0e6abba4403be48e2ab285c247ae2
@@ -85,7 +85,7 @@ entries:
     copyright: Copyright 2013-2019 Michael Bostock
     text: 945a2f51f2b6
   - name: '@astrojs/react'
-    version: 6.0.4
+    version: 7.1.0
     kind: software
     origin: npm-web
     apps: [web]
@@ -152,7 +152,7 @@ entries:
     copyright: Copyright (c) 2022 Paul Miller (https://paulmillr.com)
     text: 3239e134eb6e
   - name: '@stripe/stripe-js'
-    version: 9.9.0
+    version: 10.4.0
     kind: software
     origin: npm-web
     apps: [web]
@@ -1840,7 +1840,7 @@ entries:
     copyright: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
     text: 48da2f39e100
   - name: app-check
-    version: 11.2.0
+    version: 12.1.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -1848,7 +1848,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: appauth-ios
-    version: 1.7.6
+    version: 3.0.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -1856,7 +1856,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: astro
-    version: 7.2.9
+    version: 7.4.1
     kind: software
     origin: npm-web
     apps: [web]
@@ -2525,137 +2525,137 @@ entries:
       Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
     text: fe9538ec27e7
   - name: d3
-    version: 7.9.0
+    version: 7.9.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3
     spdx: ISC
-    copyright: Copyright 2010-2023 Mike Bostock
-    text: 3e6849627f74
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-array
-    version: 3.2.4
+    version: 3.2.5
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-array
     spdx: ISC
-    copyright: Copyright 2010-2023 Mike Bostock
-    text: 3e6849627f74
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-axis
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-axis
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-brush
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-brush
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-chord
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-chord
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-color
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-color
     spdx: ISC
-    copyright: Copyright 2010-2022 Mike Bostock
-    text: faa682e3e430
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-contour
-    version: 4.0.2
+    version: 4.0.3
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-contour
     spdx: ISC
-    copyright: Copyright 2012-2023 Mike Bostock
-    text: e51cba0e4fa1
+    copyright: Copyright 2012-2026 Mike Bostock
+    text: 12e8f2deb66d
   - name: d3-delaunay
-    version: 6.0.4
+    version: 6.0.6
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-delaunay
     spdx: ISC
     copyright: |-
-      Copyright 2018-2021 Observable, Inc.
+      Copyright 2018-2026 Observable, Inc.
       Copyright 2021 Mapbox
-    text: 582c3022bd01
+    text: f7e8b7069fb7
   - name: d3-dispatch
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-dispatch
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-drag
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-drag
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-dsv
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-dsv
     spdx: ISC
-    copyright: Copyright 2013-2021 Mike Bostock
-    text: 7842a8201262
+    copyright: Copyright 2013-2026 Mike Bostock
+    text: 86dfa68e0bbd
   - name: d3-ease
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-ease
     spdx: BSD-3-Clause
     copyright: |-
-      Copyright 2010-2021 Mike Bostock
+      Copyright 2010-2026 Mike Bostock
       Copyright 2001 Robert Penner
-    text: b989d9085148
+    text: 82f2a38e51f9
   - name: d3-fetch
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-fetch
     spdx: ISC
-    copyright: Copyright 2016-2021 Mike Bostock
-    text: ffdc17dc9040
+    copyright: Copyright 2016-2026 Mike Bostock
+    text: 055e5433e596
   - name: d3-force
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-force
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-format
-    version: 3.1.2
+    version: 3.1.3
     kind: software
     origin: npm-web
     apps: [web]
@@ -2664,153 +2664,153 @@ entries:
     copyright: Copyright 2010-2026 Mike Bostock
     text: 2a6d2d5f32ba
   - name: d3-geo
-    version: 3.1.1
+    version: 3.1.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-geo
     spdx: ISC
     copyright: |-
-      Copyright 2010-2024 Mike Bostock
+      Copyright 2010-2026 Mike Bostock
       Copyright 2008-2012 Charles Karney
-    text: 3e3edc1224ee
+    text: 3ded44a2c793
   - name: d3-hierarchy
-    version: 3.1.2
+    version: 3.1.3
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-hierarchy
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-interpolate
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-interpolate
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-path
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-path
     spdx: ISC
-    copyright: Copyright 2015-2022 Mike Bostock
-    text: a09b0d6d76e7
+    copyright: Copyright 2015-2026 Mike Bostock
+    text: f5dff44740d5
   - name: d3-polygon
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-polygon
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-quadtree
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-quadtree
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-random
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-random
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-scale
-    version: 4.0.2
+    version: 4.0.3
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-scale
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-scale-chromatic
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-scale-chromatic
     spdx: ISC
     copyright: |-
-      Copyright 2010-2024 Mike Bostock
+      Copyright 2010-2026 Mike Bostock
       Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University
-    text: 0986d9394490
+    text: 667e7fd523c8
   - name: d3-selection
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-selection
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-shape
-    version: 3.2.0
+    version: 3.2.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-shape
     spdx: ISC
-    copyright: Copyright 2010-2022 Mike Bostock
-    text: faa682e3e430
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-time
-    version: 3.1.0
+    version: 3.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-time
     spdx: ISC
-    copyright: Copyright 2010-2022 Mike Bostock
-    text: faa682e3e430
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-time-format
-    version: 4.1.0
+    version: 4.1.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-time-format
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-timer
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-timer
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-transition
-    version: 3.0.1
+    version: 3.0.2
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-transition
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: d3-zoom
-    version: 3.0.0
+    version: 3.0.1
     kind: software
     origin: npm-web
     apps: [web]
     url: https://github.com/d3/d3-zoom
     spdx: ISC
-    copyright: Copyright 2010-2021 Mike Bostock
-    text: e008c5e25a6b
+    copyright: Copyright 2010-2026 Mike Bostock
+    text: 2a6d2d5f32ba
   - name: decamelize
     version: 1.2.0
     kind: software
@@ -3981,7 +3981,7 @@ entries:
     copyright: Copyright (c) 2018 The Go Authors. All rights reserved.
     text: 4835612df009
   - name: googlesignin-ios
-    version: 8.0.0
+    version: 10.1.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -3989,7 +3989,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: googleutilities
-    version: 8.1.0
+    version: 8.1.5
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -4014,7 +4014,7 @@ entries:
     copyright: Copyright (C) The gtkmm Development Team
     text: 5749785c8bde
   - name: gtm-session-fetcher
-    version: 3.5.0
+    version: 5.3.1
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -4022,7 +4022,7 @@ entries:
     spdx: Apache-2.0
     text: 50e6751797c5
   - name: gtmappauth
-    version: 4.1.1
+    version: 6.0.0
     kind: software
     origin: swiftpm
     apps: [apple]
@@ -4055,6 +4055,14 @@ entries:
     spdx: ISC
     copyright: Copyright 2021 Mike Bostock
     text: 9ea8903938da
+  - name: interop-ios-for-google-sdks
+    version: 101.0.0
+    kind: software
+    origin: swiftpm
+    apps: [apple]
+    url: https://github.com/google/interop-ios-for-google-sdks
+    spdx: Apache-2.0
+    text: 50e6751797c5
   - name: io.github.funkatronics:kborsh
     version: 0.1.3
     kind: software
@@ -4497,14 +4505,6 @@ entries:
     url: https://github.com/lukeapage/pngjs
     spdx: MIT
     text: 176b07a18c0b
-  - name: promises
-    version: 2.4.0
-    kind: software
-    origin: swiftpm
-    apps: [apple]
-    url: https://github.com/google/promises
-    spdx: Apache-2.0
-    text: 50e6751797c5
   - name: QR Code generator library (C++)
     version: 1.8.0
     kind: software
@@ -4533,11 +4533,11 @@ entries:
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-web
     apps: [web]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
@@ -4551,11 +4551,11 @@ entries:
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: react-dom
-    version: 19.2.4
+    version: 19.3.1
     kind: software
     origin: npm-web
     apps: [web]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
@@ -4572,7 +4572,7 @@ entries:
       Copyright (c) Shopify Inc. 2022-2023
     text: 77c9ee6a9c5d
   - name: react-router
-    version: 7.18.2
+    version: 7.18.7
     kind: software
     origin: npm-web
     apps: [web]
@@ -4596,7 +4596,7 @@ entries:
       Copyright (c) Shopify Inc. 2022-2023
     text: 77c9ee6a9c5d
   - name: react-router-dom
-    version: 7.18.2
+    version: 7.18.7
     kind: software
     origin: npm-web
     apps: [web]
@@ -4661,11 +4661,11 @@ entries:
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
   - name: scheduler
-    version: 0.27.0
+    version: 0.28.0
     kind: software
     origin: npm-web
     apps: [web]
-    url: https://github.com/facebook/react
+    url: https://github.com/react/react
     spdx: MIT
     copyright: Copyright (c) Meta Platforms, Inc. and affiliates.
     text: da6d3703ed11
@@ -4688,7 +4688,7 @@ entries:
     copyright: Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)
     text: c5c6c5183a78
   - name: set-cookie-parser
-    version: 2.7.2
+    version: 2.7.3
     kind: software
     origin: npm-web
     apps: [web]
@@ -6319,8 +6319,8 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
-  3e3edc1224ee: |
-    Copyright 2010-2024 Mike Bostock
+  3ded44a2c793: |
+    Copyright 2010-2026 Mike Bostock
 
     Permission to use, copy, modify, and/or distribute this software for any purpose
     with or without fee is hereby granted, provided that the above copyright notice
@@ -6354,20 +6354,6 @@ texts:
     COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
     IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
     CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  3e6849627f74: |
-    Copyright 2010-2023 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   4a45268602cb: |
     The MIT License (MIT)
 
@@ -7634,6 +7620,20 @@ texts:
     OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
     TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
+  12e8f2deb66d: |
+    Copyright 2012-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   19bf6375dd79: |
     The MIT License (MIT)
 
@@ -8193,6 +8193,20 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  055e5433e596: |
+    Copyright 2016-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   57efbd615689: |
     MIT License
 
@@ -8582,6 +8596,35 @@ texts:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+  82f2a38e51f9: |
+    Copyright 2010-2026 Mike Bostock
+    Copyright 2001 Robert Penner
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without modification,
+    are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice, this
+      list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+    * Neither the name of the author nor the names of contributors may be used to
+      endorse or promote products derived from this software without specific prior
+      written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+    WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+    ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+    (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+    LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+    ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   83db4f05b33a: |
     MIT License
 
@@ -9014,6 +9057,20 @@ texts:
     Copyright (c) 2026 BringYour, Inc.
 
     This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+  86dfa68e0bbd: |
+    Copyright 2013-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   88d9b4eb6057: |
     This is free and unencumbered software released into the public domain.
 
@@ -9120,21 +9177,6 @@ texts:
     LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  582c3022bd01: |
-    Copyright 2018-2021 Observable, Inc.
-    Copyright 2021 Mapbox
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   626ae7655337: |
     Apache License
                                Version 2.0, January 2004
@@ -9345,6 +9387,35 @@ texts:
 
     This product includes software developed at
     SoundCloud Ltd. (http://soundcloud.com/).
+  667e7fd523c8: |
+    Copyright 2010-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
+
+    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
+
+    Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+    this file except in compliance with the License. You may obtain a copy of the
+    License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed
+    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+    CONDITIONS OF ANY KIND, either express or implied. See the License for the
+    specific language governing permissions and limitations under the License.
   671c220b1fc1: |
     Copyright (c) 2016 David Lazar <lazard@mit.edu>
 
@@ -9421,35 +9492,6 @@ texts:
     Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
 
     THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-  0986d9394490: |
-    Copyright 2010-2024 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
-
-    Apache-Style Software License for ColorBrewer software and ColorBrewer Color Schemes
-
-    Copyright 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University
-
-    Licensed under the Apache License, Version 2.0 (the "License"); you may not use
-    this file except in compliance with the License. You may obtain a copy of the
-    License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-    Unless required by applicable law or agreed to in writing, software distributed
-    under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
-    CONDITIONS OF ANY KIND, either express or implied. See the License for the
-    specific language governing permissions and limitations under the License.
   2034cce3b6fa: |
     Copyright (c) 2015, Contributors
 
@@ -9934,20 +9976,6 @@ texts:
     The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  7842a8201262: |
-    Copyright 2013-2021 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   8148e83203ed: |
     Licensed under the Play Integrity API Terms of Service:
     https://developer.android.com/google/play/integrity/overview#tos
@@ -11236,20 +11264,6 @@ texts:
        WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
        See the License for the specific language governing permissions and
        limitations under the License.
-  a09b0d6d76e7: |
-    Copyright 2015-2022 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   a060a98ea206: |
     The MIT License (MIT)
 
@@ -11640,35 +11654,6 @@ texts:
     The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  b989d9085148: |
-    Copyright 2010-2021 Mike Bostock
-    Copyright 2001 Robert Penner
-    All rights reserved.
-
-    Redistribution and use in source and binary forms, with or without modification,
-    are permitted provided that the following conditions are met:
-
-    * Redistributions of source code must retain the above copyright notice, this
-      list of conditions and the following disclaimer.
-
-    * Redistributions in binary form must reproduce the above copyright notice,
-      this list of conditions and the following disclaimer in the documentation
-      and/or other materials provided with the distribution.
-
-    * Neither the name of the author nor the names of contributors may be used to
-      endorse or promote products derived from this software without specific prior
-      written permission.
-
-    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-    WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-    DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
-    ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-    (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-    LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-    ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   b5192d528f8b: |
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -14151,34 +14136,6 @@ texts:
 
       This Source Code Form is "Incompatible With Secondary Licenses", as
       defined by the Mozilla Public License, v. 2.0.
-  e008c5e25a6b: |
-    Copyright 2010-2021 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
-  e51cba0e4fa1: |
-    Copyright 2012-2023 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   e386a66ee99a: |
     # MIT License
 
@@ -14364,6 +14321,20 @@ texts:
     CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
     OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
     OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  f5dff44740d5: |
+    Copyright 2015-2026 Mike Bostock
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   f5ecc63f26b1: |
     MIT License
 
@@ -14432,6 +14403,21 @@ texts:
     *  limitation may not apply to You.                                    *
     *                                                                      *
     ************************************************************************
+  f7e8b7069fb7: |
+    Copyright 2018-2026 Observable, Inc.
+    Copyright 2021 Mapbox
+
+    Permission to use, copy, modify, and/or distribute this software for any purpose
+    with or without fee is hereby granted, provided that the above copyright notice
+    and this permission notice appear in all copies.
+
+    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+    THIS SOFTWARE.
   f9c6da891840: |
     Copyright (c) 2011 Alexander Shtuchkin
 
@@ -14490,20 +14476,6 @@ texts:
     LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  faa682e3e430: |
-    Copyright 2010-2022 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
   fe9538ec27e7: |
     (The MIT License)
 
@@ -14528,17 +14500,3 @@ texts:
     CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  ffdc17dc9040: |
-    Copyright 2016-2021 Mike Bostock
-
-    Permission to use, copy, modify, and/or distribute this software for any purpose
-    with or without fee is hereby granted, provided that the above copyright notice
-    and this permission notice appear in all copies.
-
-    THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-    REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-    FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-    INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-    OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-    TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-    THIS SOFTWARE.
