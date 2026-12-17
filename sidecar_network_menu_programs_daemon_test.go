@@ -3,7 +3,7 @@
 package sdk
 
 // The desktop menu's Programs section over a remote-mode app's Sidecar
-// (network_menu_programs.go): its read goes to ur daemon's own program.list
+// (sidecar_network_menu_programs.go): its read goes to ur daemon's own program.list
 // (the root's program_daemon.go, which builds on desktop legs alone, as this
 // file does) with the status option the daemon reads strictly, and answers
 // what the local core answers over the same list.

@@ -36,7 +36,7 @@ package sdk
 // ListenersRefreshMaxCount of them. The menu never acts: Label, Hide, Map,
 // Confirm and the disclosure stay the app's.
 //
-// The programs are D4's (network_menu_programs.go): the person's running
+// The programs are D4's (sidecar_network_menu_programs.go): the person's running
 // programs, and any that wait on them, from this device's Programs(), read at
 // each opening and at each change while open, and never while closed.
 // OpenNetworkMenuViewControllerWithSidecar sets the section from a Sidecar;
@@ -401,7 +401,7 @@ type networkMenuListenersSource interface {
 	addChangeCallback(changed func()) Sub
 }
 
-// The menu's Programs section (network_menu_programs.go), which reads the
+// The menu's Programs section (sidecar_network_menu_programs.go), which reads the
 // person's programs while the menu is open. Set before any opening and never
 // after.
 type networkMenuProgramsSection interface {
