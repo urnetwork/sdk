@@ -442,11 +442,13 @@ func (self *SidecarHarness) Close(agentId string) error {
 
 // One agent as Agents names it: what the bot tab's pills, feed and agent card show of it.
 type sidecarHarnessAgentState struct {
-	Agent   string `json:"agent"`
-	Name    string `json:"name"`
-	Model   string `json:"model,omitempty"`
-	Run     string `json:"run"`
-	Running bool   `json:"running"`
+	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
+	Agent           string                        `json:"agent"`
+	Name            string                        `json:"name"`
+	Model           string                        `json:"model,omitempty"`
+	Strength        sidecar.HarnessStrength       `json:"harness,omitempty"`
+	Run             string                        `json:"run"`
+	Running         bool                          `json:"running"`
 	// read untrusted content, so its sends wait for the person (§7.8)
 	Tainted bool `json:"tainted"`
 	// the context's tokens and the model's window: the session pill's share and the Compact screen's figure
@@ -463,7 +465,7 @@ func (self *SidecarHarness) Agents() (string, error) {
 				self.stateLock.Lock()
 				defer self.stateLock.Unlock()
 				for _, reply := range self.remoteAgents {
-					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model,
+					states = append(states, &sidecarHarnessAgentState{Agent: reply.Agent, Name: reply.Name, Model: reply.Model, Strength: reply.Strength, HarnessSettings: reply.HarnessSettings,
 						Run: reply.Run, Running: reply.Running})
 				}
 			}()
@@ -471,7 +473,7 @@ func (self *SidecarHarness) Agents() (string, error) {
 			for _, agent := range self.harness.Agents() {
 				tokens, window := sidecar.HarnessAgentContext(self.ctx(), agent)
 				states = append(states, &sidecarHarnessAgentState{Agent: agent.Id().String(), Name: agent.Name(),
-					Model: sidecar.HarnessAgentModel(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
+					Model: sidecar.HarnessAgentModel(agent), Strength: sidecar.HarnessAgentStrength(agent), HarnessSettings: sidecar.HarnessAgentSettings(agent), Run: agent.Run().Id().String(), Running: agent.Running(),
 					Tainted: agent.Run().Tainted(), ContextTokens: tokens, ContextWindow: window})
 			}
 		}
@@ -1070,12 +1072,14 @@ type sidecarControlHarnessAgentParams struct {
 
 // What harness.agent answers.
 type sidecarControlHarnessAgentReply struct {
-	Agent   string `json:"agent"`
-	Name    string `json:"name"`
-	Run     string `json:"run"`
-	Model   string `json:"model"`
-	Created bool   `json:"created"`
-	Running bool   `json:"running"`
+	HarnessSettings *sidecar.HarnessModelSettings `json:"harness_settings,omitempty"`
+	Agent           string                        `json:"agent"`
+	Name            string                        `json:"name"`
+	Run             string                        `json:"run"`
+	Model           string                        `json:"model"`
+	Strength        sidecar.HarnessStrength       `json:"harness,omitempty"`
+	Created         bool                          `json:"created"`
+	Running         bool                          `json:"running"`
 }
 
 // What harness.prompt takes.
