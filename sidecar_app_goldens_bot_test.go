@@ -491,6 +491,7 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/team/state-team-admin.json", call: `Sidecar.Team().State()`},
 		{file: "testdata/app/team/state-no-credential.json", call: `Sidecar.Team().State()`},
 		{file: "testdata/app/team/invite-refused-credential.json", call: `Sidecar.Team().Invite({"email":"priya@team-test.example"})`},
+		{file: "testdata/app/models/catalog-device.json", call: `Sidecar.Models().Catalog()`},
 		{file: "testdata/app/models/catalog.json", call: `Sidecar.Models().Catalog()`},
 		{file: "testdata/app/models/recommended.json", call: `Sidecar.Models().Recommended()`},
 		{file: "testdata/app/models/recommended-none-fits.json", call: `Sidecar.Models().Recommended()`},
@@ -614,6 +615,13 @@ func TestAppModelsGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Models catalog", appBotGoldenFile(t, "catalog.json"), catalogJson)
+	device, err := sidecarDeviceModelCatalog(listing, func() ([]*sidecar.InferCacheShare, error) {
+		return []*sidecar.InferCacheShare{{Model: "chutes-qwen3.8-27b-tee", Calls: 12, InputTokens: 10000, CachedTokens: 7800, CacheWriteTokens: 600}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Device cache shares", appBotGoldenFile(t, "catalog-device.json"), string(device))
 	recommendedJson, err := models.Recommended()
 	if err != nil {
 		t.Fatal(err)

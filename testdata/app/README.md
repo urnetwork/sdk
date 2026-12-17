@@ -81,6 +81,7 @@
 | `team/state-team-admin.json` | `Sidecar.Team().State()` | A team network read with the person's sign-in, the person an Admin: two members, one removal the config still owes, a device, two auth keys, an OAuth client, a verified domain and the zone. |
 | `team/state-no-credential.json` | `Sidecar.Team().State()` | No network credential: nothing read, the network part named unavailable with the credential code. |
 | `team/invite-refused-credential.json` | `Sidecar.Team().Invite({"email":"priya@team-test.example"})` | An action without a network credential: ok false with the credential code, no error. |
+| `models/catalog-device.json` | `Sidecar.Models().Catalog()` | The in-process device's last 30 days of cache reads and writes beside the model catalog. |
 | `models/catalog.json` | `Sidecar.Models().Catalog()` | A local model, a TEE model and one web search row, from the daemon's listing. |
 | `models/recommended.json` | `Sidecar.Models().Recommended()` | The local model recommended, with its catalog entry. |
 | `models/recommended-none-fits.json` | `Sidecar.Models().Recommended()` | No local model recommended, and the reason none fits. |
