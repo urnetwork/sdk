@@ -2346,6 +2346,7 @@ public interface Raw extends Library {
   Pointer urnet_validate_vless_settings(String a0);
   byte urnet_verify_payout_proof_hex(String a0, String a1, String a2);
   Pointer urnet_verify_refusal_kind_for(String a0, byte a1, String a2, String a3);
+  Pointer urnet_verify_refusal_kind_for_error(String a0, byte a1, String a2, String a3);
   Pointer urnet_vless_fingerprints();
   Pointer urnet_vless_flows();
   Pointer urnet_vless_networks();

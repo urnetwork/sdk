@@ -2016,6 +2016,7 @@ EXPORTS
 	urnet_validate_vless_settings
 	urnet_verify_payout_proof_hex
 	urnet_verify_refusal_kind_for
+	urnet_verify_refusal_kind_for_error
 	urnet_version
 	urnet_vless_fingerprints
 	urnet_vless_flows

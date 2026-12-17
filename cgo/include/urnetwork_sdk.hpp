@@ -1240,9 +1240,12 @@ inline constexpr const char* UserAuthKindEmpty = "empty";
 inline constexpr const char* UserAuthKindInvalid = "invalid";
 inline constexpr const char* UserAuthKindInvalidPhone = "invalid_phone";
 inline constexpr const char* UserAuthKindPhone = "phone";
+inline constexpr const char* VerifyRefusalKindBusy = "busy";
 inline constexpr const char* VerifyRefusalKindCode = "code";
 inline constexpr const char* VerifyRefusalKindFailed = "failed";
 inline constexpr const char* VerifyRefusalKindSessionLimit = "session_limit";
+inline constexpr const char* VerifyRefusalKindTooManyTries = "too_many_tries";
+inline constexpr const char* VerifyRefusalKindUnreachable = "unreachable";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeInvalidSignature = "seeker_invalid_signature";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeLookupFailed = "seeker_lookup_failed";
 inline constexpr const char* VerifySeekerNftHolderErrorCodeTokenNotFound = "seeker_token_not_found";
@@ -53652,6 +53655,10 @@ inline bool verifyPayoutProofHex(const std::string& root_hex, const std::string&
 }
 inline std::string verifyRefusalKindFor(const std::string& call_error, bool has_result, const std::string& refusal_code, const std::string& refusal_message) {
 	char* r_c = urnet_verify_refusal_kind_for(call_error.c_str(), has_result, refusal_code.c_str(), refusal_message.c_str());
+	return detail::takeString(r_c);
+}
+inline std::string verifyRefusalKindForError(const std::optional<std::string>& call_error, bool has_result, const std::string& refusal_code, const std::string& refusal_message) {
+	char* r_c = urnet_verify_refusal_kind_for_error(call_error ? call_error->c_str() : nullptr, has_result, refusal_code.c_str(), refusal_message.c_str());
 	return detail::takeString(r_c);
 }
 inline std::optional<StringList> vlessFingerprints() {
