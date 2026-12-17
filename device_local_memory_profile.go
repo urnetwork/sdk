@@ -8,10 +8,19 @@ import (
 )
 
 // The low profile's per-device target: the hosted proxies' and an iOS device
-// made without one. The iOS packet tunnel passes its own, 28 MiB (apple
-// TunnelDeviceMemoryTarget.iosByteCount), inside the same tier. Runtime memory
+// made without one. The iOS packet tunnel passes its own
+// (iosPacketTunnelMemoryTargetByteCount), the same 32 MiB. Runtime memory
 // limits and allocator pools remain separate process-owned resources.
 const LowMemoryDeviceTargetByteCount int64 = 32 * 1024 * 1024
+
+// The target the iOS packet tunnel passes NewDeviceLocalWithMemoryTarget
+// (apple TunnelDeviceMemoryTarget.iosByteCount), inside its 32-MiB Go soft
+// limit: 32/32 (owner 2026-12-17, "With the other fixes I think 32/32 might
+// be stable now", back from the 28/32 of 2026-12-15). The app's process never
+// holds that device, so what the app offers it, the most providers
+// (advancedProviderSettingsSettingsForPlatform), is sized from this, which
+// must move with the extension's target.
+const iosPacketTunnelMemoryTargetByteCount ByteCount = 32 * 1024 * 1024
 
 // The most flows the tunnel nat of a device in the low-memory tier holds
 // (connect NewTunnelNatWithMaxFlowCount): 4,096 at 288 bytes a flow, about
@@ -24,7 +33,7 @@ const lowMemoryTunnelNatMaxFlowCount = 4 * 1024
 
 // The tunnel nat's flow cap for a device's memory profile:
 // lowMemoryTunnelNatMaxFlowCount in the low-memory tier at or below
-// LowMemoryDeviceTargetByteCount, the iOS extension's 28 MiB and the hosted
+// LowMemoryDeviceTargetByteCount, the iOS packet tunnel's and the hosted
 // proxies' 32 MiB, and connect's default elsewhere, Android's 64-MiB target and the desktop
 // included.
 func tunnelNatMaxFlowCountForProfile(memoryTargetByteCount ByteCount, lowMemoryProfile bool) int {
@@ -117,22 +126,24 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 //
 // Its runtime reserve is 14 MiB, counted against the tunnel's 32-MiB Go soft
 // limit (owner 2026-12-15): the ledger and the runtime together fit the soft
-// limit, so the ledger holds at most 18 MiB. At the packet tunnel's 28-MiB
-// target (apple TunnelDeviceMemoryTarget, 28/32) the 4 MiB between the target
-// and the limit are the runtime's, and 10 MiB come out of the dns and
-// transfer shares; at a 32-MiB target all 14 would. The surrogate phone storm
-// at 32/32 (sdk main, a Galaxy on Wi-Fi, 5-s runtime/metrics samples)
-// measured, outside the heap: goroutine stacks 4.9 MiB connected and 7.5 at
-// the underlay switch's peak (555 goroutines), runtime metadata 6.1-6.4, span
-// slack 3.3-4.9. About 1.4 MiB of that metadata is Android's: the page
-// allocator's 1-MiB chunk index of a 48-bit heap (4 KiB on iOS's 40-bit heap)
-// and the per-P allocation chunks of 8 Ps against an iPhone's 6, so on iOS
-// about 14.4 MiB when connected, 14 rounded. The carriers keep their quarter
-// of the target, which sizes the windows' exits (cut with the rest, the
-// quality window fell from 6 exits to 2). At 28/32 the ledger is then 18 MiB:
-// dns 1.47, transfer root 8.53 (4.27 with the brake engaged) beside the 1-MiB
-// dial ledger, carriers 7.0. The receive backing stays on, its physical leaf
-// 6.1 MiB at 2/7 beside a logical credit of 1.75 MiB, and the H1 depth 224.
+// limit, so the ledger holds at most 18 MiB. At the packet tunnel's 32-MiB
+// target (apple TunnelDeviceMemoryTarget, 32/32, owner 2026-12-17) the target
+// meets the limit, so all 14 MiB come out of the dns and transfer shares; at
+// the 28-MiB target it had from 2026-12-15 (28/32) the 4 MiB between the
+// target and the limit were the runtime's, and 10 came out. The surrogate
+// phone storm at 32/32 (sdk main, a Galaxy on Wi-Fi, 5-s runtime/metrics
+// samples) measured, outside the heap: goroutine stacks 4.9 MiB connected and
+// 7.5 at the underlay switch's peak (555 goroutines), runtime metadata
+// 6.1-6.4, span slack 3.3-4.9. About 1.4 MiB of that metadata is Android's:
+// the page allocator's 1-MiB chunk index of a 48-bit heap (4 KiB on iOS's
+// 40-bit heap) and the per-P allocation chunks of 8 Ps against an iPhone's 6,
+// so on iOS about 14.4 MiB when connected, 14 rounded. The carriers keep their
+// quarter of the target, which sizes the windows' exits (cut with the rest,
+// the quality window fell from 6 exits to 2). At 32/32 the ledger is then 18
+// MiB: dns 1.33, transfer root 7.67 (3.83 with the brake engaged) beside the
+// 1-MiB dial ledger, carriers 8.0 (at 28/32 dns 1.47, root 8.53, carriers
+// 7.0). The receive backing stays on, its physical leaf 7 MiB at 2/7 beside a
+// logical credit of 2 MiB, and the H1 depth 256.
 //
 // Its memory brake engages at a 42-MiB phys_footprint and releases after 10 s
 // at or below 38 MiB (memory_brake.go). 42 leaves 8 MiB below the kill for the

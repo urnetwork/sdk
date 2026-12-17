@@ -347,10 +347,11 @@ func TestAdvancedSettingsGoWithTheAccount(t *testing.T) {
 	}
 }
 
-// iOS's packet tunnel device runs the 28 MiB policy: its bound is that
-// policy's window (4). Every other platform offers up to the 64 MiB window (10).
+// iOS's packet tunnel device runs the 32 MiB policy (32/32, owner
+// 2026-12-17): its bound is that policy's window (5). Every other platform
+// offers up to the 64 MiB window (10).
 func TestAdvancedProvidersUpperBoundPerPlatform(t *testing.T) {
-	for goos, want := range map[string]int{"ios": 4, "android": 10, "darwin": 10, "windows": 10, "linux": 10} {
+	for goos, want := range map[string]int{"ios": 5, "android": 10, "darwin": 10, "windows": 10, "linux": 10} {
 		if got := advancedProviderSettingsSettingsForPlatform(goos).MaxProvidersUpperBound; got != want {
 			t.Errorf("%s: bound %d, want %d", goos, got, want)
 		}
@@ -358,13 +359,18 @@ func TestAdvancedProvidersUpperBoundPerPlatform(t *testing.T) {
 }
 
 // The iOS steppers offer exactly the window the iOS device keeps. The packet
-// tunnel's device runs at the 28 MiB target the extension passes (apple
-// TunnelDeviceMemoryTarget.iosByteCount), where boundPerformanceProfileWindow
-// holds a Web or Streaming window to 4. The bound came from the shared 32 MiB
-// low profile (5), so a user who moved both steppers to the top got a 5-exit
-// profile the device cut to 4.
+// tunnel's device runs at the 32 MiB target the extension passes (apple
+// TunnelDeviceMemoryTarget.iosByteCount; 32/32, owner 2026-12-17), where
+// boundPerformanceProfileWindow holds a Web or Streaming window to 5. At the
+// 28 MiB target of 2026-12-15 the device held 4, so the bound follows the
+// extension's target: a bound above what the device keeps is a profile the
+// device cuts without a word, and one below it hides exits the device keeps.
 func TestAdvancedProvidersUpperBoundFollowsIosDeviceTarget(t *testing.T) {
-	const iosDeviceTarget ByteCount = 28 * 1024 * 1024
+	const iosDeviceTarget ByteCount = 32 * 1024 * 1024
+	if iosPacketTunnelMemoryTargetByteCount != iosDeviceTarget {
+		t.Fatalf("the sdk sizes the iOS bound from %d, want the packet tunnel's %d (32/32)",
+			iosPacketTunnelMemoryTargetByteCount, iosDeviceTarget)
+	}
 	settings := advancedProviderSettingsSettingsForPlatform("ios")
 	upper := settings.MaxProvidersUpperBound
 	// both steppers at the top, as SetMinProviders and SetMaxProviders store them
@@ -386,8 +392,8 @@ func TestAdvancedProvidersUpperBoundFollowsIosDeviceTarget(t *testing.T) {
 	if held := boundPerformanceProfileWindow(over, iosDeviceTarget, true); held.WindowSize.WindowSizeMax != upper {
 		t.Fatalf("the iOS device holds %d, not the bound %d", held.WindowSize.WindowSizeMax, upper)
 	}
-	if upper != 4 {
-		t.Fatalf("the iOS bound is %d, want the 28 MiB quality window 4", upper)
+	if upper != 5 {
+		t.Fatalf("the iOS bound is %d, want the 32 MiB quality window 5", upper)
 	}
 }
 
