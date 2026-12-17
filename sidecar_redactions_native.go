@@ -72,7 +72,7 @@ func (self *SidecarRedactions) call(method string, value []byte, decisions []*si
 			case sidecar.RedactionsDaemonMethodList:
 				result, err = list.List()
 			case sidecar.RedactionsDaemonMethodPreview:
-				result, err = list.Preview(value)
+				result, err = self.args.local.PreviewRedaction(self.ctx, value)
 			case sidecar.RedactionsDaemonMethodRedact:
 				result, err = list.Redact(value)
 			case sidecar.RedactionsDaemonMethodDecide:
