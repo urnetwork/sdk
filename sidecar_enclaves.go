@@ -144,6 +144,7 @@ func (self *SidecarEnclaves) LaunchPlan(specJson string) (string, error) {
 			request.Review = review
 		}
 		if request.Review == nil || request.Review.EnclaveId == (sidecar.Id{}) || request.Review.Name != request.Spec.Name ||
+			request.Spec.Provider != "" && request.Spec.Provider != request.Review.Provider ||
 			request.Spec.StartId != (sidecar.Id{}) && request.Spec.StartId != request.Review.EnclaveId {
 			return "", sidecar.ErrEnclaveLaunchChanged
 		}
@@ -174,6 +175,7 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 	}
 	review := request.Review
 	if request.Network != sidecarSupportNetwork(self.args.remote) || review == nil || review.EnclaveId == (sidecar.Id{}) || review.Name != request.Spec.Name ||
+		request.Spec.Provider != "" && request.Spec.Provider != review.Provider ||
 		start != (request.Spec.StartId != (sidecar.Id{})) || start && request.Spec.StartId != review.EnclaveId {
 		return "", sidecar.ErrEnclaveLaunchChanged
 	}
