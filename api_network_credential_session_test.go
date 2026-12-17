@@ -474,14 +474,39 @@ func TestApiCredentialCasesCoverEverySdkRoute(t *testing.T) {
 	}
 }
 
-// Pay with Gamma's automatic charge switches administer the network's
-// spending: the server classes them Network only and refuses a client token
-// there, so they carry the network credential. A payment intent keeps the
-// current credential. Needs no server checkout.
+// The automatic charge settings are Network only. App admin covers spending
+// the network's deposit and reading the orders paid from it. Checking an intent
+// with its status token stays public.
 func TestGammaSettingsRoutesTakeTheNetworkCredential(t *testing.T) {
 	connect.AssertEqual(t, apiRouteAccessFor("GET", "/pay/gamma/settings"), apiRouteAccessNetwork)
 	connect.AssertEqual(t, apiRouteAccessFor("POST", "/pay/gamma/settings"), apiRouteAccessNetwork)
-	connect.AssertEqual(t, apiRouteAccessFor("POST", "/pay/gamma/intent"), apiRouteAccessClient)
+	connect.AssertEqual(t, apiRouteAccessFor("POST", "/pay/gamma/status"), apiRouteAccessClient)
+}
+
+// The SDK classifies these admin routes even before it has calls for them.
+// A client token by itself must never reach the network's Gamma deposit.
+func TestGammaOrdersRequireTheNetworkCredential(t *testing.T) {
+	_, api, _ := newCredentialRecordingApi(t)
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	api.SetByJwt(networkJwt)
+	installTestDeviceByJwt(t, api, nil, clientJwt, nil)
+	_, device, _ := newCredentialRecordingApi(t)
+	installTestDeviceByJwt(t, device, nil, clientJwt, nil)
+
+	for _, route := range []string{"POST /pay/gamma/intent", "POST /pay/gift/gamma-intent", "GET /pay/gift/gamma-orders"} {
+		method, path, _ := strings.Cut(route, " ")
+		if apiRouteAccessFor(method, path) != apiRouteAccessAppAdmin {
+			t.Errorf("%s must be an App admin route", route)
+		}
+		selected, err := api.requestByJwt(method, api.apiUrl+path, clientJwt)
+		if err != nil || selected != networkJwt {
+			t.Errorf("%s failed to select the network credential: %v", route, err)
+		}
+		if _, err := device.requestByJwt(method, device.apiUrl+path, clientJwt); !errors.Is(err, ErrNetworkCredentialRequired) {
+			t.Errorf("%s with only a client token returned %v", route, err)
+		}
+	}
 }
 
 // The SDK's admin route table is the server's App admin and Network only
