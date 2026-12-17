@@ -290,6 +290,10 @@ func setLogDirWithRoot(logDir string, root string) error {
 	}
 	glog.Infof("New glog initialized")
 	clearOldLogs(logDir)
+	if err == nil {
+		// how often this process kind started lately (process_starts.go)
+		noteProcessStartOnce(logDir)
+	}
 
 	return err
 }
