@@ -81,6 +81,9 @@ func recordExtensionMemorySample(event string, physicalFootprintByteCount int64,
 	// the memory report counts the event, and writes itself at a lifecycle
 	// edge (memory_report.go)
 	noteExtensionMemoryReportEvent(event, physicalFootprintByteCount)
+	// start-requested starts the startup trace, and a running trace marks
+	// the event (startup_trace.go)
+	noteStartupTraceHostEvent(event)
 	return line
 }
 

@@ -293,6 +293,9 @@ func setLogDirWithRoot(logDir string, root string) error {
 	if err == nil {
 		// how often this process kind started lately (process_starts.go)
 		noteProcessStartOnce(logDir)
+		// glog's files every second in the process's first seconds, so a
+		// process killed then keeps its lines (startup_trace.go)
+		startStartupGlogFlush()
 	}
 
 	return err

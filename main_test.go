@@ -39,6 +39,10 @@ func TestMain(m *testing.M) {
 	// the seed tests that exercise it turn it back on
 	extenderSeedLoopDisabled.Store(true)
 	newNetworkSpaceConnectSettings = testOfflineConnectSettings
+	// the startup trace and its glog flush run in their own tests, on their
+	// own tracers (startup_trace_test.go): the suite's devices and log
+	// directories start neither, so no trace outlives a leak test's device
+	processStartupTracerValue.Store(newStartupTracer(&startupTraceSettings{}))
 	os.Exit(m.Run())
 }
 

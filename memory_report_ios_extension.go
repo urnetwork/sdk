@@ -34,8 +34,11 @@ type ExtensionMemoryReportHost interface {
 // (RecordExtensionMemorySample's tunnel-started, tunnel-stopped,
 // network-changed and deinit), when the host asks (WriteExtensionMemoryReport)
 // and before the device uploads the logs. The previous process's report is
-// kept as memory-report-previous.json. Call once per process, after
-// SetLogDirForProcess; later calls do nothing. host may be nil.
+// kept as memory-report-previous.json; when it ended while running within its
+// first 10 s, this process is a repeat start: a [memory] event=repeat-start
+// line says so, and the startup trace's census is unconditional. Call once
+// per process, after SetLogDirForProcess and SetExtensionStartupTraceHost;
+// later calls do nothing. host may be nil.
 func StartExtensionMemoryReport(host ExtensionMemoryReportHost) {
 	dir := GetLogDir()
 	if dir == "" {
@@ -54,7 +57,7 @@ func StartExtensionMemoryReport(host ExtensionMemoryReportHost) {
 	if !activeExtensionMemoryReporter.CompareAndSwap(nil, reporter) {
 		return
 	}
-	reporter.takePrevious()
+	noteMemoryReportRepeatStart(reporter.takePrevious(), processStartupTracer())
 	reporter.write("process-start", false)
 	go connect.HandleError(func() {
 		// for the process's life

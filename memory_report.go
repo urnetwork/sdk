@@ -127,6 +127,13 @@ type memoryReportSettings struct {
 	// tunnel's kill. 50 MiB. Non-positive measures against none (macOS
 	// reports no packet tunnel limit).
 	FootprintLimitByteCount int64
+	// A process that ends while running within this of its start is a quick
+	// death, and the next one a repeat start (startup_trace.go). The report
+	// is written once at this age (event startup-survived), so a process
+	// that lived past it leaves a report at least this old. 10 s: the
+	// restart loop's processes are killed within 3 s of their start.
+	// Non-positive finds no quick death and writes nothing at an age.
+	QuickDeathWindow time.Duration
 }
 
 func defaultMemoryReportSettings() *memoryReportSettings {
@@ -145,6 +152,7 @@ func defaultMemoryReportSettings() *memoryReportSettings {
 			"deinit",
 		},
 		FootprintLimitByteCount: 50 * 1024 * 1024,
+		QuickDeathWindow:        10 * time.Second,
 	}
 }
 
@@ -386,6 +394,10 @@ type memoryReportPrevious struct {
 	// its last report was written as its tunnel stopped or the process
 	// ended, so it did not end while running
 	Stopped bool `json:"stopped"`
+	// it ended while running within memoryReportSettings.QuickDeathWindow of
+	// its start: its last report is younger than that, and it wrote none
+	// as it stopped. This process is a repeat start.
+	QuickDeath bool `json:"quick_death"`
 }
 
 type memoryReport struct {
@@ -573,16 +585,16 @@ var activeExtensionMemoryReporter atomic.Pointer[extensionMemoryReporter]
 // Takes the previous process's report: keeps it as memory-report-previous.json
 // and its summary in this one, and numbers this process after it. Call once,
 // before the first write.
-func (self *extensionMemoryReporter) takePrevious() {
+func (self *extensionMemoryReporter) takePrevious() *memoryReportPrevious {
 	path := filepath.Join(self.dir, memoryReportFileName)
-	previous, found := readMemoryReportPrevious(path, self.settings.PreviousMaxByteCount)
+	previous, found := readMemoryReportPrevious(path, self.settings.PreviousMaxByteCount, self.settings.QuickDeathWindow)
 	if !found {
 		func() {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			self.processSequence = 1
 		}()
-		return
+		return nil
 	}
 	if err := os.Rename(path, filepath.Join(self.dir, memoryReportPreviousFileName)); err != nil {
 		self.log.Infof("[memory]report: the previous process's report was not kept: %s\n", memoryReportErrorText(err))
@@ -591,11 +603,13 @@ func (self *extensionMemoryReporter) takePrevious() {
 	defer self.stateLock.Unlock()
 	self.previous = previous
 	self.processSequence = previous.ProcessSequence + 1
+	return previous
 }
 
 // The report at path, the last one a process wrote, as the next process sees
-// it; false when there is none.
-func readMemoryReportPrevious(path string, maxByteCount int64) (*memoryReportPrevious, bool) {
+// it; false when there is none. quickDeathWindow is
+// memoryReportSettings.QuickDeathWindow.
+func readMemoryReportPrevious(path string, maxByteCount int64, quickDeathWindow time.Duration) (*memoryReportPrevious, bool) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, false
@@ -609,7 +623,7 @@ func readMemoryReportPrevious(path string, maxByteCount int64) (*memoryReportPre
 	if err := json.Unmarshal(content, &report); err != nil || report.Process.Sequence <= 0 {
 		return &memoryReportPrevious{}, true
 	}
-	return &memoryReportPrevious{
+	previous := &memoryReportPrevious{
 		Readable:               true,
 		ProcessSequence:        report.Process.Sequence,
 		ProcessStartUnixMillis: report.Process.StartUnixMillis,
@@ -624,7 +638,46 @@ func readMemoryReportPrevious(path string, maxByteCount int64) (*memoryReportPre
 		SdkVersion:             report.Build.SdkVersion,
 		LastStopReason:         report.Host.LastStopReason,
 		Stopped:                report.Event == "tunnel-stopped" || report.Event == "deinit",
-	}, true
+	}
+	previous.QuickDeath = memoryReportQuickDeath(previous, quickDeathWindow)
+	return previous, true
+}
+
+// The previous process ended while running within quickDeathWindow of its
+// start: it wrote no report as it stopped, and none at that age
+// (memoryReportSettings.QuickDeathWindow). A process of a release before
+// that write, which lived longer than the window but wrote nothing after
+// it, reads as a quick death too; its repeat start costs a census.
+func memoryReportQuickDeath(previous *memoryReportPrevious, quickDeathWindow time.Duration) bool {
+	if quickDeathWindow <= 0 || !previous.Readable || previous.Stopped || previous.ProcessStartUnixMillis <= 0 {
+		return false
+	}
+	return previous.LastReportUnixMillis-previous.ProcessStartUnixMillis < quickDeathWindow.Milliseconds()
+}
+
+// The previous process ended while running in its first seconds: this start
+// repeats it. The repeat-start line goes out, and tracer's next census is
+// unconditional (startup_trace.go). Returns whether it was a repeat start.
+func noteMemoryReportRepeatStart(previous *memoryReportPrevious, tracer *startupTracer) bool {
+	if previous == nil || !previous.QuickDeath {
+		return false
+	}
+	tracer.noteRepeatStart(memoryReportRepeatStartLine(previous))
+	return true
+}
+
+// The [memory] line of a repeat start: what the previous process left.
+func memoryReportRepeatStartLine(previous *memoryReportPrevious) string {
+	return fmt.Sprintf(
+		"[memory] event=repeat-start previous_process=%d previous_lived_at_least_ms=%d previous_last_event=%s previous_sessions=%d previous_phys_peak_kib=%d previous_kernel_peak_kib=%d previous_brake_engages=%d census=unconditional",
+		previous.ProcessSequence,
+		max(0, previous.LastReportUnixMillis-previous.ProcessStartUnixMillis),
+		memoryReportEventName(previous.LastEvent),
+		previous.SessionCount,
+		startupTraceKib(previous.ProcessPeak.ByteCount),
+		startupTraceKib(previous.KernelPeakByteCount),
+		previous.BrakeEngageCount,
+	)
 }
 
 // Writes the report every interval, and at each brake transition, until ctx
@@ -632,6 +685,11 @@ func readMemoryReportPrevious(path string, maxByteCount int64) (*memoryReportPre
 func (self *extensionMemoryReporter) run(ctx context.Context) {
 	interval := self.settings.Interval
 	next := self.now().Add(interval)
+	// the write at the quick-death window's end, once
+	var survived <-chan time.Time
+	if 0 < self.settings.QuickDeathWindow {
+		survived = time.After(max(0, self.processStart.Add(self.settings.QuickDeathWindow).Sub(self.now())))
+	}
 	for {
 		var tick <-chan time.Time
 		if 0 < interval {
@@ -642,6 +700,9 @@ func (self *extensionMemoryReporter) run(ctx context.Context) {
 			return
 		case <-self.wake:
 			self.write("brake", false)
+		case <-survived:
+			survived = nil
+			self.write("startup-survived", false)
 		case <-tick:
 			next = next.Add(interval)
 			if now := self.now(); next.Before(now) {
