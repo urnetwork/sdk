@@ -2182,6 +2182,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_inbox_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_status, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_unsubscribe, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_wake, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_migrations_list, [:uint64, :urnet_sidecar_migration_list_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_migrations_pause, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_migrations_resolve, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true

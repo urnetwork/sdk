@@ -1155,6 +1155,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SIDECAR_STORAGE_STORE_HOSTED "hosted"
 #define URNET_SIDECAR_STORAGE_STORE_ISLAND "island"
 #define URNET_SIDECAR_STORAGE_STORE_NETWORK "network"
+#define URNET_SIDECAR_WAKE_CLASS_EVS "evs"
 #define URNET_SIDECAR_WAKE_CLASS_SUPPORT "support"
 #define URNET_SIGN_IN_METHOD_APPLE "apple"
 #define URNET_SIGN_IN_METHOD_GOOGLE "google"
@@ -4232,6 +4233,7 @@ char* urnet_sidecar_mail_inbox_read(uint64_t self, const char* message_id, char*
 char* urnet_sidecar_mail_inbox_state(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_status(uint64_t self, char** out_error);
 char* urnet_sidecar_mail_inbox_unsubscribe(uint64_t self, const char* message_id, char** out_error);
+void urnet_sidecar_mail_inbox_wake(uint64_t self, urnet_sidecar_result_cb callback_result, void* callback_user_data);
 
 /* ----- SidecarMigrations ----- */
 
