@@ -2,9 +2,10 @@
 
 // A public name's sign-in (DESIGN-UI.md's BR5; DESIGN.md §13.7, §13.10; owner decisions 811 to 813; the TLS-SIGNIN
 // plan's T11 and section 5): TlsSignIn(), made once per Sidecar, over the core's sign-in operations on the local
-// backend (the root's tls_publish_rules.go: TlsSignInState, SetTlsRoutes and SetTlsInvites) and over ur daemon's
-// tls.sign_in_state, tls.set_routes and tls.set_invites on the remote one (daemon_tls.go), the operations
-// `ur bridge public-tls` runs, so a desktop app shows what its daemon keeps. Every structure is JSON text.
+// backend (the root's tls_publish_rules.go: TlsSignInState, SetTlsRoutes and SetTlsInvites, and tls_publish_refile.go:
+// RefileTls and TlsChargesEnded) and over ur daemon's tls.sign_in_state, tls.set_routes, tls.set_invites,
+// tls.set_sign_in and tls.charges_ended on the remote one (daemon_tls.go), the operations `ur bridge public-tls` runs,
+// so a desktop app shows what its daemon keeps. Every structure is JSON text.
 //
 //	State()                        the network's public names as last read, at once and never waiting on the core:
 //	                               may_edit_rules, whether this device is a config writer and so may set routes and
@@ -22,8 +23,15 @@
 //	                               optional or public, which this device's config writer saves in the tls block
 //	SetInvites(name, emailsJson)   the endpoint's whole invite list, ["<email>"], saved the same way
 //	SetSignIn(name, audience, visitorsPay)
-//	                               re-files this device's publish of name with a new audience and visitors-pay mode;
-//	                               not built: see unbuilt below
+//	                               re-files this device's publish of name with a new audience and visitors-pay mode
+//	                               (BR5; QD-1867), open routes where the name's route table opens one under an
+//	                               audience that signs visitors in: approval_pending with the approval id while `ur
+//	                               approve` waits, then, the same call made again once approved, {"ok": true,
+//	                               "sign_in": "saved", "charges_ended"?}. Turning visitors' paying off from ask or
+//	                               required ends every visitor's charge at the endpoint at api (QD-1868) with the
+//	                               person's network credential that Connected apps holds (its SetApi), and answers
+//	                               charges_ended once api has; until then charges_pending, and the same call again
+//	                               finishes it
 //
 // The writes are the person's confirmed act in the app's UI (D-CORE-13): the local core gets SidecarActConfirmed, and
 // the daemon the Confirm call sent confirmed. Each acts only on a name the latest read lists for the network the
@@ -41,9 +49,14 @@
 //	stale              no read of the current network's names stands: the network changed, or none was read yet
 //	unknown_name       the latest read lists no such name
 //	not_publisher      SetSignIn on a name this device does not publish
-//	unbuilt            SetSignIn on a name this device publishes: the re-file waits on the approved atomic grant
-//	                   replacement and the visitors-pay Off cutover (T11's build order; the sidecar tracks
-//	                   tls-signin-br5-refile and tls-signin-br5-charge-off), so nothing is filed or changed
+//	approval_pending   SetSignIn's re-file waits for a person's approval, named by approval_id: nothing changed yet,
+//	                   and the name serves on under its grant; the same call again once approved carries on
+//	refused            SetSignIn on a publication no re-file takes: under a standing grant, raw, or one whose grant
+//	                   is not its exact live grant (another grant or publisher of the name), or a requests rule that
+//	                   no longer takes it; nothing was filed
+//	charges_pending    SetSignIn turned visitors' paying off, and api has not ended the endpoint's charges yet: no
+//	                   network credential (Connected apps' SetApi), one of another network, or api did not answer;
+//	                   the same call again finishes it
 //	wrong_network      the network changed while the call ran, before the save (the core's or the daemon's
 //	                   refusal: nothing was saved) or after it, or the daemon acts on no network of that id
 //	unsupported        the daemon predates these methods
@@ -61,6 +74,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -104,7 +118,9 @@ const (
 	sidecarTlsSignInCodeStale           = "stale"
 	sidecarTlsSignInCodeUnknownName     = "unknown_name"
 	sidecarTlsSignInCodeNotPublisher    = "not_publisher"
-	sidecarTlsSignInCodeUnbuilt         = "unbuilt"
+	sidecarTlsSignInCodeApprovalPending = "approval_pending"
+	sidecarTlsSignInCodeRefused         = "refused"
+	sidecarTlsSignInCodeChargesPending  = "charges_pending"
 	sidecarTlsSignInCodeWrongNetwork    = "wrong_network"
 	sidecarTlsSignInCodeUnsupported     = "unsupported"
 	sidecarTlsSignInCodeUnavailable     = "unavailable"
@@ -114,10 +130,18 @@ const (
 // The daemon's sign-in methods, as daemon_tls.go names them. That file builds on the desktop legs alone, so the sdk
 // keeps its own copies, which TestSidecarTlsSignInRemoteMethodsMatchTheDaemon holds to its source.
 const (
-	sidecarControlMethodTlsSignInState = "tls.sign_in_state"
-	sidecarControlMethodTlsSetRoutes   = "tls.set_routes"
-	sidecarControlMethodTlsSetInvites  = "tls.set_invites"
+	sidecarControlMethodTlsSignInState  = "tls.sign_in_state"
+	sidecarControlMethodTlsSetRoutes    = "tls.set_routes"
+	sidecarControlMethodTlsSetInvites   = "tls.set_invites"
+	sidecarControlMethodTlsSetSignIn    = "tls.set_sign_in"
+	sidecarControlMethodTlsChargesEnded = "tls.charges_ended"
 )
+
+// SetSignIn's answer once its re-file is current: the sign-in fields are saved in the grant.
+const sidecarTlsSignInSaved = "saved"
+
+// api's route that ends an endpoint's visitor charges at an Off cutover (QD-1868).
+const apiEndpointChargesEndPath = "/oauth/endpoint-charges-end"
 
 // The daemon's code for a method whose handler failed, its message the handler's error (the root's DaemonRpcFailed).
 const sidecarControlCodeFailed = -32002
@@ -141,6 +165,53 @@ type sidecarControlTlsSetInvitesParams struct {
 	Invites []string `json:"invites"`
 }
 
+// tls.set_sign_in's params, as DaemonTlsSetSignInParams writes them.
+type sidecarControlTlsSetSignInParams struct {
+	Network     string `json:"network,omitempty"`
+	Name        string `json:"name"`
+	Audience    string `json:"audience"`
+	VisitorPays string `json:"visitor_pays,omitempty"`
+	OpenRoutes  bool   `json:"open_routes,omitempty"`
+}
+
+// tls.set_sign_in's reply, as DaemonTlsSetSignInReply writes it, of its publish only what SetSignIn reads.
+type sidecarControlTlsSetSignInReply struct {
+	ApprovalId *sidecar.Id `json:"approval_id,omitempty"`
+	Publish    *struct {
+		ServerNames []string `json:"server_names"`
+		GrantId     string   `json:"grant_id"`
+	} `json:"publish,omitempty"`
+	Port         int  `json:"port,omitempty"`
+	ChargesToEnd bool `json:"charges_to_end,omitempty"`
+}
+
+// tls.charges_ended's params, as DaemonTlsChargesEndedParams writes them.
+type sidecarControlTlsChargesEndedParams struct {
+	Network string `json:"network,omitempty"`
+	Name    string `json:"name"`
+	GrantId string `json:"grant_id"`
+}
+
+// What a re-file came to, as SetSignIn reads either backend's answer: the approval it waits on, or the publication's
+// grant in hex, its server names and port, and whether its charges are to end at api.
+type sidecarTlsSignInRefile struct {
+	approvalId   string
+	grantId      string
+	serverNames  []string
+	port         int
+	chargesToEnd bool
+}
+
+// POST /oauth/endpoint-charges-end's body and answer (server oauth/charge_grant.go).
+type apiEndpointChargesEndArgs struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
+}
+
+type apiEndpointChargesEndResult struct {
+	GrantIds []string `json:"grant_ids"`
+}
+
 var (
 	// What the core answers once its Sidecar is gone.
 	errSidecarTlsSignInNoCore = errors.New("tls sign-in: this Sidecar has no core, local or remote")
@@ -160,6 +231,10 @@ type sidecarTlsSignInCore interface {
 	setRoutes(ctx context.Context, network string, name string, routes []sidecar.TlsSignInRoute) (*sidecar.TlsSignInRulesResult, error)
 	// Sets name's whole invite list, the same way.
 	setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error)
+	// Re-files this device's own publish of endpoint with the sign-in fields, the person having confirmed it.
+	setSignIn(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, audience string, visitorPays string, openRoutes bool) (*sidecarTlsSignInRefile, error)
+	// Records that api ended the endpoint's charges under grantId, in hex.
+	chargesEnded(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, grantId string) error
 }
 
 // The sign-in core and the network reader of a Sidecar's backends: the local core's, the daemon's, or none once it
@@ -201,6 +276,36 @@ func (self *sidecarTlsSignInLocalCore) setInvites(ctx context.Context, network s
 		return nil, err
 	}
 	return self.local.SetTlsInvites(ctx, networkId, name, invites, sidecar.SidecarActConfirmed)
+}
+
+// See sidecarTlsSignInCore: RefileTls, a pending approval answered as its id.
+func (self *sidecarTlsSignInLocalCore) setSignIn(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, audience string, visitorPays string, openRoutes bool) (*sidecarTlsSignInRefile, error) {
+	if _, err := sidecarTlsSignInLocalNetworkId(network); err != nil {
+		return nil, err
+	}
+	result, err := self.local.RefileTls(ctx, &sidecar.TlsRefileSettings{
+		Host: endpoint.Host, Port: endpoint.Port, Audience: audience, VisitorPays: visitorPays, OpenRoutes: openRoutes,
+	})
+	pending := &sidecar.ApprovalPendingError{}
+	if errors.As(err, &pending) {
+		return &sidecarTlsSignInRefile{approvalId: pending.ApprovalId.String()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarTlsSignInRefile{
+		grantId: hex.EncodeToString(result.Publish.GrantId), serverNames: slices.Clone(result.Publish.ServerNames),
+		port: result.Port, chargesToEnd: result.ChargesToEnd,
+	}, nil
+}
+
+// See sidecarTlsSignInCore: TlsChargesEnded.
+func (self *sidecarTlsSignInLocalCore) chargesEnded(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, grantId string) error {
+	decoded, err := hex.DecodeString(grantId)
+	if err != nil {
+		return errSidecarTlsSignInAnswer
+	}
+	return self.local.TlsChargesEnded(endpoint.Host, endpoint.Port, decoded)
 }
 
 // The network a local write names: the one the scope read, which the core saves in alone. A scope that read none
@@ -248,6 +353,32 @@ func (self *sidecarTlsSignInRemoteCore) setInvites(ctx context.Context, network 
 	return reply, nil
 }
 
+// See sidecarTlsSignInCore: the Confirm method, sent confirmed. A reply naming neither an approval nor a publication
+// is no answer.
+func (self *sidecarTlsSignInRemoteCore) setSignIn(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, audience string, visitorPays string, openRoutes bool) (*sidecarTlsSignInRefile, error) {
+	reply := &sidecarControlTlsSetSignInReply{}
+	params := &sidecarControlTlsSetSignInParams{Network: network, Name: endpoint.Name, Audience: audience, VisitorPays: visitorPays, OpenRoutes: openRoutes}
+	if err := self.remote.call(ctx, sidecarControlMethodTlsSetSignIn, params, true, reply); err != nil {
+		return nil, err
+	}
+	switch {
+	case reply.ApprovalId != nil:
+		return &sidecarTlsSignInRefile{approvalId: reply.ApprovalId.String()}, nil
+	case reply.Publish == nil || reply.Publish.GrantId == "" || reply.Port <= 0:
+		return nil, errSidecarTlsSignInAnswer
+	}
+	return &sidecarTlsSignInRefile{
+		grantId: reply.Publish.GrantId, serverNames: slices.Clone(reply.Publish.ServerNames), port: reply.Port,
+		chargesToEnd: reply.ChargesToEnd,
+	}, nil
+}
+
+// See sidecarTlsSignInCore: the Confirm method, sent confirmed.
+func (self *sidecarTlsSignInRemoteCore) chargesEnded(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, grantId string) error {
+	params := &sidecarControlTlsChargesEndedParams{Network: network, Name: endpoint.Name, GrantId: grantId}
+	return self.remote.call(ctx, sidecarControlMethodTlsChargesEnded, params, true, &struct{}{})
+}
+
 // A closed Sidecar's side: it reads and writes nothing.
 type sidecarTlsSignInNoCore struct{}
 
@@ -264,6 +395,16 @@ func (self *sidecarTlsSignInNoCore) setRoutes(ctx context.Context, network strin
 // See sidecarTlsSignInCore.
 func (self *sidecarTlsSignInNoCore) setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error) {
 	return nil, errSidecarTlsSignInNoCore
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInNoCore) setSignIn(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, audience string, visitorPays string, openRoutes bool) (*sidecarTlsSignInRefile, error) {
+	return nil, errSidecarTlsSignInNoCore
+}
+
+// See sidecarTlsSignInCore.
+func (self *sidecarTlsSignInNoCore) chargesEnded(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, grantId string) error {
+	return errSidecarTlsSignInNoCore
 }
 
 // The paired network the daemon's calls name, its revision moving each time the pairing names another. Sampled under
@@ -317,8 +458,13 @@ type sidecarTlsSignInAnswer struct {
 	Ok          bool   `json:"ok"`
 	Rules       string `json:"rules,omitempty"`
 	GrantNeeded bool   `json:"grant_needed,omitempty"`
-	Code        string `json:"code,omitempty"`
-	Message     string `json:"message,omitempty"`
+	// SetSignIn's: saved once the re-file is current, and charges_ended once api ended the endpoint's charges at an
+	// Off cutover; approval_id with approval_pending
+	SignIn       string `json:"sign_in,omitempty"`
+	ChargesEnded bool   `json:"charges_ended,omitempty"`
+	ApprovalId   string `json:"approval_id,omitempty"`
+	Code         string `json:"code,omitempty"`
+	Message      string `json:"message,omitempty"`
 }
 
 // The view controller of a Sidecar's public names' sign-in (the file header's).
@@ -739,8 +885,14 @@ func sidecarTlsSignInRefusalOf(err error) (string, string) {
 		case sidecarControlCodeInvalidParams:
 			return sidecarTlsSignInCodeRequest, "The ur daemon refused the request."
 		case sidecarControlCodeFailed:
-			if strings.HasPrefix(refusal.Message, sidecar.ErrTlsSignInRulesInvalid.Error()) {
-				return sidecarTlsSignInCodeInvalid, "These routes or invites cannot be saved."
+			switch {
+			case strings.HasPrefix(refusal.Message, sidecar.ErrTlsSignInRulesInvalid.Error()),
+				strings.HasPrefix(refusal.Message, sidecar.ErrTlsPublishInvalid.Error()):
+				return sidecarTlsSignInCodeInvalid, "These routes, invites or sign-in settings cannot be saved."
+			case strings.HasPrefix(refusal.Message, sidecar.ErrTlsPublishAbsent.Error()):
+				return sidecarTlsSignInCodeNotPublisher, "This device does not publish this name. Change its sign-in on the device that does."
+			case strings.HasPrefix(refusal.Message, sidecar.ErrTlsRefileRefused.Error()):
+				return sidecarTlsSignInCodeRefused, "This name's sign-in cannot be changed here: publish it again with the new settings."
 			}
 		}
 		return sidecarTlsSignInCodeUnavailable, "The ur daemon could not read or change the public names."
@@ -752,6 +904,12 @@ func sidecarTlsSignInRefusalOf(err error) (string, string) {
 		return sidecarTlsSignInCodeWrongNetwork, "The network changed before the change was saved, so nothing was saved. Read the public names again."
 	case errors.Is(err, errSidecarRemoteClosed):
 		return sidecarTlsSignInCodeClosed, "The Sidecar closed."
+	case errors.Is(err, sidecar.ErrTlsPublishInvalid):
+		return sidecarTlsSignInCodeInvalid, "These sign-in settings cannot be saved."
+	case errors.Is(err, sidecar.ErrTlsPublishAbsent):
+		return sidecarTlsSignInCodeNotPublisher, "This device does not publish this name. Change its sign-in on the device that does."
+	case errors.Is(err, sidecar.ErrTlsRefileRefused):
+		return sidecarTlsSignInCodeRefused, "This name's sign-in cannot be changed here: publish it again with the new settings."
 	case errors.Is(err, sidecar.ErrTlsPublishUnavailable):
 		return sidecarTlsSignInCodeUnavailable, "There is no verified config to read the public names from yet."
 	case errors.Is(err, errSidecarTlsSignInAnswer):
@@ -882,8 +1040,8 @@ func (self *SidecarTlsSignIn) SetInvites(name string, emailsJson string) (string
 	})
 }
 
-// Re-files this device's publish of name with audience and visitorsPay (the file header's SetSignIn). Not built: a
-// name this device publishes answers unbuilt, and nothing is filed or changed.
+// Re-files this device's publish of name with audience and visitorsPay (the file header's SetSignIn): the re-file's
+// approval, its successor saved, and at an Off cutover the endpoint's charges ended at api.
 func (self *SidecarTlsSignIn) SetSignIn(name string, audience string, visitorsPay string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		audiences := []string{
@@ -894,7 +1052,7 @@ func (self *SidecarTlsSignIn) SetSignIn(name string, audience string, visitorsPa
 		if !slices.Contains(audiences, audience) || !slices.Contains(visitorsPays, visitorsPay) {
 			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeRequest, "Name an audience and a visitors-pay mode."))
 		}
-		_, endpoint, refusal := self.admit(name)
+		call, endpoint, refusal := self.admit(name)
 		if refusal != nil {
 			return sidecarTlsSignInJson(refusal)
 		}
@@ -902,7 +1060,117 @@ func (self *SidecarTlsSignIn) SetSignIn(name string, audience string, visitorsPa
 			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeNotPublisher,
 				"This device does not publish this name. Change its sign-in on the device that does."))
 		}
-		return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeUnbuilt,
-			"Changing a published name's sign-in is not available yet."))
+		// the grant opens routes where the name's table makes one optional or public under an audience that signs
+		// visitors in (section 5: SetRoutes answers grant_needed, and SetSignIn files it)
+		openRoutes := false
+		if audience != sidecar.TlsPublishAudienceLink && audience != sidecar.TlsPublishAudiencePublic {
+			openRoutes = slices.ContainsFunc(endpoint.Routes, func(route sidecar.TlsSignInRoute) bool {
+				return route.Mode != sidecar.AclTlsRouteModeRequired.String()
+			})
+		}
+		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		defer cancel()
+		refile, err := self.core.setSignIn(ctx, call.scope.networkId, endpoint, audience, visitorsPay, openRoutes)
+		if answer := self.afterWrite(call, err); answer != nil {
+			return sidecarTlsSignInJson(answer)
+		}
+		switch {
+		case refile == nil:
+			return sidecarTlsSignInJson(sidecarTlsSignInRefusal(sidecarTlsSignInCodeUnavailable, "The answer was invalid."))
+		case refile.approvalId != "":
+			return sidecarTlsSignInJson(&sidecarTlsSignInAnswer{Code: sidecarTlsSignInCodeApprovalPending, ApprovalId: refile.approvalId,
+				Message: "The change waits for approval: approve it with ur approve on an approving device, then change it again here."})
+		case !refile.chargesToEnd:
+			return sidecarTlsSignInJson(&sidecarTlsSignInAnswer{Ok: true, SignIn: sidecarTlsSignInSaved})
+		}
+		// off: api ends every visitor's charge at the endpoint, and only then is it effective (QD-1868)
+		if refusal := self.endCharges(ctx, call.scope.networkId, refile.serverNames, refile.port); refusal != nil {
+			return sidecarTlsSignInJson(refusal)
+		}
+		err = self.core.chargesEnded(ctx, call.scope.networkId, endpoint, refile.grantId)
+		if answer := self.afterWrite(call, err); answer != nil {
+			return sidecarTlsSignInJson(answer)
+		}
+		return sidecarTlsSignInJson(&sidecarTlsSignInAnswer{Ok: true, SignIn: sidecarTlsSignInSaved, ChargesEnded: true})
 	})
+}
+
+// After a write under call: a new read runs and a read that crossed the write publishes nothing. The write's refusal,
+// closed where the Sidecar closed, or wrong_network where the network changed; nil where it stands.
+func (self *SidecarTlsSignIn) afterWrite(call sidecarTlsSignInCall, err error) *sidecarTlsSignInAnswer {
+	closed, moved := func() (bool, bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.readRevision++
+		self.queueRefresh()
+		if self.closedWithLock() {
+			return true, false
+		}
+		return false, self.scopeWithLock() != call.scope
+	}()
+	switch {
+	case closed:
+		return sidecarTlsSignInRefusal(sidecarTlsSignInCodeClosed, "The Sidecar closed.")
+	case err != nil:
+		return sidecarTlsSignInRefusal(sidecarTlsSignInRefusalOf(err))
+	case moved:
+		return sidecarTlsSignInRefusal(sidecarTlsSignInCodeWrongNetwork, "The network changed during the change. Read the public names again.")
+	}
+	return nil
+}
+
+// The person's network sign-in that the Sidecar's Connected apps holds (its SetApi), which BR5's Off cutover ends the
+// endpoint's charges with: BR5 takes no credential of its own (the plan's section 5). nil for none.
+func (self *SidecarTlsSignIn) chargeSession() *apiTeamMemberSession {
+	self.stateLock.Lock()
+	owner := self.owner
+	self.stateLock.Unlock()
+	if owner == nil {
+		return nil
+	}
+	owner.stateLock.Lock()
+	apps := owner.connectedApps
+	owner.stateLock.Unlock()
+	if apps == nil {
+		return nil
+	}
+	apps.stateLock.Lock()
+	api := apps.api
+	apps.stateLock.Unlock()
+	if api == nil {
+		return nil
+	}
+	return api.captureTeamMemberSession()
+}
+
+// Ends every visitor's charge at the endpoint, each of serverNames on port, at api under the person's network sign-in
+// for networkId (QD-1868): nil once api answered for each, else charges_pending, whose same call again finishes it.
+func (self *SidecarTlsSignIn) endCharges(ctx context.Context, networkId string, serverNames []string, port int) *sidecarTlsSignInAnswer {
+	pending := func(message string) *sidecarTlsSignInAnswer {
+		return sidecarTlsSignInRefusal(sidecarTlsSignInCodeChargesPending, message)
+	}
+	session := self.chargeSession()
+	if session == nil {
+		return pending("Visitors pay nothing for new connections now. Sign in under Connected apps, then change it again here to end the charges visitors already agreed to.")
+	}
+	claims, valid := unverifiedCredentialClaims(session.target.byJwt)
+	credentialNetworkId, _ := claims["network_id"].(string)
+	if !valid || claims["client_id"] != nil || credentialNetworkId == "" || !strings.EqualFold(credentialNetworkId, networkId) {
+		return pending("The sign-in under Connected apps is not this network's own. Sign in to this network, then change it again here.")
+	}
+	if len(serverNames) == 0 || port <= 0 {
+		return pending("The name's endpoint could not be read. Change it again here.")
+	}
+	for _, host := range serverNames {
+		body, err := json.Marshal(&apiEndpointChargesEndArgs{Host: host, Port: port})
+		if err != nil {
+			return pending("The charges could not be ended yet. Change it again here.")
+		}
+		response, err := session.send(ctx, session.api.apiUrl+apiEndpointChargesEndPath, body)
+		var result apiEndpointChargesEndResult
+		if err != nil || json.Unmarshal(response, &result) != nil || result.GrantIds == nil {
+			return pending("The charges could not be ended yet. Change it again here.")
+		}
+	}
+	return nil
 }
