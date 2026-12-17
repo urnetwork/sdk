@@ -2111,8 +2111,10 @@ public interface Raw extends Library {
   byte urnet_sidecar_harness_compact(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_continue(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_harness_continue_plan(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_harness_edit_memory(long a0, String a1, byte a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_expire_oldest_blobs(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_harness_follow_up(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_sidecar_harness_memory(long a0, PointerByReference a1);
   Pointer urnet_sidecar_harness_model_switch_cost(long a0, String a1, String a2, PointerByReference a3);
   Pointer urnet_sidecar_harness_new_agent(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_harness_prompt(long a0, String a1, String a2, PointerByReference a3);

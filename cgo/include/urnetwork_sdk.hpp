@@ -39421,8 +39421,10 @@ public:
 	void compact(const std::string& agent_id, const std::string& instructions) const;
 	std::string continue_(const std::string& spec_json) const;
 	std::string continuePlan(const std::string& spec_json) const;
+	std::string editMemory(const std::string& edit_json, bool confirmed) const;
 	std::string expireOldestBlobs(const std::string& cap_name) const;
 	void followUp(const std::string& agent_id, const std::string& text) const;
+	std::string memory() const;
 	std::string modelSwitchCost(const std::string& agent_id, const std::string& model) const;
 	std::string newAgent(const std::string& spec_json) const;
 	void prompt(const std::string& agent_id, const std::string& text) const;
@@ -60912,6 +60914,14 @@ inline std::string SidecarHarness::continuePlan(const std::string& spec_json) co
 	}
 	return detail::takeString(r_c);
 }
+inline std::string SidecarHarness::editMemory(const std::string& edit_json, bool confirmed) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_edit_memory(handle(), edit_json.c_str(), confirmed, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
+}
 inline std::string SidecarHarness::expireOldestBlobs(const std::string& cap_name) const {
 	char* err_c = nullptr;
 	char* r_c = urnet_sidecar_harness_expire_oldest_blobs(handle(), cap_name.c_str(), &err_c);
@@ -60929,6 +60939,14 @@ inline void SidecarHarness::followUp(const std::string& agent_id, const std::str
 	if (!ok) {
 		throw Error("urnet: urnet_sidecar_harness_follow_up failed");
 	}
+}
+inline std::string SidecarHarness::memory() const {
+	char* err_c = nullptr;
+	char* r_c = urnet_sidecar_harness_memory(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	return detail::takeString(r_c);
 }
 inline std::string SidecarHarness::modelSwitchCost(const std::string& agent_id, const std::string& model) const {
 	char* err_c = nullptr;

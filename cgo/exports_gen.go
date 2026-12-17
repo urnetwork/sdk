@@ -33220,6 +33220,21 @@ func urnet_sidecar_harness_continue_plan(self C.uint64_t, specJson *C.char, outE
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_harness_edit_memory
+func urnet_sidecar_harness_edit_memory(self C.uint64_t, editJson *C.char, confirmed C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_edit_memory")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_edit_memory")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.EditMemory(goString(editJson), bool(confirmed))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_harness_expire_oldest_blobs
 func urnet_sidecar_harness_expire_oldest_blobs(self C.uint64_t, capName *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_harness_expire_oldest_blobs")
@@ -33248,6 +33263,21 @@ func urnet_sidecar_harness_follow_up(self C.uint64_t, agentId *C.char, text *C.c
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_sidecar_harness_memory
+func urnet_sidecar_harness_memory(self C.uint64_t, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_harness_memory")
+	self_, ok := resolveHandle[*sdk.SidecarHarness](uint64(self), "urnet_sidecar_harness_memory")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.Memory()
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
 }
 
 //export urnet_sidecar_harness_model_switch_cost
