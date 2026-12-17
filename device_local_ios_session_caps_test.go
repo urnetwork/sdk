@@ -48,10 +48,10 @@ func TestIosMemoryTargetCapsSessionAndSequenceCounts(t *testing.T) {
 		want     counts
 	}{
 		{
-			name:   "ios at the packet tunnel's 28-MiB target",
+			name:   "ios at the packet tunnel's 32-MiB target",
 			mobile: true,
 			settings: func() *DeviceLocalSettings {
-				return defaultDeviceLocalSettingsWithMemoryTargetForPlatform(28*1024*1024, "ios")
+				return defaultDeviceLocalSettingsWithMemoryTargetForPlatform(iosPacketTunnelMemoryTargetByteCount, "ios")
 			},
 			want: phone,
 		},
