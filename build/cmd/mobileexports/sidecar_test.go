@@ -1011,7 +1011,7 @@ func TestMobileSidecarNamesAvoidTheBroadRules(t *testing.T) {
 // its answer, the setter on DeviceLocalSettings, and
 // NewDeviceLocalWithForwardKeyStore on the package facade, in Java and in
 // Objective-C. Apps can set a memory target through the settings constructor.
-// The SDK's bridge release gates stay private.
+// The sdk's bridge release gates and internal memory budgets stay private.
 func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 	outputDirectory := mobileSidecarGenerate(t, "java", "objc")
 	javaPath := func(name string) string {
@@ -1037,6 +1037,9 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 				"public final native void setForwardStateDir(String v);",
 			},
 			forbidden: []string{
+				"getDialMemoryByteCount(", "setDialMemoryByteCount(",
+				"getRuntimeReserveByteCount(", "setRuntimeReserveByteCount(",
+				"getRuntimeSoftLimitByteCount(", "setRuntimeSoftLimitByteCount(",
 				"getEnableBridge(", "setEnableBridge(",
 				"getEnableBridgeHosting(", "setEnableBridgeHosting(",
 				"getEnableBridgeEgress(", "setEnableBridgeEgress(",
@@ -1069,6 +1072,9 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 				"@protocol SdkSidecarForwardKeyStore <NSObject>",
 			},
 			forbidden: []string{
+				" dialMemoryByteCount;", "setDialMemoryByteCount:",
+				" runtimeReserveByteCount;", "setRuntimeReserveByteCount:",
+				" runtimeSoftLimitByteCount;", "setRuntimeSoftLimitByteCount:",
 				"BOOL enableBridge;", "setEnableBridge:",
 				"BOOL enableBridgeHosting;", "setEnableBridgeHosting:",
 				"BOOL enableBridgeEgress;", "setEnableBridgeEgress:",
@@ -1088,7 +1094,7 @@ func TestMobileForwardKeyStoreIsBound(t *testing.T) {
 		}
 		for _, text := range file.forbidden {
 			if strings.Contains(string(contents), text) {
-				t.Errorf("%s exposes the SDK release gate through %s", filepath.Base(file.path), text)
+				t.Errorf("%s exposes a private setting through %s", filepath.Base(file.path), text)
 			}
 		}
 	}
