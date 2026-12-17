@@ -540,6 +540,13 @@ void urnet_invoke_dns_resolver_status_change(urnet_dns_resolver_status_change_cb
 	cb(user_data, dns_resolver_status_json);
 }
 
+void urnet_invoke_early_access(urnet_early_access_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_extender_provide_status_change(urnet_extender_provide_status_change_cb cb, void* user_data, const char* status_json) {
 	if (cb == 0) {
 		return;

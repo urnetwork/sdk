@@ -384,12 +384,38 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_DNS_RESOLVER_VERIFICATION_NOT_FILTERING "notFiltering"
 #define URNET_DNS_RESOLVER_VERIFICATION_REJECTED "rejected"
 #define URNET_DNS_RESOLVER_VERIFICATION_UNCONFIRMED "unconfirmed"
+#define URNET_EARLY_ACCESS_ERROR_GUEST "guest"
+#define URNET_EARLY_ACCESS_LEFT_FROM_BETA "beta"
+#define URNET_EARLY_ACCESS_LEFT_FROM_WAITLIST "waitlist"
+#define URNET_EARLY_ACCESS_LINK_PLATFORM_ANDROID "android"
+#define URNET_EARLY_ACCESS_LINK_PLATFORM_DESKTOP "desktop"
+#define URNET_EARLY_ACCESS_LINK_PLATFORM_IOS "ios"
+#define URNET_EARLY_ACCESS_PAUSE_REASON_CAPACITY "capacity"
+#define URNET_EARLY_ACCESS_PAUSE_REASON_FIXING "fixing"
+#define URNET_EARLY_ACCESS_PAUSE_REASON_REVIEW "review"
+#define URNET_EARLY_ACCESS_PROGRAM_SIDECAR "sidecar"
+#define URNET_EARLY_ACCESS_STATE_ADMITTED "admitted"
+#define URNET_EARLY_ACCESS_STATE_WAITLISTED "waitlisted"
+#define URNET_EARLY_ACCESS_SURFACE_APP "app"
+#define URNET_EARLY_ACCESS_SURFACE_BUILD "build"
+#define URNET_EARLY_ACCESS_SURFACE_INSTALL "install"
+#define URNET_EARLY_ACCESS_SURFACE_PRODUCTS "products"
+#define URNET_EARLY_ACCESS_VIEW_ADMITTED "admitted"
+#define URNET_EARLY_ACCESS_VIEW_GUEST "guest"
+#define URNET_EARLY_ACCESS_VIEW_HIDDEN "hidden"
+#define URNET_EARLY_ACCESS_VIEW_PAUSED "paused"
+#define URNET_EARLY_ACCESS_VIEW_REQUEST "request"
+#define URNET_EARLY_ACCESS_VIEW_WAITING "waiting"
 #define URNET_EMOJI_TAG_MAX_COUNT 6
 #define URNET_EMOJI_TAG_REASON_EMPTY "empty"
 #define URNET_EMOJI_TAG_REASON_NOT_EMOJI "not_emoji"
 #define URNET_EMOJI_TAG_REASON_TOO_MANY "too_many"
 #define URNET_EMOJI_TAG_SUGGEST_MAX_COUNT 3
 #define URNET_EVENT_CONNECT_FIRST "connect.first"
+#define URNET_EVENT_EARLY_ACCESS_CARD_SHOWN "early_access.card_shown"
+#define URNET_EVENT_EARLY_ACCESS_LEFT "early_access.left"
+#define URNET_EVENT_EARLY_ACCESS_LINK_TAPPED "early_access.link_tapped"
+#define URNET_EVENT_EARLY_ACCESS_REQUESTED "early_access.requested"
 #define URNET_EVENT_FEEDBACK_SUBMITTED "feedback.submitted"
 #define URNET_EVENT_OFFER_CARD_TAPPED "offer.card.tapped"
 #define URNET_EVENT_OFFER_CTA_TAPPED "offer.cta.tapped"
@@ -1355,6 +1381,8 @@ typedef void (*urnet_dns_lookups_cb)(void* user_data);
 typedef void (*urnet_dns_resolver_settings_change_cb)(void* user_data, const char* dns_resolver_settings_json);
 /* DnsResolverStatusChangeListener */
 typedef void (*urnet_dns_resolver_status_change_cb)(void* user_data, const char* dns_resolver_status_json);
+/* EarlyAccessCallback */
+typedef void (*urnet_early_access_cb)(void* user_data, const char* result_json, const char* err_param);
 /* ExtenderProvideStatusChangeListener */
 typedef void (*urnet_extender_provide_status_change_cb)(void* user_data, const char* status_json);
 /* ExtenderStatusChangeListener */
@@ -1936,6 +1964,8 @@ void urnet_api_create_stripe_payment_intent(uint64_t self, const char* args_json
 void urnet_api_delete_api_key(uint64_t self, const char* args_json, urnet_delete_api_key_cb callback_result, void* callback_user_data);
 void urnet_api_device_set_name(uint64_t self, const char* device_set_name_json, urnet_device_set_name_cb callback_result, void* callback_user_data);
 void urnet_api_dismiss_account_sign_in_notice(uint64_t self);
+void urnet_api_early_access_leave(uint64_t self, const char* args_json, urnet_early_access_cb callback_result, void* callback_user_data);
+void urnet_api_early_access_request(uint64_t self, const char* args_json, urnet_early_access_cb callback_result, void* callback_user_data);
 void urnet_api_find_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
 void urnet_api_find_provider_locations(uint64_t self, const char* find_locations_json, urnet_find_locations_cb callback_result, void* callback_user_data);
 void urnet_api_find_providers(uint64_t self, const char* find_providers_json, urnet_find_providers_cb callback_result, void* callback_user_data);
@@ -3904,6 +3934,7 @@ int64_t urnet_subscription_balance_view_controller_get_confirmation_budget_remai
 int64_t urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(uint64_t self);
 char* urnet_subscription_balance_view_controller_get_current_store(uint64_t self);
 char* urnet_subscription_balance_view_controller_get_current_subscription(uint64_t self);
+char* urnet_subscription_balance_view_controller_get_early_access(uint64_t self, const char* program);
 bool urnet_subscription_balance_view_controller_get_is_guest(uint64_t self);
 bool urnet_subscription_balance_view_controller_get_is_loaded(uint64_t self);
 bool urnet_subscription_balance_view_controller_get_is_pro(uint64_t self);
@@ -3917,7 +3948,9 @@ char* urnet_subscription_balance_view_controller_get_subscription_balance_result
 char* urnet_subscription_balance_view_controller_get_subscriptions(uint64_t self);
 int64_t urnet_subscription_balance_view_controller_get_used_balance_byte_count(uint64_t self);
 void urnet_subscription_balance_view_controller_jwt_refreshed(uint64_t self);
+void urnet_subscription_balance_view_controller_leave_early_access(uint64_t self, const char* program, urnet_early_access_cb callback_result, void* callback_user_data);
 void urnet_subscription_balance_view_controller_refresh(uint64_t self);
+void urnet_subscription_balance_view_controller_request_early_access(uint64_t self, const char* program, urnet_early_access_cb callback_result, void* callback_user_data);
 void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(uint64_t self, int64_t millis);
 void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(uint64_t self, int64_t millis);
 void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(uint64_t self, int64_t millis);
@@ -4148,6 +4181,11 @@ uint64_t urnet_new_device_local_with_key_material(uint64_t network_space, const 
 uint64_t urnet_new_device_local_with_memory_target(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, int64_t memory_target_byte_count, char** out_error);
 uint64_t urnet_new_device_local_with_provide_extender(uint64_t network_space, const char* by_jwt, const char* device_description, const char* device_spec, const char* app_version, const char* instance_id, bool enable_rpc, uint64_t key_material, bool provide_extender_enabled, bool default_provide_extender, char** out_error);
 uint64_t urnet_new_device_remote_with_defaults(uint64_t network_space, const char* by_jwt, const char* instance_id, char** out_error);
+char* urnet_new_early_access_card_shown_event(const char* program, const char* surface);
+char* urnet_new_early_access_left_event(const char* program, const char* from);
+char* urnet_new_early_access_link_tapped_event(const char* program, const char* platform);
+char* urnet_new_early_access_requested_event(const char* program, const char* surface);
+char* urnet_new_early_access_snapshot(const char* program, const char* result_json, bool guest);
 char* urnet_new_export_options(void);
 char* urnet_new_feedback_submitted_event(int64_t rating, const char* reason, const char* text);
 char* urnet_new_id(void);
@@ -5758,6 +5796,55 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ShowChangeLocation: boolean
  *   ShowBlockedCount: boolean
  *   BlockedCount: number
+ */
+
+/* EarlyAccessArgs (json):
+ *   program: string
+ */
+
+/* EarlyAccessError (json):
+ *   code?: string
+ *   message: string
+ */
+
+/* EarlyAccessLinks (json):
+ *   testflight?: string
+ *   play?: string
+ *   desktop?: string
+ */
+
+/* EarlyAccessProgram (json):
+ *   state?: string
+ *   request_time?: string
+ *   paused?: boolean
+ *   pause_reason?: string
+ *   position?: number
+ *   waiting?: number
+ *   links?: EarlyAccessLinks | null
+ */
+
+/* EarlyAccessProgramList (json):
+ *   = EarlyAccessProgram | null[]
+ */
+
+/* EarlyAccessResult (json):
+ *   error?: EarlyAccessError | null
+ */
+
+/* EarlyAccessSnapshot (json):
+ *   program: string
+ *   view: string
+ *   offered: boolean
+ *   guest: boolean
+ *   state: string
+ *   request_time: string
+ *   paused: boolean
+ *   pause_reason: string
+ *   position: number
+ *   waiting: number
+ *   testflight_url: string
+ *   play_url: string
+ *   desktop_url: string
  */
 
 /* EmojiTagValidation (json):
@@ -9372,6 +9459,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   winback_offer?: WinbackOffer | null
  *   experiments?: ExperimentAssignmentList | null
  *   reengage_highlights?: ReengageHighlightList | null
+ *   early_access?: EarlyAccessProgramList | null
  *   crypto_assets?: CryptoPaymentAssetList | null
  *   crypto_unavailable_assets?: CryptoPaymentAssetList | null
  *   crypto_term?: CryptoTerm | null

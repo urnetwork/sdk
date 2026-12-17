@@ -430,12 +430,38 @@ inline constexpr const char* DnsResolverVerificationNone = "none";
 inline constexpr const char* DnsResolverVerificationNotFiltering = "notFiltering";
 inline constexpr const char* DnsResolverVerificationRejected = "rejected";
 inline constexpr const char* DnsResolverVerificationUnconfirmed = "unconfirmed";
+inline constexpr const char* EarlyAccessErrorGuest = "guest";
+inline constexpr const char* EarlyAccessLeftFromBeta = "beta";
+inline constexpr const char* EarlyAccessLeftFromWaitlist = "waitlist";
+inline constexpr const char* EarlyAccessLinkPlatformAndroid = "android";
+inline constexpr const char* EarlyAccessLinkPlatformDesktop = "desktop";
+inline constexpr const char* EarlyAccessLinkPlatformIos = "ios";
+inline constexpr const char* EarlyAccessPauseReasonCapacity = "capacity";
+inline constexpr const char* EarlyAccessPauseReasonFixing = "fixing";
+inline constexpr const char* EarlyAccessPauseReasonReview = "review";
+inline constexpr const char* EarlyAccessProgramSidecar = "sidecar";
+inline constexpr const char* EarlyAccessStateAdmitted = "admitted";
+inline constexpr const char* EarlyAccessStateWaitlisted = "waitlisted";
+inline constexpr const char* EarlyAccessSurfaceApp = "app";
+inline constexpr const char* EarlyAccessSurfaceBuild = "build";
+inline constexpr const char* EarlyAccessSurfaceInstall = "install";
+inline constexpr const char* EarlyAccessSurfaceProducts = "products";
+inline constexpr const char* EarlyAccessViewAdmitted = "admitted";
+inline constexpr const char* EarlyAccessViewGuest = "guest";
+inline constexpr const char* EarlyAccessViewHidden = "hidden";
+inline constexpr const char* EarlyAccessViewPaused = "paused";
+inline constexpr const char* EarlyAccessViewRequest = "request";
+inline constexpr const char* EarlyAccessViewWaiting = "waiting";
 inline constexpr int64_t EmojiTagMaxCount = 6;
 inline constexpr const char* EmojiTagReasonEmpty = "empty";
 inline constexpr const char* EmojiTagReasonNotEmoji = "not_emoji";
 inline constexpr const char* EmojiTagReasonTooMany = "too_many";
 inline constexpr int64_t EmojiTagSuggestMaxCount = 3;
 inline constexpr const char* EventConnectFirst = "connect.first";
+inline constexpr const char* EventEarlyAccessCardShown = "early_access.card_shown";
+inline constexpr const char* EventEarlyAccessLeft = "early_access.left";
+inline constexpr const char* EventEarlyAccessLinkTapped = "early_access.link_tapped";
+inline constexpr const char* EventEarlyAccessRequested = "early_access.requested";
 inline constexpr const char* EventFeedbackSubmitted = "feedback.submitted";
 inline constexpr const char* EventOfferCardTapped = "offer.card.tapped";
 inline constexpr const char* EventOfferCtaTapped = "offer.cta.tapped";
@@ -1530,6 +1556,12 @@ struct DnsResolverSettings;
 struct DnsResolverStatus;
 struct DnsSelectionSummary;
 struct DnsStatusSummary;
+struct EarlyAccessArgs;
+struct EarlyAccessError;
+struct EarlyAccessLinks;
+struct EarlyAccessProgram;
+struct EarlyAccessResult;
+struct EarlyAccessSnapshot;
 struct EmojiTagValidation;
 struct Exit;
 struct ExperimentAssignment;
@@ -1961,6 +1993,7 @@ using DnsLookupList = std::vector<DnsLookup>;
 using DnsPickList = std::vector<DnsPick>;
 using DnsPresetList = std::vector<DnsPreset>;
 using DnsPresetProviderList = std::vector<DnsPresetProvider>;
+using EarlyAccessProgramList = std::vector<EarlyAccessProgram>;
 using ExitList = std::vector<Exit>;
 using ExperimentAssignmentList = std::vector<ExperimentAssignment>;
 using ExtenderInfoList = std::vector<ExtenderInfo>;
@@ -3494,6 +3527,51 @@ struct DnsStatusSummary {
 	bool ShowChangeLocation{};
 	bool ShowBlockedCount{};
 	int64_t BlockedCount{};
+};
+
+struct EarlyAccessArgs {
+	std::string program{};
+};
+
+struct EarlyAccessError {
+	std::optional<std::string> code;
+	std::string message{};
+};
+
+struct EarlyAccessLinks {
+	std::optional<std::string> testflight;
+	std::optional<std::string> play;
+	std::optional<std::string> desktop;
+};
+
+struct EarlyAccessProgram {
+	std::optional<std::string> state;
+	std::optional<std::string> request_time;
+	std::optional<bool> paused;
+	std::optional<std::string> pause_reason;
+	std::optional<int64_t> position;
+	std::optional<int64_t> waiting;
+	std::optional<EarlyAccessLinks> links;
+};
+
+struct EarlyAccessResult {
+	std::optional<EarlyAccessError> error;
+};
+
+struct EarlyAccessSnapshot {
+	std::string program{};
+	std::string view{};
+	bool offered{};
+	bool guest{};
+	std::string state{};
+	std::string request_time{};
+	bool paused{};
+	std::string pause_reason{};
+	int64_t position{};
+	int64_t waiting{};
+	std::string testflight_url{};
+	std::string play_url{};
+	std::string desktop_url{};
 };
 
 struct EmojiTagValidation {
@@ -6717,6 +6795,7 @@ struct SubscriptionBalanceResult {
 	std::optional<WinbackOffer> winback_offer;
 	std::optional<ExperimentAssignmentList> experiments;
 	std::optional<ReengageHighlightList> reengage_highlights;
+	std::optional<EarlyAccessProgramList> early_access;
 	std::optional<CryptoPaymentAssetList> crypto_assets;
 	std::optional<CryptoPaymentAssetList> crypto_unavailable_assets;
 	std::optional<CryptoTerm> crypto_term;
@@ -7399,6 +7478,18 @@ inline void to_json(nlohmann::json& j, const DnsSelectionSummary& v);
 inline void from_json(const nlohmann::json& j, DnsSelectionSummary& v);
 inline void to_json(nlohmann::json& j, const DnsStatusSummary& v);
 inline void from_json(const nlohmann::json& j, DnsStatusSummary& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessArgs& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessArgs& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessError& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessError& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessLinks& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessLinks& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessProgram& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessProgram& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessResult& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessResult& v);
+inline void to_json(nlohmann::json& j, const EarlyAccessSnapshot& v);
+inline void from_json(const nlohmann::json& j, EarlyAccessSnapshot& v);
 inline void to_json(nlohmann::json& j, const EmojiTagValidation& v);
 inline void from_json(const nlohmann::json& j, EmojiTagValidation& v);
 inline void to_json(nlohmann::json& j, const Exit& v);
@@ -14965,6 +15056,216 @@ inline void from_json(const nlohmann::json& j, DnsStatusSummary& v) {
 	}
 	if (auto it = j.find("BlockedCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.BlockedCount);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessArgs& v) {
+	j = nlohmann::json::object();
+	j["program"] = v.program;
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessArgs& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("program"); it != j.end() && !it->is_null()) {
+		it->get_to(v.program);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessError& v) {
+	j = nlohmann::json::object();
+	if (v.code) {
+		j["code"] = *v.code;
+	}
+	j["message"] = v.message;
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessError& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.code = std::move(tmp);
+	}
+	if (auto it = j.find("message"); it != j.end() && !it->is_null()) {
+		it->get_to(v.message);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessLinks& v) {
+	j = nlohmann::json::object();
+	if (v.testflight) {
+		j["testflight"] = *v.testflight;
+	}
+	if (v.play) {
+		j["play"] = *v.play;
+	}
+	if (v.desktop) {
+		j["desktop"] = *v.desktop;
+	}
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessLinks& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("testflight"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.testflight = std::move(tmp);
+	}
+	if (auto it = j.find("play"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.play = std::move(tmp);
+	}
+	if (auto it = j.find("desktop"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.desktop = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessProgram& v) {
+	j = nlohmann::json::object();
+	if (v.state) {
+		j["state"] = *v.state;
+	}
+	if (v.request_time) {
+		j["request_time"] = *v.request_time;
+	}
+	if (v.paused) {
+		j["paused"] = *v.paused;
+	}
+	if (v.pause_reason) {
+		j["pause_reason"] = *v.pause_reason;
+	}
+	if (v.position) {
+		j["position"] = *v.position;
+	}
+	if (v.waiting) {
+		j["waiting"] = *v.waiting;
+	}
+	if (v.links) {
+		j["links"] = *v.links;
+	}
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessProgram& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.state = std::move(tmp);
+	}
+	if (auto it = j.find("request_time"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.request_time = std::move(tmp);
+	}
+	if (auto it = j.find("paused"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.paused = std::move(tmp);
+	}
+	if (auto it = j.find("pause_reason"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.pause_reason = std::move(tmp);
+	}
+	if (auto it = j.find("position"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.position = std::move(tmp);
+	}
+	if (auto it = j.find("waiting"); it != j.end() && !it->is_null()) {
+		int64_t tmp{};
+		it->get_to(tmp);
+		v.waiting = std::move(tmp);
+	}
+	if (auto it = j.find("links"); it != j.end() && !it->is_null()) {
+		EarlyAccessLinks tmp{};
+		it->get_to(tmp);
+		v.links = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessResult& v) {
+	j = nlohmann::json::object();
+	if (v.error) {
+		j["error"] = *v.error;
+	}
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessResult& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("error"); it != j.end() && !it->is_null()) {
+		EarlyAccessError tmp{};
+		it->get_to(tmp);
+		v.error = std::move(tmp);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const EarlyAccessSnapshot& v) {
+	j = nlohmann::json::object();
+	j["program"] = v.program;
+	j["view"] = v.view;
+	j["offered"] = v.offered;
+	j["guest"] = v.guest;
+	j["state"] = v.state;
+	j["request_time"] = v.request_time;
+	j["paused"] = v.paused;
+	j["pause_reason"] = v.pause_reason;
+	j["position"] = v.position;
+	j["waiting"] = v.waiting;
+	j["testflight_url"] = v.testflight_url;
+	j["play_url"] = v.play_url;
+	j["desktop_url"] = v.desktop_url;
+}
+inline void from_json(const nlohmann::json& j, EarlyAccessSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("program"); it != j.end() && !it->is_null()) {
+		it->get_to(v.program);
+	}
+	if (auto it = j.find("view"); it != j.end() && !it->is_null()) {
+		it->get_to(v.view);
+	}
+	if (auto it = j.find("offered"); it != j.end() && !it->is_null()) {
+		it->get_to(v.offered);
+	}
+	if (auto it = j.find("guest"); it != j.end() && !it->is_null()) {
+		it->get_to(v.guest);
+	}
+	if (auto it = j.find("state"); it != j.end() && !it->is_null()) {
+		it->get_to(v.state);
+	}
+	if (auto it = j.find("request_time"); it != j.end() && !it->is_null()) {
+		it->get_to(v.request_time);
+	}
+	if (auto it = j.find("paused"); it != j.end() && !it->is_null()) {
+		it->get_to(v.paused);
+	}
+	if (auto it = j.find("pause_reason"); it != j.end() && !it->is_null()) {
+		it->get_to(v.pause_reason);
+	}
+	if (auto it = j.find("position"); it != j.end() && !it->is_null()) {
+		it->get_to(v.position);
+	}
+	if (auto it = j.find("waiting"); it != j.end() && !it->is_null()) {
+		it->get_to(v.waiting);
+	}
+	if (auto it = j.find("testflight_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.testflight_url);
+	}
+	if (auto it = j.find("play_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.play_url);
+	}
+	if (auto it = j.find("desktop_url"); it != j.end() && !it->is_null()) {
+		it->get_to(v.desktop_url);
 	}
 }
 
@@ -30973,6 +31274,9 @@ inline void to_json(nlohmann::json& j, const SubscriptionBalanceResult& v) {
 	if (v.reengage_highlights) {
 		j["reengage_highlights"] = *v.reengage_highlights;
 	}
+	if (v.early_access) {
+		j["early_access"] = *v.early_access;
+	}
 	if (v.crypto_assets) {
 		j["crypto_assets"] = *v.crypto_assets;
 	}
@@ -31046,6 +31350,11 @@ inline void from_json(const nlohmann::json& j, SubscriptionBalanceResult& v) {
 		ReengageHighlightList tmp{};
 		it->get_to(tmp);
 		v.reengage_highlights = std::move(tmp);
+	}
+	if (auto it = j.find("early_access"); it != j.end() && !it->is_null()) {
+		EarlyAccessProgramList tmp{};
+		it->get_to(tmp);
+		v.early_access = std::move(tmp);
 	}
 	if (auto it = j.find("crypto_assets"); it != j.end() && !it->is_null()) {
 		CryptoPaymentAssetList tmp{};
@@ -32726,6 +33035,7 @@ using DnsLookupWindowChangeListener = std::function<void(std::optional<DnsLookup
 using DnsLookupsListener = std::function<void()>;
 using DnsResolverSettingsChangeListener = std::function<void(std::optional<DnsResolverSettings> dns_resolver_settings)>;
 using DnsResolverStatusChangeListener = std::function<void(std::optional<DnsResolverStatus> dns_resolver_status)>;
+using EarlyAccessCallback = std::function<void(std::optional<EarlyAccessResult> result, std::optional<std::string> err_param)>;
 using ExtenderProvideStatusChangeListener = std::function<void(std::optional<ExtenderProvideStatus> status)>;
 using ExtenderStatusChangeListener = std::function<void(std::optional<ExtenderStatus> status)>;
 using ExtenderViewControllerListener = std::function<void(std::optional<ExtenderStatus> status)>;
@@ -33302,6 +33612,8 @@ public:
 	void deleteApiKey(const std::optional<DeleteApiKeyArgs>& args, DeleteApiKeyCallback callback) const;
 	void deviceSetName(const std::optional<DeviceSetNameArgs>& device_set_name, DeviceSetNameCallback callback) const;
 	void dismissAccountSignInNotice() const;
+	void earlyAccessLeave(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const;
+	void earlyAccessRequest(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const;
 	void findLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
 	void findProviderLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const;
 	void findProviders(const std::optional<FindProvidersArgs>& find_providers, FindProvidersCallback callback) const;
@@ -35431,6 +35743,7 @@ public:
 	int64_t getConfirmationPollIntervalMillis() const;
 	std::string getCurrentStore() const;
 	std::optional<Subscription> getCurrentSubscription() const;
+	std::optional<EarlyAccessSnapshot> getEarlyAccess(const std::string& program) const;
 	bool getIsGuest() const;
 	bool getIsLoaded() const;
 	bool getIsPro() const;
@@ -35444,7 +35757,9 @@ public:
 	std::optional<SubscriptionList> getSubscriptions() const;
 	int64_t getUsedBalanceByteCount() const;
 	void jwtRefreshed() const;
+	void leaveEarlyAccess(const std::string& program, EarlyAccessCallback callback) const;
 	void refresh() const;
+	void requestEarlyAccess(const std::string& program, EarlyAccessCallback callback) const;
 	void setBackgroundPollIntervalMillis(int64_t millis) const;
 	void setConfirmationBudgetMillis(int64_t millis) const;
 	void setConfirmationPollIntervalMillis(int64_t millis) const;
@@ -37649,6 +37964,42 @@ inline void oneshot_dns_resolver_status_change(void* user_data, const char* dns_
 			dns_resolver_status_v = parseJson<DnsResolverStatus>(dns_resolver_status_json);
 		}
 		(*f)(std::move(dns_resolver_status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_early_access(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EarlyAccessCallback*>(user_data);
+	try {
+		std::optional<EarlyAccessResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EarlyAccessResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_early_access(void* user_data, const char* result_json, const char* err_param) {
+	auto* f = static_cast<EarlyAccessCallback*>(user_data);
+	try {
+		std::optional<EarlyAccessResult> result_v;
+		if (result_json) {
+			result_v = parseJson<EarlyAccessResult>(result_json);
+		}
+		std::optional<std::string> err_param_v;
+		if (err_param) {
+			err_param_v = std::string(err_param);
+		}
+		(*f)(std::move(result_v), std::move(err_param_v));
 	} catch (const std::exception& e) {
 		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
 	} catch (...) {
@@ -46684,6 +47035,26 @@ inline void Api::deviceSetName(const std::optional<DeviceSetNameArgs>& device_se
 }
 inline void Api::dismissAccountSignInNotice() const {
 	urnet_api_dismiss_account_sign_in_notice(handle());
+}
+inline void Api::earlyAccessLeave(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_api_early_access_leave(handle(), args_c, callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
+}
+inline void Api::earlyAccessRequest(const std::optional<EarlyAccessArgs>& args, EarlyAccessCallback callback) const {
+	std::string args_json;
+	const char* args_c = nullptr;
+	if (args) {
+		args_json = nlohmann::json(*args).dump();
+		args_c = args_json.c_str();
+	}
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_api_early_access_request(handle(), args_c, callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
 }
 inline void Api::findLocations(const std::optional<FindLocationsArgs>& find_locations, FindLocationsCallback callback) const {
 	std::string find_locations_json;
@@ -55884,6 +56255,14 @@ inline std::optional<Subscription> SubscriptionBalanceViewController::getCurrent
 	}
 	return detail::parseJson<Subscription>(r_s->c_str());
 }
+inline std::optional<EarlyAccessSnapshot> SubscriptionBalanceViewController::getEarlyAccess(const std::string& program) const {
+	char* r_c = urnet_subscription_balance_view_controller_get_early_access(handle(), program.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<EarlyAccessSnapshot>(r_s->c_str());
+}
 inline bool SubscriptionBalanceViewController::getIsGuest() const {
 	bool r = urnet_subscription_balance_view_controller_get_is_guest(handle());
 	return r;
@@ -55943,8 +56322,16 @@ inline int64_t SubscriptionBalanceViewController::getUsedBalanceByteCount() cons
 inline void SubscriptionBalanceViewController::jwtRefreshed() const {
 	urnet_subscription_balance_view_controller_jwt_refreshed(handle());
 }
+inline void SubscriptionBalanceViewController::leaveEarlyAccess(const std::string& program, EarlyAccessCallback callback) const {
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_subscription_balance_view_controller_leave_early_access(handle(), program.c_str(), callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
+}
 inline void SubscriptionBalanceViewController::refresh() const {
 	urnet_subscription_balance_view_controller_refresh(handle());
+}
+inline void SubscriptionBalanceViewController::requestEarlyAccess(const std::string& program, EarlyAccessCallback callback) const {
+	auto* callback_fn = callback ? new EarlyAccessCallback(std::move(callback)) : nullptr;
+	urnet_subscription_balance_view_controller_request_early_access(handle(), program.c_str(), callback_fn ? &detail::oneshot_early_access : nullptr, callback_fn);
 }
 inline void SubscriptionBalanceViewController::setBackgroundPollIntervalMillis(int64_t millis) const {
 	urnet_subscription_balance_view_controller_set_background_poll_interval_millis(handle(), millis);
@@ -57469,6 +57856,52 @@ inline DeviceRemote newDeviceRemoteWithDefaults(const NetworkSpace& network_spac
 		detail::throwError(err_c);
 	}
 	return r;
+}
+inline std::optional<ClientEvent> newEarlyAccessCardShownEvent(const std::string& program, const std::string& surface) {
+	char* r_c = urnet_new_early_access_card_shown_event(program.c_str(), surface.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newEarlyAccessLeftEvent(const std::string& program, const std::string& from) {
+	char* r_c = urnet_new_early_access_left_event(program.c_str(), from.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newEarlyAccessLinkTappedEvent(const std::string& program, const std::string& platform) {
+	char* r_c = urnet_new_early_access_link_tapped_event(program.c_str(), platform.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<ClientEvent> newEarlyAccessRequestedEvent(const std::string& program, const std::string& surface) {
+	char* r_c = urnet_new_early_access_requested_event(program.c_str(), surface.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<ClientEvent>(r_s->c_str());
+}
+inline std::optional<EarlyAccessSnapshot> newEarlyAccessSnapshot(const std::string& program, const std::optional<SubscriptionBalanceResult>& result, bool guest) {
+	std::string result_json;
+	const char* result_c = nullptr;
+	if (result) {
+		result_json = nlohmann::json(*result).dump();
+		result_c = result_json.c_str();
+	}
+	char* r_c = urnet_new_early_access_snapshot(program.c_str(), result_c, guest);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<EarlyAccessSnapshot>(r_s->c_str());
 }
 inline std::optional<ExportOptions> newExportOptions() {
 	char* r_c = urnet_new_export_options();

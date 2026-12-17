@@ -1229,6 +1229,27 @@ func (self *cAdapterDnsResolverStatusChangeListener) DnsResolverStatusChanged(dn
 	}
 }
 
+type cAdapterEarlyAccessCallback struct {
+	cbResult C.urnet_early_access_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterEarlyAccessCallback) Result(result *sdk.EarlyAccessResult, errParam error) {
+	defer cgoGuard("urnet_early_access_cb")
+	result_ := cJson(result, "urnet_early_access_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cString(errParam.Error())
+	}
+	C.urnet_invoke_early_access(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterExtenderProvideStatusChangeListener struct {
 	cbExtenderProvideStatusChanged C.urnet_extender_provide_status_change_cb
 	userData                       unsafe.Pointer
@@ -6623,6 +6644,48 @@ func urnet_api_dismiss_account_sign_in_notice(self C.uint64_t) {
 		return
 	}
 	self_.DismissAccountSignInNotice()
+}
+
+//export urnet_api_early_access_leave
+func urnet_api_early_access_leave(self C.uint64_t, args *C.char, callback_result C.urnet_early_access_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_early_access_leave")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_early_access_leave")
+	if !ok {
+		return
+	}
+	var args_ *sdk.EarlyAccessArgs
+	if args != nil {
+		args_ = &sdk.EarlyAccessArgs{}
+		if !goJson(args, args_, "urnet_api_early_access_leave") {
+			return
+		}
+	}
+	var callback_ sdk.EarlyAccessCallback
+	if callback_result != nil {
+		callback_ = &cAdapterEarlyAccessCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.EarlyAccessLeave(args_, callback_)
+}
+
+//export urnet_api_early_access_request
+func urnet_api_early_access_request(self C.uint64_t, args *C.char, callback_result C.urnet_early_access_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_early_access_request")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_early_access_request")
+	if !ok {
+		return
+	}
+	var args_ *sdk.EarlyAccessArgs
+	if args != nil {
+		args_ = &sdk.EarlyAccessArgs{}
+		if !goJson(args, args_, "urnet_api_early_access_request") {
+			return
+		}
+	}
+	var callback_ sdk.EarlyAccessCallback
+	if callback_result != nil {
+		callback_ = &cAdapterEarlyAccessCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.EarlyAccessRequest(args_, callback_)
 }
 
 //export urnet_api_find_locations
@@ -23334,6 +23397,63 @@ func urnet_new_device_remote_with_defaults(networkSpace C.uint64_t, byJwt *C.cha
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_new_early_access_card_shown_event
+func urnet_new_early_access_card_shown_event(program *C.char, surface *C.char) *C.char {
+	defer cgoGuard("urnet_new_early_access_card_shown_event")
+	r0 := sdk.NewEarlyAccessCardShownEvent(goString(program), goString(surface))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_early_access_card_shown_event")
+}
+
+//export urnet_new_early_access_left_event
+func urnet_new_early_access_left_event(program *C.char, from *C.char) *C.char {
+	defer cgoGuard("urnet_new_early_access_left_event")
+	r0 := sdk.NewEarlyAccessLeftEvent(goString(program), goString(from))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_early_access_left_event")
+}
+
+//export urnet_new_early_access_link_tapped_event
+func urnet_new_early_access_link_tapped_event(program *C.char, platform *C.char) *C.char {
+	defer cgoGuard("urnet_new_early_access_link_tapped_event")
+	r0 := sdk.NewEarlyAccessLinkTappedEvent(goString(program), goString(platform))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_early_access_link_tapped_event")
+}
+
+//export urnet_new_early_access_requested_event
+func urnet_new_early_access_requested_event(program *C.char, surface *C.char) *C.char {
+	defer cgoGuard("urnet_new_early_access_requested_event")
+	r0 := sdk.NewEarlyAccessRequestedEvent(goString(program), goString(surface))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_early_access_requested_event")
+}
+
+//export urnet_new_early_access_snapshot
+func urnet_new_early_access_snapshot(program *C.char, result *C.char, guest C.bool) *C.char {
+	defer cgoGuard("urnet_new_early_access_snapshot")
+	var result_ *sdk.SubscriptionBalanceResult
+	if result != nil {
+		result_ = &sdk.SubscriptionBalanceResult{}
+		if !goJson(result, result_, "urnet_new_early_access_snapshot") {
+			return nil
+		}
+	}
+	r0 := sdk.NewEarlyAccessSnapshot(goString(program), result_, bool(guest))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_new_early_access_snapshot")
+}
+
 //export urnet_new_export_options
 func urnet_new_export_options() *C.char {
 	defer cgoGuard("urnet_new_export_options")
@@ -32602,6 +32722,20 @@ func urnet_subscription_balance_view_controller_get_current_subscription(self C.
 	return cJson(r0, "urnet_subscription_balance_view_controller_get_current_subscription")
 }
 
+//export urnet_subscription_balance_view_controller_get_early_access
+func urnet_subscription_balance_view_controller_get_early_access(self C.uint64_t, program *C.char) *C.char {
+	defer cgoGuard("urnet_subscription_balance_view_controller_get_early_access")
+	self_, ok := resolveHandle[*sdk.SubscriptionBalanceViewController](uint64(self), "urnet_subscription_balance_view_controller_get_early_access")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetEarlyAccess(goString(program))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_subscription_balance_view_controller_get_early_access")
+}
+
 //export urnet_subscription_balance_view_controller_get_is_guest
 func urnet_subscription_balance_view_controller_get_is_guest(self C.uint64_t) C.bool {
 	defer cgoGuard("urnet_subscription_balance_view_controller_get_is_guest")
@@ -32750,6 +32884,20 @@ func urnet_subscription_balance_view_controller_jwt_refreshed(self C.uint64_t) {
 	self_.JwtRefreshed()
 }
 
+//export urnet_subscription_balance_view_controller_leave_early_access
+func urnet_subscription_balance_view_controller_leave_early_access(self C.uint64_t, program *C.char, callback_result C.urnet_early_access_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_subscription_balance_view_controller_leave_early_access")
+	self_, ok := resolveHandle[*sdk.SubscriptionBalanceViewController](uint64(self), "urnet_subscription_balance_view_controller_leave_early_access")
+	if !ok {
+		return
+	}
+	var callback_ sdk.EarlyAccessCallback
+	if callback_result != nil {
+		callback_ = &cAdapterEarlyAccessCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.LeaveEarlyAccess(goString(program), callback_)
+}
+
 //export urnet_subscription_balance_view_controller_refresh
 func urnet_subscription_balance_view_controller_refresh(self C.uint64_t) {
 	defer cgoGuard("urnet_subscription_balance_view_controller_refresh")
@@ -32758,6 +32906,20 @@ func urnet_subscription_balance_view_controller_refresh(self C.uint64_t) {
 		return
 	}
 	self_.Refresh()
+}
+
+//export urnet_subscription_balance_view_controller_request_early_access
+func urnet_subscription_balance_view_controller_request_early_access(self C.uint64_t, program *C.char, callback_result C.urnet_early_access_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_subscription_balance_view_controller_request_early_access")
+	self_, ok := resolveHandle[*sdk.SubscriptionBalanceViewController](uint64(self), "urnet_subscription_balance_view_controller_request_early_access")
+	if !ok {
+		return
+	}
+	var callback_ sdk.EarlyAccessCallback
+	if callback_result != nil {
+		callback_ = &cAdapterEarlyAccessCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.RequestEarlyAccess(goString(program), callback_)
 }
 
 //export urnet_subscription_balance_view_controller_set_background_poll_interval_millis

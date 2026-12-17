@@ -80,6 +80,7 @@ public interface Raw extends Library {
   interface urnet_dns_lookups_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_dns_resolver_settings_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_dns_resolver_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_early_access_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_extender_provide_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_status_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_extender_view_controller_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -448,6 +449,8 @@ public interface Raw extends Library {
   void urnet_api_delete_api_key(long a0, String a1, urnet_delete_api_key_cb a2, Pointer a3);
   void urnet_api_device_set_name(long a0, String a1, urnet_device_set_name_cb a2, Pointer a3);
   void urnet_api_dismiss_account_sign_in_notice(long a0);
+  void urnet_api_early_access_leave(long a0, String a1, urnet_early_access_cb a2, Pointer a3);
+  void urnet_api_early_access_request(long a0, String a1, urnet_early_access_cb a2, Pointer a3);
   void urnet_api_find_locations(long a0, String a1, urnet_find_locations_cb a2, Pointer a3);
   void urnet_api_find_provider_locations(long a0, String a1, urnet_find_locations_cb a2, Pointer a3);
   void urnet_api_find_providers(long a0, String a1, urnet_find_providers_cb a2, Pointer a3);
@@ -2081,6 +2084,7 @@ public interface Raw extends Library {
   long urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(long a0);
   Pointer urnet_subscription_balance_view_controller_get_current_store(long a0);
   Pointer urnet_subscription_balance_view_controller_get_current_subscription(long a0);
+  Pointer urnet_subscription_balance_view_controller_get_early_access(long a0, String a1);
   byte urnet_subscription_balance_view_controller_get_is_guest(long a0);
   byte urnet_subscription_balance_view_controller_get_is_loaded(long a0);
   byte urnet_subscription_balance_view_controller_get_is_pro(long a0);
@@ -2094,7 +2098,9 @@ public interface Raw extends Library {
   Pointer urnet_subscription_balance_view_controller_get_subscriptions(long a0);
   long urnet_subscription_balance_view_controller_get_used_balance_byte_count(long a0);
   void urnet_subscription_balance_view_controller_jwt_refreshed(long a0);
+  void urnet_subscription_balance_view_controller_leave_early_access(long a0, String a1, urnet_early_access_cb a2, Pointer a3);
   void urnet_subscription_balance_view_controller_refresh(long a0);
+  void urnet_subscription_balance_view_controller_request_early_access(long a0, String a1, urnet_early_access_cb a2, Pointer a3);
   void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(long a0, long a1);
   void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(long a0, long a1);
   void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1);
@@ -2307,6 +2313,11 @@ public interface Raw extends Library {
   long urnet_new_device_local_with_memory_target(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, long a8, PointerByReference a9);
   long urnet_new_device_local_with_provide_extender(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, byte a8, byte a9, PointerByReference a10);
   long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3);
+  Pointer urnet_new_early_access_card_shown_event(String a0, String a1);
+  Pointer urnet_new_early_access_left_event(String a0, String a1);
+  Pointer urnet_new_early_access_link_tapped_event(String a0, String a1);
+  Pointer urnet_new_early_access_requested_event(String a0, String a1);
+  Pointer urnet_new_early_access_snapshot(String a0, String a1, byte a2);
   Pointer urnet_new_export_options();
   Pointer urnet_new_feedback_submitted_event(long a0, String a1, String a2);
   Pointer urnet_new_id();

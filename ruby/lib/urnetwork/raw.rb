@@ -79,6 +79,7 @@ module URnetwork
       callback :urnet_dns_lookups_cb, [:pointer], :void
       callback :urnet_dns_resolver_settings_change_cb, [:pointer, :string], :void
       callback :urnet_dns_resolver_status_change_cb, [:pointer, :string], :void
+      callback :urnet_early_access_cb, [:pointer, :string, :string], :void
       callback :urnet_extender_provide_status_change_cb, [:pointer, :string], :void
       callback :urnet_extender_status_change_cb, [:pointer, :string], :void
       callback :urnet_extender_view_controller_cb, [:pointer, :string], :void
@@ -447,6 +448,8 @@ module URnetwork
       attach_function :urnet_api_delete_api_key, [:uint64, :string, :urnet_delete_api_key_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_device_set_name, [:uint64, :string, :urnet_device_set_name_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_dismiss_account_sign_in_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_api_early_access_leave, [:uint64, :string, :urnet_early_access_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_early_access_request, [:uint64, :string, :urnet_early_access_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_locations, [:uint64, :string, :urnet_find_locations_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_provider_locations, [:uint64, :string, :urnet_find_locations_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_find_providers, [:uint64, :string, :urnet_find_providers_cb, :pointer], :void, blocking: true
@@ -2080,6 +2083,7 @@ module URnetwork
       attach_function :urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis, [:uint64], :int64, blocking: true
       attach_function :urnet_subscription_balance_view_controller_get_current_store, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_balance_view_controller_get_current_subscription, [:uint64], :pointer, blocking: true
+      attach_function :urnet_subscription_balance_view_controller_get_early_access, [:uint64, :string], :pointer, blocking: true
       attach_function :urnet_subscription_balance_view_controller_get_is_guest, [:uint64], :bool, blocking: true
       attach_function :urnet_subscription_balance_view_controller_get_is_loaded, [:uint64], :bool, blocking: true
       attach_function :urnet_subscription_balance_view_controller_get_is_pro, [:uint64], :bool, blocking: true
@@ -2093,7 +2097,9 @@ module URnetwork
       attach_function :urnet_subscription_balance_view_controller_get_subscriptions, [:uint64], :pointer, blocking: true
       attach_function :urnet_subscription_balance_view_controller_get_used_balance_byte_count, [:uint64], :int64, blocking: true
       attach_function :urnet_subscription_balance_view_controller_jwt_refreshed, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_balance_view_controller_leave_early_access, [:uint64, :string, :urnet_early_access_cb, :pointer], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_subscription_balance_view_controller_request_early_access, [:uint64, :string, :urnet_early_access_cb, :pointer], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_background_poll_interval_millis, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_confirmation_budget_millis, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis, [:uint64, :int64], :void, blocking: true
@@ -2306,6 +2312,11 @@ module URnetwork
       attach_function :urnet_new_device_local_with_memory_target, [:uint64, :string, :string, :string, :string, :string, :bool, :uint64, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_new_device_local_with_provide_extender, [:uint64, :string, :string, :string, :string, :string, :bool, :uint64, :bool, :bool, :pointer], :uint64, blocking: true
       attach_function :urnet_new_device_remote_with_defaults, [:uint64, :string, :string, :pointer], :uint64, blocking: true
+      attach_function :urnet_new_early_access_card_shown_event, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_new_early_access_left_event, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_new_early_access_link_tapped_event, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_new_early_access_requested_event, [:string, :string], :pointer, blocking: true
+      attach_function :urnet_new_early_access_snapshot, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_new_export_options, [], :pointer, blocking: true
       attach_function :urnet_new_feedback_submitted_event, [:int64, :string, :string], :pointer, blocking: true
       attach_function :urnet_new_id, [], :pointer, blocking: true
