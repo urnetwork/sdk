@@ -1,0 +1,539 @@
+package sdk
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+// The beta's early access in the sdk (mmm/SIDECAR-BETA.md §2 steps 5 and 9,
+// §4's beta build column, §10; handoff §4.1's field list and §4.3): the plan
+// field's parse in every state, the snapshot an app reads, the request and
+// leave calls against a local server, the guest refusal, and the four
+// events. The controller test drives step() by hand against a synchronous
+// fetch stub: no polling loop and no sleeps.
+
+const earlyAccessTestTestflight = "https://testflight.example/join/test"
+const earlyAccessTestPlay = "https://play.example/apps/testing/test"
+const earlyAccessTestDesktop = "https://desktop.example/beta"
+
+func earlyAccessTestPlan(t *testing.T, earlyAccess string) *SubscriptionBalanceResult {
+	t.Helper()
+	body := `{"balance_byte_count": 1, "update_time": "2026-12-17T12:00:00Z"`
+	if earlyAccess != "" {
+		body += `, "early_access": ` + earlyAccess
+	}
+	body += `}`
+	var result SubscriptionBalanceResult
+	connect.AssertEqual(t, nil, json.Unmarshal([]byte(body), &result))
+	return &result
+}
+
+func TestEarlyAccessPlanAbsentIsHidden(t *testing.T) {
+	// an older server, or no program open (Q3): no card at all
+	for _, earlyAccess := range []string{"", `null`, `{}`, `{"sidecar": null}`, `{"other": {"state": "admitted"}}`} {
+		result := earlyAccessTestPlan(t, earlyAccess)
+		connect.AssertEqual(t, true, result.EarlyAccessProgram(EarlyAccessProgramSidecar) == nil)
+		for _, guest := range []bool{false, true} {
+			snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, result, guest)
+			connect.AssertEqual(t, EarlyAccessViewHidden, snapshot.View)
+			connect.AssertEqual(t, false, snapshot.Offered)
+			connect.AssertEqual(t, false, snapshot.CanRequest())
+			connect.AssertEqual(t, false, snapshot.CanLeave())
+			connect.AssertEqual(t, false, snapshot.IsAdmitted())
+			connect.AssertEqual(t, false, snapshot.HasLinks())
+			connect.AssertEqual(t, "", snapshot.LeftFrom())
+		}
+	}
+	// no plan read yet
+	snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, nil, false)
+	connect.AssertEqual(t, EarlyAccessViewHidden, snapshot.View)
+	connect.AssertEqual(t, EarlyAccessProgramSidecar, snapshot.Program)
+}
+
+func TestEarlyAccessPlanNotOnTheList(t *testing.T) {
+	result := earlyAccessTestPlan(t, `{"sidecar": {}}`)
+	connect.AssertEqual(t, EarlyAccessProgramSidecar, result.EarlyAccessProgram(EarlyAccessProgramSidecar).Program)
+
+	snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, result, false)
+	connect.AssertEqual(t, EarlyAccessViewRequest, snapshot.View)
+	connect.AssertEqual(t, true, snapshot.Offered)
+	connect.AssertEqual(t, true, snapshot.CanRequest())
+	connect.AssertEqual(t, false, snapshot.CanLeave())
+	connect.AssertEqual(t, false, snapshot.HasPlace())
+	connect.AssertEqual(t, "", snapshot.State)
+
+	// a guest is asked to create an account and is never offered the request
+	// (Q18)
+	guest := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, result, true)
+	connect.AssertEqual(t, EarlyAccessViewGuest, guest.View)
+	connect.AssertEqual(t, true, guest.Guest)
+	connect.AssertEqual(t, false, guest.CanRequest())
+
+	// a state this sdk does not know is never admitted
+	unknown := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "graduated", "links": {"testflight": "`+earlyAccessTestTestflight+`"}}}`), false)
+	connect.AssertEqual(t, EarlyAccessViewRequest, unknown.View)
+	connect.AssertEqual(t, "", unknown.State)
+	connect.AssertEqual(t, false, unknown.IsAdmitted())
+	connect.AssertEqual(t, "", unknown.TestflightUrl)
+}
+
+func TestEarlyAccessPlanWaitlisted(t *testing.T) {
+	// links sent to a waitlisted account are dropped: only members see them
+	result := earlyAccessTestPlan(t, `{"sidecar": {
+		"state": "waitlisted", "request_time": "2026-12-16T15:04:05Z",
+		"position": 12, "waiting": 340,
+		"links": {"testflight": "`+earlyAccessTestTestflight+`", "play": "`+earlyAccessTestPlay+`"}
+	}}`)
+	entry := result.EarlyAccessProgram(EarlyAccessProgramSidecar)
+	connect.AssertEqual(t, EarlyAccessStateWaitlisted, entry.State)
+	connect.AssertEqual(t, int64(12), entry.Position)
+	connect.AssertEqual(t, int64(340), entry.Waiting)
+
+	snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, result, false)
+	connect.AssertEqual(t, EarlyAccessViewWaiting, snapshot.View)
+	connect.AssertEqual(t, true, snapshot.IsWaitlisted())
+	connect.AssertEqual(t, false, snapshot.IsAdmitted())
+	connect.AssertEqual(t, false, snapshot.CanRequest())
+	connect.AssertEqual(t, true, snapshot.CanLeave())
+	connect.AssertEqual(t, EarlyAccessLeftFromWaitlist, snapshot.LeftFrom())
+	connect.AssertEqual(t, true, snapshot.HasPlace())
+	connect.AssertEqual(t, int64(12), snapshot.Position)
+	connect.AssertEqual(t, int64(340), snapshot.Waiting)
+	connect.AssertEqual(t, false, snapshot.Paused)
+	connect.AssertEqual(t, "2026-12-16T15:04:05Z", snapshot.RequestTime)
+	connect.AssertEqual(t, time.Date(2026, 12, 16, 15, 4, 5, 0, time.UTC).UnixMilli(), snapshot.RequestTimeUnixMillis())
+	connect.AssertEqual(t, false, snapshot.HasLinks())
+	connect.AssertEqual(t, "", snapshot.TestflightUrl)
+	connect.AssertEqual(t, "", snapshot.PlayUrl)
+}
+
+func TestEarlyAccessPlanPlaceShowsOnlyWhenItFits(t *testing.T) {
+	cases := []struct {
+		entry    string
+		hasPlace bool
+		position int64
+		waiting  int64
+	}{
+		{`{"state": "waitlisted", "position": 1, "waiting": 1}`, true, 1, 1},
+		// counts missing
+		{`{"state": "waitlisted"}`, false, 0, 0},
+		{`{"state": "waitlisted", "position": 3}`, false, 3, 0},
+		// a waiting count read before the network's own request reached it:
+		// the sdk keeps both as sent and shows neither (G3)
+		{`{"state": "waitlisted", "position": 341, "waiting": 340}`, false, 341, 340},
+		// negative counts are not counts
+		{`{"state": "waitlisted", "position": -1, "waiting": 10}`, false, 0, 10},
+		// a place belongs to the waitlist only
+		{`{"state": "admitted", "position": 1, "waiting": 9}`, false, 0, 0},
+	}
+	for _, c := range cases {
+		snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": `+c.entry+`}`), false)
+		connect.AssertEqual(t, c.hasPlace, snapshot.HasPlace())
+		connect.AssertEqual(t, c.position, snapshot.Position)
+		connect.AssertEqual(t, c.waiting, snapshot.Waiting)
+	}
+}
+
+func TestEarlyAccessPlanPaused(t *testing.T) {
+	for _, reason := range []string{EarlyAccessPauseReasonCapacity, EarlyAccessPauseReasonFixing, EarlyAccessPauseReasonReview} {
+		result := earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "request_time": "2026-12-16T15:04:05Z", "paused": true, "pause_reason": "`+reason+`", "position": 2, "waiting": 5}}`)
+		snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, result, false)
+		connect.AssertEqual(t, EarlyAccessViewPaused, snapshot.View)
+		connect.AssertEqual(t, true, snapshot.Paused)
+		connect.AssertEqual(t, reason, snapshot.PauseReason)
+		connect.AssertEqual(t, true, snapshot.IsWaitlisted())
+		connect.AssertEqual(t, true, snapshot.HasPlace())
+		connect.AssertEqual(t, true, snapshot.CanLeave())
+	}
+
+	// a reason outside the closed set is never shown: the paused line alone
+	// (G13)
+	snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "paused": true, "pause_reason": "We are busy"}}`), false)
+	connect.AssertEqual(t, EarlyAccessViewPaused, snapshot.View)
+	connect.AssertEqual(t, true, snapshot.Paused)
+	connect.AssertEqual(t, "", snapshot.PauseReason)
+
+	// a reason without a pause is not shown
+	snapshot = NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "pause_reason": "capacity"}}`), false)
+	connect.AssertEqual(t, EarlyAccessViewWaiting, snapshot.View)
+	connect.AssertEqual(t, "", snapshot.PauseReason)
+
+	// not on the list while paused: still the request card, with the pause
+	snapshot = NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"paused": true, "pause_reason": "fixing"}}`), false)
+	connect.AssertEqual(t, EarlyAccessViewRequest, snapshot.View)
+	connect.AssertEqual(t, true, snapshot.Paused)
+	connect.AssertEqual(t, EarlyAccessPauseReasonFixing, snapshot.PauseReason)
+}
+
+func TestEarlyAccessPlanAdmitted(t *testing.T) {
+	result := earlyAccessTestPlan(t, `{"sidecar": {
+		"state": "admitted", "request_time": "2026-12-01T09:00:00Z",
+		"links": {"testflight": "`+earlyAccessTestTestflight+`", "play": "`+earlyAccessTestPlay+`", "desktop": "`+earlyAccessTestDesktop+`"}
+	}}`)
+	snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, result, false)
+	connect.AssertEqual(t, EarlyAccessViewAdmitted, snapshot.View)
+	connect.AssertEqual(t, true, snapshot.IsAdmitted())
+	connect.AssertEqual(t, false, snapshot.IsWaitlisted())
+	connect.AssertEqual(t, false, snapshot.CanRequest())
+	connect.AssertEqual(t, true, snapshot.CanLeave())
+	connect.AssertEqual(t, EarlyAccessLeftFromBeta, snapshot.LeftFrom())
+	connect.AssertEqual(t, true, snapshot.HasLinks())
+	connect.AssertEqual(t, earlyAccessTestTestflight, snapshot.TestflightUrl)
+	connect.AssertEqual(t, earlyAccessTestPlay, snapshot.PlayUrl)
+	connect.AssertEqual(t, earlyAccessTestDesktop, snapshot.DesktopUrl)
+	connect.AssertEqual(t, false, snapshot.HasPlace())
+
+	// only one platform's link (no desktop beta at first, Q12)
+	snapshot = NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "admitted", "links": {"play": "`+earlyAccessTestPlay+`"}}}`), false)
+	connect.AssertEqual(t, true, snapshot.HasLinks())
+	connect.AssertEqual(t, "", snapshot.TestflightUrl)
+	connect.AssertEqual(t, earlyAccessTestPlay, snapshot.PlayUrl)
+
+	// admitted without links still turns Burner and Bot on
+	snapshot = NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "admitted"}}`), false)
+	connect.AssertEqual(t, true, snapshot.IsAdmitted())
+	connect.AssertEqual(t, false, snapshot.HasLinks())
+
+	// a link that is not an absolute https address is never shown
+	for _, link := range []string{"http://testflight.example/join/test", "javascript:alert(1)", "https://user:secret@testflight.example/join", "//testflight.example/join", "https://", "testflight.example/join"} {
+		snapshot = NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "admitted", "links": {"testflight": "`+link+`"}}}`), false)
+		connect.AssertEqual(t, "", snapshot.TestflightUrl)
+		connect.AssertEqual(t, false, snapshot.HasLinks())
+		connect.AssertEqual(t, true, snapshot.IsAdmitted())
+	}
+}
+
+func TestEarlyAccessPlanRoundTrip(t *testing.T) {
+	// the web reads the object keyed by program
+	result := earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "request_time": "2026-12-16T15:04:05Z", "position": 2, "waiting": 7}}`)
+	out, err := json.Marshal(result)
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, true, strings.Contains(string(out), `"early_access":{"sidecar":{"state":"waitlisted","request_time":"2026-12-16T15:04:05Z","position":2,"waiting":7}}`))
+	var back SubscriptionBalanceResult
+	connect.AssertEqual(t, nil, json.Unmarshal(out, &back))
+	connect.AssertEqual(t, *result.EarlyAccessProgram(EarlyAccessProgramSidecar), *back.EarlyAccessProgram(EarlyAccessProgramSidecar))
+
+	// no field, no key
+	out, err = json.Marshal(earlyAccessTestPlan(t, ""))
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, false, strings.Contains(string(out), "early_access"))
+}
+
+// A local server for the request and leave routes: it records each call and
+// answers with the body set for the route.
+type earlyAccessTestServer struct {
+	mutex   sync.Mutex
+	calls   []earlyAccessTestCall
+	answers map[string]string
+}
+
+type earlyAccessTestCall struct {
+	method        string
+	path          string
+	body          string
+	authorization string
+}
+
+func newEarlyAccessTestServer() *earlyAccessTestServer {
+	return &earlyAccessTestServer{answers: map[string]string{}}
+}
+
+func (self *earlyAccessTestServer) answer(path string, body string) {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	self.answers[path] = body
+}
+
+func (self *earlyAccessTestServer) recorded() []earlyAccessTestCall {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	return append([]earlyAccessTestCall(nil), self.calls...)
+}
+
+func (self *earlyAccessTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	self.mutex.Lock()
+	self.calls = append(self.calls, earlyAccessTestCall{
+		method:        r.Method,
+		path:          r.URL.Path,
+		body:          string(body),
+		authorization: r.Header.Get("Authorization"),
+	})
+	answer, ok := self.answers[r.URL.Path]
+	self.mutex.Unlock()
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	io.WriteString(w, answer)
+}
+
+type earlyAccessCallResult struct {
+	result *EarlyAccessResult
+	err    error
+}
+
+func earlyAccessTestCallback() (EarlyAccessCallback, chan earlyAccessCallResult) {
+	results := make(chan earlyAccessCallResult, 1)
+	return connect.NewApiCallback[*EarlyAccessResult](func(result *EarlyAccessResult, err error) {
+		results <- earlyAccessCallResult{result: result, err: err}
+	}), results
+}
+
+func awaitEarlyAccessCall(t *testing.T, results chan earlyAccessCallResult) earlyAccessCallResult {
+	t.Helper()
+	select {
+	case r := <-results:
+		return r
+	case <-time.After(testingScaled(10 * time.Second)):
+		t.Fatal("early access call never answered")
+		return earlyAccessCallResult{}
+	}
+}
+
+func TestEarlyAccessRequestAndLeave(t *testing.T) {
+	server := newEarlyAccessTestServer()
+	server.answer("/early-access/request", `{}`)
+	server.answer("/early-access/leave", `{}`)
+	_, api := newTestApi(t, server)
+	jwt := testSubscriptionJwt(t, false, false)
+	api.SetByJwt(jwt)
+
+	callback, results := earlyAccessTestCallback()
+	api.EarlyAccessRequest(&EarlyAccessArgs{Program: " sidecar "}, callback)
+	r := awaitEarlyAccessCall(t, results)
+	connect.AssertEqual(t, nil, r.err)
+	connect.AssertEqual(t, true, r.result != nil)
+	connect.AssertEqual(t, true, r.result.Error == nil)
+	connect.AssertEqual(t, false, r.result.IsGuestRefusal())
+
+	callback, results = earlyAccessTestCallback()
+	api.EarlyAccessLeave(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, callback)
+	r = awaitEarlyAccessCall(t, results)
+	connect.AssertEqual(t, nil, r.err)
+	connect.AssertEqual(t, true, r.result.Error == nil)
+
+	calls := server.recorded()
+	connect.AssertEqual(t, 2, len(calls))
+	connect.AssertEqual(t, http.MethodPost, calls[0].method)
+	connect.AssertEqual(t, "/early-access/request", calls[0].path)
+	connect.AssertEqual(t, `{"program":"sidecar"}`, calls[0].body)
+	connect.AssertEqual(t, "Bearer "+jwt, calls[0].authorization)
+	connect.AssertEqual(t, http.MethodPost, calls[1].method)
+	connect.AssertEqual(t, "/early-access/leave", calls[1].path)
+	connect.AssertEqual(t, `{"program":"sidecar"}`, calls[1].body)
+}
+
+func TestEarlyAccessGuestRefusal(t *testing.T) {
+	server := newEarlyAccessTestServer()
+	server.answer("/early-access/request", `{"error": {"code": "guest", "message": "Guest accounts can't join the beta."}}`)
+	server.answer("/early-access/leave", `{"error": {"message": "Not on the list."}}`)
+	_, api := newTestApi(t, server)
+
+	callback, results := earlyAccessTestCallback()
+	api.EarlyAccessRequest(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, callback)
+	r := awaitEarlyAccessCall(t, results)
+	connect.AssertEqual(t, nil, r.err)
+	connect.AssertEqual(t, true, r.result.IsGuestRefusal())
+	connect.AssertEqual(t, EarlyAccessErrorGuest, r.result.Error.Code)
+	connect.AssertEqual(t, true, r.result.Error.IsGuest())
+
+	// any other refusal is a refusal, not the guest state
+	callback, results = earlyAccessTestCallback()
+	api.EarlyAccessLeave(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, callback)
+	r = awaitEarlyAccessCall(t, results)
+	connect.AssertEqual(t, nil, r.err)
+	connect.AssertEqual(t, true, r.result.Error != nil)
+	connect.AssertEqual(t, false, r.result.IsGuestRefusal())
+	connect.AssertEqual(t, "Not on the list.", r.result.Error.Message)
+}
+
+func TestEarlyAccessCallsRequireAProgram(t *testing.T) {
+	server := newEarlyAccessTestServer()
+	_, api := newTestApi(t, server)
+	for _, args := range []*EarlyAccessArgs{nil, {}, {Program: "  "}} {
+		callback, results := earlyAccessTestCallback()
+		api.EarlyAccessRequest(args, callback)
+		r := awaitEarlyAccessCall(t, results)
+		connect.AssertEqual(t, ErrEarlyAccessProgramRequired, r.err)
+		connect.AssertEqual(t, true, r.result == nil)
+
+		callback, results = earlyAccessTestCallback()
+		api.EarlyAccessLeave(args, callback)
+		r = awaitEarlyAccessCall(t, results)
+		connect.AssertEqual(t, ErrEarlyAccessProgramRequired, r.err)
+	}
+	connect.AssertEqual(t, 0, len(server.recorded()))
+}
+
+// A controller on a local server's api, driven by step() against a fetch
+// stub.
+func newEarlyAccessTestVc(t *testing.T, server http.Handler, stub *balanceFetchStub, guest bool) *SubscriptionBalanceViewController {
+	t.Helper()
+	ctx, api := newTestApi(t, server)
+	api.SetByJwt(testSubscriptionJwt(t, false, guest))
+	clock := &stepTestClock{now: time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)}
+	vc := newSubscriptionBalanceViewControllerWithoutRun(ctx, api)
+	vc.nowFunc = clock.Now
+	vc.fetchFunc = stub.fetch
+	vc.SetBackgroundPollIntervalMillis(30_000)
+	t.Cleanup(vc.Close)
+	return vc
+}
+
+func TestEarlyAccessSnapshotFollowsEachPlanRead(t *testing.T) {
+	server := newEarlyAccessTestServer()
+	server.answer("/early-access/request", `{}`)
+	server.answer("/early-access/leave", `{}`)
+	stub := newBalanceFetchStub(earlyAccessTestPlan(t, `{"sidecar": {}}`))
+	vc := newEarlyAccessTestVc(t, server, stub, false)
+
+	// before the first plan read: nothing shown
+	connect.AssertEqual(t, EarlyAccessViewHidden, vc.GetEarlyAccess(EarlyAccessProgramSidecar).View)
+
+	vc.Start()
+	vc.step()
+	connect.AssertEqual(t, 1, stub.fetchCount())
+	connect.AssertEqual(t, EarlyAccessViewRequest, vc.GetEarlyAccess(EarlyAccessProgramSidecar).View)
+
+	// a request the server takes reads the plan again; the snapshot follows
+	// that read, not the call
+	stub.set(earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "request_time": "2026-12-17T12:00:00Z", "position": 40, "waiting": 40}}`), nil)
+	callback, results := earlyAccessTestCallback()
+	vc.RequestEarlyAccess(EarlyAccessProgramSidecar, callback)
+	r := awaitEarlyAccessCall(t, results)
+	connect.AssertEqual(t, nil, r.err)
+	connect.AssertEqual(t, EarlyAccessViewRequest, vc.GetEarlyAccess(EarlyAccessProgramSidecar).View)
+	vc.step()
+	connect.AssertEqual(t, 2, stub.fetchCount())
+	snapshot := vc.GetEarlyAccess(EarlyAccessProgramSidecar)
+	connect.AssertEqual(t, EarlyAccessViewWaiting, snapshot.View)
+	connect.AssertEqual(t, true, snapshot.HasPlace())
+	connect.AssertEqual(t, int64(40), snapshot.Position)
+
+	// admission arrives with a later plan read, never pushed (Q9)
+	stub.set(earlyAccessTestPlan(t, `{"sidecar": {"state": "admitted", "links": {"testflight": "`+earlyAccessTestTestflight+`"}}}`), nil)
+	vc.Refresh()
+	vc.step()
+	snapshot = vc.GetEarlyAccess(EarlyAccessProgramSidecar)
+	connect.AssertEqual(t, true, snapshot.IsAdmitted())
+	connect.AssertEqual(t, earlyAccessTestTestflight, snapshot.TestflightUrl)
+
+	// leaving reads the plan again, and Burner and Bot are off
+	stub.set(earlyAccessTestPlan(t, `{"sidecar": {}}`), nil)
+	callback, results = earlyAccessTestCallback()
+	vc.LeaveEarlyAccess(EarlyAccessProgramSidecar, callback)
+	r = awaitEarlyAccessCall(t, results)
+	connect.AssertEqual(t, nil, r.err)
+	vc.step()
+	connect.AssertEqual(t, 4, stub.fetchCount())
+	snapshot = vc.GetEarlyAccess(EarlyAccessProgramSidecar)
+	connect.AssertEqual(t, false, snapshot.IsAdmitted())
+	connect.AssertEqual(t, EarlyAccessViewRequest, snapshot.View)
+	connect.AssertEqual(t, "", snapshot.TestflightUrl)
+
+	// a refusal reads nothing again
+	server.answer("/early-access/request", `{"error": {"code": "guest", "message": "Guest accounts can't join the beta."}}`)
+	callback, results = earlyAccessTestCallback()
+	vc.RequestEarlyAccess(EarlyAccessProgramSidecar, callback)
+	r = awaitEarlyAccessCall(t, results)
+	connect.AssertEqual(t, true, r.result.IsGuestRefusal())
+	vc.step()
+	connect.AssertEqual(t, 4, stub.fetchCount())
+
+	// logout clears it
+	vc.Stop()
+	connect.AssertEqual(t, EarlyAccessViewHidden, vc.GetEarlyAccess(EarlyAccessProgramSidecar).View)
+}
+
+func TestEarlyAccessSnapshotGuestFromTheController(t *testing.T) {
+	// the jwt's guest claim alone makes the guest view
+	stub := newBalanceFetchStub(earlyAccessTestPlan(t, `{"sidecar": {}}`))
+	vc := newEarlyAccessTestVc(t, newEarlyAccessTestServer(), stub, true)
+	vc.Start()
+	vc.step()
+	snapshot := vc.GetEarlyAccess(EarlyAccessProgramSidecar)
+	connect.AssertEqual(t, EarlyAccessViewGuest, snapshot.View)
+	connect.AssertEqual(t, false, snapshot.CanRequest())
+
+	// and so does the server's guest, after a refresh cleared the claim
+	plan := earlyAccessTestPlan(t, `{"sidecar": {}}`)
+	plan.Guest = true
+	stub = newBalanceFetchStub(plan)
+	vc = newEarlyAccessTestVc(t, newEarlyAccessTestServer(), stub, false)
+	vc.Start()
+	vc.step()
+	connect.AssertEqual(t, EarlyAccessViewGuest, vc.GetEarlyAccess(EarlyAccessProgramSidecar).View)
+}
+
+func TestEarlyAccessEvents(t *testing.T) {
+	cases := []struct {
+		event *ClientEvent
+		name  string
+		props string
+	}{
+		{NewEarlyAccessCardShownEvent(EarlyAccessProgramSidecar, EarlyAccessSurfaceBuild), EventEarlyAccessCardShown, `{"program":"sidecar","surface":"build"}`},
+		{NewEarlyAccessCardShownEvent(EarlyAccessProgramSidecar, EarlyAccessSurfaceInstall), EventEarlyAccessCardShown, `{"program":"sidecar","surface":"install"}`},
+		{NewEarlyAccessRequestedEvent(EarlyAccessProgramSidecar, EarlyAccessSurfaceProducts), EventEarlyAccessRequested, `{"program":"sidecar","surface":"products"}`},
+		{NewEarlyAccessRequestedEvent(EarlyAccessProgramSidecar, EarlyAccessSurfaceApp), EventEarlyAccessRequested, `{"program":"sidecar","surface":"app"}`},
+		{NewEarlyAccessLeftEvent(EarlyAccessProgramSidecar, EarlyAccessLeftFromWaitlist), EventEarlyAccessLeft, `{"from":"waitlist","program":"sidecar"}`},
+		{NewEarlyAccessLeftEvent(EarlyAccessProgramSidecar, EarlyAccessLeftFromBeta), EventEarlyAccessLeft, `{"from":"beta","program":"sidecar"}`},
+		{NewEarlyAccessLinkTappedEvent(EarlyAccessProgramSidecar, EarlyAccessLinkPlatformIos), EventEarlyAccessLinkTapped, `{"platform":"ios","program":"sidecar"}`},
+		{NewEarlyAccessLinkTappedEvent(EarlyAccessProgramSidecar, EarlyAccessLinkPlatformAndroid), EventEarlyAccessLinkTapped, `{"platform":"android","program":"sidecar"}`},
+		{NewEarlyAccessLinkTappedEvent(EarlyAccessProgramSidecar, EarlyAccessLinkPlatformDesktop), EventEarlyAccessLinkTapped, `{"platform":"desktop","program":"sidecar"}`},
+	}
+	for _, c := range cases {
+		connect.AssertEqual(t, true, c.event != nil)
+		connect.AssertEqual(t, c.name, c.event.Name)
+		connect.AssertEqual(t, c.props, c.event.PropsJson())
+		connect.AssertEqual(t, nil, checkClientEvent(c.event))
+		connect.AssertEqual(t, true, c.event.At != "")
+	}
+
+	// nothing outside the closed sets is made, so nothing is sent
+	connect.AssertEqual(t, true, NewEarlyAccessCardShownEvent("other", EarlyAccessSurfaceBuild) == nil)
+	connect.AssertEqual(t, true, NewEarlyAccessCardShownEvent(EarlyAccessProgramSidecar, "settings") == nil)
+	connect.AssertEqual(t, true, NewEarlyAccessRequestedEvent("", EarlyAccessSurfaceApp) == nil)
+	connect.AssertEqual(t, true, NewEarlyAccessRequestedEvent(EarlyAccessProgramSidecar, "") == nil)
+	connect.AssertEqual(t, true, NewEarlyAccessLeftEvent(EarlyAccessProgramSidecar, "") == nil)
+	connect.AssertEqual(t, true, NewEarlyAccessLeftEvent(EarlyAccessProgramSidecar, "account") == nil)
+	connect.AssertEqual(t, true, NewEarlyAccessLinkTappedEvent(EarlyAccessProgramSidecar, "macos") == nil)
+	connect.AssertEqual(t, true, NewEarlyAccessLinkTappedEvent(EarlyAccessProgramSidecar, "https://testflight.example/join/test") == nil)
+
+	// the snapshot names what is being left
+	waiting := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted"}}`), false)
+	connect.AssertEqual(t, `{"from":"waitlist","program":"sidecar"}`, NewEarlyAccessLeftEvent(EarlyAccessProgramSidecar, waiting.LeftFrom()).PropsJson())
+	notListed := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {}}`), false)
+	connect.AssertEqual(t, true, NewEarlyAccessLeftEvent(EarlyAccessProgramSidecar, notListed.LeftFrom()) == nil)
+
+	// the web's path takes the four names with their keys and nothing else
+	list, err := ParseClientEventsJson(`[
+		{"name": "early_access.card_shown", "props": {"program": "sidecar", "surface": "install"}},
+		{"name": "early_access.requested", "props": {"program": "sidecar", "surface": "install"}},
+		{"name": "early_access.left", "props": {"program": "sidecar", "from": "beta"}},
+		{"name": "early_access.link_tapped", "props": {"program": "sidecar", "platform": "ios"}}
+	]`)
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, 4, list.Len())
+	_, err = ParseClientEventsJson(`[{"name": "early_access.requested", "props": {"program": "sidecar", "network_id": "x"}}]`)
+	connect.AssertEqual(t, true, err != nil)
+	_, err = ParseClientEventsJson(`[{"name": "early_access.admitted", "props": {"program": "sidecar"}}]`)
+	connect.AssertEqual(t, true, err != nil)
+
+	names := ClientEventNames()
+	found := 0
+	for i := 0; i < names.Len(); i += 1 {
+		if strings.HasPrefix(names.Get(i), "early_access.") {
+			found += 1
+		}
+	}
+	connect.AssertEqual(t, 4, found)
+}

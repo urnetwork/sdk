@@ -132,6 +132,12 @@ var clientEventPropKeys = map[string][]string{
 	// the welcome offer decision (client_events_exposure.go)
 	EventOfferScreenEligible: {"surface", "shows", "experiment", "variant"},
 
+	// the beta's early access (client_events_early_access.go)
+	EventEarlyAccessCardShown:  {"program", "surface"},
+	EventEarlyAccessRequested:  {"program", "surface"},
+	EventEarlyAccessLeft:       {"program", "from"},
+	EventEarlyAccessLinkTapped: {"program", "platform"},
+
 	EventReengageReminderScheduled:      {"experiment", "variant", "day", "fire_in_s", "permission", "enabled", "highlight"},
 	EventReengageReminderOpened:         {"day", "highlight"},
 	EventReengageReminderSettingChanged: {"enabled"},
