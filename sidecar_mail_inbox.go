@@ -220,18 +220,21 @@ func (self *SidecarMailInbox) State() (string, error) {
 
 // Reads the counts, a refusal named in Unavailable rather than failing the state.
 func (self *SidecarMailInbox) read(ctx context.Context) *sidecarMailInboxState {
+	backend, err := self.mail.readBackend()
+	if err != nil {
+		return sidecarMailInboxStateOf(nil, err)
+	}
+	return sidecarMailInboxStateOf(backend.unread(ctx))
+}
+
+// Renders the same counts and refusal details for a state read and a wake.
+func sidecarMailInboxStateOf(unread *sidecar.MailInboxUnread, err error) *sidecarMailInboxState {
 	state := &sidecarMailInboxState{MailInboxUnread: sidecar.MailInboxUnread{
 		Addresses: []*sidecar.MailInboxUnreadAddress{}, Burners: []*sidecar.MailInboxUnreadBurner{},
 	}}
 	unavailable := func(err error) {
 		state.Unavailable = append(state.Unavailable, &sidecarMailBookUnavailable{Part: "unread", Code: sidecarMailCodeOf(err), Message: err.Error()})
 	}
-	backend, err := self.mail.readBackend()
-	if err != nil {
-		unavailable(err)
-		return state
-	}
-	unread, err := backend.unread(ctx)
 	if err != nil {
 		unavailable(err)
 		return state

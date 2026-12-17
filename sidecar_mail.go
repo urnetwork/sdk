@@ -712,11 +712,11 @@ func (self *sidecarMailCoreBackend) receiverCoverage(ctx context.Context) (strin
 // have, as an older daemon's, answers errSidecarMailNotLanded naming what waits on it (sidecarMailRemoteErr).
 type sidecarMailRemoteBackend struct {
 	remote sidecarBackend
-	// Set only on the temporary backend that assembles one Book.State snapshot.
+	// Set only on temporary backends for a Book.State snapshot or an inbox wake.
 	bookSelection *sidecarMailNetworkSelection
 }
 
-// Ordinary calls use the pairing's network. Book.State snapshots pin their reads to the followed network.
+// Ordinary calls use the pairing's network. Snapshots and wakes pin reads to the followed network.
 func (self *sidecarMailRemoteBackend) network() string {
 	if self.bookSelection != nil {
 		return self.bookSelection.network

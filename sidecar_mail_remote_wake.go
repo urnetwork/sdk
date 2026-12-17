@@ -10,7 +10,8 @@
 //	local   the core's MailClient.WakeRemote asks the receiver for changes once, as the mail view's poll does while
 //	        it is open, dropping its remote cache's views where the receiver's mailbox moved; where this device reads
 //	        the mail from its own store, the place local, it asks nothing
-//	remote  ur daemon holds its own place and poll, so nothing is asked of it but the state
+//	remote  ur daemon holds its own poll. Pin the selected network before dispatch and check the selection
+//	        again before returning counts. The place must still permit a fresh read.
 //	answer  once, within WakeTimeout, inside the window an OS gives a background push: Ok with the inbox's State JSON
 //	        in Value (sidecar_mail_inbox.go: the unread counts and the newest message's id and time), from which the
 //	        app composes its own notification, so neither a subject nor a sender reaches Apple or Google; the inbox's
@@ -52,9 +53,14 @@ func (self *sidecarMailCoreBackend) wakeRemote(ctx context.Context) (*sidecar.Ma
 // or the refusal.
 func (self *SidecarMailInbox) Wake(callback SidecarResultCallback) {
 	trace(func() {
+		var pinned *sidecarMailRemoteBackend
+		if remote, ok := self.mail.backend.(*sidecarMailRemoteBackend); ok {
+			selection := remote.networkSelection()
+			pinned = &sidecarMailRemoteBackend{remote: remote.remote, bookSelection: &selection}
+		}
 		go func() {
 			result, err := traceWithReturnError(func() (*SidecarResult, error) {
-				return self.wake(), nil
+				return self.wake(pinned), nil
 			})
 			if callback != nil {
 				callback.Result(result, err)
@@ -64,22 +70,61 @@ func (self *SidecarMailInbox) Wake(callback SidecarResultCallback) {
 }
 
 // See Wake.
-func (self *SidecarMailInbox) wake() *SidecarResult {
+func (self *SidecarMailInbox) wake(pinned *sidecarMailRemoteBackend) *SidecarResult {
 	if err := self.mail.callErr(); err != nil {
 		return sidecarMailResultOf("", err)
 	}
 	ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.WakeTimeout)
 	defer cancel()
-	if backend, ok := self.mail.backend.(sidecarMailWakeBackend); ok {
-		read, err := backend.wakeRemote(ctx)
+	backend, err := self.mail.readBackend()
+	if err != nil {
+		return sidecarMailResultOf("", err)
+	}
+	if pinned != nil {
+		if pinned.network() == "" || pinned.networkSelection() != *pinned.bookSelection {
+			return sidecarMailResultOf("", errSidecarMailUnavailable)
+		}
+		backend = pinned
+	}
+	moved := false
+	if paired, ok := backend.(sidecarMailWakeBackend); ok {
+		read, err := paired.wakeRemote(ctx)
 		if err != nil {
 			return sidecarMailResultOf("", err)
 		}
-		if read.Moved {
-			self.change()
+		if read == nil {
+			return sidecarMailResultOf("", errSidecarMailReadEmpty)
+		}
+		moved = read.Moved
+	}
+	unread, readErr := backend.unread(ctx)
+	// Ordinary reads can use the offline cache. A wake must not turn that cache into a notification.
+	if placer, ok := backend.(sidecarMailPlaceBackend); ok {
+		place, err := placer.mailPlace(ctx)
+		switch {
+		case err != nil:
+			readErr = err
+		case place == nil:
+			readErr = errSidecarMailReadEmpty
+		case place.Kind == sidecar.MailPlaceOnReceiver:
+			readErr = sidecar.ErrMailOnReceiver
+		case place.Kind == sidecar.MailPlaceRemote && !place.Online:
+			readErr = sidecar.ErrEvsHolderOffline
+		case place.Kind != sidecar.MailPlaceLocal && place.Kind != sidecar.MailPlaceRemote:
+			readErr = errSidecarMailUnavailable
+		}
+		if readErr != nil {
+			unread = nil
 		}
 	}
-	encoded, err := json.Marshal(self.read(ctx))
+	if ctx.Err() != nil || (pinned != nil && pinned.networkSelection() != *pinned.bookSelection) {
+		return sidecarMailResultOf("", errSidecarMailUnavailable)
+	}
+	switch sidecarMailCodeOf(readErr) {
+	case sidecarMailCodeHolderOffline, sidecarMailCodeOnReceiver, sidecarMailCodeUnavailable:
+		return sidecarMailResultOf("", readErr)
+	}
+	encoded, err := json.Marshal(sidecarMailInboxStateOf(unread, readErr))
 	if err != nil {
 		return sidecarMailResultOf("", err)
 	}
@@ -89,5 +134,8 @@ func (self *SidecarMailInbox) wake() *SidecarResult {
 		defer self.stateLock.Unlock()
 		self.stateSha256 = sha256.Sum256(encoded)
 	}()
+	if moved {
+		self.change()
+	}
 	return sidecarMailResultOf(string(encoded), nil)
 }

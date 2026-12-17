@@ -140,3 +140,88 @@ func TestMailInboxWakeWithNoPairedAskReadsTheState(t *testing.T) {
 		t.Fatalf("a closed mail: %+v", result)
 	}
 }
+
+// A daemon read already in flight stays with its original selection, and a stale reply cannot update the inbox.
+func TestMailInboxWakePinsTheDaemonSelection(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	next := sidecar.Id{2}
+	daemon.set("online", "", 2)
+	daemon.statusExtra = map[string]any{"networks": testMailSettingsNetworks(daemon.networkId, next)}
+	called := make(chan testRemoteDaemonRequest, 2)
+	release := make(chan struct{})
+	ctx := t.Context()
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodMailUnread:
+			called <- request
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "test ended"}, true
+			}
+			return &sidecar.MailInboxUnread{Inboxes: 3}, nil, true
+		case sidecarControlMethodMailPlace:
+			called <- request
+			return &sidecar.MailPlace{Kind: sidecar.MailPlaceLocal, Online: true}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	if err := backend.refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	inbox := remote.GetMail().Inbox()
+	callback, results := testSidecarResultCallback()
+	inbox.Wake(callback)
+	select {
+	case request := <-called:
+		var params sidecarControlMailParams
+		if json.Unmarshal(request.Params, &params) != nil || params.Network != daemon.networkId.String() || request.Method != sidecarControlMethodMailUnread {
+			t.Fatalf("unexpected request: %+v", request)
+		}
+	case result := <-results:
+		t.Fatalf("no read: %+v", result)
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the wake did not reach the daemon")
+	}
+	backend.applyStatusAt(&sidecarControlStatus{State: "online", Generation: 2, Networks: testMailSettingsNetworks(next, daemon.networkId)},
+		true, false, backend.revision())
+	close(release)
+	select {
+	case result := <-results:
+		if result.Ok || result.Value != "" || result.Code != sidecarMailCodeUnavailable {
+			t.Fatalf("stale daemon reply: %+v", result)
+		}
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the wake did not finish")
+	}
+	if inbox.stateSha256 != [32]byte{} {
+		t.Fatal("a stale reply became the last inbox snapshot")
+	}
+}
+
+// The paired receiver can go away between the successful poll and the unread count. An ordinary
+// read may answer from cache then, but the app cannot use those counts to announce new mail.
+type testMailWakeOfflineBackend struct {
+	*testMailWakeBackend
+}
+
+// The cached count was the last one this reader could obtain.
+func (self *testMailWakeOfflineBackend) mailPlace(context.Context) (*sidecar.MailPlace, error) {
+	return &sidecar.MailPlace{Kind: sidecar.MailPlaceRemote, Online: false}, nil
+}
+
+func TestMailInboxWakeRejectsCachedCountsAfterThePoll(t *testing.T) {
+	backend := &testMailWakeOfflineBackend{testMailWakeBackend: &testMailWakeBackend{
+		testMailReadBackend: newTestMailReadBackend(),
+		wakeRead:            &sidecar.MailRemoteWakeRead{Remote: true, Moved: true},
+	}}
+	inbox := newTestSidecarMail(t, backend).Inbox()
+	result := testMailInboxWake(t, inbox)
+	if result.Ok || result.Code != sidecarMailCodeHolderOffline || result.Value != "" ||
+		backend.unreadRead != 1 || inbox.stateSha256 != [32]byte{} || backend.wakes() != 1 {
+		t.Fatalf("offline wake: %+v, %d reads", result, backend.unreadRead)
+	}
+}
