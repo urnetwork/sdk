@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 )
@@ -129,60 +130,26 @@ func HostBaseName(host string) string {
 	return strings.Join(labels[len(labels)-2:], ".")
 }
 
-// CollapseHostNames collapses a set of hostnames for display, set-aware: a hostname that
-// is a strict subdomain of another hostname PRESENT IN THE SET collapses to "*.<parent>",
-// where the parent is its longest (most specific) ancestor that is itself in the set. A
-// hostname with no ancestor in the set is shown unchanged.
+// CollapseHostNames is the display form of a rule's or an activity row's host
+// names: each value exactly as it matches. An exact host stays itself and a
+// wildcard stays the wildcard that was typed ("*.x" or "**.x"). Nothing is ever
+// rewritten into a wildcard, because the matcher (connect ip_block_action.go)
+// matches an exact host only by that name: a set of collected subdomains shown
+// as "*.<parent>" read as a wildcard the rule doesn't have, and new subdomains
+// missed a rule that looked like it covered them (alert 224; owner decision
+// 2026-12-17, "show exact hosts exactly").
 //
-// Crucially, a wildcard is only ever formed against a parent that is a member of the set:
-// "*.example.com" appears only when "example.com" is in the set. A set of
-// {a.example.com, b.example.com} without "example.com" is left as [a.example.com,
-// b.example.com] — never collapsed to "*.example.com" (we never invent a base that isn't
-// itself observed). The set's own base names therefore stay visible alongside any
-// "*.base" chip for their subdomains.
-//
-// The result is de-duplicated and sorted. Case-insensitive; trailing dots trimmed.
+// The result is de-duplicated and sorted. Case-insensitive; surrounding space
+// and a trailing dot trimmed, the way the matcher normalizes.
 func CollapseHostNames(hosts []string) []string {
 	set := map[string]bool{}
-	order := make([]string, 0, len(hosts))
+	result := make([]string, 0, len(hosts))
 	for _, h := range hosts {
-		h = strings.ToLower(strings.TrimSuffix(h, "."))
+		h = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(h), "."))
 		if h == "" || set[h] {
 			continue
 		}
 		set[h] = true
-		order = append(order, h)
-	}
-
-	out := map[string]bool{}
-	for _, h := range order {
-		// the longest (most specific) strict ancestor of h that is in the set. The
-		// leading "." keeps the match label-aligned (so "example.com" is an ancestor of
-		// "a.example.com" but "xample.com" is not).
-		best := ""
-		for m := range set {
-			if m != h && len(m) > len(best) && strings.HasSuffix(h, "."+m) {
-				best = m
-			}
-		}
-		if best != "" {
-			out["*."+best] = true
-		} else {
-			out[h] = true
-		}
-	}
-
-	// "*.X" also matches the base "X" in our wildcard semantics, so a base that also
-	// appears as a wildcard parent is absorbed into the wildcard: drop the bare base
-	// ({itunes.apple.com, x.itunes.apple.com} -> {*.itunes.apple.com}, not both).
-	for h := range out {
-		if strings.HasPrefix(h, "*.") {
-			delete(out, h[len("*."):])
-		}
-	}
-
-	result := make([]string, 0, len(out))
-	for h := range out {
 		result = append(result, h)
 	}
 	slices.Sort(result)
@@ -191,11 +158,58 @@ func CollapseHostNames(hosts []string) []string {
 
 // CollapseHostNamesList is the gomobile/StringList form of CollapseHostNames
 // (gomobile cannot bind the []string signature). The apps call this so every
-// platform collapses host names for display through the exact same logic.
+// platform shows host names through the exact same logic.
 func CollapseHostNamesList(hosts *StringList) *StringList {
 	out := NewStringList()
 	if hosts != nil {
 		out.addAll(CollapseHostNames(hosts.getAll())...)
+	}
+	return out
+}
+
+// HostWildcardChoices are the "*.<base>" wildcards a rule editor opened from
+// activity offers next to the activity's exact values, so covering a site's
+// future subdomains is an explicit choice rather than something the display
+// implies (alert 224). One per base name of each host name value, sorted. Ip
+// addresses, ranges, wildcards, single-label names and bare public suffixes
+// offer none, and a base already covered by a wildcard among the values
+// ("*.<base>" or "**.<base>") is not offered again.
+func HostWildcardChoices(hosts []string) []string {
+	values := map[string]bool{}
+	for _, h := range hosts {
+		values[strings.ToLower(strings.TrimSuffix(strings.TrimSpace(h), "."))] = true
+	}
+	choices := map[string]bool{}
+	for h := range values {
+		if h == "" || strings.HasPrefix(h, "*.") || strings.HasPrefix(h, "**.") || strings.Contains(h, "/") {
+			continue
+		}
+		if _, err := netip.ParseAddr(h); err == nil {
+			continue
+		}
+		base := HostBaseName(h)
+		if !strings.Contains(base, ".") || multiPartPublicSuffixes[base] {
+			continue
+		}
+		choice := "*." + base
+		if !values[choice] && !values["**."+base] {
+			choices[choice] = true
+		}
+	}
+	result := make([]string, 0, len(choices))
+	for choice := range choices {
+		result = append(result, choice)
+	}
+	slices.Sort(result)
+	return result
+}
+
+// HostWildcardChoicesList is the gomobile/StringList form of
+// HostWildcardChoices.
+func HostWildcardChoicesList(hosts *StringList) *StringList {
+	out := NewStringList()
+	if hosts != nil {
+		out.addAll(HostWildcardChoices(hosts.getAll())...)
 	}
 	return out
 }

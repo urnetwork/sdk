@@ -51849,6 +51849,29 @@ inline std::string hostBaseName(const std::string& host) {
 	char* r_c = urnet_host_base_name(host.c_str());
 	return detail::takeString(r_c);
 }
+inline std::vector<std::string> hostWildcardChoices(const std::vector<std::string>& hosts) {
+	std::string hosts_json = nlohmann::json(hosts).dump();
+	char* r_c = urnet_host_wildcard_choices(hosts_json.c_str());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::vector<std::string>{};
+	}
+	return detail::parseJson<std::vector<std::string>>(r_s->c_str());
+}
+inline std::optional<StringList> hostWildcardChoicesList(const std::optional<StringList>& hosts) {
+	std::string hosts_json;
+	const char* hosts_c = nullptr;
+	if (hosts) {
+		hosts_json = nlohmann::json(*hosts).dump();
+		hosts_c = hosts_json.c_str();
+	}
+	char* r_c = urnet_host_wildcard_choices_list(hosts_c);
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<StringList>(r_s->c_str());
+}
 inline std::string hotspotProxyDeviceLink(const std::string& device_id) {
 	char* r_c = urnet_hotspot_proxy_device_link(device_id.c_str());
 	return detail::takeString(r_c);

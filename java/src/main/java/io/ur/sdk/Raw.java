@@ -276,6 +276,7 @@ public interface Raw extends Library {
   interface urnet_subscription_details_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_subscription_jwt_out_of_sync_cb extends Callback { void invoke(Pointer a0, byte a1); }
   interface urnet_subscription_state_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_system_stop_notice_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_throughput_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_transport_delay_change_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_transport_settings_change_cb extends Callback { void invoke(Pointer a0, String a1); }
@@ -756,6 +757,7 @@ public interface Raw extends Library {
   long urnet_connect_view_controller_add_post_quantum_unavailable_listener(long a0, urnet_post_quantum_unavailable_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_selected_location_listener(long a0, urnet_selected_location_cb a1, Pointer a2);
   long urnet_connect_view_controller_add_snapshot_listener(long a0, urnet_connect_snapshot_cb a1, Pointer a2);
+  long urnet_connect_view_controller_add_system_stop_notice_listener(long a0, urnet_system_stop_notice_cb a1, Pointer a2);
   Pointer urnet_connect_view_controller_admit_connect(long a0, String a1, urnet_connect_admission_cb a2, Pointer a3);
   void urnet_connect_view_controller_close(long a0);
   void urnet_connect_view_controller_connect(long a0, String a1);
@@ -771,6 +773,8 @@ public interface Raw extends Library {
   Pointer urnet_connect_view_controller_get_post_quantum_unavailable(long a0);
   Pointer urnet_connect_view_controller_get_selected_location(long a0);
   Pointer urnet_connect_view_controller_get_snapshot(long a0);
+  byte urnet_connect_view_controller_get_system_stop_notice_visible(long a0);
+  void urnet_connect_view_controller_set_vpn_system_stopped(long a0, byte a1);
   void urnet_connect_view_controller_start(long a0);
   void urnet_connect_view_controller_stop(long a0);
   long urnet_contract_details_view_controller_add_contract_rows_listener(long a0, urnet_contract_rows_cb a1, Pointer a2);
@@ -1065,6 +1069,7 @@ public interface Raw extends Library {
   Pointer urnet_device_local_get_sn_client_key(long a0);
   Pointer urnet_device_local_get_sn_gas_key(long a0);
   Pointer urnet_device_local_get_sn_wallet(long a0);
+  byte urnet_device_local_get_tunnel_dns_claimed(long a0);
   byte urnet_device_local_get_tunnel_dns_interceptor_active(long a0);
   long urnet_device_local_load(long a0, PointerByReference a1);
   Pointer urnet_device_local_memory_used(long a0);
@@ -1923,6 +1928,9 @@ public interface Raw extends Library {
   long urnet_tunnel_start_backoff_start_delay_millis(long a0, long a1);
   void urnet_tunnel_start_backoff_started(long a0, long a1);
   void urnet_tunnel_start_backoff_stopped(long a0, long a1);
+  byte urnet_vpn_system_stop_connect_changed(long a0, byte a1);
+  byte urnet_vpn_system_stop_stop(long a0);
+  byte urnet_vpn_system_stop_stopped(long a0);
   long urnet_wallet_view_controller_add_account_wallets_listener(long a0, urnet_account_wallets_cb a1, Pointer a2);
   long urnet_wallet_view_controller_add_is_removing_wallet_listener(long a0, urnet_is_removing_wallet_cb a1, Pointer a2);
   long urnet_wallet_view_controller_add_payments_listener(long a0, urnet_payments_cb a1, Pointer a2);
@@ -2105,6 +2113,8 @@ public interface Raw extends Library {
   Pointer urnet_gossip_url(String a0, String a1);
   byte urnet_has_regional_dns_recommendation(String a0);
   Pointer urnet_host_base_name(String a0);
+  Pointer urnet_host_wildcard_choices(String a0);
+  Pointer urnet_host_wildcard_choices_list(String a0);
   Pointer urnet_hotspot_proxy_device_link(String a0);
   Pointer urnet_hotspot_proxy_device_notification_tag(String a0);
   Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2);
@@ -2214,6 +2224,7 @@ public interface Raw extends Library {
   Pointer urnet_new_upsell_out_of_data_tapped_event(String a0, String a1);
   long urnet_new_urls_network_space(String a0, String a1);
   Pointer urnet_new_vless_settings();
+  long urnet_new_vpn_system_stop(byte a0);
   Pointer urnet_new_wallet_circle_transfer_out_args(String a0, long a1, byte a2);
   Pointer urnet_new_widget_added_event(String a0);
   long urnet_new_x_sign_in_attempt(String a0, PointerByReference a1);
@@ -2314,6 +2325,7 @@ public interface Raw extends Library {
   long urnet_stripe_yearly_trial_days(String a0);
   Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3);
   Pointer urnet_suggest_emoji_tag(long a0);
+  byte urnet_system_stop_notice_visible(byte a0, String a1);
   Pointer urnet_transport_settings_auto_modes(String a0);
   Pointer urnet_transport_settings_enabled_transport_types(String a0);
   byte urnet_transport_settings_equal(String a0, String a1);
@@ -2339,6 +2351,7 @@ public interface Raw extends Library {
   Pointer urnet_vless_networks();
   Pointer urnet_vless_securities();
   Pointer urnet_vless_settings_link(String a0);
+  byte urnet_vpn_service_required(byte a0, byte a1, byte a2, byte a3);
   Pointer urnet_welcome_offer_apple_redeem_code(String a0, long a1, long a2);
   byte urnet_welcome_offer_shows(String a0, byte a1);
   Pointer urnet_widget_unpaid_data_provided_for_provider_status(String a0);

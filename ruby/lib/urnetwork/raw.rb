@@ -275,6 +275,7 @@ module URnetwork
       callback :urnet_subscription_details_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_jwt_out_of_sync_cb, [:pointer, :bool], :void
       callback :urnet_subscription_state_cb, [:pointer], :void
+      callback :urnet_system_stop_notice_cb, [:pointer], :void
       callback :urnet_throughput_cb, [:pointer], :void
       callback :urnet_transport_delay_change_cb, [:pointer, :string], :void
       callback :urnet_transport_settings_change_cb, [:pointer, :string], :void
@@ -755,6 +756,7 @@ module URnetwork
       attach_function :urnet_connect_view_controller_add_post_quantum_unavailable_listener, [:uint64, :urnet_post_quantum_unavailable_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_selected_location_listener, [:uint64, :urnet_selected_location_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_add_snapshot_listener, [:uint64, :urnet_connect_snapshot_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_connect_view_controller_add_system_stop_notice_listener, [:uint64, :urnet_system_stop_notice_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_connect_view_controller_admit_connect, [:uint64, :string, :urnet_connect_admission_cb, :pointer], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_connect_view_controller_connect, [:uint64, :string], :void, blocking: true
@@ -770,6 +772,8 @@ module URnetwork
       attach_function :urnet_connect_view_controller_get_post_quantum_unavailable, [:uint64], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_get_selected_location, [:uint64], :pointer, blocking: true
       attach_function :urnet_connect_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_connect_view_controller_get_system_stop_notice_visible, [:uint64], :bool, blocking: true
+      attach_function :urnet_connect_view_controller_set_vpn_system_stopped, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_connect_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_connect_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_contract_details_view_controller_add_contract_rows_listener, [:uint64, :urnet_contract_rows_cb, :pointer], :uint64, blocking: true
@@ -1064,6 +1068,7 @@ module URnetwork
       attach_function :urnet_device_local_get_sn_client_key, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_local_get_sn_gas_key, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_local_get_sn_wallet, [:uint64], :pointer, blocking: true
+      attach_function :urnet_device_local_get_tunnel_dns_claimed, [:uint64], :bool, blocking: true
       attach_function :urnet_device_local_get_tunnel_dns_interceptor_active, [:uint64], :bool, blocking: true
       attach_function :urnet_device_local_load, [:uint64, :pointer], :uint64, blocking: true
       attach_function :urnet_device_local_memory_used, [:uint64], :pointer, blocking: true
@@ -1922,6 +1927,9 @@ module URnetwork
       attach_function :urnet_tunnel_start_backoff_start_delay_millis, [:uint64, :int64], :int64, blocking: true
       attach_function :urnet_tunnel_start_backoff_started, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_tunnel_start_backoff_stopped, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_vpn_system_stop_connect_changed, [:uint64, :bool], :bool, blocking: true
+      attach_function :urnet_vpn_system_stop_stop, [:uint64], :bool, blocking: true
+      attach_function :urnet_vpn_system_stop_stopped, [:uint64], :bool, blocking: true
       attach_function :urnet_wallet_view_controller_add_account_wallets_listener, [:uint64, :urnet_account_wallets_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_wallet_view_controller_add_is_removing_wallet_listener, [:uint64, :urnet_is_removing_wallet_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_wallet_view_controller_add_payments_listener, [:uint64, :urnet_payments_cb, :pointer], :uint64, blocking: true
@@ -2104,6 +2112,8 @@ module URnetwork
       attach_function :urnet_gossip_url, [:string, :string], :pointer, blocking: true
       attach_function :urnet_has_regional_dns_recommendation, [:string], :bool, blocking: true
       attach_function :urnet_host_base_name, [:string], :pointer, blocking: true
+      attach_function :urnet_host_wildcard_choices, [:string], :pointer, blocking: true
+      attach_function :urnet_host_wildcard_choices_list, [:string], :pointer, blocking: true
       attach_function :urnet_hotspot_proxy_device_link, [:string], :pointer, blocking: true
       attach_function :urnet_hotspot_proxy_device_notification_tag, [:string], :pointer, blocking: true
       attach_function :urnet_id_from_bytes, [:pointer, :int32, :pointer], :pointer, blocking: true
@@ -2213,6 +2223,7 @@ module URnetwork
       attach_function :urnet_new_upsell_out_of_data_tapped_event, [:string, :string], :pointer, blocking: true
       attach_function :urnet_new_urls_network_space, [:string, :string], :uint64, blocking: true
       attach_function :urnet_new_vless_settings, [], :pointer, blocking: true
+      attach_function :urnet_new_vpn_system_stop, [:bool], :uint64, blocking: true
       attach_function :urnet_new_wallet_circle_transfer_out_args, [:string, :int64, :bool], :pointer, blocking: true
       attach_function :urnet_new_widget_added_event, [:string], :pointer, blocking: true
       attach_function :urnet_new_x_sign_in_attempt, [:string, :pointer], :uint64, blocking: true
@@ -2313,6 +2324,7 @@ module URnetwork
       attach_function :urnet_stripe_yearly_trial_days, [:string], :int64, blocking: true
       attach_function :urnet_subscription_state_for, [:string, :string, :bool, :int64], :pointer, blocking: true
       attach_function :urnet_suggest_emoji_tag, [:int64], :pointer, blocking: true
+      attach_function :urnet_system_stop_notice_visible, [:bool, :string], :bool, blocking: true
       attach_function :urnet_transport_settings_auto_modes, [:string], :pointer, blocking: true
       attach_function :urnet_transport_settings_enabled_transport_types, [:string], :pointer, blocking: true
       attach_function :urnet_transport_settings_equal, [:string, :string], :bool, blocking: true
@@ -2338,6 +2350,7 @@ module URnetwork
       attach_function :urnet_vless_networks, [], :pointer, blocking: true
       attach_function :urnet_vless_securities, [], :pointer, blocking: true
       attach_function :urnet_vless_settings_link, [:string], :pointer, blocking: true
+      attach_function :urnet_vpn_service_required, [:bool, :bool, :bool, :bool], :bool, blocking: true
       attach_function :urnet_welcome_offer_apple_redeem_code, [:string, :int64, :int64], :pointer, blocking: true
       attach_function :urnet_welcome_offer_shows, [:string, :bool], :bool, blocking: true
       attach_function :urnet_widget_unpaid_data_provided_for_provider_status, [:string], :pointer, blocking: true
