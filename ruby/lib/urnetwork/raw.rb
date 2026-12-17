@@ -2050,6 +2050,7 @@ module URnetwork
       attach_function :urnet_describe_dns_resolver_settings, [:string, :string], :pointer, blocking: true
       attach_function :urnet_describe_dns_resolver_status, [:string, :string], :pointer, blocking: true
       attach_function :urnet_dns_resolver_settings_as_custom, [:string], :pointer, blocking: true
+      attach_function :urnet_dns_resolver_settings_has_resolver, [:string], :bool, blocking: true
       attach_function :urnet_dns_resolver_settings_with_fallback, [:string, :bool], :pointer, blocking: true
       attach_function :urnet_dns_resolver_settings_with_preset, [:string, :string, :string], :pointer, blocking: true
       attach_function :urnet_earnings_email_set_result_error, [:string], :pointer, blocking: true

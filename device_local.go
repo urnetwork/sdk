@@ -9866,12 +9866,15 @@ func (self *DeviceLocal) applyDnsResolverSettingsWithLock(dnsResolverSettings *D
 // E2, E5): a deep copy of its own, with the lists, toggles and mask the
 // settings resolve with, so the saved record carries the derived lists beside
 // the selection for an older sdk, which ignores the selection. Custom settings
-// keep their lists, as before. A personal preset's id is normalized; a
-// personal id given with a selection that takes none is dropped.
+// keep their lists, as before, unless they name no resolver: those apply as
+// URnetwork's default (dnsResolverSettingsWithResolver). A personal preset's
+// id is normalized; a personal id given with a selection that takes none is
+// dropped.
 func ownDnsResolverSettings(dnsResolverSettings *DnsResolverSettings) *DnsResolverSettings {
 	if dnsResolverSettings == nil {
 		return nil
 	}
+	dnsResolverSettings = dnsResolverSettingsWithResolver(dnsResolverSettings)
 	owned := dnsResolverSettingsFromConnect(dnsResolverSettings.toConnect())
 	owned.EnableFallback = dnsResolverSettings.EnableFallback
 	owned.PresetId = dnsResolverSettings.PresetId

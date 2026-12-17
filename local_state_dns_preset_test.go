@@ -227,6 +227,7 @@ func TestPresetRecordRoundTrip(t *testing.T) {
 	seed := 0
 	filled := &DnsResolverSettings{}
 	fillNonZero(t, reflect.ValueOf(filled), &seed)
+	testingFillDnsResolverLists(filled, &seed)
 	selection := CopyDnsResolverSettings(filled)
 	filled.PresetId = ""
 	connect.AssertEqual(t, testingDnsResolverSettingsValue(codec(filled)), testingDnsResolverSettingsValue(filled))
