@@ -2117,6 +2117,8 @@ module URnetwork
       attach_function :urnet_is_fixed_ip_performance_profile, [:string], :bool, blocking: true
       attach_function :urnet_is_invalid_user_auth_phone, [:string], :bool, blocking: true
       attach_function :urnet_is_microsoft_sign_in_return_url, [:string], :bool, blocking: true
+      attach_function :urnet_is_pay_web_view_message_source, [:string], :bool, blocking: true
+      attach_function :urnet_is_pay_web_view_system_browser_uri, [:string], :bool, blocking: true
       attach_function :urnet_is_points_leaderboard_sort, [:string], :bool, blocking: true
       attach_function :urnet_is_purchase_report_terminal, [:string], :bool, blocking: true
       attach_function :urnet_is_sandbox_purchase_refusal, [:string], :bool, blocking: true
@@ -2233,6 +2235,7 @@ module URnetwork
       attach_function :urnet_parse_vless_link, [:string], :pointer, blocking: true
       attach_function :urnet_password_long_enough, [:string], :bool, blocking: true
       attach_function :urnet_pay_sheet_disclosure_for, [:string], :pointer, blocking: true
+      attach_function :urnet_pay_web_view_navigation_for, [:string, :string, :bool], :pointer, blocking: true
       attach_function :urnet_payment_method_allows_plan, [:string, :string], :bool, blocking: true
       attach_function :urnet_payment_methods, [:string, :string], :pointer, blocking: true
       attach_function :urnet_plan_account_name, [:string, :bool], :pointer, blocking: true

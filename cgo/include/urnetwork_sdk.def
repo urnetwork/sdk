@@ -1205,6 +1205,8 @@ EXPORTS
 	urnet_is_fixed_ip_performance_profile
 	urnet_is_invalid_user_auth_phone
 	urnet_is_microsoft_sign_in_return_url
+	urnet_is_pay_web_view_message_source
+	urnet_is_pay_web_view_system_browser_uri
 	urnet_is_points_leaderboard_sort
 	urnet_is_purchase_report_terminal
 	urnet_is_sandbox_purchase_refusal
@@ -1605,6 +1607,7 @@ EXPORTS
 	urnet_parse_vless_link
 	urnet_password_long_enough
 	urnet_pay_sheet_disclosure_for
+	urnet_pay_web_view_navigation_for
 	urnet_payment_method_allows_plan
 	urnet_payment_methods
 	urnet_peer_view_controller_add_peers_listener
