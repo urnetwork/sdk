@@ -51,6 +51,11 @@ package sdk
 // remembers are all taken from the memory target. A device with no target
 // admits every opener.
 //
+// Behind the rate, the device's measured memory backstop (memory_backstop.go):
+// while the process's heap objects and goroutine stacks are over its line, an
+// opener is dropped as one over the rate is, and takes no token. A packet of
+// an admitted flow is never dropped by it.
+//
 // Safe for concurrent use: one lock guards the bucket and the remembered
 // flows, taken once per batch, and only for a batch that holds a TCP SYN or a
 // UDP datagram.
@@ -140,6 +145,11 @@ type flowOpenerLimiter struct {
 
 	admittedCount atomic.Int64
 	droppedCount  atomic.Int64
+	// the device's memory backstop, set once before the first packet; nil
+	// for none
+	backstop *connect.MemoryBackstop
+	// the openers the backstop dropped, of droppedCount
+	backstopDroppedCount atomic.Int64
 }
 
 // A limiter sized by `memoryTargetByteCount`, or nil, which admits every
@@ -168,6 +178,15 @@ func newFlowOpenerLimiter(settings *flowOpenerRateSettings, memoryTargetByteCoun
 		currentKeys:       map[uint64]struct{}{},
 		rotateTime:        now,
 	}
+}
+
+// Sets the device's memory backstop, before the device takes its first
+// packet.
+func (self *flowOpenerLimiter) setMemoryBackstop(backstop *connect.MemoryBackstop) {
+	if self == nil {
+		return
+	}
+	self.backstop = backstop
 }
 
 // The openers admitted a second.
@@ -379,6 +398,10 @@ func (self *flowOpenerLimiter) admitWithLock(now time.Time, packet []byte) (admi
 		// in use: carried into the current generation
 		self.rememberWithLock(now, key)
 		return true, false
+	}
+	if self.backstop.Refuse() {
+		self.backstopDroppedCount.Add(1)
+		return false, false
 	}
 	if !self.takeTokenWithLock(now) {
 		return false, false

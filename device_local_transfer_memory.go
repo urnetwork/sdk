@@ -65,6 +65,17 @@ type deviceLocalTransferMemory struct {
 	// without one. Its own root: a dial is recovery, and must not wait on
 	// transfer owners that only a connected carrier can drain.
 	dial *connect.TransferMemoryBudget
+	// The window multi client's flows, a ceiling over the client child
+	// (DeviceLocalSettings.flowMemoryTargetFraction); nil without a share.
+	flows *connect.TransferMemoryBudget
+	// The tunnel nat's flows, a ceiling over the root
+	// (DeviceLocalSettings.tunnelNatMemoryTargetFraction); nil without a
+	// share.
+	tunnelNat *connect.TransferMemoryBudget
+	// The device's measured memory backstop (memory_backstop.go), which its
+	// flow opener, its carriers' dials and its strategy's API requests ask
+	// before they admit new work; nil for none.
+	backstop *connect.MemoryBackstop
 
 	clientShare   ByteCount
 	providerShare ByteCount
@@ -77,7 +88,11 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 	_, clientShare, _, providerShare := deviceMemoryShares(settings)
 	// the dial ledger comes out of the root, at most a quarter of it; the
 	// root's children keep their ceilings, which overlap under the root
-	dialShare := min(max(0, ByteCount(settings.DialMemoryByteCount)), (clientShare+providerShare)/4)
+	dialShare := ByteCount(settings.DialMemoryByteCount)
+	if dialShare <= 0 {
+		dialShare = deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.connectLedgerTargetFraction)
+	}
+	dialShare = min(max(0, dialShare), (clientShare+providerShare)/4)
 	root := connect.NewTransferMemoryBudget(clientShare + providerShare - dialShare)
 	memory := &deviceLocalTransferMemory{
 		root:          root,
@@ -95,7 +110,48 @@ func newDeviceLocalTransferMemoryForPlatform(settings *DeviceLocalSettings, mobi
 	if 0 < dialShare {
 		memory.dial = connect.NewTransferMemoryBudget(dialShare)
 	}
+	if flowShare := deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.flowMemoryTargetFraction); 0 < flowShare {
+		memory.flows = connect.NewTransferMemoryBudgetWithParent(flowShare, memory.client)
+	}
+	if natShare := deviceMemoryTargetShareByteCount(settings.MemoryTargetByteCount, settings.tunnelNatMemoryTargetFraction); 0 < natShare {
+		memory.tunnelNat = connect.NewTransferMemoryBudgetWithParent(natShare, root)
+	}
 	return memory
+}
+
+// The fraction of the memory target, rounded down; zero for no target or a
+// fraction outside (0, 1].
+func deviceMemoryTargetShareByteCount(target ByteCount, fraction float64) ByteCount {
+	if target <= 0 || fraction <= 0 || 1 < fraction {
+		return 0
+	}
+	return ByteCount(float64(target) * fraction)
+}
+
+// The ledger of the window multi client's flows (connect
+// MultiClientSettings.FlowMemoryBudget); nil without one.
+func (self *deviceLocalTransferMemory) flowBudget() *connect.TransferMemoryBudget {
+	if self == nil {
+		return nil
+	}
+	return self.flows
+}
+
+// The device's measured memory backstop; nil without one.
+func (self *deviceLocalTransferMemory) memoryBackstop() *connect.MemoryBackstop {
+	if self == nil {
+		return nil
+	}
+	return self.backstop
+}
+
+// The ledger of the tunnel nat's flows (connect TunnelNatSettings.MemoryBudget);
+// nil without one.
+func (self *deviceLocalTransferMemory) tunnelNatBudget() *connect.TransferMemoryBudget {
+	if self == nil {
+		return nil
+	}
+	return self.tunnelNat
 }
 
 // The device's dial ledger, which every window and provider carrier it builds

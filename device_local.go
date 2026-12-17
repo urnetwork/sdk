@@ -266,8 +266,10 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 		self.moveDeclineHook(),
 	)
 	settings.Placement = self.settings.PlatformPlacement
-	// every carrier dial of the device takes its turn in the device's ledger
+	// every carrier dial of the device takes its turn in the device's ledger,
+	// one at a time over the backstop's line
 	settings.DialMemoryBudget = self.transferMemory.dialBudget()
+	settings.MemoryBackstop = self.transferMemory.memoryBackstop()
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
 	// a hosted device's host runs the window transports of many devices, and
@@ -456,6 +458,12 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		memoryBrake: defaultMemoryBrakeSettings(),
 		// every platform, sized from the target
 		flowOpenerRate: defaultFlowOpenerRateSettings(),
+		// every platform, sized from the target (see the fields)
+		connectLedgerTargetFraction:   1.0 / 16,
+		flowMemoryTargetFraction:      3.0 / 64,
+		tunnelNatMemoryTargetFraction: 1.0 / 64,
+		// every platform with a soft limit, sized from it
+		memoryBackstop: defaultMemoryBackstopSettings(),
 		// the steady-memory gate has not failed: the limited window follows
 		// connect's fraction (D11.5; set 1 here if it fails)
 		lowMemoryLimitedWindowSizeMax: 0,
@@ -803,10 +811,43 @@ type DeviceLocalSettings struct {
 	// keep room; both wait their turn while it is full. Past the half one
 	// answer at a time reads on, held beside the ledger (connect's overflow
 	// turn).
-	// Non-positive: dials reserve nothing. Off by default; the iOS defaults
-	// set it (applyIosDeviceLocalSettings). Go-only for now.
+	// Non-positive: connectLedgerTargetFraction of the target sizes it.
+	// Go-only for now.
 	//gomobile:noexport Go-only dial ledger size.
 	DialMemoryByteCount int64 `json:"-"`
+	// The share of the memory target the connect ledger takes when
+	// DialMemoryByteCount does not size it, at most a quarter of the transfer
+	// root (newDeviceLocalTransferMemoryForPlatform). Every operation of the
+	// control plane is charged there at its measured cost while it runs: a
+	// carrier dial (an h1 dial at a tunnel start 384 KiB, an h3 dial 352
+	// KiB), and an API request, an exit's setup among them (connect
+	// ClientStrategy). A sixteenth: 2 MiB at the iOS packet tunnel's and the
+	// hosted proxies' 32 MiB, so at a tunnel start two h1 dials and three exit
+	// setups run at once; 4 MiB at Android's 64. Non-positive: no ledger.
+	connectLedgerTargetFraction float64
+	// The share of the memory target the window multi client's flows may
+	// hold in the transfer root, a ceiling over the client child (connect
+	// MultiClientSettings.FlowMemoryBudget): each flow generation is charged
+	// its measured state while the table holds it, and each race of a new
+	// flow across the window's exits its measured state while it runs. The
+	// flow table's cap is this over a generation's charge. 3/64: 1.5 MiB at
+	// 32 MiB. Non-positive: the flows charge nothing and the count cap stands.
+	flowMemoryTargetFraction float64
+	// The share of the memory target the tunnel nat's flows may hold in the
+	// transfer root (connect TunnelNatSettings.MemoryBudget): each flow is
+	// charged its measured state while the nat holds it, and the nat's cap is
+	// this over a flow's charge. 1/64: 512 KiB at 32 MiB. Non-positive: the
+	// nat charges nothing and keeps its count cap.
+	tunnelNatMemoryTargetFraction float64
+	// The measured memory backstop (memory_backstop.go): while the process's
+	// heap objects and goroutine stacks are over a line sized from the soft
+	// limit and the runtime reserve, new flows and DNS questions are dropped,
+	// and dials and API requests go one at a time. On for every platform with
+	// a soft limit; nil is off. The sdk's own, like the brake's.
+	memoryBackstop *memoryBackstopSettings
+	// In place of runtime/metrics, the process's heap objects and goroutine
+	// stacks the memory backstop reads.
+	testingMemoryBackstopMeasure func() ByteCount
 	// The Go runtime's own memory, which no ledger holds: span slack,
 	// metadata and goroutine stacks. With RuntimeSoftLimitByteCount the ledger
 	// and the reserve together fit the soft limit: the reserve takes the gap
@@ -2275,6 +2316,10 @@ func newDeviceLocalWithOverridesForPlatform(
 		openerRateSettings := *settings.flowOpenerRate
 		settings.flowOpenerRate = &openerRateSettings
 	}
+	if settings.memoryBackstop != nil {
+		backstopSettings := *settings.memoryBackstop
+		settings.memoryBackstop = &backstopSettings
+	}
 	if settings.postQuantumSupply == nil {
 		settings.postQuantumSupply = defaultPostQuantumSupplySettings()
 	} else {
@@ -2399,6 +2444,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 	transferMemory := newDeviceLocalTransferMemoryForPlatform(settings, settings.LowMemoryProfile)
 	configureDeviceLocalClientMemoryForPlatform(settings, transferMemory, settings.LowMemoryProfile)
+	// the measured backstop behind the device's ledgers (memory_backstop.go)
+	if transferMemory != nil {
+		transferMemory.backstop = newDeviceMemoryBackstop(settings)
+	}
 	// the footprint backstop over the root this device owns, with its
 	// startup window (memory_brake.go)
 	var memoryBrake *memoryBrake
@@ -2919,6 +2968,10 @@ func newDeviceLocalWithOverridesForPlatform(
 	if dial := transferMemory.dialBudget(); dial != nil {
 		clientStrategy.SetResponseBodyBudget(dial)
 	}
+	// and its API requests go one at a time over the backstop's line
+	if backstop := transferMemory.memoryBackstop(); backstop != nil {
+		clientStrategy.SetMemoryBackstop(backstop)
+	}
 
 	// the memory brake samples and decides on its own goroutine
 	if memoryBrake != nil {
@@ -2994,6 +3047,8 @@ func newDeviceLocalWithOverridesForPlatform(
 		settings.flowOpenerRate,
 		settings.MemoryTargetByteCount,
 	)
+	// a new flow over the backstop's line is dropped as one over the rate is
+	deviceLocal.flowOpenerLimiter.setMemoryBackstop(transferMemory.memoryBackstop())
 	deviceLocal.updateMobilePacketPerformanceModeWithLock()
 	if deviceLocal.mobilePacketPressure != nil {
 		deviceLocal.platformTransportReceiveStats =
@@ -7469,6 +7524,9 @@ func (self *DeviceLocal) close() {
 	// the strategy's API answers no longer read into this device's ledger
 	if dial := self.transferMemory.dialBudget(); dial != nil && self.clientStrategy != nil {
 		self.clientStrategy.ReleaseResponseBodyBudget(dial)
+	}
+	if backstop := self.transferMemory.memoryBackstop(); backstop != nil && self.clientStrategy != nil {
+		self.clientStrategy.ReleaseMemoryBackstop(backstop)
 	}
 	// the space's policy no longer follows this device
 	if !self.settings.HostedIncompatible {

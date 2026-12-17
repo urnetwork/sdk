@@ -179,7 +179,6 @@ func defaultDeviceLocalSettingsForPlatformPolicy(goos string, iosMemoryPolicyTes
 // The Android iOS surrogate takes the same policy on Android under the
 // testing switch (SetIosMemoryPolicyForTesting).
 func applyIosDeviceLocalSettings(settings *DeviceLocalSettings) {
-	settings.DialMemoryByteCount = 1024 * 1024
 	settings.RuntimeReserveByteCount = 14 * 1024 * 1024
 	// the packet tunnel's Go soft limit (apple TunnelDeviceMemoryTarget)
 	settings.RuntimeSoftLimitByteCount = 32 * 1024 * 1024
