@@ -85,6 +85,13 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/unblock-location":          apiRouteAccessAppAdmin,
 	"POST /preferences/set-preferences":       apiRouteAccessAppAdmin,
 	"POST /stripe/customer-portal":            apiRouteAccessAppAdmin,
+	// The Stripe intents issue ephemeral keys for the network's customer.
+	// The Gamma orders spend the network's deposit.
+	"POST /stripe/payment-intent":             apiRouteAccessAppAdmin,
+	"POST /subscription/stripe/payment-sheet": apiRouteAccessAppAdmin,
+	"POST /pay/gamma/intent":                  apiRouteAccessAppAdmin,
+	"POST /pay/gift/gamma-intent":             apiRouteAccessAppAdmin,
+	"GET /pay/gift/gamma-orders":              apiRouteAccessAppAdmin,
 	// the epoch earnings email setting (api.go EpochEarningsEmailUpdate)
 	"POST /preferences/set-epoch-earnings-email": apiRouteAccessAppAdmin,
 	// the server's class for the USDC payout wallet routes, which the sdk no
