@@ -18,15 +18,16 @@ import (
 // reply the daemon writes reads back whole.
 func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
-		sidecarControlMethodHarnessAgent:     sidecar.HarnessDaemonMethodAgent,
-		sidecarControlMethodHarnessPrompt:    sidecar.HarnessDaemonMethodPrompt,
-		sidecarControlMethodHarnessEvents:    sidecar.HarnessDaemonMethodEvents,
-		sidecarControlMethodHarnessRespondUi: sidecar.HarnessDaemonMethodRespondUi,
-		sidecarControlMethodHarnessClose:     sidecar.HarnessDaemonMethodClose,
-		sidecarHarnessModePrompt:             sidecar.HarnessPromptModePrompt,
-		sidecarHarnessModeSteer:              sidecar.HarnessPromptModeSteer,
-		sidecarHarnessModeFollowUp:           sidecar.HarnessPromptModeFollowUp,
-		sidecarHarnessModeAbort:              sidecar.HarnessPromptModeAbort,
+		sidecarControlMethodHarnessAgent:       sidecar.HarnessDaemonMethodAgent,
+		sidecarControlMethodHarnessPrompt:      sidecar.HarnessDaemonMethodPrompt,
+		sidecarControlMethodHarnessEvents:      sidecar.HarnessDaemonMethodEvents,
+		sidecarControlMethodHarnessRespondUi:   sidecar.HarnessDaemonMethodRespondUi,
+		sidecarControlMethodHarnessClose:       sidecar.HarnessDaemonMethodClose,
+		sidecarControlMethodHarnessModelSwitch: sidecar.HarnessDaemonMethodModelSwitch,
+		sidecarHarnessModePrompt:               sidecar.HarnessPromptModePrompt,
+		sidecarHarnessModeSteer:                sidecar.HarnessPromptModeSteer,
+		sidecarHarnessModeFollowUp:             sidecar.HarnessPromptModeFollowUp,
+		sidecarHarnessModeAbort:                sidecar.HarnessPromptModeAbort,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk sends %s where the daemon takes %s", own, daemon)
@@ -59,6 +60,13 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		respond.Response.Confirmed == nil || !*respond.Response.Confirmed || closing.Agent != "a" {
 		t.Errorf("the daemon reads %+v %+v %+v %+v %+v", agent, prompt, events, respond, closing)
 	}
+	modelSwitch := &sidecar.HarnessModelSwitchParams{}
+	strict("harness.model_switch", &sidecarControlHarnessModelSwitchParams{Network: "n", Agent: "a", Model: "m", Confirm: true}, modelSwitch)
+	if modelSwitch.Agent != "a" || modelSwitch.Model != "m" || !modelSwitch.Confirm {
+		t.Errorf("the daemon reads %+v", modelSwitch)
+	}
+	strict("harness.model_switch's reply", &sidecar.HarnessModelSwitchReply{Cost: &sidecar.HarnessModelSwitchCost{From: "m", To: "n",
+		ContextTokens: 80_000}, Switched: true}, &sidecarControlHarnessModelSwitchReply{})
 	strict("harness.agent's reply", &sidecar.HarnessAgentReply{Agent: "a", Name: "helper", Run: "r", Model: "m", Created: true},
 		&sidecarControlHarnessAgentReply{})
 	strict("harness.events' reply", &struct {
