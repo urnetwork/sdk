@@ -155,3 +155,13 @@ func testing_freeHostPort() string {
 	defer listener.Close()
 	return fmt.Sprintf("127.0.0.1:%d", listener.Addr().(*net.TCPAddr).Port)
 }
+
+// Turns the provider extender role on for one test. The suite keeps it off, so
+// a test that turns providing on does not bind the carrier ports.
+func testEnableExtenderProvideRole(t *testing.T) {
+	t.Helper()
+	extenderProvideRoleEnabled = true
+	t.Cleanup(func() {
+		extenderProvideRoleEnabled = false
+	})
+}

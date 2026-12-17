@@ -87,7 +87,7 @@ func apiCredentialCases() []apiCredentialCase {
 	if err != nil {
 		panic(err)
 	}
-	return []apiCredentialCase{
+	cases := []apiCredentialCase{
 		// sign-in and public routes
 		{"AuthLogin", "POST /auth/login", "/auth/login", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthLoginResult]) { api.AuthLogin(&AuthLoginArgs{}, cb) })
@@ -463,11 +463,6 @@ func apiCredentialCases() []apiCredentialCase {
 				api.ClientEventsSend(&ClientEventsSendArgs{}, cb)
 			})
 		}},
-		// a crash or hang report the user chose to send
-		// (crash_report_view_controller.go): a Client route on the server
-		{"sendCrashReport", "POST /client/crash-reports", "/client/crash-reports", sendsCurrent, func(ctx context.Context, api *Api) error {
-			return api.sendCrashReport(ctx, []byte("{}"))
-		}},
 		{"AccountEpochs", "GET /account/epochs", "/account/epochs", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AccountEpochsResult]) { api.AccountEpochs(cb) })
 		}},
@@ -577,28 +572,6 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"SnGetWalletSyncWithContext", "GET /sn/wallet", "/sn/wallet", sendsCurrent, func(ctx context.Context, api *Api) error {
 			_, err := api.SnGetWalletSyncWithContext(ctx)
-			return err
-		}},
-		// a device's own part of a Top 200 claim (sn_fleet_api.go), whose
-		// handlers take a client token only
-		{"snFleetDeviceWork", "GET /sn/fleet/device", "/sn/fleet/device", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceWork(ctx, false)
-			return err
-		}},
-		{"snFleetDeviceWorkNeedConsent", "GET /sn/fleet/device", "/sn/fleet/device", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceWork(ctx, true)
-			return err
-		}},
-		{"snFleetDeviceSignature", "POST /sn/fleet/device/signature", "/sn/fleet/device/signature", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceSignature(ctx, &snFleetDeviceSignatureArgs{})
-			return err
-		}},
-		{"snFleetDeviceBinding", "GET /sn/fleet/device/binding", "/sn/fleet/device/binding", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceBinding(ctx)
-			return err
-		}},
-		{"snFleetDeviceLeave", "POST /sn/fleet/device/leave", "/sn/fleet/device/leave", sendsCurrent, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetDeviceLeave(ctx, &snFleetDeviceLeaveArgs{})
 			return err
 		}},
 		// the claim relay (sn_claim_relay.go): the network's coldkeys, which
@@ -824,23 +797,6 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.SnNetworkWalletMappingChallengeSyncWithContext(ctx, &SnNetworkWalletMappingChallengeArgs{})
 			return err
 		}},
-		// the network's own part of a Top 200 claim (sn_fleet_api.go)
-		{"snFleetClaimStatus", "GET /sn/fleet/claim", "/sn/fleet/claim", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetClaimStatus(ctx)
-			return err
-		}},
-		{"snFleetAuthorize", "POST /sn/fleet/authorization", "/sn/fleet/authorization", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetAuthorize(ctx, &snFleetAuthorizationArgs{})
-			return err
-		}},
-		{"snFleetHotkeySignatures", "POST /sn/fleet/hotkey-signatures", "/sn/fleet/hotkey-signatures", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetHotkeySignatures(ctx, &snFleetHotkeySignaturesArgs{})
-			return err
-		}},
-		{"snFleetTopUp", "POST /sn/fleet/top-up", "/sn/fleet/top-up", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.snFleetTopUp(ctx)
-			return err
-		}},
 		{"RegisterNetworkClientSyncWithContext", "POST /network/register-client-v1", "/network/register-client-v1", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.RegisterNetworkClientSyncWithContext(ctx, credentialTestRegistrationArgs())
 			return err
@@ -960,6 +916,7 @@ func apiCredentialCases() []apiCredentialCase {
 			return err
 		}},
 	}
+	return append(cases, nativeApiCredentialCases...)
 }
 
 type recordedApiRequest struct {

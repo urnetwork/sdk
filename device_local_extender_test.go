@@ -55,16 +55,6 @@ const testProvideExtenderHost = "space.example"
 // Synthetic encoding tld of the dns carrier in these tests.
 const testProvideExtenderDnsTld = "x.example."
 
-// Turns the provider extender role on for one test. The suite keeps it off, so
-// a test that turns providing on does not bind the carrier ports.
-func testEnableExtenderProvideRole(t *testing.T) {
-	t.Helper()
-	extenderProvideRoleEnabled = true
-	t.Cleanup(func() {
-		extenderProvideRoleEnabled = false
-	})
-}
-
 // testExtenderClock is the only clock the activation loop reads, so every
 // cadence decision is a step rather than a wait.
 type testExtenderClock struct {
