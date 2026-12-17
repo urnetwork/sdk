@@ -67,12 +67,16 @@ func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	var word string
-	if remote != nil {
-		word, err = self.remoteJson(remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
-	} else {
-		word, err = sidecarComputeJson(client.Tiers(self.ctx()))
+	if remote == nil {
+		network := self.args.local.NetworkId()
+		plans, err := client.Tiers(self.ctx())
+		if err != nil {
+			word, err := sidecarComputeJson(nil, err)
+			return word, nil, err
+		}
+		return sidecarLocalComputeTiers(plans, network, self.args.local.NetworkId())
 	}
+	word, err := self.remoteJson(remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
 	if err != nil || sidecarComputeRemoteRefusal(word) != nil {
 		return word, nil, err
 	}
@@ -80,8 +84,19 @@ func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
 	if err := json.Unmarshal([]byte(word), plans); err != nil {
 		return "", nil, err
 	}
-	if remote == nil {
-		plans.NetworkId = self.args.local.NetworkId()
+	return word, plans, nil
+}
+
+// The display and confirmation use the same local network. A logout or
+// switch during the read invalidates the quote, including a store offer.
+func sidecarLocalComputeTiers(plans *sidecar.ComputeTiers, before, after *sidecar.Id) (string, *sidecar.ComputeTiers, error) {
+	if plans == nil || before == nil || after == nil || *before == (sidecar.Id{}) || *before != *after {
+		return "", nil, errSidecarComputeRequest
+	}
+	plans.NetworkId = before
+	word, err := sidecarComputeJson(plans, nil)
+	if err != nil {
+		return "", nil, err
 	}
 	return word, plans, nil
 }

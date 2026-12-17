@@ -628,6 +628,13 @@ func (self *SidecarCompute) checkout(args *sidecar.ComputeCheckoutArgs, plans *s
 			return "", err
 		}
 	} else {
+		if args.Tier != 0 {
+			review := plans.Review(args.Tier)
+			network := self.args.local.NetworkId()
+			if review == nil || network == nil || *network != review.NetworkId {
+				return "", errSidecarComputeRequest
+			}
+		}
 		checkout, err = client.Checkout(self.ctx(), args)
 		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
 			return "", &sidecarComputeRefusalError{code: refusal.Refusal.Code}
