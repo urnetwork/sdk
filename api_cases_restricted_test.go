@@ -4,5 +4,7 @@
 // or fleet client. Both run the shared credential and retry cases.
 package sdk
 
+const apiTestsIncludeNativeCalls = false
+
 var nativeApiCredentialCases []apiCredentialCase
 var nativeApiMoneyCases []apiMoneyCase

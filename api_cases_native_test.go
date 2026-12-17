@@ -6,6 +6,8 @@ package sdk
 
 import "context"
 
+const apiTestsIncludeNativeCalls = true
+
 var nativeApiCredentialCases = []apiCredentialCase{
 	// a crash or hang report the user chose to send
 	// (crash_report_view_controller.go): a Client route on the server
