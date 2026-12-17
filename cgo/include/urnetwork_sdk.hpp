@@ -31048,6 +31048,7 @@ public:
 	std::string getSnClientKey() const;
 	std::optional<SnGasKey> getSnGasKey() const;
 	std::optional<SnWallet> getSnWallet() const;
+	bool getTunnelDnsClaimed() const;
 	bool getTunnelDnsInterceptorActive() const;
 	DeviceLocalLoadResult load() const;
 	std::optional<DeviceLocalMemoryUsage> memoryUsed() const;
@@ -45385,6 +45386,10 @@ inline std::optional<SnWallet> DeviceLocal::getSnWallet() const {
 		return std::nullopt;
 	}
 	return detail::parseJson<SnWallet>(r_s->c_str());
+}
+inline bool DeviceLocal::getTunnelDnsClaimed() const {
+	bool r = urnet_device_local_get_tunnel_dns_claimed(handle());
+	return r;
 }
 inline bool DeviceLocal::getTunnelDnsInterceptorActive() const {
 	bool r = urnet_device_local_get_tunnel_dns_interceptor_active(handle());

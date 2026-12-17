@@ -3179,6 +3179,11 @@ func (self *DeviceLocal) setUpgradeMuxSettingsWithSelection(
 func (self *DeviceLocal) GetTunnelDnsInterceptorActive() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	return self.tunnelDnsInterceptorActiveWithLock()
+}
+
+// must be called with `stateLock`
+func (self *DeviceLocal) tunnelDnsInterceptorActiveWithLock() bool {
 	if self.closed || self.ctx.Err() != nil || self.upgradeMux == nil {
 		return false
 	}
@@ -3187,6 +3192,34 @@ func (self *DeviceLocal) GetTunnelDnsInterceptorActive() bool {
 	return route != nil && route.upgradeMux == self.upgradeMux &&
 		route.remoteUserNatClient != nil && settings != nil &&
 		settings.Dns != nil && settings.Dns.Resolver != nil
+}
+
+// Whether a platform tunnel that captures traffic (TunnelCapturesTraffic)
+// claims the device's DNS with its resolver stand-ins for every domain: while
+// the interceptor is active (GetTunnelDnsInterceptorActive), and while the
+// kill switch holds traffic with no window (route local off, no remote
+// client), when the device drops every captured packet and a query to a
+// stand-in is held in the tunnel like the rest. Not while the device routes
+// locally with no window (the kill switch off): its packets leave through the
+// local nat, which cannot answer a stand-in, so the platform's own resolvers
+// keep answering.
+//
+// The root cause it closes (the support inbox 10136 sweep, apple): a tunnel
+// that claimed DNS only while the interceptor was active installed the default
+// routes with no DNS while the kill switch held traffic. The system kept the
+// local network's resolver, which the local destinations leave outside the
+// tunnel, so every lookup went to the local network in the clear while the
+// kill switch blocked everything else.
+func (self *DeviceLocal) GetTunnelDnsClaimed() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.tunnelDnsInterceptorActiveWithLock() {
+		return true
+	}
+	if self.closed || self.ctx.Err() != nil {
+		return false
+	}
+	return !self.routeLocal && self.remoteUserNatClient == nil
 }
 
 // Whether the platform's packet tunnel takes the device's own traffic: its

@@ -2627,6 +2627,7 @@ char* urnet_device_local_get_sn_chain_settings(uint64_t self);
 char* urnet_device_local_get_sn_client_key(uint64_t self);
 char* urnet_device_local_get_sn_gas_key(uint64_t self);
 char* urnet_device_local_get_sn_wallet(uint64_t self);
+bool urnet_device_local_get_tunnel_dns_claimed(uint64_t self);
 bool urnet_device_local_get_tunnel_dns_interceptor_active(uint64_t self);
 uint64_t urnet_device_local_load(uint64_t self, char** out_error);
 char* urnet_device_local_memory_used(uint64_t self);
