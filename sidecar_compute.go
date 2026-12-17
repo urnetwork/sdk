@@ -86,6 +86,7 @@ type SidecarCompute struct {
 	watch       *sidecarComputeWatch
 	changeEpoch uint64
 	changing    int
+	reviews     map[sidecar.ComputeTier]*sidecar.ComputeTierReview
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
@@ -579,53 +580,69 @@ func sidecarComputeDecode(requestJson string, request any) error {
 	return nil
 }
 
-// The Stripe Checkout url for the purchase requestJson names (§9.5): a pack's credits, the auto-renew mode its paying
-// person turns on in that act, and that mode's amounts, as POST /compute/checkout takes them. The app opens the url in
-// the person's browser; the person pays there.
+// A one-time card checkout opens in the person's browser. A tier can
+// charge immediately and must go through Subscribe after review.
 func (self *SidecarCompute) Checkout(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		args := &sidecar.ComputeCheckoutArgs{}
 		if err := sidecarComputeDecode(requestJson, args); err != nil {
 			return "", err
 		}
-		client, remote, err := self.backend()
+		if args.Tier != 0 || args.AutoRenew != "" {
+			return "", errSidecarComputeRequest
+		}
+		return self.checkout(args, nil)
+	})
+}
+
+// For a remote app carry the exact reviewed subscription to the
+// daemon. A card checkout has neither a tier nor a confirmation.
+func (self *SidecarCompute) checkout(args *sidecar.ComputeCheckoutArgs, plans *sidecar.ComputeTiers) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	var checkout *sidecar.ComputeCheckout
+	if remote != nil {
+		var review *sidecar.ComputeTierReview
+		if args.Tier != 0 {
+			review = plans.Review(args.Tier)
+			if review == nil {
+				return "", errSidecarComputeRequest
+			}
+		}
+		params := &struct {
+			Review  *sidecar.ComputeTierReview `json:"review,omitempty"`
+			Network string                     `json:"network,omitempty"`
+			*sidecar.ComputeCheckoutArgs
+		}{Network: sidecarSupportNetwork(remote), ComputeCheckoutArgs: args, Review: review}
+		answer, err := self.remoteJson(remote, sidecarControlMethodComputeCheckout, params, review != nil)
 		if err != nil {
 			return "", err
 		}
-		var checkout *sidecar.ComputeCheckout
-		if remote != nil {
-			params := &struct {
-				Network string `json:"network,omitempty"`
-				*sidecar.ComputeCheckoutArgs
-			}{Network: sidecarSupportNetwork(remote), ComputeCheckoutArgs: args}
-			answer, err := self.remoteJson(remote, sidecarControlMethodComputeCheckout, params, false)
-			if err != nil {
-				return "", err
-			}
-			if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
-				return "", &sidecarComputeRefusalError{code: refusal.Code}
-			}
-			checkout = &sidecar.ComputeCheckout{}
-			if err := json.Unmarshal([]byte(answer), checkout); err != nil {
-				return "", err
-			}
-		} else {
-			checkout, err = client.Checkout(self.ctx(), args)
-			if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-				return "", &sidecarComputeRefusalError{code: refusal.Refusal.Code}
-			}
-			if err != nil {
-				return "", err
-			}
+		if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
+			return "", &sidecarComputeRefusalError{code: refusal.Code}
 		}
-		if checkout.Changed && args.Tier != 0 {
-			return "", nil
+		checkout = &sidecar.ComputeCheckout{}
+		if err := json.Unmarshal([]byte(answer), checkout); err != nil {
+			return "", err
 		}
-		if checkout.Url == "" {
-			return "", fmt.Errorf("%w: the checkout has no url", errSidecarComputeRequest)
+	} else {
+		checkout, err = client.Checkout(self.ctx(), args)
+		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
+			return "", &sidecarComputeRefusalError{code: refusal.Refusal.Code}
 		}
-		return checkout.Url, nil
-	})
+		if err != nil {
+			return "", err
+		}
+	}
+	if checkout.Changed && args.Tier != 0 {
+		return "", nil
+	}
+	if checkout.Url == "" {
+		return "", fmt.Errorf("%w: the checkout has no url", errSidecarComputeRequest)
+	}
+	return checkout.Url, nil
 }
 
 // A promotion code redeemed for this network (§9.11): the person's own act in the app's UI, after they typed the code.

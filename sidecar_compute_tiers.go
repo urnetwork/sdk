@@ -42,20 +42,54 @@ type sidecarControlComputeRequest struct {
 }
 
 // Six plans, the live catalog and the current network's subscription.
+// Keep only the fields the app reviews before Subscribe. A failed read
+// clears any previous offer. A background upsell cannot refresh it.
 func (self *SidecarCompute) Tiers() (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		client, remote, err := self.backend()
-		if err != nil {
-			return "", err
+		word, plans, err := self.tiers()
+		reviews := map[sidecar.ComputeTier]*sidecar.ComputeTierReview{}
+		for _, level := range []sidecar.ComputeTier{sidecar.ComputeTierMini, sidecar.ComputeTierPro, sidecar.ComputeTierUltra} {
+			if review := plans.Review(level); review != nil {
+				reviews[level] = review
+			}
 		}
-		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
-		}
-		return sidecarComputeJson(client.Tiers(self.ctx()))
+		self.stateLock.Lock()
+		self.reviews = reviews
+		self.stateLock.Unlock()
+		return word, err
 	})
 }
 
+// Bind local prices to the enrolled network, never an id from the
+// server response. Only the remote control daemon supplies its own id.
+func (self *SidecarCompute) tiers() (string, *sidecar.ComputeTiers, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", nil, err
+	}
+	var word string
+	if remote != nil {
+		word, err = self.remoteJson(remote, sidecarControlMethodComputeTiers, &sidecarControlComputeParams{Network: sidecarSupportNetwork(remote)}, false)
+	} else {
+		word, err = sidecarComputeJson(client.Tiers(self.ctx()))
+	}
+	if err != nil || sidecarComputeRemoteRefusal(word) != nil {
+		return word, nil, err
+	}
+	plans := &sidecar.ComputeTiers{}
+	if err := json.Unmarshal([]byte(word), plans); err != nil {
+		return "", nil, err
+	}
+	if remote == nil {
+		plans.NetworkId = self.args.local.NetworkId()
+	}
+	return word, plans, nil
+}
+
 // The Stripe checkout URL. Empty success means an in-place plan change.
+// Call on Continue after presenting Tiers and warning that an invoice
+// may be charged immediately. Each review is used once. A change in
+// network, period or price requires a new review before checkout.
 // A store subscription is changed in its store.
 func (self *SidecarCompute) Subscribe(tier string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -63,16 +97,16 @@ func (self *SidecarCompute) Subscribe(tier string) (string, error) {
 		if !ok {
 			return "", errSidecarComputeRequest
 		}
-		word, err := self.Tiers()
+		self.stateLock.Lock()
+		reviewed := self.reviews[level]
+		self.reviews = nil
+		self.stateLock.Unlock()
+		word, plans, err := self.tiers()
 		if err != nil {
 			return "", err
 		}
 		if refusal := sidecarComputeRemoteRefusal(word); refusal != nil {
 			return "", &sidecarComputeRefusalError{code: refusal.Code}
-		}
-		plans := &sidecar.ComputeTiers{}
-		if err := json.Unmarshal([]byte(word), plans); err != nil {
-			return "", err
 		}
 		if !plans.MayBuy {
 			return "", &sidecarComputeRefusalError{code: "may_not_buy"}
@@ -83,11 +117,11 @@ func (self *SidecarCompute) Subscribe(tier string) (string, error) {
 		if plans.Period != nil && plans.Period.Market != "stripe" {
 			return "", &sidecarComputeRefusalError{code: "manage_in_store"}
 		}
-		body, err := json.Marshal(&sidecar.ComputeCheckoutArgs{Tier: level})
-		if err != nil {
-			return "", err
+		current := plans.Review(level)
+		if current == nil || reviewed == nil || *reviewed != *current {
+			return "", errSidecarComputeRequest
 		}
-		return self.Checkout(string(body))
+		return self.checkout(&sidecar.ComputeCheckoutArgs{Tier: level}, plans)
 	})
 }
 
@@ -208,13 +242,9 @@ func (self *SidecarCompute) Upsell(action string) (string, error) {
 		if input.Onboarding || input.Reason != "balance" || sidecar.ComputeSuggestedPlan(input.Action, "") == "" {
 			return sidecarComputeJson(&sidecar.ComputeUpsell{}, nil)
 		}
-		word, err := self.Tiers()
+		word, tiers, err := self.tiers()
 		if err != nil || sidecarComputeRemoteRefusal(word) != nil {
 			return word, err
-		}
-		tiers := &sidecar.ComputeTiers{}
-		if err := json.Unmarshal([]byte(word), tiers); err != nil {
-			return "", err
 		}
 		return sidecarComputeJson(tiers.Upsell(input), nil)
 	})
