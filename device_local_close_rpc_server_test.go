@@ -110,6 +110,7 @@ func TestDeviceLocalCloseRpcServer(t *testing.T) {
 
 	connect.AssertEqual(t, deviceRemote.waitForSync(5*time.Second), true)
 	deviceRemote.SetOffline(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceLocal.GetOffline(), false)
 
 	// closing after close of the device is a no-op too

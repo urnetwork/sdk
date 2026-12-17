@@ -72,6 +72,8 @@ type ioLoopWitnessFixture struct {
 
 // The real public constructor path delegates to the same observed constructor;
 // the production os.File/read/drain/send/unsubscribe/close bodies are unchanged.
+// The root reconciliation reads process-wide pool counters, so each caller
+// starts with runIsolatedLoadTest and owns its process.
 func newIoLoopWitnessFixture(t *testing.T, preload [][]byte, now func() time.Time) *ioLoopWitnessFixture {
 	t.Helper()
 	if !runningIsolated(t) {
@@ -258,6 +260,7 @@ func TestIoLoopDeviceCancellationJoinsHeldSendAndFdClose(t *testing.T) {
 // An invalid native descriptor exercises real os.File.Read failure and closes
 // both existing owners without a packet or route invocation.
 func TestIoLoopReadErrorJoinsWithoutPacketOwnership(t *testing.T) {
+	// The root reconciliation reads process-wide pool counters.
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -284,6 +287,7 @@ func TestIoLoopReadErrorJoinsWithoutPacketOwnership(t *testing.T) {
 // A closed pipe writer is a real EOF control, separate from datagram framing.
 // It invokes the same production blocking-read/terminal cleanup path.
 func TestIoLoopNativeEofJoinsWithoutSend(t *testing.T) {
+	// The root reconciliation reads process-wide pool counters.
 	if runIsolatedLoadTest(t) {
 		return
 	}
@@ -322,6 +326,10 @@ func TestIoLoopNativeEofJoinsWithoutSend(t *testing.T) {
 // Fixed scalar bookkeeping remains allocation-free and reports invalid returned
 // counts rather than silently treating an impossible partial result as success.
 func TestIoLoopScalarObservationIsBoundedAndFailClosed(t *testing.T) {
+	// AllocsPerRun counts every goroutine's allocations in the process.
+	if runIsolatedLoadTest(t) {
+		return
+	}
 	start := time.Unix(100, 0)
 	observation := newIoLoopObservation(func() time.Time { return start.Add(time.Second) })
 	if allocations := profiledAllocsPerRun(t, 100, func() {

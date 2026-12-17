@@ -58,6 +58,10 @@ const (
 	OfferSurfaceFinalScreen = "final_screen"
 	OfferSurfaceEmailLink   = "email_link"
 	OfferSurfaceAccount     = "account"
+	// a free account ran out of today's free data (the out-of-data upsell,
+	// client_events_out_of_data.go). An older server answers "Unknown
+	// surface."; the app then shows the regular trial.
+	OfferSurfaceOutOfData = "out_of_data"
 )
 
 // Experiment surfaces the plan response keys its assignments by, and the
@@ -120,10 +124,60 @@ type OnboardingOffer struct {
 	Store          string `json:"store,omitempty"`
 }
 
-// IsActive reports whether the offer can still be redeemed as of the server's
-// answer.
+// IsActive reports whether the offer could still be redeemed as of the server's
+// answer. An app holds that answer for a while, so it decides with
+// IsRedeemable, which also reads the expiry.
 func (self *OnboardingOffer) IsActive() bool {
 	return self.State == OnboardingOfferStateActive
+}
+
+// IsRedeemableAt reports whether the offer can be redeemed at nowUnixMillis
+// on the device clock: the server answered active and not redeemed, and
+// ExpiresAt, which must parse, is still ahead. The server's State is as of
+// its answer, which an app keeps: an offer cached past its expiry still read
+// active, so the App Store build opened Apple's offer-code sheet for it, and
+// Apple charged a purchase the welcome offer's rules no longer covered
+// (factury support/pro-uncredited-1208).
+func (self *OnboardingOffer) IsRedeemableAt(nowUnixMillis int64) bool {
+	if !self.IsActive() || strings.TrimSpace(self.RedeemedAt) != "" {
+		return false
+	}
+	expiresAt := self.ExpiresAtUnixMillis()
+	return 0 < expiresAt && nowUnixMillis < expiresAt
+}
+
+// IsRedeemable is IsRedeemableAt on the device clock now. An app shows the
+// offer only while this holds, and stops showing it at ExpiresAt.
+func (self *OnboardingOffer) IsRedeemable() bool {
+	return self.IsRedeemableAt(time.Now().UnixMilli())
+}
+
+// AppleRedeemCodeAt is the code the App Store build redeems in Apple's
+// offer-code sheet at nowUnixMillis, or "" when the offer is not redeemable
+// then or carries no code (WelcomeOfferAppleRedeemCode).
+func (self *OnboardingOffer) AppleRedeemCodeAt(nowUnixMillis int64) string {
+	if !self.IsRedeemableAt(nowUnixMillis) {
+		return ""
+	}
+	return WelcomeOfferAppleRedeemCode(self.AppleOfferCode, self.ExpiresAtUnixMillis(), nowUnixMillis)
+}
+
+// WelcomeOfferAppleRedeemCode decides the App Store build's welcome-offer
+// purchase at the tap: the trimmed offer code to redeem in Apple's offer-code
+// sheet while the offer expiring at expiresAtUnixMillis is still ahead of
+// nowUnixMillis, or "" when there is no code, or the expiry is unknown (0 or
+// less) or reached. On "" the app does not open the sheet: it buys the yearly
+// plan with its own purchase call, which carries the network's account token,
+// and Apple's sheet shows the price it charges. The app passes the code and
+// expiry of the offer it shows (one IsRedeemable accepted when it was read)
+// and the device clock, so an offer that expired while it was on screen never
+// opens the sheet.
+func WelcomeOfferAppleRedeemCode(appleOfferCode string, expiresAtUnixMillis int64, nowUnixMillis int64) string {
+	code := strings.TrimSpace(appleOfferCode)
+	if code == "" || expiresAtUnixMillis <= 0 || expiresAtUnixMillis <= nowUnixMillis {
+		return ""
+	}
+	return code
 }
 
 // ExpiresAtUnixMillis is ExpiresAt as unix milliseconds, 0 when unparseable.
@@ -332,7 +386,7 @@ func (self *Api) SubscriptionBalanceForStorefront(storefrontCountry string, call
 
 type OnboardingOfferIssueArgs struct {
 	// where the offer is shown: OfferSurfaceIntroStep (default),
-	// OfferSurfaceFinalScreen or OfferSurfaceAccount
+	// OfferSurfaceFinalScreen, OfferSurfaceAccount or OfferSurfaceOutOfData
 	Surface string `json:"surface,omitempty"`
 	// the store's storefront country, when the app knows it
 	StorefrontCountry string `json:"storefront_country,omitempty"`
@@ -424,7 +478,7 @@ func (self *Api) StripePaymentSheet(args *StripePaymentSheetArgs, callback Strip
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
+			connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/subscription/stripe/payment-sheet", self.apiUrl),
 			args,
 			self.GetByJwt(),
@@ -442,16 +496,38 @@ type StripePricesResult struct {
 	YearlyUsd      float64 `json:"yearly_usd"`
 	MonthlyUsd     float64 `json:"monthly_usd"`
 	PublishableKey string  `json:"publishable_key"`
+	// the free trial the yearly plan's subscription starts with, in days, the
+	// number the payment sheet and Checkout start it with; 0 is no trial, and
+	// a server before 2026-12-08 does not send it. The monthly plan has none.
+	// Plan surfaces read it through StripeYearlyTrialDays.
+	YearlyTrialDays int `json:"yearly_trial_days"`
 	// the welcome-offer coupon, when the caller's offer is redeemable (yearly only)
 	OnboardingCouponId string           `json:"onboarding_coupon_id,omitempty"`
 	OfferEligible      bool             `json:"offer_eligible"`
 	Error              *OnboardingError `json:"error,omitempty"`
 }
 
+// The free trial a Stripe-billed plan surface promises with the yearly plan,
+// in days: the server's YearlyTrialDays. 0 means no trial and no trial words
+// (no trial line, a plain Subscribe button, no trial timeline): while the
+// prices are unknown (nil: not asked yet, or the call failed), when the
+// server refused them, and from an older server that does not send the
+// trial. So a surface never promises a trial the purchase does not give
+// (owner 2026-12-08: "Fix now, through the SDK"). Play and the App Store
+// promise their stores' own offers instead.
+func StripeYearlyTrialDays(prices *StripePricesResult) int {
+	if prices == nil || prices.Error != nil || prices.YearlyTrialDays <= 0 {
+		return 0
+	}
+	return prices.YearlyTrialDays
+}
+
 type StripePricesCallback connect.ApiCallback[*StripePricesResult]
 
-// StripePrices returns the caller's tier's Stripe price ids (for clients that
-// build their own Stripe flow, e.g. the Payment Element in a web view).
+// StripePrices returns the caller's tier's Stripe price ids and the yearly
+// plan's free trial (for clients that build their own Stripe flow, e.g. the
+// Payment Element in a web view, and for the plan cards of every
+// Stripe-billed app, which print the trial through StripeYearlyTrialDays).
 func (self *Api) StripePrices(storefrontCountry string, callback StripePricesCallback) {
 	go connect.HandleError(func() {
 		requestUrl := fmt.Sprintf("%s/subscription/stripe/prices", self.apiUrl)
@@ -481,6 +557,11 @@ const (
 
 type OnboardingClickArgs struct {
 	Token string `json:"token"`
+	// The click's id: the server writes a click's events once by it, so the
+	// transport's resend of a click whose answer was lost adds none. Empty,
+	// OnboardingClick names the click, and a retry with the same args sends
+	// the same id.
+	ClickId string `json:"click_id,omitempty"`
 }
 
 type OnboardingClickResult struct {
@@ -494,8 +575,15 @@ type OnboardingClickResult struct {
 type OnboardingClickCallback connect.ApiCallback[*OnboardingClickResult]
 
 // OnboardingClick records a campaign landing click (the landing page calls
-// this; no auth) and returns the in-app destination.
+// this; no auth) and returns the in-app destination. args is the click's
+// handle: the call names the click in args.ClickId when it is empty, so a call
+// again with the same args is the same click, whose events the server writes
+// once, and a new click takes new args, as the js host's onboardingClick
+// builds them for each call (owner decision, 2026-12-11).
 func (self *Api) OnboardingClick(args *OnboardingClickArgs, callback OnboardingClickCallback) {
+	if args != nil && args.ClickId == "" {
+		args.ClickId = NewId().String()
+	}
 	go connect.HandleError(func() {
 		connect.HttpPostWithRawFunction(
 			self.ctx,

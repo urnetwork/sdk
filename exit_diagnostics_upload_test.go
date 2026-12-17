@@ -10,6 +10,7 @@ package sdk
 // tree without it.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -113,9 +114,9 @@ func TestSelectUploadLogFilesPlansTheExitDiagnosticsFileFirst(t *testing.T) {
 	}
 }
 
-// Retention keeps the 4 newest glog files of a process directory at each
-// start (clearOldLogs). The exit diagnostics file is not a glog file: it
-// stays, older than all of them.
+// Retention keeps the glog files of the newest processes of a process
+// directory at each start (clearOldLogs). The exit diagnostics file is not a
+// glog file: it stays, older than all of them.
 func TestLogRetentionKeepsTheExitDiagnosticsFile(t *testing.T) {
 	restoreTestingLogDir(t)
 
@@ -123,9 +124,10 @@ func TestLogRetentionKeepsTheExitDiagnosticsFile(t *testing.T) {
 	appDir := filepath.Join(root, "app")
 	modTime := time.Now().Add(-time.Hour)
 	exitPath := writeTestingUploadLogFile(t, appDir, testingExitDiagnosticsFileName, "a line\n", modTime.Add(-48*time.Hour))
+	// more lives than retention keeps, one file each
 	oldestName := "urnetwork.host.user.log.INFO.20261110-000000.1"
-	for i := range 6 {
-		name := "urnetwork.host.user.log.INFO.20261110-00000" + string(rune('0'+i)) + ".1"
+	for i := range defaultLogRetentionSettings().MaxProcessCount + 2 {
+		name := fmt.Sprintf("urnetwork.host.user.log.INFO.20261110-0000%02d.%d", i, 1+i)
 		writeTestingUploadLogFile(t, appDir, name, "line\n", modTime.Add(time.Duration(i)*time.Minute))
 	}
 

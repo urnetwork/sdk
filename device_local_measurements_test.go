@@ -140,12 +140,15 @@ func TestDeviceRemoteMeasurementsEnabledSetting(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.GetMeasurementsEnabled(), true)
 
 	deviceRemote.SetMeasurementsEnabled(false)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	// the device process persisted it
 	connect.AssertEqual(t, deviceLocal.GetMeasurementsEnabled(), false)
 	connect.AssertEqual(t, deviceRemote.GetMeasurementsEnabled(), false)
 
+	// a change the device makes reaches the getter once its read in the
+	// background lands (device_remote_getter_read.go)
 	deviceLocal.SetMeasurementsEnabled(true)
-	connect.AssertEqual(t, deviceRemote.GetMeasurementsEnabled(), true)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetMeasurementsEnabled), true)
 }
 
 // Turned off while the daemon is down, the setting reads back off at once and

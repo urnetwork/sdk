@@ -307,9 +307,12 @@ func TestDeviceRemoteProvideExtenderFollowsTheDeviceDefault(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), false)
 
 	deviceRemote.SetProvideExtender(true)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	connect.AssertEqual(t, deviceLocal.GetProvideExtender(), true)
 	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), true)
 
+	// a change the device makes reaches the getter once its read in the
+	// background lands (device_remote_getter_read.go)
 	deviceLocal.SetProvideExtender(false)
-	connect.AssertEqual(t, deviceRemote.GetProvideExtender(), false)
+	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProvideExtender), false)
 }

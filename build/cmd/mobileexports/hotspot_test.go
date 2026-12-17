@@ -84,6 +84,22 @@ func TestHotspotProxyBindsForAndroidWithoutOmissions(t *testing.T) {
 		"HotspotProxyStatusChangeListener",
 		"HotspotProxyEndpoint",
 		"HotspotProxyEndpointList",
+		// the devices on the proxy (PROXY-DEVICES.md)
+		"HotspotProxyDevice",
+		"HotspotProxyDeviceList",
+		"HotspotProxyBlockedDevice",
+		"HotspotProxyBlockedDeviceList",
+		"HotspotProxyDevices",
+		"HotspotProxyDeviceEvent",
+		"HotspotProxyDevicesChangeListener",
+		"HotspotProxyDeviceEventListener",
+		"HotspotProxyDeviceLabel",
+		"HotspotProxyDeviceLabelList",
+		"HotspotProxyDevicePreferences",
+		"ProxyViewController",
+		"ProxyDevicesListener",
+		"ProxyDeviceEventListener",
+		"HotspotProxyDevicesLinkTarget",
 	} {
 		contents, err := os.ReadFile(filepath.Join(sdkDirectory, className+".java"))
 		if err != nil {
@@ -108,6 +124,13 @@ func TestHotspotProxyBindsForAndroidWithoutOmissions(t *testing.T) {
 		"public native void regenerateCredentials();",
 		"public native com.bringyour.sdk.HotspotProxyStatus getStatus();",
 		"public native com.bringyour.sdk.Sub addStatusChangeListener(com.bringyour.sdk.HotspotProxyStatusChangeListener listener);",
+		"public native com.bringyour.sdk.HotspotProxyDevices getDevices();",
+		"public native com.bringyour.sdk.Sub addDevicesChangeListener(com.bringyour.sdk.HotspotProxyDevicesChangeListener listener);",
+		"public native com.bringyour.sdk.Sub addDeviceEventListener(com.bringyour.sdk.HotspotProxyDeviceEventListener listener);",
+		"public native void disconnectDevice(String deviceId);",
+		"public native void allowDevice(String deviceId);",
+		"public native void setDeviceLabel(String deviceId, String label);",
+		"public native void setNotifyOnJoin(boolean notifyOnJoin);",
 		"public native void close();",
 	} {
 		if !strings.Contains(string(proxySource), method) {
@@ -125,6 +148,13 @@ func TestHotspotProxyBindsForAndroidWithoutOmissions(t *testing.T) {
 		"public void setHotspotProxyEnabled(boolean enabled);",
 		"public void regenerateHotspotProxyCredentials();",
 		"public Sub addHotspotProxyStatusChangeListener(HotspotProxyStatusChangeListener listener);",
+		"public HotspotProxyDevices getHotspotProxyDevices();",
+		"public Sub addHotspotProxyDevicesChangeListener(HotspotProxyDevicesChangeListener listener);",
+		"public Sub addHotspotProxyDeviceEventListener(HotspotProxyDeviceEventListener listener);",
+		"public void disconnectHotspotProxyDevice(String deviceId);",
+		"public void allowHotspotProxyDevice(String deviceId);",
+		"public void setHotspotProxyDeviceLabel(String deviceId, String label);",
+		"public void setHotspotProxyNotifyOnJoin(boolean notifyOnJoin);",
 	} {
 		if !strings.Contains(string(deviceSource), method) {
 			t.Errorf("Device.java has no %q", method)

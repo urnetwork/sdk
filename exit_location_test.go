@@ -573,6 +573,9 @@ func TestConnectCarriesTheExcludedExitLocations(t *testing.T) {
 	}
 
 	controller.Connect(places.country)
+	// the connect's device writes, delivered in the background
+	// (device_remote_write_queue.go)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	reconnects := device.getReconnects()
 	if len(reconnects) != 1 {
 		t.Fatalf("%d reconnects, expected 1", len(reconnects))
@@ -586,6 +589,7 @@ func TestConnectCarriesTheExcludedExitLocations(t *testing.T) {
 		t.Fatal(err)
 	}
 	controller.ExcludedExitLocationsChanged()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	reconnects = device.getReconnects()
 	if len(reconnects) != 2 {
 		t.Fatalf("%d reconnects after the change, expected 2", len(reconnects))
@@ -601,6 +605,7 @@ func TestConnectCarriesTheExcludedExitLocations(t *testing.T) {
 		t.Fatal(err)
 	}
 	controller.ExcludedExitLocationsChanged()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if got := len(device.getReconnects()); got != 3 {
 		t.Fatalf("%d reconnects, expected 3: the change does not affect a pick inside the place", got)
 	}

@@ -13,7 +13,7 @@ test("owned WASM close promises do not change caller-supplied transport callback
     "ContractViewController", "BlockActionViewController", "LocationsViewController", "DevicesViewController",
     "PointsLeaderboardViewController", "ProviderLocationsViewController", "PeerViewController",
     "AccountPreferencesViewController", "NetworkUserViewController", "FeedbackViewController", "ReferralCodeViewController",
-    "SubscriptionBalanceViewController", "AccountHost"]) {
+    "SubscriptionBalanceViewController", "AccountDeletionViewController", "AccountHost"]) {
     const body = declarations.match(new RegExp(`export interface ${name}\\b[\\s\\S]*?\\n}`))?.[0];
     assert.match(body || "", /close\(\): Promise<void>/, name);
   }
@@ -156,6 +156,26 @@ test("block-action declarations match WASM runtime keys", () => {
     assert.match(declarations, new RegExp(`\\b${field}\\s*:`));
     assert.match(controllerRuntime, new RegExp(`\"${field}\"\\s*:`));
   }
+
+  // the row's reading, the sdk's one rule for every app (sdk 9203a138): the
+  // "Safety rule" chip, the "Route locally" offer and what decided the action,
+  // declared on BlockAction itself and set by jsBlockAction
+  const blockAction = declarations.match(/export interface BlockAction \{[\s\S]*?\n}/)?.[0] || "";
+  const jsBlockAction = controllerRuntime.match(/func jsBlockAction\([\s\S]*?\n}\n/)?.[0] || "";
+  for (const [field, runtime] of [
+    ["reason", "a.Reason"],
+    ["safetyRule", "a.SafetyRule"],
+    ["offersRouteLocal", "a.OffersRouteLocal"],
+    ["hasBlockOverride", "a.BlockOverride != nil"],
+    ["hasRouteOverride", "a.RouteOverride != nil"],
+    ["packetCount", "a.PacketCount"],
+    ["byteCount", "a.ByteCount"],
+  ]) {
+    assert.match(blockAction, new RegExp(`\\b${field}: (string|boolean|number);`), field);
+    assert.ok(jsBlockAction.includes(`"${field}":`) && jsBlockAction.includes(runtime), field);
+  }
+  assert.match(blockAction, /\boverrideId\?: string;/);
+  assert.match(jsBlockAction, /m\["overrideId"\] = a.OverrideId.String\(\)/);
 });
 
 test("hosted DeviceRemote requires the server instance and surfaces sync refusals", () => {
@@ -211,6 +231,10 @@ test("account host and controller declarations match WASM runtime keys", () => {
     "getAllowProductUpdates",
     "updateAllowProductUpdates",
     "addAllowProductUpdatesListener",
+    "getEarningsEmailView",
+    "getEarningsEmailError",
+    "updateEarningsEmail",
+    "addEarningsEmailViewListener",
     "fetchNetworkUser",
     "getNetworkUser",
     "updateNetworkUser",
@@ -230,10 +254,31 @@ test("account host and controller declarations match WASM runtime keys", () => {
     "jwtRefreshed",
     "addSubscriptionBalanceChangeListener",
     "addPurchaseConfirmationListener",
+    "addAccountDeletionListener",
+    "cancelPage",
   ]) {
     assert.match(declarations, new RegExp(`\\b${method}\\s*\\(`));
     assert.match(controllerRuntime, new RegExp(`m\\[\"${method}\"\\]`));
   }
+
+  // the referral controller's snapshot and actions, which ur.io's referral
+  // panel and Refer and earn draw: declared on the referral controller itself
+  // and bound by its own constructor
+  const referralDeclaration = declarations.match(/export interface ReferralCodeViewController\b[\s\S]*?\n}/)?.[0] || "";
+  const referralRuntime = controllerRuntime.match(/func jsReferralCodeViewController\([\s\S]*?\n}\n/)?.[0] || "";
+  for (const method of [
+    "getSnapshot",
+    "addSnapshotListener",
+    "retry",
+    "refreshReferralNetwork",
+    "updateReferralNetwork",
+    "unlinkReferralNetwork",
+    "referralCodeComplete",
+  ]) {
+    assert.match(referralDeclaration, new RegExp(`\\b${method}\\s*\\(`), method);
+    assert.match(referralRuntime, new RegExp(`m\\[\"${method}\"\\]`), method);
+  }
+  assert.match(declarations, /export type \{[^}]*\bReferralSnapshot\b[^}]*\} from "\.\/generated\/types"/);
 
   for (const method of [
     "openLocationsViewController",
@@ -243,6 +288,7 @@ test("account host and controller declarations match WASM runtime keys", () => {
     "openFeedbackViewController",
     "openReferralCodeViewController",
     "openSubscriptionBalanceViewController",
+    "openAccountDeletionViewController",
     "getNetworkClients",
     "removeNetworkClient",
     "getNetworkReferralCode",
@@ -272,6 +318,55 @@ test("account host and controller declarations match WASM runtime keys", () => {
   for (const field of ["colorHex"]) {
     assert.match(declarations, new RegExp(`\\b${field}\\s*:`));
     assert.match(deviceRuntime, new RegExp(`\"${field}\"\\s*:`));
+  }
+});
+
+// ur.io's create forms draw the sign-up referral code field from the sdk
+// ReferralCodeEntry, opened with no session, as the apps' create forms do.
+test("referral code entry declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../referral_code_entry.go");
+  assert.match(source("../main.go"), /js.Global\(\).Set\("URnetworkNewReferralCodeEntry", js.FuncOf\(NewReferralCodeEntry\)\)/);
+  const loader = source("../src/loader.ts");
+  assert.match(loader, /URnetworkNewReferralCodeEntry: any;/);
+  assert.match(loader, /URnetworkNewReferralCodeEntry: runtimeGlobal.URnetworkNewReferralCodeEntry,/);
+  const index = source("../src/index.ts");
+  assert.match(index, /createReferralCodeEntry\(options: ReferralCodeEntryOptions\): ReferralCodeEntry \{/);
+  assert.match(index, /URnetworkNewReferralCodeEntry\(options.apiUrl, options.platformUrl\)/);
+  const entry = declarations.match(/export interface ReferralCodeEntry \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "getSnapshot", "addListener", "setCode", "checkNow"]) {
+    assert.match(entry, new RegExp(`\\b${method}\\(`), method);
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = `), method);
+  }
+  assert.match(declarations, /export type ReferralCodeVerdict = "unchecked" \| "checking" \| "valid" \| "invalid" \| "capped" \| "check_failed";/);
+  assert.match(declarations, /export type \{[^}]*\bReferralCodeEntrySnapshot\b[^}]*\} from "\.\/generated\/types"/);
+  const snapshot = source("../src/generated/types.ts").match(/export interface ReferralCodeEntrySnapshot \{[\s\S]*?\n}/)?.[0] || "";
+  for (const field of ["code", "verdict", "create_code"]) {
+    assert.match(snapshot, new RegExp(`\\b${field}: string;`), field);
+  }
+});
+
+// The post quantum identity rows (sdk f828a7a0), the device's own and the
+// providers', carry the hash in the forms the screens show, so a page draws
+// the sdk's grouping rather than its own.
+test("post quantum identity declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../post_quantum_identity.go");
+  assert.match(source("../device_remote.go"), /m\["openPostQuantumIdentityViewController"\] = js.FuncOf\(/);
+  const deviceRemote = declarations.match(/export interface DeviceRemote extends[\s\S]*?\n}/)?.[0] || "";
+  assert.match(deviceRemote, /openPostQuantumIdentityViewController\(\): PostQuantumIdentityViewController;/);
+  const controller = declarations.match(/export interface PostQuantumIdentityViewController \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "start", "stop", "getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(controller, new RegExp(`\\b${method}\\(`), method);
+  }
+  assert.match(runtime, /lifecycle\(m, vc.Start, vc.Stop, closeController\)/);
+  for (const method of ["getOwnIdentity", "getProviderIdentityRows", "addPostQuantumIdentityListener"]) {
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = js.FuncOf\\(`), method);
+  }
+  const row = declarations.match(/export interface PostQuantumIdentityRow \{[\s\S]*?\n}/)?.[0] || "";
+  for (const [field, type] of [["clientId", "string"], ["publicKey", "Uint8Array"], ["publicKeyHash", "string"], ["displayHash", "string"], ["groupedHash", "string"]]) {
+    assert.match(row, new RegExp(`\\b${field}: ${type};`), field);
+    assert.match(runtime, new RegExp(`"${field}":`), field);
   }
 });
 
@@ -441,5 +536,63 @@ test("dns resolver declarations match WASM runtime keys", () => {
   for (const field of ["state", "verification", "presetId", "sinceTime", "blockedCount"]) {
     assert.match(status, new RegExp(`\\b${field}\\s*:`), field);
     assert.match(deviceRuntime, new RegExp(`"${field}"\\s*:\\s*`), field);
+  }
+});
+
+// The sdk's reading of a failure it rejects with (api_error.go, sdk
+// api_error_kind.go): main.go sets the two globals, the loader hands them to
+// URNetwork.apiErrorKindFor and apiErrorRetryAfterMillisFor, and the kinds
+// the page names are the sdk's own.
+test("api error kind declarations match WASM runtime keys", () => {
+  const runtime = source("../main.go");
+  const loader = source("../src/loader.ts");
+  const index = source("../src/index.ts");
+  const declarations = source("../src/types.ts");
+  for (const name of ["URnetworkApiErrorKindFor", "URnetworkApiErrorRetryAfterMillisFor"]) {
+    assert.match(runtime, new RegExp(`js\\.Global\\(\\)\\.Set\\("${name}"`), name);
+    assert.match(loader, new RegExp(`\\b${name}: any;`), name);
+    assert.match(loader, new RegExp(`\\b${name}: runtimeGlobal\\.${name},`), name);
+    assert.match(index, new RegExp(`const \\{ ${name} \\} = getWasmGlobals\\(\\)`), name);
+  }
+  assert.match(index, /\bapiErrorKindFor\(error: unknown\)/);
+  assert.match(index, /\bapiErrorRetryAfterMillisFor\(error: unknown\)/);
+
+  const apiError = source("../api_error.go");
+  assert.match(apiError, /jsApiErrorKindKey\s+= "apiErrorKind"/);
+  assert.match(apiError, /jsApiErrorRetryAfterMillisKey\s+= "retryAfterMillis"/);
+
+  // Release preparation moves the Go SDK to the major-version directory
+  // named by the JS module's dependency.
+  const sdkMajor = source("../go.mod").match(/^\s*github\.com\/urnetwork\/sdk\/(v\d+)\s+/m)?.[1];
+  const sdkSource = sdkMajor ? `../../${sdkMajor}/api_error_kind.go` : "../../api_error_kind.go";
+  const goKinds = [...source(sdkSource).matchAll(/^\tApiErrorKind\w+\s+=\s+"(\w+)"$/gm)]
+    .map((match) => match[1])
+    .sort();
+  const union = source("../src/api_error_kind.ts").match(/export type ApiErrorKind = ([^;]+);/)?.[1] || "";
+  const tsKinds = [...union.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
+  assert.equal(goKinds.length, 5);
+  assert.deepEqual(tsKinds, goKinds);
+});
+
+// The account changes that re-check what they did, on the account host
+// (SDK-W3): account_host.go registers each, and src/types.ts declares it.
+test("account host re-check declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../account_host.go");
+  const host = declarations.match(/export interface AccountHost\b[\s\S]*?\n}/)?.[0] || "";
+  for (const method of [
+    "authEmailChangeAndRecheck",
+    "authEmailChangeConfirmAndRecheck",
+    "authEmailChangeStatus",
+    "authEmailChangeCancel",
+    "snWalletDisconnectCode",
+    "snWalletDisconnectAndRecheck",
+  ]) {
+    assert.match(host, new RegExp(`\\b${method}\\s*\\(`), method);
+    assert.match(runtime, new RegExp(`m\\["${method}"\\]`), method);
+  }
+  for (const field of ["outcome", "result", "error_kind", "retry_after_millis"]) {
+    const recheck = declarations.match(/export interface Recheck<R>[\s\S]*?\n}/)?.[0] || "";
+    assert.match(recheck, new RegExp(`\\b${field}\\??\\s*:`), field);
   }
 });

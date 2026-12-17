@@ -295,6 +295,9 @@ func (self *DeviceLocal) setDestinationChecked(location *ConnectLocation, specs 
 // Notification ownership is transferred to the caller, including on error.
 func (self *DeviceLocal) setDestinationCheckedDeferred(location *ConnectLocation, specs *ProviderSpecList, rebuild bool) (func(), error) {
 	location = cloneConnectLocation(location)
+	// the user's own connect or disconnect starts the automatic retries over
+	// (device_local_network_retry.go)
+	self.networkRetryUserConnect(location, rebuild)
 	return self.mutateLocalPreferenceDeferred("connect-location", func(localState *LocalState) error {
 		if location != nil && location.ConnectLocationId == nil {
 			return errors.New("invalid connect location")

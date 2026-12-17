@@ -353,7 +353,9 @@ func TestDeviceRemoteExtenderStatus(t *testing.T) {
 
 	deviceLocal, deviceRemote := testExtenderStatusSyncedDeviceLocalRemote(t, networkSpace)
 
-	status := deviceRemote.GetExtenderStatus()
+	// once the getter's read in the background lands
+	// (device_remote_getter_read.go)
+	status := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetExtenderStatus)
 	connect.AssertEqual(t, status.KnownCount, 1)
 	connect.AssertEqual(t, status.ActiveCount, 1)
 	connect.AssertEqual(t, status.ReserveCount, 1)

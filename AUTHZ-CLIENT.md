@@ -226,6 +226,10 @@ Order of the flip:
 
 1. Move G5 and G6 first: `/auth/code-create`, `/auth/add-auth`, both
    seedphrase routes, `/auth/network-delete` and `/auth/remove-auth`.
+   **Done 2026-12-12**, ahead of the counter: a security report showed that
+   one device's token of an ordinary network could delete the account, and
+   through these routes sign in as the network. An app build from before this
+   SDK (2026-10-09) gets the 403 on these six; it updates, or uses ur.io.
 2. Then move the rest.
 
 For each route, change `routeAccessAppAdmin` to `routeAccessNetwork` in

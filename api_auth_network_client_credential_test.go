@@ -31,6 +31,9 @@ func newHeldAuthNetworkClient(t *testing.T) *heldAuthNetworkClient {
 		}
 	})
 	held := &heldAuthNetworkClient{api: api}
+	// one request per call: an unknown outcome is reported, not retried
+	// inside the call (connect IdempotentOperationSettings.RetryInterval)
+	api.idempotentOperationSettings.RetryInterval = 0
 	api.authNetworkClientLaunch = func(request func()) {
 		held.requests = append(held.requests, request)
 	}
@@ -87,8 +90,10 @@ func checkAuthNetworkClientInvocationCredential(t *testing.T, currentByJwt strin
 		t.Errorf("callback count = %d, want 1", callbackCount)
 	}
 	if transportErr != nil {
-		if callbackResult != nil || callbackErr != transportErr {
-			t.Errorf("failure callback = (%v, %v), want (nil, original transport error)", callbackResult, callbackErr)
+		// the call's operation failed with the transport's error: its outcome
+		// is unknown
+		if callbackResult != nil || !errors.Is(callbackErr, transportErr) || !errors.Is(callbackErr, connect.ErrIdempotentOperationFailed) {
+			t.Errorf("failure callback = (%v, %v), want (nil, the operation's failure with the original transport error)", callbackResult, callbackErr)
 		}
 	} else if callbackErr != nil || callbackResult == nil || callbackResult.ByClientJwt != "synthetic-client" {
 		t.Errorf("success callback = (%v, %v), want the decoded registration result", callbackResult, callbackErr)

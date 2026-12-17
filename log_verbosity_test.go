@@ -271,6 +271,7 @@ func TestDeviceRemoteSetLogVerbosityCrossesToTheDeviceProcess(t *testing.T) {
 	connect.AssertEqual(t, localSpaceState.GetLogVerbosity(), LogVerbosityDefault)
 
 	deviceRemote.SetLogVerbosity(LogVerbosityTrace)
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 
 	// delivered over the live rpc, not left for a later sync
 	deviceRemote.stateLock.Lock()

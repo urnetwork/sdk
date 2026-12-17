@@ -43,6 +43,16 @@ func (self *LocalState) setOwnedClientJwtWithLock(byJwt string, instanceId *Id, 
 // The optional published credential belongs to a device whose API rejection
 // remains locked and current: failed refresh persistence can leave it behind.
 func (self *LocalState) logoutRejectedClient(byJwt string, instanceId *Id, owner *deviceAuthPublicationGate, publishedByJwt ...string) (bool, error) {
+	removed, err := self.removeRejectedClientAccount(byJwt, instanceId, owner, publishedByJwt...)
+	if removed {
+		// the account's settings went with the account
+		self.accountSettingsRemoved()
+	}
+	return removed, err
+}
+
+// The removal of logoutRejectedClient. It takes authStateLock itself.
+func (self *LocalState) removeRejectedClientAccount(byJwt string, instanceId *Id, owner *deviceAuthPublicationGate, publishedByJwt ...string) (bool, error) {
 	self.authStateLock.Lock()
 	defer self.authStateLock.Unlock()
 	if owner == nil || self.deviceAuthOwner != owner || instanceId == nil || byJwt == "" {

@@ -23,3 +23,37 @@ normal/race qualification on the cumulative Connect dependency. The remaining
 SDK-to-production-route, controller and database integration fixture is a separate
 rollout requirement; local SDK HTTP tests and model/controller tests do not claim
 that complete seam.
+
+## Rate limits and replays
+
+A 429 is a refusal: the server did not take the request. It is still returned
+as `NetworkClientRegistrationUnavailableError` so the caller replays the same
+operation, and the refusal (a `connect.HttpStatusError`) carries the
+Retry-After it asked for. The replay does not go at once. The request seam
+keeps one limit per credential and route for the whole process (connect
+`net_http_rate_limit.go`): after a refusal, no registration with that network
+credential is sent until the Retry-After and a backoff have passed. The
+backoff starts at a second, doubles with each refusal in a row up to a
+minute, and is drawn from the upper half of its value. Waiting replays then
+go one at a time, a Retry-After apart, whether they come from one API or from
+many workers that each have their own. A replay whose turn would come after
+its context's deadline, or more than two minutes away, is refused before it is
+sent with `connect.HttpRateLimitedError`, which reads as the same unresolved
+429.
+
+An API never sends a registration it has completed again. The same request
+takes the result the API already got, while its client token has not expired,
+and a caller of a request that is still out waits for it rather than sending
+it a second time. A refusal in a result, or a failure, is not kept: the
+operation stays the caller's to replay.
+
+On 2026-12-05 the load balancer's identity refusals rose to 2,820 a second
+along with versioned registrations, which each worker of a shared network
+credential replays about once a second while refused, and registrations
+succeeded 15 times a second while about one an hour was a new client. The
+regressions are
+`TestNetworkClientRegistrationReplayWaitsRetryAfter`,
+`TestNetworkClientRegistrationConsecutiveRefusalsBackOff`,
+`TestNetworkClientRegistrationSuccessIsNotReplayed` and
+`TestNetworkClientRegistrationConcurrentCallersShareTheLimit`, and connect's
+`TestHttpRateLimit*`.

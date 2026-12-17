@@ -23,6 +23,15 @@ package sdk
 //   - fallback: DNS-carried transports carried most of the second's bytes
 //     (D10).
 //
+// A DNS-carried transport is slow by nature, so what holds it back is DNS, which
+// is the device's connection only while the device is on it: while DNS carries
+// most of the window's bytes of that direction, or most of the connected window
+// transports (transportConnectScore.dnsCarried). Otherwise one that is left
+// beside the usual transports, or that drains once one of them took over, would
+// set the level from the seconds in which little else moved, since a second in
+// which the usual transports are not held back has no reading to outweigh it. It
+// then counts as a transport the link does not hold back, by its bytes alone.
+//
 // Each direction scores each signal on the second-worst of its newest N
 // sampled seconds no older than M, so one stray second does not set a level
 // and two do; fewer than two sampled seconds score nothing. The direction's
@@ -31,6 +40,19 @@ package sdk
 // a better one only once the quality is the hysteresis below the level's band,
 // so an app hears a change only when a level moves (D7). A direction with no
 // live sample is 0 (D4).
+//
+// The levels say the user's own link is poor, so a rate alone sets none (D14):
+// a throughput score counts only beside a standing queue on the link, in
+// either direction. A rate alone cannot tell a weak or congested radio from a
+// plan's rate cap, a slow path to the edge, or our own reader, whose flow
+// control holds back the edge's writes. A link that holds a steady rate with
+// nothing queued is working, and 1 to 1.5 Mbit/s is ordinary on many mobile
+// links. A link that is truly poor queues: cellular and Wi-Fi buffers are deep,
+// so as the radio's rate falls the user's traffic waits seconds in them, and
+// the rate then sets how deep the level is. A rate the fallback's carrier set
+// still counts alone, since the copy then blames our slower fallback (D10). The
+// delay samples count only the link's own queue: connect censors a message
+// that waited for our reader or behind the sender's backlog (D13).
 //
 // A transport that is still connecting has no traffic to sample, so the delay
 // samples alone read a device whose transports take a long time to connect as
@@ -100,15 +122,22 @@ type TransportDelay struct {
 	// window. 0: none
 	UpQueueDelayMillis   int64
 	DownQueueDelayMillis int64
-	// the second that set the reported level was carried mostly by a
-	// DNS-carried fallback transport: the apps say URnetwork is using a
+	// the device is on a DNS-carried fallback transport, which carried most of
+	// the second that set the reported level: the apps say URnetwork is using a
 	// slower fallback connection, not that the user's internet is slow (D10)
 	Fallback bool
+	// the host says the device has no network right now: airplane mode, no
+	// signal (DeviceLocal.SetOffline). The apps hide every slow internet
+	// surface while it is true, at once and with no "back to normal", since
+	// there is no connection to call slow (owner, 2026-12-04). The levels
+	// keep their reading. False on a host that never reported the network
+	NoNetwork bool
 }
 
 // TransportDelayChangeListener receives each change of either direction's
-// quality level and of Fallback (see Device.GetTransportDelay). The throughput
-// and standing queue ride along, but a change of only those does not fire it.
+// quality level, of Fallback and of NoNetwork (see Device.GetTransportDelay).
+// The throughput and standing queue ride along, but a change of only those
+// does not fire it.
 type TransportDelayChangeListener interface {
 	TransportDelayChanged(delay *TransportDelay)
 }
@@ -127,12 +156,23 @@ func cloneTransportDelay(delay *TransportDelay) *TransportDelay {
 	return &copied
 }
 
-// Reports a change the listeners hear: a level of either direction, or
-// Fallback.
+// Reports a change the listeners hear: a level of either direction, Fallback,
+// or NoNetwork.
 func transportDelayLevelChanged(a *TransportDelay, b *TransportDelay) bool {
 	return a.UpQuality != b.UpQuality ||
 		a.DownQuality != b.DownQuality ||
-		a.Fallback != b.Fallback
+		a.Fallback != b.Fallback ||
+		a.NoNetwork != b.NoNetwork
+}
+
+// Reports a change the log names: the reading leaves or returns to normal
+// operation, or Fallback comes or goes. A move between levels is too frequent
+// to log.
+func transportDelayLogged(a *TransportDelay, b *TransportDelay) bool {
+	normal := func(delay *TransportDelay) bool {
+		return delay.UpQuality == 0 && delay.DownQuality == 0
+	}
+	return normal(a) != normal(b) || a.Fallback != b.Fallback
 }
 
 // q_throughput (DELAY.md §10.2): 0 without a reading and at or above good, 1
@@ -246,7 +286,19 @@ type transportDelaySecondAccumulator struct {
 	fallbackByteCount ByteCount
 }
 
-func (self *transportDelaySecondAccumulator) add(sample transportDelayDirectionSample, duration time.Duration, fallback bool) {
+// Adds one connection's sample. A fallback that does not measure counts its
+// bytes alone.
+func (self *transportDelaySecondAccumulator) add(
+	sample transportDelayDirectionSample,
+	duration time.Duration,
+	fallback bool,
+	fallbackMeasures bool,
+) {
+	if fallback && !fallbackMeasures {
+		fallback = false
+		sample.bitsPerSecond = 0
+		sample.queueDelayValid = false
+	}
 	if 0 < sample.bitsPerSecond {
 		self.limited = true
 		self.limitedBitsPerSecond += sample.bitsPerSecond
@@ -292,10 +344,46 @@ type transportDelayScore struct {
 	// the scored throughput and standing queue, 0 with no score
 	bitsPerSecond int64
 	queueDelay    time.Duration
-	// the worse of the two scores' qualities (D1), and whether a second the
-	// fallback carried set it. false while the quality is 0
+	// each signal's quality, and whether a second the fallback carried set it
+	throughputQuality  float64
+	throughputFallback bool
+	queueQuality       float64
+	queueFallback      bool
+	// the worse of the two signals' qualities (D1, D14), and whether a second
+	// the fallback carried set it. false while the quality is 0
 	quality  float64
 	fallback bool
+}
+
+// Whether the direction's standing queue is evidence on the user's own link: a
+// queue above the good queue that a second of the fallback's carrier did not
+// set (D14).
+func (self transportDelayScore) linkQueued() bool {
+	return 0 < self.queueQuality && !self.queueFallback
+}
+
+// Sets the direction's quality from its two signals: the worse of the two
+// (D1), where the throughput counts only beside a standing queue on the link
+// in either direction, linkQueued, or when the fallback's carrier set it
+// (D14). Between equal non-zero qualities the reading is the fallback's only
+// if both are.
+func (self transportDelayScore) scored(linkQueued bool) transportDelayScore {
+	throughputQuality := self.throughputQuality
+	if !linkQueued && !self.throughputFallback {
+		throughputQuality = 0
+	}
+	switch {
+	case self.queueQuality < throughputQuality:
+		self.quality = throughputQuality
+		self.fallback = self.throughputFallback
+	case throughputQuality < self.queueQuality:
+		self.quality = self.queueQuality
+		self.fallback = self.queueFallback
+	default:
+		self.quality = throughputQuality
+		self.fallback = 0 < throughputQuality && self.throughputFallback && self.queueFallback
+	}
+	return self
 }
 
 // transportDelayWindow is the window of delay samples, its per-second
@@ -386,6 +474,21 @@ func (self *transportDelayWindow) reset(generation int64, multi *connect.RemoteU
 	self.scoreSeconds = nil
 }
 
+// Starts the window over within its generation, as reset does across
+// generations: every sample and both levels are dropped. The device's network
+// came back, and what the window read before says nothing about it
+// (DeviceLocal.SetOffline).
+func (self *transportDelayWindow) restart() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.delay = TransportDelay{}
+	self.samples = nil
+	self.sortedSamples = nil
+	self.upSeconds = nil
+	self.downSeconds = nil
+	self.scoreSeconds = nil
+}
+
 // Takes one sample of a generation and reports whether the window kept it. A
 // sample of any other generation is dropped: a transport of a retired multi
 // client can publish after the rebuild that retired it. So is a sample that
@@ -443,7 +546,9 @@ func (self *transportDelayWindow) evaluate(now time.Time) (*TransportDelay, bool
 
 // evaluate with the connect window's score (transport_connect.go) folded into
 // both directions: a transport that cannot connect is held back both ways, and
-// has no traffic for the delay samples to read. The levels move from the worse
+// has no traffic for the delay samples to read. Its reading of whether the
+// device is on the fallback says whether the samples of the DNS-carried
+// transports measure. The levels move from the worse
 // of each direction's own score and the connect score, so the quantization and
 // the release hysteresis apply to both alike. The readout's rates and standing
 // queues stay the delay samples'.
@@ -454,9 +559,13 @@ func (self *transportDelayWindow) evaluateWithConnect(now time.Time, connectScor
 	self.samples = slices.DeleteFunc(self.samples, func(sample transportDelaySample) bool {
 		return !self.live(sample, now)
 	})
-	self.secondsWithLock()
-	up := transportDelayWithConnect(self.scoreWithLock(self.upSeconds, self.up), connectScore)
-	down := transportDelayWithConnect(self.scoreWithLock(self.downSeconds, self.down), connectScore)
+	self.secondsWithLock(connectScore.dnsCarried)
+	up := self.scoreWithLock(self.upSeconds, self.up)
+	down := self.scoreWithLock(self.downSeconds, self.down)
+	// a rate alone is no evidence on the user's link (D14)
+	linkQueued := up.linkQueued() || down.linkQueued()
+	up = transportDelayWithConnect(up.scored(linkQueued), connectScore)
+	down = transportDelayWithConnect(down.scored(linkQueued), connectScore)
 	upLevel := transportDelayLevel(up.quality, self.delay.UpQuality, self.qualityStep, self.qualityHysteresis)
 	downLevel := transportDelayLevel(down.quality, self.delay.DownQuality, self.qualityStep, self.qualityHysteresis)
 	// the second that set the reported level says whose slowness it is
@@ -515,8 +624,24 @@ func (self *transportDelayWindow) get() *TransportDelay {
 // Reads the live samples into upSeconds and downSeconds, newest second first.
 // A connection counts once in a second: an interval that closes early can put
 // two of a connection's samples in one second, and the later one stands for
-// it. Must be called with stateLock.
-func (self *transportDelayWindow) secondsWithLock() {
+// it. A DNS-carried connection measures a direction while DNS carries most of
+// the connected transports, as dnsCarried says, or most of the direction's live
+// bytes. Must be called with stateLock.
+func (self *transportDelayWindow) secondsWithLock(dnsCarried bool) {
+	var upByteCount, upFallbackByteCount ByteCount
+	var downByteCount, downFallbackByteCount ByteCount
+	for i := range self.samples {
+		sample := &self.samples[i]
+		upByteCount += sample.up.byteCount
+		downByteCount += sample.down.byteCount
+		if sample.fallback {
+			upFallbackByteCount += sample.up.byteCount
+			downFallbackByteCount += sample.down.byteCount
+		}
+	}
+	upFallbackMeasures := dnsCarried || upByteCount < 2*upFallbackByteCount
+	downFallbackMeasures := dnsCarried || downByteCount < 2*downFallbackByteCount
+
 	self.sortedSamples = append(self.sortedSamples[:0], self.samples...)
 	slices.SortFunc(self.sortedSamples, func(a transportDelaySample, b transportDelaySample) int {
 		return cmp.Or(
@@ -537,8 +662,8 @@ func (self *transportDelayWindow) secondsWithLock() {
 			if start < end && self.sortedSamples[end-1].connectionId == sample.connectionId {
 				continue
 			}
-			up.add(sample.up, sample.duration, sample.fallback)
-			down.add(sample.down, sample.duration, sample.fallback)
+			up.add(sample.up, sample.duration, sample.fallback, upFallbackMeasures)
+			down.add(sample.down, sample.duration, sample.fallback, downFallbackMeasures)
 		}
 		self.upSeconds = append(self.upSeconds, up.reading())
 		self.downSeconds = append(self.downSeconds, down.reading())
@@ -547,11 +672,10 @@ func (self *transportDelayWindow) secondsWithLock() {
 }
 
 // Scores one direction's seconds, newest first, on each signal's second-worst
-// sampled second. Must be called with stateLock.
+// sampled second. The direction's quality is left to scored. Must be called
+// with stateLock.
 func (self *transportDelayWindow) scoreWithLock(seconds []transportDelaySecond, thresholds transportDelayThresholds) transportDelayScore {
 	var score transportDelayScore
-	throughputQuality := 0.0
-	throughputFallback := false
 	if second, ok := self.secondWorstWithLock(
 		seconds,
 		func(second transportDelaySecond) bool {
@@ -562,11 +686,9 @@ func (self *transportDelayWindow) scoreWithLock(seconds []transportDelaySecond, 
 		},
 	); ok {
 		score.bitsPerSecond = second.bitsPerSecond
-		throughputQuality = transportDelayThroughputQuality(second.bitsPerSecond, thresholds.goodBitsPerSecond, thresholds.badBitsPerSecond)
-		throughputFallback = second.fallback
+		score.throughputQuality = transportDelayThroughputQuality(second.bitsPerSecond, thresholds.goodBitsPerSecond, thresholds.badBitsPerSecond)
+		score.throughputFallback = second.fallback
 	}
-	queueQuality := 0.0
-	queueFallback := false
 	if second, ok := self.secondWorstWithLock(
 		seconds,
 		func(second transportDelaySecond) bool {
@@ -577,19 +699,8 @@ func (self *transportDelayWindow) scoreWithLock(seconds []transportDelaySecond, 
 		},
 	); ok {
 		score.queueDelay = second.queueDelay
-		queueQuality = transportDelayQueueQuality(second.queueDelay, thresholds.goodQueueDelay, thresholds.badQueueDelay)
-		queueFallback = second.fallback
-	}
-	switch {
-	case queueQuality < throughputQuality:
-		score.quality = throughputQuality
-		score.fallback = throughputFallback
-	case throughputQuality < queueQuality:
-		score.quality = queueQuality
-		score.fallback = queueFallback
-	default:
-		score.quality = throughputQuality
-		score.fallback = 0 < throughputQuality && throughputFallback && queueFallback
+		score.queueQuality = transportDelayQueueQuality(second.queueDelay, thresholds.goodQueueDelay, thresholds.badQueueDelay)
+		score.queueFallback = second.fallback
 	}
 	return score
 }

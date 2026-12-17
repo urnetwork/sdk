@@ -57,10 +57,12 @@ func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 		}
 		var clients []*NetworkClientInfo
 		var plan *NetworkProxiesPlan
+		// a server before pages: the query is not read
+		requestPath, _, _ := strings.Cut(requestUrl, "?")
 		switch {
-		case strings.HasSuffix(requestUrl, "/network/clients"):
+		case strings.HasSuffix(requestPath, "/network/clients"):
 			clients = self.devices
-		case strings.HasSuffix(requestUrl, "/network/proxies"):
+		case strings.HasSuffix(requestPath, "/network/proxies"):
 			clients = self.proxies
 			plan = self.proxiesPlan
 		default:

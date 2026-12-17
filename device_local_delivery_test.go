@@ -76,7 +76,8 @@ func TestDeviceLocalMuxSecurityDelivery(t *testing.T) {
 	device.SetConnectLocation(&ConnectLocation{ConnectLocationId: &ConnectLocationId{BestAvailable: true}})
 	device.SetRouteLocal(false)
 
-	srcIP := net.ParseIP("10.0.0.5")
+	// the platform tun's address, which the device's tunnel nat holds
+	srcIP := net.ParseIP(device.TunnelLocalAddress())
 	dstIP := net.ParseIP("203.0.113.7") // TEST-NET-3, unrouteable
 
 	// allowed UDP probes: CFAA system port, and web-standard rescues (QUIC/STUN)

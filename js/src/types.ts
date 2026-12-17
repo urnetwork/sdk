@@ -1,5 +1,6 @@
-import type { ClientSessionSnapshot, SessionSignOutResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
-export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+import type { ApiErrorKind } from "./api_error_kind";
+import type { ClientSessionSnapshot, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionSignOutResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
+export type { ClientInfo, ClientSessionSnapshot, ClientSessionAction, ClientSessionError, ClientSessionGroup, ReferralCodeEntrySnapshot, ReferralSnapshot, SessionLastUsed, NetworkSessionInfo, NetworkSessionsResult, SessionOperationResult, SidecarDevice, SidecarEvent, SidecarResult, SidecarRevokeItem, SidecarRevokePlan, SidecarSettings, SnNetworkConsentChallengeResult, SnNetworkConsentStatus, SnSetWalletResult } from "./generated/types";
 import type { SocketDevice } from "./socket";
 import type { SubprotocolDevice } from "./subprotocol";
 import type { ClientDistribution } from "./client_info";
@@ -49,6 +50,7 @@ export interface Device extends SocketDevice {
 
 /** the app a license list is for (sdk LicenseApp* constants) */
 export type LicenseApp = "android" | "apple" | "windows" | "linux" | "web" | "extension";
+
 
 /**
  * One component an app includes, and the license and notice that must be
@@ -444,6 +446,7 @@ export interface DeviceRemote extends SocketDevice, SubprotocolDevice {
   openProviderContractDetailsViewController(): ContractDetailsViewController;
   openContractViewController(): ContractViewController;
   openBlockActionViewController(): BlockActionViewController;
+  openPostQuantumIdentityViewController(): PostQuantumIdentityViewController;
   openLocationsViewController(): LocationsViewController;
   openDevicesViewController(): DevicesViewController;
   openClientSessionViewController(): ClientSessionViewController;
@@ -719,6 +722,34 @@ export interface BlockAction {
    */
   matchedIps: string[];
   matchedHosts: string[];
+  /**
+   * what decided a blocked or locally routed action: security-encrypted,
+   * security-bittorrent, security-port, security-ip, security-smtp, security,
+   * blocker or override; "" for ordinary provider-routed traffic
+   */
+  reason: string;
+  /**
+   * the URnetwork safety rules decided the action: the row's "Safety rule"
+   * chip. Set on the rows the view controller returns.
+   */
+  safetyRule: boolean;
+  /**
+   * the row offers "Route locally", a new local split rule with the action's
+   * host values: the safety rules blocked it, its reason is one a route-local
+   * rule is offered for, no override decided it or matched its hosts, and it
+   * has a host value. With the kill switch off, the default, the same traffic
+   * is routed locally already, so it is not offered. Set on the rows the view
+   * controller returns.
+   */
+  offersRouteLocal: boolean;
+  /** the override that decided the action, when one did; it may have been removed since */
+  overrideId?: string;
+  /** a block override took part in the decision */
+  hasBlockOverride: boolean;
+  /** a route override took part in the decision */
+  hasRouteOverride: boolean;
+  packetCount: number;
+  byteCount: number;
 }
 
 /**
@@ -742,6 +773,41 @@ export interface BlockActionViewController {
 
   addBlockActionsListener(cb: () => void): Unsubscribe;
   addBlockActionStatsListener(cb: () => void): Unsubscribe;
+}
+
+/**
+ * One identity row of the post quantum identity screens, the device's own or a
+ * provider's, with the hash in every form the screens show, so every app draws
+ * the same grouping rather than its own.
+ */
+export interface PostQuantumIdentityRow {
+  clientId: string;
+  /** the long-lived Ed25519 public identity key, which the identicon renders from */
+  publicKey: Uint8Array;
+  /** the canonical hash of the key, 52 characters: what a copy takes, never a grouped form */
+  publicKeyHash: string;
+  /** the hash as a row shows it: groups of 4, the first 4 groups, an ellipsis, then the last 2 */
+  displayHash: string;
+  /** every group of the hash, for a view made to read it out, compare it and screenshot it */
+  groupedHash: string;
+}
+
+/**
+ * PostQuantumIdentityViewController — the device's own identity and the
+ * providers with an established, identity-verified e2e session. The listener
+ * is signal-only: re-read the rows on notify.
+ */
+export interface PostQuantumIdentityViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  /** the device's own row; null while the device has no identity key */
+  getOwnIdentity(): PostQuantumIdentityRow | null;
+  /** the providers' rows, in order; empty when disconnected */
+  getProviderIdentityRows(): PostQuantumIdentityRow[];
+  addPostQuantumIdentityListener(cb: () => void): Unsubscribe;
 }
 
 /** LOCATIONS_LOADING | LOCATIONS_LOADED | LOCATIONS_ERROR */
@@ -787,6 +853,12 @@ export interface LocationsViewController {
   getFilteredLocations(): FilteredLocations | null;
   getFilteredLocationState(): FilterLocationsState;
   filterLocations(filter: string): void;
+  /**
+   * For a controller with no device: whether the profile the page connects
+   * with has post-quantum encryption on. While on, only the locations with
+   * post-quantum supply are listed; a change asks again with the latest filter.
+   */
+  setPostQuantumEncryption(postQuantumEncryption: boolean): void;
 
   addFilteredLocationsListener(
     cb: (locations: FilteredLocations | null, state: FilterLocationsState) => void,
@@ -947,6 +1019,32 @@ export interface PointsLeaderboardScrollLabelParts {
   tier: PointsLeaderboardTier;
   /** 1, 5, 10, 25 or 50; 0 for the rest and the unknown tier */
   tier_percent: number;
+}
+
+/** A stretch of consecutive buckets of a ReliabilityChart, by the chart's bucket index. */
+export interface ReliabilityChartRun {
+  start_index: number;
+  /** the bucket after the last */
+  end_index: number;
+}
+
+/**
+ * ReliabilityChartOf / reliabilityChartOf: how a reliability window draws. An
+ * excused bucket (a network-wide event that counts against no one) is a gap in
+ * every series under a band in the hairline colour, and the legend explains
+ * the band. The chart's bucket i is the window's bucket start_index + i.
+ */
+export interface ReliabilityChart {
+  start_index: number;
+  bucket_count: number;
+  /** the stretches every series draws, each as one line; a stretch of one bucket is a dot */
+  draw_runs: ReliabilityChartRun[];
+  /** the stretches of excused buckets: a gap under a band */
+  excused_runs: ReliabilityChartRun[];
+  /** per bucket of the chart: a hover on an excused one explains the band instead of values */
+  excused: boolean[];
+  /** whether the legend explains the band */
+  show_excused_legend: boolean;
 }
 
 /**
@@ -1140,7 +1238,46 @@ export interface PeerViewController {
   addPeersListener(cb: (peers: NetworkPeerInfo[]) => void): Unsubscribe;
 }
 
-/** AccountPreferencesViewController — the product-updates preference. */
+/** One subscription the delete-account sheet warns about (AccountDeletionSnapshot.subscriptions). */
+export interface AccountDeletionSubscription {
+  /** "apple", "google" or "stripe" */
+  store: string;
+  /** when its current period ends and the store bills again, unix milliseconds; 0 when unknown */
+  period_end_time: number;
+  /** deleting the account stops it (Google Play, Stripe); false for the App Store, which its customer cancels first */
+  deletion_cancels: boolean;
+  /** the App Store's or Google Play's page for it; "" for Stripe, whose link cancelPage makes on tap */
+  cancel_url: string;
+}
+
+/** The delete-account sheet's warning. At most one of checking, check_failed and show_warning is true. */
+export interface AccountDeletionSnapshot {
+  /** no check has ended yet: the sheet says it is checking and keeps its delete button disabled */
+  checking: boolean;
+  /** the check failed and none answered: the sheet shows its general caution; refresh() checks again */
+  check_failed: boolean;
+  /** the sheet shows the warning before the delete confirmation, one entry per subscription */
+  show_warning: boolean;
+  /** the App Store's first, then Google Play's, then Stripe's */
+  subscriptions: AccountDeletionSubscription[];
+}
+
+/** AccountDeletionViewController — the delete-account sheet's warning about store subscriptions. */
+export interface AccountDeletionViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  getSnapshot(): AccountDeletionSnapshot;
+  addAccountDeletionListener(cb: (snapshot: AccountDeletionSnapshot) => void): Unsubscribe;
+  /** checks again: when the sheet shows again, and the caution's Try again */
+  refresh(): void;
+  /** the page that cancels the store's subscription; Stripe's link is made now and expires minutes later, so open it at once. error_id is "failed" when none could be made. */
+  cancelPage(store: string): Promise<{ url: string; error_id: string }>;
+}
+
+/** AccountPreferencesViewController — the product-updates preference and the epoch earnings email switch. */
 export interface AccountPreferencesViewController {
   /** Releases ownership once; await to join teardown without blocking browser events. */
   close(): Promise<void>;
@@ -1150,6 +1287,52 @@ export interface AccountPreferencesViewController {
   getAllowProductUpdates(): boolean;
   updateAllowProductUpdates(allow: boolean): void;
   addAllowProductUpdatesListener(cb: (allow: boolean) => void): Unsubscribe;
+
+  // the row with the email field for a network with no email login
+  // (sdk product_updates_email.go)
+  /** what a consent records besides its words: platform ("web"), app version, language */
+  setConsentContext(platform: string, appVersion: string, locale: string): void;
+  getProductUpdatesView(): ProductUpdatesView;
+  /** the last change's refusal (empty, invalid, rate_limited, email_login, failed), "" for none */
+  getProductUpdatesError(): string;
+  /** the tick on with the typed address and its consent, or off; surface is "settings" or "prompt" */
+  updateProductUpdates(checked: boolean, email: string, surface: string): void;
+  /** reads the preferences again (a confirmation may have landed) */
+  refresh(): void;
+  addProductUpdatesViewListener(cb: (view: ProductUpdatesView, errorCode: string) => void): Unsubscribe;
+
+  // the epoch earnings email row beside it (sdk earnings_email.go)
+  getEarningsEmailView(): EarningsEmailView;
+  /** the last change's refusal (no_email_login, failed), "" for none */
+  getEarningsEmailError(): string;
+  /** turns the earnings email on or off; one change at a time, and only while the row is drawn */
+  updateEarningsEmail(checked: boolean): void;
+  addEarningsEmailViewListener(cb: (view: EarningsEmailView, errorCode: string) => void): Unsubscribe;
+}
+
+/** the account Settings epoch earnings email row, through sdk EarningsEmailView's Go field names */
+export interface EarningsEmailView {
+  /** draw the row: the server serves the setting and the network signs in with an email */
+  Shown: boolean;
+  /** the switch: the earnings email goes to the email login; it moves only with the server's answer */
+  Checked: boolean;
+  /** a change is on its way; the switch waits */
+  Updating: boolean;
+}
+
+/** the account Settings product-updates row, through sdk ProductUpdatesView's Go field names */
+export interface ProductUpdatesView {
+  Checked: boolean;
+  /** show the email field and its consent line: the network has no email login */
+  ShowsEmail: boolean;
+  /** the address on file, "" for none */
+  Email: string;
+  /** the tick is on and the confirmation email waits for its click */
+  PendingConfirmation: boolean;
+  Confirmed: boolean;
+  /** RFC 3339, "" without a pending confirmation */
+  ConfirmSentAt: string;
+  PromptEligible: boolean;
 }
 
 /** the profile, through the sdk NetworkUser's json tags */
@@ -1207,14 +1390,28 @@ export interface FeedbackViewController {
   addFeedbackSendSuccessListener(cb: () => void): Unsubscribe;
 }
 
-/** AccountHost.redeemBalanceCodeOutcome result through its json tags */
+/**
+ * AccountHost.redeemBalanceCodeOutcome result through its json tags: the
+ * sdk's classification of the redeem (BalanceCodeRedeemClassificationFor, the
+ * rule every app reads) and the answer it read
+ */
 export interface BalanceCodeRedeemOutcome {
   /**
+   * redeemed: credited now, or a gift this network already holds (a lost
+   * answer, a retry), with its year in `pro`.
+   * already_redeemed: a data code on this network's list (its data is on the
+   * balance), or a redeemed code when the list did not load.
+   * redeemed_elsewhere: the server says the code is redeemed and it is not on
+   * this network's list: another network holds it (in practice a gift code).
    * own_gift and welcome_offer: a discounted gift pack's year the server
    * refused on the buyer's account or on a welcome-offer account; nothing was
-   * used up (owner, 2026-11-30)
+   * used up (owner, 2026-11-30).
+   * invalid: refused; the page words it, never with the server's words.
+   * unknown: no answer, and not on the list: the redeem may have committed.
    */
-  outcome: "redeemed" | "already_redeemed" | "invalid" | "unknown" | "own_gift" | "welcome_offer";
+  outcome: "redeemed" | "already_redeemed" | "redeemed_elsewhere" | "invalid" | "unknown" | "own_gift" | "welcome_offer";
+  /** the data a redeemed data code added, in bytes; 0 otherwise */
+  added_byte_count: number;
   transfer_balance?: {
     transfer_balance_id: string;
     start_time: string;
@@ -1222,16 +1419,24 @@ export interface BalanceCodeRedeemOutcome {
     balance_byte_count: number;
   };
   /**
-   * a gift code's year of Pro, when the redeem granted one (the code's kind is
-   * pro_gift, and transfer_balance carries 0 bytes over the same window).
-   * queued: the year starts after the network's current paid Pro period, at
-   * start_time, instead of now.
+   * a redeemed gift code's year of Pro (the code's kind is pro_gift, and a
+   * redeem's transfer_balance carries 0 bytes over the same window): the
+   * redeem's, or, for a gift this network already holds, the year its list
+   * gives. queued: the year starts after the network's current paid Pro
+   * period, at start_time, instead of now. A held gift the list gives no days
+   * for has a null start_time.
    */
-  pro?: { start_time: string; end_time: string; queued: boolean };
-  /** the server's rejection, when it answered; code names a refusal the apps word themselves (gift_own_gift, gift_welcome_offer) */
+  pro?: { start_time: string | null; end_time: string; queued: boolean };
+  /** the server's rejection, when it answered; code names a refusal the apps word themselves (gift_own_gift, gift_welcome_offer, already_redeemed) */
   error?: { message: string; code?: string };
-  /** the redeem call's own failure, when it got no answer */
-  transport_error?: { message: string; kind: "http" | "network" | "timeout" | "parse"; is_timeout: boolean };
+  /** the redeem call's own failure, when it got no answer; api_error_kind and retry_after_millis are the sdk's reading of it (ApiErrorKind) */
+  transport_error?: {
+    message: string;
+    kind: "http" | "network" | "timeout" | "parse";
+    is_timeout: boolean;
+    api_error_kind: ApiErrorKind;
+    retry_after_millis: number;
+  };
 }
 
 /** the referral code result through its json tags */
@@ -1244,6 +1449,9 @@ export interface ReferralCodeInfo {
   bonus_period_seconds: number;
   error?: { message: string };
 }
+
+/** What a link or an unlink of the referral network did. */
+export type ReferralNetworkUpdateOutcome = "linked" | "unlinked" | "invalid" | "capped" | "failed";
 
 /**
  * ReferralCodeViewController — the network's referral code and its terms.
@@ -1260,6 +1468,65 @@ export interface ReferralCodeViewController {
   addReferralCodeListener(cb: (code: string) => void): Unsubscribe;
   /** A fetch ended without a code; `start()` fetches again. */
   addReferralCodeFetchErrorListener(cb: (message: string) => void): Unsubscribe;
+
+  /**
+   * The referral program as the screens draw it: load_state (loading, loaded,
+   * failed), the code and the counts, the terms with the display defaults,
+   * and the referral network (referral_network_state: loading, none, linked
+   * or failed). `start()` polls it every 30 s until `stop()`.
+   */
+  getSnapshot(): ReferralSnapshot;
+  addSnapshotListener(cb: (snapshot: ReferralSnapshot) => void): Unsubscribe;
+  /** Try again for the code and the counts: a failure shows loading while it reads. */
+  retry(): void;
+  /** Looks the referral network up: when its screen opens, and its Try again. */
+  refreshReferralNetwork(): void;
+  /**
+   * Links the referral network whose code it is; false, and no outcome, for
+   * an incomplete code or while a change is in flight. The outcome is linked,
+   * invalid, capped or failed.
+   */
+  updateReferralNetwork(code: string, outcome?: (outcome: ReferralNetworkUpdateOutcome) => void): boolean;
+  /**
+   * Unlinks the referral network while one is linked; false, and no outcome,
+   * otherwise. The outcome is unlinked or failed.
+   */
+  unlinkReferralNetwork(outcome?: (outcome: ReferralNetworkUpdateOutcome) => void): boolean;
+  /** The update form's gate: a code of 6 characters once trimmed and upper-cased. */
+  referralCodeComplete(code: string): boolean;
+}
+
+/**
+ * The verdict of the sign-up form's referral code field: unchecked (an empty
+ * field, or a code waiting out the check delay), checking, valid, invalid,
+ * capped (valid, at its referral cap) or check_failed (the check did not
+ * answer: no verdict, so the code still goes with network create).
+ */
+export type ReferralCodeVerdict = "unchecked" | "checking" | "valid" | "invalid" | "capped" | "check_failed";
+
+/** The sign-up form's referral code field, over the api with no session. */
+export interface ReferralCodeEntryOptions {
+  apiUrl: string;
+  platformUrl: string;
+}
+
+/**
+ * ReferralCodeEntry — the sign-up form's optional referral code field, one
+ * rule for every app: a typed code is trimmed and upper-cased as the server
+ * reads it, and checked once left unedited for the check delay; only the
+ * latest edit's answer counts. The snapshot's create_code is the code network
+ * create carries: the code, unless its check said it is invalid or capped.
+ */
+export interface ReferralCodeEntry {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  getSnapshot(): ReferralCodeEntrySnapshot;
+  /** Each change, coalesced; a listener added later hears only later changes. */
+  addListener(cb: (snapshot: ReferralCodeEntrySnapshot) => void): Unsubscribe;
+  /** Each edit of the field. */
+  setCode(code: string): void;
+  /** Checks the code at once (the form's Enter or submit). */
+  checkNow(): void;
 }
 
 export interface SubscriptionInfo {
@@ -1370,6 +1637,8 @@ export interface AccountHost {
   openFeedbackViewController(): FeedbackViewController;
   openReferralCodeViewController(): ReferralCodeViewController;
   openSubscriptionBalanceViewController(): SubscriptionBalanceViewController;
+  /** the delete-account sheet's warning about store subscriptions */
+  openAccountDeletionViewController(): AccountDeletionViewController;
   openPointsLeaderboardViewController(): PointsLeaderboardViewController;
 
   getNetworkClients(): Promise<any>;
@@ -1396,6 +1665,12 @@ export interface AccountHost {
   getNetworkLeaderboardRanking(): Promise<any>;
   setNetworkLeaderboardPublic(isPublic: boolean): Promise<any>;
   getNetworkReliability(): Promise<any>;
+  /**
+   * synchronous: how the reliability_window of a getNetworkReliability answer
+   * draws, its newest bucketCount buckets (all when absent or 0); null for a
+   * window that does not read. A wasm before it has no such method.
+   */
+  reliabilityChartOf(window: any, bucketCount?: number): ReliabilityChart | null;
   getNetworkRedeemedBalanceCodes(): Promise<any>;
   redeemBalanceCode(secret: string): Promise<any>;
   /**
@@ -1412,7 +1687,7 @@ export interface AccountHost {
   // ----- onboarding program (mmm/onboarding/PLAN.md) -----
   /** The plan response (SubscriptionBalanceResult) with price_tier, onboarding_offer and experiments; storefontCountry "" when the page has no store. */
   subscriptionBalanceForStorefront(storefrontCountry?: string): Promise<any>;
-  /** Issue the welcome offer once (idempotent); surface intro_step | final_screen | account. */
+  /** Issue the welcome offer once (idempotent); surface intro_step | final_screen | account | out_of_data. */
   onboardingOfferIssue(surface?: string, storefrontCountry?: string): Promise<any>;
   /** Send a batch (<= 200) of product events: a json array of {name, at?, props?} checked against the closed schema (rejects on an unknown name/prop). Stamped platform "web" plus the given app version, locale and session. */
   clientEventsSend(eventsJson: string, appVersion?: string, locale?: string, session?: string): Promise<any>;
@@ -1442,7 +1717,70 @@ export interface AccountHost {
   snNetworkConsentSubmit(coldkeySs58: string, message: string, signatureHex: string): Promise<SnSetWalletResult>;
   /** The network's newest consent; active is false when none is in force or starts next epoch. */
   snNetworkConsentStatus(): Promise<SnNetworkConsentStatus>;
+
+  // ----- account changes that re-check what they did (sdk api_recheck.go) -----
+  /**
+   * Ask for the email change to `newEmail`. Never rejects for a failed call:
+   * when its answer was lost the sdk reads the waiting change, and `outcome`
+   * is "done" when it waits for `newEmail` (go on to the codes; asking again
+   * would void them), "not_done", or "outcome_unknown" ("couldn't confirm").
+   */
+  authEmailChangeAndRecheck(newEmail: string): Promise<AuthEmailChangeRecheck>;
+  /**
+   * Confirm the waiting change with one or both codes ("" for a code not
+   * entered). `newEmail`, the address the change is to, tells a completed
+   * change ("done", result.complete) from one that ended ("not_done",
+   * result.error.code "no_change").
+   */
+  authEmailChangeConfirmAndRecheck(currentCode: string, newCode: string, newEmail: string): Promise<AuthEmailChangeConfirmRecheck>;
+  /** The account's waiting email change. */
+  authEmailChangeStatus(): Promise<any>;
+  /** End the waiting email change; its codes stop working. */
+  authEmailChangeCancel(): Promise<any>;
+  /** Email the code that confirms the payout wallet's disconnect; a new code replaces the last one. */
+  snWalletDisconnectCode(): Promise<any>;
+  /**
+   * Disconnect the payout wallet with the emailed code. Never rejects for a
+   * failed call: when its answer was lost the sdk reads the wallets, and
+   * `outcome` is "done" when none is left to disconnect.
+   */
+  snWalletDisconnectAndRecheck(code: string): Promise<SnWalletDisconnectRecheck>;
 }
+
+/** What a re-checked account change did (sdk RecheckOutcome*). */
+export type RecheckOutcome = "done" | "not_done" | "outcome_unknown";
+
+/** The fields every re-check carries besides its result, through their json tags. */
+export interface Recheck<R> {
+  outcome: RecheckOutcome;
+  /** the server's answer, or what the re-check found; absent when there is neither */
+  result?: R;
+  /** the call's own failure, absent when the server answered */
+  error_kind?: ApiErrorKind;
+  /** the wait the server asked for, in milliseconds */
+  retry_after_millis?: number;
+}
+
+export type AuthEmailChangeRecheck = Recheck<{
+  current_email?: string;
+  new_email?: string;
+  expires_at_millis?: number;
+  error?: { code: string; message: string; retry_after_seconds?: number };
+}>;
+
+export type AuthEmailChangeConfirmRecheck = Recheck<{
+  current_confirmed: boolean;
+  new_confirmed: boolean;
+  complete: boolean;
+  email?: string;
+  other_sessions_signed_out?: boolean;
+  error?: { code: string; message: string; retry_after_seconds?: number };
+}>;
+
+export type SnWalletDisconnectRecheck = Recheck<{
+  disconnected: boolean;
+  error?: { code: string; message: string; retry_after_seconds?: number };
+}>;
 
 export interface PriceEquivalent {
   monthly_equivalent: number;

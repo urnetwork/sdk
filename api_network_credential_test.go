@@ -123,6 +123,9 @@ func apiCredentialCases() []apiCredentialCase {
 				api.AuthVerifySend(&AuthVerifySendArgs{}, cb)
 			})
 		}},
+		{"GetSignInMethods", "GET /auth/sign-in-methods", "/auth/sign-in-methods", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*SignInMethodsResult]) { api.GetSignInMethods(cb) })
+		}},
 		{"NetworkCheck", "POST /auth/network-check", "/auth/network-check", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkCheckResult]) { api.NetworkCheck(&NetworkCheckArgs{}, cb) })
 		}},
@@ -142,6 +145,13 @@ func apiCredentialCases() []apiCredentialCase {
 		{"FindProviderLocations", "POST /network/find-provider-locations", "/network/find-provider-locations", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*FindLocationsResult]) {
 				api.FindProviderLocations(&FindLocationsArgs{}, cb)
+			})
+		}},
+		// public on the server (route_authz.go: an aggregate of carriers with at
+		// least five providers in a location), as the provider location routes
+		{"FindProviderCarriers", "POST /network/find-provider-carriers", "/network/find-provider-carriers", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*FindProviderCarriersResult]) {
+				api.FindProviderCarriers(&FindProviderCarriersArgs{}, cb)
 			})
 		}},
 		{"FindProviders2", "POST /network/find-providers2", "/network/find-providers2", sendsCurrent, func(ctx context.Context, api *Api) error {
@@ -307,6 +317,28 @@ func apiCredentialCases() []apiCredentialCase {
 				api.SubscriptionDetails(SubscriptionDetailsCallback(cb))
 			})
 		}},
+		{
+			name:  "EarlyAccessRequest",
+			route: "POST /early-access/request",
+			path:  "/early-access/request",
+			sends: sendsNetwork,
+			call: func(ctx context.Context, api *Api) error {
+				return awaitApiCall(func(cb connect.ApiCallback[*EarlyAccessResult]) {
+					api.EarlyAccessRequest(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, cb)
+				})
+			},
+		},
+		{
+			name:  "EarlyAccessLeave",
+			route: "POST /early-access/leave",
+			path:  "/early-access/leave",
+			sends: sendsNetwork,
+			call: func(ctx context.Context, api *Api) error {
+				return awaitApiCall(func(cb connect.ApiCallback[*EarlyAccessResult]) {
+					api.EarlyAccessLeave(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, cb)
+				})
+			},
+		},
 		{"SubscriptionBalance", "GET /subscription/balance", "/subscription/balance", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionBalanceResult]) { api.SubscriptionBalance(cb) })
 		}},
@@ -453,6 +485,11 @@ func apiCredentialCases() []apiCredentialCase {
 				api.ClientEventsSend(&ClientEventsSendArgs{}, cb)
 			})
 		}},
+		// a crash or hang report the user chose to send
+		// (crash_report_view_controller.go): a Client route on the server
+		{"sendCrashReport", "POST /client/crash-reports", "/client/crash-reports", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return api.sendCrashReport(ctx, []byte("{}"))
+		}},
 		{"AccountEpochs", "GET /account/epochs", "/account/epochs", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AccountEpochsResult]) { api.AccountEpochs(cb) })
 		}},
@@ -510,6 +547,35 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"RotateProxyExitSync", "POST /network/proxy/rotate-exit", "/network/proxy/rotate-exit", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.RotateProxyExitSync(&RotateProxyExitArgs{})
+			return err
+		}},
+		// so does giving a WireGuard proxy a new config
+		{"CreateProxyWgConfig", "POST /network/proxy/wg-config", "/network/proxy/wg-config", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*CreateProxyWgConfigResult]) {
+				api.CreateProxyWgConfig(&CreateProxyWgConfigArgs{}, cb)
+			})
+		}},
+		{"CreateProxyWgConfigSync", "POST /network/proxy/wg-config", "/network/proxy/wg-config", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.CreateProxyWgConfigSync(&CreateProxyWgConfigArgs{})
+			return err
+		}},
+		// and giving a proxy a new OpenVPN profile, or revoking its profiles
+		{"CreateProxyOpenVpnProfile", "POST /network/proxy/openvpn-profile", "/network/proxy/openvpn-profile", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*CreateProxyOpenVpnProfileResult]) {
+				api.CreateProxyOpenVpnProfile(&CreateProxyOpenVpnProfileArgs{}, cb)
+			})
+		}},
+		{"CreateProxyOpenVpnProfileSync", "POST /network/proxy/openvpn-profile", "/network/proxy/openvpn-profile", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.CreateProxyOpenVpnProfileSync(&CreateProxyOpenVpnProfileArgs{})
+			return err
+		}},
+		{"RevokeProxyOpenVpnProfiles", "POST /network/proxy/openvpn-profile/revoke", "/network/proxy/openvpn-profile/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*RevokeProxyOpenVpnProfilesResult]) {
+				api.RevokeProxyOpenVpnProfiles(&RevokeProxyOpenVpnProfilesArgs{}, cb)
+			})
+		}},
+		{"RevokeProxyOpenVpnProfilesSync", "POST /network/proxy/openvpn-profile/revoke", "/network/proxy/openvpn-profile/revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.RevokeProxyOpenVpnProfilesSync(&RevokeProxyOpenVpnProfilesArgs{})
 			return err
 		}},
 
@@ -660,6 +726,9 @@ func apiCredentialCases() []apiCredentialCase {
 		{"GetNetworkClients", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*NetworkClientsResult]) { api.GetNetworkClients(cb) })
 		}},
+		{"GetNetworkClient", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*NetworkClientsResult]) { api.GetNetworkClient(NewId(), cb) })
+		}},
 		{"GetNetworkUser", "GET /network/user", "/network/user", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*GetNetworkUserResult]) { api.GetNetworkUser(cb) })
 		}},
@@ -689,6 +758,14 @@ func apiCredentialCases() []apiCredentialCase {
 		{"AccountPreferencesUpdate", "POST /preferences/set-preferences", "/preferences/set-preferences", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AccountPreferencesSetResult]) {
 				api.AccountPreferencesUpdate(&AccountPreferencesSetArgs{}, cb)
+			})
+		}},
+		{"EpochEarningsEmailGet", "GET /preferences/epoch-earnings-email", "/preferences/epoch-earnings-email", sendsCurrent, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*EpochEarningsEmailResult]) { api.EpochEarningsEmailGet(cb) })
+		}},
+		{"EpochEarningsEmailUpdate", "POST /preferences/set-epoch-earnings-email", "/preferences/set-epoch-earnings-email", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*EpochEarningsEmailSetResult]) {
+				api.EpochEarningsEmailUpdate(&EpochEarningsEmailSetArgs{}, cb)
 			})
 		}},
 		{"StripeCreateCustomerPortal", "POST /stripe/customer-portal", "/stripe/customer-portal", sendsNetwork, func(ctx context.Context, api *Api) error {
@@ -806,6 +883,17 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"teamNetworkSwitch", "POST /auth/network-switch", "/auth/network-switch", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamNetworkSwitch(ctx, []byte("{}"))
+			return err
+		}},
+		// AN-12's two Network only reads (server api/route_authz.go): the person's own networks for A3's switcher and
+		// the team's settings, which SidecarTeam reads with the network credential its call captured
+		// (apiTeamMemberSession) and never the client token
+		{"teamNetworksFor", "GET /account/networks", "/account/networks", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamNetworksFor(ctx, api.captureTeamMemberSession())
+			return err
+		}},
+		{"teamSettingsFor", "GET /network/team-settings", "/network/team-settings", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSettingsFor(ctx, api.captureTeamMemberSession())
 			return err
 		}},
 		{"teamMembers", "GET /network/members", "/network/members", sendsNetwork, func(ctx context.Context, api *Api) error {
@@ -1043,7 +1131,10 @@ func TestEveryApiCallSendsTheCredentialItsRouteNeeds(t *testing.T) {
 
 // A device that an embed backend provisioned holds only its client token. No
 // admin call is sent at all: each fails with ErrNetworkCredentialRequired and
-// never falls back to the client token. Every other call works as before.
+// never falls back to the client token. A keyed call fails with the refusal as
+// it is: nothing was sent, so its operation neither retries it as an unknown
+// outcome nor reports a call that may have taken effect. Every other call
+// works as before.
 func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 	ctx, api, requests := newCredentialRecordingApi(t)
 	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "embed")
@@ -1058,6 +1149,9 @@ func TestAdminCallsAreRefusedWithoutTheNetworkCredential(t *testing.T) {
 			if c.sends == sendsNetwork {
 				if !errors.Is(err, ErrNetworkCredentialRequired) {
 					t.Fatalf("err = %v, want ErrNetworkCredentialRequired", err)
+				}
+				if errors.Is(err, connect.ErrIdempotentOperationFailed) {
+					t.Fatalf("the refusal before sending was reported as an operation that may have taken effect: %v", err)
 				}
 				if !strings.Contains(err.Error(), method+" "+c.path) {
 					t.Fatalf("the refusal does not name the route: %v", err)

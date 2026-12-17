@@ -1,6 +1,11 @@
 use sha2::{Digest, Sha256};
 use std::{env, fs, io::Read, path::PathBuf};
 
+/// Lower-case hex, as the manifest records digests.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=native/manifest.json");
     println!("cargo:rerun-if-env-changed=SDK_RUST_NATIVE_CACHE");
@@ -40,7 +45,7 @@ fn main() {
             .read_to_end(&mut bytes).expect("read pinned runtime");
         bytes
     };
-    assert_eq!(format!("{:x}", Sha256::digest(&bytes)), entry["archive_sha256"].as_str().unwrap(),
+    assert_eq!(hex(&Sha256::digest(&bytes)), entry["archive_sha256"].as_str().unwrap(),
         "URnetwork runtime archive checksum mismatch");
     fs::write(output.join("runtime.gz"), bytes).unwrap();
     let code = format!(

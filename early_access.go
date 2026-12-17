@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,8 @@ const (
 // The server's states for a network on a program's list
 // (EarlyAccessProgram.State).
 const (
+	EarlyAccessStateOut        = "out"
+	EarlyAccessStateGuest      = "guest"
 	EarlyAccessStateWaitlisted = "waitlisted"
 	EarlyAccessStateAdmitted   = "admitted"
 )
@@ -70,7 +73,10 @@ const (
 const (
 	// guest accounts cannot ask for the beta; the app shows the guest state
 	// and asks the person to create an account (Q18)
-	EarlyAccessErrorGuest = "guest"
+	EarlyAccessErrorGuest          = "guest"
+	EarlyAccessErrorClosed         = "closed"
+	EarlyAccessErrorRateLimited    = "rate_limited"
+	EarlyAccessErrorNotSignInToken = "not_sign_in_token"
 )
 
 // A request or leave call without a program, refused before any request.
@@ -90,13 +96,12 @@ type EarlyAccessLinks struct {
 type EarlyAccessProgram struct {
 	// the key it came under (not on the wire inside the entry)
 	Program string `json:"-"`
-	// EarlyAccessStateWaitlisted or EarlyAccessStateAdmitted; "" when the
-	// network has not asked
+	// One of the EarlyAccessState values. An older server can omit out.
 	State string `json:"state,omitempty"`
 	// when the network asked, RFC 3339
 	RequestTime string `json:"request_time,omitempty"`
 	// adding people is paused, and why (an EarlyAccessPauseReason* key)
-	Paused      bool   `json:"paused,omitempty"`
+	Paused      bool   `json:"paused"`
 	PauseReason string `json:"pause_reason,omitempty"`
 	// while waitlisted only (SB-3): the network's place in the daily job's
 	// first-come order, 1 at the front, and how many are waiting. Real counts,
@@ -113,6 +118,7 @@ type EarlyAccessProgramList struct {
 	exportedList[*EarlyAccessProgram]
 }
 
+// An empty list for the program entries in a balance answer.
 func NewEarlyAccessProgramList() *EarlyAccessProgramList {
 	return &EarlyAccessProgramList{
 		exportedList: *newExportedList[*EarlyAccessProgram](),
@@ -130,19 +136,20 @@ func (self *EarlyAccessProgramList) ForProgram(program string) *EarlyAccessProgr
 	return nil
 }
 
+// Keep only non-null program entries, in stable program order.
 func (self *EarlyAccessProgramList) UnmarshalJSON(b []byte) error {
-	var byProgram map[string]*EarlyAccessProgram
-	if err := json.Unmarshal(b, &byProgram); err != nil {
+	var programEntries map[string]*EarlyAccessProgram
+	if err := json.Unmarshal(b, &programEntries); err != nil {
 		return err
 	}
 	self.values = nil
-	programs := make([]string, 0, len(byProgram))
-	for program := range byProgram {
+	programs := make([]string, 0, len(programEntries))
+	for program := range programEntries {
 		programs = append(programs, program)
 	}
 	sortStrings(programs)
 	for _, program := range programs {
-		p := byProgram[program]
+		p := programEntries[program]
 		if p == nil {
 			continue
 		}
@@ -155,13 +162,13 @@ func (self *EarlyAccessProgramList) UnmarshalJSON(b []byte) error {
 // Keeps the wire shape (an object keyed by program), which is
 // what the web reads.
 func (self *EarlyAccessProgramList) MarshalJSON() ([]byte, error) {
-	byProgram := map[string]*EarlyAccessProgram{}
+	programEntries := map[string]*EarlyAccessProgram{}
 	for _, p := range self.values {
 		if p != nil {
-			byProgram[p.Program] = p
+			programEntries[p.Program] = p
 		}
 	}
-	return json.Marshal(byProgram)
+	return json.Marshal(programEntries)
 }
 
 // What an app shows for a program, built from one plan read. It only ever
@@ -169,6 +176,8 @@ func (self *EarlyAccessProgramList) MarshalJSON() ([]byte, error) {
 // addresses, the place in line only while waitlisted, a pause reason only from
 // the closed set.
 type EarlyAccessSnapshot struct {
+	// A controller advances this whenever its snapshot changes.
+	Version int64  `json:"version"`
 	Program string `json:"program"`
 	// one of the EarlyAccessView* values
 	View string `json:"view"`
@@ -176,7 +185,7 @@ type EarlyAccessSnapshot struct {
 	Offered bool `json:"offered"`
 	// the account is a guest, which cannot ask (Q18)
 	Guest bool `json:"guest"`
-	// the server's state, "" when the network has not asked
+	// The server's state, "" when no known state is present.
 	State string `json:"state"`
 	// RFC 3339, "" when not on the list
 	RequestTime string `json:"request_time"`
@@ -199,6 +208,13 @@ type EarlyAccessSnapshot struct {
 // SubscriptionBalanceViewController.GetEarlyAccess, which takes both from the
 // controller's last read.
 func NewEarlyAccessSnapshot(program string, result *SubscriptionBalanceResult, guest bool) *EarlyAccessSnapshot {
+	snapshot := newEarlyAccessSnapshot(program, result, guest)
+	snapshot.Version = 1
+	return snapshot
+}
+
+// Build the value before its producer assigns the next version.
+func newEarlyAccessSnapshot(program string, result *SubscriptionBalanceResult, guest bool) *EarlyAccessSnapshot {
 	snapshot := &EarlyAccessSnapshot{
 		Program: program,
 		View:    EarlyAccessViewHidden,
@@ -212,6 +228,13 @@ func NewEarlyAccessSnapshot(program string, result *SubscriptionBalanceResult, g
 		return snapshot
 	}
 	snapshot.Offered = true
+	// A guest may never see a stale admission, links or another account's place.
+	if guest || result.Guest || entry.State == EarlyAccessStateGuest {
+		snapshot.Guest = true
+		snapshot.State = EarlyAccessStateGuest
+		snapshot.View = EarlyAccessViewGuest
+		return snapshot
+	}
 	snapshot.State = entry.State
 	snapshot.Paused = entry.Paused
 	if entry.Paused {
@@ -238,14 +261,12 @@ func NewEarlyAccessSnapshot(program string, result *SubscriptionBalanceResult, g
 		if 0 < entry.Waiting {
 			snapshot.Waiting = entry.Waiting
 		}
+	case EarlyAccessStateOut:
+		snapshot.View = EarlyAccessViewRequest
 	default:
-		// not on the list, or a state this sdk does not know: never admitted
+		// An omitted or unfamiliar state grants no access.
 		snapshot.State = ""
-		if guest {
-			snapshot.View = EarlyAccessViewGuest
-		} else {
-			snapshot.View = EarlyAccessViewRequest
-		}
+		snapshot.View = EarlyAccessViewRequest
 	}
 	return snapshot
 }
@@ -267,7 +288,7 @@ func earlyAccessLink(link string) string {
 		return ""
 	}
 	parsed, err := url.Parse(link)
-	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil {
 		return ""
 	}
 	return link
@@ -350,10 +371,11 @@ func (self *SubscriptionBalanceResult) EarlyAccessProgram(program string) *Early
 // EarlyAccessViewHidden.
 func (self *SubscriptionBalanceViewController) GetEarlyAccess(program string) *EarlyAccessSnapshot {
 	self.stateLock.Lock()
-	result := self.lastResult
+	defer self.stateLock.Unlock()
 	guest := self.jwtGuest || (self.loaded && self.serverGuest)
-	self.stateLock.Unlock()
-	return NewEarlyAccessSnapshot(program, result, guest)
+	snapshot := newEarlyAccessSnapshot(program, self.lastResult, guest)
+	snapshot.Version = self.earlyAccessVersions.of(snapshot)
+	return snapshot
 }
 
 // Asks for program's beta and, once the server takes it,
@@ -369,6 +391,7 @@ func (self *SubscriptionBalanceViewController) LeaveEarlyAccess(program string, 
 	self.api.EarlyAccessLeave(&EarlyAccessArgs{Program: program}, self.refreshAfterEarlyAccess(callback))
 }
 
+// Only an accepted action requires a fresh plan.
 func (self *SubscriptionBalanceViewController) refreshAfterEarlyAccess(callback EarlyAccessCallback) EarlyAccessCallback {
 	return connect.NewApiCallback[*EarlyAccessResult](func(result *EarlyAccessResult, err error) {
 		if err == nil && result != nil && result.Error == nil {
@@ -382,14 +405,15 @@ func (self *SubscriptionBalanceViewController) refreshAfterEarlyAccess(callback 
 
 // ----- the request and leave calls -----
 
+// Both actions take only the program key.
 type EarlyAccessArgs struct {
 	// the program, EarlyAccessProgramSidecar
 	Program string `json:"program"`
 }
 
+// An application refusal delivered in a successful response.
 type EarlyAccessError struct {
-	// one of the EarlyAccessError* values when the server names one; "" for
-	// the other refusals (an unknown or closed program, the action limit)
+	// One of the EarlyAccessError values for a recognized refusal.
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
 }
@@ -399,6 +423,7 @@ func (self *EarlyAccessError) IsGuest() bool {
 	return self.Code == EarlyAccessErrorGuest
 }
 
+// The server returns an empty object for an accepted request or leave.
 type EarlyAccessResult struct {
 	// set when the server refused; nil when it took the call
 	Error *EarlyAccessError `json:"error,omitempty"`
@@ -409,36 +434,60 @@ func (self *EarlyAccessResult) IsGuestRefusal() bool {
 	return self.Error != nil && self.Error.IsGuest()
 }
 
+// Receives either the server answer or a transport failure.
 type EarlyAccessCallback connect.ApiCallback[*EarlyAccessResult]
 
 // Puts the signed-in network on program's waitlist
 // (POST /early-access/request). A guest is refused with
 // EarlyAccessErrorGuest. The state shows at the next plan read.
 func (self *Api) EarlyAccessRequest(args *EarlyAccessArgs, callback EarlyAccessCallback) {
-	self.earlyAccessPost("request", args, callback)
+	self.earlyAccessPost("/early-access/request", args, callback)
 }
 
 // Takes the signed-in network off program's waitlist or out of its beta (POST
 // /early-access/leave). Asking again later joins at the end of the list (Q19).
 func (self *Api) EarlyAccessLeave(args *EarlyAccessArgs, callback EarlyAccessCallback) {
-	self.earlyAccessPost("leave", args, callback)
+	self.earlyAccessPost("/early-access/leave", args, callback)
 }
 
-func (self *Api) earlyAccessPost(action string, args *EarlyAccessArgs, callback EarlyAccessCallback) {
-	if args == nil || strings.TrimSpace(args.Program) == "" {
-		go connect.HandleError(func() { callback.Result(nil, ErrEarlyAccessProgramRequired) })
-		return
+// One tap is one operation. Retries share its key and cannot cross a
+// sign-in, even if a second login has the same network id.
+func (self *Api) earlyAccessPost(path string, args *EarlyAccessArgs, callback EarlyAccessCallback) {
+	var body EarlyAccessArgs
+	if args != nil {
+		body.Program = strings.TrimSpace(args.Program)
 	}
-	body := EarlyAccessArgs{Program: strings.TrimSpace(args.Program)}
-	go connect.HandleError(func() {
+	target := self.captureNetworkTarget()
+	runAsyncApiRequest[*EarlyAccessResult](callback, func(callback connect.ApiCallback[*EarlyAccessResult]) {
+		if body.Program == "" {
+			callback.Result(nil, ErrEarlyAccessProgramRequired)
+			return
+		}
+		admit := func(ctx context.Context) error {
+			if err := ctx.Err(); err != nil {
+				return &connect.RequestNotSentError{Err: err}
+			}
+			if !self.networkTargetCurrent(target) {
+				return &connect.RequestNotSentError{Err: fmt.Errorf("%w: POST %s", ErrNetworkCredentialRequired, path)}
+			}
+			return nil
+		}
+		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
+		post := operation.HttpPostRaw(self.getHttpPostRawWithAdmission(admit, target.generation))
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			self.getHttpPostRaw(),
-			fmt.Sprintf("%s/early-access/%s", self.apiUrl, action),
+			post,
+			strings.TrimRight(self.apiUrl, "/")+path,
 			&body,
-			self.GetByJwt(),
+			target.byJwt,
 			&EarlyAccessResult{},
-			callback,
+			connect.NewApiCallback[*EarlyAccessResult](func(result *EarlyAccessResult, err error) {
+				if err == nil && !self.networkTargetCurrent(target) {
+					callback.Result(nil, ErrNetworkCredentialRequired)
+					return
+				}
+				callback.Result(result, err)
+			}),
 		)
 	})
 }

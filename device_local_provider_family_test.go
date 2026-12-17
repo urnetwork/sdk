@@ -414,7 +414,9 @@ func TestDeviceRemoteProviderFamilyTransportStatus(t *testing.T) {
 	if !localStatus.HasIpv4 || !localStatus.HasIpv6 {
 		t.Fatalf("local status = %+v, want both pins", *localStatus)
 	}
-	remoteStatus := deviceRemote.GetProviderFamilyTransportStatus()
+	// once the getter's read in the background lands
+	// (device_remote_getter_read.go)
+	remoteStatus := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderFamilyTransportStatus)
 	if remoteStatus.HasIpv4 != localStatus.HasIpv4 || remoteStatus.HasIpv6 != localStatus.HasIpv6 {
 		t.Fatalf("remote status = %+v, local = %+v", *remoteStatus, *localStatus)
 	}

@@ -1,0 +1,15 @@
+// Code written by sdk/build/cmd/gobind. DO NOT EDIT.
+
+package main
+
+import "C"
+
+import glog "GLOG_IMPORT_PATH"
+
+// callbackExceptionThrown logs the stack of an exception a Java callback threw
+// on a thread of Go's (seq_android.c, go_seq_take_callback_exception).
+//
+//export callbackExceptionThrown
+func callbackExceptionThrown(stack *C.char) {
+	glog.Errorf("[callback]a callback threw: %s", C.GoString(stack))
+}

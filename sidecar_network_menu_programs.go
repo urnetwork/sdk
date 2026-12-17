@@ -12,7 +12,9 @@ package sdk
 // (sidecarNetworkMenuProgramsSource, through
 // Api.OpenNetworkMenuViewControllerWithSidecar): one read of the list's All
 // part with each program's v1 status object, on the local core or over ur
-// daemon's program.list, and Subscribe("") as the change signal.
+// daemon's program.list, and Subscribe("") as the change signal. It reads the
+// sidecar module's program types, so it is a sidecar-role file
+// (TestSdkImportsTheSidecarModuleByRole).
 
 import (
 	"cmp"

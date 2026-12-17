@@ -121,6 +121,9 @@ var messagingBoundaryLegs = []messagingBoundaryLeg{
 	{name: "gomobile macos/amd64 extension binding step", moduleDirectory: ".", environment: []string{"GOOS=ios", "GOARCH=amd64", "CGO_ENABLED=1"}, tags: "sdk_mobile_bind,ios_extension,macos", patterns: []string{"."}, mustContain: "github.com/urnetwork/sdk"},
 	{name: "gomobile macos/amd64 extension compile", moduleDirectory: ".", environment: []string{"GOOS=darwin", "GOARCH=amd64", "CGO_ENABLED=1"}, tags: "sdk_mobile_bind,ios_extension", patterns: []string{"."}, mustContain: "github.com/urnetwork/sdk"},
 	{name: "build tools linux/amd64", moduleDirectory: "build", environment: []string{"GOOS=linux", "GOARCH=amd64"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk"},
+	// the generator of the connection region order's table (connection_region_order.go), the one
+	// module that links the collation, which no shipped build does
+	{name: "region order tool linux/amd64", moduleDirectory: "tools/regionorder", environment: []string{"GOOS=linux", "GOARCH=amd64"}, test: true, patterns: []string{"./..."}, mustContain: "github.com/urnetwork/sdk/tools/regionorder"},
 }
 
 // The file holding the gomobile binds the gomobile rows answer to, from the repository root.

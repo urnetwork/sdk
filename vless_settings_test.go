@@ -242,8 +242,8 @@ func TestNetworkSpaceSetVlessSettings(t *testing.T) {
 	}
 }
 
-// Saving an unchanged form stops before the manager, which would otherwise
-// produce a new space generation.
+// Saving an unchanged form stops before the manager, and writes and reports
+// nothing.
 func TestNetworkSpaceSetVlessSettingsUnchanged(t *testing.T) {
 	networkSpaceManager := NewNetworkSpaceManagerNoStorage()
 	t.Cleanup(networkSpaceManager.Close)

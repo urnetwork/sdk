@@ -149,6 +149,10 @@ var sdkApiUrlsPlannedOnServer = map[string]bool{
 	"/auth/email-change/confirm": true,
 	"/auth/email-change/cancel":  true,
 	"/auth/microsoft/start":      true,
+	// the sign-in methods and Sign in with X, on server branches until they
+	// deploy (2026-12-06)
+	"/auth/sign-in-methods": true,
+	"/auth/x/start":         true,
 }
 
 // Urls the sdk calls, or lists in apiAdminRouteAccess, that server's main

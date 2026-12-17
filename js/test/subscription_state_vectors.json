@@ -8,7 +8,10 @@
     "want": {
       "payment_failed": null,
       "trial": null,
-      "trial_known": false
+      "trial_known": false,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -22,7 +25,10 @@
     "want": {
       "payment_failed": null,
       "trial": null,
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -57,7 +63,10 @@
         "crypto_offered": true
       },
       "trial": null,
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -92,7 +101,10 @@
         "crypto_offered": false
       },
       "trial": null,
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -120,7 +132,10 @@
         "crypto_offered": false
       },
       "trial": null,
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -179,7 +194,10 @@
         "price_currency": "USD",
         "message_key": "trial_status_then_yearly"
       },
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -198,7 +216,10 @@
     "want": {
       "payment_failed": null,
       "trial": null,
-      "trial_known": false
+      "trial_known": false,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -250,7 +271,10 @@
         "price_currency": "JPY",
         "message_key": "trial_status_then_monthly"
       },
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -298,7 +322,10 @@
         "price_currency": "",
         "message_key": "trial_status_renews"
       },
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -350,7 +377,10 @@
         "price_currency": "USD",
         "message_key": "trial_status_no_renew"
       },
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -402,7 +432,10 @@
         "price_currency": "EUR",
         "message_key": "trial_status_no_renew"
       },
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -454,7 +487,10 @@
         "price_currency": "USD",
         "message_key": "trial_status_then_yearly"
       },
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -497,7 +533,10 @@
     "want": {
       "payment_failed": null,
       "trial": null,
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -535,7 +574,10 @@
     "want": {
       "payment_failed": null,
       "trial": null,
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   },
   {
@@ -599,7 +641,1588 @@
         "price_currency": "USD",
         "message_key": "trial_status_then_yearly"
       },
-      "trial_known": true
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a gift year 10 days from its end shows the banner, and its one notification is due",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "gift",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": true
+    }
+  },
+  {
+    "name": "pro ending: a gift year 20 days from its end is known, not shown yet",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-01-04T00:00:00Z",
+          "end_time": "2027-01-04T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "gift",
+        "end_time_millis": 1799020800000,
+        "notice_time_millis": 1797811200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a gift year beside a renewing store subscription: Pro does not end, whichever ends first",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "stripe",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-20T00:00:00Z",
+          "end_time": "2026-12-20T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false
+        },
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a renewing window that already ended holds nothing back",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-01T00:00:00Z",
+          "end_time": "2026-12-01T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false
+        },
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "gift",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": true
+    }
+  },
+  {
+    "name": "pro ending: renewal unknown on a store (its lookup failed) counts as renewing, beside a gift year",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-20T00:00:00Z",
+          "end_time": "2026-12-20T00:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false
+        },
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: gamma with renewal unknown counts as renewing",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gamma",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gamma",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gamma",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": null,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: gamma with renewal off is a store year that ends, with its notification",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gamma",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gamma",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gamma",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "gamma",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": true
+    }
+  },
+  {
+    "name": "pro ending: a Stripe year set to cancel at period end ends, with its notification",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "stripe",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": true,
+          "cancel_at_period_end": true,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "stripe",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": true
+    }
+  },
+  {
+    "name": "pro ending: the c abi's json with auto_renew_known false is an unknown renewal: renewing",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "google",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "google",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "google",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "auto_renew_known": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: an App Store family member's Pro renews with the organizer's (the server answers no renewal)",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "apple_family",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "apple_family",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple_family",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a monthly window with renewal off is not a year",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "stripe",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "stripe",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-11-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a store's free trial with renewal off has the trial's status line, not a Pro ending",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "apple",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "apple",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2026-12-06T00:00:00Z",
+          "end_time": "2026-12-20T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "trial": {
+            "end_time": "2026-12-20T00:00:00Z",
+            "price": {
+              "amount_micros": 39990000,
+              "currency": "USD"
+            }
+          }
+        },
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": {
+        "store": "apple",
+        "cadence": "yearly",
+        "end_time_millis": 1797724800000,
+        "renews": false,
+        "has_price": true,
+        "price_amount_micros": 39990000,
+        "price_currency": "USD",
+        "message_key": "trial_status_no_renew"
+      },
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a store subscription whose cadence is not known is not taken for a year",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "apple",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "apple",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "apple",
+          "plan": "supporter",
+          "cadence": "",
+          "start_time": "2026-09-01T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a manual grant with no cadence is a year, with its notification",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "manual",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "manual",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "manual",
+          "plan": "supporter",
+          "cadence": "",
+          "start_time": "2026-09-01T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "manual",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": true
+    }
+  },
+  {
+    "name": "pro ending: an x402 window shows the banner but never a notification",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "x402",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "x402",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "x402",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "x402",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": false
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a coin year in its grace, 10 days to its end: the banner, never a notification",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "solana",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "solana",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "solana",
+        "asset": "usdc_solana",
+        "term_end_time": "2026-11-25T00:00:00Z",
+        "grace_end_time": "2026-12-25T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-11-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "usdc_solana"
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "solana",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": true,
+        "notification_allowed": false
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a coin year is never prompted before its paid term ends",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "zcash",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "zcash",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "zcash",
+        "asset": "zec",
+        "term_end_time": "2026-12-20T00:00:00Z",
+        "grace_end_time": "2026-12-25T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "zcash",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-20T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "zec"
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "zcash",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1797724800000,
+        "crypto": true,
+        "notification_allowed": false
+      },
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a coin year is prompted once its paid term has ended",
+    "now": "2026-12-21T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "zcash",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "zcash",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "zcash",
+        "asset": "zec",
+        "term_end_time": "2026-12-20T00:00:00Z",
+        "grace_end_time": "2026-12-25T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "zcash",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-20T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "zec"
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "zcash",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1797724800000,
+        "crypto": true,
+        "notification_allowed": false
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a coin year without its crypto term on the balance is never prompted",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "solana",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "solana",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-11-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "usdc_solana"
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a crypto term of another window does not prompt this one",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "solana",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "solana",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "solana",
+        "asset": "usdc_solana",
+        "term_end_time": "2027-11-25T00:00:00Z",
+        "grace_end_time": "2027-12-25T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-11-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "usdc_solana"
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: where the crypto term's own notice is on the screen, the banner gives way",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "solana",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "solana",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "solana",
+        "asset": "usdc_solana",
+        "term_end_time": "2026-11-25T00:00:00Z",
+        "grace_end_time": "2026-12-25T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-11-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "usdc_solana"
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "solana",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": true,
+        "notification_allowed": false
+      },
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    },
+    "crypto_term_notice_on_screen": true
+  },
+  {
+    "name": "pro ending: a gift year that ends after a coin year decides, with its notification",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "solana",
+        "asset": "usdc_solana",
+        "term_end_time": "2026-11-20T00:00:00Z",
+        "grace_end_time": "2026-12-20T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-11-20T00:00:00Z",
+          "end_time": "2026-12-20T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "usdc_solana"
+        },
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "gift",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": true
+    }
+  },
+  {
+    "name": "pro ending: a coin year that ends after a gift year decides: no notification",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "solana",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "solana",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "solana",
+        "asset": "usdc_solana",
+        "term_end_time": "2026-11-25T00:00:00Z",
+        "grace_end_time": "2026-12-25T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-20T00:00:00Z",
+          "end_time": "2026-12-20T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        },
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-11-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "usdc_solana"
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "solana",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": true,
+        "notification_allowed": false
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: on a tie the year not paid in a coin decides",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "solana",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "solana",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "solana",
+        "asset": "usdc_solana",
+        "term_end_time": "2026-11-25T00:00:00Z",
+        "grace_end_time": "2026-12-25T00:00:00Z"
+      }
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "solana",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-11-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false,
+          "crypto_asset": "usdc_solana"
+        },
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": {
+        "store": "gift",
+        "end_time_millis": 1798156800000,
+        "notice_time_millis": 1796947200000,
+        "crypto": false,
+        "notification_allowed": true
+      },
+      "pro_ending_banner_shows": true,
+      "pro_ending_notification_due": true
+    }
+  },
+  {
+    "name": "pro ending: a monthly window that ends after a gift year: no notice",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-20T00:00:00Z",
+          "end_time": "2026-12-20T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        },
+        {
+          "store": "stripe",
+          "plan": "supporter",
+          "cadence": "monthly",
+          "start_time": "2026-11-28T00:00:00Z",
+          "end_time": "2026-12-28T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": true,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": true,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a window whose end is not known leaves the end of Pro unknown",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "not a time",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        },
+        {
+          "store": "manual",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: a gift year past its end is no end",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "gift",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "gift",
+          "plan": "supporter"
+        }
+      ]
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-10T00:00:00Z",
+          "end_time": "2026-12-10T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: the details not read: no end, never one from a failed read",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z",
+      "current_subscription": {
+        "subscription_id": null,
+        "store": "solana",
+        "plan": "supporter"
+      },
+      "subscriptions": [
+        {
+          "subscription_id": null,
+          "store": "solana",
+          "plan": "supporter"
+        }
+      ],
+      "crypto_term": {
+        "market": "solana",
+        "asset": "usdc_solana",
+        "term_end_time": "2026-11-25T00:00:00Z",
+        "grace_end_time": "2026-12-25T00:00:00Z"
+      }
+    },
+    "details": null,
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": false,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
+    }
+  },
+  {
+    "name": "pro ending: no plan on the balance: older details show no end",
+    "now": "2026-12-15T00:00:00Z",
+    "crypto_pay_supported": true,
+    "balance": {
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "details": {
+      "subscriptions": [
+        {
+          "store": "gift",
+          "plan": "supporter",
+          "cadence": "yearly",
+          "start_time": "2025-12-25T00:00:00Z",
+          "end_time": "2026-12-25T00:00:00Z",
+          "auto_renew": false,
+          "cancel_at_period_end": false,
+          "can_cancel": false,
+          "manage_url": "",
+          "past_due": false
+        }
+      ],
+      "has_stripe_customer": false,
+      "update_time": "2026-12-15T00:00:00Z"
+    },
+    "want": {
+      "payment_failed": null,
+      "trial": null,
+      "trial_known": true,
+      "pro_ending": null,
+      "pro_ending_banner_shows": false,
+      "pro_ending_notification_due": false
     }
   }
 ]

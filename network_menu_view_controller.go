@@ -36,7 +36,7 @@ package sdk
 // ListenersRefreshMaxCount of them. The menu never acts: Label, Hide, Map,
 // Confirm and the disclosure stay the app's.
 //
-// The programs are D4's (network_menu_programs.go): the person's running
+// The programs are D4's (sidecar_network_menu_programs.go): the person's running
 // programs, and any that wait on them, from this device's Programs(), read at
 // each opening and at each change while open, and never while closed.
 // OpenNetworkMenuViewControllerWithSidecar sets the section from a Sidecar;
@@ -379,6 +379,9 @@ type NetworkMenuSnapshot struct {
 	Programs *NetworkMenuProgramList
 	// programs past the cap, not listed: "N more", which opens the app at T13
 	ProgramOverflowCount int
+	// the state's version: later for each change, its lists alone included
+	// (snapshot_versions.go)
+	Version int64
 }
 
 // Receives every change of the snapshot.
@@ -401,7 +404,7 @@ type networkMenuListenersSource interface {
 	addChangeCallback(changed func()) Sub
 }
 
-// The menu's Programs section (network_menu_programs.go), which reads the
+// The menu's Programs section (sidecar_network_menu_programs.go), which reads the
 // person's programs while the menu is open. Set before any opening and never
 // after.
 type networkMenuProgramsSection interface {
@@ -755,6 +758,7 @@ func (self *NetworkMenuViewController) snapshotWithLock() *NetworkMenuSnapshot {
 		ProgramsState:         programsState,
 		Programs:              programs,
 		ProgramOverflowCount:  programOverflowCount,
+		Version:               int64(self.stateVersion),
 	}
 }
 
@@ -864,15 +868,9 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.RequestTimeout)
 	defer cancel()
 	// the api sends the network credential on this route, and nothing without
-	// one (api_network_credential.go)
-	result, err := connect.HttpGetWithRawFunction(
-		ctx,
-		self.api.getHttpGetRaw(),
-		fmt.Sprintf("%s/network/clients", self.api.apiUrl),
-		self.api.GetByJwt(),
-		&NetworkClientsResult{},
-		connect.NewNoopApiCallback[*NetworkClientsResult](),
-	)
+	// one (api_network_credential.go); a page at a time, so no answer grows
+	// with the network
+	result, err := self.api.readNetworkClients(ctx, self.api.GetByJwt())
 	if err != nil && self.ctx.Err() == nil {
 		self.log.Infof("[nm]devices read failed: %s", err)
 	}

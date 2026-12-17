@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/glog"
 )
@@ -40,9 +41,10 @@ func TestGetLogDirReturnsTheDirectoryGlogWritesTo(t *testing.T) {
 }
 
 // TestSetLogDirForProcessScopesRetentionPerProcess is the reason per-process
-// subdirectories exist. clearOldLogs keeps the 4 newest files in whatever
-// directory it is handed, so two processes sharing one directory delete each
-// other's history. Under a root, each process prunes only its own.
+// subdirectories exist. clearOldLogs keeps the files of the newest processes
+// in whatever directory it is handed (logRetentionSettings), so two processes
+// sharing one directory delete each other's history. Under a root, each
+// process prunes only its own.
 func TestSetLogDirForProcessScopesRetentionPerProcess(t *testing.T) {
 	restoreTestingLogDir(t)
 
@@ -59,9 +61,12 @@ func TestSetLogDirForProcessScopesRetentionPerProcess(t *testing.T) {
 		t.Fatalf("GetLogRoot() = %q, want %q", got, root)
 	}
 
-	// six files in the extension's directory: retention keeps the newest 4
-	for i := 0; i < 6; i += 1 {
-		writeTestingLogFile(t, extensionDir, "urnetwork.host.user.log.INFO.2026083"+string(rune('0'+i))+"-000000.100")
+	// more lives in the extension's directory than retention keeps, older
+	// than this process's own file
+	maxProcessCount := defaultLogRetentionSettings().MaxProcessCount
+	start := time.Now().Add(-time.Hour)
+	for i := 0; i < maxProcessCount+6; i += 1 {
+		writeTestingLogLife(t, extensionDir, 100+i, start.Add(time.Duration(i)*time.Second), 64, "INFO")
 	}
 
 	// the app's own history must survive the extension's pruning
@@ -81,8 +86,9 @@ func TestSetLogDirForProcessScopesRetentionPerProcess(t *testing.T) {
 	// prune the extension's directory again, as its next launch would
 	clearOldLogs(extensionDir)
 
-	if got := countTestingLogFiles(t, extensionDir); got > 4 {
-		t.Fatalf("extension dir kept %d log files, want at most 4", got)
+	// the lives kept beside this process's own files
+	if got := countTestingLogFiles(t, extensionDir); got > maxProcessCount+2 {
+		t.Fatalf("extension dir kept %d log files, want at most %d", got, maxProcessCount+2)
 	}
 	if got := countTestingLogFiles(t, appDir); got != appDirCountBeforePrune {
 		t.Fatalf("app dir has %d log files, want %d (unchanged) -- the extension's pruning deleted the app's history", got, appDirCountBeforePrune)

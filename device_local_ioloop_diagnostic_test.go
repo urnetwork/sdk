@@ -44,6 +44,8 @@ type ioLoopDiagnosticNativeFixture struct {
 
 // Reuse the qualified actual route and message-pool contract. Stream EOF is used
 // only to join an unobserved closer; those cases offer exactly one synthetic byte.
+// The root reconciliation reads process-wide pool counters, so each caller
+// starts with runIsolatedLoadTest and owns its process.
 func newIoLoopDiagnosticNativeFixture(t *testing.T) *ioLoopDiagnosticNativeFixture {
 	t.Helper()
 	if !runningIsolated(t) {

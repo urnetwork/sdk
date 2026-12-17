@@ -194,7 +194,11 @@ const (
 type ContractStatus struct {
 	InsufficientBalance bool
 	NoPermission        bool
-	Premium             bool
+	// Retired, always false: it was the paid status the platform sealed into
+	// contracts, for the old idea that paid traffic earned the provider more
+	// and should be prioritized, and no contract carries it any more. It stays
+	// only because the apps still name it; drop it once they no longer do.
+	Premium bool
 }
 
 type BlockStats struct {
@@ -269,6 +273,21 @@ type BlockAction struct {
 	// what decided a blocked or locally routed action, one of the
 	// BlockActionReason values; empty for ordinary provider-routed traffic
 	Reason string
+
+	// The split rules activity row's reading of the action, set on the rows
+	// BlockActionViewController returns and false on an action read from the
+	// device itself. Fields rather than methods, so the c abi carries them.
+
+	// the URnetwork safety rules decided the action (IsSecurity): the row's
+	// "Safety rule" chip
+	SafetyRule bool
+	// the row offers "Route locally", a new local split rule with the action's
+	// host values: the safety rules blocked the action, its reason is one a
+	// route-local rule is offered for (RouteLocalOverridable), no override
+	// decided it or matched any of its hosts, and it has a host value for the
+	// rule. With the kill switch off, the default, the same traffic is routed
+	// locally already, so it is not offered.
+	OffersRouteLocal bool
 }
 
 // BlockAction reasons. The security reasons mean the URnetwork safety rules kept
@@ -308,10 +327,13 @@ func (self *BlockAction) IsSecurity() bool {
 	}
 }
 
-// RouteLocalOverridable reports whether a route-local override (a host or app
-// rule) can make the blocked traffic work outside the tunnel. BitTorrent and
-// non-public destinations are never overridable, so only the reasons that are
-// always a plain drop qualify.
+// RouteLocalOverridable reports whether the apps offer a route-local override
+// (a host or app rule) for the reason: an unrecognized encrypted protocol, or
+// a port that is not allowed. The safety rules drop that traffic rather than
+// refuse it outright: it never goes to a provider, and it is routed from the
+// device's own address with the kill switch off and blocked with it on.
+// BitTorrent and non-public destinations are refused whatever an override
+// says, and the other security reasons are not offered.
 func (self *BlockAction) RouteLocalOverridable() bool {
 	switch self.Reason {
 	case BlockActionReasonSecurityEncrypted, BlockActionReasonSecurityPort:
@@ -339,6 +361,16 @@ type PacketStats struct {
 	BlockEgressByteCount     int64
 	BlockIngressPacketCount  int64
 	BlockIngressByteCount    int64
+	// Packets the device's tunnel nat dropped, unsent, because no tun mapped
+	// their source (connect TunnelNat.Egress), by the source's family: IPv4,
+	// IPv6, and anything that is neither. A tun that sends before its Map
+	// drops everything it sends, so a count that rises reads as a fault on
+	// the device, not a provider that never answered; the device's log reports
+	// the drops too. Client stats only: zero in provider stats and in the
+	// carrier breakdown.
+	TunnelNatUnheldIpv4DropPacketCount  int64
+	TunnelNatUnheldIpv6DropPacketCount  int64
+	TunnelNatUnheldOtherDropPacketCount int64
 	// TransportStats partitions the remote totals by the physical carrier.
 	// The top-level fields remain the aggregate; local and blocked traffic are
 	// intentionally absent from the carrier breakdown.
@@ -701,6 +733,38 @@ type Device interface {
 	// coming and going
 	AddHotspotProxyStatusChangeListener(listener HotspotProxyStatusChangeListener) Sub
 
+	// GetHotspotProxyDevices is the devices on the hotspot proxy
+	// (hotspot_proxy_devices.go): the connected ones with their usage, the
+	// blocked addresses and the notify on join setting. Never nil. A device
+	// whose process attached no proxy answers none; a remote whose device
+	// process cannot be reached answers no connected device and no usage,
+	// with the blocked addresses and the setting it last knew.
+	GetHotspotProxyDevices() *HotspotProxyDevices
+
+	// on each change of the devices, and the usage about once a second while
+	// a device moves data
+	AddHotspotProxyDevicesChangeListener(listener HotspotProxyDevicesChangeListener) Sub
+
+	// each join and leave, in order
+	AddHotspotProxyDeviceEventListener(listener HotspotProxyDeviceEventListener) Sub
+
+	// closes the device's connections and blocks its address until
+	// AllowHotspotProxyDevice; dropped while the device process cannot be
+	// reached
+	DisconnectHotspotProxyDevice(deviceId string)
+
+	// lets a blocked address connect again; dropped while the device process
+	// cannot be reached
+	AllowHotspotProxyDevice(deviceId string)
+
+	// names the device at the address; an empty label removes the name.
+	// Dropped while the device process cannot be reached
+	SetHotspotProxyDeviceLabel(deviceId string, label string)
+
+	// kept in the space's local state; queued while the device process
+	// cannot be reached and replayed at the next sync
+	SetHotspotProxyNotifyOnJoin(notifyOnJoin bool)
+
 	SetOffline(offline bool)
 
 	GetOffline() bool
@@ -855,6 +919,50 @@ type Device interface {
 	// remote device once more each time it syncs with the device process
 	AddPostQuantumUnavailableChangeListener(listener PostQuantumUnavailableChangeListener) Sub
 
+	// GetExitFilterStatus is what the server said about the exit filter of the
+	// connection, the advanced settings' residential exits only and carrier
+	// (device_local_advanced.go), for the apps to show:
+	// ExitFilterStatusUpgradeRequired (offer UR Pro),
+	// ExitFilterStatusNoResidentialSupply (no residential exit for the
+	// destination right now; there is no fallback), or
+	// ExitFilterStatusCarrierUnsupported (the server does not filter by carrier
+	// yet). ExitFilterStatusNone otherwise. A remote device reads through to
+	// the device process, with the last value it answered or pushed while it
+	// cannot be reached, and none from a device process too old to have it.
+	GetExitFilterStatus() string
+
+	// fires on every change of the exit filter status, with the new value
+	AddExitFilterStatusChangeListener(listener ExitFilterStatusChangeListener) Sub
+
+	// TestConnectedProviders starts one speed check pass over the connection's
+	// exits in the background and returns how many exits it measures, 0 while
+	// disconnected (device_local_speed_check.go). The Advanced editor uses it
+	// through ProviderSpeedCheckViewController, which reads the results.
+	TestConnectedProviders() int32
+
+	// TestConnectedProvidersRun starts one speed check pass of the run runId,
+	// a positive id of the caller's, and returns the run whose pass runs: runId,
+	// or while a pass runs that pass's own run, 0 for a pass with none; -1 when
+	// none can run (device_local_speed_check.go). Each exit of the pass carries
+	// its run (Exit.TestRunId), so the caller takes only the results of its own.
+	// A remote device asks the device process; one too old to have runs starts
+	// a pass with none, answered 0.
+	TestConnectedProvidersRun(runId int64) int64
+
+	// RotateUniqueIp moves the device's unique exit to a new one in its
+	// destination, once a minute and 60 times a day
+	// (device_local_unique_exit.go). The new exit arrives as a new connection,
+	// a refusal as the exit filter status. Returns false, doing nothing, while
+	// Unique IP is not on.
+	RotateUniqueIp() bool
+
+	// StopTestingConnectedProviders stops the running speed check pass at
+	// once (device_local_speed_check.go): its pings and downloads cancel, a
+	// provider whose test completed keeps it, and one it did not complete
+	// waits again with what it had measured. Returns whether a pass was
+	// running.
+	StopTestingConnectedProviders() bool
+
 	// RetryClientLimit ends the device's client limit hold so its platform
 	// connection dials again at once, for an app whose user acted on the
 	// status's prompt: a confirmed upgrade, or a slot freed on another
@@ -903,6 +1011,20 @@ type Device interface {
 
 	// rate limited to one callback per second
 	AddExtenderStatusChangeListener(listener ExtenderStatusChangeListener) Sub
+
+	// GetAlwaysUseExtenders is the user's always use extenders setting
+	// (EXTENDER-ALWAYS.md, connect EXTENDER.md E9): on, the device reaches the
+	// platform only through extenders, never directly, and keeps trying them
+	// while none is reachable. Off by default. The device saves it with its
+	// other settings and applies it at its start, so it holds with the app
+	// closed; a remote device reads the value queued for the device, else the
+	// device's, else the last value it knew, else off.
+	GetAlwaysUseExtenders() bool
+	// SetAlwaysUseExtenders sets the always use extenders setting and applies
+	// it at once: turning it on moves every live connection to the platform
+	// onto an extender. A remote device queues it while the device cannot be
+	// reached and replays it at the next sync, as the ad blocker setting.
+	SetAlwaysUseExtenders(alwaysUseExtenders bool)
 
 	// GetExtenderProvideStatus is the provider extender role of the process
 	// the DEVICE runs in (EXTENDER.md N2, F3): whether this build carries the

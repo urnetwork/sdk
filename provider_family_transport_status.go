@@ -10,7 +10,8 @@ package sdk
 // "connected", "disabled", "sleeping" (the device has no path of that
 // family), "idle-policy" (the control family policy forbids that family),
 // "client-limit" (the platform closed the client for its network's client
-// limit and the transport holds its dials; see Device.GetClientLimitStatus).
+// limit and the transport holds its dials; see Device.GetClientLimitStatus),
+// "refused" (the transport waits out the platform's refusal of its dials).
 // "unknown" is reported when the device cannot be reached.
 //
 // Not to be confused with TransportStatus, which is the memory-budget
