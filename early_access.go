@@ -97,7 +97,9 @@ type EarlyAccessProgram struct {
 	// the key it came under (not on the wire inside the entry)
 	Program string `json:"-"`
 	// One of the EarlyAccessState values. An older server can omit out.
-	State string `json:"state,omitempty"`
+	State string `json:"state"`
+	// The configured daily admissions for this program, shared across accounts.
+	DailyAdmit int64 `json:"daily_admit"`
 	// when the network asked, RFC 3339
 	RequestTime string `json:"request_time,omitempty"`
 	// adding people is paused, and why (an EarlyAccessPauseReason* key)
@@ -187,6 +189,8 @@ type EarlyAccessSnapshot struct {
 	Guest bool `json:"guest"`
 	// The server's state, "" when no known state is present.
 	State string `json:"state"`
+	// The configured daily admissions for this program, shared across accounts.
+	DailyAdmit int64 `json:"daily_admit"`
 	// RFC 3339, "" when not on the list
 	RequestTime string `json:"request_time"`
 	Paused      bool   `json:"paused"`
@@ -228,6 +232,13 @@ func newEarlyAccessSnapshot(program string, result *SubscriptionBalanceResult, g
 		return snapshot
 	}
 	snapshot.Offered = true
+	if 0 < entry.DailyAdmit {
+		snapshot.DailyAdmit = entry.DailyAdmit
+	}
+	snapshot.Paused = entry.Paused
+	if entry.Paused {
+		snapshot.PauseReason = earlyAccessPauseReason(entry.PauseReason)
+	}
 	// A guest may never see a stale admission, links or another account's place.
 	if guest || result.Guest || entry.State == EarlyAccessStateGuest {
 		snapshot.Guest = true
@@ -236,10 +247,6 @@ func newEarlyAccessSnapshot(program string, result *SubscriptionBalanceResult, g
 		return snapshot
 	}
 	snapshot.State = entry.State
-	snapshot.Paused = entry.Paused
-	if entry.Paused {
-		snapshot.PauseReason = earlyAccessPauseReason(entry.PauseReason)
-	}
 	switch entry.State {
 	case EarlyAccessStateAdmitted:
 		snapshot.View = EarlyAccessViewAdmitted
@@ -414,7 +421,7 @@ type EarlyAccessArgs struct {
 // An application refusal delivered in a successful response.
 type EarlyAccessError struct {
 	// One of the EarlyAccessError values for a recognized refusal.
-	Code    string `json:"code,omitempty"`
+	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 

@@ -25,6 +25,7 @@ const earlyAccessTestTestflight = "https://testflight.example/join/test"
 const earlyAccessTestPlay = "https://play.example/apps/testing/test"
 const earlyAccessTestDesktop = "https://desktop.example/beta"
 
+// Parse a plan with the supplied program object, or omit the field for an older server.
 func earlyAccessTestPlan(t *testing.T, earlyAccess string) *SubscriptionBalanceResult {
 	t.Helper()
 	body := `{"balance_byte_count": 1, "update_time": "2026-12-17T12:00:00Z"`
@@ -37,6 +38,7 @@ func earlyAccessTestPlan(t *testing.T, earlyAccess string) *SubscriptionBalanceR
 	return &result
 }
 
+// A missing or unrelated program cannot open a beta surface.
 func TestEarlyAccessPlanAbsentIsHidden(t *testing.T) {
 	// an older server, or no program open (Q3): no card at all
 	for _, earlyAccess := range []string{"", `null`, `{}`, `{"sidecar": null}`, `{"other": {"state": "admitted"}}`} {
@@ -59,6 +61,7 @@ func TestEarlyAccessPlanAbsentIsHidden(t *testing.T) {
 	connect.AssertEqual(t, EarlyAccessProgramSidecar, snapshot.Program)
 }
 
+// The default view offers a request only to an eligible account.
 func TestEarlyAccessPlanNotOnTheList(t *testing.T) {
 	result := earlyAccessTestPlan(t, `{"sidecar": {}}`)
 	connect.AssertEqual(t, EarlyAccessProgramSidecar, result.EarlyAccessProgram(EarlyAccessProgramSidecar).Program)
@@ -86,6 +89,7 @@ func TestEarlyAccessPlanNotOnTheList(t *testing.T) {
 	connect.AssertEqual(t, "", unknown.TestflightUrl)
 }
 
+// Keep the request date and exact place, with no member links.
 func TestEarlyAccessPlanWaitlisted(t *testing.T) {
 	// links sent to a waitlisted account are dropped: only members see them
 	result := earlyAccessTestPlan(t, `{"sidecar": {
@@ -116,6 +120,7 @@ func TestEarlyAccessPlanWaitlisted(t *testing.T) {
 	connect.AssertEqual(t, "", snapshot.PlayUrl)
 }
 
+// Display a place only when the live position and cached size agree.
 func TestEarlyAccessPlanPlaceShowsOnlyWhenItFits(t *testing.T) {
 	cases := []struct {
 		entry    string
@@ -143,6 +148,7 @@ func TestEarlyAccessPlanPlaceShowsOnlyWhenItFits(t *testing.T) {
 	}
 }
 
+// Only known pause reasons reach the apps.
 func TestEarlyAccessPlanPaused(t *testing.T) {
 	for _, reason := range []string{EarlyAccessPauseReasonCapacity, EarlyAccessPauseReasonFixing, EarlyAccessPauseReasonReview} {
 		result := earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "request_time": "2026-12-16T15:04:05Z", "paused": true, "pause_reason": "`+reason+`", "position": 2, "waiting": 5}}`)
@@ -162,6 +168,19 @@ func TestEarlyAccessPlanPaused(t *testing.T) {
 	connect.AssertEqual(t, true, snapshot.Paused)
 	connect.AssertEqual(t, "", snapshot.PauseReason)
 
+	// A pause applies to every state. It changes neither guest status nor a
+	// member's access, including an admission without a prior request.
+	for _, state := range []string{EarlyAccessStateOut, EarlyAccessStateGuest, EarlyAccessStateAdmitted} {
+		plan := earlyAccessTestPlan(t, `{"sidecar":{"state":"`+state+`","paused":true,"pause_reason":"review"}}`)
+		snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, plan, false)
+		connect.AssertEqual(t, state, snapshot.State)
+		connect.AssertEqual(t, true, snapshot.Paused)
+		connect.AssertEqual(t, EarlyAccessPauseReasonReview, snapshot.PauseReason)
+		connect.AssertEqual(t, state == EarlyAccessStateAdmitted, snapshot.IsAdmitted())
+		connect.AssertEqual(t, state == EarlyAccessStateGuest, snapshot.Guest)
+		connect.AssertEqual(t, "", snapshot.RequestTime)
+	}
+
 	// a reason without a pause is not shown
 	snapshot = NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "pause_reason": "capacity"}}`), false)
 	connect.AssertEqual(t, EarlyAccessViewWaiting, snapshot.View)
@@ -174,6 +193,7 @@ func TestEarlyAccessPlanPaused(t *testing.T) {
 	connect.AssertEqual(t, EarlyAccessPauseReasonFixing, snapshot.PauseReason)
 }
 
+// Admission survives missing links, while unusable URLs stay hidden.
 func TestEarlyAccessPlanAdmitted(t *testing.T) {
 	result := earlyAccessTestPlan(t, `{"sidecar": {
 		"state": "admitted", "request_time": "2026-12-01T09:00:00Z",
@@ -212,12 +232,30 @@ func TestEarlyAccessPlanAdmitted(t *testing.T) {
 	}
 }
 
+// The configured admission count travels with every offered state, including
+// guests. The app never substitutes a guessed quota for an older response.
+func TestEarlyAccessDailyAdmitFollowsThePlan(t *testing.T) {
+	for _, state := range []string{EarlyAccessStateOut, EarlyAccessStateGuest, EarlyAccessStateWaitlisted, EarlyAccessStateAdmitted} {
+		plan := earlyAccessTestPlan(t, `{"sidecar":{"state":"`+state+`","daily_admit":37,"paused":false}}`)
+		snapshot := NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, plan, false)
+		connect.AssertEqual(t, int64(37), snapshot.DailyAdmit)
+		encoded, err := json.Marshal(plan)
+		connect.AssertEqual(t, nil, err)
+		connect.AssertEqual(t, true, strings.Contains(string(encoded), `"daily_admit":37`))
+	}
+	for _, entry := range []string{`{"state":"out"}`, `{"state":"out","daily_admit":0}`, `{"state":"out","daily_admit":-1}`} {
+		plan := earlyAccessTestPlan(t, `{"sidecar":`+entry+`}`)
+		connect.AssertEqual(t, int64(0), NewEarlyAccessSnapshot(EarlyAccessProgramSidecar, plan, false).DailyAdmit)
+	}
+}
+
+// JSON consumers see a program-keyed object and an explicit pause flag.
 func TestEarlyAccessPlanRoundTrip(t *testing.T) {
 	// the web reads the object keyed by program
 	result := earlyAccessTestPlan(t, `{"sidecar": {"state": "waitlisted", "request_time": "2026-12-16T15:04:05Z", "position": 2, "waiting": 7}}`)
 	out, err := json.Marshal(result)
 	connect.AssertEqual(t, nil, err)
-	connect.AssertEqual(t, true, strings.Contains(string(out), `"early_access":{"sidecar":{"state":"waitlisted","request_time":"2026-12-16T15:04:05Z","paused":false,"position":2,"waiting":7}}`))
+	connect.AssertEqual(t, true, strings.Contains(string(out), `"early_access":{"sidecar":{"state":"waitlisted","daily_admit":0,"request_time":"2026-12-16T15:04:05Z","paused":false,"position":2,"waiting":7}}`))
 	var back SubscriptionBalanceResult
 	connect.AssertEqual(t, nil, json.Unmarshal(out, &back))
 	connect.AssertEqual(t, *result.EarlyAccessProgram(EarlyAccessProgramSidecar), *back.EarlyAccessProgram(EarlyAccessProgramSidecar))
@@ -236,6 +274,7 @@ type earlyAccessTestServer struct {
 	answers   map[string]string
 }
 
+// The method, resource and account seen by the local endpoint.
 type earlyAccessTestCall struct {
 	method        string
 	path          string
@@ -243,22 +282,26 @@ type earlyAccessTestCall struct {
 	authorization string
 }
 
+// Routes without a configured response fail the request.
 func newEarlyAccessTestServer() *earlyAccessTestServer {
 	return &earlyAccessTestServer{answers: map[string]string{}}
 }
 
+// Set the response offered to subsequent calls on one route.
 func (self *earlyAccessTestServer) answer(path string, body string) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.answers[path] = body
 }
 
+// Snapshot the calls without sharing their backing array.
 func (self *earlyAccessTestServer) recorded() []earlyAccessTestCall {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return append([]earlyAccessTestCall(nil), self.calls...)
 }
 
+// Record the call before answering the route.
 func (self *earlyAccessTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	self.stateLock.Lock()
@@ -278,11 +321,13 @@ func (self *earlyAccessTestServer) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	io.WriteString(w, answer)
 }
 
+// A callback carries a response or a failure.
 type earlyAccessCallResult struct {
 	result *EarlyAccessResult
 	err    error
 }
 
+// Buffer a single response so even an immediate failure can finish.
 func earlyAccessTestCallback() (EarlyAccessCallback, chan earlyAccessCallResult) {
 	results := make(chan earlyAccessCallResult, 1)
 	return connect.NewApiCallback[*EarlyAccessResult](func(result *EarlyAccessResult, err error) {
@@ -290,6 +335,7 @@ func earlyAccessTestCallback() (EarlyAccessCallback, chan earlyAccessCallResult)
 	}), results
 }
 
+// Fail a lost callback without waiting for the entire suite timeout.
 func awaitEarlyAccessCall(t *testing.T, results chan earlyAccessCallResult) earlyAccessCallResult {
 	t.Helper()
 	select {
@@ -301,6 +347,7 @@ func awaitEarlyAccessCall(t *testing.T, results chan earlyAccessCallResult) earl
 	}
 }
 
+// The two operations send only the trimmed program in the body.
 func TestEarlyAccessRequestAndLeave(t *testing.T) {
 	server := newEarlyAccessTestServer()
 	server.answer("/early-access/request", `{}`)
@@ -334,6 +381,7 @@ func TestEarlyAccessRequestAndLeave(t *testing.T) {
 	connect.AssertEqual(t, `{"program":"sidecar"}`, calls[1].body)
 }
 
+// Guest and closed are distinct application refusals.
 func TestEarlyAccessGuestRefusal(t *testing.T) {
 	server := newEarlyAccessTestServer()
 	server.answer("/early-access/request", `{"error": {"code": "guest", "message": "Guest accounts can't join the beta."}}`)
@@ -360,6 +408,7 @@ func TestEarlyAccessGuestRefusal(t *testing.T) {
 	connect.AssertEqual(t, "Not on the list.", r.result.Error.Message)
 }
 
+// No program means no transport call.
 func TestEarlyAccessCallsRequireAProgram(t *testing.T) {
 	server := newEarlyAccessTestServer()
 	_, api := newTestApi(t, server)
@@ -393,6 +442,7 @@ func newEarlyAccessTestVc(t *testing.T, server http.Handler, stub *balanceFetchS
 	return vc
 }
 
+// Accepted calls schedule a read. The returned plan owns the next snapshot.
 func TestEarlyAccessSnapshotFollowsEachPlanRead(t *testing.T) {
 	server := newEarlyAccessTestServer()
 	server.answer("/early-access/request", `{}`)
@@ -462,6 +512,7 @@ func TestEarlyAccessSnapshotFollowsEachPlanRead(t *testing.T) {
 	connect.AssertEqual(t, EarlyAccessViewHidden, vc.GetEarlyAccess(EarlyAccessProgramSidecar).View)
 }
 
+// Either guest signal is sufficient to refuse an application.
 func TestEarlyAccessSnapshotGuestFromTheController(t *testing.T) {
 	// the jwt's guest claim alone makes the guest view
 	stub := newBalanceFetchStub(earlyAccessTestPlan(t, `{"sidecar": {}}`))
@@ -482,6 +533,7 @@ func TestEarlyAccessSnapshotGuestFromTheController(t *testing.T) {
 	connect.AssertEqual(t, EarlyAccessViewGuest, vc.GetEarlyAccess(EarlyAccessProgramSidecar).View)
 }
 
+// Native and web events use the same closed fields and values.
 func TestEarlyAccessEvents(t *testing.T) {
 	cases := []struct {
 		event *ClientEvent

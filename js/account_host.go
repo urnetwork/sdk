@@ -344,7 +344,7 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 	// ----- the beta's early access (sdk early_access.go) -----
 
 	// earlyAccessRequest(program): put the network on the program's waitlist;
-	// resolves `{error?: {code?, message}}`, code "guest" for a guest
+	// resolves `{error?: {code, message}}`, code "guest" for a guest
 	// account. The state shows at the next plan read
 	m["earlyAccessRequest"] = promiseMethod(func(args []js.Value) js.Value {
 		program := stringArg(args, 0)

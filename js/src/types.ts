@@ -1574,7 +1574,7 @@ export interface SubscriptionBalanceViewController {
   getLastFetchError(): string;
   /** The last successful balance response, whole (price tier, offer, experiments); null before one loads. */
   getSubscriptionBalanceResult(): any | null;
-  /** The beta snapshot for a program ("sidecar") from the last plan read: view hidden | guest | request | waiting | paused | admitted, the place in line, the pause, and a member's links. After the account host's earlyAccessRequest or earlyAccessLeave resolves without an error, refresh() reads the plan again. */
+  /** The beta snapshot for a program ("sidecar") from the last plan read: view hidden | guest | request | waiting | paused | admitted, the daily admission count, the place in line, the pause and a member's links. After the account host's earlyAccessRequest or earlyAccessLeave resolves without an error, refresh() reads the plan again. */
   getEarlyAccess(program: string): import("./generated/types").EarlyAccessSnapshot;
 
   refresh(): void;
